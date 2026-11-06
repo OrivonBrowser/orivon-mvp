@@ -109,6 +109,22 @@ describe('the words of a payment in progress', () => {
     expect(paymentsViewOf([due], { ...none, parked: new Map<string, StopReason>([[ID, 'waiting-refund']]) }).items[0]?.now).toBe('Now: your refund is waiting for your signature')
   })
 
+  it('offers Let go for a payment that stopped for a transaction a site sent while that hold is in force, and for no other holder', () => {
+    const SITE_TX = `0x${'5e'.repeat(32)}`
+    const stopped = paymentOf({ legs: [storedLeg({ state: 'failed', stop: 'address-held' })] })
+    const holds = { holdOn: (txid: string) => txid === SITE_TX || txid === heldOf().txid ? {} : undefined }
+    const view = (context: Partial<Parameters<typeof paymentsViewOf>[1]>, payments = [stopped]) => paymentsViewOf(payments, { ...none, holds, ...context }).items[0]
+    expect(view({ heldBy: new Map([[ID, SITE_TX]]) })).toMatchObject({ actions: ['dismiss', 'let-go'], now: 'It stopped: another payment from the same address, or a transaction a site sent from it, had not gone through yet, so this step did not begin.' })
+    expect(view({ heldBy: new Map([[ID, SITE_TX]]) })?.ifItStops).toMatch(/may then replace it.*restarts, the wait ends the same way/)
+    expect(view({ heldBy: new Map([[ID, SITE_TX]]), letGoArmed: new Set([ID]) })?.now).toMatch(/^Press Let go again to stop waiting for the site's transaction/)
+    expect(view({})?.actions).toEqual(['dismiss'])
+    expect(view({ heldBy: new Map([[ID, `0x${'11'.repeat(32)}`]]) })?.actions).toEqual(['dismiss'])
+    const mine = paymentOf({ id: 'ffffffffffffffff', legs: [storedLeg({ state: 'confirming', held: heldOf({ phase: 'broadcast' }) })] })
+    expect(view({ heldBy: new Map([[ID, heldOf().txid]]) }, [stopped, mine])?.actions).toEqual(['dismiss'])
+    const waiting = paymentOf({ legs: [storedLeg({ state: 'done', held: heldOf({ phase: 'done', txid: `0x${'01'.repeat(32)}` }) }), storedLeg({ leg: legOf(true), state: 'awaiting-signature' })] })
+    expect(paymentsViewOf([waiting], { ...none, holds, parked: new Map<string, StopReason>([[ID, 'address-held']]), heldBy: new Map([[ID, SITE_TX]]) }).items[0]).toMatchObject({ status: 'waiting', actions: ['ask-again', 'let-go'] })
+  })
+
   it('has Orivon\'s own sentence for every reason and every state, and never a service\'s text', () => {
     for (const reason of ['rejected', 'interrupted', 'check-failed', 'fee-not-covered', 'rule-broken', 'pays-less', 'deadline-passed', 'delivered-less', 'quote-unavailable', 'network-failed', 'no-executor', 'waiting-signature', 'waiting-refund', 'waiting-refund-account', 'address-held', 'given-up', 'slow', 'unreadable'] as const) expect(reasonWords(reason)).toMatch(/^[a-z]/)
     for (const state of ['quoted', 'awaiting-signature', 'broadcast', 'confirming', 'done', 'failed', 'refund-pending', 'refunded'] as const) expect(nowWords(storedLeg({ state }), 0).length).toBeGreaterThan(0)

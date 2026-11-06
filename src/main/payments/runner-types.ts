@@ -40,6 +40,8 @@ export interface PaymentRunner {
   view: () => PaymentsView
   askAgain: (id: string) => boolean
   dismiss: (id: string) => boolean
+  /** The person's word to stop waiting for a transaction a site sent from the address that held a payment back: the first press shows what it does, the second lets the hold go. */
+  letGo: (id: string) => boolean
   problems: () => readonly Problem[]
   onChange: (listener: () => void) => () => void
   /** Settles when no payment has anything to do until the person or the clock moves. For tests. */

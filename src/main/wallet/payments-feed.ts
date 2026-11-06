@@ -13,6 +13,8 @@ export interface PaymentsFeed {
   readonly view: () => PaymentsView
   readonly askAgain: (id: string) => boolean
   readonly dismiss: (id: string) => boolean
+  /** The person's word to stop waiting for a transaction a site sent from the address that held a payment back, in two presses. */
+  readonly letGo: (id: string) => boolean
   /** The stuck payment a facilitator's row tells of, if one is. */
   readonly stuckOf: (facilitatorId: string) => StuckPayment | undefined
 }
@@ -44,6 +46,7 @@ export const paymentsFeed: PaymentsFeedDoor = {
   view: () => current?.feed.view() ?? NO_PAYMENTS,
   askAgain: (id) => current?.feed.askAgain(id) ?? false,
   dismiss: (id) => current?.feed.dismiss(id) ?? false,
+  letGo: (id) => current?.feed.letGo(id) ?? false,
   stuckOf: (facilitatorId) => current?.feed.stuckOf(facilitatorId),
   onChange: (listener) => {
     listeners.add(listener)

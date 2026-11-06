@@ -18,6 +18,7 @@ import { prepareLater, stopOfWaitingLeg } from './prepare-later.js'
 import { heldSteps, stuckBehind } from './payment-holds.js'
 import { feeAssetWords, paymentsViewOf } from './payments-view.js'
 import { afterFailedStart, tellsThePerson } from './runner-attempts.js'
+import { createSiteHolds } from './runner-site-holds.js'
 import { problemsOf } from './runner-problems.js'
 import type { Problem } from './runner-problems.js'
 import type { BeginResult, PaymentRunner, RunnerDeps } from './runner-types.js'
@@ -59,6 +60,8 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
   const armed = new Set<string>()
   /** The active payments the person gave up on while they waited behind a missing transaction: the driver ends each at its next step. */
   const givenUp = new Set<string>()
+  /** What held the address of a payment that stopped for it, and the person's word to let go of a hold that is a site's. */
+  const siteHolds = createSiteHolds(deps.holds, log)
   /** The Account a parked refund waits for, by payment id, when the swap kept its name. */
   const refundAccounts = new Map<string, string>()
   const slow = new Set<string>()
@@ -117,6 +120,7 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
     parked.delete(id)
     armed.delete(id)
     givenUp.delete(id)
+    siteHolds.forget(id)
     refundAccounts.delete(id)
     slow.delete(id)
     tabs.delete(id)
@@ -261,6 +265,7 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
       if (pastDeadline(payment)) return end(payment, at, 'deadline-passed')
       if (signal.aborted) return 'parked'
       // The ledger already waited as long as it does for an earlier payment from this address to go through: asking again would only wait again, with the person told nothing.
+      siteHolds.stopped(payment.id, error)
       if (error instanceof AddressHeldError) log(`[payments] a payment was not started: ${error.reason}`)
       // A fee the address cannot cover is told as that, and the words an executor gave reach the log (and orivon://report) with the coin the fee is paid in.
       if (error instanceof FeeNotCovered) log(`[payments] a payment stopped before anything was sent: ${error.reason}; the network fee is paid in ${feeAssetWords(stored.leg)}`)
@@ -456,10 +461,16 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
   return {
     begin,
     resume,
-    view: () => paymentsViewOf(payments, { parked, unreadable, accounts: refundAccounts, waiting: addressWaits, armed, ...deps.holds === undefined ? {} : { holds: deps.holds } }),
+    view: () => paymentsViewOf(payments, { parked, unreadable, accounts: refundAccounts, waiting: addressWaits, armed, heldBy: siteHolds.heldBy, letGoArmed: siteHolds.armed, ...deps.holds === undefined ? {} : { holds: deps.holds } }),
     askAgain (id) {
       if (inert || !parked.has(id) || drivers.has(id) || find(id) === undefined) return false
+      siteHolds.forget(id)
       start(id)
+      return true
+    },
+    letGo (id) {
+      if (!siteHolds.press(id, payments)) return false
+      changed()
       return true
     },
     dismiss (id) {

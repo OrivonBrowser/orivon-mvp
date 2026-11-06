@@ -28,6 +28,7 @@ export type WalletPopoverCommand =
   /** A button of one payment of the view last sent, named by the id that view gave it. */
   | { type: 'askAgain', payment: string }
   | { type: 'dismiss', payment: string }
+  | { type: 'letGo', payment: string }
   | { type: 'close' }
 
 const CHAINS: readonly unknown[] = ['ethereum', 'bitcoin', 'nostr']
@@ -36,7 +37,7 @@ const TARGETS: readonly unknown[] = ['wallet', 'backup', 'import']
 /** What main does for the popover; each is the window's own, never something the page names. */
 export interface WalletPopoverActions {
   readonly summary: Pick<WalletSummary, 'addressOf' | 'build'>
-  readonly payments: Pick<PaymentsFeedDoor, 'view' | 'askAgain' | 'dismiss' | 'onChange'>
+  readonly payments: Pick<PaymentsFeedDoor, 'view' | 'askAgain' | 'dismiss' | 'letGo' | 'onChange'>
   /** Calls `listener` when a balance lands. Returns the removal. */
   readonly onBalances: (listener: () => void) => () => void
   readonly copy: (text: string) => void
@@ -119,10 +120,11 @@ export function registerWalletPopoverIpc (panel: WebContents, panelUrl: string, 
   })
 
   /** A button of a payment is honoured only for the payment and the action the view last sent offered. */
-  function paymentAction (id: unknown, action: 'ask-again' | 'dismiss'): boolean {
+  function paymentAction (id: unknown, action: 'ask-again' | 'dismiss' | 'let-go'): boolean {
     if (typeof id !== 'string') return false
     const offered = actions.payments.view().items.find((item) => item.id === id)?.actions.includes(action) === true
-    return offered && (action === 'ask-again' ? actions.payments.askAgain(id) : actions.payments.dismiss(id))
+    if (!offered) return false
+    return action === 'ask-again' ? actions.payments.askAgain(id) : action === 'dismiss' ? actions.payments.dismiss(id) : actions.payments.letGo(id)
   }
 
   panel.ipc.handle(WALLET_POPOVER_COMMAND_CHANNEL, async (event: IpcMainInvokeEvent, command: WalletPopoverCommand): Promise<PopoverView | boolean | undefined> => {
@@ -142,7 +144,8 @@ export function registerWalletPopoverIpc (panel: WebContents, panelUrl: string, 
       }
       case 'askAgain':
       case 'dismiss':
-        paymentAction(command.payment, command.type === 'askAgain' ? 'ask-again' : 'dismiss')
+      case 'letGo':
+        paymentAction(command.payment, command.type === 'askAgain' ? 'ask-again' : command.type === 'dismiss' ? 'dismiss' : 'let-go')
         return paymentsView()
       case 'copyAddress': {
         const shown = last?.shown

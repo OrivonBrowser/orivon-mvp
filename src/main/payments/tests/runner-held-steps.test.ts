@@ -243,6 +243,68 @@ describe('a payment refused for its address', () => {
   })
 })
 
+describe('a payment refused for its address by a transaction a site sent', () => {
+  const SITE_TX = `0x${'5e'.repeat(32)}`
+  const refusedBy = (txid: string | undefined) => fakeExecutor('fake', { start: () => { throw new AddressHeldError(txid) } })
+
+  it('names the wait it stopped for, and lets it go on the second press of Let go, saying that a payment may then replace the transaction and that the wait ends at a restart', async () => {
+    const live = new Map<string, HoldNote>([[SITE_TX, {}]])
+    const { holds, letGone } = fakeHolds(live)
+    const logs: string[] = []
+    const made = runnerOf([refusedBy(SITE_TX)], { holds, logs })
+    const begun = made.runner.begin(planOf([legOf(true)]))
+    await made.runner.settled()
+    const id = begun.ok ? begun.id : ''
+    const item = made.runner.view().items[0]
+    expect(item?.actions).toEqual(['dismiss', 'let-go'])
+    expect(item?.ifItStops).toMatch(/Let go stops waiting for it, and a payment from this address may then replace it/)
+    expect(item?.ifItStops).toMatch(/restarts, the wait ends the same way/)
+
+    expect(made.runner.letGo(id)).toBe(true)
+    expect(letGone).toEqual([])
+    expect(made.runner.view().items[0]?.now).toMatch(/^Press Let go again/)
+    expect(made.runner.letGo(id)).toBe(true)
+    expect(letGone).toEqual([SITE_TX])
+    expect(made.runner.view().items[0]?.actions).toEqual(['dismiss'])
+    expect(logs.filter((line) => line.includes('the person let go of the hold of a site transaction'))).toHaveLength(1)
+    expect(logs.join('\n')).not.toContain(SITE_TX)
+    expect(made.runner.letGo(id)).toBe(false)
+    made.runner.stop()
+  })
+
+  it('offers nothing to let go of when the hold is over, or when the ledger named none', async () => {
+    const ended = new Map<string, HoldNote>()
+    const over = runnerOf([refusedBy(SITE_TX)], { holds: fakeHolds(ended).holds })
+    const first = over.runner.begin(planOf([legOf(true)]))
+    await over.runner.settled()
+    expect(over.runner.view().items[0]?.actions).toEqual(['dismiss'])
+    expect(over.runner.letGo(first.ok ? first.id : '')).toBe(false)
+
+    const live = new Map<string, HoldNote>([[SITE_TX, {}]])
+    const unnamed = runnerOf([refusedBy(undefined)], { holds: fakeHolds(live).holds })
+    unnamed.runner.begin(planOf([legOf(true)]))
+    await unnamed.runner.settled()
+    expect(unnamed.runner.view().items[0]?.actions).toEqual(['dismiss'])
+  })
+
+  it('offers Let go beside Ask again to a later leg that waits for its address, and forgets the wait when it is asked again', async () => {
+    const live = new Map<string, HoldNote>([[SITE_TX, {}]])
+    const { holds, letGone } = fakeHolds(live)
+    const made = runnerOf([fakeExecutor('fake', { start: (_input, call) => { if (call >= 2) throw new AddressHeldError(call === 2 ? SITE_TX : undefined) } })], { holds })
+    const begun = made.runner.begin(planOf([legOf(false), legOf(true)]))
+    await made.runner.settled()
+    const id = begun.ok ? begun.id : ''
+    expect(made.runner.view().items[0]?.status).toBe('waiting')
+    expect(made.runner.view().items[0]?.actions).toEqual(['ask-again', 'let-go'])
+    expect(made.runner.askAgain(id)).toBe(true)
+    await made.runner.settled()
+    expect(made.runner.view().items[0]?.actions).toEqual(['ask-again'])
+    expect(made.runner.letGo(id)).toBe(false)
+    expect(letGone).toEqual([])
+    made.runner.stop()
+  })
+})
+
 describe('the endings of a leg that sent a transaction of its own and was not begun again', () => {
   it('are logged and listed as a problem, so a report shows why the payment stopped', async () => {
     const first = runnerOf([fakeExecutor('fake', { start: (input, call) => { if (call === 2) { input.sent?.('step'); first.runner.stop(); throw new LegError('cancelled', 'the app quit') } } })])

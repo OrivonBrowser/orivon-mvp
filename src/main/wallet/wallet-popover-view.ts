@@ -63,8 +63,8 @@ export interface PaymentLegView {
   readonly text: string
 }
 
-/** What a button of one payment asks main to do: ask the signature again, or take a finished payment off the list. */
-export type PaymentAction = 'ask-again' | 'dismiss'
+/** What a button of one payment asks main to do: ask the signature again, take a finished payment off the list, or stop waiting for a transaction a site sent from its address. */
+export type PaymentAction = 'ask-again' | 'dismiss' | 'let-go'
 
 export interface PaymentItemView {
   /** The row id the panel names a payment by; main looks the payment up from it. */

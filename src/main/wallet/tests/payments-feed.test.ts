@@ -17,7 +17,7 @@ describe('the door to the payments in progress', () => {
     let heard = 0
     const stop = paymentsFeed.onChange(() => { heard += 1 })
     const changes = new Set<() => void>()
-    const feed: PaymentsFeed = { view: () => VIEW, askAgain: () => true, dismiss: () => true, stuckOf: () => ({ reason: 'a payment is stuck: x', since: 1 }) }
+    const feed: PaymentsFeed = { view: () => VIEW, askAgain: () => true, dismiss: () => true, letGo: () => true, stuckOf: () => ({ reason: 'a payment is stuck: x', since: 1 }) }
     providePaymentsFeed(feed, (listener) => { changes.add(listener); return () => { changes.delete(listener) } })
     expect(heard).toBe(1)
     expect(paymentsFeed.view()).toBe(VIEW)
@@ -34,7 +34,7 @@ describe('the door to the payments in progress', () => {
     let heard = 0
     const quiet = paymentsFeed.onChange(() => { throw new Error('broken') })
     const loud = paymentsFeed.onChange(() => { heard += 1 })
-    providePaymentsFeed({ view: () => VIEW, askAgain: () => false, dismiss: () => false, stuckOf: () => undefined }, () => () => {})
+    providePaymentsFeed({ view: () => VIEW, askAgain: () => false, dismiss: () => false, letGo: () => false, stuckOf: () => undefined }, () => () => {})
     expect(heard).toBe(1)
     quiet()
     loud()

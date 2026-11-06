@@ -61,6 +61,10 @@ if (expectedUrl !== undefined && location.href === expectedUrl) {
       const view = await send({ type: 'dismiss', payment })
       return isView(view) ? view : null
     },
+    letGo: async (payment: string): Promise<PopoverView | null> => {
+      const view = await send({ type: 'letGo', payment })
+      return isView(view) ? view : null
+    },
     close: (): void => { void send({ type: 'close' }) },
     /** Tells main how tall the rendered content is, so the popover sizes to it. */
     reportHeight: (height: number): void => { void send({ type: 'contentHeight', height }) }

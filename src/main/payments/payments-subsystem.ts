@@ -337,6 +337,7 @@ export const paymentsSubsystem: Subsystem = {
       view: made.view,
       askAgain: made.askAgain,
       dismiss: made.dismiss,
+      letGo: made.letGo,
       stuckOf: (facilitatorId) => {
         const problem = made.problems().find((entry) => entry.facilitator === facilitatorId)
         return problem === undefined ? undefined : { reason: `a payment is stuck: ${reasonWords(problem.reason)}`, since: problem.since }

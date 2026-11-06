@@ -25,3 +25,13 @@ export function heldSteps (payment: StoredPayment, holds: HoldsRead | undefined)
   if (holds === undefined) return []
   return payment.legs.flatMap((stored) => stored.pending !== undefined && holds.holdOn(stored.pending.txid) !== undefined ? [stored.pending.txid] : [])
 }
+
+/**
+ * The transaction a site sent from the address that `holder` names, while the ledger still holds it: a payment that stopped because its address was held (`address-held`)
+ * remembers what held it, and a hold that no payment of the file owns is a site's. Undefined once the hold is over, or when a payment's own transaction holds the address.
+ */
+export function siteHoldOf (payments: readonly StoredPayment[], holder: string | undefined, holds: HoldsRead | undefined): string | undefined {
+  if (holder === undefined || holds?.holdOn(holder) === undefined) return undefined
+  const owned = payments.some((payment) => payment.legs.some((stored) => stored.held?.txid === holder || stored.pending?.txid === holder))
+  return owned ? undefined : holder
+}
