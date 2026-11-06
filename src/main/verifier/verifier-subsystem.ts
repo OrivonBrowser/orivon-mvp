@@ -60,6 +60,7 @@ import { anyTabOnVerifiedOrigin } from './tab-on-verified-origin.js'
 import type { TabsOfWindow } from './tab-on-verified-origin.js'
 import { provideVerifierAccess } from './verifier-access.js'
 import { configureSwarmNode, configureSwarmNodeChain, swarmNode } from './swarm-node-subsystem.js'
+import { installSwarmNodeKey } from './swarm-node-key-launch.js'
 import { configureIpfsNode, ipfsNode } from './ipfs-node-subsystem.js'
 export { ipfsPublishRelaySet } from './ipfs-node-subsystem.js'
 import type { LocalNodeSubsystem } from './local-node-subsystem.js'
@@ -332,7 +333,7 @@ export function verifierProcessInfo (): ProcessInfo | undefined {
 }
 
 /** The light client's state in words, for the Settings section and the site-info popover. */
-export const verifierView = createVerifierView({ lightClient: () => lightClient, gnosis: gnosis.state, renewal, ethServers, hostAsleep: () => hostAsleep, hostDown: () => hostDown, switchedOff: lightClientSwitchedOff, loadOrder: hostLoadOrder, ipfsLookupService: () => ipfsLookupServiceChoice() })
+export const verifierView = createVerifierView({ lightClient: () => lightClient, gnosis: gnosis.state, renewal, ethServers, gnosisServers: gnosis.servers, hostAsleep: () => hostAsleep, hostDown: () => hostDown, switchedOff: lightClientSwitchedOff, loadOrder: hostLoadOrder, ipfsLookupService: () => ipfsLookupServiceChoice() })
 
 /** Called whenever what verifierView() says may have changed; returns the unsubscribe. */
 export function onVerifierChange (listener: () => void): () => void {
@@ -361,6 +362,7 @@ export const verifierSubsystem: Subsystem = {
     choices.onChange((origin) => { if (origin !== null) workers.drop(origin) })
     hostAsks.standardsFrom(() => ctx.standards)
     configureSwarmNodeChain({ router: () => ctx.standards?.router })
+    installSwarmNodeKey(ctx.privateSession)
     hostAsks.integrationsFrom(() => ctx.integrations?.entries() ?? [])
     hostAsks.nodeStateFrom((id) => ethNodeStateFrom(ctx.integrations?.entries().find((entry) => entry.id === id), ctx.integrationHealth))
     BUILTIN_ADDRESSES.learnSchemes((name) => verifierStore().nameScheme(name))
@@ -425,8 +427,7 @@ export const verifierSubsystem: Subsystem = {
           changed()
         },
         gnosisStatus: (value) => {
-          const line = gnosis.reported(value)
-          if (line !== undefined) console[line.level](`[verifier] ${line.text}`)
+          for (const line of gnosis.reported(value)) console[line.level](`[verifier] ${line.text}`)
           changed()
         },
         checkpoint: (root, timestamp) => {

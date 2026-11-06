@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { appSocketReadings, buildDiagnostics, channelOf, meteredReadings, REPORTED_APPS, REPORTED_METERED, REPORTED_SETTINGS, reportedSettings, siteAnswerCounts } from '../diagnostics-facts.js'
+import { appSocketReadings, buildDiagnostics, channelOf, meteredReadings, REPORTED_APPS, REPORTED_METERED, REPORTED_SETTINGS, reportedOwnServers, reportedSettings, siteAnswerCounts } from '../diagnostics-facts.js'
 import type { DiagnosticsFacts } from '../diagnostics-facts.js'
 import type { CrashRecord } from '../crash-records.js'
 import { CRASH, FACTS } from './report-fixtures.js'
@@ -8,10 +8,10 @@ describe('buildDiagnostics', () => {
   const diagnostics = buildDiagnostics(FACTS)
 
   it('has the groups the notice describes, in order, and nothing else', () => {
-    expect(Object.keys(diagnostics)).toEqual(['app', 'system', 'gpu', 'displays', 'processes', 'browser', 'networks', 'integrationScores', 'models', 'webFetch', 'publishScan', 'publishing', 'recentCrashes', 'problems'])
+    expect(Object.keys(diagnostics)).toEqual(['app', 'system', 'gpu', 'displays', 'processes', 'browser', 'networks', 'integrationScores', 'models', 'webFetch', 'publishScan', 'publishing', 'swarmNode', 'recentCrashes', 'problems'])
     expect(Object.keys(diagnostics.app)).toEqual(['commit', 'channel', 'electron', 'chromium', 'node', 'v8', 'packaged', 'uptimeSec'])
     expect(Object.keys(diagnostics.system)).toEqual(['platform', 'release', 'arch', 'cpus', 'cpuModel', 'memoryMb', 'freeMemoryMb', 'locale', 'session', 'desktop', 'ozone'])
-    expect(Object.keys(diagnostics.browser)).toEqual(['windows', 'tabs', 'privateSession', 'tunnels', 'extensions', 'appSockets', 'metered', 'aiAgent', 'settings'])
+    expect(Object.keys(diagnostics.browser)).toEqual(['windows', 'tabs', 'privateSession', 'tunnels', 'extensions', 'appSockets', 'metered', 'aiAgent', 'settings', 'ownServers'])
   })
 
   it('lists the problems noted in the run as they were noted: the words shown, the code, the times and the count, and nothing else', () => {
@@ -69,6 +69,16 @@ describe('buildDiagnostics', () => {
     expect(JSON.stringify(stated)).not.toMatch(/token-value|oaiapp_x|urn:host|code-value/)
   })
 
+  it('states the program behind a connection that runs one by its kind of place, its version, its login and counts, and copies nothing else of it', () => {
+    const program = { pathKind: 'home-install', version: '2.1.296', login: 'ok', plan: 'max', sessions: 1, bridgeRefused: { origin: 2 } }
+    const reading = { kind: 'claude-code', billing: 'subscription', local: true, models: 3, state: 'connected', reason: '', calls: 2, outcomes: { end: 2 }, inputTokens: 90, outputTokens: 30, program }
+    const wider = { ...reading, program: { ...program, path: '/home/person/.local/bin/claude', email: 'person@example.test', token: 'abc123' } }
+    const stated = buildDiagnostics({ ...FACTS, models: [wider] }).models
+    expect(stated).toEqual([reading])
+    expect(Object.keys(stated[0]?.program ?? {})).toEqual(['pathKind', 'version', 'login', 'plan', 'sessions', 'bridgeRefused'])
+    expect(JSON.stringify(stated)).not.toMatch(/person|example\.test|abc123/)
+  })
+
   it('states the pages read for integrations by the website, who asked, how each read ended and the bytes, and nothing past the website', () => {
     const reading = { caller: 'integration:ai-agent', origin: 'https://pages.example', reads: 3, outcomes: { read: 2, denied: 1 }, bytes: 4096 }
     const wider = { ...reading, address: 'https://pages.example/private?token=abc', text: 'the page said this' }
@@ -93,6 +103,22 @@ describe('buildDiagnostics', () => {
     expect(stated).toEqual(reading)
     expect(Object.keys(stated)).toEqual(['relaySet', 'announces', 'withdrawals', 'keys', 'names', 'lists', 'verdicts', 'sheet'])
     expect(JSON.stringify(stated)).not.toMatch(/bafy|93\.184|12D3Koo/)
+  })
+
+  it('states the Swarm node by whether a chain is configured, where its key stands, whether a plain key of an earlier version is still kept and how its chain calls ended, and nothing a wider reading could add', () => {
+    const reading = { chainConfigured: true, key: 'session' as const, plainLeft: true, chainCalls: { blockNumber: { ok: 3, timeout: 1 } } }
+    const wider = { ...reading, address: '0x52908400098527886e0f7030069857d2e4169ee7', password: 'a'.repeat(48), chainCalls: { blockNumber: { ok: 3, timeout: 1 } } }
+    const stated = buildDiagnostics({ ...FACTS, swarmNode: wider }).swarmNode
+    expect(stated).toEqual(reading)
+    expect(Object.keys(stated)).toEqual(['chainConfigured', 'key', 'plainLeft', 'chainCalls'])
+    expect(JSON.stringify(stated)).not.toMatch(/0x5290|aaaaaaaa/)
+  })
+
+  it('copies what the node counted, so a later call does not change a report already built', () => {
+    const calls: Record<string, Record<string, number>> = { blockNumber: { ok: 1 } }
+    const stated = buildDiagnostics({ ...FACTS, swarmNode: { chainConfigured: true, key: 'session', plainLeft: false, chainCalls: calls } }).swarmNode
+    calls['blockNumber']!['ok'] = 99
+    expect(stated.chainCalls).toEqual({ blockNumber: { ok: 1 } })
   })
 
   it('states how many tabs carry each tunnel choice, as counts and nothing else', () => {
@@ -277,6 +303,21 @@ describe('reportedSettings', () => {
   it('reports whether Gnosis Chain\'s servers are Orivon\'s or the person\'s, and never an address of theirs', () => {
     expect(REPORTED_SETTINGS).toContain('web3.gnosisServers')
     for (const key of ['web3.gnosisRpcs', 'web3.gnosisBeacon']) expect(REPORTED_SETTINGS).not.toContain(key)
+  })
+
+  it('counts the servers the person named for each chain, and carries no address', () => {
+    const values: Record<string, string> = {
+      'web3.ethServers': 'custom', 'web3.ethRpcs': 'https://eth.example/FAKE-KEY-1\nhttp://127.0.0.1:8545\n', 'web3.ethBeacon': '',
+      'web3.gnosisServers': 'custom', 'web3.gnosisRpcs': 'https://gnosis.example/FAKE-KEY-2', 'web3.gnosisBeacon': 'https://beacon.example/FAKE-KEY-3'
+    }
+    const counts = reportedOwnServers((key) => values[key])
+    expect(counts).toEqual({ ethereum: { execution: 2, beacon: 0 }, gnosis: { execution: 1, beacon: 1 } })
+    expect(JSON.stringify(counts)).not.toContain('FAKE-KEY')
+  })
+
+  it('counts none while Orivon\'s servers are chosen, whatever addresses the settings still hold', () => {
+    const values: Record<string, string> = { 'web3.ethServers': 'orivon', 'web3.ethRpcs': 'https://eth.example/k', 'web3.gnosisServers': 'orivon', 'web3.gnosisRpcs': 'https://gnosis.example/k', 'web3.gnosisBeacon': 'https://beacon.example' }
+    expect(reportedOwnServers((key) => values[key])).toEqual({ ethereum: { execution: 0, beacon: 0 }, gnosis: { execution: 0, beacon: 0 } })
   })
 
   it('reads values only, and skips anything that is not a string or a flag', () => {

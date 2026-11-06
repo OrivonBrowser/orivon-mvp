@@ -7,6 +7,7 @@ import { PinMismatch, readPinned } from '../../local-node/pinned-file.js'
 import type { ClientBuild } from '../protocol.js'
 import type { ClientFactory, ClientOptions, Helios } from './client-factories.js'
 import { GNOSIS_FRAME } from './clock.js'
+import { inRpcForm } from './rpc-form.js'
 
 export const GNOSIS_GLUE = 'index.js'
 export const GNOSIS_WASM = 'index_bg.wasm'
@@ -71,7 +72,7 @@ function answerOf (shape: Shape, answer: unknown): unknown {
   return shape === 'maps' ? (answer as readonly unknown[]).map(objectOf) : answer
 }
 
-/** The client, behind the request shape the light client uses. Every failure is an `Error` whose text is the client's. */
+/** The client, behind the request shape the light client uses. Every answer is written as the JSON-RPC writes it (`inRpcForm`), and every failure is an `Error` whose text is the client's. */
 export class GnosisProvider implements Helios {
   readonly #client: Client
   readonly #chainId: string
@@ -92,7 +93,7 @@ export class GnosisProvider implements Helios {
       const fn = this.#client[name]
       if (fn === undefined) throw new Error(`method not supported: ${method}`)
       const given = Array.isArray(params) ? params as unknown[] : []
-      return answerOf(shape, await fn.apply(this.#client, Array.from({ length: count }, (_, index) => given[index])))
+      return inRpcForm(method, answerOf(shape, await fn.apply(this.#client, Array.from({ length: count }, (_, index) => given[index]))))
     } catch (error) {
       throw new Error(String(error))
     }

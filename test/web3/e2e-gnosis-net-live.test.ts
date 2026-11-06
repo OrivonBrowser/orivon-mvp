@@ -30,6 +30,9 @@ const POSTAGE = '0x45a1502382541Cd610CC9068e88727426b696293'
 const TRANSFER = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef'
 /** The first read starts the client, which fetches a checkpoint and syncs: the page's own call is given until its deadline for it. */
 const FIRST_READ_MS = 90_000
+/** An amount of wei as the module writes it, and a hash: what a page reads on either chain. */
+const QUANTITY = /^0x(?:0|[1-9a-f][0-9a-f]*)$/
+const HASH = /^0x[0-9a-f]{64}$/
 
 let app: ElectronApplication
 let chrome: Page
@@ -148,7 +151,7 @@ describe.skipIf(!LIVE)('Gnosis Chain read through the light client, live', () =>
 
     const logs = await timed(site, view, { fn: 'getLogs', args: [{ fromBlock: `0x${from.toString(16)}`, toBlock: `0x${head.toString(16)}`, address: [WXDAI], topics: [TRANSFER] }] })
     expect(logs.outcome).toMatchObject({ ok: true })
-    const list = (logs.outcome as { value: Array<{ address: string, blockNumber: number, transactionHash: string }> }).value
+    const list = (logs.outcome as { value: Array<{ address: string, blockNumber: number, transactionHash: string, logIndex: number, topics: string[] }> }).value
     expect(list.length, 'a token with a transfer in nearly every block has logs in forty blocks').toBeGreaterThan(0)
     for (const log of list) {
       expect(log.address.toLowerCase()).toBe(WXDAI)
@@ -160,6 +163,18 @@ describe.skipIf(!LIVE)('Gnosis Chain read through the light client, live', () =>
     const chosen = list[list.length - 1]!
     const receipt = await timed(site, view, { fn: 'getTransactionReceipt', args: [chosen.transactionHash] })
     expect(receipt.outcome).toMatchObject({ ok: true, value: { transactionHash: chosen.transactionHash, blockNumber: chosen.blockNumber } })
+    // The forms of the module: an amount of wei a hexadecimal string, gas and block numbers integers, hashes 0x and hexadecimal.
+    const told = (receipt.outcome as { value: { blockHash: string, gasUsed: number, effectiveGasPrice: string, logs: Array<{ logIndex: number, blockNumber: number, transactionHash: string, topics: string[] }> } }).value
+    expect(told.effectiveGasPrice, 'a gas price is a hexadecimal quantity').toMatch(QUANTITY)
+    expect(Number.isSafeInteger(told.gasUsed), 'gas used is an integer').toBe(true)
+    expect(told.blockHash).toMatch(HASH)
+    expect(told.logs.length).toBeGreaterThan(0)
+    for (const log of [...told.logs, ...list]) {
+      expect(Number.isSafeInteger(log.logIndex), 'a log index is an integer').toBe(true)
+      expect(Number.isSafeInteger(log.blockNumber), 'a block number is an integer').toBe(true)
+      expect(log.transactionHash).toMatch(HASH)
+      for (const topic of log.topics) expect(topic).toMatch(HASH)
+    }
 
     // A transaction signed for Ethereum by a key made now, which holds nothing on any chain: Gnosis Chain's servers refuse it for both reasons. It is sent to one server, once, and the
     // refusal is the module's `invalid`: a failure that said `timeout` or `unavailable` would tell a page it may send the same bytes again.
@@ -187,11 +202,17 @@ describe.skipIf(!LIVE)('Gnosis Chain read through the light client, live', () =>
       { fn: 'call', args: [{ to: WXDAI, data: bytesOf(DECIMALS) }] }
     ]
     const results: Record<string, { ok: boolean, ms: number }> = {}
+    const values: Record<string, unknown> = {}
     for (const step of steps) {
       const { outcome, ms } = await timed(site, view, step)
       results[step.fn] = { ok: outcome.ok, ms }
       expect(outcome, step.fn).toMatchObject({ ok: true })
+      values[step.fn] = (outcome as { value?: unknown }).value
     }
+    // The forms of the module, which a page reading Ethereum is also given: a balance is a hexadecimal string, a count and a block number integers.
+    expect(values['getBalance'], 'a balance is a hexadecimal quantity').toMatch(QUANTITY)
+    expect(Number.isSafeInteger(values['getTransactionCount']), 'a transaction count is an integer').toBe(true)
+    expect(Number.isSafeInteger(values['blockNumber']), 'a block number is an integer').toBe(true)
     const chainId = await runCode(site, view, CODE, [{ fn: 'chainId' }])
     expect(chainId.steps).toEqual([{ ok: true, value: 100 }])
     const block = (await runCode(site, view, CODE, [{ fn: 'blockNumber' }])).steps[0] as { ok: true, value: number }

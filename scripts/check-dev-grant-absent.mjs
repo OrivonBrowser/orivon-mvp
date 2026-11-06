@@ -45,7 +45,7 @@ export const DEV_MARKERS = [
   '__orivonDevIntegrationHosting', 'ORIVON_TEST_REVOCATIONS_URL', 'ORIVON_TEST_UPDATE_RELEASE', '__orivonDevUpdateCheckNow', '__orivonDevComponent', '__orivonDevCatalogue',
   '__orivonDevThirdPartyTunnel', '__orivonDevIntegrations', '__orivonDevTabTunnel', '__orivonDevAskConfirmation', 'ORIVON_TEST_INTEGRATION_IDLE_MS', 'ORIVON_TEST_ESPLORA_URL', 'ORIVON_TEST_THORNODE_URL', 'ORIVON_TEST_BOLTZ_URL',
   '__orivonDevWebauthnProbe', '__orivonDevWebauthnShim', 'ORIVON_DEV_WEBAUTHN_PROBE', 'orivon-dev:webauthn-probe',
-  '__orivonDevWallet', 'ORIVON_TEST_WALLET_MNEMONIC', '__orivonDevPayments', 'ORIVON_TEST_PAYMENTS_POLL_MS', '__orivonDevModels', '__orivonDevWebFetch', '__orivonDevPublishGate', '__orivonDevAnnouncer'
+  '__orivonDevWallet', 'ORIVON_TEST_WALLET_MNEMONIC', '__orivonDevPayments', 'ORIVON_TEST_PAYMENTS_POLL_MS', '__orivonDevModels', '__orivonDevClaudeCode', 'ORIVON_TEST_CLAUDE_CODE', '__orivonDevWebFetch', '__orivonDevPublishGate', '__orivonDevAnnouncer'
 ]
 
 /** Retained as the single-marker name earlier callers import. */
