@@ -151,7 +151,7 @@ describe('a widget added while a file of the registry cannot be used', () => {
     let calls = 0
     const flaky = createWidgetAdder({
       loader: { readManifest: async () => manifest([WEATHER]) },
-      integrations: { privateSession: false, holdsUnreadableId: () => false, blockedFiles: () => ['installed.json'], wouldRefuse: () => { calls += 1; return undefined }, entries: () => [], change: () => ({ ok: false, reason: 'list-unreadable' }) },
+      integrations: { privateSession: false, holdsUnreadableId: () => false, roomForRows: () => 1024, blockedFiles: () => ['installed.json'], wouldRefuse: () => { calls += 1; return undefined }, entries: () => [], change: () => ({ ok: false, reason: 'list-unreadable' }) },
       ask: async () => ({ response: 1, checkboxChecked: false }),
       now: () => 42
     })
