@@ -29,6 +29,7 @@ import { createWeb3ScoreProvider } from './builtin-providers/web3-score.js'
 import { isConnectionLevel, type ConnectionSource } from './connection-levels.js'
 import { createHostedProviders, servedByRoutes } from './hosted-providers.js'
 import { installModels } from './install-models.js'
+import { installWebFetch } from './install-web-fetch.js'
 import type { ModelInputs } from './install-models.js'
 import { createRegistryProviders } from './registry-providers.js'
 import { answersGroup } from './standard-router.js'
@@ -91,6 +92,8 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, connect
   }), { core: true })
   // Content a page fetches by its address is read by the browser through the person's rows for its type, never by a provider an integration adds.
   standards.providers.add(createDataFetchProvider(verifier, env), { core: true })
+  // A public page is read as text by the browser too, for an integration that asks, after the person said yes to its website.
+  installWebFetch(ctx, standards, env)
   rateBuiltins(standards.connectionLevels)
   standards.connectionLevels.attach(connectionSourceOf(ctx, connectionScores))
 

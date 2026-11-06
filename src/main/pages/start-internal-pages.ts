@@ -103,6 +103,7 @@ import { nodeLoaderStorage } from '../../loader/cache/node-storage.js'
 import { createPermissionsController, displayableName } from '../permissions/permissions.js'
 import type { SubsystemContext } from '../registry.js'
 import { modelsSlot } from '../registry-models.js'
+import { webFetchSlot } from '../registry-web-fetch.js'
 import { hasRunner, openRunnerSheet } from '../integration-host/runner-sheet.js'
 import { createConfirmPanelSource } from '../integration-host/confirm-panel.js'
 import { openAccountSetup, setupAccounts } from '../integration-host/account-setup.js'
@@ -361,7 +362,7 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
       now: Date.now
     }),
     sites: sitesDomain(siteSettings, { isPrivate: services.isPrivate, devices: deviceRows, declinedApps: { list: () => declinedApps()?.list() ?? [], remove: (origin) => declinedApps()?.remove(origin) === true } }),
-    siteData: siteDataDomain(() => session.defaultSession, undefined, (origins) => { for (const origin of origins) modelsSlot.get(ctx)?.forgetCallsOf(origin) }),
+    siteData: siteDataDomain(() => session.defaultSession, undefined, (origins) => { for (const origin of origins) { modelsSlot.get(ctx)?.forgetCallsOf(origin); webFetchSlot.get(ctx)?.forgetSite(origin) } }),
     localFileData: localFilesDomain({
       list: () => localFileApps()?.list() ?? [],
       deleteFile: async (key) => await deleteLocalFileData({ broker: ctx.broker, userDataPath: app.getPath('userData'), clearPartition: async (partition) => { await session.fromPartition(partition).clearData() } }, key),

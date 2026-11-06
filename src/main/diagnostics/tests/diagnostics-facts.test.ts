@@ -8,7 +8,7 @@ describe('buildDiagnostics', () => {
   const diagnostics = buildDiagnostics(FACTS)
 
   it('has the groups the notice describes, in order, and nothing else', () => {
-    expect(Object.keys(diagnostics)).toEqual(['app', 'system', 'gpu', 'displays', 'processes', 'browser', 'networks', 'models', 'recentCrashes', 'problems'])
+    expect(Object.keys(diagnostics)).toEqual(['app', 'system', 'gpu', 'displays', 'processes', 'browser', 'networks', 'models', 'webFetch', 'recentCrashes', 'problems'])
     expect(Object.keys(diagnostics.app)).toEqual(['commit', 'channel', 'electron', 'chromium', 'node', 'v8', 'packaged', 'uptimeSec'])
     expect(Object.keys(diagnostics.system)).toEqual(['platform', 'release', 'arch', 'cpus', 'cpuModel', 'memoryMb', 'freeMemoryMb', 'locale', 'session', 'desktop', 'ozone'])
     expect(Object.keys(diagnostics.browser)).toEqual(['windows', 'tabs', 'privateSession', 'tunnels', 'extensions', 'appSockets', 'settings'])
@@ -36,6 +36,14 @@ describe('buildDiagnostics', () => {
     expect(stated).toEqual([reading])
     expect(Object.keys(stated[0] ?? {})).toEqual(['kind', 'billing', 'local', 'state', 'reason', 'calls', 'outcomes', 'inputTokens', 'outputTokens'])
     expect(JSON.stringify(stated)).not.toMatch(/My plan|example\.test|sk-secret/)
+  })
+
+  it('states the pages read for integrations by the website, who asked, how each read ended and the bytes, and nothing past the website', () => {
+    const reading = { caller: 'integration:ai-agent', origin: 'https://pages.example', reads: 3, outcomes: { read: 2, denied: 1 }, bytes: 4096 }
+    const wider = { ...reading, address: 'https://pages.example/private?token=abc', text: 'the page said this' }
+    const stated = buildDiagnostics({ ...FACTS, webFetch: { answers: { allowed: 2, unreadable: 0, blocked: false }, reads: [wider] } }).webFetch
+    expect(stated).toEqual({ answers: { allowed: 2, unreadable: 0, blocked: false }, reads: [reading] })
+    expect(JSON.stringify(stated)).not.toMatch(/token=abc|the page said|private/)
   })
 
   it('states how many tabs carry each tunnel choice, as counts and nothing else', () => {

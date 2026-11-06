@@ -46,6 +46,7 @@ export const FACTS: DiagnosticsFacts = {
   browser: { windows: 1, tabs: 3, privateSession: false, tunnels: { tabs: { nym: 1, socks5: 0, direct: 0, integration: 0 } }, extensions: [{ id: 'abc', name: 'Ext', version: '1.0', enabled: true }], appSockets: [{ open: 5, inFlight: 2, allowance: 64 }], settings: { 'appearance.theme': 'system' } },
   networks: [{ id: 'light-client', status: 'Asleep', tone: 'idle', on: true }, { id: 'ipfs', status: 'Not running', tone: 'bad', on: true }, { id: 'swarm', status: 'Off', tone: 'idle', on: false }, { id: 'nym', status: 'Running', tone: 'ok', on: true }],
   models: [],
+  webFetch: { answers: { allowed: 0, unreadable: 0, blocked: false }, reads: [] },
   crashes: [CRASH],
   problems: [PROBLEM, OTHER_PROBLEM]
 }
