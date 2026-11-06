@@ -94,12 +94,12 @@ describe('what the sheet says of an earlier payment a node showed after its site
 
   it('says only one of the two can be mined when the new payment is built on the same coins', () => {
     const said = earlierPayments([late({ from: ACCOUNT_B })], paying())
-    expect(said.lines[0]).toBe('An earlier payment (0.0001 BTC for shop.eth, to bc1qw508d6qe...7kv8f3t4) that its site was told had failed is now being mined. This payment is built on the same coins, so only one of the two can be mined and you cannot pay twice.')
+    expect(said.lines[0]).toBe('An earlier payment (0.0001 BTC for shop.eth, to bc1qw508d6qe...7kv8f3t4) that its site was told had failed is now being mined. This payment is built on the same coins, so only one of the two can be mined and you cannot pay twice. If that cannot be done, the payment is not made.')
   })
 
   it('says a payment to someone else is built on the coins of one that is being mined', () => {
     const said = earlierPayments([late({ origin: 'https://other.eth', payee: OTHER_PAYEE, from: ACCOUNT_B })], paying())
-    expect(said.lines).toEqual(['This payment is built on the coins of an earlier payment (0.0001 BTC for other.eth, to bc1qar0srrr7...zzwf5mdq) that its site was told had failed and is now being mined. Only one of the two can be mined.'])
+    expect(said.lines).toEqual(['This payment is built on the coins of an earlier payment (0.0001 BTC for other.eth, to bc1qar0srrr7...zzwf5mdq) that its site was told had failed and is now being mined. Only one of the two can be mined. If that cannot be done, the payment is not made.'])
   })
 
   it('names it with the ones that may still arrive', () => {
@@ -110,22 +110,49 @@ describe('what the sheet says of an earlier payment a node showed after its site
 })
 
 describe('the length of the sentences about earlier payments', () => {
+  const REFUSED = 'If that cannot be done, the payment is not made.'
   const SITE = `${'s'.repeat(56)}.eth`
+  /** A host name as long as one may be: 253 characters in labels of at most 63. */
+  const LONGEST = [63, 63, 63, 61].map((length) => 'h'.repeat(length)).join('.')
+  /** The longest amount and unit a stored payment may hold. */
+  const AMOUNT = `${'9'.repeat(30)}.${'9'.repeat(30)}`
+
+  /** Every sentence the module writes for one earlier payment, late or not, for each reason it is named and with or without a route. */
+  const sentencesFor = (host: string, over: Partial<PendingPayment> = {}): Array<{ readonly late: boolean, readonly line: string }> => [false, true].flatMap((late) => {
+    const pending = (more: Partial<PendingPayment>): PendingPayment => earlier({ origin: `https://${host}`, ...over, ...(late ? { late: true as const } : {}), ...more })
+    return [
+      earlierPayments([pending({})], paying({ origin: `https://${host}` })),
+      earlierPayments([pending({ payee: OTHER_PAYEE })], paying({ origin: `https://${host}`, addresses: [] })),
+      earlierPayments([pending({ from: ACCOUNT_B })], paying({ origin: `https://${host}` })),
+      earlierPayments([pending({ payee: OTHER_PAYEE, from: ACCOUNT_B })], paying({ origin: 'https://other.eth', addresses: [] })),
+      earlierPayments([pending({})], paying({ origin: `https://${host}`, bitcoin: undefined }))
+    ].flatMap((said) => said.lines.map((line) => ({ late, line })))
+  })
 
   it('keeps every sentence whole for a site name of 60 characters, within what the sheet keeps', () => {
     expect(SITE).toHaveLength(60)
-    const sentences = [false, true].flatMap((late) => {
-      const pending = (over: Partial<PendingPayment>): PendingPayment => earlier({ origin: `https://${SITE}`, amount: '0.000000000001', ...(late ? { late: true as const } : {}), ...over })
-      return [
-        earlierPayments([pending({})], paying({ origin: `https://${SITE}` })),
-        earlierPayments([pending({ payee: OTHER_PAYEE })], paying({ origin: `https://${SITE}`, addresses: [] })),
-        earlierPayments([pending({ from: ACCOUNT_B })], paying({ origin: `https://${SITE}` })),
-        earlierPayments([pending({ payee: OTHER_PAYEE, from: ACCOUNT_B })], paying({ origin: 'https://other.eth', addresses: [] })),
-        earlierPayments([pending({})], paying({ origin: `https://${SITE}`, bitcoin: undefined }))
-      ].flatMap((said) => said.lines)
-    })
+    const sentences = sentencesFor(SITE, { amount: '0.000000000001' })
     expect(sentences).toHaveLength(10)
-    for (const sentence of sentences) expect(sentence.length, sentence).toBeLessThanOrEqual(MAX_EARLIER_LENGTH)
-    expect(sentences.some((sentence) => sentence.includes(SITE) && sentence.endsWith('If that cannot be done, the payment is not made.'))).toBe(true)
+    for (const { line } of sentences) expect(line.length, line).toBeLessThanOrEqual(MAX_EARLIER_LENGTH)
+    expect(sentences.some(({ line }) => line.includes(SITE) && line.endsWith(REFUSED))).toBe(true)
+  })
+
+  it('keeps every sentence within what the sheet keeps for a host of 253 characters and the longest amount and unit, naming the site shortened', () => {
+    expect(LONGEST).toHaveLength(253)
+    const sentences = sentencesFor(LONGEST, { amount: AMOUNT, unit: 'W'.repeat(12) })
+    expect(sentences).toHaveLength(10)
+    for (const { line } of sentences) {
+      expect(line.length, line).toBeLessThanOrEqual(MAX_EARLIER_LENGTH)
+      expect(line).not.toContain(LONGEST)
+    }
+    expect(sentences.filter(({ line }) => line.includes(`${LONGEST.slice(0, 40)}...${LONGEST.slice(-21)}`)).length).toBeGreaterThan(0)
+  })
+
+  it('ends each late sentence about a payment built on the same coins with the words that say the payment is not made', () => {
+    for (const host of [SITE, LONGEST]) {
+      const built = sentencesFor(host).filter(({ late, line }) => late && (/(?<!not )built on the same coins/.test(line) || line.includes('built on the coins of')))
+      expect(built).toHaveLength(2)
+      for (const { line } of built) expect(line.endsWith(REFUSED), line).toBe(true)
+    }
   })
 })

@@ -24,27 +24,36 @@ export interface EarlierPayments {
 
 const NONE: EarlierPayments = { lines: [], warns: false }
 
-const site = (origin: string): string => origin.replace(/^[a-z][a-z0-9+.-]*:\/\//i, '')
+/** The longest site name a sentence carries whole: a host name may run to 253 characters, which would cut the sentence's last clause off. */
+const MAX_SITE = 64
+
+const site = (origin: string): string => {
+  const host = origin.replace(/^[a-z][a-z0-9+.-]*:\/\//i, '')
+  return host.length <= MAX_SITE ? host : `${host.slice(0, 40)}...${host.slice(-21)}`
+}
 const shortened = (value: string): string => value.length <= 24 ? value : `${value.slice(0, 12)}...${value.slice(-8)}`
 const named = (payment: PendingPayment): string => `${payment.amount} ${payment.unit} for ${site(payment.origin)}, to ${shortened(payment.payee)}`
 
 /** Why an earlier payment matters to the new one: it paid a payee the page accepts, it was made for the same site, or the new payment is built on its coins. */
 type Concern = 'payee' | 'site' | 'coins'
 
+/** The last clause of a sentence about a payment built on the coins of an earlier one: when the earlier one's coins cannot be spent again, the new payment is refused. */
+const NOT_MADE = 'If that cannot be done, the payment is not made.'
+
 /** One that may still arrive: no node shows it. */
 function waitingLine (payment: PendingPayment, concern: Concern, bound: boolean | undefined): string {
   if (concern === 'coins') return `This payment is built on the coins of an earlier payment (${named(payment)}) that the network has not shown. Only one of the two can be mined: if this one is, that payment never arrives.`
   const earlier = `An earlier payment (${named(payment)}) was sent and the network has not shown it, so it may still arrive.`
-  if (bound === true) return `${earlier} This payment is built on the same coins, so only one of the two can be mined and you cannot pay twice. If that cannot be done, the payment is not made.`
+  if (bound === true) return `${earlier} This payment is built on the same coins, so only one of the two can be mined and you cannot pay twice. ${NOT_MADE}`
   if (bound === false) return `${earlier} This payment is not built on the same coins, so both could be mined${concern === 'payee' ? ' and you would pay twice.' : '; if this pays for the same thing, you would pay twice.'}`
   return `${earlier} A payment now could be mined beside it.`
 }
 
 /** One a node showed after its site was told it had failed: it is being mined. */
 function lateLine (payment: PendingPayment, concern: Concern, bound: boolean | undefined): string {
-  if (concern === 'coins') return `This payment is built on the coins of an earlier payment (${named(payment)}) that its site was told had failed and is now being mined. Only one of the two can be mined.`
+  if (concern === 'coins') return `This payment is built on the coins of an earlier payment (${named(payment)}) that its site was told had failed and is now being mined. Only one of the two can be mined. ${NOT_MADE}`
   const earlier = `An earlier payment (${named(payment)}) that its site was told had failed is now being mined`
-  if (bound === true) return `${earlier}. This payment is built on the same coins, so only one of the two can be mined and you cannot pay twice.`
+  if (bound === true) return `${earlier}. This payment is built on the same coins, so only one of the two can be mined and you cannot pay twice. ${NOT_MADE}`
   return `${earlier}; ${concern === 'payee' ? 'paying again pays twice.' : 'if this pays for the same thing, paying again pays twice.'}`
 }
 
