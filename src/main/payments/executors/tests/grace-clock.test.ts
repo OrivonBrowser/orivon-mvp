@@ -73,6 +73,19 @@ describe('the grace after a send, on two clocks', () => {
     expect(sendRecorded(unstamped, graces)).toBe(true)
   })
 
+  it('remembers a send for as long as the process runs, however many are recorded after it and however long ago it was', () => {
+    const { time, graces } = clocks()
+    const unstamped = leg({ txid: '0x01' })
+    stampSend(graces, unstamped)
+    for (let at = 2; at < 1_200; at += 1) {
+      time.mono += 3 * REFUSAL_GRACE_MS
+      time.wall += 3 * REFUSAL_GRACE_MS
+      stampSend(graces, leg({ txid: `0x${at.toString(16)}` }))
+    }
+    expect(sendRecorded(unstamped, graces)).toBe(true)
+    expect(sentLately(unstamped, graces)).toBe(false)
+  })
+
   it('records a send only when the file or this process holds one', () => {
     const { graces } = clocks()
     expect(sendRecorded(leg(), graces)).toBe(false)

@@ -1,10 +1,9 @@
-import { bytesToHex } from '@noble/hashes/utils.js'
 import { describe, expect, it } from 'vitest'
+import { createBoltzExecutor } from '../boltz.js'
 import { MEMPOOL_GIVE_UP_MS } from '../bitcoin-transfer.js'
 import { REFUSAL_GRACE_MS } from '../executor.js'
-import { PortError } from '../ports.js'
 import { NOW, rig, TIMEOUT } from './boltz-rig.js'
-import { mine, sent } from './boltz-steps.js'
+import { claim, mine, sent } from './boltz-steps.js'
 
 /** A lockup that was sent and is at the refund height: neither the node nor the swap address shows it. */
 async function forgotten () {
@@ -16,53 +15,51 @@ async function forgotten () {
 }
 
 describe('a lockup of which a send was recorded, at the refund height, when neither the node nor the swap address shows it', () => {
-  it('sends the same bytes again, inside the grace of the last send too, and goes on to its refund once the node holds them', async () => {
+  it('sends nothing, reads the swap address at every step, and goes on to its refund once a block has the lockup late', async () => {
     const { r, state, executor } = await forgotten()
     r.w.now = NOW + 60_000
-    expect(await executor.advance(state, r.signal)).toMatchObject({ phase: 'confirming', broadcastAt: NOW + 60_000 })
-    expect(r.w.sent.map((raw) => bytesToHex(raw))).toEqual([state.signedHex, state.signedHex])
-    r.w.now += 1_000
-    expect(await executor.advance(state, r.signal)).toMatchObject({ phase: 'refund-pending', refundAfterBlock: TIMEOUT })
-    expect(r.w.settled).toEqual([])
-  })
-
-  it('waits while the node refuses the bytes, sending nothing it keeps, and goes on to its refund when a block has the lockup late', async () => {
-    const { r, state, executor } = await forgotten()
-    r.w.sendError = new PortError('rejected')
-    r.w.now = NOW + 2 * REFUSAL_GRACE_MS
+    r.w.historyCalls = 0
     expect(await executor.advance(state, r.signal)).toEqual(state)
-    r.w.now = NOW + 24 * 3_600_000
+    r.w.now += 24 * 3_600_000
     expect(await executor.advance(state, r.signal)).toEqual(state)
+    expect(r.w.historyCalls).toBe(2)
     expect(r.w.sent).toHaveLength(1)
     mine(r, state)
     expect(await executor.advance(state, r.signal)).toMatchObject({ phase: 'refund-pending', refundAfterBlock: TIMEOUT })
+    expect(r.w.sent).toHaveLength(1)
     expect(r.w.settled).toEqual([])
   })
 
-  it('is given up only MEMPOOL_GIVE_UP_MS after the later of the last send and the last time a read found it, and its swap is not settled', async () => {
+  it('is given up only MEMPOOL_GIVE_UP_MS after the later of its last send and the last time a read found it, sending nothing, and its swap is not settled', async () => {
     const { r, state, executor } = await forgotten()
-    r.w.sendError = new PortError('rejected')
     const last = Math.max(state.broadcastAt ?? state.signedAt, state.seenAt ?? 0)
     r.w.now = last + MEMPOOL_GIVE_UP_MS
     expect(await executor.advance(state, r.signal)).toEqual(state)
     r.w.now += 1
     expect(await executor.advance(state, r.signal)).toMatchObject({ phase: 'failed' })
+    expect(r.w.sent).toHaveLength(1)
     expect(r.w.settled).toEqual([])
   })
 
-  it('is not given up in a step whose resend the node took or that timed out, and counts the three days from that resend', async () => {
+  it('counts the three days from the last time a read found the lockup when that is later than its last send', async () => {
     const { r, state, executor } = await forgotten()
-    const last = Math.max(state.broadcastAt ?? state.signedAt, state.seenAt ?? 0)
-    r.w.sendError = new PortError('unknown')
-    r.w.now = last + MEMPOOL_GIVE_UP_MS + 1
-    const resent = await executor.advance(state, r.signal)
-    expect(resent).toMatchObject({ phase: 'confirming', broadcastAt: r.w.now })
-    r.w.sendError = new PortError('rejected')
-    r.w.now = (resent.broadcastAt ?? 0) + MEMPOOL_GIVE_UP_MS
-    expect(await executor.advance(resent, r.signal)).toEqual(resent)
-    r.w.now += 1
-    expect(await executor.advance(resent, r.signal)).toMatchObject({ phase: 'failed' })
-    expect(r.w.settled).toEqual([])
+    const seenAt = NOW + 48 * 3_600_000
+    const seen = { ...state, seenAt }
+    r.w.now = NOW + MEMPOOL_GIVE_UP_MS + 1
+    expect(r.w.now).toBeLessThan(seenAt + MEMPOOL_GIVE_UP_MS)
+    expect(await executor.advance(seen, r.signal)).toEqual(seen)
+    r.w.now = seenAt + MEMPOOL_GIVE_UP_MS + 1
+    expect(await executor.advance(seen, r.signal)).toMatchObject({ phase: 'failed' })
+  })
+
+  it('is not given up while this process is inside the grace of its launch on its own clock, however far the wall clock was set forward', async () => {
+    const { r, state } = await forgotten()
+    let mono = NOW
+    const launched = createBoltzExecutor({ ...r.deps, monotonic: () => mono })
+    r.w.now = Math.max(state.broadcastAt ?? state.signedAt, state.seenAt ?? 0) + MEMPOOL_GIVE_UP_MS + 1
+    expect(await launched.advance(state, r.signal)).toEqual(state)
+    mono += REFUSAL_GRACE_MS + 1
+    expect(await launched.advance(state, r.signal)).toMatchObject({ phase: 'failed' })
   })
 
   it('sends nothing of a lockup that was never sent, and fails it a grace after its signature', async () => {
@@ -73,5 +70,43 @@ describe('a lockup of which a send was recorded, at the refund height, when neit
     r.w.now = NOW + REFUSAL_GRACE_MS + 1
     expect((await executor.advance(started, r.signal)).phase).toBe('failed')
     expect(r.w.sent).toHaveLength(0)
+  })
+})
+
+describe('a lockup the node holds only in its mempool at the refund height', () => {
+  it('stays watched, its refund not due, until a block has it; bytes evicted meanwhile leave it watched too', async () => {
+    const { r, state, executor } = await forgotten()
+    r.w.confirmations.set(state.txid, 0)
+    expect(await executor.advance(state, r.signal)).toMatchObject({ phase: 'confirming' })
+    r.w.confirmations.delete(state.txid)
+    expect(await executor.advance(state, r.signal)).toMatchObject({ phase: 'confirming' })
+    r.w.confirmations.set(state.txid, 0)
+    expect(await executor.advance(state, r.signal)).toMatchObject({ phase: 'confirming' })
+    mine(r, state)
+    expect(await executor.advance(state, r.signal)).toMatchObject({ phase: 'refund-pending', refundAfterBlock: TIMEOUT })
+    expect(r.w.sent).toHaveLength(1)
+    expect(r.w.settled).toEqual([])
+  })
+
+  it('counts the three days a node may stay without it from the last time a read found it, which the steps that watch it move', async () => {
+    const { r, state, executor } = await forgotten()
+    r.w.confirmations.set(state.txid, 0)
+    r.w.now = NOW + 48 * 3_600_000
+    const watched = await executor.advance(state, r.signal)
+    expect(watched).toMatchObject({ phase: 'confirming', seenAt: r.w.now })
+    r.w.confirmations.delete(state.txid)
+    r.w.now = NOW + MEMPOOL_GIVE_UP_MS + 1
+    expect(await executor.advance(watched, r.signal)).toEqual(watched)
+    r.w.now = (watched.seenAt ?? 0) + MEMPOOL_GIVE_UP_MS + 1
+    expect(await executor.advance(watched, r.signal)).toMatchObject({ phase: 'failed' })
+    expect(r.w.settled).toEqual([])
+  })
+
+  it('is ended paid when its claim is already on chain', async () => {
+    const { r, state, executor } = await forgotten()
+    mine(r, state)
+    r.w.confirmations.set(state.txid, 0)
+    claim(r, state)
+    expect(await executor.advance(state, r.signal)).toMatchObject({ phase: 'done' })
   })
 })

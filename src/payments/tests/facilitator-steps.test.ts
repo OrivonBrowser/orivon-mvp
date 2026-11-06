@@ -68,6 +68,43 @@ describe('the steps a facilitator may ask the Account to sign', () => {
     expect(reason([sign(OTHER, 0n), sign(OTHER, 0n), sign(ROUTER, 1n), { kind: 'wait' }], { ...inEther, contracts: [ROUTER, OTHER], signs: 3 })).toBe('ok')
   })
 
+  describe('on a leg a token goes in, every request but the last', () => {
+    const named: StepBounds = { ...inToken, contracts: [ROUTER, USDC, OTHER, USDT] }
+    const transferFrom = (from: string, to: string, amount: bigint): Uint8Array => Uint8Array.from(Buffer.from(`23b872dd${from.slice(2).padStart(64, '0')}${to.slice(2).padStart(64, '0')}${amount.toString(16).padStart(64, '0')}`, 'hex'))
+
+    it('is the approval of the token that goes in, for at most the input, and the last request is any call on a named contract', () => {
+      expect(reason([sign(USDC, 0n, encodeApprove(ROUTER, 100_000_000n)), sign(ROUTER, 0n, new Uint8Array([9]))], named)).toBe('ok')
+      expect(reason([sign(USDC, 0n, encodeApprove(ROUTER, 1n)), sign(USDC, 0n, encodeApprove(ROUTER, 5n)), sign(ROUTER, 0n, new Uint8Array([9]))], { ...named, signs: 3 })).toBe('ok')
+      expect(reason([sign(ROUTER, 0n, new Uint8Array([9]))], { ...named, signs: 1 })).toBe('ok')
+    })
+
+    it('is refused when it is a call on a named contract that may pull the token with an allowance it already holds, whatever its calldata', () => {
+      expect(reason([sign(ROUTER, 0n, new Uint8Array([9])), sign(ROUTER, 0n, new Uint8Array([9]))], named)).toBe('early-call')
+      expect(reason([sign(OTHER, 0n), sign(ROUTER, 0n)], named)).toBe('early-call')
+      expect(reason([sign(ROUTER, 0n, encodeDepositWithExpiry(ROUTER, USDC, 100n, '=:ETH.ETH:0xabc', 99n)), sign(ROUTER, 0n)], named)).toBe('early-call')
+    })
+
+    it('is refused when it is a transferFrom, on the token or on a named contract', () => {
+      expect(reason([sign(USDC, 0n, transferFrom(OTHER, ATTACKER, 1n)), sign(ROUTER, 0n)], named)).toBe('token-call')
+      expect(reason([sign(OTHER, 0n, transferFrom(OTHER, ATTACKER, 1n)), sign(ROUTER, 0n)], named)).toBe('token-call')
+    })
+
+    it('is refused when it is an approval of another token, or above what the leg takes in', () => {
+      expect(reason([sign(USDT, 0n, encodeApprove(ROUTER, 1n)), sign(ROUTER, 0n)], named)).toBe('token-call')
+      expect(reason([sign(OTHER, 0n, encodeApprove(ROUTER, 1n)), sign(ROUTER, 0n)], named)).toBe('token-call')
+      expect(reason([sign(USDC, 0n, encodeApprove(ROUTER, 100_000_001n)), sign(ROUTER, 0n)], named)).toBe('approval-too-high')
+    })
+
+    it('is refused when two approvals name two spenders', () => {
+      expect(reason([sign(USDC, 0n, encodeApprove(ROUTER, 1n)), sign(USDC, 0n, encodeApprove(OTHER, 1n)), sign(ROUTER, 0n)], { ...named, signs: 3 })).toBe('approval-spender')
+    })
+
+    it('is not held to this on a leg the coin goes in, where a request before the last moves no coin', () => {
+      const two = { ...inEther, contracts: [ROUTER, OTHER], signs: 2 }
+      expect(reason([sign(OTHER, 0n, new Uint8Array([9])), sign(ROUTER, ONE_ETH)], two)).toBe('ok')
+    })
+  })
+
   it('refuses a request that is not a decimal value, calldata that is not hex or is too long', () => {
     expect(reason([sign(ROUTER, 0n, new Uint8Array(), { value: '0x10' })], inEther)).toBe('bad-value')
     expect(reason([sign(ROUTER, 0n, new Uint8Array(), { value: '-1' })], inEther)).toBe('bad-value')

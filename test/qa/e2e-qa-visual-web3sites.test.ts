@@ -12,6 +12,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
+import type { Integration } from '../../src/contracts/index.js'
 import { markColor } from '../../src/renderer/pages/settings/passwords/passwords-model.js'
 import { appManifest, grantApp, pageCall, startAppServer } from '../app-behaviours/app-behaviour-support.js'
 import { runPhase } from '../support/e2e-helpers.js'
@@ -135,7 +136,8 @@ for (const scheme of SCHEMES) {
         const feed = await keepCatalogueFeed(dir, feedText('Atlas picks', [{ address: 'fixture.eth', name: 'Fixture entry' }]))
         seedInstalledIntegrations(dir, ATLAS, [
           { type: 'web3-score', id: 'score', name: 'Atlas score', address: 'atlas.eth' },
-          { type: 'catalogue', id: 'picks', name: 'Atlas picks', feed }
+          { type: 'catalogue', id: 'picks', name: 'Atlas picks', feed },
+          { type: 'library', id: 'helper', name: 'Atlas helper', library: 'lib.helper@1.0.0', module: 'lib/helper.wasm', hash: 'a'.repeat(64) } as unknown as Integration
         ])
       }
     })
@@ -150,20 +152,31 @@ for (const scheme of SCHEMES) {
         await remove.click()
         await settings.evaluate(() => { const active = document.activeElement; if (active instanceof HTMLElement) active.blur() })
         const line = open.locator('#w3s-armed-integrations')
-        check('the armed Delete says what the site added stays unless ticked', await waitFor(async () => (await line.textContent().catch(() => null)) === 'Press again to delete. What atlas.example added to your browser stays there unless you tick it:', 15_000), String(await line.textContent().catch(() => null)))
-        check('and lists each integration with its box unticked', JSON.stringify(await removeChoices(open)) === JSON.stringify(['Atlas score (Web3 Score)|unticked', 'Atlas picks (catalogue)|unticked']))
+        check('the armed Delete says the integrations and extensions the site added stay unless ticked', await waitFor(async () => (await line.textContent().catch(() => null)) === 'Press again to delete. The integrations and extensions atlas.example added to your browser stay there unless you tick them:', 15_000), String(await line.textContent().catch(() => null)))
+        check('and lists each integration with its box unticked, and not the library', JSON.stringify(await removeChoices(open)) === JSON.stringify(['Atlas score (Web3 Score)|unticked', 'Atlas picks (catalogue)|unticked']))
+        const libraries = open.locator('#w3s-armed-libraries')
+        check('and says the library stays while an integration does', await waitFor(async () => (await libraries.textContent().catch(() => null)) === 'Its libraries stay while an integration of atlas.example stays: Atlas helper.', 15_000), String(await libraries.textContent().catch(() => null)))
         await scrollTo(settings, 'li.w3s-site.open', 'end')
         await state(check, app, `web3sites-delete-armed-integrations-${scheme}`, {
-          expected: 'orivon://settings/apps with the row "Atlas site" open. Under the grey stored line, the bar of buttons ("Open folder" dimmed, "Export...", "Import..." and on the right a solid red button with white text "Click again to delete"), under the bar one line of small red text that reads "Press again to delete. What atlas.example added to your browser stays there unless you tick it:", and under that line two rows, each a small square box with nothing in it followed by a name and a grey kind in brackets: "Atlas score (Web3 Score)" and "Atlas picks (catalogue)". Both boxes are empty. The rows sit whole inside the panel, aligned on the left with the line above, and do not overlap the buttons; the second row is the last content before the bottom edge of the window. No row is lit as if the pointer were on it.',
-          action: 'Granted a site a permission with two installed integrations that it offered, opened its row in Settings and pressed Delete once.'
+          expected: 'orivon://settings/apps with the row "Atlas site" open. Under the grey stored line, the bar of buttons ("Open folder" dimmed, "Export...", "Import..." and on the right a solid red button with white text "Click again to delete"), under the bar small red text that wraps onto a second line and reads "Press again to delete. The integrations and extensions atlas.example added to your browser stay there unless you tick them:", and under that text two rows, each a small square box with nothing in it followed by a name and a grey kind in brackets: "Atlas score (Web3 Score)" and "Atlas picks (catalogue)". Both boxes are empty. Under the two rows, one line of small grey text that reads "Its libraries stay while an integration of atlas.example stays: Atlas helper." The rows and that line sit whole inside the panel, aligned on the left with the red text above, and do not overlap the buttons; the grey line is the last content before the bottom edge of the window. No row is lit as if the pointer were on it.',
+          action: 'Granted a site a permission with two installed integrations and a library that it offered, opened its row in Settings and pressed Delete once.'
         }, settings)
         await removeChoice(open, 'Atlas score').check()
         await settings.evaluate(() => { const active = document.activeElement; if (active instanceof HTMLElement) active.blur() })
         check('ticking a box keeps Delete armed and ticks only that row', await remove.textContent() === 'Click again to delete' && JSON.stringify(await removeChoices(open)) === JSON.stringify(['Atlas score (Web3 Score)|ticked', 'Atlas picks (catalogue)|unticked']))
+        check('and the library still stays', (await libraries.textContent().catch(() => null)) === 'Its libraries stay while an integration of atlas.example stays: Atlas helper.')
         await scrollTo(settings, 'li.w3s-site.open', 'end')
         await state(check, app, `web3sites-delete-armed-integrations-ticked-${scheme}`, {
-          expected: 'The same armed Delete as before, with the first row "Atlas score (Web3 Score)" now having its box filled in the accent colour with a white tick, and the second row "Atlas picks (catalogue)" still having an empty box. The red button still reads "Click again to delete". Nothing moved or overlaps, and no row is lit as if the pointer were on it.',
+          expected: 'The same armed Delete as before, with the first row "Atlas score (Web3 Score)" now having its box filled in the accent colour with a white tick, and the second row "Atlas picks (catalogue)" still having an empty box. The red button still reads "Click again to delete". The grey line under the rows still reads "Its libraries stay while an integration of atlas.example stays: Atlas helper." Nothing moved or overlaps, and no row is lit as if the pointer were on it.',
           action: 'Ticked the box of the first integration in the armed Delete.'
+        }, settings)
+        await removeChoice(open, 'Atlas picks').check()
+        await settings.evaluate(() => { const active = document.activeElement; if (active instanceof HTMLElement) active.blur() })
+        check('ticking every integration says the library goes with them', await waitFor(async () => (await libraries.textContent().catch(() => null)) === 'Its libraries go too, since no integration of atlas.example stays: Atlas helper.', 15_000), String(await libraries.textContent().catch(() => null)))
+        await scrollTo(settings, 'li.w3s-site.open', 'end')
+        await state(check, app, `web3sites-delete-armed-libraries-go-${scheme}`, {
+          expected: 'The same armed Delete as before, with both rows "Atlas score (Web3 Score)" and "Atlas picks (catalogue)" now having their boxes filled in the accent colour with a white tick. The red button still reads "Click again to delete". The grey line under the rows now reads "Its libraries go too, since no integration of atlas.example stays: Atlas helper." and fits on one line or wraps whole inside the panel. Nothing moved or overlaps, and no row is lit as if the pointer were on it.',
+          action: 'Ticked the box of the second integration too, so no integration of the site stays.'
         }, settings)
       })
     } finally {

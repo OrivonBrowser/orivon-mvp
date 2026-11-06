@@ -3,7 +3,7 @@
 // site's `apps/<hash>` pin, so the site's own update and its Delete of that pin neither move nor break it. Pinning a newer
 // bundle keeps the tree it replaces for as long as a record names it (`bundle-retention.ts`), so an update that fails after
 // the pin can put the old files back, and prunes a kept tree once none does.
-import { rm } from 'node:fs/promises'
+import { rm, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { originHash } from '../../broker/grants/origin-hash.js'
 import { parsePinRecord } from '../../broker/policy/pin.js'
@@ -25,8 +25,8 @@ export type PinResult =
 export interface IntegrationBundles {
   /** The hash of the bundle pinned for the origin's integrations; undefined when none is, or its record cannot be read. */
   pinnedHash: (origin: string) => Promise<string | undefined>
-  /** The origins that have a bundle pinned, in a store of this root. */
-  pinnedOrigins: () => Promise<readonly string[]>
+  /** Whether the origin has a folder in this store, whatever it holds: a pin that cannot be read does not make the files nobody's. */
+  holdsFiles: (origin: string) => Promise<boolean>
   /** Downloads and verifies the bundle `read` described, from the same root, into staging. Nothing is pinned or served. */
   stage: (read: FirstManifestApp, hintedUrl: string, signal?: AbortSignal) => Promise<FirstBundle>
   /** Whether a fetched bundle holds a file at the path a declaration writes. */
@@ -101,7 +101,14 @@ export function createIntegrationBundles (options: IntegrationBundlesOptions): I
 
   return {
     pinnedHash,
-    pinnedOrigins: async () => await storage.listPinnedOrigins(),
+    holdsFiles: async (origin) => {
+      try {
+        await stat(folderOf(origin))
+        return true
+      } catch (error) {
+        return (error as NodeJS.ErrnoException).code !== 'ENOENT'
+      }
+    },
     stage: async (read, hintedUrl, signal) => await loader.fetchForInstall(read, hintedUrl, signal),
     hasFetched: (bundle, declaredPath) => entryOf(bundle, declaredPath) !== undefined,
     readFetched: async (bundle, declaredPath, maxBytes) => {
