@@ -7,13 +7,14 @@
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-integration-install.test.ts
 import { createHash } from 'node:crypto'
-import { existsSync, readdirSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
 import { codeGrantStorageFor } from '../../src/broker/grants/node-code-grant-storage.js'
 import { originHash } from '../../src/broker/grants/origin-hash.js'
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'
+import { blockedWords } from '../../src/main/integrations/blocked-lists.js'
 import { readStoredGrants } from '../../src/main/integrations/grant-store.js'
 import { readInstalledEntries } from '../../src/main/integrations/registry-store.js'
 import { moduleJson } from '../../src/standards/tests/module-fixture.js'
@@ -92,16 +93,22 @@ const installedIds = (userData: string): string[] => [...new Set(readInstalledEn
 const heldBy = (userData: string, principal: string): ReadonlyArray<{ code: string, group: string, askedAtInstall?: boolean }> => codeGrantStorageFor(userData, false).read(principal) ?? []
 const codesOf = (userData: string, id: string): string[] => heldBy(userData, principalOf(id)).map((row) => `${row.code}.${row.group}`)
 
+/** The site that offers the four integrations, as a version and a score name give its files, and the feed one of them lists. */
+async function offeredSite (): Promise<{ site: (version: string, scoreName?: string) => Promise<Record<string, string>>, feed: string }> {
+  const module = moduleJson()
+  module.code = TRADE
+  const body = JSON.stringify(module)
+  const standard = { code: TRADE, file: 'trade.json', body, hash: sha256(body) }
+  const feed = feedText('Fixture feed', [{ address: 'fixture.eth', name: 'Fixture entry' }])
+  const feedUrl = `ipfs://${await feedCid(feed)}`
+  const site = (version: string, scoreName?: string): Promise<Record<string, string>> =>
+    withDeclaredTree(scoreSiteFiles({ version, scoreAddress: PROVIDER, feedUrl, standard, ...(scoreName === undefined ? {} : { scoreName }) }))
+  return { site, feed }
+}
+
 it('[app:integration-install-asks-once] [app:integration-remove-clears-grants] [app:integration-update-ignored-until-accepted] one question adds what a site offers under the integrations\' own principals, removing clears it, and a changed declaration changes nothing', async () => {
   await runPhase('integration-install', async (check) => {
-    const module = moduleJson()
-    module.code = TRADE
-    const body = JSON.stringify(module)
-    const standard = { code: TRADE, file: 'trade.json', body, hash: sha256(body) }
-    const feed = feedText('Fixture feed', [{ address: 'fixture.eth', name: 'Fixture entry' }])
-    const feedUrl = `ipfs://${await feedCid(feed)}`
-    const site = (version: string, scoreName?: string): Promise<Record<string, string>> =>
-      withDeclaredTree(scoreSiteFiles({ version, scoreAddress: PROVIDER, feedUrl, standard, ...(scoreName === undefined ? {} : { scoreName }) }))
+    const { site, feed } = await offeredSite()
     let rig: Rig | undefined
     let app: ElectronApplication | undefined
     try {
@@ -191,6 +198,56 @@ it('[app:integration-install-asks-once] [app:integration-remove-clears-grants] [
       check('the row keeps the name it was accepted under', readInstalledEntries(restored).find((entry) => entry.id === `${ORIGIN}#score`)?.name === 'Site score')
       check('the files held for it are those of the version accepted', readdirSync(bundleDirectory(restored)).includes('pin.json'))
       check('no native message box was opened', (await noNativeDialogs(app)).length === 0)
+    } finally {
+      if (app !== undefined) await closeElectron(app)
+      await rig?.close()
+    }
+  })
+}, TEST_TIMEOUT_MS)
+
+/** What a newer Orivon wrote: a list of a version this build does not read, holding one entry. */
+const NEWER_INSTALLED = JSON.stringify({ version: 2, entries: [{ id: `${ORIGIN}#other`, origin: ORIGIN, future: true }] })
+
+it('refuses an install while the list of installed integrations is one another version wrote: the words say which file and the way out, no question opens, and the file is the same with its copy beside it', async () => {
+  await runPhase('integration-install-list-unreadable', async (check) => {
+    const { site, feed } = await offeredSite()
+    let rig: Rig | undefined
+    let app: ElectronApplication | undefined
+    try {
+      rig = await startRig({ v1: await site('1.0.0'), provider: providerFiles(), feed }, {})
+      app = await launchPhase(rig, {
+        names: { [SITE]: 'v1', [PROVIDER]: 'provider' },
+        seed: (dir) => {
+          mkdirSync(join(dir, 'integrations'), { recursive: true })
+          writeFileSync(join(dir, 'integrations', 'installed.json'), NEWER_INSTALLED)
+        }
+      })
+      await stubNativeDialogs(app)
+      const userData = profileOf(app)
+      const file = join(userData, 'integrations', 'installed.json')
+
+      await startInstall(app)
+      const refused = await outcome(app, 1)
+      const words = blockedWords(['installed.json'])
+      check(`the install is refused before any question, as list-unreadable (${JSON.stringify(refused)})`, refused.outcome === 'refused' && refused.refusals?.length === 1 && refused.refusals[0]?.code === 'list-unreadable')
+      check(`the words name the file and the way out (${refused.refusals?.[0]?.words})`, refused.refusals?.[0]?.words === words && words.includes('integrations/installed.json') && words.includes('move integrations/installed.json out of the profile folder') && !words.includes('Try again'))
+      check('no question was opened', await questionGone(app))
+      check('the list is byte for byte what the newer version wrote', readFileSync(file, 'utf8') === NEWER_INSTALLED)
+      check('a copy of it was set aside beside it', existsSync(`${file}.corrupt`) && readFileSync(`${file}.corrupt`, 'utf8') === NEWER_INSTALLED)
+      check('nothing was added, no record was written and no file of the site was kept', readStoredGrants(userData).length === 0 && !existsSync(join(userData, 'integrations', 'grants.json')) && !existsSync(bundleDirectory(userData)))
+      check('no native message box was opened', (await noNativeDialogs(app)).length === 0)
+
+      // Moved out of the profile folder, as the words say, the next start has no list and the install is asked as usual.
+      await closeElectron(app, { keepProfile: true })
+      app = undefined
+      rmSync(file)
+      app = await launchPhase(rig, { names: { [SITE]: 'v1', [PROVIDER]: 'provider' }, reuse: userData })
+      await stubNativeDialogs(app)
+      await startInstall(app)
+      const asked = await openQuestion(app)
+      check('after the file is moved away, the install asks its question again', (await readQuestion(asked)).title.startsWith('Add 4 integrations from '))
+      await answerQuestion(app, 'Cancel')
+      check('and Cancel adds nothing', (await outcome(app, 1)).outcome === 'cancelled' && installedIds(userData).length === 0)
     } finally {
       if (app !== undefined) await closeElectron(app)
       await rig?.close()

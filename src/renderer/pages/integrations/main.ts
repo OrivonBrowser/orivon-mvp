@@ -26,7 +26,7 @@ const sideSlot = h('div', { className: 'side-slot' })
 const notice = h('div', { className: 'banner error', role: 'alert', hidden: true })
 const banner = h('div', { className: 'banner info', role: 'status', textContent: PRIVATE_WORDS, hidden: true })
 /** Over every view while a file of the registry cannot be used: the words are main's, with the file and the way out. */
-const blocked = h('div', { className: 'banner error', role: 'alert', hidden: true })
+const blocked = h('div', { className: 'banner error blocked', role: 'alert', hidden: true })
 const content = h('div', { className: 'view' })
 const live = h('p', { className: 'visually-hidden', role: 'status' })
 live.setAttribute('aria-live', 'polite')
