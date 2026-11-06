@@ -77,6 +77,8 @@ export interface SiteDataStatus {
   readonly keptRecords?: number
   /** How many of `keptRecords` are rows of installed.json. Absent from an older answer. */
   readonly keptRows?: number
+  /** The other sites a record kept for this one names too: setting it aside ends what their integrations were given as well. Absent from an older answer. */
+  readonly alsoFor?: readonly string[]
 }
 
 /** A library the site added to the browser, as the Delete question names it. */
@@ -305,9 +307,14 @@ export function keptRecordsWords (site: Pick<SiteRow, 'display'>, status: SiteDa
   const records = keptCount(status)
   if (records === 0) return undefined
   const them = records === 1 ? 'it' : 'them'
-  return ticked?.has(KEPT_RECORDS_ID) === true
-    ? `Orivon copies ${keptFilesWords(status)} first, then sets ${them} aside and takes back what the integrations ${records === 1 ? 'it holds were' : 'they hold were'} given (their grants, their use of an Account and the choice to run them for ${domainOf(site)}).`
-    : `${records === 1 ? 'It stays' : 'They stay'} as written, and so do the integrations ${records === 1 ? 'it holds' : 'they hold'}, what they were given, and the libraries and files of ${domainOf(site)}.`
+  if (ticked?.has(KEPT_RECORDS_ID) !== true) return `${records === 1 ? 'It stays' : 'They stay'} as written, and so do the integrations ${records === 1 ? 'it holds' : 'they hold'}, what they were given, and the libraries and files of ${domainOf(site)}.`
+  return `Orivon copies ${keptFilesWords(status)} first, then sets ${them} aside and takes back what the integrations ${records === 1 ? 'it holds were' : 'they hold were'} given (their grants, their use of an Account and the choice to run them for ${domainOf(site)}).${alsoWords(status?.alsoFor ?? [])}`
+}
+
+/** The other sites a record kept for this one names, as a clause that says setting it aside takes it from them too; empty when it names none. */
+function alsoWords (others: readonly string[]): string {
+  if (others.length === 0) return ''
+  return ` A record kept for this site also names ${others.join(', ')}: setting it aside takes it from ${others.length === 1 ? 'that site' : 'those sites'} too, and ends what the integrations it holds there were given.`
 }
 
 /** Whether the libraries of the site go with this Delete: no integration of it stays, which is so once every integration listed is ticked, or when it listed none, and the records of it this version cannot read that hold it are set aside. */

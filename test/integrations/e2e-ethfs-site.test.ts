@@ -1,10 +1,13 @@
 // The EthFS Web3site, driven as a person drives it, from a real page in the real shell: it lists real mainnet files and opens one by pointer
 // or name, sandboxed and held against its address; it uploads a folder through the browser's one confirmation for the whole series and then
 // shows the tree of that upload, read back from the chain with every node checked; it refuses a name another file already holds and sends
-// nothing when the person rejects. The chain is a small one on loopback that runs the factory's and the FileStore's calls, and holds the bytes
+// nothing when the person rejects; and it shows a page kept on chain as its source, sending the frame nowhere, with the hidden characters
+// of a name spelled out. The chain is a small one on loopback that runs the factory's and the FileStore's calls, and holds the bytes
 // of three real mainnet files (test/support/ethfs-chain-fixture.ts); the Account holds the published BIP-39 test phrase.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-ethfs-site.test.ts
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -37,6 +40,32 @@ let ethfs: RunningEthfsChain
 let server: AppServer
 let view: Page
 let folder: string
+let probe: Probe
+
+interface Probe {
+  readonly origin: string
+  readonly requests: string[]
+  readonly connections: () => number
+  readonly close: () => Promise<void>
+}
+
+/** A loopback server that notes every connection and request made to it: what a page that sends a visitor elsewhere would reach. */
+async function startProbe (): Promise<Probe> {
+  const requests: string[] = []
+  let connections = 0
+  const server = createServer((request, response) => {
+    requests.push(request.url ?? '')
+    response.writeHead(200, { 'content-type': 'text/plain' }).end('reached')
+  })
+  server.on('connection', () => { connections += 1 })
+  await new Promise<void>((resolve) => { server.listen(0, '127.0.0.1', resolve) })
+  return {
+    origin: `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`,
+    requests,
+    connections: () => connections,
+    close: async () => { await new Promise<void>((resolve) => { server.close(() => { resolve() }); server.closeAllConnections() }) }
+  }
+}
 
 beforeAll(async () => {
   if (SNAKE === undefined || ZIPPED === undefined) throw new Error('the vectors lack a file the site lists')
@@ -52,6 +81,10 @@ beforeAll(async () => {
   await writeFile(join(folder, 'mysite', 'css', 'app.css'), 'body { margin: 0 }')
   await writeFile(join(folder, 'taken.txt'), 'bytes that are not the snake')
   await writeFile(join(folder, 'rejected.txt'), 'never stored')
+  probe = await startProbe()
+  await mkdir(join(folder, 'odd'), { recursive: true })
+  await writeFile(join(folder, 'odd', 'refresh.html'), `<!doctype html><meta http-equiv="refresh" content="0;url=${probe.origin}/refresh"><link rel="preconnect" href="${probe.origin}"><a href="${probe.origin}/click">go</a><p>kept on Ethereum</p>`)
+  await writeFile(join(folder, 'odd', 'photo\u202egpj.exe'), 'not a picture')
 
   const launched = await launchShell({ env: { ORIVON_TEST_WALLET_MNEMONIC: PHRASE, ORIVON_TEST_ETH_FIXTURES: JSON.stringify({}), ORIVON_TEST_ETH_RPC: ethfs.url } })
   app = launched.app
@@ -70,6 +103,7 @@ afterAll(async () => {
   await closeElectron(app).catch(() => {})
   await server?.close()
   await ethfs?.close()
+  await probe?.close()
   if (folder !== undefined) await rm(folder, { recursive: true, force: true })
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
@@ -225,4 +259,101 @@ it('sends nothing when the person rejects, and does not offer a name another fil
   expect(await confirmGone(app)).toBe(true)
   expect(ethfs.sent.length).toBe(before)
   expect(await noNativeDialogs(app)).toEqual([])
+}, QA_TEST_TIMEOUT_MS)
+
+it('shows a page kept on chain as its source and sends the frame nowhere, and spells out the hidden characters of a name', async () => {
+  await go('#/')
+  await view.waitForSelector('#pick-folder', { state: 'attached' })
+  await view.setInputFiles('#pick-folder', join(folder, 'odd'))
+  // The view still shows the plan of the file picked before, so the plan of this folder is waited for by what it lists.
+  await view.waitForFunction(() => Array.from(document.querySelectorAll('table.addresses tbody td')).some((cell) => (cell.textContent ?? '').startsWith('odd/')), undefined, { timeout: 30_000 })
+  // The names the person picked are spelled out too, in the pick and in the plan, before anything is signed.
+  expect(await view.locator('.picked td').allTextContents()).toContain('photo\\u{202e}gpj.exe')
+  expect(await view.locator('table.addresses tbody td').allTextContents()).toContain('odd/photo\\u{202e}gpj.exe')
+  expect(await view.locator('.picked, table.addresses').evaluateAll((nodes) => nodes.map((node) => node.textContent ?? '').join(''))).not.toContain('\u202e')
+  await view.click('#upload-send')
+  const sheet = await waitConfirm(app)
+  await pressConfirm(sheet)
+  expect(await waitFor(async () => await confirmGone(app), 20_000)).toBe(true)
+  await view.waitForSelector('#upload-state[data-state="done"]', { timeout: 60_000 })
+  const page = await view.evaluate(() => Array.from(document.querySelectorAll('.progress table tbody tr'))
+    .map((row) => ({ name: row.querySelector('td')?.textContent ?? '', title: row.querySelector('a')?.getAttribute('title') ?? '' }))
+    .find((file) => file.name === 'odd/refresh.html')?.title ?? '')
+  expect(page).toMatch(/^eth:\/\/0x[0-9a-f]{40}$/)
+  expect(await view.locator('.progress table tbody td').allTextContents()).toContain('odd/photo\\u{202e}gpj.exe')
+
+  // The page holds a redirect, a preconnect and a link, all to the probe. The frame shows its text and nothing else: it holds nothing a
+  // click could follow, stays on its own document, and the probe is never reached. (A policy inside a frame does not stop a click on
+  // a link from taking the frame to a network address.)
+  await go(`#/f/${page.slice('eth://'.length)}`)
+  await view.waitForSelector('iframe.frame', { timeout: 30_000 })
+  const frame = view.locator('iframe.frame')
+  expect(await frame.getAttribute('data-kind')).toBe('html')
+  const inner = await (await frame.elementHandle())?.contentFrame()
+  expect(inner, 'the preview frame').toBeDefined()
+  await view.waitForTimeout(3000)
+  const inside = await inner?.evaluate(() => ({
+    href: location.href,
+    text: document.querySelector('pre')?.textContent ?? null,
+    followable: document.querySelectorAll('a, area, form, iframe, link:not([rel="stylesheet"]), base, meta[http-equiv="refresh" i]').length
+  }))
+  expect(inside?.followable, 'the frame holds a link, a redirect or a preconnect the file supplied').toBe(0)
+  expect(inside?.href, `the frame stayed on its own document (Playwright says ${inner?.url() ?? '?'})`).toBe('about:srcdoc')
+  expect(inside?.text).toContain('<a href="')
+  expect(inside?.text).toContain('http-equiv="refresh"')
+  expect(((await frame.getAttribute('srcdoc')) ?? '')).toContain('&lt;meta http-equiv=&quot;refresh&quot;')
+  expect(await textOf('.file-body .preview .muted')).toContain('source')
+  expect(probe.requests).toEqual([])
+  expect(probe.connections()).toBe(0)
+
+  // A name the manifest lists is shown with its hidden characters spelled out, so it cannot read as another.
+  await go('#/uploads')
+  // The newest upload is the first on the list; an upload the person turned down before is listed too, and its tree is ready sooner.
+  await view.waitForSelector('section.upload:first-child .tree', { timeout: 30_000 })
+  const names = await view.locator('section.upload:first-child .node-name').allTextContents()
+  expect(names).toContain('photo\\u{202e}gpj.exe')
+  expect(names.join('')).not.toContain('\u202e')
+  expect(await noNativeDialogs(app)).toEqual([])
+}, QA_TEST_TIMEOUT_MS)
+
+it('keeps Upload off while the progress of a series cannot be read, and on again once it can', async () => {
+  await go('#/')
+  await view.waitForSelector('#pick-files', { state: 'attached' })
+  // The real view over a handle that starts a series and then cannot say how it goes, as a node that stops answering would.
+  // A string, so the shell test build leaves the dynamic import for the page to resolve.
+  await view.evaluate(`(async () => {
+    const { uploadView } = await import('/views/upload-view.js')
+    const pointer = '0x00000000000000000000000000000000000000b1'
+    const stub = {
+      readable: false,
+      pointerOf: async () => null,
+      uploadFile: async () => ({ id: 'stub-1', chainId: 1, state: 'sending', steps: [], files: [{ filename: 'stub.txt', pointer }] }),
+      uploadStatus: async (id) => {
+        if (!stub.readable) throw new Error('the node did not answer')
+        return { id, state: 'done', steps: [], files: [{ filename: 'stub.txt', pointer }] }
+      }
+    }
+    const host = document.createElement('div')
+    document.body.append(host)
+    uploadView(host, { ethfs: { handle: async () => stub }, inOrivon: true, storage: null, pollMs: 5 })
+    window.stubUpload = { stub, host }
+    const input = host.querySelector('#pick-files')
+    const transfer = new DataTransfer()
+    transfer.items.add(new File(['hello'], 'stub.txt', { type: 'text/plain' }))
+    input.files = transfer.files
+    input.dispatchEvent(new Event('change'))
+  })()`)
+  const inView = (selector: string) => `window.stubUpload.host.querySelector(${JSON.stringify(selector)})`
+  await view.waitForFunction(`${inView('#plan-transactions')} !== null`, undefined, { timeout: 30_000 })
+  await view.waitForFunction(`${inView('#upload-send')}.disabled === false`, undefined, { timeout: 30_000 })
+  await view.evaluate(`${inView('#upload-send')}.click()`)
+  await view.waitForFunction(`${inView('#upload-unread')} !== null`, undefined, { timeout: 30_000 })
+  expect(await view.evaluate(`${inView('#upload-send')}.disabled`), 'Upload stays off while the series may still be sending').toBe(true)
+
+  await view.evaluate('window.stubUpload.stub.readable = true')
+  await view.evaluate(`${inView('#upload-recheck')}.click()`)
+  await view.waitForFunction(`${inView('#upload-state')}?.dataset.state === 'done'`, undefined, { timeout: 30_000 })
+  expect(await view.evaluate(`${inView('#upload-unread')}`)).toBeNull()
+  await view.waitForFunction(`${inView('#upload-send')}.disabled === false`, undefined, { timeout: 30_000 })
+  await view.evaluate('window.stubUpload.host.remove()')
 }, QA_TEST_TIMEOUT_MS)

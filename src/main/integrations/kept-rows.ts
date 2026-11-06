@@ -21,7 +21,7 @@ const MAX_COPIES_LISTED = 50
 export const setAsideRowsCopyName = (at: number): string => `installed.set-aside-${String(at)}.json`
 
 /**
- * The rows read as the records of grants.json are, which name a site and principals and say nothing of a bundle, so what is shared between the two stores (`heldFor`,
+ * The rows read as the records of grants.json are, which name a site and principals and say nothing of a bundle, so what is shared between the two stores (`namesSite`,
  * `keptSitesOf`, `heldBesides`) is written once.
  */
 export const asGrants = (rows: readonly UnreadRow[]): readonly UnreadGrant[] => rows.map((row) => ({ ...row, bundleHash: undefined, bundleUnreadable: false }))

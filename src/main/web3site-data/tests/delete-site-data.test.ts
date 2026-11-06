@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -460,7 +460,7 @@ describe('the step that forgets how a site was connected to the wallet', () => {
     expect(triage.state().next[ETH]).toBe(spent)
   })
 
-  it('is reported as failed, never as done, while the file of connections could not be read, and forgets nothing', async () => {
+  it('is reported as failed, never as done, while the file of connections could not be read, and writes the forget down', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'orivon-delete-connections-'))
     try {
       mkdirSync(join(dir, CONNECTIONS_FILE))
@@ -471,7 +471,8 @@ describe('the step that forgets how a site was connected to the wallet', () => {
       const report = await deleteSiteData({ refusals: [], steps: [walletConnectionsStep((origin) => { connections.forget(origin) })] }, ORIGIN)
       error.mockRestore()
       expect(report).toEqual({ ok: false, failed: [walletConnectionsStep(() => {}).name] })
-      expect(connections.get(ORIGIN, ETH)).toBeDefined()
+      expect(connections.get(ORIGIN, ETH)).toBeUndefined()
+      expect(readdirSync(dir)).toContain('connections-owed.json')
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }

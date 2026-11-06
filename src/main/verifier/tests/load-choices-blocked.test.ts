@@ -105,6 +105,22 @@ describe('a store whose file is left as it is', () => {
     expect(lines.join('\n')).toContain('dropped')
   })
 
+  it('does not say the forgets it owes were dropped when the list of them could not be written, and keeps them on it', () => {
+    const file = seeded(NEWER)
+    expect(() => { open(file).forget(SITE) }).toThrow()
+    rmSync(file)
+    const stuck = `${owedOf(file)}.${String(process.pid)}.tmp`
+    mkdirSync(stuck)
+    const lines: string[] = []
+
+    new LoadChoicesStore(file, undefined, (line) => { lines.push(line) }).get(SITE)
+    rmSync(stuck, { recursive: true })
+
+    expect(lines.join('\n')).toContain('could not be taken off the list')
+    expect(lines.join('\n')).not.toContain('dropped')
+    expect(JSON.parse(textOf(owedOf(file)))).toEqual({ version: 1, origins: [SITE] })
+  })
+
   it('leaves a store that reads its file, and a private session, with nothing owed and nothing refused', () => {
     const file = seeded(READABLE)
     const store = open(file)

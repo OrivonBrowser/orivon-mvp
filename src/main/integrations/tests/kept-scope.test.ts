@@ -6,9 +6,11 @@ import { GrantStore, GrantStoreError } from '../grant-store.js'
 import { ORIGIN, OTHER_ORIGIN, cryptoDeclaration, grantFor, profile } from './support.js'
 
 // Which records of grants.json are kept "for a site" in the sense of the Delete question and of a set-aside: those this build cannot read that name the site,
-// and those that name none, which may be anyone's; never a readable record that only stands past the cap.
+// never one that names no site, which stays held for every site and goes with none, and never a readable record that only stands past the cap.
 const quiet = (): void => {}
 const grantsPath = (userData: string): string => join(userData, 'integrations', 'grants.json')
+const named = (site: string, id: string): Record<string, unknown> => ({ principal: `integration:${site}#${id}`, origin: site, declarationId: id, type: 'teleport' })
+const setAsideFiles = (userData: string): string[] => readdirSync(join(userData, 'integrations')).filter((name) => name.startsWith('grants.set-aside-'))
 
 function listing (records: readonly unknown[]): string {
   const userData = profile()
@@ -18,24 +20,44 @@ function listing (records: readonly unknown[]): string {
 }
 
 describe('a record this build cannot read that names no site', () => {
-  it('is kept for every site, listed under none, and taken by the set-aside of any site, which then stands for it', () => {
+  it('is kept for no site: no card, no count and nothing for a set-aside to take, and every site stays held by it', () => {
     const userData = listing([{ type: 'teleport' }])
+    const before = readFileSync(grantsPath(userData), 'utf8')
     const store = new GrantStore(userData, { writable: true, log: quiet })
-    expect(store.keptNamingFor(ORIGIN).length).toBe(1)
-    expect(store.keptNamingFor(OTHER_ORIGIN).length).toBe(1)
+    expect(store.keptNamingFor(ORIGIN)).toEqual([])
+    expect(store.keptNamingFor(OTHER_ORIGIN)).toEqual([])
     expect(store.keptSites()).toEqual([])
-    expect(store.keptNamingFor(ORIGIN)).toEqual([{ origins: [ORIGIN], principals: [], unnamed: true }])
-    expect(store.setAsideKept(ORIGIN, 1700000000000)).toMatchObject({ records: 1 })
-    expect(store.keptNamingFor(OTHER_ORIGIN).length).toBe(0)
-    expect(readFileSync(grantsPath(userData), 'utf8')).not.toContain('teleport')
-    expect(readdirSync(join(userData, 'integrations')).filter((name) => name.startsWith('grants.set-aside-'))).toHaveLength(1)
+    expect(store.holdsUnreadable(ORIGIN)).toBe(true)
+    expect(store.holdsUnreadable(OTHER_ORIGIN)).toBe(true)
+    expect(() => store.setAsideKept(ORIGIN, 1700000000000)).toThrow(GrantStoreError)
+    expect(readFileSync(grantsPath(userData), 'utf8')).toBe(before)
+    expect(setAsideFiles(userData)).toEqual([])
   })
 
-  it('does not stay as a hold on the principal a record that is not set aside names', () => {
-    const named = { principal: `integration:${OTHER_ORIGIN}#far`, origin: OTHER_ORIGIN, declarationId: 'far', type: 'teleport' }
-    const store = new GrantStore(listing([{ type: 'teleport' }, named]), { writable: true, log: quiet })
+  it('stays in the file when a record that names the site is set aside, and still holds every site', () => {
+    const userData = listing([{ type: 'teleport' }, named(ORIGIN, 'price')])
+    const store = new GrantStore(userData, { writable: true, log: quiet })
+    expect(store.keptNamingFor(ORIGIN)).toHaveLength(1)
+    expect(store.setAsideKept(ORIGIN, 1700000000000)).toMatchObject({ records: 1 })
+    expect(store.keptNamingFor(ORIGIN)).toEqual([])
+    expect(readFileSync(grantsPath(userData), 'utf8')).toContain('"type":"teleport"')
+    expect(readFileSync(grantsPath(userData), 'utf8')).not.toContain('price')
+    expect(store.holdsUnreadable(ORIGIN)).toBe(true)
+    expect(store.holdsUnreadable(OTHER_ORIGIN)).toBe(true)
+    expect(setAsideFiles(userData)).toHaveLength(1)
+  })
+
+  it('holds the principal of every site, so a set-aside of a record that names the site frees none of them', () => {
+    const store = new GrantStore(listing([{ type: 'teleport' }, named(OTHER_ORIGIN, 'far')]), { writable: true, log: quiet })
     expect(store.heldBesides(ORIGIN, `integration:${OTHER_ORIGIN}#far`)).toBe(true)
+    expect(store.heldBesides(OTHER_ORIGIN, `integration:${OTHER_ORIGIN}#far`)).toBe(true)
+    expect(store.heldBesides(OTHER_ORIGIN, `integration:${ORIGIN}#price`)).toBe(true)
+  })
+
+  it('does not hold a principal that the records which are set aside alone name', () => {
+    const store = new GrantStore(listing([named(OTHER_ORIGIN, 'far'), named(ORIGIN, 'price')]), { writable: true, log: quiet })
     expect(store.heldBesides(OTHER_ORIGIN, `integration:${OTHER_ORIGIN}#far`)).toBe(false)
+    expect(store.heldBesides(ORIGIN, `integration:${OTHER_ORIGIN}#far`)).toBe(true)
   })
 })
 

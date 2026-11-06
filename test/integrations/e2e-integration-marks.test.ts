@@ -3,16 +3,20 @@
 // when none has judged it. A built-in is judged like an installed integration. The mark names the provider, carries the red "!"
 // of a warning, and is drawn from what the providers last settled: the list opens at once and redraws as answers land. The
 // provider is a plain static server on loopback (a static build of web3-score-manager is the same), made the one provider on.
+// The lists that are not the generic one wear it too: the rows of the Loading table and the cards of the Extensions type.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-integration-marks.test.ts
 import type { Server } from 'node:http'
+import type { Locator } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors, closeElectron, mainOutput } from '../support/launch-electron.mjs'
 import { describeBuiltIns, entryPath, openIntegrations } from '../support/integrations-page-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
+import { seedExtensions } from '../support/extensions-fixtures.js'
+import type { InstalledExtension } from '../../src/main/extensions/registry.js'
 import { MARKS_FILE } from '../web3/score-provider-support.js'
-import { BUILT_INS, DESK_ID, PROVIDER_NAME, marksOf, seedMarkedProfile, startProvider } from './integration-marks-support.js'
+import { BUILT_INS, DESK_ID, EXTENSION_VERDICTS, LOAD_VERDICTS, PROVIDER_NAME, marksIn, marksOf, seedMarkedProfile, seedProviderProfile, startProvider } from './integration-marks-support.js'
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
@@ -94,6 +98,83 @@ it('draws the provider\'s own look on the mark and the chip it added, on a row a
     expect((await marksOf(unjudged, null))[0]).toMatchObject({ text: 'Web2.5', warned: true })
 
     expect(asked.filter((path) => path === '/score/marks.json')).toHaveLength(1)
+    expect(mainOutput(app)).not.toContain('uncaught exception')
+  } finally {
+    await closeElectron(app)
+    await close(provider.server)
+  }
+}, QA_TEST_TIMEOUT_MS * 2)
+
+it('draws on each row of the Loading table the mark its provider gave the source, and the red "!" of a warning, and keeps it clear of the mode', async () => {
+  const provider = await startProvider([], LOAD_VERDICTS)
+  const { app, chrome } = await launchShell({ env: { ORIVON_DEV_ORIGINS: '1' }, seedProfile: seedProviderProfile(provider.address) })
+  try {
+    const page = await openIntegrations(app, chrome, '/loading')
+    await page.waitForSelector('.load-order .lo-row')
+    const row = (id: string): Locator => page.locator(`.load-order .lo-row[data-id="${id}"]`)
+    const wearing = async (id: string): Promise<string> => (await marksIn(row(id))).map((mark) => mark.text).join('|')
+
+    // The table opens at once with Web? and the answers land without a reload.
+    expect(await waitFor(async () => (await wearing('ipfs-node')) === 'Web3' && (await wearing('https')) === 'Web2.5' && (await wearing('http')) === 'Web2', 15_000)).toBe(true)
+    expect((await marksIn(row('ipfs-node')))[0]?.name).toBe(`Integration level 4 (Web3), judged by ${PROVIDER_NAME}`)
+    expect((await marksIn(row('http')))[0]).toMatchObject({ warned: true })
+    expect((await marksIn(row('http')))[0]?.name).toBe(`Integration level 1 (Web2), judged by ${PROVIDER_NAME} · Warning: malware (${PROVIDER_NAME})`)
+
+    // A source nobody judged says so, as every other list does; the owner's own record is a row of the table like the rest.
+    expect((await marksIn(row('ethfs')))[0]).toMatchObject({ text: 'Web?', name: NO_JUDGEMENT, warned: false })
+    expect(await wearing('owner')).toBe('Web?')
+
+    // Every source wears one, the place of a record type no source gathers wears none, and a mark never covers the mode beside it.
+    const sources = await page.locator('.load-order .lo-row').count()
+    expect(sources).toBe(7)
+    expect(await page.locator('.load-order .lo-row .lo-marks .web3-mark').count()).toBe(sources)
+    expect(await page.locator('.load-order .lo-empty .web3-mark').count()).toBe(0)
+    const clear = await page.locator('.load-order .lo-row').evaluateAll((rows) => rows.every((each) => {
+      const marks = each.querySelector('.lo-marks')?.getBoundingClientRect()
+      const mode = each.querySelector('.lo-seg')?.getBoundingClientRect()
+      const box = each.getBoundingClientRect()
+      return marks !== undefined && mode !== undefined && marks.left >= box.left && marks.right <= mode.left && marks.width > 0
+    }))
+    expect(clear, 'a mark stays whole and ends before the mode').toBe(true)
+
+    // A change of mode draws the table again; the mark stays where it was.
+    await row('https').locator('.lo-seg button', { hasText: 'Off' }).click()
+    expect(await waitFor(async () => await row('https').evaluate((each) => each.classList.contains('off')), 8_000)).toBe(true)
+    expect(await wearing('https')).toBe('Web2.5')
+    expect(mainOutput(app)).not.toContain('uncaught exception')
+  } finally {
+    await closeElectron(app)
+    await close(provider.server)
+  }
+}, QA_TEST_TIMEOUT_MS * 2)
+
+it('draws on the card of each extension the mark of its row, and on the card of the built-in one that was taken away', async () => {
+  const provider = await startProvider([], EXTENSION_VERDICTS)
+  let seeded: readonly InstalledExtension[] = []
+  const { app, chrome } = await launchShell({
+    env: { ORIVON_DEV_ORIGINS: '1' },
+    sandbox: true,
+    seedProfile: seedProviderProfile(provider.address, (dir) => { seeded = seedExtensions(dir) })
+  })
+  try {
+    const page = await openIntegrations(app, chrome, '/type/extension')
+    const card = (name: string): Locator => page.locator('.ext-card', { has: page.locator('.ext-name', { hasText: name }) })
+    await page.waitForSelector('.ext-card')
+    expect(seeded.length).toBeGreaterThan(0)
+
+    // The extensions installed here are no integration a provider can name, so their cards say Web?; the built-in one that was
+    // taken away is judged, and its card wears the grade even though it is off.
+    expect(await waitFor(async () => (await marksIn(card('uBlock Origin'))).map((mark) => mark.text).join('|') === 'Web3', 15_000)).toBe(true)
+    expect((await marksIn(card('uBlock Origin')))[0]?.name).toBe(`Integration level 4 (Web3), judged by ${PROVIDER_NAME}`)
+    for (const extension of seeded) {
+      expect(await marksIn(card(extension.name))).toMatchObject([{ text: 'Web?', name: NO_JUDGEMENT, warned: false }])
+    }
+
+    // The mark sits on the name's line, before the chips, and the card still reads whole.
+    const order = await page.locator('.ext-card').first().locator('.ext-name-line > *').evaluateAll((parts) => parts.map((part) => part.className))
+    const marked = order.findIndex((name) => name.includes('row-marks'))
+    expect(marked, order.join(' | ')).toBeGreaterThan(0)
+    expect(marked, order.join(' | ')).toBeLessThan(order.findIndex((name) => name.includes('ext-chips')))
     expect(mainOutput(app)).not.toContain('uncaught exception')
   } finally {
     await closeElectron(app)

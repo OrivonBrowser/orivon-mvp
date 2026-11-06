@@ -37,6 +37,8 @@ export interface SiteDataStatus {
   readonly keptRecords: number
   /** How many of `keptRecords` are rows of installed.json, which the question says so, since a copy of that file is kept too. */
   readonly keptRows: number
+  /** The other sites a record kept for the site names too: a Delete that sets it aside ends what their integrations were given as well, and the question says so. */
+  readonly alsoFor: readonly string[]
 }
 
 export type OpenFolderReply = { readonly ok: true } | { readonly ok: false, readonly reason: string }

@@ -684,6 +684,16 @@ describe('the records of the site this version cannot read, in the question of a
     expect(keptRecordsWords(site, base, new Set())).toBeUndefined()
   })
 
+  it('say, when a record is kept for another site too, that setting it aside ends what that site\'s integration was given as well, and only when it is set aside', () => {
+    const one = withKept(1, { alsoFor: ['https://other.example'] })
+    expect(keptRecordsWords(site, one, firstTicked(one))).toContain('A record kept for this site also names https://other.example: setting it aside takes it from that site too, and ends what the integrations it holds there were given.')
+    const two = withKept(2, { alsoFor: ['https://a.example', 'https://b.example'] })
+    expect(keptRecordsWords(site, two, firstTicked(two))).toContain('also names https://a.example, https://b.example: setting it aside takes it from those sites too, and ends what the integrations it holds there were given.')
+    expect(keptRecordsWords(site, one, new Set())).not.toContain('also names')
+    expect(keptRecordsWords(site, withKept(1), firstTicked(withKept(1)))).not.toContain('also names')
+    expect(keptRecordsWords(site, withKept(1, { alsoFor: [] }), firstTicked(withKept(1)))).not.toContain('also names')
+  })
+
   it('do not stop the libraries of the site going with the last integration the person ticks, while they are set aside too', () => {
     const status = withKept(1, { libraries: [{ id: `${ORIGIN}#adder`, name: 'Shared adder' }] })
     expect(removalOf(status, new Set([`${ORIGIN}#score`, KEPT_RECORDS_ID])).libraries).toEqual([`${ORIGIN}#adder`])

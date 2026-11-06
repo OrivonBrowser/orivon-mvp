@@ -7,6 +7,7 @@ import { command } from '../../views/command.js'
 import type { PageContext as IntegrationsContext, TypeInfo, TypeView } from '../../types.js'
 import { EXTENSION_VIEWS } from './registry.js'
 import { pathFor } from './router.js'
+import { extensionRowsKey } from './rows-key.js'
 import type { Place as ExtensionPlace, ViewName } from './router.js'
 import { PageState } from './state.js'
 import type { PageContext } from './types.js'
@@ -51,9 +52,6 @@ function loaded (): Promise<void> {
   return ready
 }
 
-const extensionRowsOf = (ctx: IntegrationsContext): string =>
-  JSON.stringify(ctx.snapshot.rows.filter((row) => row.type === 'extension').map((row) => [row.id, row.key, row.state, row.turnedOff]))
-
 function extensionContext (): PageContext {
   const page = stateOf()
   return {
@@ -68,7 +66,8 @@ function extensionContext (): PageContext {
       dirty = true
       if (latest !== undefined) command(latest, 'setState', { id, key, state: 'on' })
     },
-    turnedOff: (id, key) => latest?.snapshot.rows.find((row) => row.id === id && row.key === key)?.turnedOff
+    turnedOff: (id, key) => latest?.snapshot.rows.find((row) => row.id === id && row.key === key)?.turnedOff,
+    markOf: (id) => latest?.snapshot.rows.find((row) => row.type === 'extension' && row.id === id)?.mark
   }
 }
 
@@ -118,7 +117,7 @@ export const extensionsView: TypeView = {
     latest = ctx
     const asked: ExtensionPlace = place.view === 'type' && place.extension !== undefined ? place.extension : LIST
     const key = pathFor(asked.view, asked.id ?? undefined)
-    const rows = extensionRowsOf(ctx)
+    const rows = extensionRowsKey(ctx.snapshot.rows)
     // Another type's change repaints the whole page; this view redraws only for what it shows, so an open select or a message stays.
     if (mounted !== null && mounted.key === key && !dirty && rows === drawnRows) {
       markTabs(mounted.links, asked)

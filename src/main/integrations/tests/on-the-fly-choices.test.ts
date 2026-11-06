@@ -489,6 +489,23 @@ describe('a choice this build cannot read', () => {
       expect(log.join('\n')).toContain('dropped')
     })
 
+    it('does not say the forgets it owes were dropped when the list of them could not be written, and keeps them on it', () => {
+      const path = seed(`{"version":2,"sites":{}}`)
+      expect(() => { createOnTheFlyChoices(path, () => {}).forget(SITE, 'a') }).toThrow('written down')
+      rmSync(path)
+      const owedPath = join(dirname(path), 'on-the-fly-owed.json')
+      const stuck = `${owedPath}.${String(process.pid)}.tmp`
+      mkdirSync(stuck)
+      const log: string[] = []
+
+      expect(createOnTheFlyChoices(path, lines(log)).sites()).toEqual([])
+      rmSync(stuck, { recursive: true })
+
+      expect(log.join('\n')).toContain('could not be taken off the list')
+      expect(log.join('\n')).not.toContain('dropped')
+      expect(JSON.parse(readFileSync(owedPath, 'utf8'))).toEqual({ version: 1, origins: [`${SITE} a`] })
+    })
+
     it('owes one integration of a site alone when only that one was forgotten, and leaves the others of the site', () => {
       const path = seed(`{"version":2}`)
       expect(() => { createOnTheFlyChoices(path, () => {}).forget(SITE, 'a') }).toThrow('written down')

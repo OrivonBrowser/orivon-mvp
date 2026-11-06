@@ -23,7 +23,7 @@ const SEARCH: Integration = { type: 'search', id: 'search', name: 'Site search',
 const PRICE: Integration = { type: 'network-node', id: 'price', name: 'Price node', codes: ['BTC_PRICE_0_1'], entry: 'node.html', onTheFly: true }
 const manifest = (integrations?: readonly Integration[]): Manifest => ({ id: 'app.bisq', name: 'Bisq', version: '1.0.0', capabilities: {}, ...(integrations === undefined ? {} : { integrations }) }) as unknown as Manifest
 
-function world (options: { manifest?: Manifest, installed?: readonly string[], privateSession?: boolean, registered?: boolean, install?: unknown, kept?: { principals: readonly string[], unnamed?: boolean } } = {}) {
+function world (options: { manifest?: Manifest, installed?: readonly string[], privateSession?: boolean, registered?: boolean, install?: unknown, kept?: { principals: readonly string[], unnamed?: boolean, records?: number } } = {}) {
   const broker = {
     app: {
       isRegisteredSync: () => options.registered ?? true,
@@ -36,7 +36,7 @@ function world (options: { manifest?: Manifest, installed?: readonly string[], p
   const integrations = {
     privateSession: options.privateSession ?? false,
     unreadPrincipalsOf: () => ({ principals: options.kept?.principals ?? [], unnamed: options.kept?.unnamed ?? false }),
-    keptHoldOf: () => ({ records: options.kept === undefined ? 0 : 1, rows: 0, stays: false, bundle: false }),
+    keptHoldOf: () => ({ records: options.kept === undefined ? 0 : options.kept.records ?? 1, rows: 0, stays: false, bundle: false }),
     holdsUnreadableId: (id: string) => options.kept?.principals.includes(`integration:${id}`) ?? false,
     entries: () => [
       { id: 'builtin:search', builtIn: true },
@@ -62,6 +62,13 @@ describe('createSiteInfoController -- what the site brings', () => {
     const unnamed = await world({ manifest: both, kept: { principals: [], unnamed: true } }).controller.siteInfoFor(SITE)
     expect(unnamed.brings?.map((row) => row.held !== undefined)).toEqual([false, false, true])
     expect((await world({ manifest: both }).controller.siteInfoFor(SITE)).brings?.some((row) => row.held !== undefined)).toBe(false)
+  })
+
+  it('promises no way out on the row when only a record that names no site holds it: no card of the Health view is there to set aside', async () => {
+    const info = await world({ manifest: manifest([SCORE, SEARCH, PRICE]), kept: { principals: [], unnamed: true, records: 0 } }).controller.siteInfoFor(SITE)
+    const held = info.brings?.find((row) => row.id === 'price')?.held
+    expect(held).toContain('The record stays until a version of Orivon that can read it changes it.')
+    expect(held).not.toContain('Health')
   })
 
   it('says nothing of a record on the rows a person adds to the browser: the add says what holds them', async () => {

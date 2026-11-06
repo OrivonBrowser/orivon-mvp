@@ -15,7 +15,7 @@ import { installedNamesDescriptor } from '../../protocols/installed-names.js'
 import type { BlockedFile } from './blocked-lists.js'
 import { MAX_ROWS, parseBuiltInChoices, parseHandBack, parseInstalledEntries, rowKey, serializeBuiltInChoices } from './entry-codec.js'
 import type { BuiltInChoice, GroupRef, UnreadHold } from './entry-codec.js'
-import { heldBesides as heldBesidesIn, heldFor, keptSitesOf } from './kept-grants.js'
+import { heldBesides as heldBesidesIn, keptSitesOf, namesSite } from './kept-grants.js'
 import type { KeptNaming, KeptSite } from './kept-grants.js'
 import { asGrants, copyRowsAside } from './kept-rows.js'
 import { BUILTINS_FILE, INSTALLED_FILE, INTEGRATIONS_DIR, readStoredFile } from './stored-file.js'
@@ -213,19 +213,19 @@ export class RegistryStore {
     return keptSitesOf(asGrants(this.#layout.unread))
   }
 
-  /** What each row kept for the site `origin` names, one entry for each: the rows a set-aside for it takes. */
+  /** What each row that names the site `origin` names, one entry for each: the rows a set-aside for it takes. A row that names no site is none of them. */
   keptNamingFor (origin: string): readonly KeptNaming[] {
-    return this.#layout.unread.filter((kept) => heldFor(kept, origin)).map(({ origins, principals, unnamed }) => ({ origins, principals, unnamed }))
+    return this.#layout.unread.filter((kept) => namesSite(kept, origin)).map(({ origins, principals, unnamed }) => ({ origins, principals, unnamed }))
   }
 
-  /** Whether something that is not kept for the site `besides` still holds `principal`: a row that names its site, a row that names none, or a list this build cannot use. */
+  /** Whether something that is not kept for the site `besides` still holds `principal`: a row that names its site and not `besides`, a row that names no site, or a list this build cannot use. */
   heldBesides (besides: string, principal: string): boolean {
     return this.#blocked.has(INSTALLED_FILE) || this.#namesNoSite || heldBesidesIn(asGrants(this.#layout.unread), besides, principal)
   }
 
   /** Whether a row that a set-aside for the site `origin` leaves alone holds it too: one past the cap, one that names no site, or a list this build cannot use. */
   staysAfterSetAside (origin: string): boolean {
-    return this.#blocked.has(INSTALLED_FILE) || this.#layout.unread.some((kept) => !heldFor(kept, origin) && (kept.origins.length === 0 || kept.origins.includes(origin)))
+    return this.#blocked.has(INSTALLED_FILE) || this.#layout.unread.some((kept) => !namesSite(kept, origin) && (kept.origins.length === 0 || kept.origins.includes(origin)))
   }
 
   /**
@@ -235,7 +235,7 @@ export class RegistryStore {
    * away; when it cannot, it throws and the copy stays.
    */
   setAsideKept (origin: string, at: number, installed: readonly IntegrationEntry[], beforeWrite?: () => void): { readonly rows: number, readonly copy: string, readonly undo: () => void } {
-    const going = this.#layout.unread.filter((kept) => heldFor(kept, origin))
+    const going = this.#layout.unread.filter((kept) => namesSite(kept, origin))
     if (going.length === 0) throw new RegistryStoreError('no row this build cannot read is kept for that site')
     if (!this.#writable) throw new RegistryStoreError('a private window writes nothing')
     const [blocked] = this.#blocked

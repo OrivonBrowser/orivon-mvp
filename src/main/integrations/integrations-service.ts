@@ -109,7 +109,7 @@ export interface IntegrationsService {
   setAsideKept: (origin: string, around?: SetAsideAround) => SetAsideResult
   /** The copies of installed.json and of grants.json that earlier set-asides kept, the newest first. */
   setAsideCopies: () => readonly SetAsideCopy[]
-  /** Whether setting aside what is kept for the site of the id `<origin>#<declarationId>` frees it: a row or a record holds it, and nothing the set-aside leaves does. */
+  /** Whether setting aside what is kept for the site of the id `<origin>#<declarationId>` frees it: a row or a record that names the site holds it, and nothing the set-aside leaves does: not an installed row, another kept row or record, nor one that names no site. */
   keptHoldsAlone: (id: string) => boolean
   /** What the person accepted for each installed integration. In a private session it changes in memory only. */
   readonly grants: GrantStore

@@ -26,7 +26,9 @@ import { NO_KEPT, composeKept, scanKept, writtenList } from '../integrations/kep
 import type { KeptLayout } from '../integrations/kept-list.js'
 import { MAX_FILE_BYTES, readStoredFile } from '../integrations/stored-file.js'
 import { unknownMembers } from '../integrations/unread-rows.js'
-import { CONNECTIONS_BLOCKED_WORDS, CONNECTIONS_UNSAVED_WORDS, ConnectionsNotRead, UNSAVED_PAGE_WORDS, connectionsKeptWords, wholeFileWords } from './connections-words.js'
+import { createConnectionsOwed } from './connections-owed.js'
+import type { Forget } from './connections-owed.js'
+import { CONNECTIONS_BLOCKED_WORDS, CONNECTIONS_OWED_DROPPED_WORDS, CONNECTIONS_OWED_UNPAID_WORDS, CONNECTIONS_OWED_WORDS, CONNECTIONS_UNSAVED_WORDS, ConnectionsNotRead, ConnectionsOwed, UNSAVED_PAGE_WORDS, connectionsKeptWords, wholeFileWords } from './connections-words.js'
 import type { SetAsideResult, UnreadItem, UnreadReading } from './connections-words.js'
 import { MAX_MARKED_GROUPS, keyOf, mayBe, namedBy, noteOf, principalOfKey, shape, unreadOf, withReadableMarks } from './connections-shape.js'
 import type { ConnectionHow, ConnectionRecord, KeptNote, Named } from './connections-shape.js'
@@ -35,7 +37,7 @@ import type { Copier } from './durable-copy.js'
 import { isLocalPrincipal } from './triage-store.js'
 import type { TriageStore } from './triage-store.js'
 
-export { CONNECTIONS_BLOCKED_WORDS, ConnectionsNotRead, connectionsKeptWords }
+export { CONNECTIONS_BLOCKED_WORDS, ConnectionsNotRead, ConnectionsOwed, connectionsKeptWords }
 export type { ConnectionHow, ConnectionRecord, SetAsideResult, UnreadItem, UnreadReading }
 export const CONNECTIONS_FILE = 'connections.json'
 const FILE_VERSION = 1
@@ -97,12 +99,13 @@ export interface Connections {
   copies: () => readonly string[]
   /**
    * Delete for one site: its records, its marks and its per-site address choices, and those of the integrations it brought, except the principals in `keeping` (integrations
-   * that stay in the browser). Throws when the choices could not be forgotten, or (ConnectionsNotRead) the file was not read, and then forgets nothing.
+   * that stay in the browser). Throws when the choices could not be forgotten. When the file was not read it writes the forget down, forgets the address choices and what this run holds,
+   * and throws ConnectionsOwed: the file's part is made at the first start that reads it. When it could not be written down either it forgets nothing and throws ConnectionsNotRead.
    */
   forget: (origin: string, keeping?: readonly string[]) => void
-  /** Delete for integrations that were removed from the browser: their records, marks and address choices. The site's own and every other integration's stay. Throws when the choices could not be forgotten, or (ConnectionsNotRead) the file was not read, and then forgets nothing. */
+  /** Delete for integrations that were removed from the browser: their records, marks and address choices. The site's own and every other integration's stay. Throws as `forget` does. */
   forgetPrincipals: (principals: readonly string[]) => void
-  /** Clear data's "Site settings and permissions": the records, marks and address choices of every site. An integration's stay. Throws ConnectionsNotRead when the file was not read, and then forgets nothing. */
+  /** Clear data's "Site settings and permissions": the records, marks and address choices of every site. An integration's stay. Throws as `forget` does. */
   forgetAllSites: () => void
   onChange: (listener: () => void) => () => void
 }
@@ -111,6 +114,8 @@ export interface Connections {
 interface Loaded {
   readonly records: ConnectionRecord[]
   readonly layout: KeptLayout
+  /** There was no file, so the store starts empty and nothing written down for it is left to forget. */
+  readonly absent?: boolean
   readonly blocked?: string
   /** For a file that is blocked: whether a copy of it was made beside it. */
   readonly copied?: boolean
@@ -118,7 +123,7 @@ interface Loaded {
 
 function load (dir: string, log: (message: string) => void): Loaded {
   const read = readStoredFile(join(dir, CONNECTIONS_FILE), FILE_VERSION, log, { list: 'records' })
-  if (read.kind === 'absent') return { records: [], layout: NO_KEPT }
+  if (read.kind === 'absent') return { records: [], layout: NO_KEPT, absent: true }
   if (read.kind === 'unreadable') {
     const blocked = read.kept
       ? 'the site connections file is not one this version reads; a copy of it was kept beside it'
@@ -150,12 +155,27 @@ interface Forgetting {
   readonly named: (named: Named) => boolean
 }
 
+function forgetting (what: Forget): Forgetting {
+  if (what.kind === 'every-site') return { principal: isSitePrincipal, named: (named) => named.kind === 'site' }
+  if (what.kind === 'principals') return { principal: (principal) => what.principals.includes(principal), named: (named) => named.principal !== undefined && what.principals.includes(named.principal) }
+  const { origin, keeping } = what
+  const staysInside = (named: Named): boolean => named.kind === 'integration' && (named.principal === undefined ? keeping.some((kept) => kept.startsWith(integrationPrefix(origin))) : keeping.includes(named.principal))
+  return {
+    principal: (principal) => belongsToOrigin(principal, origin) && !keeping.includes(principal),
+    named: (named) => (named.kind === 'site' || named.kind === 'integration') && named.key === origin && !staysInside(named)
+  }
+}
+
 export function createConnections (options: ConnectionsOptions): Connections {
   const log = options.log ?? ((message: string) => { console.warn(message) })
   const now = options.now ?? Date.now
+  /** When this store started: a forget written down with no time is read as written then. */
+  const startedAt = now()
   const { dir, triage } = options
   const maxFileBytes = options.maxFileBytes ?? MAX_FILE_BYTES
   const loaded: Loaded = dir === undefined ? { records: [], layout: NO_KEPT } : load(dir, log)
+  /** The forgets the file being left as it is kept from being made, written down for the first start that reads it. */
+  const owed = dir === undefined ? undefined : createConnectionsOwed(join(dir, CONNECTIONS_FILE), log)
   /** Why the file is left as it is, until the person sets it aside. */
   let blocked = loaded.blocked
   let records: ConnectionRecord[] = loaded.records
@@ -193,11 +213,16 @@ export function createConnections (options: ConnectionsOptions): Connections {
     }
   }
 
-  /** A Delete or Clear data that cannot see the file cannot say what it forgot: it throws, before anything is forgotten, so it is reported and never counted as done. */
-  function mustBeRead (): void {
-    if (blocked === undefined) return
+  /** Writes the forget of a Delete or Clear data down, as of now, for the first start that reads the file. Throws, before anything is forgotten, when it could not be: it is then reported and never counted as done. */
+  function oweForget (what: Forget, why: string): void {
+    if (owed?.owe(what, now()) === true) {
+      log('[wallet] a Delete or Clear data of wallet connections is written down, to be made at the first start that reads the file')
+      options.noteProblem?.({ summary: CONNECTIONS_OWED_WORDS, code: 'connections-owed', detail: why })
+      return
+    }
     note()
-    throw new ConnectionsNotRead(`${blocked}, so nothing was forgotten`)
+    log('[wallet] a Delete or Clear data of wallet connections could not be written down, so nothing was forgotten')
+    throw new ConnectionsNotRead(`${why}, so nothing was forgotten`)
   }
 
   /** The file as it would be written for the records a page's grants are written for, and the layout that text has. */
@@ -282,12 +307,15 @@ export function createConnections (options: ConnectionsOptions): Connections {
     if (!edit.ok) throw new Error(`the address choices could not be forgotten: ${edit.reason}`)
   }
 
-  /** Everything under what goes: the records, the address choices, and the items kept that name it, readable or not. Only an item that names nothing that goes stays. */
-  function forgetWhere (goes: Forgetting): void {
-    mustBeRead()
-    forgetChoices(goes.principal)
+  /**
+   * Everything under what goes: the records (those made at or before `what.at`, when it has one), the address choices (unless `choices` is false), and the items kept that name it, readable
+   * or not. Only an item that names nothing that goes stays. Returns whether the file is to be written.
+   */
+  function forgetNow (what: Forget, choices: boolean): boolean {
+    const goes = forgetting(what)
+    if (choices) forgetChoices(goes.principal)
     const before = records.length
-    records = records.filter((record) => !goes.principal(record.principal))
+    records = records.filter((record) => !(goes.principal(record.principal) && (what.at === undefined || record.connectedAt <= what.at)))
     const held = notes()
     const staying = layout.kept.filter((_, at) => {
       const named = held[at]?.named
@@ -295,7 +323,58 @@ export function createConnections (options: ConnectionsOptions): Connections {
     })
     const dropped = layout.kept.length - staying.length
     if (dropped > 0) layout = { ...layout, kept: staying }
-    if (records.length !== before || dropped > 0) save()
+    return records.length !== before || dropped > 0
+  }
+
+  /**
+   * A Delete or Clear data. A file that is left as it is cannot be forgotten from, so the forget is written down for the first start that reads it, the address choices (a store of
+   * their own) and what this run holds are forgotten now, and ConnectionsOwed is thrown so that it is reported and never counted as done. The choices are not left for that start:
+   * one the person made since would be taken out with them.
+   */
+  function forgetWhere (what: Forget): void {
+    if (blocked !== undefined) {
+      oweForget(what, blocked)
+      if (forgetNow(what, true)) save()
+      throw new ConnectionsOwed(`${blocked}, so the forget is written down and made at the first start that can read the file`)
+    }
+    // Done only once the file holds it: a change an earlier save could not write is still owed to the disk, however little this one changed.
+    if (!forgetNow(what, true) && unsaved === undefined) return
+    save()
+    if (unsaved !== undefined) throw new Error('the site connections could not be saved, so they are forgotten for this run only and the file still holds them')
+  }
+
+  /**
+   * Makes the forgets written down while the file was left as it is, and writes the file at once, since a forget is owed until the file holds it. A forget takes the records made
+   * at or before the time it was written down: one that is made again, because an earlier payment did not land or could not be taken off the list, takes nothing made since.
+   * An entry with no time is read as written at this start.
+   */
+  function payOwed (): void {
+    const paid = owed?.pay((what) => {
+      try {
+        if ((forgetNow({ ...what, at: what.at ?? startedAt }, false) || unsaved !== undefined) && !write()) throw new Error('the site connections could not be saved')
+      } catch (error) {
+        options.noteProblem?.({ summary: CONNECTIONS_OWED_UNPAID_WORDS, code: 'connections-owed-unpaid', detail: error instanceof Error ? error.message : String(error) })
+        throw error
+      }
+    })
+    if (paid === undefined) return
+    if (paid.made > 0) log(`[wallet] ${String(paid.made)} written down Delete or Clear data of wallet connections made`)
+    if (paid.stuck > 0) {
+      log(`[wallet] ${String(paid.stuck)} written down Delete or Clear data of wallet connections could not be taken off the list once they were made, so they are tried again at the next start and take nothing made since`)
+      options.noteProblem?.({ summary: CONNECTIONS_OWED_UNPAID_WORDS, code: 'connections-owed-unpaid', detail: `${String(paid.stuck)} could not be taken off the list once made` })
+    }
+  }
+
+  /** The store starts without the file the forgets written down were to take records out of (or from the person's say, as a new file), and a connection made from now on is not theirs to take back. */
+  function dropOwed (why: string): void {
+    const { dropped, left } = owed?.clear() ?? { dropped: 0, left: 0 }
+    if (left > 0) {
+      log(`[wallet] ${String(left)} written down Delete or Clear data of wallet connections could not be taken off the list, so they are tried at the next start and take nothing made since`)
+      options.noteProblem?.({ summary: CONNECTIONS_OWED_UNPAID_WORDS, code: 'connections-owed-unpaid', detail: `${String(left)} could not be taken off the list: ${why}` })
+    }
+    if (dropped === 0) return
+    log(`[wallet] ${String(dropped)} written down Delete or Clear data of wallet connections dropped: ${why}`)
+    options.noteProblem?.({ summary: CONNECTIONS_OWED_DROPPED_WORDS, code: 'connections-owed-dropped', detail: `${String(dropped)} dropped: ${why}` })
   }
 
   function unread (): UnreadReading | undefined {
@@ -330,10 +409,14 @@ export function createConnections (options: ConnectionsOptions): Connections {
       unsaved = before.unsaved
       return { ok: false, reason: 'not-saved' }
     }
+    if (whole) dropOwed('the file was set aside')
     log(`[wallet] ${whole ? 'the site connections file was' : `${String(going)} items were`} set aside; a copy of the file is kept as ${copy}`)
     for (const listener of [...listeners]) listener()
     return { ok: true, copy, items: going }
   }
+
+  if (loaded.absent === true) dropOwed('the file they were to forget from is not there')
+  else if (blocked === undefined) payOwed()
 
   return {
     get: (principal, code) => records.find((record) => sameCaller(record, principal, code)),
@@ -378,17 +461,15 @@ export function createConnections (options: ConnectionsOptions): Connections {
       save()
     },
     forget (origin, keeping = []) {
-      const staysInside = (named: Named): boolean => named.kind === 'integration' && (named.principal === undefined ? keeping.some((kept) => kept.startsWith(integrationPrefix(origin))) : keeping.includes(named.principal))
-      forgetWhere({
-        principal: (principal) => belongsToOrigin(principal, origin) && !keeping.includes(principal),
-        named: (named) => (named.kind === 'site' || named.kind === 'integration') && named.key === origin && !staysInside(named)
-      })
+      forgetWhere({ kind: 'site', origin, keeping })
     },
     forgetPrincipals (principals) {
-      forgetWhere({ principal: (principal) => principals.includes(principal), named: (named) => named.principal !== undefined && principals.includes(named.principal) })
+      forgetWhere({ kind: 'principals', principals })
     },
     forgetAllSites () {
-      forgetWhere({ principal: isSitePrincipal, named: (named) => named.kind === 'site' })
+      if (blocked === undefined) payOwed()
+      forgetWhere({ kind: 'every-site' })
+      dropOwed('every site was forgotten')
     },
     onChange (listener) {
       listeners.add(listener)

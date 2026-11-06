@@ -55,6 +55,22 @@ describe('the kept rows of installed.json, as the Health card lists them', () =>
     expect(service.keptHoldOf(ORIGIN)).toMatchObject({ records: 0, stays: true })
   })
 
+  it('keeps a row that names no site for none: no card lists it, no count takes it and no set-aside does, while every site stays held by it', () => {
+    const userData = profile()
+    const nameless = '{"type":"teleport","note":"names nobody"}'
+    write(installedPath(userData), rows(row(ORIGIN, 'lib'), nameless))
+    const service = open(userData)
+    expect(service.keptSites()).toEqual([{ origin: ORIGIN, records: 1, rows: 1, bundle: false, alsoFor: [] }])
+    expect(service.keptHoldOf(ORIGIN)).toEqual({ records: 1, rows: 1, stays: true, bundle: false })
+    expect(service.keptHoldOf(OTHER_ORIGIN)).toEqual({ records: 0, rows: 0, stays: true, bundle: false })
+    expect(service.setAsideKept(OTHER_ORIGIN)).toEqual({ ok: false, reason: 'unknown-entry' })
+    expect(service.setAsideKept(ORIGIN)).toMatchObject({ ok: true, records: 1 })
+    expect(readFileSync(installedPath(userData), 'utf8')).toContain('names nobody')
+    expect(readFileSync(installedPath(userData), 'utf8')).not.toContain('#lib')
+    expect(service.holdsUnreadable(ORIGIN)).toBe(true)
+    expect(service.keptHoldOf(ORIGIN)).toEqual({ records: 0, rows: 0, stays: true, bundle: false })
+  })
+
   it('has the id of a kept row freed by the set-aside, and not the id of another', () => {
     const userData = profile()
     write(installedPath(userData), rows(row(ORIGIN, 'lib')))

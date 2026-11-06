@@ -188,12 +188,17 @@ that could not make the node let go of its pins still removes it and the Delete'
 since the record of which partition each principal kept files in (`partitions.retire`) is retired even when the node refuses, and a
 second Delete finds no principal that kept anything. While the wallet could not read its file of connections, the connection and address choices of the site, and of the integrations removed with it, are not forgotten, and the Delete
 reports it with the sentence in `later` (`CONNECTIONS_NOT_READ_WORDS`), which says to set the file aside under Wallet > Connections first and has no Try again: no second press can change
-what only the set-aside changes. The principals of the removed integrations whose connections are owed are written down in `connections-owed.json` beside the registry
-(`integrations/connections-owed.ts`) when the integration is removed, and dropped only after `forgetPrincipals` succeeded, so a Delete made after a restart pays them whether or not
-a record that names no integration is still there. Clear data names the unread file as the cause (`walletConnectionsBlocked`) and not the connections alone. A Delete and Clear data spare the Account use and the remembered choice of a principal only a record
+what only the set-aside changes. The principals of the removed integrations whose connections are owed are kept in memory by the runner (`OwedPrincipals`), and an entry goes once
+`forgetPrincipals` returned or the wallet wrote the forget down (`ConnectionsOwed`): the wallet pays that debt at the first start that reads its file and drops it when the
+file is set aside, so forgetting a principal added again since never erases what the person made. A forget the wallet could neither make nor write down, any other
+failure, and a wallet not started leave the entry to the next Delete of the site in the run. A debt across a restart is the wallet's. Clear data names the unread file as the cause (`walletConnectionsBlocked`) and not the connections alone. A Delete and Clear data spare the Account use and the remembered choice of a principal only a record
 this build cannot read holds, as they spare its code grants. Clearing Cached files under Privacy lets go of them, and clears the whole IPFS store, other
 sites' and integrations' files included, and the Delete says so. The version of the site the person kept the old one of is forgotten only when no
 integration of the site stays (`releaseIfLast`, below).
+
+When the wallet cannot read its connections file the wallet step is not named as failed: `Connections.forget` and `forgetPrincipals` write the forget down, forget the
+address choices at once and throw `ConnectionsOwed`, and the Delete says in `CONNECTIONS_OWED_DELETE_WORDS` what went and that the rest is made at the first start that reads the file; a forget
+that could not be written down is `CONNECTIONS_NOT_READ_WORDS`, with the way out (set the file aside, then delete again). Neither is offered a Try again.
 
 Two things a kept integration uses are filed under the site's origin and not its own, and the plan gives them back. The list a dashboard
 in use reads is a code grant of the site's origin, which `Broker.forgetOrigin` takes with the rest, so a dashboard that is still

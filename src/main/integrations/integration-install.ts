@@ -30,6 +30,8 @@ export interface IntegrationInstall extends InstallEntryPoints {
   readonly releaseIfLast: (origin: string, known?: ReadonlySet<string>) => Promise<Release>
   /** Whether the folder the site's files were pinned in is there: what `releaseIfLast` lets go of beside the libraries. */
   readonly holdsFiles: (origin: string) => Promise<boolean>
+  /** Writes the site down as owed a release, for `releaseLeftovers` to try at the next start, when a release was refused before it could. False when it could not be written, and in a private window. */
+  readonly oweRelease?: (origin: string) => boolean
   /**
    * Writes `origin` down as owed a release before records that hold it are set aside, so a set-aside cut short before its release is made is finished by the next start, which asks again
    * of every site on the list. Returns what takes the entry off again when nothing was set aside; undefined when the site is on the list already, the entry could not be written, or
@@ -96,6 +98,7 @@ export function createIntegrationInstall (deps: InstallRunDeps & Pick<RemoveDeps
       if (owed === undefined || deps.integrations.privateSession || owed.holds(origin) || !owed.add(origin)) return undefined
       return () => { owed.drop(origin) }
     },
+    oweRelease: (origin) => !deps.integrations.privateSession && deps.owed?.add(origin) === true,
     releaseLeftovers: async () => {
       const released: string[] = []
       const owed = deps.owed

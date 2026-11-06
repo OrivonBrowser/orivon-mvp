@@ -5,7 +5,6 @@ import { describe, expect, it, vi } from 'vitest'
 import type { Integration } from '../../../contracts/index.js'
 import { add } from '../../../integrations/registry-edit.js'
 import { keysOf } from '../../../integrations/registry-model.js'
-import { createConnectionsOwed } from '../../integrations/connections-owed.js'
 import { createIntegrationsService } from '../../integrations/integrations-service.js'
 import { installed } from '../../integrations/tests/support.js'
 import { integrationSteps, namedLibraries, sharedLibrariesStep } from '../integration-steps.js'
@@ -35,7 +34,7 @@ function stepsOver (grants: string) {
     principalsKeepingFor: () => [ORIGIN, KEPT, RAN],
     forgetCodeFiles,
     connections: () => connections,
-    owed: createConnectionsOwed({ userData: undefined }),
+    owed: new Map(),
     setAsideChosen: false,
     setAside: async () => ({ ok: true }),
     choicePrincipals: () => [],

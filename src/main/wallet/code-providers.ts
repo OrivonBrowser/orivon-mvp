@@ -66,8 +66,8 @@ function ethProvider (deps: WalletProvidersDeps): CodeProvider {
     async call (_code, fn, args, context) {
       mustBeWanted(context)
       const parties = partiesOfCall(deps, context)
-      // A series is the EthFS node's alone, and a series is all the EthFS node asks of the wallet.
-      if ((fn === 'signTransactions') !== (parties.caller === ETHFS_PRINCIPAL)) throw fail('denied', 'this call is not allowed')
+      // A series is the EthFS node's alone, and a series and the address it signs from are all the EthFS node asks of the wallet.
+      if (parties.caller === ETHFS_PRINCIPAL ? fn !== 'signTransactions' && fn !== 'getAddresses' : fn === 'signTransactions') throw fail('denied', 'this call is not allowed')
       const reads = deps.reads.eth(context, parties)
       if (fn === 'chainId') return await reads('chainId', [])
       // A series is prepared member by member over the same reads, so its members share the chain, the fees and the count the nonces start from.
