@@ -14,11 +14,11 @@ import { leavesRevokedRowRunning, revocationReasonOf, turnOffRevoked } from '../
 import type { BuiltInChoice } from './entry-codec.js'
 import { GrantStore } from './grant-store.js'
 import { choiceKey, choicesToKeep, privateView, repaired, withBuiltIns } from './registry-assembly.js'
-import { RegistryStore } from './registry-store.js'
+import { RegistryStore, isKept } from './registry-store.js'
 import type { Log } from './stored-file.js'
 
-/** Why a change was not made. `private-session` is a change a private window does not make, `not-saved` one the disk refused. */
-export type ChangeRefusal = RegistryRefusal | 'private-session' | 'not-saved'
+/** Why a change was not made. `private-session` is a change a private window does not make, `not-saved` one the disk refused, `full` one that would write more rows than the file holds. */
+export type ChangeRefusal = RegistryRefusal | 'private-session' | 'not-saved' | 'full'
 
 export type ChangeResult =
   | { readonly ok: true, readonly entries: readonly IntegrationEntry[], readonly replaced?: IntegrationEntry | undefined }
@@ -29,8 +29,13 @@ export type RegistryChange = (entries: readonly IntegrationEntry[]) => RegistryE
 export interface IntegrationsService {
   /** Fixed for the life of the process. */
   readonly privateSession: boolean
-  /** Whether every installed row was read at the start: false when the file could not be read or a row of it was left out. Nothing may be concluded from a row that is missing then. Fixed for the life of the process. */
-  readonly loadedWhole: boolean
+  /**
+   * Whether every installed row of the site `origin` was read at the start: the whole file was, or the only rows it left out were kept as the file has
+   * them and name other sites. Nothing may be concluded from a row that is missing when it is false. Fixed for the life of the process.
+   */
+  loadedWholeFor: (origin: string) => boolean
+  /** How many more rows the registry may hold: the file holds at most 1024, the rows this build cannot read counting as the others do. */
+  roomForRows: () => number
   /** Whether a row this build could not read is kept for the site `origin`: the site holds something here whatever `entries` say. */
   holdsUnreadable: (origin: string) => boolean
   /** Whether a row this build could not read is kept under `id`: an integration with that id is in the browser already, and a change that writes another is refused. */
@@ -128,6 +133,7 @@ export function createIntegrationsService (options: IntegrationsOptions): Integr
     if (leavesRevokedRowRunning(next, revoked)) return refused('not-switchable')
     if (privateSession && !sameRows(rows, next)) return refused('private-session')
     if (next.some((entry) => !entry.builtIn && !rows.some((row) => row.id === entry.id) && store.unreadIds.has(entry.id))) return refused('duplicate')
+    if (!privateSession && next.filter(isKept).length > rows.filter(isKept).length && !store.fits(next)) return refused('full')
     if (!privateSession) {
       const choices = choicesToKeep(next, remembered)
       try {
@@ -154,7 +160,8 @@ export function createIntegrationsService (options: IntegrationsOptions): Integr
 
   return {
     privateSession,
-    loadedWhole: store.readWhole,
+    loadedWholeFor: (origin) => store.readWholeFor(origin),
+    roomForRows: () => store.roomForRows(),
     holdsUnreadable: (origin) => store.unreadOrigins.has(origin),
     holdsUnreadableId: (id) => store.unreadIds.has(id),
     unreadPrincipalsOf: (origin) => store.unreadPrincipalsOf(origin),

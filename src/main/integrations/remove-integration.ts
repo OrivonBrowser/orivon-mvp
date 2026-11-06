@@ -18,7 +18,7 @@ export type RemoveResult =
   | { readonly ok: false, readonly reason: RemoveRefusal }
 
 export interface RemoveDeps {
-  readonly integrations: Pick<IntegrationsService, 'entries' | 'privateSession' | 'loadedWhole' | 'holdsUnreadable' | 'uninstall'>
+  readonly integrations: Pick<IntegrationsService, 'entries' | 'privateSession' | 'loadedWholeFor' | 'holdsUnreadable' | 'uninstall'>
   readonly bundles: Pick<IntegrationBundles, 'release' | 'holdsFiles'>
   readonly registry: Pick<LiveRegistry, 'uninstall'>
   readonly use: Pick<BrokerUseMethods, 'forgetPrincipal' | 'forgetCodeEverywhere'>
@@ -142,7 +142,7 @@ export async function releaseWithoutTurn (deps: Pick<RemoveDeps, 'integrations' 
   const left = leavings(deps, origin)
   if (left === 'stays') return 'stays'
   if (left.length > 0 || await deps.bundles.holdsFiles(origin)) return undefined
-  if (!deps.integrations.loadedWhole) return 'stays'
+  if (!deps.integrations.loadedWholeFor(origin)) return 'stays'
   deps.owed?.drop(origin)
   return 'released'
 }
@@ -156,7 +156,7 @@ export async function releaseWithoutTurn (deps: Pick<RemoveDeps, 'integrations' 
  */
 export function oweBeforePin (deps: Pick<RemoveDeps, 'integrations' | 'owed'>, origin: string): boolean {
   const owed = deps.owed
-  if (owed === undefined || !deps.integrations.loadedWhole || rowsOf(deps.integrations.entries(), origin).length > 0 || owed.list().includes(origin)) return false
+  if (owed === undefined || !deps.integrations.loadedWholeFor(origin) || rowsOf(deps.integrations.entries(), origin).length > 0 || owed.list().includes(origin)) return false
   return owed.add(origin)
 }
 
@@ -194,9 +194,10 @@ export async function releaseIfLast (deps: Pick<RemoveDeps, 'integrations' | 'bu
   const stuck = (): Release => addedSince || deps.owed === undefined || deps.owed.add(origin) === false ? 'unfinished' : 'stuck'
   // A site that holds a library added since is taken off the list before anything else is done, so that no start releases it; false when it cannot come off.
   const offTheList = (): boolean => !addedSince || deps.owed?.drop(origin) !== false
-  if (!deps.integrations.loadedWhole) {
-    // A row that was not read may be the site's own, so nothing is removed. A site that seems to hold libraries or files is owed the release, which
-    // a start that reads the rows whole makes, and the answer says it was not made: the Delete must not tell that the libraries went.
+  if (!deps.integrations.loadedWholeFor(origin)) {
+    // A row that was not read may be the site's own (the rows of every other site were read whole when each row left out was kept and names a
+    // site), so nothing is removed. A site that seems to hold libraries or files is owed the release, which a start that reads its rows whole
+    // makes, and the answer says it was not made: the Delete must not tell that the libraries went.
     if (left.length === 0 && !await deps.bundles.holdsFiles(origin)) return 'stays'
     return offTheList() ? stuck() : 'stuck'
   }
