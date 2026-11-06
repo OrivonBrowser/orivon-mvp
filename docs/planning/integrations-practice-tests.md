@@ -5371,3 +5371,17 @@ PT-FX-86-1  The coins a failed Lightning payment's refund brought to a fresh add
   Status:    open
 ````
 
+### IX-09d A standard's built-in row is filed under an identifier a provider can judge
+
+````
+PT-IX-09d-1  A provider's verdict on a Standard's built-in row shows in the list of integrations, on Windows and macOS
+  Added:     2026-11-06, IX-09d, branch wip/int-IX-09d
+  Check:     That the row Orivon holds for a Standard boundary module (the Standard ETH_0_1, for one) reads the level and mark a Web3 Score provider gave it under the lower-case identifier `integration:builtin:std-eth_0_1`, like any other integration, and that the report names the row as before.
+  Why here:  The unit tests compare the identifier a row is filed under; only a real provider that files verdicts under that form, asked from the page that lists the integrations, shows that the row is judged at all.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile, and a Web3 Score provider (Attila, once it files built-in verdicts under the lower-case form) that holds a verdict for `integration:builtin:std-eth_0_1`; the page that lists the integrations open.
+  Steps:     1. Open the Integrations page, choose Standards, and wait ten seconds. 2. Read the row of ETH_0_1. 3. Open orivon://report, tick Technical details, and read the line of that row.
+  Expected:  Step 2: the row reads the provider's level, named, and its mark when the verdict names one, as a built-in named in lower case does. Step 3: the line names the row (`builtin:std-ETH_0_1`) as it is written, says it is filed by a built-in row and reads `judged` with the level.
+  Failure:   The row still reads no score while the provider holds the verdict: the row is filed under a form the provider does not hold, or the provider files it under another. A lower-case code in the report's row name: the report renamed the row.
+  Evidence:  A screenshot of the row and the report preview's line, on each system
+  Status:    open
+````

@@ -9,7 +9,7 @@ export type IntegrationIdentity =
   | { readonly kind: 'pinned', readonly bundleHash: string, readonly declarationId: string }
   /** An integration that is one file pinned by its own hash (a library, an extension, a component): the 64 lower-case hex characters its declaration gives. */
   | { readonly kind: 'file', readonly hash: string }
-  /** An integration Orivon ships, by the id of its row (`builtin:<name>`). */
+  /** An integration Orivon ships, by the id of its row (`builtin:<name>`, or `builtin:std-<CODE>` for a standard, whose letters are filed lower case). */
   | { readonly kind: 'builtin', readonly rowId: string }
   /** An integration that is only its declaration (a score provider, a catalogue, a search, a link scheme): the 64 lower-case hex characters of the SHA-256 of the declaration's canonical JSON (`declarationHashOf`). */
   | { readonly kind: 'declaration', readonly hash: string }
@@ -20,6 +20,8 @@ const FILE_HASH = /^[0-9a-f]{64}$/
 const DECLARATION_ID = '[a-z0-9][a-z0-9._-]{0,63}'
 const DECLARATION = new RegExp(`^${DECLARATION_ID}$`)
 const BUILTIN_ROW = new RegExp(`^builtin:${DECLARATION_ID}$`)
+/** A standard's row: the registry writes the code as it is defined, upper case, which no declaration id may hold. */
+const STANDARD_ROW = /^builtin:std-[A-Z0-9_]+$/
 const INTEGRATION_ID = new RegExp(`^integration:(?:[0-9a-f]{64}#${DECLARATION_ID}|builtin:${DECLARATION_ID}|decl:[0-9a-f]{64})$`)
 const FILE_ID = /^sha256:[0-9a-f]{64}$/
 
@@ -34,7 +36,10 @@ export function integrationIdOf (identity: IntegrationIdentity): string | undefi
       return bundle !== null && DECLARATION.test(identity.declarationId) ? `integration:${bundle[1] ?? ''}#${identity.declarationId}` : undefined
     }
     case 'file': return FILE_HASH.test(identity.hash) ? `sha256:${identity.hash}` : undefined
-    case 'builtin': return BUILTIN_ROW.test(identity.rowId) ? `integration:${identity.rowId}` : undefined
+    case 'builtin': {
+      const row = STANDARD_ROW.test(identity.rowId) ? identity.rowId.toLowerCase() : identity.rowId
+      return BUILTIN_ROW.test(row) ? `integration:${row}` : undefined
+    }
     case 'declaration': return FILE_HASH.test(identity.hash) ? `integration:decl:${identity.hash}` : undefined
   }
 }
