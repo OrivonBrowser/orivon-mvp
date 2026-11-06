@@ -2,6 +2,7 @@
 // caller was given for the code, the Account that holds its key and the key's public half. The caller is the principal
 // the router derived, never a word the call carried, and the key's path and scheme come from that caller's address choice.
 import { fail } from '../../broker/errors.js'
+import { noteProblem } from '../diagnostics/problem-hook.js'
 import { PAYMENTS_PRINCIPAL, parsePrincipal } from '../../broker/policy/principal.js'
 import type { AccountProvider } from '../../wallet/account.js'
 import { isChoicePrincipal } from '../../wallet/address-groups.js'
@@ -46,6 +47,22 @@ export function partiesOfCall (deps: Pick<SessionDeps, 'partiesOf'>, context: Pr
   return parties
 }
 
+/** The Accounts a report was told of, per set of deps: an Account that needs setup is said once for as long as it does. */
+const told = new WeakMap<object, Set<string>>()
+
+/**
+ * The page that asked is answered `unavailable` in the router's one wording, which names no provider, so the reason reaches the person two ways: the row of the Account on the
+ * Integrations page, and a report note, fixed words and no name, once per Account. The sheet says it when one is open (`sign-flow.ts`).
+ */
+function tellNeedsSetup (deps: SessionDeps, accountEntryId: string): void {
+  const entries = told.get(deps) ?? new Set<string>()
+  told.set(deps, entries)
+  if (!entries.has(accountEntryId)) {
+    entries.add(accountEntryId)
+    noteProblem({ area: 'wallet', summary: 'A site asked to use an Account that needs setup, and was refused. Open the Integrations page and read the row of the Account to see why.', code: 'account-needs-setup', detail: 'an installed Account answered needs-setup' })
+  }
+}
+
 export async function openSession (deps: SessionDeps, crypto: Pick<CryptoProvider, 'addressFromKey'>, code: string, context: ProviderContext): Promise<Session> {
   const parties = partiesOfCall(deps, context)
   const principal = parties.caller
@@ -57,7 +74,10 @@ export async function openSession (deps: SessionDeps, crypto: Pick<CryptoProvide
   if (account === undefined) throw fail('unavailable', 'no provider can answer this call now')
   const key = await account.accountGetKey(address.accountId, { scheme: address.scheme, path: address.path }, { serving: context })
   mustBeWanted(context)
-  if (!key.ok) throw fail('unavailable', 'no provider can answer this call now')
+  if (!key.ok) {
+    if (key.reason === 'needs-setup') tellNeedsSetup(deps, address.accountEntryId)
+    throw fail('unavailable', 'no provider can answer this call now')
+  }
   const text = await crypto.addressFromKey(key.publicKey, { path: address.path, ...(address.format === undefined ? {} : { format: address.format }) })
   if (text === null) throw fail('unavailable', 'no provider can answer this call now')
   return {
@@ -72,9 +92,10 @@ export async function openSession (deps: SessionDeps, crypto: Pick<CryptoProvide
   }
 }
 
-/** Whether the Account still holds the same key at the path the person confirmed. */
-export async function holdsSameKey (session: Session): Promise<boolean> {
+/** Whether the Account still holds the same key at the path the person confirmed: `needs-setup` when it answers that it cannot be trusted with a key now. */
+export async function heldKeyState (session: Session): Promise<'same' | 'changed' | 'needs-setup'> {
   const { address } = session
   const key = await session.account.accountGetKey(address.accountId, { scheme: address.scheme, path: address.path }).catch(() => null)
-  return key !== null && key.ok && key.publicKey.length === session.publicKey.length && key.publicKey.every((byte, at) => byte === session.publicKey[at])
+  if (key !== null && !key.ok && key.reason === 'needs-setup') return 'needs-setup'
+  return key !== null && key.ok && key.publicKey.length === session.publicKey.length && key.publicKey.every((byte, at) => byte === session.publicKey[at]) ? 'same' : 'changed'
 }

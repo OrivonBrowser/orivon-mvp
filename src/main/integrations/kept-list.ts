@@ -23,6 +23,8 @@ export interface Kept {
   readonly position: number
   readonly record?: unknown
   readonly repeat?: true
+  /** The item is a JSON object, as a record is: told from a stray value (null, a number, a text, a list) that is no record of this build or any. */
+  readonly object?: true
 }
 
 /** The keys of a readable item that this build does not know, as written, and the item they belong to. */
@@ -59,6 +61,8 @@ export interface KeptShape<T> {
   readonly limit?: { readonly max: number, readonly keep: 'first' | 'last' }
 }
 
+const isObject = (value: unknown): boolean => typeof value === 'object' && value !== null && !Array.isArray(value)
+
 /** The items of the list `key` of a file that parsed, with the text each was written as. */
 export function writtenList (list: readonly unknown[], text: string, key: string): Written[] {
   const texts = rawRows(text, key)
@@ -90,19 +94,23 @@ export function scanKept<T> (shape: KeptShape<T>, items: readonly Written[], top
   const read = new Map<number, T>()
   const repeats = new Map<number, T>()
   const seen = new Set<string>()
-  items.forEach((item, at) => {
-    const record = shape.read(item.value)
-    if (record === undefined) return
+  // Of an item that repeats a key, the first wins in a list that keeps the first at its limit and the last in one that keeps the last: the item the limit
+  // keeps is the one read, so a record written anew is the one read at the next start.
+  const newest = shape.limit?.keep === 'last'
+  const visit = items.map((_item, at) => at)
+  for (const at of newest ? visit.reverse() : visit) {
+    const record = shape.read(items[at]?.value)
+    if (record === undefined) continue
     const key = shape.keyOf(record)
     if (seen.has(key)) {
       repeats.set(at, record)
-      return
+      continue
     }
     seen.add(key)
     read.set(at, record)
-  })
+  }
   const { limit } = shape
-  const found = [...read.keys()]
+  const found = [...read.keys()].sort((a, b) => a - b)
   const over = limit === undefined ? 0 : Math.max(0, found.length - limit.max)
   const demoted = new Set(limit?.keep === 'last' ? found.slice(0, over) : found.slice(found.length - over))
   const records: T[] = []
@@ -121,7 +129,8 @@ export function scanKept<T> (shape: KeptShape<T>, items: readonly Written[], top
       name: shape.nameOf?.(item.value),
       position: records.length,
       ...(readable === undefined ? {} : { record: readable }),
-      ...(repeats.has(at) ? { repeat: true as const } : {})
+      ...(repeats.has(at) ? { repeat: true as const } : {}),
+      ...(isObject(item.value) ? { object: true as const } : {})
     })
   })
   const carried = new Map<string, Carried>()
@@ -176,11 +185,19 @@ export const keepsUnreadable = (layout: KeptLayout, name: string): boolean => la
 /** How many of the items kept are readable records that an earlier item's key shadows. */
 export const countRepeats = (layout: KeptLayout): number => layout.kept.filter((each) => each.repeat === true).length
 
+/** How many of the items kept are readable records that lie past the limit of the list: the ones a record written beside them would count against it. */
+export const countPastLimit = (layout: KeptLayout): number => layout.kept.filter((each) => each.record !== undefined && each.repeat !== true).length
+
+/** How many of the items kept are objects this build cannot read as a record: not a stray value, not a repeat, not a record past the limit. */
+export const countUnusableObjects = (layout: KeptLayout): number => layout.kept.filter((each) => each.record === undefined && each.object === true).length
+
 /**
- * The layout without the kept items this build can read whose record `matches`: a record taken back, or removed, must not come back from the file as a live one at
- * the next start. An item this build cannot read is never dropped. `dropped` is how many went.
+ * The layout without the kept items whose record `matches` and, with `named`, without the kept items this build cannot read that say they have a name
+ * `named` accepts: a record taken back, or removed, must not come back from the file as a live one at the next start. An item that is no record and
+ * says no name is never dropped. `dropped` is how many went.
  */
-export function dropKept<T> (layout: KeptLayout, matches: (record: T) => boolean): { readonly layout: KeptLayout, readonly dropped: number } {
-  const kept = layout.kept.filter((each) => each.record === undefined || !matches(each.record as T))
+export function dropKept<T> (layout: KeptLayout, matches: (record: T) => boolean, named?: (name: string) => boolean): { readonly layout: KeptLayout, readonly dropped: number } {
+  const goes = (each: Kept): boolean => each.record === undefined ? each.name !== undefined && named?.(each.name) === true : matches(each.record as T)
+  const kept = layout.kept.filter((each) => !goes(each))
   return kept.length === layout.kept.length ? { layout, dropped: 0 } : { layout: { ...layout, kept }, dropped: layout.kept.length - kept.length }
 }

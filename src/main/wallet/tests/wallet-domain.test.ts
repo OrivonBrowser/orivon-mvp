@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { KEYSTORE_FILE } from '../keystore.js'
@@ -30,7 +30,7 @@ interface Rig {
   send: (command: unknown, from?: InternalCaller) => Promise<any>
 }
 
-async function rig (options: { privateSession?: boolean, allowed?: boolean, vault?: boolean, made?: Made, serving?: readonly Served[] } = {}): Promise<Rig> {
+async function rig (options: { privateSession?: boolean, allowed?: boolean, vault?: boolean, made?: Made, serving?: readonly Served[], sparedKeys?: number } = {}): Promise<Rig> {
   const made = options.made ?? make({ privateSession: options.privateSession === true })
   const asked: QuestionSpec[] = []
   const copied: string[] = []
@@ -49,7 +49,8 @@ async function rig (options: { privateSession?: boolean, allowed?: boolean, vaul
     forget: (served) => { forgotten.push([...served]) },
     lockSigner: () => { locks.count += 1 },
     now: () => state.clock,
-    newId: () => `create-${String(++ids)}`
+    newId: () => `create-${String(++ids)}`,
+    ...(options.sparedKeys === undefined ? {} : { sparedKeys: () => options.sparedKeys ?? 0 })
   }
   const domain = walletDomain(host)
   const tab = caller()
@@ -106,7 +107,13 @@ describe('what the page learns of the accounts', () => {
     const rigged = await rig({ vault: false, made: make({ dir: made.dir, keyring: made.keyring }) })
     const list = await rigged.send({ type: 'list' })
     expect(list.accounts.map((row: { name: string }) => row.name)).toEqual(['Main account'])
-    expect(list.unreadable).toBe(2)
+    expect(list.unreadable).toBe(1)
+    expect(await (await rig({ vault: false })).send({ type: 'list' })).toEqual({ accounts: [], unreadable: 0 })
+  })
+
+  it('says how many keys of Accounts that are not installed are kept for now, and nothing when none are', async () => {
+    expect((await (await rig({ vault: false, sparedKeys: 2 })).send({ type: 'list' })).sparedKeys).toBe(2)
+    expect(await (await rig({ vault: false, sparedKeys: 0 })).send({ type: 'list' })).toEqual({ accounts: [], unreadable: 0 })
     expect(await (await rig({ vault: false })).send({ type: 'list' })).toEqual({ accounts: [], unreadable: 0 })
   })
 
@@ -425,7 +432,7 @@ describe('no recovery word reaches a log', () => {
 describe('a private window', () => {
   const mutating: Array<[string, Record<string, unknown>]> = [
     ['createStart', {}], ['createConfirm', { createId: 'create-1' }], ['import', { words: PHRASE_A }], ['reveal', { id: 'a1' }],
-    ['copy', { id: 'a1' }], ['backedUp', { id: 'a1' }], ['rename', { id: 'a1', label: 'New' }], ['remove', { id: 'a1' }]
+    ['copy', { id: 'a1' }], ['backedUp', { id: 'a1' }], ['rename', { id: 'a1', label: 'New' }], ['remove', { id: 'a1' }], ['startAgain', {}]
   ]
 
   it.each(mutating)('refuses %s, whatever the switch says', async (type, rest) => {
@@ -493,6 +500,23 @@ describe('removing an account', () => {
     expect(rigged.forgotten).toEqual([])
   })
 
+  it('says plainly that a record of the account that another version of Orivon wrote stays, and says nothing of it when there is none', async () => {
+    const rigged = await rig()
+    const id = await accountWith(rigged)
+    await rigged.send({ type: 'remove', id })
+    expect(rigged.asked[0]?.message).not.toMatch(/another version/)
+    const file = join(rigged.made.walletDir, KEYSTORE_FILE)
+    const stored = JSON.parse(readFileSync(file, 'utf8')) as { accounts: unknown[] }
+    writeFileSync(file, JSON.stringify({ version: 1, accounts: [...stored.accounts, { id, words: 36, sealed: 'AAAA', kdf: 'v2' }] }))
+    const newer = await rig({ made: make({ dir: rigged.made.dir, keyring: rigged.made.keyring }) })
+    await newer.send({ type: 'remove', id })
+    expect(newer.asked[0]?.message).toMatch(/record of this account that another version of Orivon wrote and this one cannot read\. It stays in the file, and can be removed with that version/)
+    expect(newer.asked[0]?.message).toMatch(/^Sites connected to it are disconnected/)
+    newer.answer = PRESSED
+    expect(await newer.send({ type: 'remove', id })).toEqual({ ok: true })
+    expect(readFileSync(file, 'utf8')).toContain('"kdf":"v2"')
+  })
+
   it('needs one press only for an account the person has backed up', async () => {
     const rigged = await rig()
     const id = await accountWith(rigged)
@@ -539,5 +563,47 @@ describe('removing an account', () => {
     rigged.answer = PRESSED
     expect(await rigged.send({ type: 'remove', id })).toEqual({ ok: true })
     expect(rigged.forgotten).toEqual([served])
+  })
+})
+
+describe('a keystore file this version cannot use', () => {
+  const NEWER = JSON.stringify({ version: 2, accounts: [{ id: 'x', label: 'Newer', words: 12, sealed: 'AAAA' }] })
+
+  async function blocked (): Promise<Rig> {
+    const made = make()
+    mkdirSync(made.walletDir, { recursive: true })
+    writeFileSync(join(made.walletDir, KEYSTORE_FILE), NEWER)
+    return await rig({ vault: false, made })
+  }
+
+  it('is told to the page with the copy that was kept, and no account can be started, created or imported over it', async () => {
+    const rigged = await blocked()
+    const list = await rigged.send({ type: 'list' })
+    expect(list).toEqual({ accounts: [], unreadable: 0, blocked: { cause: 'form', copy: expect.stringMatching(/^keystore\.json\.unreadable-/) } })
+    expect(await rigged.send({ type: 'createStart' })).toEqual({ ok: false, reason: 'unreadable-file' })
+    expect(await rigged.send({ type: 'import', words: PHRASE_A })).toEqual({ ok: false, reason: 'unreadable-file' })
+    expect(readFileSync(join(rigged.made.walletDir, KEYSTORE_FILE), 'utf8')).toBe(NEWER)
+  })
+
+  it('is set aside only after a question with a double press names where it will be kept, and nothing moves when the person cancels', async () => {
+    const rigged = await blocked()
+    expect(await rigged.send({ type: 'startAgain' })).toEqual({ ok: false, reason: 'cancelled' })
+    expect(rigged.asked[0]).toMatchObject({ title: 'Set the saved accounts aside and start again?', buttons: ['Cancel', 'Set aside and start again (press twice)'], cancelId: 0, doublePress: [1], warning: true })
+    expect(rigged.asked[0]?.message).toMatch(/kept beside the new one.*wallet folder.*keystore\.json\.unreadable-/)
+    expect(existsSync(join(rigged.made.walletDir, KEYSTORE_FILE))).toBe(true)
+    rigged.answer = PRESSED
+    const moved = await rigged.send({ type: 'startAgain' }) as { ok: true, copy: string }
+    expect(moved).toEqual({ ok: true, copy: expect.stringMatching(/^keystore\.json\.unreadable-/) })
+    expect(existsSync(join(rigged.made.walletDir, KEYSTORE_FILE))).toBe(false)
+    expect(readFileSync(join(rigged.made.walletDir, moved.copy), 'utf8')).toBe(NEWER)
+    expect(await rigged.send({ type: 'list' })).toEqual({ accounts: [], unreadable: 0, asides: [moved.copy] })
+    expect((await rigged.send({ type: 'import', words: PHRASE_A })).ok).toBe(true)
+  })
+
+  it('has nothing to set aside when the file is fine, and is not asked about then', async () => {
+    const rigged = await rig({ vault: false })
+    rigged.answer = PRESSED
+    expect(await rigged.send({ type: 'startAgain' })).toEqual({ ok: false, reason: 'nothing-to-set-aside' })
+    expect(rigged.asked).toEqual([])
   })
 })
