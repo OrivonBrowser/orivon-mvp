@@ -11,6 +11,7 @@ decision is the ADR on reading a web page.
 | `target.ts` | `parseTarget`: an address as written (https, no credential, port 443, no fragment, no name or literal that is this computer, a local network or the verifier), and `checkReach`: the same address by what its name resolves to, through the verifier host's `url-fence.ts` |
 | `page-text.ts` | the one file that imports `html-to-text`: markup read as the text a person sees, hidden markup left out, links written with their addresses, control and direction characters taken out, the markup cut where it nests deeper than any page does, and the cut at the character bound |
 | `read-page.ts` | one read: the loop over an address and its redirects, each judged and asked about, one `GET` with nothing of the caller's on it, the body read to the byte bound, its character set, and the text; every failure is a `PageFailure` with the code the caller sees and the word the record keeps |
+| `connection-watch.ts` | what a response connected to: the browser's report of the address each response came from, kept by request, judged with the rule of `target.ts`, and `connectionChecked`, which cancels a response that came from anywhere but a public address before any of it is read |
 | `read-question.ts` | the question the person is asked: who asks, the website, and the address in full |
 | `origin-answers.ts`, `answers-file.ts` | the websites the person allowed for each integration: kept in the profile for Allow, for the run for Not now, carrying what a build cannot read, and forgotten with a site's data |
 | `fetch-record.ts` | the reads of the run by caller, website, outcome and bytes, bounded, never a word of a page, and what `orivon://report` states of them |
@@ -44,6 +45,14 @@ until it is cleared.
 **A refusal of the address and a name that leads nowhere public are told apart only where the caller's own text is at fault.** An address wrong as written
 (not https, a credential, a port, a literal that is this computer or a local network) is `invalid`; a name that does not resolve and one that resolves inside
 are both `unavailable`, so what a caller learns is never where a name leads.
+
+**A response is judged by the address it came from, as well as by the name that led to it.** `checkReach` resolves the name and judges the answers, and the network stack then
+resolves it again for the request, so a name whose answer changes between the two (a record with no lifetime) could pass the first and connect to this computer or a local network.
+The session reports the `ip` of each response it received (`onResponseStarted`, and `onBeforeRedirect` for a redirect); `connection-watch.ts` keeps it by request address and judges it
+with `isPublicUnicast`, and a response from any other address is cancelled before its body is read and the read is `unavailable` (the record's word is `connected-inside`). A response
+that reports no address is refused alike (`unobserved`), since it cannot be told from one that came from inside. The listener is on only while a read is in flight. It does not apply
+to a request that left for a tunnel's front or a proxy: the address connected to is then the front's or the proxy's, and the far end resolves the name. The request itself, one
+`GET` with nothing of the person's, still reaches whatever listens at the address in that window; what is closed is that nothing of the answer is read or handed on.
 
 **A redirect is a new read.** `redirect: 'manual'` hands the response back, so the next address is judged, asked about and resolved like the first before a request is
 made to it, and at most five are followed. A redirect inside the website, to an address that passes, is followed without a question.

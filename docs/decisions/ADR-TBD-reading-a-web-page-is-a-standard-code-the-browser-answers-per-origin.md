@@ -50,8 +50,13 @@ group, `read` ("Read web pages as text", risk 5), and one function, `fetchText(u
   - A name that does not resolve and one that resolves inside are both `unavailable`, so a caller cannot tell the two apart
     and cannot map a network by what a name does.
   - Through a tunnel the far end resolves the name, so none is resolved here, and the literal checks still hold.
-  - The window between the check and the connection is the one the other direct reads have (a name whose answer changes
-    between the two); it is not closed here.
+  - **The connection is judged as well as the name.** The network stack resolves the name again for the request, so a name
+    whose answer changes between the check and the connection could pass the first and connect inside. The session reports the
+    address each response came from, and a response from any address that is not public is cancelled before its body is read
+    and answered `unavailable`; one that reports no address is refused alike. The request itself, a bare GET, still reaches
+    what listens at that address; nothing of the answer is read or handed on. The judgement does not apply to a request that
+    left for a tunnel's front or a proxy, where the address connected to is the front's or the proxy's and the far end resolves
+    the name.
 - **Redirects are followed by the browser, never by the network stack.** The request is made with redirects handed back, each
   `Location` is judged as an address of its own, and a website the person was not asked about is asked about before it is
   followed. More than five is `unavailable`.
