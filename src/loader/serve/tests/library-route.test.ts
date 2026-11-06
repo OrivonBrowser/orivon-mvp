@@ -133,7 +133,7 @@ describe('a pinned site that declares a library', () => {
 
     await shared.storage.writeAsset(STORE, `/${sha(MODULE)}`, OTHER)
     expect(await bytesOf(await slice(handler))).toEqual(MODULE.subarray(4, 10))
-    await vi.waitFor(() => { expect(shared.source.markUnusable).toHaveBeenCalledWith(sha(MODULE)) })
+    await vi.waitFor(() => { expect(shared.source.markUnusable).toHaveBeenCalledWith(sha(MODULE), expect.stringMatching(/^store:/)) })
     expect(wholeFileReads(shared)).toBeGreaterThan(1)
   })
 
@@ -221,7 +221,7 @@ describe('a pinned site that declares a library', () => {
     const handler = await handlerFor(await siteWith({ '/lib/add.wasm': MODULE }, declaring(sha(MODULE))), shared.source)
     const response = await get(handler)
     expect(new Uint8Array(await response.arrayBuffer())).toEqual(MODULE)
-    await vi.waitFor(() => { expect(shared.source.markUnusable).toHaveBeenCalledWith(sha(MODULE)) })
+    await vi.waitFor(() => { expect(shared.source.markUnusable).toHaveBeenCalledWith(sha(MODULE), expect.stringMatching(/^store:/)) })
     await shared.settled()
     expect(shared.kept).toEqual([{ ref: { id: 'lib.add', version: '1.0.0', sha256: sha(MODULE) }, origin: ORIGIN }])
   })

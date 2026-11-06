@@ -4,6 +4,7 @@
 import { decodeAddress, scriptKind } from '../wallet/btc/btc-address.js'
 import { dataScriptOf, selectSpend } from '../wallet/btc/btc-build.js'
 import { BITCOIN_ASSET } from './assets.js'
+import { laterLegRate, withLaterLegMargin } from './fees.js'
 import type { AssetRef, HeldCoins, Holding, Leg, NetworkCost } from './types.js'
 import { assetKey, sameAsset } from './types.js'
 
@@ -59,14 +60,15 @@ export function singleCoin (total: bigint): HeldCoins | undefined {
 /**
  * Whether the payment a later Bitcoin leg makes can be built: from the coin an earlier leg delivered, which is at least the leg's input, and the coins the person already
  * holds, the way the build chooses among them. The delivered coin and the held ones sit at addresses of unknown kind, so they are priced at the largest input, payee
- * and change, and a coin too small to pay for its own spend is left out by the same rule that leaves it out of a build.
+ * and change, and a coin too small to pay for its own spend is left out by the same rule that leaves it out of a build. The rate is the one read at plan with the margin
+ * of a later leg (`laterLegRate`), since the leg is built after the earlier ones have moved the funds, at the rate of its own turn.
  */
 function laterBitcoinCovers (leg: Leg, cost: Extract<NetworkCost, { readonly kind: 'bitcoin' }>, held: Holding | undefined): boolean {
   const owned = held === undefined ? undefined : held.coins ?? singleCoin(held.balance)
   const delivered = leg.input <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(leg.input) : undefined
   if (delivered === undefined) return false
   const coins: HeldCoins = { sats: [delivered, ...(owned?.sats ?? [])], kind: LATER_LEG_KIND }
-  return bitcoinCovers(coins, leg.input, cost.rate, LARGEST_PAYEE_SCRIPT, dataOutputsOf(cost), LARGEST_PAYEE_SCRIPT)
+  return bitcoinCovers(coins, leg.input, laterLegRate(cost.rate), LARGEST_PAYEE_SCRIPT, dataOutputsOf(cost), LARGEST_PAYEE_SCRIPT)
 }
 
 /** `short`: the holding does not cover the first leg's input. `fee`: it covers the input and not the network fee of the route's legs, in `feeAsset`. */
@@ -81,7 +83,9 @@ const SHORT: Funding = { kind: 'short' }
 /**
  * Whether what the person holds pays for a route, the first leg of which leaves from the holding: that leg's input, and the network fee each leg states in the asset it is
  * paid in. The gas of a later leg is paid from the person's own holding of its asset, since what an earlier leg delivers is exactly the input of the next, so the holding
- * must cover every leg's gas together with the first input where they share an asset. A Bitcoin first leg is priced by the coins it would take.
+ * must cover every leg's gas together with the first input where they share an asset. A leg after the first is reserved at a margin above the fee read at plan
+ * (`LATER_LEG_FEE_MARGIN_PERCENT`), because it is refused or paid at the fee of its own turn, after the funds have moved; the first leg is reserved at the fee as read. A
+ * Bitcoin first leg is priced by the coins it would take.
  */
 export function fundingOf (legs: readonly Leg[], holdings: readonly Holding[]): Funding {
   const head = legs[0]
@@ -99,7 +103,7 @@ export function fundingOf (legs: readonly Leg[], holdings: readonly Holding[]): 
     const cost = leg.network
     if (cost === undefined) continue
     if (cost.kind === 'gas') {
-      owe(cost.asset, cost.amount)
+      owe(cost.asset, at === 0 ? cost.amount : withLaterLegMargin(cost.amount))
     } else if (at === 0) {
       const coins = held.coins ?? singleCoin(held.balance)
       if (coins === undefined || !bitcoinCovers(coins, head.input, cost.rate, LARGEST_PAYEE_SCRIPT, dataOutputsOf(cost))) return { kind: 'fee', feeAsset: BITCOIN_ASSET }

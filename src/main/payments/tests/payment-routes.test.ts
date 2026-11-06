@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { PaymentRules } from '../../../payments/rules.js'
 import { NO_RULES } from '../../../payments/rules.js'
 import type { Leg, Route } from '../../../payments/types.js'
-import { assetWords, brokenWords, feeShortWords, legView, routeView, ruleLine, scoreWords, stepWords, timeWords } from '../payment-routes.js'
+import { assetWords, brokenWords, feeShortWords, legView, payingAddressWords, routeView, ruleLine, scoreWords, stepWords, timeWords } from '../payment-routes.js'
 import type { RouteWords } from '../payment-routes.js'
 
 const ETH = { code: 'ETH_0_1', asset: 'ETH' }
@@ -131,5 +131,19 @@ describe('the words for ways left out for the network fee', () => {
   it('names the asset the fee is paid in when it is not the one the way starts from', () => {
     expect(feeShortWords([{ asset: USDC, feeAsset: ETH }], false)).toBe('Nothing you hold can pay this and its network fee right now. What you hold in USDC (Ethereum) covers the amount, but not the network fee, paid in ETH (Ethereum).')
     expect(feeShortWords([{ asset: BTC, feeAsset: BTC }, { asset: USDC, feeAsset: ETH }], true)).toBe('Not offered, because what you hold would not also cover the network fee: BTC (Bitcoin); USDC (Ethereum), for which the network fee, paid in ETH (Ethereum), is not covered.')
+  })
+})
+
+describe('the words for the address a payment is paid from', () => {
+  it('names the paying address in its short form, says that no other address counts, and says where to find the way to bring more to it', () => {
+    const said = payingAddressWords('0x98583d9a8fb0e6a3b7e4cd2dd1a0f8f5a6e0da94')
+    expect(said).toBe('Of Ether and tokens, only what the paying address, 0x9858..da94, holds counts, not what sits at your other addresses. To pay with those, send them to it: the wallet page lists your addresses and copies them.')
+  })
+
+  it('still says only the paying address counts when it could not be read, and names none', () => {
+    const said = payingAddressWords(undefined)
+    expect(said).toContain('only what the paying address holds counts')
+    expect(said).not.toMatch(/0x/)
+    expect(said).toMatch(/the wallet page lists your addresses/)
   })
 })
