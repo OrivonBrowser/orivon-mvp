@@ -158,6 +158,32 @@ export interface AppSocketReading {
 /** The most apps a report lists: the ones holding the most. */
 export const REPORTED_APPS = 8
 
+/**
+ * What one holder has spent of a metered group today against what it may: the standard's code and group and who holds the grant
+ * as a kind, never an origin or an integration, and never what a call asked or answered.
+ */
+export interface MeteredReading {
+  readonly kind: 'site' | 'integration' | 'extension'
+  readonly code: string
+  readonly group: string
+  readonly used: number
+  /** The daily budget, or null when the holder's grant of the group has gone. */
+  readonly budget: number | null
+  readonly refused: number
+}
+
+/** The most metered groups a report lists: the ones refused most, then spent most. */
+export const REPORTED_METERED = 8
+
+/** The groups that counted a call or refused one today. A group nobody used says nothing about why another ran out. */
+export function meteredReadings (readings: readonly MeteredReading[]): MeteredReading[] {
+  return readings
+    .filter(({ used, refused }) => used > 0 || refused > 0)
+    .sort((a, b) => b.refused - a.refused || b.used - a.used)
+    .slice(0, REPORTED_METERED)
+    .map(({ kind, code, group, used, budget, refused }) => ({ kind, code, group, used, budget, refused }))
+}
+
 /** The apps that hold anything, the fullest first. An idle app says nothing about why another ran out. */
 export function appSocketReadings (usages: readonly AppSocketReading[]): AppSocketReading[] {
   return usages
@@ -204,6 +230,7 @@ export interface DiagnosticsFacts {
     readonly tunnels: { readonly tabs: { readonly nym: number, readonly socks5: number, readonly direct: number, readonly integration: number } }
     readonly extensions: readonly ExtensionReading[]
     readonly appSockets: readonly AppSocketReading[]
+    readonly metered: readonly MeteredReading[]
     readonly settings: Readonly<Record<string, string | boolean>>
   }
   readonly networks: readonly NetworkReading[]

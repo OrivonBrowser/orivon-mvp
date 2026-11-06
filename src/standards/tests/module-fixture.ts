@@ -142,3 +142,57 @@ export function streamModuleJson (): Record<string, any> {
 }
 
 export type FixtureModule = StandardModule
+
+const TOKENS = { kind: 'integer', min: 0, max: 1_000_000_000 }
+
+/**
+ * A module with one metered group, shaped like a language model's: `respond` streams text and ends with the tokens it used (which it may leave
+ * out), `answer` is the same as one value, and `models` spends nothing. The request may leave out the bound, so the meter states what that counts as.
+ */
+export function meteredModuleJson (): Record<string, any> {
+  const request = {
+    name: 'request',
+    type: { kind: 'object', fields: { prompt: { kind: 'string', maxLength: 1000 }, maxOutputTokens: { kind: 'integer', min: 1, max: 100000 } }, optional: ['maxOutputTokens'] }
+  }
+  const usage = { kind: 'object', fields: { inputTokens: TOKENS, outputTokens: TOKENS } }
+  return JSON.parse(JSON.stringify({
+    format: 'orivon-standard/1',
+    code: 'TOKENS_0_1@tokens.eth',
+    kind: 'network-node',
+    title: 'Tokens',
+    waitWords: 'Spending tokens',
+    description: 'Answers a prompt and says how many tokens it used. A fixture of Orivon\'s own tests.',
+    groups: {
+      spend: {
+        words: 'Spend tokens',
+        risk: 3,
+        section: 'read',
+        learns: 'the prompt',
+        privacy: 'the answers it asks for',
+        meter: { unit: 'tokens', used: ['usage.inputTokens', 'usage.outputTokens'], bound: 'request.maxOutputTokens', boundDefault: 4000 }
+      }
+    },
+    functions: {
+      models: { group: 'spend', unmetered: true, args: [], result: { kind: 'array', maxItems: 8, items: { kind: 'string', maxLength: 64 } }, deadlineMs: 5000, effect: 'network' },
+      respond: {
+        group: 'spend',
+        args: [request],
+        result: {
+          kind: 'stream',
+          item: { kind: 'string', maxLength: 1000 },
+          final: { kind: 'object', fields: { stopReason: { kind: 'enum', values: ['end', 'length'] }, usage }, optional: ['usage'] }
+        },
+        deadlineMs: 20000,
+        effect: 'network'
+      },
+      answer: {
+        group: 'spend',
+        args: [request],
+        result: { kind: 'object', fields: { text: { kind: 'string', maxLength: 1000 }, usage }, optional: ['usage'] },
+        deadlineMs: 20000,
+        effect: 'network'
+      }
+    },
+    behaviour: { text: 'respond streams the answer and ends with the tokens used; answer is the same as one value; models lists the names on offer.', vectors: [] }
+  }))
+}

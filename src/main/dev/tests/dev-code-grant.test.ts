@@ -46,6 +46,20 @@ describe('installDevCodeGrantHook', () => {
   })
 })
 
+describe('a budget set for a metered group', () => {
+  it('rides on the group of the answer, and an answer without one carries none', () => {
+    const { broker, calls } = recordingBroker([{ code: 'METER_0_1', group: 'spend' }])
+    installDevCodeGrantHook(broker)
+
+    globalThis.__orivonDevGrantCode?.(ORIGIN, 'METER_0_1', ['spend'], { spend: 120 })
+    globalThis.__orivonDevGrantCode?.(ORIGIN, 'METER_0_1', ['spend'])
+
+    expect(calls[1]?.[3]).toEqual({ decision: 'remembered', groups: [{ code: 'METER_0_1', groups: ['spend'], budgets: { spend: 120 } }] })
+    expect(calls[3]?.[3]).toEqual({ decision: 'remembered', groups: [{ code: 'METER_0_1', groups: ['spend'] }] })
+    expect(Object.keys((calls[3]?.[3] as { groups: object[] }).groups[0] ?? {})).not.toContain('budgets')
+  })
+})
+
 describe('against the real broker and the official modules', () => {
   const real = (): Pick<Broker, 'use'> => ({
     use: createUseCapability({ ledger: new CodeGrantLedger({ now: () => 0 }), standards: createStandardRegistry(OFFICIAL_MODULES), now: () => 0, canonical: (origin) => origin })
