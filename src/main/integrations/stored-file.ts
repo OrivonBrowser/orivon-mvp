@@ -25,6 +25,11 @@ export const REVOCATIONS_CHECKED_FILE = 'revocations-checked.json'
 /** The first public key each installed Account answered, which the wallet keeps in its own folder of the profile (`../wallet/account-key-pins.ts`) and a private session is given a copy of. */
 export const WALLET_DIR = 'wallet'
 export const ACCOUNT_KEYS_FILE = 'account-keys.json'
+/**
+ * What a private window is given in place of a profile's file of keys that could not be copied to it: text that no version reads as keys, so the pins there load blocked.
+ * With no file at all the window would learn the first key each Account answers and believe it, which is what the profile's file exists to prevent.
+ */
+export const ACCOUNT_KEYS_NOT_COPIED = '{"version":0}\n'
 
 /** A file larger than this is neither read nor set aside: nothing the stores keep comes near it. */
 export const MAX_FILE_BYTES = 8 * 1024 * 1024
