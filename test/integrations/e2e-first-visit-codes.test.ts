@@ -52,11 +52,17 @@ function savedCodeGrants (userData: string, origin: string): Array<{ row: string
 
 type Running = Awaited<ReturnType<typeof launchElectron>>
 
-/** The page's own `orivon.use(codes)`, started now once the page has become the app; read what it came to with `useOutcome`. */
+/**
+ * The page's own `orivon.use(codes)`, started now once the page has become the app; read what it came to with `useOutcome`.
+ * `pageValue` answers null when a page is momentarily not there or slow to answer, so the start is retried; a nonce on the
+ * page makes a retry that finds the message already posted a no-op, so the call is never made twice on one page.
+ */
 async function startUse (app: Running, url: string, codes: readonly string[]): Promise<void> {
   const isApp = await waitFor(async () => await pageValue(app, url, 'typeof window.orivon === "object"') === true, 30_000)
   expect(isApp).toBe(true)
-  expect(await pageValue(app, url, `window.__use = undefined; window.postMessage({ useCodes: ${JSON.stringify(codes)} }, '*'); 1`)).toBe(1)
+  const nonce = JSON.stringify(`${String(Date.now())}-${String(Math.random())}`)
+  const post = `window.__useStarted === ${nonce} ? 1 : (window.__useStarted = ${nonce}, window.__use = undefined, window.postMessage({ useCodes: ${JSON.stringify(codes)} }, '*'), 1)`
+  expect(await waitFor(async () => await pageValue(app, url, post) === 1, 30_000)).toBe(true)
 }
 
 /** What the started call came to, or undefined while it is still waiting for the person. */

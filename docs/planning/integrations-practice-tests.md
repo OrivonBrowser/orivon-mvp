@@ -5526,6 +5526,53 @@ PT-S11-03-2  A Web3site that asks for the person's AI model is not offered it, a
   Failure:   A reader who takes the question to mean the browser has no model, or a row that offers a switch for the model: the withheld group shows through the plan
   Evidence:  A screenshot of the question and of the Uses page on each system, and what the reader said in step 2
   Status:    open
+### S11-26a A metered group's grant carries a daily budget the browser counts and enforces, and the count survives a restart and ends at local midnight
+
+````
+PT-S11-26a-1  A budget that was half spent before the browser quit is half spent after it starts, and ends at the computer's own midnight
+  Added:     2026-11-06, S11-26a, branch wip/int-S11-26a
+  Check:     That the day's count of a metered group is read back from the profile after a real quit and start, that it is the computer's local date that ends it and not UTC, and that the file holds only numbers
+  Why here:  The unit tests move a fake clock and read a fake store. Only a real profile on each system, and the system's own idea of the local date and time zone, show the count surviving a quit and the day ending where the person lives
+  Setup:     A test build of this branch (node scripts/build-e2e.mjs) on Windows, macOS and Linux, each with a fresh profile and the time zone set to one far from UTC (UTC+13, then UTC-10), the site of test/apps/integrations/meter-site/ served as meters.eth with its standard and its page installed, a bare site on a loopback address granted the spend group of METER_0_1@meters.eth with a daily budget of 100 through the developer-only grant, and a page of that site with a Spend button that calls handle.spend({ report: 30, maxTokens: 60 }) and writes the answer or the error code and reason
+  Steps:     1. Set the computer's clock to 23:50 on any day, start the browser and press Spend three times. 2. Quit the browser from its menu, start it again and press Spend twice. 3. Wait until the computer's clock passes midnight, without quitting, and press Spend. 4. Open the profile's grants folder for the site and read the file named meter.json
+  Expected:  Step 1: three answers. Step 2: the first press is answered (ninety is under a hundred) and the second fails with limit and the reason budget. Step 3: an answer. Step 4: the file holds the code, the group, the new local date and one whole number, and no name, address or content
+  Failure:   A press answered after the second one in step 2: the count was kept in memory only and lost at the quit. A press still refused after local midnight, or a day that changes at a different hour in one of the two time zones: the day ends at UTC midnight or never, not at the person's own
+  Evidence:  The text the page shows for each press, and the contents of meter.json, on each system, once in each of the two time zones
+  Status:    open
+
+PT-S11-26a-2  A private window spends against a budget without leaving a count on disk, and the report names no holder
+  Added:     2026-11-06, S11-26a, branch wip/int-S11-26a
+  Check:     That a metered call made from a private window counts in memory only, leaves no meter.json behind, and that the technical details of orivon://report list the metered group with numbers and never the site that spent
+  Why here:  The unit tests give the ledger a store that records its writes. Only a real private window and a real report assembled from a real profile show that no path writes the count down or puts the site's name into text the person is asked to send
+  Setup:     The setup of PT-S11-26a-1, with the page of the bare site open in a private window and, in the profile, no earlier meter.json for it
+  Steps:     1. In the private window press Spend until the answer is an error, noting the error code and reason. 2. Close the private window and look in the profile's grants folder for a meter.json for the site. 3. Open orivon://report in an ordinary window, make the technical details visible, and search the preview for the site's address and for meters.eth. 4. Read the metered entry in the preview
+  Expected:  Step 1: limit and budget after the fourth press. Step 2: no meter.json for the site. Step 3: neither string is found. Step 4: an entry for METER_0_1 and spend with kind site and whole numbers for used, budget and refused, and nothing else
+  Failure:   A meter.json for the site after step 2: a private window wrote its count. Either string in the preview: the report names who spent. An entry with a field that is not one of kind, code, group, used, budget and refused: more than numbers and the group's public name left the browser
+  Evidence:  The error text of step 1, the listing of the grants folder, and the preview's text of the metered entry, on each system
+  Status:    open
+
+PT-S11-26a-3  A stream the person leaves counts as much as the provider could have used, and a second site has a budget of its own
+  Added:     2026-11-06, S11-26a, branch wip/int-S11-26a
+  Check:     That a stream cancelled early still costs its request's whole bound against the day, so a page cannot read a few words of many streams and spend nothing, and that the count belongs to the site that asked and not to the code
+  Why here:  The unit tests cancel a stream of a fake provider through the router. Only a real page, a real provider page in its host and the real cancel travelling between them show that the count is made when the cancel is processed and that a cancel is not lost to a race with the next call
+  Setup:     The setup of PT-S11-26a-1, with a daily budget of 70, a second bare site on another loopback address granted the same group with the same budget, and on each a Stream button that calls handle.stream({ report: 5, maxTokens: 80, items: 1000, everyMs: 50 }) and a Cancel button that cancels it after the second word
+  Steps:     1. On the first site press Stream, then Cancel after the second word. 2. Press Spend on the first site. 3. Press Spend on the second site. 4. On the first site press Free (handle.free())
+  Expected:  Step 2: limit and budget, although the stream was read for two words. Step 3: an answer. Step 4: an answer of 1
+  Failure:   An answer at step 2: a cancelled stream counted what it had delivered, or nothing. An error at step 3: the budget is shared between sites. An error at step 4: a function the group does not meter was refused
+  Evidence:  The text the page shows for each step, on each system
+  Status:    open
+
+PT-S11-26a-4  A Web3site that asks for the person's AI model is offered it, spends the day's budget on a real model, and is refused with no model asked
+  Added:     2026-11-06, S11-26a, branch wip/int-S11-26a
+  Check:     That a site is offered the AI model group like any other, that the tokens a real model reports are what the day's count adds up, and that a site past its budget is refused before any request leaves for the model's service
+  Why here:  The unit and end-to-end tests use a model that answers from a script and reports small round numbers. Only a real service shows the usage it really reports (and the case where a service reports none), and only a real network trace shows that a refused call sends nothing
+  Setup:     A build of this branch on Windows, macOS and Linux with an AI model connected (a real key, or a plan the browser supports), a bare site on a loopback address that holds the respond group of LLM_0_1 with a daily budget of 300 through the developer-only grant, a page of that site with a Send button that calls handle.respond with a one-line question and maxOutputTokens 200 and writes the answer and the error code and reason, and a packet capture or the service's own request log
+  Steps:     1. Press Send until the page shows an error, noting how many presses were answered. 2. Read orivon://report, technical details, for the entry of LLM_0_1. 3. Press Send twice more and look at the capture. 4. Disconnect the model, press Send once on a second site with the same budget, and press Send again
+  Expected:  Step 1: two or three answers, then limit with the reason budget. Step 2: an entry for LLM_0_1 and respond with kind site, used at or above 300, the budget 300 and refused 1 or more. Step 3: both presses fail with limit and the reason budget, and the capture shows no request to the service. Step 4: the first press fails as an unavailable model does, and counts nothing: the entry for that site shows used 0
+  Failure:   Answers after the budget was reached: the count is not made from the usage the service reports, or a stream's usage is read before it is final. A request in the capture after a refusal: the budget is checked after the provider is asked. A count after a call that no model took up: a failure that cost nothing is billed to the day
+  Evidence:  The text the page shows for each press, the entry of the report, and the capture, on each system
+  Status:    open
+
 ````
 ### S11-16 A page imports a folder into Orivon's own IPFS node as a CAR sent in chunks: the real node keeps it, names the root a reference tool names, and refuses what is not the whole folder
 
@@ -5599,6 +5646,32 @@ PT-FX-73-2  A page loaded over plain HTTP stays refused after the site is loaded
   Evidence:  The printed result of steps 3 and 4 and a screenshot of the address bar in steps 1 and 2
   Status:    open
 ````
+### S11-03 LLM_0_1: a language model is a standard code an integration reads as a stream, and a Web3site is offered it like any metered group
+
+````
+PT-S11-03-1  An integration reads a streamed answer of LLM_0_1 item by item, and a request carrying a large picture reaches the model whole, on every system
+  Added:     2026-11-06, S11-03, branch wip/int-S11-03
+  Check:     That the items of a streamed answer reach an integration one at a time as the scripted model makes them, and that a request whose picture weighs about 900 KiB, near the 1 MiB one call may carry, arrives at the page that answers byte for byte
+  Why here:  The e2e runs the shell on Linux. Only a Windows and a macOS computer show the request's bytes crossing the host channels of two integrations unchanged, and the pace of the items through the real windows
+  Setup:     A test build of this branch (node scripts/build-e2e.mjs) on Windows, macOS and Linux, each with a fresh profile, the site of test/apps/integrations/scripted-model/ served as scripted-model.eth with its standard and its integrations installed (copy a first), and a bare site on a loopback address that holds the ask group of ASK_0_1@scripted-model.eth. For step 3 the asker's page file ask.js has a PIXEL of 900 KiB of bytes counting 0 to 255 over and over, a copy for this test only
+  Steps:     1. From the bare site's page call chat('script:slow') and write the time each item arrives. 2. Call chat('script:plain', { image: true }). 3. Read, from the page of copy a (the host seam's call of nodeState), the images the last request carried, and compare its bytes with the 900 KiB the asker sent. 4. Call chat('script:plain', { image: true }) with a PIXEL of 1,100 KiB
+  Expected:  Step 1: the first item at once, the second about two seconds later. Step 2: the answer ends with stopReason end. Step 3: one image of 900 KiB, byte for byte the same. Step 4: error invalid with no item, since one call carries 1 MiB
+  Failure:   Both items at the end: a hop waits for the whole stream. Bytes that differ or a shorter image: a channel copies a view and not the bytes. A request of 1,100 KiB that is answered: the bound of one call is not held on this system
+  Evidence:  The times of step 1, a hash of the bytes sent and of the bytes the model recorded in step 3, and the error of step 4, on each system
+  Status:    open
+
+PT-S11-03-2  A Web3site that asks for the person's AI model is offered it as a row the person can read, and what they read says the site would use their model
+  Added:     2026-11-06, S11-03, branch wip/int-S11-03
+  Check:     That the question a site draws by asking for LLM_0_1 offers the model as one switch, in plain words, that Allow gives the site a model it can ask, and that what the person reads does not suggest the browser has no model or that the site could spend without limit
+  Why here:  The e2e reads the rows of the question and the answer the page gets. Only a person reading the sheet in a real window can say whether the row reads as the site using their own model and money, and whether anything on the sheet or on the Uses page suggests otherwise
+  Setup:     The setup of PT-S11-03-1, with the person's browser holding the scripted models, and a bare site whose page calls orivon.use('LLM_0_1') on a button and writes what it got
+  Steps:     1. Press the button. 2. Read the question aloud to someone who has not seen it and ask what they think it asks and what Allow does. 3. Press Allow on this site. 4. Read what the page wrote. 5. Open the site info and its Uses page
+  Expected:  Step 2: they say the site asks to use their AI model, not that they must install one. Step 4: the page got a handle holding models and respond. Step 5: the site holds the use of LLM_0_1
+  Failure:   A reader who takes the question to be about something else, or who cannot tell the row is the site using their model: the words of the group do not carry it
+  Evidence:  A screenshot of the question and of the Uses page on each system, and what the reader said in step 2
+  Status:    open
+````
+
 ### S11-04 The AI model provider base: a connection a person made answers LLM_0_1 through the browser's own route, with its key in the system keyring and a record that holds no content
 
 ````

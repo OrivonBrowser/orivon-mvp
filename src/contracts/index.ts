@@ -143,7 +143,7 @@ export type {
   UseResult,
   OrivonUse
 } from './standards.js'
-export { USE_LIMITS } from './standards.js'
+export { BUDGET_REASON, USE_LIMITS } from './standards.js'
 
 export type {
   OrivonIntegrationHost,
