@@ -3,6 +3,7 @@
 
 import type { AnsweredBy } from '../resolution/records.js'
 import { HELIOS } from '../resolution/records.js'
+import type { StepReport } from '../resolution/progress.js'
 
 /**
  * What a request may carry beyond the method: `signal` ends it, `deadlineAt` (epoch milliseconds) is when its caller stops waiting, and `ccipRead`
@@ -14,6 +15,8 @@ export interface Eip1193Request {
   readonly signal?: AbortSignal
   readonly deadlineAt?: number
   readonly ccipRead?: boolean
+  /** Says what the node is doing while the request waits (a light client still syncing), for the step of the load that asked. A node with nothing to say ignores it. */
+  readonly report?: StepReport
 }
 
 export interface Eip1193Provider {

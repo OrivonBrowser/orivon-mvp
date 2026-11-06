@@ -1,6 +1,8 @@
 // The routes of an ask, planned and ranked for a sheet: the facilitators the person has on quote the ask, the legs are rated by the Web3 Score
 // of the contract each signature is for, and the person's rules and order rank the result. Planning asks only for pairs and amounts (the
 // planner derives every request from the ask), so what the person holds reaches no facilitator.
+import { readDirectAsset } from '../../payments/assets.js'
+import type { EthereumNetwork } from '../../payments/assets.js'
 import { composeRoutes } from '../../payments/compose.js'
 import type { Facilitator } from '../../payments/facilitator.js'
 import { rankRoutes, routeOrder } from '../../payments/rank.js'
@@ -18,8 +20,8 @@ export interface PlanServices {
   readonly rules: () => PaymentRulesSource
   readonly scores: Pick<LegScores, 'rate'>
   readonly now: () => number
-  /** Whether `address` holds code on the chain the wallet's Ethereum reads answer on, or null when that cannot be read. It carries the address and nothing else. */
-  readonly codeAt: (origin: string, address: string, signal: AbortSignal) => Promise<boolean | null>
+  /** Whether `address` holds code on `network`, read from that network's own servers, or null when that cannot be read. It carries the address and the network and nothing else. */
+  readonly codeAt: (origin: string, address: string, network: EthereumNetwork, signal: AbortSignal) => Promise<boolean | null>
 }
 
 /** The context the ranking reads: the person's order of facilitators, the rules of now, and the rules set aside for this payment. */
@@ -61,7 +63,8 @@ export async function planRoutes (services: PlanServices, origin: string, ask: P
     ...(payeeOf === undefined ? {} : {
       payeeHasCode: async (asset: AssetRef, stop?: AbortSignal) => {
         const payee = payeeOf(asset)
-        return payee === undefined ? null : await services.codeAt(origin, payee, stop ?? signal)
+        const direct = readDirectAsset(asset)
+        return payee === undefined || direct === undefined || direct.kind === 'bitcoin' ? null : await services.codeAt(origin, payee, direct.network, stop ?? signal)
       }
     })
   })

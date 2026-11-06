@@ -8,6 +8,7 @@ import type { IntegrationType } from '../../contracts/index.js'
 import { SHA256_PATTERN } from '../../libraries/library-ref.js'
 import { NO_LIBRARIES_STATUS } from '../libraries/library-rows.js'
 import type { LibrariesFacts } from '../libraries/library-rows.js'
+import { NoRoomToProtect } from '../libraries/library-store.js'
 import { backToBuiltIn, makeDefault, move, moveInList, replaceActive, setState } from '../../integrations/registry-edit.js'
 import type { RegistryEdit, RegistryReplacement } from '../../integrations/registry-edit.js'
 import { DEFAULTED_TYPES, ENTRY_STATES, findEntry, groupOf, isWidgetKey } from '../../integrations/registry-model.js'
@@ -31,6 +32,8 @@ import { typeWords } from './install-refusals.js'
 import { integrationNotes, integrationProblem } from './integration-problems.js'
 import { forgetHandler, sweepIdleChoices } from './link-scheme-rows.js'
 import { isVerifiedImplementation } from '../../integrations/grant-record.js'
+import { withMarks } from './integration-marks.js'
+import type { MarkFacts } from './integration-marks.js'
 import { defaultHealth, pageList, withBlockLists, withVerified } from './page-rows.js'
 import type { BlockListFacts, ModuleFacts } from './page-rows.js'
 import type { UsesBrowser, UsesSource } from './uses-facts.js'
@@ -108,6 +111,8 @@ export interface IntegrationsDomainDeps {
   readonly iconsOf?: (entries: readonly IntegrationEntry[]) => Promise<ReadonlyMap<string, string>>
   /** The per-provider switch "Use its block list". `set` answers whether the setting took it. Without it the rows have no switch. */
   readonly scoreFilters?: BlockListFacts & { readonly set: (id: string, on: boolean) => boolean }
+  /** What the Web3 Score providers say of each integration, as the mark its row wears. Without it the rows wear none. */
+  readonly marks?: MarkFacts
 }
 
 interface Request {
@@ -221,10 +226,11 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
           const entries = service.entries()
           const verified = new Set(entries.filter((row) => row.principal !== undefined && isVerifiedImplementation(service.grants.get(row.principal)?.conformance)).map((row) => row.id))
           const listed = withVerified(pageList(entries, deps.modules, deps.healthOf ?? defaultHealth, deps.revocationOf, usesSource), (id) => verified.has(id))
+          const marked = deps.marks === undefined ? listed : withMarks(listed, entries, deps.marks)
           const blocked = service.blockedFiles()
           const icons = await iconsOf(entries)
           return {
-            ...(deps.scoreFilters === undefined ? listed : withBlockLists(listed, deps.scoreFilters)),
+            ...(deps.scoreFilters === undefined ? marked : withBlockLists(marked, deps.scoreFilters)),
             ...(deps.scoreMix === undefined ? {} : { scoreMix: deps.scoreMix.get() }),
             ...(icons.size === 0 ? {} : { icons: Object.fromEntries(icons) }),
             ...(blocked.length === 0 ? {} : { blocked: blockedWords(blocked), blockedFiles: service.blockedItems().map((item) => ({ ...item, canShow: deps.showFile !== undefined })) })
@@ -386,8 +392,9 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
           if (typeof request.sha256 !== 'string' || !SHA256_PATTERN.test(request.sha256)) return INVALID
           if (service.privateSession) return reply('private-session')
           if (deps.libraries === undefined) return { ok: false, reason: 'unavailable' }
-          // The store rejects, having changed nothing, when it cannot write the list that keeps the copies beside it safe.
-          const removed = await deps.libraries.remove(request.sha256).catch(() => undefined)
+          // The store rejects, having changed nothing, when it cannot write the list that keeps the copies beside it safe; for want of room, the page says how to make some.
+          const removed = await deps.libraries.remove(request.sha256).catch((error: unknown) => error instanceof NoRoomToProtect ? 'no-room' as const : undefined)
+          if (removed === 'no-room') return { ok: false, reason: 'no-room' }
           return removed === undefined ? reply('not-saved') : removed ? { ok: true } : reply('unknown-entry')
         }
         case 'removeUnlistedLibraries': {

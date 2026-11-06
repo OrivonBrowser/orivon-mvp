@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { LIBRARIES_BLURB, isEmptyStore, librariesNotice, libraryFacts, removeLibraryWords, removedUnlistedWords, sizeWords, unlistedWords } from '../library-words.js'
+import { LIBRARIES_BLURB, UNUSABLE_WORDS, isEmptyStore, librariesNotice, libraryFacts, removeLibraryWords, removedUnlistedWords, sizeWords, unlistedWords } from '../library-words.js'
 import type { LibrariesStatus } from '../library-words.js'
 
 const HASH = 'ab12'.padEnd(64, '0')
@@ -34,6 +34,12 @@ describe('the words that say what removing a shared copy does', () => {
 
 const OPEN: LibrariesStatus = { blocked: false, full: null, unlisted: { count: 0, bytes: 0 } }
 
+describe('the words that mark a copy that cannot be used', () => {
+  it('say the copy is damaged or missing, that no Web3site uses it, and the two ways on', () => {
+    for (const part of ['damaged or missing', 'no Web3site uses it', 'A kept Web3site that loads this library with a good copy of its own puts it back', 'remove it']) expect(UNUSABLE_WORDS).toContain(part)
+  })
+})
+
 describe('the words that say the store cannot do its work', () => {
   it('say nothing while it can, or while the page was not told', () => {
     expect(librariesNotice(OPEN)).toBeUndefined()
@@ -61,7 +67,7 @@ describe('the words that say the store cannot do its work', () => {
     expect(notice?.text).toContain('nearly as large as this version of Orivon reads')
     expect(notice?.text).toContain('Removing a library below frees little of it')
     expect(notice?.text).toContain('nothing in this window empties the rest')
-    expect(notice?.text).toContain('close Orivon, move index.json out of the libraries folder and start it again')
+    expect(notice?.text).toContain('close Orivon, move index.json out of the libraries folder of the profile and start it again')
     expect(notice?.text).not.toContain('until one is removed')
   })
 })

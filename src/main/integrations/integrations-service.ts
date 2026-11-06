@@ -55,6 +55,8 @@ export interface IntegrationsService {
   holdsUnreadable: (origin: string) => boolean
   /** Whether a row or a grant record this build could not read is kept under `id`: an integration with that id is in the browser already, and a change that writes another is refused. */
   holdsUnreadableId: (id: string) => boolean
+  /** Whether the site is held only by readable rows or records past the cap, none this build cannot read: the words of a Delete that spares for it, and of the files it will not move, tell the two apart. */
+  holdsPastCapOrigin: (origin: string) => boolean
   /** Whether the id is held only by readable rows or records past the cap, which this build reads no further, and not by one it cannot read: the words of a refusal tell the two apart. */
   holdsPastCapId: (id: string) => boolean
   /** The principals the rows (a row that names no site is every site's) and grant records kept for the site `origin` name, and whether one of them names none although it should: then which principals of the site are not installed cannot be told. */
@@ -140,11 +142,9 @@ export function createIntegrationsService (options: IntegrationsOptions): Integr
   const store = new RegistryStore(options.userData, { writable: !privateSession, log })
   const grants = new GrantStore(options.userData, { writable: !privateSession, log })
   const stored = store.load()
-  // An id the files hold without acting on it: by an item this build cannot read in either, or only by readable ones past the cap.
-  const holdFor = (id: string): UnreadHold | undefined => {
-    const held = [store.holdFor(id), grants.holdFor(id)]
-    return held.includes('unreadable') ? 'unreadable' : held.includes('past-cap') ? 'past-cap' : undefined
-  }
+  // An id or a site the files hold without acting on it: by an item this build cannot read in either, or only by readable ones past the cap.
+  const strongest = (held: ReadonlyArray<UnreadHold | undefined>): UnreadHold | undefined => held.includes('unreadable') ? 'unreadable' : held.includes('past-cap') ? 'past-cap' : undefined
+  const holdFor = (id: string): UnreadHold | undefined => strongest([store.holdFor(id), grants.holdFor(id)])
   const holdsId = (id: string): boolean => holdFor(id) !== undefined
   const blockedFiles = (): readonly BlockedFile[] => {
     if (privateSession) return []
@@ -246,6 +246,7 @@ export function createIntegrationsService (options: IntegrationsOptions): Integr
     holdsUnreadable: (origin) => store.holdsUnreadable(origin) || grants.holdsUnreadable(origin),
     holdsUnreadableId: holdsId,
     holdsPastCapId: (id) => holdFor(id) === 'past-cap',
+    holdsPastCapOrigin: (origin) => strongest([store.holdForOrigin(origin), grants.holdForOrigin(origin)]) === 'past-cap',
     unreadPrincipalsOf: (origin) => {
       const rows = store.unreadPrincipalsOf(origin)
       const records = grants.unreadPrincipalsOf(origin)

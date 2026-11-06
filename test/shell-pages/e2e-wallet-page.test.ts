@@ -6,6 +6,7 @@
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/shell-pages/e2e-wallet-page.test.ts
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
@@ -533,6 +534,86 @@ it('keeps every word of a phrase out of the log and the report, whether an impor
     const text = `${await report.locator('#report-preview').textContent() ?? ''}\n${mainOutput(app)}`
     for (const word of DISTINCT) expect(text, word).not.toMatch(new RegExp(`\\b${word}\\b`))
     expect(text).not.toContain('uncaught exception')
+  } finally {
+    await closeElectron(app)
+  }
+}, QA_TEST_TIMEOUT_MS * 2)
+
+const ASIDE_COPY = /^connections\.set-aside-\d+\.json$/
+/** An item of the connections file that names a site and is in a form this build does not know, and one that names nothing. */
+const KEPT_ITEM = '{"principal":"https://shop.example","code":"ETH_0_1","connectedAt":1,"how":"trusted","switchedOff":["sign"]}'
+const seedConnections = (text: string) => async (dir: string): Promise<void> => {
+  await mkdir(join(dir, 'wallet'), { recursive: true })
+  await writeFile(join(dir, 'wallet', 'connections.json'), text)
+}
+const setAsideCopies = (userData: string): string[] => readdirSync(join(userData, 'wallet')).filter((name) => ASIDE_COPY.test(name))
+
+const CARRIED_RECORD = '{"principal":"https://other.example","code":"ETH_0_1","connectedAt":1,"how":"asked","switchedOff":["sign"],"future":1}'
+
+it('lists what the connections file keeps and does not use, and takes it out only after a double press, having copied the file first', async () => {
+  const file = `{"version":1,"paused":true,"records":[${KEPT_ITEM},7,${CARRIED_RECORD}]}`
+  const { app, chrome } = await launchShell({ seedProfile: seedConnections(file) })
+  try {
+    const userData = await userDataOf(app)
+    const path = join(userData, 'wallet', 'connections.json')
+    const page = await openWallet(app, chrome, '/connections')
+    await page.waitForSelector('.unread')
+    expect(await page.locator('.unread h3').textContent()).toBe('Items Orivon does not use')
+    expect(await page.locator('.unread-words').textContent()).toMatch(/holds 4 items .* no site is connected on its own/)
+    expect(await page.locator('.unread-items li').allTextContents()).toEqual([
+      'https://shop.example is in a form this version does not know',
+      'no site that can be told is in a form this version does not know',
+      'https://other.example has a key this version does not know',
+      'the file itself has a member this version does not know'
+    ])
+
+    await page.getByRole('button', { name: 'Set these items aside...' }).click()
+    const asked = await readQuestion(await waitQuestion(app))
+    expect(asked.title).toBe('Set these items aside?')
+    expect(asked.message).toMatch(/copies the file first/)
+    expect(asked.message).toMatch(/Level 4/)
+    await answerQuestion(app, 'Cancel')
+    await page.getByRole('button', { name: 'Set these items aside...' }).waitFor()
+    expect(readFileSync(path, 'utf8')).toBe(file)
+    expect(setAsideCopies(userData)).toEqual([])
+
+    await page.getByRole('button', { name: 'Set these items aside...' }).click()
+    await answerQuestion(app, 'Set aside (press twice)')
+    await page.locator('.unread-done').waitFor()
+    const [copy] = setAsideCopies(userData)
+    expect(copy).toBeDefined()
+    expect(await page.locator('.unread-done').textContent()).toBe(`Set aside 4 items. A copy of the whole file is kept as ${copy ?? ''} in the wallet folder of your profile.`)
+    expect(readFileSync(join(userData, 'wallet', copy ?? ''), 'utf8')).toBe(file)
+    expect(JSON.parse(readFileSync(path, 'utf8'))).toEqual({ version: 1, records: [{ principal: 'https://other.example', code: 'ETH_0_1', connectedAt: 1, how: 'asked', switchedOff: ['sign'] }] })
+    expect(await page.locator('.unread').count()).toBe(0)
+    await page.waitForSelector('.unread-copies')
+    expect(await page.locator('.unread-copies').textContent()).toContain(copy ?? '')
+  } finally {
+    await closeElectron(app)
+  }
+}, QA_TEST_TIMEOUT_MS * 2)
+
+it('says a connections file it cannot read at all, and starts a new one only after a double press, having copied the old one first', async () => {
+  const file = '{"version":2,"records":[]}'
+  const { app, chrome } = await launchShell({ seedProfile: seedConnections(file) })
+  try {
+    const userData = await userDataOf(app)
+    const path = join(userData, 'wallet', 'connections.json')
+    const page = await openWallet(app, chrome, '/connections')
+    await page.waitForSelector('.unread')
+    expect(await page.locator('.unread h3').textContent()).toBe('The connections file cannot be read')
+    expect(await page.locator('.unread-words').textContent()).toMatch(/only until it restarts/)
+    expect(readFileSync(path, 'utf8')).toBe(file)
+
+    await page.getByRole('button', { name: 'Set the file aside...' }).click()
+    expect((await readQuestion(await waitQuestion(app))).title).toBe('Set the connections file aside?')
+    await answerQuestion(app, 'Set aside (press twice)')
+    await page.locator('.unread-done').waitFor()
+    const [copy] = setAsideCopies(userData)
+    expect(await page.locator('.unread-done').textContent()).toBe(`The connections file was set aside and a new one started. A copy of the whole file is kept as ${copy ?? ''} in the wallet folder of your profile.`)
+    expect(readFileSync(join(userData, 'wallet', copy ?? ''), 'utf8')).toBe(file)
+    expect(JSON.parse(readFileSync(path, 'utf8'))).toEqual({ version: 1, records: [] })
+    expect(await page.locator('.unread').count()).toBe(0)
   } finally {
     await closeElectron(app)
   }

@@ -20,6 +20,8 @@ export interface FetchDeps {
   readonly limits: IpfsLimits
   /** The partition the fetch is made for, whose share of the pool's slots it takes. */
   readonly partition?: string
+  /** Told the gateway whose bytes just hashed to their CID, for a load that says where its blocks come from. */
+  readonly served?: (gateway: string) => void
 }
 
 /** A block that hashed correctly but breaks a limit or a format: no other
@@ -54,6 +56,7 @@ async function attemptGateway (gateway: string, cid: CID, key: string, deps: Fet
     }
     return { kind: 'fatal', error: limitFailure(error) }
   }
+  deps.served?.(gateway)
   return { kind: 'verified', value: bytes }
 }
 

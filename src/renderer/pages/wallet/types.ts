@@ -2,6 +2,7 @@
 // shape of a view and of a sidebar line.
 import type { AddressRow, CryptoPanel } from '../../../main/wallet/address-table.js'
 import type { ConnectionRow } from '../../../main/wallet/connection-rows.js'
+import type { UnreadReading } from '../../../main/wallet/connections.js'
 import type { LogRow } from '../../../main/wallet/log-rows.js'
 import type { AccountRow } from '../../../main/wallet/wallet-domain.js'
 import type { Place } from './router.js'
@@ -9,7 +10,7 @@ import type { Place } from './router.js'
 /** What main sends of one account: never a seal and never a word. */
 export type { AccountRow }
 /** What main sends of the addresses sites are given. */
-export type { AddressRow, ConnectionRow, CryptoPanel, LogRow }
+export type { AddressRow, ConnectionRow, CryptoPanel, LogRow, UnreadReading }
 
 export interface PageContext {
   readonly isPrivate: boolean
