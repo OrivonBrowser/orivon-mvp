@@ -59,6 +59,7 @@ function setup (score: PageScoreLookup['websiteScore'] = async () => ({ provider
     verifierIpfsAdd: vi.fn(async () => unavailable),
     verifierIpfsPin: vi.fn(async () => unavailable),
     verifierIpfsPins: vi.fn(async () => unavailable),
+    verifierIpfsImport: vi.fn(async () => unavailable),
     verifierSwarmGet: vi.fn(async () => unavailable),
     verifierRecordFetch: vi.fn(async () => ({ ok: true as const, bytes: new Uint8Array([9]), identity: `arw:${'A'.repeat(43)}` }))
   }
@@ -83,6 +84,8 @@ describe('installing the standards', () => {
     expect(standards.providers.providersFor('DATA_GATHERING_0_1')).toHaveLength(0)
     expect(standards.providers.coreFor('DATA_GATHERING_0_1')).toHaveLength(1)
     expect(standards.useRouter.hasProvider('DATA_GATHERING_0_1', SITE)).toBe(true)
+    expect(standards.providers.providersFor('WEB_FETCH_0_1')).toHaveLength(0)
+    expect(standards.providers.coreFor('WEB_FETCH_0_1')).toHaveLength(1)
     expect(standards.connectionLevels.levelOf('builtin-ethereum')).toEqual({ level: 2, by: 'Orivon' })
     expect(standards.connectionLevels.levelOf('builtin-ens')).toEqual({ level: 2, by: 'Orivon' })
     expect(standards.connectionLevels.levelOf('builtin-ipfs')).toEqual({ level: 3, by: 'Orivon' })

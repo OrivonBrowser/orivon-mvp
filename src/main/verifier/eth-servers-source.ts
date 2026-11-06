@@ -5,8 +5,13 @@ import { effectiveEthServers, sameEthServers } from './eth-servers.js'
 import type { EthServers } from './eth-servers.js'
 
 export class EthServersSource {
-  private read: () => EthServers = () => effectiveEthServers({ choice: 'orivon', rpcs: '', beacon: '' })
+  private read: () => EthServers
   private applied: EthServers | undefined
+
+  /** `orivons`: the servers asked until `configure` is called; Ethereum's by default, Gnosis Chain's for its own source. */
+  constructor (orivons: () => EthServers = () => effectiveEthServers({ choice: 'orivon', rpcs: '', beacon: '' })) {
+    this.read = orivons
+  }
 
   /** Until this is called, Orivon's servers. */
   configure (read: () => EthServers): void {

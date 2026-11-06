@@ -586,10 +586,32 @@ describe('isHostReplyValue, for a forget of kept Swarm chunks', () => {
   })
 })
 
+describe('isFromHost gnosis-status', () => {
+  it.each([
+    [{ state: 'off' }],
+    [{ state: 'starting' }],
+    [{ state: 'syncing', since: 5 }],
+    [{ state: 'synced', block: 1, at: 2, clockLeadMs: -90_000 }],
+    [{ state: 'failed', reason: 'no recent Gnosis Chain checkpoint could be fetched', retryAt: 9 }]
+  ])('accepts the state %j', (status) => {
+    expect(isFromHost({ type: 'gnosis-status', status })).toBe(true)
+  })
+
+  it.each([
+    ['a state that is not one', { state: 'running' }],
+    ['a synced state with no block', { state: 'synced', at: 2 }],
+    ['a failure with no reason', { state: 'failed', retryAt: 9 }],
+    ['a clock lead that is not a number', { state: 'synced', block: 1, at: 2, clockLeadMs: 'x' }],
+    ['no state at all', null]
+  ])('refuses %s', (_what, status) => {
+    expect(isFromHost({ type: 'gnosis-status', status })).toBe(false)
+  })
+})
+
 describe('isFromHost checkpoint-wanted', () => {
   const wanted = { type: 'checkpoint-wanted', id: 3, network: 'sepolia' }
 
-  it.each(['sepolia', 'hoodi'])('accepts a question for %s', (network) => {
+  it.each(['sepolia', 'hoodi', 'gnosis'])('accepts a question for %s', (network) => {
     expect(isFromHost({ ...wanted, network })).toBe(true)
   })
 

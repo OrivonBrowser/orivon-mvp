@@ -115,6 +115,15 @@ export const OFFICIAL_FUNCTION_REACH: Readonly<Record<string, Reach>> = {
   'IPFS_0_1.pin': 'writes',
   'IPFS_0_1.unpin': 'writes',
   'IPFS_0_1.pins': 'writes',
+  'IPFS_0_2.get': 'sends',
+  'IPFS_0_2.stat': 'sends',
+  'IPFS_0_2.add': 'writes',
+  'IPFS_0_2.pin': 'writes',
+  'IPFS_0_2.unpin': 'writes',
+  'IPFS_0_2.pins': 'writes',
+  'IPFS_0_2.importBegin': 'writes',
+  'IPFS_0_2.importChunk': 'writes',
+  'IPFS_0_2.importEnd': 'writes',
   'NAMES_0_1.resolve': 'sends',
   'NOSTR_0_1.getPublicKey': 'free',
   'NOSTR_0_1.signEvent': 'free',
@@ -136,6 +145,8 @@ export const OFFICIAL_FUNCTION_REACH: Readonly<Record<string, Reach>> = {
   'THORNODE_NET_0_1.inboundAddresses': 'free',
   'THORNODE_NET_0_1.depositStatus': 'free',
   'WEB3_SCORE_0_1.websiteScore': 'free',
+  // The address carries whatever the caller put in it to the page's own server, and the browser answers it itself, so no provider of the person's choosing sees it.
+  'WEB_FETCH_0_1.fetchText': 'sends',
   'WIDGETS_0_1.list': 'free',
   'WIDGETS_0_1.place': 'free',
   'WIDGETS_0_1.move': 'free',
@@ -151,10 +162,13 @@ export const CHANNEL_WORDS: Readonly<Record<string, string>> = {
   'GNOSIS_NET_0_1.broadcast': 'Can send data out through Gnosis (broadcast)',
   'IPFS_0_1.read': 'Can send what it sees out through IPFS reads',
   'IPFS_0_1.store': 'Can send data out through IPFS (add)',
+  'IPFS_0_2.read': 'Can send what it sees out through IPFS reads',
+  'IPFS_0_2.store': 'Can send data out through IPFS (add, import)',
   'LLM_0_1.respond': 'Can send what it sees out through your AI model',
   'NAMES_0_1.resolve': 'Can send what it sees out through name lookups',
   'PASSWORD_0_1.keep': 'Can send data out through saved passwords (save and forget)',
-  'SWARM_0_1.read': 'Can send what it sees out through Swarm reads'
+  'SWARM_0_1.read': 'Can send what it sees out through Swarm reads',
+  'WEB_FETCH_0_1.read': 'Can send what it sees out through the addresses of web pages it reads'
 }
 
 /** Whether Orivon ships the module: a code with no definer that the browser pins. A third party never defines one. */

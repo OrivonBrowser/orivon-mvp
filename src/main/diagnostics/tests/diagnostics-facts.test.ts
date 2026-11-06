@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { appSocketReadings, buildDiagnostics, channelOf, REPORTED_APPS, REPORTED_SETTINGS, reportedSettings, siteAnswerCounts } from '../diagnostics-facts.js'
+import { appSocketReadings, buildDiagnostics, channelOf, meteredReadings, REPORTED_APPS, REPORTED_METERED, REPORTED_SETTINGS, reportedSettings, siteAnswerCounts } from '../diagnostics-facts.js'
 import type { DiagnosticsFacts } from '../diagnostics-facts.js'
 import type { CrashRecord } from '../crash-records.js'
 import { CRASH, FACTS } from './report-fixtures.js'
@@ -8,10 +8,10 @@ describe('buildDiagnostics', () => {
   const diagnostics = buildDiagnostics(FACTS)
 
   it('has the groups the notice describes, in order, and nothing else', () => {
-    expect(Object.keys(diagnostics)).toEqual(['app', 'system', 'gpu', 'displays', 'processes', 'browser', 'networks', 'integrationScores', 'models', 'recentCrashes', 'problems'])
+    expect(Object.keys(diagnostics)).toEqual(['app', 'system', 'gpu', 'displays', 'processes', 'browser', 'networks', 'integrationScores', 'models', 'webFetch', 'recentCrashes', 'problems'])
     expect(Object.keys(diagnostics.app)).toEqual(['commit', 'channel', 'electron', 'chromium', 'node', 'v8', 'packaged', 'uptimeSec'])
     expect(Object.keys(diagnostics.system)).toEqual(['platform', 'release', 'arch', 'cpus', 'cpuModel', 'memoryMb', 'freeMemoryMb', 'locale', 'session', 'desktop', 'ozone'])
-    expect(Object.keys(diagnostics.browser)).toEqual(['windows', 'tabs', 'privateSession', 'tunnels', 'extensions', 'appSockets', 'settings'])
+    expect(Object.keys(diagnostics.browser)).toEqual(['windows', 'tabs', 'privateSession', 'tunnels', 'extensions', 'appSockets', 'metered', 'settings'])
   })
 
   it('lists the problems noted in the run as they were noted: the words shown, the code, the times and the count, and nothing else', () => {
@@ -55,6 +55,14 @@ describe('buildDiagnostics', () => {
     const stated = buildDiagnostics({ ...FACTS, models: [wider] }).models
     expect(stated).toEqual([reading])
     expect(JSON.stringify(stated)).not.toMatch(/token-value|oaiapp_x|urn:host|code-value/)
+  })
+
+  it('states the pages read for integrations by the website, who asked, how each read ended and the bytes, and nothing past the website', () => {
+    const reading = { caller: 'integration:ai-agent', origin: 'https://pages.example', reads: 3, outcomes: { read: 2, denied: 1 }, bytes: 4096 }
+    const wider = { ...reading, address: 'https://pages.example/private?token=abc', text: 'the page said this' }
+    const stated = buildDiagnostics({ ...FACTS, webFetch: { answers: { allowed: 2, unreadable: 0, blocked: false }, reads: [wider] } }).webFetch
+    expect(stated).toEqual({ answers: { allowed: 2, unreadable: 0, blocked: false }, reads: [reading] })
+    expect(JSON.stringify(stated)).not.toMatch(/token=abc|the page said|private/)
   })
 
   it('states how many tabs carry each tunnel choice, as counts and nothing else', () => {
@@ -189,6 +197,32 @@ describe('appSocketReadings', () => {
     expect(listed).toHaveLength(REPORTED_APPS)
     expect(listed[0]?.open).toBe(20)
     expect(Object.keys(listed[0] ?? {})).toEqual(['open', 'inFlight', 'allowance'])
+  })
+})
+
+describe('meteredReadings', () => {
+  const reading = { kind: 'site' as const, code: 'METER_0_1', group: 'spend', used: 0, budget: 200, refused: 0 }
+
+  it('lists the groups that counted or refused a call today, the most refused first, and leaves out an idle one', () => {
+    expect(meteredReadings([
+      reading,
+      { ...reading, used: 30 },
+      { ...reading, kind: 'integration', used: 10, refused: 2 },
+      { ...reading, kind: 'extension', used: 0, refused: 2 }
+    ]).map(({ kind, used, refused }) => `${kind}:${used}:${refused}`)).toEqual(['integration:10:2', 'extension:0:2', 'site:30:0'])
+  })
+
+  it('states a vanished budget as null and lists at most the busiest few, with only the six fields of each', () => {
+    const many = Array.from({ length: 20 }, (_, index) => ({ ...reading, used: index + 1, budget: null, origin: 'https://private.example', content: 'a prompt' }))
+    const listed = meteredReadings(many)
+    expect(listed).toHaveLength(REPORTED_METERED)
+    expect(listed[0]?.used).toBe(20)
+    expect(listed[0]?.budget).toBeNull()
+    expect(Object.keys(listed[0] ?? {})).toEqual(['kind', 'code', 'group', 'used', 'budget', 'refused'])
+  })
+
+  it('reaches the report as it was read', () => {
+    expect(buildDiagnostics(FACTS).browser.metered).toEqual(FACTS.browser.metered)
   })
 })
 

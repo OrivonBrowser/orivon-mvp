@@ -11,12 +11,22 @@
       "risk": 5,
       "section": "read",
       "learns": "everything sent in the request: your messages, what the site or app adds to them, the tools it offers and any images attached",
-      "privacy": "the answers it asks for and the models on offer, never which provider answered or how the model is paid for"
+      "privacy": "the answers it asks for and the models on offer, never which provider answered or how the model is paid for",
+      "meter": {
+        "unit": "tokens",
+        "used": [
+          "usage.inputTokens",
+          "usage.outputTokens"
+        ],
+        "bound": "request.maxOutputTokens",
+        "boundDefault": 8192
+      }
     }
   },
   "functions": {
     "models": {
       "group": "respond",
+      "unmetered": true,
       "args": [],
       "result": {
         "kind": "array",

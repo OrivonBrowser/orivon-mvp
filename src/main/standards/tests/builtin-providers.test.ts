@@ -6,6 +6,7 @@ import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
 import type { PageScoreLookup } from '../../browsing/page-score-lookup.js'
 import { BUILTIN_CONNECTION, connectionLine, rateBuiltins } from '../builtin-providers/builtin-connection.js'
 import { createEthNetProvider, ETH_NET_PROVIDER_ID } from '../builtin-providers/eth-net.js'
+import { GNOSIS_NET_PROVIDER_ID } from '../builtin-providers/gnosis-net.js'
 import { createEnsNamesProvider, ENS_PROVIDER_ID } from '../builtin-providers/names.js'
 import type { BuiltinEnvironment, BuiltinVerifier } from '../builtin-providers/environment.js'
 import { createIpfsProvider, IPFS_PROVIDER_ID } from '../builtin-providers/ipfs.js'
@@ -29,7 +30,7 @@ const refused = (reason: string): EthRpcReply => ({ ok: false, failure: 'refused
 function verifierOf (overrides: Partial<BuiltinVerifier> = {}): { [K in keyof BuiltinVerifier]: ReturnType<typeof vi.fn> & BuiltinVerifier[K] } {
   const unused = (): never => { throw new Error('unexpected request') }
   return {
-    verifierEthRpc: vi.fn(unused), verifierIpfsGet: vi.fn(unused), verifierIpfsAdd: vi.fn(unused), verifierIpfsPin: vi.fn(unused),
+    verifierEthRpc: vi.fn(unused), verifierIpfsGet: vi.fn(unused), verifierIpfsAdd: vi.fn(unused), verifierIpfsImport: vi.fn(unused), verifierIpfsPin: vi.fn(unused),
     verifierIpfsPins: vi.fn(unused), verifierSwarmGet: vi.fn(unused), verifierNameRecords: vi.fn(unused), ...overrides
   } as never
 }
@@ -290,6 +291,7 @@ describe('an installed app on a tunnel', () => {
       ['sendRawTransaction', createEthNetProvider(verifier, routed).call('ETH_NET_0_1', 'sendRawTransaction', [new Uint8Array([2])], appCtx)],
       ['resolve', createEnsNamesProvider(verifier, routed).call('NAMES_0_1', 'resolve', ['bisq.eth'], appCtx)],
       ...(['get', 'stat', 'add', 'pin', 'unpin', 'pins'] as const).map((fn): [string, Promise<unknown>] => [`ipfs ${fn}`, createIpfsProvider(verifier, routed).call('IPFS_0_1', fn, fn === 'add' ? [new Uint8Array([1])] : [CID], appCtx)]),
+      ...(['importBegin', 'importChunk', 'importEnd'] as const).map((fn): [string, Promise<unknown>] => [`ipfs ${fn}`, createIpfsProvider(verifier, routed).call('IPFS_0_2', fn, ['folder', 1], appCtx)]),
       ['swarm get', createSwarmProvider(verifier, routed).call('SWARM_0_1', 'get', ['ab'.repeat(32)], appCtx)]
     ]
     for (const [name, pending] of calls) expect(await failure(pending), name).toBe('unavailable')
@@ -363,7 +365,8 @@ describe('the connection levels Orivon gives what it ships', () => {
     expect(levels.levelOf(ENS_PROVIDER_ID)).toEqual({ level: 2, by: 'Orivon' })
     expect(levels.levelOf(IPFS_PROVIDER_ID)).toEqual({ level: 3, by: 'Orivon' })
     expect(levels.levelOf(SWARM_PROVIDER_ID)).toEqual({ level: 3, by: 'Orivon' })
-    expect(Object.keys(BUILTIN_CONNECTION).sort()).toEqual([ETH_NET_PROVIDER_ID, ENS_PROVIDER_ID, IPFS_PROVIDER_ID, SWARM_PROVIDER_ID].sort())
+    expect(levels.levelOf(GNOSIS_NET_PROVIDER_ID)).toEqual({ level: 2, by: 'Orivon' })
+    expect(Object.keys(BUILTIN_CONNECTION).sort()).toEqual([ETH_NET_PROVIDER_ID, ENS_PROVIDER_ID, GNOSIS_NET_PROVIDER_ID, IPFS_PROVIDER_ID, SWARM_PROVIDER_ID].sort())
   })
 
   it('says it as the person reads it, and says "not rated" for a provider nobody rated', () => {

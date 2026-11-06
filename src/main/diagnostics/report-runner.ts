@@ -13,13 +13,14 @@ import { tabChoiceCounts } from '../shell/tab-tunnel-facts.js'
 import { IS_TEST_BUILD, ingestBaseUrl, modeInputsFromEnv, testOverrides } from '../../telemetry/mode.js'
 import type { InternalDomain } from '../pages/internal-ipc.js'
 import { BUILD_COMMIT } from './build-commit.js'
-import { appSocketReadings, buildDiagnostics, reportedSettings, siteAnswerCounts } from './diagnostics-facts.js'
+import { appSocketReadings, buildDiagnostics, meteredReadings, reportedSettings, siteAnswerCounts } from './diagnostics-facts.js'
 import type { DiagnosticsFacts } from './diagnostics-facts.js'
 import { currentChannel, diagnostics } from './diagnostics-runner.js'
 import { readDumpBase64 } from './dump-files.js'
 import { integrationScoreReadings } from './integration-score-hook.js'
 import { networkReadings } from './network-hook.js'
 import { modelReadings } from './model-hook.js'
+import { webFetchReading } from './web-fetch-hook.js'
 import type { Post } from './report-channel.js'
 import { reportDomain } from './report-domain.js'
 import type { TestKind } from './report-domain.js'
@@ -47,6 +48,15 @@ function readAppSockets (broker: SubsystemContext['broker']): ReturnType<typeof 
   if (broker === undefined) return []
   try {
     return appSocketReadings(broker.app.registeredOriginsSync().map((origin) => broker.app.socketUsageSync(origin)))
+  } catch {
+    return []
+  }
+}
+
+function readMetered (broker: SubsystemContext['broker']): ReturnType<typeof meteredReadings> {
+  if (broker === undefined) return []
+  try {
+    return meteredReadings(broker.use.budgets.readings())
   } catch {
     return []
   }
@@ -89,11 +99,13 @@ async function readFacts (services: ShellServices, ctx: SubsystemContext): Promi
       tunnels: { tabs: tabChoiceCounts(services.windows) },
       extensions: (ctx.extensions?.list() ?? []).map(({ id, name, version, enabled }) => ({ id, name, version, enabled })),
       appSockets: readAppSockets(broker),
+      metered: readMetered(broker),
       settings: reportedSettings((key) => services.settings.get(key))
     },
     networks: networkReadings(),
     integrationScores: integrationScoreReadings(),
     models: modelReadings(),
+    webFetch: webFetchReading(),
     crashes: diagnostics()?.crashes() ?? [],
     problems: diagnostics()?.problems() ?? []
   }

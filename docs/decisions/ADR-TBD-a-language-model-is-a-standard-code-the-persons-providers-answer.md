@@ -66,9 +66,9 @@ or learns which provider answered.
   - A site's call is answered by the same providers, in the same order, as any other caller's, subscriptions included.
     A site never learns how its call was answered, so it has nothing to choose between. The grant and its budget are the
     person's controls.
-  - Until a grant carries that budget, `respond` is held back from every caller but an integration: a site's plan reads
-    the code as one this browser does not support, and its answer grants nothing. The rule is one table in the broker,
-    removed with the budget.
+  - `respond` carries that meter (the tokens its final value reports, else the request's output limit, else a stated
+    default), so it is offered to every holder alike: a site, an installed integration and an extension each hold a grant
+    with a budget. `models` is listed in the group and is not counted.
 - **Pages also reach it through the Prompt API.** `LanguageModel` is a compatibility layer over `LLM_0_1`, injected
   where `orivon` is:
   - `availability()` answers a constant before a grant, so a page never learns whether the person connected a model;
