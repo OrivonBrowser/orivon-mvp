@@ -5,6 +5,7 @@
 import type { FromHost, HostConfig, HostReplies, HostRequest, LightClientState, SourceHeldNotice } from '../../protocols/verifier-host/protocol.js'
 import type { LoadSteps } from '../../protocols/resolution/progress.js'
 import { creditsUnknownResolver, isFromHost, isHostReplyValue } from './host-messages.js'
+import { copyOfLoadSteps } from './load-steps-check.js'
 import { ProcessSupervisor } from './process-supervisor.js'
 import type { HostProcess, ProcessDeps, ProcessEvents } from './process-supervisor.js'
 
@@ -139,7 +140,7 @@ export class HostSupervisor extends ProcessSupervisor<HostConfig, FromHost, Supe
       case 'swarm-feed-index': events.swarmFeedIndex(message.feed, message.index); break
       case 'name-scheme': events.nameScheme(message.host, message.scheme); break
       case 'source-held': events.sourceHeld?.(message); break
-      case 'load-progress': events.loadProgress?.(message.host, message.partition, message.steps); break
+      case 'load-progress': events.loadProgress?.(message.host, message.partition, copyOfLoadSteps(message.steps)); break
       case 'code-wait': events.codeWait?.({ id: message.id, code: message.code, onBehalfOf: message.onBehalfOf, state: message.state }); break
       case 'code-call': {
         const { type: _type, ...call } = message
