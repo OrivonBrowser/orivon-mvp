@@ -2,6 +2,7 @@
 // `askQuestion`, the view the panel is drawn from, and the cleaning every
 // string passes through on the way. No `electron` import, so it is unit
 // tested without a window and survives an engine change.
+import { readIntegrationMark } from '../../../trust/integration-mark.js'
 import { readLook } from '../../../trust/provider-look.js'
 import type { RiskLevel } from '../../consent/risk-scale.js'
 import { doublePressNote, type QuestionBadge, type QuestionChoice, type QuestionOption } from './question-rows.js'
@@ -225,8 +226,12 @@ function cleanOptions (options: readonly QuestionOption[]): readonly QuestionOpt
   return kept.map(({ marked: _marked, ...option }, index) => index === picked ? { ...option, selected: true } : option)
 }
 
-/** A score badge main computed: a level from 1 to 4 or none (`Not rated`), the provider's name when one judged and how it draws its verdict, read again here. Anything else is no badge. */
+/** A score badge main computed: a level from 1 to 4 or none (`Not rated`), the provider's name when one judged and how it draws its verdict, read again here. For an integration asker the mark stands for all three. Anything else is no badge. */
 function cleanBadge (badge: QuestionBadge): QuestionBadge | undefined {
+  if (badge.integration !== undefined) {
+    const integration = readIntegrationMark(badge.integration)
+    return integration === undefined ? undefined : { level: integration.level, ...(integration.by === undefined ? {} : { by: integration.by }), integration }
+  }
   if (badge.level !== null && !LEVELS.includes(badge.level)) return undefined
   const by = badge.by === undefined ? '' : cleanText(badge.by, MAX_PROVIDER).trim()
   const look = badge.level === null ? undefined : readLook(badge.look)
