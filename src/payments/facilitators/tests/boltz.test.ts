@@ -119,7 +119,7 @@ describe('the network fee of the lockup', () => {
     expect((await plan(facilitator, input + LOCKUP_FEE)).routes).toHaveLength(1)
     const short = await plan(facilitator, input + LOCKUP_FEE - 1n)
     expect(short.routes).toEqual([])
-    expect(short.feeShort).toEqual([BITCOIN])
+    expect(short.feeShort).toEqual([{ asset: BITCOIN, feeAsset: BITCOIN }])
   })
 })
 

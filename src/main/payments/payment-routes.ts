@@ -4,7 +4,7 @@ import { formatUnits } from '../../payments/units.js'
 import { totalFee } from '../../payments/rules.js'
 import type { PaymentRules, Rule, RuleContext, RuleKind, RuleVerdict } from '../../payments/rules.js'
 import { rulesOf } from '../../payments/rules.js'
-import type { AssetRef, Custody, Leg, LegFee, Mechanism, PaymentType, Route, Stopper } from '../../payments/types.js'
+import type { AssetRef, Custody, FeeShortfall, Leg, LegFee, Mechanism, PaymentType, Route, Stopper } from '../../payments/types.js'
 import { sameAsset } from '../../payments/types.js'
 import { ratingOf } from '../../payments/weakest-leg.js'
 import type { PaymentLegView, PaymentRouteView } from '../shell/confirm-sheet/payment-body.js'
@@ -50,15 +50,22 @@ export function assetWords (asset: AssetRef): string {
 }
 
 /**
- * The sentence for assets the person holds enough of for the amount and not for the network fee on top of it: the ways to pay with them are not offered.
- * `offered` says whether the sheet lists other ways to pay.
+ * The sentence for ways to pay the person holds enough for the amount and not for the network fee of: they are not offered. A fee paid in another asset than the
+ * one the way starts from (a token's gas, in Ether) names that asset. `offered` says whether the sheet lists other ways to pay.
  */
-export function feeShortWords (assets: readonly AssetRef[], offered: boolean): string | undefined {
-  if (assets.length === 0) return undefined
-  const list = assets.map(assetWords).join(', ')
-  return offered
-    ? `Not offered, because what you hold would not also cover the network fee: ${list}.`
-    : `Nothing you hold can pay this and its network fee right now. What you hold in ${list} covers the amount but not the fee.`
+export function feeShortWords (shortfalls: readonly FeeShortfall[], offered: boolean): string | undefined {
+  if (shortfalls.length === 0) return undefined
+  const own = shortfalls.filter((short) => sameAsset(short.asset, short.feeAsset)).map((short) => assetWords(short.asset))
+  const other = shortfalls.filter((short) => !sameAsset(short.asset, short.feeAsset))
+  if (offered) {
+    const parts = [...own, ...other.map((short) => `${assetWords(short.asset)}, for which the network fee, paid in ${assetWords(short.feeAsset)}, is not covered`)]
+    return `Not offered, because what you hold would not also cover the network fee: ${parts.join('; ')}.`
+  }
+  const sentences = [
+    ...(own.length === 0 ? [] : [`What you hold in ${own.join(', ')} covers the amount but not the fee.`]),
+    ...other.map((short) => `What you hold in ${assetWords(short.asset)} covers the amount, but not the network fee, paid in ${assetWords(short.feeAsset)}.`)
+  ]
+  return `Nothing you hold can pay this and its network fee right now. ${sentences.join(' ')}`
 }
 
 /** Units with their zeros dropped, kept to at least two places for a currency (`0.40`) and to what the coin has otherwise. */

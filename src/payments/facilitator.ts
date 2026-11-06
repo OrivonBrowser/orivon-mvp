@@ -1,4 +1,4 @@
-import type { AssetRef, Leg, LegFee, LegRequest, Mechanism, QuotedLeg } from './types.js'
+import type { AssetRef, Leg, LegFee, LegRequest, Mechanism, NetworkCost, QuotedLeg } from './types.js'
 
 /**
  * What the route planner asks of a facilitator. `quote` takes the pair and the amount and
@@ -18,6 +18,12 @@ export interface FacilitatorQuoter {
    */
   serves?(from: AssetRef, to: AssetRef): boolean
   quote(request: LegRequest, signal?: AbortSignal): Promise<readonly QuotedLeg[]>
+  /**
+   * Optional, and only the browser's own facilitators have it. The network fee `leg` costs once the payee is known, read from the person's node the way the executor reads it
+   * (a payee that is a contract can need more gas than a plain transfer), which the quote cannot state because it names no payee. `undefined`: the quote's statement stands.
+   * `null`: it could not be read, or is more than the executor would pay, and the leg is not offered. The payee goes to the person's own node and to no one else.
+   */
+  networkFor?(leg: Leg, payee: string, signal?: AbortSignal): Promise<NetworkCost | null | undefined>
 }
 
 /** Where the funds go and how a failed leg comes back; known only once the person has paid. */

@@ -54,7 +54,7 @@ describe('a route is offered only when the holding also covers the network fee',
       const crumbs = new Array<number>(60).fill(1_000)
       const result = await plan([sats(60_000n, crumbs)], bitcoinAsk('0.0005'))
       expect(result.routes).toEqual([])
-      expect(result.feeShort).toEqual([BITCOIN_ASSET])
+      expect(result.feeShort).toEqual([{ asset: BITCOIN_ASSET, feeAsset: BITCOIN_ASSET }])
       const whole = await plan([sats(60_000n, [60_000])], bitcoinAsk('0.0005'))
       expect(whole.routes).toHaveLength(1)
     })
@@ -83,7 +83,7 @@ describe('a route is offered only when the holding also covers the network fee',
       expect((await plan([{ asset: ETH, balance: amount + RESERVE }], ask)).routes).toHaveLength(1)
       const short = await plan([{ asset: ETH, balance: amount + RESERVE - 1n }], ask)
       expect(short.routes).toEqual([])
-      expect(short.feeShort).toEqual([ETH])
+      expect(short.feeShort).toEqual([{ asset: ETH, feeAsset: ETH }])
     })
 
     it('says nothing of the fee when the holding does not cover the amount itself', async () => {
@@ -102,7 +102,7 @@ describe('a route is offered only when the holding also covers the network fee',
     it('is not offered to a holder of the token with no Ether', async () => {
       const result = await plan([{ asset: USDC, balance: 10n * usdc }], ask)
       expect(result.routes).toEqual([])
-      expect(result.feeShort).toEqual([USDC])
+      expect(result.feeShort).toEqual([{ asset: USDC, feeAsset: ETH }])
     })
 
     it('is offered at the Ether the gas needs, and not a wei under it, and the Ether is not asked for the token', async () => {
@@ -122,7 +122,7 @@ describe('a route is offered only when the holding also covers the network fee',
       })
       // The Ether covers its amount and not the gas on top of it; the token's gas comes out of that Ether.
       expect(result.routes.map((route) => route.legs[0]?.from)).toEqual([USDC])
-      expect(result.feeShort).toEqual([ETH])
+      expect(result.feeShort).toEqual([{ asset: ETH, feeAsset: ETH }])
     })
 
     it('leaves an asset out when another route from it is offered', async () => {
@@ -147,13 +147,13 @@ describe('a leg that states no network fee keeps the rule of the input alone', (
   })
 
   it('is funded at the input, whatever its fee says', () => {
-    expect(fundingOf(leg(undefined), [{ asset: ETH, balance: 100n }])).toBe('funded')
+    expect(fundingOf([leg(undefined)], [{ asset: ETH, balance: 100n }])).toEqual({ kind: 'funded' })
   })
 
   it('is held back for the fee when the leg states one the holding does not also cover', () => {
     const stated = leg({ kind: 'gas', asset: ETH, amount: 50n })
-    expect(fundingOf(stated, [{ asset: ETH, balance: 149n }])).toBe('fee')
-    expect(fundingOf(stated, [{ asset: ETH, balance: 150n }])).toBe('funded')
-    expect(fundingOf(stated, [{ asset: ETH, balance: 99n }])).toBe('short')
+    expect(fundingOf([stated], [{ asset: ETH, balance: 149n }])).toEqual({ kind: 'fee', feeAsset: ETH })
+    expect(fundingOf([stated], [{ asset: ETH, balance: 150n }])).toEqual({ kind: 'funded' })
+    expect(fundingOf([stated], [{ asset: ETH, balance: 99n }])).toEqual({ kind: 'short' })
   })
 })

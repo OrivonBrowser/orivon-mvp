@@ -19,6 +19,7 @@ describe('the file of payments in progress', () => {
   it('writes a leg that states a network fee, and reads it back without the statement', () => {
     const priced = legOf(true, 'fake', { network: { kind: 'gas', asset: { code: 'ETH_0_1', asset: 'ETH' }, amount: 1_000_000_000n } })
     const stated = paymentOf({ legs: [storedLeg({ leg: priced })] })
+    expect(fileText([stated], [])).not.toContain('network')
     const read = readFile(fileText([stated], []), KNOWN)
     expect(read.unreadable).toEqual([])
     expect(read.payments[0]?.legs[0]?.leg).toEqual(legOf(true))

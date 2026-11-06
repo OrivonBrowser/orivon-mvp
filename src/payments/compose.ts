@@ -1,7 +1,7 @@
 import type { DropReason, QuoteLimits } from './check-quote.js'
 import { checkQuotedLeg, DROP_REASONS } from './check-quote.js'
 import type { FacilitatorQuoter } from './facilitator.js'
-import type { AssetRef, Holding, Leg, LegRequest, PaymentAsk, Route, SupportedAsset } from './types.js'
+import type { AssetRef, FeeShortfall, Holding, Leg, LegRequest, PaymentAsk, Route, SupportedAsset } from './types.js'
 import { assetKey, paymentTypeOf, sameAsset } from './types.js'
 import { fundingOf } from './network-fee.js'
 import { parseUnits } from './units.js'
@@ -34,6 +34,11 @@ export interface ComposeInput {
   readonly limits?: Partial<ComposeLimits>
   /** Which routes survive the cap of twenty; the ranking comparator in practice. */
   readonly order?: (a: Route, b: Route) => number
+  /**
+   * Asked, once the holdings are read, about each route the holding covers on what its quotes state, in the order of the routes: the same legs with the network fee they cost
+   * now that the payee is known, or null when that cannot be known and the route is not offered. Only the `network` of a leg it returns is taken, and the holding must cover that.
+   */
+  readonly priced?: (legs: readonly Leg[], signal?: AbortSignal) => Promise<readonly Leg[] | null>
 }
 
 export type AcceptRefusal = 'unsupported-asset' | 'malformed' | 'too-precise' | 'zero' | 'too-large' | 'too-many' | 'duplicate'
@@ -45,8 +50,8 @@ export interface ComposeResult {
   /** The call cap stopped some requests from being asked. */
   readonly capped: boolean
   readonly refused: readonly { readonly asset: AssetRef; readonly reason: AcceptRefusal }[]
-  /** The assets a route would leave from that the person holds enough of for its input and not for the network fee on top: routes held back for the fee, of assets no other route is offered from. */
-  readonly feeShort: readonly AssetRef[]
+  /** The assets a route would leave from that the person holds enough of for its input and not for the network fee of its legs, each with the asset that fee is paid in: routes held back for the fee, of assets no other route is offered from. */
+  readonly feeShort: readonly FeeShortfall[]
   readonly dropped: Readonly<Record<DropReason, number>>
 }
 
@@ -94,6 +99,13 @@ function interleave<T extends { readonly node: Node }>(pending: readonly T[], ro
 
 function routeIdOf(legs: readonly Leg[]): string {
   return legs.map((leg) => [leg.facilitator, leg.mechanism, assetKey(leg.from), assetKey(leg.to), leg.input.toString()].join('|')).join('>')
+}
+
+/** The leg with the network fee of `from`, the leg of the same place in the answer of `priced`. */
+function networkFrom(leg: Leg, from: Leg | undefined): Leg {
+  const { network, ...rest } = leg
+  const next = from === undefined ? network : from.network
+  return next === undefined ? rest : { ...rest, network: next }
 }
 
 function buildRoute(legs: readonly Leg[], paymentType: Route['paymentType']): Route {
@@ -203,22 +215,51 @@ export async function composeRoutes(input: ComposeInput): Promise<ComposeResult>
   }
 
   const byId = new Map<string, Route>()
-  const offeredFrom = new Set<string>()
-  const heldBack = new Map<string, AssetRef>()
+  const heldBack = new Map<string, FeeShortfall>()
+  const holdBack = (head: Leg, funding: Extract<ReturnType<typeof fundingOf>, { readonly kind: 'fee' }>): void => {
+    heldBack.set(`${assetKey(head.from)}>${assetKey(funding.feeAsset)}`, { asset: head.from, feeAsset: funding.feeAsset })
+  }
   for (const node of nodes) {
     const head = node.legs[0]
     if (head === undefined) continue
     const paymentType = paymentTypeOf(head.from)
     if (paymentType === undefined) continue
-    const funding = fundingOf(head, input.holdings)
-    if (funding === 'fee') heldBack.set(assetKey(head.from), head.from)
-    if (funding !== 'funded') continue
-    offeredFrom.add(assetKey(head.from))
+    const funding = fundingOf(node.legs, input.holdings)
+    if (funding.kind === 'fee') holdBack(head, funding)
+    if (funding.kind !== 'funded') continue
     const route = buildRoute(node.legs, paymentType)
     byId.set(route.id, route)
   }
-  const routes = [...byId.values()].sort(input.order ?? defaultOrder).slice(0, MAX_ROUTES)
-  const feeShort = [...heldBack].filter(([key]) => !offeredFrom.has(key)).map(([, asset]) => asset)
+  const ordered = [...byId.values()].sort(input.order ?? defaultOrder)
+  const kept: Route[] = []
+  let rest = ordered
+  const priced = input.priced
+  if (priced === undefined) {
+    kept.push(...ordered)
+  } else {
+    // The routes are priced in the order they would be shown, a screenful at a time, until enough are kept: the work is bounded by the quotes asked for, and a route nobody could be shown is never priced.
+    for (; rest.length > 0 && kept.length < MAX_ROUTES; rest = rest.slice(MAX_ROUTES)) {
+      const batch = rest.slice(0, MAX_ROUTES)
+      const answers = await Promise.all(batch.map(async (route): Promise<readonly Leg[] | null> => {
+        try {
+          return await untilAborted(priced(route.legs, input.signal), input.signal)
+        } catch {
+          return null
+        }
+      }))
+      for (const [at, route] of batch.entries()) {
+        const answer = answers[at]
+        if (answer === null || answer === undefined || answer.length !== route.legs.length) continue
+        const legs = route.legs.map((leg, place) => networkFrom(leg, answer[place]))
+        const funding = fundingOf(legs, input.holdings)
+        if (funding.kind === 'fee') holdBack(legs[0] as Leg, funding)
+        if (funding.kind === 'funded') kept.push({ ...route, legs })
+      }
+    }
+  }
+  const routes = kept.slice(0, MAX_ROUTES)
+  const offeredFrom = new Set([...kept, ...rest].map((route) => assetKey((route.legs[0] as Leg).from)))
+  const feeShort = [...heldBack.values()].filter((short) => !offeredFrom.has(assetKey(short.asset)))
   return { routes, calls, capped, refused, feeShort, dropped }
 }
 

@@ -100,7 +100,7 @@ export interface ChannelFacilitatorDeps {
   readonly now: () => number
   /** Counts against the integration; the reason is a fixed word of this file, never taken from an answer. */
   readonly strike: (reason: string) => void
-  /** What the Ether node says a transaction should pay now, or null. Left out, or null, a leg states no network fee and is offered on its input alone. */
+  /** What the Ether node says a transaction should pay now, or null, which leaves the integration with no leg to offer. Left out, a leg states no network fee and is offered on its input alone. */
   readonly ethereumFees?: (signal: AbortSignal | undefined) => Promise<EthFees | null>
 }
 
@@ -125,9 +125,9 @@ function quotedOf (leg: Leg): QuotedLeg {
  * What the executor will need on top of a leg's input: the gas it assumes for each signature, at the fee cap, in the Ether of the leg's chain. The facilitator
  * says how many signatures; the browser's own estimate and the going fee are the rest, so an answer cannot lower the reserve. Nothing for a leg the executor would refuse.
  */
-function networkOf (leg: QuotedLeg, signs: number, fees: EthFees | null): Pick<QuotedLeg, 'network'> {
+function networkOf (leg: QuotedLeg, signs: number, fees: EthFees): Pick<QuotedLeg, 'network'> {
   const asset = readDirectAsset(leg.from)
-  if (fees === null || !ethFeesInBounds(fees) || asset === undefined || asset.kind === 'bitcoin' || asset.test) return {}
+  if (asset === undefined || asset.kind === 'bitcoin' || asset.test) return {}
   return { network: { kind: 'gas', asset: ethereumAsset('mainnet', NATIVE_SYMBOL), amount: STEP_GAS_ESTIMATE * BigInt(signs) * fees.maxFeePerGas } }
 }
 
@@ -170,7 +170,9 @@ export function createChannelFacilitator (deps: ChannelFacilitatorDeps): Facilit
     const raw = await deps.call('quote', [wireRequest(request)], signal)
     if (!Array.isArray(raw)) return []
     const legs: QuotedLeg[] = []
-    const fees = deps.ethereumFees === undefined ? null : await deps.ethereumFees(signal).catch((): null => null)
+    // A going fee that cannot be read, or that the browser would not pay, leaves no gas to reserve and no leg to offer: the direct transfer and the Boltz lockup hide a route the same way.
+    const fees = deps.ethereumFees === undefined ? undefined : await deps.ethereumFees(signal).catch((): null => null)
+    if (fees !== undefined && !ethFeesInBounds(fees)) return []
     for (const item of raw.slice(0, MAX_RAW_LEGS)) {
       const read = readQuotedLeg(item, request, declared, self, deps.now())
       if (!read.ok) {
@@ -178,7 +180,7 @@ export function createChannelFacilitator (deps: ChannelFacilitatorDeps): Facilit
         continue
       }
       deps.memory.remember(legKey(self.id, read.quoted.leg), { contracts: read.quoted.contracts, signs: read.quoted.signs }, read.quoted.leg.expiresAt)
-      legs.push({ ...read.quoted.leg, ...networkOf(read.quoted.leg, read.quoted.signs, fees) })
+      legs.push({ ...read.quoted.leg, ...(fees === undefined ? {} : networkOf(read.quoted.leg, read.quoted.signs, fees)) })
     }
     return legs
   }

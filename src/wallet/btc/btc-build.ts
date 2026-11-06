@@ -38,7 +38,7 @@ const TXID = /^[0-9a-f]{64}$/
  * The coins one payment can be built from, of the `coins` held: the largest ones whose funding transactions a build proves (`MAX_PROOF_READS` of
  * them, a transaction counted once for all the coins it funds) and that one transaction has room for (`MAX_PSBT_INPUTS`). A payment built from
  * these always has the proof of each input, and a sum of these is what a build can pay, so a planner that counts them counts no coin that one build
- * cannot prove or fit (the network fee is not reserved). The largest first; coins of the same size by their outpoint, so the same coins are chosen whatever order they come in.
+ * cannot prove or fit (`selectSpend` then says whether they also pay the fee). The largest first; coins of the same size by their outpoint, so the same coins are chosen whatever order they come in.
  */
 export function buildableCoins<T extends Pick<CoinArg, 'txid' | 'index' | 'sats'>> (coins: readonly T[]): T[] {
   const ordered = [...coins].sort((a, b) => b.sats - a.sats || (`${a.txid}:${String(a.index)}` < `${b.txid}:${String(b.index)}` ? -1 : 1))
@@ -67,6 +67,11 @@ export interface SpendParams {
   readonly outputScripts: readonly Uint8Array[]
   /** The script the change would go to. */
   readonly changeScript: Uint8Array
+}
+
+/** The virtual size of a payment of `inputs` inputs of `kind` to `outputScripts`, with its change to `changeScript`. */
+export function paymentVBytes (params: { readonly inputs: number, readonly kind: SpendParams['kind'], readonly outputScripts: readonly Uint8Array[], readonly changeScript: Uint8Array }): number {
+  return BASE_VBYTES + params.outputScripts.reduce((sum, script) => sum + outputVBytes(script), 0) + params.inputs * inputVBytes(params.kind) + outputVBytes(params.changeScript)
 }
 
 /** The selection a build makes of `params.sats`: which coins, the fee and the change, or why none can pay. */

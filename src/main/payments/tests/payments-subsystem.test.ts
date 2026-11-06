@@ -80,13 +80,17 @@ describe('the payments services', () => {
       callInternal: () => (async (principal: string, code: string, fn: string, _args: readonly unknown[], callOptions: { onBehalfOf?: string }) => {
         asked.push({ principal, code, fn, ...(callOptions.onBehalfOf === undefined ? {} : { onBehalfOf: callOptions.onBehalfOf }) })
         if (code === 'BOLTZ_NET_0_1' && fn === 'pairs') return pair
+        if (fn === 'estimateFees') return { fast: 12 }
         throw fail('unavailable', 'no')
       }) as never
     })
     const found = r.services.facilitators(SITE).find((facilitator) => facilitator.id === BOLTZ_FACILITATOR_ID)
     const quoted = await found?.quote({ from: { code: 'BTC_0_1', asset: 'BTC' }, to: { code: 'LN_0_1', asset: 'BTC' }, amount: 100_000n })
     expect(quoted).toHaveLength(1)
-    expect(asked).toEqual([{ principal: 'internal:payments', code: 'BOLTZ_NET_0_1', fn: 'pairs', onBehalfOf: SITE }])
+    // The lockup is a Bitcoin payment, so the quote states the network fee at the going rate, read as the payments principal for the paying site too.
+    expect(asked).toHaveLength(2)
+    expect(asked).toContainEqual({ principal: 'internal:payments', code: 'BOLTZ_NET_0_1', fn: 'pairs', onBehalfOf: SITE })
+    expect(asked).toContainEqual({ principal: 'internal:payments', code: 'BTC_NET_0_1_READONLY', fn: 'estimateFees', onBehalfOf: SITE })
     expect(r.services.executorFor(BOLTZ_FACILITATOR_ID)?.id).toBe('boltz-swap')
   })
 

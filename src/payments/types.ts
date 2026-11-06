@@ -47,6 +47,8 @@ export interface HeldCoins {
   readonly sats: readonly number[]
   /** The kind of address they sit at, which decides the size of an input and of the change. */
   readonly kind: 'p2wpkh' | 'p2tr'
+  /** Set when the coins sit at addresses of both kinds: they are priced at the larger input and the larger change. */
+  readonly mixed?: true
 }
 
 /** What the person holds in one asset. It never reaches a facilitator. */
@@ -105,11 +107,18 @@ export interface LegFee {
 /**
  * What the network charges for the transactions of a leg paid from the person's holding, on top of `input`: the planner keeps it back, so a leg is offered
  * only when the person holds the input and also covers this. `gas` is the most the transactions can cost, in the asset the chain is paid in; `bitcoin` is the
- * rate the payment is built at, and what it costs follows from the coins it takes. Only the browser's own facilitators state it.
+ * rate the payment is built at, and what it costs follows from the coins it takes; `dataBytes` is the size of the one data output (a memo) the payment carries
+ * besides its payee. Only the browser's own facilitators state it.
  */
 export type NetworkCost =
   | { readonly kind: 'gas', readonly asset: AssetRef, readonly amount: bigint }
-  | { readonly kind: 'bitcoin', readonly rate: number }
+  | { readonly kind: 'bitcoin', readonly rate: number, readonly dataBytes?: number }
+
+/** A way to pay left out for the network fee alone: the asset it would have started from, and the asset its fee is paid in (the same, or the coin of the chain). */
+export interface FeeShortfall {
+  readonly asset: AssetRef
+  readonly feeAsset: AssetRef
+}
 
 /** What the sheet shows for a leg nobody has judged. */
 export interface LegInputs {

@@ -229,7 +229,7 @@ describe('what the sheet says of the network fee', () => {
     const made = setup({ held: [{ asset: USDC, balance: 25_000_000n }], only: () => [carrier('direct', 'USDC', GAS)] })
     const { result } = await asked(made)
     expect(made.bodyOf().routes).toEqual([])
-    expect(made.bodyOf().notice).toBe('Nothing you hold can pay this and its network fee right now. What you hold in USDC (Ethereum) covers the amount but not the fee.')
+    expect(made.bodyOf().notice).toBe('Nothing you hold can pay this and its network fee right now. What you hold in USDC (Ethereum) covers the amount, but not the network fee, paid in ETH (Ethereum).')
     made.opens[0]?.answer('reject')
     await result
   })
@@ -241,9 +241,42 @@ describe('what the sheet says of the network fee', () => {
     // Every route that is offered starts with the swap the Ether pays; the transfer of the token, which has no Ether for its gas, starts none.
     expect(body.routes.length).toBeGreaterThan(0)
     expect(body.routes.map((row) => row.legs[0]?.what)).toEqual(body.routes.map(() => 'swap via dex-a'))
-    expect(body.notice).toBe('Not offered, because what you hold would not also cover the network fee: USDC (Ethereum).')
+    expect(body.notice).toBe('Not offered, because what you hold would not also cover the network fee: USDC (Ethereum), for which the network fee, paid in ETH (Ethereum), is not covered.')
     made.opens[0]?.answer('reject')
     await result
+  })
+
+  it('says it beside the words for rules that dim every row, since a way left out for the fee is still left out', async () => {
+    const made = setup({ rules: NEVER_CUSTODIAL, held: [{ asset: ETH, balance: 10n ** 18n }, { asset: USDC, balance: 25_000_000n }], only: (prepared) => [swapper({ id: 'dex-b', custodial: true, fee: 100_000_000_000_000n }, prepared), carrier('direct', 'USDC', GAS)] })
+    const { result } = await asked(made)
+    const body = made.bodyOf()
+    expect(body.selected).toBeUndefined()
+    expect(body.notice).toBe(`${NO_ROUTE_WORDS} Not offered, because what you hold would not also cover the network fee: USDC (Ethereum), for which the network fee, paid in ETH (Ethereum), is not covered.`)
+    made.opens[0]?.answer('reject')
+    await result
+  })
+
+  it('says it beside the words for a deadline no offered route meets', async () => {
+    const made = setup({ deadlineIn: 59_000, held: [{ asset: ETH, balance: 10n ** 18n }, { asset: USDC, balance: 25_000_000n }], only: (prepared) => [swapper({ id: 'dex-a', custodial: false, fee: 400_000_000_000_000n }, prepared), carrier('direct', 'USDC', GAS)] })
+    const { result } = await asked(made)
+    expect(made.bodyOf().routes).toEqual([])
+    expect(made.bodyOf().notice).toBe(`${TOO_LATE_WORDS} Not offered, because what you hold would not also cover the network fee: USDC (Ethereum), for which the network fee, paid in ETH (Ethereum), is not covered.`)
+    made.opens[0]?.answer('reject')
+    await result
+  })
+
+  it('has the facilitator state the fee of the leg that pays the payee, with the payee\'s address, and offers the way only when that is covered', async () => {
+    const seen: string[] = []
+    const knowing = (answer: NetworkCost | null): Facilitator => ({ ...carrier('direct', 'USDC', { kind: 'gas', asset: ETH, amount: 1_000n }), networkFor: async (_leg, payee) => { seen.push(payee); return answer } })
+    const held = [{ asset: USDC, balance: 25_000_000n }, { asset: ETH, balance: 10n ** 18n }]
+    for (const [answer, offered] of [[{ kind: 'gas', asset: ETH, amount: 10n ** 17n }, 1], [{ kind: 'gas', asset: ETH, amount: 10n ** 19n }, 0], [null, 0]] as const) {
+      const made = setup({ held, only: () => [knowing(answer)] })
+      const { result } = await asked(made)
+      expect(made.bodyOf().routes).toHaveLength(offered)
+      made.opens[0]?.answer('reject')
+      await result
+    }
+    expect(seen).toEqual([PAYEE, PAYEE, PAYEE])
   })
 
   it('says nothing of the fee when the way is covered with it, or when the amount itself is not held', async () => {

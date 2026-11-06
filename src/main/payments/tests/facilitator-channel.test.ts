@@ -51,12 +51,16 @@ describe('the facilitator an installed payment integration is', () => {
     expect((await r.facilitator.quote(r.request('DAI')))[0]?.network).toEqual({ kind: 'gas', asset: ETH, amount: 2n * 250_000n * FEES.maxFeePerGas })
   })
 
-  it('states no network fee while the fee node does not answer, and is offered on its input alone', async () => {
+  it('offers no leg while the fee node does not answer, since the gas of its signatures could not be reserved', async () => {
     const r = channelRig()
     r.eth.world.fees = null
-    const [leg] = await r.facilitator.quote(r.request())
-    expect(leg).toBeDefined()
-    expect(Object.keys(leg ?? {})).not.toContain('network')
+    expect(await r.facilitator.quote(r.request())).toEqual([])
+  })
+
+  it('offers no leg while the node asks a fee above what the browser pays', async () => {
+    const r = channelRig()
+    r.eth.world.fees = { maxFeePerGas: 10n ** 12n, maxPriorityFeePerGas: 1n }
+    expect(await r.facilitator.quote(r.request())).toEqual([])
   })
 
   it('drops a leg for another pair, a mechanism or pair it did not declare, and counts both against it', async () => {

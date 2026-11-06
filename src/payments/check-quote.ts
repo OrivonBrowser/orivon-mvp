@@ -1,3 +1,4 @@
+import { MAX_DATA_BYTES } from '../wallet/btc/btc-build.js'
 import type { FacilitatorQuoter } from './facilitator.js'
 import { btcRateInBounds } from './fees.js'
 import type { AssetRef, Duration, Leg, LegFee, LegRequest, NetworkCost, Stopper } from './types.js'
@@ -47,8 +48,11 @@ export function readFee(value: unknown): LegFee | undefined {
 export function readNetworkCost(value: unknown): NetworkCost | null | undefined {
   if (value === undefined) return undefined
   if (typeof value !== 'object' || value === null) return null
-  const { kind, asset, amount, rate } = value as Record<string, unknown>
-  if (kind === 'bitcoin') return btcRateInBounds(rate as number) ? { kind, rate: rate as number } : null
+  const { kind, asset, amount, rate, dataBytes } = value as Record<string, unknown>
+  if (kind === 'bitcoin') {
+    const data = dataBytes === undefined || (typeof dataBytes === 'number' && Number.isInteger(dataBytes) && dataBytes >= 0 && dataBytes <= MAX_DATA_BYTES)
+    return btcRateInBounds(rate as number) && data ? { kind, rate: rate as number, ...(dataBytes === undefined ? {} : { dataBytes: dataBytes as number }) } : null
+  }
   const gasAsset = readAsset(asset)
   return kind === 'gas' && gasAsset !== undefined && typeof amount === 'bigint' && amount >= 0n && amount <= MAX_UNITS ? { kind, asset: gasAsset, amount } : null
 }
