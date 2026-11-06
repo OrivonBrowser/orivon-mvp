@@ -53,6 +53,7 @@ const GENERIC_SCREEN: LoadingScreen = Object.freeze({ title: 'Loading' })
 
 export class ProtocolAddresses {
   private readonly schemes: ReadonlySet<string>
+  private readonly namelessSchemes: ReadonlySet<string>
   private topLevelDomains: ReadonlySet<string>
   private learned: readonly string[] | undefined
   private readonly loadingScreens: ReadonlyMap<Namespace, LoadingScreen>
@@ -60,6 +61,7 @@ export class ProtocolAddresses {
 
   constructor (protocols: readonly ProtocolDescriptor[]) {
     this.schemes = new Set(protocols.flatMap((p) => p.schemes))
+    this.namelessSchemes = new Set(protocols.filter((p) => p.followsNames === false).flatMap((p) => p.schemes))
     this.topLevelDomains = new Set(protocols.flatMap((p) => p.topLevelDomains))
     const loadingScreens = new Map<Namespace, LoadingScreen>()
     for (const protocol of protocols) {
@@ -168,7 +170,7 @@ export class ProtocolAddresses {
     const [, scheme = '', name = '', rest = ''] = match
     if (!this.schemes.has(scheme.toLowerCase()) || !ADDRESS_NAME.test(name)) return undefined
     const path = rest.startsWith('/') ? rest : `/${rest}`
-    const origin = this.nameOrigin(name) ?? `https://${scheme.toLowerCase()}.${ADDRESS_SUFFIX}/${name}`
+    const origin = (this.namelessSchemes.has(scheme.toLowerCase()) ? undefined : this.nameOrigin(name)) ?? `https://${scheme.toLowerCase()}.${ADDRESS_SUFFIX}/${name}`
     try {
       return new URL(`${origin}${path}`).toString()
     } catch {

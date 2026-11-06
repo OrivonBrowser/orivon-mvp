@@ -1,8 +1,9 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
-import { RegistryStore } from '../registry-store.js'
+import { RegistryStore, RegistryStoreError } from '../registry-store.js'
+import { setProblemNoter } from '../../diagnostics/problem-hook.js'
 import { MAX_ROWS } from '../entry-codec.js'
 import { rawMembers, rawRows } from '../unread-rows.js'
 import { ORIGIN, OTHER_ORIGIN, cryptoDeclaration, installed, profile, resolverDeclaration, seeded, widgetRows } from './support.js'
@@ -172,14 +173,14 @@ describe('an installed row this build cannot read', () => {
     expect(session.readWhole).toBe(false)
   })
 
-  it('sets a file that is not usable as a whole aside in a copy, and then writes it over', () => {
+  it('sets a file that is not usable as a whole aside in a copy, and never writes it over', () => {
     const userData = profile()
     writeInstalled(userData, '{ not json')
     const { store } = openStore(userData)
     expect([...store.unreadOrigins]).toEqual([])
-    store.save([], rowOf(monero))
+    expect(() => { store.save([], rowOf(monero)) }).toThrow(RegistryStoreError)
     expect(readFileSync(`${pathOf(userData)}.corrupt`, 'utf8')).toBe('{ not json')
-    expect(idsOf(userData)).toHaveLength(1)
+    expect(textOf(userData)).toBe('{ not json')
   })
 })
 
@@ -437,6 +438,39 @@ describe('the rows a file holds, counted against the 1024 this build writes', ()
   })
 })
 
+describe('the rows kept, said apart in the log and the report', () => {
+  const noted: Array<{ code: string | undefined, summary: string }> = []
+  afterEach(() => { setProblemNoter(() => undefined) })
+  const open = (rows: readonly string[]): string[] => {
+    noted.length = 0
+    setProblemNoter((problem) => { noted.push({ code: problem.code, summary: problem.summary }); return 'note' })
+    const userData = profile()
+    new RegistryStore(userData, { writable: true, log: quiet }).save([], widgetRows(MAX_ROWS + 2))
+    const texts = (JSON.parse(textOf(userData)) as { entries: unknown[] }).entries.map((row) => JSON.stringify(row))
+    writeInstalled(userData, `{"version":1,"entries":[${[...texts, ...rows].join(',')}]}`)
+    const logged: string[] = []
+    openStore(userData, (message) => { logged.push(message) })
+    return logged
+  }
+
+  it('tell the rows this build cannot read from the readable rows past the 1024, which it can read and keeps', () => {
+    const logged = open([UNREAD])
+    expect(logged).toEqual([
+      '[integrations] 1 installed rows this build cannot read are kept as the file has them',
+      `[integrations] 2 older installed rows are past the ${String(MAX_ROWS)} this build reads, and are kept as the file has them and do not act`
+    ])
+    expect(noted.map((note) => note.code)).toEqual(['kept-rows', 'rows-past-cap'])
+    expect(noted[0]?.summary).toContain('1 installed integration entry it cannot read')
+    expect(noted[1]?.summary).toContain('2 older installed integration entries past the most it reads')
+  })
+
+  it('say nothing of rows it cannot read when every row kept is a readable one past the cap', () => {
+    const logged = open([])
+    expect(logged).toEqual([`[integrations] 2 older installed rows are past the ${String(MAX_ROWS)} this build reads, and are kept as the file has them and do not act`])
+    expect(noted.map((note) => note.code)).toEqual(['rows-past-cap'])
+  })
+})
+
 describe('the keys of rows that are gone, carried for an undo', () => {
   const EXTRA = ',"future":{"a":[1, 2]}}'
   const withKeys = (rows: readonly IntegrationEntry[]): string => {
@@ -459,6 +493,44 @@ describe('the keys of rows that are gone, carried for an undo', () => {
     store.save([], [last])
     expect(textOf(userData)).toContain(`${EXTRA.slice(1, -1)}`)
     expect(idsOf(userData)).toEqual([last.id])
+  })
+
+  /** A profile of 301 rows with unknown keys, where the first 300 have each been replaced in place (a new `installedAt`) in this session; the store, the rows as read, the rows now, and the last row. */
+  function replacedInPlace (): { readonly userData: string, readonly store: RegistryStore, readonly rows: readonly IntegrationEntry[], readonly now: readonly IntegrationEntry[], readonly last: IntegrationEntry } {
+    const userData = withKeys(widgetRows(301))
+    const { store, rows } = openStore(userData)
+    const last = rows[rows.length - 1]
+    if (last === undefined) throw new Error('no row')
+    let now = rows
+    for (let from = 0; from < 300; from += 100) {
+      now = now.map((row, index) => index >= from && index < from + 100 ? { ...row, installedAt: row.installedAt + 1 } : row)
+      store.save([], now)
+    }
+    expect(textOf(userData).split('"future"')).toHaveLength(2)
+    return { userData, store, rows, now, last }
+  }
+
+  it('keep the row that has just left as the newest when more rows than the cap were replaced in place before it, for the undo of its update', () => {
+    const { userData, store, now, last } = replacedInPlace()
+    store.save([], now.map((row) => row === last ? { ...row, installedAt: row.installedAt + 1 } : row))
+    store.save([], now)
+    expect(textOf(userData)).toContain(`${EXTRA.slice(1, -1)}`)
+    expect(textOf(userData).split('"future"')).toHaveLength(2)
+  })
+
+  it('keep the row that has just left as the newest when more rows than the cap were replaced in place before it, for the undo of its removal', () => {
+    const { userData, store, now, last } = replacedInPlace()
+    store.save([], now.filter((row) => row !== last))
+    store.save([], now)
+    expect(textOf(userData)).toContain(`${EXTRA.slice(1, -1)}`)
+    expect(textOf(userData).split('"future"')).toHaveLength(2)
+  })
+
+  it('keep the keys of the newest 256 rows that left, and let go of the oldest', () => {
+    const { userData, store, rows } = replacedInPlace()
+    store.save([], rows)
+    const withKey = (JSON.parse(textOf(userData)) as { entries: Array<{ id: string, future?: unknown }> }).entries.flatMap((row, index) => row.future === undefined ? [] : [index])
+    expect(withKey).toEqual([...Array.from({ length: 256 }, (_, index) => 44 + index), 300])
   })
 })
 
@@ -502,7 +574,7 @@ describe('a file that holds no list of rows', () => {
     ['no list', { version: 1 }],
     ['a text where the list goes', { version: 1, entries: 'rows' }],
     ['an object where the list goes', { version: 1, entries: { a: 1 } }]
-  ])('with %s is set aside in a copy and is not read whole, and is written over by the next save', (_why, file) => {
+  ])('with %s is set aside in a copy and is not read whole, and no save writes it over', (_why, file) => {
     const userData = profile()
     const text = JSON.stringify(file)
     writeInstalled(userData, text)
@@ -510,8 +582,8 @@ describe('a file that holds no list of rows', () => {
     expect(rows).toEqual([])
     expect(store.readWhole).toBe(false)
     expect(readFileSync(`${pathOf(userData)}.corrupt`, 'utf8')).toBe(text)
-    store.save([], rowOf(monero))
-    expect(idsOf(userData)).toHaveLength(1)
+    expect(() => { store.save([], rowOf(monero)) }).toThrow(RegistryStoreError)
+    expect(textOf(userData)).toBe(text)
     expect(readFileSync(`${pathOf(userData)}.corrupt`, 'utf8')).toBe(text)
   })
 

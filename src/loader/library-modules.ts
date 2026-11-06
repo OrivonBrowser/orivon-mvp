@@ -7,14 +7,21 @@ import type { LibraryRef } from '../libraries/library-ref.js'
 import type { LoaderStorage, OpenedAsset } from './cache/storage.js'
 import { entryCanonicalPath } from './fetch/asset.js'
 
+/** What keeping a copy answered: whether it is held, and why not when it is not (`LibraryStore.keep` is the one implementation). */
+export interface KeepAnswer {
+  readonly ok: boolean
+  readonly reason?: string
+}
+
 /** What the loader asks of the shared copies; `src/main/libraries/library-store.ts` is the one implementation. */
 export interface LibrarySource {
   open: (sha256: string) => Promise<OpenedAsset | undefined>
   /** The file of the copy held for this hash, which a pinned file is linked to; undefined when none is held intact. */
   pathOf: (sha256: string) => string | undefined
-  keep: (ref: LibraryRef, origin: string, source: { readonly byteLength: number, readonly chunks: AsyncIterable<Uint8Array> }) => Promise<unknown>
+  keep: (ref: LibraryRef, origin: string, source: { readonly byteLength: number, readonly chunks: AsyncIterable<Uint8Array> }) => Promise<KeepAnswer>
   noteUse: (sha256: string, origin: string) => Promise<void>
-  remove: (sha256: string) => Promise<boolean>
+  /** Says the held copy for this hash was read to its end and does not hash to it: it is served and linked no more until bytes that do replace it, and nothing is removed. */
+  markUnusable: (sha256: string) => Promise<void>
 }
 
 /** The module path of each library the manifest declares, by canonical path. A path two declarations share keeps the first. */

@@ -1,6 +1,6 @@
 // Extension shortcuts end to end: a manifest's suggested keys are bound when
 // free and reach the extension through the shortcut dispatcher, `_execute_action`
-// opens the popup, Orivon's own keys always win, and the Keyboard shortcuts tab of Extensions in orivon://integrations
+// opens the popup, Orivon's own keys always win, and the Keyboard shortcuts tab of Extensions in orivon://settings/integrations
 // lists, records, moves and clears them with the choice kept across a relaunch.
 //
 // Fixtures: test/apps/extensions/commands/ (`_execute_action` Ctrl+Shift+Y with a

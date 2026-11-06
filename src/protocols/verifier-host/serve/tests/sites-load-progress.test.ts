@@ -6,6 +6,8 @@ import { ProtocolRegistry } from '../../../registry.js'
 import { defineProtocol } from '../../../protocol.js'
 import { ENS } from '../../../ens/descriptor.js'
 import { SITE_TTL_MS, Sites, STALE_SERVE_MS } from '../sites.js'
+import type { TunnelOfTable } from '../sites.js'
+import type { TunnelWatch } from '../../tunnel-latch.js'
 
 const P = 'https://top.example'
 const CID_A = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
@@ -15,7 +17,7 @@ const site: MountedSite = { gatherer: 'stub', root: { kind: 'ipfs', cid: CID_A }
 interface Made { readonly host: string, readonly partition: string, readonly progress: LoadProgress }
 
 /** A table whose loads are each given a `LoadProgress` the test can read, and a name that resolves through one resolver and one source until told otherwise. */
-function table (): { sites: Sites, made: Made[], control: { resolve: () => Promise<NameRecord[]> }, clock: { now: number } } {
+function table (tunnel?: TunnelOfTable): { sites: Sites, made: Made[], control: { resolve: () => Promise<NameRecord[]> }, clock: { now: number } } {
   const made: Made[] = []
   const control = { resolve: async (): Promise<NameRecord[]> => [record] }
   const clock = { now: 0 }
@@ -26,7 +28,7 @@ function table (): { sites: Sites, made: Made[], control: { resolve: () => Promi
     const progress = new LoadProgress()
     made.push({ host, partition, progress })
     return progress
-  })
+  }, tunnel)
   return { sites, made, control, clock }
 }
 
@@ -154,5 +156,120 @@ describe('Sites: the steps of a load', () => {
     await sites.proveNow('a.eth', P)
     await sites.get('b.eth', undefined, false, true)
     expect(made).toEqual([])
+  })
+})
+
+/** A tunnel's latch the test drives, which counts the watchers a load leaves. */
+function fakeLatch (answered = false) {
+  const watchers = new Set<TunnelWatch>()
+  let done = answered
+  return {
+    latch: { hasAnswered: () => done, watch: (watch: TunnelWatch) => { watchers.add(watch); return () => { watchers.delete(watch) } } },
+    ask: () => { if (!done) [...watchers].forEach((watch) => { watch.asked() }) },
+    answer: () => { if (!done) { done = true; [...watchers].forEach((watch) => { watch.answered() }) } },
+    waiting: () => watchers.size
+  }
+}
+
+describe('Sites: the wait for a tunnel that has answered nothing yet', () => {
+  const nym = (latch: TunnelOfTable['latch']): TunnelOfTable => ({ name: 'Nym', latch })
+  const steps = (found: Made | undefined) => found?.progress.snapshot().steps.map(({ stage, by, label, state, detail }) => ({ stage, by, label, state, detail }))
+  const stages = (found: Made | undefined) => steps(found)?.map((step) => step.stage)
+
+  it('lists a connection step first once the load\'s request goes out through the tunnel, and ends it at the first answer', async () => {
+    const tunnel = fakeLatch()
+    const { sites, made, control } = table(nym(tunnel.latch))
+    let answer!: () => void
+    control.resolve = async () => await new Promise<NameRecord[]>((resolve) => { answer = () => { resolve([record]) } })
+    const loading = sites.get('a.eth', P, false, true)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(stages(made[0])).toEqual(['name'])
+    tunnel.ask()
+    expect(steps(made[0])?.[0]).toMatchObject({ stage: 'route', by: 'Nym', label: 'Connecting through Nym', state: 'running' })
+    expect(steps(made[0])?.[1]).toMatchObject({ stage: 'name', state: 'running' })
+    tunnel.ask()
+    expect(stages(made[0])).toEqual(['route', 'name'])
+    tunnel.answer()
+    expect(steps(made[0])?.[0]).toMatchObject({ stage: 'route', state: 'done', detail: 'connected' })
+    answer()
+    await loading
+    expect(stages(made[0])).toEqual(['route', 'name', 'content'])
+    expect(tunnel.waiting()).toBe(0)
+  })
+
+  it('lists none for a load that never goes through the tunnel', async () => {
+    const tunnel = fakeLatch()
+    const { sites, made } = table(nym(tunnel.latch))
+    await sites.get('a.eth', P, false, true)
+    expect(stages(made[0])).toEqual(['name', 'content'])
+  })
+
+  it('lists none, and watches nothing, once the tunnel has answered a request', async () => {
+    const tunnel = fakeLatch(true)
+    const { sites, made, control } = table(nym(tunnel.latch))
+    let during = -1
+    control.resolve = async () => { during = tunnel.waiting(); return [record] }
+    await sites.get('a.eth', P, false, true)
+    expect(during).toBe(0)
+    expect(stages(made[0])).toEqual(['name', 'content'])
+  })
+
+  it('lists none for the second load after the first one opened the tunnel', async () => {
+    const tunnel = fakeLatch()
+    const { sites, made, control } = table(nym(tunnel.latch))
+    control.resolve = async () => { tunnel.ask(); tunnel.answer(); return [record] }
+    await sites.get('a.eth', P, false, true)
+    expect(stages(made[0])).toEqual(['route', 'name', 'content'])
+    await sites.get('b.eth', P, false, true)
+    expect(stages(made[1])).toEqual(['name', 'content'])
+  })
+
+  it('ends the step with the load when the tunnel never answered, and leaves no watcher on it', async () => {
+    const tunnel = fakeLatch()
+    const { sites, made, control } = table(nym(tunnel.latch))
+    control.resolve = async () => { tunnel.ask(); throw new Error('the tunnel is down') }
+    await expect(sites.get('a.eth', P, false, true)).rejects.toThrow()
+    expect(steps(made[0])?.[0]).toMatchObject({ stage: 'route', state: 'failed' })
+    expect(tunnel.waiting()).toBe(0)
+    const before = JSON.stringify(made[0]?.progress.snapshot())
+    tunnel.answer()
+    expect(JSON.stringify(made[0]?.progress.snapshot())).toBe(before)
+  })
+
+  it('keeps the step open past the mount, for the document\'s own request, until the tunnel answers', async () => {
+    const tunnel = fakeLatch()
+    const { sites, made, control } = table(nym(tunnel.latch))
+    control.resolve = async () => { tunnel.ask(); return [record] }
+    await sites.get('a.eth', P, false, true)
+    expect(steps(made[0])?.[0]).toMatchObject({ stage: 'route', state: 'running' })
+    expect(tunnel.waiting()).toBe(1)
+    tunnel.answer()
+    expect(steps(made[0])?.[0]).toMatchObject({ stage: 'route', state: 'done', detail: 'connected' })
+    expect(tunnel.waiting()).toBe(0)
+  })
+
+  it('ends the step with the load when the document went out and the tunnel never answered, and leaves no watcher on it', async () => {
+    const tunnel = fakeLatch()
+    const { sites, made, control } = table(nym(tunnel.latch))
+    control.resolve = async () => { tunnel.ask(); return [record] }
+    await sites.get('a.eth', P, false, true)
+    made[0]?.progress.end('loaded')
+    expect(steps(made[0])?.[0]).toMatchObject({ stage: 'route', state: 'skipped' })
+    expect(tunnel.waiting()).toBe(0)
+    tunnel.ask()
+    expect(stages(made[0])).toEqual(['route', 'name', 'content'])
+  })
+
+  it('lists none for a direct table or a load nobody watches', async () => {
+    const direct = table()
+    await direct.sites.get('a.eth', P, false, true)
+    expect(stages(direct.made[0])).toEqual(['name', 'content'])
+    const tunnel = fakeLatch()
+    const cold = table(nym(tunnel.latch))
+    cold.control.resolve = async () => { tunnel.ask(); return [record] }
+    await cold.sites.proveNow('a.eth', P)
+    await cold.sites.get('b.eth', undefined, false, true)
+    expect(cold.made).toHaveLength(0)
+    expect(tunnel.waiting()).toBe(0)
   })
 })

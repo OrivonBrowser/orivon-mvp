@@ -1,6 +1,6 @@
 # `src/main/pages/`: the shell's own pages
 
-**What lives here.** How Settings, History, Import, Downloads, Profiles, Private, Extensions, Wallet, About and the task manager exist as pages in
+**What lives here.** How Settings (with Integrations and Extensions inside it), History, Import, Downloads, Profiles, Private, Wallet, About and the task manager exist as pages in
 tabs (`ADR-0041`). `internal-pages.ts` names them and reads an `orivon://<page>[/path]` address.
 `internal-aliases.ts` reads the names other browsers use for them (`about:version`, `chrome://gpu`), for the address bar alone.
 `internal-icons.ts` is each page's tab icon, which the tab shows whatever the page declares.

@@ -1,4 +1,4 @@
-// The wallet's three types in orivon://integrations: Accounts (the built-in ones with the kind of keys they hold and a button
+// The wallet's three types in orivon://settings/integrations: Accounts (the built-in ones with the kind of keys they hold and a button
 // to manage them in the wallet, an installed one with where it came from and none), Crypto (the one that answers a coin's
 // rules reads Default, a rival installed beside it reads Idle with Make default, and the way back to the built-in) and Address
 // lists (the path of each, the default, a switch). A choice of default is kept across a relaunch, Manage in Wallet opens the
@@ -25,7 +25,7 @@ const group = (page: Page, heading: string) => page.locator('section.group', { h
 const makeDefault = (page: Page, name: string) => row(page, name).getByRole('button', { name: `Make ${name} the default` })
 const names = async (page: Page): Promise<string[]> => await page.locator('.irow .row-name').allTextContents()
 const goTo = async (page: Page, label: string): Promise<void> => {
-  await page.locator('.side-item', { hasText: label }).click()
+  await page.locator('.nav-sub', { hasText: label }).click()
   await page.waitForSelector(`.type-title:text-is("${label}")`)
 }
 const walletWindow = (app: ElectronApplication): Page | undefined => app.windows().find((window) => window.url().startsWith('orivon://wallet') && !window.isClosed())
@@ -36,8 +36,8 @@ it('lists the Accounts with the kind of keys they hold, where they come from, an
     const page = await openIntegrations(app, chrome, '/type/account')
     expect(await page.locator('.type-title').textContent()).toBe('Accounts')
     expect(await page.locator('.type-blurb').textContent()).toBe('Accounts hold your keys and sign what you confirm.')
-    expect(await page.locator('.side-item[aria-current="page"] .side-label').textContent()).toBe('Accounts')
-    expect(await page.locator('.side-item', { hasText: 'Accounts' }).locator('.side-count').textContent()).toBe('3')
+    expect(await page.locator('.nav-sub[aria-current="page"] .nav-label').textContent()).toBe('Accounts')
+    expect(await page.locator('.nav-sub', { hasText: 'Accounts' }).locator('.nav-count').textContent()).toBe('3')
 
     expect(await names(page)).toEqual(expect.arrayContaining([MAIN, SAVED, 'Ledger Nano']))
     expect(await row(page, MAIN).locator('.row-origin').textContent()).toBe('Recovery phrase on this computer · Built in')
