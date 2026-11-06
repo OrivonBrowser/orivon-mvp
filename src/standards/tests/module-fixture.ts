@@ -196,3 +196,29 @@ export function meteredModuleJson (): Record<string, any> {
     behaviour: { text: 'respond streams the answer and ends with the tokens used; answer is the same as one value; models lists the names on offer.', vectors: [] }
   }))
 }
+
+/**
+ * `meteredModuleJson` for a request that carries input: a prompt of up to 1 MiB and up to eight pictures (each a run of bytes, counted at 5000 whatever its
+ * length), a stream whose items are text or a running total of the usage, and a meter that adds the request to the bound of a call with no report.
+ */
+export function meteredInputModuleJson (): Record<string, any> {
+  const module = meteredModuleJson()
+  const usage = { kind: 'object', fields: { inputTokens: TOKENS, outputTokens: TOKENS } }
+  const request = {
+    name: 'request',
+    type: {
+      kind: 'object',
+      fields: {
+        prompt: { kind: 'string', maxLength: 1_048_576 },
+        pictures: { kind: 'array', maxItems: 8, items: { kind: 'bytes', maxBytes: 1_048_576 } },
+        maxOutputTokens: { kind: 'integer', min: 1, max: 100000 }
+      },
+      optional: ['pictures', 'maxOutputTokens']
+    }
+  }
+  module.groups.spend.meter.input = { arg: 'request', perBlob: 5000 }
+  module.functions.respond.args = [request]
+  module.functions.answer.args = [request]
+  module.functions.respond.result.item = { kind: 'object', fields: { text: { kind: 'string', maxLength: 1000 }, usage }, optional: ['text', 'usage'] }
+  return module
+}
