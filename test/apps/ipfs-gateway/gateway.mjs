@@ -8,15 +8,75 @@ import { createServer } from 'node:http'
 import { createServer as createTlsServer } from 'node:https'
 import { generateKeyPair } from '@libp2p/crypto/keys'
 import { importer } from 'ipfs-unixfs-importer'
+import * as dagPb from '@ipld/dag-pb'
 import { createIPNSRecord, marshalIPNSRecord } from 'ipns'
 import { base36 } from 'multiformats/bases/base36'
 import { CID } from 'multiformats/cid'
+import { sha256 } from 'multiformats/hashes/sha2'
 
 const HOST = '127.0.0.1'
 
+/** One varint of a CAR and the offset after it. */
+function readVarint (bytes, from) {
+  let value = 0
+  for (let at = 0; at < 9; at += 1) {
+    const byte = bytes[from + at]
+    if (byte === undefined) throw new Error('a varint is cut short')
+    value += (byte & 0x7f) * 2 ** (7 * at)
+    if ((byte & 0x80) === 0) return { value, next: from + at + 1 }
+  }
+  throw new Error('a varint is too long')
+}
+
+/** A dag-cbor value of the kinds a CAR header holds (unsigned integers, byte strings, text, arrays, maps and CID tags), and the offset after it; a CID is `{ cid }`. */
+function readCbor (bytes, from) {
+  const head = bytes[from]
+  const type = head >> 5
+  const info = head & 0x1f
+  let at = from + 1
+  let length = info
+  if (info === 24) { length = bytes[at]; at += 1 } else if (info > 24) throw new Error('a length this reader does not take')
+  if (type === 0) return { value: length, next: at }
+  if (type === 2) return { value: bytes.subarray(at, at + length), next: at + length }
+  if (type === 3) return { value: new TextDecoder().decode(bytes.subarray(at, at + length)), next: at + length }
+  if (type === 4) {
+    const items = []
+    for (let index = 0; index < length; index += 1) { const item = readCbor(bytes, at); items.push(item.value); at = item.next }
+    return { value: items, next: at }
+  }
+  if (type === 5) {
+    const map = {}
+    for (let index = 0; index < length; index += 1) { const key = readCbor(bytes, at); const item = readCbor(bytes, key.next); map[key.value] = item.value; at = item.next }
+    return { value: map, next: at }
+  }
+  if (type === 6 && length === 42) {
+    const inner = readCbor(bytes, at)
+    return { value: { cid: CID.decode(inner.value.subarray(1)) }, next: inner.next }
+  }
+  throw new Error('a value this reader does not take')
+}
+
+/** A CAR v1 read whole: its one root, and every block checked against its CID. Throws on anything else. */
+async function readCar (bytes) {
+  const header = readVarint(bytes, 0)
+  const decoded = readCbor(bytes, header.next).value
+  if (decoded.version !== 1 || !Array.isArray(decoded.roots) || decoded.roots.length !== 1) throw new Error('the CAR must be a v1 with one root')
+  const sections = new Map()
+  let at = header.next + header.value
+  while (at < bytes.length) {
+    const length = readVarint(bytes, at)
+    const section = bytes.subarray(length.next, length.next + length.value)
+    const [cid, data] = CID.decodeFirst(section)
+    if (!(await sha256.digest(data)).bytes.every((byte, index) => byte === cid.multihash.bytes[index])) throw new Error('a block is not its CID')
+    sections.set(cid.toString(), data)
+    at = length.next + length.value
+  }
+  return { root: decoded.roots[0].cid.toString(), sections }
+}
+
 /**
  * @param {Record<string, Record<string, string | Uint8Array> | string>} sites site name -> path -> content (text, or bytes for a binary file); a string is a site whose root is that one file
- * @param {{ dnslinks?: Record<string, string>, ipnsKeys?: string[], blockDelayMs?: number, linkBytesPerSecond?: number, hang?: boolean, features?: string, tls?: { cert: string, key: string } }} [options] `features`: what `GET /health` advertises in `x-orivon-node-features` (`add,pin` for a node that can add and keep content; unset, for a node without those features, none), and with `add` or `pin` the node's `/orivon/*` requests are answered; `dnslinks`: DNS name -> the site whose root its DNSLink names; `ipnsKeys`: sites to publish under a fresh signed IPNS key each (`keys` names them); `blockDelayMs`: how long each block answer waits, as a slow gateway's do; `linkBytesPerSecond`: a link of that speed shared by every block answer, so each is sent only after the ones before it, as one slow connection would; `hang`: answer nothing at all, as a dead gateway behind a proxy does; `tls`: serve over HTTPS with this certificate and key (`url` then starts with `https://`), as a gateway an installed integration names must be
+ * @param {{ importCapBytes?: number, dnslinks?: Record<string, string>, ipnsKeys?: string[], blockDelayMs?: number, linkBytesPerSecond?: number, hang?: boolean, features?: string, tls?: { cert: string, key: string } }} [options] `features`: what `GET /health` advertises in `x-orivon-node-features` (`add,pin` for a node that can add and keep content; unset, for a node without those features, none), and with `add`, `pin` or `car` the node's `/orivon/*` requests are answered (`car` imports a CAR whole, over `importCapBytes` bytes of blocks it answers 507); `dnslinks`: DNS name -> the site whose root its DNSLink names; `ipnsKeys`: sites to publish under a fresh signed IPNS key each (`keys` names them); `blockDelayMs`: how long each block answer waits, as a slow gateway's do; `linkBytesPerSecond`: a link of that speed shared by every block answer, so each is sent only after the ones before it, as one slow connection would; `hang`: answer nothing at all, as a dead gateway behind a proxy does; `tls`: serve over HTTPS with this certificate and key (`url` then starts with `https://`), as a gateway an installed integration names must be
  */
 export async function startFixtureGateway (sites, options = {}) {
   /** @type {Map<string, Uint8Array>} */
@@ -59,7 +119,8 @@ export async function startFixtureGateway (sites, options = {}) {
   const pinned = new Map()
   /** The CID the next add answers instead of the one its bytes have, as a node that names content wrongly would. */
   let nextAddLie
-  const features = options.features ?? ''
+  let nextImportLie
+  let features = options.features ?? ''
   /** @type {Map<string, { status: number, times: number }>} block -> the next answers it fails with */
   const failures = new Map()
   /** @type {Map<string, { ms: number, times: number }>} block -> the next answers it holds back, and for how long */
@@ -90,6 +151,31 @@ export async function startFixtureGateway (sites, options = {}) {
       const answered = nextAddLie ?? cid
       nextAddLie = undefined
       json(200, { cid: answered })
+      return
+    }
+    if (url.pathname === '/orivon/import' && req.method === 'POST' && features.includes('car')) {
+      let car
+      try {
+        car = await readCar(new Uint8Array(body))
+        const order = [car.root]
+        for (const cid of order) {
+          const data = car.sections.get(cid)
+          if (data === undefined) throw new Error('the CAR lacks a block the root reaches')
+          if (CID.parse(cid).code === dagPb.code) for (const link of dagPb.decode(data).Links) if (!order.includes(link.Hash.toString())) order.push(link.Hash.toString())
+        }
+        if (order.length !== car.sections.size) throw new Error('the CAR carries blocks the root does not reach')
+        car.order = order
+      } catch (error) {
+        res.writeHead(400).end(String(error))
+        return
+      }
+      const total = car.order.reduce((sum, cid) => sum + car.sections.get(cid).length, 0)
+      if (total > (options.importCapBytes ?? 32 * 1024 * 1024)) { res.writeHead(507).end('over the cap'); return }
+      for (const cid of car.order) blocks.set(cid, car.sections.get(cid))
+      kept.add(car.root)
+      const answered = nextImportLie ?? car.root
+      nextImportLie = undefined
+      json(200, { cid: answered, blocks: car.order.length, bytes: total })
       return
     }
     const pin = /^\/orivon\/pin\/([^/]+)$/.exec(url.pathname)
@@ -185,6 +271,10 @@ export async function startFixtureGateway (sites, options = {}) {
     },
     /** The next `/orivon/add` answers `cid` whatever bytes it was given. */
     lieOnNextAdd: (cid) => { nextAddLie = cid },
+    /** What `GET /health` advertises from now on, as a node of an older build would advertise less. */
+    setFeatures: (value) => { features = value },
+    /** The next `/orivon/import` answers `cid` whatever root the CAR names. */
+    lieOnNextImport: (cid) => { nextImportLie = cid },
     /** The CIDs a partition key has pinned. */
     pinsOf: (partition) => [...(pinned.get(partition) ?? [])],
     /** Makes the node hold pins for a partition key before the browser starts, as if a page had kept them in an earlier run. */

@@ -11,7 +11,10 @@ unwell does; `blockDelayMs` holds every block
 answer that long, as a slow public gateway does, and `delayNext` holds one file's block back for its next requests only; `linkBytesPerSecond` makes every block answer share one link of that speed, so an app of many blocks takes as long to arrive as it would over one slow connection; and `hang` answers nothing at all, as a dead one
 behind a proxy does. Started with `features: 'add,pin'` it also answers as a node that adds and keeps
 content for the partition key every request carries: `pinsOf` reads one partition's pins and `holdPins`
-seeds them, so a test can start the browser with pins an earlier run left. Given a `tls` certificate and key it serves
+seeds them, so a test can start the browser with pins an earlier run left. With `car` among the features it
+also takes a CAR whole (`/orivon/import`: every block checked against its content id and the blocks the DAG under the
+root, answered `400` otherwise, and `507` past `importCapBytes`), `lieOnNextImport` makes the next import name another
+root, and `setFeatures` changes what `/health` advertises while the node runs. Given a `tls` certificate and key it serves
 HTTPS instead (`url` starts with `https://`), for a gateway an installed integration names, which must be an `https:` address;
 the test tells Chromium to trust the certificate's key (`test/support/self-signed.ts`).
 

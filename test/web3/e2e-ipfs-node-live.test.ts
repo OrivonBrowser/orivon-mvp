@@ -20,6 +20,11 @@ import { assertNoElectronSurvivors, launchElectron } from '../support/launch-ele
 import { APP_CLOSE_RACE_MS, closeElectronApp } from '../support/e2e-helpers.js'
 import { IPFS_NODE_IDENTITY, PARTITION_HEADER, featureOptions, routingOptions } from '../../src/protocols/ipfs-node/protocol.js'
 import { DEFAULT_ENDPOINTS } from '../../src/main/verifier/endpoints.js'
+import { carOf, carOfDag } from '../../src/protocols/ipfs/tests/car.test-helpers.js'
+import { buildDag } from '../../src/protocols/ipfs/tests/dag.test-helpers.js'
+import { bytesOf, openSite, runCode, textOf } from '../integrations/code-support.js'
+import type { AppServer } from '../integrations/code-support.js'
+import { launchShell } from '../support/qa-helpers.js'
 import { verifyArtifact } from '../../src/main/verifier/local-node-artifact.js'
 import type { LocalNodeManifest } from '../../src/main/verifier/local-node-artifact.js'
 import type { ElectronApplication } from 'playwright'
@@ -238,6 +243,108 @@ describe.skipIf(!LIVE)('the IPFS node, live', () => {
     } finally {
       await stop().catch(() => undefined)
       await closeElectronApp(shell, APP_CLOSE_RACE_MS)
+    }
+  }, 240_000)
+
+  it('imports a folder as a CAR, keeps it pinned in its own partition only across a restart, and refuses a CAR that lacks a block', async () => {
+    const host = resolve('out/main/local-node-host.js')
+    const manifest = JSON.parse(readFileSync('resources/ipfs-node/ipfs-node.json', 'utf8')) as LocalNodeManifest
+    const componentDir = process.env['ORIVON_IPFS_NODE_DIR'] ?? resolve('resources/ipfs-node')
+    expect(manifest.features, 'the pinned node must name the import of a CAR').toEqual(expect.arrayContaining(['add', 'pin', 'car']))
+    const apiPort = await freePort()
+    const base = `http://127.0.0.1:${String(apiPort)}`
+    const mine = { [PARTITION_HEADER]: 'M'.repeat(43) }
+    const other = { [PARTITION_HEADER]: 'N'.repeat(43) }
+    const dag = await buildDag({ 'index.html': '<h1>a folder</h1>', 'big.bin': randomBytes(700 * 1024), 'sub/note.txt': 'a note in a subfolder' })
+    const root = dag.root.toString()
+    const car = carOfDag(dag)
+    const shell = await launchElectron({ chrome: false })
+    const config = { host, apiPort, data: join(data as string, 'import'), componentDir, name: process.env['ORIVON_IPFS_NODE_NAME'] ?? manifest.name, files: manifest.files, dohEndpoints: DEFAULT_ENDPOINTS.dnsOverHttps, readyByMs: READY_BY_MS, options: { ...routingOptions(false), ...featureOptions(manifest.features) } }
+    const start = async (): Promise<string | undefined> => await shell.evaluate(async ({ utilityProcess }, arg) => {
+      const started = Date.now()
+      const child = utilityProcess.fork(arg.host, [], { serviceName: 'IPFS node live import', stdio: 'ignore' })
+      ;(globalThis as { __importChild?: typeof child }).__importChild = child
+      let ready = false
+      let failure: string | undefined
+      child.on('message', (message: { type: string, message?: string }) => {
+        if (message.type === 'ready') ready = true
+        if (message.type === 'failed') failure = message.message
+      })
+      child.postMessage({ type: 'start', config: { kind: 'ipfs-node', apiPort: arg.apiPort, dataDir: arg.data, componentDir: arg.componentDir, componentName: arg.name, files: arg.files, dohEndpoints: arg.dohEndpoints, options: arg.options } })
+      while (!ready && failure === undefined && Date.now() - started < arg.readyByMs) await new Promise((resolveWait) => setTimeout(resolveWait, 250))
+      return ready ? undefined : (failure ?? 'the node was not ready in time')
+    }, config)
+    const stop = async (): Promise<void> => {
+      await shell.evaluate(async () => {
+        const child = (globalThis as { __importChild?: { kill: () => boolean, once: (event: 'exit', listener: () => void) => void } }).__importChild
+        if (child === undefined) return
+        await new Promise<void>((done) => { child.once('exit', () => { done() }); child.kill() })
+      })
+    }
+    const block = async (cid: string, headers: Record<string, string>): Promise<Response> =>
+      await fetch(`${base}/ipfs/${cid}?format=raw`, { headers: { accept: 'application/vnd.ipld.raw', ...headers }, signal: AbortSignal.timeout(10_000) })
+    const post = async (body: Uint8Array, headers: Record<string, string>): Promise<Response> =>
+      await fetch(`${base}/orivon/import`, { method: 'POST', headers: { ...headers, 'content-type': 'application/vnd.ipld.car' }, body, signal: AbortSignal.timeout(60_000) })
+    try {
+      expect(await start()).toBeUndefined()
+      const health = await fetch(`${base}/health`)
+      expect(health.headers.get('x-orivon-node-features')?.split(',')).toEqual(expect.arrayContaining(manifest.features ?? []))
+
+      // A CAR without the root's links is not the folder it names: nothing is kept and the node says so.
+      const rootBlock = dag.blocks.get(root) as Uint8Array
+      const partial = await post(carOf([dag.root], [[dag.root, rootBlock]]), mine)
+      expect(partial.status).toBe(400)
+      expect(await (await fetch(`${base}/orivon/pins`, { headers: mine })).json()).toMatchObject({ pins: [] })
+
+      const imported = await post(car, mine)
+      expect(imported.status).toBe(200)
+      expect(await imported.json()).toEqual({ cid: root, blocks: dag.blocks.size, bytes: [...dag.blocks.values()].reduce((sum, bytes) => sum + bytes.length, 0) })
+      await stop()
+
+      // The same data directory with a new process: every block is in the store and the pin is in this partition's list alone.
+      expect(await start()).toBeUndefined()
+      for (const [cid, bytes] of dag.blocks) {
+        const response = await block(cid, mine)
+        expect(response.status, cid).toBe(200)
+        expect(Buffer.from(await response.arrayBuffer()).equals(Buffer.from(bytes)), cid).toBe(true)
+      }
+      const list = await (await fetch(`${base}/orivon/pins`, { headers: mine })).json() as { pins: Array<{ cid: string }> }
+      expect(list.pins.map((pin) => pin.cid)).toEqual([root])
+      const others = await (await fetch(`${base}/orivon/pins`, { headers: other })).json() as { pins: unknown[] }
+      expect(others.pins).toEqual([])
+      expect((await fetch(`${base}/orivon/pin/${root}`, { method: 'DELETE', headers: mine })).status).toBe(200)
+    } finally {
+      await stop().catch(() => undefined)
+      await closeElectronApp(shell, APP_CLOSE_RACE_MS)
+    }
+  }, 240_000)
+
+  it('imports a folder a page sends as a CAR in chunks through the shell: the node starts on demand, answers the reference root, and serves the files back', async () => {
+    const dag = await buildDag({ 'index.html': '<h1>a folder</h1>', 'big.bin': randomBytes(700 * 1024), 'sub/note.txt': 'a note in a subfolder' })
+    const root = dag.root.toString()
+    const car = carOfDag(dag)
+    const chunks: Uint8Array[] = []
+    for (let at = 0; at < car.length; at += 300 * 1024) chunks.push(car.subarray(at, at + 300 * 1024))
+    const launched = await launchShell({ env: { ORIVON_IPFS_NODE_DIR: process.env['ORIVON_IPFS_NODE_DIR'] ?? resolve('resources/ipfs-node') } })
+    const sites: AppServer[] = []
+    try {
+      const { site, view } = await openSite(launched.app, launched.chrome, 'ipfs-import-live', [{ code: 'IPFS_0_2', groups: ['read', 'store'] }])
+      sites.push(site)
+      const run = await runCode(site, view, 'IPFS_0_2', [
+        { fn: 'importBegin', args: ['live', car.length] },
+        ...chunks.map((chunk) => ({ fn: 'importChunk', args: ['live', bytesOf(chunk)] })),
+        { fn: 'importEnd', args: ['live'] },
+        { fn: 'get', args: [root, 'sub/note.txt'] },
+        { fn: 'pins' }
+      ])
+      const [, ...rest] = run.steps
+      const [end, note, pins] = rest.slice(chunks.length)
+      expect(end).toEqual({ ok: true, value: { cid: root, bytes: [...dag.blocks.values()].reduce((sum, bytes) => sum + bytes.length, 0) } })
+      expect(note?.ok && textOf(note.value)).toBe('a note in a subfolder')
+      expect(pins).toEqual({ ok: true, value: [root] })
+    } finally {
+      await closeElectronApp(launched.app, APP_CLOSE_RACE_MS)
+      await Promise.all(sites.map(async (server) => { await server.close() }))
     }
   }, 240_000)
 
