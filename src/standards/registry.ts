@@ -6,7 +6,7 @@
 
 import { satisfiesCode, parseStandardCode } from '../broker/policy/standard-code.js'
 import { effectiveRisk, requiresCallConfirmation, type Section } from './floors.js'
-import type { FunctionSpec, GroupSpec, KeyKind, StandardModule } from './module-format.js'
+import type { FunctionSpec, GroupSpec, KeyKind, MeterSpec, StandardModule } from './module-format.js'
 import { checkArgs, checkResult, type ShapeCheck } from './call-shape.js'
 import { validateModule, type ModuleValidation } from './validate-module.js'
 
@@ -52,6 +52,10 @@ export interface StandardRegistryView {
   isBrowserOnly (code: string, group?: string): boolean
   isCoreAnswered (code: string, group?: string): boolean
   keyOf (code: string, fn: string, args: readonly unknown[]): RoutingKey | null
+  /** The meter of a group the module meters; null for any other group, and for a code or group nothing defines. */
+  meterOf (code: string, group: string): MeterSpec | null
+  /** The meter a call of `fn` is counted by: its group's, unless the function is marked unmetered. */
+  meterFor (code: string, fn: string): MeterSpec | null
   list (): readonly StandardModule[]
 }
 
@@ -167,6 +171,16 @@ export function createStandardRegistry (modules: readonly StandardModule[] = [])
       const index = found.fn.args.findIndex((arg) => arg.name === keyedBy.arg)
       const value = index === -1 ? undefined : args[index]
       return typeof value === 'string' ? { kind: keyedBy.kind, value } : null
+    },
+    meterOf (code, group) {
+      const found = resolve(code)
+      if (found === null || !found.groups.includes(group) || !Object.hasOwn(found.module.groups, group)) return null
+      return (found.module.groups[group] as GroupSpec).meter ?? null
+    },
+    meterFor (code, name) {
+      const found = functionIn(code, name)
+      if (found === null || found.fn.unmetered === true) return null
+      return (found.module.groups[found.fn.group] as GroupSpec).meter ?? null
     },
     list: () => [...installed.values()]
   }

@@ -1,0 +1,51 @@
+{
+  "format": "orivon-standard/1",
+  "code": "READ_0_1@page-reader.eth",
+  "kind": "network-node",
+  "title": "Read a page",
+  "waitWords": "Reading a web page",
+  "description": "Reads a web page as text through WEB_FETCH_0_1 on its own behalf and reports what the code answered, or the code of its error, as JSON text. A fixture of Orivon's own tests: it answers nothing a person would ask.",
+  "groups": {
+    "read": {
+      "words": "Read a web page",
+      "risk": 1,
+      "section": "read",
+      "learns": "the address you pass in",
+      "privacy": "nothing leaves this computer but the request for that page"
+    }
+  },
+  "functions": {
+    "read": {
+      "group": "read",
+      "args": [
+        {
+          "name": "url",
+          "type": {
+            "kind": "string",
+            "maxLength": 4096
+          }
+        }
+      ],
+      "result": {
+        "kind": "string",
+        "maxLength": 400000
+      },
+      "deadlineMs": 60000,
+      "effect": "none"
+    },
+    "holds": {
+      "group": "read",
+      "args": [],
+      "result": {
+        "kind": "string",
+        "maxLength": 1024
+      },
+      "deadlineMs": 30000,
+      "effect": "none"
+    }
+  },
+  "behaviour": {
+    "text": "read asks WEB_FETCH_0_1 for the page at the address and answers a JSON text of { value, error }: the answer of fetchText, or the code of the error that ended the call. holds answers the names of the functions on the handle WEB_FETCH_0_1 gave.",
+    "vectors": []
+  }
+}

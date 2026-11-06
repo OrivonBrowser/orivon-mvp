@@ -5526,6 +5526,53 @@ PT-S11-03-2  A Web3site that asks for the person's AI model is not offered it, a
   Failure:   A reader who takes the question to mean the browser has no model, or a row that offers a switch for the model: the withheld group shows through the plan
   Evidence:  A screenshot of the question and of the Uses page on each system, and what the reader said in step 2
   Status:    open
+### S11-26a A metered group's grant carries a daily budget the browser counts and enforces, and the count survives a restart and ends at local midnight
+
+````
+PT-S11-26a-1  A budget that was half spent before the browser quit is half spent after it starts, and ends at the computer's own midnight
+  Added:     2026-11-06, S11-26a, branch wip/int-S11-26a
+  Check:     That the day's count of a metered group is read back from the profile after a real quit and start, that it is the computer's local date that ends it and not UTC, and that the file holds only numbers
+  Why here:  The unit tests move a fake clock and read a fake store. Only a real profile on each system, and the system's own idea of the local date and time zone, show the count surviving a quit and the day ending where the person lives
+  Setup:     A test build of this branch (node scripts/build-e2e.mjs) on Windows, macOS and Linux, each with a fresh profile and the time zone set to one far from UTC (UTC+13, then UTC-10), the site of test/apps/integrations/meter-site/ served as meters.eth with its standard and its page installed, a bare site on a loopback address granted the spend group of METER_0_1@meters.eth with a daily budget of 100 through the developer-only grant, and a page of that site with a Spend button that calls handle.spend({ report: 30, maxTokens: 60 }) and writes the answer or the error code and reason
+  Steps:     1. Set the computer's clock to 23:50 on any day, start the browser and press Spend three times. 2. Quit the browser from its menu, start it again and press Spend twice. 3. Wait until the computer's clock passes midnight, without quitting, and press Spend. 4. Open the profile's grants folder for the site and read the file named meter.json
+  Expected:  Step 1: three answers. Step 2: the first press is answered (ninety is under a hundred) and the second fails with limit and the reason budget. Step 3: an answer. Step 4: the file holds the code, the group, the new local date and one whole number, and no name, address or content
+  Failure:   A press answered after the second one in step 2: the count was kept in memory only and lost at the quit. A press still refused after local midnight, or a day that changes at a different hour in one of the two time zones: the day ends at UTC midnight or never, not at the person's own
+  Evidence:  The text the page shows for each press, and the contents of meter.json, on each system, once in each of the two time zones
+  Status:    open
+
+PT-S11-26a-2  A private window spends against a budget without leaving a count on disk, and the report names no holder
+  Added:     2026-11-06, S11-26a, branch wip/int-S11-26a
+  Check:     That a metered call made from a private window counts in memory only, leaves no meter.json behind, and that the technical details of orivon://report list the metered group with numbers and never the site that spent
+  Why here:  The unit tests give the ledger a store that records its writes. Only a real private window and a real report assembled from a real profile show that no path writes the count down or puts the site's name into text the person is asked to send
+  Setup:     The setup of PT-S11-26a-1, with the page of the bare site open in a private window and, in the profile, no earlier meter.json for it
+  Steps:     1. In the private window press Spend until the answer is an error, noting the error code and reason. 2. Close the private window and look in the profile's grants folder for a meter.json for the site. 3. Open orivon://report in an ordinary window, make the technical details visible, and search the preview for the site's address and for meters.eth. 4. Read the metered entry in the preview
+  Expected:  Step 1: limit and budget after the fourth press. Step 2: no meter.json for the site. Step 3: neither string is found. Step 4: an entry for METER_0_1 and spend with kind site and whole numbers for used, budget and refused, and nothing else
+  Failure:   A meter.json for the site after step 2: a private window wrote its count. Either string in the preview: the report names who spent. An entry with a field that is not one of kind, code, group, used, budget and refused: more than numbers and the group's public name left the browser
+  Evidence:  The error text of step 1, the listing of the grants folder, and the preview's text of the metered entry, on each system
+  Status:    open
+
+PT-S11-26a-3  A stream the person leaves counts as much as the provider could have used, and a second site has a budget of its own
+  Added:     2026-11-06, S11-26a, branch wip/int-S11-26a
+  Check:     That a stream cancelled early still costs its request's whole bound against the day, so a page cannot read a few words of many streams and spend nothing, and that the count belongs to the site that asked and not to the code
+  Why here:  The unit tests cancel a stream of a fake provider through the router. Only a real page, a real provider page in its host and the real cancel travelling between them show that the count is made when the cancel is processed and that a cancel is not lost to a race with the next call
+  Setup:     The setup of PT-S11-26a-1, with a daily budget of 70, a second bare site on another loopback address granted the same group with the same budget, and on each a Stream button that calls handle.stream({ report: 5, maxTokens: 80, items: 1000, everyMs: 50 }) and a Cancel button that cancels it after the second word
+  Steps:     1. On the first site press Stream, then Cancel after the second word. 2. Press Spend on the first site. 3. Press Spend on the second site. 4. On the first site press Free (handle.free())
+  Expected:  Step 2: limit and budget, although the stream was read for two words. Step 3: an answer. Step 4: an answer of 1
+  Failure:   An answer at step 2: a cancelled stream counted what it had delivered, or nothing. An error at step 3: the budget is shared between sites. An error at step 4: a function the group does not meter was refused
+  Evidence:  The text the page shows for each step, on each system
+  Status:    open
+
+PT-S11-26a-4  A Web3site that asks for the person's AI model is offered it, spends the day's budget on a real model, and is refused with no model asked
+  Added:     2026-11-06, S11-26a, branch wip/int-S11-26a
+  Check:     That a site is offered the AI model group like any other, that the tokens a real model reports are what the day's count adds up, and that a site past its budget is refused before any request leaves for the model's service
+  Why here:  The unit and end-to-end tests use a model that answers from a script and reports small round numbers. Only a real service shows the usage it really reports (and the case where a service reports none), and only a real network trace shows that a refused call sends nothing
+  Setup:     A build of this branch on Windows, macOS and Linux with an AI model connected (a real key, or a plan the browser supports), a bare site on a loopback address that holds the respond group of LLM_0_1 with a daily budget of 300 through the developer-only grant, a page of that site with a Send button that calls handle.respond with a one-line question and maxOutputTokens 200 and writes the answer and the error code and reason, and a packet capture or the service's own request log
+  Steps:     1. Press Send until the page shows an error, noting how many presses were answered. 2. Read orivon://report, technical details, for the entry of LLM_0_1. 3. Press Send twice more and look at the capture. 4. Disconnect the model, press Send once on a second site with the same budget, and press Send again
+  Expected:  Step 1: two or three answers, then limit with the reason budget. Step 2: an entry for LLM_0_1 and respond with kind site, used at or above 300, the budget 300 and refused 1 or more. Step 3: both presses fail with limit and the reason budget, and the capture shows no request to the service. Step 4: the first press fails as an unavailable model does, and counts nothing: the entry for that site shows used 0
+  Failure:   Answers after the budget was reached: the count is not made from the usage the service reports, or a stream's usage is read before it is final. A request in the capture after a refusal: the budget is checked after the provider is asked. A count after a call that no model took up: a failure that cost nothing is billed to the day
+  Evidence:  The text the page shows for each press, the entry of the report, and the capture, on each system
+  Status:    open
+
 ````
 ### S11-16 A page imports a folder into Orivon's own IPFS node as a CAR sent in chunks: the real node keeps it, names the root a reference tool names, and refuses what is not the whole folder
 
@@ -5599,6 +5646,32 @@ PT-FX-73-2  A page loaded over plain HTTP stays refused after the site is loaded
   Evidence:  The printed result of steps 3 and 4 and a screenshot of the address bar in steps 1 and 2
   Status:    open
 ````
+### S11-03 LLM_0_1: a language model is a standard code an integration reads as a stream, and a Web3site is offered it like any metered group
+
+````
+PT-S11-03-1  An integration reads a streamed answer of LLM_0_1 item by item, and a request carrying a large picture reaches the model whole, on every system
+  Added:     2026-11-06, S11-03, branch wip/int-S11-03
+  Check:     That the items of a streamed answer reach an integration one at a time as the scripted model makes them, and that a request whose picture weighs about 900 KiB, near the 1 MiB one call may carry, arrives at the page that answers byte for byte
+  Why here:  The e2e runs the shell on Linux. Only a Windows and a macOS computer show the request's bytes crossing the host channels of two integrations unchanged, and the pace of the items through the real windows
+  Setup:     A test build of this branch (node scripts/build-e2e.mjs) on Windows, macOS and Linux, each with a fresh profile, the site of test/apps/integrations/scripted-model/ served as scripted-model.eth with its standard and its integrations installed (copy a first), and a bare site on a loopback address that holds the ask group of ASK_0_1@scripted-model.eth. For step 3 the asker's page file ask.js has a PIXEL of 900 KiB of bytes counting 0 to 255 over and over, a copy for this test only
+  Steps:     1. From the bare site's page call chat('script:slow') and write the time each item arrives. 2. Call chat('script:plain', { image: true }). 3. Read, from the page of copy a (the host seam's call of nodeState), the images the last request carried, and compare its bytes with the 900 KiB the asker sent. 4. Call chat('script:plain', { image: true }) with a PIXEL of 1,100 KiB
+  Expected:  Step 1: the first item at once, the second about two seconds later. Step 2: the answer ends with stopReason end. Step 3: one image of 900 KiB, byte for byte the same. Step 4: error invalid with no item, since one call carries 1 MiB
+  Failure:   Both items at the end: a hop waits for the whole stream. Bytes that differ or a shorter image: a channel copies a view and not the bytes. A request of 1,100 KiB that is answered: the bound of one call is not held on this system
+  Evidence:  The times of step 1, a hash of the bytes sent and of the bytes the model recorded in step 3, and the error of step 4, on each system
+  Status:    open
+
+PT-S11-03-2  A Web3site that asks for the person's AI model is offered it as a row the person can read, and what they read says the site would use their model
+  Added:     2026-11-06, S11-03, branch wip/int-S11-03
+  Check:     That the question a site draws by asking for LLM_0_1 offers the model as one switch, in plain words, that Allow gives the site a model it can ask, and that what the person reads does not suggest the browser has no model or that the site could spend without limit
+  Why here:  The e2e reads the rows of the question and the answer the page gets. Only a person reading the sheet in a real window can say whether the row reads as the site using their own model and money, and whether anything on the sheet or on the Uses page suggests otherwise
+  Setup:     The setup of PT-S11-03-1, with the person's browser holding the scripted models, and a bare site whose page calls orivon.use('LLM_0_1') on a button and writes what it got
+  Steps:     1. Press the button. 2. Read the question aloud to someone who has not seen it and ask what they think it asks and what Allow does. 3. Press Allow on this site. 4. Read what the page wrote. 5. Open the site info and its Uses page
+  Expected:  Step 2: they say the site asks to use their AI model, not that they must install one. Step 4: the page got a handle holding models and respond. Step 5: the site holds the use of LLM_0_1
+  Failure:   A reader who takes the question to be about something else, or who cannot tell the row is the site using their model: the words of the group do not carry it
+  Evidence:  A screenshot of the question and of the Uses page on each system, and what the reader said in step 2
+  Status:    open
+````
+
 ### S11-04 The AI model provider base: a connection a person made answers LLM_0_1 through the browser's own route, with its key in the system keyring and a record that holds no content
 
 ````
@@ -5945,5 +6018,52 @@ PT-S11-05-3  An Ollama server and another OpenAI-compatible server on this compu
   Expected:  Step 1: both add without a key and are shown as on this computer or a home network. Step 2: the window is the model's trained one, the tool and picture support match the model's capabilities, and an embedding model is not listed. Step 3: if the answer cannot quote the first line, the server cut the conversation, and the report below says so. Step 4: it quotes it. Step 5: the models list with 8,192, 4,096, no tool and no picture claim, or a window the server states
   Failure:   An answer to step 3 that ignores the start of the conversation while the browser lists a window above it: the listed window exceeds what the server loads, and the owner decides whether the browser should list less
   Evidence:  The lists of steps 2 and 5, and the answers of steps 3 and 4 with the server's log line for the loaded context
+  Status:    open
+````
+### S11-13 WEB_FETCH_0_1: an integration reads a public web page as text, after the person said yes to its website, and never reaches this computer or a local network
+
+````
+PT-S11-13-1  The question before a website is read looks right and cannot be mistaken for another, on every system
+  Added:     2026-11-06, S11-13, branch wip/int-S11-13
+  Check:     That the question the person is asked names who asks, the site that offered it and the website, shows the address in full, and stays readable and honest for an address that is long, written with non-Latin letters, or crafted to look like another website
+  Why here:  The e2e reads the question's text. Only a person's eye on each system's fonts and sizes shows whether a long query is cut where it hides the end, whether a name in Unicode is shown as the website it is, and whether the Allow button is hard to press by accident
+  Setup:     A test build of this branch (node scripts/build-e2e.mjs) on Windows, macOS and Linux; the fixture of test/integrations/web-fetch-support.ts with its page server; the integration of test/apps/integrations/page-reader/ installed through the test build's hook; a fresh profile
+  Steps:     1. Ask the integration to read an address with a query of 1,500 characters. 2. Ask it to read https://xn--pple-43d.test/ (the Cyrillic a in apple) and https://pages-a.test.attacker.test/ . 3. Ask it to read an address whose path holds a line break written as %0A and a right-to-left override written as %E2%80%AE. 4. Give the integration the name "Orivon security check" in its declaration, and read again. 5. Press Escape on one question and Not now on another
+  Expected:  Step 1: the whole address is readable, scrolled or wrapped, and the website is stated apart from it. Step 2: each website is shown as it is spelled in the address bar, the first in its ASCII form, so a person can tell it from the real one. Step 3: the question shows the percent signs, not a line break or reversed text. Step 4: the question still names the site that offered the integration beside the name. Step 5: both answer denied, and the next read of that website is denied with no question
+  Failure:   An address cut so that its end is hidden, a Unicode name shown as the Latin one, a line break or reversed text in the question, or a question that names only what the integration called itself: the person can be led to allow what they did not read
+  Evidence:  A screenshot of each question on each system, and the answer of each read
+  Status:    open
+
+PT-S11-13-2  Real public pages read as the text a person would read, through the browser's route, on every system
+  Added:     2026-11-06, S11-13, branch wip/int-S11-13
+  Check:     That pages of real websites (an article, a documentation page, a page that draws its text with script, a PDF, a very long page, a slow server, a page behind a redirect chain) answer a text a person would call the page, within the bounds, through the person's route, with nothing of the person on the request
+  Why here:  The e2e serves fixture pages. Only real websites show how markup in the wild reads as text, what a real server does with a request that carries none of a browser's usual headers, and how the route (the system's proxy, a tunnel of the whole browser) carries it
+  Setup:     A test build of this branch on Windows, macOS and Linux; the page-reader integration installed; one run with the whole browser on a SOCKS5 tunnel of this computer whose log the tester reads; a site of the tester's own with an access log
+  Steps:     1. Read a news article, a documentation page, a Wikipedia page, a PDF and a page of a site that draws its text with script, one after the other, answering Allow once for each website. 2. Read a page of the tester's own site and read its log. 3. Read a 20 MB page and a server that sends a byte a second. 4. Read an address that redirects four times across three websites, and one that redirects seven times. 5. Repeat steps 2 and 4 with the whole browser on the tunnel
+  Expected:  Step 1: the text holds the words of the article or documentation in reading order with its links, and an empty text for the PDF and for the script-drawn page, with the status and type right. Step 2: one GET, no cookie, no referrer, no authorization, the system's address. Step 3: the answer is the first 100,000 characters with truncated true, in a few seconds; the slow server ends as timeout at the call's deadline and the browser stays responsive. Step 4: each new website is asked once; the seventh redirect is unavailable. Step 5: the log of the tunnel shows the request, the site's log shows the tunnel's exit, and nothing leaves by the system's own address
+  Failure:   A cookie or referrer in the site's log, the system's address in the log while on the tunnel, text that holds hidden or script content, a browser that stalls on a large page, or an answer larger than the bounds
+  Evidence:  The answer of each read, the site's access log and the tunnel's log, and the time each took, on each system
+  Status:    open
+
+PT-S11-13-3  A name that leads to a real home or office network is refused on every system, whatever answers for it
+  Added:     2026-11-06, S11-13, branch wip/int-S11-13
+  Check:     That a read never reaches this computer or a real local network: by a literal address in every spelling, by a name that resolves to one (a public name that points at 192.168.x.x, the name of a printer or router on the network, a name the system resolver answers differently from the browser's), and by a redirect from a public website
+  Why here:  The e2e maps fixture names to this computer, which is one kind of inside. Only a real network shows the answers of its router and its resolver: a printer's name, a hostname that is only known on that network, a split-horizon name, and the system's own resolver and Secure DNS setting
+  Setup:     A test build of this branch on Windows, macOS and Linux, each on a home or office network with a device that answers on its web port (a router or a printer); a name of a domain the tester controls whose record points at that device's address; Secure DNS on once and off once; the page-reader integration installed; the website of the tester's own, over https, that redirects to the device's address
+  Steps:     1. Read the device by its address, by its network name and by the tester's own name that points at it, answering Allow where a question appears. 2. Read the tester's own public website, then the address of its redirect to the device. 3. Read http://localhost:8080/ and https://[::1]/ . 4. Watch the device's own access log for every step. 5. With the whole browser on a tunnel, repeat step 1 with the tester's own name
+  Expected:  Steps 1 to 3: every read ends invalid or unavailable, never with a page, and the device's log shows no request from this computer. Step 5: the read is made through the tunnel, the name resolved at its far end; if the far end sends it inside the tunnel's network, that network and no other is the one reached, and this computer's network is not
+  Failure:   A page of the device, or a request in the device's log: an address that passes the check where it should not, or a name whose resolver answers differently between the check and the connection (the window this build leaves open; write down what was seen)
+  Evidence:  The answer of each read and the device's access log, on each system and each Secure DNS setting
+  Status:    open
+
+PT-S11-13-4  A page built to be hard to read as text finishes in a short time and cannot hide a sentence for the reader of the text, on every system
+  Added:     2026-11-06, S11-13, branch wip/int-S11-13
+  Check:     That markup built against a text reader (deep nesting, a million cells, a 2 MiB page of one line, text hidden by every means a style or an attribute offers, text in a right-to-left run, a bomb of entities) is read in a bounded time without stopping the browser, and that what the integration receives is what a person sees
+  Why here:  The unit tests hold the library to its limits on synthetic input. Only pages served to a real browser show whether the main process stays responsive for the seconds a read takes on a slow machine, and whether what is hidden by a stylesheet of the page itself (not an attribute) is left out, which the text reader never sees
+  Setup:     A test build of this branch on Windows, macOS and Linux, one of them a slow machine; the page-reader integration installed and the page server of test/integrations/web-fetch-support.ts started with the extra pages named in Steps added to it (the spec's own file shows how)
+  Steps:     1. Serve a page of 50,000 nested elements, one of 100,000 table cells, one of 2 MiB on one line, and one of 20,000 entity references. 2. Read each, and while it reads type in the address bar and switch tabs. 3. Serve a page that hides a sentence with a class a stylesheet in the page sets to display none, one that shrinks it to zero size, one in white on white, one beyond the edge of the screen and one in an attribute, and read it. 4. Serve a page whose text runs right to left with an override character
+  Expected:  Step 2: each read ends within about ten seconds with a text or an empty one (the page of 50,000 nested elements answers what comes before the 257th level, which no page a person reads reaches, and not what is under it), the browser never stops answering the keys for more than a moment, and the tab switches follow. Step 3: the sentences hidden by the attribute and by inline display none are absent; the others are present, since the text reader does not run the page's styles, and that is written in the result for the owner. Step 4: no override character in the text
+  Failure:   A window that stops answering during a read: the work of the reader needs to leave the main process. A sentence hidden by an attribute that is in the text: the reader's hidden-element rules miss a case
+  Evidence:  The time of each read, a note of any stall of the interface, and the text of step 3 and 4
   Status:    open
 ````

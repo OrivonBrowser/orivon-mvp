@@ -350,7 +350,7 @@ export type {
   UseResult,
   OrivonUse
 } from './standards.js'
-export { USE_LIMITS } from './standards.js'
+export { BUDGET_REASON, USE_LIMITS } from './standards.js'
 export type {
   OrivonIntegrationHost,
   IntegrationCallContext,
@@ -953,6 +953,7 @@ export interface OrivonUse {
     options?: UseOptions
   ): Promise<UseResult<Codes>>
 }
+export const BUDGET_REASON = 'budget'
 export const USE_LIMITS = {
   codesPerCall: 8,
   callPayloadBytes: 1_048_576,

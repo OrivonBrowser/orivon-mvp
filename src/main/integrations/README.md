@@ -192,7 +192,7 @@ no row stands for the code at all, the router's answer decides. Health reads sta
 `network`, reads included, so the effect cannot tell a balance read from a name lookup. `reach-tables.ts` holds a verdict
 for each function of each module Orivon ships: `free` (the arguments stay with the provider the person ordered), `sends` (a
 read whose argument picks the party it reaches: a name lookup can be read at the name's own gateway, an IPFS or Swarm read
-reaches peers the argument chooses; `LLM_0_1.respond` too, since the conversation it carries is all the caller holds and goes to a third party) and `writes` (a group in section `write`). A type that holds keys or addresses refuses
+reaches peers the argument chooses; `LLM_0_1.respond` too, since the conversation it carries is all the caller holds and goes to a third party, and `WEB_FETCH_0_1.fetchText`, since the address names the website that receives it) and `writes` (a group in section `write`). A type that holds keys or addresses refuses
 anything but `free`; another logic type is let in and the prompt names the channel. A function with no verdict is
 unclassified and counts as sending data out, and a test over `src/standards/official/` fails on a function the table leaves out,
 so a new official function is judged when it is added; a browser-only module (`PASSWORD_0_1`) is judged too, though no integration can use it. The Ethereum read group counts as `free` on one condition: the calls an
