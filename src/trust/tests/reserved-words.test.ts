@@ -37,12 +37,37 @@ describe('reservedWordsIn', () => {
     ['Unpr0tected', ['unprotected']],
     ['\u054D' + 'nprotected', ['unprotected']],
     ['WARNING', ['warning']],
-    ['\uFF37\uFF45\uFF42\uFF13', ['web3']]
+    ['\uFF37\uFF45\uFF42\uFF13', ['web3']],
+    ['VVeb3', ['web3']],
+    ['VVEB3', ['web3']],
+    ['Vveb3', ['web3']],
+    ['vVeb3', ['web3']],
+    ['V V eb3', ['web3']],
+    ['uueb3', ['web3']],
+    ['\\/\\/eb3', ['web3']],
+    ['\\X/eb3', ['web3']],
+    ['\\^/eb3', ['web3']],
+    ['\u0474\u0474eb3', ['web3']],
+    ['\u03BD\u03BDeb2.5', ['web25']],
+    ['VVeb2', ['web2']],
+    ['VVeb?', ['web?']],
+    ['Waming', ['warning']],
+    ['WAMING', ['warning']],
+    ['VVarning', ['warning']],
+    ['Warriing', ['warning']],
+    ['\\/\\/arning', ['warning']],
+    ['War|\\|ing', ['warning']],
+    ['U|\\|protected', ['unprotected']],
+    ['|_|nprotected', ['unprotected']],
+    ['Uriprotected', ['unprotected']],
+    ['UnprotecteCI', ['unprotected']],
+    ['Unprotectecl', ['unprotected']],
+    ['We|o3', ['web3']]
   ])('reads %j as %j', (label, words) => {
     expect(reservedWordsIn(label)).toEqual(words)
   })
 
-  it.each(['Audited', 'Webby', 'Spider web', 'Trusted', 'Web', 'Wave 2'])('finds nothing in %j', (label) => {
+  it.each(['Audited', 'Webby', 'Spider web', 'Trusted', 'Web', 'Wave 2', 'Webb3', 'Weh3', 'Warm', 'Clean', 'Verified', 'Governed', 'Curated', 'Vivid', 'Muuu'])('finds nothing in %j', (label) => {
     expect(reservedWordsIn(label)).toEqual([])
   })
 })
