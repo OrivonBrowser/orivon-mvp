@@ -1,7 +1,9 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
+import { setProblemNoter } from '../../diagnostics/problem-hook.js'
+import type { NewProblem } from '../../diagnostics/problem-notes.js'
 import { scanKept, writtenList, writtenMembers } from '../kept-list.js'
-import type { KeptShape } from '../kept-list.js'
-import { composeReplacing, fileText, unreadMembersOf, valueOfMember, withExtras, withoutRepeats, writtenElements } from '../kept-stores.js'
+import type { KeptLayout, KeptShape } from '../kept-list.js'
+import { composeReplacing, fileText, keepsNamed, noteStore, prefixed, unreadMembersOf, valueOfMember, withExtras, withoutNamed, withoutRepeats, writtenElements } from '../kept-stores.js'
 
 const texts: KeptShape<string> = {
   read: (value) => typeof value === 'string' ? value : undefined,
@@ -83,5 +85,70 @@ describe('the text of a file', () => {
   it('holds its members, then the members of the file this build does not know', () => {
     expect(fileText(['"version":1', '"list":[]'], '')).toBe('{"version":1,"list":[]}')
     expect(fileText(['"version":1'], '"future":{"a":1.0}')).toBe('{"version":1,"future":{"a":1.0}}')
+  })
+})
+
+describe('what a forget of a key takes out of a layout', () => {
+  const layout: KeptLayout = {
+    kept: [{ text: '5', name: undefined, position: 0 }, { text: '"https://a.eth":[]', name: 'https://a.eth', position: 0 }, { text: '"https://a.eth":[1]', name: 'https://a.eth', position: 1 }, { text: '"not a site":1', name: 'not a site', position: 1 }],
+    order: ['https://b.eth'],
+    carried: new Map([['https://a.eth', { fingerprint: 'x', members: '"k":1' }], ['https://b.eth', { fingerprint: 'y', members: '"k":2' }]]),
+    top: '"later":1'
+  }
+
+  it('takes out the kept items that name the key and the keys carried for it, and keeps the others and the members of the file', () => {
+    const after = withoutNamed(layout, (name) => name === 'https://a.eth')
+    expect(after.kept.map((each) => each.text)).toEqual(['5', '"not a site":1'])
+    expect([...after.carried.keys()]).toEqual(['https://b.eth'])
+    expect(after.top).toBe('"later":1')
+    expect(after.order).toEqual(['https://b.eth'])
+  })
+
+  it('takes out every item that names a key a test takes, and leaves one that names no such key', () => {
+    const after = withoutNamed(layout, (name) => name.startsWith('https://'))
+    expect(after.kept.map((each) => each.text)).toEqual(['5', '"not a site":1'])
+    expect(keepsNamed(layout, (name) => name.startsWith('https://'))).toBe(true)
+    expect(keepsNamed(after, (name) => name.startsWith('https://'))).toBe(false)
+  })
+
+  it('is the same layout when nothing names the key', () => {
+    expect(withoutNamed(layout, (name) => name === 'https://never.eth')).toBe(layout)
+  })
+})
+
+describe('the name a store logs under', () => {
+  it('replaces the prefix the files of the integrations stores give, and puts the name before a line that has none', () => {
+    const lines: string[] = []
+    const log = prefixed((line) => { lines.push(line) }, 'load-choices')
+    log('[integrations] /x/load-choices.json is not usable; a copy is kept beside it')
+    log('some other line')
+    log('[load-choices] already named')
+    expect(lines).toEqual(['[load-choices] /x/load-choices.json is not usable; a copy is kept beside it', '[load-choices] some other line', '[load-choices] already named'])
+  })
+})
+
+describe('what a report is told of a store', () => {
+  const noted: NewProblem[] = []
+  setProblemNoter((problem) => { noted.push(problem); return 'note' })
+  afterEach(() => { noted.length = 0 })
+  const words = { area: 'some-store', what: 'The things' }
+
+  it('is a count of the entries kept, in the singular and the plural, in fixed words', () => {
+    noteStore(words, undefined, 1, 'things.json')
+    noteStore(words, undefined, 3, 'things.json')
+    expect(noted.map((each) => each.summary)).toEqual(['The things: 1 entry is kept as the file has it, because this build cannot read it.', 'The things: 3 entries are kept as the file has them, because this build cannot read them.'])
+    expect(noted.every((each) => each.area === 'some-store' && each.code === 'kept-records' && each.detail === 'things.json')).toBe(true)
+  })
+
+  it('is that the file was set aside or is not written over, by whether a copy was made', () => {
+    noteStore(words, { kind: 'unreadable', kept: true }, 0, 'things.json')
+    noteStore(words, { kind: 'unreadable', kept: false }, 0, 'things.json')
+    expect(noted.map((each) => each.code)).toEqual(['set-aside', 'blocked'])
+  })
+
+  it('is nothing when the file is whole, absent, or holds nothing kept', () => {
+    noteStore(words, { kind: 'absent' }, 0, 'things.json')
+    noteStore(words, undefined, 0, 'things.json')
+    expect(noted).toEqual([])
   })
 })
