@@ -120,8 +120,10 @@ describe('the official modules', () => {
   it('an implementation that refuses everything as invalid passes the vectors that expect invalid', async () => {
     for (const module of OFFICIAL_MODULES) {
       const report = await runConformance(module, async () => { throw Object.assign(new Error('refused'), { code: 'invalid' }) })
-      const expectingInvalid = module.behaviour.vectors.filter((vector) => vector.expect.kind === 'error' && vector.expect.code === 'invalid' && vector.live !== true)
-      const others = module.behaviour.vectors.filter((vector) => !expectingInvalid.includes(vector) && vector.live !== true)
+      // A vector of a function the browser answers is not run against an implementation: the runner skips it.
+      const answeredByCore = (vector: { fn: string }): boolean => module.groups[module.functions[vector.fn]?.group ?? '']?.coreAnswered === true
+      const expectingInvalid = module.behaviour.vectors.filter((vector) => vector.expect.kind === 'error' && vector.expect.code === 'invalid' && vector.live !== true && !answeredByCore(vector))
+      const others = module.behaviour.vectors.filter((vector) => !expectingInvalid.includes(vector) && vector.live !== true && !answeredByCore(vector))
       if (module.coreAnswered === true) continue
       expect(report.passed, module.code).toBe(expectingInvalid.length)
       expect(report.failed.length, module.code).toBe(others.length)
@@ -366,7 +368,7 @@ describe('IPFS_0_1', () => {
 describe('IPFS_0_2', () => {
   it('holds every function of IPFS_0_1 in the same groups, and the three of an import in the store group', () => {
     expect([...registry.functionsFor('IPFS_0_2', ['read'])].sort()).toEqual(['get', 'stat'])
-    expect([...registry.functionsFor('IPFS_0_2', ['store'])].sort()).toEqual(['add', 'importBegin', 'importChunk', 'importEnd', 'pin', 'pins', 'previewOpen', 'unpin'])
+    expect([...registry.functionsFor('IPFS_0_2', ['store'])].sort()).toEqual(['add', 'importBegin', 'importChunk', 'importEnd', 'pin', 'pins', 'unpin'])
     expect(registry.riskOf('IPFS_0_2', 'store')).toBe(4)
     expect(registry.needsConfirmation('IPFS_0_2', 'importEnd')).toBe(false)
   })
@@ -385,6 +387,15 @@ describe('IPFS_0_2', () => {
     expect(registry.checkResult('IPFS_0_2', 'importEnd', { cid: 'bafy' }).ok).toBe(false)
     expect(registry.checkResult('IPFS_0_2', 'importBegin', { chunkBytes: 983_040 }).ok).toBe(true)
     expect(registry.checkResult('IPFS_0_2', 'importChunk', { received: 33_554_432 }).ok).toBe(true)
+  })
+
+  it('keeps previewOpen in a group of its own that only the browser answers, at a low risk, so no installed provider can be given it', () => {
+    expect([...registry.functionsFor('IPFS_0_2', ['preview'])]).toEqual(['previewOpen'])
+    expect(registry.isCoreAnswered('IPFS_0_2', 'preview')).toBe(true)
+    expect(registry.isCoreAnswered('IPFS_0_2', 'store')).toBe(false)
+    expect(registry.isCoreAnswered('IPFS_0_2', 'read')).toBe(false)
+    expect(registry.riskOf('IPFS_0_2', 'preview')).toBe(2)
+    expect(registry.riskOf('IPFS_0_2', 'preview') as number).toBeLessThan(registry.riskOf('IPFS_0_2', 'store') as number)
   })
 
   it('opens a preview of a content id with no confirmation and answers a boolean', () => {

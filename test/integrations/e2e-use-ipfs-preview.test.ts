@@ -23,7 +23,7 @@ import { bytesOf, openSite, runCode, verifierListening } from './code-support.js
 import type { AppServer } from './code-support.js'
 
 const CODE = 'IPFS_0_2'
-const READ_AND_STORE = [{ code: CODE, groups: ['read', 'store'] }]
+const GRANTED = [{ code: CODE, groups: ['read', 'store', 'preview'] }]
 const CHUNK = 2500
 const NEVER = 'bafkreibm6jg3ux5qumhcn2b3flc3tyu6dmlb4xa7u5bf44yegnrjhc4yeq'
 
@@ -133,8 +133,8 @@ afterAll(async () => {
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
 
-async function newSite (id: string): Promise<{ site: AppServer, view: Page }> {
-  const opened = await openSite(app, chrome, id, READ_AND_STORE)
+async function newSite (id: string, grants: Array<{ code: string, groups: string[] }> = GRANTED): Promise<{ site: AppServer, view: Page }> {
+  const opened = await openSite(app, chrome, id, grants)
   servers.push(opened.site)
   return opened
 }
@@ -256,6 +256,12 @@ it('[app:ipfs-code-preview-sealed] shows a folder the site kept in a tab that sa
   const probe = await runCode(other.site, other.view, CODE, [{ fn: 'previewOpen', args: [root] }])
   expect(probe.steps).toEqual([{ ok: false, code: 'invalid' }])
   expect(previewLines().at(-1)).toBe('[ipfs-preview] refused: the folder is not one the site keeps')
+
+  // The preview is a group of its own: a site the person let read and keep files holds no previewOpen until the person lets it show a preview.
+  const narrow = await newSite('ipfs-preview-narrow', [{ code: CODE, groups: ['read', 'store'] }])
+  const held = await runCode(narrow.site, narrow.view, CODE, [{ fn: 'pins', args: [] }])
+  expect(held.functions).not.toContain('previewOpen')
+  expect(held.functions).toContain('importBegin')
 
   // A site that stops keeping its folder ends what its preview shows, though the node would still serve the blocks.
   const stillOpen = findViewShowing(app, chrome, `https://${root}.ipfs.orivon/`) as Page

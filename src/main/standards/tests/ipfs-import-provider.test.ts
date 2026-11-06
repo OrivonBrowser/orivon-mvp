@@ -155,7 +155,7 @@ describe('IPFS_0_2 over the built-in node', () => {
     const { call } = providerOf(verifier)
     const report = await runConformance(module, async (fn, args) => await call(fn, [...args]))
     expect(report.failed).toEqual([])
-    expect(report).toMatchObject({ ran: 17, passed: 17, skipped: 1 })
+    expect(report).toMatchObject({ ran: 16, passed: 16, skipped: 2 })
     expect(verifier.verifierIpfsImport).toHaveBeenCalledTimes(2)
   })
 })

@@ -89,7 +89,7 @@ it('[app:ipfs-code-import-folder] keeps a folder the page built as a CAR sent in
     { fn: 'get', args: [root, 'notes/b.txt'] },
     { fn: 'pins' }
   ])
-  expect(imported.functions?.slice().sort()).toEqual(['add', 'get', 'importBegin', 'importChunk', 'importEnd', 'pin', 'pins', 'previewOpen', 'stat', 'unpin'])
+  expect(imported.functions?.slice().sort()).toEqual(['add', 'get', 'importBegin', 'importChunk', 'importEnd', 'pin', 'pins', 'stat', 'unpin'])
   const [begin, ...rest] = imported.steps
   const [end, readA, readB, pins] = rest.slice(chunks.length)
   expect(begin).toEqual({ ok: true, value: { chunkBytes: 960 * 1024 } })

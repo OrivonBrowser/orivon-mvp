@@ -17,8 +17,16 @@
       "words": "Keep files on this computer through IPFS",
       "risk": 4,
       "section": "write",
-      "learns": "the files the site adds and the folders it imports, and the content ids it keeps, held in that site's own space on this computer, never announced to peers; which of them it shows you as a preview",
+      "learns": "the files the site adds and the folders it imports, and the content ids it keeps, held in that site's own space on this computer and never announced to peers",
       "privacy": "that you keep these files, and how much space they take"
+    },
+    "preview": {
+      "words": "Show you a preview of a site it keeps on this computer",
+      "risk": 2,
+      "section": "read",
+      "learns": "nothing: the browser alone answers this group, and a preview reads only files the site already keeps, in that site's own space on this computer",
+      "privacy": "that a preview of a folder it keeps opened on this computer, and nothing of what you do in it",
+      "coreAnswered": true
     }
   },
   "functions": {
@@ -269,7 +277,7 @@
       "effect": "local"
     },
     "previewOpen": {
-      "group": "store",
+      "group": "preview",
       "args": [
         {
           "name": "cid",
@@ -291,7 +299,7 @@
     "id": "ipfs-store"
   },
   "behaviour": {
-    "text": "The functions of IPFS_0_1, meaning the same, and a way to keep a whole folder. get answers the bytes of the file the content id and the optional path name, at most 4 MiB, checked against the content id; a larger file is refused with limit. stat answers its size and whether it is a file or a directory. add stores bytes (at most 1 MiB together with the name) in the calling site's own space and answers their content id; pin fetches every block of a content id into the same space and keeps them from being evicted, and answers the bytes held; unpin releases them; pins lists the pinned content ids. A folder goes in as a CAR (v1) in three steps. importBegin opens an import under an id the site chooses (1 to 64 letters, digits, hyphens or underscores) and declares the bytes it will send, at most 32 MiB; a site holds at most 2 imports open, and one left idle for 2 minutes is dropped. importChunk sends the next part, at most 960 KiB, and answers the bytes received so far; a chunk past the declared size is limit. importEnd needs every declared byte, checks that the CAR names one root, that every block matches its content id and that the blocks are exactly those under the root, keeps them pinned in the site's own space and answers the root's content id and the bytes kept. A refusal ends the import. An id another site opened is as unknown as one never opened (invalid). Nothing is announced to peers. A node that cannot import answers unavailable. previewOpen opens a tab in front, beside the site's own, that shows a folder or file the site kept, and answers true. The tab is marked as a preview that is not published, has no orivon object and reaches nothing: it reads the site's own space on this computer and nowhere else, and all it stored is gone when it closes. A content id the site has not kept is invalid, as one never imported; a site holds at most 2 previews open (limit).",
+    "text": "The functions of IPFS_0_1, meaning the same, and a way to keep a whole folder. get answers the bytes of the file the content id and the optional path name, at most 4 MiB, checked against the content id; a larger file is refused with limit. stat answers its size and whether it is a file or a directory. add stores bytes (at most 1 MiB together with the name) in the calling site's own space and answers their content id; pin fetches every block of a content id into the same space and keeps them from being evicted, and answers the bytes held; unpin releases them; pins lists the pinned content ids. A folder goes in as a CAR (v1) in three steps. importBegin opens an import under an id the site chooses (1 to 64 letters, digits, hyphens or underscores) and declares the bytes it will send, at most 32 MiB; a site holds at most 2 imports open, and one left idle for 2 minutes is dropped. importChunk sends the next part, at most 960 KiB, and answers the bytes received so far; a chunk past the declared size is limit. importEnd needs every declared byte, checks that the CAR names one root, that every block matches its content id and that the blocks are exactly those under the root, keeps them pinned in the site's own space and answers the root's content id and the bytes kept. A refusal ends the import. An id another site opened is as unknown as one never opened (invalid). Nothing is announced to peers. A node that cannot import answers unavailable. previewOpen, in a group of its own that only the browser answers (an installed integration is never asked), opens a tab in front, beside the site's own, that shows a folder or file the site kept, and answers true. The tab is marked as a preview that is not published, has no orivon object and reaches nothing: it reads the site's own space on this computer and nowhere else, and all it stored is gone when it closes. A content id the site has not kept is invalid, as one never imported; a site holds at most 2 previews open (limit).",
     "vectors": [
       {
         "fn": "get",

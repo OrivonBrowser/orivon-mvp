@@ -1,8 +1,7 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import type { PreviewAsk, PreviewOpener, PreviewOutcome } from '../../preview/preview-ports.js'
-import type { BuiltinEnvironment, BuiltinVerifier } from '../builtin-providers/environment.js'
-import { createIpfsProvider } from '../builtin-providers/ipfs.js'
-import { ImportBook } from '../builtin-providers/ipfs-imports.js'
+import type { BuiltinEnvironment } from '../builtin-providers/environment.js'
+import { createIpfsPreviewProvider } from '../builtin-providers/ipfs-preview.js'
 import type { ProviderContext } from '../standard-router.js'
 
 const SITE = 'https://site.example'
@@ -21,10 +20,8 @@ function providerOf (outcome: PreviewOutcome | undefined, over: Partial<BuiltinE
     ...(previews !== undefined && { previews }),
     ...over
   }
-  const unused = vi.fn((): never => { throw new Error('unexpected request') })
-  const verifier = { verifierEthRpc: unused, verifierIpfsGet: unused, verifierIpfsAdd: unused, verifierIpfsImport: unused, verifierIpfsPin: unused, verifierIpfsPins: unused, verifierSwarmGet: unused, verifierNameRecords: unused, verifierRecordFetch: unused } as unknown as BuiltinVerifier
-  const provider = createIpfsProvider(verifier, env, new ImportBook({ log: () => {} }))
-  return { call: async (args: unknown[], code = 'IPFS_0_2', context = ctx) => await provider.call(code, 'previewOpen', args, context), asked, unused }
+  const provider = createIpfsPreviewProvider(env)
+  return { call: async (args: unknown[], code = 'IPFS_0_2', context = ctx, fn = 'previewOpen') => await provider.call(code, fn, args, context), asked }
 }
 
 async function failure (promise: Promise<unknown>): Promise<string> {
@@ -36,7 +33,7 @@ async function failure (promise: Promise<unknown>): Promise<string> {
   }
 }
 
-describe('IPFS_0_2 previewOpen over the built-in preview', () => {
+describe('IPFS_0_2 previewOpen over the browser\'s own preview provider', () => {
   it('asks to show the folder for the caller, with its route, its page and the time the call has left, and answers true', async () => {
     const { call, asked } = providerOf({ ok: true })
     expect(await call([ROOT])).toBe(true)
@@ -76,6 +73,13 @@ describe('IPFS_0_2 previewOpen over the built-in preview', () => {
   it('is unavailable where the browser has no previews, and in IPFS_0_1, which has no such function', async () => {
     expect(await failure(providerOf(undefined).call([ROOT]))).toBe('unavailable')
     expect(await failure(providerOf({ ok: true }).call([ROOT], 'IPFS_0_1'))).toBe('unavailable')
+  })
+
+  it('answers no function but previewOpen, in no other code', async () => {
+    const { call, asked } = providerOf({ ok: true })
+    expect(await failure(call([ROOT], 'IPFS_0_2', ctx, 'get'))).toBe('unavailable')
+    expect(await failure(call([ROOT], 'IPFS_0_2', ctx, 'importBegin'))).toBe('unavailable')
+    expect(asked).toHaveLength(0)
   })
 
   it('refuses text that is no content id as invalid even where the browser has no previews, so the module\'s vector holds for any provider', async () => {

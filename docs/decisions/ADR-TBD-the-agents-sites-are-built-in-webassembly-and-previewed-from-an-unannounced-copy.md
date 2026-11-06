@@ -19,7 +19,8 @@ a copy kept on the local IPFS node that is never announced. Publishing announces
   a curated set shipped with the agent, each pinned by hash. Fetching packages through a code that checks lockfile
   integrity is a later decision.
 - **The preview.** The build is stored with `IPFS_0_2`'s `store` group, which keeps it local and unannounced, and shown
-  with its `previewOpen` function. It opens at `https://<cid>.ipfs.orivon` in a preview tab, served by a session of its
+  with its `previewOpen` function, which is the one function of a group of its own, `preview`, that only the browser
+  answers. It opens at `https://<cid>.ipfs.orivon` in a preview tab, served by a session of its
   own and not by the loader, that:
   - uses a partition that is not persistent and is the preview's alone;
   - has no `orivon` object and can hold no grant;
@@ -67,6 +68,14 @@ Each also needs the network for package installs, and that network is a way out 
   refuses to fetch a block it lacks. A folder the site no longer keeps would be fetched from the network by a read, so
   the preview looks up the folder's root in the site's pins before each file and shows nothing once it is gone. A node
   that offers a read of kept blocks only would make that check unnecessary; asking for one is open.
+- **The group.** The brief's provisional recommendation put `previewOpen` in `store`. The build found that wrong: the
+  router hands a call of a group to the providers of the person's order, so any installed integration that declares
+  `IPFS_0_2` and answers `store` could have been asked to "show a preview", and a preview is a tab of the browser's own
+  that reads the caller's space on this computer. It is a group of its own, `preview`, marked `coreAnswered` as
+  `DATA_GATHERING_0_1`'s `fetch` is, answered by a core provider and never by an installed one. It sits in section
+  `read` at risk 2, that section's floor, with the words "Show you a preview of
+  a site it keeps on this computer", so the person allows it apart from keeping files. The module format already allowed
+  a `coreAnswered` group, so no function-level flag was needed.
 - **Everything is wiped.** A preview that closes has its session's connections closed and its storage cleared; a session
   that could not be emptied is not used again for the life of the process.
 

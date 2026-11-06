@@ -50,7 +50,7 @@ for (const scheme of SCHEMES) {
         const dag = await buildDag(FOLDER)
         const root = dag.root.toString()
         const car = carOfDag(dag)
-        const { site, view } = await openSite(app, chrome, 'ipfs-preview-visual', [{ code: 'IPFS_0_2', groups: ['read', 'store'] }])
+        const { site, view } = await openSite(app, chrome, 'ipfs-preview-visual', [{ code: 'IPFS_0_2', groups: ['read', 'store', 'preview'] }])
         opened.push(site)
         const imported = await runCode(site, view, 'IPFS_0_2', [
           { fn: 'importBegin', args: ['folder', car.length] },
@@ -65,7 +65,7 @@ for (const scheme of SCHEMES) {
         check('two tabs are open: the site\'s and the preview', (await tabIds(chrome)).length === 2)
         await state(check, app, `ipfs-preview-${scheme}`, {
           expected: 'Two tabs: the site\'s test page, and right of it the active one titled "Preview" followed by a short form of a content id (eight characters, three dots, six characters). In the address bar, an eye mark with the word "Preview", the same short form in the bar\'s strong tone, and the words "Not published" in the dim tone. The grey Web3 Score shield at the left of the bar is inert, as on every page of the shell (nothing is asked about the preview, and pressing it does nothing); no lock, no permissions key, no Install and no Allow. Below the toolbar the page shows the heading "Garden notes" and one line of text in dark blue-grey on white, whole and unclipped.',
-          action: 'A site granted the store group of IPFS_0_2 imported a one-page folder into the fixture node and called previewOpen with its content id.'
+          action: 'A site granted the read, store and preview groups of IPFS_0_2 imported a one-page folder into the fixture node and called previewOpen with its content id.'
         })
       })
     } finally {

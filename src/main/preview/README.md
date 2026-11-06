@@ -1,6 +1,6 @@
 # `src/main/preview/`: the tab that shows a kept folder before it is published
 
-**What lives here.** `previewOpen(cid)` of `IPFS_0_2`'s `store` group opens a tab beside the caller's that shows a folder the
+**What lives here.** `previewOpen(cid)` of `IPFS_0_2`'s `preview` group (a group only the browser answers: `../standards/builtin-providers/ipfs-preview.ts` is a core provider, so no installed integration is asked for it) opens a tab beside the caller's that shows a folder the
 caller kept on this computer, marked in the browser's frame as a preview that is not published. `preview-rules.ts` is the
 book of previews open (four on the computer, two for one site), the names a preview has (its session, its address, its short
 form) and which requests stay inside it. `preview-serve.ts` is what its address answers: one file of the folder per request, under a
