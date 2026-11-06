@@ -106,7 +106,7 @@ describe('what the page learns of the accounts', () => {
     const rigged = await rig({ vault: false, made: make({ dir: made.dir, keyring: made.keyring }) })
     const list = await rigged.send({ type: 'list' })
     expect(list.accounts.map((row: { name: string }) => row.name)).toEqual(['Main account'])
-    expect(list.unreadable).toBe(2)
+    expect(list.unreadable).toBe(1)
     expect(await (await rig({ vault: false })).send({ type: 'list' })).toEqual({ accounts: [], unreadable: 0 })
   })
 
@@ -491,6 +491,23 @@ describe('removing an account', () => {
     })
     expect(rigged.made.keystore.list()).toHaveLength(1)
     expect(rigged.forgotten).toEqual([])
+  })
+
+  it('says plainly that a record of the account that another version of Orivon wrote stays, and says nothing of it when there is none', async () => {
+    const rigged = await rig()
+    const id = await accountWith(rigged)
+    await rigged.send({ type: 'remove', id })
+    expect(rigged.asked[0]?.message).not.toMatch(/another version/)
+    const file = join(rigged.made.walletDir, KEYSTORE_FILE)
+    const stored = JSON.parse(readFileSync(file, 'utf8')) as { accounts: unknown[] }
+    writeFileSync(file, JSON.stringify({ version: 1, accounts: [...stored.accounts, { id, words: 36, sealed: 'AAAA', kdf: 'v2' }] }))
+    const newer = await rig({ made: make({ dir: rigged.made.dir, keyring: rigged.made.keyring }) })
+    await newer.send({ type: 'remove', id })
+    expect(newer.asked[0]?.message).toMatch(/record of this account that another version of Orivon wrote and this one cannot read\. It stays in the file, and can be removed with that version/)
+    expect(newer.asked[0]?.message).toMatch(/^Sites connected to it are disconnected/)
+    newer.answer = PRESSED
+    expect(await newer.send({ type: 'remove', id })).toEqual({ ok: true })
+    expect(readFileSync(file, 'utf8')).toContain('"kdf":"v2"')
   })
 
   it('needs one press only for an account the person has backed up', async () => {

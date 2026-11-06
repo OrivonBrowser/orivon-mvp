@@ -1,6 +1,10 @@
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { KEYSTORE_FILE } from '../keystore.js'
 import { accountHealth, createWalletHealth } from '../wallet-health.js'
-import type { WalletFacts } from '../wallet-health.js'
+import { make } from './keystore-support.js'
+import type { AccountHealth, WalletFacts } from '../wallet-health.js'
 
 const unlocked = { locked: false, persisted: true }
 const locked = { locked: true, persisted: true }
@@ -16,6 +20,28 @@ describe('the built-in Account when the file keeps saved accounts this version c
     expect(accountHealth({ outcome: existing, accounts: [unlocked], kept: 3 })).toEqual({ status: 'working' })
     expect(accountHealth({ outcome: existing, accounts: [], kept: 0 })).toEqual({ status: 'working' })
     expect(accountHealth({ outcome: existing, accounts: [] })).toEqual({ status: 'working' })
+  })
+})
+
+describe('the built-in Account over a keystore file that holds nothing this version can use', () => {
+  /** The health the wallet publishes for a keystore file with `records` in it: the keystore's own list and count, as `wallet-subsystem` reads them. */
+  async function healthOver (records: readonly string[]): Promise<AccountHealth> {
+    const made = make()
+    mkdirSync(made.walletDir, { recursive: true })
+    writeFileSync(join(made.walletDir, KEYSTORE_FILE), `{"version":1,"accounts":[${records.join(',')}]}`)
+    const opening = await made.keystore.open()
+    if (opening !== 'existing') throw new Error(opening)
+    return accountHealth({ outcome: { kind: 'existing', opening, keyring: true }, accounts: made.keystore.list(), kept: made.keystore.unusableCount() })
+  }
+  const UNUSABLE = '{"id":"future","label":"Newer","words":36,"sealed":"AAAA","kdf":"v2"}'
+
+  it('needs setup, counting the accounts in a form it cannot use, and counting none of the values that are no account', async () => {
+    expect(await healthOver([UNUSABLE, 'null', '7', '"x"', '[1]'])).toEqual({ status: 'needs-setup', reason: 'the saved accounts could not be read by this version of Orivon (1 kept as they are)' })
+    expect(await healthOver([UNUSABLE, UNUSABLE.replace('future', 'other')])).toEqual({ status: 'needs-setup', reason: 'the saved accounts could not be read by this version of Orivon (2 kept as they are)' })
+  })
+
+  it('does not call a value that is no account a saved account', async () => {
+    expect(await healthOver(['null', '7', '"x"', '[0,0,0]'])).toEqual({ status: 'working' })
   })
 })
 

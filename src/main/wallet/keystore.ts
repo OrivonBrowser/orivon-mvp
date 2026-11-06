@@ -6,8 +6,9 @@ import { join } from 'node:path'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
 import { canonicalPhrase, newPhrase } from '../../wallet/keys/mnemonic.js'
 import type { EntropyBits } from '../../wallet/keys/mnemonic.js'
-import { countRepeats, dropKept, keepsName } from '../integrations/kept-list.js'
+import { countPastLimit, countRepeats, countUnusableObjects, dropKept, keepsName, keepsUnreadable } from '../integrations/kept-list.js'
 import type { KeptLayout } from '../integrations/kept-list.js'
+import type { StoreProblem } from '../integrations/stored-file.js'
 import { hasRealKeyring } from '../keyring/seed-store.js'
 import type { SafeStorageLike } from '../keyring/seed-store.js'
 import { EMPTY_KEYSTORE, MAX_ACCOUNTS, MAX_LABEL, composeKeystore, readKeystore } from './keystore-file.js'
@@ -39,7 +40,7 @@ export interface KeystoreAccountInfo {
 /** What opening found: nothing yet, a keystore, a keystore that was unusable and is now beside itself, or one it could not read and left alone. */
 export type KeystoreOpening = 'private' | 'first-start' | 'existing' | 'set-aside' | 'unreadable'
 
-export type KeystoreRefusal = 'private-session' | 'no-keyring' | 'unreadable-file' | 'too-many' | 'too-large' | 'invalid-phrase' | 'invalid-label' | 'not-saved' | 'unknown-account'
+export type KeystoreRefusal = 'private-session' | 'no-keyring' | 'unreadable-file' | 'too-many' | 'too-many-kept' | 'too-large' | 'invalid-phrase' | 'invalid-label' | 'not-saved' | 'unknown-account'
 export type CreateResult = { readonly ok: true, readonly account: KeystoreAccountInfo } | { readonly ok: false, readonly reason: KeystoreRefusal }
 export type RemoveOutcome = { readonly ok: true } | { readonly ok: false, readonly reason: KeystoreRefusal }
 export type PhraseResult = { readonly ok: true, readonly phrase: string } | { readonly ok: false, readonly reason: 'private-session' | 'unknown-account' | 'locked' }
@@ -54,6 +55,8 @@ export interface KeystoreOptions {
   readonly borrowedFrom?: string
   readonly platform?: NodeJS.Platform
   readonly log?: (message: string) => void
+  /** Told, for a report, when the file keeps accounts this build does not list. Fixed words and a code; the counts are in `detail`, which reaches the log only. */
+  readonly noteProblem?: (problem: StoreProblem) => void
   readonly now?: () => number
   readonly newId?: () => string
   readonly newPhrase?: (bits: EntropyBits) => string
@@ -108,9 +111,14 @@ export class Keystore {
     }))
   }
 
-  /** How many records of the file this build keeps all the same without using: unreadable ones, repeats of an id, and those past the limit. They are never listed. */
-  keptCount (): number {
-    return this.#layout.kept.length
+  /** How many accounts of the file are in a form this build cannot use. They are kept as the file has them and never listed; a repeat of an id, an account past the limit and a value that is no account are not among them. */
+  unusableCount (): number {
+    return countUnusableObjects(this.#layout)
+  }
+
+  /** Whether the file holds a record of the account `id` that this build cannot read: it stays when the account is removed, since what it holds under that id cannot be told. */
+  keepsRecordOf (id: string): boolean {
+    return keepsUnreadable(this.#layout, id)
   }
 
   onChange (listener: () => void): () => void {
@@ -135,7 +143,7 @@ export class Keystore {
       if (!validLabel(input.label)) return refused('invalid-label')
       const state = await this.open()
       if (state === 'unreadable') return refused('unreadable-file')
-      if (this.#filed() >= MAX_ACCOUNTS) return refused('too-many')
+      if (this.#filed() >= MAX_ACCOUNTS) return refused(this.#full())
       if (!await this.hasKeyring()) return refused('no-keyring')
       return await this.#add((this.#options.newPhrase ?? newPhrase)(input.bits ?? 128), input.label, true)
     })
@@ -151,7 +159,7 @@ export class Keystore {
       const state = await this.open()
       const persist = input.memoryOnly !== true && state !== 'unreadable' && await this.hasKeyring()
       // The limit is the file's: an account that lives in memory is written nowhere.
-      if (persist && this.#filed() >= MAX_ACCOUNTS) return refused('too-many')
+      if (persist && this.#filed() >= MAX_ACCOUNTS) return refused(this.#full())
       return await this.#add(phrase, input.label, persist, input.backedUp === true)
     })
   }
@@ -264,9 +272,17 @@ export class Keystore {
     return { ok: true, account: info() }
   }
 
-  /** The accounts the file holds: the sealed ones. */
+  /**
+   * The accounts the file holds that a start reads: the sealed ones this process holds, and the ones it keeps beside them that it can read (past the limit). A start reads the
+   * first `MAX_ACCOUNTS` of the file, so an account written while these fill the limit would be kept and not listed at the next one, with its phrase out of reach.
+   */
   #filed (): number {
-    return this.#held.filter((account) => account.sealed !== undefined).length
+    return this.#held.filter((account) => account.sealed !== undefined).length + countPastLimit(this.#layout)
+  }
+
+  /** Why the file takes no more accounts: the ones listed fill the limit, or the ones listed and the ones kept beside them do. */
+  #full (): 'too-many' | 'too-many-kept' {
+    return this.#held.filter((account) => account.sealed !== undefined).length >= MAX_ACCOUNTS ? 'too-many' : 'too-many-kept'
   }
 
   /** Holds `next` and tells the listeners, after writing the file when the change touches a sealed account. The reason, with nothing held, when the file could not be written. */
@@ -340,9 +356,18 @@ export class Keystore {
     this.#held = read.accounts
     this.#layout = read.layout
     if (this.#borrowed) this.#lent = new Set(read.accounts.map((account) => account.id))
-    if (read.layout.kept.length > 0) this.#log(`[wallet] ${String(read.layout.kept.length)} accounts in the keystore are not ones this build can use; they are kept as the file has them`)
+    const unusable = countUnusableObjects(read.layout)
+    const pastLimit = countPastLimit(read.layout)
     const repeats = countRepeats(read.layout)
-    if (repeats > 0) this.#log(`[wallet] ${String(repeats)} accounts in the keystore repeat the id of an earlier one; the first of each is the one used`)
+    const others = read.layout.kept.length - unusable - pastLimit - repeats
+    if (read.layout.kept.length > 0) {
+      this.#log(`[wallet] ${String(read.layout.kept.length)} records in the keystore are not listed and are kept as the file has them: ${String(unusable)} unusable, ${String(pastLimit)} past the limit of ${String(MAX_ACCOUNTS)}, ${String(repeats)} repeat the id of an earlier one (the first of each is used), ${String(others)} no account`)
+      this.#options.noteProblem?.({
+        summary: 'The file that holds your wallet accounts has records that this version of Orivon does not list. They are kept as they are.',
+        code: 'accounts-kept',
+        detail: `unusable ${String(unusable)}, past the limit ${String(pastLimit)}, repeats ${String(repeats)}, not accounts ${String(others)}`
+      })
+    }
     return 'existing'
   }
 

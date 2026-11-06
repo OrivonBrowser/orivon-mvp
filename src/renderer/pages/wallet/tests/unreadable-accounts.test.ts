@@ -25,7 +25,17 @@ describe('the saved accounts this version cannot use', () => {
     expect(unreadableAccountsWords(4)).toMatch(/^4 saved accounts are.*They stay in the file.*not listed/)
   })
 
-  it('give the page words when a change would make the file larger than a start reads', () => {
-    expect(refusalWords({ ok: false, reason: 'too-large' })).toMatch(/as large as this version of Orivon reads/)
+  it('give the page words when a change would make the file larger than a start reads, with a way out that works', () => {
+    const words = refusalWords({ ok: false, reason: 'too-large' })
+    expect(words).toMatch(/as large as this version of Orivon reads/)
+    expect(words).toMatch(/Remove an account you do not need to make room/)
+    expect(words).toMatch(/only be removed with the version of Orivon that wrote it/)
+  })
+
+  it('give the page words when the accounts kept beside the listed ones fill the limit, which say what to do', () => {
+    const words = refusalWords({ ok: false, reason: 'too-many-kept' })
+    expect(words).toMatch(/keeps but does not list/)
+    expect(words).toMatch(/Remove an account you no longer need/)
+    expect(words).not.toBe(refusalWords({ ok: false, reason: 'too-many' }))
   })
 })

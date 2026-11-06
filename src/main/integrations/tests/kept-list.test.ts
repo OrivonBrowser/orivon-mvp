@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { NO_KEPT, composeKept, countRepeats, dropKept, keepsName, keepsUnreadable, scanKept, writtenList, writtenMembers } from '../kept-list.js'
+import { NO_KEPT, composeKept, countPastLimit, countRepeats, countUnusableObjects, dropKept, keepsName, keepsUnreadable, scanKept, writtenList, writtenMembers } from '../kept-list.js'
 import type { KeptShape } from '../kept-list.js'
 
 interface Item { readonly id: string, readonly n: number }
@@ -81,6 +81,51 @@ describe('a kept item this build can read', () => {
     expect(composeKept(shape, records, gone.layout).parts).toEqual(['{"id":"a","n":1}', '{"id":"b"}'])
     expect(dropKept<Item>(layout, () => false)).toEqual({ layout, dropped: 0 })
     expect(dropKept<Item>(layout, () => true).layout.kept.map((each) => each.text)).toEqual(['{"id":"b"}'])
+  })
+})
+
+describe('a kept item that names a key', () => {
+  it('is taken back by dropKept when the caller says its name is the key, readable or not, and an item that names nothing never is', () => {
+    const { records, layout } = scan('{"items":[{"id":"a","n":1},{"id":"b"},{"id":"b","x":1},7,{"id":"c","n":3},{"id":"c"}]}')
+    const gone = dropKept<Item>(layout, () => false, (name) => name === 'b')
+    expect(gone.dropped).toBe(2)
+    expect(gone.layout.kept.map((each) => each.text)).toEqual(['7', '{"id":"c"}'])
+    expect(composeKept(shape, records, gone.layout).parts).toEqual(['{"id":"a","n":1}', '7', '{"id":"c","n":3}', '{"id":"c"}'])
+    expect(dropKept<Item>(layout, () => false, () => true).layout.kept.map((each) => each.text)).toEqual(['7'])
+    expect(dropKept<Item>(layout, () => false)).toEqual({ layout, dropped: 0 })
+  })
+})
+
+describe('what the kept items of a list are', () => {
+  it('counts an unreadable object apart from a stray value, a repeat of a key and a readable item past the limit', () => {
+    const { layout } = scan('{"items":[{"id":"a","n":1},null,7,"x",[1],{"id":"b"},{"id":"a","n":2},{"id":"c","n":3},{"id":"d","n":4}]}', { limit: { max: 2, keep: 'first' } })
+    expect(layout.kept).toHaveLength(7)
+    expect(countUnusableObjects(layout)).toBe(1)
+    expect(countRepeats(layout)).toBe(1)
+    expect(countPastLimit(layout)).toBe(1)
+  })
+
+  it('counts nothing for a list that kept nothing', () => {
+    expect(countUnusableObjects(NO_KEPT)).toBe(0)
+    expect(countPastLimit(NO_KEPT)).toBe(0)
+  })
+})
+
+describe('a key that a list holds more than once', () => {
+  const text = '{"items":[{"id":"a","n":1},{"id":"a","n":2},{"id":"b","n":3},{"id":"a","n":4}]}'
+
+  it('is read from its first item when the list keeps the first, and from its last when it keeps the last, as the limit does', () => {
+    expect(scan(text).records).toEqual([{ id: 'a', n: 1 }, { id: 'b', n: 3 }])
+    const last = scan(text, { limit: { max: 10, keep: 'last' } })
+    expect(last.records).toEqual([{ id: 'b', n: 3 }, { id: 'a', n: 4 }])
+    expect(last.layout.kept.map((each) => each.record)).toEqual([{ id: 'a', n: 1 }, { id: 'a', n: 2 }])
+    expect(last.layout.kept.every((each) => each.repeat === true)).toBe(true)
+  })
+
+  it('does not bring an older item back when the limit is reached: the newest is the one read', () => {
+    const { records, layout } = scan('{"items":[{"id":"a","n":1},{"id":"a","n":2},{"id":"b","n":3},{"id":"a","n":4},{"id":"c","n":5}]}', { limit: { max: 2, keep: 'last' } })
+    expect(records).toEqual([{ id: 'a', n: 4 }, { id: 'c', n: 5 }])
+    expect(layout.kept.map((each) => each.record)).toEqual([{ id: 'a', n: 1 }, { id: 'a', n: 2 }, { id: 'b', n: 3 }])
   })
 })
 

@@ -2,8 +2,17 @@
 // build can have written a newer version of it. A file that is there but cannot be used is copied beside itself, so
 // whatever the person could mend is not lost when the store writes the file again.
 import { constants, copyFileSync, existsSync, readFileSync, statSync } from 'node:fs'
+import { basename } from 'node:path'
+import { noteProblem } from '../diagnostics/problem-hook.js'
 
 export type Log = (message: string) => void
+
+/** A problem a store notes for a report: fixed words that name no path, a code, and what else is known, which reaches the log only. */
+export interface StoreProblem {
+  readonly summary: string
+  readonly code: string
+  readonly detail: string
+}
 
 /** Where the stores keep their files, below the profile folder, and what the files are called. */
 export const INTEGRATIONS_DIR = 'integrations'
@@ -21,6 +30,30 @@ export const ACCOUNT_KEYS_FILE = 'account-keys.json'
 export const MAX_FILE_BYTES = 8 * 1024 * 1024
 /** How many copies of unusable files may stand beside a file; past it nothing is copied and the store must not write over the file. */
 const MAX_COPIES = 64
+
+/**
+ * The files this run found unusable and could not copy, or could not read at all, and that a store of them must therefore leave as they are. Once a file is here it
+ * stays: a later read that finds the file fine does not make the run's earlier answers about it any less true, and no store starts empty over it.
+ */
+const blocked = new Set<string>()
+
+/** Whether `path` was found unusable in this run with no copy kept: nothing may be written to it. A store that does not take `readStoredFile`'s `kept` into account asks this before it writes. */
+export const isStoredFileBlocked = (path: string): boolean => blocked.has(path)
+
+/** Every file of this run that is blocked, for a report. */
+export const blockedStoredFiles = (): readonly string[] => [...blocked]
+
+/** Records that `path` cannot be copied or read, and tells the problems path of a report once. */
+function block (path: string): void {
+  if (blocked.has(path)) return
+  blocked.add(path)
+  noteProblem({
+    area: 'integration',
+    summary: 'A file Orivon keeps in your profile could not be read or copied. Orivon leaves it as it is and writes nothing over it, so changes to what it holds are not kept.',
+    code: 'stored-file-blocked',
+    detail: basename(path)
+  })
+}
 
 export type StoredFile =
   | { readonly kind: 'absent' }
@@ -43,12 +76,14 @@ export function readStoredFile (path: string, version: number, log: Log, options
   try {
     if (statSync(path).size > MAX_FILE_BYTES) {
       log(`[integrations] ${path} is too large to read`)
+      if (keep) block(path)
       return { kind: 'unreadable', kept: false }
     }
     text = readFileSync(path, 'utf8')
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { kind: 'absent' }
     log(`[integrations] ${path} could not be read: ${String(error)}`)
+    if (keep) block(path)
     return { kind: 'unreadable', kept: false }
   }
   let parsed: unknown
@@ -86,9 +121,19 @@ export function corruptCopiesOf (path: string): string[] {
   return found.sort((a, b) => b.at - a.at || b.n - a.n).map(({ copy }) => copy)
 }
 
+/** Whether the file at `copy` is a file holding exactly `bytes`. A folder, a file that cannot be read and a file of another size are not, and a file of another size is not read. */
+function holdsBytes (copy: string, bytes: Buffer): boolean {
+  try {
+    const info = statSync(copy)
+    return info.isFile() && info.size === bytes.length && bytes.equals(readFileSync(copy))
+  } catch {
+    return false
+  }
+}
+
 /**
- * Copies the file to `<name>.corrupt`, or to the first `<name>.corrupt-<n>` that is free: a copy made earlier is never overwritten, and a copy of the same bytes is not
- * made twice. Throws when none can be made.
+ * Copies the file to `<name>.corrupt`, or to the first `<name>.corrupt-<n>` that is free: a copy made earlier is never overwritten, a copy of the same bytes is not
+ * made twice, and a name that a folder or a file that cannot be read stands at is passed over. Throws when none can be made.
  */
 function copyAside (path: string): void {
   const bytes = readFileSync(path)
@@ -99,7 +144,7 @@ function copyAside (path: string): void {
       return
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error
-      if (bytes.equals(readFileSync(copy))) return
+      if (holdsBytes(copy, bytes)) return
     }
   }
   throw new Error('the copies beside it are used up')
@@ -112,6 +157,7 @@ function setAside (path: string, why: string, log: Log): StoredFile {
     return { kind: 'unreadable', kept: true }
   } catch (error) {
     log(`[integrations] ${path} ${why}, and no copy could be kept: ${String(error)}`)
+    block(path)
     return { kind: 'unreadable', kept: false }
   }
 }

@@ -36,7 +36,7 @@ export interface VaultCard {
 }
 
 export interface WalletHost {
-  readonly keystore: Pick<Keystore, 'open' | 'list' | 'keptCount' | 'hasKeyring' | 'importPhrase' | 'phraseOf' | 'rename' | 'markBackedUp' | 'remove'>
+  readonly keystore: Pick<Keystore, 'open' | 'list' | 'unusableCount' | 'keepsRecordOf' | 'hasKeyring' | 'importPhrase' | 'phraseOf' | 'rename' | 'markBackedUp' | 'remove'>
   /** This process is a private window's. */
   readonly privateSession: boolean
   /** In a private window: whether the person allowed the built-in Account there. */
@@ -74,7 +74,7 @@ export interface AccountRow {
 
 export type WalletRefusal =
   | 'private' | 'unknown-account' | 'no-phrase' | 'cancelled' | 'busy' | 'locked' | 'no-reveal' | 'unknown-create'
-  | 'invalid-phrase' | 'invalid-label' | 'too-many' | 'too-large' | 'not-saved' | 'unreadable-file' | 'failed' | SiteRefusal
+  | 'invalid-phrase' | 'invalid-label' | 'too-many' | 'too-many-kept' | 'too-large' | 'not-saved' | 'unreadable-file' | 'failed' | SiteRefusal
 type Refusal = { readonly ok: false, readonly reason: WalletRefusal }
 
 interface Request {
@@ -99,7 +99,7 @@ const refuse = (reason: WalletRefusal): Refusal => ({ ok: false, reason })
 const validId = (value: unknown): value is string => typeof value === 'string' && value !== '' && value.length <= MAX_ID
 
 const KEYSTORE_REFUSALS: Readonly<Record<KeystoreRefusal, WalletRefusal>> = {
-  'private-session': 'private', 'no-keyring': 'not-saved', 'unreadable-file': 'unreadable-file', 'too-many': 'too-many', 'too-large': 'too-large',
+  'private-session': 'private', 'no-keyring': 'not-saved', 'unreadable-file': 'unreadable-file', 'too-many': 'too-many', 'too-many-kept': 'too-many-kept', 'too-large': 'too-large',
   'invalid-phrase': 'invalid-phrase', 'invalid-label': 'invalid-label', 'not-saved': 'not-saved', 'unknown-account': 'unknown-account'
 }
 const fromKeystore = (reason: KeystoreRefusal): Refusal => refuse(KEYSTORE_REFUSALS[reason])
@@ -120,11 +120,14 @@ function showQuestion (name: string): QuestionSpec {
   }
 }
 
-function removeQuestion (name: string, backedUp: boolean): QuestionSpec {
+/** What the removal says of a record of the account that another version of Orivon wrote and this one cannot read: it stays, and the person is told where it can go. */
+const STAYS_WORDS = 'The file also holds a record of this account that another version of Orivon wrote and this one cannot read. It stays in the file, and can be removed with that version.'
+
+function removeQuestion (name: string, backedUp: boolean, stays: boolean): QuestionSpec {
   return {
     kind: 'confirm',
     title: `Remove ${shortName(name)} from this browser?`,
-    message: 'Sites connected to it are disconnected. Without its recovery phrase, what it holds is lost.',
+    message: `Sites connected to it are disconnected. Without its recovery phrase, what it holds is lost.${stays ? ` ${STAYS_WORDS}` : ''}`,
     warning: true,
     buttons: ['Cancel', backedUp ? 'Remove account' : 'Remove account (press twice)'],
     cancelId: 0,
@@ -156,8 +159,8 @@ export function walletDomain (host: WalletHost): InternalDomain {
     await keystore.open()
     const rows = keystore.list().map(row)
     const vault = host.privateSession ? undefined : host.vault()
-    // `unreadable` is how many saved accounts the file keeps that this version does not use, so that the page can say why a list is shorter than the file.
-    return { accounts: vault === undefined ? rows : [...rows, { id: vault.id, kind: 'vault', name: vault.name, type: VAULT_ACCOUNT_WORDS, createdAt: 0, backedUp: true, locked: false, persisted: true }], unreadable: keystore.keptCount() }
+    // `unreadable` is how many saved accounts the file keeps that this version cannot use, so that the page can say why a list is shorter than the file.
+    return { accounts: vault === undefined ? rows : [...rows, { id: vault.id, kind: 'vault', name: vault.name, type: VAULT_ACCOUNT_WORDS, createdAt: 0, backedUp: true, locked: false, persisted: true }], unreadable: keystore.unusableCount() }
   }
 
   /** The account a request names, when it is a recovery-phrase account of the keystore; otherwise the reason it is not. */
@@ -255,7 +258,7 @@ export function walletDomain (host: WalletHost): InternalDomain {
   async function remove (id: unknown, caller: InternalCaller): Promise<unknown> {
     const account = await phraseAccount(id)
     if (isRefusal(account)) return account
-    const answer = await ask(caller, removeQuestion(account.label, account.backedUp))
+    const answer = await ask(caller, removeQuestion(account.label, account.backedUp, keystore.keepsRecordOf(account.id)))
     if ('ok' in answer) return answer
     if (!pressed(answer)) return refuse('cancelled')
     // Found before the account goes: afterwards nothing says which sites it answered for.

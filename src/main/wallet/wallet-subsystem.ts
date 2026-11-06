@@ -66,6 +66,7 @@ export function createWalletSubsystem (options: WalletSubsystemOptions = {}): Su
         dir,
         storage: options.storage?.() ?? devPasswordStorage() ?? safeStorage,
         privateSession: ctx.privateSession,
+        noteProblem: (problem) => { noteProblem({ area: 'wallet', ...problem }) },
         ...(borrowedFrom === undefined ? {} : { borrowedFrom })
       })
       const signer = (options.signer ?? createSignerSupervisor)()
@@ -76,10 +77,10 @@ export function createWalletSubsystem (options: WalletSubsystemOptions = {}): Su
         allowedInPrivate: () => ctx.integrations?.entries().some((entry) => entry.id === MNEMONIC_ACCOUNT_ID) ?? false
       })
       const triage = createTriageStore(ctx.privateSession ? { separateFrom: privateSeparateStart() } : { dir })
-      started = { keystore, account, signer, signingLog: new SigningLog(ctx.privateSession ? {} : { dir }), triage, connections: createConnections({ ...(ctx.privateSession ? {} : { dir }), triage, noteProblem: (problem) => { noteProblem({ area: 'wallet', ...problem }) } }), accountSpecific: createAccountSpecificGrants(ctx.privateSession ? null : join(ctx.app.getPath('userData'), 'integrations', 'account-specific.json')) }
+      started = { keystore, account, signer, signingLog: new SigningLog(ctx.privateSession ? {} : { dir }), triage, connections: createConnections({ ...(ctx.privateSession ? {} : { dir }), triage, noteProblem: (problem) => { noteProblem({ area: 'wallet', ...problem }) } }), accountSpecific: createAccountSpecificGrants(ctx.privateSession ? null : join(ctx.app.getPath('userData'), 'integrations', 'account-specific.json'), { noteProblem: (problem) => { noteProblem({ area: 'wallet', ...problem }) } }) }
       publishAccountSpecific(started.accountSpecific)
       const first = createFirstLaunch({ keystore, privateSession: ctx.privateSession, testPhrase: options.testPhrase ?? testWalletPhrase })
-      walletHealth.publish(() => ({ outcome: first.outcome(), accounts: keystore.list(), kept: keystore.keptCount() }))
+      walletHealth.publish(() => ({ outcome: first.outcome(), accounts: keystore.list(), kept: keystore.unusableCount() }))
       keystore.onChange(walletHealth.changed)
       exposeWalletForTests(keystore, first.outcome, { account, signer })
       first.run()

@@ -62,30 +62,74 @@ describe('an Account (specific) grant record this build cannot read', () => {
     expect(store.get(FUTURE, SITE, HASH)).toBeUndefined()
   })
 
-  it('is not given a second grant of its principal and site, and the file is unchanged', async () => {
+  it('goes when the grant it names is taken back: a switch off, a removal of the integration, a Delete of the site and Clear data each take it from the file', async () => {
     silence()
     const path = fileIn()
-    writeGrants(path, [UNREAD])
-    const before = readFileSync(path, 'utf8')
-    const store = createAccountSpecificGrants(path)
-    expect(store.grant(grant({ principal: FUTURE }))).toBe(false)
-    expect(store.get(FUTURE, SITE, HASH)).toBeUndefined()
-    await store.flush()
-    expect(readFileSync(path, 'utf8')).toBe(before)
+    const text = (): string => readFileSync(path, 'utf8')
+    const cases: Array<[string, (store: ReturnType<typeof createAccountSpecificGrants>) => void]> = [
+      ['a switch off', (store) => { expect(store.revoke(FUTURE, SITE)).toBe(true) }],
+      ['the removal of the integration', (store) => { store.dropPrincipal(FUTURE) }],
+      ['the Delete of its site', (store) => { store.forgetOrigin(SITE) }],
+      ['Clear data', (store) => { store.forgetAll() }]
+    ]
+    for (const [, take] of cases) {
+      writeGrants(path, [UNREAD, NOT_AN_OBJECT])
+      const store = createAccountSpecificGrants(path)
+      take(store)
+      await store.flush()
+      expect(text()).not.toContain(FUTURE)
+      expect(text()).toContain(NOT_AN_OBJECT)
+      expect(createAccountSpecificGrants(path).all()).toEqual([])
+    }
   })
 
-  it('is not forgotten by a switch, a Delete of the site, a removal of the integration or Clear data, and the file keeps it', async () => {
+  it('stays when what is taken back is another site or another integration, and when it names no site or no integration', async () => {
     silence()
     const path = fileIn()
-    writeGrants(path, [recordText(grant()), UNREAD])
+    const NAMES_NO_SITE = '{ "principal": "integration:https://elsewhere.example#t", "kdf": "v2" }'
+    const ELSEWHERE = `{ "principal": "integration:${OTHER}#future", "origin": "${OTHER}", "scope": "all" }`
+    writeGrants(path, [recordText(grant()), UNREAD, NOT_AN_OBJECT, NAMES_NO_SITE, ELSEWHERE])
     const store = createAccountSpecificGrants(path)
-    expect(store.revoke(FUTURE, SITE)).toBe(false)
-    store.dropPrincipal(FUTURE)
-    expect(store.forgetOrigin(SITE)).toBe(1)
-    store.grant(OTHER_GRANT)
-    expect(store.forgetAll()).toBe(1)
+    expect(store.revoke(TOKEN, SITE)).toBe(true)
+    store.dropPrincipal(`integration:${SITE}#other`)
+    store.forgetOrigin('https://third.example')
     await store.flush()
-    expect(readFileSync(path, 'utf8')).toContain(UNREAD)
+    for (const record of [UNREAD, NOT_AN_OBJECT, NAMES_NO_SITE, ELSEWHERE]) expect(readFileSync(path, 'utf8')).toContain(record)
+    store.forgetOrigin(OTHER)
+    await store.flush()
+    expect(readFileSync(path, 'utf8')).not.toContain(ELSEWHERE)
+    for (const record of [UNREAD, NOT_AN_OBJECT, NAMES_NO_SITE]) expect(readFileSync(path, 'utf8')).toContain(record)
+  })
+
+  it('is replaced by a grant the person gives for its principal and site, remembered or for this time, and neither is refused', async () => {
+    silence()
+    const path = fileIn()
+    writeGrants(path, [UNREAD, NOT_AN_OBJECT])
+    const store = createAccountSpecificGrants(path)
+    expect(store.grant(grant({ principal: FUTURE }))).toBe(true)
+    expect(store.get(FUTURE, SITE, HASH)?.duration).toBe('remembered')
+    await store.flush()
+    expect(readFileSync(path, 'utf8')).not.toContain('"scope"')
+    expect(readFileSync(path, 'utf8')).toContain(NOT_AN_OBJECT)
+    expect(createAccountSpecificGrants(path).get(FUTURE, SITE, HASH)?.principal).toBe(FUTURE)
+
+    writeGrants(path, [UNREAD, NOT_AN_OBJECT])
+    const visit = createAccountSpecificGrants(path)
+    expect(visit.grant(grant({ principal: FUTURE, duration: 'this-time' }))).toBe(true)
+    expect(visit.get(FUTURE, SITE, HASH)?.duration).toBe('this-time')
+    await visit.flush()
+    expect(readFileSync(path, 'utf8')).not.toContain(FUTURE)
+    expect(createAccountSpecificGrants(path).all()).toEqual([])
+  })
+
+  it('goes when a grant of its principal and site is dropped for a declaration that changed', async () => {
+    silence()
+    const path = fileIn()
+    writeGrants(path, [recordText(grant({ principal: FUTURE })), UNREAD])
+    const store = createAccountSpecificGrants(path)
+    expect(store.get(FUTURE, SITE, 'd'.repeat(64))).toBeUndefined()
+    await store.flush()
+    expect(readFileSync(path, 'utf8')).not.toContain(FUTURE)
     expect(createAccountSpecificGrants(path).all()).toEqual([])
   })
 
@@ -167,14 +211,14 @@ describe('an Account (specific) grants file this build cannot read as a whole', 
   it('is not written over when no copy can be made: a grant holds for this run, and the file is as it was', async () => {
     silence()
     const path = fileIn()
-    mkdirSync(`${path}.corrupt`, { recursive: true })
+    for (let n = 0; n < 64; n += 1) mkdirSync(`${path}.corrupt${n === 0 ? '' : `-${String(n)}`}`, { recursive: true })
     writeFileSync(path, '{ not json')
     const store = createAccountSpecificGrants(path)
     expect(store.grant(grant())).toBe(true)
     expect(store.get(TOKEN, SITE, HASH)).toBeDefined()
     await store.flush()
     expect(readFileSync(path, 'utf8')).toBe('{ not json')
-    expect(readdirSync(dirname(path)).sort()).toEqual(['account-specific.json', 'account-specific.json.corrupt'])
+    expect(readdirSync(dirname(path))).toHaveLength(65)
   })
 
   it('is not written over when it cannot be read, as a file too large to read: a grant holds for this run, and the file is as it was', async () => {
@@ -216,12 +260,12 @@ describe('a grant record this build can read but keeps', () => {
   it('is taken back by Clear data when it lies past the limit: none of the oldest comes back live', async () => {
     silence()
     const path = fileIn()
-    writeGrants(path, [...manyOf(MAX_ACCOUNT_SPECIFIC_GRANTS + 3), UNREAD])
+    writeGrants(path, [...manyOf(MAX_ACCOUNT_SPECIFIC_GRANTS + 3), NOT_AN_OBJECT])
     const store = createAccountSpecificGrants(path)
     expect(store.forgetAll()).toBe(MAX_ACCOUNT_SPECIFIC_GRANTS)
     await store.flush()
     expect(restart(path)).toEqual([])
-    expect(readFileSync(path, 'utf8')).toContain(UNREAD)
+    expect(readFileSync(path, 'utf8')).toContain(NOT_AN_OBJECT)
   })
 
   it('is taken back by the Delete of its site and no other site: the duplicates and the oldest of the site go, the others stay', async () => {
@@ -258,19 +302,49 @@ describe('a grant record this build can read but keeps', () => {
     expect(saved.map((each) => each.account.accountId)).toEqual(['third'])
   })
 
-  it('leaves a record that cannot be read in the file after a Delete, and says how many in the log, naming nothing', async () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(quiet)
+  it('is the one that wins when a grant is written twice: the newest, as the limit keeps', async () => {
+    silence()
     const path = fileIn()
-    writeGrants(path, [recordText(grant()), UNREAD, NOT_AN_OBJECT])
+    writeGrants(path, [recordText(grant()), DUPLICATE])
     const store = createAccountSpecificGrants(path)
-    store.all()
-    warn.mockClear()
-    store.forgetOrigin(SITE)
+    expect(store.get(TOKEN, SITE, HASH)?.account.accountId).toBe('second')
+    expect(store.revoke(TOKEN, SITE)).toBe(true)
     await store.flush()
-    expect(readFileSync(path, 'utf8')).toContain(UNREAD)
-    const lines = warn.mock.calls.map((call) => String(call[0]))
-    expect(lines).toHaveLength(1)
-    expect(lines[0]).toMatch(/\b1\b.*stay/)
-    expect(lines[0]).not.toMatch(/token-site|future|big/)
+    expect(restart(path)).toEqual([])
+  })
+})
+
+describe('what a report is told of the Account (specific) grants file', () => {
+  it('is how many records are kept, with fixed words and no record, principal or key', () => {
+    silence()
+    const path = fileIn()
+    writeGrants(path, [UNREAD, NOT_AN_OBJECT, recordText(grant())])
+    const notes: Array<{ summary: string, code: string, detail: string }> = []
+    createAccountSpecificGrants(path, { noteProblem: (problem) => { notes.push(problem) } }).all()
+    expect(notes).toHaveLength(1)
+    expect(notes[0]?.code).toBe('account-specific-kept')
+    expect(notes[0]?.detail).toContain('2')
+    expect(`${notes[0]?.summary ?? ''}${notes[0]?.detail ?? ''}`).not.toMatch(/token-site|future|big/)
+  })
+
+  it('is nothing when the file kept nothing', () => {
+    silence()
+    const path = fileIn()
+    writeGrants(path, [recordText(grant())])
+    const notes: unknown[] = []
+    createAccountSpecificGrants(path, { noteProblem: (problem) => { notes.push(problem) } }).all()
+    expect(notes).toEqual([])
+  })
+
+  it('is that the file can be neither read nor copied, once, when a grant is given for this run only', async () => {
+    silence()
+    const path = fileIn()
+    for (let n = 0; n < 64; n += 1) mkdirSync(`${path}.corrupt${n === 0 ? '' : `-${String(n)}`}`, { recursive: true })
+    writeFileSync(path, '{ not json')
+    const notes: Array<{ code: string }> = []
+    const store = createAccountSpecificGrants(path, { noteProblem: (problem) => { notes.push(problem) } })
+    expect(store.grant(grant())).toBe(true)
+    await store.flush()
+    expect(notes.map((note) => note.code)).toEqual(['account-specific-blocked'])
   })
 })

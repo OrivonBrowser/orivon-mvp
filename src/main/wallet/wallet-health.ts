@@ -11,7 +11,7 @@ export interface WalletFacts {
   /** What the first start decided; undefined until it has. */
   readonly outcome: FirstLaunchOutcome | undefined
   readonly accounts: readonly Pick<KeystoreAccountInfo, 'locked' | 'persisted'>[]
-  /** How many saved accounts the keystore file keeps that this version cannot use (`Keystore.keptCount`). */
+  /** How many saved accounts the keystore file keeps that this version cannot use (`Keystore.unusableCount`): not the repeats, the accounts past the limit or the values that are no account. */
   readonly kept?: number
 }
 
