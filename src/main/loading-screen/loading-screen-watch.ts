@@ -41,6 +41,8 @@ export function watchLoadingScreen (contents: WebContents, deps: LoadingScreenDe
   let committed = false
   // Where the navigation is now: a redirect moves it (`ipfs.orivon/<name>` to the name's own origin), and the steps of the load are reported under that host.
   let target = ''
+  // When the navigation began, kept through its redirects: the cover follows the load that started with it, never one a kept mount reports from before.
+  let began = 0
 
   const withdraw = (): void => {
     if (timer !== undefined) clearTimeout(timer)
@@ -59,7 +61,7 @@ export function watchLoadingScreen (contents: WebContents, deps: LoadingScreenDe
       tabId: found.tabId,
       slot: 'cover',
       overlay: LOADING_SCREEN_OVERLAY,
-      payload: { url },
+      payload: { url, startedAt: began },
       closed: () => {
         mine.ended = true
         if (cover === mine) cover = undefined
@@ -75,6 +77,7 @@ export function watchLoadingScreen (contents: WebContents, deps: LoadingScreenDe
     if (found === null) return
     committed = false
     target = details.url
+    began = Date.now()
     deps.prewarm(found.window)
     if (timer !== undefined) clearTimeout(timer)
     timer = undefined

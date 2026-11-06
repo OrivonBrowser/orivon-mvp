@@ -40,16 +40,22 @@ function asText (value: unknown): SetupText | undefined {
   return title.length <= TEXT_TITLE_LIMIT && detail.length <= TEXT_DETAIL_LIMIT ? { title, detail, busy } : undefined
 }
 
-/** `{ url }`, worded by the protocol; or `{ url, text }`, worded by the caller. Anything else is refused whole. */
-function asAsk (payload: unknown): { url: string, text: SetupText | undefined } | undefined {
+const ASK_KEYS: ReadonlySet<string> = new Set(['url', 'text', 'startedAt'])
+
+/**
+ * `{ url }`, worded by the protocol; or `{ url, text }`, worded by the caller. A tab's navigation adds `startedAt`, the time it began: the
+ * load the screen follows is the one that started with it. Anything else is refused whole.
+ */
+function asAsk (payload: unknown): { url: string, text: SetupText | undefined, startedAt: number | undefined } | undefined {
   if (typeof payload !== 'object' || payload === null || Array.isArray(payload)) return undefined
-  const keys = Object.keys(payload)
-  const { url, text } = payload as { url?: unknown, text?: unknown }
+  if (!Object.keys(payload).every((key) => ASK_KEYS.has(key))) return undefined
+  const { url, text, startedAt } = payload as { url?: unknown, text?: unknown, startedAt?: unknown }
   if (typeof url !== 'string' || url.length > URL_LIMIT) return undefined
-  if (keys.length === 1) return { url, text: undefined }
-  if (keys.length !== 2 || !Object.hasOwn(payload, 'text')) return undefined
+  if (Object.hasOwn(payload, 'startedAt') && !(typeof startedAt === 'number' && Number.isFinite(startedAt) && startedAt >= 0)) return undefined
+  const since = typeof startedAt === 'number' ? startedAt : undefined
+  if (!Object.hasOwn(payload, 'text')) return { url, text: undefined, startedAt: since }
   const words = asText(text)
-  return words === undefined ? undefined : { url, text: words }
+  return words === undefined ? undefined : { url, text: words, startedAt: since }
 }
 
 type Ask = NonNullable<ReturnType<typeof asAsk>>
@@ -95,20 +101,21 @@ export const loadingScreenOverlay: OverlayDef = {
       given = undefined
     }
     /**
-     * Follows the load of `ask`'s address: the same one keeps its subscription, a newer navigation moves to its own host. Words a caller brought have no load to follow.
+     * Follows the load of `ask`'s address: the same one keeps its subscription, a newer navigation (or another start of the same address) moves to its own. Words a caller brought have no load to follow.
      * The store may tell what it holds before `onLoadProgress` returns or a moment after; either way it reaches the page after the show that opened the screen, not before it:
      * a page that is warm already would take an earlier report for the previous load's and start over.
      */
     const follow = (ask: Ask): void => {
       const load = ask.text === undefined ? loadOf(ask.url) : undefined
-      const key = load === undefined ? undefined : `${load.host} ${load.partition}`
+      const key = load === undefined ? undefined : `${load.host} ${load.partition} ${String(ask.startedAt)}`
       if (key === following?.key) return
       unfollow()
       if (load === undefined || key === undefined) return
       let current = true
       let afterShow = false
       const unsubscribe = onLoadProgress(load.host, load.partition, (steps) => {
-        if (!current) return
+        // A load that began before this navigation is a kept mount's earlier one: until a newer reports, the plain screen stands.
+        if (!current || (ask.startedAt !== undefined && steps.startedAt < ask.startedAt)) return
         latest = stepsForScreen(steps)
         if (!afterShow) return
         given = latest
