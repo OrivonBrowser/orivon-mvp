@@ -194,7 +194,7 @@ describe('the marks the build bundles', () => {
     for (const { name, bytes } of files) {
       const verdict = vetIcon(bytes)
       if (!verdict.ok) continue
-      expect(takesBuiltInPlace('Some feed', verdict.digest, new Set()), name).toBe(true)
+      expect(takesBuiltInPlace('Some feed', verdict.digest, builtInNamesOf([], [])), name).toBe(true)
     }
   })
 })
