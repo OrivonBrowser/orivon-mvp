@@ -6684,3 +6684,69 @@ PT-S11-19b-5  Closing the tab, deleting the site and clearing cached data leave 
   Evidence:  The values returned, the second computer's answers over the hour, the site's list after Delete, and the node's list of provided roots and keys
   Status:    open
 ````
+### S11-10b The AI agent that comes with the browser: its files, its first run, its panel and its conversations
+
+````
+PT-S11-10b-1  The first question of the browser's own AI agent reads plainly, and the agent does nothing before the answer, on Windows and macOS
+  Added:     2026-11-06, S11-10b, branch wip/int-S11-10b
+  Check:     That the first time the panel of the agent that comes with the browser opens, the question names the agent, says it has no network of its own and can use nothing until something is allowed, lists the AI model it asks for in words a person can follow, and that no agent page runs until the answer
+  Why here:  The end-to-end spec reads the question's text and the host list headless on Linux. Only a person reading the real panel on each system judges that the words are plain, that Not now is the first and safe button, and that the question is not mistaken for a site's
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile, a real AI model added under Integrations (a key or a local server), and AI agents turned on in Settings
+  Steps:     1. Open the side panel on AI agent with the shortcut. 2. Read the question in light, then in dark. 3. Look for any agent window or process before answering. 4. Press Not now and write "hello" in the panel. 5. Close the panel, open it again, then allow the model from the agent's row on Integrations and write "hello" again
+  Expected:  Step 2: the title names the agent, the message says it works like an agent from any site, has no network of its own and can use nothing until something is allowed, and one row asks for the AI model; Not now is the first button and Allow the second. Step 3: no page of the agent shows, and the list of processes holds none for it. Step 4: the panel opens and answers that the agent is not allowed to use the model, with where to allow it. Step 5: no second question; after the grant the agent answers
+  Failure:   A question that offers more than the model, or words that suggest a site made the agent: the question is not the browser's own. Allow as the first button: the safe answer is not the default. An answer to "hello" after Not now: the grant is not what the page was held to
+  Evidence:  Screenshots of the question in light and dark and of the answer in step 4 on each system
+  Status:    open
+````
+
+````
+PT-S11-10b-2  A message is answered as the real model writes it, and Stop ends the request, on Windows and macOS
+  Added:     2026-11-06, S11-10b, branch wip/int-S11-10b
+  Check:     That with a real AI model behind LLM_0_1, a question to the agent is answered a piece at a time, that Stop ends the answer within a moment and the answer reads as stopped, that the provider stops sending (the model's own usage page, or the local server's log, shows the request ended), and that the next question is answered normally
+  Why here:  The end-to-end spec uses a scripted model that waits on a timer. Only a real provider shows that a stopped stream is closed at the provider and that nothing is billed for the rest
+  Setup:     The profile of PT-S11-10b-1 after the model was allowed, a real provider that streams, and a way to see its requests (its usage page or a local server's log)
+  Steps:     1. Ask for a long answer, such as a story of two thousand words. 2. Watch the text arrive. 3. Press Stop after a few lines. 4. Read the panel and the provider's log. 5. Ask a short question
+  Expected:  Step 2: the words arrive over time, not all at once. Step 3: the text stops growing at once and the box takes a message. Step 4: the answer is marked as stopped and the provider's log shows the request ended where Stop was pressed. Step 5: a normal answer
+  Failure:   A text that goes on after Stop: the stream was not withdrawn. A provider that finishes the story: the request was not closed. An answer that appears whole at the end: the stream is buffered
+  Evidence:  A screenshot of step 4 and the provider's log lines for the request, on each system
+  Status:    open
+````
+
+````
+PT-S11-10b-3  Conversations survive a restart, the cap is told to the person, and Delete its data removes them, on Windows and macOS
+  Added:     2026-11-06, S11-10b, branch wip/int-S11-10b
+  Check:     That conversations are listed after quitting and starting the browser, that a conversation grown to its cap stops taking messages with a plain line, that past forty conversations the oldest go and the person is told, that Delete its data on the agent's Integrations page removes them after two presses, and that the profile folder holds no conversation text outside the agent's own session
+  Why here:  The end-to-end spec relaunches on a scratch profile on Linux. Only the real profile on each system shows that the data lives where the removal reaches it, and that the system's search and backup tools do not find a conversation in a file of the browser's
+  Setup:     A test build of this branch on a Windows and a macOS computer, with the profile of PT-S11-10b-2
+  Steps:     1. Write a distinctive phrase in a conversation, quit and start the browser, and open the panel. 2. Search the profile folder for the phrase with the system's own search. 3. Paste messages of eight thousand characters into one conversation until it stops taking messages. 4. Start forty-one conversations. 5. Open the agent's row on Integrations and press Delete its data twice, then open the panel. 6. Open orivon://report and read the aiAgent block
+  Expected:  Step 1: the conversation is listed and opens. Step 2: the phrase is found only inside the agent's own session folder, in no file the browser keeps for backup or sync. Step 3: a line says the conversation is full and to start a new one. Step 4: the first conversation is gone and a notice says the oldest was deleted. Step 5: the panel says what the agent kept was deleted, and after starting it again the list is empty; the answer to the first-run question is still in place. Step 6: counts of conversations and bytes, no words
+  Failure:   The phrase in a file outside the session: conversations are kept somewhere the removal does not reach. A cap that deletes silently: the person is not told. Delete its data that also resets the grant: it removes more than its data
+  Evidence:  The search results of step 2, screenshots of steps 3 to 5 and the report's block on each system
+  Status:    open
+````
+
+````
+PT-S11-10b-4  The agent's files match their pin on a packaged build, and the panel is readable and usable by keyboard and screen reader, on Windows and macOS
+  Added:     2026-11-06, S11-10b, branch wip/int-S11-10b
+  Check:     That on a packaged build the bug report says the agent's files match the pin they were built with, and that the panel reads well in light and dark at the side panel's narrowest width and with the system's largest text, takes keyboard input (Enter sends, Shift+Enter adds a line, Tab reaches every control) and is read by a screen reader in order
+  Why here:  The end-to-end spec reads one launch from source. Only the packaged build shows that the bundle embedded at the build is the one that is checked, and only a person with a screen reader and large text shows that the panel is usable
+  Setup:     A packaged build of this branch on a Windows and a macOS computer, the profile of PT-S11-10b-2, the system's largest text size and its screen reader on
+  Steps:     1. Open orivon://report and read the aiAgent block. 2. Open the panel at the narrowest width, in light and in dark. 3. Press Tab through the panel from the address bar. 4. Type two lines with Shift+Enter and send with Enter. 5. Read a conversation with the screen reader. 6. Open the list of conversations and delete one
+  Expected:  Step 1: the files are reported as matching, with a hash. Step 2: nothing is cut at a side, the text box and the buttons stay visible and the text is legible in both schemes. Step 3: the focus visits Conversations, New, the text box, Send (Stop while an answer is written) in that order, each with a visible ring. Step 4: both lines are sent as one message. Step 5: the screen reader reads who said each message and its text, and the answer as it arrives. Step 6: the conversation goes after one press and the count falls
+  Failure:   A report that reads mismatch or absent on a packaged build: the bundle embedded at the build is not the one checked. A control the keyboard cannot reach: the panel is not usable without a mouse. A message the screen reader does not announce as it arrives: the live region is missing
+  Evidence:  The report's block, screenshots of step 2 in light and dark, and the screen reader's reading of step 5, on each system
+  Status:    open
+````
+
+````
+PT-S11-10b-5  Adding an agent from a site while the AI agent panel is open on "AI agents are off" asks in an order a person can follow, on Windows and macOS
+  Added:     2026-11-06, S11-10b, branch wip/int-S11-10b
+  Check:     That when the panel is open on the entry that says AI agents are off, and the person adds an agent from a site (which turns AI agents on), the questions that follow come one at a time and make sense in the order they come: the agent that comes with the browser asks what it may use (it is still the one in use), and the question about replacing it follows, and that nothing of either agent runs before its question is answered
+  Why here:  The end-to-end specs open the panel before or after the add, never during it. Only a person reading the two questions in a row judges whether the first reads as noise before the second, and whether Not now then Replace leaves the profile as they would expect
+  Setup:     A test build of this branch on a Windows and a macOS computer, a fresh profile, an AI model added under Integrations, and a site that offers an AI agent
+  Steps:     1. Open the side panel on AI agent with the shortcut and leave it open. 2. Add the agent from the site and press Add to browser. 3. Read the first question that appears and press Not now. 4. Read the question that follows and press Replace. 5. Look at the panel
+  Expected:  Step 3: the question is the browser's own agent's, titled with its name, and nothing of it runs until it is answered. Step 4: the question names the site's agent and says the browser's own stays installed but idle. Step 5: the panel shows the site's agent under the browser's frame, and the browser's own agent keeps no host
+  Failure:   Both questions at once, or the second never shown after the first: the questions block each other. The browser's own agent running after Replace: the panel started it on the old state
+  Evidence:  Screenshots of steps 3 to 5 on each system
+  Status:    open
+````

@@ -63,7 +63,7 @@ export interface LaunchOptions {
   readonly reuse?: string
   /** The servers of an earlier launch, to run on again. */
   readonly rig?: Rig
-  /** The colour scheme the shell starts in. */
+  /** The colour scheme the shell runs in; a launch with none follows the system. */
   readonly scheme?: 'light' | 'dark'
 }
 

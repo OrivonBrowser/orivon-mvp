@@ -346,6 +346,9 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
         }
         case 'restart':
           return isText(request.id, MAX_ID_LENGTH) ? entry.restart(request.id) : INVALID
+        case 'clearData':
+          if (service.privateSession) return reply('private-session')
+          return isText(request.id, MAX_ID_LENGTH) ? await entry.clearData(request.id) : INVALID
         case 'libraries':
           return { ok: true, libraries: deps.libraries?.list() ?? [] }
         case 'removeLibrary': {

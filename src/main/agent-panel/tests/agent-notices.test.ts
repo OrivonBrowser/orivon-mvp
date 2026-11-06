@@ -2,13 +2,14 @@ import { describe, expect, it } from 'vitest'
 import { noticeOf } from '../agent-notices.js'
 import type { AgentState } from '../agent-page.js'
 
-const ready: AgentState = { kind: 'ready', page: { principal: 'integration:https://a.example#helper', origin: 'https://a.example', declarationId: 'helper', name: 'Helper', site: 'a.example', url: 'https://a.example/panel.html' } }
+const ready: AgentState = { kind: 'ready', page: { principal: 'integration:https://a.example#helper', origin: 'https://a.example', declarationId: 'helper', name: 'Helper', site: 'a.example', builtIn: false, url: 'https://a.example/panel.html' } }
 
 describe('what the AI agent entry says when it has no page', () => {
-  it('says plainly that no agent is in use and points to Integrations, AI agent, promising none of the browser\'s own', () => {
+  it('says plainly that no agent is in use and points to Integrations, AI agent, and offering the one that comes with Orivon', () => {
     const notice = noticeOf({ kind: 'none' })
     expect(notice.text).toContain('No AI agent is in use')
     expect(notice.text).toContain('Integrations, AI agent')
+    expect(notice.text).toContain('the one that comes with Orivon')
     expect(notice.link).toEqual({ label: 'Open Integrations, AI agent', goes: 'integrations' })
   })
 
@@ -34,6 +35,12 @@ describe('what the AI agent entry says when it has no page', () => {
     const notice = noticeOf(ready, 'stopped')
     expect(notice.text).toContain('was stopped')
     expect(notice.text).toContain('starts again, fresh')
+    expect(notice.link).toEqual({ label: 'Start it again', goes: 'start' })
+  })
+
+  it('says after its data was deleted that what it kept is gone and that it starts fresh, with a way to start it', () => {
+    const notice = noticeOf(ready, 'cleared')
+    expect(notice.text).toBe('What Helper kept was deleted, and what it was doing has ended. It starts again, fresh, when you open it.')
     expect(notice.link).toEqual({ label: 'Start it again', goes: 'start' })
   })
 

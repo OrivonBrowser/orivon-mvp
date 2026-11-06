@@ -10,6 +10,20 @@ export function setAgentReader (next: typeof reader): void {
   reader = next
 }
 
+let refresher: () => Promise<void> = async () => {}
+
+/** What fills in the readings that take a moment to get (the built-in agent's session says how much it keeps), set once by the agent's panel. */
+export function setAgentRefresh (next: typeof refresher): void {
+  refresher = next
+}
+
+/** Brings the agent's reading up to date; it never rejects, so a report that cannot is still a report. */
+export async function refreshAgentReading (): Promise<void> {
+  try {
+    await refresher()
+  } catch { /* the reading keeps what it last held */ }
+}
+
 /** The agent's state as of now, for the `browser` block of a report. It never throws: a report that cannot read it is still a report. */
 export function agentReading (): AgentReading {
   try {
