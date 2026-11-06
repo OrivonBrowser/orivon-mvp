@@ -3,7 +3,10 @@
 // principals that asked the node to keep something, the only ones whose pins Delete has to let go of, and the keys of the Swarm chunk rows
 // the verifier host still has to delete for a partition that was given up. All are cleared with the partition salt, because clearing
 // cached data deletes the node's database and replaces the host's chunk file. What the file holds that this build does not hold (a record it
-// cannot read, one past its room, a key of the file it does not know) is kept as the file has it through every save, until the clear.
+// cannot read, one past its room, a key of the file it does not know) is kept as the file has it through every save, until the clear. A
+// generation this build cannot read for a principal's key leaves that partition unnamed: naming it from 0 would reuse the name a Delete retired, so
+// code storage for that principal fails, and a Delete never writes a lower generation over it. A file that cannot be used as a whole, or is of another
+// version, stops code storage for every principal until the clear, for the same reason.
 
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, rmSync } from 'node:fs'
@@ -12,10 +15,11 @@ import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
 import { parsePrincipal } from '../../broker/policy/principal.js'
 import { isRecord, readStoredFile, setAside } from '../integrations/stored-file.js'
 import type { Log } from '../integrations/stored-file.js'
-import { NO_KEPT, scanKept, writtenList, writtenMembers } from '../integrations/kept-list.js'
+import { NO_KEPT, keepsName, scanKept, writtenList, writtenMembers } from '../integrations/kept-list.js'
 import type { KeptLayout, KeptShape } from '../integrations/kept-list.js'
-import { composeReplacing, fileText, withoutRepeats } from '../integrations/kept-stores.js'
+import { composeReplacing, fileText, noteStore, prefixed, withoutNamed, withoutRepeats } from '../integrations/kept-stores.js'
 import { unknownMembers } from '../integrations/unread-rows.js'
+import { noteProblem } from '../diagnostics/problem-hook.js'
 import type { HostReplies } from '../../protocols/verifier-host/protocol.js'
 import { swarmChunkFile } from '../../protocols/verifier-host/swarm-chunk-files.js'
 import { chunkStoreKeys } from '../../protocols/verifier-host/swarm-chunk-sites.js'
@@ -36,7 +40,11 @@ const CHUNK_KEY = /^[A-Za-z0-9_-]{43}$/
 const MAX_GENERATION = 1_000_000_000
 const CONTAINERS = ['generations', 'kept', 'read', 'chunks'] as const
 type Container = typeof CONTAINERS[number]
-const FILE_KEYS: ReadonlySet<string> = new Set(CONTAINERS)
+const FILE_VERSION = 1
+const FILE_KEYS: ReadonlySet<string> = new Set(['version', ...CONTAINERS])
+const STORE = 'code-partitions'
+const CODE_PARTITIONS_FILE = 'code-partitions.json'
+const WORDS = { area: STORE, what: 'The code partitions' } as const
 
 interface State {
   readonly generations: Map<string, number>
@@ -70,6 +78,7 @@ const generationShape: KeptShape<Generation> = {
 const textsShape = (fits: (value: string) => boolean, max: number): KeptShape<string> => ({
   read: (value) => typeof value === 'string' && fits(value) ? value : undefined,
   keyOf: (text) => text,
+  nameOf: (value) => typeof value === 'string' ? value : undefined,
   write: (text) => JSON.stringify(text),
   limit: { max, keep: 'last' }
 })
@@ -109,20 +118,28 @@ function originOfKeeper (principal: string): string | undefined {
 export class CodePartitions {
   private state: State | undefined
   private unread: Unread = EMPTY_UNREAD
-  /** The file is there and could be neither read nor copied beside itself: nothing is written over it. */
+  /** The file could not be used as a whole, or is of another version: no partition is named from it, and nothing is written over it, until the clear. */
   private blocked = false
   private salted: string | undefined
   private readonly path: string
 
   /** @param salt the partition salt (`VerifierStore.partitionSalt`); the generations are keyed by a hash made with it, so the file is not a list of the sites deleted */
-  constructor (private readonly dir: string, private readonly salt: () => string, private readonly log: Log = (message) => { console.warn(message) }) {
-    this.path = join(dir, 'code-partitions.json')
+  private readonly log: Log
+
+  constructor (private readonly dir: string, private readonly salt: () => string, log: Log = (message) => { console.warn(message) }) {
+    this.log = prefixed(log, STORE)
+    this.path = join(dir, CODE_PARTITIONS_FILE)
   }
 
-  /** How many times the principal's partition in `profile` (undefined: the shared one) has been retired: 0 until then, which is `code:<principal>` or `code:<profile>:<principal>`. */
+  /**
+   * How many times the principal's partition in `profile` (undefined: the shared one) has been retired: 0 until then, which is `code:<principal>` or `code:<profile>:<principal>`.
+   * Throws when the file cannot be used, or holds a generation for this partition that this build cannot read: its name is not known, and 0 would be the name a Delete retired.
+   */
   generationOf (principal: string, profile?: Profile): number {
     const key = this.keyOf(principal, profile)
-    return this.loaded().generations.get(key) ?? 0
+    const { generations } = this.loaded()
+    this.assertNamed(key)
+    return generations.get(key) ?? 0
   }
 
   /**
@@ -178,6 +195,7 @@ export class CodePartitions {
   retire (principal: string, profile?: Profile): void {
     const key = this.keyOf(principal, profile)
     const { generations, kept, read } = this.loaded()
+    this.assertNamed(key)
     this.queueChunks(codePartition(principal, generations.get(key) ?? 0, profile))
     const next = Math.min((generations.get(key) ?? 0) + 1, MAX_GENERATION)
     generations.delete(key)
@@ -189,6 +207,8 @@ export class CodePartitions {
     if (profile === undefined) {
       kept.delete(principal)
       read.delete(principal)
+      const { layouts } = this.unread
+      this.unread = { ...this.unread, layouts: { ...layouts, kept: withoutNamed(layouts.kept, (name) => name === principal), read: withoutNamed(layouts.read, (name) => name === principal) } }
     }
     this.save()
   }
@@ -208,10 +228,16 @@ export class CodePartitions {
   chunksForgotten (keys: readonly string[]): void {
     const { chunks } = this.loaded()
     for (const key of keys) chunks.delete(key)
+    const gone = new Set(keys)
+    const { layouts } = this.unread
+    this.unread = { ...this.unread, layouts: { ...layouts, chunks: withoutNamed(layouts.chunks, (name) => gone.has(name)) } }
     this.save()
   }
 
-  /** Forgets everything, in memory and on disk, what the file holds that this build cannot read included: the node's database is gone, and so is everything these name. */
+  /**
+   * Forgets everything, in memory and on disk, what the file holds that this build cannot read included, and the members of the file it does not know: the salt the keys were
+   * made with is replaced with it, the node's database is gone, and so is everything these name. It is also what ends a stop of code storage.
+   */
   clear (): void {
     this.state = emptyState()
     this.unread = EMPTY_UNREAD
@@ -235,6 +261,20 @@ export class CodePartitions {
     }
   }
 
+  /** Throws when no partition can be named from the file: it cannot be used, or it holds a generation for `key` that this build cannot read. */
+  private assertNamed (key: string): void {
+    if (this.blocked) throw new Error('code storage is stopped: the file that names the partitions of code cannot be used')
+    if (!keepsName(this.unread.layouts.generations, key)) return
+    noteProblem({ area: STORE, summary: 'Code storage is stopped for a site or an integration: the file holds a generation for its partition that this build cannot read.', code: 'generation-unread', detail: CODE_PARTITIONS_FILE })
+    throw new Error('code storage is stopped for this principal: the file holds a generation for its partition that this build cannot read')
+  }
+
+  /** Stops code storage until the clear, and tells a report. */
+  private stop (why: string): void {
+    this.blocked = true
+    noteProblem({ area: STORE, summary: 'Code storage is stopped: the file that names the partitions of code cannot be used. Clearing the cached data starts it again.', code: why, detail: CODE_PARTITIONS_FILE })
+  }
+
   private keyOf (principal: string, profile?: Profile): string {
     this.salted ??= this.salt()
     return createHash('sha256').update(`orivon-code-partition\0${this.salted}\0${profile ?? ''}\0${principal}`).digest('hex')
@@ -245,17 +285,18 @@ export class CodePartitions {
     return this.state
   }
 
-  /** Reads the file. A file that is missing starts the state empty; one that cannot be used is copied beside itself first. */
+  /** Reads the file. A file that is missing starts the state empty. One that cannot be used (it is copied beside itself first), or is of another version, stops code storage; a file with no version is of version 1. */
   private fromDisk (): State {
     const read = readStoredFile(this.path, undefined, this.log)
     if (read.kind !== 'read') {
-      this.blocked = read.kind === 'unreadable' && !read.kept
+      if (read.kind === 'unreadable') this.stop('unusable')
       return emptyState()
     }
     const wrong = CONTAINERS.find((name) => read.file[name] !== undefined && !(name === 'generations' ? isRecord(read.file[name]) : Array.isArray(read.file[name])))
-    if (wrong !== undefined) {
-      const aside = setAside(this.path, `holds no ${wrong === 'generations' ? 'object' : 'list'} of ${wrong}`, this.log)
-      this.blocked = aside.kind === 'unreadable' && !aside.kept
+    const versioned = read.file['version'] === undefined || read.file['version'] === FILE_VERSION
+    if (wrong !== undefined || !versioned) {
+      setAside(this.path, wrong === undefined ? 'is not a file of a version this build reads' : `holds no ${wrong === 'generations' ? 'object' : 'list'} of ${wrong}`, this.log)
+      this.stop(wrong === undefined ? 'other-version' : 'unusable')
       return emptyState()
     }
     const listed = (name: keyof typeof SHAPES) => scanKept(SHAPES[name], withoutRepeats(SHAPES[name], writtenList(read.file[name] as unknown[] | undefined ?? [], read.text, name)), '')
@@ -265,13 +306,14 @@ export class CodePartitions {
     const chunks = listed('chunks')
     this.unread = { layouts: { generations: generations.layout, kept: kept.layout, read: reading.layout, chunks: chunks.layout }, top: unknownMembers(undefined, read.text, FILE_KEYS) }
     const count = [generations, kept, reading, chunks].reduce((sum, each) => sum + each.layout.kept.length, 0)
-    if (count > 0) this.log(`[orivon] ${String(count)} records of the code partitions cannot be read by this build and are kept as the file has them`)
+    if (count > 0) this.log(`${String(count)} records cannot be read by this build, or are past the room it has, and are kept as the file has them`)
+    noteStore(WORDS, undefined, count, CODE_PARTITIONS_FILE)
     return { generations: new Map(generations.records), kept: new Set(kept.records), read: new Set(reading.records), chunks: new Set(chunks.records) }
   }
 
   private save (): void {
     const { generations, kept, read, chunks } = this.loaded()
-    if (this.blocked) throw new Error('code-partitions.json could not be read and is not written over')
+    if (this.blocked) throw new Error('code storage is stopped: code-partitions.json cannot be used and is not written over')
     mkdirSync(this.dir, { recursive: true })
     const { layouts } = this.unread
     const composed = {
@@ -280,7 +322,7 @@ export class CodePartitions {
       read: composeReplacing(SHAPES.read, [...read], layouts.read),
       chunks: composeReplacing(SHAPES.chunks, [...chunks], layouts.chunks)
     }
-    const members = [`"generations":{${composed.generations.parts.join(',')}}`, ...(['kept', 'read', 'chunks'] as const).map((name) => `"${name}":[${composed[name].parts.join(',')}]`)]
+    const members = [`"version":${String(FILE_VERSION)}`, `"generations":{${composed.generations.parts.join(',')}}`, ...(['kept', 'read', 'chunks'] as const).map((name) => `"${name}":[${composed[name].parts.join(',')}]`)]
     writeFileAtomic(this.path, fileText(members, this.unread.top))
     this.unread = { ...this.unread, layouts: { generations: composed.generations.layout, kept: composed.kept.layout, read: composed.read.layout, chunks: composed.chunks.layout } }
   }
@@ -361,10 +403,18 @@ export function createCodeFilesForgetter (deps: CodeFilesForgetDeps): (principal
         }
       }
     } finally {
-      // The shared partition last: it is the one that forgets the principal kept anything.
-      for (const profile of [...profiles].sort((a, b) => Number(a === undefined) - Number(b === undefined))) partitions.retire(principal, profile)
+      // The shared partition last: it is the one that forgets the principal kept anything. A partition that cannot be named anew (its generation is one this build cannot read) does not stop the others from being.
+      const unnamed: unknown[] = []
+      for (const profile of [...profiles].sort((a, b) => Number(a === undefined) - Number(b === undefined))) {
+        try {
+          partitions.retire(principal, profile)
+        } catch (error) {
+          unnamed.push(error)
+        }
+      }
       // The page of a site mounts in the partition named by its origin, which a retirement does not rename.
       if (parsePrincipal(principal)?.kind === 'site') partitions.forgetChunksOf(principal)
+      if (unnamed.length > 0) throw unnamed[0]
     }
     await deps.deliverChunks?.()
     if (remains !== undefined) throw new Error(`the IPFS node may still hold files this site kept: ${remains}`)
