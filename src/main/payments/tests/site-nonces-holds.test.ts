@@ -323,7 +323,7 @@ describe('the transactions a site signed at one nonce', () => {
     expect(w.ledger.heldAt(KEY, 7)).toBe(false)
   })
 
-  it('holds a nonce the page names above the free one when every nonce up to it is held, and takes it when the send is told', async () => {
+  it('holds a nonce the page names above the free one when every nonce up to it is held, and takes it when its send is told after the send of the nonce below it', async () => {
     const w = await world(7)
     w.fixture.auto.answer = 'confirm'
     const first = await w.send() as Uint8Array
@@ -332,13 +332,11 @@ describe('the transactions a site signed at one nonce', () => {
     expect(nonceOf(swap)).toBe(8)
     w.pool(swap)
     expect(w.ledger.heldAt(KEY, 8)).toBe(true)
+    w.door.sent(ETH_ADDRESS_0, first, 'sent')
     w.door.sent(ETH_ADDRESS_0, swap, 'sent')
     expect(w.ledger.heldAt(KEY, 8)).toBe(false)
     expect(w.ledger.floorOf(KEY)).toBe(9)
-    const paying = w.payment()
-    w.mine(first)
-    await pass(w, 2 * PROBE_EVERY_MS)
-    expect(await paying).toBe(9)
+    expect(await w.payment()).toBe(9)
   })
 
   it('holds that nonce while its sheet is open, and gives it back when the person rejects it, with the first transaction still held', async () => {
@@ -353,6 +351,46 @@ describe('the transactions a site signed at one nonce', () => {
     expect(await codeOf(signing)).toBe('denied')
     expect(w.ledger.heldAt(KEY, 8)).toBe(false)
     expect(w.ledger.heldAt(KEY, 7)).toBe(true)
+  })
+
+  /** An unnamed sheet holds 7 and the page names 8, which is held because 7 is; the person rejects 7, approves 8, and the send of 8 is told. */
+  async function eightSentWithSevenGone () {
+    const w = await world(7)
+    const unnamed = w.send()
+    const first = await nextSheet(w.fixture, 0)
+    const named = w.send({ ...site, nonce: 8 })
+    const second = await nextSheet(w.fixture, 1)
+    expect(w.ledger.heldAt(KEY, 8)).toBe(true)
+    first.answer('reject')
+    expect(await codeOf(unnamed)).toBe('denied')
+    second.answer('confirm')
+    const raw = await named as Uint8Array
+    w.pool(raw)
+    w.door.sent(ETH_ADDRESS_0, raw, 'sent')
+    return { w, raw }
+  }
+
+  it('does not take a nonce above the free one when its send is told while the nonce below it was rejected, and keeps it held, so no payment is begun behind a gap', async () => {
+    const { w } = await eightSentWithSevenGone()
+    expect(w.ledger.floorOf(KEY)).toBe(0)
+    expect(w.ledger.heldAt(KEY, 8)).toBe(true)
+    expect(await waits(w.payment())).toBe(true)
+  })
+
+  it('lets a payment fill the gap once the node does not know the transaction above it, and begins after both once a block has them', async () => {
+    const gone = await eightSentWithSevenGone()
+    const filling = gone.w.payment()
+    gone.w.node.pool.clear()
+    await pass(gone.w, UNCONFIRMED_HOLD_MS + 2 * PROBE_EVERY_MS)
+    expect(await filling).toBe(7)
+
+    const mined = await eightSentWithSevenGone()
+    const after = mined.w.payment()
+    mined.w.node.count = 9
+    mined.w.node.pool.clear()
+    await pass(mined.w, 2 * PROBE_EVERY_MS)
+    expect(await after).toBe(9)
+    expect(mined.w.ledger.floorOf(KEY)).toBe(9)
   })
 
   it('does not hold a nonce past a gap, which nothing will fill, and takes nothing for it', async () => {
@@ -449,5 +487,62 @@ describe('the end of the hold of a site\'s transaction', () => {
     const text = w.doorLogs.join('\n').toLowerCase()
     for (const secret of [ETH_ADDRESS_0.toLowerCase(), txidOf(raw).toLowerCase(), SITE]) expect(text).not.toContain(secret.toLowerCase())
     expect(w.ledger.heldAt(KEY, 7)).toBe(true)
+  })
+})
+
+describe('a transaction of a site that ends late, after the person let go of the hold it was part of', () => {
+  const fast = { ...site, nonce: 7, maxFeePerGas: '0x6fc23ac00', maxPriorityFeePerGas: '0x3b9aca00' }
+  const PAYMENT_TX = `0x${'7'.padStart(64, '0')}`
+
+  /** A transaction signed at 7 that the node knows, and a speed-up of it whose sheet is open when the person lets go of the first. */
+  async function speedUpOpenAfterLetGo () {
+    const w = await world(7)
+    w.fixture.auto.answer = 'confirm'
+    const first = await w.send() as Uint8Array
+    w.pool(first)
+    w.fixture.auto.answer = undefined
+    const signing = w.send(fast)
+    const sheet = await nextSheet(w.fixture, 1)
+    w.ledger.letGo(txidOf(first))
+    expect(w.ledger.heldAt(KEY, 7)).toBe(false)
+    return { w, first, signing, sheet }
+  }
+
+  it('keeps the hold of a payment that read its nonce after the Let go as the payment\'s own when the speed-up is signed and then sent, so no payment is begun over it', async () => {
+    const { w, first, signing, sheet } = await speedUpOpenAfterLetGo()
+    const turn = await w.insideTurn()
+    expect(turn.read.nonce).toBe(7)
+    sheet.answer('confirm')
+    const faster = await signing as Uint8Array
+    w.pool(faster)
+    expect(await turn.signs()).toBe(7)
+    expect(w.ledger.holdsOf(KEY)).toEqual([{ nonce: 7 }])
+    w.door.sent(ETH_ADDRESS_0, faster, 'sent')
+    expect(w.ledger.holdsOf(KEY)).toEqual([{ nonce: 7 }])
+    expect(w.ledger.holdOn(PAYMENT_TX)).toBeDefined()
+    expect(w.ledger.holdOn(txidOf(first))).toBeUndefined()
+    w.node.pool.clear()
+    w.node.pool.add(PAYMENT_TX)
+    w.time.advance(UNCONFIRMED_HOLD_MS + 1)
+    expect(w.ledger.heldAt(KEY, 7)).toBe(true)
+    const next = w.payment()
+    await pass(w, 2 * PROBE_EVERY_MS)
+    expect(await waits(next)).toBe(true)
+  })
+
+  it('does not hold a nonce again for the transaction the person let go of when the speed-up that was open is rejected afterwards', async () => {
+    const { w, signing, sheet } = await speedUpOpenAfterLetGo()
+    sheet.answer('reject')
+    expect(await codeOf(signing)).toBe('denied')
+    expect(w.ledger.heldAt(KEY, 7)).toBe(false)
+    expect(await w.payment()).toBe(7)
+  })
+
+  it('does not hold a nonce again for the transaction the person let go of when the send of a signed speed-up is told not to have been taken', async () => {
+    const { w, signing, sheet } = await speedUpOpenAfterLetGo()
+    sheet.answer('confirm')
+    const faster = await signing as Uint8Array
+    w.door.sent(ETH_ADDRESS_0, faster, 'not-sent')
+    expect(w.ledger.heldAt(KEY, 7)).toBe(false)
   })
 })

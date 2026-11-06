@@ -41,7 +41,8 @@ export interface NonceLedger {
   release: (key: string, nonce: number) => void
   /**
    * Marks `nonce` as signed and not yet in a block, unsent or sent, until `until` (on the ledger's clock, `now`): no other payment is begun for `key` while any nonce
-   * of it is held. Held again for the same nonce, it lasts the new time and keeps what the ledger knows of it.
+   * of it is held. Held again for the same nonce, it lasts the new time and keeps the transaction and the gap the ledger knows of it, but not its probe: that is the
+   * hold's of the signer that gave it, so a hold made without one is never taken for that signer's.
    */
   hold: (key: string, nonce: number, until: number, options?: HoldOptions) => void
   /** Lets a hold go: a block shows the payment, or it ended. */
@@ -53,8 +54,8 @@ export interface NonceLedger {
   /** Whether a hold is in force on `nonce` of `key`. */
   heldAt: (key: string, nonce: number) => boolean
   /**
-   * The holds in force on `key`, lowest nonce first, each with the probe it carries. A signer that does not queue tells its own holds from a payment's by the probe it gave: the
-   * ledger keeps it for the nonce until the hold ends, and a hold made again for the nonce afterwards has none of the earlier one's.
+   * The holds in force on `key`, lowest nonce first, each with the probe it carries. A signer that does not queue tells its own holds from a payment's by the probe it gave: a
+   * hold made again for the nonce has the probe it is given and none otherwise, so a payment's hold over the signer's has none of the signer's.
    */
   holdsOf: (key: string) => ReadonlyArray<{ readonly nonce: number, readonly settled?: HoldOptions['settled'] }>
   /**
@@ -264,7 +265,7 @@ export function createNonceLedger (clock: () => number = () => performance.now()
       const found = nonces.get(nonce)
       const before = found !== undefined && found.until > now() ? found : undefined
       const txid = options.txid ?? before?.txid
-      const settled = options.settled ?? before?.settled
+      const settled = options.settled
       nonces.set(nonce, { until, ...txid === undefined ? {} : { txid }, ...settled === undefined ? {} : { settled }, ...before?.gap === undefined ? {} : { gap: before.gap } })
       holds.set(key, nonces)
     },

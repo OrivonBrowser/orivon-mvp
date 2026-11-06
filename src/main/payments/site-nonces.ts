@@ -4,6 +4,7 @@
 // leg's is (`ethereum-holds.ts`): it goes when a block has the nonce, or when the node knows none of the transactions signed at it a grace after the last was signed or its
 // send ended, and it stays while the node knows one that no block has, so the next payment is told why it did not begin rather than replacing the transaction. A page that
 // names its nonce is let past the holds of this door alone: a payment that is going on or that holds a nonce is waited for like any other, because the page may name its nonce.
+// The floor rises for a nonce above the free one only once every nonce below it is taken or a block has it, so a transaction queued behind a gap leaves the gap for a payment.
 
 import { readSignedTransaction } from '../../wallet/eth/eth-signed.js'
 import type { AddressHolder, SiteNonceClaim, SiteNonceRequest, SiteNonces } from '../wallet/site-nonces.js'
@@ -32,6 +33,8 @@ interface Placed {
   readonly origin: string
   /** Whether it was signed, which is when the bytes can be in a pool. */
   signed: boolean
+  /** Whether its nonce was the free one when it was placed, which a payment would have taken; a named nonce above it may sit behind a gap. */
+  readonly atFree: boolean
   /** The hash of the signed bytes, when the answer was a transaction that could be read. */
   txid: string | undefined
   /** When the grace of a transaction the node does not know began, on the ledger's clock. */
@@ -109,7 +112,8 @@ export function createSiteNonces (nonces: NonceLedger, options: SiteNonceOptions
     const at = slot.entries.indexOf(entry)
     if (at === -1 || holders.get(idOf(slot.key, slot.nonce)) !== slot) return
     slot.entries.splice(at, 1)
-    if (slot.entries.length > 0) {
+    // What is left of the slot is held only while the ledger still holds the nonce for it: the person let it go or it ran out, and the end of a sibling does not hold it again.
+    if (slot.entries.length > 0 && whose(slot) !== 'none') {
       holdSlot(slot)
       return
     }
@@ -155,14 +159,14 @@ export function createSiteNonces (nonces: NonceLedger, options: SiteNonceOptions
   }
 
   /** Puts a transaction that is to be signed at `nonce` among the ones this door holds the address for, after the ones it already holds there. */
-  function enter (key: string, request: Pick<SiteNonceRequest, 'address' | 'origin'>, nonce: number): { readonly slot: Slot, readonly entry: Placed } {
+  function enter (key: string, request: Pick<SiteNonceRequest, 'address' | 'origin'>, nonce: number, atFree: boolean): { readonly slot: Slot, readonly entry: Placed } {
     const held = holders.get(idOf(key, nonce))
     // A nonce the ledger no longer holds for this door (the person let it go, or it ran out) took the door's earlier transactions at it with it.
     const slot: Slot = held !== undefined && whose(held) === 'ours'
       ? held
       : { key, address: request.address, nonce, entries: [], failing: false, settled: async (signal) => await settle(slot, signal) }
     dropExpired(slot)
-    const entry: Placed = { origin: request.origin, signed: false, txid: undefined, since: nonces.now(), until: nonces.now() + UNCONFIRMED_HOLD_MS }
+    const entry: Placed = { origin: request.origin, signed: false, atFree, txid: undefined, since: nonces.now(), until: nonces.now() + UNCONFIRMED_HOLD_MS }
     slot.entries.push(entry)
     holdSlot(slot)
     return { slot, entry }
@@ -194,7 +198,7 @@ export function createSiteNonces (nonces: NonceLedger, options: SiteNonceOptions
         // A nonce the page named is held when it is the next free one, which a payment would take, or the one after nonces that are all held, which a payment reaches once they
         // are over: below the free one the nonce is an earlier transaction's, and past a gap nothing is held, since a payment collides with nothing until it reaches it.
         const holdable = named === undefined || (count !== undefined && (nonce === free || (nonce > free && heldUpTo(key, free, nonce))))
-        return { nonce, ahead, replaces, ...holdable ? enter(key, request, nonce) : { slot: undefined, entry: undefined } }
+        return { nonce, ahead, replaces, ...holdable ? enter(key, request, nonce, nonce === free) : { slot: undefined, entry: undefined } }
       }
       // The count of a nonce the page named only tells whether it replaces something, so a node that does not answer here does not stop the page's own choice.
       const place = async (floor: number): Promise<ReturnType<typeof decide>> => decide(named === undefined ? await request.latest() : await request.latest().catch((): undefined => undefined), floor)
@@ -213,6 +217,8 @@ export function createSiteNonces (nonces: NonceLedger, options: SiteNonceOptions
         replaces,
         signed: (raw) => {
           if (slot === undefined || entry === undefined || holders.get(idOf(slot.key, slot.nonce)) !== slot || !slot.entries.includes(entry)) return
+          // A nonce the ledger no longer holds for the slot was let go or ran out with the transactions placed at it: only this one is held again.
+          if (whose(slot) === 'none') slot.entries.splice(0, slot.entries.length, entry)
           entry.signed = true
           entry.since = nonces.now()
           entry.txid = raw === undefined ? undefined : readSignedTransaction(raw)?.txid
@@ -237,8 +243,15 @@ export function createSiteNonces (nonces: NonceLedger, options: SiteNonceOptions
           log(`[payments] a site transaction's send ended with no answer: its nonce is not taken, and its address stays held until a block has it or the node does not know it (${String(UNCONFIRMED_HOLD_MS / 1000)} s)`)
           return
         }
-        // The nonce is taken for bytes the network took; an earlier transaction at the same nonce stays held until its own send or the chain ends it.
-        if (outcome === 'sent') nonces.take(key, slot.nonce)
+        // The nonce is taken for bytes the network took, when it is the free one or every nonce below it is taken: above a nonce not taken yet a payment fills the gap, and a
+        // block that has the nonce takes it. Until then it stays held. An earlier transaction at the same nonce stays held until its own send or the chain ends it.
+        if (outcome === 'sent') {
+          if (!entry.atFree && nonces.floorOf(key) < slot.nonce) {
+            log('[payments] a site transaction was sent above a nonce that is not taken yet: its own nonce is not taken, and its address stays held until a block has it or the node does not know it')
+            return
+          }
+          nonces.take(key, slot.nonce)
+        }
         drop(slot, entry)
         return
       }

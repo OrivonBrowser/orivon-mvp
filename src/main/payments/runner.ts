@@ -56,7 +56,7 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
   /** The active payments the person gave up on while they waited behind a missing transaction: the driver ends each at its next step. */
   const givenUp = new Set<string>()
   /** What held the address of a payment that stopped for it, and the person's word to let go of a hold that is a site's. */
-  const siteHolds = createSiteHolds(deps.holds, log)
+  const siteHolds = createSiteHolds(deps.holds, log, () => { changed() }, deps.after)
   /** The Account a parked refund waits for, by payment id, when the swap kept its name. */
   const refundAccounts = new Map<string, string>()
   /** Why a payment parked for its network fee waits, and what ends a parked payment at its site's deadline, by payment id. */
@@ -522,6 +522,6 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
       return () => { listeners.delete(listener) }
     },
     settled: async () => { while (drivers.size > 0) await Promise.all([...drivers.values()]) },
-    stop: () => { aborter.abort(); for (const cancel of lapses.values()) cancel(); lapses.clear() }
+    stop: () => { aborter.abort(); for (const cancel of lapses.values()) cancel(); lapses.clear(); siteHolds.stop() }
   }
 }

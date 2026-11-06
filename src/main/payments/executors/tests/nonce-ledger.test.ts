@@ -538,6 +538,22 @@ describe('what a signer that does not queue may read of a key', () => {
     expect(ledger.holdOn('0xnew')).toBeDefined()
   })
 
+  it('gives a hold made again for a nonce the probe it is given and none otherwise, and keeps its transaction and its gap through a renewal', async () => {
+    const time = fakeTime(5)
+    const ledger = createNonceLedger(time.now, time.after)
+    const probe = async (): Promise<boolean> => false
+    ledger.hold('k', 7, time.now() + 90_000, { settled: probe, txid: '0xsite' })
+    ledger.hold('k', 7, time.now() + 90_000, { txid: '0xpayment' })
+    expect(ledger.holdsOf('k')).toEqual([{ nonce: 7 }])
+    expect(ledger.holdOn('0xpayment')).toBeDefined()
+    expect(ledger.holdOn('0xsite')).toBeUndefined()
+    ledger.hold('k', 7, time.now() + 90_000, { settled: probe })
+    expect(ledger.holdsOf('k')).toEqual([{ nonce: 7, settled: probe }])
+    expect(ledger.holdOn('0xpayment')).toBeDefined()
+    ledger.hold('k', 7, time.now() + 90_000)
+    expect(ledger.holdsOf('k')).toEqual([{ nonce: 7 }])
+  })
+
   it('says a key is working from the moment its work is let past the queue and the holds until the work ends, and not while it only waits', async () => {
     const time = fakeTime(5)
     const ledger = createNonceLedger(time.now, time.after)

@@ -1,9 +1,19 @@
 // What a payment that stopped because its address was held remembers of what held it, and the person's word to let go of a hold that is a site's. The hold lives in the
-// nonce ledger, in memory: it ends with the hold, at a restart, and so does what is remembered here.
+// nonce ledger, in memory: it ends with the hold, at a restart, and so does what is remembered here. A first press of Let go that is not followed by a second is forgotten
+// after `ARMED_MS`, and the panel is told, so a press made long after is a first one again.
 import { AddressHeldError } from './executors/executor.js'
 import type { NonceLedger } from './executors/nonce-ledger.js'
 import type { StoredPayment } from './in-progress-model.js'
 import { siteHoldOf } from './payment-holds.js'
+
+/** How long a first press of Let go waits for the second. */
+export const ARMED_MS = 30_000
+
+const afterMs = (ms: number, fire: () => void): (() => void) => {
+  const timer = setTimeout(fire, ms)
+  timer.unref()
+  return () => { clearTimeout(timer) }
+}
 
 export interface SiteHolds {
   /** Remembers the transaction an address-held payment waited for, when the ledger named it; any other end of a start forgets it. */
@@ -15,14 +25,23 @@ export interface SiteHolds {
   readonly armed: ReadonlySet<string>
   /** A press of Let go: the first shows what it does, the second lets the hold go. False when the payment has no site's hold to let go. */
   readonly press: (paymentId: string, payments: readonly StoredPayment[]) => boolean
+  /** Cancels the timers of the presses that wait for a second. */
+  readonly stop: () => void
 }
 
-export function createSiteHolds (holds: Pick<NonceLedger, 'holdOn' | 'letGo'> | undefined, log: (message: string) => void): SiteHolds {
+/** `after` calls `fire` after `ms` and returns what cancels it; `changed` tells the panel that a press was forgotten. */
+export function createSiteHolds (holds: Pick<NonceLedger, 'holdOn' | 'letGo'> | undefined, log: (message: string) => void, changed: () => void, after = afterMs): SiteHolds {
   const heldBy = new Map<string, string>()
   const armed = new Set<string>()
+  const timers = new Map<string, () => void>()
+  const disarm = (paymentId: string): void => {
+    armed.delete(paymentId)
+    timers.get(paymentId)?.()
+    timers.delete(paymentId)
+  }
   const forget = (paymentId: string): void => {
     heldBy.delete(paymentId)
-    armed.delete(paymentId)
+    disarm(paymentId)
   }
   return {
     stopped (paymentId, error) {
@@ -37,12 +56,16 @@ export function createSiteHolds (holds: Pick<NonceLedger, 'holdOn' | 'letGo'> | 
       if (txid === undefined || holds === undefined) return false
       if (!armed.has(paymentId)) {
         armed.add(paymentId)
+        timers.set(paymentId, after(ARMED_MS, () => { disarm(paymentId); changed() }))
         return true
       }
       forget(paymentId)
       holds.letGo(txid)
       log('[payments] the person let go of the hold of a site transaction on an address: a payment from it may now be signed at its nonce')
       return true
+    },
+    stop () {
+      for (const paymentId of [...timers.keys()]) disarm(paymentId)
     }
   }
 }
