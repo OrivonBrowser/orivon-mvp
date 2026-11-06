@@ -14,6 +14,10 @@ import { describeFile, planWrite, type PlannedTransaction } from './write.js'
 /** The name of the manifest a folder keeps; a file of this name cannot be uploaded into a folder. */
 export const FOLDER_MANIFEST = '.ethfs-folder.json'
 export const FOLDER_FORMAT = 'ethfs-folder/1'
+/** The longest name a manifest lists, in UTF-16 units: a reader of the manifest refuses a longer one, and the folder with it. */
+export const MAX_ENTRY_NAME = 255
+/** The most entries (files and subfolders) one folder's manifest lists. */
+export const MAX_FOLDER_ENTRIES = 256
 /** The most transactions one plan holds: the most the wallet signs in one series. */
 export const MAX_PLAN_TRANSACTIONS = 256
 /** Files planned at once; each asks the chain for its name and for the chunks it does not share with another. */
@@ -70,7 +74,13 @@ function refuse (message: string): never {
   throw new EthfsRefused('bad-name', message)
 }
 
-/** The folders of the request with the entries of their files; a name that is both a file and a folder, or a repeated path, is refused. */
+/** A name a manifest lists, whether the file's own or a folder's on the way to it: the reader of the manifest ends the whole listing at one it refuses. */
+function checkEntryName (name: string): void {
+  if (name === FOLDER_MANIFEST) refuse(`${JSON.stringify(FOLDER_MANIFEST)} is the name of a folder's manifest, which the browser writes`)
+  if (name.length > MAX_ENTRY_NAME) refuse(`${JSON.stringify(`${name.slice(0, 16)}...`)} is longer than the ${String(MAX_ENTRY_NAME)} characters a name in a folder may have`)
+}
+
+/** The folders of the request with the entries of their files; a name that is both a file and a folder, a repeated path, and what the manifest reader would refuse (a name or a count) are refused. */
 function treeOf (prefix: string, files: readonly FolderFile[], limits: EthfsLimits, deployer: string): Map<string, Node> {
   const tree = new Map<string, Node>()
   const nodeAt = (path: string): Node => {
@@ -87,8 +97,8 @@ function treeOf (prefix: string, files: readonly FolderFile[], limits: EthfsLimi
     if (seen.has(filename)) refuse(`${JSON.stringify(file.path)} is listed twice`)
     seen.add(filename)
     const segments = file.path.split('/')
+    for (const segment of segments) checkEntryName(segment)
     const leaf = segments[segments.length - 1] as string
-    if (leaf === FOLDER_MANIFEST) refuse(`${JSON.stringify(FOLDER_MANIFEST)} is the name of a folder's manifest, which the browser writes`)
     let folder = prefix
     for (const segment of segments.slice(0, -1)) {
       const child = `${folder}/${segment}`
@@ -100,6 +110,9 @@ function treeOf (prefix: string, files: readonly FolderFile[], limits: EthfsLimi
   }
   for (const node of tree.values()) {
     for (const name of node.files.keys()) if (node.folders.has(name)) refuse(`${JSON.stringify(`${node.path}/${name}`)} is both a file and a folder`)
+    if (node.files.size + node.folders.size > MAX_FOLDER_ENTRIES) {
+      throw new EthfsRefused('too-large', `${JSON.stringify(node.path)} would list ${String(node.files.size + node.folders.size)} entries, more than the ${String(MAX_FOLDER_ENTRIES)} a folder's manifest holds; store it in parts`)
+    }
   }
   return tree
 }
