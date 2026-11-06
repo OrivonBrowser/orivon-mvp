@@ -77,7 +77,7 @@ function refuse (message: string): never {
 /** A name a manifest lists, whether the file's own or a folder's on the way to it: the reader of the manifest ends the whole listing at one it refuses. */
 function checkEntryName (name: string): void {
   if (name === FOLDER_MANIFEST) refuse(`${JSON.stringify(FOLDER_MANIFEST)} is the name of a folder's manifest, which the browser writes`)
-  if (name.length > MAX_ENTRY_NAME) refuse(`${JSON.stringify(`${name.slice(0, 16)}...`)} is longer than the ${String(MAX_ENTRY_NAME)} characters a name in a folder may have`)
+  if (name.length > MAX_ENTRY_NAME) refuse(`${JSON.stringify(`${name.slice(0, 16)}...`)} is longer than the ${String(MAX_ENTRY_NAME)} UTF-16 units a name in a folder may have (a character outside the Basic Multilingual Plane counts as two)`)
 }
 
 /** The folders of the request with the entries of their files; a name that is both a file and a folder, a repeated path, and what the manifest reader would refuse (a name or a count) are refused. */

@@ -376,8 +376,8 @@ that tunnel.
   the name reads them, so they come through the person's Ethereum nodes with the same CCIP-Read fence, and it answers
   records only: no Ethereum call a page chooses passes through it. The contenthash is `ownerDefault`, with the protocol it
   names (`ipfs`, `ipns`, `bzz` or `arw`); `records` holds the text records that name content (`ipfs`, `bzz`, `arw`,
-  `magnet`, `https`, `http`, `ddoc`), each value written as an address (`ipfs://<cid>`, `bzz://<reference>`,
-  `ar://<id>`, `magnet:?xt=urn:btih:<hash>`, the URL, `sha256:<hash>`). A record this build cannot read, and the `url` link a
+  `magnet`, `ethfs`, `https`, `http`, `ddoc`), each value written as an address (`ipfs://<cid>`, `bzz://<reference>`,
+  `ar://<id>`, `eth://0x<pointer>`, `magnet:?xt=urn:btih:<hash>`, the URL, `sha256:<hash>`). A record this build cannot read, and the `url` link a
   name offers, are left out. `provenance` names the node that answered and whether it proved the answer, at the oldest block
   any record was read at; a name with no record answers none, from `Orivon`, unproven, and a name that cannot be one is
   `invalid`. A test build's fixture names say `fixture` and are never proven.
