@@ -1,15 +1,16 @@
 // The versions of a site's integrations the person answered 'Keep the old version' to, by site and by the version offered. A
 // further move of the name is another version and asks again; the site's own app update keeps a record of its own, so declining
 // one never silences the other. Kept beside the registry's files; a private session keeps it in memory only. A site this build cannot read
-// a version for (a newer build wrote it, or a hand edit left it) is kept as the file has it through every save, and asks as if it had none.
+// a version for (a newer build wrote it, or a hand edit left it), and one past the room the file has, is kept as the file has it through every save,
+// and asks as if it had none; forgetting the site takes that member out with the version.
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
 import { INTEGRATIONS_DIR, readStoredFile } from './stored-file.js'
 import type { Log } from './stored-file.js'
-import { NO_KEPT, scanKept, writtenMembers } from './kept-list.js'
+import { NO_KEPT, keepsName, scanKept, writtenMembers } from './kept-list.js'
 import type { KeptLayout, KeptShape } from './kept-list.js'
-import { composeReplacing, fileText } from './kept-stores.js'
+import { composeReplacing, fileText, noteStore, prefixed, withoutNamed } from './kept-stores.js'
 import { unknownMembers } from './unread-rows.js'
 
 export const UPDATE_KEPT_FILE = 'update-kept.json'
@@ -19,6 +20,8 @@ const MAX_SITES = 500
 const MAX_KEY = 300
 const MEMBERS_KEY = 'kept'
 const FILE_KEYS: ReadonlySet<string> = new Set(['version', MEMBERS_KEY])
+const STORE = 'update-kept'
+const WORDS = { area: STORE, what: 'The versions kept' } as const
 
 /** A site and the version kept for it, as the file holds them: a member of `kept` whose value is a text of a bounded length; any other member is kept as written. */
 type Member = readonly [origin: string, key: string]
@@ -28,7 +31,7 @@ const shape: KeptShape<Member> = {
   keyOf: ([origin]) => origin,
   nameOf: (value) => Array.isArray(value) && typeof value[0] === 'string' ? value[0] : undefined,
   write: ([origin, key]) => `${JSON.stringify(origin)}:${JSON.stringify(key)}`,
-  limit: { max: MAX_SITES, keep: 'first' }
+  limit: { max: MAX_SITES, keep: 'last' }
 }
 
 export interface UpdateKept {
@@ -57,14 +60,18 @@ interface Opened {
 
 function readKept (path: string, log: Log): Opened {
   const read = readStoredFile(path, VERSION, log, { object: MEMBERS_KEY })
-  if (read.kind !== 'read') return { kept: new Map(), layout: NO_KEPT, blocked: read.kind === 'unreadable' && !read.kept }
+  if (read.kind !== 'read') {
+    noteStore(WORDS, read, 0, UPDATE_KEPT_FILE)
+    return { kept: new Map(), layout: NO_KEPT, blocked: read.kind === 'unreadable' && !read.kept }
+  }
   const { records, layout } = scanKept(shape, writtenMembers(read.text, MEMBERS_KEY) ?? [], unknownMembers(undefined, read.text, FILE_KEYS))
-  if (layout.kept.length > 0) log(`[integrations] ${String(layout.kept.length)} versions kept cannot be read by this build and are kept as the file has them`)
+  if (layout.kept.length > 0) log(`[${STORE}] ${String(layout.kept.length)} versions kept cannot be read by this build, or are past the room it has, and are kept as the file has them`)
+  noteStore(WORDS, undefined, layout.kept.length, UPDATE_KEPT_FILE)
   return { kept: new Map(records), layout, blocked: false }
 }
 
 export function createUpdateKept (options: UpdateKeptOptions): UpdateKept {
-  const log = options.log ?? ((message: string) => { console.warn(message) })
+  const log = prefixed(options.log ?? ((message: string) => { console.warn(message) }), STORE)
   const path = options.userData === undefined ? undefined : join(options.userData, INTEGRATIONS_DIR, UPDATE_KEPT_FILE)
   const opened = path === undefined ? undefined : readKept(path, log)
   const kept = opened?.kept ?? new Map<string, string>()
@@ -72,7 +79,7 @@ export function createUpdateKept (options: UpdateKeptOptions): UpdateKept {
   const save = (): boolean => {
     if (path === undefined || opened === undefined) return true
     if (opened.blocked) {
-      log('[integrations] the versions kept could not be read and the file is not written over')
+      log(`[${STORE}] the versions kept could not be read and the file is not written over`)
       return false
     }
     try {
@@ -82,7 +89,7 @@ export function createUpdateKept (options: UpdateKeptOptions): UpdateKept {
       layout = composed.layout
       return true
     } catch (error) {
-      log(`[integrations] the versions kept could not be saved: ${String(error)}`)
+      log(`[${STORE}] the versions kept could not be saved: ${String(error)}`)
       return false
     }
   }
@@ -96,10 +103,15 @@ export function createUpdateKept (options: UpdateKeptOptions): UpdateKept {
       save()
     },
     forget: (origin) => {
-      if (kept.delete(origin)) save()
+      const named = keepsName(layout, origin)
+      if (!kept.delete(origin) && !named) return
+      layout = withoutNamed(layout, (name) => name === origin)
+      save()
     },
     forgetAll: () => {
       kept.clear()
+      // Every member of `kept` has a site for its key, so none stays; the members of the file this build does not know name no site, and stay.
+      layout = { ...layout, kept: [], carried: new Map() }
       if (!save()) throw new Error('the versions kept could not be saved')
     }
   }

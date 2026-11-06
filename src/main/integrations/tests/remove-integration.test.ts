@@ -494,7 +494,7 @@ describe('the last row of a site', () => {
 
     it('is not written, and says so, when the list could not be saved, so the install does not take back an entry that is not there', () => {
       const made = rig()
-      const owed = { list: () => [] as string[], add: () => false, drop: () => true }
+      const owed = { list: () => [] as string[], add: () => false, drop: () => true, holds: () => false }
       expect(oweBeforePin({ integrations: made.integrations, owed }, ORIGIN)).toBe(false)
     })
 
@@ -557,7 +557,7 @@ describe('the last row of a site', () => {
     it('removes nothing, and says stuck, when the site cannot come off the list that would have it released at the next start', async () => {
       const made = twoLibraries()
       const release = vi.fn(async () => {})
-      const owed = { list: () => [ORIGIN], add: () => true, drop: () => false }
+      const owed = { list: () => [ORIGIN], add: () => true, drop: () => false, holds: () => true }
       expect(await releaseIfLast({ ...depsOf(made), bundles: { release, holdsFiles: async () => true }, owed }, ORIGIN, KNOWN)).toBe('stuck')
       expect(libraryRows(made).sort()).toEqual([`${ORIGIN}#adder`, `${ORIGIN}#adder2`])
       expect(release).not.toHaveBeenCalled()
@@ -584,7 +584,7 @@ describe('the last row of a site', () => {
       vi.spyOn(console, 'warn').mockImplementation(() => {})
       const made = twoLibraries()
       const files = { release: async () => { throw new Error('busy') }, holdsFiles: async () => true }
-      const unsaved = { list: () => [] as string[], add: () => false, drop: () => true }
+      const unsaved = { list: () => [] as string[], add: () => false, drop: () => true, holds: () => false }
       expect(await releaseIfLast({ ...depsOf(made), bundles: files, owed: unsaved }, ORIGIN)).toBe('unfinished')
       expect(await releaseIfLast({ ...depsOf(made), bundles: files, owed: createReleasesOwed({ userData: undefined }) }, ORIGIN)).toBe('stuck')
     })
@@ -601,7 +601,7 @@ describe('the last row of a site', () => {
 
     it('says unfinished, and not that a start will try again, when a site that was not read whole could not be written down', async () => {
       const made = twoLibraries()
-      const unsaved = { list: () => [] as string[], add: () => false, drop: () => true }
+      const unsaved = { list: () => [] as string[], add: () => false, drop: () => true, holds: () => false }
       expect(await releaseIfLast({ ...depsOf(made), integrations: { ...made.integrations, loadedWholeFor: () => false }, owed: unsaved }, ORIGIN)).toBe('unfinished')
       expect(libraryRows(made).sort()).toEqual([`${ORIGIN}#adder`, `${ORIGIN}#adder2`])
     })
@@ -619,7 +619,7 @@ describe('the last row of a site', () => {
 
     it('says stuck, and leaves the site on the list, when the rows were not read whole, a library was added since and the site cannot come off it', async () => {
       const made = twoLibraries()
-      const owed = { list: () => [ORIGIN], add: () => true, drop: () => false }
+      const owed = { list: () => [ORIGIN], add: () => true, drop: () => false, holds: () => true }
       expect(await releaseIfLast({ ...depsOf(made), integrations: { ...made.integrations, loadedWholeFor: () => false }, bundles: { release: async () => {}, holdsFiles: async () => true }, owed }, ORIGIN, KNOWN)).toBe('stuck')
     })
 

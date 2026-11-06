@@ -3,8 +3,9 @@
 // once that a site has one; the declaration itself is read again from the site's files whenever its host starts, and must hash to
 // the hash chosen. Built over a path, or over `null` for a private session, which keeps everything in memory and writes no file.
 // It lives in a file of its own and never in settings.json, which a private session is copied from. A choice this build cannot read (a newer
-// build wrote it, or a hand edit left it) is kept as the file has it through every save, with the keys of a choice it reads that it does not
-// know and the keys of the file; a choice it keeps this way chooses nothing.
+// build wrote it, or a hand edit left it), a repeat of one, and what lies past the room a site or the file has, is kept as the file has it through
+// every save, with the keys of a choice it reads that it does not know and the keys of the file; a choice it keeps this way chooses nothing.
+// Forgetting a site, or one declaration of it, takes out everything the file holds under that name, what this build cannot read of it included.
 import { mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
@@ -13,9 +14,9 @@ import { parseStandardCode } from '../../broker/policy/standard-code.js'
 import { DebouncedWriter } from '../storage/debounced-writer.js'
 import { readStoredFile } from './stored-file.js'
 import type { Log } from './stored-file.js'
-import { NO_KEPT, scanKept, writtenMembers } from './kept-list.js'
+import { NO_KEPT, keepsName, scanKept, writtenMembers } from './kept-list.js'
 import type { KeptLayout, KeptShape } from './kept-list.js'
-import { composeReplacing, fileText, valueOfMember, writtenElements } from './kept-stores.js'
+import { composeReplacing, fileText, keepsNamed, noteStore, prefixed, valueOfMember, withoutNamed, writtenElements } from './kept-stores.js'
 import { unknownMembers } from './unread-rows.js'
 
 /** The most sites remembered; past it the one written longest ago is forgotten. */
@@ -30,6 +31,9 @@ const HASH = /^[0-9a-f]{64}$/
 /** The keys of a choice this build reads and writes; any other key of a choice it can read is kept as the file has it. */
 const CHOICE_KEYS: ReadonlySet<string> = new Set(['declarationId', 'declarationHash', 'name', 'codes', 'keys'])
 const FILE_KEYS: ReadonlySet<string> = new Set(['version', SITES_KEY])
+const STORE = 'on-the-fly-choices'
+const CHOICES_FILE = 'on-the-fly.json'
+const WORDS = { area: STORE, what: 'The integrations chosen to run on the fly' } as const
 
 export interface OnTheFlyChoice {
   readonly origin: string
@@ -49,10 +53,11 @@ export interface OnTheFlyChoices {
   /** The choices of one site, in the order they were made. */
   ofSite: (origin: string) => readonly OnTheFlyChoice[]
   get: (origin: string, declarationId: string) => OnTheFlyChoice | undefined
-  /** Keeps the choice, replacing the site's choice for the same declaration. False when it is not one this store would read back. */
+  /** Keeps the choice, replacing the site's choice for the same declaration. False when it is not one this store would read back, when the file cannot be written over, and when the file holds an entry for the site that this build cannot read, which a choice is never written over. */
   put: (choice: OnTheFlyChoice) => boolean
-  /** Forgets one integration of one site, or all of the site's when `declarationId` is absent. */
+  /** Forgets one integration of one site, or all of the site's when `declarationId` is absent: everything the file holds under that name goes, what this build cannot read of it included. */
   forget: (origin: string, declarationId?: string) => void
+  /** Forgets every site, whatever the file holds under it. Members of the file that name no site stay. */
   forgetAll: () => void
   /** Every site with a choice. */
   sites: () => readonly string[]
@@ -89,14 +94,21 @@ interface Site {
   readonly layout: KeptLayout
 }
 
-/** A choice is an object this build reads; the keys of one that it does not know stay with it for as long as it is the choice they came with. */
+/** The declaration an item of a site's list says it is for, read or not. */
+const declarationOf = (value: unknown): string | undefined => {
+  const id = typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as { declarationId?: unknown }).declarationId : undefined
+  return typeof id === 'string' ? id : undefined
+}
+
+/** A choice is an object this build reads; the keys of one that it does not know stay with it for as long as it is the choice they came with. The newest are read, the oldest kept. */
 const choiceShape = (origin: string): KeptShape<OnTheFlyChoice> => ({
   read: (value) => readChoice(origin, value),
   keyOf: (choice) => choice.declarationId,
+  nameOf: declarationOf,
   known: CHOICE_KEYS,
   fingerprintOf: (choice) => choice.declarationHash,
   write: ({ origin: _origin, ...rest }) => JSON.stringify(rest),
-  limit: { max: MAX_CHOICES_PER_SITE, keep: 'first' }
+  limit: { max: MAX_CHOICES_PER_SITE, keep: 'last' }
 })
 
 /** A site is an origin with a list of choices, some of which this build may not read; any other member of `sites` is kept as written. */
@@ -108,7 +120,8 @@ const siteShape = (read: KeptShape<Site>['read'], write: KeptShape<Site>['write'
   limit: { max: MAX_CHOICE_SITES, keep: 'last' }
 })
 
-export function createOnTheFlyChoices (filePath: string | null, log: Log = (message) => { console.warn(message) }): OnTheFlyChoices {
+export function createOnTheFlyChoices (filePath: string | null, logTo: Log = (message) => { console.warn(message) }): OnTheFlyChoices {
+  const log = prefixed(logTo, STORE)
   /** Insertion order is write order, so the first key is the site written longest ago. A site with only items this build cannot read has no choices. */
   const sites = new Map<string, Site>()
   let layout: KeptLayout = NO_KEPT
@@ -134,7 +147,7 @@ export function createOnTheFlyChoices (filePath: string | null, log: Log = (mess
         if (site !== undefined) sites.set(origin, { ...site, layout: own.layout })
       }
     } catch (error) {
-      console.error('[orivon] failed to persist the integrations chosen to run on the fly:', error)
+      console.error(`[${STORE}] failed to persist the integrations chosen to run on the fly:`, error)
       throw error
     }
   }
@@ -147,6 +160,7 @@ export function createOnTheFlyChoices (filePath: string | null, log: Log = (mess
     const read = readStoredFile(filePath, FILE_VERSION, log, { object: SITES_KEY })
     if (read.kind !== 'read') {
       blocked = read.kind === 'unreadable' && !read.kept
+      noteStore(WORDS, read, 0, CHOICES_FILE)
       return
     }
     const members = writtenMembers(read.text, SITES_KEY) ?? []
@@ -161,7 +175,9 @@ export function createOnTheFlyChoices (filePath: string | null, log: Log = (mess
     layout = scanned.layout
     for (const site of scanned.records) sites.set(site.origin, site)
     const inside = [...sites.values()].reduce((sum, site) => sum + site.layout.kept.length, 0)
-    if (layout.kept.length + inside > 0) log('[integrations] some integrations chosen to run on the fly cannot be read by this build and are kept as the file has them')
+    const count = layout.kept.length + inside
+    if (count > 0) log(`${String(count)} entries of the integrations chosen to run on the fly cannot be read by this build, or are past the room it has, and are kept as the file has them`)
+    noteStore(WORDS, undefined, count, CHOICES_FILE)
   }
 
   function trim (): void {
@@ -184,6 +200,12 @@ export function createOnTheFlyChoices (filePath: string | null, log: Log = (mess
     put: (choice) => {
       load()
       if (!isOrigin(choice.origin) || readChoice(choice.origin, choice) === undefined) return false
+      if (blocked) {
+        log('the choices could not be read and the file is not written over; the choice is not kept')
+        return false
+      }
+      // An entry for the site that is no list of choices this build reads is not written over: the choice is not kept, and is asked about again.
+      if (keepsName(layout, choice.origin)) return false
       const own = sites.get(choice.origin)
       const others = (own?.choices ?? []).filter((each) => each.declarationId !== choice.declarationId)
       // Re-inserted, so the map's order is the order of the last write.
@@ -196,20 +218,26 @@ export function createOnTheFlyChoices (filePath: string | null, log: Log = (mess
     forget: (origin, declarationId) => {
       load()
       const held = sites.get(origin)
-      if (held === undefined || held.choices.length === 0) return
-      const kept = declarationId === undefined ? [] : held.choices.filter((choice) => choice.declarationId !== declarationId)
-      if (kept.length === held.choices.length) return
-      if (kept.length === 0 && held.layout.kept.length === 0) sites.delete(origin)
-      else sites.set(origin, { ...held, choices: kept })
+      if (declarationId === undefined) {
+        if (held === undefined && !keepsName(layout, origin)) return
+        sites.delete(origin)
+        layout = withoutNamed(layout, (name) => name === origin)
+        writer?.schedule()
+        return
+      }
+      if (held === undefined) return
+      const choices = held.choices.filter((choice) => choice.declarationId !== declarationId)
+      const inner = withoutNamed(held.layout, (name) => name === declarationId)
+      if (choices.length === held.choices.length && inner === held.layout) return
+      if (choices.length === 0 && inner.kept.length === 0) sites.delete(origin)
+      else sites.set(origin, { ...held, choices, layout: inner })
       writer?.schedule()
     },
     forgetAll: () => {
       load()
-      if (![...sites.values()].some((site) => site.choices.length > 0)) return
-      for (const [origin, site] of sites) {
-        if (site.layout.kept.length === 0) sites.delete(origin)
-        else sites.set(origin, { ...site, choices: [] })
-      }
+      if (sites.size === 0 && !keepsNamed(layout, isOrigin)) return
+      sites.clear()
+      layout = withoutNamed(layout, isOrigin)
       writer?.schedule()
     },
     sites: () => {

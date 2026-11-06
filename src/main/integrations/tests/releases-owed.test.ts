@@ -3,6 +3,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { writeFileAtomic } from '../../../broker/adapters/atomic-write.js'
+import { setProblemNoter } from '../../diagnostics/problem-hook.js'
+import type { NewProblem } from '../../diagnostics/problem-notes.js'
 import { RELEASES_OWED_FILE, createReleasesOwed } from '../releases-owed.js'
 
 vi.mock('../../../broker/adapters/atomic-write.js', async (importOriginal) => {
@@ -12,7 +14,10 @@ vi.mock('../../../broker/adapters/atomic-write.js', async (importOriginal) => {
 
 const folders: string[] = []
 const folder = (): string => { const made = mkdtempSync(join(tmpdir(), 'orivon-owed-')); folders.push(made); return made }
+const noted: NewProblem[] = []
+setProblemNoter((problem) => { noted.push(problem); return 'note' })
 afterEach(() => {
+  noted.length = 0
   vi.mocked(writeFileAtomic).mockClear()
   for (const made of folders.splice(0)) rmSync(made, { recursive: true, force: true })
 })
@@ -193,15 +198,51 @@ describe('an entry of the list this build cannot read', () => {
     expect(textOf(userData)).toBe(`{"version":1,"origins":[7,null,${long},"https://a.example","https://b.example"]}`)
   })
 
-  it('keeps the entries past the room it has, which are not read', () => {
-    const userData = folder()
-    const sites = Array.from({ length: 502 }, (_, index) => `https://site${String(index)}.example`)
-    seed(userData, JSON.stringify({ version: 1, origins: sites }))
-    const owed = createReleasesOwed({ userData, log: () => {} })
-    expect(owed.list()).toEqual(sites.slice(0, 500))
-    owed.drop('https://site0.example')
-    expect((JSON.parse(textOf(userData)) as { origins: string[] }).origins).toEqual([...sites.slice(1, 500), ...sites.slice(500)])
-    expect(owed.list()).not.toContain(sites[501])
+  describe('past the room the list has', () => {
+    const sites = Array.from({ length: 503 }, (_, index) => `https://site${String(index)}.example`)
+    const originsOf = (userData: string): string[] => (JSON.parse(textOf(userData)) as { origins: string[] }).origins
+
+    it('reads the newest 500 and keeps the oldest as written, unread', () => {
+      const userData = folder()
+      seed(userData, JSON.stringify({ version: 1, origins: sites }))
+      const owed = createReleasesOwed({ userData, log: () => {} })
+      expect(owed.list()).toEqual(sites.slice(3))
+      owed.drop('https://site500.example')
+      expect(originsOf(userData)).toEqual([...sites.slice(0, 3), ...sites.slice(3, 500), ...sites.slice(501)])
+    })
+
+    it('reads the site that was added last after a restart, and the oldest read one is the one given up', () => {
+      const userData = folder()
+      seed(userData, JSON.stringify({ version: 1, origins: sites }))
+      const owed = createReleasesOwed({ userData, log: () => {} })
+      expect(owed.add('https://newest.example')).toBe(true)
+      const next = createReleasesOwed({ userData, log: () => {} })
+      expect(next.list()).toHaveLength(500)
+      expect(next.list().at(-1)).toBe('https://newest.example')
+      expect(next.list()).not.toContain(sites[3])
+      expect(next.list()).toContain(sites[4])
+    })
+
+    it('takes the oldest one out with the site when the site is dropped, so a start does not find it owed after an upgrade', () => {
+      const userData = folder()
+      seed(userData, JSON.stringify({ version: 1, origins: sites }))
+      const owed = createReleasesOwed({ userData, log: () => {} })
+      expect(owed.holds(sites[0] ?? '')).toBe(true)
+      expect(owed.list()).not.toContain(sites[0])
+      expect(owed.drop(sites[0] ?? '')).toBe(true)
+      expect(originsOf(userData)).not.toContain(sites[0])
+      expect(originsOf(userData)).toHaveLength(502)
+      expect(owed.holds(sites[0] ?? '')).toBe(false)
+    })
+
+    it('is replaced by the site when it is owed anew', () => {
+      const userData = folder()
+      seed(userData, JSON.stringify({ version: 1, origins: sites }))
+      const owed = createReleasesOwed({ userData, log: () => {} })
+      expect(owed.add(sites[0] ?? '')).toBe(true)
+      expect(originsOf(userData).filter((each) => each === sites[0])).toHaveLength(1)
+      expect(owed.list()).toContain(sites[0])
+    })
   })
 
   it('keeps the members of the file it does not know', () => {
@@ -212,13 +253,45 @@ describe('an entry of the list this build cannot read', () => {
     expect(textOf(userData)).toBe('{"version":1,"origins":["https://a.example","https://b.example"],"future":{"n": 1.0},"other":[1,2]}')
   })
 
-  it('is not listed, so a start does not release it and the sites read beside it are still released', () => {
+  it('is not listed, though the file holds it for the site it names, and the sites read beside it are listed', () => {
     const userData = folder()
     seed(userData, `{"version":1,"origins":[${FUTURE},"https://a.example"]}`)
     const owed = createReleasesOwed({ userData, log: () => {} })
     expect(owed.list()).toEqual(['https://a.example'])
+    expect(owed.holds('https://future.example')).toBe(true)
+    expect(owed.holds('https://a.example')).toBe(true)
+    expect(owed.holds('https://never.example')).toBe(false)
+    expect(vi.mocked(writeFileAtomic)).not.toHaveBeenCalled()
+  })
+
+  it('goes with the site it names when the site is dropped, and only then', () => {
+    const userData = folder()
+    seed(userData, `{"version":1,"origins":["https://a.example",${FUTURE},7,"https://b.example"]}`)
+    const owed = createReleasesOwed({ userData, log: () => {} })
     expect(owed.drop('https://future.example')).toBe(true)
-    expect(textOf(userData)).toContain(FUTURE)
+    expect(textOf(userData)).toBe('{"version":1,"origins":["https://a.example",7,"https://b.example"]}')
+    expect(owed.holds('https://future.example')).toBe(false)
+    expect(createReleasesOwed({ userData, log: () => {} }).holds('https://future.example')).toBe(false)
+  })
+
+  it('names the site by a text as well, the way a text past the room of an origin does', () => {
+    const userData = folder()
+    const long = `https://${'x'.repeat(400)}.example`
+    seed(userData, `{"version":1,"origins":[${JSON.stringify(long)},"https://a.example"]}`)
+    const owed = createReleasesOwed({ userData, log: () => {} })
+    expect(owed.list()).toEqual(['https://a.example'])
+    expect(owed.holds(long)).toBe(true)
+    expect(owed.drop(long)).toBe(true)
+    expect(textOf(userData)).toBe('{"version":1,"origins":["https://a.example"]}')
+  })
+
+  it('is replaced, not written beside, by the site it names when that site is owed anew', () => {
+    const userData = folder()
+    seed(userData, `{"version":1,"origins":[${FUTURE},"https://a.example"]}`)
+    const owed = createReleasesOwed({ userData, log: () => {} })
+    expect(owed.add('https://future.example')).toBe(true)
+    expect(textOf(userData)).toBe('{"version":1,"origins":["https://a.example","https://future.example"]}')
+    expect(owed.list()).toEqual(['https://a.example', 'https://future.example'])
   })
 
   it('is said once in the log', () => {
@@ -226,7 +299,21 @@ describe('an entry of the list this build cannot read', () => {
     seed(userData, `{"version":1,"origins":[${FUTURE},7]}`)
     const lines: string[] = []
     createReleasesOwed({ userData, log: (line) => { lines.push(line) } })
-    expect(lines).toEqual([expect.stringContaining('2 entries of the releases owed cannot be read')])
+    expect(lines).toEqual([expect.stringMatching(/^\[releases-owed\] 2 entries cannot be read/)])
+  })
+
+  it('reaches a report as a count of the entries kept, in fixed words that name no site', () => {
+    const userData = folder()
+    seed(userData, `{"version":1,"origins":[${FUTURE},7,"https://a.example"]}`)
+    createReleasesOwed({ userData, log: () => {} })
+    expect(noted).toEqual([{ area: 'releases-owed', summary: 'The releases owed: 2 entries are kept as the file has them, because this build cannot read them.', code: 'kept-records', detail: 'releases-owed.json' }])
+  })
+
+  it('notes nothing for a file whose entries are all read', () => {
+    const userData = folder()
+    seed(userData, '{"version":1,"origins":["https://a.example"]}')
+    createReleasesOwed({ userData, log: () => {} })
+    expect(noted).toEqual([])
   })
 })
 
@@ -241,14 +328,18 @@ describe('a releases-owed.json that is not usable as a whole', () => {
     ['is of another version', '{"version":2,"origins":["https://a.example"]}'],
     ['holds no list of origins', '{"version":1,"origins":{"https://a.example":1}}'],
     ['holds only its version', '{"version":1}']
-  ])('is copied beside itself when it %s, read as empty and written over', (_what, text) => {
+  ])('is copied beside itself when it %s, read as empty and written over, and the store says so under its own name and to a report', (_what, text) => {
     const userData = folder()
     seed(userData, text)
-    const owed = createReleasesOwed({ userData, log: () => {} })
+    const lines: string[] = []
+    const owed = createReleasesOwed({ userData, log: (line) => { lines.push(line) } })
     expect(owed.list()).toEqual([])
     expect(owed.add('https://b.example')).toBe(true)
     expect(readFileSync(`${fileOf(userData)}.corrupt`, 'utf8')).toBe(text)
     expect(JSON.parse(readFileSync(fileOf(userData), 'utf8'))).toEqual({ version: 1, origins: ['https://b.example'] })
+    expect(lines).toHaveLength(1)
+    expect(lines[0]).toMatch(/^\[releases-owed\] .*a copy is kept beside it$/)
+    expect(noted).toEqual([expect.objectContaining({ area: 'releases-owed', code: 'set-aside', detail: 'releases-owed.json' })])
   })
 
   it('is not written over when no copy could be made, and no site is said to be owed', () => {
@@ -264,6 +355,8 @@ describe('a releases-owed.json that is not usable as a whole', () => {
     expect(readFileSync(fileOf(userData), 'utf8')).toBe(text)
     expect(vi.mocked(writeFileAtomic)).not.toHaveBeenCalled()
     expect(lines.join('\n')).toContain('not written over')
+    expect(lines.every((line) => line.startsWith('[releases-owed]'))).toBe(true)
+    expect(noted).toEqual([expect.objectContaining({ area: 'releases-owed', code: 'blocked' })])
   })
 
   it('is not written over when it is too large to read', () => {

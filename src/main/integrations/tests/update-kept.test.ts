@@ -3,6 +3,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { writeFileAtomic } from '../../../broker/adapters/atomic-write.js'
+import { setProblemNoter } from '../../diagnostics/problem-hook.js'
+import type { NewProblem } from '../../diagnostics/problem-notes.js'
 import { UPDATE_KEPT_FILE, createUpdateKept } from '../update-kept.js'
 
 vi.mock('../../../broker/adapters/atomic-write.js', async (importOriginal) => {
@@ -12,7 +14,10 @@ vi.mock('../../../broker/adapters/atomic-write.js', async (importOriginal) => {
 
 const folders: string[] = []
 const folder = (): string => { const made = mkdtempSync(join(tmpdir(), 'orivon-kept-')); folders.push(made); return made }
+const noted: NewProblem[] = []
+setProblemNoter((problem) => { noted.push(problem); return 'note' })
 afterEach(() => {
+  noted.length = 0
   vi.mocked(writeFileAtomic).mockClear()
   for (const made of folders.splice(0)) rmSync(made, { recursive: true, force: true })
 })
@@ -115,8 +120,13 @@ describe('a site whose version this build cannot read', () => {
   it('never says a version was kept, so the person is asked again', () => {
     const userData = folder()
     seed(userData, `{"version":1,"kept":{"https://future.example":${FUTURE},"https://num.example":5,"https://long.example":"${'x'.repeat(1000)}"}}`)
+    const before = textOf(userData)
     const kept = createUpdateKept({ userData, log: () => {} })
     expect([kept.has('https://future.example', 'root-9'), kept.has('https://num.example', '5'), kept.has('https://long.example', 'x'.repeat(1000))]).toEqual([false, false, false])
+    expect(textOf(userData)).toBe(before)
+    kept.keep('https://other.example', 'root-1')
+    expect(textOf(userData)).toBe(`${before.slice(0, -2)},"https://other.example":"root-1"}}`)
+    expect([kept.has('https://future.example', 'root-9'), kept.has('https://num.example', '5'), kept.has('https://long.example', 'x'.repeat(1000)), kept.has('https://other.example', 'root-1')]).toEqual([false, false, false, true])
   })
 
   it('is replaced by the version the person keeps for the same site, which is the answer to the question it would have been', () => {
@@ -127,34 +137,77 @@ describe('a site whose version this build cannot read', () => {
     expect(textOf(userData)).toBe('{"version":1,"kept":{"https://b.example":"root-2","https://future.example":"root-4"}}')
   })
 
-  it('stays when every site is forgotten, since it is no version this build knows to forget', () => {
+  it('goes with the site when the site is forgotten, since the person asked for the site to be forgotten, and only then', () => {
     const userData = folder()
-    seed(userData, `{"version":1,"kept":{"https://a.example":"root-1","https://future.example":${FUTURE}}}`)
+    seed(userData, `{"version":1,"kept":{"https://a.example":"root-1","https://future.example":${FUTURE},"https://num.example":5}}`)
+    const kept = createUpdateKept({ userData, log: () => {} })
+    kept.forget('https://future.example')
+    expect(textOf(userData)).toBe('{"version":1,"kept":{"https://a.example":"root-1","https://num.example":5}}')
+    kept.forget('https://never.example')
+    kept.forget('https://num.example')
+    expect(textOf(userData)).toBe('{"version":1,"kept":{"https://a.example":"root-1"}}')
+  })
+
+  it('goes with every site when every site is forgotten, and the members of the file that name no site stay', () => {
+    const userData = folder()
+    seed(userData, `{"version":1,"kept":{"https://a.example":"root-1","https://future.example":${FUTURE}},"later":{"n":1.0}}`)
     const kept = createUpdateKept({ userData, log: () => {} })
     kept.forgetAll()
-    expect(textOf(userData)).toBe(`{"version":1,"kept":{"https://future.example":${FUTURE}}}`)
+    expect(textOf(userData)).toBe('{"version":1,"kept":{},"later":{"n":1.0}}')
+    expect(createUpdateKept({ userData, log: () => {} }).has('https://a.example', 'root-1')).toBe(false)
   })
 
-  it('keeps the sites past the room it has, and the members of the file it does not know', () => {
-    const userData = folder()
-    const sites = Object.fromEntries(Array.from({ length: 502 }, (_, index) => [`https://site${String(index)}.example`, `root-${String(index)}`]))
-    seed(userData, `${JSON.stringify({ version: 1, kept: sites }).slice(0, -1)},"future":{"n":1.0}}`)
-    const kept = createUpdateKept({ userData, log: () => {} })
-    expect(kept.has('https://site499.example', 'root-499')).toBe(true)
-    expect(kept.has('https://site500.example', 'root-500')).toBe(false)
-    kept.forget('https://site0.example')
-    const written = textOf(userData)
-    expect(written).toContain('"https://site500.example":"root-500","https://site501.example":"root-501"}')
-    expect(written).not.toContain('https://site0.example')
-    expect(written.endsWith(',"future":{"n":1.0}}')).toBe(true)
+  describe('past the room the file has', () => {
+    const sites = Object.fromEntries(Array.from({ length: 503 }, (_, index) => [`https://site${String(index)}.example`, `root-${String(index)}`]))
+    const seedSites = (userData: string): void => { seed(userData, `${JSON.stringify({ version: 1, kept: sites }).slice(0, -1)},"future":{"n":1.0}}`) }
+
+    it('reads the newest 500 and keeps the oldest as written, and the members of the file it does not know', () => {
+      const userData = folder()
+      seedSites(userData)
+      const kept = createUpdateKept({ userData, log: () => {} })
+      expect(kept.has('https://site502.example', 'root-502')).toBe(true)
+      expect(kept.has('https://site3.example', 'root-3')).toBe(true)
+      expect(kept.has('https://site2.example', 'root-2')).toBe(false)
+      kept.forget('https://site499.example')
+      const written = textOf(userData)
+      expect(written.startsWith('{"version":1,"kept":{"https://site0.example":"root-0","https://site1.example":"root-1","https://site2.example":"root-2","https://site3.example"')).toBe(true)
+      expect(written).not.toContain('site499')
+      expect(written.endsWith(',"future":{"n":1.0}}')).toBe(true)
+    })
+
+    it('reads the version kept last after a restart', () => {
+      const userData = folder()
+      seedSites(userData)
+      createUpdateKept({ userData, log: () => {} }).keep('https://new.example', 'root-new')
+      const next = createUpdateKept({ userData, log: () => {} })
+      expect(next.has('https://new.example', 'root-new')).toBe(true)
+      expect(next.has('https://site502.example', 'root-502')).toBe(true)
+    })
+
+    it('goes with the site when the site is forgotten, so the version is not found kept after an upgrade', () => {
+      const userData = folder()
+      seedSites(userData)
+      const kept = createUpdateKept({ userData, log: () => {} })
+      kept.forget('https://site0.example')
+      expect(textOf(userData)).not.toContain('https://site0.example')
+      expect(textOf(userData)).toContain('"https://site1.example":"root-1"')
+    })
+
+    it('goes with every site when every site is forgotten', () => {
+      const userData = folder()
+      seedSites(userData)
+      createUpdateKept({ userData, log: () => {} }).forgetAll()
+      expect(textOf(userData)).toBe('{"version":1,"kept":{},"future":{"n":1.0}}')
+    })
   })
 
-  it('is said once in the log', () => {
+  it('is said once in the log under the name of the store, and to a report as a count in fixed words', () => {
     const userData = folder()
     seed(userData, `{"version":1,"kept":{"https://future.example":${FUTURE},"https://num.example":5}}`)
     const lines: string[] = []
     createUpdateKept({ userData, log: (line) => { lines.push(line) } })
-    expect(lines).toEqual([expect.stringContaining('2 versions kept cannot be read')])
+    expect(lines).toEqual([expect.stringMatching(/^\[update-kept\] 2 versions kept cannot be read/)])
+    expect(noted).toEqual([{ area: 'update-kept', summary: 'The versions kept: 2 entries are kept as the file has them, because this build cannot read them.', code: 'kept-records', detail: 'update-kept.json' }])
   })
 
   it.each([
@@ -162,14 +215,17 @@ describe('a site whose version this build cannot read', () => {
     ['is of another version', '{"version":2,"kept":{"https://a.example":"root-1"}}'],
     ['holds no object of kept versions', '{"version":1,"kept":["https://a.example"]}'],
     ['holds only its version', '{"version":1}']
-  ])('is copied beside itself when the file %s, and the next save writes a file of its own', (_what, text) => {
+  ])('is copied beside itself when the file %s, the next save writes a file of its own, and the store says so under its own name and to a report', (_what, text) => {
     const userData = folder()
     seed(userData, text)
-    const kept = createUpdateKept({ userData, log: () => {} })
+    const lines: string[] = []
+    const kept = createUpdateKept({ userData, log: (line) => { lines.push(line) } })
     expect(kept.has('https://a.example', 'root-1')).toBe(false)
     kept.keep('https://b.example', 'root-2')
     expect(readFileSync(`${fileOf(userData)}.corrupt`, 'utf8')).toBe(text)
     expect(JSON.parse(textOf(userData))).toEqual({ version: 1, kept: { 'https://b.example': 'root-2' } })
+    expect(lines).toEqual([expect.stringMatching(/^\[update-kept\] .*a copy is kept beside it$/)])
+    expect(noted).toEqual([expect.objectContaining({ area: 'update-kept', code: 'set-aside', detail: 'update-kept.json' })])
   })
 
   it('writes nothing over a file it could neither read nor copy, and forgetting every site then says it could not be saved', () => {
@@ -177,11 +233,15 @@ describe('a site whose version this build cannot read', () => {
     const text = '{"version":1,"kept":"https://a.example"}'
     seed(userData, text)
     mkdirSync(`${fileOf(userData)}.corrupt`)
-    const kept = createUpdateKept({ userData, log: () => {} })
+    const lines: string[] = []
+    const kept = createUpdateKept({ userData, log: (line) => { lines.push(line) } })
     kept.keep('https://b.example', 'root-2')
     kept.forget('https://b.example')
     expect(() => { kept.forgetAll() }).toThrow('could not be saved')
     expect(textOf(userData)).toBe(text)
     expect(vi.mocked(writeFileAtomic)).not.toHaveBeenCalled()
+    expect(lines.length).toBeGreaterThan(0)
+    expect(lines.every((line) => line.startsWith('[update-kept]'))).toBe(true)
+    expect(noted).toEqual([expect.objectContaining({ area: 'update-kept', code: 'blocked' })])
   })
 })
