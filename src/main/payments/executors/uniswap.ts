@@ -15,13 +15,14 @@ import { decodePermit2Allowance, encodePermit2Allowance, firstWord } from '../..
 import { PERMIT2 } from '../../../wallet/eth/eth-known.js'
 import { MSG_SENDER } from '../../../wallet/eth/uniswap-contracts.js'
 import type { PaymentPorts } from './direct-transfer.js'
-import { abandonEthereum, adoptEthereum, advanceEthereum, releaseEthereum } from './ethereum-transfer.js'
+import { abandonEthereum, adoptEthereum, advanceEthereum } from './ethereum-transfer.js'
 import type { EthereumDeps } from './ethereum-transfer.js'
 import type { ConfirmedLeg, LegExecutor, LegState, Payer, SentStep } from './executor.js'
 import { isConfirmedLeg, LegError, refuse } from './executor.js'
 import type { NonceLedger } from './nonce-ledger.js'
 import { createNonceLedger } from './nonce-ledger.js'
 import { PortError } from './ports.js'
+import { releaseHold } from './thorchain-ethereum.js'
 
 export const UNISWAP_EXECUTOR_ID = 'uniswap'
 
@@ -248,6 +249,6 @@ export function createUniswapExecutor (deps: UniswapExecutorDeps): LegExecutor {
       return await abandonEthereum(ethereumFor(state.payer), state, signal)
     },
     adopt: (state) => { adoptEthereum(nonces, state) },
-    release: (state) => { if (state.executor === UNISWAP_EXECUTOR_ID) releaseEthereum(nonces, state) }
+    release: (state) => { if (state.executor === UNISWAP_EXECUTOR_ID) releaseHold(nonces, state) }
   }
 }

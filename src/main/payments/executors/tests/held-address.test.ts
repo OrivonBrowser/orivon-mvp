@@ -239,6 +239,15 @@ describe('a leg the runner ends without a step of its own', () => {
     expect(await floorOf(nonces)).toBe(nonce)
   })
 
+  it('gives a nonce back on the chain it was taken on, and only there', async () => {
+    const { nonces, executor, state } = await signedDirect()
+    const test = `11155111:${ETH_ADDRESS.toLowerCase()}`
+    nonces.take(test, 9)
+    executor.release?.({ ...state, chainId: 11155111, nonce: 9 })
+    expect(await nonces.exclusive(test, async (floor) => floor)).toBe(9)
+    expect(await floorOf(nonces)).toBe((state.nonce as number) + 1)
+  })
+
   it.each(signed)('keeps the nonce of %s once a send was tried or the bytes went out', async (_name, make) => {
     const { nonces, executor, state } = await make()
     const nonce = state.nonce as number

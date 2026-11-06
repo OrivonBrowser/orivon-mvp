@@ -18,7 +18,7 @@ import type { NonceLedger } from './nonce-ledger.js'
 import type { EthReceipt, EthTransaction } from './ports.js'
 import { PortError } from './ports.js'
 import type { ThorchainPorts } from './thorchain-ports.js'
-import { DEPOSIT_VALID_MS, sentLately, THORCHAIN_EXECUTOR_ID } from './thorchain-state.js'
+import { DEPOSIT_VALID_MS, isThorchainState, sentLately, THORCHAIN_EXECUTOR_ID } from './thorchain-state.js'
 import type { SwapPayout, ThorchainState } from './thorchain-state.js'
 
 /** The most gas a deposit of Ether may be given, whatever the node estimates. */
@@ -74,21 +74,26 @@ export function settleHold (nonces: NonceLedger, state: ThorchainState, now: num
   else nonces.unhold(keyOf(state.from), state.nonce)
 }
 
+/** The ledger's key for the address a leg was signed from; a THORChain deposit is always on mainnet. */
+const keyOfLeg = (leg: Pick<LegState, 'chainId' | 'from'>): string => `${String(leg.chainId ?? MAINNET_CHAIN_ID)}:${leg.from.toLowerCase()}`
+
 /** Gives the nonces of a leg back to the ledger, the deposit's first so that each is the last one taken when it goes; an allowance the network holds keeps its own. */
-function giveBack (nonces: NonceLedger, state: ThorchainState, approvalHeld = false): void {
-  const key = keyOf(state.from)
+function giveBack (nonces: NonceLedger, state: LegState, approvalHeld = false): void {
+  const key = keyOfLeg(state)
   if (state.nonce !== undefined) nonces.release(key, state.nonce)
-  if (state.swap.approval !== undefined && !approvalHeld) nonces.release(key, state.swap.approval.nonce)
+  const approval = isThorchainState(state) ? state.swap.approval : undefined
+  if (approval !== undefined && !approvalHeld) nonces.release(key, approval.nonce)
 }
 
 /**
- * Lets go of a deposit the runner ended with no step of this executor's, so the address is not held for a leg that will never be sent. A leg that no step
- * tried to send has no stamp and nothing of it reached the network, so its nonces go back as well, or the next payment would sign behind a gap.
+ * Lets go of a leg the runner ended with no step of its executor's, so the address is not held for a leg that will never be sent: every Ethereum executor that
+ * keeps a leg signed and unsent decides here what goes back. A leg that no step tried to send has no stamp and nothing of it reached the network, so its nonces go
+ * back as well, or the next payment would sign behind a gap; one a send was tried for, or that is past `signed`, may be known to the network and keeps them.
  */
-export function releaseHold (nonces: NonceLedger, state: ThorchainState): void {
+export function releaseHold (nonces: NonceLedger, state: LegState): void {
   if (state.network !== 'ethereum' || state.nonce === undefined) return
-  nonces.unhold(keyOf(state.from), state.nonce)
-  if (state.broadcastAt === undefined) giveBack(nonces, state)
+  nonces.unhold(keyOfLeg(state), state.nonce)
+  if (state.phase === 'signed' && state.broadcastAt === undefined) giveBack(nonces, state)
 }
 
 export async function startEthereumDeposit (deps: EthereumDepositDeps, input: ConfirmedLeg, plan: EthereumDepositPlan, payout: SwapPayout, signal: AbortSignal): Promise<ThorchainState> {

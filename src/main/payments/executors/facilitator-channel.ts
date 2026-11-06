@@ -18,7 +18,7 @@ import { isPinnedContract } from '../../../wallet/eth/tokens.js'
 import type { StepsMemo } from '../facilitator-channel.js'
 import { readStatus } from '../facilitator-channel.js'
 import type { PaymentPorts } from './direct-transfer.js'
-import { adoptEthereum, advanceEthereum, releaseEthereum } from './ethereum-transfer.js'
+import { adoptEthereum, advanceEthereum } from './ethereum-transfer.js'
 import type { EthereumDeps } from './ethereum-transfer.js'
 import type { ConfirmedLeg, LegExecutor, LegState, Payer, SentStep } from './executor.js'
 import { failed, isAbsorbing, isConfirmedLeg, LegError, refuse } from './executor.js'
@@ -27,6 +27,7 @@ import { createNonceLedger } from './nonce-ledger.js'
 import { containsBytes, logsCarry, transfersTo } from './facilitator-payout.js'
 import type { EthLog, EthPort, EthReceipt } from './ports.js'
 import { PortError } from './ports.js'
+import { releaseHold } from './thorchain-ethereum.js'
 
 /** The executor id every installed facilitator's legs are stored under. */
 export const CHANNEL_EXECUTOR_ID = 'facilitator-channel'
@@ -294,6 +295,6 @@ export function createChannelExecutor (deps: ChannelExecutorDeps, facilitator: s
       adoptEthereum(nonces, state)
       if (state.payout !== undefined) claims.add(state.payout)
     },
-    release: (state) => { if (state.executor === CHANNEL_EXECUTOR_ID) releaseEthereum(nonces, state) }
+    release: (state) => { if (state.executor === CHANNEL_EXECUTOR_ID) releaseHold(nonces, state) }
   }
 }
