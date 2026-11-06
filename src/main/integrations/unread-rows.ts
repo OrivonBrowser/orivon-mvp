@@ -2,7 +2,7 @@
 // them, or a hand edit left them), the keys of a row it can read that it does not know, and the keys of the file it does not know. A save
 // writes them all back, so a downgrade or a hand edit never costs the person a row or a setting they cannot see.
 import { isolationKeyFromUrl } from '../../broker/policy/origin.js'
-import { integrationPrincipal } from '../../broker/policy/principal.js'
+import { integrationPrincipal, parsePrincipal } from '../../broker/policy/principal.js'
 import { isWidgetKey } from '../../integrations/registry-model.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { ROW_KEYS, rowKey, storedInstalled } from './entry-codec.js'
@@ -11,17 +11,19 @@ import { isRecord } from './stored-file.js'
 
 const MAX_ORIGIN_LENGTH = 2048
 const FILE_KEYS: ReadonlySet<string> = new Set(['version', 'entries', 'handBack'])
+/** How many rows' unknown keys are kept in memory for a row that is gone, so that an undo finds them. */
+const MAX_CARRIED = 256
 
 /** A row kept as the file had it. `position` is how many readable rows stood before it. */
 export interface UnreadRow {
   readonly text: string
-  /** The sites it names, by its origin and by the start of its id, as written and as the registry spells a site. */
+  /** The sites it names, by its origin, by the start of its id and by the principal it writes, as written and as the registry spells a site. */
   readonly origins: readonly string[]
   /** Its `id` as written, when it is a text. */
   readonly id: string | undefined
-  /** The principal its id gives, when it gives one. */
-  readonly principal: string | undefined
-  /** Whether its id gives no principal and is not that of a widget, which runs as its site and has none. */
+  /** The principals it names: the one its id gives, and the one it writes, when it writes one of an integration. */
+  readonly principals: readonly string[]
+  /** Whether it names no principal although it should (its id gives none and is not that of a widget, which runs as its site) and writes none. */
   readonly unnamed: boolean
   readonly position: number
 }
@@ -142,11 +144,18 @@ export function unknownMembers (item: unknown, text: string | undefined, known: 
   return [...last].filter(([key]) => !known.has(key)).map(([, member]) => member).join(',')
 }
 
-/** The sites a row names, by its origin and by the start of its id, each as written and as the registry would spell it. */
+/** The principal a row writes in its `principal`, when it is the principal of an integration. */
+function writtenPrincipal (item: unknown): { readonly principal: string, readonly origin: string } | undefined {
+  if (!isRecord(item) || typeof item['principal'] !== 'string') return undefined
+  const parsed = parsePrincipal(item['principal'])
+  return parsed?.kind === 'integration' ? { principal: item['principal'], origin: parsed.origin } : undefined
+}
+
+/** The sites a row names, by its origin, by the start of its id and by the principal it writes, each as written and as the registry would spell it. */
 function originsOf (item: unknown): string[] {
   if (!isRecord(item)) return []
   const { origin, id } = item
-  const named = [origin, typeof id === 'string' && id.includes('#') ? id.slice(0, id.indexOf('#')) : undefined]
+  const named = [origin, typeof id === 'string' && id.includes('#') ? id.slice(0, id.indexOf('#')) : undefined, writtenPrincipal(item)?.origin]
   const origins = new Set<string>()
   for (const site of named) {
     if (typeof site !== 'string' || site.length === 0 || site.length > MAX_ORIGIN_LENGTH) continue
@@ -157,12 +166,16 @@ function originsOf (item: unknown): string[] {
   return [...origins]
 }
 
-/** The principal an id `<origin>#<declarationId>` gives, and whether the id gives none although the row has one to name. */
-function principalOfId (id: unknown): { readonly principal: string | undefined, readonly unnamed: boolean } {
-  if (typeof id !== 'string' || !id.includes('#')) return { principal: undefined, unnamed: true }
-  const at = id.indexOf('#')
-  const principal = integrationPrincipal(id.slice(0, at), id.slice(at + 1)) ?? undefined
-  return { principal, unnamed: principal === undefined && !isWidgetKey(id.slice(at + 1)) }
+/** The principals a row names, from its id `<origin>#<declarationId>` and from the one it writes, and whether it names none although it has one to name. */
+function principalsOf (item: unknown, id: unknown): { readonly principals: string[], readonly unnamed: boolean } {
+  const principals = new Set<string>()
+  const at = typeof id === 'string' ? id.indexOf('#') : -1
+  const fromId = typeof id === 'string' && at >= 0 ? integrationPrincipal(id.slice(0, at), id.slice(at + 1)) : null
+  if (fromId !== null) principals.add(fromId)
+  const written = writtenPrincipal(item)
+  if (written !== undefined) principals.add(written.principal)
+  const widget = typeof id === 'string' && at >= 0 && isWidgetKey(id.slice(at + 1))
+  return { principals: [...principals], unnamed: principals.size === 0 && !widget }
 }
 
 const isJson = (text: string): boolean => {
@@ -182,7 +195,7 @@ export function keepUnread (list: readonly unknown[], text: string, found: reado
     const own = matched ? texts[index] : undefined
     const item = list[index]
     const id = isRecord(item) && typeof item['id'] === 'string' ? item['id'] : undefined
-    return { text: own !== undefined && isJson(own) ? own : JSON.stringify(item), origins: originsOf(item), id, ...principalOfId(id), position }
+    return { text: own !== undefined && isJson(own) ? own : JSON.stringify(item), origins: originsOf(item), id, ...principalsOf(item, id), position }
   })
 }
 
@@ -205,7 +218,8 @@ export function keepExtras (list: readonly unknown[], text: string, rows: readon
 /**
  * The text of `installed.json` for `rows`, and the layout that text has. A kept row stands after the nearest row before it in the file
  * that is still there, or first when none is; a row added since stands after the rows the file held. The keys a row has that this build does
- * not know go with it for as long as it is the row they came with: a row written anew for the same id has none of them.
+ * not know are written with it for as long as it is the row they came with; a row written anew for the same id has none of them, and they come
+ * back with the old row if it is put back.
  */
 export function composeInstalled (rows: readonly IntegrationEntry[], layout: InstalledLayout): { readonly text: string, readonly layout: InstalledLayout } {
   const at = new Map(rows.map((row, index) => [rowKey(row), index]))
@@ -239,6 +253,9 @@ export function composeInstalled (rows: readonly IntegrationEntry[], layout: Ins
     order.push(key)
     place(index + 1)
   })
+  // The keys of a row that is gone, or that a row of another declaration replaced, are not written, but are kept for the row they came with: a save
+  // that undoes the change (a failed update takes back the old row) puts the row back with its keys.
+  for (const [key, own] of [...layout.extras].filter(([key]) => !extras.has(key)).slice(-MAX_CARRIED)) extras.set(key, own)
   const top = layout.top === '' ? '' : `,${layout.top}`
   return { text: `{"version":1,"entries":[${parts.join(',')}]${top}}`, layout: { unread, order, extras, top: layout.top } }
 }

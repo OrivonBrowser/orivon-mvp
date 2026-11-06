@@ -5,7 +5,7 @@ import { choiceOf } from '../entry-codec.js'
 import { EMPTY_REVOCATIONS, REVOCATION_FORMAT, parseRevocations } from '../../../integrations/revocations.js'
 import type { RevocationList } from '../../../integrations/revocations.js'
 import { declarationHashOf } from '../../../loader/manifest/integrations.js'
-import { RegistryStore, RegistryStoreError, readInstalledEntries, readInstalledFile, readInstalledNamespacesBeforeReady } from '../registry-store.js'
+import { RegistryStore, RegistryStoreError, readInstalledEntries, readInstalledFile, readInstalledFileIfPresent, readInstalledNamespacesBeforeReady } from '../registry-store.js'
 import { LOOPBACK, ORIGIN, builtIn, cryptoDeclaration, installed, profile, resolverDeclaration, seeded } from './support.js'
 
 const quiet = (): void => {}
@@ -124,6 +124,19 @@ describe('the registry files', () => {
     expect(readInstalledFile(userData).entries).toHaveLength(2)
     expect(readFileSync(path, 'utf8')).toBe(text)
     expect(readInstalledFile(profile())).toEqual({ entries: [], handBack: [] })
+  })
+
+  it('are read as nothing, and not as a profile with no rows, from a file that holds no list of rows', () => {
+    const userData = profile()
+    const path = join(userData, 'integrations', 'installed.json')
+    mkdirSync(join(userData, 'integrations'), { recursive: true })
+    writeFileSync(path, '{"version":1}')
+    expect(readInstalledFile(userData)).toEqual({ entries: [], handBack: [] })
+    expect(readInstalledFileIfPresent(userData)).toBeUndefined()
+    expect(readFileSync(path, 'utf8')).toBe('{"version":1}')
+    expect(existsSync(`${path}.corrupt`)).toBe(false)
+    writeFileSync(path, '{"version":1,"entries":[]}')
+    expect(readInstalledFileIfPresent(userData)).toEqual({ entries: [], handBack: [] })
   })
 
   it('read the rows that hold and keep a row that does not, as it is, saying how many', () => {

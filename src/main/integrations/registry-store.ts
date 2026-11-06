@@ -12,7 +12,7 @@ import { isReservedNamespace } from '../../integrations/reserved.js'
 import { indexRevocations, subjectOfEntry } from '../../integrations/revocations.js'
 import type { RevocationList } from '../../integrations/revocations.js'
 import { installedNamesDescriptor } from '../../protocols/installed-names.js'
-import { parseBuiltInChoices, parseHandBack, parseInstalledEntries, rowKey, serializeBuiltInChoices } from './entry-codec.js'
+import { MAX_ROWS, parseBuiltInChoices, parseHandBack, parseInstalledEntries, rowKey, serializeBuiltInChoices } from './entry-codec.js'
 import type { BuiltInChoice, GroupRef } from './entry-codec.js'
 import { BUILTINS_FILE, INSTALLED_FILE, INTEGRATIONS_DIR, readStoredFile } from './stored-file.js'
 import type { Log, StoredFile } from './stored-file.js'
@@ -48,15 +48,17 @@ export function isKept (entry: IntegrationEntry): boolean {
   return !entry.builtIn && entry.origin !== undefined && isPersistableOrigin(entry.origin)
 }
 
-/** `installed.json` of the folder `userData`, read without a store; what a private session is copied from. */
+/** `installed.json` of the folder `userData`, read without a store; what a private session is copied from. A file that is not there or cannot be used as one is read as no rows. */
 export function readInstalledFile (userData: string, log: Log = () => {}): InstalledFile {
-  const read = readStoredFile(join(userData, INTEGRATIONS_DIR, INSTALLED_FILE), FILE_VERSION, log, { setAside: false })
-  return read.kind === 'read' ? { entries: parseInstalledEntries(read.file.entries).entries, handBack: parseHandBack(read.file.handBack) } : { entries: [], handBack: [] }
+  return readInstalledFileIfPresent(userData, log) ?? { entries: [], handBack: [] }
 }
 
-/** `installed.json` of the folder `userData`, or undefined when it is not there or cannot be read as a file of this version: unlike `readInstalledFile`, what it does not say is not read as "no rows". */
+/**
+ * `installed.json` of the folder `userData`, or undefined when it is not there or cannot be used: it is not a file of this version, or holds no
+ * list of rows. Nothing is set aside or written. A caller that must not take a file it cannot use for a profile that has no rows reads this one.
+ */
 export function readInstalledFileIfPresent (userData: string, log: Log = () => {}): InstalledFile | undefined {
-  const read = readStoredFile(join(userData, INTEGRATIONS_DIR, INSTALLED_FILE), FILE_VERSION, log, { setAside: false })
+  const read = readStoredFile(join(userData, INTEGRATIONS_DIR, INSTALLED_FILE), FILE_VERSION, log, { setAside: false, list: 'entries' })
   return read.kind === 'read' ? { entries: parseInstalledEntries(read.file.entries).entries, handBack: parseHandBack(read.file.handBack) } : undefined
 }
 
@@ -95,6 +97,8 @@ export class RegistryStore {
   /** Files that are there and could not be read or set aside: writing them would destroy what the person might mend. */
   readonly #blocked = new Set<string>()
   #whole = true
+  /** Whether every item the last `load` left out was kept as the file has it and names a site: the rows of every other site were all read. */
+  #wholeBesidesKept = true
   /** The rows of `installed.json` this build could not read, and where they stand among the ones it could. */
   #layout: InstalledLayout = NO_LAYOUT
   #unreadOrigins: ReadonlySet<string> = new Set()
@@ -111,6 +115,25 @@ export class RegistryStore {
    */
   get readWhole (): boolean {
     return this.#whole
+  }
+
+  /**
+   * Whether the last `load` found every installed row of the site `origin`: the whole registry was read, or every item left out was kept as the file
+   * has it and names a site, and `origin` is not one of them. A row kept for another site says nothing about this one; a row that names no site, or
+   * an item that was left out and not kept, may be anyone's, so it is true for no site then.
+   */
+  readWholeFor (origin: string): boolean {
+    return this.#whole || (this.#wholeBesidesKept && !this.#unreadOrigins.has(origin))
+  }
+
+  /** How many more rows `installed.json` may hold: it holds at most `MAX_ROWS`, the rows this build cannot read counting as much as the others. */
+  roomForRows (): number {
+    return Math.max(0, MAX_ROWS - this.#layout.order.length - this.#layout.unread.length)
+  }
+
+  /** Whether `installed.json` holds `installed` and the rows this build cannot read without a row past `MAX_ROWS`, which the next start would read as a row it cannot. */
+  fits (installed: readonly IntegrationEntry[]): boolean {
+    return installed.filter(isKept).length + this.#layout.unread.length <= MAX_ROWS
   }
 
   /**
@@ -132,7 +155,7 @@ export class RegistryStore {
    */
   unreadPrincipalsOf (origin: string): { readonly principals: readonly string[], readonly unnamed: boolean } {
     const rows = this.#layout.unread.filter((row) => row.origins.includes(origin))
-    return { principals: rows.flatMap((row) => row.principal === undefined ? [] : [row.principal]), unnamed: rows.some((row) => row.unnamed) }
+    return { principals: [...new Set(rows.flatMap((row) => row.principals))], unnamed: rows.some((row) => row.unnamed) }
   }
 
   /**
@@ -148,6 +171,7 @@ export class RegistryStore {
     const unread = installed.kind === 'read' && list !== undefined ? keepUnread(list, installed.text, parsed.unread) : []
     const extras = installed.kind === 'read' && list !== undefined ? keepExtras(list, installed.text, parsed.entries, parsed.indexes) : { extras: NO_LAYOUT.extras, top: '' }
     this.#whole = installed.kind === 'absent' || (list !== undefined && parsed.dropped === 0)
+    this.#wholeBesidesKept = installed.kind === 'absent' || (list !== undefined && parsed.dropped === unread.length && unread.every((row) => row.origins.length > 0))
     this.#layout = { unread, order: parsed.entries.map(rowKey), ...extras }
     this.#unreadOrigins = new Set(unread.flatMap((row) => row.origins))
     if (unread.length > 0) this.#log(`[integrations] ${String(unread.length)} installed rows this build cannot read are kept as the file has them`)

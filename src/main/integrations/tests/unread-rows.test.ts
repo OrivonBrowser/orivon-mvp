@@ -236,7 +236,7 @@ describe('the keys of a row that this build does not know', () => {
     expect(textOf(userData).split('"future"')).toHaveLength(2)
   })
 
-  it('go with the row when it is removed and added again, and when another declaration replaces it', () => {
+  it('leave the file with the row, come back with the very row an undo puts back, and never go to another declaration', () => {
     const userData = extended()
     const { store, rows } = openStore(userData)
     const [first, second] = rows
@@ -244,11 +244,28 @@ describe('the keys of a row that this build does not know', () => {
     store.save([], [second])
     expect(textOf(userData)).not.toContain('"future"')
     store.save([], [first, second])
+    expect(textOf(userData)).toContain(EXTRA)
+    const replaced = { ...first, installedAt: first.installedAt + 1 }
+    store.save([], [replaced, second])
     expect(textOf(userData)).not.toContain('"future"')
+    store.save([], [first, second])
+    expect(textOf(userData)).toContain(EXTRA)
     const again = extended()
     const reopened = openStore(again)
     reopened.store.save([], [{ ...first, installedAt: first.installedAt + 1 }, second])
     expect(textOf(again)).not.toContain('"future"')
+  })
+
+  it('are still there when an update that replaced the row is undone after a failed write', () => {
+    const userData = extended()
+    const { store, rows } = openStore(userData)
+    const [first, second] = rows
+    if (first === undefined || second === undefined) throw new Error('rows')
+    store.save([], [{ ...first, installedAt: first.installedAt + 1, declarationHash: 'f'.repeat(64) }, second])
+    expect(textOf(userData)).not.toContain('"future"')
+    store.save([], [first, second])
+    expect(textOf(userData)).toContain(EXTRA)
+    expect(textOf(userData).split('"future"')).toHaveLength(2)
   })
 
   it('stay with the file when they are at its top level', () => {
@@ -276,6 +293,55 @@ describe('the rows this build keeps, as the rest of the browser asks about them'
     const widget = '{"id":"https://site.example#widget:clock","origin":"https://site.example","key":"widget:clock","type":"teleport"}'
     const { store } = openStore(profileWith(rowOf(monero), [1, widget]))
     expect(store.unreadPrincipalsOf(ORIGIN)).toEqual({ principals: [], unnamed: false })
+  })
+})
+
+describe('the sites a profile with a kept row can still be read whole for', () => {
+  it('are every site but the ones a kept row names, when every item left out was kept and named a site', () => {
+    const { store } = openStore(profileWith(rowOf(monero), [1, UNREAD]))
+    expect(store.readWhole).toBe(false)
+    expect(store.readWholeFor(OTHER_ORIGIN)).toBe(true)
+    expect(store.readWholeFor(ORIGIN)).toBe(false)
+  })
+
+  it('are none while a kept row names no site', () => {
+    const { store } = openStore(profileWith(rowOf(monero), [1, UNREAD], [2, '{"type":"teleport"}']))
+    expect(store.readWholeFor(OTHER_ORIGIN)).toBe(false)
+    expect(store.readWholeFor(ORIGIN)).toBe(false)
+  })
+
+  it('are none while an item was left out that was not kept', () => {
+    const { store } = openStore(profileWith(rowOf(monero), [1, UNREAD], [2, '7']))
+    expect(store.readWholeFor(OTHER_ORIGIN)).toBe(false)
+  })
+
+  it('are every site when no row was kept or left out, and when the file is not there', () => {
+    expect(openStore(profileWith(rowOf(monero))).store.readWholeFor(ORIGIN)).toBe(true)
+    expect(openStore(profile()).store.readWholeFor(ORIGIN)).toBe(true)
+  })
+
+  it('are none when the file holds no list of rows', () => {
+    const userData = profile()
+    writeInstalled(userData, '{"version":1}')
+    expect(openStore(userData).store.readWholeFor(OTHER_ORIGIN)).toBe(false)
+  })
+})
+
+describe('the principal a kept row writes', () => {
+  const written = '{"id":"nothing","principal":"integration:https://other.example#held","type":"teleport"}'
+
+  it('is named with the one its id gives, and the site it names holds the row', () => {
+    const { store } = openStore(profileWith(rowOf(monero), [1, written], [2, UNREAD.replace('#future', '#both').replace('"type"', '"principal": "integration:https://site.example#spare", "type"')]))
+    expect(store.unreadPrincipalsOf(OTHER_ORIGIN)).toEqual({ principals: ['integration:https://other.example#held'], unnamed: false })
+    expect(store.unreadPrincipalsOf(ORIGIN).principals.toSorted()).toEqual(['integration:https://site.example#both', 'integration:https://site.example#spare'])
+    expect(store.readWholeFor(OTHER_ORIGIN)).toBe(false)
+    expect(store.readWholeFor('https://third.example')).toBe(true)
+  })
+
+  it('is ignored when it is not the principal of an integration', () => {
+    const odd = '{"id":"nothing","principal":"https://other.example","type":"teleport"}'
+    const { store } = openStore(profileWith(rowOf(monero), [1, odd]))
+    expect(store.unreadPrincipalsOf(OTHER_ORIGIN)).toEqual({ principals: [], unnamed: false })
   })
 })
 
