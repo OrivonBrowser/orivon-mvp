@@ -8,7 +8,8 @@ import { createWalletBalances } from '../../wallet/balances.js'
 import type { SpendableBitcoin } from '../../wallet/bitcoin-own-coins.js'
 import type { BalanceDeps, BalanceQuery, BalanceSnapshot, ChainBalance } from '../../wallet/balances.js'
 import { MNEMONIC, accountOffer, freshSources } from '../../../wallet/tests/fixtures.js'
-import { createHoldings, mainAccountName } from '../holdings.js'
+import { createHoldings, mainAccountName, payingBalancesOf } from '../holdings.js'
+import type { EthPort } from '../executors/ports.js'
 
 const SITE = 'https://shop.eth'
 const ready = (units: bigint): ChainBalance => ({ state: 'ready', units, badge: { kind: 'verified' } })
@@ -16,7 +17,9 @@ const ready = (units: bigint): ChainBalance => ({ state: 'ready', units, badge: 
 function rig (over: { spendable?: bigint | Error | null | SpendableBitcoin, paying?: Record<string, Record<string, bigint> | undefined> | Error, testNetworks?: boolean, account?: boolean, snapshots?: Record<string, Partial<BalanceSnapshot>>, tokens?: Record<string, Record<string, ChainBalance>> } = {}) {
   const queries: BalanceQuery[] = []
   const payings: string[] = []
+  const logs: string[] = []
   const holdings = createHoldings({
+    log: (message) => { logs.push(message) },
     balances: () => ({
       read: async (query) => {
         queries.push(query)
@@ -30,7 +33,7 @@ function rig (over: { spendable?: bigint | Error | null | SpendableBitcoin, payi
     ...(over.spendable === undefined ? {} : { bitcoinSpendable: async () => { if (over.spendable instanceof Error) throw over.spendable; return typeof over.spendable === 'bigint' ? { units: over.spendable, coins: [] } : over.spendable ?? undefined } }),
     ...(over.paying === undefined ? {} : { ethereumPaying: async (origin: string, network: string) => { payings.push(`${origin} ${network}`); if (over.paying instanceof Error) throw over.paying; return over.paying?.[network] } })
   })
-  return { holdings, queries, payings }
+  return { holdings, queries, payings, logs }
 }
 
 describe('what the person holds, for the planner', () => {
@@ -178,6 +181,65 @@ describe('what the person holds, for the planner', () => {
       const bitcoinFromReader = rig({ paying: { mainnet: { ETH: 1n } }, snapshots: popover })
       await bitcoinFromReader.holdings(SITE)
       expect(bitcoinFromReader.queries[0]?.chains).toEqual(['bitcoin'])
+    })
+  })
+
+  describe('the lines that say why a holding was not read', () => {
+    const PAYING = '0x9858EfFD232B4033E47d90003D41EC34EcaEda94'
+    const port = (over: Partial<Pick<EthPort, 'chainId' | 'balance' | 'tokenBalance'>> = {}): Pick<EthPort, 'chainId' | 'address' | 'balance' | 'tokenBalance'> => ({
+      chainId: async () => 1,
+      address: async () => PAYING,
+      balance: async () => 10n ** 18n,
+      tokenBalance: async () => 25_000_000n,
+      ...over
+    })
+    const stop = new AbortController().signal
+
+    it('leaves one line in constant words when the wallet\'s Ethereum reads answer on another chain, and no address or amount in it', async () => {
+      const logs: string[] = []
+      expect(await payingBalancesOf(port({ chainId: async () => 11155111 }), SITE, 'mainnet', stop, (message) => { logs.push(message) })).toBeUndefined()
+      expect(logs).toEqual(['[payments] the holdings on mainnet were not read: the wallet\'s Ethereum reads answer on another chain'])
+    })
+
+    it('reads mainnet and leaves Sepolia unread, with its line, when the node answers mainnet only and test networks are on', async () => {
+      const logs: string[] = []
+      const holdings = createHoldings({
+        balances: () => ({ read: async () => ({ ethereum: { state: 'none' }, bitcoin: { state: 'none' }, prices: {} }), peekTokens: () => ({}) }),
+        account: async () => ({ accountKey: 'builtin\nmain', derive: async () => null }),
+        triage: emptyTriageState,
+        testNetworks: () => true,
+        log: (message) => { logs.push(message) },
+        ethereumPaying: async (origin, network) => await payingBalancesOf(port(), origin, network, stop, (message) => { logs.push(message) })
+      })
+      const held = await holdings(SITE)
+      expect(held.filter((holding) => holding.asset.asset.endsWith('@sepolia'))).toEqual([])
+      expect(held.map((holding) => holding.asset.asset)).toEqual(expect.arrayContaining(['ETH', 'USDC']))
+      expect(logs).toEqual(['[payments] the holdings on sepolia were not read: the wallet\'s Ethereum reads answer on another chain'])
+    })
+
+    it('leaves one line when only some balances could not be read, however many, and keeps the ones that were', async () => {
+      const logs: string[] = []
+      const found = await payingBalancesOf(port({ tokenBalance: async () => { throw new Error('no node') } }), SITE, 'mainnet', stop, (message) => { logs.push(message) })
+      expect(found).toEqual({ ETH: 10n ** 18n })
+      expect(logs).toEqual(['[payments] some balances of the paying address on mainnet could not be read'])
+    })
+
+    it('leaves no line when every balance was read', async () => {
+      const logs: string[] = []
+      await payingBalancesOf(port(), SITE, 'mainnet', stop, (message) => { logs.push(message) })
+      expect(logs).toEqual([])
+    })
+
+    it('leaves one line in constant words when the read of the paying address failed outright, and holds no Ether for it', async () => {
+      const r = rig({ paying: new Error('no node') })
+      expect((await r.holdings(SITE)).map((holding) => holding.asset.asset)).toEqual([])
+      expect(r.logs).toEqual(['[payments] the paying address\'s holdings on mainnet could not be read'])
+    })
+
+    it('leaves no line when the address was read and holds nothing', async () => {
+      const r = rig({ paying: { mainnet: { ETH: 0n } } })
+      await r.holdings(SITE)
+      expect(r.logs).toEqual([])
     })
   })
 

@@ -49,6 +49,8 @@ export interface HoldingsDeps {
    * the balance reader's Ether and tokens are held, summed over the main addresses.
    */
   readonly ethereumPaying?: (origin: string, network: EthereumNetwork) => Promise<PayingBalances | undefined>
+  /** Where the words of a read that gave no holding go, in constant words, so orivon://report can tell a holding not read from none held; left out, the console. */
+  readonly log?: (message: string) => void
 }
 
 /**
@@ -56,18 +58,26 @@ export interface HoldingsDeps {
  * wallet's Ethereum reads answer on another chain, since a balance read then would be that chain's, and a payment on `network` would be refused for it at Pay.
  * A symbol whose read failed is absent.
  */
-export async function payingBalancesOf (eth: Pick<EthPort, 'chainId' | 'address' | 'balance' | 'tokenBalance'>, origin: string, network: EthereumNetwork, signal: AbortSignal): Promise<PayingBalances | undefined> {
+export async function payingBalancesOf (eth: Pick<EthPort, 'chainId' | 'address' | 'balance' | 'tokenBalance'>, origin: string, network: EthereumNetwork, signal: AbortSignal, log: (message: string) => void = warn): Promise<PayingBalances | undefined> {
   const { chainId } = ETHEREUM_NETWORKS[network]
-  if (await eth.chainId(signal) !== chainId) return undefined
+  if (await eth.chainId(signal) !== chainId) {
+    log(`[payments] the holdings on ${network} were not read: the wallet's Ethereum reads answer on another chain`)
+    return undefined
+  }
   const address = await eth.address({ origin, background: true }, signal)
   const found: Record<string, bigint> = {}
+  let unread = 0
   const keep = (symbol: string) => (units: bigint): void => { found[symbol] = units }
+  const missed = (): void => { unread += 1 }
   await Promise.all([
-    eth.balance(address, signal).then(keep(NATIVE_SYMBOL), () => undefined),
-    ...pinnedTokensOf(chainId).map(async (token) => { await eth.tokenBalance(token.contract, address, signal).then(keep(token.symbol), () => undefined) })
+    eth.balance(address, signal).then(keep(NATIVE_SYMBOL), missed),
+    ...pinnedTokensOf(chainId).map(async (token) => { await eth.tokenBalance(token.contract, address, signal).then(keep(token.symbol), missed) })
   ])
+  if (unread > 0) log(`[payments] some balances of the paying address on ${network} could not be read`)
   return found
 }
+
+const warn = (message: string): void => { console.warn(message) }
 
 const NETWORKS: readonly (keyof typeof ETHEREUM_NETWORKS & WalletNetwork)[] = ['mainnet', 'sepolia']
 
@@ -93,7 +103,10 @@ export function createHoldings (deps: HoldingsDeps): (origin: string) => Promise
           if (held?.state === 'ready') holdings.push({ asset: ethereumAsset(network, token.symbol), balance: held.units })
         }
       } else {
-        const paying = await deps.ethereumPaying(origin, network).catch((): undefined => undefined)
+        const paying = await deps.ethereumPaying(origin, network).catch((): undefined => {
+          (deps.log ?? warn)(`[payments] the paying address's holdings on ${network} could not be read`)
+          return undefined
+        })
         for (const symbol of [NATIVE_SYMBOL, ...pinnedTokensOf(chainId).map((token) => token.symbol)]) {
           const held = paying?.[symbol]
           if (held !== undefined) holdings.push({ asset: ethereumAsset(network, symbol), balance: held })

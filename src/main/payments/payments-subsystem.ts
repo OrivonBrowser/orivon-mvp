@@ -111,6 +111,8 @@ export interface PaymentsOptions {
   readonly dir?: string
   /** `regtest` only while a test build points Boltz at a loopback server. */
   readonly boltzNetwork?: BoltzNetwork
+  /** Where the lines that tell why a holding was not read go; the console when left out. */
+  readonly log?: (message: string) => void
   /** The budget of one read of the Bitcoin a payment can spend, and of each node call in it, in milliseconds; 15 seconds when left out. */
   readonly bitcoinReadMs?: number
 }
@@ -194,7 +196,8 @@ export function createPaymentsServices (options: PaymentsOptions): PaymentsServi
     },
     triage: options.triage,
     testNetworks: options.testNetworks,
-    ethereumPaying: async (origin, network) => await payingBalancesOf(portsFor(origin).eth, origin, network, AbortSignal.timeout(ETHER_READ_MS)),
+    ...(options.log === undefined ? {} : { log: options.log }),
+    ethereumPaying: async (origin, network) => await payingBalancesOf(portsFor(origin).eth, origin, network, AbortSignal.timeout(ETHER_READ_MS), options.log),
     bitcoinSpendable: async (origin) => {
       const readers = options.readers()
       const callInternal = options.callInternal()

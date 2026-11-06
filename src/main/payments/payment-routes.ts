@@ -68,6 +68,15 @@ export function feeShortWords (shortfalls: readonly FeeShortfall[], offered: boo
   return `Nothing you hold can pay this and its network fee right now. ${sentences.join(' ')}`
 }
 
+/**
+ * What the sheet adds to its words when what the person holds falls short: of Ether and tokens only what the paying address holds counts, which address that is, and how to bring
+ * more to it. An executor pays from that address alone, so Ether at another of the person's addresses is not a holding a payment can use.
+ */
+export function payingAddressWords (address: string | undefined): string {
+  const who = address === undefined ? 'the paying address' : `the paying address, ${shortAddress(address)},`
+  return `Of Ether and tokens, only what ${who} holds counts, not what sits at your other addresses. To pay with those, send them to it: the wallet page lists your addresses and copies them.`
+}
+
 const UNPRICED_WORDS: Readonly<Record<Unpriced, string>> = {
   'fee-unreadable': 'The network fee could not be read, or is above what is paid here, so no way to pay can be offered.',
   'payee-contract': 'This payee is a contract, which cannot be paid from here through more than one step, so those ways to pay are not offered.',

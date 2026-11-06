@@ -507,6 +507,47 @@ describe('what the person holds in Ether for a payment', () => {
     expect(await plan(paid)).toEqual([1, 2])
   })
 
+  it('reads the paying address from the wallet itself, through the same door a payment signs from, for a tab and for a background read', async () => {
+    const wallet = await walletFixture()
+    wallet.newTab(4)
+    const ports = services({ callInternal: () => wallet.router.callInternal as never }).services.portsFor(SITE)
+    expect(await ports.eth.address({ origin: SITE, sender: 4 }, NEVER_STOPPED)).toBe(PAYING)
+    expect(await ports.eth.address({ origin: SITE, background: true }, NEVER_STOPPED)).toBe(PAYING)
+  })
+
+  it('counts what the wallet\'s own first address holds, so the address the holdings read and the address a payment signs from are one', async () => {
+    const wallet = await walletFixture()
+    const nodeAnswer = node({ ether: { [PAYING]: 3n * 10n ** 15n, [SECOND]: 10n ** 18n } })
+    const both = (async (principal: string, code: string, fn: string, args: readonly unknown[], options: unknown) =>
+      code === 'ETH_0_1' ? await wallet.router.callInternal(principal, code, fn, args, options as never) : await (nodeAnswer as unknown as (...call: unknown[]) => Promise<unknown>)(principal, code, fn, args)) as never
+    const readers = { service: wallet.service, balances: createWalletBalances({} as never) }
+    publishWalletReaders(readers)
+    try {
+      const holdings = await services({ readers: () => readers, callInternal: () => both, triage: wallet.triage.state }).services.holdings(SITE)
+      expect(holdings).toEqual([{ asset: { code: 'ETH_0_1', asset: 'ETH' }, balance: 3n * 10n ** 15n }])
+    } finally {
+      publishWalletReaders(undefined)
+    }
+  })
+
+  it('asks the light client for the code of a payee on the network it is told, and for mainnet by none', async () => {
+    const reads: Array<{ fn: string, network?: string }> = []
+    const r = services({
+      provenRead: () => async (fn, _args, options) => {
+        reads.push({ fn, ...(options.network === undefined ? {} : { network: options.network }) })
+        return { value: new Uint8Array(), proven: true, block: 1 }
+      }
+    })
+    expect(await r.services.codeAt(SITE, '0x2222222222222222222222222222222222222222', 'sepolia', NEVER_STOPPED)).toBe(false)
+    expect(await r.services.codeAt(SITE, '0x2222222222222222222222222222222222222222', 'mainnet', NEVER_STOPPED)).toBe(false)
+    expect(reads).toEqual([{ fn: 'getCode', network: 'sepolia' }, { fn: 'getCode' }])
+  })
+
+  it('says nothing is known of a payee whose code the light client could not read', async () => {
+    const r = services({ provenRead: () => async () => { throw fail('unavailable', 'no') } })
+    expect(await r.services.codeAt(SITE, '0x2222222222222222222222222222222222222222', 'sepolia', NEVER_STOPPED)).toBeNull()
+  })
+
   it('holds no Ether when the wallet\'s Ethereum reads are on another chain than the network, since the balance read would be that chain\'s', async () => {
     expect(await held(node({ chain: 11155111, ether: { [PAYING]: 10n ** 18n } }))).toEqual([])
     expect(await held(node({ chain: 11155111, ether: { [PAYING]: 10n ** 18n } }), { testNetworks: () => true })).toEqual([{ asset: { code: 'ETH_0_1', asset: 'ETH@sepolia' }, balance: 10n ** 18n }])
