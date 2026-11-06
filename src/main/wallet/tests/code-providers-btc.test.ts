@@ -2,10 +2,15 @@ import { hex } from '@scure/base'
 import { describe, expect, it } from 'vitest'
 import { readPsbt } from '../../../wallet/btc/psbt-inspect.js'
 import { swapRefundPath } from '../../../wallet/btc/btc-address-lists.js'
-import { BIP84, BIP86, buildPsbt, funding, MASTER_FINGERPRINT, ownScript, publicKeyAt } from '../../../wallet/btc/tests/psbt-fixtures.js'
+import { BIP84, BIP86, buildPsbt, funding, MASTER_FINGERPRINT, ownAddress, ownScript, publicKeyAt } from '../../../wallet/btc/tests/psbt-fixtures.js'
 import { swapFixture } from '../../../wallet/btc/tests/swap-fixtures.js'
 import { PAYMENTS_PRINCIPAL } from '../../../broker/policy/principal.js'
-import { BTC_ADDRESS_0, codeOf, SITE, walletFixture } from './wallet-fixture.js'
+import { decodeAddress } from '../../../wallet/btc/btc-address.js'
+import { readSignedBitcoinTransaction } from '../../../wallet/btc/btc-signed.js'
+import { allocateGroup } from '../../../wallet/address-groups.js'
+import { isToSigner } from '../../../protocols/account-signer/protocol.js'
+import { paymentsFreshBitcoin } from '../bitcoin-own-coins.js'
+import { BTC_ADDRESS_0, codeOf, INTEGRATION, OTHER_SITE, SITE, walletFixture } from './wallet-fixture.js'
 import type { WalletFixture } from './wallet-fixture.js'
 
 const outside = hex.decode('0014' + '11'.repeat(20))
@@ -164,9 +169,149 @@ describe('the refund of a swap, which only the browser asks for', () => {
     expect(fixture.operate).not.toHaveBeenCalled()
   })
 
+  it('is signed for a fresh address of the Account named by its path, in the words of taking coins back, and for no other address', async () => {
+    const { fixture } = await ready()
+    fixture.newTab(4)
+    const swap = swapFixture(4)
+    const signed = await internal(fixture, 'signSwapRefund', [swap.refund(own(7)), 4, BIP84(7)], { sender: 4 }) as { txHex: string | null }
+    expect(signed.txHex).toMatch(/^0[0-9a-f]+$/)
+    const [sheet] = fixture.sheets
+    expect(sheet?.spec.risk).toBe('medium')
+    expect(`${sheet?.spec.facts.headline ?? ''} ${(sheet?.spec.facts.rows ?? []).map((row) => row.value).join(' ')}`).toContain('Take back 0.0014')
+    expect(fixture.log.recent()[0]).toMatchObject({ kind: 'sign', operation: 'btc-swap-refund', outcome: 'signed', path: swapRefundPath('mainnet', 4) })
+    fixture.sheets.length = 0
+    expect(await codeOf(internal(fixture, 'signSwapRefund', [swap.refund(outside), 4, BIP84(7)], { sender: 4 }))).toBe('invalid')
+    expect(await codeOf(internal(fixture, 'signSwapRefund', [swap.refund(own(8)), 4, BIP84(7)], { sender: 4 }))).toBe('invalid')
+    expect(await codeOf(internal(fixture, 'signSwapRefund', [swap.refund(own(7)), 4, 'm/84\'/0\'/0\'/2/7'], { sender: 4 }))).toBe('invalid')
+    expect(fixture.sheets).toEqual([])
+  })
+
+  it('is signed for the address the wallet gave when the refund fell due, from the fresh address through the Crypto to the signer, and the refund pays exactly that address', async () => {
+    const { fixture } = await ready()
+    fixture.newTab(4)
+    const fresh = await paymentsFreshBitcoin(fixture.service)(() => undefined, new AbortController().signal)
+    if (!fresh.ok) throw new Error(fresh.reason)
+    expect(fresh.path).toBe(BIP84(1))
+    const script = decodeAddress(fresh.address)?.script as Uint8Array
+    const signed = await internal(fixture, 'signSwapRefund', [swapFixture(4).refund(script), 4, fresh.path], { sender: 4 }) as { txHex: string }
+    expect(readSignedBitcoinTransaction(hex.decode(signed.txHex))?.outputs.map((output) => hex.encode(output.script))).toEqual([hex.encode(script)])
+    expect(`${fixture.sheets[0]?.spec.facts.headline ?? ''}`).toContain('Take back')
+  })
+
   it('does not hand the refund keys to a payment: the same PSBT asked as a payment signs nothing', async () => {
     const { fixture, tab } = await ready()
     expect(await codeOf(fixture.call('BTC_0_1', 'signTransaction', [swapFixture(4).refund(own(0))], { tab }))).toBe('unavailable')
     expect(fixture.log.recent().every((line) => line.outcome !== 'signed')).toBe(true)
+  })
+})
+
+describe('a payment spending the coins of an address the wallet took for the person\'s own receiving', () => {
+  const internal = async (fixture: WalletFixture, fn: string, args: unknown[]): Promise<unknown> =>
+    await fixture.router.callInternal(PAYMENTS_PRINCIPAL, 'BTC_0_1', fn, args, { onBehalfOf: SITE, sender: 4 })
+
+  /** A payment of 90,000 sats out of the main address's coin and the coin at `index`, with 9,000 sats of change to change 0. */
+  const spendingIndex = (index: number) => buildPsbt([spend(0, true), spend(index, true)], [{ script: outside, amount: 190_000n }, { script: ownScript(BIP84(0, 1), 'p2wpkh'), amount: 9_000n, path: BIP84(0, 1) }])
+
+  /** A payment out of the coin at `index` alone. */
+  const spendingOnly = (index: number) => buildPsbt([spend(index, true)], [{ script: outside, amount: 90_000n }, { script: ownScript(BIP84(0, 1), 'p2wpkh'), amount: 9_000n, path: BIP84(0, 1) }])
+
+  async function withRefund (): Promise<{ fixture: WalletFixture, index: number, refunded: ReturnType<typeof spendingIndex> }> {
+    const { fixture } = await ready()
+    fixture.newTab(4)
+    const fresh = await paymentsFreshBitcoin(fixture.service)(() => undefined, new AbortController().signal)
+    if (!fresh.ok) throw new Error(fresh.reason)
+    expect(fresh.path).toBe(BIP84(1))
+    return { fixture, index: 1, refunded: spendingIndex(1) }
+  }
+
+  it('signs the main address\'s coin and the refund\'s coin together for the payments, with the index named to the Account and the change shown as the person\'s own', async () => {
+    const { fixture, refunded } = await withRefund()
+    const signed = await internal(fixture, 'signTransaction', [refunded.bytes]) as { psbt: Uint8Array, txHex: string | null }
+    expect(signed.txHex).toMatch(/^0[0-9a-f]+$/)
+    const done = readPsbt(signed.psbt)
+    expect([0, 1].map((at) => done?.getInput(at).finalScriptWitness !== undefined)).toEqual([true, true])
+    const job = fixture.signerJobs.filter((made) => made.kind === 'sign').at(-1)
+    expect(job).toMatchObject({ ownIndexes: [1] })
+    // What the Account sends the sealed signer over its channel is a copy of the job, and the signer drops a message its guard does not accept.
+    expect(isToSigner({ type: 'request', id: 1, accountId: fixture.accountId, job: structuredClone(job) })).toBe(true)
+    const [sheet] = fixture.sheets
+    expect(`${sheet?.spec.facts.headline ?? ''} ${(sheet?.spec.facts.rows ?? []).map((row) => row.value).join(' ')}`).toContain('0.00009 BTC comes back to you')
+    expect(fixture.log.recent()[0]).toMatchObject({ kind: 'sign', operation: 'btc-psbt', outcome: 'signed' })
+  })
+
+  it('shows an output to the address at a refund\'s index, which the payment names, as coming back to the person', async () => {
+    const { fixture } = await withRefund()
+    const toRefund = buildPsbt([spend(0, true), spend(1, true)], [{ script: outside, amount: 190_000n }, { script: ownScript(BIP84(1), 'p2wpkh'), amount: 9_000n }])
+    await internal(fixture, 'signTransaction', [toRefund.bytes])
+    const [sheet] = fixture.sheets
+    expect(`${sheet?.spec.facts.headline ?? ''} ${(sheet?.spec.facts.rows ?? []).map((row) => row.value).join(' ')}`).toContain('0.00009 BTC comes back to you')
+  })
+
+  it('names only the indexes an input of the PSBT spends, and none for a payment that spends the main address alone', async () => {
+    const { fixture } = await withRefund()
+    await internal(fixture, 'signTransaction', [payment(true).bytes])
+    expect(fixture.signerJobs.filter((job) => job.kind === 'sign').at(-1)).not.toHaveProperty('ownIndexes')
+  })
+
+  it.each([
+    ['a page of a site', SITE],
+    ['a page of another site', OTHER_SITE],
+    ['an integration', INTEGRATION]
+  ])('does not sign the refund\'s coin for %s: the Account is asked with no index named, signs nothing of it and leaves the transaction unfinished', async (_who, caller) => {
+    const { fixture, refunded } = await withRefund()
+    const tab = fixture.newTab(5, caller === INTEGRATION ? SITE : caller)
+    expect(await codeOf(fixture.call('BTC_0_1', 'signTransaction', [spendingOnly(1).bytes], { caller, tab }))).toBe('unavailable')
+    const mixed = await fixture.call('BTC_0_1', 'signTransaction', [refunded.bytes], { caller, tab }) as { psbt: Uint8Array, txHex: string | null }
+    expect(mixed.txHex).toBeNull()
+    expect([0, 1].map((at) => readPsbt(mixed.psbt)?.getInput(at).finalScriptWitness !== undefined)).toEqual([true, false])
+    const jobs = fixture.signerJobs.filter((job) => job.kind === 'sign')
+    expect(jobs).toHaveLength(2)
+    for (const job of jobs) expect(job).not.toHaveProperty('ownIndexes')
+  })
+
+  it('does not take a call that merely carries the payments\' name for the payments', async () => {
+    const { fixture, refunded } = await withRefund()
+    const tab = fixture.newTab(5)
+    expect(await codeOf(fixture.call('BTC_0_1', 'signTransaction', [refunded.bytes], { caller: PAYMENTS_PRINCIPAL, tab }))).toBe('denied')
+    expect(fixture.signerJobs.filter((job) => job.kind === 'sign')).toEqual([])
+  })
+
+  it('does not sign a coin at an index a site holds of its own, even when the state lists that index among the person\'s', async () => {
+    const { fixture } = await withRefund()
+    expect(fixture.triage.edit((state) => allocateGroup(state, { id: 'site', label: 'site', codes: ['BTC_0_1'] }))).toMatchObject({ ok: true })
+    const held = fixture.triage.state().groups.find((group) => group.id === 'site')?.indexes['BTC_0_1'] as number
+    expect(fixture.triage.edit((state) => ({ ok: true, state: { ...state, ownIndexes: { BTC_0_1: [1, held] } } }))).toMatchObject({ ok: true })
+    expect(await codeOf(internal(fixture, 'signTransaction', [spendingOnly(held).bytes]))).toBe('unavailable')
+    expect(fixture.signerJobs.filter((job) => job.kind === 'sign').at(-1)).not.toHaveProperty('ownIndexes')
+    const signed = await internal(fixture, 'signTransaction', [spendingIndex(1).bytes]) as { txHex: string | null }
+    expect(signed.txHex).not.toBeNull()
+  })
+
+  it('does not sign a coin at an index the wallet did not take for the person\'s own receiving', async () => {
+    const { fixture } = await withRefund()
+    expect(await codeOf(internal(fixture, 'signTransaction', [spendingOnly(5).bytes]))).toBe('unavailable')
+    expect(fixture.signerJobs.filter((job) => job.kind === 'sign').at(-1)).not.toHaveProperty('ownIndexes')
+    expect(fixture.log.recent().every((line) => line.outcome !== 'signed')).toBe(true)
+  })
+
+  it('builds from the refund\'s coin for the payments, with the change to change 0, and for no page', async () => {
+    const { fixture } = await withRefund()
+    const refund = await paymentsFreshBitcoin(fixture.service)(() => undefined, new AbortController().signal)
+    expect(refund.ok).toBe(true)
+    const kept = fixture.service.ownIndexes('BTC_0_1')
+    expect(kept).toEqual([1, 2])
+    const coins = [
+      { txid: 'ab'.repeat(32), index: 0, sats: 100_000, address: BTC_ADDRESS_0 },
+      { txid: 'cd'.repeat(32), index: 0, sats: 100_000, address: ownAddress(BIP84(1), 'p2wpkh') }
+    ]
+    const outputs = [{ address: 'bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4', amountSats: 150_000 }]
+    const built = await internal(fixture, 'buildTransaction', [outputs, 2, coins]) as { psbt: Uint8Array, changeAddress: string | null }
+    expect(readPsbt(built.psbt)?.inputsLength).toBe(2)
+    expect(built.changeAddress).toBe(ownAddress(BIP84(0, 1), 'p2wpkh'))
+    const stranger = [{ txid: 'ef'.repeat(32), index: 0, sats: 100_000, address: ownAddress(BIP84(9), 'p2wpkh') }]
+    expect(await codeOf(internal(fixture, 'buildTransaction', [outputs, 2, [...coins.slice(0, 1), ...stranger]]))).toBe('invalid')
+    const tab = fixture.newTab(5)
+    expect(await codeOf(fixture.call('BTC_0_1', 'buildTransaction', [outputs, 2, coins], { tab }))).toBe('invalid')
+    expect(await codeOf(fixture.call('BTC_0_1', 'buildTransaction', [[{ ...outputs[0], amountSats: 50_000 }], 2, coins.slice(0, 1)], { tab }))).toBe('resolved')
   })
 })

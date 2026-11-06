@@ -282,8 +282,10 @@ rated" otherwise).
 - **Rate.** Each principal has a bucket of 64 calls on each code (128 for `WEB3_SCORE_0_1`, which a page asks about some
   sixty sites at a time) that refills at 8 a second, and a call with the
   bucket empty is refused `'limit'`. The browser's own internal calls that serve a request (`load of
-  bisq.eth`, or `fetch for app.example` for a page's fetch of a record) have a bucket of the same size for each principal, request and code; one that serves none is not
-  metered.
+  bisq.eth`, or `fetch for app.example` for a page's fetch of a record) have a bucket of the same size for each principal, request and code, larger for two codes
+  that the browser's own work reads in bulk (`DATA_GATHERING_0_1`, a source read a chunk at a time, and `BTC_NET_0_1`, which a payment reads once for each address it may spend from,
+  three times, for the sheet, for the plan again at Pay and for the executor: 384, which is 3 x 102); one that serves none is not metered. The 16 calls in flight are counted for each internal principal and code, shared by every request and site
+  they serve, so the payment reads of one site (four at a time) leave room for those of three other sites only while no leg read or broadcast is in flight.
 - **Streams.** A function that streams is called through `stream` (and `streamInternal` for the browser's own
   code), which resolves with a stream read one item at a time, `next()` giving an item or, at the end, the final
   value, and `cancel()`. A provider answers it with a promise of an async iterable, such as an async generator's
@@ -367,6 +369,7 @@ and fails with the new ones; `createLiveRegistry` throws on a module that differ
 |---|---|---|---|
 | `WEB3_SCORE_0_1` | web3-score | `read` (score, risk 2): `websiteScore` | wait words "your Web3 Score provider" |
 | `IPFS_0_1` | network-node | `read` (risk 2): `get`, `stat`; `store` (write, risk 4): `add`, `pin`, `unpin`, `pins` | decoder `ipfs-store` |
+| `IPFS_0_2` | network-node | the functions of `IPFS_0_1`, and in `store` (write, risk 4) `importBegin`, `importChunk` and `importEnd`, which keep a folder the page built as a CAR | decoder `ipfs-store` |
 | `SWARM_0_1` | network-node | `read` (risk 2): `get` | |
 | `ETH_NET_0_1` | network-node | `read` (risk 2): `chainId` to `getProof`; `broadcast` (write, risk 4): `sendRawTransaction` | profile `READONLY` keeps `read` |
 | `GNOSIS_NET_0_1` | network-node | `read` (risk 2): `chainId`, `blockNumber`, `getBalance`, `getTransactionCount`, `getCode`, `call`, `getLogs`, `getTransactionReceipt`; `broadcast` (write, risk 4): `sendRawTransaction` | profile `READONLY` keeps `read`; chain id 100, amounts are xDAI as hexadecimal strings of wei; `call` follows no CCIP-Read and answers `data` or `revert` |
@@ -444,6 +447,7 @@ that tunnel.
 - **`IPFS_0_1`** and **`SWARM_0_1`** read a file up to 4 MiB with every block checked. `stat` measures a file by
   reading it, so a folder, and a file past the read limit, are `unavailable` here, so a provider after this one in the person's order may measure them. `add`, `pin`, `unpin` and `pins` are
   `unavailable` wherever the node does not keep files. A site has one pin running or waiting at a time: a second is `limit`; a pin or add the space shared by every site cannot hold is `unavailable`, so a provider after this one may take it.
+  `IPFS_0_2` is `IPFS_0_1` and an import of a folder: the page names an id of its own choice, says how many bytes the CAR has, sends it in chunks of at most 960 KiB and ends the import. The browser holds the chunks in memory (a site two imports open, the computer eight and three CARs' worth of declared bytes, an import nothing is sent to for two minutes dropped), checks that the header names one root, hands the CAR to the node whole and answers the root only when it is the one the header names and the node serves it. Both codes are answered by the same node, since a major version 0 code is satisfied only by its own minor version.
 
 The browser rates the connection of what it ships itself, and `connectionLine` words it "Connection L2 - Orivon"
 for the view that lists providers: the light client 2, the ENS resolver that reads through it 2, the IPFS node 3, the

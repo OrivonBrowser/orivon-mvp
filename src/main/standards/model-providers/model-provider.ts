@@ -1,0 +1,137 @@
+// The `CodeProvider` of `LLM_0_1` that stands for one connection. It checks a request against the rules of the code before it connects anywhere,
+// takes the key from the vault only to make the request, streams the library's answer as items, and tells the router, by the kind of failure,
+// whether the next provider should be asked. Every call is written in the call record (never its content) and tells the connection's health how
+// it ended. It holds no Electron object: the request leaves by the `fetch` it is given for the connection.
+import { fail } from '../../../broker/errors.js'
+import type { CallLedger, LedgerOutcome } from './call-ledger.js'
+import { isLocalConnection } from './connection.js'
+import type { ModelConnection } from './connection.js'
+import type { CredentialVault } from './credential-vault.js'
+import { classifyFailure, failureError, failureKindOf } from './failure-kinds.js'
+import { guardedFetch } from './guarded-fetch.js'
+import type { Fetch } from './guarded-fetch.js'
+import type { ModelHealth } from './model-health.js'
+import type { ModelEntry, ModelFinal, ModelItem, ModelRequest } from './model-types.js'
+import type { PiRunner } from './pi-bridge.js'
+import { capabilityProblem, itemProblem, requestProblem } from './request-rules.js'
+import { PiStreamFailure, mapPiEvents } from './stream-mapping.js'
+import type { CodeProvider, ProviderContext, ServedParties } from '../standard-router.js'
+
+export const MODEL_CODE = 'LLM_0_1'
+/** What a server on this computer is sent as a key when the person gave none: the library will not make a request without one. */
+const KEYLESS = 'orivon-local'
+
+export interface ModelProviderDeps {
+  readonly connection: ModelConnection
+  /** The models the connection lists now, when the service has listed them again since it was made; the connection's own when absent. */
+  readonly models?: () => readonly ModelEntry[]
+  readonly vault: CredentialVault
+  readonly ledger: CallLedger
+  readonly health: ModelHealth
+  readonly runner: PiRunner
+  /** The `fetch` that reaches the connection's address: the person's route for a service, a direct one for a server of this computer. */
+  readonly fetchFor: (connection: ModelConnection) => Fetch
+  readonly partiesOf: (context: ProviderContext) => ServedParties | undefined
+  readonly now: () => number
+}
+
+export function createModelProvider (deps: ModelProviderDeps): CodeProvider {
+  const { connection } = deps
+  const local = isLocalConnection(connection)
+  const listed = (): readonly ModelEntry[] => deps.models?.() ?? connection.models
+
+  /** The key to make a request with, or why the connection cannot be asked now. */
+  async function keyFor (): Promise<string> {
+    const key = await deps.vault.get(connection.id)
+    if (key !== undefined) return key
+    if (local) return KEYLESS
+    throw failureError('auth')
+  }
+
+  function entryFor (request: ModelRequest): ModelEntry {
+    const entry = listed().find((model) => model.id === (request.model ?? listed()[0]?.id))
+    if (entry === undefined) throw failureError('model-unavailable')
+    return entry
+  }
+
+  async function * respond (request: ModelRequest, context: ProviderContext): AsyncGenerator<ModelItem, ModelFinal> {
+    const started = deps.now()
+    const guard = guardedFetch(deps.fetchFor(connection), connection.baseUrl)
+    const controller = new AbortController()
+    let timedOut = false
+    let outcome: LedgerOutcome = 'cancelled'
+    let usage = { inputTokens: 0, outputTokens: 0 }
+    let model = request.model ?? listed()[0]?.id ?? 'none'
+    const stop = (): void => { controller.abort() }
+    context.signal.addEventListener('abort', stop, { once: true })
+    if (context.signal.aborted) stop()
+    const timer = setTimeout(() => { timedOut = true; stop() }, Math.max(0, context.deadlineAt - started))
+    let mapped: AsyncGenerator<ModelItem, ModelFinal> | undefined
+    try {
+      const problem = requestProblem(request)
+      if (problem !== undefined) {
+        outcome = 'invalid'
+        throw fail('invalid', problem)
+      }
+      const entry = entryFor(request)
+      model = entry.id
+      const unfit = capabilityProblem(request, entry)
+      if (unfit !== undefined) {
+        outcome = 'invalid'
+        throw fail('invalid', unfit)
+      }
+      const apiKey = await keyFor()
+      mapped = mapPiEvents(deps.runner.stream({ connection: { ...connection, models: listed() }, entry, apiKey, request, fetch: guard.fetch, signal: controller.signal }), controller.signal)
+      for (;;) {
+        const step = await mapped.next()
+        if (step.done === true) {
+          if (timedOut) throw new PiStreamFailure('the call ran out of time', step.value.usage)
+          usage = step.value.usage
+          outcome = step.value.stopReason
+          if (outcome !== 'cancelled') deps.health.answered(connection.id)
+          return step.value
+        }
+        const wrong = itemProblem(step.value)
+        if (wrong !== undefined) throw new PiStreamFailure('the library sent an item the code does not have', usage)
+        yield step.value
+      }
+    } catch (error) {
+      if (outcome === 'invalid') throw error
+      if (controller.signal.aborted && !timedOut) return { stopReason: 'cancelled', usage }
+      const known = failureKindOf(error)
+      const evidence = guard.evidence()
+      const kind = known ?? classifyFailure({
+        ...(evidence ?? {}),
+        message: `${error instanceof Error ? error.message : ''} ${evidence?.network ?? ''}`,
+        timedOut,
+        ...(error instanceof PiStreamFailure && error.overflow ? { overflow: true } : {})
+      })
+      outcome = kind
+      // A model this connection does not list says nothing about the connection; one it lists and the service refuses does.
+      if (kind !== 'model-unavailable' || guard.count() > 0) deps.health.failed(connection.id, kind)
+      throw known === undefined ? failureError(kind) : error
+    } finally {
+      clearTimeout(timer)
+      context.signal.removeEventListener('abort', stop)
+      stop()
+      await mapped?.return({ stopReason: 'cancelled', usage }).catch(() => undefined)
+      deps.ledger.record({ at: started, caller: deps.partiesOf(context)?.caller ?? 'unknown', provider: connection.id, model, destination: guard.origin, inputTokens: usage.inputTokens, outputTokens: usage.outputTokens, outcome })
+    }
+  }
+
+  return {
+    id: connection.id,
+    name: connection.name,
+    where: local ? 'this computer' : 'the service you connected',
+    codes: [MODEL_CODE],
+    billing: connection.billing,
+    async call (_code, fn, args, context) {
+      if (fn === 'models') {
+        await keyFor()
+        return listed().map((model) => ({ ...model }))
+      }
+      if (fn === 'respond') return respond(args[0] as ModelRequest, context)
+      throw fail('invalid', `${fn} is not a function of this provider`)
+    }
+  }
+}

@@ -55,6 +55,7 @@ export interface VerifierRequests {
   /** Each read below takes a `signal` and then the web contents of the page it is made for: when the signal fires the host is told to stop the work, and the request settles with the host's answer once the work has stopped (a failure reply, as a rule), or rejects at its deadline. */
   verifierIpfsGet: (principal: string, cid: string, path: string | undefined, maxBytes: number, deadlineMs: number, origin?: string, signal?: AbortSignal, webContentsId?: number) => Promise<HostReplies['ipfs-get']>
   verifierIpfsAdd: (principal: string, bytes: Uint8Array, deadlineMs: number, origin?: string, signal?: AbortSignal, webContentsId?: number) => Promise<HostReplies['ipfs-add']>
+  verifierIpfsImport: (principal: string, car: Uint8Array, deadlineMs: number, origin?: string, signal?: AbortSignal, webContentsId?: number) => Promise<HostReplies['ipfs-import']>
   verifierIpfsPin: (principal: string, cid: string, unpin: boolean, deadlineMs: number, origin?: string, signal?: AbortSignal, webContentsId?: number) => Promise<HostReplies['ipfs-pin']>
   verifierIpfsPins: (principal: string, deadlineMs: number, origin?: string, signal?: AbortSignal, webContentsId?: number) => Promise<HostReplies['ipfs-pins']>
   /** The pins of `principal` in its partition of `profile` (undefined: the shared one), whatever profile its site runs in now: what a forget reaches, which has no page to follow. */
@@ -202,6 +203,12 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
     return await supervisor.request({ kind: 'ipfs-add', partition, bytes, ...route }, deadlineMs, signal)
   }
 
+  async function verifierIpfsImport (principal: string, car: Uint8Array, deadlineMs: number, origin?: string, signal?: AbortSignal, webContentsId?: number): Promise<HostReplies['ipfs-import']> {
+    inputs.noteKept(principal)
+    const { supervisor, partition, route } = await forCode(principal, origin, webContentsId)
+    return await supervisor.request({ kind: 'ipfs-import', partition, bytes: car, ...route }, deadlineMs, signal)
+  }
+
   async function verifierIpfsPin (principal: string, cid: string, unpin: boolean, deadlineMs: number, origin?: string, signal?: AbortSignal, webContentsId?: number): Promise<HostReplies['ipfs-pin']> {
     if (!unpin) inputs.noteKept(principal)
     const { supervisor, partition, route } = await forCode(principal, origin, webContentsId)
@@ -235,5 +242,5 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
     return await supervisor.request({ kind: 'swarm-forget', sites }, deadlineMs)
   }
 
-  return { requestHost, verifierContentAddress, verifierEthContentCid, verifierEthRpc, verifierNameRecords, verifierNameOwner, verifierDnslinkValues, verifierIpfsGet, verifierIpfsAdd, verifierIpfsPin, verifierIpfsPins, verifierIpfsPinsIn, verifierIpfsUnpinIn, verifierSwarmGet, verifierSwarmForget, verifierRecordFetch }
+  return { requestHost, verifierContentAddress, verifierEthContentCid, verifierEthRpc, verifierNameRecords, verifierNameOwner, verifierDnslinkValues, verifierIpfsGet, verifierIpfsAdd, verifierIpfsImport, verifierIpfsPin, verifierIpfsPins, verifierIpfsPinsIn, verifierIpfsUnpinIn, verifierSwarmGet, verifierSwarmForget, verifierRecordFetch }
 }

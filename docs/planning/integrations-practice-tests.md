@@ -2560,7 +2560,7 @@ PT-S5-08b-3  The test networks setting starts off, switches Sepolia and Hoodi on
   Added:     2026-10-30, S5-08b, branch wip/int-S5-08b
   Check:     With Settings > Developer > "Ethereum test networks in the wallet (Sepolia, Hoodi)" off, a read of Sepolia or Hoodi is answered unavailable with "test networks are off" and no test network server is asked; switched on, the read starts that network's own light client and is answered by it or says why it cannot; the status page of the light client keeps reporting mainnet only; switched off, the answers stop and the memory of the test network clients is freed
   Why here:  The end-to-end spec answers a network from fixture endpoints on Linux; whether a second and third Helios in the verifier host stay out of the shell's status, start only at the first read, and are freed when the host restarts depends on the system's memory accounting and on the real servers the network answers from
-  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile, run through the headless launcher, the light client on and Orivon's own servers chosen in Settings > Web3. Reads asked through the test build's `__orivonDevEthFixtures.ethRpc` hook under the headless launcher with the network named (no page names a network; the wallet popover's network choice is another caller, so steps 2 and 3 are repeated with it). The system's process monitor open on the verifier host
+  Setup:     A test build that includes the Integrations surface that reads the verdicts (the package after this one), on a Windows and a macOS computer, each with a fresh profile, run through the headless launcher, the light client on and Orivon's own servers chosen in Settings > Web3. Reads asked through the test build's `__orivonDevEthFixtures.ethRpc` hook under the headless launcher with the network named (no page names a network; the wallet popover's network choice is another caller, so steps 2 and 3 are repeated with it). The system's process monitor open on the verifier host
   Steps:     1. Open Settings > Developer and read the row; it is off. 2. Ask a balance on Sepolia and on Hoodi, and look for the network choice in the wallet popover. 3. Switch the row on and ask again for each, waiting up to two minutes, and choose Sepolia and then Hoodi in the wallet popover. 4. Open the light client's status page. 5. Note the verifier host's memory, switch the row off, ask Sepolia again, and note the memory again
   Expected:  Step 1: the row is off. Step 2: both reads are unavailable with "test networks are off", the connection log shows no request to a test network server, and the popover offers no network choice. Step 3: each read is answered by that network's light client (a balance, answeredBy naming the network) or is unavailable with the light client's reason; never an answer from another network; the popover's balance on a test network has no dollar value. Step 4: the page reports mainnet's sync and checkpoint only. Step 5: the reads are unavailable again and the verifier host's memory drops by the test networks' clients
   Failure:   A test network's answer carrying no network name, or a Sepolia read that reaches mainnet's servers: lanes shared between networks. The status page showing a test network's block: the client reports to the shell. Memory not dropping: the host was not restarted by the setting
@@ -4906,31 +4906,6 @@ PT-FX-64-3  A hidden integration page that calls window.print() raises no print 
   Status:    open
 ````
 
-### FX-73 orivon.pay is answered unavailable to a page whose files an unprotected mount served, as to a plain-HTTP page
-
-````
-PT-FX-73-1  A .eth Web3site that has only a content.http record cannot ask for a payment, on Windows and macOS
-  Added:     2026-11-04, FX-73, branch wip/int-FX-73
-  Check:     With the HTTP row on in Load sites from, a click on the Pay button of a .eth Web3site that has only a content.http record is answered unavailable by orivon.pay with no question and no sheet, while the same site served from a content.https record asks the person.
-  Why here:  The end-to-end spec names its sites with a test resolver and servers on loopback; only a real name with a real plain-HTTP record, reached over the network of each system, shows that the Unprotected mark the person sees and the payment gate read the same route.
-  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile and the HTTP row set to On in Settings, Load sites from; a .eth name (or a test fixture name) whose only record is content.http naming a static page with a button that calls orivon.pay for 25 USD in USDC and prints how the call ended; the same page behind a content.https record on a second name.
-  Steps:     1. Open the content.http name and read the mark in the address bar. 2. Press the Pay button and watch for a question, a sheet or a notice for ten seconds. 3. Open the content.https name and press the button. 4. Answer Not now.
-  Expected:  Step 1: the mark reads Unprotected. Step 2: the page prints unavailable at once and nothing is drawn. Step 3: the question for the right to ask for payments is drawn. Step 4: the call ends as denied.
-  Failure:   A question, a sheet or a notice in step 2: the page's mount was not read as unprotected for this tab. No question in step 3: the gate refuses a server reached over https.
-  Evidence:  The printed result of each step and a screenshot of the address bar in step 1 and of the question in step 3
-  Status:    open
-
-PT-FX-73-2  A page loaded over plain HTTP stays refused after the site is loaded again from a checked source, on Windows and macOS
-  Added:     2026-11-04, FX-73, branch wip/int-FX-73
-  Check:     A .eth Web3site document that came over plain HTTP is answered unavailable by orivon.pay on a click, though by then the same name has been loaded in another tab from a record whose files are checked.
-  Why here:  The unit tests set the record of the tab's document and the site's mount apart by hand; only two real tabs on the real network of each system show that the answer follows the document the first tab runs and not the mount the second tab made.
-  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; a .eth name (or a test fixture name) with both a content.http record and a contenthash record whose files are checked, and a page with a button that calls orivon.pay for 25 USD in USDC and prints how the call ended; the HTTP row On, and the IPFS row Off in Settings, Load sites from.
-  Steps:     1. Open the name in a first tab and read the mark in the address bar. 2. Set the IPFS row to On and first in the order, and open the name in a second tab. 3. Go back to the first tab, without reloading it, and press the Pay button. 4. Reload the first tab and press the button again.
-  Expected:  Step 1: the mark reads Unprotected. Step 2: the second tab loads from the checked record. Step 3: the page prints unavailable at once and nothing is drawn. Step 4: the question for the right to ask for payments is drawn.
-  Failure:   A question or a sheet in step 3: the gate read the site's current mount and not the document the first tab runs. No question in step 4: the reload was not recorded as a checked load.
-  Evidence:  The printed result of steps 3 and 4 and a screenshot of the address bar in steps 1 and 2
-  Status:    open
-````
 ### FX-69 Hardware and third-party Accounts: pinned keys, USB with no network, serial-less devices, private copies, confusable names
 
 ````
@@ -5550,5 +5525,425 @@ PT-S11-03-2  A Web3site that asks for the person's AI model is not offered it, a
   Expected:  Step 2: they say it is a question about the code the site wants, not that they must install a model. Step 4: the page got null. Step 5: the site holds no use of LLM_0_1
   Failure:   A reader who takes the question to mean the browser has no model, or a row that offers a switch for the model: the withheld group shows through the plan
   Evidence:  A screenshot of the question and of the Uses page on each system, and what the reader said in step 2
+  Status:    open
+````
+### S11-16 A page imports a folder into Orivon's own IPFS node as a CAR sent in chunks: the real node keeps it, names the root a reference tool names, and refuses what is not the whole folder
+
+````
+PT-S11-16-1  A folder exported by a reference tool is imported into the real IPFS node build with the import, and read back whole, on every system
+  Added:     2026-11-06, S11-16, branch wip/int-S11-16
+  Check:     That the IPFS node build with the import route (feature car) keeps a CAR of a real folder, answers the root the CAR names, serves every file of it through IPFS_0_1 get, and lists the root among the pins
+  Why here:  The e2e spec runs a fixture that stands in for the node. Only the real node, compiled to WebAssembly and run by the real shell on each system, shows the Rust route reading a CAR a real tool wrote, storing it in its SQLite database and serving it back through the checked read path
+  Setup:     A test build of this branch (node scripts/build-e2e.mjs) on Windows, macOS and Linux, each with a fresh profile. The IPFS node built from the branch integrations-car-import of the node repository (the build recipe is orivon/BUILD-integrations.md there), its folder named by ORIVON_IPFS_NODE_DIR and a copy of resources/ipfs-node/ipfs-node.json whose files list holds that build's hashes. A folder of ten files, one of 3 MiB, one in a subfolder, exported to a CAR with a reference tool (kubo: ipfs add -r --cid-version=1 --raw-leaves, then ipfs dag export <root>). A bare site on a loopback address that holds the read and store groups of IPFS_0_2, and a page with a file input that sends the CAR in chunks of 512 KiB (importBegin, importChunk, importEnd) and then reads two files back with get
+  Steps:     1. Open the page and choose the exported CAR. 2. Read the answer of importEnd. 3. Read three files of the folder, the large one included, with get, and compare their bytes with the originals. 4. Call pins. 5. Quit the browser, start it again and call pins and get once more
+  Expected:  Step 2: a cid equal to the root the reference tool printed, and bytes equal to the sum of the block sizes. Step 3: identical bytes. Step 4: a list holding that root. Step 5: the same list, and the same bytes
+  Failure:   A different cid: the route or the host names the root from something other than the CAR's header. A file that differs or cannot be read: the node kept a block wrongly or the read path cannot reach it. A pin missing after the restart: the node keeps the import only as cache
+  Evidence:  The printed root of the reference tool, the answer of importEnd, and the compared checksums of the files on each system
+  Status:    open
+
+PT-S11-16-2  A CAR near the 32 MiB bound goes through in chunks inside the time of each call, and a CAR over it is refused at the start, on the slowest machine at hand
+  Added:     2026-11-06, S11-16, branch wip/int-S11-16
+  Check:     That a CAR of about 30 MiB sent in about thirty chunks of 960 KiB is kept by the real node without a call passing its deadline or the browser growing past a reasonable size, and that a declared size over 32 MiB is refused before a byte is sent
+  Why here:  The unit tests use a few bytes and the e2e spec a few kilobytes. Only a large CAR on a slow disk and a real node shows the time of the last call (importEnd, which waits for the node to store and the host to read back) against its 60 second deadline, and the memory the browser holds while the chunks wait
+  Setup:     The setup of PT-S11-16-1, on the slowest machine available of each system, with a folder of about 30 MiB (a few hundred files) and the process monitor open on the browser's main and verifier processes
+  Steps:     1. Call importBegin with 33554433 as the size. 2. Open a page that sends the 30 MiB CAR in chunks of 960 KiB and call importEnd. 3. Watch the memory of the main process while the chunks are sent and after importEnd answers. 4. Send the same CAR again under a second id
+  Expected:  Step 1: invalid, with nothing held. Step 2: importEnd answers the root within the 60 seconds the call has. Step 3: the main process holds about the size of the CAR while the import is open (the host keeps one more copy for a moment), and returns to its earlier size within a few seconds of the answer. Step 4: the same root again, the second import taking little time because the node holds the blocks already
+  Failure:   A timeout at importEnd: the node, or the read-back of the root, is too slow for the bound, and the bound or the deadline has to move. Memory that stays after the answer: the book keeps a buffer of an import it has closed
+  Evidence:  The answers of steps 1, 2 and 4, the seconds importEnd took, and the memory readings of step 3 on each system
+  Status:    open
+
+PT-S11-16-3  The report of the browser says what happened to an import in sizes and reasons and never names the folder, the page's id or a content id
+  Added:     2026-11-06, S11-16, branch wip/int-S11-16
+  Check:     That orivon://report, after an import that finished, one that the page abandoned for two minutes, one refused for a bad CAR and one refused by a node that does not import, holds a line for each with sizes and reasons, and that none of them carries a content id, a path or the id the page chose
+  Why here:  The unit tests read the lines the book writes. Only the real report, built from the real log, shows the lines arriving in it, in order, with the other lines of the browser around them, and a person's eyes tell whether the lines answer the question of someone who reports that an import did not work
+  Setup:     The setup of PT-S11-16-1 on one system, then the same build with the node that is bundled with the browser (which does not advertise the import). A page that begins an import under the id my-secret-folder, with a button for each of the four cases
+  Steps:     1. Press the button for an import that finishes. 2. Press the one that begins an import with 100 bytes declared, sends 10 and stops, and wait three minutes. 3. Press the one that sends five bytes that are not a CAR. 4. Switch to the bundled node and press the one that finishes an import. 5. Open orivon://report, make the report, and read the lines that start with [ipfs-import]
+  Expected:  Five or more lines: begun and finished with the sizes of the first import; begun and then dropped (idle for 120 s with 10 of 100 bytes received) for the second; begun and refused (the CAR does not decode) for the third; begun and refused (the node side answered unavailable) for the fourth. No line holds my-secret-folder, a bafy or bafk string, or a path
+  Failure:   A missing line: the case cannot be debugged from a report. A line with the id, a content id or a path: the report leaks what the page chose or kept
+  Evidence:  The text of the lines from the report
+  Status:    open
+
+PT-S11-16-4  The question that offers a page the store group of IPFS_0_2 reads as the one for IPFS_0_1 does, and a person who allowed the old code is asked again for the new one
+  Added:     2026-11-06, S11-16, branch wip/int-S11-16
+  Check:     That a page which asks for IPFS_0_2 draws a question worded like the one for IPFS_0_1 (keep files on this computer through IPFS, read files from IPFS), that it is asked even when the same person allowed IPFS_0_1 to the site, and that the Uses page lists the two codes apart with the same provider
+  Why here:  The unit tests check the words of the module. Only the real question and the real Uses page show whether two codes that read the same, answered by one node, leave a person unsure what they allowed
+  Setup:     A test build of this branch on one system with a fresh profile and a bare site on a loopback address whose page can call orivon.use for IPFS_0_1 and for IPFS_0_2
+  Steps:     1. Ask for IPFS_0_1 and allow both groups. 2. Ask for IPFS_0_2 and read the question. 3. Allow the store group only. 4. Open the Uses page of the site and read the rows. 5. Call importBegin on the IPFS_0_2 handle and get on the IPFS_0_1 handle
+  Expected:  Step 2: a question that is shown, with the same words for the two groups as step 1. Step 4: one row for each code and group allowed, each naming Orivon's IPFS node (this computer). Step 5: both calls answer
+  Failure:   No question at step 2: the grant of the older code carries over to a code the person was not asked about. Rows that cannot be told apart: a person cannot tell what the site holds
+  Evidence:  Screenshots of the question at step 2 and the Uses page at step 4
+  Status:    open
+````
+### FX-73 orivon.pay reads whether an unprotected mount served the page, from the document the tab shows
+
+````
+PT-FX-73-1  A .eth Web3site that has only a content.http record is marked Unprotected where it asks for a payment, on Windows and macOS
+  Added:     2026-11-04, FX-73, branch wip/int-FX-73; reworded 2026-11-05, FX-84, branch wip/int-FX-84
+  Check:     With the HTTP row on in Load sites from, the address bar's mark of a .eth Web3site that has only a content.http record reads Unprotected, and the payment sheet its Pay button opens carries the same mark; PT-FX-84-1 walks the sheet itself.
+  Why here:  The end-to-end spec names its sites with a test resolver and servers on loopback; only a real name with a real plain-HTTP record, reached over the network of each system, shows that the Unprotected mark the person sees and the payment gate read the same route.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile and the HTTP row set to On in Settings, Load sites from; a .eth name (or a test fixture name) whose only record is content.http naming a static page with a button that calls orivon.pay for 25 USD in USDC and prints how the call ended; the same page behind a content.https record on a second name.
+  Steps:     1. Open the content.http name and read the mark in the address bar. 2. Press the Pay button, answer Allow on this site, and read the sheet. 3. Cancel the sheet. 4. Open the content.https name and press the button; answer Allow on this site, and read the sheet. 5. Cancel the sheet.
+  Expected:  Step 1: the mark reads Unprotected. Step 2: the sheet carries a red Unprotected mark. Step 3: the call ends as denied. Step 4: the sheet carries no Unprotected mark. Step 5: the call ends as denied.
+  Failure:   A sheet with no mark in step 2: the page's mount was not read as unprotected for this tab. A mark in step 4: the gate marks a server reached over https.
+  Evidence:  The printed result of each step and a screenshot of the address bar in step 1 and of the sheet in steps 2 and 4
+  Status:    open
+
+PT-FX-73-2  A page loaded over plain HTTP stays refused after the site is loaded again from a checked source, on Windows and macOS
+  Added:     2026-11-04, FX-73, branch wip/int-FX-73
+  Check:     A .eth Web3site document that came over plain HTTP opens the payment sheet marked Unprotected on a click, though by then the same name has been loaded in another tab from a record whose files are checked.
+  Why here:  The unit tests set the record of the tab's document and the site's mount apart by hand; only two real tabs on the real network of each system show that the answer follows the document the first tab runs and not the mount the second tab made.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; a .eth name (or a test fixture name) with both a content.http record and a contenthash record whose files are checked, and a page with a button that calls orivon.pay for 25 USD in USDC and prints how the call ended; the HTTP row On, and the IPFS row Off in Settings, Load sites from.
+  Steps:     1. Open the name in a first tab and read the mark in the address bar. 2. Set the IPFS row to On and first in the order, and open the name in a second tab. 3. Go back to the first tab, without reloading it, press the Pay button, answer Allow on this site, read the sheet and cancel it. 4. Reload the first tab and press the button again.
+  Expected:  Step 1: the mark reads Unprotected. Step 2: the second tab loads from the checked record. Step 3: the sheet carries a red Unprotected mark. Step 4: the sheet opens with no mark.
+  Failure:   A sheet with no mark in step 3: the gate read the site's current mount and not the document the first tab runs. A mark in step 4: the reload was not recorded as a checked load.
+  Evidence:  The printed result of steps 3 and 4 and a screenshot of the address bar in steps 1 and 2
+  Status:    open
+````
+### S11-04 The AI model provider base: a connection a person made answers LLM_0_1 through the browser's own route, with its key in the system keyring and a record that holds no content
+
+````
+PT-S11-04-1  A key kept for a connection is in the system keyring and in no file of the profile, survives a restart, and leaves with the connection, on every system
+  Added:     2026-11-06, S11-04, branch wip/int-S11-04
+  Check:     That the secret of a connection is encrypted by the operating system's keyring on Windows, macOS and Linux (not the test build's stand-in), that no file of the profile holds it as text, that the next launch still answers with it, and that removing the connection takes it away; and that a computer with no keyring keeps a key for the run only instead of writing it as plain text
+  Why here:  The e2e runs on Linux with a keyring that stands in for the system's. Only the real keyrings of the three systems show the key encrypted and readable after a restart by the same user, and kept for the run only when there is none
+  Setup:     A test build of this branch (node scripts/build-e2e.mjs, without ORIVON_TEST_PASSWORD_KEYRING) on Windows, macOS and Linux, each with a fresh profile; the models fixture of test/integrations/model-server.ts on a loopback address; the test build's hook __orivonDevModels to add the connection with a placeholder key. On Linux, once with a desktop keyring running and once without
+  Steps:     1. Add a connection to the fixture with the key sk-practice-0123456789. 2. Search every file of the profile folder for that text, in plain and in UTF-16. 3. Close the browser, start it again on the same profile, and call the connection once. 4. Remove the connection and search the profile folder again. 5. On Linux without a keyring, add a connection with a key, call it, then close the browser and start it again
+  Expected:  Step 2: no file holds the key, and model-credentials.json holds only ciphertext. Step 3: the fixture receives the placeholder key as its bearer token. Step 4: no file names the connection and the credentials file has no entry for it. Step 5: the first call is answered, no file of the profile holds the key, and after the restart the connection needs signing in and the fixture is not asked
+  Failure:   The key in any file as text: it is stored without the keyring. A fixture that receives another token, or none, after the restart: the key was not read back by the same user. A key found in a file, or a call after the restart that is answered, on Linux with no keyring: the key is written where nothing encrypts it
+  Evidence:  The search results of steps 2 and 4 on each system, and the fixture's record of the bearer token in step 3
+  Status:    open
+
+PT-S11-04-2  A connection to a server on this computer is asked directly, and ending the call stops the server's work, on every system
+  Added:     2026-11-06, S11-04, branch wip/int-S11-04
+  Check:     That a call to an OpenAI-compatible server the person runs on this computer reaches it at the address given, with no key, through no tunnel, and that leaving the stream makes the server stop generating (its work ends, not only the socket)
+  Why here:  The e2e proves the socket closes against a fixture. Only a real inference server (Ollama, llama.cpp) on each system shows it stopping its generation when the client leaves, and a firewall or a proxy setting of the system in the way of a loopback address
+  Setup:     A test build of this branch on Windows, macOS and Linux; a local OpenAI-compatible server with a small model on http://127.0.0.1:11434/v1; the hook __orivonDevModels to add a connection with that address and no key; the site of test/apps/integrations/scripted-model/ with its asker, which can leave its stream after the first item
+  Steps:     1. From the asker's page ask for a long answer and read all of it. 2. Ask again and leave the stream after the first item. 3. Watch the server's own log or its processor use for ten seconds. 4. With the whole browser on a tunnel (a SOCKS5 address of this computer), ask again
+  Expected:  Step 1: the answer arrives in pieces, one request in the server's log, no authorization beyond the placeholder. Step 2: the server's log shows the request ended early, and the processor use returns to idle within a few seconds. Step 4: the same, and the tunnel's log shows no connection for the server's address
+  Failure:   The server generating for the rest of the answer after step 2: the cancel closes the browser's side only. A request in the tunnel's log in step 4: a server of this computer is being sent where its address means nothing
+  Evidence:  The server's log of steps 1 and 2, a processor graph of step 3, and the tunnel's log of step 4, on each system
+  Status:    open
+
+PT-S11-04-3  A hosted service the person pays for answers over the system's own proxy and certificates, and the call record and the bug report show no word of it
+  Added:     2026-11-06, S11-04, branch wip/int-S11-04
+  Check:     That a call to a real hosted OpenAI-compatible service works behind the system's proxy settings and with the system's trusted certificates, that the token counts in the call record match the service's own usage page, and that neither the record nor the text of orivon://report holds the key, the connection's name, the address or anything that was asked or answered
+  Why here:  The e2e uses a fixture on loopback with a trusted test certificate. Only a real service, on a network with a real proxy or inspection certificate, shows the route and the verdict on a certificate, and only the owner's account page can say what a call cost
+  Setup:     A test build of this branch on Windows, macOS and Linux, one of them behind a corporate proxy or a TLS-inspecting proxy; the hook __orivonDevModels to add a connection to a service the tester has an account with, using a key of their own with a small spending limit
+  Steps:     1. Ask a question of about a hundred words through the asker. 2. Read the call record through the hook (calls) and the service's usage page. 3. Open orivon://report, build the report and read its text in full. 4. Search the report for the key, the connection's name, the service's host name and the question
+  Expected:  Step 1: the answer streams. Step 2: one entry with the origin of the service, the model and token counts within a few of the service's. Step 4: no hit; the report names a kind of connection, its billing, its state and counts only
+  Failure:   A refusal about the certificate behind the inspecting proxy, with the same service answering in the system's browser: the route does not use the system's trust. A hit in step 4: content or a secret reaches the report
+  Evidence:  The usage page and the record of step 2, and the report text with the searched strings shown absent, on each system
+  Status:    open
+````
+
+### FX-82 A THORChain swap is signed only when two independent THORNode operators agree on its vault
+
+````
+PT-FX-82-1  A swap through THORChain is not offered while the two operators name different vaults, and is signed once they agree
+  Added:     2026-11-05, FX-82, branch wip/int-FX-82
+  Check:     That with the THORNode mock serving two operators, a payment that can be made by swapping Bitcoin for Ether through THORChain has no THORChain route while the operators name different vaults (or one does not answer), that a leg quoted before the difference is refused at Pay with nothing signed, that the log says what each operator named, and that the same payment is a route and is signed once they agree
+  Why here:  The unit tests and the spec run the quorum with answers in memory and the mock over the client; only the running shell shows that the payment sheet drops the route, that Pay on a route quoted earlier ends with the notice and no signature sheet, and that a report carries the line that says why
+  Setup:     A test build of this branch (scripts/build-e2e.mjs), the setup of test/integrations/e2e-pay-routes-devnets.test.ts for a Bitcoin and Ether payment (a Bitcoin regtest node with a funded Account, anvil on chain id 1 and the light client on), the THORNode mock started with startThorchainMock() from test/support/devnets/thorchain-mock.ts in a scratch script that keeps it open, and the build launched with ORIVON_TEST_THORNODE_URL set to the two origins of mock.urls joined by a comma. A page of the tester's own that asks the browser to pay a small amount in Ether
+  Steps:     1. With both operators agreeing, ask for the payment and read the sheet: a THORChain route is listed. Close it. 2. Set operators[1].btcVault in the scratch script to another Bitcoin address and ask again. 3. Set it back and set operators[1].down to true, and ask again. 4. Set it back and ask again, so that the THORChain route is listed; with the sheet still open set operators[1].btcVault to another Bitcoin address, and press Pay on the THORChain route. 5. Open orivon://report, read the log, and send nothing. 6. Set every operator setting back and ask again, press Pay and Confirm the signature sheet
+  Expected:  Step 1: the THORChain route is listed. Steps 2 and 3: no THORChain route is listed, whatever else is. Step 4: the sheet is drawn again with 'Orivon could not prepare this payment. Nothing was sent.' and no signature sheet opens; the Bitcoin Account's coins are unspent. Step 5: the log holds a line from the THORChain node naming the chain and what each operator said (the first operator's address and the second's), and one naming the operator that did not answer. Step 6: the route is listed, the signature sheet shows the vault as the address paid, and the deposit is output 0 of the Bitcoin transaction
+  Failure:   A THORChain route in step 2 or 3: a vault one operator named was taken. A signature sheet in step 4: the deposit was built on a vault fewer than two operators vouch for. No line in the log in step 5: the disagreement is not recorded where a report finds it. No route in step 6: the operators are asked in a way that cannot agree, or the mock answers them differently
+  Evidence:  The sheet of steps 1, 2 and 4, the log lines of step 5, and the signature sheet of step 6
+  Status:    open
+````
+
+````
+PT-FX-82-2  The operators the browser lists name the same vaults THORChain shows, today
+  Added:     2026-11-05, FX-82, branch wip/int-FX-82
+  Check:     That the operators in src/payments/clients/thornode-operators.ts, asked for the inbound addresses at one moment, name the same Bitcoin and Ether vaults and the same router, that they are the ones the THORChain explorer lists, that Liquify's gateway answers without a key and is run by a party independent of Nine Realms, and that a swap through THORChain is offered with them
+  Why here:  The unit tests and the mock agree by construction; only the real operators show whether their answers are the same bytes at the same moment (vaults rotate, and an operator that lags names the last one), whether each answers inside the node's time limit, and whether the list holds two parties that are independent of each other
+  Setup:     A computer with a network; a build of this branch without ORIVON_TEST_THORNODE_URL, so the node asks the operators in the list; the THORChain explorer open in an ordinary browser; the seam that calls a code below the router (the spec test/integrations/e2e-thornode-net.test.ts shows how)
+  Steps:     1. Count the operators in the list and note who runs each (Nine Realms at thornode.ninerealms.com, Liquify at gateway.liquify.com/chain/thorchain_api). 2. Call inboundAddresses and read agreedBy for the BTC and the ETH entry. 3. Open each operator's address followed by /thorchain/inbound_addresses in an ordinary browser and compare the BTC and ETH address and the ETH router with the answer and with the explorer's. 4. Repeat step 2 five times over an hour, and again around a churn of THORChain's vaults if one is announced
+  Expected:  Step 1: at least two operators, run by different parties. Step 2: both operators in agreedBy of both entries. Step 3: the same addresses and router everywhere, and each operator's address answering without a key or a sign-in. Step 4: the entries stay agreed except for a short moment around a rotation, in which the chain has no vault and the log has the line that says what each operator named
+  Failure:   One operator in the list: no swap is ever offered. Liquify's address asking for a key, or the two operators found to be one party: the second operator is no check, and the list is wrong. Operators in step 4 that stay apart for many minutes: one lags, and the list is wrong for a payment that cannot wait. A disagreement in step 3 that the browser did not log
+  Evidence:  The answer of step 2, each operator's page of step 3 and the explorer's, and the log lines of step 4
+  Status:    open
+````
+
+### FX-84 orivon.pay from a page a plain-HTTP content.http server sent opens the payment sheet marked Unprotected
+
+````
+PT-FX-84-1  The payment sheet of a page a plain-HTTP server sent carries the red Unprotected mark and takes two presses, and a plain http:// page is still turned away, on Windows and macOS
+  Added:     2026-11-05, FX-84, branch wip/int-FX-84
+  Check:     That a .eth name whose only reachable record is content.http (the HTTP row on) opens a payment sheet with the red Unprotected mark the address bar shows and a line saying its files came from a server nothing could check, that Pay on it takes two presses, that Cancel leaves nothing paid, and that a page whose own address is plain http:// to another computer is answered unavailable with no question and no sheet.
+  Why here:  The end-to-end spec draws the sheet on loopback sites under a test resolver and reads its text; only a real name with a real plain-HTTP record on each system shows whether the mark, the line and the second press read as a warning to a person, and whether the sheet's header holds the mark without cutting the origin.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile, the HTTP row set to On in Settings, Load sites from, and some holdings in the Account; a .eth name (or a test fixture name) whose only record is content.http naming a static page with a button that calls orivon.pay for 25 USD in USDC; the same page served as http://<a name on the local network> on a second computer or a hosts-file name.
+  Steps:     1. Open the .eth name and read the mark in the address bar. 2. Press the Pay button, answer Allow on this site, wait for the sheet's guard, and read the sheet in the light theme and again in the dark theme. 3. Press Pay once and read the button, then wait out the window for the second press. 4. On a fresh sheet press Pay twice within the window, and reject the first signature that is asked. 5. Press Cancel on a fresh sheet. 6. Open the plain http:// page and press its button.
+  Expected:  Step 1: the mark reads Unprotected. Step 2: the sheet's facts strip shows a solid red Unprotected plate with white text, the same word and colour as the address bar, and under it the line that the page's files came over plain HTTP from a server nothing could check; the strip's stripe and risk word are red (High risk); in both themes the plate and the line are readable and the origin is not cut off. Step 3: the first press changes the button to ask for another press and pays nothing; it goes back after the window. Step 4: the second press within the window starts the payment. Step 5: the page ends as denied and nothing is paid. Step 6: the page prints unavailable at once and no question or sheet appears.
+  Failure:   A sheet without the plate or its line in step 2: the trust was not read as unprotected for this tab. A single press that pays in step 3: the sheet did not take the red rows' double press. A question or a sheet in step 6: the gate let a page whose own address is plain http through.
+  Evidence:  A screenshot of the sheet in each theme on each system, the printed result of each step
+  Status:    open
+
+PT-FX-84-2  A bitcoin: link and window.webln.sendPayment on the same unprotected page open the same marked sheet, on Windows and macOS
+  Added:     2026-11-05, FX-84, branch wip/int-FX-84
+  Check:     That a bitcoin: link the person follows on a page a plain-HTTP content.http server sent, and a window.webln.sendPayment call it makes, each open a payment sheet with the red Unprotected mark and its line, take two presses, and leave nothing paid when cancelled.
+  Why here:  The end-to-end specs draw each sheet on loopback names under a test resolver; only a real name with a real plain-HTTP record, with a real wallet protocol handler on each system, shows that the link reaches the sheet inside Orivon rather than a wallet application of the system.
+  Setup:     The setup of PT-FX-84-1, and on the page a bitcoin: link with an amount and a button that calls window.webln.sendPayment with a BOLT 11 invoice of a few thousand sats.
+  Steps:     1. Open the .eth name. 2. Follow the bitcoin: link and read the sheet. 3. Press Pay once if the sheet offers a route, and cancel. 4. Press the WebLN button, answer Allow on this site, and read the sheet. 5. Press Pay once and cancel.
+  Expected:  Step 2: the sheet opens inside Orivon at once, with no question, wearing the red Unprotected mark and its line. Step 3: the first press asks for another and pays nothing. Step 4: the sheet wears the same mark and line. Step 5: the same as step 3, and the page's call rejects with the words of a payment that was not made.
+  Failure:   A notice that Orivon could not start the payment, or no sheet, in step 2: the link was refused for the page's source. A sheet without the mark in step 2 or 4: the trust of the page was not read as unprotected on that path.
+  Evidence:  A screenshot of each sheet on each system
+  Status:    open
+````
+
+### FX-87 A direct payment whose send timed out is never reported unsent while the network may still carry it
+
+````
+PT-FX-87-1  A payment whose send the node took but never answered is paid once, reads as sent, and its nonce is not given to the next payment
+  Added:     2026-11-05, FX-87, branch wip/int-FX-87
+  Check:     That an Ether payment whose broadcast reaches the node and whose answer is held back past the node's time limit, while a lagging index does not list the transaction, is not reported as refused or unsent, is mined once, reads as paid, and leaves the Account's next payment on the next nonce
+  Why here:  The unit tests time out the send and the read of the node with fakes; only a running shell in front of a real node shows that a node holding the transaction in its pool answers the leg's second send with "already imported", which the light client's send reports as taken (`single-send.ts`), so the resend is stamped while the transaction list still lags, that the person is told nothing false meanwhile, and that the Account's second payment really signs the next nonce. The refusal path (a "nonce too low" answer with no receipt) is the unit tests' alone: this check does not reach it
+  Setup:     A test build of this branch (scripts/build-e2e.mjs) with ORIVON_DEVNETS=1 and the anvil devnet of test/support/devnets/anvil.ts on chain id 1, with the light client on and automine switched off (anvil_setAutomine false); a scratch JSON-RPC proxy in front of the node's address that forwards eth_sendRawTransaction and holds the answer of the first one only, for longer than the node's time limit for a send, so that every later send passes through and meets the node's "already known" refusal, and answers eth_getTransactionByHash with null for the first twelve minutes after the forward; a page of the tester's own that asks the browser to pay 0.01 Ether, twice
+  Steps:     1. Ask for the first payment and confirm it. 2. Read the payment in the wallet's popover for the next twelve minutes, without closing the browser. 3. Let the proxy answer normally, mine a block with evm_mine, and read the popover. 4. Ask for the second payment, confirm it, and read the nonce on the signature sheet and on the node
+  Expected:  Step 2: the card reads that the payment is being sent, never that the network did not accept it or that nothing was sent. Step 3: the card reads that the payment arrived, and the payee holds 0.01 Ether once. Step 4: the second payment is signed at the nonce after the first, and is mined
+  Failure:   'The network did not accept the payment' or 'Nothing was sent' in step 2 while the node holds the transaction: a send that timed out was counted from signing. The payee holding the Ether while the card reads failed: the same, with the payment paid. A second payment at the first one's nonce in step 4: the nonce was handed back while the first transaction could still be mined
+  Evidence:  A screenshot of the card at minutes 1, 10 and 12 of step 2 and at step 3, the proxy's log, and the node's transaction list
+  Status:    open
+````
+### FX-85 Deleting a Web3site offers each integration and extension installed from it, to remove or keep
+
+````
+PT-FX-85-1  The Delete of a Web3site lists what it added to the browser, unticked, and removes only what is ticked, on Windows and macOS
+  Added:     2026-11-05, FX-85, branch wip/int-FX-85
+  Check:     After an integration and an extension are installed from a Web3site, the armed Delete in Settings > Web3sites lists both with an empty box each; the site's data goes whatever is ticked, the ticked extension is removed from Extensions, and the integration that was not ticked is still in Integrations, working.
+  Why here:  The unit and end-to-end tests drive the page with a fixture site and a stubbed file manager; only a real site's integration and extension on each system's own Settings page show that the rows read well, that a box ticked with the mouse survives the page drawing again, and that the extension leaves the toolbar when its row is ticked.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; a .eth name (or a test fixture name) whose manifest declares one integration (a Web3 Score provider or a search engine) and one extension; the site opened once and given a permission, so that Settings > Web3sites lists it.
+  Steps:     1. Add both from the site (Brings its own, Add to browser, and the extension's own question). 2. Open Settings > Web3sites, open the site's row and press Delete once. 3. Read the rows under the button, tick the extension's box only, and wait ten seconds without pressing anything. 4. Press Click again to delete. 5. Open the Integrations page and its Extensions view.
+  Expected:  Step 2: the button reads Click again to delete, and under it a line saying what the site added stays in the browser unless ticked, then one row each for the integration and the extension, each with an empty box and its kind in grey. Step 3: the extension's box is ticked, the integration's is not, and Delete is still armed after the wait. Step 4: the row leaves the list, and the line at the top says it was deleted and that the extension was removed from the browser too. Step 5: the integration is still listed, on, with the site's address as its source; the extension is not listed and its icon has left the toolbar.
+  Failure:   The integration gone with the site: the default of its box was not kept. The extension still listed: the ticked box was not sent. Delete no longer armed after the wait: the wait did not start over at the tick.
+  Evidence:  A screenshot of the rows in step 2 and of the list in step 4 on each system, and of the Integrations page in step 5
+  Status:    open
+````
+
+````
+PT-FX-85-2  A dashboard the Delete of its site leaves installed still fills the new tab, and a library goes with the last integration, on Windows and macOS
+  Added:     2026-11-05, FX-85, branch wip/int-FX-85
+  Check:     After a Web3site's dashboard is installed and chosen as the new tab, the site's Delete with the dashboard's box unticked leaves the new tab drawing its page with the list of installed integrations; a site that also brought a shared library loses the library only with its last integration, and the line after the Delete names it.
+  Why here:  The unit tests give the dashboard its list again over a fake broker; only a real dashboard on each system's own new tab shows that the page still reads the list after the site's permissions are gone and does not fall back to Orivon's new tab with an empty list.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; a .eth name (or a test fixture name) whose manifest declares a dashboard, a second integration and a shared library, the site opened once and given a permission so that Settings > Web3sites lists it.
+  Steps:     1. Add everything the site brings and choose its dashboard on the Integrations page (Dashboards, Use). 2. Open Settings > Web3sites, open the site's row and press Delete, then again with every box unticked. 3. Open a new tab. 4. Open the site and allow a permission it asks for, so that its row is listed again; open the row, press Delete, tick the second integration only and press again. 5. Allow a permission once more and Delete, ticking the dashboard, which is now the site's last integration.
+  Expected:  Step 3: the new tab shows the dashboard's page with the integrations listed, as before the Delete. Step 4: the line after the Delete names the second integration and no library, and the Integrations page still lists the library. Step 5: the line names the dashboard and the library, and the Integrations page lists nothing from the site (the new tab is Orivon's own again).
+  Failure:   A new tab with the dashboard's page empty or Orivon's own new tab with a notice: the list was not given back. The library listed with a row of its own in the question, or still installed after the last integration went: the library was taken for an item.
+  Evidence:  A screenshot of the new tab in step 3 and of the line after the Delete in steps 4 and 5 on each system
+  Status:    open
+````
+
+````
+PT-FX-85-3  A list the person switched off stays off after the Delete of its site, and a library goes with a widget that is the last thing left, on Windows and macOS
+  Added:     2026-11-05, FX-85, branch wip/int-FX-85
+  Check:     After a Web3site's dashboard is installed and its list switched off, the site's Delete with every box unticked leaves the list off and the dashboard installed; a site that brought a shared library and a widget loses the library with the widget when the widget is the last thing ticked, and the line after the Delete names it.
+  Why here:  The unit tests give the list back only when the site held it, and sweep the library after a widget over fakes; only the real Permissions page of a site and the real Integrations page on each system show that the list is still off, and that no library row is left behind a widget.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; a .eth name (or a test fixture name) whose manifest declares a dashboard, a widget, an integration and a shared library, the site opened once and given a permission so that Settings > Web3sites lists it.
+  Steps:     1. Add everything the site brings and choose its dashboard as the new tab. 2. On the site's Permissions row, switch off the list of the integrations you installed. 3. Press Delete, then again with every box unticked, and read the site's permissions after allowing one again. 4. Open the site and allow a permission it asks for, so that its row is listed again, and Delete, ticking the integration and the dashboard but not the widget. 5. Do the same once more, ticking the widget.
+  Expected:  Step 3: the list is still off and the dashboard is still installed. Step 4: the library is still on the Integrations page, and the line does not name it. Step 5: the line names the widget and the library, and the Integrations page lists nothing from the site.
+  Failure:   The list on again after step 3: the Delete gave it back although the person had switched it off. The library still listed after step 5, or named in the line of step 4: it was swept or named with the wrong row.
+  Evidence:  A screenshot of the permissions in step 3 and of the line after the Delete in steps 4 and 5 on each system
+  Status:    open
+````
+
+### FX-83 A failed Boltz swap is refunded to a fresh address from the person's own Bitcoin list, taken when the refund falls due, and the signer proves the address is theirs
+
+````
+PT-FX-83-1  A Lightning payment whose invoice never gets paid is refunded to a new address of the person's own Bitcoin list, taken when the refund is due and not before, and not to the address that funded the lockup, on Windows and macOS
+  Added:     2026-11-05, FX-83, branch wip/int-FX-83
+  Check:     That a swap takes no address of the wallet's when it is made or when it is paid; that the refund of one whose invoice never got paid goes to a new address of the main Bitcoin Account's own list (an index no site or group of addresses holds), taken right before the refund is signed, which the sheet reads as coins taken back; and that the address that funded the lockup receives nothing
+  Why here:  The unit tests replay the signer with a seed of their own and a wallet that answers by hand. Only a real profile with a real Account, a regtest chain and the service's stand-in show that the address the swap kept is the next unused index when the refund falls due, that the sealed signer proves it from the real seed, that the sheet reads it as the person's own, and where the coins land
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile whose built-in Account is funded on regtest (node scripts/build-e2e.mjs with ORIVON_DEVNETS=1, the bitcoind regtest with Esplora of test/support/devnets and the Boltz stand-in of test/integrations/e2e-pay-boltz-regtest.test.ts, made to take the swap and never pay the invoice); a local page that calls orivon.pay for a Lightning invoice of 100,000 satoshis; a second run of the same page whose invoice the stand-in does pay
+  Steps:     1. Open the wallet's Addresses view and note the Bitcoin address and the next indexes. 2. Request the payment, confirm it and sign the lockup, mine a block, and read the Addresses view again. 3. Mine to the swap's refund height and open the payment in the popover. 4. Press Ask again, read the sheet, and confirm it. 5. Mine one block and read the popover, the Addresses view and the explorer's page of the funding address and of the Bitcoin address at the next unused index of the list. 6. Quit the browser between steps 3 and 4 on one run, start it again, and repeat steps 4 and 5. 7. On the run whose invoice is paid, read the Addresses view after the payment ends
+  Expected:  Step 2: the Addresses view shows no new index. Step 4: the sheet reads that coins are taken back to the person, naming an address that is not the one noted in step 1, and the payment is the person's own. Step 5: the popover reads that the funds came back; the explorer shows the refund on the address at the next unused index of the person's Bitcoin list and nothing new on the funding address; the popover's Bitcoin total grows by the refunded amount even when that index lies past the twenty main addresses (give a site a separate address before step 2 to make it so); the Addresses view labels that index "Kept for a refund". Step 6: the same address, after the restart, and no second new index. Step 7: no index was taken
+  Failure:   A new index in the Addresses view at step 2 or 7: the address was taken when the swap was made or paid. A popover total that does not grow after the refund: the refund address is not among the addresses the balance reads. The refund on the funding address: the wallet gave no address, and the log of orivon://report names why. A sheet that states a payment to the address instead of taking coins back: the address was not recognised as the person's own. A different address after the restart: the address was not kept with the swap
+  Evidence:  A screenshot of the sheet at step 4, of the Addresses view at steps 2 and 5 and of the explorer's page of both addresses at step 5, on each system
+  Status:    open
+
+PT-FX-83-2  After a refund went to an address of the person's own, the wallet's total and the payment sheet count its coins alike, and the report says why a refund went to the funding address, on Windows and macOS
+  Added:     2026-11-05, FX-83, branch wip/int-FX-83
+  Check:     That the Bitcoin a payment can spend is the receive address it pays from, its change address and the refund's address, so the planner funds no route for an amount the wallet's total does not hold; and that a refund which could not take a fresh address went to the funding address and says why in the report
+  Why here:  The unit tests fake the node's coin lists. Only a real profile shows the popover total, the payment sheet's routes and the report side by side after a real refund
+  Setup:     The profile left by PT-FX-83-1 after its refund, with the refunded coins as the only Bitcoin the Account holds besides a small balance on the funding address; then a second profile in which the wallet already keeps 100 addresses of its own for refunds (made by taking addresses with refunds of earlier swaps until `triage.json` lists 100 `ownIndexes`; the Addresses view labels those it shows "Kept for a refund"), with a swap whose invoice never gets paid
+  Steps:     1. Open the popover and read the Bitcoin total. 2. Request a payment from the local page for more Bitcoin than the total of step 1, and read the routes the sheet offers. 3. In the second profile, take the swap's refund through to confirmation and open orivon://report
+  Expected:  Step 1: the total includes the refunded coins. Step 2: no route is offered that starts from Bitcoin for that amount, and a payment for less than the total is offered one. Step 3: the refund went to the funding address, and the report holds a line naming the swap and saying the wallet already keeps 100 addresses of its own
+  Failure:   A route offered at step 2 for more than the total, or one that fails when Pay is pressed: the holdings counted coins a payment cannot spend. No line at step 3: the fallback was not logged. A refund that never completes at step 3: it waited for an address instead of falling back
+  Evidence:  A screenshot of the popover and of the sheet at steps 1 and 2, and the report's line, on each system
+  Status:    open
+````
+
+### IX-01 The integration status chip sits before the Web3 mark in the address pill
+
+````
+PT-IX-01-1  The status chip stands left of the level mark with an even gap, reads in both themes at three widths, and Tab reaches it first, on Windows and macOS
+  Added:     2026-11-05, IX-01, branch wip/int-IX-01
+  Check:     That "Asking your Ethereum node..." sits to the left of the Web2 / Web2.5 / Web3 mark in the address pill, with the same small gap as the other chips and no overlap, in the light and dark themes at a wide window, at 700 px and at the 500 px floor, and that the Tab key reaches the chip before the mark.
+  Why here:  The end-to-end spec compares the two rectangles and the visual spec compares pixels on Linux; only a real name that is slow to resolve on each system shows whether the order and the gap read well beside the system's own font rendering and window frame, and whether the keyboard order feels right to a person.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; a .eth name (or a test fixture name) whose resolution the test holds for about 30 seconds; a tab already showing an ordinary website, so the mark is drawn.
+  Steps:     1. In the light theme, type the slow .eth name in the address bar of the tab that shows the website and press Enter; wait one second and read the pill. 2. Press Tab from the address field and note which control takes focus first and second in the pill. 3. Shrink the window to 700 px wide, then to 500 px wide, and read the pill at each. 4. Repeat steps 1 to 3 in the dark theme.
+  Expected:  Step 1: the chip, a ring and the words, stands to the left of the mark, then the tunnel button, with a gap about the width of the one between the mark and the tunnel button, and nothing overlaps. Step 2: the chip takes focus before the mark. Step 3: at 700 px the words are cut short with an ellipsis and the mark still shows to the chip's right; at 500 px the chip is the ring alone and the mark is gone. Step 4: the same, with the words readable on the dark plate.
+  Failure:   The mark to the left of the chip: the order of the pill's controls is the old one. The ring touching the mark, or a wide empty space beside it: the gap between the two is wrong. The mark and the chip both showing at 500 px: the narrow rule stopped hiding the mark.
+  Evidence:  A screenshot of the pill at each width in each theme on each system
+  Status:    open
+````
+### IX-07 One Web3 mark style that every surface imports, so a change in one place changes all
+
+````
+PT-IX-07-1  The mark and the shield look the same in the address bar, the Web3 Score card, the payment sheet, the question panel and the site info, in both themes, on Windows and macOS
+  Added:     2026-11-05, IX-07, branch wip/int-IX-07
+  Check:     That the Web2, Web2.5, Web3, Web? and Unprotected marks and the four level colours of the shield read the same on every surface that draws them, from the one stylesheet, on each system's own fonts and display
+  Why here:  The end-to-end specs and the pixel comparison run on Linux only; the stylesheet is shared by six entries, and only a person on Windows and on macOS sees whether the card's smaller mark (18px, with the dot's ring) and the bar's mark (20px) read as one style, and whether the colours hold in both themes
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; a Web3 Score provider that scores a site at Level 3 or 4 (a fixture name will do), a plain http:// page served over a .eth name's content.http record for Unprotected, and the system theme switched between light and dark
+  Steps:     1. Open a standard https site and read the mark in the address bar. 2. Press the mark and read the Web3 Score card: the four level rows, each with its shield and its mark, and the gray Web? mark in the note. 3. Open a site scored Level 3 or 4 and read the bar's mark and the shield's colour. 4. Open the Unprotected page, press Pay to open the payment sheet, and read the red mark there and in the bar. 5. Open a question a site raises (an install or a code grant) from a scored site and read the shield beside the asker. 6. Open the site info on each page and read the shield. 7. Repeat in the other theme
+  Expected:  The same colours on every surface: Level 1 red, 2 orange, 3 yellow, 4 green; Web2 orange, Web2.5 yellow, Web3 green, Web? gray, Unprotected a solid red plate with white text and a white dot. The card's marks are two pixels lower than the bar's and carry the same ring round the dot; nothing else differs between the card and the bar
+  Failure:   A mark or a shield without its colour on one surface: that entry does not import the shared stylesheet. A mark in the card without the ring round its dot, or taller than the bar's: the card lost its small modifier
+  Evidence:  A screenshot of each surface in each theme on each system
+  Status:    open
+````
+### IX-06a Built-in integrations show the real service's mark, readable in both themes
+
+````
+PT-IX-06a-1  Each built-in's mark is the right service's and reads on the light and the dark theme, on Windows and macOS
+  Added:     2026-11-05, IX-06a, branch wip/int-IX-06a
+  Check:     That every built-in row on orivon://integrations, the page of one integration, a Health card and the cards of the Available networks popup show the mark of the service the row is (Orivon's own mark for a feature of Orivon's), that no mark vanishes or turns muddy on either theme, and that a search engine whose mark is not bundled (Google, Bing, Ecosia) shows its letter tile.
+  Why here:  The end-to-end specs prove a mark is drawn from a file the build bundles and that a missing one falls back to the tile; only a person looking at real screens can tell whether it is the right brand, whether a thin or dark mark reads on a dark surface, and whether a plate or a 32 px mark looks blurred or cut at the 32 and 44 px sizes.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; the light theme and the dark theme in turn (Settings, Appearance); to see a card on Health, an installed integration that fails or a built-in switched off and its dependants.
+  Steps:     1. Open orivon://integrations and read each type's list in turn: Network nodes, Name resolution, Loading, Tunnel, Search, Scores, Payments, Crypto, Address lists, Accounts, Extensions, Standards and Libraries. 2. Open Helios's page and read its header. 3. Open Health with the Ethereum light client's switch off and a failing row, and read the cards. 4. Open the Available networks popup. 5. Repeat steps 1 to 4 in the other theme.
+  Expected:  Step 1: each service row carries its own mark (Helios, IPFS, Swarm, mempool.space, Chainlink, THORChain, Boltz, ENS, Nym, uBlock Origin, Uniswap, SQLite, Bitcoin, Ethereum, Ledger, Nostr, and DuckDuckGo, Startpage, Brave, Mojeek and Qwant among the search engines), Orivon's mark sits on Orivon's own features (Standards, link schemes, Passwords, the Orivon Account, Loading's owner, HTTPS and HTTP rows, the new tab and Orivon Featured, Attila), Google, Bing and Ecosia show a coloured tile with a letter, and every mark is 32 px, square-edged or rounded as its file is, and not stretched. Step 2: the same mark, larger, beside the name. Step 3: each card shows the mark of its row. Step 4: the Helios, IPFS, Swarm and Nym cards carry theirs at 20 px. Step 5: the black Swarm hexagons sit on a light plate and the white Qwant mark on a dark plate, and no other mark disappears into the page's background.
+  Failure:   A letter tile where a mark is expected: the row's id is not in the table of marks or its file did not load. A broken-image icon or an empty gap: the file was not served to the page (the page's content policy). A mark that vanishes in one theme: a plate is missing. The wrong brand on a row: the table of marks names the wrong file.
+  Evidence:  A screenshot of Network nodes, Search and Payments, of one integration's page and of the popup, in each theme on each system
+  Status:    open
+````
+### IX-13a EthFS as pure code: a file is read and every byte checked against its pointer, and a write is planned as ordered transactions
+
+````
+PT-IX-13a-1  Ethereum's own contracts accept the transactions the library plans, at the pointers it names
+  Added:     2026-11-05, IX-13a, branch wip/int-IX-13a
+  Check:     That the creation code and the calldata src/protocols/ethfs plans are what the Safe Singleton Factory and the FileStore accept, and that the pointers it names before anything is sent are the addresses they deploy to
+  Why here:  The unit tests run a plan against a model of the factory and the store written from their source, and read their vectors from files. Only a node running the real contracts shows that the model is right about the creation code, the CREATE2 address and the encoding of createFileFromPointers.
+  Setup:     This branch's tree, the URL of an Ethereum mainnet (or Sepolia) node, reads only: nothing is signed or sent. A scratch vitest spec kept outside the commit that builds an EthfsReader over that node's eth_call, eth_getCode and eth_getStorageAt and imports planWrite from src/protocols/ethfs/write.ts; run it through the heavy wrapper.
+  Steps:     1. Plan a write of 1,500 random bytes under a filename nobody has used. 2. Send the first transaction's data to the factory with eth_call and compare the 20-byte answer with the transaction's pointer. 3. Send the plan's second transaction with eth_call and read the error. 4. Read an existing file with readEthfsFile (a two-chunk one such as absence-0.0.1.js.gz), plan a write of the bytes it returned under a new filename, and check the plan has only the file transaction. 5. Send that transaction with eth_call and decode the answer as the result of createFileFromPointers; compare its pointer with the plan's filePointer and with the pointer the file read from. 6. Send both transactions of steps 1 and 4 with eth_estimateGas and compare with estimatedGas.
+  Expected:  Step 2: the answer ends with the planned pointer. Step 3: a revert, because the chunk the file lists has no code yet. Step 4: one transaction and two existing chunks. Step 5: the same pointer three times. Step 6: each figure within about 3 percent of the node's.
+  Failure:   A different address in step 2: the creation code or the salt is not the FileStore's. A success in step 3: the file call does not need its chunks. A different pointer in step 5: the File is encoded differently from the store's, so an eth:// address named before sending would be wrong. A figure far from the node's in step 6: the gas model has drifted from the contracts.
+  Evidence:  The scratch spec's printed pointers and gas figures
+  Status:    open
+````
+
+````
+PT-IX-13a-2  A file planned and signed with a test account is stored on Sepolia and reads back verified
+  Added:     2026-11-05, IX-13a, branch wip/int-IX-13a
+  Check:     That the whole plan, sent in its order from an account, creates a File that readEthfsFile reads back chunk by chunk with every slice verified, at the pointer the plan named
+  Why here:  Nothing in the unit tests spends gas or waits for a block; only a real chain shows that each transaction's limit is enough, that the order is the one the store needs, and that a file written this way is read by the store's own readFile as well.
+  Setup:     The scratch spec of PT-IX-13a-1, a Sepolia node URL, and a throwaway account holding a few Sepolia ether (never a real key). A file of about 60,000 bytes from encodeUpload with gzip on, so the plan has three chunks.
+  Steps:     1. Plan the write with chainId 11155111 and a filename under a folder from inFolder. 2. Sign each planned transaction with the account and send them in order, waiting for each receipt. 3. Read the file back with readEthfsFile over the same node and decode it with decodeStored and uploaderEncoding. 4. Call the store's readFile for the filename and compare its text with the bytes read in step 3. 5. Plan the same write again.
+  Expected:  Step 2: every receipt succeeded and none used more than the transaction's gas. Step 3: verified is true, filePointer equals the plan's, and the decoded bytes equal the original. Step 4: the same text. Step 5: alreadyPublished is true and there are no transactions.
+  Failure:   A receipt that ran out of gas: a gas model is too low. A revert on the file transaction: the chunks were not all on chain, or the order is wrong. A different text in step 4: the chunks are cut or joined differently from the store's.
+  Evidence:  The receipts' hashes and gas used, and the printed pointers
+  Status:    open
+````
+### IX-02 The built-in Ethereum node is called Helios wherever the person reads its name
+
+````
+PT-IX-02-1  Helios is the one name of the Ethereum light client in Integrations, Available networks, a question and Settings, on Windows and macOS
+  Added:     2026-11-05, IX-02, branch wip/int-IX-02
+  Check:     That the row in Integrations > Network nodes, the card in Available networks, the line "Answered by ..." of a site's first read of Ethereum, the Settings > Web3 rows and the .eth error page all call the Ethereum light client Helios, with no "Ethereum light client" left as a name.
+  Why here:  The unit tests compare the strings and the end-to-end specs run with the light client forced off; only a real run with Helios on shows the card's live status words and the question a real site draws read as one name, in both themes and in the words of each system's window.
+  Setup:     A real build of this branch on a Windows and a macOS computer, each with a fresh profile, internet reachable, Helios switched on in Settings > Web3. A test page that calls orivon.use for ETH_NET_0_1 and reads the chain id.
+  Steps:     1. Open orivon://integrations, choose Network nodes, and read the row for the Ethereum node and the heading of its page. 2. Open the Available networks popup and read the first card while Helios syncs and again once it runs. 3. Open the test page and read the first question. 4. Open orivon://settings/web3 and read the rows about Helios, the Ethereum servers and its state. 5. Switch Helios off in Settings and open a .eth name.
+  Expected:  Step 1: the row and the heading read Helios. Step 2: the card is headed Helios and its sentence says Helios, the Ethereum light client, proves what a .eth name points to. Step 3: the question reads "Answered by Helios (this computer)". Step 4: the rows say Helios where they said the light client, and the state row is labelled Helios. Step 5: the error page names Helios, the Ethereum light client, and says why nothing unverified is shown.
+  Failure:   "Ethereum light client" or "Orivon's Ethereum light client" as a name in any step: a string was left behind in that surface. A row name that differs from the name in the question: the row and the provider no longer share their one constant.
+  Evidence:  A screenshot of each step on each system
+  Status:    open
+````
+### IX-09b Orivon asks the providers about each integration and keeps their verdicts
+
+````
+PT-IX-09b-1  A bug report says, for each integration, whether a provider judged it and otherwise why not, naming no site, on Windows and macOS
+  Added:     2026-11-05, IX-09b, branch wip/int-IX-09b
+  Check:     That the technical details of a report made from orivon://report hold one line for each integration, built-in or installed, that says which provider in the person's order gave the verdict shown and the level, or the reason there is none, and that no line names a site, an integration, a provider or an identifier.
+  Why here:  This package keeps the verdicts and the report states them, but nothing reads a verdict until the Integrations surface of the package after this one, so on this package alone every line reads `asking`; the test stays open until that surface is in the build. The unit tests steer a fake provider and the end-to-end specs serve one over loopback; only a real provider on a real network, asked from the page that lists the integrations, shows that the answers land in the time a person waits, that a row never reads asking for good, and that the report preview shows what a person would be willing to send.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile, Attila on (the default) and, in one run, a second provider added in Settings, Web3 Scores; two sites' integrations installed, one of them a catalogue and a Web3 Score provider (data only), the other a node with files; the page that lists integrations open (a row reads its verdict only once that page asks for it, so nothing is asked while it is closed).
+  Steps:     1. Open the Integrations page and wait ten seconds. 2. Open orivon://report, tick Technical details, and read the integration lines of the preview. 3. Turn Web3 Score mixing off and read the lines again after the page is open another ten seconds. 4. Turn Attila off, with no other provider on, and read them again. 5. Turn Attila on, take the network offline, keep the page open for eleven minutes (the time the files are kept), and read them again.
+  Expected:  Step 2: a line for each built-in naming its row (`builtin:` and a name), and a line for each installed integration reading only `installed` and its type; each line says what it is filed under (a bundle, a file, a declaration or a built-in row) and either `judged` with a level and a place in the order, or `no-score`; no line is `asking` after ten seconds, and the report names no site, provider or hash. Step 3: only the first provider's place appears in any line. Step 4: every line reads `no-provider`. Step 5: a line that was judged still reads `judged` (the last verdict stays while no provider can be asked) and one that never was reads `no-answer`.
+  Failure:   A line still `asking` after the wait: the ask did not run or did not finish, or a redraw was lost. A name, a site or a hash in a line: the report's reading copies more than it may. A `judged` line gone in step 5: the settled verdict was dropped while the provider could not be asked.
+  Evidence:  The preview's integration lines after each step, on each system
+  Status:    open
+````
+### FX-86 A payment spends the coins a Boltz refund paid to the person's own fresh address
+
+````
+PT-FX-86-1  The coins a failed Lightning payment's refund brought to a fresh address of the person's own are spent by a later direct Bitcoin payment, in the same transaction as the main address's coins when the amount needs both, with the change back at the main address, on Windows and macOS
+  Added:     2026-11-05, FX-86, branch wip/int-FX-86
+  Check:     That the Bitcoin a payment can spend includes the coins at the addresses the wallet took for the person's refunds, so the planner offers a route the refund's coins fund and the payment signs and sends; that the sheet shows the change as the person's own; and that a page cannot have the wallet spend those coins by a call of its own
+  Why here:  The unit tests replay the signer with a seed of their own, a fake chain and a wallet built by hand. Only a real profile with a real Account on a real chain (signet or mainnet, with a small amount) shows that the sealed signer signs the coin at the refund's index from the real seed, that the node accepts the transaction, and that the popover, the payment sheet and the explorer agree on what was spent
+  Setup:     A build of this branch on a Windows and a macOS computer, each with a fresh profile whose built-in Account holds a little Bitcoin on signet or mainnet; a refund taken by the steps of PT-FX-83-1 (a Lightning payment whose invoice is never paid, taken back at the refund height), after which the Account holds the refunded coins at a fresh address and next to nothing at the main address; a local page that calls orivon.pay for a Bitcoin address of the tester's and, in a second tab, one that calls BTC_0_1.signTransaction with a PSBT it builds for the refund's address
+  Steps:     1. Open the wallet popover and the Addresses view and note the refund's address and the Bitcoin total. 2. Request a payment from the local page, in Bitcoin to an address of the tester's, for an amount only the refunded coins hold, and read the routes the sheet offers. 3. Confirm the payment, read the sheet that asks for the signature, confirm it, and mine or wait for one block. 4. Read the popover, the Addresses view and the explorer's pages of the refund's address, the main address, its change address and the payee. 5. Request a second payment for an amount larger than the refunded coins and the main address hold together. 6. In the second tab, ask the wallet to sign the PSBT that spends the refund's coin and read the sheet and the result
+  Expected:  Step 2: the sheet offers a Bitcoin route for that amount. Step 3: the sheet reads the payment with its change as coming back to the person, and the transaction is accepted. Step 4: the explorer shows the refund's coin spent, the payee paid exactly the amount and the change at the change address of the main index; the popover total fell by the amount and the fee. Step 5: no route is offered that starts from Bitcoin. Step 6: the sheet for the page's PSBT is shown as for any page, and the wallet signs nothing of the refund's coin: the result is an unfinished transaction or a refusal, never a finished transaction that spends it
+  Failure:   No route at step 2: the holdings did not count the refunded coins. A signature that fails at step 3 with the Account refused: the signer did not take the index the request named. A change output sent to the refund's address: the build chose the wrong change address. A finished transaction at step 6: a page reached the refund's coins
+  Evidence:  A screenshot of the sheet at steps 2, 3 and 6, of the explorer's pages at step 4, and the page's result at step 6, on each system
+  Status:    open
+````
+
+### IX-09d A standard's built-in row is filed under an identifier a provider can judge
+
+````
+PT-IX-09d-1  A provider's verdict on a Standard's built-in row shows in the list of integrations, on Windows and macOS
+  Added:     2026-11-06, IX-09d, branch wip/int-IX-09d
+  Check:     That the row Orivon holds for a Standard boundary module (the Standard ETH_0_1, for one) reads the level and mark a Web3 Score provider gave it under the lower-case identifier `integration:builtin:std-eth_0_1`, like any other integration, and that the report names the row as before.
+  Why here:  The unit tests compare the identifier a row is filed under; only a real provider that files verdicts under that form, asked from the page that lists the integrations, shows that the row is judged at all.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile, and a Web3 Score provider (Attila, once it files built-in verdicts under the lower-case form) that holds a verdict for `integration:builtin:std-eth_0_1`; the page that lists the integrations open.
+  Steps:     1. Open the Integrations page, choose Standards, and wait ten seconds. 2. Read the row of ETH_0_1. 3. Open orivon://report, tick Technical details, and read the line of that row.
+  Expected:  Step 2: the row reads the provider's level, named, and its mark when the verdict names one, as a built-in named in lower case does. Step 3: the line names the row (`builtin:std-ETH_0_1`) as it is written, says it is filed by a built-in row and reads `judged` with the level.
+  Failure:   The row still reads no score while the provider holds the verdict: the row is filed under a form the provider does not hold, or the provider files it under another. A lower-case code in the report's row name: the report renamed the row.
+  Evidence:  A screenshot of the row and the report preview's line, on each system
+  Status:    open
+````
+### IX-03 Every group of Integrations lists the rows that serve its code
+
+````
+PT-IX-03-1  A group lists the rows that serve its code as real rows, and one switch acts on both places, on Windows and macOS
+  Added:     2026-11-05, IX-03, branch wip/int-IX-03
+  Check:     That a row stored under one code and listed under another it serves is drawn as a row with its name, health, switch and menu, that its switch changes the one stored row from either place, that the keyboard reaches each drawn copy and stays on a control across a redraw, and that a code nobody serves still says so.
+  Why here:  The unit tests prove the rule and the keys; the end-to-end specs run one window at a fixed size with the pointer. Only a real run on each system shows the copy of a row in its group at the system's text size, the focus ring after a redraw by keyboard, and a screen reader reading two rows of one name.
+  Setup:     A real build of this branch on a Windows and a macOS computer, each with a fresh profile and Helios on. Open orivon://integrations and choose Network nodes.
+  Steps:     1. Read the group Ethereum network . ETH_NET_0_1_READONLY and the group Ethereum network . ETH_NET_0_1. 2. In the first group, press Tab until the switch of the Helios row has focus, then press Space. 3. Press Space again. 4. In the first group open the menu of the Helios row, then close it and open the menu of the Helios row in the second group. 5. Read the group Bitcoin network . BTC_NET_0_1_READONLY.
+  Expected:  Step 1: Helios is a row in both groups, with a grip and a number in the first and neither in the second. Step 2: Helios switches off, focus stays on its switch, and the second group reads Nobody provides this yet because a row that is off serves nothing. Step 3: the switch is on again, focus stays on it, and the second group lists Helios again. Step 4: both menus offer Details; only the first offers moves, and the second row has no Remove because Helios is built in. Step 5: the group reads Nobody provides this yet with a Find one button.
+  Failure:   A dashed box reading Answered by Helios, or no row in the second group in step 1: the old box is back. A second group that does not follow the first in step 2 or 3: the two places are not one stored row. Focus lost in step 2 or 3: the two copies are keyed alike. A grip on the second copy: a drag could place the row under a key it is not stored under.
+  Evidence:  A screenshot of the page after steps 1, 2 and 3 on each system, and the screen reader's reading of the two Helios rows
+  Status:    open
+````
+### S11-05 The built-in model connections: a key for OpenAI, Anthropic, Gemini, xAI or OpenRouter, and Ollama or another server of the person's own, each checked with the service's model list before it is kept
+
+````
+PT-S11-05-1  A key for each hosted service is checked, lists the models the service really offers with limits that match its own pages, and streams a tool call, against the live services
+  Added:     2026-11-06, S11-05, branch wip/int-S11-05
+  Check:     That a real key for OpenAI, Anthropic, Google Gemini, xAI and OpenRouter is accepted by its service's model list, that the models and the context window, output limit, tool and picture support the connection holds match what the service documents for them, and that one short answer and one tool call stream through the connection to an integration
+  Why here:  The e2e speaks each service's wire format from a fixture built from its documentation. Only the live service shows that the documented list shape, the limits it states, the Gemini compatibility endpoint and the Responses and Messages streams are what it really sends today, and that a key the service issued is read from the header the browser sends it in
+  Setup:     A test build of this branch (node scripts/build-e2e.mjs) on Linux with a key for each service made for this test and revoked after; the hook __orivonDevModels to add a connection of each kind (kind and name only, no address), and the asker of test/apps/integrations/scripted-model/ placed after the connection
+  Steps:     1. Add a connection of each kind with its key and read the models it lists. 2. For one model of each, compare its window and output limit with the service's model page. 3. Ask 'What is two plus two?' and read the answer. 4. Ask 'What is the time in UTC?' with a get_time tool offered and read the tool call item. 5. Read the call record. 6. Add the same kind with a key changed by one character
+  Expected:  Step 1: each add succeeds, the list holds chat models only (no embedding, speech or image model). Step 2: the figures agree, and a model the service lists without limits shows 8,192 and 4,096 with no tool or picture claim. Step 3: the text streams and ends with stopReason end and non-zero usage. Step 4: a toolCall item named get_time with arguments that parse as JSON. Step 5: one entry per call, the origin of the service, tokens, outcome end, no text. Step 6: the add is refused at once as the provider not accepting the key, and nothing is kept
+  Failure:   A list that is empty or holds a model that cannot answer a conversation: the documented shape is not what the service sends. A window or output limit that differs from the service's page: the catalogue or the list field is read wrong. Gemini failing where the others pass: the compatibility endpoint no longer carries the streamed tool call or the usage. A key accepted in step 6: the check does not reach the service
+  Evidence:  The model lists of step 1 with their limits beside the service's pages, the answer and the tool call of steps 3 and 4, and the call record of step 5, for each service
+  Status:    open
+
+PT-S11-05-2  A service that is out of credit, a key with no access to a model and a key pasted with a stray line break are told in plain words at the add and at the first call
+  Added:     2026-11-06, S11-05, branch wip/int-S11-05
+  Check:     That the failure kinds the browser reads from the real services' answers match what a person meets: a balance or quota spent, a key without the permission, a model the account does not have, and a key copied with a trailing space or line break
+  Why here:  The fixtures send the error bodies the services document. Only a real account that is out of credit, or restricted, shows the status and body the service really sends, and which of the browser's words they are read as
+  Setup:     As PT-S11-05-1, with an OpenAI or Anthropic account that has no credit, an OpenRouter key with a zero limit, and a key that cannot use one model
+  Steps:     1. Add a connection with the out-of-credit key. 2. If it is kept, ask one question. 3. Add a connection with a good key and ask for the model the key cannot use. 4. Add a connection pasting the key followed by a line break
+  Expected:  Step 1 or 2: the words say the plan or the balance is spent, and the connection shows the usage-limit state. Step 3: the words say the provider does not serve this model, and the connection stays connected. Step 4: the add succeeds and the key is the key without the break
+  Failure:   A spent balance read as a rate limit, or a missing model read as a bad key: the failure map misses what that service sends. A refused add on step 4: the key is not trimmed
+  Evidence:  The words shown in each step, the state of the connection after it, and the response status and body of the service for steps 1 to 3 from the browser's network log
+  Status:    open
+
+PT-S11-05-3  An Ollama server and another OpenAI-compatible server on this computer or a home network list their models, are asked directly, and the window they really use is not smaller than the browser says
+  Added:     2026-11-06, S11-05, branch wip/int-S11-05
+  Check:     That a connection to Ollama (its default address, and a home network address) lists the models it holds with their trained context window and what each can do, that a long conversation sent to one is not silently cut by the server, and that llama.cpp or LM Studio at an address the person gives is listed with the stated defaults
+  Why here:  The e2e speaks Ollama's list and show answers from a fixture. Only a real server shows its default loaded window, which Ollama sets by the memory it has, and whether a conversation as long as the window the browser lists is answered or silently truncated
+  Setup:     A test build of this branch on Windows, macOS and Linux; Ollama with a small model that calls tools and one that reads pictures; llama.cpp or LM Studio with one model; the hook __orivonDevModels
+  Steps:     1. Add an Ollama connection with no address, then one with the address of another computer on the network. 2. Read the models and limits. 3. Send a conversation of about 6,000 tokens that ends with a question about its first line. 4. Repeat after starting Ollama with OLLAMA_CONTEXT_LENGTH=32768. 5. Add the other server at its address and read its list
+  Expected:  Step 1: both add without a key and are shown as on this computer or a home network. Step 2: the window is the model's trained one, the tool and picture support match the model's capabilities, and an embedding model is not listed. Step 3: if the answer cannot quote the first line, the server cut the conversation, and the report below says so. Step 4: it quotes it. Step 5: the models list with 8,192, 4,096, no tool and no picture claim, or a window the server states
+  Failure:   An answer to step 3 that ignores the start of the conversation while the browser lists a window above it: the listed window exceeds what the server loads, and the owner decides whether the browser should list less
+  Evidence:  The lists of steps 2 and 5, and the answers of steps 3 and 4 with the server's log line for the loaded context
   Status:    open
 ````

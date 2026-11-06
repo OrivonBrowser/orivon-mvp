@@ -16,7 +16,15 @@ interface Allowance { readonly burst: number, readonly perSecond?: number }
  * history window after window, one call at a time, as fast as the light client answers (a read of its state in 40 to 330 ms, so at most about 25 calls a second; the
  * refill is 64 a second and the burst 256), and a refusal makes it narrow its window and ask again. A page that asks for the same code keeps the default.
  */
-const INTERNAL_BY_CODE: Readonly<Record<string, Allowance>> = { DATA_GATHERING_0_1: { burst: 1024 }, GNOSIS_NET_0_1: { burst: 256, perSecond: 64 } }
+const INTERNAL_BY_CODE: Readonly<Record<string, Allowance>> = {
+  DATA_GATHERING_0_1: { burst: 1024 },
+  GNOSIS_NET_0_1: { burst: 256, perSecond: 64 },
+  // A payment reads the coins at each address it may spend from (the paying address, its change address and at most 100 the wallet took for refunds, 102) on the paying
+  // site's bucket: once for the sheet, once more when Pay plans the routes again because the quote ran short, and once for the executor, 3 x 102 reads and some to spare.
+  // The calls in flight are limited apart, to `USE_LIMITS.inFlightPerCode` for each internal principal and code, whichever site they serve.
+  // The code of the module, which its `BTC_NET_0_1_READONLY` profile shares.
+  BTC_NET_0_1: { burst: 384 }
+}
 
 interface Bucket { tokens: number, at: number, capacity: number, perSecond: number }
 

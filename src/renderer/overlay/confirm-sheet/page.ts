@@ -5,12 +5,12 @@
 // The same sheet carries an Account's panel opened to set the Account up: a title, the panel and one Close, and no button that answers.
 import { h, replaceChildren } from '../../pages/shared/dom.js'
 import { stopIcon } from '../../pages/shared/icons.js'
-import { paintShield, web3Shield } from '../../web3-shield.js'
+import { paintMark, paintShield, web3Shield } from '../../web3-shield.js'
 import type { ConfirmPhase, ConfirmRow, ConfirmView } from '../../../main/shell/confirm-sheet/confirm-spec.js'
 import type { Overlay, OverlayPage } from '../kit.js'
 import { paymentBody, paymentFoot } from './payment-view.js'
 import type { PaymentActions, PaymentPageState } from './payment-view.js'
-import { againButtonText, askerScoreText, asStrip, confirmButtonText, isConfirmView, operationScoreText, shownByParts, shownByText, stripLine } from './view.js'
+import { againButtonText, askerScoreText, asStrip, confirmButtonText, isConfirmView, operationScoreText, shownByParts, shownByText, stripLine, UNPROTECTED_LINE } from './view.js'
 import type { StripView } from './view.js'
 import './confirm-sheet.css'
 
@@ -53,6 +53,13 @@ function setupHead (view: ConfirmView): HTMLElement {
   return h('header', { className: 'cs-head cs-setup-head' }, h('h1', { className: 'cs-headline', id: 'cs-headline' }, view.facts.headline))
 }
 
+/** The address bar's red Unprotected mark, painted by the same call, and what it means for this page, in the shell's voice. */
+function unprotectedNote (): HTMLElement {
+  const mark = h('span', { className: 'web3-mark' })
+  paintMark(mark, 1, false, true)
+  return h('div', { className: 'cs-unprotected' }, mark, h('p', { className: 'cs-unprotected-line' }, UNPROTECTED_LINE))
+}
+
 function factsStrip (view: ConfirmView): HTMLElement {
   const shellRows = view.facts.rows.filter((row) => row.payload !== true)
   const payloadRows = view.facts.rows.filter((row) => row.payload === true)
@@ -62,6 +69,7 @@ function factsStrip (view: ConfirmView): HTMLElement {
     h('div', { className: 'cs-stripe', ariaHidden: 'true' }),
     h('div', { className: 'cs-facts-main' },
       h('div', { className: 'cs-headline-row' }, h('h1', { className: 'cs-headline', id: 'cs-headline' }, view.facts.headline), risk),
+      view.unprotected === true ? unprotectedNote() : null,
       view.facts.chips.length === 0 ? null : h('ul', { className: 'cs-chips' }, ...view.facts.chips.map((chip) => h('li', { className: `cs-chip ${chip.kind}` }, chip.kind === 'danger' ? stopIcon() : null, chip.text))),
       shellRows.length === 0 ? null : rowList(shellRows, 'cs-rows'),
       payloadRows.length === 0 ? null : h('div', { className: 'cs-payload' }, h('p', { className: 'cs-payload-caption' }, 'From the request'), rowList(payloadRows, 'cs-rows cs-payload-rows'))))

@@ -99,7 +99,7 @@ function fetchFailure (problem: FetchProblem, ownBeacon: boolean): string {
     case 'future': return "the checkpoint the beacon servers gave is dated after this computer's clock, which may be set behind"
     case 'too-old': return "the checkpoint the beacon servers gave is older than a checkpoint may be, which suggests this computer's clock is ahead"
     case 'too-few-servers': return 'fewer than two beacon servers are set'
-    case 'no-bootstrap': return `${beaconServer(ownBeacon)} would not start the light client from any recent finalized block`
+    case 'no-bootstrap': return `${beaconServer(ownBeacon)} would not start Helios from any recent finalized block`
   }
 }
 
@@ -135,11 +135,11 @@ function utcMinute (seconds: number): string {
 
 /** Why no checkpoint can be used, and what fixes it, as one sentence for Settings and the error page. */
 export function checkpointProblem (choice: Extract<CheckpointChoice, { ok: false }>, fetchProblem?: FetchProblem, ownBeacon = false): string {
-  if (choice.problem === 'clock-behind') return "this computer's clock is behind the checkpoint shipped with this release, so its age cannot be judged. Setting the clock right lets the light client start"
+  if (choice.problem === 'clock-behind') return "this computer's clock is behind the checkpoint shipped with this release, so its age cannot be judged. Setting the clock right lets Helios start"
   const tried = fetchProblem === undefined
     ? 'Opening a .eth name asks two beacon servers for a fresh one'
     : `A fresh one could not be fetched from the beacon servers: ${fetchFailure(fetchProblem, ownBeacon)}`
-  if (choice.problem === 'not-served') return `${beaconServer(ownBeacon)} would not start the light client from the newest checkpoint (${SOURCE_WORDS[choice.source]}). ${tried}. Installing a newer release brings one too`
+  if (choice.problem === 'not-served') return `${beaconServer(ownBeacon)} would not start Helios from the newest checkpoint (${SOURCE_WORDS[choice.source]}). ${tried}. Installing a newer release brings one too`
   if (choice.skippedUnserved === true) return `a newer checkpoint has no bootstrap on ${beaconServer(ownBeacon)}, and the newest one it would start from (${SOURCE_WORDS[choice.source]}) is ${age(choice.ageSeconds)} old, past the ${age(MAX_CHECKPOINT_AGE_SECONDS)} a checkpoint may be. ${tried}. Installing a newer release brings one too`
   return `the newest checkpoint (${SOURCE_WORDS[choice.source]}) is ${age(choice.ageSeconds)} old, past the ${age(MAX_CHECKPOINT_AGE_SECONDS)} a checkpoint may be. ${tried}. Installing a newer release brings one too; if this computer's clock is wrong, setting it right may be enough`
 }
@@ -175,7 +175,7 @@ function summaryOf (facts: VerifierFacts, now: number): { state: LightClientView
       const headAge = now + (s.clockLeadMs ?? 0) - s.at
       return headAge > STALE_HEAD_MS
         ? { state: 'syncing', summary: `Behind the chain: the newest block it has verified, ${s.block.toLocaleString('en-US')}, was produced ${ago(headAge)}.` }
-        : { state: 'synced', summary: `Following the chain${through === undefined ? '' : ` through ${through}`}: block ${s.block.toLocaleString('en-US')}, produced ${ago(headAge)}.${s.clockLeadMs === undefined ? '' : ` This computer's clock is ${clockOff(s.clockLeadMs)}, and the light client allows for it. Setting the clock right, in the system's date and time settings, removes the need.`}` }
+        : { state: 'synced', summary: `Following the chain${through === undefined ? '' : ` through ${through}`}: block ${s.block.toLocaleString('en-US')}, produced ${ago(headAge)}.${s.clockLeadMs === undefined ? '' : ` This computer's clock is ${clockOff(s.clockLeadMs)}, and Helios allows for it. Setting the clock right, in the system's date and time settings, removes the need.`}` }
     }
     case 'failed': return { state: 'failed', summary: `Failed: ${s.reason}.${s.retryAt === undefined ? '' : ` Trying again ${s.retryAt <= now ? 'now' : `in ${String(Math.ceil((s.retryAt - now) / 1000))} s`}.`}${through !== undefined && s.ownServersFailed === true ? OWN_FAILED : ''}` }
   }

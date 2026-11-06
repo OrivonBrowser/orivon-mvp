@@ -30,12 +30,20 @@ announced to no one: it opens connections out and listens only on loopback ([`..
 
 **Add and pin are a feature of the build, not of the source.** The pinned build is the public `orivon-ipfs-node` repository
 at `f05db0f` (its fetching side is a circuit relay client that keeps the relay address of a provider's record) with the add and pin routes on top (commit `d443478` on the branch `integrations-add-pin-f05db0f`, not yet in that repository's `main`; provisional: the pin is a local build until it is). The manifest names what the pinned build can do
-(`features`, `add` and `pin`), and `featureOptions` hands that to the kind, which passes `--store-cap-bytes`
+(`features`: `add`, `pin` and `car`), and `featureOptions` hands that to the kind, which passes `--store-cap-bytes`
 (`STORE_CAP_BYTES`, 1 GiB) and `--pin-cap-bytes` (`PIN_CAP_BYTES`, 32 MiB) only when `pin` is named: a node built without pinning refuses
 flags it does not know. The pins of all sites together may hold half the store, so one site's cap is a sixteenth of that
 budget and no one site can take it from the rest. The verifier
 host does not trust the manifest for this. It reads `x-orivon-node-features` on the node's `/health` before each add or
 pin and answers `unavailable` when the running node does not advertise it ([`../verifier-host/ipfs-keep.ts`](../verifier-host/ipfs-keep.ts)).
+
+**A folder comes in as one CAR, and the node keeps it only if it is the whole DAG.** When a site imports a folder (`IPFS_0_2`
+`importBegin`, `importChunk` and `importEnd`), main keeps the chunks until every declared byte is here, checks that the header names one root
+and hands the CAR to the verifier host, which posts it whole to the node's `/orivon/import`. The node reads the CAR, checks every block against its content id,
+walks the DAG from the root and refuses a CAR that lacks a block the root reaches, carries one it does not reach, names no root or several,
+or holds a block that is neither raw nor dag-pb; it counts what the import adds against the site's cap and the shared budget before it stores anything, and pins the DAG
+in the site's partition. A node built without the import does not advertise `car`, and the host answers `unavailable` without sending it the CAR.
+Main keeps a line of the report for an import that began, finished, was dropped or was refused, with sizes and reasons and never a content id, a path or the id the page chose.
 
 **The person's choice is an argument.** `web3.ipfsLookupService` decides the routing mode, which main hands
 the kind in the config's `options` (`routingOptions`). `auto` asks two delegated lookup services

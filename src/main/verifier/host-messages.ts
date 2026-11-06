@@ -248,6 +248,10 @@ function isCodeReply (value: unknown, shaped: (reply: Record<string, unknown>) =
   return value['ok'] === true && shaped(value)
 }
 
+function isImported (value: unknown): boolean {
+  return isRecord(value) && typeof value['cid'] === 'string' && CID_TEXT.test(value['cid']) && isCount(value['blocks']) && isCount(value['bytes'])
+}
+
 function isPin (value: unknown): boolean {
   return isRecord(value) && typeof value['cid'] === 'string' && CID_TEXT.test(value['cid']) && (value['blocks'] === undefined || isCount(value['blocks'])) && (value['bytes'] === undefined || isCount(value['bytes']))
 }
@@ -405,6 +409,7 @@ export function isHostReplyValue<K extends HostRequest['kind']> (kind: K, value:
     case 'ipfs-get': case 'swarm-get': return isCodeReply(value, isFileBytes)
     case 'record-fetch': return isCodeReply(value, isFetched)
     case 'ipfs-add': return isCodeReply(value, (reply) => typeof reply['cid'] === 'string' && CID_TEXT.test(reply['cid']))
+    case 'ipfs-import': return isCodeReply(value, (reply) => isImported(reply['imported']))
     case 'ipfs-pin': return isCodeReply(value, (reply) => isPin(reply['pin']))
     case 'ipfs-pins': return isCodeReply(value, (reply) => Array.isArray(reply['pins']) && reply['pins'].length <= MAX_PINS && reply['pins'].every(isPin))
     case 'swarm-forget': return isRecord(value) && isCount(value['removed'])

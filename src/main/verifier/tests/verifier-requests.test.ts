@@ -243,6 +243,13 @@ describe('the reads and keeps for a principal\'s code', () => {
     expect(request).toHaveBeenLastCalledWith({ kind: 'ipfs-pins', partition: 'code:app.example' }, 6_000, undefined)
   })
 
+  it('imports a CAR in the same partition', async () => {
+    const { request, requests } = up()
+    const car = new Uint8Array([3, 4])
+    await requests.verifierIpfsImport('app.example', car, 9_000)
+    expect(request).toHaveBeenLastCalledWith({ kind: 'ipfs-import', partition: 'code:app.example', bytes: car }, 9_000, undefined)
+  })
+
   it('keeps what a principal stores apart for each profile its website runs in, so a site moved into a tunnel\'s profile does not find what it kept outside it', async () => {
     const profiles: Readonly<Record<string, Profile>> = { 'https://nym.example': 'nym', 'https://proxied.example': 'socks5', 'https://off.example': 'direct' }
     const { request, requests } = up((origin) => profiles[origin])
@@ -331,6 +338,8 @@ describe('the partition of a principal\'s code, and the record of what it asked 
     expect(request).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'swarm-get', partition: 'code:https://app.example#3' }), 1_000, undefined)
     await requests.verifierIpfsAdd('https://app.example', bytes, 1_000)
     expect(request).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'ipfs-add', partition: 'code:https://app.example#3' }), 1_000, undefined)
+    await requests.verifierIpfsImport('https://app.example', bytes, 1_000)
+    expect(request).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'ipfs-import', partition: 'code:https://app.example#3' }), 1_000, undefined)
     await requests.verifierIpfsPin('https://app.example', 'bafy', true, 1_000)
     expect(request).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'ipfs-pin', partition: 'code:https://app.example#3' }), 1_000, undefined)
     await requests.verifierIpfsPins('https://app.example', 1_000)
@@ -345,7 +354,8 @@ describe('the partition of a principal\'s code, and the record of what it asked 
     request.mockImplementation(async () => { events.push('sent'); return { ok: true } })
     await requests.verifierIpfsAdd('https://app.example', new Uint8Array([1]), 1_000)
     await requests.verifierIpfsPin('https://app.example', 'bafy', false, 1_000)
-    expect(events).toEqual(['kept:https://app.example', 'sent', 'kept:https://app.example', 'sent'])
+    await requests.verifierIpfsImport('https://app.example', new Uint8Array([1]), 1_000)
+    expect(events).toEqual(['kept:https://app.example', 'sent', 'kept:https://app.example', 'sent', 'kept:https://app.example', 'sent'])
     events.length = 0
     await requests.verifierIpfsPin('https://app.example', 'bafy', true, 1_000)
     await requests.verifierIpfsPins('https://app.example', 1_000)

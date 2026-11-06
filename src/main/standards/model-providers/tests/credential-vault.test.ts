@@ -1,0 +1,112 @@
+import { mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { SESSION_ONLY_STORAGE } from '../../../keyring/seed-store.js'
+import { createFakeKeyring } from '../../../passwords/dev-password-storage.js'
+import { MAX_SECRET, createCredentialVault } from '../credential-vault.js'
+
+let dir: string
+let path: string
+
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), 'orivon-model-credentials-'))
+  path = join(dir, 'model-credentials.json')
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+})
+afterEach(() => {
+  rmSync(dir, { recursive: true, force: true })
+  vi.restoreAllMocks()
+})
+
+const SECRET = 'sk-test-0123456789abcdef'
+
+describe('the secrets of the connections', () => {
+  it('keeps a secret as ciphertext, never as plain text, and gives it back to the provider that asks', async () => {
+    const vault = createCredentialVault({ path, storage: createFakeKeyring() })
+    expect(await vault.put('conn-1', SECRET)).toBe(true)
+    expect(await vault.get('conn-1')).toBe(SECRET)
+    const onDisk = readFileSync(path, 'utf8')
+    expect(onDisk).not.toContain(SECRET)
+    expect(onDisk).not.toContain(Buffer.from(SECRET).toString('base64'))
+    expect(await vault.persistent()).toBe(true)
+  })
+
+  it('reads a secret back in the next run', async () => {
+    await createCredentialVault({ path, storage: createFakeKeyring() }).put('conn-1', SECRET)
+    const next = createCredentialVault({ path, storage: createFakeKeyring() })
+    expect(next.has('conn-1')).toBe(true)
+    expect(await next.get('conn-1')).toBe(SECRET)
+  })
+
+  it('removes the secret from memory and from the file when the connection is removed', async () => {
+    const vault = createCredentialVault({ path, storage: createFakeKeyring() })
+    await vault.put('conn-1', SECRET)
+    await vault.put('conn-2', 'another-secret-value')
+    await vault.remove('conn-1')
+    expect(vault.has('conn-1')).toBe(false)
+    expect(await vault.get('conn-1')).toBeUndefined()
+    const file = JSON.parse(readFileSync(path, 'utf8')) as { secrets: Record<string, string> }
+    expect(Object.keys(file.secrets)).toEqual(['conn-2'])
+    expect(await createCredentialVault({ path, storage: createFakeKeyring() }).get('conn-1')).toBeUndefined()
+  })
+
+  it('says so, and still keeps the secret, when the file could not be updated', async () => {
+    const folder = join(dir, 'kept')
+    const vault = createCredentialVault({ path: join(folder, 'model-credentials.json'), storage: createFakeKeyring() })
+    await vault.put('conn-1', SECRET)
+    rmSync(folder, { recursive: true })
+    writeFileSync(folder, 'in the way')
+    await expect(vault.remove('conn-1')).rejects.toBeDefined()
+    expect(vault.has('conn-1'), 'a removal that did not reach the file is not claimed').toBe(true)
+  })
+
+  it('keeps a secret for this run only, and writes no file, where no real keyring is behind the storage', async () => {
+    const vault = createCredentialVault({ path, storage: SESSION_ONLY_STORAGE })
+    expect(await vault.put('conn-1', SECRET)).toBe(true)
+    expect(await vault.get('conn-1')).toBe(SECRET)
+    expect(existsSync(path)).toBe(false)
+    expect(await vault.persistent()).toBe(false)
+    await vault.remove('conn-1')
+    expect(await vault.get('conn-1')).toBeUndefined()
+  })
+
+  it('writes no file on a system whose storage is the plain-text fallback', async () => {
+    const plain = { ...createFakeKeyring(), getSelectedStorageBackend: () => 'basic_text' }
+    const vault = createCredentialVault({ path, storage: plain, platform: 'linux' })
+    expect(await vault.put('conn-1', SECRET)).toBe(true)
+    expect(existsSync(path)).toBe(false)
+  })
+
+  it('leaves a file it cannot read exactly as it is, and keeps secrets for this run only', async () => {
+    writeFileSync(path, '{ not json')
+    const vault = createCredentialVault({ path, storage: createFakeKeyring() })
+    expect(await vault.put('conn-1', SECRET)).toBe(true)
+    expect(await vault.get('conn-1')).toBe(SECRET)
+    expect(readFileSync(path, 'utf8')).toBe('{ not json')
+  })
+
+  it('refuses an id that is not a connection id, an empty secret and one past the bound', async () => {
+    const vault = createCredentialVault({ path, storage: createFakeKeyring() })
+    expect(await vault.put('../escape', SECRET)).toBe(false)
+    expect(await vault.put('conn-1', '')).toBe(false)
+    expect(await vault.put('conn-1', 'k'.repeat(MAX_SECRET + 1))).toBe(false)
+    expect(vault.has('conn-1')).toBe(false)
+  })
+
+  it('does not keep a secret it could not write down, and leaves the earlier one', async () => {
+    const vault = createCredentialVault({ path, storage: createFakeKeyring() })
+    await vault.put('conn-1', SECRET)
+    const failing = { ...createFakeKeyring(), encryptStringAsync: async () => { throw new Error('locked') } }
+    const broken = createCredentialVault({ path, storage: failing })
+    expect(await broken.put('conn-1', 'replacement-secret')).toBe(false)
+    expect(await createCredentialVault({ path, storage: createFakeKeyring() }).get('conn-1')).toBe(SECRET)
+  })
+
+  it('serialises two changes, so the file holds both', async () => {
+    const vault = createCredentialVault({ path, storage: createFakeKeyring() })
+    await Promise.all([vault.put('conn-1', 'first-secret'), vault.put('conn-2', 'second-secret')])
+    const file = JSON.parse(readFileSync(path, 'utf8')) as { secrets: Record<string, string> }
+    expect(Object.keys(file.secrets).sort()).toEqual(['conn-1', 'conn-2'])
+  })
+})

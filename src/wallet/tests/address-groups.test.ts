@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import {
-  MAIN_GROUP_ID, MAX_ADDRESSES, allocateGroup, choiceFor, counterOf, emptyTriageState, ensureIndex, forgetAccountChoices, forgetAllSites, forgetSite, groupOf, indexOf,
-  isValidLabel, renameGroup, setSiteChoice
+  MAIN_GROUP_ID, MAX_ADDRESSES, MAX_OWN_INDEXES, allocateGroup, choiceFor, counterOf, emptyTriageState, ensureIndex, forgetAccountChoices, forgetAllSites, forgetSite, groupOf, indexOf,
+  isValidLabel, ownIndexesOf, renameGroup, setSiteChoice, takeUnusedIndex
 } from '../address-groups.js'
 import type { TriageEdit, TriageState } from '../address-groups.js'
+import { MAX_OWN_INDEXES_PER_REQUEST } from '../account.js'
 import { parseTriageState } from '../triage-state.js'
 import { HARDENED } from '../key-list.js'
 import { BTC, ETH, NOSTR } from './fixtures.js'
@@ -228,5 +229,64 @@ describe('setSiteChoice', () => {
     [{ principal: SITE, code: ETH, groupId: MAIN_GROUP_ID, listId: '' }, 'invalid-choice']
   ])('refuses %j as %s', (choice, reason) => {
     expect(setSiteChoice(emptyTriageState(), choice)).toEqual({ ok: false, reason })
+  })
+})
+
+describe('an index taken for an address no group holds', () => {
+  it('is the next unused one of the code, and the counter moves past it so no group is ever given it', () => {
+    let state = ok(ensureIndex(emptyTriageState(), MAIN_GROUP_ID, BTC))
+    const taken = ok(takeUnusedIndex(state, BTC))
+    expect(counterOf(taken, BTC) - 1).toBe(1)
+    state = ok(takeUnusedIndex(taken, BTC))
+    expect(counterOf(state, BTC) - 1).toBe(2)
+    const grouped = group(state, 'own', [BTC])
+    expect(indexOf(groupOf(grouped, 'own') as NonNullable<ReturnType<typeof groupOf>>, BTC)).toBe(MAX_ADDRESSES)
+    expect(sharedIndexes(grouped)).toEqual([])
+    const later = ok(takeUnusedIndex(grouped, BTC))
+    expect(counterOf(later, BTC) - 1).toBe(MAX_ADDRESSES + 1)
+  })
+
+  it('counts each code on its own and changes nothing else', () => {
+    const base = ok(ensureIndex(emptyTriageState(), MAIN_GROUP_ID, ETH))
+    const taken = ok(takeUnusedIndex(base, BTC))
+    expect(taken.next).toEqual({ [ETH]: 1, [BTC]: 1 })
+    expect(taken.groups).toEqual(base.groups)
+    expect(taken.choices).toEqual(base.choices)
+  })
+
+  it('keeps every index it took, lowest first and per code, so the balance can read it wherever it lies', () => {
+    let state = group(ok(ensureIndex(emptyTriageState(), MAIN_GROUP_ID, BTC)), 'site', [BTC])
+    for (let taken = 0; taken < 3; taken++) state = ok(takeUnusedIndex(state, BTC))
+    state = ok(takeUnusedIndex(state, ETH))
+    expect(ownIndexesOf(state, BTC)).toEqual([MAX_ADDRESSES + 1, MAX_ADDRESSES + 2, MAX_ADDRESSES + 3])
+    expect(ownIndexesOf(state, ETH)).toEqual([0])
+    expect(ownIndexesOf(emptyTriageState(), BTC)).toEqual([])
+  })
+
+  it('is refused once a code has taken as many as the balance may read, and the state is left as it was', () => {
+    let state = ok(ensureIndex(emptyTriageState(), MAIN_GROUP_ID, BTC))
+    for (let taken = 0; taken < MAX_OWN_INDEXES; taken++) state = ok(takeUnusedIndex(state, BTC))
+    expect(ownIndexesOf(state, BTC)).toHaveLength(MAX_OWN_INDEXES)
+    expect(takeUnusedIndex(state, BTC)).toEqual({ ok: false, reason: 'too-many' })
+    expect(takeUnusedIndex(state, ETH).ok).toBe(true)
+  })
+
+  it('is taken only if it is the index the caller expected, so an address made for an index is never kept for another', () => {
+    const state = ok(ensureIndex(emptyTriageState(), MAIN_GROUP_ID, BTC))
+    expect(counterOf(ok(takeUnusedIndex(state, BTC, 1)), BTC)).toBe(2)
+    expect(takeUnusedIndex(state, BTC, 2)).toEqual({ ok: false, reason: 'moved' })
+    expect(takeUnusedIndex(state, BTC, 0)).toEqual({ ok: false, reason: 'moved' })
+  })
+
+  it('is refused for a code that is not one, and when the indexes of the code are used up', () => {
+    expect(takeUnusedIndex(emptyTriageState(), 'nonsense')).toEqual({ ok: false, reason: 'invalid-code' })
+    const spent: TriageState = { ...emptyTriageState(), next: { [BTC]: HARDENED } }
+    expect(takeUnusedIndex(spent, BTC)).toEqual({ ok: false, reason: 'exhausted' })
+  })
+})
+
+describe('the most addresses a payment names to the signer', () => {
+  it('is the most the wallet keeps for one code, so every index it keeps can be named', () => {
+    expect(MAX_OWN_INDEXES_PER_REQUEST).toBe(MAX_OWN_INDEXES)
   })
 })

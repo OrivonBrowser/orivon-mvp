@@ -53,6 +53,17 @@ describe('the words of a payment in progress', () => {
     expect(paymentsViewOf([dropped], none).items[0]?.ifItStops).toBe('A transaction was sent: its outcome is in your wallet\'s activity.')
   })
 
+  it('names what a leg sent ahead of its own transaction, whether or not its own went out', () => {
+    const none_ = paymentOf({ legs: [storedLeg({ state: 'failed', stop: 'rejected', sent: 'allowance' }), storedLeg({ leg: legOf(true) })] })
+    expect(paymentsViewOf([none_], none).items[0]?.ifItStops).toBe('An allowance was sent, and the payment itself was not: its outcome is in your wallet\'s activity.')
+    const step = paymentOf({ legs: [storedLeg({ state: 'failed', stop: 'network-failed', sent: 'step' }), storedLeg({ leg: legOf(true) })] })
+    expect(paymentsViewOf([step], none).items[0]?.ifItStops).toBe('An earlier transaction was sent, and the payment itself was not: its outcome is in your wallet\'s activity.')
+    const both = paymentOf({ legs: [storedLeg({ state: 'failed', stop: 'network-failed', sent: 'allowance', held: heldOf({ phase: 'failed' }) }), storedLeg({ leg: legOf(true) })] })
+    expect(paymentsViewOf([both], none).items[0]?.ifItStops).toBe('A transaction was sent, with an allowance ahead of it: its outcome is in your wallet\'s activity.')
+    const parked = paymentOf({ legs: [storedLeg({ state: 'done', held: heldOf({ phase: 'done' }) }), storedLeg({ leg: legOf(true), state: 'awaiting-signature', sent: 'allowance' })] })
+    expect(ifItStopsWords(parked.legs[1] as never)).toBe('If it stops: an allowance was sent for this step and the step itself was not')
+  })
+
   it('shows a record it could not read as a card to dismiss, and shows nothing of what it held', () => {
     const view = paymentsViewOf([], { ...none, unreadable: ['{"secret":"x"}'] })
     expect(view.items).toEqual([{ id: 'unreadable-0', title: 'A saved payment', status: 'stopped', legs: [], now: 'Orivon could not read this saved payment, so it did nothing with it.', ifItStops: 'Nothing was done with it.', actions: ['dismiss'] }])
@@ -76,7 +87,7 @@ describe('the words of a payment in progress', () => {
   })
 
   it('has Orivon\'s own sentence for every reason and every state, and never a service\'s text', () => {
-    for (const reason of ['rejected', 'interrupted', 'check-failed', 'rule-broken', 'pays-less', 'deadline-passed', 'delivered-less', 'quote-unavailable', 'network-failed', 'no-executor', 'waiting-signature', 'waiting-refund', 'waiting-refund-account', 'slow', 'unreadable'] as const) expect(reasonWords(reason)).toMatch(/^[a-z]/)
+    for (const reason of ['rejected', 'interrupted', 'check-failed', 'rule-broken', 'pays-less', 'deadline-passed', 'delivered-less', 'quote-unavailable', 'network-failed', 'no-executor', 'waiting-signature', 'waiting-refund', 'waiting-refund-account', 'address-held', 'slow', 'unreadable'] as const) expect(reasonWords(reason)).toMatch(/^[a-z]/)
     for (const state of ['quoted', 'awaiting-signature', 'broadcast', 'confirming', 'done', 'failed', 'refund-pending', 'refunded'] as const) expect(nowWords(storedLeg({ state }), 0).length).toBeGreaterThan(0)
   })
 })

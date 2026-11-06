@@ -40,10 +40,18 @@ export interface IntegrationRow {
   readonly widget?: true
   /** A few words on the row: the node a built-in works through, where an Account keeps its keys, the path an Address list derives. */
   readonly note?: string
+  /** The id of the bundled mark a built-in shows beside its name (`pages/shared/service-icon.ts`); never set on an installed row. */
+  readonly icon?: string
   /** A Web3 Score provider's block list: whether it is used, and what the browser holds of it. Absent in a build without the switch. */
   readonly blockList?: { readonly on: boolean, readonly note?: string }
   /** An installed Crypto or Address list whose tests at install all passed. */
   readonly verified?: true
+}
+
+/** A stored row of the page, by what addresses it. */
+export interface ServingRow {
+  readonly id: string
+  readonly key: string
 }
 
 export interface IntegrationGroup {
@@ -53,8 +61,8 @@ export interface IntegrationGroup {
   readonly keepsDefault: boolean
   readonly heading: string | null
   readonly empty: boolean
-  /** The row, listed under another key, that answers this one when it has no row of its own. */
-  readonly answeredBy?: string
+  /** The rows, stored under another key, that serve this one: the group lists each beside its own rows. */
+  readonly servedBy: readonly ServingRow[]
   readonly canGoBack: boolean
   readonly backWords: 'Back to built-in' | 'Ask each time'
 }
@@ -122,8 +130,8 @@ export interface TypeInfo {
 export interface RowParts {
   /** The words ahead of "Built in" or the site on a row's second line, in place of the row's note. */
   readonly words?: (row: IntegrationRow) => string | undefined
-  /** What stands at the end of a row in place of its group's control; a row Orivon turned off keeps none. */
-  readonly control?: (row: IntegrationRow, group: IntegrationGroup, ctx: PageContext) => ReadonlyArray<HTMLElement | null>
+  /** What stands at the end of a row in place of its group's control; a row Orivon turned off keeps none. `place` is the row's focus key in this group, which differs from its home key for a row that serves the group. */
+  readonly control?: (row: IntegrationRow, group: IntegrationGroup, ctx: PageContext, place: string) => ReadonlyArray<HTMLElement | null>
   /** The width in pixels the control column keeps on every row when a type's controls are wider than a switch, so each row's status starts in one place. */
   readonly controlWidth?: number
   /** A block under the type's line; it takes the place of "Nothing here yet" when the type has no group. */

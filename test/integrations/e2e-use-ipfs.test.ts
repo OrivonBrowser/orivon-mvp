@@ -12,7 +12,7 @@ import type { ElectronApplication, Page } from 'playwright'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { answerQuestion, noNativeDialogs, questionGone, stubNativeDialogs, switchRow, waitQuestion } from '../support/question-support.js'
-import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
+import { launchShell, QA_TEST_TIMEOUT_MS, visit } from '../support/qa-helpers.js'
 import { askUseTracked, bytesOf, openSite, readRows, runCode, textOf, verifierListening } from './code-support.js'
 import type { AppServer } from './code-support.js'
 
@@ -73,6 +73,9 @@ async function newSite (id: string, grants = READ_AND_STORE): Promise<{ site: Ap
   servers.push(opened.site)
   return opened
 }
+
+/** The tab shows one site at a time: a site opened after another has the tab, so a site is shown again before it is asked anything. */
+const shown = async (opened: { readonly site: AppServer }): Promise<Page> => await visit(app, chrome, `${opened.site.origin}/`)
 
 it('[app:ipfs-code-get-verified] reads a file of IPFS content by content id and path, checks every block against it, and refuses a file that differs, a file over 4 MiB and a path that leaves the content', async () => {
   const { site, view } = await newSite('ipfs-get')
@@ -135,12 +138,13 @@ it('[app:ipfs-code-add-pin-local] adds bytes to the IPFS node and gets their con
   const other = await newSite('ipfs-keep-other')
   expect((await runCode(other.site, other.view, CODE, [{ fn: 'pins' }])).steps).toEqual([{ ok: true, value: [] }])
 
-  const released = await runCode(site, view, CODE, [{ fn: 'unpin', args: [cid] }, { fn: 'pins' }])
-  expect(released.steps).toEqual([{ ok: true, value: true }, { ok: true, value: [] }])
+  const again = await shown({ site })
+  const released = await runCode(site, again, CODE, [{ fn: 'pins' }, { fn: 'unpin', args: [cid] }, { fn: 'pins' }])
+  expect(released.steps).toEqual([{ ok: true, value: [cid] }, { ok: true, value: true }, { ok: true, value: [] }])
 
   // The node is trusted to store, not to name: a content id that is not the bytes' own is never handed to the page.
   node.lieOnNextAdd(await cidOf(Buffer.from('other bytes than were added')))
-  const lied = await runCode(site, view, CODE, [{ fn: 'add', args: [bytesOf('bytes the node names wrongly')] }])
+  const lied = await runCode(site, again, CODE, [{ fn: 'add', args: [bytesOf('bytes the node names wrongly')] }])
   expect(lied.steps).toEqual([{ ok: false, code: 'unavailable' }])
   expect(publicGateway.requests).toEqual([])
   expect(await noNativeDialogs(app)).toEqual([])

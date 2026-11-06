@@ -158,7 +158,7 @@ const ports: PaymentPorts = {
 }
 
 const facilitator = createDirectTransferFacilitator({ now: NOW, testNetworks: () => false, receiptsProvable: () => true, ethereumChain: async () => 1, ethereumFees: async () => await ethPorts.fees(signal), bitcoinFeeRate: async () => 2 })
-const executor = (): ReturnType<typeof createDirectTransferExecutor> => createDirectTransferExecutor({ now: NOW, testNetworks: () => false, receiptsProvable: () => true, portsFor: () => ports })
+const executor = (): ReturnType<typeof createDirectTransferExecutor> => createDirectTransferExecutor({ now: NOW, monotonic: () => performance.now(), testNetworks: () => false, receiptsProvable: () => true, portsFor: () => ports })
 
 async function confirm (request: LegRequest, destination: string): Promise<ConfirmedLeg> {
   const [quoted] = await facilitator.quote(request)

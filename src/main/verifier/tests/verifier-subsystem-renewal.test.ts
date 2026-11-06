@@ -235,7 +235,7 @@ describe('the verifier subsystem', () => {
       }
       expect(beacon.asked).toHaveLength(2)
       expect(forks()).toHaveLength(1)
-      expect(verifierView().checkpoint).toMatch(/^No usable checkpoint: the beacon server would not start the light client from the newest checkpoint \(shipped with this release\)\. A fresh one could not be fetched from the beacon servers: a beacon server did not answer/)
+      expect(verifierView().checkpoint).toMatch(/^No usable checkpoint: the beacon server would not start Helios from the newest checkpoint \(shipped with this release\)\. A fresh one could not be fetched from the beacon servers: a beacon server did not answer/)
     })
 
     it('does not restart the host on every .eth request when the servers only name roots already given up', async () => {

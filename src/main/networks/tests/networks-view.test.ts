@@ -24,7 +24,13 @@ const card = (view: ReturnType<typeof buildNetworksView>, id: string) => view.ca
 
 describe('the four cards', () => {
   it('are the light client, the IPFS node, the Swarm node and the Nym tunnel, in that order', () => {
-    expect(buildNetworksView(facts()).cards.map((entry) => entry.name)).toEqual(['Ethereum light client', 'IPFS node', 'Swarm node', 'Nym tunnel'])
+    expect(buildNetworksView(facts()).cards.map((entry) => entry.name)).toEqual(['Helios', 'IPFS node', 'Swarm node', 'Nym tunnel'])
+  })
+
+  it('carry the mark of the service each stands for, whatever state it is in', () => {
+    expect(buildNetworksView(facts()).cards.map((entry) => entry.icon)).toEqual(['helios', 'ipfs', 'swarm', 'nym'])
+    const off = buildNetworksView(facts({ lightClient: { view: VIEW(), enabled: false, forcedOff: false }, nym: { enabled: false, inUse: false, state: { state: 'off' }, tunnels: { connecting: 0, ready: 0 } } }))
+    expect(off.cards.map((entry) => entry.icon)).toEqual(['helios', 'ipfs', 'swarm', 'nym'])
   })
 
   it('say Asleep for a node that is on and not needed yet, with how it wakes, and show no figures', () => {
@@ -37,7 +43,7 @@ describe('the four cards', () => {
   })
 })
 
-describe('the Ethereum light client card', () => {
+describe('the Helios card', () => {
   it('says one hour, not 1 hours, for a checkpoint an hour old', () => {
     const view = buildNetworksView(facts({ lightClient: { view: VIEW({ state: 'synced', block: 1, headAt: NOW, checkpointAgeSeconds: 3700 }), enabled: true, forcedOff: false } }))
     expect(card(view, 'light-client')?.metrics).toContainEqual({ label: 'Checkpoint', value: '1 hour old' })
@@ -74,7 +80,7 @@ describe('the Ethereum light client card', () => {
 
   it('is Off with its switch off when the person switched it off, and Off with the switch fixed when the run forces it', () => {
     expect(card(buildNetworksView(facts({ lightClient: { view: VIEW({ state: 'off' }), enabled: false, forcedOff: false } })), 'light-client')).toMatchObject({ status: 'Off', on: false, disabled: false })
-    expect(card(buildNetworksView(facts({ lightClient: { view: VIEW({ state: 'off' }), enabled: true, forcedOff: true } })), 'light-client')).toMatchObject({ status: 'Off', on: false, disabled: true, note: expect.stringContaining('started with the light client switched off') as string })
+    expect(card(buildNetworksView(facts({ lightClient: { view: VIEW({ state: 'off' }), enabled: true, forcedOff: true } })), 'light-client')).toMatchObject({ status: 'Off', on: false, disabled: true, note: expect.stringContaining('started with Helios switched off') as string })
   })
 })
 
@@ -252,6 +258,13 @@ describe('the integrations that do not work', () => {
   it('has no card while every integration works, is starting or is turned off', () => {
     expect(integrationCards([fact('a', { status: 'working' }), fact('b', { status: 'starting' }), fact('c', { status: 'off' })])).toEqual([])
     expect(buildNetworksView(facts()).integrations).toEqual([])
+  })
+
+  it('carries the mark of a built-in row, and none for an installed integration', () => {
+    const working = { status: 'needs-setup', reason: 'no Bitcoin node' } as const
+    const cards = integrationCards([{ ...fact(MNEMONIC_ACCOUNT_ID, working), icon: 'orivon' }, fact('https://site.example#coin', working)])
+    expect(cards.map((entry) => entry.icon)).toEqual(['orivon', undefined])
+    expect(cards[1]).not.toHaveProperty('icon')
   })
 
   it('names a failing one with why, and one that waits for the person with what it needs', () => {

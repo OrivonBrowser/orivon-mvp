@@ -102,6 +102,7 @@ describe('the official modules', () => {
   it('only the codes that sign or store a payload name a decoder, and each is a built-in one', () => {
     expect(OFFICIAL_MODULES.filter((module) => module.decoder !== undefined).map((module) => [module.code, module.decoder])).toEqual([
       ['IPFS_0_1', { kind: 'builtin', id: 'ipfs-store' }],
+      ['IPFS_0_2', { kind: 'builtin', id: 'ipfs-store' }],
       ['NOSTR_0_1', { kind: 'builtin', id: 'nostr-0-1' }],
       ['ETH_0_1', { kind: 'builtin', id: 'eth-0-1' }],
       ['BTC_0_1', { kind: 'builtin', id: 'btc-0-1' }]
@@ -359,6 +360,31 @@ describe('IPFS_0_1', () => {
     expect([...registry.functionsFor('IPFS_0_1', ['read'])].sort()).toEqual(['get', 'stat'])
     expect([...registry.functionsFor('IPFS_0_1', ['store'])].sort()).toEqual(['add', 'pin', 'pins', 'unpin'])
     expect(registry.needsConfirmation('IPFS_0_1', 'add')).toBe(false)
+  })
+})
+
+describe('IPFS_0_2', () => {
+  it('holds every function of IPFS_0_1 in the same groups, and the three of an import in the store group', () => {
+    expect([...registry.functionsFor('IPFS_0_2', ['read'])].sort()).toEqual(['get', 'stat'])
+    expect([...registry.functionsFor('IPFS_0_2', ['store'])].sort()).toEqual(['add', 'importBegin', 'importChunk', 'importEnd', 'pin', 'pins', 'unpin'])
+    expect(registry.riskOf('IPFS_0_2', 'store')).toBe(4)
+    expect(registry.needsConfirmation('IPFS_0_2', 'importEnd')).toBe(false)
+  })
+
+  it('takes a chunk of 960 KiB and no more, and a CAR of 32 MiB declared and no more', () => {
+    expect(registry.checkCall('IPFS_0_2', 'importChunk', ['folder', new Uint8Array(983_040)]).ok).toBe(true)
+    expect(registry.checkCall('IPFS_0_2', 'importChunk', ['folder', new Uint8Array(983_041)]).ok).toBe(false)
+    expect(registry.checkCall('IPFS_0_2', 'importBegin', ['folder', 33_554_432]).ok).toBe(true)
+    expect(registry.checkCall('IPFS_0_2', 'importBegin', ['folder', 33_554_433]).ok).toBe(false)
+    expect(registry.checkCall('IPFS_0_2', 'importBegin', ['folder', 0]).ok).toBe(false)
+    expect(registry.checkCall('IPFS_0_2', 'importBegin', ['x'.repeat(65), 10]).ok).toBe(false)
+  })
+
+  it('answers the root and the bytes kept, and a chunk of one call is within what a call may carry with its id', () => {
+    expect(registry.checkResult('IPFS_0_2', 'importEnd', { cid: 'bafy', bytes: 5 }).ok).toBe(true)
+    expect(registry.checkResult('IPFS_0_2', 'importEnd', { cid: 'bafy' }).ok).toBe(false)
+    expect(registry.checkResult('IPFS_0_2', 'importBegin', { chunkBytes: 983_040 }).ok).toBe(true)
+    expect(registry.checkResult('IPFS_0_2', 'importChunk', { received: 33_554_432 }).ok).toBe(true)
   })
 })
 

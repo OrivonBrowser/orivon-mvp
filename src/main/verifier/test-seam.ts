@@ -189,13 +189,13 @@ export function esploraTestUrls (): readonly string[] | undefined {
   return urls
 }
 
-/** Test builds only: the THORNode origin the THORChain node asks in place of thornode.ninerealms.com (`ORIVON_TEST_THORNODE_URL`, a loopback http origin). */
-export function thornodeTestUrl (): string | undefined {
+/** Test builds only: the THORNode origins the THORChain node asks in place of the public operators (`ORIVON_TEST_THORNODE_URL`, loopback http origins, comma separated: a vault is named only when two of them agree). */
+export function thornodeTestUrls (): readonly string[] | undefined {
   if (!SEAM_ENABLED) return undefined
-  const url = process.env['ORIVON_TEST_THORNODE_URL']?.trim()
-  if (url === undefined || url === '') return undefined
-  if (!/^http:\/\/(?:127\.0\.0\.1|localhost|\[::1\]):\d+$/.test(url)) throw new Error('ORIVON_TEST_THORNODE_URL must be a loopback http://127.0.0.1:<port> origin')
-  return url
+  const urls = list(process.env['ORIVON_TEST_THORNODE_URL'])
+  if (urls === undefined) return undefined
+  if (!urls.every((url) => /^http:\/\/(?:127\.0\.0\.1|localhost|\[::1\]):\d+$/.test(url))) throw new Error('ORIVON_TEST_THORNODE_URL must be loopback http://127.0.0.1:<port> origins, comma separated')
+  return urls
 }
 
 /** Test builds only: the Boltz origin the Boltz node asks in place of api.boltz.exchange (`ORIVON_TEST_BOLTZ_URL`, a loopback http origin). */

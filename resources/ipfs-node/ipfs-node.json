@@ -1,7 +1,7 @@
 {
   "cid": "bafybeihrlxfxvhc2z42xzzplvztdofmyxx6owice36hpupuypnefy3webu",
   "name": "ipfs-node",
-  "features": ["add", "pin"],
+  "features": ["add", "pin", "car"],
   "files": [
     { "name": "ipfs-node.js", "bytes": 1029470, "sha256": "65e491baed9cf5cc523159007bc5f095bcb3fe1220edf09bab8ac6bc5b4607de" },
     { "name": "ipfs-node.core.wasm", "bytes": 17516079, "sha256": "5262cba95f24c93936359232c9b91c63d2b42ed9656f50a590c8957344f64538" },

@@ -188,9 +188,11 @@ serves it; the first `/ipfs/` or `/ipns/` value is the Site Owner Default. A `DD
 the domain itself is read as its `ddoc` record.
 
 **Light client**: a client that verifies Ethereum state from block headers and proofs rather than
-trusting an RPC's answer. Here, Helios, started when a `.eth` address is first needed and stopped after ten idle minutes (`ADR-0031`).
+trusting an RPC's answer.
 
-**Checkpoint**: the recent finalized beacon block root the light client starts from and trusts. It comes from the release, from the light client's last sync, or, when both are too old or the beacon server will not start from them, from two beacon servers that agree.
+**Helios**: the Ethereum light client Orivon runs, and the name its row in Integrations, its card in Available networks, the question that names who answers an Ethereum read, and Settings all use. It starts when a `.eth` address is first needed and stops after ten idle minutes (`ADR-0031`).
+
+**Checkpoint**: the recent finalized beacon block root Helios starts from and trusts. It comes from the release, from Helios's last sync, or, when both are too old or the beacon server will not start from them, from two beacon servers that agree.
 Shipped with each release, replaced by the newest one verified here, refused past 14 days.
 
 **Verifier host**: the utility process that runs the light client, fetches and hashes IPFS blocks,

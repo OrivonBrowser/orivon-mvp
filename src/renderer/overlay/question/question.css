@@ -15,14 +15,10 @@ body[data-overlay^='question'] .btn-row { margin-top: 14px; flex-wrap: wrap; }
 body[data-overlay^='question'] .q-hint:empty { display: none; }
 body[data-overlay^='question'] .btn-row .btn { transition: opacity 0.12s, background-color 0.12s, border-color 0.12s; }
 
-/* The asker's Web3 Score: the shield in its level's colour, which is the same literal copy the score card keeps. */
-body[data-overlay^='question'] { --wlevel1: #b91c1c; --wlevel2: #ea580c; --wlevel3: #ca8a04; --wlevel4: #15803d; }
-body[data-overlay^='question'] .q-badge .web3-shield[data-level='1'] { color: var(--wlevel1); }
-body[data-overlay^='question'] .q-badge .web3-shield[data-level='2'] { color: var(--wlevel2); }
-body[data-overlay^='question'] .q-badge .web3-shield[data-level='3'] { color: var(--wlevel3); }
-body[data-overlay^='question'] .q-badge .web3-shield[data-level='4'] { color: var(--wlevel4); }
+/* The asker's Web3 Score: the shield in its level's colour, which pages/shared/web3-marks.css gives it. */
 body[data-overlay^='question'] .q-badge { flex: none; display: inline-flex; align-items: center; gap: 4px; margin-left: auto; font-size: 12px; font-weight: 600; color: var(--wink); white-space: nowrap; }
-body[data-overlay^='question'] .q-badge .web3-shield { width: 16px; height: 16px; flex: none; color: var(--wink-dim); }
+body[data-overlay^='question'] .q-badge .web3-shield { width: 16px; height: 16px; flex: none; }
+body[data-overlay^='question'] .q-badge .web3-shield:not([data-level]) { color: var(--wink-dim); }
 
 /* The four risk levels. Severe is solid red with a stop icon, so it is never taken for High by colour alone. */
 body[data-overlay^='question'] .q-chip { flex: none; display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 600; line-height: 1.4; white-space: nowrap; }
