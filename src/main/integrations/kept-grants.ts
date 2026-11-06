@@ -43,6 +43,15 @@ export const setAsideCopyName = (at: number): string => `grants.set-aside-${Stri
  */
 export const namesSite = (kept: { readonly origins: readonly string[], readonly past?: true }, origin: string): boolean => kept.past !== true && kept.origins.includes(origin)
 
+/**
+ * The principals the records in `unread` name for the site `origin`, and whether one of them names a site but no principal, or names no site at all: then which
+ * principals of the site are not held cannot be told. With `named`, a record that names no site is left out: it stands for no site's integrations.
+ */
+export function principalsKeptFor (unread: readonly UnreadGrant[], origin: string, named: boolean): { readonly principals: readonly Principal[], readonly unnamed: boolean } {
+  const kept = unread.filter((each) => each.origins.includes(origin) || (!named && each.origins.length === 0))
+  return { principals: kept.flatMap((each) => each.principals), unnamed: kept.some((each) => each.unnamed || each.origins.length === 0) }
+}
+
 /** The sites the records are kept for, by the origin the registry spells, in that order. A record that names two sites is counted for each, and each lists the other. */
 export function keptSitesOf (unread: readonly UnreadGrant[]): readonly KeptSite[] {
   const sites = new Map<string, { records: number, bundle: boolean, also: Set<string> }>()
@@ -73,7 +82,7 @@ export function setAsideCopiesIn (folder: string): readonly SetAsideCopy[] {
 }
 
 /** Copies the file at `path` beside itself as a set-aside copy made at `at`, forced to disk and read back. Throws `failed`'s error when it cannot; `remove` takes the copy away again. */
-export function copyBeside (path: string, at: number, failed: (message: string) => Error): { readonly copy: string, readonly remove: () => void } {
+export function copyGrantsAside (path: string, at: number, failed: (message: string) => Error): { readonly copy: string, readonly remove: () => void } {
   const copy = setAsideCopyName(at)
   const copyPath = join(dirname(path), copy)
   try {

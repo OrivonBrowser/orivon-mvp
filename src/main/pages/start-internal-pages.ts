@@ -9,7 +9,7 @@ import { extensionsDomain } from '../extensions/extensions-domain.js'
 import { extensionHost } from '../extensions/extension-host.js'
 import { devTurnedOffOf } from '../dev/dev-integrations.js'
 import { detailDeps } from '../integrations/detail-deps.js'
-import { keptPrincipal } from '../integrations/held-principal.js'
+import { keptByNamedRecord } from '../integrations/held-principal.js'
 import { setAsideKept } from '../integrations/kept-set-aside.js'
 import { keptSetAsideDeps } from '../integrations/kept-set-aside-deps.js'
 import type { Principal } from '../../broker/policy/principal.js'
@@ -363,7 +363,7 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
       // Sites only; throws when the address choices could not be kept, which the page then names.
       forgetWalletConnections: () => { walletServices()?.connections.forgetAllSites() },
       walletConnectionsBlocked: () => walletServices()?.connections.unread()?.kind === 'file',
-      forgetAccountSpecificGrants: () => { walletServices()?.accountSpecific.forgetAll((principal) => keptPrincipal(integrations, principal as Principal)) },
+      forgetAccountSpecificGrants: () => { walletServices()?.accountSpecific.forgetAll((principal) => keptByNamedRecord(integrations, principal as Principal)) },
       forgetOnTheFly: async () => { await ctx.onTheFly?.forgetAll() },
       forgetKeptVersions: () => { ctx.integrationInstall?.updates?.forgetAllKept() },
       endOnTheFlyHosts: async () => { await ctx.onTheFly?.endAll() },

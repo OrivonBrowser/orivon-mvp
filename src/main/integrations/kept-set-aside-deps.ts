@@ -13,7 +13,7 @@ export function keptSetAsideDeps (ctx: SubsystemContext): KeptSetAsideDeps {
       if (ctx.broker === undefined) throw new Error('the broker is not running')
       ctx.broker.use.forgetPrincipal(principal)
     },
-    dropAccountUse: (principal) => { walletServices()?.accountSpecific.dropPrincipal(principal) },
+    dropAccountUse: (principal) => { walletServices()?.accountSpecific.forgetPrincipal(principal) },
     forgetChoice: (principal) => { ctx.onTheFly?.forgetChoice(principal) },
     principalsOf: (site) => [
       ...ctx.onTheFly?.principalsOf(site) ?? [],

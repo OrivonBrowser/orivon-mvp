@@ -5598,6 +5598,32 @@ PT-FX-103-6  A record the browser cannot read that names no site is listed under
   Status:    open
 ````
 
+````
+PT-FX-103-7  A record the browser cannot read that names no site keeps a site's own integration from running, and a Delete or Clear data still forgets what the site gave it, on Windows and macOS
+  Added:     2026-11-07, FX-103, branch wip/int-FX-103
+  Check:     With a record in grants.json that the browser cannot read and that names no site, a site's own integration that was chosen and given the use of an Account before the record was added does not run for the site, and a Delete of the site, and Clear data, take the choice and the Account use away and finish with no failure, and leave the record as typed; with a record that names the site and the integration instead, both stay.
+  Why here:  The unit tests run the subsystem over a stub of the broker and the wallet; only a real profile on each system shows the two files after the Delete, that the page reports no failure, and that the record is still the one typed.
+  Setup:     The setup of PT-FX-103-2 but with the integration chosen on its sheet and given the use of an Account for the site, and the browser quit; then in integrations/grants.json add a record with only {"type": "teleport", "future": 1}. Keep a copy of the file.
+  Steps:     1. Start the browser, open the site and read the Uses page. 2. In Settings > Web3sites press Delete for the site, read the rows (there is none for records), press it again and read the result. 3. Quit the browser and read integrations/on-the-fly.json, integrations/account-specific.json and integrations/grants.json. 4. Repeat the setup, start the browser and in Settings > Clear data choose Site settings and permissions; quit and read the three files. 5. Repeat the setup with a record that names the site and the integration in place of the one that names no site; press Delete for the site once, untick the row of the records, press it again, and read the three files.
+  Expected:  Step 1: the integration is listed with the line that a record this version of Orivon cannot read holds it. Step 2: the site is deleted, with no failure. Step 3: on-the-fly.json has no choice of the site, account-specific.json no grant of its integration, and grants.json equals the copy. Step 4: the same three results. Step 5: the choice and the grant of the integration stay, and grants.json equals the copy.
+  Failure:   A choice or an Account use left in step 3 or 4: a record that names no site held it past the Delete, and nothing in the browser takes that record away. grants.json changed in step 3 or 4: a Delete took a record it never listed. A choice or a grant gone in step 5: a record that names the integration was read as no one's.
+  Evidence:  The text of the three files after each step, on each system
+  Status:    open
+````
+
+````
+PT-FX-103-8  Setting the records aside from Health also takes from the Account file the records of the integration they held that the browser cannot read, on Windows and macOS
+  Added:     2026-11-07, FX-103, branch wip/int-FX-103
+  Check:     With a record in integrations/account-specific.json that the browser cannot read and that names the integration the kept record of grants.json held, the set-aside from the Health view takes the integration's grants and that record out of account-specific.json, and leaves the records that name another integration or another site.
+  Why here:  The unit tests write the files in a temporary folder; only the files a real profile writes show that a start of a newer browser would not read the record as a live use of an Account.
+  Setup:     The setup of PT-FX-103-1, with an Account use given to the integration the record held, and in integrations/account-specific.json a copy of its record with the word "future" as the value of a key "scope", and another such record for an integration of a second site; the browser quit and a copy of the file kept.
+  Steps:     1. Start the browser, open the Health view of the Integrations page and press Set aside, keeping a copy twice. 2. Quit the browser and read integrations/account-specific.json.
+  Expected:  Step 2: neither the grant of the integration nor the copy of it with the key "scope" is in the file; the record of the second site's integration is there as typed.
+  Failure:   The record with the key "scope" still in the file: a newer browser would read it as a live use of an Account the person took back. The second site's record gone: the set-aside took what it never freed.
+  Evidence:  The text of account-specific.json before and after, on each system
+  Status:    open
+````
+
 ### FX-82 A THORChain swap is signed only when two independent THORNode operators agree on its vault
 
 ````

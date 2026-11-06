@@ -16,7 +16,7 @@ export interface KeptSetAsideDeps {
   readonly integrations: () => Pick<IntegrationsService, 'setAsideKept'> | undefined
   /** Takes back the code grants of an integration's principal and what its code stored; throws when the disk refuses, and then nothing is set aside. */
   readonly forgetGrants: (principal: Principal) => void
-  /** Ends what a site let the integration use of an Account. */
+  /** Ends what a site let the integration use of an Account, and takes from the Account file the records of it that this build cannot read, which a start would read as live. */
   readonly dropAccountUse: (principal: Principal) => void
   /** Forgets the choice to run the integration on the fly for its site. */
   readonly forgetChoice: (principal: Principal) => void

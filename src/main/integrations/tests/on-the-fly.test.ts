@@ -523,7 +523,7 @@ describe('forgetting', () => {
 
   it('forget and forgetAll leave the choice of an integration that a record this build cannot read holds, as they leave its grants, and take the others', async () => {
     const kept = new Set<string>([NODE])
-    const r = rig({ isKept: (principal) => kept.has(principal) })
+    const r = rig({ isKept: (principal) => kept.has(principal), isKeptByName: (principal) => kept.has(principal) })
     const other = integrationPrincipal(ORIGIN, 'price2') ?? ''
     r.site.integrations = [PRICE, { ...PRICE, id: 'price2' }]
     for (const offer of await r.otf.offersFor(ORIGIN, 'BTC_PRICE_0_1')) r.otf.choose(ORIGIN, offer)
@@ -537,6 +537,15 @@ describe('forgetting', () => {
     r.site.installed.delete(NODE)
     await r.otf.forgetAll()
     expect(r.choices.ofSite(ORIGIN)).toEqual([])
+  })
+
+  it.each(['forget', 'forgetAll'] as const)('%s takes the choice and the grants of an integration that only a record naming no site holds: it keeps the integration from running, and is no site\'s to wait on', async (which) => {
+    const r = rig({ isKept: () => true, isKeptByName: () => false })
+    await chosen(r)
+    r.site.installed.add(NODE)
+    await (which === 'forget' ? r.otf.forget(ORIGIN) : r.otf.forgetAll())
+    expect(r.choices.ofSite(ORIGIN)).toEqual([])
+    expect(r.calls).toContain(`forget ${NODE}`)
   })
 
   it('forgetAll takes every site\'s choices and endAll keeps them', async () => {

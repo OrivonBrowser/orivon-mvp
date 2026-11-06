@@ -92,6 +92,8 @@ export interface IntegrationsService {
   holdsPastCapId: (id: string) => boolean
   /** The principals the rows (a row that names no site is every site's) and grant records kept for the site `origin` name, and whether one of them names none although it should: then which principals of the site are not installed cannot be told. */
   unreadPrincipalsOf: (origin: string) => { readonly principals: readonly string[], readonly unnamed: boolean }
+  /** `unreadPrincipalsOf` without the grant records that name no site: those stand for no site's integrations, so a Delete of a site or Clear data leaves nothing alone for them. The rows are as there. */
+  namedUnreadPrincipalsOf: (origin: string) => { readonly principals: readonly string[], readonly unnamed: boolean }
   /** What records this build cannot read hold of the site `origin`. */
   keptHoldOf: (origin: string) => KeptHold
   /** The sites records of grants.json this build cannot read are kept for. */
@@ -283,6 +285,12 @@ export function createIntegrationsService (options: IntegrationsOptions): Integr
     announce()
   })
 
+  const unreadPrincipals = (origin: string, named: boolean): { readonly principals: readonly string[], readonly unnamed: boolean } => {
+    const rows = store.unreadPrincipalsOf(origin)
+    const records = grants.unreadPrincipalsOf(origin, named)
+    return { principals: [...rows.principals, ...records.principals], unnamed: rows.unnamed || records.unnamed }
+  }
+
   return {
     privateSession,
     loadedWholeFor: (origin) => store.readWholeFor(origin) && grants.readWholeFor(origin),
@@ -292,11 +300,8 @@ export function createIntegrationsService (options: IntegrationsOptions): Integr
     holdsUnreadableId: holdsId,
     holdsPastCapId: (id) => holdFor(id) === 'past-cap',
     holdsPastCapOrigin: (origin) => strongest([store.holdForOrigin(origin), grants.holdForOrigin(origin)]) === 'past-cap',
-    unreadPrincipalsOf: (origin) => {
-      const rows = store.unreadPrincipalsOf(origin)
-      const records = grants.unreadPrincipalsOf(origin)
-      return { principals: [...rows.principals, ...records.principals], unnamed: rows.unnamed || records.unnamed }
-    },
+    unreadPrincipalsOf: (origin) => unreadPrincipals(origin, false),
+    namedUnreadPrincipalsOf: (origin) => unreadPrincipals(origin, true),
     keptHoldOf: (origin) => ({ records: grants.keptNamingFor(origin).length, rows: store.holdsUnreadable(origin), bundle: grants.keepsBundleOf(origin) }),
     keptSites: () => grants.keptSites(),
     keptHoldsAlone: (id) => {

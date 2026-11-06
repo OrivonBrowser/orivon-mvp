@@ -18,7 +18,7 @@ checks, keeps and announces every change. The model, the changes and the record'
 | `blocked-lists.ts` | the words of a file of the registry that is there and cannot be used (`blockedWords`: which file, what stops, the two ways out), the card of each file with the cost of a new list (`blockedItem`), the fixed words of its report note (`BLOCKED_SUMMARY`, no path) and `noteBlocked` |
 | `set-aside-list.ts` | "Start with a new list": renames a blocked file to `<name>.set-aside-<time>` once a copy of its bytes is found beside it |
 | `unread-grants.ts` | what `grants.json` holds that this build does not understand, kept by the rules `unread-rows.ts` keeps `installed.json` by: the records it cannot read, the keys of a record it reads that it does not know, and the keys of the file; the sites, principals and bundle a kept record names |
-| `held-principal.ts` | `holdsPrincipal`: whether an integration is held for a principal, installed here or named by a row or a grant record this build cannot read; a site's own integration run on the fly and a Delete's forget of its code grants both ask it |
+| `held-principal.ts` | `holdsPrincipal`: whether an integration is held for a principal, installed here or named by a row or a grant record this build cannot read, which a site's own integration run on the fly asks; `keptByNamedRecord`: whether a record that names its site holds it, which a Delete's and Clear data's forgets of its code grants, Account use and choice ask |
 | `registry-assembly.ts` | puts the files and the built-ins this build ships together at start-up, and repairs what a hand-edited file would break |
 | `integrations-service.ts` | `IntegrationsService`: the rows, `providersFor`, `onChange`, `seedBuiltIns`, `change`, `install`, `uninstall`, `setPrivateWindows` and the grant store |
 | `page-rows.ts` | the rows of the registry as the Integrations section of Settings (`orivon://settings/integrations`) is sent them: each with its health, its place and why Orivon turned it off, if it did, and one record per group with its heading, the rows stored under other keys that serve it and whether it can go back to the built-in |
@@ -355,8 +355,10 @@ was kept as the file has it, names a site, and `origin` is not one of them; `Int
 counts against the 1024 records the file holds (`roomForRecords`; `roomForRows` is installed.json's alone): an install needs a record for each integration
 beside its rows, a widget and an update that adds a key need rows and no record. A write that would pass the records is refused, so no number of records erases one. A site is not given a second set of files while a kept record names the first: an install or an update
 that would move the pin to another tree than the one a kept record of the site runs from is refused (`unreadBundlesOf`). A site never runs on the fly an
-integration a kept row or record names, and a Delete does not forget its code grants (`holdsPrincipal`); a kept record that names a site and no principal
-holds every integration of that site, as a kept row does, one that names no site holds every site (`holdsUnreadable`, and `unreadPrincipalsOf` is `unnamed`), and one whose principal is not the canonical text names no principal. A principal that only a kept
+integration a kept row or record names (`holdsPrincipal`), and a Delete or Clear data does not forget the code grants, Account use or choice of one that a record naming its
+site holds (`keptByNamedRecord`, over `namedUnreadPrincipalsOf`); a kept record that names a site and no principal
+holds every integration of that site, as a kept row does, one that names no site holds every site from running (`holdsUnreadable`, and `unreadPrincipalsOf` is `unnamed`), though a Delete or Clear data
+forgets the Account use and choice of an integration only it holds, and one whose principal is not the canonical text names no principal. A principal that only a kept
 record names is held, not installed: the registry change that follows a start ends its host if one runs but drops no Account use and forgets no choice
 (`keptPrincipal`). A kept record whose bundle hash cannot be read as text counts as naming the site's current pin, so an install or update of anything but a
 library that would move the pin is refused. An update that needs the site's files while a kept record names a bundle is refused before any question
@@ -370,13 +372,13 @@ Setting aside is `IntegrationsService.setAsideKept(origin, around)`, run through
 the records held as a removal does for an integration that goes. `GrantStore.setAsideKept` copies `grants.json` whole to `grants.set-aside-<time>.json` beside it
 (written new, fsynced and read back), then writes the file without the records kept for that site; a record that names two sites is set aside for both, and each
 card says so (`KeptSite.alsoFor`), and so does the Delete question of either site. A record that names no site is kept for none: no card lists it, no Delete question counts it and
-no set-aside takes it, and it holds every integration of every site for as long as it stays, so a set-aside never frees a principal it holds (`heldBesides`) and the
-words of a site it alone holds say it stays until a version that can read it; a readable record that only stands past the cap is not one of these and is never set aside. The service works out `Freed` before the write: the principals the records name that no installed row and no other kept record
+no set-aside takes it, and it holds every integration of every site from running for as long as it stays, so a set-aside never frees a principal it holds (`heldBesides`) and the
+words of a site it alone holds say it stays until a version that can read it; a Delete of a site and Clear data forget the Account use and choice of the integrations it alone holds all the same; a readable record that only stands past the cap is not one of these and is never set aside. The service works out `Freed` before the write: the principals the records name that no installed row and no other kept record
 still holds, and for a record that names a site and no principal every integration of the site that something else has a trace of (an on-the-fly choice, an
 Account-specific grant) and that nothing holds. `around.freeing` runs before the write and forgets their code grants and what their code stored; a throw there
 removes the copy and sets nothing aside, leaving the records and the Account use and choice as they were; the code grants already taken back stay taken back, and the
 integration asks again once something can read its record. `around.freed` runs in the same turn after the write and drops their
-Account use and their on-the-fly choice, so an integration does not run for the site on the old grants and a reinstall inherits nothing. A copy or a write that
+Account use, with the records of the Account file this build cannot read that name them (`forgetPrincipal`), and their on-the-fly choice, so an integration does not run for the site on the old grants and a reinstall inherits nothing. A copy or a write that
 fails leaves the file as it was and no stray copy (the copy is written by `stored-file.ts`'s `writeCopy`); a private window sets nothing aside. With `release`, each site
 the set-aside freed (the one asked, and every other whose integration a record named) is then let go of as after a removal, a refusal being written down on the list of
 releases owed (`IntegrationInstall.oweRelease`); a Delete passes none, since its own steps do that. The report hears of each set-aside (`grants-set-aside`, a note for each site, numbered because a report names none) and of a
