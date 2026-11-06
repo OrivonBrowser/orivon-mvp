@@ -11,6 +11,7 @@ import { healthView } from './views/health.js'
 import { loadingView } from './views/loading.js'
 import { aboutSection } from './views/sections/about.js'
 import { actionsSection } from './views/sections/actions.js'
+import { budgetsSection } from './views/sections/budgets.js'
 import { grantsSection } from './views/sections/grants.js'
 import { healthSection } from './views/sections/health.js'
 import { privateWindowsSection } from './views/sections/private-windows.js'
@@ -102,6 +103,7 @@ export const ENTRY_SECTIONS: readonly EntrySection[] = [
   healthSection,
   grantsSection,
   usesSection,
+  budgetsSection,
   usedBySection,
   updatesSection,
   privateWindowsSection,
