@@ -27,6 +27,8 @@ the subsystem that starts them:
 | `web-fetch/` | the page reader: the provider the browser answers `WEB_FETCH_0_1` with itself, the question before a website is read, the websites the person allowed and the record of what was read ([README](web-fetch/README.md)) |
 | `install-web-fetch.ts` | makes the page reader of the process, adds its provider as a core one, and gives it the person's route, the resolver of Chromium and the question panel; called by `install-standards.ts` |
 | `install-models.ts` | reads the connections the profile kept, makes a provider and a registry row for each, and sends their requests by the browser's own route; called by `install-standards.ts` before the registry is put in charge of the order |
+| `models-view.ts`, `models-domain.ts`, `models-runner.ts` | what the Models page of Integrations is told and may ask: the connections as rows in the order `LLM_0_1` asks them (each with its health in fixed words and its calls and tokens today, never a key, token, address or content), the `models` internal domain that connects each kind, checks, moves, removes and sets who pays, and the subscriptions that tell the page a connection changed; `models-domain.ts` is plain TypeScript over the services, `models-runner.ts` is the one file that reaches for the process's services and the page publisher |
+| `model-readings.ts` | what a bug report says of the model connections: the kinds, counts and fixed words of the services, with the place each has in the order, whether its row is on and whether its key outlives the run |
 | `install-claude-code.ts` | makes the Claude connection of this process (the provider and the row appear when the person connected it), ends its sessions when the browser closes, and runs the checks of the program and the login; called by `install-models.ts`, which shares the call record |
 | `install-standards.ts` | adds those providers to the service (the crypto-access one and the data-fetch one as core providers, the first listing the cryptocurrencies whose rows are on), binds the three nodes and the ENS resolver to their rows, puts the registry in charge of the order, rates them, gives the connection levels their source for installed providers (the pinned content in the person's install record, the ratings from the mixed score client), and publishes `ctx.websiteScore` as a call of `WEB3_SCORE_0_1`, so trust and use share one path |
 | `../publish-scan/` | the check before a folder is published, built by `install-standards.ts` over the same verifier requests ([README](../publish-scan/README.md)) |
@@ -39,7 +41,7 @@ The format, the rules and the official modules are in
 [`docs/architecture/standard-boundary-module.md`](../../../docs/architecture/standard-boundary-module.md); the
 code that validates and answers questions about a module is in [`../../standards/`](../../standards/).
 
-**Tied to Electron?** Only `standards-subsystem.ts`, `install-standards.ts`, `install-models.ts`, `install-claude-code.ts` and `hosted-providers.ts`, which publish into the subsystem
+**Tied to Electron?** Only `standards-subsystem.ts`, `install-standards.ts`, `install-models.ts`, `install-claude-code.ts`, `models-runner.ts` and `hosted-providers.ts`, which publish into the subsystem
 context, and the decoder host's process entry and launch (`decoder-host/`). The rest imports `node:crypto` at most and runs under plain vitest. `builtin-providers/` takes the verifier
 host's requests and the score lookup as arguments (it imports their types and nothing that opens a connection), so a
 test hands it fakes.

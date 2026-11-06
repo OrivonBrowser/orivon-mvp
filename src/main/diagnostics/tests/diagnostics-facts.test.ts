@@ -61,6 +61,15 @@ describe('buildDiagnostics', () => {
     expect(JSON.stringify(stated)).not.toMatch(/My plan|example\.test|sk-secret/)
   })
 
+  it('states where a connection stands in the order, whether its row is on and whether its key outlives this run, and copies no other field', () => {
+    const reading = { kind: 'anthropic', billing: 'per-request', local: false, models: 7, state: 'connected', reason: '', calls: 0, outcomes: {}, inputTokens: 0, outputTokens: 0, position: 2, on: false, keys: 'this-run' }
+    const wider = { ...reading, id: 'conn-1', name: 'My plan', order: 4 }
+    const stated = buildDiagnostics({ ...FACTS, models: [wider] }).models
+    expect(stated).toEqual([reading])
+    expect(Object.keys(stated[0] ?? {})).toEqual(['kind', 'billing', 'local', 'models', 'state', 'reason', 'calls', 'outcomes', 'inputTokens', 'outputTokens', 'position', 'on', 'keys'])
+    expect(JSON.stringify(stated)).not.toMatch(/conn-1|My plan/)
+  })
+
   it('states whether a connection that signs in holds a sign-in, and never what the sign-in holds', () => {
     const reading = { kind: 'chatgpt-plan', billing: 'subscription', local: false, models: 3, state: 'needs-sign-in', reason: 'auth', calls: 2, outcomes: { end: 1, auth: 1 }, inputTokens: 20, outputTokens: 8, signIn: 'signed-out' }
     const wider = { ...reading, access: 'access-token-value', refresh: 'refresh-token-value', clientId: 'oaiapp_x', hostId: 'urn:host', code: 'code-value' }
