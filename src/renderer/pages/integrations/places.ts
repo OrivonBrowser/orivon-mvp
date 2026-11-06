@@ -17,6 +17,7 @@ export function placeLinks (items: ReadonlyArray<SidebarItem | 'separator'>, cur
     links.push({
       id: item.id,
       label: item.label,
+      icon: item.icon,
       rest: restFor(item.place),
       current: same(item.place, current),
       count: item.count?.(snapshot) ?? null,
