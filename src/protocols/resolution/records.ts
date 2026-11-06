@@ -2,6 +2,8 @@
 // where each one came from, and the failures both can report. Plain data, so
 // it crosses a MessagePort unchanged. Rationale: README.md's Design notes.
 
+import { MAX_STEP_BY } from './progress.js'
+
 /**
  * A contenthash, decoded (ENSIP-7). CIDs and keys stay strings here so this
  * directory needs no IPFS library; the gatherer parses them and refuses what
@@ -57,6 +59,11 @@ export function isBuiltinSourceName (name: string): boolean {
   return BUILTIN_SOURCE_NAMES.has(comparable(name))
 }
 
+/** The names the built-in resolvers' steps go by on the loading screen. */
+export const RESOLVER_TITLES = { ens: 'ENS', ipfs: 'IPFS', ipns: 'IPNS', swarm: 'Swarm' } as const
+
+const BUILTIN_RESOLVER_TITLES: ReadonlySet<string> = new Set(Object.values(RESOLVER_TITLES).map(comparable))
+
 /** The longest name the registry row of an installed resolver is shown by in the words of a record's source, before the qualifier is added. */
 const MAX_RESOLVER_NAME = MAX_NODE_NAME - ' (installed resolver)'.length
 
@@ -72,6 +79,19 @@ export function integrationSourceName (name: string): string {
   const shown = name.replace(UNSHOWABLE_TEXT, '').trim().slice(0, MAX_RESOLVER_NAME).trim()
   const base = shown === '' ? 'Name resolver' : shown
   return isBuiltinSourceName(base) ? `${base} (installed resolver)` : base
+}
+
+const TITLE_QUALIFIER = ' (installed resolver)'
+
+/**
+ * The name an installed resolver's step goes by: its row's name, cleaned, and qualified when it would read as a resolver of Orivon's own (the title of a built-in
+ * resolver, or a source name `isBuiltinSourceName` knows), so a step is never shown as the built-in resolver's by a resolver that took its name.
+ */
+export function installedResolverTitle (name: string): string {
+  const shown = name.replace(UNSHOWABLE_TEXT, '').replace(/\s+/gu, ' ').trim()
+  const base = shown === '' ? 'Name resolver' : shown
+  if (!isBuiltinSourceName(base) && !BUILTIN_RESOLVER_TITLES.has(comparable(base))) return base
+  return `${base.slice(0, MAX_STEP_BY - TITLE_QUALIFIER.length).trim()}${TITLE_QUALIFIER}`
 }
 
 const NODE_QUALIFIER = ' (installed node)'
