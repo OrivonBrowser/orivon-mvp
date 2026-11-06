@@ -91,9 +91,13 @@ it('[app:llm-0-1-falls-back-before-the-first-item] when the model first in the p
   expect(unknown).toEqual({ items: [], final: null, error: 'unavailable' })
   await run.reset()
   const small = await run.chat(asker, 'script:plain', { model: 'scripted-small', image: true })
-  expect(small, 'a request the model cannot take is invalid, and no later provider is asked to answer it').toEqual({ items: [], final: null, error: 'invalid' })
-  expect((await run.state('b')).started).toEqual([])
+  expect(small.items, 'a request the first model cannot take is not told to the asker as invalid: the second model, which reads images, answers').toEqual([text('Hello'), text(', '), text('world')])
+  expect(small.error).toBeNull()
+  expect((await modelWhen(run, 'a', (state) => state.left.length === 1)).requests, 'the first model refused it before recording it').toEqual([])
+  expect((await modelWhen(run, 'b', (state) => state.left.length === 1)).requests[0]).toMatchObject({ model: 'scripted-small', images: 1 })
+  await run.reset()
   expect((await run.chat(asker, 'script:plain', { model: 'scripted-small' })).final?.stopReason).toBe('end')
+  expect((await run.state('b')).started, 'the first model answered a request it can take').toEqual([])
 }, QA_TEST_TIMEOUT_MS)
 
 // Last: the site that asks is opened in the tab in front, and the pages before it are gone from it.

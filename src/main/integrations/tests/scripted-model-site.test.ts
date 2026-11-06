@@ -118,6 +118,13 @@ describe('the scripted model\'s engine', () => {
     expect(models.map((model) => [model.tools, model.images])).toEqual([[true, false], [true, true]])
   })
 
+  it('reads an image with the small model in copy b only, so a request copy a refuses is one copy b answers', async () => {
+    expect((engine('b').models() as Array<Json>).map((model) => [model.tools, model.images])).toEqual([[true, true], [true, true]])
+    const request = { model: 'scripted-small', input: [{ role: 'user', parts: [{ type: 'image', mediaType: 'image/png', data: new Uint8Array(1) }] }] }
+    expect(await respondOf(engine('a'), request)).toMatchObject({ items: [], error: 'invalid' })
+    expect((await respondOf(engine('b'), request)).final?.stopReason).toBe('end')
+  })
+
   it('passes the offline vectors LLM_0_1 asks of any provider, and the live ones that need a model behind it', async () => {
     const offline = await runConformance(llm, invokeOf(engine()))
     expect(offline).toMatchObject({ failed: [], ran: 7, passed: 7, answered: 0, skipped: 4 })
