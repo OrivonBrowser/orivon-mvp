@@ -38,27 +38,45 @@ export function confirmedGrantsStep (forget: (origin: string) => void): DeleteSt
 }
 
 /**
+ * What a Delete tells when the wallet could not read its file of connections: nothing was forgotten, and the file is read again only when Orivon starts,
+ * so a second Delete in the same run cannot succeed. After a start, the Delete of a site that is still listed forgets the connections and address
+ * choices of every integration of it that is not installed, those of the integrations this Delete removed included.
+ */
+export const CONNECTIONS_UNREAD_LATER = 'Orivon could not read the file that holds how sites are connected to your wallet, so it forgot none of this site\'s connections or address choices, nor those of integrations removed with it. It reads the file again only when it starts: restart Orivon, then delete the site again while it is still listed in Settings > Web3sites.'
+
+/** Runs the wallet's own `forget`, and tells a failure that is the unread file of connections as `CONNECTIONS_UNREAD_LATER` and not as a step a second Delete retries. */
+function forgetConnections (forget: (origin: string) => void, unread: (() => boolean) | undefined, origin: string): void {
+  try {
+    forget(origin)
+  } catch (error) {
+    if (unread?.() === true) throw new Told(CONNECTIONS_UNREAD_LATER)
+    throw error
+  }
+}
+
+/**
  * The step that forgets how the site came to be connected to the wallet (the record, and a code the person switched off) and the address choices
- * kept for it and for the integrations it brought. `forget` is the wallet's own and throws when the choices could not be kept, so the step is named.
+ * kept for it and for the integrations it brought. `forget` is the wallet's own and throws when the choices could not be kept, so the step is named; `unread` says
+ * the wallet could not read its file, which only a start repairs, and the step then tells that instead of a Try again.
  * After the grants: nothing of the site can be connected again by what it held. When the permissions step failed (`grantsStayed` names the origin), the choices are kept with the grants and the step is named.
  */
-export function walletConnectionsStep (forget: (origin: string) => void, grantsStayed?: Set<string>): DeleteStep {
+export function walletConnectionsStep (forget: (origin: string) => void, grantsStayed?: Set<string>, unread?: () => boolean): DeleteStep {
   return {
     name: 'wallet connections and address choices',
     run: (origin) => {
       // A choice forgotten while its grant stays would hand a site that chose an address of its own the main one.
       if (grantsStayed?.delete(origin) === true) throw new Error('the site\'s grants stayed')
-      forget(origin)
+      forgetConnections(forget, unread, origin)
     }
   }
 }
 
 /**
  * The step that forgets the wallet connections and address choices of the integrations that were removed, which `walletConnectionsStep` spared while they
- * were installed. After their removal; `forget` is the wallet's own and throws when the choices could not be kept, so the step is named.
+ * were installed. After their removal; `forget` is the wallet's own and throws when the choices could not be kept, so the step is named, or tells the restart when `unread`.
  */
-export function removedConnectionsStep (forget: (origin: string) => void): DeleteStep {
-  return { name: 'wallet connections of the integrations removed', run: forget }
+export function removedConnectionsStep (forget: (origin: string) => void, unread?: () => boolean): DeleteStep {
+  return { name: 'wallet connections of the integrations removed', run: (origin) => { forgetConnections(forget, unread, origin) } }
 }
 
 /**

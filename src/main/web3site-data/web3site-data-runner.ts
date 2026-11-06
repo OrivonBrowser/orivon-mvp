@@ -88,6 +88,9 @@ export function web3siteDataDomainFor (services: ShellServices, ctx: SubsystemCo
   // The origins whose permissions step failed in this delete: their address choices stay with the grants.
   const permissionsFailed = new Set<string>()
 
+  // The integrations a Delete removed whose wallet connections it could not forget yet, by site: the next Delete of the site still forgets them.
+  const connectionsOwed = new Map<string, string[]>()
+
   // The steps of one Delete, built for what the person ticked: an integration or an extension that was not ticked stays in the browser.
   // The libraries the question named are the only ones the Delete releases: one an install adds while it waits its turn, or after the question was shown, is not the Delete's.
   const stepsFor = (choice: DeleteChoice, origin: string): DeleteStep[] => {
@@ -99,6 +102,7 @@ export function web3siteDataDomainFor (services: ShellServices, ctx: SubsystemCo
       principalsKeepingFor,
       forgetCodeFiles,
       connections: () => walletServices()?.connections,
+      owed: connectionsOwed,
       permissionsFailed,
       broker: () => ctx.broker,
       ...installBackedDeps(() => ctx.integrationInstall, libraries)

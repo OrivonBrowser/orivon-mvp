@@ -349,6 +349,7 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
       },
       // Sites only; throws when the address choices could not be kept, which the page then names.
       forgetWalletConnections: () => { walletServices()?.connections.forgetAllSites() },
+      walletConnectionsBlocked: () => walletServices()?.connections.marksUnknown() === true,
       forgetAccountSpecificGrants: () => { walletServices()?.accountSpecific.forgetAll() },
       forgetOnTheFly: async () => { await ctx.onTheFly?.forgetAll() },
       forgetKeptVersions: () => { ctx.integrationInstall?.updates?.forgetAllKept() },

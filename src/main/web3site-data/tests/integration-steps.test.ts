@@ -44,15 +44,27 @@ interface Options {
   readonly unread?: { readonly principals: readonly string[], readonly unnamed: boolean }
   /** Extra principals the IPFS node has files kept for, beside the site's and its three integrations. */
   readonly keeping?: readonly string[]
+  /** The file of wallet connections could not be read: the wallet refuses to forget anything. */
+  readonly connectionsUnread?: boolean
+  /** The principals of removed integrations whose records are still owed, shared by the Deletes of one run. */
+  readonly owed?: Map<string, string[]>
 }
 
 function rig (options: Options = {}) {
   let entries = options.entries ?? profile()
   const calls: string[] = []
   const forgetCodeFiles = vi.fn(async (principal: string) => { calls.push(`files ${principal}`) })
+  const unread = options.connectionsUnread === true
   const connections = {
-    forget: vi.fn((origin: string, keeping?: readonly string[]) => { calls.push(`forget ${origin} keeping ${JSON.stringify(keeping)}`) }),
-    forgetPrincipals: vi.fn((principals: readonly string[]) => { calls.push(`forget principals ${JSON.stringify(principals)}`) })
+    forget: vi.fn((origin: string, keeping?: readonly string[]) => {
+      if (unread) throw new Error('the site connections could not be read, so nothing was forgotten')
+      calls.push(`forget ${origin} keeping ${JSON.stringify(keeping)}`)
+    }),
+    forgetPrincipals: vi.fn((principals: readonly string[]) => {
+      if (unread) throw new Error('the site connections could not be read, so nothing was forgotten')
+      calls.push(`forget principals ${JSON.stringify(principals)}`)
+    }),
+    marksUnknown: () => unread
   }
   const grant = vi.fn((_origin: string, _plan: CodeGrantPlan, _decision: unknown) => { calls.push('list granted') })
   let held = options.listHeld !== false
@@ -69,6 +81,7 @@ function rig (options: Options = {}) {
     principalsKeepingFor: () => [ORIGIN, principalOf(SCORE), principalOf(DASH), principalOf(FEED), ...options.keeping ?? []],
     forgetCodeFiles,
     connections: () => connections,
+    owed: options.owed ?? new Map(),
     permissionsFailed,
     broker: () => broker as never,
     remove,
@@ -154,6 +167,49 @@ describe('what a Delete forgets of the wallet connections and address choices', 
     error.mockRestore()
     expect(connections.forget).not.toHaveBeenCalled()
     expect(connections.forgetPrincipals).toHaveBeenCalledExactlyOnceWith([principalOf(SCORE)])
+  })
+})
+
+describe('what a Delete does while the file of wallet connections could not be read', () => {
+  const RESTART = /restart Orivon/
+  const first = async (options: Options = {}) => {
+    const error = quiet()
+    const owed = options.owed ?? new Map<string, string[]>()
+    const made = rig({ chosen: [SCORE, FEED], connectionsUnread: true, ...options, owed })
+    const report = await deleteSiteData(made.plan, ORIGIN)
+    error.mockRestore()
+    return { ...made, owed, report }
+  }
+
+  it('tells the person to restart and offers no Try again: a second Delete in the same run cannot read the file either', async () => {
+    const { report, remove } = await first()
+    expect(report).toMatchObject({ ok: false, failed: [], later: [expect.stringMatching(RESTART)] })
+    expect(report.ok ? '' : report.later?.join(' ')).not.toMatch(/Try again/i)
+    expect(remove).toHaveBeenCalledTimes(2)
+  })
+
+  it('does not lose the connections of the integrations it removed: a later Delete forgets them once the file is read', async () => {
+    const { owed } = await first()
+    expect(owed.get(ORIGIN)).toEqual([principalOf(SCORE), principalOf(FEED)])
+    const later = rig({ owed, entries: [] })
+    expect(await deleteSiteData(later.plan, ORIGIN)).toEqual({ ok: true, failed: [] })
+    expect(later.connections.forgetPrincipals).toHaveBeenCalledExactlyOnceWith([principalOf(SCORE), principalOf(FEED)])
+    expect(owed.has(ORIGIN)).toBe(false)
+  })
+
+  it('keeps owing them while the file still cannot be read', async () => {
+    const { owed } = await first()
+    const again = await first({ owed, entries: [] })
+    expect(again.report).toMatchObject({ ok: false, failed: [], later: [expect.stringMatching(RESTART)] })
+    expect(owed.get(ORIGIN)).toEqual([principalOf(SCORE), principalOf(FEED)])
+  })
+
+  it('still names the step when the wallet fails for another reason', async () => {
+    const error = quiet()
+    const made = rig({ chosen: [SCORE] })
+    made.connections.forgetPrincipals.mockImplementation(() => { throw new Error('the address choices could not be forgotten') })
+    expect(await deleteSiteData(made.plan, ORIGIN)).toEqual({ ok: false, failed: ['wallet connections of the integrations removed'] })
+    error.mockRestore()
   })
 })
 

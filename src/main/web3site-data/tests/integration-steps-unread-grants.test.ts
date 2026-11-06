@@ -27,13 +27,14 @@ const profileWith = (grants: string): string => {
 function stepsOver (grants: string) {
   const service = createIntegrationsService({ userData: profileWith(grants), privateSession: false, log: () => {} })
   const forgetCodeFiles = vi.fn(async (_origin: string) => {})
-  const connections = { forget: vi.fn(), forgetPrincipals: vi.fn() }
+  const connections = { forget: vi.fn(), forgetPrincipals: vi.fn(), marksUnknown: () => false }
   const steps = integrationSteps({
     chosen: [],
     integrations: () => service,
     principalsKeepingFor: () => [ORIGIN, KEPT, RAN],
     forgetCodeFiles,
     connections: () => connections,
+    owed: new Map(),
     permissionsFailed: new Set(),
     broker: () => undefined,
     remove: async () => ({ ok: true }),

@@ -23,7 +23,12 @@ export interface IntegrationStepsDeps {
   /** The principals of the site whose code asked the IPFS node to keep something, the site's own included. */
   readonly principalsKeepingFor: (origin: string) => readonly string[]
   readonly forgetCodeFiles: (principal: string) => Promise<void>
-  readonly connections: () => Pick<Connections, 'forget' | 'forgetPrincipals'> | undefined
+  readonly connections: () => Pick<Connections, 'forget' | 'forgetPrincipals' | 'marksUnknown'> | undefined
+  /**
+   * The principals of removed integrations whose connections and address choices are not forgotten yet, by site. Kept by the caller beyond one Delete: an
+   * entry goes only once the wallet forgot them, so a later Delete of the site still reaches the records of integrations an earlier one removed.
+   */
+  readonly owed: Map<string, string[]>
   /** The origins whose permissions step failed in this delete: their address choices stay with the grants. */
   readonly permissionsFailed: Set<string>
   readonly broker: () => Pick<Broker, 'use'> | undefined
@@ -130,7 +135,7 @@ export function integrationSteps (deps: IntegrationStepsDeps): IntegrationSteps 
     const registry = deps.integrations()
     return registry === undefined ? [] : providedBy(registry, origin)
   }
-  const gone = new Map<string, string[]>()
+  const connectionsUnread = (): boolean => deps.connections()?.marksUnknown() === true
   const filesRemain = new Set<string>()
   const listHeld = new Set<string>()
   return {
@@ -152,22 +157,24 @@ export function integrationSteps (deps: IntegrationStepsDeps): IntegrationSteps 
       // The site's own choices go; the integrations' stay, since which of them are installed cannot be told. Not a failure: every Delete is the same.
       if (unnamedRow(origin)) deps.connections()?.forgetPrincipals([origin])
       else deps.connections()?.forget(origin, installedPrincipals(origin))
-    }, deps.permissionsFailed),
+    }, deps.permissionsFailed, connectionsUnread),
     integrations: integrationsStep({
       providedBy: listed,
       chosen: deps.chosen,
       remove: deps.remove,
       removed: (origin, { principal }, result) => {
-        if (principal !== undefined) gone.set(origin, [...gone.get(origin) ?? [], principal])
+        if (principal !== undefined) deps.owed.set(origin, [...new Set([...deps.owed.get(origin) ?? [], principal])])
         if (result.keptFilesRemain === true) filesRemain.add(origin)
       }
     }),
     released: releasedStep(deps.releaseIfLast),
     removedConnections: removedConnectionsStep((origin) => {
-      const principals = gone.get(origin) ?? []
-      gone.delete(origin)
-      if (principals.length > 0) deps.connections()?.forgetPrincipals(principals)
-    }),
+      const principals = deps.owed.get(origin) ?? []
+      if (principals.length === 0) return
+      deps.connections()?.forgetPrincipals(principals)
+      // Only once the wallet forgot them: a failure leaves them owed to the next Delete of the site.
+      deps.owed.delete(origin)
+    }, connectionsUnread),
     removedFiles: removedFilesStep(filesRemain),
     keptDashboard: keptDashboardStep((origin) => {
       const registry = deps.integrations()
