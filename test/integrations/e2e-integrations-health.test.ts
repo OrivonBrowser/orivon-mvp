@@ -4,7 +4,7 @@
 // built-in instead' on a second press; one Orivon turned off, with the reason and Remove and no way to switch it on; and
 // the words when nothing is wrong; and, on the card of an installed integration that failed, a Report this problem
 // button that opens the report page at that failure; and a site that a record this version of Orivon cannot read is kept for, listed with
-// what the record holds and a button that sets it aside after two presses, keeping a copy of grants.json. The rows are described through the dev hook, under a code the browser ships no
+// what the record holds and a button that sets it aside after two presses, keeping a copy of grants.json or installed.json, whichever held it. The rows are described through the dev hook, under a code the browser ships no
 // provider of, so the specs' rows stand alone in their group.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-integrations-health.test.ts
@@ -295,6 +295,87 @@ it('lists the site a record this version cannot read is kept for, with what it h
     expect(await page.locator('.health-copies-list li').allTextContents()).toEqual([expect.stringContaining(copy as string)])
     expect(readFileSync(join(dir, 'integrations', copy as string), 'utf8')).toBe(before)
     expect(readFileSync(grants, 'utf8')).not.toContain('future')
+    expect(mainOutput(app)).not.toContain('uncaught exception')
+  } finally {
+    await closeElectron(app)
+  }
+}, QA_TEST_TIMEOUT_MS)
+
+/** A row of installed.json a newer version of Orivon wrote: a type this version does not know. */
+const KEPT_ROW = { id: `${KEPT_SITE}#future`, origin: KEPT_SITE, type: 'teleport' }
+const seedKeptRows = (dir: string): void => {
+  mkdirSync(join(dir, 'integrations'), { recursive: true })
+  writeFileSync(join(dir, 'integrations', 'installed.json'), JSON.stringify({ version: 1, entries: [KEPT_ROW] }))
+}
+const seedKeptBoth = (dir: string): void => {
+  seedKeptRows(dir)
+  writeFileSync(join(dir, 'integrations', 'grants.json'), `{"version":1,"grants":[${KEPT_RECORD}]}`)
+}
+
+it('lists a row of installed.json this version cannot read as kept for its site, and sets it aside after two presses, keeping a copy of the file', async () => {
+  const { app, chrome } = await launch({ seedProfile: seedKeptRows })
+  try {
+    const dir = profileDirOf(app) as string
+    const installed = join(dir, 'integrations', 'installed.json')
+    const before = readFileSync(installed, 'utf8')
+    const page = await openIntegrations(app, chrome, '/health')
+    const kept = page.locator(`.kept-card[data-kept="${KEPT_SITE}"]`)
+    await kept.waitFor()
+    const words = await kept.locator('.card-words').textContent() ?? ''
+    expect(words).toContain('1 record that this version of Orivon cannot read is kept for this site')
+    expect(words).toContain('It is an installed integration, kept in installed.json.')
+    expect(words).toContain('a copy of installed.json is kept first')
+
+    await kept.getByRole('button', { name: /^Set aside the records kept for/ }).click()
+    expect(await kept.locator('.card-confirm').textContent()).toContain('a newer version of Orivon will no longer find it in installed.json')
+    expect(readFileSync(installed, 'utf8')).toBe(before)
+    await kept.locator('.btn.armed').click()
+
+    await page.locator('.health-done').waitFor()
+    const said = await page.locator('.health-done').textContent() ?? ''
+    expect(said).toMatch(/^Set aside 1 record kept for https:\/\/kept\.example, and took back what the integrations it held were given\. A copy of the file that held it is kept as installed\.set-aside-\d+\.json in the integrations folder of your profile\.$/)
+    expect(await waitFor(async () => (await page.locator('.kept-card').count()) === 0)).toBe(true)
+
+    const copy = readdirSync(join(dir, 'integrations')).find((name) => /^installed\.set-aside-\d+\.json$/.test(name))
+    expect(copy).toBeDefined()
+    expect(await page.locator('.health-copies-list li').allTextContents()).toEqual([expect.stringContaining(copy as string)])
+    expect(await page.locator('.health-copies').textContent()).toContain('installed.json')
+    expect(readFileSync(join(dir, 'integrations', copy as string), 'utf8')).toBe(before)
+    expect(readFileSync(installed, 'utf8')).not.toContain('future')
+    expect(mainOutput(app)).not.toContain('uncaught exception')
+  } finally {
+    await closeElectron(app)
+  }
+}, QA_TEST_TIMEOUT_MS)
+
+it('counts a row and a record kept for one site as one card, names both files, and keeps a copy of each when it is set aside', async () => {
+  const { app, chrome } = await launch({ seedProfile: seedKeptBoth })
+  try {
+    const dir = profileDirOf(app) as string
+    const files = { installed: readFileSync(join(dir, 'integrations', 'installed.json'), 'utf8'), grants: readFileSync(join(dir, 'integrations', 'grants.json'), 'utf8') }
+    const page = await openIntegrations(app, chrome, '/health')
+    const kept = page.locator(`.kept-card[data-kept="${KEPT_SITE}"]`)
+    await kept.waitFor()
+    expect(await page.locator('.kept-card').count()).toBe(1)
+    const words = await kept.locator('.card-words').textContent() ?? ''
+    expect(words).toContain('2 records that this version of Orivon cannot read are kept for this site')
+    expect(words).toContain('1 of them is an installed integration, kept in installed.json.')
+    expect(words).toContain('a copy of each of grants.json and installed.json is kept first')
+
+    await kept.getByRole('button', { name: /^Set aside the records kept for/ }).click()
+    expect(await kept.locator('.card-confirm').textContent()).toContain('no longer find them in grants.json or installed.json')
+    await kept.locator('.btn.armed').click()
+    await page.locator('.health-done').waitFor()
+    expect(await page.locator('.health-done').textContent()).toMatch(/^Set aside 2 records kept for https:\/\/kept\.example, and took back what the integrations they held were given\. Copies of the files that held them are kept as /)
+    expect(await waitFor(async () => (await page.locator('.kept-card').count()) === 0)).toBe(true)
+
+    const names = readdirSync(join(dir, 'integrations'))
+    const copyOf = (pattern: RegExp): string => names.find((name) => pattern.test(name)) ?? ''
+    expect(readFileSync(join(dir, 'integrations', copyOf(/^installed\.set-aside-\d+\.json$/)), 'utf8')).toBe(files.installed)
+    expect(readFileSync(join(dir, 'integrations', copyOf(/^grants\.set-aside-\d+\.json$/)), 'utf8')).toBe(files.grants)
+    expect(await page.locator('.health-copies-list li').count()).toBe(2)
+    expect(readFileSync(join(dir, 'integrations', 'installed.json'), 'utf8')).not.toContain('future')
+    expect(readFileSync(join(dir, 'integrations', 'grants.json'), 'utf8')).not.toContain('future')
     expect(mainOutput(app)).not.toContain('uncaught exception')
   } finally {
     await closeElectron(app)
