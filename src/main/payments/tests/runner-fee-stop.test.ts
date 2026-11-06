@@ -62,6 +62,27 @@ describe('a payment whose network fee the paying address cannot cover when its t
     expect(ctx.runner.view().items).toEqual([])
   })
 
+  it.each([
+    ['short of the fee', () => new FeeNotCovered(), 'fee-not-covered'],
+    ['short of the asset it pays', () => new FeeNotCovered('input'), 'fee-not-covered'],
+    ['finding the fee above what Orivon pays', () => new FeeOutOfBounds('too-high'), 'check-failed']
+  ] as const)('ends a later leg that sent a step ahead of its own when it finds itself %s, since asking again would end it, and says what was sent', async (_name, error, stop) => {
+    const logs: string[] = []
+    const executor = fakeExecutor('fake', { start: (input, call) => { if (call >= 2) { input.sent?.('allowance'); throw error() } } })
+    const ctx = rig({ executors: [executor], logs })
+    const begun = ctx.runner.begin(planOf(TWO))
+    await ctx.runner.settled()
+    expect(begun.ok && await begun.outcome).toBe('failed')
+    expect(JSON.parse(ctx.file()).payments[0].legs.map((leg: { state: string }) => leg.state)).toEqual(['done', 'failed'])
+    expect(JSON.parse(ctx.file()).payments[0].legs[1]).toMatchObject({ stop, sent: 'allowance' })
+    const item = ctx.runner.view().items[0]
+    expect(item).toMatchObject({ status: 'stopped', actions: ['dismiss'] })
+    expect(item?.ifItStops).toContain('An allowance may have been sent')
+    expect(ctx.runner.askAgain(item?.id as string)).toBe(false)
+    expect(logs.join('\n')).toContain('after an earlier transaction of its first step was sent')
+    expect(executor.started).toHaveLength(2)
+  })
+
   it('still ends a refusal that has nothing to do with the fee at a later leg as a failed check', async () => {
     const plain = rig({ executors: [fakeExecutor('fake', { start: (_input, call) => { if (call >= 2) throw new LegError('refused', 'the amounts of the leg do not match') } })] })
     plain.runner.begin(planOf(TWO))

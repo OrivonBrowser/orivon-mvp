@@ -10,7 +10,7 @@ import { abandonEthereum, adoptEthereum, advanceEthereum, EXECUTOR_ID, startEthe
 import type { EthereumDeps } from './ethereum-transfer.js'
 import type { ConfirmedLeg, LegExecutor, LegState } from './executor.js'
 import { createGraces, isConfirmedLeg, LegError, refuse } from './executor.js'
-import { releaseHold, settleHold, stepHeld } from './ethereum-holds.js'
+import { adoptStep, releaseHold, settleHold, stepHeld } from './ethereum-holds.js'
 import { createNonceLedger } from './nonce-ledger.js'
 import type { NonceLedger } from './nonce-ledger.js'
 import type { BtcPort, EthPort, SignPort } from './ports.js'
@@ -75,6 +75,8 @@ export function createDirectTransferExecutor (deps: DirectExecutorDeps): LegExec
       return await stepHeld({ nonces, now: deps.now, eth: ports.eth }, state, async () => await step(state, ports, signal), signal)
     },
     adopt: (state) => { adoptEthereum(nonces, state); settleHold(nonces, state, deps.now()) },
+    // Chain and ledger only: it also takes up an earlier transaction of a leg whose own executor is gone (`tellExecutors`).
+    adoptStep: (step, payer) => { adoptStep(nonces, ethereumFor(payer).eth, graces, step) },
     release: (state) => { if (state.executor === EXECUTOR_ID) releaseHold(nonces, state, graces) },
     async abandon (state, signal) {
       if (state.executor !== EXECUTOR_ID) return undefined

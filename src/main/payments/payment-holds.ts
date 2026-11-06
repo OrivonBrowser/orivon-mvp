@@ -1,6 +1,9 @@
 // Which transactions of a payment still hold the paying address, as the nonce ledger knows them: what the panel words and what a Dismiss may let go. Pure.
+import { ALLOWANCE_SENT_SUFFIX } from './executors/executor.js'
+import type { PendingStep } from './executors/executor.js'
 import type { HoldNote } from './executors/nonce-ledger.js'
-import type { StoredPayment } from './in-progress-model.js'
+import { isThorchainState } from './executors/thorchain-state.js'
+import type { StoredLeg, StoredPayment } from './in-progress-model.js'
 import { isFinishedState } from './leg-states.js'
 
 /** The part of the ledger the panel and the runner read. */
@@ -8,20 +11,44 @@ export interface HoldsRead {
   readonly holdOn: (txid: string) => HoldNote | undefined
 }
 
-/**
- * The nonce an active payment's sent leg has waited behind for long, with no transaction known at it, and the leg's transaction: the payment is stuck there and only
- * the person can end it. Undefined for a payment that is not stuck.
- */
-export function stuckBehind (payment: StoredPayment, holds: HoldsRead | undefined): { readonly at: number, readonly missing: number, readonly txid: string } | undefined {
+/** What the ledger knows of the transaction of the leg an active payment is at, and the leg's place. Undefined for a payment that has failed or has not signed. */
+function currentNote (payment: StoredPayment, holds: HoldsRead | undefined): { readonly at: number, readonly txid: string, readonly note: HoldNote | undefined } | undefined {
   if (holds === undefined || payment.legs.some((stored) => stored.state === 'failed')) return undefined
   const at = payment.legs.findIndex((stored) => !isFinishedState(stored.state))
   const txid = payment.legs[at]?.held?.txid
-  const missing = txid === undefined ? undefined : holds.holdOn(txid)?.missing
-  return txid === undefined || missing === undefined ? undefined : { at, missing, txid }
+  return txid === undefined ? undefined : { at, txid, note: holds.holdOn(txid) }
+}
+
+/**
+ * The nonce an active payment's sent leg has waited behind for long, with no transaction known at it, and the leg's transaction: the payment is stuck there and only
+ * the person can let go of the address. Undefined for a payment that is not stuck.
+ */
+export function stuckBehind (payment: StoredPayment, holds: HoldsRead | undefined): { readonly at: number, readonly missing: number, readonly txid: string } | undefined {
+  const current = currentNote(payment, holds)
+  const missing = current?.note?.missing
+  return current === undefined || missing === undefined ? undefined : { at: current.at, missing, txid: current.txid }
+}
+
+/** The nonce an active payment's sent leg waited behind when the person let go of its address, while the payment is still followed. Undefined for a payment that was not let go. */
+export const letGoBehind = (payment: StoredPayment, holds: HoldsRead | undefined): number | undefined => currentNote(payment, holds)?.note?.letGo
+
+/**
+ * The earlier transaction of a leg that no block may show yet: the one the runner kept on the record (`pending`), or the allowance of a THORChain deposit that ended
+ * with the deposit unsent and the allowance in the network's hands, which the ended leg's own state names.
+ */
+export function earlierStep (stored: StoredLeg): PendingStep | undefined {
+  if (stored.pending !== undefined) return stored.pending
+  const { held } = stored
+  if (held === undefined || held.phase !== 'failed' || held.chainId === undefined || !isThorchainState(held) || held.failure?.endsWith(ALLOWANCE_SENT_SUFFIX) !== true) return undefined
+  const approval = held.swap.approval
+  return approval === undefined ? undefined : { chainId: held.chainId, from: held.from, nonce: approval.nonce, txid: approval.txid, sentAt: held.broadcastAt ?? held.signedAt }
 }
 
 /** The earlier transactions of the legs of a payment that ended which no block has shown and which still hold their address. */
-export function heldSteps (payment: StoredPayment, holds: HoldsRead | undefined): readonly string[] {
+export function heldSteps (payment: StoredPayment, holds: HoldsRead | undefined): readonly PendingStep[] {
   if (holds === undefined) return []
-  return payment.legs.flatMap((stored) => stored.pending !== undefined && holds.holdOn(stored.pending.txid) !== undefined ? [stored.pending.txid] : [])
+  return payment.legs.flatMap((stored) => {
+    const step = earlierStep(stored)
+    return step !== undefined && holds.holdOn(step.txid) !== undefined ? [step] : []
+  })
 }

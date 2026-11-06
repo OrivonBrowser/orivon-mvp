@@ -467,7 +467,7 @@ describe('the nonce ledger', () => {
       ledger.behind('k', 7, 5)
       time.advance(GAP_AFTER_MS)
       ledger.letGo('0xbb')
-      expect(ledger.heldAt('k', 7)).toBe(false)
+      expect(ledger.holdOn('0xbb')).toEqual({ letGo: 5 })
       expect(await ledger.exclusive('k', async (floor) => floor)).toBe(5)
     })
 

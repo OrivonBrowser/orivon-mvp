@@ -7,7 +7,7 @@ import { NOT_SENT_FAILURE } from './executors/executor.js'
 import type { SentStep } from './executors/executor.js'
 import type { StopReason, StoredLeg, StoredPayment } from './in-progress-model.js'
 import { isFinishedState } from './leg-states.js'
-import { heldSteps, stuckBehind } from './payment-holds.js'
+import { heldSteps, letGoBehind, stuckBehind } from './payment-holds.js'
 import type { HoldsRead } from './payment-holds.js'
 import { assetWords as networkAssetWords } from './payment-routes.js'
 
@@ -30,7 +30,7 @@ const REASON_WORDS: Readonly<Record<ProblemReason, string>> = {
   'waiting-refund': 'your refund is waiting for your signature',
   'waiting-refund-account': 'your refund waits for the Account the swap was made with to be the main Account',
   'address-held': 'another payment from the same address had not gone through yet, so this step did not begin',
-  'given-up': 'you gave up on it while it waited behind a missing transaction',
+  'given-up': 'you let it go while it waited behind a missing transaction, and the network did not carry it',
   slow: 'a step is taking longer than expected',
   unreadable: 'a saved payment could not be read'
 }
@@ -183,13 +183,19 @@ function fundsWords (payment: StoredPayment): string {
 }
 
 /** What a stopped payment says of an earlier transaction that no block may show yet: payments from its address wait for it, and Dismiss stops that. */
-const HELD_STEP_WORDS = 'A transaction it sent may not be in a block yet, so a payment from this address waits for it until the chain shows it is. Dismiss stops that wait, and it may still be mined.'
+const HELD_STEP_WORDS = 'A transaction it sent may not be in a block yet, so a payment from this address waits for it until the chain shows it is. Dismiss stops that wait, and it may still be mined; a payment from this address may then be signed with the same number, and only one of the two is mined.'
 
-const STUCK_WORDS = (missing: number): string => `Now: stuck. It cannot go on without a transaction numbered ${String(missing)} from this address, which Orivon did not send or no longer knows of.`
-const STUCK_STOPS = (missing: number): string => `If you dismiss it: Orivon stops following this payment, and the next payment from this address takes number ${String(missing)}. This one may still be mined later, and then it is paid.`
+const STUCK_WORDS = (missing: number): string => `Now: stuck. It cannot go on without a transaction numbered ${String(missing)} from this address, which Orivon did not send, made outside Orivon or no longer knows of.`
+const PAID_TOO = (missing: number): string => `If any payment from this address takes number ${String(missing)}, this one will most likely be paid too, so paying this site again may pay twice.`
+const STUCK_STOPS = (missing: number): string => `If you dismiss it: the next payment from this address takes number ${String(missing)}, and Orivon goes on following this one. ${PAID_TOO(missing)}`
 
 /** What the first press of Dismiss on a payment that holds its address shows: the second press does it. */
 const SURE_WORDS = 'Press Dismiss again to stop waiting for it. Orivon will no longer follow it, and it may still be mined later.'
+const SURE_STUCK_WORDS = (missing: number): string => `Press Dismiss again to let go of this address. Orivon goes on following this payment. ${PAID_TOO(missing)}`
+
+/** What a payment reads once the person let go of the address it was stuck behind: it is still followed, and still the site's payment. */
+const LET_GO_WORDS = 'Now: sent, and still followed. You let it go while it waited behind a missing transaction.'
+const LET_GO_STOPS = (missing: number): string => `${PAID_TOO(missing)} If the network drops it instead, it ends as not paid.`
 
 /** The Account a refund waits for, named when the swap kept its name; the name is the Account's own text, so it is shown bounded and on one line. */
 function refundAccountWords (name: string | undefined): string {
@@ -249,8 +255,10 @@ function itemOf (payment: StoredPayment, context: ViewContext, payments: readonl
   }
   const stuck = stuckBehind(payment, context.holds)
   if (stuck !== undefined) {
-    return { id: payment.id, title, status: 'active', legs, now: sure ? SURE_WORDS : STUCK_WORDS(stuck.missing), ifItStops: STUCK_STOPS(stuck.missing), actions: ['dismiss'] }
+    return { id: payment.id, title, status: 'active', legs, now: sure ? SURE_STUCK_WORDS(stuck.missing) : STUCK_WORDS(stuck.missing), ifItStops: STUCK_STOPS(stuck.missing), actions: ['dismiss'] }
   }
+  const letGo = letGoBehind(payment, context.holds)
+  if (letGo !== undefined) return { id: payment.id, title, status: 'active', legs, now: LET_GO_WORDS, ifItStops: LET_GO_STOPS(letGo), actions: [] }
   const finished = currentAt === -1
   const refunded = payment.legs.some((stored) => stored.state === 'refunded')
   // Not yet signed, parked and past what the site accepts: the runner ends it at its deadline, and until it does it is not offered a second asking.

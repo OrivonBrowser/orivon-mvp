@@ -310,6 +310,8 @@ describe('a deposit given up when the site stops accepting the payment', () => {
     const gone = await executor.abandon?.(state, r.signal)
     expect(gone?.phase).toBe('failed')
     expect(gone?.failure).toBe(ALLOWANCE_SENT_FAILURE)
+    // The allowance holds the address until a block shows it (`thorchain-allowance-hold.test.ts`); then the next payment takes the nonce after it, not the allowance's own.
+    r.eth.world.count = (state.swap.approval?.nonce ?? 0) + 1
     expect(await nonces.exclusive('1:' + ETH_ADDRESS.toLowerCase(), async (floor) => floor)).toBe(state.nonce)
   })
 

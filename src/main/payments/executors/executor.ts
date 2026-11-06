@@ -267,11 +267,11 @@ export function undelivered<T extends LegState> (state: T): T {
 /** Why a leg is given up before its first send, for the leg's own record. */
 export const NOT_SENT_FAILURE = 'the site stopped accepting the payment before it was sent'
 
-/** Why a leg is ended on the person's word while it waited behind a nonce no transaction was known at: it was sent, and may still be mined. */
-export const GIVEN_UP_FAILURE = 'the payment was given up on while it waited behind a missing transaction; it may still be mined'
+/** What ends the words of why a deposit is given up before it was sent when the allowance ahead of it is already in the network's hands: that transaction was sent. */
+export const ALLOWANCE_SENT_SUFFIX = '; its allowance was sent'
 
-/** Why a deposit is given up before it was sent when the allowance ahead of it is already in the network's hands: that transaction was sent. */
-export const ALLOWANCE_SENT_FAILURE = 'the site stopped accepting the payment before the deposit was sent; its allowance was sent'
+/** Why a deposit is given up before it was sent when the allowance ahead of it is already in the network's hands, and the site's deadline is the reason. */
+export const ALLOWANCE_SENT_FAILURE = `the site stopped accepting the payment before the deposit was sent${ALLOWANCE_SENT_SUFFIX}`
 
 /** How long a refusal of bytes the explorer does not know yet is waited out: the node may say "already known" before the explorer has indexed the transaction. */
 export const REFUSAL_GRACE_MS = 600_000

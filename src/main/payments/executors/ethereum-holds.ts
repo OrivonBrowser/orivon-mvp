@@ -88,7 +88,9 @@ export function releaseHold (nonces: NonceLedger, state: LegState, graces: Grace
 
 /**
  * Tells the ledger whether a leg that is sent and not in a block waits behind a nonce no transaction is known at: the chain's count is below the leg's nonce and
- * no hold is on the nonce it stands at, `also` being nonces of the same leg. The count only moves up, so a leg that stands behind one for long is stuck there.
+ * the ledger tracks no transaction at the nonce it stands at (a hold, or a payment the person let go that is still followed), `also` being nonces of the same leg. The
+ * count only moves up, so a leg that stands behind one for long is stuck there. A transaction made outside the ledger at that nonce (a send from outside Orivon, the
+ * same Account in another wallet) is not tracked either, and only if it is underpriced is it told as missing: that is the cost of not asking the node for its pool.
  */
 export async function watchGap (deps: HeldStep, state: LegState, signal: AbortSignal, also: readonly number[] = []): Promise<void> {
   if (state.phase !== 'broadcast' || state.nonce === undefined) return

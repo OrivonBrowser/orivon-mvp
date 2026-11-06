@@ -10,7 +10,7 @@ import { createNonceLedger, GAP_AFTER_MS, PROBE_EVERY_MS } from '../nonce-ledger
 import type { After, NonceLedger } from '../nonce-ledger.js'
 import { channelRig, CONTRACT, ETH_INPUT, preparedFor, quoteFor } from './channel-rig.js'
 import type { EthWorld } from './rig.js'
-import { ask, ETH_ADDRESS, PAYEE, PAYER, rig, waitsForAddress } from './rig.js'
+import { ask, ETH_ADDRESS, PAYEE, PAYER, receiptOf, rig, waitsForAddress } from './rig.js'
 import { swapRig } from './uniswap-rig.js'
 
 const KEY = `1:${ETH_ADDRESS.toLowerCase()}`
@@ -227,6 +227,37 @@ describe('a leg sent behind a nonce nothing is known at', () => {
     expect(nonces.holdOn(state.txid)).toEqual({ missing: 5 })
     nonces.letGo(state.txid)
     expect(await nonces.exclusive(KEY, async (floor) => floor)).toBe(5)
+  })
+
+  it('is let go of the address and not of the payment: its steps hold nothing, the next payments take the missing nonce and then pass the leg\'s own, and a block shows the leg', async () => {
+    const { plain, nonces, executor, state } = await behindGap()
+    const eth = ethereumAsset('mainnet', 'ETH')
+    const sent = await executor.advance(state, plain.signal)
+    plain.clock.now += GAP_AFTER_MS
+    await executor.advance(sent, plain.signal)
+    nonces.letGo(state.txid)
+    expect(await executor.advance(sent, plain.signal)).toMatchObject({ phase: 'broadcast' })
+    expect(nonces.holdOn(state.txid)).toEqual({ letGo: 5 })
+
+    const second = await executor.start(await plain.confirm(ask(eth, 10n ** 17n), PAYEE), plain.signal)
+    expect(second.nonce).toBe(5)
+    // A block shows the second payment; the leg's transaction, at the next nonce, is still in the pool.
+    plain.eth.world.count = 6
+    plain.eth.world.receipts.set(second.txid, { receipt: receiptOf(second.txid, 1), verified: true })
+    expect(await executor.advance(second, plain.signal)).toMatchObject({ phase: 'done' })
+    const third = await executor.start(await plain.confirm(ask(eth, 10n ** 17n), PAYEE), plain.signal)
+    expect(third.nonce).toBe(7)
+    // The third payment waits behind the leg, which the ledger still follows: it is not a transaction missing from the address.
+    const thirdSent = await executor.advance(third, plain.signal)
+    plain.clock.now += GAP_AFTER_MS
+    await executor.advance(thirdSent, plain.signal)
+    expect(nonces.holdOn(third.txid)).toEqual({})
+
+    plain.eth.world.count = 8
+    plain.eth.world.receipts.set(state.txid, { receipt: receiptOf(state.txid, 1), verified: true })
+    expect(await executor.advance(sent, plain.signal)).toMatchObject({ phase: 'done' })
+    expect(nonces.holdOn(state.txid)).toBeUndefined()
+    expect(nonces.heldAt(KEY, 6)).toBe(false)
   })
 
   it('is not said to be stuck while a hold is on the nonce it waits behind, which is a payment still on its way', async () => {

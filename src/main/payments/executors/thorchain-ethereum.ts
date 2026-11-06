@@ -12,9 +12,9 @@ import { readSignedTransaction } from '../../../wallet/eth/eth-signed.js'
 import { MAINNET_CHAIN_ID } from '../../../wallet/eth/tokens.js'
 import { decodeApprove, encodeApprove, encodeDepositWithExpiry, readDepositEvent } from '../../../wallet/eth/thorchain-calls.js'
 import type { ConfirmedLeg, Graces, LegState } from './executor.js'
-import { ALLOWANCE_SENT_FAILURE, failed, isAbsorbing, LegError, NOT_SENT_FAILURE, refuse, refuseFee, refuseFeeBounds, sentLately, stampSend, undelivered } from './executor.js'
+import { ALLOWANCE_SENT_FAILURE, ALLOWANCE_SENT_SUFFIX, failed, isAbsorbing, LegError, NOT_SENT_FAILURE, refuse, refuseFee, refuseFeeBounds, sentLately, stampSend, undelivered } from './executor.js'
 import { advanceEthereum } from './ethereum-transfer.js'
-import { giveBack as giveBackNonces, holdLeg, releaseHold } from './ethereum-holds.js'
+import { giveBack as giveBackNonces, holdLeg, holdStep, releaseHold } from './ethereum-holds.js'
 import type { NonceLedger } from './nonce-ledger.js'
 import type { EthReceipt, EthTransaction } from './ports.js'
 import { PortError } from './ports.js'
@@ -190,7 +190,9 @@ async function endUnsent (deps: EthereumDepositDeps, state: ThorchainState, sign
   const approval = state.swap.approval
   const approvalHeld = approval === undefined ? false : await deps.ports.eth.isKnown(approval.txid, signal).catch(() => undefined)
   if (approvalHeld === undefined) return undefined
-  const failure = why === undefined ? (approvalHeld ? ALLOWANCE_SENT_FAILURE : NOT_SENT_FAILURE) : approvalHeld ? `${why}; its allowance was sent` : why
+  // An allowance the network holds goes on holding the address on its own, as the allowance of a swap does: the deposit's hold ends with the leg.
+  if (approvalHeld && approval !== undefined) holdStep(deps.nonces, deps.ports.eth, deps.graces, { chainId: state.chainId ?? MAINNET_CHAIN_ID, from: state.from, nonce: approval.nonce, txid: approval.txid, sentAt: state.broadcastAt ?? state.signedAt })
+  const failure = why === undefined ? (approvalHeld ? ALLOWANCE_SENT_FAILURE : NOT_SENT_FAILURE) : approvalHeld ? `${why}${ALLOWANCE_SENT_SUFFIX}` : why
   return giveUp(deps, state, failure, { approvalHeld })
 }
 
