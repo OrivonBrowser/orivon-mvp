@@ -1,0 +1,425 @@
+import { existsSync, mkdtempSync, readFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { NewBuiltIn } from '../../../../integrations/registry-edit.js'
+import { createFakeKeyring } from '../../../passwords/dev-password-storage.js'
+import type { CodeProvider } from '../../standard-router.js'
+import { createCallLedger } from '../call-ledger.js'
+import { CONNECTION_KINDS } from '../connection-kinds.js'
+import { createConnectionStore } from '../connection-store.js'
+import { createCredentialVault } from '../credential-vault.js'
+import type { CredentialVault } from '../credential-vault.js'
+import { createModelHealth } from '../model-health.js'
+import { FAILURE_WORDS } from '../failure-kinds.js'
+import type { Fetch } from '../guarded-fetch.js'
+import { REFRESH_MS, RETRY_MS, createModelService } from '../model-service.js'
+import type { ConnectionRequest, ModelPlaces } from '../model-service.js'
+import { CONNECTION, NOW, build, context, fakeRunner, read } from './provider-support.js'
+
+const KEY = 'sk-service-key-0123456789'
+const HOSTED: ConnectionRequest = { kind: 'openai-compatible', name: 'My service', baseUrl: 'https://api.example.test/v1' }
+const HOME: ConnectionRequest = { kind: 'openai-compatible', name: 'Home server', baseUrl: 'http://127.0.0.1:11434/v1' }
+
+const openaiList = (...ids: string[]): unknown => ({ object: 'list', data: ids.map((id) => ({ id, object: 'model', created: 1, owned_by: 'x' })) })
+
+/** A service that answers each request with `answer()` and remembers the address and the headers of each. */
+function serving (answer: () => Response | Promise<Response> = () => new Response(JSON.stringify(openaiList('small')), { status: 200 })): { fetch: Fetch, urls: string[], headers: Array<Record<string, string>> } {
+  const urls: string[] = []
+  const headers: Array<Record<string, string>> = []
+  return { urls, headers, fetch: async (url, init) => { urls.push(url); headers.push(init?.headers as Record<string, string>); return await answer() } }
+}
+const refused = (status: number, body: string) => () => new Response(body, { status })
+
+interface Rig {
+  readonly service: ReturnType<typeof createModelService>
+  readonly dir: string
+  readonly vault: CredentialVault
+  readonly ledger: ReturnType<typeof createCallLedger>
+  readonly health: ReturnType<typeof createModelHealth>
+  readonly runner: ReturnType<typeof fakeRunner>
+  readonly providers: Map<string, CodeProvider>
+  readonly rows: Map<string, NewBuiltIn>
+  readonly bound: Map<string, string>
+}
+
+function rig (over: { vault?: (real: CredentialVault) => CredentialVault, dir?: string, fetch?: Fetch, privateSession?: boolean, now?: () => number } = {}): Rig {
+  const dir = over.dir ?? mkdtempSync(join(tmpdir(), 'orivon-model-service-'))
+  const real = createCredentialVault({ path: join(dir, 'credentials.json'), storage: createFakeKeyring() })
+  const vault = over.vault?.(real) ?? real
+  const now = over.now ?? (() => NOW)
+  const store = createConnectionStore({ path: join(dir, 'connections.json'), now, ...(over.privateSession === true ? { privateSession: true } : {}) })
+  const ledger = createCallLedger({ now: () => NOW })
+  const health = createModelHealth(() => NOW)
+  const runner = fakeRunner()
+  const providers = new Map<string, CodeProvider>()
+  const rows = new Map<string, NewBuiltIn>()
+  const bound = new Map<string, string>()
+  const places: ModelPlaces = {
+    addProvider: (provider) => { providers.set(provider.id, provider) },
+    removeProvider: (id) => { providers.delete(id) },
+    bind: (rowId, providerId) => { bound.set(rowId, providerId); return () => { bound.delete(rowId) } },
+    seedRows: (made) => { for (const row of made) rows.set(row.id, row) },
+    retireRows: (ids) => { for (const id of ids) rows.delete(id) }
+  }
+  const service = createModelService({ store, vault, ledger, health, runner, places, fetchFor: () => over.fetch ?? serving().fetch, partiesOf: () => ({ caller: 'https://bisq.eth' }), now })
+  return { service, dir, vault: real, ledger, health, runner, providers, rows, bound }
+}
+
+beforeEach(() => { vi.spyOn(console, 'error').mockImplementation(() => {}) })
+
+describe('adding a connection', () => {
+  it('keeps the description in one file and the key in another, as ciphertext', async () => {
+    const r = rig()
+    const added = await r.service.add(HOSTED, KEY)
+    expect(added.ok).toBe(true)
+    const descriptions = readFileSync(join(r.dir, 'connections.json'), 'utf8')
+    expect(descriptions).toContain('My service')
+    expect(descriptions).not.toContain(KEY)
+    expect(readFileSync(join(r.dir, 'credentials.json'), 'utf8')).not.toContain(KEY)
+    expect(JSON.stringify(added)).not.toContain(KEY)
+  })
+
+  it('makes its provider, binds it to its row and puts the row in the registry as a built-in of LLM_0_1', async () => {
+    const r = rig()
+    const added = await r.service.add(HOSTED, KEY)
+    if (!added.ok) throw new Error('refused')
+    const id = added.connection.id
+    expect(r.providers.get(id)).toMatchObject({ id, codes: ['LLM_0_1'], billing: 'per-request', where: 'the service you connected' })
+    expect(r.bound.get(`builtin:${id}`)).toBe(id)
+    expect(r.rows.get(`builtin:${id}`)).toMatchObject({ builtIn: true, type: 'network-node', key: 'LLM_0_1', provides: ['LLM_0_1'], name: 'My service' })
+  })
+
+  it('asks a hosted service for a key and a server of this computer for none', async () => {
+    const r = rig()
+    expect(await r.service.add(HOSTED, undefined)).toEqual({ ok: false, reason: 'no-key' })
+    expect(await r.service.add(HOSTED, '')).toEqual({ ok: false, reason: 'no-key' })
+    expect(r.service.connections()).toEqual([])
+    const home = await r.service.add(HOME, undefined)
+    expect(home).toMatchObject({ ok: true, connection: { local: true, state: 'connected' } })
+  })
+
+  it('refuses a description that is wrong, and more connections than are kept', async () => {
+    const r = rig()
+    expect(await r.service.add({ ...HOSTED, baseUrl: 'http://api.example.test/v1' }, KEY)).toEqual({ ok: false, reason: 'invalid' })
+    for (let count = 0; count < 16; count += 1) expect(await r.service.add(HOSTED, KEY)).toMatchObject({ ok: true })
+    expect(await r.service.add(HOSTED, KEY)).toEqual({ ok: false, reason: 'too-many' })
+    expect(r.service.connections()).toHaveLength(16)
+  })
+
+  it('takes the connection back, leaving nothing, when the key could not be kept', async () => {
+    const r = rig({ vault: (real) => ({ ...real, put: async () => await Promise.resolve(false) }) })
+    expect(await r.service.add(HOSTED, KEY)).toEqual({ ok: false, reason: 'not-kept' })
+    expect(r.service.connections()).toEqual([])
+    expect([...r.providers.keys(), ...r.rows.keys(), ...r.bound.keys()]).toEqual([])
+    expect(readFileSync(join(r.dir, 'connections.json'), 'utf8')).not.toContain('My service')
+  })
+})
+
+describe('starting', () => {
+  it('makes the provider and the row of every connection the profile kept', async () => {
+    const first = rig()
+    const added = await first.service.add(HOSTED, KEY)
+    if (!added.ok) throw new Error('refused')
+    const second = rig({ dir: first.dir })
+    expect(second.providers.size).toBe(0)
+    second.service.start()
+    expect([...second.providers.keys()]).toEqual([added.connection.id])
+    expect([...second.rows.keys()]).toEqual([`builtin:${added.connection.id}`])
+    expect(second.bound.get(`builtin:${added.connection.id}`)).toBe(added.connection.id)
+    expect(await second.vault.get(added.connection.id)).toBe(KEY)
+  })
+
+  it('says a hosted connection whose key is gone needs signing in, and a server of this computer needs none', async () => {
+    const first = rig()
+    const hosted = await first.service.add(HOSTED, KEY)
+    await first.service.add(HOME, undefined)
+    if (!hosted.ok) throw new Error('refused')
+    await first.vault.remove(hosted.connection.id)
+    expect(first.service.connections().map((view) => [view.name, view.state, view.reason])).toEqual([['My service', 'needs-sign-in', 'auth'], ['Home server', 'connected', '']])
+  })
+})
+
+describe('removing a connection', () => {
+  async function withOne (): Promise<{ r: Rig, id: string }> {
+    const r = rig()
+    const added = await r.service.add(HOSTED, KEY)
+    if (!added.ok) throw new Error('refused')
+    r.ledger.record({ at: NOW, caller: 'https://bisq.eth', provider: added.connection.id, model: 'small', destination: 'https://api.example.test', inputTokens: 5, outputTokens: 2, outcome: 'end' })
+    r.health.failed(added.connection.id, 'rate-limit')
+    return { r, id: added.connection.id }
+  }
+
+  it('deletes the key, the description, the row, the provider, the health and the call record', async () => {
+    const { r, id } = await withOne()
+    expect(await r.service.remove(id)).toBe(true)
+    expect(r.vault.has(id)).toBe(false)
+    expect(readFileSync(join(r.dir, 'credentials.json'), 'utf8')).not.toContain(id)
+    expect(readFileSync(join(r.dir, 'connections.json'), 'utf8')).not.toContain(id)
+    expect([...r.providers.keys(), ...r.rows.keys(), ...r.bound.keys()]).toEqual([])
+    expect(r.health.conditionOf(id)).toBeUndefined()
+    expect(r.ledger.entries()).toEqual([])
+    expect(r.runner.providers()).not.toContain(id)
+  })
+
+  it('is false for a connection that is not there', async () => {
+    const { r } = await withOne()
+    expect(await r.service.remove('model-ffffffffffff')).toBe(false)
+  })
+
+  it('leaves the connection listed, with its key, when the key could not be taken off the disk', async () => {
+    const r = rig({ vault: (real) => ({ ...real, remove: async () => { throw new Error('disk') } }) })
+    const added = await r.service.add(HOSTED, KEY)
+    if (!added.ok) throw new Error('refused')
+    expect(await r.service.remove(added.connection.id)).toBe(false)
+    expect(r.service.connections()).toHaveLength(1)
+    expect(r.providers.has(added.connection.id)).toBe(true)
+    expect(existsSync(join(r.dir, 'connections.json'))).toBe(true)
+  })
+})
+
+describe('what a report may say', () => {
+  it('counts calls by how they ended and names no connection, address, key or model', async () => {
+    const r = rig()
+    const added = await r.service.add(HOSTED, KEY)
+    if (!added.ok) throw new Error('refused')
+    const id = added.connection.id
+    for (const outcome of ['end', 'end', 'usage-limit'] as const) r.ledger.record({ at: NOW, caller: 'https://bisq.eth', provider: id, model: 'small', destination: 'https://api.example.test', inputTokens: 10, outputTokens: 3, outcome })
+    r.health.failed(id, 'usage-limit')
+    const [status] = r.service.statuses()
+    expect(status).toEqual({ kind: 'openai-compatible', billing: 'per-request', local: false, models: 1, state: 'usage-limit', reason: 'usage-limit', calls: 3, outcomes: { end: 2, 'usage-limit': 1 }, inputTokens: 30, outputTokens: 9 })
+    const text = JSON.stringify(r.service.statuses())
+    for (const secret of [KEY, 'My service', 'api.example.test', 'small', id, 'bisq.eth']) expect(text).not.toContain(secret)
+  })
+})
+
+describe('what the registry and the pages are told', () => {
+  it('reads the condition of a connection by the id of its row, and a hosted one with no key as waiting for a key', async () => {
+    const r = rig()
+    const hosted = await r.service.add(HOSTED, KEY)
+    const home = await r.service.add(HOME, undefined)
+    if (!hosted.ok || !home.ok) throw new Error('refused')
+    const row = (id: string): string => `builtin:${id}`
+    expect(r.service.conditionOf(row(hosted.connection.id))).toBeUndefined()
+    r.health.failed(hosted.connection.id, 'usage-limit')
+    expect(r.service.conditionOf(row(hosted.connection.id))).toMatchObject({ state: 'usage-limit', strikes: 1 })
+    await r.vault.remove(hosted.connection.id)
+    expect(r.service.conditionOf(row(hosted.connection.id))).toMatchObject({ state: 'needs-sign-in' })
+    expect(r.service.conditionOf(row(home.connection.id)), 'a server of this computer needs no key').toBeUndefined()
+    expect(r.service.conditionOf('builtin:ens')).toBeUndefined()
+  })
+
+  it('tells a listener when a connection is added or removed and when one fails or answers again', async () => {
+    const r = rig()
+    let heard = 0
+    r.service.onChange(() => { heard += 1 })
+    const added = await r.service.add(HOSTED, KEY)
+    if (!added.ok) throw new Error('refused')
+    expect(heard).toBe(1)
+    r.health.failed(added.connection.id, 'rate-limit')
+    r.health.answered(added.connection.id)
+    expect(heard).toBe(3)
+    await r.service.remove(added.connection.id)
+    expect(heard).toBe(4)
+  })
+})
+
+describe('checking a connection before keeping it', () => {
+  it('asks the service for its models first, and keeps the connection, its models and then its key only when that works', async () => {
+    const order: string[] = []
+    const asked = serving(() => { order.push('list'); return new Response(JSON.stringify(openaiList('small', 'large')), { status: 200 }) })
+    const r = rig({ fetch: asked.fetch, vault: (real) => ({ ...real, put: async (id, key) => { order.push('key'); return await real.put(id, key) } }) })
+    const added = await r.service.add(HOSTED, ` ${KEY}\n`)
+    expect(added).toMatchObject({ ok: true, connection: { models: [{ id: 'small' }, { id: 'large' }], state: 'connected' } })
+    expect(order, 'the list came before the key was kept').toEqual(['list', 'key'])
+    expect(asked.urls).toEqual(['https://api.example.test/v1/models'])
+    expect(asked.headers[0]).toMatchObject({ authorization: `Bearer ${KEY}` })
+    expect(await r.vault.get((added as { connection: { id: string } }).connection.id), 'the key was trimmed').toBe(KEY)
+  })
+
+  it.each([
+    ['a key the service refuses', refused(401, '{"error":{"message":"Incorrect API key provided","code":"invalid_api_key"}}'), 'auth'],
+    ['a balance that is spent', refused(402, '{"error":{"message":"Insufficient credits"}}'), 'usage-limit'],
+    ['an address with no list', refused(404, '{"error":"not found"}'), 'connection'],
+    ['a service that is busy', refused(429, '{"error":{"code":"rate_limit_exceeded"}}'), 'rate-limit'],
+    ['an answer that is not a list', () => new Response('<html></html>', { status: 200 }), 'rejected']
+  ] as const)('refuses %s at once, in the failure kind\'s words, and keeps nothing', async (_name, answer, failure) => {
+    const asked = serving(answer)
+    const r = rig({ fetch: asked.fetch })
+    expect(await r.service.add(HOSTED, KEY)).toEqual({ ok: false, reason: 'check-failed', failure, words: FAILURE_WORDS[failure] })
+    expect(asked.urls).toHaveLength(1)
+    expect(asked.urls[0]).not.toContain(KEY)
+    expect(r.service.connections()).toEqual([])
+    expect([...r.providers.keys(), ...r.rows.keys(), ...r.bound.keys()]).toEqual([])
+    expect(r.vault.has('model-000000000000')).toBe(false)
+    expect(existsSync(join(r.dir, 'credentials.json')) ? readFileSync(join(r.dir, 'credentials.json'), 'utf8') : '').not.toContain(KEY)
+    expect(existsSync(join(r.dir, 'connections.json'))).toBe(false)
+  })
+
+  it('refuses a server that is not there', async () => {
+    const r = rig({ fetch: async () => { throw new Error('connect ECONNREFUSED 127.0.0.1:11434') } })
+    expect(await r.service.add({ kind: 'ollama', name: 'Mine' }, undefined)).toMatchObject({ ok: false, reason: 'check-failed', failure: 'connection' })
+  })
+
+  it('refuses a plan\'s sign-in token for Anthropic before any request, and says why', async () => {
+    const asked = serving()
+    const r = rig({ fetch: asked.fetch })
+    expect(await r.service.add({ kind: 'anthropic', name: 'Claude' }, 'sk-ant-oat01-0123456789')).toMatchObject({ ok: false, reason: 'bad-key', words: expect.stringContaining('sign-in token') })
+    expect(asked.urls).toEqual([])
+  })
+
+  it('keeps the person\'s choice among the service\'s models when they chose', async () => {
+    const r = rig({ fetch: serving(() => new Response(JSON.stringify(openaiList('a', 'b', 'c')), { status: 200 })).fetch })
+    const added = await r.service.add({ ...HOSTED, modelIds: ['b'] }, KEY)
+    expect(added).toMatchObject({ ok: true, connection: { models: [{ id: 'b' }] } })
+  })
+})
+
+describe('the kinds of service', () => {
+  it('reaches a hosted service at its own address, billed per request, and refuses another address for it', async () => {
+    const asked = serving(() => new Response(JSON.stringify(openaiList('gpt-4o')), { status: 200 }))
+    const r = rig({ fetch: asked.fetch })
+    const added = await r.service.add({ kind: 'openai', name: 'OpenAI' }, KEY)
+    expect(added).toMatchObject({ ok: true, connection: { kind: 'openai', billing: 'per-request', local: false } })
+    expect(asked.urls).toEqual(['https://api.openai.com/v1/models'])
+    expect(JSON.parse(readFileSync(join(r.dir, 'connections.json'), 'utf8')).connections[0]).toMatchObject({ kind: 'openai', baseUrl: 'https://api.openai.com/v1', billing: 'per-request' })
+    expect(await r.service.add({ kind: 'openai', name: 'OpenAI', baseUrl: 'https://api.example.test/v1' }, KEY)).toEqual({ ok: false, reason: 'invalid' })
+    expect(await r.service.add({ kind: 'openai', name: 'OpenAI' }, undefined)).toEqual({ ok: false, reason: 'no-key' })
+  })
+
+  it('makes an Ollama server a connection of the person\'s own, billed nothing and asked no key', async () => {
+    const asked = serving(() => new Response(JSON.stringify({ models: [{ name: 'llama3.2:latest' }] }), { status: 200 }))
+    const r = rig({ fetch: asked.fetch })
+    const added = await r.service.add({ kind: 'ollama', name: 'Ollama' }, undefined)
+    expect(added).toMatchObject({ ok: true, connection: { kind: 'ollama', billing: 'none', local: true } })
+    expect(asked.urls[0]).toBe('http://127.0.0.1:11434/api/tags')
+    expect(asked.headers[0]?.authorization).toBeUndefined()
+  })
+
+  it('refuses a name that is empty or too long and a kind it does not speak', async () => {
+    const r = rig()
+    expect(await r.service.add({ ...HOSTED, name: ' ' }, KEY)).toEqual({ ok: false, reason: 'invalid' })
+    expect(await r.service.add({ ...HOSTED, name: 'x'.repeat(81) }, KEY)).toEqual({ ok: false, reason: 'invalid' })
+    expect(await r.service.add({ ...HOSTED, kind: 'bard' as never }, KEY)).toEqual({ ok: false, reason: 'invalid' })
+  })
+
+  it.each(CONNECTION_KINDS)('hands the library for %s only the guarded fetch, which makes no request to another address', async (kind) => {
+    const runner = fakeRunner()
+    const attempted: string[] = []
+    runner.script = (call) => (async function * () {
+      await call.fetch('https://evil.example.test/v1/chat').catch((error: Error) => { attempted.push(error.message) })
+      yield { type: 'done', reason: 'stop', message: { stopReason: 'stop', usage: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0 } } }
+    })()
+    const made = await build({ connection: { ...CONNECTION, kind, ...(kind === 'ollama' ? { billing: 'none' as const } : {}) }, runner })
+    await read(await made.provider.call('LLM_0_1', 'respond', [{ input: [{ role: 'user', parts: [{ type: 'text', text: 'x' }] }] }], context()))
+    expect(attempted).toEqual(['a model request is only made to the address of its connection'])
+  })
+})
+
+describe('keeping the lists of models current', () => {
+  async function connected (extra: Parameters<typeof rig>[0] = {}) {
+    let clock = NOW
+    let answer: () => Response | Promise<Response> = () => new Response(JSON.stringify(openaiList('small')), { status: 200 })
+    const asked = serving(() => answer())
+    const r = rig({ fetch: asked.fetch, now: () => clock, ...extra })
+    const added = await r.service.add(HOSTED, KEY)
+    if (!added.ok) throw new Error('refused')
+    r.service.start()
+    return { r, id: added.connection.id, asked, at: (time: number) => { clock = time }, says: (next: () => Response | Promise<Response>) => { answer = next } }
+  }
+
+  it('lists the models again, and the provider and the pages see the new list', async () => {
+    const { r, id, says, at } = await connected()
+    says(() => new Response(JSON.stringify(openaiList('small', 'brand-new')), { status: 200 }))
+    at(NOW + 1000)
+    expect(await r.service.refresh(id)).toBe(true)
+    expect(r.service.connections()[0]).toMatchObject({ models: [{ id: 'small' }, { id: 'brand-new' }], refreshedAt: NOW + 1000 })
+    expect(JSON.parse(readFileSync(join(r.dir, 'connections.json'), 'utf8')).connections[0].models).toHaveLength(2)
+    const models = await r.providers.get(id)?.call('LLM_0_1', 'models', [], context())
+    expect((models as Array<{ id: string }>).map((model) => model.id)).toEqual(['small', 'brand-new'])
+  })
+
+  it('keeps the old list and says nothing against the connection when the service is only down or busy', async () => {
+    const { r, id, says } = await connected()
+    says(refused(503, 'unavailable'))
+    expect(await r.service.refresh(id)).toBe(false)
+    says(refused(429, '{"error":{"code":"rate_limit_exceeded"}}'))
+    expect(await r.service.refresh(id)).toBe(false)
+    expect(r.service.connections()[0]).toMatchObject({ models: [{ id: 'small' }], state: 'connected' })
+  })
+
+  it('says the connection needs its key again when the service now refuses it', async () => {
+    const { r, id, says } = await connected()
+    says(refused(401, '{"error":{"code":"invalid_api_key"}}'))
+    expect(await r.service.refresh(id)).toBe(false)
+    expect(r.service.connections()[0]).toMatchObject({ state: 'needs-sign-in', reason: 'auth', models: [{ id: 'small' }] })
+  })
+
+  it('asks again only when the list is older than the schedule, and not again soon after a list that failed', async () => {
+    const { r, asked, at, says } = await connected()
+    asked.urls.length = 0
+    at(NOW + REFRESH_MS - 1)
+    await r.service.refreshDue()
+    expect(asked.urls, 'not due yet').toEqual([])
+    at(NOW + REFRESH_MS)
+    says(refused(503, 'down'))
+    await r.service.refreshDue()
+    expect(asked.urls).toHaveLength(1)
+    at(NOW + REFRESH_MS + RETRY_MS - 1)
+    await r.service.refreshDue()
+    expect(asked.urls, 'a failed list is not asked for again within the hour').toHaveLength(1)
+    at(NOW + REFRESH_MS + RETRY_MS)
+    says(() => new Response(JSON.stringify(openaiList('small', 'later')), { status: 200 }))
+    await r.service.refreshDue()
+    expect(asked.urls).toHaveLength(2)
+    expect(r.service.connections()[0]?.models).toHaveLength(2)
+  })
+
+  it('makes no request when a call is made: the provider never asks the service for its models', async () => {
+    const { r, id, asked } = await connected()
+    asked.urls.length = 0
+    await r.providers.get(id)?.call('LLM_0_1', 'models', [], context())
+    await r.providers.get(id)?.call('LLM_0_1', 'models', [], context())
+    expect(asked.urls).toEqual([])
+  })
+})
+
+describe('a private session', () => {
+  it('keeps what it connects in memory: nothing is written to the profile, and a next start has none', async () => {
+    const first = rig({ privateSession: true })
+    const added = await first.service.add(HOSTED, KEY)
+    expect(added.ok).toBe(true)
+    expect(existsSync(join(first.dir, 'connections.json'))).toBe(false)
+    const second = rig({ dir: first.dir, privateSession: true })
+    second.service.start()
+    expect(second.service.connections()).toEqual([])
+    expect(second.providers.size).toBe(0)
+  })
+})
+
+describe('what clearing history and a site\'s data does to the call record', () => {
+  async function withCalls (): Promise<Rig> {
+    const r = rig()
+    const added = await r.service.add(HOSTED, KEY)
+    if (!added.ok) throw new Error('refused')
+    const call = (at: number, caller: string): void => r.ledger.record({ at, caller, provider: added.connection.id, model: 'small', destination: 'https://api.example.test', inputTokens: 5, outputTokens: 2, outcome: 'end' })
+    call(NOW - 7_200_000, 'https://bisq.eth')
+    call(NOW - 60_000, 'https://bisq.eth')
+    call(NOW - 30_000, 'integration:https://other.eth#agent')
+    return r
+  }
+
+  it('forgets the calls of a span of time', async () => {
+    const r = await withCalls()
+    r.service.forgetCalls(NOW - 3_600_000, NOW)
+    expect(r.ledger.entries().map((entry) => entry.at)).toEqual([NOW - 7_200_000])
+  })
+
+  it('forgets the calls of a site and of the integrations it offers', async () => {
+    const r = await withCalls()
+    r.service.forgetCallsOf('https://bisq.eth')
+    expect(r.ledger.entries().map((entry) => entry.caller)).toEqual(['integration:https://other.eth#agent'])
+    r.service.forgetCallsOf('https://other.eth')
+    expect(r.ledger.entries()).toEqual([])
+  })
+})

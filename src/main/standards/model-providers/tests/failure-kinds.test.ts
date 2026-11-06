@@ -1,0 +1,65 @@
+import { describe, expect, it } from 'vitest'
+import { FAILURE_KINDS, FAILURE_WORDS, classifyFailure, failureError, failureKindOf } from '../failure-kinds.js'
+import type { FailureEvidence, FailureKind } from '../failure-kinds.js'
+
+const body = (code: string, message = 'x'): string => JSON.stringify({ error: { code, message } })
+
+describe('the kind of a failed call', () => {
+  it.each<[string, FailureEvidence, FailureKind]>([
+    ['the plan code OpenAI sends when a shared plan is spent', { status: 429, body: body('subscription_sharing_usage_limit_exceeded') }, 'usage-limit'],
+    ['the plan code for an individual in a workplace', { status: 429, body: body('subscription_sharing_workplace_individual_usage_limit_exceeded') }, 'usage-limit'],
+    ['the code of a spent quota, which wears a 429', { status: 429, body: body('insufficient_quota') }, 'usage-limit'],
+    ['the plan code the Codex route sends', { status: 429, body: body('usage_limit_reached') }, 'usage-limit'],
+    ['a balance too low, under a 400', { status: 400, body: body('invalid_request_error', 'Your credit balance is too low to access the API') }, 'usage-limit'],
+    ['a payment required status', { status: 402 }, 'usage-limit'],
+    ['a team that used all its credits', { status: 403, body: 'Your team has either used all available credits or reached its monthly spending limit' }, 'usage-limit'],
+    ['a rejected key', { status: 401, body: body('invalid_api_key') }, 'auth'],
+    ['a forbidden key', { status: 403 }, 'auth'],
+    ['a key the provider reports as not valid, under a 400', { status: 400, body: body('API_KEY_INVALID', 'API key not valid') }, 'auth'],
+    ['a plain rate limit', { status: 429, body: body('rate_limit_exceeded') }, 'rate-limit'],
+    ['an overloaded service', { status: 529, body: '{"type":"error","error":{"type":"overloaded_error"}}' }, 'rate-limit'],
+    ['a payload the provider refuses as too large', { status: 413 }, 'too-large'],
+    ['a context length error under a 400', { status: 400, body: body('context_length_exceeded') }, 'too-large'],
+    ['an overflow the library recognised', { message: 'something no pattern knows', overflow: true }, 'too-large'],
+    ['a model the provider does not have', { status: 404, body: body('model_not_found') }, 'model-unavailable'],
+    ['a local server that has not pulled the model', { status: 400, body: 'model "llama" not found, try pulling it first' }, 'model-unavailable'],
+    ['a gateway timeout', { status: 504 }, 'timeout'],
+    ['a call whose time ran out', { timedOut: true }, 'timeout'],
+    ['a request timeout status', { status: 408 }, 'timeout'],
+    ['a server that refuses the connection', { message: 'connect ECONNREFUSED 127.0.0.1:11434' }, 'connection'],
+    ['a name that does not resolve', { message: 'getaddrinfo ENOTFOUND api.example.test' }, 'connection'],
+    ['a server error', { status: 503 }, 'connection'],
+    ['a stream that ended with no finish', { message: 'Stream ended without finish_reason' }, 'connection'],
+    ['a refusal the other kinds do not name', { status: 400, body: body('invalid_request_error', 'unsupported parameter') }, 'rejected']
+  ])('is read from %s', (_name, evidence, kind) => {
+    expect(classifyFailure(evidence)).toBe(kind)
+  })
+
+  it('reads a usage limit before a rate limit, since vendors send both under a 429', () => {
+    expect(classifyFailure({ status: 429, body: body('subscription_sharing_usage_limit_exceeded', 'rate limit') })).toBe('usage-limit')
+  })
+
+  it('reads only the start of a body', () => {
+    const late = `${' '.repeat(5000)}insufficient_quota`
+    expect(classifyFailure({ status: 400, body: late })).toBe('rejected')
+  })
+})
+
+describe('the error of a failed call', () => {
+  it.each(FAILURE_KINDS)('is unavailable with the reason %s and fixed words', (kind) => {
+    const error = failureError(kind)
+    expect(error.code).toBe('unavailable')
+    expect(error.message).toBe(FAILURE_WORDS[kind])
+    expect(failureKindOf(error)).toBe(kind)
+  })
+
+  it('names no kind for an error of another origin', () => {
+    expect(failureKindOf(new Error('x'))).toBeUndefined()
+    expect(failureKindOf({ platformCode: 'ECONNRESET' })).toBeUndefined()
+    expect(failureKindOf(undefined)).toBeUndefined()
+  })
+
+  it('never puts what the wire said into the words', () => {
+    for (const kind of FAILURE_KINDS) expect(FAILURE_WORDS[kind]).not.toMatch(/sk-|bearer|\{|\}/i)
+  })
+})

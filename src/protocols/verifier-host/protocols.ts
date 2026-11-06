@@ -282,7 +282,7 @@ function startEns (config: HostConfig, deps: HostDeps, tunnel: RoutePace, nodes:
     resolvers.push({ id: 'ens', namespaces: ['.eth'], unprovenAnswerBy: (outcome) => over.unprovenAnswerBy?.(outcome), resolve: async (host, signal) => await (nodes.hasNodes() ? over : off).resolve(host, signal) })
     return { protocol: defineProtocol(ENS, { resolvers }), lightClient: undefined, eth: offEthSource(why) }
   }
-  if (config.lightClient === undefined) return withoutLightClient(config.lightClientOff ?? 'the Ethereum light client is not running, so no .eth name can be verified')
+  if (config.lightClient === undefined) return withoutLightClient(config.lightClientOff ?? 'Helios, the Ethereum light client, is not running, so no .eth name can be verified')
   const reach = lightClientFetch(config.lightClient, route.web, deps.localFetch, 'the light client')
   if ('off' in reach) {
     // Main logs a failed status once per reason, and shows it on the status page and in a report; the host prints nothing for this one.

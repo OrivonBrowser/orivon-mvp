@@ -39,6 +39,18 @@ with a public key, a signature or a text, and never with a seed, a phrase or a p
   of a code this build does not know; they are refused under `m/44'/60'`, `m/44'/1237'`, `m/84'` and `m/86'`, the
   paths a built-in list serves, so a digest cannot stand in for a transaction, a message or an event a built-in decoder
   would have shown.
+- **A Bitcoin payment is signed at the request's own index, and for the payments at the indexes the request names.** The
+  signer signs an input of a PSBT only after deriving the key at the path the input names and finding it is the key the
+  entry names and the key the input pays to, and only at the receive and change keys of the request's own index. A request
+  may also carry `ownIndexes`, a list of at most 100 whole indexes of the same coin and account, and the signer then signs an
+  input at the receive key of one of them, by the same derivation and the same check, never at the change key. Main fills the
+  list for the browser's payments alone, from the addresses the wallet took for the person's own receiving (a Boltz refund's),
+  less any index a separate group of addresses holds, and the Bitcoin Crypto keeps the ones an input of the PSBT names; no page's
+  call carries the field. The signer cannot tell a payments request from a page's, so it does not rely on who asked: a list that
+  is not a short list of whole indexes is refused whole, an index that does not derive the input's script signs nothing, and an
+  index the list leaves out is as unknown to it as before. What the list adds is the receive keys of the person's own seed,
+  which a main process could already be asked to sign with by naming the index as the request's own: it widens how many of the
+  person's addresses one request reaches, not whose.
 - **A private runtime signs only if the switch is on.** A private session forks no signer while the Account's Allow in
   private windows switch is off. With it on, it signs from the opening profile's keystore, which the opener names on the
   command line of the private process (`--orivon-private-keystore=<absolute path>`, only for a private process); the

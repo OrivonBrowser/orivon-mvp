@@ -149,6 +149,7 @@ export function channelRig (settings = { receiptsProvable: true }) {
   const origins: string[] = []
   const deps = (over: Partial<ChannelExecutorDeps> = {}): ChannelExecutorDeps => ({
     now: () => world.now,
+    monotonic: () => world.now,
     receiptsProvable: () => settings.receiptsProvable,
     portsFor: (origin) => { origins.push(origin); return ports },
     sleep: async (ms) => { world.now += ms },

@@ -30,14 +30,14 @@ export const web3: Section = {
     {
       id: 'web3-light-client',
       label: 'Verify .eth names on this computer',
-      help: 'A light client proves what a .eth name points to before its page loads, so nobody has to be trusted to say. Turn it off and no .eth name loads. A change applies at once.',
+      help: 'Helios, the Ethereum light client, proves what a .eth name points to before its page loads, so nobody has to be trusted to say. Turn it off and no .eth name loads. A change applies at once.',
       keywords: ['ethereum', 'ens', 'eth', 'light client', 'helios', 'verify', 'names', 'ipfs'],
       control: { type: 'toggle', key: 'web3.lightClient', disabled: (state) => state.web3.status?.forcedOff === true }
     },
     {
       id: 'web3-forced-off',
       label: 'Switched off from outside',
-      help: 'This run was started with the light client switched off, so the switch above cannot change it. The choice made there applies to a start without that.',
+      help: 'This run was started with Helios switched off, so the switch above cannot change it. The choice made there applies to a start without that.',
       keywords: ['environment', 'variable'],
       control: { type: 'info', text: () => 'Off for this run' },
       visible: (state) => state.web3.status?.forcedOff === true
@@ -45,14 +45,14 @@ export const web3: Section = {
     {
       id: 'web3-eth-gateway',
       label: 'Open .eth.limo addresses as .eth names',
-      help: 'An address like https://vitalik.eth.limo/ goes through a public gateway, which decides what the page is. Orivon opens vitalik.eth itself instead, checked on this computer, and keeps the rest of the address. This applies to .eth.limo and .eth.link pages opened in a tab and to what any page loads from such an address (images, scripts, stylesheets and requests), and not while the light client is off or cannot start. Frames are the one thing that keeps loading through the gateway, because a .eth site refuses to be framed by another site. Sign-ins, wallet connections and data a site keeps under its eth.limo address stay there and are not seen at the .eth name.',
+      help: 'An address like https://vitalik.eth.limo/ goes through a public gateway, which decides what the page is. Orivon opens vitalik.eth itself instead, checked on this computer, and keeps the rest of the address. This applies to .eth.limo and .eth.link pages opened in a tab and to what any page loads from such an address (images, scripts, stylesheets and requests), and not while Helios is off or cannot start. Frames are the one thing that keeps loading through the gateway, because a .eth site refuses to be framed by another site. Sign-ins, wallet connections and data a site keeps under its eth.limo address stay there and are not seen at the .eth name.',
       keywords: ['eth.limo', 'eth.link', 'gateway', 'redirect', 'ens'],
       control: { type: 'toggle', key: 'web3.ethGatewayRedirect' }
     },
     {
       id: 'web3-eth-servers',
       label: 'Ethereum servers',
-      help: "Orivon's servers are the public Ethereum servers Orivon asks by default. With your own, yours are asked instead of Orivon's, and Orivon's are not tried when yours fail: a .eth name waits until yours answer again, and the light client's state below says which one broke. Every answer is still checked on this computer, so a server can stop a .eth site from loading but never make one show the wrong site. A server learns the names you open; an address with a key in it ties them to your account there, even through a tunnel. A server on this computer or your home network is reached directly, never through a tunnel. In a private window that runs through Nym, Orivon's servers are always used. A change applies at once.",
+      help: "Orivon's servers are the public Ethereum servers Orivon asks by default. With your own, yours are asked instead of Orivon's, and Orivon's are not tried when yours fail: a .eth name waits until yours answer again, and the state of Helios below says which one broke. Every answer is still checked on this computer, so a server can stop a .eth site from loading but never make one show the wrong site. A server learns the names you open; an address with a key in it ties them to your account there, even through a tunnel. A server on this computer or your home network is reached directly, never through a tunnel. In a private window that runs through Nym, Orivon's servers are always used. A change applies at once.",
       keywords: ['ethereum', 'ens', 'eth', 'rpc', 'node', 'infura', 'alchemy', 'drpc', 'custom', 'own', 'server', 'servers', 'beacon', 'privacy', 'helios', 'light client'],
       control: { type: 'choice', key: 'web3.ethServers', locked: (state) => state.isHeld('web3.ethServers') }
     },
@@ -67,15 +67,15 @@ export const web3: Section = {
     {
       id: 'web3-eth-beacon',
       label: 'Your beacon server',
-      help: 'Optional. The light client starts from a recent checkpoint, which this server must be able to give. An address has no ? part. Leave it empty to keep asking Orivon\'s beacon server.',
+      help: 'Optional. Helios starts from a recent checkpoint, which this server must be able to give. An address has no ? part. Leave it empty to keep asking Orivon\'s beacon server.',
       keywords: ['beacon', 'consensus', 'ethereum', 'node', 'custom', 'url', 'address', 'checkpoint'],
       control: endpointListControl('web3.ethBeacon', { kind: 'beacon', max: 1, placeholder: 'Add an address, like https://beacon.example.com', empty: "No address added: Orivon's beacon server is asked.", label: 'Add a beacon server address', full: 'Remove the address to add another' }),
       visible: (state) => state.value('web3.ethServers') === 'custom'
     },
     {
       id: 'web3-state',
-      label: 'The light client',
-      keywords: ['status', 'syncing', 'synced', 'state'],
+      label: 'Helios',
+      keywords: ['status', 'syncing', 'synced', 'state', 'light client', 'ethereum'],
       control: { type: 'info', text: (state) => state.web3.status === null ? '' : state.web3.status.view.summary }
     },
     {

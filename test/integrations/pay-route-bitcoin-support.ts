@@ -88,7 +88,7 @@ export function regtestWallet (api: string, first = 7): RegtestWallet {
     chain: {
       tip: async () => await esplora.tip(),
       unspent: async (owner) => (await esplora.utxos(owner)).map((coin) => ({ txid: coin.txid, index: coin.index, sats: coin.sats })),
-      history: async (owner) => (await esplora.addressTxs(owner)).map((touch) => ({ txid: touch.txid, sats: touch.sats })),
+      history: async (owner) => (await esplora.addressTxs(owner)).map((touch) => ({ txid: touch.txid, sats: touch.sats, height: touch.height !== null && touch.height > 0 ? touch.height : null })),
       raw: async (txid) => await esplora.txHex(txid)
     },
     signBitcoin: async (psbt) => {

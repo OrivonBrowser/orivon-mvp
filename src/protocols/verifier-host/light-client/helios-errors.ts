@@ -57,10 +57,10 @@ export function bootstrapFetchFailed (error: unknown): boolean {
 }
 
 /** What Settings and a .eth error page say when the clock stands in the way and the servers' time could not be used to allow for it. */
-export const CLOCK_BEHIND_REASON = "this computer's clock is behind, so the chain's newest blocks look as if they come from the future. Setting the clock right, in the system's date and time settings, lets the light client start"
+export const CLOCK_BEHIND_REASON = "this computer's clock is behind, so the chain's newest blocks look as if they come from the future. Setting the clock right, in the system's date and time settings, lets Helios start"
 
 /** What Settings and a .eth error page say when the newest block looks too old and the servers' time could not be used to tell why. */
-export const CLOCK_AHEAD_REASON = "the newest block looks too old by this computer's clock, which may be set ahead of the chain's. If it is, setting the clock right, in the system's date and time settings, lets the light client start"
+export const CLOCK_AHEAD_REASON = "the newest block looks too old by this computer's clock, which may be set ahead of the chain's. If it is, setting the clock right, in the system's date and time settings, lets Helios start"
 
 /** What they say when the servers agree this computer's clock is right, so the old block is a server's. */
 export function serverBehindReason (seconds: number): string {

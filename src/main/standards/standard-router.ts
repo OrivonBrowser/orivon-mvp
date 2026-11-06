@@ -16,6 +16,8 @@ import type { RoutedStream, UseCall, UseRouter } from '../../broker/use-contract
 import type { CallTracker } from './call-tracker.js'
 import { BUCKET_CAPACITY, REFILL_PER_SECOND, createRateBuckets } from './rate-buckets.js'
 import { openStream, replayFirst } from './stream-session.js'
+import { paymentWalk } from './who-pays.js'
+import type { Billing } from './who-pays.js'
 
 export { BUCKET_CAPACITY, REFILL_PER_SECOND }
 
@@ -54,6 +56,8 @@ export interface CodeProvider {
   readonly keys?: readonly string[]
   /** For a module code, the groups of its functions it answers (a node declared for a profile); a code not named here is answered in every group. */
   readonly groups?: Readonly<Record<string, readonly string[]>>
+  /** How the person pays for its answers; absent, nothing the router needs to weigh. */
+  readonly billing?: Billing
   call (code: string, fn: string, args: readonly unknown[], context: ProviderContext): Promise<unknown>
 }
 
@@ -125,12 +129,28 @@ export interface StandardRouterOptions {
   readonly tracker?: CallTracker | undefined
   /** Who hears which provider answered and which missed its deadline. Read at each call, because what keeps the record starts after the router. */
   readonly outcomes?: (() => ProviderOutcomes | undefined) | undefined
+  /** Whether a call may go on to a provider paid for request by request after one paid for by a plan could not answer; absent, it may not. */
+  readonly fallbackToPerRequest?: (() => boolean) | undefined
 }
 
 /** A deadline shorter than this says nothing against the provider that missed it: a nested call near the end of its chain has little time left. */
 export const MIN_BUDGET_TO_STRIKE_MS = 1_000
 /** A timer may fire this much before the clock reads its moment; an answer that came earlier than the deadline by more is not a miss. */
 const CLOCK_SLACK_MS = 5
+
+const UNREADABLE = Symbol('unreadable answer')
+
+/**
+ * Marks the `invalid` the router raises when a provider answered but its answer is not the shape the call declares. It is no refusal by the network: whatever the
+ * call asked for may have been done, which a caller that sends something needs to tell from a provider that refused the request itself.
+ */
+export function unreadableAnswer<T extends Error> (error: T): T {
+  Object.defineProperty(error, UNREADABLE, { value: true })
+  return error
+}
+
+/** Whether `error` is the router's answer-shape failure (`unreadableAnswer`), as opposed to an `invalid` a provider raised. */
+export const isUnreadableAnswer = (error: unknown): boolean => typeof error === 'object' && error !== null && (error as Record<symbol, unknown>)[UNREADABLE] === true
 
 /** Whether `provider` answers the functions of `group` of the module `moduleCode`. */
 export function answersGroup (provider: CodeProvider, moduleCode: string, group: string): boolean {
@@ -182,7 +202,7 @@ function namespaceOf (name: string): string | null {
   return /^[a-z0-9-]+$/.test(label) ? `.${label}` : null
 }
 
-export function createStandardRouter ({ registry, providers, now, tracker, outcomes }: StandardRouterOptions): StandardRouter {
+export function createStandardRouter ({ registry, providers, now, tracker, outcomes, fallbackToPerRequest }: StandardRouterOptions): StandardRouter {
   const { take } = createRateBuckets(now)
   /** The full context of each one handed to a provider, so a nested call finds the caller and the party the provider never saw. */
   const parents = new WeakMap<ProviderContext, CallContext>()
@@ -322,11 +342,12 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
       code,
       waitWords: module.waitWords
     })
+    const payment = paymentWalk(() => fallbackToPerRequest?.() === true)
     try {
       for (const provider of list) {
         if (context.deadlineAt <= now()) throw fail('timeout', wordsFor('timeout'))
         if ((running.get(heldKey) ?? 0) >= USE_LIMITS.inFlightPerCode) throw fail('limit', wordsFor('limit'))
-        if (outcomes?.()?.asked(provider.id) === false) continue
+        if (!payment.passes(provider) || outcomes?.()?.asked(provider.id) === false) continue
         const asked = now()
         const { handed, controller } = handOut(context, context.deadlineAt, internal)
         const work = new Promise<unknown>((resolve) => {
@@ -338,9 +359,10 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
           value = await settle(work, context, controller, abandoned)
         } catch (error) {
           afterMiss(error, provider, asked, context.deadlineAt, abandoned, false)
+          payment.missed(provider)
           continue
         }
-        if (!answered(code, found.moduleCode, fn, value)) throw fail('invalid', wordsFor('invalid'))
+        if (!answered(code, found.moduleCode, fn, value)) throw unreadableAnswer(fail('invalid', wordsFor('invalid')))
         outcomes?.()?.answered(provider.id)
         return value
       }
@@ -367,11 +389,12 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
       waitWords: module.waitWords
     })
     let handedOver = false
+    const payment = paymentWalk(() => fallbackToPerRequest?.() === true)
     try {
       for (const provider of list) {
         if (endAt <= now()) throw fail('timeout', wordsFor('timeout'))
         if ((running.get(heldKey) ?? 0) >= USE_LIMITS.inFlightPerCode) throw fail('limit', wordsFor('limit'))
-        if (outcomes?.()?.asked(provider.id) === false) continue
+        if (!payment.passes(provider) || outcomes?.()?.asked(provider.id) === false) continue
         const asked = now()
         const { handed, controller } = handOut(context, endAt, internal)
         const session = openStream({
@@ -392,6 +415,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
           head = await session.stream.next()
         } catch (error) {
           afterMiss(error, provider, asked, Math.min(endAt, asked + idleMs), abandoned, true)
+          payment.missed(provider)
           continue
         }
         outcomes?.()?.answered(provider.id)

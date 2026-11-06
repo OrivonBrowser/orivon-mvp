@@ -156,9 +156,12 @@ module defines before the asker sees it. A function that throws is answered `'un
 async generator: each value it yields is an item and the value it returns is the final value. The browser reads it one item at a
 time and checks each item and the final value against the shapes the standard declares. `context.signal` fires when the asker
 cancels, when the stream waits too long for an item or runs too long in all, or when an item or the final value is refused, and
-the browser then calls the iterator's `return()` and drops what it sends after. A function that throws before its first item is
+the browser then calls the iterator's `return()` and drops what it sends after. A function that throws before its first item, with any code, is
 answered `'unavailable'`, so the router walks to the next provider; one that throws after an item has gone ends the stream
-`'unavailable'`, because no other provider takes over a stream already begun. A plain value for a stream function, or an iterable
+`'unavailable'`, because no other provider takes over a stream already begun. An item or a final value that breaks the shape
+the standard declares, or the bytes a stream may carry, is answered the same way and counts as a strike against the integration, so it
+never ends the router's walk with `'invalid'` or `'limit'`. A function of a write section is answered
+`'timeout'` in all these cases, since the write may have left, and that ends the router's walk. A plain value for a stream function, or an iterable
 for any other, is an answer of the wrong shape. A component cannot answer a function that streams.
 
 **Using codes.** `use` has the rules of `orivon.use` (capability-api.md, section `orivon.use`) and one

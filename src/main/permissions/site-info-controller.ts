@@ -6,8 +6,9 @@
 // popover (code-guidelines.md Rule 2).
 
 import type { CapabilityKind, Manifest, Pattern } from '../../contracts/index.js'
-import { isLocalFileKey, isolationKeyFromUrl } from '../../broker/policy/origin.js'
+import { isLocalFileKey, isolationKeyFromUrl, originFromUrl } from '../../broker/policy/origin.js'
 import type { SubsystemContext } from '../registry.js'
+import { modelsSlot } from '../registry-models.js'
 import type { AddOneReply } from '../integrations/install-entry-points.js'
 import { buildSiteInfo, emptySiteInfo } from './site-info.js'
 import { declaredCodeNames } from './declared-code-names.js'
@@ -140,6 +141,8 @@ export interface SiteInfoController {
   turnOn: (origin: string, capability: CapabilityKind, shownPatterns: readonly Pattern[]) => Promise<TurnOnResult>
   turnOff: (origin: string, capability: CapabilityKind) => Promise<void>
   revokePickedPath: (origin: string, pickId: string) => Promise<void>
+  /** Forgets the calls the site, and the integrations it offers, made to the person's AI models: part of deleting the data of a site. */
+  forgetModelCalls: (origin: string) => void
   /** "Delete data" of a local file: its grants, session, saved files and record. False for a key that is not one, or when a step failed. */
   deleteLocalFileData: (key: string) => Promise<boolean>
   /** Gives the first-visit question back for an app that was never let in; false when the origin is not one. */
@@ -206,7 +209,8 @@ export function createSiteInfoController (ctx: SubsystemContext, trustSources: S
 
   async function setTunnel (origin: string, kind: SiteTunnelKind | null): Promise<boolean> {
     const routes = ctx.routes
-    if (routes === undefined || (!trustSources.isOriginServedFromCacheSync(origin) && !canTunnel(origin))) return false
+    // Only a web origin has an entry: nothing of the shell's own (`orivon://`) ever gets one, whatever the loader says it is.
+    if (routes === undefined || originFromUrl(origin) !== origin || (!trustSources.isOriginServedFromCacheSync(origin) && !canTunnel(origin))) return false
     // A window held to Nym keeps every switch where it is (the store refuses it too).
     if (ctx.privateTunnel === 'nym' && kind !== 'nym') return false
     if (kind !== null && (routes.routeSwitch.blockedFor(origin, kind) !== undefined || (kind === 'nym' && nymSwitchedOff(routes)))) return false
@@ -408,6 +412,10 @@ export function createSiteInfoController (ctx: SubsystemContext, trustSources: S
       const broker = ctx.broker
       if (broker === undefined) return
       await broker.revokeUserSelectedPath(origin, pickId)
+    },
+
+    forgetModelCalls (origin) {
+      modelsSlot.get(ctx)?.forgetCallsOf(origin)
     },
 
     async deleteLocalFileData (key) {

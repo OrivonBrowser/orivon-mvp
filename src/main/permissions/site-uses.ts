@@ -5,6 +5,7 @@
 import type { CodeGrant, CodeGrantDuration } from '../../broker/grants/code-grant-storage.js'
 import type { Integration, IntegrationWidget } from '../../contracts/index.js'
 import { providesOf } from '../../integrations/dependency-graph.js'
+import { CHOICE_ROW_ID_PREFIX } from '../../loader/manifest/integrations.js'
 import type { ExtensionSource } from '../extensions/registry.js'
 import { codeFactsOf } from '../consent/code-grant-facts.js'
 import type { CodeIcon } from '../consent/code-grant-words.js'
@@ -160,6 +161,8 @@ export function bringsRows (origin: string, declared: readonly Integration[] | u
   const seen = new Set<string>()
   const rows: BringsRow[] = []
   for (const declaration of declared ?? []) {
+    // A pinned manifest keeps an entry that a fresh read skips, and an install skips it too, so it is not offered.
+    if (declaration.type === 'link-scheme' && declaration.id.startsWith(CHOICE_ROW_ID_PREFIX)) continue
     if (seen.has(declaration.id) || installed.has(registryIdOf(origin, declaration))) continue
     seen.add(declaration.id)
     const code = declaration.onTheFly === true ? providesOf(declaration)[0] : undefined

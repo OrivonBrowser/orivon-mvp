@@ -83,6 +83,7 @@ const SPECS = {
   'sites.idle': { kind: 'enum', options: ['ask', 'block'], default: 'ask' },
   'sites.windowManagement': { kind: 'enum', options: ['ask', 'block'], default: 'ask' },
   'sites.notifications': { kind: 'enum', options: ['ask', 'block'], default: 'ask' },
+  'sites.webgpu': { kind: 'enum', options: ['ask', 'block'], default: 'ask' },
   'sites.devices': { kind: 'enum', options: ['ask', 'block'], default: 'ask' },
   'sites.screenShare': { kind: 'enum', options: ['ask', 'block'], default: 'ask' },
   'sites.autoDownloads': { kind: 'enum', options: ['ask', 'block'], default: 'ask' },
@@ -121,6 +122,8 @@ const SPECS = {
   'consent.softenForLevel4': { kind: 'bool', default: true },
   // Whether a site its first Web3 Score provider rates Level 4, with no provider warning about it, is connected to the wallet's Ethereum, Bitcoin and Nostr codes without a question. Off asks every site. A value-moving request is asked either way. Applied at once.
   'wallet.connectAtLevel4': { kind: 'bool', default: true },
+  // Whether a call whose plan-paid language model could not answer may go on to one the person pays for request by request. Off: an answer is never paid for in a way the person did not choose (src/main/standards/who-pays.ts). Applied at once.
+  'models.fallbackToPerRequest': { kind: 'bool', default: false },
   // Every tab's page can be inspected unless the person turns it off; where the tools open is theirs too.
   'developer.tools': { kind: 'bool', default: true },
   'developer.dock': { kind: 'enum', options: ['right', 'bottom', 'undocked'], default: 'right' },

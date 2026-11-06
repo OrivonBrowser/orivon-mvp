@@ -7,7 +7,9 @@ import type { IntegrationRow } from './types.js'
 export const BUILT_IN_ACCOUNT = {
   id: 'builtin:orivon-mnemonic',
   name: 'Main account (this computer)',
-  words: 'Recovery phrase on this computer'
+  words: 'Recovery phrase on this computer',
+  /** The mark main gives the row (`builtins/marks.ts`), for the place it holds in a window that has no row of it. */
+  icon: 'orivon'
 } as const
 
 export const MANAGE_WORDS = 'Manage in Wallet'

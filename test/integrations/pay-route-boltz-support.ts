@@ -177,7 +177,7 @@ export async function startHonestBoltz (options: HonestBoltzOptions): Promise<Ho
 }
 
 /** The ports of the Boltz executor over the wallet and the service at `api`; the refund is signed with the refund key, as the Account signs it after the person confirms. */
-export function boltzPorts (wallet: RegtestWallet, api: string, refunds: { signed: number }): BoltzPorts {
+export function boltzPorts (wallet: RegtestWallet, api: string, refunds: { signed: number, paths?: Array<string | undefined> }): BoltzPorts {
   const service = createBoltzClient({ fetch: async (url, init) => await fetch(url, init), endpoint: api })
   return {
     btc: wallet.btc,
@@ -185,10 +185,11 @@ export function boltzPorts (wallet: RegtestWallet, api: string, refunds: { signe
       ethereum: async () => { throw new Error('an Ethereum signature is not asked for a swap') },
       bitcoin: wallet.signBitcoin,
       refundKey: async () => REFUND_PUBLIC,
-      refund: async (psbt) => {
+      refund: async (psbt, _index, _payer, _signal, payeePath) => {
         const read = inspectSwapRefund(psbt, REFUND_PUBLIC)
         if (!read.ok) throw new LegError('refused', `the wallet refuses this refund: ${read.reason}`)
         refunds.signed += 1
+        refunds.paths?.push(payeePath)
         const finished = finishRefund(read, schnorr.sign(refundDigest(read), REFUND_PRIVATE, new Uint8Array(32)))
         return Transaction.fromPSBT(finished, { allowUnknownInputs: true, allowUnknownOutputs: true, disableScriptCheck: true, allowUnknown: true }).extract()
       }

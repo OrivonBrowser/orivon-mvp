@@ -43,6 +43,22 @@ export class BoltzRefusal extends Error {
   constructor(readonly reason: BoltzRefusalReason, message: string) { super(message) }
 }
 
+/** The address a swap's refund pays when a fresh one of the person's own list is taken for it: the address and the path the wallet derives it at. */
+export interface RefundAddress {
+  readonly address: string
+  /** A BIP-84 or BIP-86 path, such as `m/84'/0'/0'/0/7`. */
+  readonly path: string
+}
+
+/** What the wallet answers when a refund asks for a fresh address: one, or the words of why it gave none. */
+export type FreshRefund = ({ readonly ok: true } & RefundAddress) | { readonly ok: false, readonly reason: string }
+
+/**
+ * Asks the wallet for a fresh address. `accept` says why an address it made cannot be used, or nothing when it can, before the wallet takes the index
+ * (nothing is taken until it has); no index is taken once `signal` has fired, so a wallet that answers late has taken nothing.
+ */
+export type AskFreshRefund = (accept: (candidate: RefundAddress) => string | undefined, signal: AbortSignal) => Promise<FreshRefund>
+
 /** The key a swap's refund is signed with, taken from the list of swap refunds (`swapRefundPath`) and used for this swap only. */
 export interface RefundKey {
   readonly index: number
@@ -69,6 +85,12 @@ export interface BoltzSwapRecord {
   readonly refundPublicKey: string
   /** The name of the Account the refund key is of, for the line that tells the person which Account to make main; absent from a swap kept without it. */
   readonly account?: string
+  /**
+   * The address the refund pays and the path it is derived at, kept once the refund falls due and before it is signed, so a restart refunds to the same
+   * address. A record with none (a swap that has not come to a refund, or whose refund went to the address that funded the lockup) pays that address.
+   */
+  readonly refundAddress?: string
+  readonly refundAddressPath?: string
   readonly claimPublicKey: string
   readonly timeoutBlockHeight: number
   readonly expectedAmount: number

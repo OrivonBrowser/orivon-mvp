@@ -29,6 +29,8 @@ export type RegistryChange = (entries: readonly IntegrationEntry[]) => RegistryE
 export interface IntegrationsService {
   /** Fixed for the life of the process. */
   readonly privateSession: boolean
+  /** Whether every installed row was read at the start: false when the file could not be read or a row of it was left out. Nothing may be concluded from a row that is missing then. Fixed for the life of the process. */
+  readonly loadedWhole: boolean
   /** What the person accepted for each installed integration. In a private session it changes in memory only. */
   readonly grants: GrantStore
   /** The rows as everything else reads them: a row of an integration that waits for the person to accept its publisher is off whatever state the person left it in, and is back in that state once they accept. */
@@ -39,6 +41,8 @@ export interface IntegrationsService {
   onChange: (listener: () => void) => () => void
   /** Describes the built-ins this build ships. Safe to call again: a row that is there keeps the person's choices. */
   seedBuiltIns: (builtIns: readonly NewBuiltIn[]) => void
+  /** Takes away the rows of built-ins the build no longer describes, with the choices the person kept for them: the rows of a connection the person removed. A row of the registry's other built-ins is never named here. */
+  retireBuiltIns: (ids: readonly string[]) => void
   /** Any change that moves, switches or defaults rows. It never removes a built-in, and in a private session it adds and removes no row. */
   change: (edit: RegistryChange) => ChangeResult
   /** Refused in a private session. */
@@ -145,6 +149,7 @@ export function createIntegrationsService (options: IntegrationsOptions): Integr
 
   return {
     privateSession,
+    loadedWhole: store.readWhole,
     grants,
     entries: visible,
     providersFor: (type, key) => providersFor(visible(), type, key),
@@ -156,6 +161,21 @@ export function createIntegrationsService (options: IntegrationsOptions): Integr
       const seeded = withBuiltIns(rows, builtIns, remembered, log)
       const next = privateSession ? privateView(seeded, stored.handBack) : seeded
       if (JSON.stringify(next) === JSON.stringify(rows)) return
+      rows = next
+      announce()
+    },
+    retireBuiltIns: (ids) => {
+      const gone = new Set(ids)
+      remembered = asMap([...remembered.values()].filter((choice) => !gone.has(choice.id)))
+      const next = repaired(rows.filter((entry) => !(entry.builtIn && gone.has(entry.id))))
+      if (next.length === rows.length) return
+      if (!privateSession) {
+        try {
+          store.save(choicesToKeep(next, remembered), next)
+        } catch (error) {
+          log(`[integrations] a retired row was not removed from the file: ${String(error)}`)
+        }
+      }
       rows = next
       announce()
     },

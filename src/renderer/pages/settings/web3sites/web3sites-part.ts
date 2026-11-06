@@ -5,11 +5,14 @@
 import type { OrivonInternal } from '../../shared/bridge.js'
 import { coalesce } from '../../shared/coalesce.js'
 import type { SettingsPart } from '../settings-parts.js'
-import { dataBusyWords, deletedWords, deleteFailureWords, exportedWords, exportFailureWords, domainOf, importedWords, importFailureWords, listOf, openFolderFailureWords, refusedWords } from './web3sites-model.js'
+import { dataBusyWords, deletedWithFailuresWords, deletedWords, deleteFailureWords, exportedWords, exportFailureWords, domainOf, importedWords, hasDeleteQuestion, importFailureWords, listOf, openFolderFailureWords, refusedWords, removalOf } from './web3sites-model.js'
 import type { CapabilityRow, ExportReply, IdentityStorage, ImportOutcome, ImportReply, SiteDataStatus, SiteList, SiteRow, SiteTunnel } from './web3sites-model.js'
 
 /** A second press after this long starts over. */
 export const ARM_MS = 4000
+
+/** The same, for a site that added something to the browser: the person reads the rows and ticks some before the second press, and each tick starts the wait over. */
+export const ARM_CHOICES_MS = 20_000
 
 /** How long a panel whose site is in use waits before it asks again: closing a tab publishes nothing the page could hear. */
 export const STATUS_POLL_MS = 2000
@@ -32,6 +35,8 @@ export class Web3sitesPart implements SettingsPart {
   readonly dataStatus = new Map<string, SiteDataStatus>()
   /** The site whose Delete waits for its second press. */
   armedDelete: string | null = null
+  /** The items of an armed Delete the person ticked to remove with the site, by site: ids of integrations and of extensions. Empty until a box is ticked; nothing is removed unticked. */
+  readonly ticked = new Map<string, Set<string>>()
   /** Sites whose delete is under way. */
   readonly deleting = new Set<string>()
   /** What a site's last data action could not do, in words, until the next action. */
@@ -46,6 +51,13 @@ export class Web3sitesPart implements SettingsPart {
   readonly imported = new Map<string, ImportOutcome>()
   /** What the last delete in each list removed, in words, shown at the top of that list. */
   readonly deleted = new Map<SiteList, string>()
+  /**
+   * The deletes that did not finish, by origin, until the first list read after the answer: its words go to the list when that read no longer shows the
+   * site (its panel went with it), and are dropped when it still does, since the site leaving the list later is not this delete's doing. `after` is how many
+   * reads had begun when the answer came; a read that began before it says nothing of the delete.
+   */
+  private readonly unfinished = new Map<string, { readonly site: SiteRow, readonly failed: readonly string[], readonly later: readonly string[], readonly after: number }>()
+  private readsBegun = 0
   private armTimer: ReturnType<typeof setTimeout> | undefined
   private pollTimer: ReturnType<typeof setTimeout> | undefined
   private loading = false
@@ -80,11 +92,21 @@ export class Web3sitesPart implements SettingsPart {
     try {
       do {
         this.again = false
+        const read = ++this.readsBegun
         const reply = await this.bridge.request('apps', { type: 'list' }) as { apps: readonly SiteRow[], identity: IdentityStorage }
         this.sites = reply.apps
         this.failed = false
         this.identity = reply.identity
         for (const origin of [...this.open]) if (!reply.apps.some((site) => site.origin === origin)) this.open.delete(origin)
+        // A site whose permissions and offline copy went leaves the list although a part could not be removed: its panel goes with it, so the words go to the list.
+        for (const [origin, left] of [...this.unfinished]) {
+          if (read <= left.after) continue
+          this.unfinished.delete(origin)
+          if (reply.apps.some((site) => site.origin === origin)) continue
+          this.deleted.set(listOf(left.site), deletedWithFailuresWords(left.site, left.failed, left.later))
+          this.dataProblem.delete(origin)
+          this.dataStatus.delete(origin)
+        }
       } while (this.again)
     } finally {
       this.loading = false
@@ -112,7 +134,12 @@ export class Web3sitesPart implements SettingsPart {
   async loadStatus (origin: string): Promise<void> {
     try {
       const reply = await this.bridge.request('web3siteData', { type: 'status', origin }) as SiteDataStatus | undefined
-      if (reply !== undefined) this.dataStatus.set(origin, reply)
+      if (reply !== undefined) {
+        const hadItems = hasDeleteQuestion(this.dataStatus.get(origin))
+        this.dataStatus.set(origin, reply)
+        // A Delete pressed before the question had its items waited as long as one with nothing to read: the rows now shown get the time they need.
+        if (this.armedDelete === origin && !hadItems && hasDeleteQuestion(reply)) this.arm(origin)
+      }
     } catch {
       this.dataStatus.delete(origin)
     }
@@ -203,28 +230,54 @@ export class Web3sitesPart implements SettingsPart {
     }
   }
 
-  /** The first press arms Delete, the second deletes the site's files, browser storage, permissions and offline copy. */
+  /** How long the armed Delete of a site waits for its second press. */
+  private armWait (origin: string): number {
+    return hasDeleteQuestion(this.dataStatus.get(origin)) ? ARM_CHOICES_MS : ARM_MS
+  }
+
+  private arm (origin: string): void {
+    clearTimeout(this.armTimer)
+    this.armTimer = setTimeout(() => { this.armedDelete = null; this.ticked.delete(origin); this.notify() }, this.armWait(origin))
+  }
+
+  /** Ticks or unticks an item of the armed Delete; each change keeps the Delete armed a while longer. */
+  tick (origin: string, id: string, on: boolean): void {
+    if (this.armedDelete !== origin) return
+    const held = this.ticked.get(origin) ?? new Set<string>()
+    if (on) held.add(id)
+    else held.delete(id)
+    this.ticked.set(origin, held)
+    this.arm(origin)
+    this.notify()
+  }
+
+  /** The first press arms Delete, the second deletes the site's files, browser storage, permissions and offline copy, and what the person ticked of what the site added to the browser. */
   async pressDelete (origin: string): Promise<void> {
     if (this.deleting.has(origin)) return
     if (this.armedDelete !== origin) {
       this.armedDelete = origin
+      this.ticked.delete(origin)
+      this.unfinished.delete(origin)
       this.dataProblem.delete(origin)
       this.exported.delete(origin)
       this.imported.delete(origin)
-      clearTimeout(this.armTimer)
-      this.armTimer = setTimeout(() => { this.armedDelete = null; this.notify() }, ARM_MS)
+      this.arm(origin)
       this.notify()
       return
     }
     clearTimeout(this.armTimer)
     this.armedDelete = null
     const site = this.sites?.find((row) => row.origin === origin)
+    const { integrations, extensions, libraries, names } = removalOf(this.dataStatus.get(origin), this.ticked.get(origin))
+    this.ticked.delete(origin)
     this.deleting.add(origin)
     this.notify()
     try {
-      const reply = await this.bridge.request('web3siteData', { type: 'delete', origin }) as { ok?: unknown, failed?: unknown, refused?: unknown } | undefined
+      const remove = integrations.length + extensions.length + libraries.length === 0 ? {} : { remove: { integrations, extensions, libraries } }
+      const reply = await this.bridge.request('web3siteData', { type: 'delete', origin, ...remove }) as { ok?: unknown, failed?: unknown, later?: unknown, refused?: unknown } | undefined
+      this.unfinished.delete(origin)
       if (reply?.ok === true) {
-        if (site !== undefined) this.deleted.set(listOf(site), deletedWords(site))
+        if (site !== undefined) this.deleted.set(listOf(site), deletedWords(site, names))
         this.open.delete(origin)
         this.dataStatus.delete(origin)
       } else if (typeof reply?.refused === 'string') {
@@ -232,7 +285,10 @@ export class Web3sitesPart implements SettingsPart {
         await this.loadStatus(origin)
         if (dataBusyWords(this.dataStatus.get(origin)?.busy ?? null) === undefined) this.dataProblem.set(origin, refusedWords(reply.refused))
       } else {
-        this.dataProblem.set(origin, deleteFailureWords(Array.isArray(reply?.failed) ? reply.failed.filter((name): name is string => typeof name === 'string') : []))
+        const wordsOf = (value: unknown): string[] => Array.isArray(value) ? value.filter((each): each is string => typeof each === 'string') : []
+        const left = { failed: wordsOf(reply?.failed), later: wordsOf(reply?.later) }
+        if (site !== undefined) this.unfinished.set(origin, { site, ...left, after: this.readsBegun })
+        this.dataProblem.set(origin, deleteFailureWords(left.failed, left.later))
       }
     } catch {
       this.dataProblem.set(origin, deleteFailureWords([]))
