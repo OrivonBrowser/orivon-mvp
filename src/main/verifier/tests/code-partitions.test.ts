@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { HostReplies } from '../../../protocols/verifier-host/protocol.js'
 import { PROFILES } from '../../route/site-partition.js'
 import type { Profile } from '../../route/site-partition.js'
-import { CodePartitions, MAX_KEEPING_PRINCIPALS, MAX_RETIRED_PARTITIONS, createCodeFilesForgetter, createOriginProfileForgetter, createProfileFilesForgetter } from '../code-partitions.js'
+import { CodePartitions, MAX_CHUNKS_TO_FORGET, MAX_KEEPING_PRINCIPALS, MAX_RETIRED_PARTITIONS, createCodeFilesForgetter, createOriginProfileForgetter, createProfileFilesForgetter } from '../code-partitions.js'
 import { VerifierStore } from '../verifier-store.js'
 
 const SITE = 'https://tracker.example'
@@ -100,8 +100,8 @@ describe('the generation of a principal\'s partition', () => {
   it('drops the oldest generation past its cap, and the oldest principal that kept something', () => {
     const { dir } = fresh()
     mkdirSync(dir, { recursive: true })
-    const hashes = Array.from({ length: MAX_RETIRED_PARTITIONS + 1 }, (_, at) => at.toString(16).padStart(64, '0'))
-    const kept = Array.from({ length: MAX_KEEPING_PRINCIPALS + 1 }, (_, at) => `https://site${String(at)}.example`)
+    const hashes = Array.from({ length: MAX_RETIRED_PARTITIONS }, (_, at) => at.toString(16).padStart(64, '0'))
+    const kept = Array.from({ length: MAX_KEEPING_PRINCIPALS }, (_, at) => `https://site${String(at)}.example`)
     writeFileSync(join(dir, 'code-partitions.json'), JSON.stringify({ generations: Object.fromEntries(hashes.map((hash) => [hash, 1])), kept }))
     const parts = new CodePartitions(dir, () => 'a'.repeat(64))
     parts.retire(SITE)
@@ -433,5 +433,152 @@ describe('forgetting what a site and its integrations kept inside one profile', 
       : { ok: true, pins: [] })
     await expect(createOriginProfileForgetter({ partitions: () => parts, pins, unpin: vi.fn() })(SITE, 'nym')).rejects.toThrow('the IPFS node is off')
     expect(pins.mock.calls.map((call) => call[0])).toEqual([SITE, INTEGRATION])
+  })
+})
+
+describe('what the file holds that this build does not hold', () => {
+  /** What a newer build or a hand edit could have left: spaced, numbered and escaped as JSON.stringify never writes it. */
+  const FUTURE_GENERATION = '{ "n": 2.0,  "s": "\\u00e9" }'
+  const FUTURE_PRINCIPAL = '{ "principal": "https://future.example",  "n": 1.0 }'
+  const fileOf = (dir: string): string => join(dir, 'code-partitions.json')
+  const textOf = (dir: string): string => readFileSync(fileOf(dir), 'utf8')
+  const seed = (dir: string, text: string): void => {
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(fileOf(dir), text)
+  }
+  const opened = (dir: string, log: (line: string) => void = () => {}): CodePartitions => new CodePartitions(dir, () => 'a'.repeat(64), log)
+  const HASH = 'e'.repeat(64)
+
+  it('stays in the file byte for byte through a keep, a retirement, a read and a forgotten chunk', () => {
+    const { dir } = fresh()
+    seed(dir, `{"generations":{"${HASH}":${FUTURE_GENERATION},"${'f'.repeat(64)}":0},"kept":[${FUTURE_PRINCIPAL},7],"read":[null,"internal:browser"],"chunks":[{"k":1.0},"short"]}`)
+    const parts = opened(dir)
+    parts.noteKept(SITE)
+    parts.noteRead(INTEGRATION)
+    parts.retire(SITE)
+    parts.chunksForgotten([])
+    const text = textOf(dir)
+    for (const kept of [`"${HASH}":${FUTURE_GENERATION}`, `"${'f'.repeat(64)}":0`, FUTURE_PRINCIPAL, '7', 'null', '"internal:browser"', '{"k":1.0}', '"short"']) expect(text).toContain(kept)
+    const stored = JSON.parse(text) as { generations: object, kept: unknown[], read: unknown[], chunks: unknown[] }
+    expect(Object.keys(stored.generations)).toHaveLength(3)
+    expect(stored.kept).toEqual([JSON.parse(FUTURE_PRINCIPAL), 7])
+    expect(stored.read).toEqual([null, 'internal:browser', INTEGRATION])
+    expect(stored.chunks).toEqual([{ k: 1 }, 'short'])
+    expect(opened(dir).generationOf(SITE)).toBe(1)
+  })
+
+  it('holds nothing: an entry kept is no keeper, no generation and no chunk', () => {
+    const { dir } = fresh()
+    seed(dir, `{"kept":[${FUTURE_PRINCIPAL},"internal:browser",7],"generations":{"short":3,"${HASH}":${FUTURE_GENERATION}},"chunks":["short"]}`)
+    const parts = opened(dir)
+    expect(parts.hasKept('internal:browser')).toBe(false)
+    expect(parts.principalsOf('https://future.example')).toEqual(['https://future.example'])
+    expect(parts.generationOf('https://future.example')).toBe(0)
+    expect(parts.chunksToForget()).toEqual([])
+  })
+
+  it('keeps the entries past the room it has, which are not read', () => {
+    const { dir } = fresh()
+    const hashes = Array.from({ length: MAX_RETIRED_PARTITIONS + 1 }, (_, at) => at.toString(16).padStart(64, '0'))
+    const principals = Array.from({ length: MAX_KEEPING_PRINCIPALS + 1 }, (_, at) => `https://site${String(at)}.example`)
+    const chunks = Array.from({ length: MAX_CHUNKS_TO_FORGET + 1 }, (_, at) => at.toString(36).padStart(43, 'A'))
+    seed(dir, JSON.stringify({ generations: Object.fromEntries(hashes.map((hash) => [hash, 1])), kept: principals, read: principals, chunks }))
+    const parts = opened(dir)
+    expect(parts.hasKept('https://site0.example')).toBe(false)
+    expect(parts.hasKept('https://site1.example')).toBe(true)
+    expect(parts.chunksToForget()).toHaveLength(MAX_CHUNKS_TO_FORGET)
+    parts.noteKept('https://newest.example')
+    const stored = JSON.parse(textOf(dir)) as { generations: object, kept: string[], read: string[], chunks: string[] }
+    expect(Object.keys(stored.generations)).toHaveLength(MAX_RETIRED_PARTITIONS + 1)
+    expect(stored.kept).toContain('https://site0.example')
+    expect(stored.kept).toHaveLength(MAX_KEEPING_PRINCIPALS + 1)
+    expect(stored.read).toHaveLength(MAX_KEEPING_PRINCIPALS + 1)
+    expect(stored.chunks).toHaveLength(MAX_CHUNKS_TO_FORGET + 1)
+  })
+
+  it('writes a repeat once, since a set holds it once', () => {
+    const { dir } = fresh()
+    seed(dir, `{"kept":["${SITE}","${SITE}"]}`)
+    const parts = opened(dir)
+    parts.retire(SITE)
+    expect(parts.hasKept(SITE)).toBe(false)
+    expect(JSON.parse(textOf(dir)).kept).toEqual([])
+  })
+
+  it('keeps the members of the file it does not know', () => {
+    const { dir } = fresh()
+    seed(dir, '{"version":3,"generations":{},"future":{"n":1.0},"kept":[]}')
+    const parts = opened(dir)
+    parts.noteKept(SITE)
+    expect(textOf(dir)).toBe(`{"generations":{},"kept":["${SITE}"],"read":[],"chunks":[],"version":3,"future":{"n":1.0}}`)
+  })
+
+  it('has its generation replaced by the one a retirement writes for the same key', () => {
+    const { dir } = fresh()
+    const first = opened(dir)
+    first.retire(SITE)
+    const [hash] = Object.keys(JSON.parse(textOf(dir)).generations)
+    seed(dir, `{"generations":{"${hash ?? ''}": 1.5}}`)
+    const again = opened(dir)
+    expect(again.generationOf(SITE)).toBe(0)
+    again.retire(SITE)
+    expect(JSON.parse(textOf(dir)).generations).toEqual({ [hash ?? '']: 1 })
+  })
+
+  it('is forgotten with everything else by clear, the partition salt it was made with being replaced', () => {
+    const { dir } = fresh()
+    seed(dir, `{"kept":[${FUTURE_PRINCIPAL}]}`)
+    const parts = opened(dir)
+    parts.noteKept(SITE)
+    parts.clear()
+    expect(existsSync(fileOf(dir))).toBe(false)
+    parts.noteKept(INTEGRATION)
+    expect(JSON.parse(textOf(dir))).toEqual({ generations: {}, kept: [INTEGRATION], read: [], chunks: [] })
+  })
+
+  it('is said once in the log', () => {
+    const { dir } = fresh()
+    seed(dir, `{"kept":[${FUTURE_PRINCIPAL},7],"chunks":["short"]}`)
+    const lines: string[] = []
+    opened(dir, (line) => { lines.push(line) }).hasKept(SITE)
+    expect(lines).toEqual([expect.stringContaining('3 records of the code partitions cannot be read')])
+  })
+
+  describe('in a file that cannot be used as a whole', () => {
+    it.each([
+      ['is not JSON', '{not json'],
+      ['is no object', '[1,2]'],
+      ['holds a list of generations', '{"generations":[],"kept":["https://a.example"]}'],
+      ['holds no list of principals', '{"generations":{},"kept":"https://a.example"}'],
+      ['holds no list of chunks', '{"chunks":{"a":1}}']
+    ])('is copied beside itself when it %s, read as empty and written over', (_what, text) => {
+      const { dir } = fresh()
+      seed(dir, text)
+      const parts = opened(dir)
+      expect(parts.hasKept('https://a.example')).toBe(false)
+      parts.noteKept(SITE)
+      expect(readFileSync(`${fileOf(dir)}.corrupt`, 'utf8')).toBe(text)
+      expect(JSON.parse(textOf(dir))).toEqual({ generations: {}, kept: [SITE], read: [], chunks: [] })
+    })
+
+    it('is not written over when no copy could be made, and a keep that could not be recorded throws', () => {
+      const { dir } = fresh()
+      const text = '{not json'
+      seed(dir, text)
+      mkdirSync(`${fileOf(dir)}.corrupt`)
+      const parts = opened(dir)
+      expect(() => { parts.noteKept(SITE) }).toThrow('not written over')
+      expect(() => { parts.retire(SITE) }).toThrow('not written over')
+      expect(textOf(dir)).toBe(text)
+    })
+
+    it('is not copied when the file is missing, and a file with none of the lists reads as empty', () => {
+      const { dir } = fresh()
+      expect(opened(dir).hasKept(SITE)).toBe(false)
+      expect(existsSync(`${fileOf(dir)}.corrupt`)).toBe(false)
+      seed(dir, '{}')
+      opened(dir).noteKept(SITE)
+      expect(existsSync(`${fileOf(dir)}.corrupt`)).toBe(false)
+    })
   })
 })

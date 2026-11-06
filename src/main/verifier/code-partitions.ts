@@ -2,13 +2,20 @@
 // per principal and profile, which Delete raises so that what the IPFS node cached under the old name can no longer be asked for, the
 // principals that asked the node to keep something, the only ones whose pins Delete has to let go of, and the keys of the Swarm chunk rows
 // the verifier host still has to delete for a partition that was given up. All are cleared with the partition salt, because clearing
-// cached data deletes the node's database and replaces the host's chunk file.
+// cached data deletes the node's database and replaces the host's chunk file. What the file holds that this build does not hold (a record it
+// cannot read, one past its room, a key of the file it does not know) is kept as the file has it through every save, until the clear.
 
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
 import { parsePrincipal } from '../../broker/policy/principal.js'
+import { isRecord, readStoredFile, setAside } from '../integrations/stored-file.js'
+import type { Log } from '../integrations/stored-file.js'
+import { NO_KEPT, scanKept, writtenList, writtenMembers } from '../integrations/kept-list.js'
+import type { KeptLayout, KeptShape } from '../integrations/kept-list.js'
+import { composeReplacing, fileText, withoutRepeats } from '../integrations/kept-stores.js'
+import { unknownMembers } from '../integrations/unread-rows.js'
 import type { HostReplies } from '../../protocols/verifier-host/protocol.js'
 import { swarmChunkFile } from '../../protocols/verifier-host/swarm-chunk-files.js'
 import { chunkStoreKeys } from '../../protocols/verifier-host/swarm-chunk-sites.js'
@@ -27,6 +34,9 @@ const KEY = /^[0-9a-f]{64}$/
 /** A partition key as `partitionStoreKey` makes it. */
 const CHUNK_KEY = /^[A-Za-z0-9_-]{43}$/
 const MAX_GENERATION = 1_000_000_000
+const CONTAINERS = ['generations', 'kept', 'read', 'chunks'] as const
+type Container = typeof CONTAINERS[number]
+const FILE_KEYS: ReadonlySet<string> = new Set(CONTAINERS)
 
 interface State {
   readonly generations: Map<string, number>
@@ -35,6 +45,40 @@ interface State {
   readonly read: Set<string>
   readonly chunks: Set<string>
 }
+
+/** What the file holds that the state does not: where it stands in each list or object, and the members of the file this build does not know. */
+interface Unread {
+  readonly layouts: Readonly<Record<Container, KeptLayout>>
+  readonly top: string
+}
+
+const EMPTY_UNREAD: Unread = { layouts: { generations: NO_KEPT, kept: NO_KEPT, read: NO_KEPT, chunks: NO_KEPT }, top: '' }
+const emptyState = (): State => ({ generations: new Map(), kept: new Set(), read: new Set(), chunks: new Set() })
+
+/** A principal's generation: a member of `generations` whose key is a hash this build makes and whose value is a number it counts to. */
+type Generation = readonly [key: string, generation: number]
+
+const generationShape: KeptShape<Generation> = {
+  read: (value) => Array.isArray(value) && typeof value[0] === 'string' && KEY.test(value[0]) && typeof value[1] === 'number' && Number.isSafeInteger(value[1]) && value[1] >= 1 && value[1] <= MAX_GENERATION ? [value[0], value[1]] : undefined,
+  keyOf: ([key]) => key,
+  nameOf: (value) => Array.isArray(value) && typeof value[0] === 'string' ? value[0] : undefined,
+  write: ([key, generation]) => `${JSON.stringify(key)}:${String(generation)}`,
+  limit: { max: MAX_RETIRED_PARTITIONS, keep: 'last' }
+}
+
+/** A list of texts this build holds as a set: the entries that are not such a text are kept as written. */
+const textsShape = (fits: (value: string) => boolean, max: number): KeptShape<string> => ({
+  read: (value) => typeof value === 'string' && fits(value) ? value : undefined,
+  keyOf: (text) => text,
+  write: (text) => JSON.stringify(text),
+  limit: { max, keep: 'last' }
+})
+
+const SHAPES = {
+  kept: textsShape(isKeeper, MAX_KEEPING_PRINCIPALS),
+  read: textsShape(isKeeper, MAX_KEEPING_PRINCIPALS),
+  chunks: textsShape((key) => CHUNK_KEY.test(key), MAX_CHUNKS_TO_FORGET)
+} as const
 
 /**
  * The partition a principal's code reads and keeps in. A website in a profile has the profile's own, `code:<profile>:<principal>`,
@@ -64,11 +108,14 @@ function originOfKeeper (principal: string): string | undefined {
 
 export class CodePartitions {
   private state: State | undefined
+  private unread: Unread = EMPTY_UNREAD
+  /** The file is there and could be neither read nor copied beside itself: nothing is written over it. */
+  private blocked = false
   private salted: string | undefined
   private readonly path: string
 
   /** @param salt the partition salt (`VerifierStore.partitionSalt`); the generations are keyed by a hash made with it, so the file is not a list of the sites deleted */
-  constructor (private readonly dir: string, private readonly salt: () => string) {
+  constructor (private readonly dir: string, private readonly salt: () => string, private readonly log: Log = (message) => { console.warn(message) }) {
     this.path = join(dir, 'code-partitions.json')
   }
 
@@ -164,9 +211,11 @@ export class CodePartitions {
     this.save()
   }
 
-  /** Forgets everything, in memory and on disk: the node's database is gone, and so is everything these name. */
+  /** Forgets everything, in memory and on disk, what the file holds that this build cannot read included: the node's database is gone, and so is everything these name. */
   clear (): void {
-    this.state = { generations: new Map(), kept: new Set(), read: new Set(), chunks: new Set() }
+    this.state = emptyState()
+    this.unread = EMPTY_UNREAD
+    this.blocked = false
     this.salted = undefined
     rmSync(this.path, { force: true })
   }
@@ -196,30 +245,44 @@ export class CodePartitions {
     return this.state
   }
 
+  /** Reads the file. A file that is missing starts the state empty; one that cannot be used is copied beside itself first. */
   private fromDisk (): State {
-    let stored: unknown
-    try {
-      stored = JSON.parse(readFileSync(this.path, 'utf8'))
-    } catch {
-      return { generations: new Map(), kept: new Set(), read: new Set(), chunks: new Set() }
+    const read = readStoredFile(this.path, undefined, this.log)
+    if (read.kind !== 'read') {
+      this.blocked = read.kind === 'unreadable' && !read.kept
+      return emptyState()
     }
-    const { generations, kept, read, chunks } = (typeof stored === 'object' && stored !== null ? stored : {}) as { generations?: unknown, kept?: unknown, read?: unknown, chunks?: unknown }
-    const numbered = typeof generations === 'object' && generations !== null ? Object.entries(generations) : []
-    const named = Array.isArray(kept) ? kept : []
-    const reading = Array.isArray(read) ? read : []
-    const queued = Array.isArray(chunks) ? chunks : []
-    return {
-      chunks: new Set(queued.filter((key): key is string => typeof key === 'string' && CHUNK_KEY.test(key)).slice(-MAX_CHUNKS_TO_FORGET)),
-      generations: new Map(numbered.filter((entry): entry is [string, number] => KEY.test(entry[0]) && Number.isSafeInteger(entry[1]) && entry[1] >= 1 && entry[1] <= MAX_GENERATION).slice(-MAX_RETIRED_PARTITIONS)),
-      kept: new Set(named.filter((principal): principal is string => typeof principal === 'string' && isKeeper(principal)).slice(-MAX_KEEPING_PRINCIPALS)),
-      read: new Set(reading.filter((principal): principal is string => typeof principal === 'string' && isKeeper(principal)).slice(-MAX_KEEPING_PRINCIPALS))
+    const wrong = CONTAINERS.find((name) => read.file[name] !== undefined && !(name === 'generations' ? isRecord(read.file[name]) : Array.isArray(read.file[name])))
+    if (wrong !== undefined) {
+      const aside = setAside(this.path, `holds no ${wrong === 'generations' ? 'object' : 'list'} of ${wrong}`, this.log)
+      this.blocked = aside.kind === 'unreadable' && !aside.kept
+      return emptyState()
     }
+    const listed = (name: keyof typeof SHAPES) => scanKept(SHAPES[name], withoutRepeats(SHAPES[name], writtenList(read.file[name] as unknown[] | undefined ?? [], read.text, name)), '')
+    const generations = scanKept(generationShape, writtenMembers(read.text, 'generations') ?? [], '')
+    const kept = listed('kept')
+    const reading = listed('read')
+    const chunks = listed('chunks')
+    this.unread = { layouts: { generations: generations.layout, kept: kept.layout, read: reading.layout, chunks: chunks.layout }, top: unknownMembers(undefined, read.text, FILE_KEYS) }
+    const count = [generations, kept, reading, chunks].reduce((sum, each) => sum + each.layout.kept.length, 0)
+    if (count > 0) this.log(`[orivon] ${String(count)} records of the code partitions cannot be read by this build and are kept as the file has them`)
+    return { generations: new Map(generations.records), kept: new Set(kept.records), read: new Set(reading.records), chunks: new Set(chunks.records) }
   }
 
   private save (): void {
     const { generations, kept, read, chunks } = this.loaded()
+    if (this.blocked) throw new Error('code-partitions.json could not be read and is not written over')
     mkdirSync(this.dir, { recursive: true })
-    writeFileAtomic(this.path, JSON.stringify({ generations: Object.fromEntries(generations), kept: [...kept], read: [...read], chunks: [...chunks] }))
+    const { layouts } = this.unread
+    const composed = {
+      generations: composeReplacing(generationShape, [...generations], layouts.generations),
+      kept: composeReplacing(SHAPES.kept, [...kept], layouts.kept),
+      read: composeReplacing(SHAPES.read, [...read], layouts.read),
+      chunks: composeReplacing(SHAPES.chunks, [...chunks], layouts.chunks)
+    }
+    const members = [`"generations":{${composed.generations.parts.join(',')}}`, ...(['kept', 'read', 'chunks'] as const).map((name) => `"${name}":[${composed[name].parts.join(',')}]`)]
+    writeFileAtomic(this.path, fileText(members, this.unread.top))
+    this.unread = { ...this.unread, layouts: { generations: composed.generations.layout, kept: composed.kept.layout, read: composed.read.layout, chunks: composed.chunks.layout } }
   }
 }
 
