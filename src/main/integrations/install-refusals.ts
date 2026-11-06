@@ -35,6 +35,7 @@ export type RefusalCode =
   | 'dropped-integration'
   | 'not-proven'
   | 'unreadable-entry'
+  | 'update-unreadable-entry'
   | 'entry-past-cap'
   | 'too-many-rows'
   | 'update-too-many-rows'
@@ -88,6 +89,10 @@ export const unreadable = (origin: string, reason: string): Refusal =>
 export const unreadableEntry = (name: string, setAside = false): Refusal =>
   refusal('unreadable-entry', `This version of Orivon cannot read the entry it holds for ${name}, so it leaves that entry as it is and does not add ${name} again. ${setAside ? `A version of Orivon that can read it may change it. Otherwise ${SET_ASIDE_WAY}.` : 'The entry stays until a version of Orivon that can read it changes it.'}`)
 
+/** The same entry, for an update of the integration: it is left at the declaration the person accepted. */
+export const updateUnreadableEntry = (name: string, setAside = false): Refusal =>
+  refusal('update-unreadable-entry', `This version of Orivon cannot read the entry it holds for ${name}, so it leaves that entry as it is and does not update ${name}. ${setAside ? `A version of Orivon that can read it may change it. Otherwise ${SET_ASIDE_WAY}.` : 'The entry stays until a version of Orivon that can read it changes it.'}`)
+
 /** An entry that is readable but stands past the most this version reads: it acts for nothing, and is read again once the browser holds fewer. */
 export const entryPastCap = (name: string): Refusal =>
   refusal('entry-past-cap', `Orivon keeps an older entry for ${name} that is past the most this version reads, so it leaves that entry as it is and does not add or update ${name}. The entry is read again at a start after the browser holds fewer integrations.`)
@@ -95,6 +100,11 @@ export const entryPastCap = (name: string): Refusal =>
 /** What an id held by an entry this build does not act on is refused with: the reason the entry is not acted on, said as it is. */
 export function heldEntryRefusal (held: { readonly holdsPastCapId: (id: string) => boolean, readonly keptHoldsAlone?: (id: string) => boolean }, id: string, name: string): Refusal {
   return held.holdsPastCapId(id) ? entryPastCap(name) : unreadableEntry(name, held.keptHoldsAlone?.(id) === true)
+}
+
+/** What an update is refused with when an entry this build does not act on holds the id; `entryPastCap` already says it of an add or an update. */
+export function heldUpdateRefusal (held: { readonly holdsPastCapId: (id: string) => boolean, readonly keptHoldsAlone?: (id: string) => boolean }, id: string, name: string): Refusal {
+  return held.holdsPastCapId(id) ? entryPastCap(name) : updateUnreadableEntry(name, held.keptHoldsAlone?.(id) === true)
 }
 
 export const tooManyRows = (name: string): Refusal =>

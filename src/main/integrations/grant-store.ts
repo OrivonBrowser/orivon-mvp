@@ -387,6 +387,17 @@ export class GrantStore {
     return holders.every((kept) => kept.past === true) ? 'past-cap' : 'unreadable'
   }
 
+  /**
+   * How the records kept hold the site `origin`: by a record this build could not read, or one that names no site, or only by readable ones past the cap;
+   * undefined when none does. It is `holdsUnreadable` with the reason.
+   */
+  holdForOrigin (origin: string): UnreadHold | undefined {
+    this.#loaded()
+    const holders = this.#layout.unread.filter((kept) => kept.origins.length === 0 || kept.origins.includes(origin))
+    if (holders.length === 0) return undefined
+    return holders.every((kept) => kept.past === true) ? 'past-cap' : 'unreadable'
+  }
+
   /** Whether a record is kept for the integration `id` that this build does not act on, whichever the reason. */
   holdsUnreadableId (id: string): boolean {
     return this.holdFor(id) !== undefined
@@ -420,8 +431,15 @@ export class GrantStore {
 
   /** Whether a record kept for the site `origin` says it runs from a bundle, whether or not this build can read which: the site's files cannot move for it. */
   keepsBundleOf (origin: string): boolean {
+    return this.bundleHoldFor(origin) !== undefined
+  }
+
+  /** How the records kept for the site `origin` that say they run from a bundle hold it: by one this build could not read, or only by readable ones past the cap; undefined when none says so. */
+  bundleHoldFor (origin: string): UnreadHold | undefined {
     this.#loaded()
-    return this.#layout.unread.some((kept) => kept.origins.includes(origin) && (kept.bundleHash !== undefined || kept.bundleUnreadable))
+    const holders = this.#layout.unread.filter((kept) => kept.origins.includes(origin) && (kept.bundleHash !== undefined || kept.bundleUnreadable))
+    if (holders.length === 0) return undefined
+    return holders.every((kept) => kept.past === true) ? 'past-cap' : 'unreadable'
   }
 
   /** Called with the principal after every change. Returns the removal. */

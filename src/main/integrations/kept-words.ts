@@ -7,8 +7,11 @@ import type { KeptHold } from './integrations-service.js'
 /** The summary of the report note for records this version cannot read that are kept for a site: fixed words that name no site. */
 export const KEPT_RECORDS_NOTE = 'Records this version of Orivon cannot read are kept for a site and hold its integrations'
 
-/** How a kept record holds the files of a site: it names a bundle this version reads as text, or it names one in a form it cannot read and the files pinned now are taken to be it. */
-export type KeptBundleKind = 'named' | 'pinned'
+/**
+ * How a kept record holds the files of a site: it names a bundle this version reads as text, or it names one in a form it cannot read and the files pinned now are
+ * taken to be it, or it is a readable record that only stands past the most this version reads.
+ */
+export type KeptBundleKind = 'named' | 'pinned' | 'past-cap'
 
 /** The way out of a record of grants.json, as a clause that follows a sentence about what it holds. */
 export const SET_ASIDE_WAY = 'set the record aside under Health in the Integrations page, which keeps a copy of it first'
@@ -18,6 +21,7 @@ const BUNDLE_WAY = `If a newer version of Orivon wrote the record, that version 
 
 /** Why a record that holds the site's files keeps them as they are. */
 export function keptBundleWords (origin: string, kind: KeptBundleKind): string {
+  if (kind === 'past-cap') return `An older integration of ${origin} that is past the most this version reads runs another version of the site's files, so this version leaves the files as they are. They change at a start after the browser holds fewer integrations.`
   const holds = kind === 'named'
     ? `An integration of ${origin} that this version of Orivon cannot read runs another version of the site's files, so this version leaves the files as they are.`
     : `A record kept for ${origin} that this version of Orivon cannot read names the files it runs from in a form this version cannot read, so this version takes them to be the files the site is pinned to now and leaves them as they are.`

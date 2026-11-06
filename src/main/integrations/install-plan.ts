@@ -310,22 +310,24 @@ function itemOf (declaration: Integration, others: readonly Integration[], read:
 
 /**
  * `items` with a refusal on each installable item whose rows would not fit among the rows installed.json has left, or whose record would not fit among
- * the records grants.json has left (one for each item), in the order of the plan. A component and the libraries it links stand or fall together: a
- * component without its library does not run, and a library without its component is never added alone, so when either does not fit, none of them is
- * taken. A component does not declare which libraries it links, so every library of the plan counts as linked to every component of it.
+ * the records grants.json has left (one for each item), in the order of the plan. An item whose id the registry holds already is not counted: the add
+ * leaves it out, so it needs no room. A component and the libraries it links stand or fall together: a component without its library does not run,
+ * and a library without its component is never added alone, so when either does not fit, none of them is taken. A component does not declare which
+ * libraries it links, so every library of the plan counts as linked to every component of it.
  */
-function withRoomFor (items: readonly PlanItem[], room: { readonly rows: number, readonly records: number }): PlanItem[] {
+function withRoomFor (items: readonly PlanItem[], room: { readonly rows: number, readonly records: number }, held: ReadonlySet<string>): PlanItem[] {
   const together = (item: PlanItem): boolean => item.declaration.type === 'library' || effectiveHosting(item.declaration) === 'component'
+  const counts = (item: PlanItem): boolean => item.refusals.length === 0 && !held.has(item.id)
   let rows = 0
   let records = 0
   const over = items.map((item) => {
-    if (item.refusals.length > 0) return false
+    if (!counts(item)) return false
     rows += item.entries.length
     records += 1
     return rows > room.rows || records > room.records
   })
   const groupOver = items.some((item, index) => together(item) && over[index] === true)
-  return items.map((item, index) => item.refusals.length === 0 && (over[index] === true || (groupOver && together(item))) ? { ...item, refusals: [tooManyRows(item.declaration.name)] } : item)
+  return items.map((item, index) => counts(item) && (over[index] === true || (groupOver && together(item))) ? { ...item, refusals: [tooManyRows(item.declaration.name)] } : item)
 }
 
 async function scoreOf (deps: InstallPlanDeps, origin: string): Promise<SofteningAnswer> {
@@ -366,7 +368,7 @@ export async function buildInstallPlan (deps: InstallPlanDeps, request: InstallP
   if (missing !== undefined) return { ok: false, refusal: unknownIntegration(origin, missing) }
   const chosen = request.ids === undefined ? declared : declared.filter((declaration) => request.ids?.includes(declaration.id) === true || linkedLibrary(declaration, declared, request.ids ?? [], origin, deps.integrations.entries()))
   const kept = chosen.some((declaration) => declaration.type === 'library') && await deps.loader.pinFor?.(origin) != null
-  const items = withRoomFor(chosen.map((declaration) => itemOf(declaration, chosen, read, deps, kept)), { rows: deps.integrations.roomForRows(), records: deps.integrations.roomForRecords() })
+  const items = withRoomFor(chosen.map((declaration) => itemOf(declaration, chosen, read, deps, kept)), { rows: deps.integrations.roomForRows(), records: deps.integrations.roomForRecords() }, new Set(deps.integrations.entries().map((entry) => entry.id)))
   return {
     ok: true,
     plan: {

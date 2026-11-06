@@ -33,12 +33,17 @@ returned. An address, a refund key or an invoice never goes into a quote; they g
 **A leg states the network fee it will cost, and the planner keeps it back from what it offers.** `Leg.network` is `{kind: 'bitcoin', rate, dataBytes?}` (satoshis per virtual byte, rounded up by
 `btcPricedRate`, the rate the quote's own fee used; `dataBytes` is the size of the one data output a memo adds) or `{kind: 'gas', asset, amount, contractAmount?}` (the Ether the leg reserves, in the
 asset the gas is paid in; `contractAmount` is the larger figure a payee that holds code needs, for a leg that pays the payee itself). The Ether a leg reserves is the most gas its executor would ever
-sign, at the fee cap, and that rule is one function, `gasReserve` in `gas-reserve.ts`: the executor requires the same sum before it sends the first transaction of the leg, so a way to pay that was
-offered is never refused at Pay for its fee, and nothing is paid for a step the rest cannot follow. The figures (`fees.ts`) are *provisional*. Nothing is sent to a node about a payment before the person
-presses Pay: the reserve is a cap that needs no read of the payment, and a quote's fee is read only from the going fee. A facilitator never sees the holdings, so it states the cost and `composeRoutes`
+sign, at the fee cap, and that rule is one function, `gasReserve` in `gas-reserve.ts`: the executor requires at most that sum before it sends the first transaction of the leg (it compares the balance with its own signing cap at the fee it reads at its
+turn, and does not call `gasReserve`), so a way to pay that was offered is refused at Pay for its fee only when the fee has since risen past what was reserved, and nothing is paid for a step the rest
+cannot follow. A leg after the first is reserved `LATER_LEG_FEE_MARGIN_PERCENT` above the fee read at plan, for Ether and for Bitcoin alike (`fees.ts` says why and that the figure is *provisional*), because
+it is paid at the fee of its own turn, after the earlier legs have moved the funds; a rise within the margin is paid, and above it, or when the fee cannot be read or is above the bounds below, the payment waits for the person to add to the paying address or for the fee to fall or be readable. The fee of each such leg is asked of its facilitator again when the person presses Pay (`laterFeeRise` in `src/main/payments/fee-recheck.ts`), so a rise past the margin is found before the first leg moves anything.
+The figures (`fees.ts`) are *provisional*. What goes to a node before the person presses Pay is the reads of what the paying address holds, the going fee, the code at the payee and the Uniswap quote, which names the
+two tokens and the amount asked (`docs/privacy/outbound-requests.md` row 4): none is a request of its own that carries the paying address together with the payee or the amount, and they leave in one burst, so a
+server that serves them all can link them. The reserve is a cap that needs no read of the payment. A facilitator never sees the holdings, so it states the cost and `composeRoutes`
 reads it after the quotes return: `fundingOf` (`network-fee.ts`) adds up, for the whole route, the first leg's input and every leg's gas by the asset each is paid in, and says `funded`, `short` (the
 holding does not cover the first input) or `fee` (it covers the input and not the total, naming the asset the fee is paid in). What an earlier leg delivers is exactly the input of the next, so the
-person holds the gas of every later leg in that leg's own asset, beside the first input where the two share one. A `fee` route is not offered and its asset is listed in `ComposeResult.feeShort`
+person holds the gas of every later leg in that leg's own asset, with its margin, beside the first input where the two share one, and holds it at the one address every executor pays from: the
+holdings count that address alone. A `fee` route is not offered and its asset is listed in `ComposeResult.feeShort`
 (`FeeShortfall`: the asset the way would leave from and the asset its fee is paid in) unless another route from it is. `check-quote.ts` reads `network` strictly and drops a leg that states a malformed
 one; `facilitator-wire.ts` does not read it at all, so an installed facilitator's quote carries none unless the browser's own adapter adds it. A Bitcoin charge depends on how many inputs the amount
 takes, so `Holding.coins` carries the coins a Bitcoin holding is made of and `bitcoinCovers` runs the wallet's selection over them with the payee priced as a Taproot output, the largest, and a memo
@@ -47,7 +52,8 @@ refuses a mix. A Bitcoin leg after the first is priced from the coins it would s
 selection and the same dust rule. A leg that states none is judged by its input alone.
 
 A quote names no payee, so a leg that pays one is reserved for the payee that needs the most: an account at a plain transfer, a contract at the cap of a transfer (`contractAmount`). `composeRoutes`
-asks `ComposeInput.payeeHasCode` once for each asset the payee is paid in, which sends the payee's address to the person's node and nothing else: a route of one leg is reserved for what the payee
+asks `ComposeInput.payeeHasCode` once for each asset the payee is paid in, which sends the payee's address, and the network of that asset, to the light client's servers and nothing else (a payee paid on a test network is read
+on that network): a route of one leg is reserved for what the payee
 is, and a route of several legs whose last leg pays a contract, or a payee that cannot be read, is not offered (`ComposeResult.unpriced`: `payee-contract`, `payee-unreadable`), because the earlier
 legs would have moved the funds before the last could be reserved. A quote whose fee cannot be read at all (`FeeUnreadable`) is counted as `dropped['fee-unreadable']` and `unpriced` says so. The
 words of `unpriced` appear only when no way to pay is offered, and the log always records them.

@@ -307,7 +307,7 @@ would write more (`full`), since with a 1025th row the next start would read the
 that lists more than 1024 rows it can read is read for the last 1024 in the order it lists them, and the older ones are kept as the file has them and
 never act (marked `past`); `grants.json` does the same with its records (`parseGrants`). The two files do not list in one order (rows by type and key,
 records by when each principal was first granted), so over the cap they can keep different integrations as their newest: an add or an update of an id
-that one of them holds past the cap is refused with words that say so (`entry-past-cap`), not as an entry this build cannot read. A row it reads keeps the keys it does not know, and the file keeps its own,
+that one of them holds past the cap is refused with words that say so (`entry-past-cap`), not as an entry this build cannot read. A site, and the files a record runs from, are told the same way: `holdsPastCapOrigin` and `bundleHoldFor` say whether only readable items past the cap hold them (`keptBundle`, `delete-spared-past-cap`). A row it reads keeps the keys it does not know, and the file keeps its own,
 for as long as the row is the one they came with: a row written anew for the same id, by an install or an update, has none of them, and they come
 back with the old row if a failed update puts it back (the newest 256 such sets are carried: the ones that left in the last save are the newest, whether the row was removed or written anew; `grants.json` does the same). Every save writes the readable rows and the kept ones in
 one list, each kept row after the nearest row before it in the file that is still there, so a downgrade or a hand edit never costs the person a row
@@ -315,7 +315,7 @@ they cannot see. A newer build that reads the file takes the version 1 fields as
 which build wrote last. What the kept rows cost the person reaches `orivon://report` as notes (`unread-problems.ts`): how many rows are kept because this build cannot read
 them, apart from how many it can read and keeps past the 1024 (`grants.json` says the same of its records: `kept-grants` and `grants-past-cap`), an
 integration not added because a kept row holds its id or because the registry is full, an update refused for the rows it would add
-(`update-too-many-rows`) or because a row or record it would leave behind is kept (`entry-past-cap`, `unreadable-entry`), and a Delete that spared a site's libraries, files or wallet choices a kept row may own (noted
+(`update-too-many-rows`) or because a row or record it would leave behind is kept (`entry-past-cap`, `update-unreadable-entry`), and a Delete that spared a site's libraries, files or wallet choices a kept row may own (noted
 only when a step of the Delete ran and spared something).
 
 **A release judges the rows of one site, not of the profile.** A kept row names the sites it mentions by its origin, the start of its id and the
@@ -329,7 +329,7 @@ site while a row names none, so `releaseIfLast` and `releaseWithoutTurn` answer 
 owed; a start would never make a release of a site that holds one, so a Delete does not write the site down. `holdsUnreadableId` and `unreadPrincipalsOf`
 name the ids (as written and with the origin spelled as the registry spells it) and the principals the kept rows give (the one the id gives and the
 one the row writes), and `unreadPrincipalsOf` answers for a row that names no site as it does for every site: the install plan and the widget adder
-refuse an id a kept row holds (`unreadable-entry`), the service refuses a change that would write one, an install whose page node tests pinned files
+refuse an id a kept row holds (`unreadable-entry`, and `update-unreadable-entry` for an update of an integration installed), the service refuses a change that would write one, an install whose page node tests pinned files
 leaves them for a site that holds one (the kept row may be that site's own integration), the pin an install makes itself is still taken back by its
 undo when none was held before, and a Delete spares the files and wallet choices of a principal a kept row names. For a site that holds a kept row a
 Delete names no library (`librariesOf`) and lets go of no shared copy (`sharedLibrariesStep`), and when a row names no principal the wallet step

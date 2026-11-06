@@ -21,6 +21,7 @@ import { buildInstallPlan } from './install-plan.js'
 import type { InstallPlan, InstallPlanDeps, InstallPlanRequest, PlanItem } from './install-plan.js'
 import { describeInstall, fits, readInstallAnswer } from './install-prompt.js'
 import type { ItemAnswer, PromptAnswer, PromptItem } from './install-prompt.js'
+import { heldEntryRefusal } from './install-refusals.js'
 import type { Refusal } from './install-refusals.js'
 import type { InstalledIcons } from './installed-icons.js'
 import type { FetchedBundle, IntegrationBundles, PinResult } from './integration-bundles.js'
@@ -255,7 +256,7 @@ async function write (deps: InstallRunDeps, work: Writing, undo: (() => void | P
     written = result.ok
     if (!result.ok) {
       const names = items.map((item) => item.declaration.name).join(', ')
-      return refused(result.reason === 'duplicate' ? alreadyAdded(names) : result.reason === 'full' ? tooManyRows(names) : notSaved())
+      return refused(result.reason === 'duplicate' ? duplicateRefusal(deps, items, names) : result.reason === 'full' ? tooManyRows(names) : notSaved())
     }
   } finally {
     if (dropped && !written) deps.owed?.add(plan.origin)
@@ -266,6 +267,13 @@ async function write (deps: InstallRunDeps, work: Writing, undo: (() => void | P
     await keepLibraries(deps.libraries, plan.origin, items.map((item) => item.declaration), { origin: plan.origin, read })
   }
   return { outcome: 'installed', ids: items.map((item) => item.id), bundleHash }
+}
+
+/** Why the registry refused an add as a duplicate: an entry this build does not act on holds the id of an item, which appeared after the plan was made, or the integration is added already. */
+function duplicateRefusal (deps: InstallRunDeps, items: readonly PlanItem[], names: string): Refusal | RunRefusal {
+  const rows = deps.integrations.entries()
+  const held = items.find((item) => deps.integrations.holdsUnreadableId(item.id) && !rows.some((row) => row.id === item.id))
+  return held === undefined ? alreadyAdded(names) : heldEntryRefusal(deps.integrations, held.id, held.declaration.name)
 }
 
 async function askAbout (deps: InstallRunDeps, request: InstallRunRequest, plan: InstallPlan, shown: readonly PromptItem[]): Promise<PromptAnswer> {

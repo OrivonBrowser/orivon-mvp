@@ -9,9 +9,10 @@ import { integrationWideningFrom } from '../../loader/update-route.js'
 import type { IntegrationWidening } from '../../loader/load-result.js'
 import { effectiveHosting } from '../../loader/manifest/integrations.js'
 import { BACKGROUND_GRANT_ID, HID_GRANT_ID } from '../../standards/risk-table.js'
+import type { UnreadHold } from './entry-codec.js'
 import { runFilesOf, runnableRefusal } from './install-plan.js'
 import type { InstallPlan, InstallPlanDeps, PlanItem, PlannedGrant, PlannedUse, Refusal } from './install-plan.js'
-import { droppedIntegration, heldEntryRefusal, keptBundle, typeWords, updateTooManyRows } from './install-refusals.js'
+import { droppedIntegration, heldUpdateRefusal, keptBundle, typeWords, updateTooManyRows } from './install-refusals.js'
 import type { KeptBundleKind } from './kept-words.js'
 
 /**
@@ -131,7 +132,7 @@ function refusalsOf (deps: Pick<InstallPlanDeps, 'skipRunnableGate' | 'integrati
     const added = Math.max(0, item.next.entries.length - keysOf(item.installed).length)
     const full = added > room
     if (!full) room -= added
-    const kept = item.kind !== 'same' && deps.integrations.holdsUnreadableId(item.id) ? [heldEntryRefusal(deps.integrations, item.id, item.next.declaration.name)] : []
+    const kept = item.kind !== 'same' && deps.integrations.holdsUnreadableId(item.id) ? [heldUpdateRefusal(deps.integrations, item.id, item.next.declaration.name)] : []
     return [...item.next.refusals.filter((refusal) => refusal.code !== 'too-many-rows'), ...kept, ...(full ? [updateTooManyRows(item.next.declaration.name)] : []), ...(gate === null ? [] : [gate])]
   })
 }

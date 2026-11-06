@@ -50,8 +50,6 @@ export interface ConnectAnswer {
 export interface ConnectOffer {
   /** The question is answered without being drawn: the site rates Level 4 and every row is a wallet code. */
   readonly silent: boolean
-  /** What the person switched off could not be read: the question has no answer that remembers, and an answer holds for this time only. */
-  readonly thisTimeOnly?: boolean
   /** The lines under the message: the address the site would be given, and whose Account holds it. */
   readonly lines: readonly string[]
   /** The words of the switch that gives the site an address of its own. */
@@ -67,6 +65,8 @@ export interface ConnectOffer {
 export interface WalletConnect {
   /** The offer for a question whose rows are `rows`, or undefined when the wallet has nothing to add: no wallet code among the rows, or no Account that could answer one. */
   readonly offer: (principal: string, display: string, rows: readonly AskedRow[], facts: ConnectFacts) => Promise<ConnectOffer | undefined>
+  /** What the person switched off for `principal` is not known (`Connections.marksUnknown`): the question has no answer that remembers, whether or not an offer comes, and nothing is answered unasked. */
+  readonly marksUnknown: (principal: string) => boolean
 }
 
 export interface WalletConnectDeps extends ChoiceDeps {
@@ -95,6 +95,7 @@ async function bitcoinLines (deps: WalletConnectDeps, view: AddressView): Promis
 
 export function createWalletConnect (deps: WalletConnectDeps): WalletConnect {
   return {
+    marksUnknown: (principal) => deps.connections.marksUnknown(principal),
     async offer (principal, display, rows, facts) {
       const codes = [...new Set(rows.filter((row) => isWalletConnectCode(row.code)).map((row) => row.code))]
       if (codes.length === 0) return undefined
@@ -105,8 +106,7 @@ export function createWalletConnect (deps: WalletConnectDeps): WalletConnect {
         views.push(view)
       }
       const switchedOff = rows.some((row) => row.group !== undefined && deps.connections.isSwitchedOff(principal, row.code, row.group))
-      const unknown = deps.connections.marksUnknown()
-      const silent = onlyWalletRows(rows) && connectDecision({ ...facts, existing: { switchedOff, unknown } }) === 'silent'
+      const silent = onlyWalletRows(rows) && connectDecision({ ...facts, existing: { switchedOff, unknown: deps.connections.marksUnknown(principal) } }) === 'silent'
       const [only] = views
       const accountViews = views.length === 1 && only !== undefined ? await accountViewsFor(deps, principal, only.code) : []
       const accounts = only !== undefined && accountViews.length > 1
@@ -126,7 +126,6 @@ export function createWalletConnect (deps: WalletConnectDeps): WalletConnect {
       }
       return {
         silent,
-        ...(unknown ? { thisTimeOnly: true } : {}),
         lines: accounts === undefined ? views.flatMap((view) => bitcoin.get(view) ?? [lineOf(view, views.length === 1)]) : [],
         separateLabel: SEPARATE_LABEL,
         ...(lists === undefined ? {} : { lists }),

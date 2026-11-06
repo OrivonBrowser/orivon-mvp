@@ -12,9 +12,10 @@ import type { DeletePlan, DeleteStep, IntegrationRemoval, SetAsideDone } from '.
 import { deleteStepsOf } from '../delete-plan.js'
 import { setProblemNoter } from '../../diagnostics/problem-hook.js'
 import type { NewProblem } from '../../diagnostics/problem-notes.js'
-import { installBackedDeps, integrationSteps, namedLibraries, sharedLibrariesStep, sparedCopies, sparedNoter, stepsThatSpare } from '../integration-steps.js'
+import { CONNECTIONS_NOT_READ_WORDS, installBackedDeps, integrationSteps, namedLibraries, sharedLibrariesStep, sparedCopies, sparedNoter, stepsThatSpare } from '../integration-steps.js'
 import type { IntegrationSteps } from '../integration-steps.js'
 import type { LibraryRecord } from '../../libraries/library-store.js'
+import { ConnectionsNotRead } from '../../wallet/connections.js'
 import type { ConnectionRecord } from '../../wallet/connections.js'
 
 // How a Delete spares what stays: the steps the runner builds for the integrations of a site, over fakes. A site added a score
@@ -101,14 +102,13 @@ function rig (options: Options = {}) {
   const unread = options.connectionsUnread === true
   const connections = {
     forget: vi.fn((origin: string, keeping?: readonly string[]) => {
-      if (unread) throw new Error('the site connections could not be read, so nothing was forgotten')
+      if (unread) throw new ConnectionsNotRead('the site connections could not be read, so nothing was forgotten')
       calls.push(`forget ${origin} keeping ${JSON.stringify(keeping)}`)
     }),
     forgetPrincipals: vi.fn((principals: readonly string[]) => {
-      if (unread) throw new Error('the site connections could not be read, so nothing was forgotten')
+      if (unread) throw new ConnectionsNotRead('the site connections could not be read, so nothing was forgotten')
       calls.push(`forget principals ${JSON.stringify(principals)}`)
     }),
-    marksUnknown: () => unread,
     list: (): readonly ConnectionRecord[] => (options.connected ?? []).map((principal) => ({ principal, code: 'ETH_0_1', connectedAt: 1, how: 'asked' as const, switchedOff: [] }))
   }
   const spared = vi.fn(options.spared ?? (() => {}))
@@ -211,7 +211,6 @@ describe('what a Delete forgets of the wallet connections and address choices', 
 })
 
 describe('what a Delete does while the file of wallet connections could not be read', () => {
-  const RESTART = /restart Orivon/
   const profileDir = (): string => mkdtempSync(join(tmpdir(), 'orivon-owed-'))
   const first = async (options: Options = {}) => {
     const error = quiet()
@@ -222,11 +221,9 @@ describe('what a Delete does while the file of wallet connections could not be r
     return { ...made, owed, report }
   }
 
-  it('tells the person to restart and open the site again, and offers no Try again: a second Delete in the same run cannot read the file either', async () => {
+  it('tells the person to set the file aside, and offers no Try again: a second Delete in the same run cannot read the file either', async () => {
     const { report, remove } = await first()
-    expect(report).toMatchObject({ ok: false, failed: [], later: [expect.stringMatching(RESTART)] })
-    expect(report.ok ? '' : report.later?.join(' ')).not.toMatch(/Try again/i)
-    expect(report.ok ? '' : report.later?.join(' ')).toMatch(/open the site once/)
+    expect(report).toEqual({ ok: false, failed: [], later: [CONNECTIONS_NOT_READ_WORDS] })
     expect(remove).toHaveBeenCalledTimes(2)
   })
 
@@ -249,7 +246,7 @@ describe('what a Delete does while the file of wallet connections could not be r
     mkdirSync(join(userData, 'integrations'), { recursive: true })
     await first({ owed: createConnectionsOwed({ userData }) })
     const again = await first({ owed: createConnectionsOwed({ userData }), entries: [] })
-    expect(again.report).toMatchObject({ ok: false, failed: [], later: [expect.stringMatching(RESTART)] })
+    expect(again.report).toEqual({ ok: false, failed: [], later: [CONNECTIONS_NOT_READ_WORDS] })
     expect(createConnectionsOwed({ userData }).of(ORIGIN)).toEqual([principalOf(SCORE), principalOf(FEED)])
   })
 
@@ -435,6 +432,12 @@ describe('what a Delete forgets of an integration whose row this build cannot re
       expect(noted).toEqual([NOTE])
     })
 
+    it('in its own words and under a code of its own when only readable entries past the most this version reads hold the site', () => {
+      const spared = sparedNoter((origin) => origin === ORIGIN)
+      spared(ORIGIN)
+      expect(noted).toEqual([{ area: 'integration', code: 'delete-spared-past-cap', summary: 'A Delete left the libraries, shared copies, files and wallet choices of a site alone because an older entry past the most this version of Orivon reads may be theirs.', detail: ORIGIN }])
+    })
+
     it('when the files of an integration that a row may own are spared, and once although the wallet step spares too', async () => {
       vi.spyOn(console, 'warn').mockImplementation(() => {})
       const { plan } = rig({ unread: { principals: [], unnamed: true }, keeping: [principalOf(KEPT)], connected: [principalOf(KEPT)], spared: sparedNoter() })
@@ -574,6 +577,20 @@ describe('the shared libraries a Delete lets go of', () => {
     expect(forgetSite).not.toHaveBeenCalled()
   })
 
+  it('say nothing for a copy an integration of the site that stays keeps whatever the row is, and say so for one the row alone makes them leave', async () => {
+    const spared = vi.fn()
+    await stepOf(true, vi.fn(async () => {}), [SCORE], [copy([ORIGIN])], spared).step.run(ORIGIN)
+    expect(spared).not.toHaveBeenCalled()
+    await stepOf(true, vi.fn(async () => {}), undefined, [copy([ORIGIN])], spared).step.run(ORIGIN)
+    expect(spared).toHaveBeenCalledExactlyOnceWith(ORIGIN)
+  })
+
+  it('say so for a copy no row shows, although an integration of the site stays: the row may be its library', async () => {
+    const spared = vi.fn()
+    await stepOf(true, vi.fn(async () => {}), [SCORE], [{ ...copy([ORIGIN]), sha256: 'c'.repeat(64) }], spared).step.run(ORIGIN)
+    expect(spared).toHaveBeenCalledExactlyOnceWith(ORIGIN)
+  })
+
   it('say so when they leave a copy the site was served, and say nothing when the site was served none', async () => {
     const spared = vi.fn()
     await stepOf(true, vi.fn(async () => {}), undefined, [copy(['https://other.example'])], spared).step.run(ORIGIN)
@@ -655,14 +672,15 @@ describe('the steps the runner builds', () => {
   afterEach(() => { setProblemNoter(() => undefined) })
 
   const copy: LibraryRecord = { id: 'adder', version: '1', sha256: 'a'.repeat(64), bytes: 1, firstFetchMs: 1, usedBy: [ORIGIN] }
-  const built = (unnamed: boolean, usedBy: readonly string[]) => {
+  const built = (unnamed: boolean, usedBy: readonly string[], pastCap = false) => {
     const registry = { entries: profile, privateSession: false, unreadPrincipalsOf: () => ({ principals: [], unnamed }), holdsUnreadable: () => unnamed }
     const { integration, sharedLibraries } = stepsThatSpare({
       chosen: [],
       integrations: () => registry,
+      pastCapOnly: () => pastCap,
       principalsKeepingFor: () => [ORIGIN, principalOf(`${ORIGIN}#future`)],
       forgetCodeFiles: async () => {},
-      connections: () => ({ forget: () => {}, forgetPrincipals: () => {}, list: () => [], marksUnknown: () => false }),
+      connections: () => ({ forget: () => {}, forgetPrincipals: () => {}, list: () => [] }),
       choicePrincipals: () => [],
       owed: createConnectionsOwed({ userData: undefined }),
       setAsideChosen: false,
@@ -693,5 +711,13 @@ describe('the steps the runner builds', () => {
   it('note nothing for a site that holds no row this build cannot read', async () => {
     expect(await deleteSiteData(built(false, [ORIGIN]), ORIGIN)).toEqual({ ok: true, failed: [] })
     expect(noted).toEqual([])
+  })
+
+  it('say a site held only by entries past the most this version reads in the words of that, once', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    expect(await deleteSiteData(built(true, [ORIGIN], true), ORIGIN)).toEqual({ ok: true, failed: [] })
+    expect(noted.map((problem) => problem.code)).toEqual(['delete-spared-past-cap'])
+    expect(noted[0]?.summary).toContain('past the most this version of Orivon reads')
+    vi.restoreAllMocks()
   })
 })

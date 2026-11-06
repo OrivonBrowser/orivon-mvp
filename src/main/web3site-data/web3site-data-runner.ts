@@ -108,6 +108,7 @@ export function web3siteDataDomainFor (services: ShellServices, ctx: SubsystemCo
     const { integration, sharedLibraries } = stepsThatSpare({
       chosen: choice.integrations,
       integrations: () => ctx.integrations,
+      pastCapOnly: (site) => ctx.integrations?.holdsPastCapOrigin(site) === true,
       principalsKeepingFor,
       forgetCodeFiles,
       connections: () => walletServices()?.connections,

@@ -66,18 +66,25 @@ export function recordsDoubt (named: (() => Names | undefined) | undefined): { r
   return names === undefined || names.blind ? { doubt: true, hashes: new Set() } : { doubt: false, hashes: names.hashes }
 }
 
-/** Removes a file the sweep judged stray; a folder of that name, or a file that will not go, is left and said, and never thrown out of the start. */
+/** The system's code for a failure (`EPERM`), or the name of its kind (`IndexFull`) when it has none; both name no path. The message of an error names the file, so it never reaches the log. */
+export function codeOf (error: unknown): string {
+  const code = typeof error === 'object' && error !== null ? (error as { readonly code?: unknown }).code : undefined
+  if (typeof code === 'string') return code
+  return error instanceof Error && error.constructor.name !== '' ? error.constructor.name : 'unknown'
+}
+
+/** Removes a file the sweep judged stray; a folder of that name, or a file that will not go, is left and said without its name, and never thrown out of the start. */
 export function removeFile (root: string, name: string, log: (message: string) => void): boolean {
   try {
     const path = join(root, name)
     if (lstatSync(path).isDirectory()) {
-      log(`[libraries] ${name} is a folder and is left alone`)
+      log('[libraries] a copy is a folder and is left alone')
       return false
     }
     rmSync(path, { force: true })
     return true
   } catch (error) {
-    log(`[libraries] ${name} could not be removed: ${String(error)}`)
+    log(`[libraries] a copy could not be removed (${codeOf(error)})`)
     return false
   }
 }
