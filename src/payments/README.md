@@ -30,13 +30,22 @@ to be rounded, is zero or does not fit; nothing passes through `Number` or `pars
 supported assets, so the same ask makes the same requests whatever the person holds. Holdings are read only after the quotes have
 returned. An address, a refund key or an invoice never goes into a quote; they go to `prepare`, which main calls after Pay.
 
-**A leg states the network fee it will cost, and the planner keeps it back from what it offers.** `Leg.network` is `{kind: 'bitcoin', rate}` (satoshis per virtual byte, rounded up by
-`btcPricedRate`, the rate the quote's own fee used) or `{kind: 'gas', asset, amount}` (the gas of the leg at the fee cap, in the asset the gas is paid in: `gasLimitOf` is the quarter-over-estimate rule
-the quote and the executor share). A facilitator never sees the holdings, so it states the cost and `composeRoutes` reads it after the quotes return: `fundingOf` (`network-fee.ts`) says `funded`, `short`
-(the holding does not cover the input) or `fee` (it covers the input and not the charge), and a `fee` route is not offered and its asset is listed in `ComposeResult.feeShort` unless another route
-from it is. `check-quote.ts` reads `network` strictly and drops a leg that states a malformed one; `facilitator-wire.ts` does not read it at all, so an installed facilitator's quote carries none unless the
-browser's own adapter adds it. A Bitcoin charge depends on how many inputs the amount takes, so `Holding.coins` carries the coins a Bitcoin holding is made of and `bitcoinCovers` runs the wallet's
-selection over them with the payee priced as a Taproot output, the largest. A leg that states none is judged by its input alone.
+**A leg states the network fee it will cost, and the planner keeps it back from what it offers.** `Leg.network` is `{kind: 'bitcoin', rate, dataBytes?}` (satoshis per virtual byte, rounded up by
+`btcPricedRate`, the rate the quote's own fee used; `dataBytes` is the size of the one data output a memo adds) or `{kind: 'gas', asset, amount}` (the gas of the leg at the fee cap, in the asset the gas is
+paid in: `gasLimitOf` is the quarter-over-estimate rule the quote and the executor share). A facilitator never sees the holdings, so it states the cost and `composeRoutes` reads it after the quotes return:
+`fundingOf` (`network-fee.ts`) adds up, for the whole route, the first leg's input and every leg's gas by the asset each is paid in, and says `funded`, `short` (the holding does not cover the first
+input) or `fee` (it covers the input and not the total, naming the asset the fee is paid in). What an earlier leg delivers is exactly the input of the next, so the person holds the gas of every later leg in
+that leg's own asset, beside the first input where the two share one; a Bitcoin leg after the first adds the fee of its smallest payment (two inputs) to the Bitcoin owed. A `fee` route is not offered and its
+asset is listed in `ComposeResult.feeShort` (`FeeShortfall`: the asset the way would leave from and the asset its fee is paid in) unless another route from it is. `check-quote.ts` reads `network` strictly and
+drops a leg that states a malformed one; `facilitator-wire.ts` does not read it at all, so an installed facilitator's quote carries none unless the browser's own adapter adds it. A Bitcoin charge depends on
+how many inputs the amount takes, so `Holding.coins` carries the coins a Bitcoin holding is made of and `bitcoinCovers` runs the wallet's selection over them with the payee priced as a Taproot output, the
+largest, and a memo as the data output it is; coins at addresses of both kinds a build pays from are priced at the larger input and the larger change (`HeldCoins.mixed`), and a holding with no coins as one
+coin of its whole balance (`singleCoin`), the same two rules the Bitcoin executors apply to the coins they read. A leg that states none is judged by its input alone.
+
+A quote names no payee, so a payee that is a contract, which can need more gas than a plain transfer, is priced after the quotes return: `FacilitatorQuoter.networkFor` (optional, the browser's own
+facilitators only) returns the network fee a leg costs for the payee, read from the person's node the way the executor reads it, `undefined` when the quote stands, and `null` when it cannot be read or is more
+than the executor would pay. `composeRoutes` asks it through `ComposeInput.priced`, for the routes the holding covers on their quotes' own statements, in the order they would be shown, and keeps only the
+`network` it returns; a route it answers `null` for is not offered, and one the holding no longer covers is held back for the fee.
 
 **A facilitator may say which pairs it serves.** `serves(from, to)` is a pure read of what the facilitator supports, checked before a quote call is
 counted, so the set of requests is the same whatever the person holds. The direct transfer serves exactly one asset to itself: a coin or a pinned token,

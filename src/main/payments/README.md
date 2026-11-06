@@ -155,19 +155,32 @@ offers no Sepolia route; a test build reaches one through the test seam for the 
 PSBT's own inputs minus outputs, with every input amount proven by its previous transaction; a node's figure is never shown. A season of real fees
 would settle the bounds.
 
-**A route is offered only when what the person holds also covers the network fee.** A facilitator never sees the holdings, so a leg that leaves from the holding states
-what the network will charge for it (`Leg.network`: a Bitcoin rate, or an amount of gas in the asset the gas is paid in), and `composeRoutes` holds the route back after the
-quotes return when the holding covers the input and not that charge on top (`fundingOf` in [`../../payments/network-fee.ts`](../../payments/network-fee.ts)). Only the
-browser's own facilitators state one: the wire reading of an installed facilitator's quote carries none, and the adapter of an installed row (`facilitator-channel.ts`) states the gas of its
-steps itself from the person's node (`ethereumFees`). A Bitcoin leg is checked by the wallet's own coin selection (`selectSpend` in `src/wallet/btc/btc-build.ts`) over the coins
-the holding carries, at the quote's rate rounded up to a whole satoshi per virtual byte and with the payee priced as the largest output, a Taproot one; the executor's
-`signPayment` asks the same selection of the coins it reads, at the exact rate and with the real payee, so it never refuses a payment the sheet offered and the 25 funding
-transactions and 100 inputs of `buildableCoins` bound both alike (a test pins the boundary). An Ether leg needs the amount plus 26,250 gas (the 21,000 of a transfer and a quarter) at the fee cap; a token leg
-needs 87,500 gas in Ether (the executor spends about 65,000, so the planner errs towards not offering); a Uniswap leg needs the gas its quote already states, in Ether; a Boltz lockup is
-a Bitcoin leg at the rate the quote read; an installed row's leg needs 250,000 gas for each transaction it signs (*provisional*). When a way to pay is not offered for the fee alone, the sheet
-says so (`feeShortWords`): beside the ways that are offered, and as the notice when none is. The reserve is of the leg that leaves from the holding. The gas of a later leg is paid from what
-the earlier leg delivered and is not reserved, and a THORChain deposit states none (its fee is in the output asset, and the Bitcoin deposit adds a memo output the single-payee model does not
-price), so a THORChain route is offered on the input alone and the executor refuses what the holding does not cover after Pay.
+**A route is offered only when what the person holds also covers the network fee.** A facilitator never sees the holdings, so a leg states what the network will charge for it
+(`Leg.network`: a Bitcoin rate and the size of a memo output, or an amount of gas in the asset the gas is paid in), and `composeRoutes` holds the route back after the quotes return
+when the holding covers the input and not the charge of every leg on top (`fundingOf` in [`../../payments/network-fee.ts`](../../payments/network-fee.ts)). The person holds the gas of a later
+leg in that leg's own asset, beside the first input where they share one, because what an earlier leg delivers is the input of the next and no more. Only the browser's own facilitators
+state one: the wire reading of an installed facilitator's quote carries none, and the adapter of an installed row (`facilitator-channel.ts`) states the gas of its steps itself from the
+person's node (`ethereumFees`), and states none, so the leg is not offered, while that fee cannot be read or is above what the browser pays. A Bitcoin leg is checked by the wallet's own coin
+selection (`selectSpend` in `src/wallet/btc/btc-build.ts`) over the coins the holding carries, at the quote's rate rounded up to a whole satoshi per virtual byte and with the payee priced as the
+largest output, a Taproot one; the executor's `signPayment` asks the same selection of the coins it reads, at the exact rate and with the real payee, so it never refuses a payment the sheet offered,
+and the 25 funding transactions and 100 inputs of `buildableCoins` bound both alike (a test pins the boundary). Coins at addresses of both kinds the build pays from are priced at the larger input
+and the larger change on both sides, since the build itself refuses a mix. The amounts the planner reserves, and how each is read:
+
+| Leg | The planner needs, on top of the input | The executor needs |
+|---|---|---|
+| Ether to the payee | The node's estimate for the payment to the payee, and a quarter more, at the fee cap (`networkFor`; 26,250 gas at the quote, where the payee is not yet known) | The same estimate, from the same node, with the same quarter |
+| A token to the payee | The same, for the token's transfer to the payee (87,500 gas at the quote; the executor spends about 65,000, so the quote errs towards not offering) | The same |
+| Uniswap, paid in Ether | The node's estimate for the router call to the payee, and a quarter more, up to 700,000 (`networkFor`); 300,000 at the quote | The same, simulated at its turn |
+| Uniswap, paid in a token | 300,000 and 60,000 for each of the two allowances, at the quote, even when the allowances are already given, so a holding short by up to 120,000 gas at the fee cap is not offered a payment the executor would accept (*provisional*) | 300,000 and 60,000 for each allowance still missing |
+| Boltz lockup | A Bitcoin leg at the rate the quote read | The same selection, at the rate it reads |
+| THORChain, from Ether | 250,000 gas for an Ether deposit (the executor needs about 65,000 and refuses above its estimate), 320,000 for a token deposit and its allowance (exactly what the executor spends), at the fee cap | The deposit's estimate and a quarter more, up to 250,000 |
+| THORChain, from Bitcoin | A Bitcoin leg at the higher of the wallet's rate and the vault's, rounded up, with the 80-byte memo output the deposit may carry | The same selection, with the memo it builds |
+| An installed row | 250,000 gas for each transaction it signs (*provisional*), only while the fee can be read | 250,000 gas for each step |
+
+When a way to pay is not offered for the fee alone, the sheet says so (`feeShortWords`): beside the ways that are offered, beside the words for rules that dim every row or a deadline that has
+passed, and as the notice when none is; when the fee is paid in an asset other than the one the way leaves from, it names that asset. The payee is known to the planner only through the offer, and
+reaches the person's own node and no one else: `planRoutes` asks `networkFor` only for a route of one leg, because for a later leg the person does not hold the input yet for the node to simulate the
+call, so a later leg keeps the quote's statement.
 
 **Nothing is signed twice.** `LegState` holds the signed bytes and the transaction id before anything is sent. `advance` never signs: it sends the
 same bytes again while the network does not know them, and reads what became of them. Ethereum nonces are given out one at a time for each paying
