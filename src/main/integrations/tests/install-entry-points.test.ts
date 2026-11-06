@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { installAddress, installedFrom, libraryNamesOf, providedBy, createInstallEntryPoints } from '../install-entry-points.js'
+import { installAddress, installedFrom, libraryIdsOf, libraryNamesOf, providedBy, createInstallEntryPoints } from '../install-entry-points.js'
 import type { InstallRunResult } from '../install-runner.js'
 import type { Integration } from '../../../contracts/index.js'
 import { addWidget } from '../../../integrations/registry-edit.js'
@@ -89,6 +89,12 @@ describe('providedBy', () => {
   it('lists no library in a private window either, and no library of another site', () => {
     expect(libraryNamesOf({ entries: () => withLibrary(), privateSession: true }, ORIGIN)).toEqual([])
     expect(libraryNamesOf({ entries: () => withLibrary(), privateSession: false }, OTHER_ORIGIN)).toEqual([])
+  })
+
+  it('names the ids of the libraries of a site apart, none in a private window and none of another site', () => {
+    expect([...libraryIdsOf({ entries: () => withLibrary(), privateSession: false }, ORIGIN)]).toEqual([`${ORIGIN}#adder`])
+    expect([...libraryIdsOf({ entries: () => withLibrary(), privateSession: true }, ORIGIN)]).toEqual([])
+    expect([...libraryIdsOf({ entries: () => withLibrary(), privateSession: false }, OTHER_ORIGIN)]).toEqual([])
   })
 
   it('lists no row the browser made to remember the app chosen for a kind of link: that is a choice, not an installed integration', () => {

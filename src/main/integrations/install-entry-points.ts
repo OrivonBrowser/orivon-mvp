@@ -95,6 +95,11 @@ export function libraryNamesOf (integrations: Pick<IntegrationsService, 'entries
   return integrations.privateSession ? [] : installedFrom(integrations.entries(), origin).filter((entry) => entry.type === 'library').map((entry) => entry.name)
 }
 
+/** The ids of the libraries installed from `origin`: the ones a Delete answered now names, so a library added after it is no part of it. A private window lists none. */
+export function libraryIdsOf (integrations: Pick<IntegrationsService, 'entries' | 'privateSession'>, origin: string): ReadonlySet<string> {
+  return new Set(integrations.privateSession ? [] : installedFrom(integrations.entries(), origin).filter((entry) => entry.type === 'library').map((entry) => entry.id))
+}
+
 /** What 'Add from a site...' answers: it is the Integrations page's reply, so the reasons are the page's. A person who declined the question has done nothing wrong, so that is `ok`. */
 export type InstallFromReply =
   | { readonly ok: true }

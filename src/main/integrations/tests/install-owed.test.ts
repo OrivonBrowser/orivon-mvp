@@ -6,10 +6,23 @@ import { keysOf } from '../../../integrations/registry-model.js'
 import type { ConformanceInvoke } from '../../../standards/conformance.js'
 import { createIntegrationInstall } from '../integration-install.js'
 import type { NodeHosting } from '../node-hosting.js'
+import { libraryIdsOf } from '../install-entry-points.js'
 import { createReleasesOwed } from '../releases-owed.js'
 import { ORIGIN, createRig, sha256, standardDeclaration, tradeFile } from './install-rig.js'
 import type { Rig } from './install-rig.js'
 import { installed as installedRow } from './support.js'
+
+const failing = vi.hoisted(() => ({ owedSaves: false }))
+vi.mock('../../../broker/adapters/atomic-write.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../broker/adapters/atomic-write.js')>()
+  return {
+    ...actual,
+    writeFileAtomic: (path: string, text: string | Uint8Array, mode?: number): void => {
+      if (failing.owedSaves && path.endsWith('releases-owed.json')) throw new Error('read-only')
+      actual.writeFileAtomic(path, text, mode)
+    }
+  }
+})
 
 // What the install writes down as owed, and what it must never let the next start remove: a library the person added alone from a site they keep offline.
 const wasm = new Uint8Array([0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00])
@@ -20,7 +33,7 @@ const trade = tradeFile()
 const files = { 'node.html': '<!doctype html><title>node</title>', 'lib/add.wasm': wasm, 'trade.json': trade }
 
 const rigs: Rig[] = []
-afterEach(() => { for (const made of rigs.splice(0)) made.dispose(); vi.restoreAllMocks() })
+afterEach(() => { failing.owedSaves = false; for (const made of rigs.splice(0)) made.dispose(); vi.restoreAllMocks() })
 
 const correct = async (_code: string, fn: string): Promise<unknown> => {
   throw Object.assign(new Error(fn), { code: fn === 'getLogs' ? 'limit' : 'invalid' })
@@ -198,14 +211,14 @@ describe('the rows of an install that adds to a site that is owed a release', ()
     expect(owed.list()).toEqual([ORIGIN])
   })
 
-  it('are not written when the list could not be saved without the site, so a restart cannot find it owed beside them', async () => {
+  it('are not written when the list could not be saved without the site, which stays on it as it was, so a restart cannot find it owed beside them', async () => {
     const { made } = owedSite()
     const list = [ORIGIN]
-    const owed = { list: () => [...list], add: vi.fn(), drop: vi.fn(() => false) }
+    const owed = { list: () => [...list], add: vi.fn(() => true), drop: vi.fn(() => false) }
     const result = await serviceOf(made, owed, { loader: keptLoader(made) }).install({ hintedUrl: ORIGIN })
     expect(result.outcome).toBe('refused')
     expect(made.integrations.entries().filter((entry) => entry.type === 'library')).toEqual([])
-    expect(owed.add).toHaveBeenCalledWith(ORIGIN)
+    expect(owed.add).not.toHaveBeenCalled()
   })
 })
 
@@ -242,5 +255,82 @@ describe('the files an install pins in its write, for a site that holds no row',
     await serviceOf(made, owed, { bundles: stuck }).install({ hintedUrl: ORIGIN }).catch(() => undefined)
     expect(await made.bundles.holdsFiles(ORIGIN)).toBe(true)
     expect(owed.list()).toEqual([ORIGIN])
+  })
+})
+
+describe('a list of releases owed that cannot be written', () => {
+  const noLog = (): void => {}
+
+  it('keeps a site on the list, in memory as in the file, when its drop is not saved, so a library added alone afterwards is not released at the next start', async () => {
+    const made = rigOf([library2])
+    const owed = createReleasesOwed({ userData: made.userData, log: noLog })
+    owed.add(ORIGIN)
+    const service = serviceOf(made, owed, { loader: keptLoader(made) })
+    failing.owedSaves = true
+    expect(await service.releaseIfLast(ORIGIN)).toBe('released')
+    expect(owed.list()).toEqual([ORIGIN])
+    failing.owedSaves = false
+    expect((await service.install({ hintedUrl: ORIGIN })).outcome).toBe('installed')
+    expect(owed.list()).toEqual([])
+    const restarted = createReleasesOwed({ userData: made.userData, log: noLog })
+    expect(restarted.list()).toEqual([])
+    expect(await serviceOf(made, restarted).releaseLeftovers()).toEqual([])
+    expect(libraryRows(made)).toEqual([`${ORIGIN}#adder2`])
+  })
+
+  it('does not stop an install that pins files for a site that holds no row: the worst a lost entry leaves is a folder', async () => {
+    const made = rigOf([standardDeclaration(trade)])
+    const owed = createReleasesOwed({ userData: made.userData, log: noLog })
+    failing.owedSaves = true
+    expect((await serviceOf(made, owed).install({ hintedUrl: ORIGIN })).outcome).toBe('installed')
+    expect(owed.list()).toEqual([])
+    expect(await made.bundles.holdsFiles(ORIGIN)).toBe(true)
+  })
+
+  it('stops an install that would leave a library alone on a site that cannot come off the list, and adds nothing', async () => {
+    const made = rigOf([library2])
+    const owed = createReleasesOwed({ userData: made.userData, log: noLog })
+    owed.add(ORIGIN)
+    failing.owedSaves = true
+    expect((await serviceOf(made, owed, { loader: keptLoader(made) }).install({ hintedUrl: ORIGIN })).outcome).toBe('refused')
+    expect(libraryRows(made)).toEqual([])
+    expect(owed.list()).toEqual([ORIGIN])
+  })
+
+  it('does not stop an install that adds a node beside the library, since the node keeps the next start from releasing the library', async () => {
+    const made = rigOf([library2, node])
+    const owed = createReleasesOwed({ userData: made.userData, log: noLog })
+    owed.add(ORIGIN)
+    const service = serviceOf(made, owed, { loader: keptLoader(made) })
+    failing.owedSaves = true
+    expect((await service.install({ hintedUrl: ORIGIN })).outcome).toBe('installed')
+    failing.owedSaves = false
+    expect(libraryRows(made)).toEqual([`${ORIGIN}#adder2`])
+    expect(await serviceOf(made, createReleasesOwed({ userData: made.userData, log: noLog })).releaseLeftovers()).toEqual([])
+    expect(libraryRows(made)).toEqual([`${ORIGIN}#adder2`])
+    expect(made.integrations.entries().some((entry) => entry.type === 'network-node')).toBe(true)
+  })
+})
+
+describe('a Delete answered before an install adds a library of the same site', () => {
+  it('lets go of the libraries it was answered for, and leaves the one the install added while it waited its turn', async () => {
+    const made = rigOf([library2])
+    addLibrary(made)
+    const owed = createReleasesOwed({ userData: undefined })
+    const known = libraryIdsOf(made.integrations, ORIGIN)
+    expect([...known]).toEqual([`${ORIGIN}#adder`])
+    let open: () => void = () => {}
+    const gate = new Promise<void>((resolve) => { open = resolve })
+    const publisher = (async () => { await gate; return undefined }) as unknown as NonNullable<Rig['deps']['publisher']>
+    const service = serviceOf(made, owed, { loader: keptLoader(made), publisher })
+    const installing = service.install({ hintedUrl: ORIGIN })
+    await new Promise<void>((resolve) => { setTimeout(resolve, 50) })
+    const releasing = service.releaseIfLast(ORIGIN, known)
+    await new Promise<void>((resolve) => { setTimeout(resolve, 50) })
+    open()
+    expect((await installing).outcome).toBe('installed')
+    expect(await releasing).toBe('released')
+    expect(libraryRows(made)).toEqual([`${ORIGIN}#adder2`])
+    expect(owed.list()).toEqual([])
   })
 })

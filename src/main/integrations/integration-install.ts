@@ -14,13 +14,17 @@ import { createTurns } from './turns.js'
 export interface IntegrationInstall extends InstallEntryPoints {
   /** Reads what a site offers, checks it, asks the person once, and adds what they agreed to. */
   readonly install: InstallRunner['install']
-  /** Removes an installed integration (`<origin>#<declarationId>`) with everything its install put in the browser. A built-in is never removed. */
-  readonly remove: (id: string) => Promise<RemoveResult>
+  /**
+   * Removes an installed integration (`<origin>#<declarationId>`) with everything its install put in the browser. A built-in is never removed.
+   * `known` is the libraries of its site a Delete was answered for: a library added after is not released with the site (`releaseIfLast`).
+   */
+  readonly remove: (id: string, known?: ReadonlySet<string>) => Promise<RemoveResult>
   /**
    * Lets go of what a site keeps only while it has an integration here (its libraries, the version the person kept the old one of, the files it ran from) once it has none. Safe to repeat.
    * A site that keeps an integration, or holds nothing here, is answered at once, without a turn: an install that is asking its question holds the turn, and a Delete of another site must not wait for it.
+   * A Delete passes the libraries of the site it was answered for as `known`: one an install added while the release waited its turn is left, with the site's entry off the list of releases owed.
    */
-  readonly releaseIfLast: (origin: string) => Promise<Release>
+  readonly releaseIfLast: (origin: string, known?: ReadonlySet<string>) => Promise<Release>
   /**
    * Tries again the release of every site that is owed one (`releaseIfLast` answered `stuck` or was cut short, or an install was cut short with files pinned for a site that held no row); the sites released. Run at the start, since nothing else asks again.
    * Nothing is released by what the registry holds, and nothing at all when the rows were not read whole.
@@ -55,8 +59,8 @@ export function createIntegrationInstall (deps: InstallRunDeps & Pick<RemoveDeps
   const extras = deps.updateExtras
   const removing = extras === undefined ? deps : { ...deps, updateKept: extras.kept }
   // `stillOwed` is read when the turn comes: an install that held it may have taken the site off the list, and what the person just added is not released.
-  const releaseIfLastTurn = async (origin: string, stillOwed: () => boolean = () => true): Promise<Release> =>
-    await releaseWithoutTurn(deps, origin) ?? await turns(async () => stillOwed() ? await releaseIfLast(removing, origin) : 'stays')
+  const releaseIfLastTurn = async (origin: string, stillOwed: () => boolean = () => true, known?: ReadonlySet<string>): Promise<Release> =>
+    await releaseWithoutTurn(deps, origin) ?? await turns(async () => stillOwed() ? await releaseIfLast(removing, origin, known) : 'stays')
   const base = extras === undefined ? undefined : createIntegrationUpdates({ ...deps, ...extras }, turns)
   const updates = base === undefined || extras === undefined ? undefined : withCarried(base, deps, extras)
   const { install } = createInstallRunner(updates === undefined ? deps : { ...deps, updates }, turns)
@@ -64,8 +68,8 @@ export function createIntegrationInstall (deps: InstallRunDeps & Pick<RemoveDeps
     install,
     ...(updates === undefined ? {} : { updates }),
     ...createInstallEntryPoints({ install: { install }, integrations: deps.integrations, ...(deps.widgets === undefined ? {} : { widgets: deps.widgets }) }),
-    remove: async (id) => await turns(async () => await removeIntegration(removing, id)),
-    releaseIfLast: async (origin) => await releaseIfLastTurn(origin),
+    remove: async (id, known) => await turns(async () => await removeIntegration(removing, id, known)),
+    releaseIfLast: async (origin, known) => await releaseIfLastTurn(origin, undefined, known),
     releaseLeftovers: async () => {
       const released: string[] = []
       const owed = deps.owed

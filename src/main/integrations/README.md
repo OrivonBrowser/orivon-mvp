@@ -48,7 +48,7 @@ checks, keeps and announces every change. The model, the changes and the record'
 | `carried-extensions.ts` | the extensions a site declares (type `extension`): `installCarried` reads each `.crx` from the verified bundle and hands it, with the hash pinned and the carrier's judgement, to the extension subsystem, which asks its own question and keeps the record (no row, record or bundle pin under `<origin>#<id>` here: the extension's own `chrome-extension://` row is all there is); `createCarriedUpdates` is the standing look at them, after the publisher check |
 | `integration-bundles.ts`, `bundle-folder.ts`, `bundle-retention.ts` | the loader over the store of the bundles integrations run from, one folder for each offering origin, and where that folder is; the tree a newer pin replaces is kept beside it while a record names its hash (`bundle-retention.ts` moves it aside and back), put back by `restore` and at each start by `settle`, and dropped by `prune` once none does |
 | `remove-integration.ts` | `removeIntegration`: nothing may start the host from the first step to the last (`refuseStarts`, `allowStarts`); the host first, then the code grants, the grants on the code a standard defined, rows, record and the defined standard, then what its code kept in the IPFS node, and the bundle with the site's last integration |
-| `releases-owed.ts` | the sites whose release (their libraries, the files they ran from) could not be finished, kept in `integrations/releases-owed.json` beside the registry, so the next start tries again; a private window keeps it in memory |
+| `releases-owed.ts` | the sites whose release (their libraries, the files they ran from) could not be finished, kept in `integrations/releases-owed.json` beside the registry, so the next start tries again; a change is made in memory only once the file holds it, and says whether it did; a private window keeps it in memory |
 | `update-plan.ts`, `update-prompt.ts` | what the version a site's name leads to would do to the integrations installed from it (measured against the declaration the person accepted, with the install's refusals run again; an integration other than a library that the site no longer declares and that runs from its files refuses the update until it is removed), and the question 'Update <name>?' that lists only what is new under the name it belongs to |
 | `update-apply.ts`, `update-pin.ts`, `update-kept.ts` | moves every installed integration of a site to the accepted version at once (check on the new files, a page integration tested over them pinned for the purpose, stop the hosts, standards, bundle, grants, records, rows last; a step that fails after the pin puts the earlier files back and starts the hosts again), the pin it makes and the way back from it, and the memory of 'Keep the old version' for that version of that site (`integrations/update-kept.json`; forgotten with the site's last integration, by Delete and by Clear data) |
 | `integration-updates.ts`, `publisher-reader.ts` | the standing look at the sites integrations came from: the publisher against the baseline recorded at the add (stop, `review`; a read that cannot be proven pauses the site, so nothing is offered or moved), then the offered version (never in a private session, which only stops); `check`, `review`, `beforeInstall`; and the read of who publishes a site through the verifier (a `.eth` name's owner and key, or the IPNS key a DNS name's DNSLink names) |
@@ -242,17 +242,23 @@ install is a library. The service answers at once, without taking a turn, a site
 nothing here (no row but a built-in or a chosen-app row, and no folder of files, whether or not its pin can be read), since an install that is
 asking its question holds the turn; a site that holds a library or the folder of its files waits its turn. The list of releases owed
 (`releases-owed.ts`) holds a site from the moment `releaseIfLast` begins to remove anything, until the site was released or is seen to keep an
-integration. An install writes a site down too, but only when it is about to pin files for a site that holds no row (a library kept alone is a
-row) and the rows were read whole. It takes the entry back when its files are taken back, and before it writes a row of the site: the entry is
-written again if that write is refused, and the install is refused if the list cannot be saved without the site. So a Delete or a removal from
-the Integrations page whose release answered `stuck` or was cut short, and an install that was cut short with its files pinned for a site that
-held no row, leave the site on it, and what a cut-short install leaves is a folder. `releaseLeftovers` asks `releaseIfLast` at the start for
-those sites only; a release queued behind an install is made only if the site is still on the list when its turn comes, and a site that throws
-does not stop the others. Nothing is ever released by what the registry holds: a library added alone from a site the person keeps offline looks
-like a leftover, and a registry that did not load looks empty to every site. So the start does nothing, and `releaseIfLast` removes nothing,
-whenever `installed.json` was not read whole (`IntegrationsService.loadedWhole`: the file could not be read, held no list of rows, or a row of
-it was left out), and in a private window. In that case `releaseIfLast` answers `stuck`, and writes the site down for a start that reads the
-rows whole, when the site holds libraries or files, and `stays` otherwise. One loss is left, so a library the person added can still be
+integration. A change to the list is made in memory only once the file holds it (a save is tried twice), and `add` and `drop` answer whether it
+was, so the list a session sees is the list the next start reads. An install writes a site down too, but only when it is about to pin files for
+a site that holds no row (a library kept alone is a row) and the rows were read whole; an entry that could not be saved is none, and the files
+are pinned all the same, since the worst a lost entry leaves is a folder. It takes the entry back when its files are taken back, and before it
+writes a row of the site: the entry is written again if that write is refused. A site that cannot come off the list refuses an install that
+would leave it holding libraries alone (`holdsLibrariesAlone`), since the next start would release them; beside a row of another kind the
+start finds an integration and takes the site off the list itself. So a Delete or a removal from the Integrations page whose release answered
+`stuck` or was cut short, and an install that was cut short with its files pinned for a site that held no row, leave the site on it, and what
+a cut-short install leaves is a folder. `releaseLeftovers` asks `releaseIfLast` at the start for those sites only; a release queued behind an
+install is made only if the site is still on the list when its turn comes, and a site that throws does not stop the others. Nothing is ever
+released by what the registry holds: a library added alone from a site the person keeps offline looks like a leftover, and a registry that
+did not load looks empty to every site. So the start does nothing, and `releaseIfLast` removes nothing, whenever `installed.json` was not
+read whole (`IntegrationsService.loadedWhole`: the file could not be read, held no list of rows, or a row of it was left out), and in a
+private window. In that case `releaseIfLast` answers `stuck`, and writes the site down for a start that reads the rows whole, when the site
+holds libraries or files, and `stays` otherwise. A Delete passes the libraries the site held when it was answered (`libraryIdsOf`): an install
+that held the turn first may have added another, which belongs to the person and is left, with the site taken off the list before anything is
+removed and kept off it if the release is cut short. One loss is left, so a library the person added can still be
 released by a site that is owed a release: a row that cannot be read is not kept through a save made by a session that did not read the rows
 whole, so the site then holds only its libraries. `extensionsCarriedFrom` (in `carried-extensions.ts`) does the same
 for the extensions a site's declarations installed, which the extension registry knows by their install source.
