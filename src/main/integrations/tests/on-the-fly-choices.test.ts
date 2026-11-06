@@ -1,4 +1,4 @@
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -469,6 +469,24 @@ describe('a choice this build cannot read', () => {
       expect(released).toEqual([`${SITE} a`, `${SITE} b`, `${other} c`])
       expect(readFileSync(path, 'utf8')).toBe('{"version":1,"sites":{}}')
       expect(JSON.parse(readFileSync(owedPath, 'utf8'))).toEqual({ version: 1, origins: [] })
+    })
+
+    it.each([
+      ['is moved away', (path: string) => { rmSync(path) }],
+      ['holds bytes that are not JSON, which the store starts over once they are copied', (path: string) => { writeFileSync(path, '{ not json') }]
+    ])('drops the forgets it owes at a start that finds the file read-free (the file %s), so a choice made since is not taken back at the next', async (_what, mend) => {
+      const path = seed(`{"version":2,"sites":{"${SITE}":[${JSON.stringify(stored('a'))}]}}`)
+      const log: string[] = []
+      expect(() => { createOnTheFlyChoices(path, () => {}).forget(SITE, 'a') }).toThrow('written down')
+      expect(() => { createOnTheFlyChoices(path, () => {}).forgetAll() }).toThrow('written down')
+      mend(path)
+      const second = createOnTheFlyChoices(path, lines(log))
+      expect(second.put(choice('b'))).toBe(true)
+      await second.flush()
+      const third = createOnTheFlyChoices(path, () => {})
+      expect(third.ofSite(SITE).map((each) => each.declarationId)).toEqual(['b'])
+      expect(JSON.parse(readFileSync(join(dirname(path), 'on-the-fly-owed.json'), 'utf8'))).toEqual({ version: 1, origins: [] })
+      expect(log.join('\n')).toContain('dropped')
     })
 
     it('owes one integration of a site alone when only that one was forgotten, and leaves the others of the site', () => {

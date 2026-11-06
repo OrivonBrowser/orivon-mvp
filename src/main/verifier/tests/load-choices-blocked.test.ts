@@ -87,6 +87,24 @@ describe('a store whose file is left as it is', () => {
     expect(open(file).get(SITE)).toEqual({ crossCheck: false })
   })
 
+  it.each([
+    ['is moved away', (file: string) => { rmSync(file) }],
+    ['holds bytes that are not JSON, which the store starts over once they are copied', (file: string) => { writeFileSync(file, '{ not json') }]
+  ])('drops the forgets it owes at a start that finds the file read-free (the file %s), so a choice made since is not taken back at the next', async (_what, mend) => {
+    const file = seeded(NEWER)
+    expect(() => { open(file).forget(SITE) }).toThrow()
+    expect(() => { open(file).forgetAll() }).toThrow()
+    mend(file)
+    const lines: string[] = []
+    const second = new LoadChoicesStore(file, undefined, (line) => { lines.push(line) })
+    expect(second.setFrom(SITE, 'swarm-node')).toBe(true)
+    expect(second.setCrossCheck(SITE, true)).toBe(true)
+    await second.flush()
+    expect(open(file).get(SITE)).toEqual({ from: 'swarm-node', crossCheck: true })
+    expect(JSON.parse(textOf(owedOf(file)))).toEqual({ version: 1, origins: [] })
+    expect(lines.join('\n')).toContain('dropped')
+  })
+
   it('leaves a store that reads its file, and a private session, with nothing owed and nothing refused', () => {
     const file = seeded(READABLE)
     const store = open(file)

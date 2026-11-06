@@ -15,8 +15,8 @@ export interface ChoicesOwed {
   readonly owe: (entry: string) => boolean
   /** Makes each forget owed with `forget` (which throws when it could not be made and kept), then takes it off the list. Never throws. */
   readonly pay: (forget: (entry: string) => void) => void
-  /** Takes every entry off the list: what they were to forget is gone. */
-  readonly clear: () => void
+  /** Takes every entry off the list: what they were to forget is gone. Returns how many there were. */
+  readonly clear: () => number
 }
 
 /** The list kept beside `filePath` in a file of its own (absent: in memory only), read when first used. */
@@ -43,7 +43,9 @@ export function createChoicesOwed (filePath: string | null, words: OwedWords, lo
     },
     clear: () => {
       const debts = owed()
-      for (const entry of debts.list()) debts.drop(entry)
+      const entries = debts.list()
+      for (const entry of entries) debts.drop(entry)
+      return entries.length
     }
   }
 }

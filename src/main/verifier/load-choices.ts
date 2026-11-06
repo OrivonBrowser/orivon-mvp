@@ -375,6 +375,13 @@ export class LoadChoicesStore {
     throw new Error(`the file that keeps the site load choices cannot be changed safely, so this was ${written ? 'written down, and is made at the first start that can read the file' : 'not forgotten, and could not be written down either'}`)
   }
 
+  /** The store starts empty (no file, or bytes that are not JSON, copied): what the forgets owed were to take out is not there, and a choice made from now on is not theirs to take back. */
+  private dropOwed (): void {
+    if (this.filePath === null) return
+    const dropped = this.owed().clear()
+    if (dropped > 0) this.log(`${String(dropped)} forgets owed to the site load choices are dropped: the file they were to take choices out of is not there to read`)
+  }
+
   /** Makes the forgets written down while the file could not be read, and writes the file at once, since a forget is owed until the file holds it. */
   private payOwed (): void {
     if (this.filePath === null) return
@@ -430,6 +437,7 @@ export class LoadChoicesStore {
     this.blocked = mustLeave(read) || isStoredFileBlocked(this.filePath)
     if (read.kind !== 'read') {
       noteStore(WORDS, read, 0, LOAD_CHOICES_FILE)
+      if (!this.blocked) this.dropOwed()
       return
     }
     const members = writtenMembers(read.text, SITES_KEY) ?? []
