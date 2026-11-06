@@ -3,7 +3,7 @@ import { setProblemNoter } from '../../diagnostics/problem-hook.js'
 import type { NewProblem } from '../../diagnostics/problem-notes.js'
 import { scanKept, writtenList, writtenMembers } from '../kept-list.js'
 import type { KeptLayout, KeptShape } from '../kept-list.js'
-import { composeReplacing, fileText, keepsNamed, noteStore, prefixed, unreadMembersOf, valueOfMember, withExtras, withoutNamed, withoutRepeats, writtenElements } from '../kept-stores.js'
+import { addCounts, composeReplacing, countKept, fileText, keepsNamed, noteStore, prefixed, unreadMembersOf, valueOfMember, withExtras, withoutNamed, withoutRepeats, writtenElements } from '../kept-stores.js'
 
 const texts: KeptShape<string> = {
   read: (value) => typeof value === 'string' ? value : undefined,
@@ -140,10 +140,34 @@ describe('what a report is told of a store', () => {
     expect(noted.every((each) => each.area === 'some-store' && each.code === 'kept-records' && each.detail === 'things.json')).toBe(true)
   })
 
-  it('is that the file was set aside or is not written over, by whether a copy was made', () => {
-    noteStore(words, { kind: 'unreadable', kept: true }, 0, 'things.json')
-    noteStore(words, { kind: 'unreadable', kept: false }, 0, 'things.json')
-    expect(noted.map((each) => each.code)).toEqual(['set-aside', 'blocked'])
+  it('is that the file was set aside, or is left as it is, by what was wrong with it and whether a copy was made', () => {
+    noteStore(words, { kind: 'unreadable', kept: true, cause: 'not-json' }, 0, 'things.json')
+    noteStore(words, { kind: 'unreadable', kept: false, cause: 'not-json' }, 0, 'things.json')
+    noteStore(words, { kind: 'unreadable', kept: true, cause: 'form' }, 0, 'things.json')
+    noteStore(words, { kind: 'unreadable', kept: false, cause: 'unread' }, 0, 'things.json')
+    noteStore(words, { kind: 'unreadable', kept: false, cause: 'too-large' }, 0, 'things.json')
+    expect(noted.map((each) => each.code)).toEqual(['set-aside', 'blocked', 'blocked', 'blocked', 'blocked'])
+    expect(noted.map((each) => each.summary)).toEqual([
+      'The things: the file is not JSON; a copy was kept beside it and a new file is started.',
+      'The things: the file is not JSON; no copy could be kept, and the file is left as it is, so nothing is saved in it.',
+      'The things: the file is of a version or a form this build does not read, which a newer version of Orivon may have written; a copy was kept beside it, and the file is left as it is, so nothing is saved in it.',
+      'The things: the file could not be read, which a restart may mend; no copy could be kept, and the file is left as it is, so nothing is saved in it.',
+      'The things: the file is too large to read; no copy could be kept, and the file is left as it is, so nothing is saved in it.'
+    ])
+  })
+
+  it('tells an entry this build cannot read from one it can but that is past the room, or repeats another', () => {
+    noteStore(words, undefined, { unread: 2, over: 1 }, 'things.json')
+    expect(noted.map((each) => [each.code, each.summary])).toEqual([
+      ['kept-records', 'The things: 2 entries are kept as the file has them, because this build cannot read them.'],
+      ['kept-over', 'The things: 1 entry is kept as the file has it, because it is past the room the store has or repeats another.']
+    ])
+  })
+
+  it('counts the items of a layout by whether this build can read them', () => {
+    const { layout } = scanKept({ ...texts, limit: { max: 1, keep: 'last' } }, withoutRepeats(texts, writtenList(['a', 7, 'b'], '{"l":["a",7,"b"]}', 'l')), '')
+    expect(countKept(layout)).toEqual({ unread: 1, over: 1 })
+    expect(addCounts({ unread: 1, over: 2 }, { unread: 3, over: 0 })).toEqual({ unread: 4, over: 2 })
   })
 
   it('is nothing when the file is whole, absent, or holds nothing kept', () => {

@@ -22,12 +22,28 @@ export const MAX_FILE_BYTES = 8 * 1024 * 1024
 /** How many copies of unusable files may stand beside a file; past it nothing is copied and the store must not write over the file. */
 const MAX_COPIES = 64
 
+/**
+ * Why a file could not be used as a whole: its bytes are not JSON (`not-json`), they are JSON of a version or a shape this build does not read (`form`), the file could not be
+ * read (`unread`), or it is larger than any store's file (`too-large`).
+ */
+export type Unusable = 'not-json' | 'form' | 'unread' | 'too-large'
+
 export type StoredFile =
   | { readonly kind: 'absent' }
-  /** There, but not a file of this version. `kept` says whether a copy was made beside it; without one the store must not write over it. */
-  | { readonly kind: 'unreadable', readonly kept: boolean }
+  /** There, but not usable. `kept` says whether a copy was made beside it and read back; without one the store must not write over it. See `startsEmpty` for what a copy allows. */
+  | { readonly kind: 'unreadable', readonly kept: boolean, readonly cause: Unusable }
   /** `text` is the file as it was read, for a store that must write back what it could not understand byte for byte. */
   | { readonly kind: 'read', readonly file: Readonly<Record<string, unknown>>, readonly text: string }
+
+/**
+ * Whether a store may start empty over an unusable file, and write the file anew: only bytes that are not JSON at all, and only once their copy is written and read back.
+ * A version or a shape this build does not know, a read error and a file past the size stay as they are: the store answers on the side of doubt and writes nothing over the
+ * file, copy or no copy, because what a later build reads from it is not this build's to erase. A store of keys or consent does not even start over bytes that are not JSON.
+ */
+export const startsEmpty = (read: StoredFile): boolean => read.kind === 'unreadable' && read.kept && read.cause === 'not-json'
+
+/** Whether a store must leave the file as it is, and answer from doubt: it is unusable and `startsEmpty` does not hold. */
+export const mustLeave = (read: StoredFile): boolean => read.kind === 'unreadable' && !startsEmpty(read)
 
 export function isRecord (value: unknown): value is Readonly<Record<string, unknown>> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -43,24 +59,26 @@ export function readStoredFile (path: string, version: number | undefined, log: 
   try {
     if (statSync(path).size > MAX_FILE_BYTES) {
       log(`[integrations] ${path} is too large to read`)
-      return { kind: 'unreadable', kept: false }
+      return { kind: 'unreadable', kept: false, cause: 'too-large' }
     }
     text = readFileSync(path, 'utf8')
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { kind: 'absent' }
     log(`[integrations] ${path} could not be read: ${String(error)}`)
-    return { kind: 'unreadable', kept: false }
+    return { kind: 'unreadable', kept: false, cause: 'unread' }
   }
+  // A byte order mark in front of the text is part of how some editors save a file, not a failure of it.
+  if (text.charCodeAt(0) === 0xFEFF) text = text.slice(1)
+  const unusable = (why: string, cause: Unusable): StoredFile => keep ? setAside(path, why, log, cause) : unkept(path, why, log, cause)
   let parsed: unknown
   try {
     parsed = JSON.parse(text)
   } catch (error) {
-    const why = `is not usable: ${parseFailure(error)}`
-    return keep ? setAside(path, why, log) : unkept(path, why, log)
+    return unusable(`is not usable: ${parseFailure(error)}`, 'not-json')
   }
-  if (!isRecord(parsed) || (version !== undefined && parsed.version !== version)) return keep ? setAside(path, 'is not a file of a version this build reads', log) : unkept(path, 'is not a file of a version this build reads', log)
-  if (options.list !== undefined && !Array.isArray(parsed[options.list])) return keep ? setAside(path, `holds no list of ${options.list}`, log) : unkept(path, `holds no list of ${options.list}`, log)
-  if (options.object !== undefined && !isRecord(parsed[options.object])) return keep ? setAside(path, `holds no ${options.object} object`, log) : unkept(path, `holds no ${options.object} object`, log)
+  if (!isRecord(parsed) || (version !== undefined && parsed.version !== version)) return unusable('is not a file of a version this build reads', 'form')
+  if (options.list !== undefined && !Array.isArray(parsed[options.list])) return unusable(`holds no list of ${options.list}`, 'form')
+  if (options.object !== undefined && !isRecord(parsed[options.object])) return unusable(`holds no ${options.object} object`, 'form')
   return { kind: 'read', file: parsed, text }
 }
 
@@ -97,6 +115,8 @@ function copyAside (path: string): void {
     const copy = copyName(path, n)
     try {
       copyFileSync(path, copy, constants.COPYFILE_EXCL)
+      // The copy is what lets a store start over bytes that are not JSON, so it is read back before it counts.
+      if (!bytes.equals(readFileSync(copy))) throw new Error('the copy does not hold the bytes of the file')
       return
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error
@@ -107,18 +127,18 @@ function copyAside (path: string): void {
 }
 
 /** Copies the file at `path` beside itself (`corruptCopiesOf` lists the copies), and says whether the copy was made: a store writes over the file only when it was. */
-export function setAside (path: string, why: string, log: Log): StoredFile {
+export function setAside (path: string, why: string, log: Log, cause: Unusable = 'not-json'): StoredFile {
   try {
     copyAside(path)
     log(`[integrations] ${path} ${why}; a copy is kept beside it`)
-    return { kind: 'unreadable', kept: true }
+    return { kind: 'unreadable', kept: true, cause }
   } catch (error) {
     log(`[integrations] ${path} ${why}, and no copy could be kept: ${String(error)}`)
-    return { kind: 'unreadable', kept: false }
+    return { kind: 'unreadable', kept: false, cause }
   }
 }
 
-function unkept (path: string, why: string, log: Log): StoredFile {
+function unkept (path: string, why: string, log: Log, cause: Unusable): StoredFile {
   log(`[integrations] ${path} ${why}`)
-  return { kind: 'unreadable', kept: false }
+  return { kind: 'unreadable', kept: false, cause }
 }
