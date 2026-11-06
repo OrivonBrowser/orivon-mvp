@@ -40,10 +40,12 @@ export function unwrap (stored, hint = {}) {
 /** @param {Uint8Array} bytes @param {number[]} magic @param {number} [at] */
 const startsWith = (bytes, magic, at = 0) => magic.every((byte, i) => bytes[at + i] === byte)
 
-/** @param {Uint8Array} bytes */
+const LOOKED_AT = 65536
+
+/** The text of the first 64 KiB, or null when the bytes are not UTF-8 text. A cut inside a character is the end of what was looked at, not an error. @param {Uint8Array} bytes */
 function utf8Text (bytes) {
   try {
-    const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes.subarray(0, 65536))
+    const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes.subarray(0, LOOKED_AT), { stream: bytes.length > LOOKED_AT })
     // eslint-disable-next-line no-control-regex
     return /[\u0000-\u0008\u000e-\u001f]/.test(text) ? null : text
   } catch {
