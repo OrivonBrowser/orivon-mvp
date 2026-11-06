@@ -4,7 +4,7 @@
 import { BUILTIN_PROTOCOLS, BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import { namespacesOf } from '../../protocols/protocol.js'
 import { BUILTIN_ROW_IDS, rowNameOf } from '../../protocols/resolution/load-order.js'
-import type { LoadSteps } from '../../protocols/resolution/progress.js'
+import type { LoadStep, LoadSteps } from '../../protocols/resolution/progress.js'
 import { RESOLVER_TITLES } from '../../protocols/resolution/records.js'
 import type { LoadReading } from '../diagnostics/diagnostics-facts.js'
 
@@ -23,6 +23,8 @@ const INSTALLED = 'installed'
 type Listener = (steps: LoadSteps) => void
 
 interface Kept {
+  readonly host: string
+  readonly partition: string
   readonly steps: LoadSteps
   /** When main was told the load ended; absent while it goes. */
   readonly endedAt?: number
@@ -56,7 +58,7 @@ export class LoadProgressStore {
     // A message of an earlier load, or one that follows the end of this one, is late: the screen never goes back.
     if (before !== undefined && (steps.startedAt < before.steps.startedAt || (steps.startedAt === before.steps.startedAt && before.endedAt !== undefined))) return
     this.kept.delete(key)
-    this.kept.set(key, { steps, ...(steps.ended !== undefined && { endedAt: this.now() }) })
+    this.kept.set(key, { host, partition, steps, ...(steps.ended !== undefined && { endedAt: this.now() }) })
     for (const oldest of this.kept.keys()) {
       if (this.kept.size <= MAX_KEPT_LOADS) break
       this.kept.delete(oldest)
@@ -71,17 +73,41 @@ export class LoadProgressStore {
     return this.kept.get(keyOf(host, partition))?.steps
   }
 
-  /** Tells `listener` the steps kept now for `host` in `partition`, if any, and each message after; returns the unsubscribe. */
+  /**
+   * Tells `listener` the steps kept now for `host` in `partition`, if any, and each message after; returns the unsubscribe. The steps kept
+   * are told once the caller has the unsubscribe in hand (a microtask later), so a listener may call it on the first steps it is told.
+   */
   onLoadProgress (host: string, partition: string, listener: Listener): () => void {
     const key = keyOf(host, partition)
     const set = this.listeners.get(key) ?? new Set<Listener>()
     this.listeners.set(key, set)
     set.add(listener)
-    const kept = this.latest(host, partition)
-    if (kept !== undefined) tell(listener, kept)
+    if (this.latest(host, partition) !== undefined) {
+      queueMicrotask(() => {
+        const kept = set.has(listener) ? this.latest(host, partition) : undefined
+        if (kept !== undefined) tell(listener, kept)
+      })
+    }
     return () => {
       set.delete(listener)
       if (set.size === 0 && this.listeners.get(key) === set) this.listeners.delete(key)
+    }
+  }
+
+  /**
+   * Ends every load still going as failed, a step running in it stopped: the verifier host that was running them is gone, and nothing else
+   * will end them. They are told like any load that ends, so a screen watching one stops, and a report tells it.
+   */
+  failRunning (): void {
+    const elapsed = (steps: LoadSteps): number => Math.max(0, this.now() - steps.startedAt)
+    for (const { host, partition, steps } of [...this.kept.values()]) {
+      if (steps.ended !== undefined) continue
+      const stopped = steps.steps.map((step): LoadStep => {
+        if (step.state !== 'running') return step
+        const { fraction: _fraction, ...rest } = step
+        return { ...rest, state: 'failed', detail: 'stopped', endedMs: Math.max(step.startedMs, elapsed(steps)) }
+      })
+      this.record(host, partition, { ...steps, steps: stopped, ended: 'failed' })
     }
   }
 
@@ -115,5 +141,7 @@ const store = new LoadProgressStore()
 export const recordLoadProgress = (host: string, partition: string, steps: LoadSteps): void => { store.record(host, partition, steps) }
 /** The steps of the load of `host` in `partition`, now and as they change: what the loading screen draws. Returns the unsubscribe. */
 export const onLoadProgress = (host: string, partition: string, listener: Listener): (() => void) => store.onLoadProgress(host, partition, listener)
+/** Ends the loads still going as failed: the verifier host that ran them is gone. */
+export const failRunningLoads = (): void => { store.failRunning() }
 /** The last loads that ended, in a report's words. */
 export const loadReadings = (): readonly LoadReading[] => store.readings()
