@@ -5505,3 +5505,18 @@ PT-FX-90-6  An update of a site whose integration the browser cannot read is hel
   Evidence:  A screenshot of the entry and of the report on each system, and the listing of integrations/bundles before and after
   Status:    open
 ````
+
+### FX-102 A site the person switched off is never connected silently or remembered while the connections file is not read
+
+````
+PT-FX-102-1  A wallet connection the person switched off is not made again without a question, and not remembered, while the connections file holds a record the browser cannot read, on Windows and macOS
+  Added:     2026-11-06, FX-102, branch wip/int-FX-102
+  Check:     With a record in the profile's wallet/connections.json that the browser cannot read, a site rated Level 4 that asks for a wallet code is asked about it, the question offers only Only this time and says why, the answer is not remembered, the record is in the file exactly as it was after the browser saved, and the report page says how many records are kept.
+  Why here:  The unit tests and the headless spec write the file over a temporary folder and read it back; only a real profile on each system shows the question the person is asked, the buttons it draws, the report page's list, and that a record is still in the file after a real quit.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; a site rated Level 4 by the first Web3 Score provider that asks for an Ethereum address and signing, connected once with the automatic connection on and then the group Sign switched off for it in the site info; the browser quit. In the profile's wallet/connections.json add to the record of the site a key the browser does not know ("future": 1) and change its "how" to "trusted", and keep a copy of the file.
+  Steps:     1. Start the browser and open the site so that it asks for the Ethereum code. 2. Read the question and press Only this time. 3. Reload the site so that it asks again. 4. Open orivon://report and open the list that names what the browser noticed. 5. Quit the browser and compare the file with its copy. 6. Put the record back as it was in the copy, start the browser, and open the site again.
+  Expected:  Step 1: the question is drawn, not answered by the rule. Step 2: it says Orivon could not read which connections were switched off and that an answer holds for this time only, and has only Not now and Only this time. Step 3: the question is drawn again. Step 4: the list names one record kept of the file of wallet connections. Step 5: the record is in the file as it was in the copy, with its key and its "trusted". Step 6: the question is drawn, as the group Sign is still off, and this time has all three buttons.
+  Failure:   The site connected without a question in step 1 or 3: the switch-off was taken as not set. A button that remembers the answer in step 2. The record missing from the file in step 5, or the mark of Sign missing in step 6: the file was written over without it. No entry in step 4: nobody can tell why the questions say this time only.
+  Evidence:  A screenshot of the question and of the report list on each system, and the file before and after
+  Status:    open
+````

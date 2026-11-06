@@ -1,0 +1,108 @@
+// How a site is connected to the built-in wallet while the file that holds what the person switched off holds a record this build cannot
+// read. A site the person's Web3 Score provider rates Level 4 is not connected without a question then, the question has no Allow on this
+// site and says why, an answer holds for this time only, so the next connect is asked again, the record stays in the file as it was
+// written, and the report page lists how many records are kept. The score provider is a loopback server; the page is a loopback origin in
+// developer mode; the Account holds the published BIP-39 test phrase.
+//
+//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-wallet-connect-unread-marks.test.ts
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import type { Server } from 'node:http'
+import type { ElectronApplication, Page } from 'playwright'
+import { afterAll, beforeAll, expect, it } from 'vitest'
+import { PHRASE } from '../../src/wallet/btc/tests/psbt-fixtures.js'
+import { shortAddress } from '../../src/main/wallet/address-views.js'
+import { clickAddressBarRetrying } from '../support/e2e-helpers.js'
+import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
+import { answerQuestion, noNativeDialogs, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
+import { launchShell, QA_TEST_TIMEOUT_MS, visit } from '../support/qa-helpers.js'
+import { waitFor } from '../support/smoke-helpers.mjs'
+import { bucketFile, bucketOf, listen } from '../web3/score-provider-support.js'
+import { runCode } from './code-support.js'
+import type { AppServer } from './code-support.js'
+import { registerBareSite, startAppServer } from './use-support.js'
+
+const LEVEL_4 = 'sha256:' + '4d'.repeat(32)
+const ETH = 'ETH_0_1'
+const ETH_ADDRESS_0 = '0x9858EfFD232B4033E47d90003D41EC34EcaEda94'
+/** A record of a form this build does not know: it names no site that can be told, so no site's switch-offs are known. */
+const UNREAD_RECORD = '{"principal":"future:somebody","code":"ETH_0_1","connectedAt":1,"how":"asked","switchedOff":["sign"],"since":"a later build"}'
+
+let app: ElectronApplication
+let chrome: Page
+let provider: { server: Server, port: number }
+let server: AppServer
+let userData = ''
+
+beforeAll(async () => {
+  provider = await listen((req, res) => {
+    const files = new Map<string, string>([['/score/provider.json', JSON.stringify({ standard: 'orivon-web3-score/1', name: 'Fixture provider', bucketHexChars: 2 })], [`/score/website/${bucketOf(LEVEL_4)}.json`, bucketFile(LEVEL_4, 4)]])
+    const body = files.get(req.url ?? '')
+    if (body === undefined) res.writeHead(404).end()
+    else res.writeHead(200, { 'content-type': 'application/json' }).end(body)
+  })
+  const launched = await launchShell({
+    env: { ORIVON_DEV_ORIGINS: '1', ORIVON_TEST_WALLET_MNEMONIC: PHRASE },
+    seedProfile: async (dir: string) => {
+      await mkdir(join(dir, 'wallet'), { recursive: true })
+      await writeFile(join(dir, 'settings.json'), JSON.stringify({ version: 1, values: { 'web3.scoreProvider': `http://127.0.0.1:${String(provider.port)}/score` } }))
+      await writeFile(join(dir, 'wallet', 'connections.json'), `{"version":1,"records":[${UNREAD_RECORD}]}`)
+    }
+  })
+  app = launched.app
+  chrome = launched.chrome
+  userData = await app.evaluate(({ app: electronApp }) => electronApp.getPath('userData'))
+  await stubNativeDialogs(app)
+  const tree = JSON.stringify({ bundleHash: LEVEL_4, leaves: { '/index.html': 'sha256:' + 'c'.repeat(64) } })
+  server = await startAppServer({ '/.well-known/orivon-ddoc.json': { type: 'application/json', body: tree } })
+  await registerBareSite(app, server.origin, 'wallet-unread-marks')
+}, 120_000)
+
+afterAll(async () => {
+  await closeElectron(app).catch(() => {})
+  await server.close()
+  await new Promise<void>((resolve) => { provider.server.close(() => { resolve() }); provider.server.closeAllConnections() })
+  expect(await assertNoElectronSurvivors()).toEqual([])
+})
+
+/** The page's `orivon.use('ETH_0_1', { groups: ['addresses'] })` and one `getAddresses`, started now; a question answered Not now rejects it. */
+function connect (view: Page): { readonly address: Promise<string | undefined>, readonly settled: () => boolean } {
+  let done = false
+  const address = runCode(server, view, ETH, [{ fn: 'getAddresses' }], { groups: ['addresses'] })
+    .then((run) => { const step = run.steps[0]; return step?.ok === true ? (step.value as string[])[0] : undefined })
+    .catch(() => undefined)
+    .finally(() => { done = true })
+  return { address, settled: () => done }
+}
+
+it('[app:eth-0-1-connect-asks-while-switch-offs-are-unread] asks a Level 4 site while a record of the connections file cannot be read, offers only this time, asks again next time, keeps the record as written, and lists it in the report', async () => {
+  const view = await visit(app, chrome, `${server.origin}/`)
+
+  const first = connect(view)
+  const panel = await waitQuestion(app)
+  await panel.waitForSelector('.q:not(.arming)')
+  expect(first.settled(), 'a Level 4 site waits for the person while a switch-off cannot be read').toBe(false)
+  const said = await readQuestion(panel)
+  expect(said.buttons).toEqual(['Not now', 'Only this time'])
+  expect(said.detail).toContain('an answer holds for this time only')
+  expect(said.facts).toContain(`Address: ${shortAddress(ETH_ADDRESS_0)} (Main account)`)
+  await answerQuestion(app, 'Only this time')
+  expect((await first.address)?.toLowerCase()).toBe(ETH_ADDRESS_0.toLowerCase())
+
+  // Nothing was kept: the same site is asked again, not connected by the rule.
+  const second = connect(view)
+  await waitQuestion(app)
+  expect(second.settled(), 'an answer for this time only is not remembered').toBe(false)
+  await answerQuestion(app, 'Not now')
+  expect(await second.address).toBeUndefined()
+
+  const text = await readFile(join(userData, 'wallet', 'connections.json'), 'utf8')
+  expect(text, 'the record this build cannot read is in the file as it was written').toContain(UNREAD_RECORD)
+
+  await clickAddressBarRetrying(chrome, 'orivon://report/')
+  expect(await waitFor(() => app.windows().some((w) => w.url().startsWith('orivon://report') && !w.isClosed()))).toBe(true)
+  const report = app.windows().find((w) => w.url().startsWith('orivon://report') && !w.isClosed()) as Page
+  await report.waitForSelector('#report-crash')
+  expect(await waitFor(async () => (await report.locator('#report-crash optgroup[label="Noticed this session"] option').allTextContents()).some((label) => /keeps 1 record of the wallet connections file that it cannot read/.test(label) && label.includes('connections-kept')))).toBe(true)
+  expect(await noNativeDialogs(app)).toEqual([])
+}, QA_TEST_TIMEOUT_MS * 2)
