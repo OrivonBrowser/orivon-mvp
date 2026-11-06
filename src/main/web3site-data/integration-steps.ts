@@ -9,6 +9,7 @@ import { holdsListGrant } from '../dashboard/list-grant.js'
 import { installedFrom, libraryIdsOf, providedBy } from '../integrations/install-entry-points.js'
 import type { IntegrationInstall } from '../integrations/integration-install.js'
 import type { IntegrationsService } from '../integrations/integrations-service.js'
+import { NoRoomToProtect } from '../libraries/library-store.js'
 import type { LibraryStore } from '../libraries/library-store.js'
 import { ConnectionsNotRead } from '../wallet/connections.js'
 import type { Connections } from '../wallet/connections.js'
@@ -114,10 +115,14 @@ export interface SharedLibrariesDeps {
   readonly spared: (origin: string) => void
 }
 
+/** What the person is told when the list of shared libraries could not record a Delete at all: what stayed, and where the copies are listed. */
+const NO_ROOM_TO_FORGET = 'The list of shared libraries had no room to record this, so it still names the site and keeps its copies. Libraries, under Integrations in Settings, lists them: Remove there takes a copy away, and says what to do if the list still has no room.'
+
 /**
  * The step that takes the site out of the users of the shared copies it was served, sparing those of the libraries that stay installed. A site that
  * holds a row this build cannot read is left as it is: that row may be one of its libraries, or an integration that uses one, and its copy is not
- * told from the others.
+ * told from the others. A list with no room to protect what dropping the site takes out keeps those entries with no site (`forgetSite`); one that cannot be written at
+ * all is not changed, and the person is told so and where the copies are listed, never that the Delete finished.
  */
 export function sharedLibrariesStep (deps: SharedLibrariesDeps): DeleteStep {
   return {
@@ -131,7 +136,11 @@ export function sharedLibrariesStep (deps: SharedLibrariesDeps): DeleteStep {
         if (libraries?.list().some((copy) => copy.usedBy.includes(origin) && !staying.has(copy.sha256)) === true) deps.spared(origin)
         return
       }
-      await libraries?.forgetSite(origin, sparedCopies(registry, origin, deps.chosen, deps.named))
+      try {
+        await libraries?.forgetSite(origin, sparedCopies(registry, origin, deps.chosen, deps.named))
+      } catch (error) {
+        throw error instanceof NoRoomToProtect ? new Told(NO_ROOM_TO_FORGET) : error
+      }
     }
   }
 }

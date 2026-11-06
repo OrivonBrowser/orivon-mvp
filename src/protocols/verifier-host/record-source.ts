@@ -14,10 +14,13 @@ import { defineProtocol } from '../protocol.js'
 import type { Protocol } from '../protocol.js'
 import { ResolutionError } from '../resolution/records.js'
 import type { NameRecord, PointerStep } from '../resolution/records.js'
-import type { DataGatherer, DdocReport, GatherRange, GatheredFile, MountedSite, Refusal } from '../resolution/providers.js'
+import type { DataGatherer, DdocReport, GatherRange, GatheredFile, MountHints, MountedSite, Refusal } from '../resolution/providers.js'
+import { bytesText } from '../resolution/progress-words.js'
+import type { StepReport } from '../resolution/progress.js'
 import type { CcipDeps } from './egress.js'
 import { declaredLength, joinChunks } from './record-body.js'
 import { clipMessage } from './protocol.js'
+import { inertContentType, servedContentType } from './served-type.js'
 import type { HostConfig } from './protocol.js'
 import type { HostDeps } from './service.js'
 import { BufferBudget, MAX_BUFFERED_BYTES } from './serve/buffer-budget.js'
@@ -54,9 +57,6 @@ export function loopbackAllowed (config: Pick<HostConfig, 'recordUrlsOnLoopback'
   return config.recordUrlsOnLoopback === true && deps.fixturesAllowed
 }
 
-/** What a page of a site gets for a type, when its path says none: upstream's word, only for these. */
-const SERVED_TYPES = /^(?:text\/(?:html|plain|css|javascript)|application\/(?:json|javascript)|image\/[a-z0-9.+-]+)$/
-const UNKNOWN_TYPE = 'application/octet-stream'
 const INDEX = 'index.html'
 /** How long, and up to what size, the last file checked is kept for the next open of it. */
 const RECENT_MS = 10_000
@@ -68,27 +68,6 @@ const BUDGET_WAIT_MS = 10_000
 
 const unavailable = (message: string): ResolutionError => new ResolutionError('unavailable', clipMessage(message))
 const unverifiable = (message: string): ResolutionError => new ResolutionError('unverifiable', clipMessage(message), true)
-
-/** The type to serve a path with no extension as: the server's own, when it is one of the types a static site needs. */
-export function servedContentType (header: string | null): string {
-  const [essence = '', ...parameters] = (header ?? '').split(';')
-  const type = essence.trim().toLowerCase()
-  if (!SERVED_TYPES.test(type)) return UNKNOWN_TYPE
-  const charset = parameters.map((p) => /^\s*charset\s*=\s*"?([a-z0-9._-]{1,40})"?\s*$/i.exec(p)?.[1]).find((c) => c !== undefined)
-  return charset === undefined ? type : `${type}; charset=${charset.toLowerCase()}`
-}
-
-/** A type that runs script when it is opened as a document. */
-const ACTIVE_TYPE = /^(?:text\/(?:html|javascript)|application\/javascript|image\/svg\+xml)(?:;|$)/
-
-/**
- * The type to serve a checked path with no extension as. The tree commits to the bytes and not to the server's header, so a type that runs script is never taken from
- * it: whoever can change the header could make a leaf's bytes a page of the name's origin.
- */
-export function inertContentType (header: string | null): string {
-  const type = servedContentType(header)
-  return ACTIVE_TYPE.test(type) ? UNKNOWN_TYPE : type
-}
 
 const hasExtension = (path: string): boolean => (path.split('/').pop() ?? '').includes('.')
 
@@ -289,7 +268,7 @@ export function createRecordSource (options: RecordSourceOptions): DataGatherer 
   return {
     id: row,
     supports: (records) => records.some((r) => r.pointer.kind === 'url' && r.pointer.scheme === row),
-    async mount (name, records, signal, partition): Promise<MountedSite> {
+    async mount (name, records, signal, partition, hints?: MountHints): Promise<MountedSite> {
       const record: NameRecord | undefined = records.find((r) => r.pointer.kind === 'url' && r.pointer.scheme === row)
       if (record === undefined || record.pointer.kind !== 'url') throw new ResolutionError('unsupported', `no record of ${name} names an ${row} server`)
       let parsed: URL
@@ -300,6 +279,12 @@ export function createRecordSource (options: RecordSourceOptions): DataGatherer 
       }
       if (parsed.search !== '' || parsed.hash !== '') throw new ResolutionError('unsupported', clipMessage(`${record.pointer.url} carries a query or a fragment, which a site's address cannot`))
       const base = `${parsed.origin}${parsed.pathname.replace(/\/+$/, '')}`
+      // Only the server's host is ever said: the record's address may carry a path, and a line is shown to the person.
+      const server = parsed.host
+      const report = hints?.report
+      /** What a file read whole came to, said once the server has sent it and only on the step of the page's document: the mount's step has ended by then, and a read that has no step says nothing. */
+      const received = (bytes: number, onPage?: StepReport): void => { onPage?.(`${server}: ${bytesText(bytes)} read`) }
+      report?.(`Looking up ${server}`)
       try {
         await fenced(`${base}/`)
       } catch (error) {
@@ -314,9 +299,11 @@ export function createRecordSource (options: RecordSourceOptions): DataGatherer 
       let root: MountedSite['root']
       if (anchor !== undefined && anchor.pointer.kind === 'ddoc-root') {
         const bundleHash = anchor.pointer.bundleHash
+        report?.(`Reading the hash tree from ${server}`)
         const fetched = await fetchDeclaration(base, signal)
         const { declaration } = fetched
         declarationBytes = fetched.bytes
+        report?.(`Checking the ${bytesText(fetched.bytes.length)} hash tree from ${server}`)
         let tree: string | undefined
         try {
           // The declaration carries no sizes; a leaf commits to its file's length, and each read is capped on its own.
@@ -383,7 +370,7 @@ export function createRecordSource (options: RecordSourceOptions): DataGatherer 
       }
 
       /** The file at `asked`, read whole from the server and checked against its leaf; a file that is not the one the tree names is refused and DDOC reports `failed`. */
-      const download = async (found: { served: string, canonical: string, asked: string }, openSignal: AbortSignal | undefined): Promise<Checked> => {
+      const download = async (found: { served: string, canonical: string, asked: string }, openSignal: AbortSignal | undefined, onPage?: StepReport): Promise<Checked> => {
         const { served, canonical, asked } = found
         const { signal: limited, release } = deadline(openSignal)
         let held: Awaited<ReturnType<typeof readHeld>>
@@ -397,6 +384,7 @@ export function createRecordSource (options: RecordSourceOptions): DataGatherer 
           }
           contentType = answer.response.headers.get('content-type')
           held = await readHeld(answer, served, partition)
+          received(held.bytes.length, onPage)
         } finally {
           release()
         }
@@ -411,7 +399,7 @@ export function createRecordSource (options: RecordSourceOptions): DataGatherer 
         return checked
       }
 
-      const openChecked = async (path: string, range: GatherRange | undefined, openSignal: AbortSignal | undefined): Promise<GatheredFile> => {
+      const openChecked = async (path: string, range: GatherRange | undefined, openSignal: AbortSignal | undefined, onPage?: StepReport): Promise<GatheredFile> => {
         if (path === DDOC_PATH && declarationBytes !== undefined) {
           const whole = declarationBytes
           const part = range === undefined ? whole : whole.subarray(Math.min(range.start, whole.length), Math.min(range.end + 1, whole.length))
@@ -419,14 +407,14 @@ export function createRecordSource (options: RecordSourceOptions): DataGatherer 
         }
         const found = leafPath(path)
         if (found === undefined) throw new ResolutionError('not-found', clipMessage(`${path} is not in the site's hash tree`))
-        const { bytes, contentType } = takeKept(found.canonical) ?? await download(found, openSignal)
+        const { bytes, contentType } = takeKept(found.canonical) ?? await download(found, openSignal, onPage)
         const end = range === undefined ? bytes.length : Math.min(range.end + 1, bytes.length)
         const part = range === undefined ? bytes : bytes.subarray(Math.min(range.start, bytes.length), end)
         const typed = hasExtension(found.served) ? {} : { contentType: inertContentType(contentType) }
         return { servedPath: found.served, size: bytes.length, ...typed, body: (async function * () { if (part.length > 0) yield part })() }
       }
 
-      const openUnchecked = async (path: string, range: GatherRange | undefined, openSignal: AbortSignal | undefined): Promise<GatheredFile> => {
+      const openUnchecked = async (path: string, range: GatherRange | undefined, openSignal: AbortSignal | undefined, onPage?: StepReport): Promise<GatheredFile> => {
         // A folder is asked for by its own address, not by its index file: a server that redirects /index.html to / would otherwise never answer.
         const requested = path.endsWith('/') ? `${path}${INDEX}` : path
         if (canonicalAssetPath(`https://site.invalid${requested}`) === null) throw new ResolutionError('not-found', clipMessage(`${path} is not a path this site can hold`))
@@ -468,6 +456,7 @@ export function createRecordSource (options: RecordSourceOptions): DataGatherer 
             return { servedPath: served, size: declaredLength, ...typed, body: sliceOf(response.body, range?.start ?? 0, range?.end ?? declaredLength - 1, declaredLength, served) }
           }
           const { bytes, release: giveBack } = await readHeld(answer, served, partition)
+          received(bytes.length, onPage)
           // Nothing keeps these bytes but the open they are given to, which takes them straight away.
           setTimeout(giveBack, HANDOFF_MS).unref()
           const part = range === undefined ? bytes : bytes.subarray(Math.min(range.start, bytes.length), Math.min(range.end + 1, bytes.length))
@@ -481,8 +470,8 @@ export function createRecordSource (options: RecordSourceOptions): DataGatherer 
         gatherer: row,
         root,
         pointers,
-        async open (path, range, openSignal) {
-          return declared === undefined ? await openUnchecked(path, range, openSignal ?? signal) : await openChecked(path, range, openSignal ?? signal)
+        async open (path, range, openSignal, onPage) {
+          return declared === undefined ? await openUnchecked(path, range, openSignal ?? signal, onPage) : await openChecked(path, range, openSignal ?? signal, onPage)
         },
         ddoc (): DdocReport {
           if (declared === undefined) return { status: 'unchecked', refusals: [] }

@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest'
-import { badgeText } from '../rows.js'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { FakeNode } from '../../../tests/fake-dom.js'
+import { badgeText, scoreBadge } from '../rows.js'
 
 describe('badgeText', () => {
   it('says the level and the provider that judged it', () => {
@@ -13,5 +14,37 @@ describe('badgeText', () => {
 
   it('says Not rated once a provider answered with nothing', () => {
     expect(badgeText({ level: null })).toBe('Not rated')
+  })
+})
+
+describe('scoreBadge: the asker\'s Web3 Score beside the origin', () => {
+  beforeEach(() => {
+    vi.stubGlobal('document', {
+      createElement: (tag: string) => new FakeNode(tag),
+      createElementNS: (_ns: string, tag: string) => new FakeNode(tag),
+      createTextNode: (text: string) => { const node = new FakeNode('#text'); node.text = text; return node }
+    })
+  })
+  afterEach(() => { vi.unstubAllGlobals() })
+
+  const kids = (badge: Parameters<typeof scoreBadge>[0]): FakeNode[] => (scoreBadge(badge) as unknown as FakeNode).kids
+
+  it('draws the shield and the words for a site', () => {
+    const [shield, words] = kids({ level: 4, by: 'Attila' })
+    expect(shield?.dataset['level']).toBe('4')
+    expect(words?.textContent).toBe('L4 · Attila')
+  })
+
+  it('draws the mark its row in Settings wears for an integration asker, and nothing else', () => {
+    const [mark, ...rest] = kids({ level: 4, by: 'Attila', integration: { level: 4, by: 'Attila' } })
+    expect(rest).toEqual([])
+    expect(mark?.dataset['mark']).toBe('Web3')
+    expect(mark?.getAttribute('aria-label')).toBe('Integration level 4 (Web3), judged by Attila')
+  })
+
+  it('draws Web? for an integration no provider judged', () => {
+    const [mark] = kids({ level: null, integration: { level: null, why: 'no-score' } })
+    expect(mark?.dataset['mark']).toBe('Web?')
+    expect(mark?.title).toBe('No Web3 Score provider has judged this integration')
   })
 })
