@@ -16,13 +16,13 @@ import { choiceKey, NO_CHOICE } from './load-choice-of.js'
 import { CrossCheck, secondCandidateOf } from './cross-check.js'
 import { loadableTypes, servedAs } from './site-facts.js'
 import { NO_PROGRESS, openStep } from '../../resolution/progress.js'
-import type { LoadProgress } from '../../resolution/progress.js'
-import type { RouteMeter } from '../../route-pace.js'
+import type { LoadProgress, StepHandle } from '../../resolution/progress.js'
+import type { TunnelLatch } from '../tunnel-latch.js'
 
-/** A tunnel route a load may wait on: what the person calls it, and the meter that says whether it has carried anything yet. */
+/** A tunnel a load may wait on: what the person calls it, and the latch that says whether a request through it has been answered yet. */
 export interface TunnelOfTable {
   readonly name: string
-  readonly route: Pick<RouteMeter, 'carried' | 'whenCarried'>
+  readonly latch: Pick<TunnelLatch, 'hasAnswered' | 'watch'>
 }
 
 /** How long a proven name stays fresh -- served with no re-check at all. */
@@ -41,7 +41,7 @@ export const FAILURE_TTL_MS = 5_000
 export const MOUNT_TIMEOUT_MS = 45_000
 /** Names kept at once, the least recently used dropped first: any page can make the host look up any number of names. */
 export const MAX_SITES = 64
-/** What the wait for a tunnel that has carried nothing yet says: the first connection through it is the slow one. */
+/** What the wait for a tunnel that has answered nothing yet says: the first connection through it is the slow one. */
 const CONNECTING_WORDS = 'Opening the first connection; this can take a minute or more'
 /** After the deadline aborts a mount, how long the mount has to say why it stopped before the deadline answers for it. */
 const ABORT_GRACE_MS = 200
@@ -397,7 +397,7 @@ export class Sites {
   /** `watched`: the mount is for a page load the person started, so its steps are listed (`progressOf`); an update check, a re-prove and a fixed load list none. */
   private async mount (host: string, partition: string | undefined, choice: LoadChoice, fixed: FixedLoad | undefined, watched = false): Promise<SiteRecord> {
     const progress = watched && partition !== undefined && fixed === undefined ? this.progressOf(host, partition) : NO_PROGRESS
-    const connecting = this.listConnecting(progress)
+    this.listConnecting(progress)
     const controller = new AbortController()
     const timeoutMs = typeof this.timeoutMs === 'function' ? this.timeoutMs() : this.timeoutMs
     // The walk's own deadline falls after the abort below, so the row that runs out of time is ended by the abort and keeps its own words.
@@ -436,30 +436,41 @@ export class Sites {
     })
     try {
       const mounted = await Promise.race([deadline, work])
-      // A mount that finished has been carried by the route, whichever request was the first to say so.
-      connecting?.done()
       return mounted
     } catch (error) {
       progress.end('failed')
       throw error
     } finally {
       clearTimeout(timer)
-      connecting?.stopWatching()
     }
   }
 
   /**
-   * The wait for a tunnel that has carried nothing yet, listed as the load's first step and ended when the route first carries a request. A joined
-   * mount shares the step of the load that began it; a table that is no tunnel's, a route that is up, and a load nobody watches list none.
+   * Watches the tunnel for a load that goes through one nobody has used yet: the wait is listed as the load's first step when a request of the load
+   * goes out through the tunnel, and ended at the first answer, so a load that never uses the tunnel lists none. That request may be the mount's (a
+   * name, a record) or the document's own, which the server reads after the mount, so the watch lasts until the tunnel answers or the load ends. A
+   * joined mount shares the step of the load that began it; a table that is no tunnel's, a tunnel that has answered, and a load nobody watches list none.
    */
-  private listConnecting (progress: LoadProgress): { readonly done: () => void, readonly stopWatching: () => void } | undefined {
+  private listConnecting (progress: LoadProgress): void {
     const { tunnel } = this
-    if (tunnel === undefined || progress === NO_PROGRESS || tunnel.route.carried()) return undefined
-    const step = openStep(progress, { stage: 'route', by: tunnel.name, label: `Connecting through ${tunnel.name}` })
-    if (step === undefined) return undefined
-    step.report(CONNECTING_WORDS)
-    const stopWatching = tunnel.route.whenCarried(() => { step.done('connected') })
-    return { done: () => { step.done('connected') }, stopWatching }
+    if (tunnel === undefined || progress === NO_PROGRESS || tunnel.latch.hasAnswered()) return
+    let step: StepHandle | undefined
+    const watching: Array<() => void> = []
+    const stop = (): void => { watching.splice(0).forEach((off) => { off() }) }
+    watching.push(
+      tunnel.latch.watch({
+        asked: () => {
+          if (step !== undefined) return
+          step = openStep(progress, { stage: 'route', by: tunnel.name, label: `Connecting through ${tunnel.name}` })
+          step?.report(CONNECTING_WORDS)
+        },
+        answered: () => {
+          step?.done('connected')
+          stop()
+        }
+      }),
+      progress.onChange(() => { if (progress.snapshot().ended !== undefined) stop() })
+    )
   }
 }
 

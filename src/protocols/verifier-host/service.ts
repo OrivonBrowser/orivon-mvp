@@ -24,6 +24,7 @@ import { createVerifierServer } from './serve/server.js'
 import type { CheckpointRenewal, ClientLane, LightClientPace } from './light-client/light-client.js'
 import { paceOn } from './pace.js'
 import { tunnelOfTable } from './tunnel-words.js'
+import { TunnelLatch } from './tunnel-latch.js'
 import { clampRows, clampServedFrom, sourceOf } from './provenance-limits.js'
 import type { RoutePace } from '../route-pace.js'
 import { choiceOfRequest } from './serve/load-choice-of.js'
@@ -34,7 +35,7 @@ import { BUILTIN_ROWS, DEFAULT_LOAD_ORDER, withIpfsSource } from '../resolution/
 import type { LoadRow } from '../resolution/load-order.js'
 import { recordTypeOf } from '../resolution/walk.js'
 import type { RecordType } from '../resolution/records.js'
-import type { SiteRecord } from './serve/sites.js'
+import type { SiteRecord, TunnelOfTable } from './serve/sites.js'
 import { codeOrderOf, ipfsGet, swarmGet } from './code-reads.js'
 import { ipfsAdd, ipfsPin, ipfsPins, keepDepsOf } from './ipfs-keep.js'
 import { IPFS_NODE_IDENTITY, IPFS_NODE_WORDS } from '../ipfs-node/protocol.js'
@@ -151,7 +152,9 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
   // `code`: the table is the one a principal's code reads in, which never reaches a gateway while the person's node is their IPFS source.
   const everySites: Array<{ readonly sites: Sites, readonly code: boolean, readonly registry: ProtocolRegistry }> = []
   const ethNodes = createEthNodes(config.ethProviders, deps.post)
-  const { protocols, lightClient, stores, route, ens, eth, nodeGatherer } = startProtocols(config, deps, nodes, controls, ethNodes)
+  // While the whole browser is on a tunnel, a request of the shared table through the host's fetch goes out through it.
+  const browserTunnel = config.front === undefined ? undefined : new TunnelLatch()
+  const { protocols, lightClient, stores, route, ens, eth, nodeGatherer } = startProtocols(config, browserTunnel === undefined ? deps : { ...deps, fetch: browserTunnel.watching(deps.fetch) }, nodes, controls, ethNodes)
   // The installed name resolvers are asked through main the way the Ethereum nodes other than the light client are: one asker, so call ids never repeat.
   const names = createIntegrationNames(config.nameResolvers, ethNodes.asker)
   const namesOn = (via: RoutePace, tunnelled: boolean): Parameters<typeof withIntegrationNames>[2] => ({ tunnelled, allowLoopback: loopbackAllowed(config, deps), budgetMs: () => paceOn(via).mountTimeoutMs })
@@ -159,7 +162,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
   // The protocols of a tunnel are started at the first request of a website in its profile: a person who uses one tunnel never pays for the other's.
   const tunnelSets = new Map<TunnelRoute, TunnelSet>()
   // A top-level-domain name is shown by where its content lives, which is known once a row is chosen for its records.
-  const sitesOf = (of: ProtocolRegistry, via: RoutePace, code = false, tunnel?: TunnelRoute | 'browser'): Sites => {
+  const sitesOf = (of: ProtocolRegistry, via: RoutePace, code = false, tunnel?: TunnelOfTable): Sites => {
     const made = new Sites(of, Date.now, () => paceOn(via).mountTimeoutMs, (host, row) => {
       const served = of.addresses.servedName(host)
       const scheme = schemeOfRow(row, of.typeOfRow(row))
@@ -167,7 +170,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
     }, (site, partition) => mustRemount(site, consent.pending(partition)), (partition, row) => consent.take(partition, row), code ? codeOrderOf(order, of.installedRows()) : order, code ? MAX_MOUNTS_PER_PRINCIPAL : undefined,
     // The reads of a principal's code are no page load: only a website's load is listed on the loading screen.
     code ? undefined : (host, partition) => postedProgress(host, partition, deps.post),
-    code || tunnel === undefined ? undefined : tunnelOfTable(via, tunnel))
+    code ? undefined : tunnel)
     everySites.push({ sites: made, code, registry: of })
     return made
   }
@@ -176,13 +179,13 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
     if (set === undefined) {
       const protocolsOf = startTunnelProtocols(config, deps, stores, nodes, controls, { protocol: ens, eth }, tunnel)
       const tunnelRegistry = new ProtocolRegistry(withIntegrationNames(withInstalledNames(protocolsOf.protocols, config.namespaces), names, namesOn(protocolsOf.route, true)))
-      set = { registry: tunnelRegistry, sites: sitesOf(tunnelRegistry, protocolsOf.route, false, tunnel), codeSites: sitesOf(tunnelRegistry, protocolsOf.route, true), route: protocolsOf.route, eth: protocolsOf.eth }
+      set = { registry: tunnelRegistry, sites: sitesOf(tunnelRegistry, protocolsOf.route, false, tunnelOfTable(protocolsOf.latch, tunnel)), codeSites: sitesOf(tunnelRegistry, protocolsOf.route, true), route: protocolsOf.route, eth: protocolsOf.eth }
       tunnelSets.set(tunnel, set)
     }
     return set
   }
   const registryOf = (tunnel: TunnelRoute | undefined): ProtocolRegistry => tunnel === undefined ? registry : tunnelSet(tunnel).registry
-  const sites = new RoutedSites(sitesOf(registry, route, false, config.front === undefined ? undefined : 'browser'), (tunnel) => tunnelSet(tunnel).sites)
+  const sites = new RoutedSites(sitesOf(registry, route, false, browserTunnel === undefined ? undefined : tunnelOfTable(browserTunnel, 'browser')), (tunnel) => tunnelSet(tunnel).sites)
   const codeSites = new RoutedSites(sitesOf(registry, route, true), (tunnel) => tunnelSet(tunnel).codeSites)
   const certificate = createRunCertificate()
   const fetchSlots = new PartitionSlots(Number.MAX_SAFE_INTEGER, FETCHES_PER_PARTITION)

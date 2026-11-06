@@ -80,7 +80,6 @@ export function ceilingWait (profile: RouteProfile, directMs: number): number {
  */
 export class RouteMeter implements RoutePace {
   private up = false
-  private readonly waiting = new Set<() => void>()
   private readonly seen: Array<{ readonly at: number, readonly firstByteMs: number }> = []
 
   constructor (private readonly profile: RouteProfile, private readonly now: () => number = Date.now) {}
@@ -91,44 +90,12 @@ export class RouteMeter implements RoutePace {
 
   /** The route carried a request: it is up. */
   markUp (): void {
-    this.rise()
-  }
-
-  /** Whether the route has carried a request yet: until it has, it may still be coming up. */
-  carried (): boolean {
-    return this.up
-  }
-
-  /**
-   * Calls `listener` once, when the route first carries a request (at once if it already has). Returns what stops the wait: a load that ends
-   * before the route is up must not keep its listener on a route that may never rise.
-   */
-  whenCarried (listener: () => void): () => void {
-    if (this.up) {
-      listener()
-      return () => {}
-    }
-    this.waiting.add(listener)
-    return () => { this.waiting.delete(listener) }
-  }
-
-  private rise (): void {
-    if (this.up) return
     this.up = true
-    const heard = [...this.waiting]
-    this.waiting.clear()
-    for (const listener of heard) {
-      try {
-        listener()
-      } catch {
-        // A listener that throws is its own trouble: the route is up either way.
-      }
-    }
   }
 
   /** A request's first byte took `firstByteMs`, counted toward how slow this route has been lately. */
   observeFirstByte (firstByteMs: number): void {
-    this.rise()
+    this.up = true
     const at = this.now()
     this.seen.push({ at, firstByteMs })
     this.forget(at)

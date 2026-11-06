@@ -34,6 +34,7 @@ import type { HostDeps } from './service.js'
 import type { Fetch } from '../gateways/gateways.js'
 import { lightClientFetch } from './light-client/lane-fetch.js'
 import { paceOn, routeFor } from './pace.js'
+import { TunnelLatch } from './tunnel-latch.js'
 import type { RoutePace } from '../route-pace.js'
 import { offEthSource } from './eth-rpc.js'
 import type { EthSource } from './eth-rpc.js'
@@ -49,6 +50,8 @@ export interface TunnelProtocols {
   readonly protocols: readonly Protocol[]
   /** The tunnel route these protocols' requests travel, with what it has measured. */
   readonly route: RoutePace
+  /** Whether a request through this tunnel has been answered yet, which a load that waits on a tunnel nobody has used says. */
+  readonly latch: TunnelLatch
   /** What answers a page's read of Ethereum for a website of this tunnel: its light client, started at the first read or `.eth` name, whatever the setting for the light client says. */
   readonly eth: EthSource
 }
@@ -146,7 +149,8 @@ function startSwarm (config: HostConfig, deps: HostDeps, fetch: HostDeps['fetch'
 
 /** `shared` is the `.eth` protocol and the Ethereum source every other website uses. A website in a tunnel's profile has its name proved by that client when the light client runs outside the tunnel, as every other website's is; its reads are answered by the tunnel's own client whatever the setting says, since a read names addresses the person's own address must not be linked to. `tunnel` is the tunnel these protocols are for. */
 export function startTunnelProtocols (config: HostConfig, deps: HostDeps, stores: SharedStores, nodes: NodeLinks, controls: HostControls, shared: { readonly protocol: Protocol, readonly eth: EthSource }, tunnel: TunnelRoute): TunnelProtocols {
-  const fetch = deps.routedFetch(tunnel)
+  const latch = new TunnelLatch()
+  const fetch = latch.watching(deps.routedFetch(tunnel))
   const route = routeFor(true)
   const ipfsNode = nodes.to(IPFS_NODE_IDENTITY, IPFS_NODE_WORDS)
   const swarmNode = nodes.to(SWARM_NODE_IDENTITY, SWARM_NODE_WORDS)
@@ -157,5 +161,5 @@ export function startTunnelProtocols (config: HostConfig, deps: HostDeps, stores
   const named = withRecordSources(ens.protocol, tunnelCcipDeps(fetch), loopbackAllowed(config, deps), stores.recordBytes)
   // A source that runs as a page leaves by the whole browser's route, not by this tunnel: it serves this set's websites only when that is the same route.
   const names = withGatherSources(named, gatherRows(config, stores.gather, stores.recordBytes, config.tunnelSitesReadIntegrations?.[tunnel] === true ? undefined : INTEGRATION_NOT_TUNNELLED))
-  return { protocols: [names, startIpfs(config, deps, fetch, stores, ipfsNode, controls, route, readsNodes), startSwarm(config, deps, fetch, swarmNode, stores, route, readsNodes, tunnel)], route, eth: own.eth }
+  return { protocols: [names, startIpfs(config, deps, fetch, stores, ipfsNode, controls, route, readsNodes), startSwarm(config, deps, fetch, swarmNode, stores, route, readsNodes, tunnel)], route, latch, eth: own.eth }
 }
