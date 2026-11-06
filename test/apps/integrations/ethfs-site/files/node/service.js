@@ -62,8 +62,13 @@ function targetOf (text) {
 const WRITE_REFUSED = 'This copy of EthFS reads files. Storing them needs the EthFS built into Orivon, which asks you once for the whole series of transactions.'
 
 /**
+ * @typedef {(context: any, ...args: any[]) => Promise<any>} Answer
+ * @typedef {{ fileExists: Answer, pointerOf: Answer, readFile: Answer, uploadFile: Answer, uploadFolder: Answer, uploadStatus: Answer, uploadCancel: Answer }} EthfsService
+ */
+
+/**
  * The functions of ETHFS_0_1 that this page answers, each taking the call's context and then the arguments the standard defines.
- * @returns {Record<string, (context: any, ...args: any[]) => Promise<any>>}
+ * @returns {EthfsService}
  */
 export function createService () {
   /** @param {any} context */

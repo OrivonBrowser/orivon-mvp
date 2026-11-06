@@ -5,7 +5,7 @@
 export const CODE = 'ETHFS_0_1'
 
 /**
- * @typedef {Record<string, (...args: any[]) => Promise<any>> & { code: string }} Handle
+ * @typedef {{ code: string, [name: string]: any }} Handle  the functions of the code: each takes the arguments the standard defines and answers a promise
  * @typedef {{ use: (code: string, options?: { groups?: readonly string[] }) => Promise<Handle | null> }} OrivonApi
  * @typedef {{ orivon?: unknown }} Scope
  */

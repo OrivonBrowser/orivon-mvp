@@ -9,7 +9,7 @@ declares the code it uses and a copy of the integration that answers it for this
 `ETHFS_0_1`, and drives the page: it opens an example by pointer, uploads a folder through the browser's single sheet, and reads the tree back
 from a chain that runs the FileStore's and the factory's calls. A spec that serves the site by a name uses `ethfsSiteFiles()`.
 
-**Refreshing the copy.** `files/` is `apps/ethfs/site/` of the ports repository at commit `a59b148`. Copy that folder over it after a change there; the library
+**Refreshing the copy.** `files/` is `apps/ethfs/site/` of the ports repository at commit `663f290`. Copy that folder over it after a change there; the library
 inside (`files/library/ethfs-library.js`) is made from `src/protocols/ethfs/` by `apps/ethfs/build/bundle-library.mjs` in the ports repository.
 
 **What it depends on.** Nothing at runtime beyond its own files.
