@@ -27,7 +27,9 @@ import { paceOn } from './pace.js'
 import { clampRows, clampServedFrom, sourceOf } from './provenance-limits.js'
 import type { RoutePace } from '../route-pace.js'
 import { choiceOfRequest } from './serve/load-choice-of.js'
-import { MAX_MOUNTS_PER_PRINCIPAL, mustRemount, RoutedSites, Sites } from './serve/sites.js'
+import { MAX_MOUNTS_PER_PRINCIPAL, RoutedSites, Sites } from './serve/sites.js'
+import { mustRemount } from './serve/site-facts.js'
+import { postedProgress } from './serve/load-progress-post.js'
 import { BUILTIN_ROWS, DEFAULT_LOAD_ORDER, withIpfsSource } from '../resolution/load-order.js'
 import type { LoadRow } from '../resolution/load-order.js'
 import { recordTypeOf } from '../resolution/walk.js'
@@ -162,7 +164,9 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
       const served = of.addresses.servedName(host)
       const scheme = schemeOfRow(row, of.typeOfRow(row))
       if (served?.namespace.startsWith('.') === true && scheme !== undefined) deps.post({ type: 'name-scheme', host: served.name, scheme })
-    }, (site, partition) => mustRemount(site, consent.pending(partition)), (partition, row) => consent.take(partition, row), code ? codeOrderOf(order, of.installedRows()) : order, code ? MAX_MOUNTS_PER_PRINCIPAL : undefined)
+    }, (site, partition) => mustRemount(site, consent.pending(partition)), (partition, row) => consent.take(partition, row), code ? codeOrderOf(order, of.installedRows()) : order, code ? MAX_MOUNTS_PER_PRINCIPAL : undefined,
+    // The reads of a principal's code are no page load: only a website's load is listed on the loading screen.
+    code ? undefined : (host, partition) => postedProgress(host, partition, deps.post))
     everySites.push({ sites: made, code, registry: of })
     return made
   }

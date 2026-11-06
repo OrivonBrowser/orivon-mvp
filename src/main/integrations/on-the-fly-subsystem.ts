@@ -20,6 +20,7 @@ import { publishOnTheFly } from '../registry.js'
 import type { Subsystem } from '../registry.js'
 import { groupsProvided, hostedChannelsOf } from '../standards/hosted-providers.js'
 import { createIntegrationProvider } from '../standards/integration-provider.js'
+import { holdsPrincipal, keptPrincipal } from './held-principal.js'
 import { createIntegrationBundles } from './integration-bundles.js'
 import { createOnTheFly, declarationCheck } from './on-the-fly.js'
 import { createOnTheFlyChoices } from './on-the-fly-choices.js'
@@ -66,7 +67,8 @@ export const onTheFlySubsystem: Subsystem = {
         revocationFor: integrations.revocationFor,
         ...(onTheFlySkipsHostingCheck() ? { skipRunnableGate: true } : {})
       })),
-      isInstalled: (principal) => integrations.entries().some((entry) => !entry.builtIn && entry.principal === principal),
+      isInstalled: (principal) => holdsPrincipal(integrations, principal),
+      isKept: (principal) => keptPrincipal(integrations, principal),
       pages: pageTracker,
       bundles,
       endHost: async (principal) => { await ctx.integrationHost?.end(principal, 'on-the-fly') },
