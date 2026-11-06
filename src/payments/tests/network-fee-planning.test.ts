@@ -28,8 +28,9 @@ function facilitator (over: Partial<DirectTransferDeps> = {}) {
 const askOf = (asset: AssetRef, amount: string, symbol = asset.asset): PaymentAsk => ({ unit: { symbol, decimals: 8 }, accepts: [{ asset, amount }] })
 const bitcoinAsk = (amount: string): PaymentAsk => askOf(BITCOIN_ASSET, amount)
 
-async function plan (holdings: readonly Holding[], ask: PaymentAsk, over: Partial<DirectTransferDeps> = {}) {
-  return await composeRoutes({ ask, holdings, quoters: [facilitator(over)], supported: SUPPORTED, now: NOW })
+/** The payee is a plain account unless a test says otherwise. */
+async function plan (holdings: readonly Holding[], ask: PaymentAsk, over: Partial<DirectTransferDeps> = {}, payeeHasCode: boolean | null = false) {
+  return await composeRoutes({ ask, holdings, quoters: [facilitator(over)], supported: SUPPORTED, now: NOW, payeeHasCode: async () => payeeHasCode })
 }
 
 const sats = (balance: bigint, coins?: readonly number[]): Holding => ({ asset: BITCOIN_ASSET, balance, ...(coins === undefined ? {} : { coins: { sats: coins, kind: 'p2wpkh' as const } }) })
@@ -74,7 +75,7 @@ describe('a route is offered only when the holding also covers the network fee',
   })
 
   describe('Ether', () => {
-    // The executor signs with a quarter more than the 21,000 gas of a plain transfer, at the fee cap, and needs that on top of the amount.
+    // The executor signs with a quarter more than the 21,000 gas of a plain transfer to an account, at the fee cap, and needs that on top of the amount.
     const RESERVE = 26_250n * MAX_FEE_PER_GAS
     const amount = 500_000_000_000_000_000n
 
@@ -94,8 +95,8 @@ describe('a route is offered only when the holding also covers the network fee',
   })
 
   describe('a token, whose gas is paid in Ether', () => {
-    // 70,000 gas for a first-time recipient, and a quarter more.
-    const RESERVE = 87_500n * MAX_FEE_PER_GAS
+    // The most the executor signs for a transfer of a token, at the fee cap.
+    const RESERVE = 150_000n * MAX_FEE_PER_GAS
     const ask = askOf(USDC, '25', 'USD')
     const usdc = 25_000_000n
 

@@ -4,7 +4,7 @@ import { formatUnits } from '../../payments/units.js'
 import { totalFee } from '../../payments/rules.js'
 import type { PaymentRules, Rule, RuleContext, RuleKind, RuleVerdict } from '../../payments/rules.js'
 import { rulesOf } from '../../payments/rules.js'
-import type { AssetRef, Custody, FeeShortfall, Leg, LegFee, Mechanism, PaymentType, Route, Stopper } from '../../payments/types.js'
+import type { AssetRef, Custody, FeeShortfall, Leg, LegFee, Mechanism, PaymentType, Route, Stopper, Unpriced } from '../../payments/types.js'
 import { sameAsset } from '../../payments/types.js'
 import { ratingOf } from '../../payments/weakest-leg.js'
 import type { PaymentLegView, PaymentRouteView } from '../shell/confirm-sheet/payment-body.js'
@@ -66,6 +66,27 @@ export function feeShortWords (shortfalls: readonly FeeShortfall[], offered: boo
     ...other.map((short) => `What you hold in ${assetWords(short.asset)} covers the amount, but not the network fee, paid in ${assetWords(short.feeAsset)}.`)
   ]
   return `Nothing you hold can pay this and its network fee right now. ${sentences.join(' ')}`
+}
+
+const UNPRICED_WORDS: Readonly<Record<Unpriced, string>> = {
+  'fee-unreadable': 'The network fee could not be read, so no way to pay can be offered.',
+  'payee-contract': 'This payee is a contract, which cannot be paid from here through more than one step, so those ways to pay are not offered.',
+  'payee-unreadable': 'Whether this payee is a contract could not be read, so ways to pay it through more than one step are not offered.'
+}
+
+/** The same reasons for the log that orivon://report reads, without the person's words. */
+export const UNPRICED_LOG: Readonly<Record<Unpriced, string>> = {
+  'fee-unreadable': 'the network fee could not be read',
+  'payee-contract': 'the payee holds code, and a route of several steps cannot be priced for it',
+  'payee-unreadable': 'the code at the payee could not be read, and a route of several steps cannot be priced without it'
+}
+
+/**
+ * The sentence for ways to pay that the person holds enough for and that could not be priced, said when nothing else is offered: a fee that could not be read, or a payee
+ * that is a contract (or cannot be read) and needs more than one step. Never "nothing you hold can pay this": the holding was not the reason.
+ */
+export function unpricedWords (reasons: readonly Unpriced[]): string | undefined {
+  return reasons.length === 0 ? undefined : reasons.map((reason) => UNPRICED_WORDS[reason]).join(' ')
 }
 
 /** Units with their zeros dropped, kept to at least two places for a currency (`0.40`) and to what the coin has otherwise. */

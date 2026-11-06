@@ -8,8 +8,10 @@ import { MAINNET_CHAIN_ID } from '../../wallet/eth/tokens.js'
 import { ethereumAsset, NATIVE_SYMBOL } from '../assets.js'
 import type { SwapQuote, SwapQuoteRequest } from '../clients/thornode.js'
 import type { AgreedVault } from '../clients/thornode-quorum.js'
+import { FeeUnreadable } from '../facilitator.js'
 import type { Facilitator, PrepareDetails, PreparedLeg } from '../facilitator.js'
-import { APPROVAL_GAS, btcPricedRate, btcRateInBounds, DEPOSIT_GAS_LIMIT, ethFeesInBounds, TOKEN_DEPOSIT_GAS } from '../fees.js'
+import { btcPricedRate, btcRateInBounds, ethFeesInBounds } from '../fees.js'
+import { gasReserve } from '../gas-reserve.js'
 import type { EthFees } from '../fees.js'
 import type { AssetRef, Leg, LegRequest, NetworkCost, QuotedLeg } from '../types.js'
 import { isUnits } from '../units.js'
@@ -88,19 +90,19 @@ export function createThorchainFacilitator (deps: ThorchainDeps): Facilitator {
   /**
    * What the deposit costs the network, as the executor will pay it: the most gas an Ether deposit may be given, or the allowance and the deposit of a token, at the fee
    * cap, in Ether; or the rate a Bitcoin deposit is built at, which is the wallet's or THORChain's if that is higher, with the memo's data output at its largest.
-   * Undefined when the going fee cannot be read or is above what the browser pays: such a deposit is not offered.
+   * A `FeeUnreadable` when the going fee cannot be read or is above what the browser pays: such a deposit is not offered.
    */
-  async function networkOf (from: ThorAsset, vaultRate: bigint | null, signal: AbortSignal | undefined): Promise<NetworkCost | undefined> {
+  async function networkOf (from: ThorAsset, vaultRate: bigint | null, signal: AbortSignal | undefined): Promise<NetworkCost> {
     if (from.chain === 'ETH') {
-      const fees = await deps.ethereumFees(signal)
-      if (!ethFeesInBounds(fees)) return undefined
-      const gas = from.kind === 'ether' ? DEPOSIT_GAS_LIMIT : TOKEN_DEPOSIT_GAS + APPROVAL_GAS
-      return { kind: 'gas', asset: ethereumAsset('mainnet', NATIVE_SYMBOL), amount: gas * fees.maxFeePerGas }
+      const fees = await deps.ethereumFees(signal).catch((): null => null)
+      if (!ethFeesInBounds(fees)) throw new FeeUnreadable()
+      return { kind: 'gas', asset: ethereumAsset('mainnet', NATIVE_SYMBOL), amount: gasReserve({ kind: 'router-deposit', input: from.kind === 'ether' ? 'coin' : 'token' }, fees) }
     }
-    const wallet = await deps.bitcoinFeeRate(signal)
-    if (!btcRateInBounds(wallet)) return undefined
+    const wallet = await deps.bitcoinFeeRate(signal).catch((): null => null)
+    if (!btcRateInBounds(wallet)) throw new FeeUnreadable()
     const rate = Math.max(wallet, vaultRate === null ? 0 : Number(vaultRate))
-    return btcRateInBounds(rate) ? { kind: 'bitcoin', rate: btcPricedRate(rate), dataBytes: MAX_OP_RETURN_BYTES } : undefined
+    if (!btcRateInBounds(rate)) throw new FeeUnreadable()
+    return { kind: 'bitcoin', rate: btcPricedRate(rate), dataBytes: MAX_OP_RETURN_BYTES }
   }
 
   async function quoteLeg (request: LegRequest, pair: { from: ThorAsset, to: ThorAsset }, signal: AbortSignal | undefined): Promise<QuotedLeg | undefined> {
@@ -111,7 +113,6 @@ export function createThorchainFacilitator (deps: ThorchainDeps): Facilitator {
     const read = vaultsFor(await deps.thornode.inboundAddresses(signal), pair, deps.bitcoinNetwork)
     if ('refusal' in read) return undefined
     const network = await networkOf(from, read.vault.gasRate, signal)
-    if (network === undefined) return undefined
     const ask = async (amount: bigint): Promise<SwapQuote> => await deps.thornode.quote({ from: from.notation, to: to.notation, amount }, signal)
     let spent = quantized(from, probeOf(from))
     let quote = await ask(spent)
@@ -164,7 +165,8 @@ export function createThorchainFacilitator (deps: ThorchainDeps): Facilitator {
         const pair = await usable(request.from, request.to, signal)
         const leg = pair === undefined ? undefined : await quoteLeg(request, pair, signal)
         return leg === undefined ? [] : [leg]
-      } catch {
+      } catch (error) {
+        if (error instanceof FeeUnreadable) throw error
         return []
       }
     },

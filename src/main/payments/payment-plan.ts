@@ -6,7 +6,7 @@ import type { Facilitator } from '../../payments/facilitator.js'
 import { rankRoutes, routeOrder } from '../../payments/rank.js'
 import type { RankContext, RankedRoute } from '../../payments/rank.js'
 import type { RuleKind } from '../../payments/rules.js'
-import type { AssetRef, FeeShortfall, Holding, Leg, PaymentAsk, Route, SupportedAsset } from '../../payments/types.js'
+import type { AssetRef, FeeShortfall, Holding, PaymentAsk, Route, SupportedAsset, Unpriced } from '../../payments/types.js'
 import type { LegScores } from './leg-scores.js'
 import type { PaymentRulesSource } from './payments-subsystem.js'
 
@@ -18,6 +18,8 @@ export interface PlanServices {
   readonly rules: () => PaymentRulesSource
   readonly scores: Pick<LegScores, 'rate'>
   readonly now: () => number
+  /** Whether `address` holds code on the chain the wallet's Ethereum reads answer on, or null when that cannot be read. It carries the address and nothing else. */
+  readonly codeAt: (origin: string, address: string, signal: AbortSignal) => Promise<boolean | null>
 }
 
 /** The context the ranking reads: the person's order of facilitators, the rules of now, and the rules set aside for this payment. */
@@ -31,50 +33,39 @@ export function rankContextOf (services: PlanServices, origin: string, ask: Paym
   }
 }
 
-/** What planning found: the routes, and the assets held back for the network fee alone (`ComposeResult.feeShort`). */
+/** What planning found: the routes, the assets held back for the network fee alone (`ComposeResult.feeShort`), and why other ways to pay were left out (`ComposeResult.unpriced`). */
 export interface PlannedRoutes {
   readonly routes: readonly Route[]
   readonly feeShort: readonly FeeShortfall[]
+  readonly unpriced: readonly Unpriced[]
 }
 
 /** The address of the payee for an asset, or undefined when the page asked to be paid nothing in it. */
 export type PayeeOf = (asset: AssetRef) => string | undefined
 
 /**
- * The network fee of a route that is one leg, now that the payee is known, asked of the facilitator that quoted the leg: a payee that is a contract can need more gas than
- * the quote could state. A route of several legs keeps what its quotes state, since the person does not hold the input of a later leg yet for the node to simulate the call.
- */
-function pricedWith (facilitators: readonly Facilitator[], payeeOf: PayeeOf) {
-  return async (legs: readonly Leg[], signal?: AbortSignal): Promise<readonly Leg[] | null> => {
-    const only = legs.length === 1 ? legs[0] : undefined
-    const payee = only === undefined ? undefined : payeeOf(only.to)
-    const owner = only === undefined ? undefined : facilitators.find((facilitator) => facilitator.id === only.facilitator)
-    if (only === undefined || payee === undefined || owner?.networkFor === undefined) return legs
-    const network = await owner.networkFor(only, payee, signal)
-    if (network === null) return null
-    return network === undefined ? legs : [{ ...only, network }]
-  }
-}
-
-/**
  * The routes that can be paid from what the person holds, network fee included, every leg rated. Throws when the planner could not run; the caller shows no route.
- * With `payeeOf`, the network fee of a route that is one leg is read for the payee it pays.
+ * Nothing about the payment goes to a node but, with `payeeOf`, whether the payee holds code, which the network fee of a transfer of Ether to it depends on.
  */
 export async function planRoutes (services: PlanServices, origin: string, ask: PaymentAsk, signal: AbortSignal, payeeOf?: PayeeOf): Promise<PlannedRoutes> {
   const holdings = await services.holdings(origin)
   const context = rankContextOf(services, origin, ask, [])
-  const facilitators = services.facilitators(origin)
   const composed = await composeRoutes({
     ask,
     holdings,
-    quoters: facilitators,
+    quoters: services.facilitators(origin),
     supported: services.supportedAssets(),
     now: services.now(),
     signal,
     order: routeOrder(context),
-    ...(payeeOf === undefined ? {} : { priced: pricedWith(facilitators, payeeOf) })
+    ...(payeeOf === undefined ? {} : {
+      payeeHasCode: async (asset: AssetRef, stop?: AbortSignal) => {
+        const payee = payeeOf(asset)
+        return payee === undefined ? null : await services.codeAt(origin, payee, stop ?? signal)
+      }
+    })
   })
-  return { routes: await services.scores.rate(composed.routes, origin), feeShort: composed.feeShort }
+  return { routes: await services.scores.rate(composed.routes, origin), feeShort: composed.feeShort, unpriced: composed.unpriced }
 }
 
 /** The routes in the order the sheet shows them. Pure over the routes: asking again with other rules set aside quotes nothing. */

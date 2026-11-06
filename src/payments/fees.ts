@@ -12,8 +12,11 @@ export const ETHER_TRANSFER_GAS = 21_000n
 export const TOKEN_TRANSFER_GAS_ESTIMATE = 70_000n
 /** The most gas a token transfer may be given, whatever the node estimates. */
 export const TOKEN_TRANSFER_GAS_LIMIT = 150_000n
-/** What the balance check of an installed facilitator's leg assumes each transaction of it costs, the planner's reserve for the leg and the executor's check alike (*provisional*). */
-export const STEP_GAS_ESTIMATE = 250_000n
+/** The most gas each transaction of an installed facilitator's leg may be given, whatever the node estimates (*provisional*). */
+export const STEP_GAS_LIMIT = 500_000n
+/** The most gas a Uniswap router call and each allowance before it may be given, whatever the node estimates (*provisional*). */
+export const SWAP_GAS_LIMIT = 700_000n
+export const APPROVAL_GAS_LIMIT = 150_000n
 /** The most gas a deposit of Ether to THORChain's router may be given, whatever the node estimates. */
 export const DEPOSIT_GAS_LIMIT = 250_000n
 /** What a token deposit to THORChain's router is given: the allowance it needs does not exist yet when the deposit would be estimated. */

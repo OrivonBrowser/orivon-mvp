@@ -5,9 +5,9 @@ import type { AssetRef, Duration, Leg, LegFee, LegRequest, NetworkCost, Stopper 
 import { CUSTODIES, MECHANISMS, STOPPERS, sameAsset } from './types.js'
 import { isUnits, MAX_UNITS } from './units.js'
 
-export type DropReason = 'malformed' | 'wrong-pair' | 'below-asked' | 'expired' | 'unknown-mechanism' | 'bad-value' | 'quoter-failed'
+export type DropReason = 'malformed' | 'wrong-pair' | 'below-asked' | 'expired' | 'unknown-mechanism' | 'bad-value' | 'quoter-failed' | 'fee-unreadable'
 
-export const DROP_REASONS: readonly DropReason[] = ['malformed', 'wrong-pair', 'below-asked', 'expired', 'unknown-mechanism', 'bad-value', 'quoter-failed']
+export const DROP_REASONS: readonly DropReason[] = ['malformed', 'wrong-pair', 'below-asked', 'expired', 'unknown-mechanism', 'bad-value', 'quoter-failed', 'fee-unreadable']
 
 export interface QuoteLimits {
   /** A quote is trusted for this long at most, whatever its `expiresAt` says. */
@@ -48,13 +48,16 @@ export function readFee(value: unknown): LegFee | undefined {
 export function readNetworkCost(value: unknown): NetworkCost | null | undefined {
   if (value === undefined) return undefined
   if (typeof value !== 'object' || value === null) return null
-  const { kind, asset, amount, rate, dataBytes } = value as Record<string, unknown>
+  const { kind, asset, amount, rate, dataBytes, contractAmount } = value as Record<string, unknown>
   if (kind === 'bitcoin') {
     const data = dataBytes === undefined || (typeof dataBytes === 'number' && Number.isInteger(dataBytes) && dataBytes >= 0 && dataBytes <= MAX_DATA_BYTES)
     return btcRateInBounds(rate as number) && data ? { kind, rate: rate as number, ...(dataBytes === undefined ? {} : { dataBytes: dataBytes as number }) } : null
   }
   const gasAsset = readAsset(asset)
-  return kind === 'gas' && gasAsset !== undefined && typeof amount === 'bigint' && amount >= 0n && amount <= MAX_UNITS ? { kind, asset: gasAsset, amount } : null
+  const inUnits = (units: unknown): units is bigint => typeof units === 'bigint' && units >= 0n && units <= MAX_UNITS
+  // The amount for a contract payee is never below the one for an account: a quote cannot make the planner reserve less by naming it.
+  const contract = contractAmount === undefined || (inUnits(contractAmount) && inUnits(amount) && contractAmount >= amount)
+  return kind === 'gas' && gasAsset !== undefined && inUnits(amount) && contract ? { kind, asset: gasAsset, amount, ...(contractAmount === undefined ? {} : { contractAmount: contractAmount as bigint }) } : null
 }
 
 export function readDuration(value: unknown): Duration | undefined {

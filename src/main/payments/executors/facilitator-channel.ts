@@ -10,8 +10,9 @@ import { readDirectAsset } from '../../../payments/assets.js'
 import { readPayee } from '../../../payments/facilitators/uniswap.js'
 import { readSteps } from '../../../payments/facilitator-steps.js'
 import type { SignStep } from '../../../payments/facilitator-steps.js'
-import { ethFeesInBounds, STEP_GAS_ESTIMATE } from '../../../payments/fees.js'
+import { ethFeesInBounds, STEP_GAS_LIMIT } from '../../../payments/fees.js'
 import type { EthFees } from '../../../payments/fees.js'
+import { gasReserve } from '../../../payments/gas-reserve.js'
 import type { Leg } from '../../../payments/types.js'
 import { readSignedTransaction } from '../../../wallet/eth/eth-signed.js'
 import { isPinnedContract } from '../../../wallet/eth/tokens.js'
@@ -21,7 +22,7 @@ import type { PaymentPorts } from './direct-transfer.js'
 import { adoptEthereum, advanceEthereum } from './ethereum-transfer.js'
 import type { EthereumDeps } from './ethereum-transfer.js'
 import type { ConfirmedLeg, LegExecutor, LegState, Payer, SentStep } from './executor.js'
-import { createGraces, failed, isAbsorbing, isConfirmedLeg, LegError, refuse } from './executor.js'
+import { createGraces, failed, isAbsorbing, isConfirmedLeg, LegError, refuse, refuseFee } from './executor.js'
 import type { NonceLedger } from './nonce-ledger.js'
 import { createNonceLedger } from './nonce-ledger.js'
 import { containsBytes, logsCarry, transfersTo } from './facilitator-payout.js'
@@ -31,9 +32,6 @@ import { releaseHold } from './thorchain-ethereum.js'
 
 /** The executor id every installed facilitator's legs are stored under. */
 export const CHANNEL_EXECUTOR_ID = 'facilitator-channel'
-
-/** The most gas one transaction of a leg may ask for (*provisional*). */
-export const STEP_GAS_LIMIT = 500_000n
 
 /** How long the quote must still have left before anything is signed, and how often a receipt is looked for. */
 export const MIN_LEFT_MS = 20_000
@@ -184,14 +182,15 @@ async function begin (deps: ChannelExecutorDeps, nonces: NonceLedger, facilitato
   checkTime(run)
 
   const moved = read.steps.reduce((sum, step) => sum + step.value, 0n)
-  const feeCap = STEP_GAS_ESTIMATE * BigInt(read.steps.length) * fees.maxFeePerGas
+  // Every step is signed at up to the cap, and the last cannot be simulated before the ones ahead of it are mined: the Ether must cover all of them before the first is sent.
+  const feeCap = gasReserve({ kind: 'steps', count: read.steps.length }, fees)
   const last = read.steps[read.steps.length - 1] as SignStep
   // The steps are one turn of the ledger: a payment held unsent cannot be put between them. The quote's time and the balance a payment that went before may
   // have spent are read at the turn, after any wait for an earlier payment from the address.
   const signed = await nonces.exclusive(keyOf(run), async (floor) => {
     checkTime(run)
     const [coin, held] = await Promise.all([ports.eth.balance(from, signal), asset.kind === 'token' ? ports.eth.tokenBalance(asset.token.contract, from, signal) : Promise.resolve(0n)])
-    if (asset.kind === 'token' ? held < leg.input || coin < feeCap : coin < moved + feeCap) return refuse('the paying address does not hold enough for this payment and its network fee')
+    if (asset.kind === 'token' ? held < leg.input || coin < feeCap : coin < moved + feeCap) return refuseFee()
     const turn: Turn = { floor }
     for (const step of read.steps.slice(0, -1)) await sendAndWait(run, turn, step)
     checkTime(run)

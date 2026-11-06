@@ -4,12 +4,12 @@
 
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js'
 import { btcRateInBounds, MAX_BTC_FEE_RATE } from '../../../payments/fees.js'
-import { bitcoinCovers, heldCoinsOf, singleCoin } from '../../../payments/network-fee.js'
+import { bitcoinCovers, heldCoinsOf } from '../../../payments/network-fee.js'
 import { decodeAddress } from '../../../wallet/btc/btc-address.js'
 import { readSignedBitcoinTransaction } from '../../../wallet/btc/btc-signed.js'
 import { estimateVSize, readPsbt, viewInputsForFee, viewOutputs } from '../../../wallet/btc/psbt-inspect.js'
 import type { ConfirmedLeg, Graces, LegState, Payer } from './executor.js'
-import { failed, isAbsorbing, LegError, NOT_SENT_FAILURE, refuse, sentLately, stampSend } from './executor.js'
+import { failed, isAbsorbing, LegError, NOT_SENT_FAILURE, refuse, refuseFee, sentLately, stampSend } from './executor.js'
 import type { BtcPort, SignPort } from './ports.js'
 import { PortError } from './ports.js'
 
@@ -74,9 +74,9 @@ export async function signPayment (deps: BitcoinDeps, request: { readonly payer:
   if (!btcRateInBounds(rate)) return refuse('the network asks a fee above what Orivon pays')
   const coins = await deps.btc.coins(from, signal)
   // The planner offered the route on the same question: the coins this payment takes, and the network fee on top of the amount, at the rate the build will use.
-  const held = heldCoinsOf(coins) ?? singleCoin(coins.reduce((sum, coin) => sum + BigInt(coin.sats), 0n))
+  const held = heldCoinsOf(coins)
   const holds = held !== undefined && bitcoinCovers(held, amount, rate, payee.script)
-  if (!holds) return refuse('the paying address does not hold enough for this payment and its network fee')
+  if (!holds) return refuseFee()
 
   const built = await deps.btc.build([{ address: destination, amountSats: Number(amount) }], rate, coins, payer, signal)
   const tx = readPsbt(built.psbt)

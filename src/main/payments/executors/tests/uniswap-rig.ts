@@ -17,7 +17,7 @@ import type { ConfirmedLeg, LegExecutor, Payer } from '../executor.js'
 import { PortError } from '../ports.js'
 import { createUniswapExecutor } from '../uniswap.js'
 import type { UniswapExecutorDeps, UniswapPorts } from '../uniswap.js'
-import { ETH_ADDRESS, ethWorld, NOW, PAYEE, PAYER, receiptOf } from './rig.js'
+import { ethWorld, NOW, PAYEE, PAYER, receiptOf } from './rig.js'
 
 export const ROUTER = UNISWAP_DEPLOYMENTS[0]?.router ?? ''
 const token = (symbol: string): string => PINNED_TOKENS.find((entry) => entry.chainId === 1 && entry.symbol === symbol)?.contract ?? ''
@@ -82,8 +82,7 @@ export function swapRig (settings = { receiptsProvable: true }) {
     receiptsProvable: () => settings.receiptsProvable,
     ethereumChain: async () => eth.world.chain,
     ethereumFees: async () => eth.world.fees,
-    call: async (to, data) => await call(to, data, new AbortController().signal).catch(() => null),
-    estimateGas: async (swap) => await eth.port.estimateGas({ from: ETH_ADDRESS, ...swap }, new AbortController().signal).catch((): null => null)
+    call: async (to, data) => await call(to, data, new AbortController().signal).catch(() => null)
   })
   const deps = (over: Partial<UniswapExecutorDeps> = {}): UniswapExecutorDeps => ({
     now: () => world.now,

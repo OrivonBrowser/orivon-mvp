@@ -2,14 +2,15 @@
 // and Bitcoin, never a pair of two assets, and holds no one's funds at any moment. `quote` asks for the chain and the going fee
 // and nothing about the person or the payee; `prepare` runs here, checks the destination and sends nothing to anyone.
 
-import { parseAddress, toChecksumAddress } from '../../wallet/sign-payloads/eth-address.js'
-import { encodeTransfer } from '../../wallet/eth/eth-token-calls.js'
+import { parseAddress } from '../../wallet/sign-payloads/eth-address.js'
 import { isPinnedContract } from '../../wallet/eth/tokens.js'
 import { decodeAddress } from '../../wallet/btc/btc-address.js'
 import { BITCOIN_ASSET, ETHEREUM_CODE, NATIVE_SYMBOL, readDirectAsset } from '../assets.js'
 import type { DirectAsset } from '../assets.js'
+import { FeeUnreadable } from '../facilitator.js'
 import type { Facilitator, PrepareDetails, PreparedLeg } from '../facilitator.js'
-import { btcFeeOf, btcPricedRate, btcRateInBounds, ethFeeOf, ethFeesInBounds, ETHER_TRANSFER_GAS, gasLimitOf, TOKEN_TRANSFER_GAS_ESTIMATE, TOKEN_TRANSFER_GAS_LIMIT } from '../fees.js'
+import { btcFeeOf, btcPricedRate, btcRateInBounds, ethFeeOf, ethFeesInBounds, ETHER_TRANSFER_GAS, TOKEN_TRANSFER_GAS_ESTIMATE } from '../fees.js'
+import { gasReserve } from '../gas-reserve.js'
 import type { EthFees } from '../fees.js'
 import type { AssetRef, Leg, LegRequest, NetworkCost, QuotedLeg } from '../types.js'
 import { sameAsset } from '../types.js'
@@ -53,8 +54,6 @@ export interface DirectTransferDeps {
   readonly ethereumFees: (signal?: AbortSignal) => Promise<EthFees | null>
   /** Satoshis per virtual byte for the next block or two, or null. */
   readonly bitcoinFeeRate: (signal?: AbortSignal) => Promise<number | null>
-  /** The gas the person's node says a call from the paying address needs, or null when it cannot say. Absent, a leg's network fee stays what the quote states. */
-  readonly estimateGas?: (call: { readonly to: string, readonly value?: bigint, readonly data?: Uint8Array }, signal?: AbortSignal) => Promise<number | null>
 }
 
 /** Whether the asset is one a direct transfer moves, and on a network this person may use. */
@@ -71,19 +70,26 @@ export function createDirectTransferFacilitator (deps: DirectTransferDeps): Faci
     return usable(asset, deps.testNetworks()) ? asset : undefined
   }
 
-  /** The fee the sheet shows and what the network charges on top of the amount, from one read of the going fee; null when no route can be offered. */
+  /**
+   * The fee the sheet shows and what the network charges on top of the amount, from one read of the going fee; null when no route can be offered, and a `FeeUnreadable` when the
+   * going fee could not be read. The network charge is the most gas the executor would sign for the transfer: a payee that is a contract can need more than an account does.
+   */
   async function costOf (asset: DirectAsset, signal: AbortSignal | undefined): Promise<Cost | null> {
     if (asset.kind === 'bitcoin') {
-      const rate = await deps.bitcoinFeeRate(signal)
-      return btcRateInBounds(rate) ? { fee: btcFeeOf(rate), network: { kind: 'bitcoin', rate: btcPricedRate(rate) } } : null
+      const rate = await deps.bitcoinFeeRate(signal).catch((): null => null)
+      if (!btcRateInBounds(rate)) throw new FeeUnreadable()
+      return { fee: btcFeeOf(rate), network: { kind: 'bitcoin', rate: btcPricedRate(rate) } }
     }
     if (!asset.test && !deps.receiptsProvable()) return null
     if (await deps.ethereumChain(signal) !== asset.chainId) return null
-    const fees = await deps.ethereumFees(signal)
-    if (!ethFeesInBounds(fees)) return null
-    const estimate = asset.kind === 'ether' ? ETHER_TRANSFER_GAS : TOKEN_TRANSFER_GAS_ESTIMATE
-    // The executor signs with the node's estimate and a quarter more and needs that much on the Ether balance; a plain transfer is priced at the estimate it has.
-    return { fee: ethFeeOf(estimate, fees), network: { kind: 'gas', asset: nativeOf(asset), amount: ethFeeOf(gasLimitOf(estimate, TOKEN_TRANSFER_GAS_LIMIT), fees) } }
+    const fees = await deps.ethereumFees(signal).catch((): null => null)
+    if (!ethFeesInBounds(fees)) throw new FeeUnreadable()
+    const gas = { kind: 'gas', asset: nativeOf(asset) } as const
+    const network: NetworkCost = asset.kind === 'ether'
+      ? { ...gas, amount: gasReserve({ kind: 'ether-transfer', payee: 'account' }, fees), contractAmount: gasReserve({ kind: 'ether-transfer', payee: 'contract' }, fees) }
+      : { ...gas, amount: gasReserve({ kind: 'token-transfer' }, fees) }
+    // The sheet shows the fee a plain transfer has; the network charge is the cap the executor signs under.
+    return { fee: ethFeeOf(asset.kind === 'ether' ? ETHER_TRANSFER_GAS : TOKEN_TRANSFER_GAS_ESTIMATE, fees), network }
   }
 
   return {
@@ -98,7 +104,8 @@ export function createDirectTransferFacilitator (deps: DirectTransferDeps): Faci
       let cost: Cost | null
       try {
         cost = await costOf(asset, signal)
-      } catch {
+      } catch (error) {
+        if (error instanceof FeeUnreadable) throw error
         return []
       }
       if (cost === null) return []
@@ -117,25 +124,6 @@ export function createDirectTransferFacilitator (deps: DirectTransferDeps): Faci
         ifItFails: IF_IT_FAILS,
         ...(asset.kind === 'token' ? { target: asset.token.contract } : {})
       }]
-    },
-
-    async networkFor (leg: Leg, payee: string, signal): Promise<NetworkCost | null | undefined> {
-      const asset = direct(leg.from, leg.to)
-      const bytes = parseAddress(payee)
-      if (deps.estimateGas === undefined || asset === undefined || asset.kind === 'bitcoin' || bytes === null) return undefined
-      const to = toChecksumAddress(bytes)
-      try {
-        const fees = await deps.ethereumFees(signal)
-        if (!ethFeesInBounds(fees)) return null
-        // The executor's own read: the node's estimate for the payment to this payee, held to the bounds of a transfer, and the quarter more it signs with.
-        const read = await deps.estimateGas(asset.kind === 'token' ? { to: asset.token.contract, data: encodeTransfer(to, leg.output) } : { to, value: leg.output }, signal)
-        if (read === null) return null
-        const estimate = BigInt(read)
-        if (estimate < (asset.kind === 'ether' ? ETHER_TRANSFER_GAS : 1n) || estimate > TOKEN_TRANSFER_GAS_LIMIT) return null
-        return { kind: 'gas', asset: nativeOf(asset), amount: ethFeeOf(gasLimitOf(estimate, TOKEN_TRANSFER_GAS_LIMIT), fees) }
-      } catch {
-        return null
-      }
     },
 
     async prepare (leg: Leg, details: PrepareDetails): Promise<PreparedLeg> {

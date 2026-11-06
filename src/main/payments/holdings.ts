@@ -64,7 +64,9 @@ export function createHoldings (deps: HoldingsDeps): (origin: string) => Promise
       if (!test) {
         const spendable = deps.bitcoinSpendable === undefined ? (snapshot.bitcoin.state === 'ready' ? { units: snapshot.bitcoin.units, coins: [] } : undefined) : await deps.bitcoinSpendable(origin).catch((): undefined => undefined)
         const coins = spendable === undefined ? undefined : heldCoinsOf(spendable.coins)
-        if (spendable !== undefined) holdings.push({ asset: BITCOIN_ASSET, balance: spendable.units, ...(coins === undefined ? {} : { coins }) })
+        // Coins the wallet's build cannot spend together (addresses of both kinds, or one of a kind it does not pay from) are not a holding a payment can use.
+        const buildable = spendable !== undefined && (spendable.coins.length === 0 || coins !== undefined)
+        if (spendable !== undefined && buildable) holdings.push({ asset: BITCOIN_ASSET, balance: spendable.units, ...(coins === undefined ? {} : { coins }) })
       }
     }
     return holdings.filter((holding) => holding.balance > 0n)

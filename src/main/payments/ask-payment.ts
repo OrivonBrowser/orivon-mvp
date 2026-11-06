@@ -12,7 +12,7 @@ import { LIGHTNING } from '../../payments/facilitators/boltz.js'
 import type { PreparedLeg } from '../../payments/facilitator.js'
 import type { RankedRoute } from '../../payments/rank.js'
 import type { RuleKind } from '../../payments/rules.js'
-import type { AssetRef, FeeShortfall, Leg, Route } from '../../payments/types.js'
+import type { AssetRef, FeeShortfall, Leg, Route, Unpriced } from '../../payments/types.js'
 import { sameAsset } from '../../payments/types.js'
 import type { ScoreLevel } from '../../trust/website-level.js'
 import type { Confirmation, PaymentHold } from '../shell/confirm-sheet/ask-confirmation.js'
@@ -24,7 +24,7 @@ import type { OfferAccept, PayOffer } from './pay-offer.js'
 import type { PaymentEnd, PaymentSheet, PaymentSheetInput, PaymentSheetResult } from './pay-sheet.js'
 import { planRoutes, rankPlanned, sameSheet } from './payment-plan.js'
 import type { PlanServices } from './payment-plan.js'
-import { feeShortWords, priceWords, routeView, ruleLine, stepWords } from './payment-routes.js'
+import { feeShortWords, priceWords, routeView, ruleLine, stepWords, UNPRICED_LOG, unpricedWords } from './payment-routes.js'
 import { ADDRESS_WAIT_NOW } from './payments-view.js'
 import type { RouteWords } from './payment-routes.js'
 import { confirmedPayment } from './runner.js'
@@ -74,8 +74,8 @@ const joined = (...parts: readonly (string | undefined)[]): string | undefined =
 }
 
 /** What the sheet says when the person has not been told something else: why nothing is offered or nothing is selected, and always which ways were left out for the network fee. */
-function noticeOf (session: Pick<Session, 'ranked' | 'selected' | 'feeShort'>, late: boolean): string | undefined {
-  if (session.ranked.length === 0) return late ? joined(TOO_LATE_WORDS, feeShortWords(session.feeShort, true)) : feeShortWords(session.feeShort, false) ?? NOTHING_TO_PAY_WORDS
+function noticeOf (session: Pick<Session, 'ranked' | 'selected' | 'feeShort' | 'unpriced'>, late: boolean): string | undefined {
+  if (session.ranked.length === 0) return late ? joined(TOO_LATE_WORDS, feeShortWords(session.feeShort, true)) : joined(feeShortWords(session.feeShort, false), unpricedWords(session.unpriced)) ?? NOTHING_TO_PAY_WORDS
   return joined(session.selected === undefined ? NO_ROUTE_WORDS : undefined, feeShortWords(session.feeShort, true))
 }
 
@@ -108,6 +108,8 @@ interface Session {
   routes: readonly Route[]
   /** The assets held back for the network fee alone, which the sheet says are not offered. */
   feeShort: readonly FeeShortfall[]
+  /** Why other ways to pay were left out though the person holds enough: the fee could not be read, or the payee cannot be reached by several steps. */
+  unpriced: readonly Unpriced[]
   waived: readonly RuleKind[]
   ranked: readonly RankedRoute[]
   selected: string | undefined
@@ -252,6 +254,8 @@ export function createPaymentSheet (deps: AskPaymentDeps): PaymentSheet {
     const planned = await planRoutes(services, input.origin, input.ask, input.signal, (asset) => input.offer.accepts.find((accept) => sameAsset(accept.asset, asset))?.to)
     session.routes = planned.routes
     session.feeShort = planned.feeShort
+    session.unpriced = planned.unpriced
+    if (planned.unpriced.length > 0) log(`[pay] ways to pay for ${input.origin} were left out: ${planned.unpriced.map((reason) => UNPRICED_LOG[reason]).join('; ')}`)
     session.ranked = rankedRows(services, input, session)
   }
 
@@ -395,7 +399,7 @@ export function createPaymentSheet (deps: AskPaymentDeps): PaymentSheet {
       let handedOver = false
       let confirmation: Confirmation | undefined
       try {
-        const session: Session = { routes: [], feeShort: [], waived: [], ranked: [], selected: undefined, chosen: undefined, notice: undefined }
+        const session: Session = { routes: [], feeShort: [], unpriced: [], waived: [], ranked: [], selected: undefined, chosen: undefined, notice: undefined }
         try {
           await replan(services, input, session)
         } catch (error) {

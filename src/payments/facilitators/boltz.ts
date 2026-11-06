@@ -8,6 +8,7 @@ import { Bolt11Error, decodeBolt11 } from '../lightning/bolt11.js'
 import type { Bolt11Invoice, InvoiceNetwork } from '../lightning/bolt11.js'
 import { BoltzError } from '../clients/boltz.js'
 import type { BoltzCall, BoltzClient, SubmarinePair } from '../clients/boltz.js'
+import { FeeUnreadable } from '../facilitator.js'
 import type { Facilitator, PrepareDetails, PreparedLeg } from '../facilitator.js'
 import { btcPricedRate, btcRateInBounds } from '../fees.js'
 import type { AssetRef, Leg, LegRequest, QuotedLeg } from '../types.js'
@@ -166,7 +167,7 @@ export function createBoltzFacilitator (deps: BoltzDeps): Facilitator {
       if (request.amount < BigInt(pair.minimalSats) || request.amount > BigInt(pair.maximalSats)) return []
       const fee = feeOf(request.amount, pair)
       const rate = deps.bitcoinFeeRate === undefined ? undefined : await deps.bitcoinFeeRate(signal).catch((): null => null)
-      if (rate !== undefined && !btcRateInBounds(rate)) return []
+      if (rate !== undefined && !btcRateInBounds(rate)) throw new FeeUnreadable()
       return [{
         from: BITCOIN,
         to: LIGHTNING,

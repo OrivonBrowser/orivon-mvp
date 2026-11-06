@@ -202,8 +202,7 @@ export function rig (): Rig {
     receiptsProvable: () => settings.receiptsProvable,
     ethereumChain: async () => eth.world.chain,
     ethereumFees: async () => eth.world.fees,
-    bitcoinFeeRate: async () => btc.world.rate,
-    estimateGas: async (call) => await eth.port.estimateGas({ from: ETH_ADDRESS, ...call }, new AbortController().signal).catch((): null => null)
+    bitcoinFeeRate: async () => btc.world.rate
   })
   return {
     settings, eth, btc, facilitator, origins, clock, signal: new AbortController().signal,

@@ -16,15 +16,12 @@ export interface UniswapSourceDeps {
   readonly receiptsProvable: () => boolean
   /** The ports of the site at `origin`. */
   readonly portsFor: (origin: string) => UniswapPorts
-  /** The Ethereum address the wallet pays from, read from the Account without asking the person; null when it cannot be spelled. Absent, the quote's network fee stands. */
-  readonly payerAddress?: () => Promise<string | null>
 }
 
 /** The coin and the tokens Uniswap swaps between on mainnet; the planner may ask quotes for these and read an accept in them. */
 const swapAssets = () => directSupportedAssets(false).filter((entry) => entry.asset.code === 'ETH_0_1' && entry.asset.asset !== 'WETH')
 
 export function uniswapSource (deps: UniswapSourceDeps): FacilitatorSource {
-  const payerAddress = deps.payerAddress
   return {
     rowId: UNISWAP_ID,
     assets: swapAssets,
@@ -43,13 +40,7 @@ export function uniswapSource (deps: UniswapSourceDeps): FacilitatorSource {
         receiptsProvable: deps.receiptsProvable,
         ethereumChain: async (cancel) => await read(async ({ eth }, stop) => await eth.chainId(stop), cancel),
         ethereumFees: async (cancel) => await read(async ({ eth }, stop) => await eth.fees(stop), cancel),
-        call: async (to, data, cancel) => await read(async ({ call }, stop) => await call(to, data, stop), cancel),
-        ...(payerAddress === undefined ? {} : {
-          estimateGas: async (call, cancel) => await read(async ({ eth }, stop) => {
-            const from = await payerAddress()
-            return from === null ? null : await eth.estimateGas({ from, ...call }, stop)
-          }, cancel)
-        })
+        call: async (to, data, cancel) => await read(async ({ call }, stop) => await call(to, data, stop), cancel)
       })
     }
   }

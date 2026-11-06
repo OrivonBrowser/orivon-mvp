@@ -2,8 +2,7 @@
 // back from what it offers, and the Bitcoin executors ask the same question of the coins they read, so a route is offered when its payments can be built.
 
 import { decodeAddress, scriptKind } from '../wallet/btc/btc-address.js'
-import { dataScriptOf, paymentVBytes, selectSpend } from '../wallet/btc/btc-build.js'
-import { feeFor } from '../wallet/btc/coin-select.js'
+import { dataScriptOf, selectSpend } from '../wallet/btc/btc-build.js'
 import { BITCOIN_ASSET } from './assets.js'
 import type { AssetRef, HeldCoins, Holding, Leg, NetworkCost } from './types.js'
 import { assetKey, sameAsset } from './types.js'
@@ -18,6 +17,9 @@ const CHANGE_SCRIPT: Readonly<Record<HeldCoins['kind'], Uint8Array>> = {
   p2tr: LARGEST_PAYEE_SCRIPT
 }
 
+/** The coins a later Bitcoin leg may take are priced at the larger input (native segwit) and the larger change (Taproot), since the address that earlier legs pay into is not known. */
+const LATER_LEG_KIND: HeldCoins['kind'] = 'p2wpkh'
+
 /** The data output of `bytes` bytes (a memo) a payment carries besides its payee, as the script a build writes. */
 export const dataOutputOf = (bytes: number): Uint8Array => dataScriptOf(Uint8Array.from(zeros(bytes)))
 
@@ -25,17 +27,17 @@ const dataOutputsOf = (cost: Extract<NetworkCost, { readonly kind: 'bitcoin' }>)
 
 /**
  * Whether a payment of `amount` satoshis to an output of the shape `payee`, and the data outputs `data` it carries, can be built from `coins` at `rate` satoshis per
- * virtual byte, with the network fee: the selection the wallet's build makes, including the most inputs one payment has room for.
+ * virtual byte, with the network fee: the selection the wallet's build makes, including the most inputs one payment has room for and the dust it leaves out. The change
+ * is of the coins' kind unless `change` says otherwise.
  */
-export function bitcoinCovers (coins: HeldCoins, amount: bigint, rate: number, payee: Uint8Array = LARGEST_PAYEE_SCRIPT, data: readonly Uint8Array[] = []): boolean {
+export function bitcoinCovers (coins: HeldCoins, amount: bigint, rate: number, payee: Uint8Array = LARGEST_PAYEE_SCRIPT, data: readonly Uint8Array[] = [], change: Uint8Array = CHANGE_SCRIPT[coins.kind]): boolean {
   if (amount <= 0n || amount > BigInt(Number.MAX_SAFE_INTEGER)) return false
-  const change = coins.mixed === true ? LARGEST_PAYEE_SCRIPT : CHANGE_SCRIPT[coins.kind]
   return selectSpend({ sats: coins.sats, kind: coins.kind, targetSats: Number(amount), feeRate: rate, outputScripts: [payee, ...data], changeScript: change }).ok
 }
 
 /**
- * The coins as a payment is built from them, or undefined when an address is not of a kind a build pays from. Coins of both kinds a build pays from are priced at
- * the larger input and the larger change, so a set the planner and an executor read alike is never priced below what it costs.
+ * The coins as a payment is built from them, or undefined when they cannot be: an address that is not of a kind a build pays from, or addresses of both kinds, which the
+ * wallet's build refuses because it spends only from addresses of the kind of the one it pays from.
  */
 export function heldCoinsOf (coins: readonly { readonly sats: number, readonly address: string }[]): HeldCoins | undefined {
   const kinds = new Set<string>()
@@ -45,9 +47,8 @@ export function heldCoinsOf (coins: readonly { readonly sats: number, readonly a
     if (found !== 'p2wpkh' && found !== 'p2tr') return undefined
     kinds.add(found)
   }
-  if (kinds.size === 0) return undefined
-  const sats = coins.map((coin) => coin.sats)
-  return kinds.size > 1 ? { sats, kind: 'p2wpkh', mixed: true } : { sats, kind: kinds.has('p2tr') ? 'p2tr' : 'p2wpkh' }
+  const [only] = kinds
+  return kinds.size === 1 ? { sats: coins.map((coin) => coin.sats), kind: only === 'p2tr' ? 'p2tr' : 'p2wpkh' } : undefined
 }
 
 /** What a holding is priced as when its coins are not known: one native segwit coin of the whole sum. */
@@ -55,10 +56,17 @@ export function singleCoin (total: bigint): HeldCoins | undefined {
   return total > 0n && total <= BigInt(Number.MAX_SAFE_INTEGER) ? { sats: [Number(total)], kind: 'p2wpkh' } : undefined
 }
 
-/** The fee of the smallest payment a later Bitcoin leg can be: the coin an earlier leg delivered and one coin the person already holds, the payee, the change and the data output. */
-function laterBitcoinFee (cost: Extract<NetworkCost, { readonly kind: 'bitcoin' }>): bigint {
-  const vbytes = paymentVBytes({ inputs: 2, kind: 'p2wpkh', outputScripts: [LARGEST_PAYEE_SCRIPT, ...dataOutputsOf(cost)], changeScript: LARGEST_PAYEE_SCRIPT })
-  return BigInt(feeFor(vbytes, cost.rate))
+/**
+ * Whether the payment a later Bitcoin leg makes can be built: from the coin an earlier leg delivered, which is at least the leg's input, and the coins the person already
+ * holds, the way the build chooses among them. The delivered coin and the held ones sit at addresses of unknown kind, so they are priced at the largest input, payee
+ * and change, and a coin too small to pay for its own spend is left out by the same rule that leaves it out of a build.
+ */
+function laterBitcoinCovers (leg: Leg, cost: Extract<NetworkCost, { readonly kind: 'bitcoin' }>, held: Holding | undefined): boolean {
+  const owned = held === undefined ? undefined : held.coins ?? singleCoin(held.balance)
+  const delivered = leg.input <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(leg.input) : undefined
+  if (delivered === undefined) return false
+  const coins: HeldCoins = { sats: [delivered, ...(owned?.sats ?? [])], kind: LATER_LEG_KIND }
+  return bitcoinCovers(coins, leg.input, cost.rate, LARGEST_PAYEE_SCRIPT, dataOutputsOf(cost), LARGEST_PAYEE_SCRIPT)
 }
 
 /** `short`: the holding does not cover the first leg's input. `fee`: it covers the input and not the network fee of the route's legs, in `feeAsset`. */
@@ -95,8 +103,8 @@ export function fundingOf (legs: readonly Leg[], holdings: readonly Holding[]): 
     } else if (at === 0) {
       const coins = held.coins ?? singleCoin(held.balance)
       if (coins === undefined || !bitcoinCovers(coins, head.input, cost.rate, LARGEST_PAYEE_SCRIPT, dataOutputsOf(cost))) return { kind: 'fee', feeAsset: BITCOIN_ASSET }
-    } else {
-      owe(BITCOIN_ASSET, laterBitcoinFee(cost))
+    } else if (!laterBitcoinCovers(leg, cost, holdings.find((entry) => sameAsset(entry.asset, BITCOIN_ASSET)))) {
+      return { kind: 'fee', feeAsset: BITCOIN_ASSET }
     }
   }
   for (const { asset, amount } of owed.values()) {

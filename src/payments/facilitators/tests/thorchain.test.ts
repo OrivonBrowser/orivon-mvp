@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { BITCOIN_ASSET, ethereumAsset } from '../../assets.js'
 import { checkQuotedLeg } from '../../check-quote.js'
 import { APPROVAL_GAS, DEPOSIT_GAS_LIMIT, MAX_BTC_FEE_RATE, TOKEN_DEPOSIT_GAS } from '../../fees.js'
-import { changesOnPrepare } from '../../facilitator.js'
+import { changesOnPrepare, FeeUnreadable } from '../../facilitator.js'
 import type { Leg, LegRequest } from '../../types.js'
 import { MAX_QUOTE_CALLS, THORCHAIN_ID, THORCHAIN_ORIGIN, ThorchainRefusal, createThorchainFacilitator } from '../thorchain.js'
 import { MAX_OP_RETURN_BYTES } from '../thorchain-memo.js'
@@ -346,15 +346,15 @@ describe('the network fee of the deposit a quote is for', () => {
     expect(leg.network).toEqual({ kind: 'bitcoin', rate, dataBytes: MAX_OP_RETURN_BYTES })
   })
 
-  it('offers no Ether deposit while the going fee cannot be read or is above what the browser pays', async () => {
+  it('offers no Ether deposit while the going fee cannot be read or is above what the browser pays, and says the fee could not be read', async () => {
     for (const fees of [null, { maxFeePerGas: 10n ** 12n, maxPriorityFeePerGas: 1n }]) {
-      expect(await createThorchainFacilitator(deps(createNode(), { ethereumFees: async () => fees })).quote(request(ETH, BITCOIN_ASSET, 100_000n))).toEqual([])
+      await expect(createThorchainFacilitator(deps(createNode(), { ethereumFees: async () => fees })).quote(request(ETH, BITCOIN_ASSET, 100_000n))).rejects.toBeInstanceOf(FeeUnreadable)
     }
   })
 
-  it('offers no Bitcoin deposit while the rate cannot be read or is above what the browser pays', async () => {
+  it('offers no Bitcoin deposit while the rate cannot be read or is above what the browser pays, and says the fee could not be read', async () => {
     for (const rate of [null, MAX_BTC_FEE_RATE + 1, 0]) {
-      expect(await createThorchainFacilitator(deps(createNode(), { bitcoinFeeRate: async () => rate })).quote(request(BITCOIN_ASSET, ETH, 10n ** 16n))).toEqual([])
+      await expect(createThorchainFacilitator(deps(createNode(), { bitcoinFeeRate: async () => rate })).quote(request(BITCOIN_ASSET, ETH, 10n ** 16n))).rejects.toBeInstanceOf(FeeUnreadable)
     }
   })
 

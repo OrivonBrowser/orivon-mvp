@@ -4,7 +4,7 @@ import { BoltzError } from '../../clients/boltz.js'
 import type { BoltzClient, SubmarinePair, SubmarineRequest, SubmarineSwap } from '../../clients/boltz.js'
 import { checkQuotedLeg } from '../../check-quote.js'
 import { composeRoutes } from '../../compose.js'
-import { changesOnPrepare } from '../../facilitator.js'
+import { changesOnPrepare, FeeUnreadable } from '../../facilitator.js'
 import { MAX_BTC_FEE_RATE } from '../../fees.js'
 import type { Facilitator } from '../../facilitator.js'
 import { validInvoice } from '../../lightning/tests/invoice-builder.js'
@@ -110,7 +110,7 @@ describe('the network fee of the lockup', () => {
   })
 
   it('quotes nothing at a rate a payment is not built under, or while the rate cannot be read', async () => {
-    for (const rate of [MAX_BTC_FEE_RATE + 1, 0, Number.NaN, null]) expect(await rig({ rate }).facilitator.quote(REQUEST), String(rate)).toEqual([])
+    for (const rate of [MAX_BTC_FEE_RATE + 1, 0, Number.NaN, null]) await expect(rig({ rate }).facilitator.quote(REQUEST), String(rate)).rejects.toBeInstanceOf(FeeUnreadable)
   })
 
   it('is offered at the input and the fee of the lockup, and not a satoshi under it', async () => {

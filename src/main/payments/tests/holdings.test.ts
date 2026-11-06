@@ -118,7 +118,7 @@ describe('what the person holds, for the planner', () => {
     expect(await rig({ snapshots, spendable: 0n }).holdings(SITE)).toEqual([])
   })
 
-  it('carries the coins a payment would spend, so the planner can price its inputs, with the larger input and change when the addresses are of both kinds', async () => {
+  it('carries the coins a payment would spend, so the planner can price its inputs, and holds none of a set the wallet\'s build would refuse', async () => {
     const snapshots = { mainnet: { bitcoin: ready(50_000n) } }
     const segwit = encodeAddress(Uint8Array.from([0x00, 0x14, ...new Array<number>(20).fill(1)]), 'mainnet') ?? ''
     const taproot = encodeAddress(Uint8Array.from([0x51, 0x20, ...new Array<number>(32).fill(2)]), 'mainnet') ?? ''
@@ -127,9 +127,9 @@ describe('what the person holds, for the planner', () => {
     expect(same).toEqual([{ asset: BITCOIN_ASSET, balance: 30_000n, coins: { sats: [20_000, 10_000], kind: 'p2wpkh' } }])
     const tapped = await rig({ snapshots, spendable: { units: 5_000n, coins: [coin(5_000, taproot)] } }).holdings(SITE)
     expect(tapped).toEqual([{ asset: BITCOIN_ASSET, balance: 5_000n, coins: { sats: [5_000], kind: 'p2tr' } }])
-    // Coins of two kinds are priced at the larger input and the larger change, which the executors price the coins they read at as well.
+    // Coins of two kinds are no holding: the wallet's build spends only from addresses of the kind of the one it pays from, and refuses a mix.
     const mixed = await rig({ snapshots, spendable: { units: 30_000n, coins: [coin(20_000, segwit), coin(10_000, taproot)] } }).holdings(SITE)
-    expect(mixed).toEqual([{ asset: BITCOIN_ASSET, balance: 30_000n, coins: { sats: [20_000, 10_000], kind: 'p2wpkh', mixed: true } }])
+    expect(mixed).toEqual([])
   })
 
   it('holds nothing when the wallet has no account to read', async () => {

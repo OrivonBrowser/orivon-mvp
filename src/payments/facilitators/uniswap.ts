@@ -8,12 +8,14 @@ import { MULTICALL3 } from '../../wallet/eth/eth-token-calls.js'
 import { isPinnedContract } from '../../wallet/eth/tokens.js'
 import { parseAddress, toChecksumAddress } from '../../wallet/sign-payloads/eth-address.js'
 import { ethereumAsset, NATIVE_SYMBOL } from '../assets.js'
+import { FeeUnreadable } from '../facilitator.js'
 import type { Facilitator, PrepareDetails, PreparedLeg } from '../facilitator.js'
-import { ethFeeOf, ethFeesInBounds, gasLimitOf } from '../fees.js'
+import { ethFeesInBounds } from '../fees.js'
 import type { EthFees } from '../fees.js'
-import type { Leg, LegRequest, NetworkCost, QuotedLeg } from '../types.js'
+import { gasReserve } from '../gas-reserve.js'
+import type { Leg, LegRequest, QuotedLeg } from '../types.js'
 import { isUnits } from '../units.js'
-import { amountInMaxOf, candidateRoutes, quoteCall, readSwapPair, swapCall } from './uniswap-swap.js'
+import { amountInMaxOf, candidateRoutes, quoteCall, readSwapPair } from './uniswap-swap.js'
 import type { SwapPair, SwapRoute } from './uniswap-swap.js'
 
 export const UNISWAP_ID = 'builtin:uniswap'
@@ -26,12 +28,10 @@ export const QUOTE_LIFETIME_MS = 60_000
 /** A token payment signs two allowances and waits for each to be mined and proven before the swap, so its quote lasts longer; the planner's cap bounds it. */
 export const TOKEN_QUOTE_LIFETIME_MS = 240_000
 
-/** What a quote allows for the fee: the swap, and for a token the two approvals before it. *Provisional*: a season of real swaps would settle them. */
+/** What the sheet shows for the fee: the swap, and for a token the two approvals before it. *Provisional*: a season of real swaps would settle them. */
 export const SWAP_GAS_ESTIMATE = 300_000n
 export const APPROVAL_GAS_ESTIMATE = 60_000n
-/** The most gas the router call and each approval may be given, whatever the node estimates. */
-export const SWAP_GAS_LIMIT = 700_000n
-export const APPROVAL_GAS_LIMIT = 150_000n
+export { APPROVAL_GAS_LIMIT, SWAP_GAS_LIMIT } from '../fees.js'
 
 const COIN_DURATION = { expected: 60, worst: 1800 }
 const TOKEN_DURATION = { expected: 120, worst: 3600 }
@@ -66,8 +66,6 @@ export interface UniswapDeps {
   readonly ethereumFees: (signal?: AbortSignal) => Promise<EthFees | null>
   /** `eth_call` on the person's node, or null when it could not be made. */
   readonly call: (to: string, data: Uint8Array, signal?: AbortSignal) => Promise<Uint8Array | null>
-  /** The gas the person's node says a call from the paying address needs, or null when it cannot say. Absent, a swap's network fee stays what the quote states. */
-  readonly estimateGas?: (call: { readonly to: string, readonly data: Uint8Array, readonly value: bigint }, signal?: AbortSignal) => Promise<number | null>
 }
 
 export interface PricedRoute {
@@ -107,8 +105,8 @@ export function createUniswapFacilitator (deps: UniswapDeps): Facilitator {
       if (pair === undefined || !isUnits(request.amount) || !deps.receiptsProvable()) return []
       try {
         if (await deps.ethereumChain(signal) !== pair.deployment.chainId) return []
-        const fees = await deps.ethereumFees(signal)
-        if (!ethFeesInBounds(fees)) return []
+        const fees = await deps.ethereumFees(signal).catch((): null => null)
+        if (!ethFeesInBounds(fees)) throw new FeeUnreadable()
         const priced = await priceRoutes(deps.call, pair, request.amount, signal)
         if (priced === null) return []
         const input = amountInMaxOf(priced.amountIn)
@@ -123,8 +121,8 @@ export function createUniswapFacilitator (deps: UniswapDeps): Facilitator {
           input,
           output: request.amount,
           fee: { asset: ethereumAsset('mainnet', NATIVE_SYMBOL), amount: cost },
-          // The most the quote allows for the transactions, on the Ether balance beside what a coin swap takes in; `networkFor` reads the swap's own gas once the payee is known.
-          network: { kind: 'gas', asset: ethereumAsset('mainnet', NATIVE_SYMBOL), amount: cost },
+          // On the Ether balance beside what a coin swap takes in: the most gas the executor signs for the swap and, for a token, the two allowances before it.
+          network: { kind: 'gas', asset: ethereumAsset('mainnet', NATIVE_SYMBOL), amount: gasReserve({ kind: 'swap', approvals: token ? 2 : 0 }, fees) },
           rate: 'up to 0.5% above the quote',
           expiresAt: deps.now() + (token ? TOKEN_QUOTE_LIFETIME_MS : QUOTE_LIFETIME_MS),
           duration: token ? TOKEN_DURATION : COIN_DURATION,
@@ -133,31 +131,9 @@ export function createUniswapFacilitator (deps: UniswapDeps): Facilitator {
           ifItFails: IF_IT_FAILS,
           target: pair.deployment.router
         }]
-      } catch {
+      } catch (error) {
+        if (error instanceof FeeUnreadable) throw error
         return []
-      }
-    },
-
-    async networkFor (leg: Leg, payee: string, signal): Promise<NetworkCost | null | undefined> {
-      const pair = readSwapPair(leg.from, leg.to)
-      const to = readPayee(payee)
-      // A token's router call can be simulated only once its allowances are mined, so the quote's allowance for it stands.
-      if (deps.estimateGas === undefined || pair === undefined || pair.input.kind !== 'coin' || leg.mechanism !== 'swap' || 'reason' in to) return undefined
-      try {
-        const fees = await deps.ethereumFees(signal)
-        if (!ethFeesInBounds(fees)) return null
-        // The call the executor signs, priced as it prices it at its turn: the router call the cap the person confirmed (or a lower price) allows, estimated by the node, and a quarter more.
-        const priced = await priceRoutes(deps.call, pair, leg.output, signal)
-        if (priced === null || priced.amountIn > leg.input) return null
-        const cap = amountInMaxOf(priced.amountIn) < leg.input ? amountInMaxOf(priced.amountIn) : leg.input
-        const swap = swapCall({ pair, route: priced.route, amountOut: leg.output, amountInMax: cap, recipient: to.address, deadline: BigInt(Math.floor(leg.expiresAt / 1000)) })
-        const read = await deps.estimateGas({ to: swap.to, data: swap.data, value: swap.value }, signal)
-        if (read === null) return null
-        const estimate = BigInt(read)
-        if (estimate < 21_000n || estimate > SWAP_GAS_LIMIT) return null
-        return { kind: 'gas', asset: ethereumAsset('mainnet', NATIVE_SYMBOL), amount: ethFeeOf(gasLimitOf(estimate, SWAP_GAS_LIMIT), fees) }
-      } catch {
-        return null
       }
     },
 

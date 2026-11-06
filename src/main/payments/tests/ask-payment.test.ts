@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { FeeUnreadable } from '../../../payments/facilitator.js'
 import type { Facilitator } from '../../../payments/facilitator.js'
 import { NO_RULES } from '../../../payments/rules.js'
 import type { PaymentRules } from '../../../payments/rules.js'
@@ -62,19 +63,21 @@ type PreparedRef = { current: ((leg: Leg) => { output?: bigint, fee?: bigint }) 
 
 interface Opened { readonly spec: ConfirmSpec, readonly payment: PaymentControl, readonly answer: (answer: ConfirmAnswer) => void, finished: boolean }
 
-function setup (options: { rules?: Partial<PaymentRules>, now?: { at: number }, holdings?: bigint, held?: Holding[], gone?: boolean, noRunner?: boolean, deadlineIn?: number, noLog?: boolean, unprotected?: boolean, only?: (prepared: PreparedRef) => Facilitator[] } = {}) {
+function setup (options: { rules?: Partial<PaymentRules>, now?: { at: number }, holdings?: bigint, held?: Holding[], gone?: boolean, noRunner?: boolean, deadlineIn?: number, noLog?: boolean, unprotected?: boolean, code?: boolean | null, only?: (prepared: PreparedRef) => Facilitator[] } = {}) {
   const prepared: PreparedRef = { current: undefined }
   const pairs: Pair[] = [{ id: 'dex-a', custodial: false, fee: 400_000_000_000_000n }, { id: 'dex-b', custodial: true, fee: 100_000_000_000_000n }]
   const clock = options.now ?? { at: NOW }
   const rules: PaymentRules = { ...NO_RULES, ...options.rules }
   const logs: string[] = []
+  const codes: string[] = []
   const plan: PlanServices = {
     facilitators: () => { if (state.facilitatorsDown) throw new Error('facilitator down'); return options.only !== undefined ? options.only(prepared) : pairs.map((pair) => swapper(pair, prepared)) },
     supportedAssets: () => [{ asset: ETH, decimals: 18 }, { asset: USDC, decimals: 6 }, { asset: DAI, decimals: 18 }],
     holdings: async () => options.held ?? [{ asset: ETH, balance: options.holdings ?? 10n ** 18n }],
     rules: () => ({ rules: () => rules, ruleContext: (unit) => ({ unit, priceFee: (fee) => fee.amount === 0n ? 0n : fee.amount / 10n ** 14n }) }),
     scores: { rate: async (routes) => routes },
-    now: () => clock.at
+    now: () => clock.at,
+    codeAt: async (_origin, address) => { codes.push(address); return options.code === undefined ? false : options.code }
   }
   const opens: Opened[] = []
   const holds: Array<{ released: number, navigated: boolean, stepWords: () => string | undefined }> = []
@@ -120,7 +123,7 @@ function setup (options: { rules?: Partial<PaymentRules>, now?: { at: number }, 
   const shown = (): Promise<PaymentSheetResult> => sheet.show(input)
   const until = async (done: () => boolean): Promise<void> => { for (let turn = 0; turn < 200 && !done(); turn += 1) await new Promise((resolve) => setTimeout(resolve, 2)) }
   const bodyOf = (at = opens.length - 1): PaymentBody => (opens[at] as Opened).payment.frame().body
-  return { shown, until, opens, holds, begun, changes, state, prepared, pairs, logs, controller, bodyOf, clock, plan }
+  return { shown, until, opens, holds, begun, changes, state, prepared, pairs, logs, codes, controller, bodyOf, clock, plan }
 }
 
 type Ready = ReturnType<typeof setup>
@@ -222,6 +225,12 @@ function carrier (id: string, asset: string, network: NetworkCost | undefined): 
   }
 }
 
+/** The only way to pay is two steps, ETH into DAI and DAI into the payee's USDC, and the last states what it costs. */
+function twoHops (last: NetworkCost): Facilitator[] {
+  const second = hop('hop-b', 'DAI', 'USDC', { expected: 60, worst: 600 })
+  return [hop('hop-a', 'ETH', 'DAI', { expected: 60, worst: 600 }), { ...second, quote: async (request) => (await second.quote(request)).map((quoted) => ({ ...quoted, network: last })) }]
+}
+
 describe('what the sheet says of the network fee', () => {
   const GAS: NetworkCost = { kind: 'gas', asset: ETH, amount: 10n ** 19n }
 
@@ -265,18 +274,51 @@ describe('what the sheet says of the network fee', () => {
     await result
   })
 
-  it('has the facilitator state the fee of the leg that pays the payee, with the payee\'s address, and offers the way only when that is covered', async () => {
-    const seen: string[] = []
-    const knowing = (answer: NetworkCost | null): Facilitator => ({ ...carrier('direct', 'USDC', { kind: 'gas', asset: ETH, amount: 1_000n }), networkFor: async (_leg, payee) => { seen.push(payee); return answer } })
+  it('asks whether the payee holds code, with the payee\'s address and nothing else, and reserves the contract figure only for a payee that does or cannot be told', async () => {
+    const stated: NetworkCost = { kind: 'gas', asset: ETH, amount: 1_000n, contractAmount: 10n ** 19n }
     const held = [{ asset: USDC, balance: 25_000_000n }, { asset: ETH, balance: 10n ** 18n }]
-    for (const [answer, offered] of [[{ kind: 'gas', asset: ETH, amount: 10n ** 17n }, 1], [{ kind: 'gas', asset: ETH, amount: 10n ** 19n }, 0], [null, 0]] as const) {
-      const made = setup({ held, only: () => [knowing(answer)] })
+    for (const [code, offered] of [[false, 1], [true, 0], [null, 0]] as const) {
+      const made = setup({ held, code, only: () => [carrier('direct', 'USDC', stated)] })
       const { result } = await asked(made)
-      expect(made.bodyOf().routes).toHaveLength(offered)
+      expect(made.bodyOf().routes, `code ${String(code)}`).toHaveLength(offered)
+      expect(made.codes).toEqual([PAYEE])
       made.opens[0]?.answer('reject')
       await result
     }
-    expect(seen).toEqual([PAYEE, PAYEE, PAYEE])
+  })
+
+  it('says the fee could not be read, and logs it, when that is why nothing is offered', async () => {
+    const down: Facilitator = { ...carrier('direct', 'USDC', undefined), quote: async () => { throw new FeeUnreadable() } }
+    const made = setup({ held: [{ asset: USDC, balance: 25_000_000n }, { asset: ETH, balance: 10n ** 18n }], only: () => [down] })
+    const { result } = await asked(made)
+    expect(made.bodyOf().routes).toEqual([])
+    expect(made.bodyOf().notice).toBe('The network fee could not be read, so no way to pay can be offered.')
+    expect(made.logs).toEqual([`[pay] ways to pay for ${SITE} were left out: the network fee could not be read`])
+    made.opens[0]?.answer('reject')
+    await result
+  })
+
+  it('says a payee that is a contract cannot be paid through several steps, rather than that nothing is held', async () => {
+    const stated: NetworkCost = { kind: 'gas', asset: ETH, amount: 1_000n, contractAmount: 10n ** 12n }
+    for (const [code, words, logged] of [
+      [true, 'This payee is a contract, which cannot be paid from here through more than one step, so those ways to pay are not offered.', 'the payee holds code, and a route of several steps cannot be priced for it'],
+      [null, 'Whether this payee is a contract could not be read, so ways to pay it through more than one step are not offered.', 'the code at the payee could not be read, and a route of several steps cannot be priced without it']
+    ] as const) {
+      const made = setup({ held: [{ asset: ETH, balance: 10n ** 18n }], code, only: () => twoHops(stated) })
+      const { result } = await asked(made)
+      expect(made.bodyOf().routes).toEqual([])
+      expect(made.bodyOf().notice).toBe(words)
+      expect(made.logs).toEqual([`[pay] ways to pay for ${SITE} were left out: ${logged}`])
+      made.opens[0]?.answer('reject')
+      await result
+    }
+    const account = setup({ held: [{ asset: ETH, balance: 10n ** 18n }], code: false, only: () => twoHops(stated) })
+    const offered = await asked(account)
+    expect(account.bodyOf().routes).toHaveLength(1)
+    expect(account.bodyOf().notice).toBeUndefined()
+    expect(account.codes).toEqual([PAYEE])
+    account.opens[0]?.answer('reject')
+    await offered.result
   })
 
   it('says nothing of the fee when the way is covered with it, or when the amount itself is not held', async () => {

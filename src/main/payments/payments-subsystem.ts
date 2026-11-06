@@ -75,6 +75,8 @@ export interface PaymentsServices {
   readonly executorIds: () => ReadonlySet<string>
   /** The ports of the executors for the site at `origin`. */
   readonly portsFor: (origin: string) => PaymentPorts
+  /** Whether `address` holds code on the chain the Ethereum reads of the site at `origin` answer on, proven by the light client; null when it cannot be read. Carries the address alone. */
+  readonly codeAt: (origin: string, address: string, signal: AbortSignal) => Promise<boolean | null>
   /** The rules the person set per payment type: what a ranking judges a route by. */
   readonly rules: () => PaymentRules
   /** The person's order of facilitators, most preferred first: what a ranking prefers a route by. */
@@ -147,12 +149,6 @@ export function createPaymentsServices (options: PaymentsOptions): PaymentsServi
   }
   const refundAddress = refundAddressOf(options.readers)
   const nonces = createNonceLedger(options.now)
-  // The address a payment is estimated from is the first of the Account the holdings are read for, spelled without asking the person: the call is only simulated.
-  const payerAddress = async (): Promise<string | null> => {
-    const readers = options.readers()
-    const account = readers === undefined ? undefined : await firstHoldingsAccount(readers.service)
-    return account === undefined ? null : await account.derive('ETH_0_1', 0)
-  }
   const direct = { now: options.now, monotonic: options.monotonic, testNetworks: options.testNetworks, receiptsProvable: options.receiptsProvable, portsFor, nonces }
   const swaps = {
     now: options.now,
@@ -165,7 +161,7 @@ export function createPaymentsServices (options: PaymentsOptions): PaymentsServi
   const registry = createFacilitatorRegistry({
     entries: options.entries,
     installed: channel,
-    sources: [directTransferSource({ ...direct, payerAddress }), uniswapSource({ ...swaps, payerAddress }), thorchainSource({ now: options.now, receiptsProvable: options.receiptsProvable, portsFor }), boltzSource(boltz)],
+    sources: [directTransferSource(direct), uniswapSource(swaps), thorchainSource({ now: options.now, receiptsProvable: options.receiptsProvable, portsFor }), boltzSource(boltz)],
     privateSession: options.privateSession
   })
   const executors = new Map<string, LegExecutor>([
@@ -214,6 +210,13 @@ export function createPaymentsServices (options: PaymentsOptions): PaymentsServi
     executorFor: (facilitatorId) => options.privateSession ? undefined : executors.get(facilitatorId) ?? channelExecutorFor(facilitatorId),
     executorIds: () => new Set([...executors.values()].map((executor) => executor.id).concat(CHANNEL_EXECUTOR_ID)),
     portsFor,
+    codeAt: async (origin, address, signal) => {
+      try {
+        return (await portsFor(origin).code(address, signal)).length > 0
+      } catch {
+        return null
+      }
+    },
     rules: rules.rules,
     priority: registry.priority,
     ruleSettings

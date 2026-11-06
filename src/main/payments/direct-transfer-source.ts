@@ -17,12 +17,9 @@ export interface DirectTransferSourceDeps {
   readonly receiptsProvable: () => boolean
   /** The ports of the site at `origin`. */
   readonly portsFor: (origin: string) => PaymentPorts
-  /** The Ethereum address the wallet pays from, read from the Account without asking the person; null when it cannot be spelled. Absent, the quote's network fee stands. */
-  readonly payerAddress?: () => Promise<string | null>
 }
 
 export function directTransferSource (deps: DirectTransferSourceDeps): FacilitatorSource {
-  const payerAddress = deps.payerAddress
   return {
     rowId: DIRECT_TRANSFER_ID,
     assets: () => directSupportedAssets(deps.testNetworks()),
@@ -42,13 +39,7 @@ export function directTransferSource (deps: DirectTransferSourceDeps): Facilitat
         receiptsProvable: deps.receiptsProvable,
         ethereumChain: async (cancel) => await read(async ({ eth }, stop) => await eth.chainId(stop), cancel),
         ethereumFees: async (cancel) => await read(async ({ eth }, stop) => await eth.fees(stop), cancel),
-        bitcoinFeeRate: async (cancel) => await read(async ({ btc }, stop) => await btc.feeRate(stop), cancel),
-        ...(payerAddress === undefined ? {} : {
-          estimateGas: async (call, cancel) => await read(async ({ eth }, stop) => {
-            const from = await payerAddress()
-            return from === null ? null : await eth.estimateGas({ from, ...call }, stop)
-          }, cancel)
-        })
+        bitcoinFeeRate: async (cancel) => await read(async ({ btc }, stop) => await btc.feeRate(stop), cancel)
       })
     }
   }
