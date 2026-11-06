@@ -1,7 +1,7 @@
 import type { SiteSummary } from '../../main/permissions/site-info-controller.js'
 import type { Web3Score } from '../../main/browsing/site-trust.js'
 import type { ShellState, TabState } from '../../main/shell/tabs.js'
-import { paintMark, paintShield, shieldLabel, web3Shield } from '../web3-shield.js'
+import { paintAddedMark, paintMark, paintShield, shieldLabel, web3Shield } from '../web3-shield.js'
 import type { ChromeContext, ChromeModule } from './context.js'
 import { hasSite, must } from './context.js'
 import { MISSING_NOTE } from './content-dot.js'
@@ -28,6 +28,7 @@ const UNREACHABLE_RETRIES = 8
 export function createSiteBadges (): ChromeModule {
   let web3ScoreBtn: HTMLButtonElement | undefined
   let web3MarkEl: HTMLButtonElement | undefined
+  let web3AddedEl: HTMLElement | undefined
   let sitePermissionsBtn: HTMLButtonElement | undefined
   let shieldEl: SVGSVGElement | undefined
   let shieldRequestUrl: string | null = null
@@ -39,10 +40,11 @@ export function createSiteBadges (): ChromeModule {
   let shownScore: Web3Score | null = null
 
   function applyShield (score: Web3Score | null): void {
-    if (shieldEl === undefined || web3ScoreBtn === undefined || web3MarkEl === undefined) return
+    if (shieldEl === undefined || web3ScoreBtn === undefined || web3MarkEl === undefined || web3AddedEl === undefined) return
     shownScore = score
     paintShield(shieldEl, score?.level ?? null)
-    paintMark(web3MarkEl, score?.level ?? null, score?.unscored === true, score?.unprotected === true, (score?.warnings.length ?? 0) > 0)
+    paintMark(web3MarkEl, score?.level ?? null, score?.unscored === true, score?.unprotected === true, (score?.warnings.length ?? 0) > 0, score?.look)
+    paintAddedMark(web3AddedEl, score?.look)
     const label = shieldLabel(score)
     web3ScoreBtn.title = label
     web3ScoreBtn.setAttribute('aria-label', label)
@@ -80,12 +82,12 @@ export function createSiteBadges (): ChromeModule {
       if (shieldRequestUrl !== url) return // the active tab moved on; this answer is stale
       applyShield(score)
       // A slow provider (a cold ipfs:// fetch) answers after the page has stopped pushing state; one that could not be reached is tried again a few times.
-      const again = score?.pending === true || score?.asking === true ? PENDING_RETRY_MS : score?.unreachable === true && unreachableRetries < UNREACHABLE_RETRIES ? score.retryMs ?? UNREACHABLE_RETRY_MS : undefined
+      const again = score?.pending === true || score?.asking === true || score?.markPending === true ? PENDING_RETRY_MS : score?.unreachable === true && unreachableRetries < UNREACHABLE_RETRIES ? score.retryMs ?? UNREACHABLE_RETRY_MS : undefined
       if (again === undefined) return
       clearTimeout(pendingRetry)
       pendingRetry = setTimeout(() => {
         if (shieldRequestUrl !== url) return
-        if (score?.pending !== true) unreachableRetries += 1
+        if (score?.pending !== true && score?.markPending !== true) unreachableRetries += 1
         askShield(url, ctx)
       }, again)
     })
@@ -126,11 +128,12 @@ export function createSiteBadges (): ChromeModule {
       scoreBtn.append(shieldEl)
       web3ScoreBtn = scoreBtn
       web3MarkEl = must(document.querySelector<HTMLButtonElement>('#web3-mark'), '#web3-mark missing')
+      web3AddedEl = must(document.querySelector<HTMLElement>('#web3-mark-added'), '#web3-mark-added missing')
       const markEl = web3MarkEl
       markEl.addEventListener('pointerdown', (event) => { if (event.button === 0) ctx.shell.press(WEB3_SCORE_OVERLAY) })
       markEl.addEventListener('click', () => {
         if (shownScore === null) return
-        const payload = { level: shownScore.level, unscored: shownScore.unscored, unprotected: shownScore.unprotected }
+        const payload = { level: shownScore.level, unscored: shownScore.unscored, unprotected: shownScore.unprotected, ...(shownScore.look === undefined ? {} : { look: shownScore.look }) }
         void ctx.shell.act('overlay.toggle', { name: WEB3_SCORE_OVERLAY, anchor: ctx.anchorFor(markEl), payload })
       })
       const permissionsBtn = must(document.querySelector<HTMLButtonElement>('#site-permissions-btn'), '#site-permissions-btn missing')

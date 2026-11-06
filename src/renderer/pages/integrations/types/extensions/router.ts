@@ -1,5 +1,7 @@
-// Which view of the Extensions type an address names, below `/type/extension` in the Integrations page: nothing is the list,
-// `/details?id=` and `/shortcuts`. Pure.
+// Which view of the Extensions type an address names, below `/type/extension` in the Integrations section of Settings:
+// nothing is the list, `/details?id=` and `/shortcuts`. Pure.
+import { SECTION_PATH } from '../../section-path.js'
+
 export type ViewName = 'list' | 'details' | 'shortcuts'
 
 export interface Place {
@@ -8,8 +10,8 @@ export interface Place {
   readonly id: string | null
 }
 
-/** Where the Extensions type sits in the Integrations page; a copy of `extensionsPath` in `src/main/pages/internal-pages.ts`, so a change to one is made in both. */
-export const BASE = '/type/extension'
+/** Where the Extensions type sits in Settings; a copy of `extensionsPath` in `src/main/pages/internal-pages.ts`, so a change to one is made in both. */
+export const BASE = `${SECTION_PATH}/type/extension`
 
 export function pathFor (view: ViewName, id?: string): string {
   switch (view) {
@@ -28,4 +30,10 @@ export function placeFor (rest: string, search: string): Place {
     if (id !== null && id !== '') return { view: 'details', id }
   }
   return { view: 'list', id: null }
+}
+
+/** The path, query and hash of an address of this UI. */
+export function partsOf (address: string): { readonly pathname: string, readonly search: string, readonly hash: string } {
+  const { pathname, search, hash } = new URL(address, 'orivon://settings')
+  return { pathname, search, hash }
 }

@@ -50,7 +50,7 @@ export function widgetQuestion (widget: IntegrationWidget, origin: string): Ques
     kind: 'consent',
     title: `Show ${widget.name} from ${shown} on your new tab?`,
     message: `${widget.name} is a small page of ${shown}. Your new tab shows it. It runs as that site and keeps whatever that site already holds.`,
-    detail: 'You can remove it from orivon://integrations at any time.',
+    detail: 'You can remove it from orivon://settings/integrations at any time.',
     origin,
     risk: 'low',
     buttons: ['Not now', 'Add'],

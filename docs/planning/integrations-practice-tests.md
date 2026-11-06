@@ -5494,3 +5494,166 @@ PT-IX-03-1  A group lists the rows that serve its code as real rows, and one swi
   Evidence:  A screenshot of the page after steps 1, 2 and 3 on each system, and the screen reader's reading of the two Helios rows
   Status:    open
 ````
+### IX-13c The EthFS integration: ETHFS_0_1 reads and writes files through the browser-wide Ethereum standards
+
+````
+PT-IX-13c-1  A folder is stored on Sepolia from a real page with one confirmation and reads back verified, on Windows and macOS
+  Added:     2026-11-05, IX-13c, branch wip/int-IX-13c
+  Check:     That a page granted the write group of ETHFS_0_1 stores a two-file folder on Sepolia with the built-in Account, that the one sheet matches what is then sent, and that the folder reads back from the chain through the page.
+  Why here:  The end-to-end specs run the real shell against a model of the FileStore and against the real FileStore bytecode on a local node; only a real window on each system shows the sheet read as a person reads it, a real node's fee and nonce, and a real Sepolia block time under the sending of the series.
+  Setup:     A real build of this branch on a Windows and a macOS computer, each with a fresh profile and internet, Settings > Developer "Ethereum test networks in the wallet" on and the node (Your own servers) set to a Sepolia execution server, so the chain id the browser reads is 11155111; the Account holding a throwaway phrase funded with a few Sepolia ether (never a real one); a test page on loopback whose script calls orivon.use("ETHFS_0_1") and uploadFolder("pt-13c-<unique>", [index.html, css/app.css]).
+  Steps:     1. Open the test page and allow ETHFS_0_1 with the write group. 2. Press the page's upload button and read the sheet: its headline, the Files, Transactions, Gas, Fee, Nonces and Kept rows. 3. Press Sign all. 4. Watch the page's progress (uploadStatus) until it ends. 5. Read both files back with readFile and the manifest "pt-13c-<unique>/.ethfs-folder.json". 6. Press the upload button again.
+  Expected:  Step 2: one sheet, "Store 4 files on EthFS with N transactions", with the first three filenames and "and 1 more" (the sheet cuts the list), an "All under" row naming the folder every file sits under, N as the sum of the chunks and the four files, nonces in a run from the account's count, and a row that says it is public and cannot be removed. Step 3: no second sheet. Step 4: the steps go waiting, sent, mined one after the other and the upload ends done. Step 5: the same bytes, and a manifest listing css and index.html. Step 6: no sheet; the page is told nothing-to-send.
+  Failure:   A second sheet, or a sheet that lists a different number of transactions from the ones the node then shows for the account: the series is not the one that was signed. A step stuck at sent: the browser waits for a receipt it cannot read. A read that differs: the plan and the store disagree.
+  Evidence:  A screenshot of the sheet and of the page's progress on each system, and the transaction hashes of the account on a Sepolia explorer
+  Status:    open
+````
+
+````
+PT-IX-13c-2  An upload that is rejected, cancelled or refused leaves nothing behind and says why in the report
+  Added:     2026-11-05, IX-13c, branch wip/int-IX-13c
+  Check:     That Reject sends nothing, that uploadCancel stops a running upload after the transaction already sent, and that a chain without EthFS (Hoodi) is refused with a reason a person can read in orivon://report.
+  Why here:  The unit and end-to-end specs read the page's answers; the reason a person is given when something goes wrong is in the report page, and only a run with the real window shows that the line is there and says what to do.
+  Setup:     The build and test page of PT-IX-13c-1, and a second profile whose Ethereum node is a Hoodi execution server (chain id 560048).
+  Steps:     1. Start an upload of a 60,000-byte file and press Reject on the sheet; read the account's nonce on an explorer. 2. Start it again, press Sign all, and call uploadCancel from the page after the first step shows sent. 3. Read uploadStatus. 4. Open orivon://report and read the lines that start with "ethfs:". 5. In the Hoodi profile, start an upload and read the page's answer, then orivon://report.
+  Expected:  Step 1: the page is told it was denied and the nonce has not moved. Step 3: the state is cancelled, the first step sent or mined and every later one skipped, and the account's nonce rose by the number of steps that were sent. Step 4: the line "ethfs: uploadFile failed as denied" for the Reject, which is the person's answer and no fault, no line for the cancel, and a line for any step that stopped on its own. Step 5: the page gets invalid, and the report says the chain has no EthFS.
+  Failure:   A nonce that moved after Reject, or a step sent after the cancel: the series was not held to what the person answered. A Hoodi upload that asks for a signature: the chain list does not hold.
+  Evidence:  The page's printed answers, the report text and the explorer's nonce before and after
+  Status:    open
+````
+### IX-13d The EthFS Web3site: upload files and folders, see the tree of your uploads, browse what is already on EthFS
+
+````
+PT-IX-13d-1  The EthFS site uploads a folder on Sepolia and shows its tree, on Windows and macOS
+  Added:     2026-11-06, IX-13d, branch wip/int-IX-13d
+  Check:     That the site, run from its recipe in a real window, plans a picked folder, stores it with the one sheet, and then shows the tree of the upload read back from the chain with every node on chain.
+  Why here:  The end-to-end spec runs the real shell on a modelled chain with a file chooser driven by the test; only a real window on each system shows the system's own folder chooser giving the folder's relative paths, the plan and the sheet read as a person reads them, and a real Sepolia block time under the progress bar.
+  Setup:     A real build of this branch on a Windows and a macOS computer, each with a fresh profile and internet, Settings > Developer "Ethereum test networks in the wallet" on and the node set to a Sepolia execution server; the Account holding a throwaway phrase funded with a few Sepolia ether (never a real one); the site served from its recipe in the ports checkout (orivon-port run ethfs, then the name it maps) and opened in the browser; a folder of five small files, one inside a sub-folder.
+  Steps:     1. Open the site and allow EthFS with the write group. 2. On Upload, press Choose a folder, pick the folder, and read the plan: the names, the addresses, the transactions and the gas. 3. Press Upload, read the sheet and press Sign all. 4. Watch the page's progress until it says Done. 5. Press See it in Your uploads and wait for the badges. 6. Press an address in the tree. 7. Open the site in another profile that has never uploaded, go to Open, and type the folder's name followed by /.ethfs-folder.json.
+  Expected:  Step 2: the folder's name is the name on EthFS, the table lists five files and the manifests, and the addresses are eth:// addresses. Step 3: one sheet whose headline and transaction count equal the plan's; no second sheet. Step 4: the progress counts the transactions mined and ends Done. Step 5: every node says On chain. Step 6: the file opens with the address it was planned at, in a frame that runs nothing. Step 7: the tree of the folder lists the same names, each by its address.
+  Failure:   A plan whose count differs from the sheet's: the page and the browser plan differently. A node that says The name holds another file for a name that was free: the lookup and the manifest disagree. An upload page that cannot read the folder's paths on one system: the chooser gives the page no relative path there.
+  Evidence:  A screenshot of the plan, the sheet and the tree on each system, and the account's transaction hashes on a Sepolia explorer
+  Status:    open
+````
+
+````
+PT-IX-13d-2  Every example of Explore EthFS opens verified from a real mainnet node, or says why it cannot
+  Added:     2026-11-06, IX-13d, branch wip/int-IX-13d
+  Check:     That each of the listed mainnet files opens by its pointer through a real Ethereum node, with the bytes held against the pointer, and that the preview is the kind the file is.
+  Why here:  The end-to-end spec opens the three examples whose bytes the vectors hold; the other fifteen are only on mainnet, and only a run against a real node shows that each is read, unwrapped and drawn as the list says.
+  Setup:     A real build of this branch on one computer with internet and its Ethereum node set to a public mainnet server; the site served from its recipe.
+  Steps:     1. Open Explore EthFS and press Open on each of the eighteen cards in turn. 2. For each, read the Kind and Size rows and the preview. 3. Press Show as stored on a gzipped script, then Undo the wrapping. 4. Press Download on a font and on the PDF. 5. Press Open eth:// address on one file.
+  Expected:  Step 2: each opens with its address, the size on its card, the kind its title implies (a script as text, a font specimen, a picture, a page shown without its scripts, and for the PDF a line that it is downloaded, not previewed). Step 3: the stored text is shown, then the unpacked file. Step 4: a file with the right extension is saved. Step 5: the browser answers the eth:// address in whichever way this build handles the scheme, and the site's own tab is not changed.
+  Failure:   A card that says it cannot be read for a file on the list: the list holds a file the library cannot verify. A preview that runs a script or loads from the network: the frame is not sandboxed.
+  Evidence:  The list of cards with the result of each, and a screenshot of one picture, one font and one page
+  Status:    open
+````
+
+````
+PT-IX-13d-3  The copy of EthFS the site carries reads for the site alone in a browser that has no EthFS of its own, and refuses to store
+  Added:     2026-11-06, IX-13d, branch wip/int-IX-13d
+  Check:     That a fork without the built-in EthFS offers the site's own copy, that choosing it lets the site read a file with every byte checked, that the site is told plainly that storing needs the EthFS built into Orivon, and that nothing is signed.
+  Why here:  The unit tests answer the copy against a model of the FileStore, and the end-to-end spec uses the built-in; the sealed host that runs the copy, its sheet and its end with the last tab of the site are only seen in a real window.
+  Setup:     A real build of this branch with the built-in EthFS switched off in Settings > Integrations (or a build without it), the site published once to a name or served as a Web3site with its manifest, and a Sepolia or mainnet Ethereum node set.
+  Steps:     1. Open the site and allow EthFS. 2. Read the sheet that says the browser has none, and choose Use the site's own EthFS. 3. Open an example by pointer. 4. On Upload, pick one small file and press Upload. 5. Close the site's last tab and look for a host under Settings > Integrations.
+  Expected:  Step 2: the site's own copy is offered first and selected, with the Ethereum node as its only use. Step 3: the file opens, checked against its address. Step 4: the page says that storing did not start, because either no Ethereum node can be asked or the EthFS answering is this site's own copy, which only reads, and that storing needs the EthFS built into Orivon; no sheet of signatures opens and the account's nonce does not move. Step 5: the host is gone within seconds.
+  Failure:   A sheet to sign transactions: the copy was given the signing it must not have. A file that opens with other bytes than the pointer names: the copy does not hold the check. A host that stays: the copy outlives the site.
+  Evidence:  A screenshot of the sheet in step 2 and the page's message in step 4
+  Status:    open
+````
+### IX-04 Every integration row says what it uses
+
+````
+PT-IX-04-1  Built-in rows say which codes they use, and say so in amber when nothing answers one, on Windows and macOS
+  Added:     2026-11-05, IX-04, branch wip/int-IX-04
+  Check:     That the line "Uses ..." sits under the name of every row that uses a code, the same in Network nodes, Name resolution, Crypto and Address lists, that it names the code as the row declares it, and that it turns amber with "nothing answers it" when a needed code has no answer.
+  Why here:  The unit tests prove the facts and the words, and the end-to-end specs read the text at one window size. Only a run on each system shows how the line wraps or is cut at the system's text size, whether the amber reads on the system's theme, and that the rows of the three lists keep their edges with a second grey line.
+  Setup:     A real build of this branch on a Windows and a macOS computer, each with a fresh profile and Helios on. Open orivon://integrations.
+  Steps:     1. Open Network nodes and read the Chainlink prices row. 2. Open Name resolution and read the ENS row. 3. Open Crypto and read Orivon Ethereum and Orivon Bitcoin. 4. Open Network nodes and switch Helios off, then read the Chainlink prices row, then Name resolution and read the ENS row. 5. Switch Helios on.
+  Expected:  Step 1: under "Built in" the grey line reads Uses ETH_NET_0_1_READONLY, and no line reads "through your Ethereum node". Step 2: the ENS row reads Uses ETH_NET_0_1_READONLY. Step 3: Orivon Ethereum reads Uses ETH_NET_0_1_READONLY and Orivon Bitcoin reads Uses BTC_NET_0_1_READONLY when there is one, in grey. Step 4: both rows read Uses ETH_NET_0_1_READONLY: nothing answers it, in amber, and their status reads Needs setup. Step 5: both lines go back to grey with no "nothing answers it".
+  Failure:   A row of one list with no line while the others have it: that list draws its rows its own way. The old words "through your Ethereum node" anywhere: the hand-written note is back. An amber line while the status of the row is Working, or the reverse: the list and the health read different facts.
+  Evidence:  A screenshot of each step on each system
+  Status:    open
+````
+
+````
+PT-IX-04-2  An integration chosen for another alone is named on its row, and the row goes back to the code when the chosen one stops answering, on Windows and macOS
+  Added:     2026-11-05, IX-04, branch wip/int-IX-04
+  Check:     That a row of an installed integration reads the name of the integration the person chose for it, not the code, that its page and its row say the same, and that a chosen integration that is switched off leaves the row reading the code with an amber line naming the one that stopped answering.
+  Why here:  The end-to-end spec drives the choice and the switch with the pointer on Linux. Only a person on each system sees the amber line at the system's text size beside the row's other lines, and reads whether the two places tell one story.
+  Setup:     A real build of this branch on a Windows and a macOS computer, each with a fresh profile, Helios on and a second Ethereum node installed (any node that provides ETH_NET_0_1_READONLY). An installed integration that uses ETH_NET_0_1_READONLY, with the person's grant for it. Open orivon://integrations.
+  Steps:     1. Open the integration's page, press Change under its use of the Ethereum network and choose the second node. 2. Go back to its type's list and read its row. 3. Switch the second node off and read the row, then open the integration's page. 4. Switch the second node on, and on the integration's page choose the browser default.
+  Expected:  Step 1: the use reads answered by the second node, and "Chosen for this integration alone." appears. Step 2: the row reads Uses and the name of the second node. Step 3: the row reads Uses ETH_NET_0_1_READONLY with an amber line "<node> is chosen for ETH_NET_0_1_READONLY but is not answering"; the page says answered by Helios and carries the same amber sentence. Step 4: the row reads Uses ETH_NET_0_1_READONLY with no amber line.
+  Failure:   The row naming the second node in step 3: the list ignores that the router no longer asks it. The row reading the code in step 2: the list does not read the integration's grant. An amber line on the row with none on the page, or the reverse: the two do not share their facts.
+  Evidence:  A screenshot of the row and of the page after each step on each system
+  Status:    open
+````
+### IX-06c An installed integration shows its own icon, vetted by the browser
+
+````
+PT-IX-06c-1  Icons made by real tools are drawn, in the question and on the page, on Windows and macOS
+  Added:     2026-11-05, IX-06c, branch wip/int-IX-06c
+  Check:     That an icon exported by a design tool or a favicon generator, in each of the four formats the contract names, is accepted by the browser's check and drawn crisply beside the integration in the question and on orivon://integrations, in both themes
+  Why here:  The end-to-end spec builds its PNG byte by byte and its SVG by hand. Only files from real tools show whether the check, which reads headers and looks for active content in text, refuses something an ordinary export carries (a DOCTYPE, metadata, a style block, an embedded font reference, a very small WebP) and whether each system draws a data URL of each format sharply at 28 px and 32 px.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile. A site served at a .eth name (or the icon-site fixture of test/apps/integrations/icon-site/ extended by hand) that declares one search engine per file, each naming one icon: a PNG exported at 64 px from Figma, a WebP made with cwebp, an ICO from a favicon generator holding 16, 32 and 48 px images, an SVG exported by Inkscape (with its sodipodi and metadata elements), an SVG exported by Illustrator (with its DOCTYPE-free prolog and generator comment), an SVG run through SVGO, and a 60 KiB PNG.
+  Steps:     1. Add each engine in turn from its own question and read the picture beside the title. 2. Open orivon://integrations, choose Search, and read each row's tile. 3. Open one engine's page and read its header. 4. Switch the system theme between light and dark and read the tiles again. 5. Repeat steps 1 to 4 for an SVG that links a font or a picture by address (a stock export that kept a link) and for a PNG of 70 KiB.
+  Expected:  Steps 1 to 4: every file of the first group is drawn beside its engine, square on its tile, not stretched or blurred, in the question at 28 px and on the page at 32 and 44 px, and the ICO shows one of its images. Step 5: the two files are not drawn and their engines show a letter tile; the engines are still added.
+  Failure:   A letter tile for a file of the first group: the check refuses something an ordinary export contains, and the entry should say which tool and which construct, so the check can be narrowed with a unit test for it. A broken-image icon: the data URL was handed to the page in a form it cannot draw. An icon of an SVG drawn with a missing font or picture: the file was not vetted as the check says.
+  Evidence:  A screenshot of the question, the Search list and one engine's page in each theme on each system, and the list of files that were refused with the tool that made them
+  Status:    open
+````
+
+````
+PT-IX-06c-2  A set of hostile icons runs nothing, reaches no address and is never drawn beside a built-in's name
+  Added:     2026-11-05, IX-06c, branch wip/int-IX-06c
+  Check:     That a site cannot use its icon to run a script in the browser's pages, make the browser fetch an address, or look like a built-in, however it writes the file
+  Why here:  The unit tests cover the constructs the check was written to find. Only a person who writes new ones, against the real renderer with its content policy, can find a spelling the text check misses, and only a real run shows that even a file that got through would not run or fetch when drawn as an image.
+  Setup:     A test build of this branch on a Linux, Windows and macOS computer, each with a fresh profile, and a local server that logs every request. A site at a .eth name whose files hold twenty SVGs, each declared as the icon of an engine of its own: a script, a script in another namespace, an onload attribute spelled with entities, a style that imports or fetches a url at the logging server, an image or use with an href at the logging server, an href with a leading control character, a CSS escape, a DOCTYPE with an external entity, an animate on href, a foreignObject with a form, and the same with a BOM, with UTF-16 text, and with a very long attribute. Also the ENS mark copied byte for byte, the same re-indented, and the same with one colour changed; and an engine named Helios, one named hel1os, and one named Helios with a trailing space.
+  Steps:     1. Add each engine and read the question and the page row. 2. Read the logging server's requests. 3. Open the developer tools of orivon://integrations and of the question panel, if the build offers them, and read the console. 4. Look at the copy of the ENS mark with one colour changed.
+  Expected:  Step 1: no hostile file is drawn, no engine named Helios (in any spelling that compares equal) shows a picture, and the byte-for-byte and re-indented ENS copies show a letter tile; every engine is still added. Step 2: the logging server saw no request from the browser for any icon. Step 3: no script ran and the console holds no policy violation from an icon. Step 4: it is drawn (the check is on content, not on appearance), and the entry records that the lookalike is the limit of the check.
+  Failure:   A hostile file drawn: the check has a hole, and the spelling goes into a unit test with the fix. A request at the logging server: something fetched an address, which is a fault in the check and in the renderer's content policy alike. A picture beside the name hel1os is expected; beside Helios it is a hole.
+  Evidence:  The list of files and what each did, the logging server's request log, and a screenshot of the Search list on each system
+  Status:    open
+````
+### IX-08b Integrations live in orivon://settings/integrations, and orivon://integrations opens there
+
+````
+PT-IX-08b-1  The types sit under Integrations in the one Settings sidebar and read as places of the section, in both themes, at three widths, with the keyboard, on Windows and macOS
+  Added:     2026-11-05, IX-08b, branch wip/int-IX-08b
+  Check:     That the Settings sidebar lists the types (Network nodes, Name resolution, Loading, Scores, ... Health) indented under Integrations while that section is open, with the count at the right of a line and the amber dot where something needs the person, that the line of the place shown is marked, that the list is gone when another section opens, and that the strip at the narrow widths keeps the open place in view.
+  Why here:  The end-to-end specs read the lines, their order, counts and the marked line from the page's tree, and the visual specs compare pixels on Linux; only a person on each system sees whether the indent, the counts and the dot read as one sidebar beside the system's own fonts and scroll bars, whether Tab and the arrow keys move through the lines in a sensible order, and whether the page keeps the keyboard where the person left it when the sidebar is drawn again.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; one installed integration that fails, or a built-in switched off, so Health carries its dot; the light and the dark theme in turn.
+  Steps:     1. Open orivon://settings/integrations and read the sidebar. 2. Press the line Network nodes, then Loading, then Health, and read the address bar and the marked line after each. 3. Press Tab from the line Loading and note where the keyboard goes; press Shift+Tab back. 4. Press the Back button of the window twice and read the page and the marked line. 5. Type "extensions" in the search box and press the hit Extensions, then clear the search. 6. Open Appearance and come back to Integrations. 7. Narrow the window to 900 px, then to 600 px, and read the sidebar and the page. 8. Repeat steps 1 to 7 in the other theme.
+  Expected:  Step 1: the lines sit under Integrations, indented, none with an icon yet, the counts to the right of their lines, the dot on Health, and the line of the first type marked. Step 2: the address reads orivon://settings/integrations/type/network-node, then .../loading, then .../health, the marked line follows, and the page scrolls back to its top. Step 3: the keyboard moves from line to line down the sidebar and never leaves it unexpectedly. Step 4: each Back returns to the place before it, with its line marked. Step 5: the search finds the line and Settings opens the Extensions type of Integrations in the same tab, and the sidebar's lines return once the search is cleared. Step 6: the lines are gone while Appearance is open, and the same place is drawn on return. Step 7: at 900 px the page is one column with no empty gutter on the right, and the strip keeps the open line in view at 600 px.
+  Failure:   A second sidebar inside the page: the old two-column layout was kept. A marked line that stays behind the address: Back or Forward did not reach the section. A line that loses the keyboard when a count changes: the sidebar is drawn again without giving the keyboard back. A page that does not scroll to its top on a new place: the scroller is the wrong element.
+  Evidence:  A screenshot of the sidebar and the page at each width in each theme on each system
+  Status:    open
+````
+
+````
+PT-IX-08b-2  Every old way to the Integrations and Extensions pages lands inside Settings in the same tab, on Windows and macOS
+  Added:     2026-11-05, IX-08b, branch wip/int-IX-08b
+  Check:     That orivon://integrations, orivon://extensions, chrome://extensions, the extensions menu of the toolbar, the Available networks popup, the site info's "Load from" link and the links in Settings > Web3, Apps and Shortcuts each open the matching place of Settings > Integrations, and that the ones inside Settings move the open tab in place and Back returns to where they were pressed.
+  Why here:  The end-to-end specs drive each of these from the page's own tree and the address bar of the test window; only a person on each system sees whether the toolbar menu, the system's own back gesture and a link opened in a new tab or window all arrive at the right place with the right line marked, and that no second Settings tab appears.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; one extension installed; a Web3site loaded so the site info has a "Load from" link.
+  Steps:     1. Type orivon://integrations in the address bar of a new tab, then orivon://extensions, then chrome://extensions, and read the address bar after each. 2. Open the extensions menu of the toolbar and press "Manage extensions". 3. Open the Available networks popup and press the link to the Integrations page. 4. Open the site info of the Web3site and press "Load from". 5. Open orivon://settings/web3 and press "Change in Integrations"; read the address bar, then press Back. 6. Open Settings > Apps and press the link to link schemes; press Back. 7. Open Settings > Shortcuts and press the link to the extensions' shortcuts; press Back. 8. Count the tabs that show Settings.
+  Expected:  Step 1: the three addresses end at orivon://settings/integrations, .../type/extension and .../type/extension, in the same tab, with Integrations selected and the right line marked. Steps 2 to 4: Settings opens (or the open Settings tab is raised) at the Extensions type, the Integrations page and Loading. Steps 5 to 7: the tab moves to .../loading, .../type/link-scheme and the shortcuts view, and Back returns to the section that was open. Step 8: one tab for Settings.
+  Failure:   A tab titled Integrations or Extensions: a page that was removed is still served for that address. A second Settings tab after step 5, 6 or 7: the link still opens the other tab instead of moving this one. Back that leaves Settings altogether: the link replaced the entry instead of adding one.
+  Evidence:  A screenshot of the address bar and sidebar after each step, and the count of Settings tabs
+  Status:    open
+````
+
+### IX-11b A provider's marks dress the verdicts it gave, beside Orivon's own, and are named after the provider
+
+````
+PT-IX-11b-1  A provider's restyled Web3 mark and its added chip read well, and name the provider, in the address bar, the Web3 Score card and the site info, in both themes, on Windows and macOS
+  Added:     2026-11-05, IX-11b, branch wip/int-IX-11b
+  Check:     That a provider's restyle of Web3 (its own colour, a small icon) and the chip its evaluation names are drawn beside each other, whole and readable, in the address pill, on the Web3 Score card's row for this site and in the site info; that hovering either names the provider; and that Orivon's own Web?, Unprotected and red "!" never take the provider's look
+  Why here:  The end-to-end specs and the pixel comparison run on Linux; only a person on each system sees whether a chip and an icon read at the mark's small size beside that system's fonts and display scaling, in both themes, and whether the tooltip and a screen reader's name make the provider obvious
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; a Web3 Score provider (a fixture will do) whose marks.json restyles Web3 and adds one mark, judging one page at Level 4 and naming that mark, one page at Level 3 with no mark, and a page it does not judge; one page that provider also warns about; the system theme switched between light and dark
+  Steps:     1. Open the Level 4 page and read the address pill. 2. Hover the mark and the chip and read the tooltips. 3. Press the mark and read the card's row for this site. 4. Press the shield and read the site info. 5. Open the warned page and read the pill. 6. Open the Level 3 page and the page the provider did not judge and read the pill. 7. With a screen reader on, move to the mark and the chip. 8. Repeat steps 1 to 6 in the other theme
+  Expected:  Steps 1 to 4: the Web3 mark in the provider's colour with its icon, and the chip beside it, whole and readable on the pill, the card's row and the site info; the shield stays green. Step 2: each tooltip says it is a mark from the provider, by name. Step 5: the same marks and Orivon's own red "!" after them, unchanged. Step 6: the Level 3 page wears Orivon's yellow Web2.5, with the chip only if its evaluation names one, and the unjudged page Orivon's gray Web? and no chip. Step 7: each is announced with the provider's name. Step 8: the same, with the labels readable on the dark plates
+  Failure:   A label that cannot be read on its plate: the ink check measured the wrong ground. A provider's colour on Web?, Unprotected or the "!": a surface applied a look it should not. A mark with no provider named anywhere: that surface skipped the name
+  Evidence:  A screenshot of the pill, the card and the site info in each theme on each system
+  Status:    open
+````

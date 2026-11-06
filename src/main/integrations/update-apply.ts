@@ -16,7 +16,7 @@ import type { ConformanceReport } from '../../standards/conformance.js'
 import type { StandardModule } from '../../standards/module-format.js'
 import type { LiveRegistry } from '../standards/live-registry.js'
 import { answerOf, offered } from './code-grant-plan.js'
-import { filesOf } from './install-plan.js'
+import { runFilesOf } from './install-plan.js'
 import type { Refusal } from './install-plan.js'
 import type { ItemAnswer } from './install-prompt.js'
 import type { FetchedBundle, IntegrationBundles } from './integration-bundles.js'
@@ -140,7 +140,7 @@ function hostStopper (deps: ApplyDeps, origin: string, items: readonly UpdateIte
  */
 export async function applyUpdate (deps: ApplyDeps, update: UpdatePlan, answers: ReadonlyMap<string, ItemAnswer>, hintedUrl: string, signal?: AbortSignal): Promise<ApplyResult> {
   const { origin, offered: plan, items } = update
-  const needed = [...new Set(items.flatMap((item) => item.next === undefined ? filesOf(item.installed) : item.next.files))]
+  const needed = [...new Set(items.flatMap((item) => item.next === undefined ? runFilesOf(item.installed) : item.next.files))]
   const fetched = needed.length === 0 ? undefined : await deps.bundles.stage(plan.read, hintedUrl, signal)
   if (fetched !== undefined && !fetched.ok) return { ok: false, refusal: bundleUnavailable(origin, fetched.reason) }
   const staged: FetchedBundle | undefined = fetched

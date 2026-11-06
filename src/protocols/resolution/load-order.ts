@@ -217,12 +217,12 @@ export function listIndexFor<T extends TableSource> (sources: readonly T[], move
 /**
  * The one name of the table, for every hint and link that points a person at it. `words` goes in sentences
  * ("set its row to On in <words>"), `short` in short labels ("Your order in <short>"), and `url` is the address
- * a link opens: the Loading view of the Integrations page.
+ * a link opens: the Loading view of Integrations, in Settings.
  */
 export const LOAD_ORDER_PLACE = {
   words: 'Integrations, under Loading',
   short: 'Integrations',
-  url: 'orivon://integrations/loading'
+  url: 'orivon://settings/integrations/loading'
 } as const
 
 /** The words every surface uses for a row, so Settings, site info and the error pages never word one differently. */

@@ -619,7 +619,7 @@ scripts (isolated and MAIN world, MV2 and MV3), run with the Chromium sandbox on
 
 | Part | Works | Note |
 |---|---|---|
-| Install: unpacked folder | ✅ | The Extensions view of `orivon://integrations` with Developer mode (`install-runner.ts`) |
+| Install: unpacked folder | ✅ | The Extensions view of `orivon://settings/integrations` with Developer mode (`install-runner.ts`) |
 | Install: `.zip` | ✅ | Symlink entries and path-traversal entries refused |
 | Install: `.crx` (CRX3) | ✅ | Needs the developer's own signature; Orivon's own verifier, not the library's |
 | Install and update from the Chrome Web Store | ✅ | The store's own "Add to Chrome" button, driven from the store page; developer signature and the store's publisher proof both checked before any bytes are kept (`ADR-0043`). The page keeps its own store API through every extension load beside it, and a private window's store page refuses installs |
@@ -655,7 +655,7 @@ scripts (isolated and MAIN world, MV2 and MV3), run with the Chromium sandbox on
 | `devtools_page` | ✅ | Runs in the DevTools frame and `chrome.devtools.panels.create` calls back (`vendor/electron-chrome-extensions/UPSTREAM.md`, `test/extensions/e2e-extensions-sweep.test.ts`) |
 | `web_accessible_resources` | ✅ | Tracked for the install prompt; Chromium enforces the resource list itself |
 | `externally_connectable` | ✅ | Chromium's own: a page whose address matches gets `chrome.runtime.sendMessage` and `connect`, and the extension's `onMessageExternal` and `onConnectExternal` fire; no Orivon code; the sender's `tab` carries `windowId` 0 |
-| `commands` | ✅ | Suggested keys are bound when free; `_execute_action` activates the extension; rebinding at `orivon://integrations/type/extension/shortcuts`; Orivon's own shortcuts win; macOS key names are not run on a Mac (`extension-commands.ts`, `extension-commands-runner.ts`) |
+| `commands` | ✅ | Suggested keys are bound when free; `_execute_action` activates the extension; rebinding at `orivon://settings/integrations/type/extension/shortcuts`; Orivon's own shortcuts win; macOS key names are not run on a Mac (`extension-commands.ts`, `extension-commands-runner.ts`) |
 | `omnibox` | ❌ | Orivon's own address bar is unrelated code |
 | `side_panel` | ✅ | `default_path` is the panel every tab shows until `chrome.sidePanel.setOptions` says otherwise, in the window's side panel (Table 7c, 7d) |
 | `host_permissions` | ✅ | Gates `chrome.cookies`/`chrome.tabs`/`insertCSS`/`webNavigation` API access; an optional site the person allowed counts at once (`granted-host-rule.ts`) |
@@ -783,8 +783,8 @@ policy source this build has no equivalent of.
 | Install from CRX/zip/unpacked | ✅ | Table 7a |
 | Enabling/disabling/uninstalling | ✅ | Table 7a |
 | Errors page | ❌ | Table 7a |
-| Details page | ✅ | `orivon://integrations/type/extension/details?id=` shows the id, source, who updates it, site access, where it runs, the permissions Orivon does not provide, and the optional access the person allowed, each removable (`views/details-about.ts`, `details-optional.ts`) |
-| Keyboard shortcuts page | ✅ | `orivon://integrations/type/extension/shortcuts` lists, records, clears and moves the keys of extension commands; a details section links to it (`views/shortcuts.ts`, `shortcuts-page.ts`) |
+| Details page | ✅ | `orivon://settings/integrations/type/extension/details?id=` shows the id, source, who updates it, site access, where it runs, the permissions Orivon does not provide, and the optional access the person allowed, each removable (`views/details-about.ts`, `details-optional.ts`) |
+| Keyboard shortcuts page | ✅ | `orivon://settings/integrations/type/extension/shortcuts` lists, records, clears and moves the keys of extension commands; a details section links to it (`views/shortcuts.ts`, `shortcuts-page.ts`) |
 | Extension devtools/inspect views | ⚠️ | `chrome.devtools.*` and a manifest's `devtools_page` work; nothing lists an extension's worker and pages to inspect |
 | Running without the Chromium sandbox | ❌ | The service-worker preload that injects most `chrome.*` APIs is silently never invoked for any worker when Electron launches `--no-sandbox`; every automated launch here runs sandboxed instead (`A289`) |
 | Apps a person has granted permissions to | ✅ | One instance, in the default session (`ADR-0044`); extension code is refused at `window.orivon`, a filter rather than a session split (`ADR-0045`). An app served from its pinned copy keeps its own partition and runs none |
@@ -1139,7 +1139,7 @@ the reference set, and whether this build has it.
 | Extension popup stays open, and closes only on focus loss, tab switch or navigation | ✅ | Table 7d |
 | `chrome.offscreen`, `chrome.tabCapture`, `chrome.runtime.getContexts` | ✅ | Table 7c/7d; Volume Master captures a tab it was invoked on |
 | `declarativeNetRequest` | ✅ | Static, dynamic and session rules are applied (Table 7c) |
-| Extension shortcuts | ✅ | An extension's command keys bind when free, rebind at `orivon://integrations/type/extension/shortcuts`, and never take a key Orivon uses (Table 7b) |
+| Extension shortcuts | ✅ | An extension's command keys bind when free, rebind at `orivon://settings/integrations/type/extension/shortcuts`, and never take a key Orivon uses (Table 7b) |
 | Asking for more access later | ✅ | `chrome.permissions.request` asks in a sheet and the person can take a grant back from the details page (Table 7b) |
 | Bookmarks, history, top sites and search for extensions | ✅ | Over Orivon's own stores; history and top sites never list an app's pages (Table 7c) |
 | `webRequest` | ✅ | Served by Orivon, blocking included for manifest version 2; full uBlock Origin blocks (Table 7c) |

@@ -1,6 +1,8 @@
 // What the rest of the browser asks to add or remove the integrations a site offers: one service over the runner and the
 // removal, so the two never overlap.
 import { createCarriedUpdates } from './carried-extensions.js'
+import { createInstalledIcons } from './installed-icons.js'
+import type { InstalledIcons } from './installed-icons.js'
 import { createInstallEntryPoints, libraryIdsOf } from './install-entry-points.js'
 import type { InstallEntryDeps, InstallEntryPoints } from './install-entry-points.js'
 import { createInstallRunner } from './install-runner.js'
@@ -33,6 +35,8 @@ export interface IntegrationInstall extends InstallEntryPoints {
   readonly releaseLeftovers: () => Promise<string[]>
   /** The look at what the installed integrations came from: a new version, a new publisher. Absent when the build was not given what it needs. */
   readonly updates?: IntegrationUpdates
+  /** The vetted icons of the installed integrations, read from the files pinned for their sites. */
+  readonly icons: InstalledIcons
 }
 
 /**
@@ -64,9 +68,11 @@ export function createIntegrationInstall (deps: InstallRunDeps & Pick<RemoveDeps
     await releaseWithoutTurn(deps, origin) ?? await turns(async () => stillOwed() ? await releaseIfLast(removing, origin, known) : 'stays')
   const base = extras === undefined ? undefined : createIntegrationUpdates({ ...deps, ...extras }, turns)
   const updates = base === undefined || extras === undefined ? undefined : withCarried(base, deps, extras)
-  const { install } = createInstallRunner(updates === undefined ? deps : { ...deps, updates }, turns)
+  const icons = createInstalledIcons(deps.bundles)
+  const { install } = createInstallRunner(updates === undefined ? { ...deps, icons } : { ...deps, icons, updates }, turns)
   return {
     install,
+    icons,
     ...(updates === undefined ? {} : { updates }),
     ...createInstallEntryPoints({ install: { install }, integrations: deps.integrations, ...(deps.widgets === undefined ? {} : { widgets: deps.widgets }) }),
     remove: async (id, known) => {

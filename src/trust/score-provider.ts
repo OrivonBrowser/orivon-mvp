@@ -1,7 +1,7 @@
 // What a Web3 Score provider answers, read as docs/architecture/web3-score-provider.md defines
 // it. Pure: fetching is ../main/browsing/score-provider-client.ts's job.
 
-import { isMarkId } from './mark-values.js'
+import { isMarkId, plainText } from './mark-values.js'
 import { canonicalScoreName } from './name-binding.js'
 import type { Assessable } from './website-level.js'
 
@@ -120,9 +120,8 @@ function isFields (value: unknown): value is Fields {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-function text (value: unknown, min: number, max: number): string | undefined {
-  return typeof value === 'string' && value.length >= min && value.length <= max ? value : undefined
-}
+/** A string a provider sent for a person to read: plain text in Unicode form C, `plainText`'s rules, so no control, bidirectional or zero-width character reaches a screen. */
+const text = plainText
 
 function optionalText (fields: Fields, key: string, max: number): string | undefined | null {
   if (!Object.hasOwn(fields, key)) return undefined

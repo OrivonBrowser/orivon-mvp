@@ -35,7 +35,7 @@ function header (first: IntegrationRow, detail: EntryDetail | null, ctx: PageCon
       onclick: (event: MouseEvent) => { event.preventDefault(); ctx.navigate(back) }
     }),
     h('div', { className: 'entry-title' },
-      serviceIcon(first.icon, first.name, 'row-tile', 'div'),
+      serviceIcon(first.icon, first.name, 'row-tile', 'div', first.iconUrl),
       h('div', { className: 'entry-name' },
         h('h2', { className: 'type-title', textContent: first.name }),
         origin(first, detail),
