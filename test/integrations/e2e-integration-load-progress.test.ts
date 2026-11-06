@@ -141,7 +141,7 @@ it('[app:installed-source-says-what-it-is-doing] an installed data source says w
       const counted = await waitFor(async () => (await sample()).detail === '3 of 5 chunks', LOAD_TIMEOUT_MS)
       const third = seen.at(-1)
       check(`the screen says "3 of 5 chunks" (${JSON.stringify(third)})`, counted)
-      check(`under the name of the row, which the source did not choose (${JSON.stringify(third?.by)})`, third !== undefined && third.by.includes(ROW_NAME))
+      check(`under its own row name, the manifest's: a source cannot put another row's name there (${JSON.stringify(third?.by)})`, third !== undefined && third.by.includes(ROW_NAME))
       check(`its fraction fills the bar to 60% (${JSON.stringify({ mode: third?.mode, width: third?.width })})`, third?.mode === 'fraction' && Math.abs((third.width) - 60) < 1)
       check(`every line the screen showed fits in ${String(MAX_LINE)} characters and holds no direction override (${String(seen.length)} readings)`, seen.every((one) => one.detail.length <= MAX_LINE && !OVERRIDES.test(one.detail) && one.images === 0))
       check('the source was asked once, and is still waiting', gate.asked() === 1 && await overlayShown(app, 'loading-screen'))

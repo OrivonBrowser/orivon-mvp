@@ -39,7 +39,9 @@ string constants, safe in either process and the one neutral home for a channel 
 across this boundary; and [`../integrations/host-protocol.ts`](../integrations/host-protocol.ts), the messages of an integration
 host's channel and their checks, which reads a code with the pure parser of
 [`../broker/policy/standard-code.ts`](../broker/policy/standard-code.ts) and a name with the rule of
-[`../standards/type-spec.ts`](../standards/type-spec.ts) (`isUsableName`), which imports only the contracts' limits, and holds no state and no Electron.
+[`../standards/type-spec.ts`](../standards/type-spec.ts) (`isUsableName`), which imports only the contracts' limits, and holds no state and no Electron. The integration host's
+surface also reads [`../protocols/resolution/progress.ts`](../protocols/resolution/progress.ts) for `lineOf` and `fractionOf`, the one cleaning rule for a
+progress line, which is pure and imports nothing.
 
 **Owner stream.** `broker` for `app.ts`, `orivon-error.ts`, `surface/`, `ports/` and `routed/`;
 `shell` for `shell.ts` and `newtab.ts`.
@@ -171,8 +173,9 @@ leaves the grant unsafe, and `test/app-behaviours/e2e-app-wake-lock.test.ts` is 
 **[`no-drag-regions.ts`](no-drag-regions.ts) makes every element `no-drag`, on purpose, and that costs a little.** Electron's hit test answers "caption" for the rectangles a page reports, and it runs before the page sees a press, so only a press from the display shows the bug (a debugger click does not). No selector narrower than `*` is complete: a region carves out only boxes that say `no-drag` after it, so any control, custom click target or shadow-tree element inside a drag region would stay dead. Measured on a page that re-lays-out every frame, main-thread time per frame went from 8.4 to 10.1 ms at 3,000 nodes and from 50 to 63 ms at 30,000, with layout and style time unchanged; one fixed, viewport-sized `no-drag` box last in the document recovers none of it at 3,000 nodes, so the cost is a document having any region at all, not the per-element part. A page that does not re-lay-out each frame pays nothing per frame. Detecting a declared drag region first (stylesheets, inline styles) would avoid the cost, and would miss rules a script inserts later.
 
 **[`integration-host-surface.ts`](integration-host-surface.ts)'s `progress` is paced and cleaned in the page's own world before a line
-leaves it.** Per call it sends at most four lines in any second and keeps only the latest of those it had to hold back, so a loop that
-reports a thousand times a second costs four messages. It starts counting only for a call the browser marked `progress: true`, and forgets the call when
-its reply or its cancel is posted. The function the integration holds never throws and returns nothing whatever it is given
-(`integration-host-world.ts`'s `progressFor` passes strings and numbers on and nothing else), and it does the same whether or not the
-call serves a load. A call from outside the page, in the component seam, is given a function that does nothing: it serves no load.
+leaves it, for every call alike.** Per call it sends at most four lines in any second and keeps only the latest of those it had to hold
+back, so a loop that reports a thousand times a second costs four messages. It does this work for every call in flight, because a call
+that skipped it would take measurably less time and so tell its integration that no screen shows it; main drops what nobody listens to. It
+forgets a call when its reply or its cancel is posted. The function the integration holds never throws and returns nothing whatever it is
+given (`integration-host-world.ts`'s `progressFor` passes strings and numbers on and nothing else). A call from outside the page, in the
+component seam, is given a function that does nothing: it serves no load.

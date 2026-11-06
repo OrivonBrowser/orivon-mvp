@@ -230,7 +230,8 @@ the same name. The policy is the baseline for a bundle that holds nothing, so `s
 **[`channel.ts`](channel.ts)'s `onProgress` drops what it cannot place and strikes only what the bridge could not have sent.** A line is
 taken for a call that is open and has a sink. A line for a call that already ended (the reply and a late line cross on the port), for a
 call that has no sink and the ninth line of a second for one call (`LINES_PER_SECOND`, twice the bridge's own rate) are dropped without a
-word: the first two happen to an honest page, and a flood costs nothing to drop. A malformed line (over 100 characters, with a control character, a fraction outside 0 to 1, or
-a field that is not its own) and a line for an id main never handed out are strikes: the bridge makes neither. A sink that throws is
-swallowed, so a fault on the way to a screen never fails a call. The `call` message carries `progress: true` only when a sink exists,
-which is how a page learns, without being told why, that nobody is looking.
+word: the first two happen to an honest page, and a flood costs nothing to drop. A malformed line (over 100 characters, with a control
+character, a fraction outside 0 to 1, or a field that is not its own) and a line for an id main never handed out are strikes: the bridge
+makes neither. A sink that throws is swallowed, so a fault on the way to a screen never fails a call. The `call` message carries no field
+that says whether a sink exists, and the document sends lines for every call, so no page learns whether anyone is looking: main alone
+decides what to do with a line.
