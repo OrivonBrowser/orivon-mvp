@@ -5584,6 +5584,44 @@ PT-FX-94-6  Removing an installed Account takes its saved keys with it even when
   Evidence:  The text of account-keys.json and account-specific.json before step 1 and after step 5, and a screenshot of the row in step 3, on each system
   Status:    open
 ````
+````
+PT-FX-94-7  A wallet whose keystore file is of a version the browser does not read keeps it, creates and imports nothing over it, and offers one way out that keeps a copy and says where it is, on Windows and macOS
+  Added:     2026-11-06, FX-94, branch wip/int-FX-94
+  Check:     With the profile's wallet/keystore.json at "version": 2, the browser leaves the file as it is with a copy beside it, the accounts page lists no account, says so and offers no Create account or Import, the Account's row on orivon://integrations needs setup in words that say to open the Wallet page, and Set the saved accounts aside and start again (two presses) moves the file onto its copy, names the copy, and lets an account be made whose phrase opens after a restart.
+  Why here:  The unit tests use a fake keyring over a temporary folder; only a real profile on each system shows that the real keyring seals the new account beside the kept file, that the move works on a file a newer version wrote, and what the person reads on the page and on the row.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile and the system's keyring unlocked. Open orivon://wallet, create a second account, quit. Keep a copy of wallet/keystore.json, then change "version": 1 in it to "version": 2.
+  Steps:     1. Start the browser, open orivon://wallet and then orivon://integrations, and read the row of the built-in Account. 2. On orivon://wallet press Set the saved accounts aside and start again, read the question, cancel it, and read the folder wallet. 3. Press it again and press the second button twice. 4. Press Create account, write the words down and confirm. 5. Quit, start the browser, open orivon://wallet and show the phrase of the new account. 6. Quit and read the folder wallet.
+  Expected:  Step 1: the accounts page lists no account, says the file was left as it is and names its copy, and shows no Create account or Import; the row needs setup. Step 2: keystore.json is unchanged and one file named keystore.json.unreadable-<time>-<digits> holds the same bytes. Step 3: the page lists no account and says a file of saved accounts is kept in the wallet folder, naming it. Step 5: the phrase shown is the one written down. Step 6: keystore.json holds the new account only, and the file named keystore.json.unreadable-* holds the edited text exactly.
+  Failure:   A new account in step 1 or an Import that works: the browser wrote over a file a newer version wrote, or took it for a first start. Two copies after the cancelled question in step 2: a copy is made at every look. No file with the edited text in step 6: the move lost the file. The phrase in step 5 not the one written down: the account was written beyond what a start reads.
+  Evidence:  A screenshot of the accounts page in steps 1 and 3, the listing of the folder wallet in steps 2 and 6, and the text of the copy
+  Status:    open
+````
+
+````
+PT-FX-94-8  A file of the keys of installed Accounts that the browser does not read holds every Account to no key until it can be used, the file is the same afterwards, and a copy stands beside it, on Windows and macOS
+  Added:     2026-11-06, FX-94, branch wip/int-FX-94
+  Check:     With wallet/account-keys.json at "version": 2 and an installed Account pinned in it, the Account answers no address, even when it answers another key than the one the file holds; the file is the same after the browser saves other things, a copy of it stands beside it, and the row of the Account says to restart and, if this stays, to move the file out of the profile folder; after the file is moved away, the Account is held to the first key it answers.
+  Why here:  The unit tests call the key store directly; only a real installed Account on each system shows that the browser refuses the key it answers rather than believing it as the first, that the row says why, and that the file survives a run with other saves.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; a test fixture Account (an Account integration that answers a public key) installed and used once so that wallet/account-keys.json holds its entry, the browser quit. Change "version": 1 in the file to "version": 2 and keep a copy. Make the fixture answer another key than before.
+  Steps:     1. Start the browser and open the fixture Account's address on orivon://wallet. 2. Rename Main account. 3. Open orivon://integrations and read the row of the fixture Account. 4. Quit and read wallet/account-keys.json and the folder wallet. 5. Move account-keys.json out of the profile folder, start the browser and open the fixture Account's address.
+  Expected:  Step 1: no address is shown. Step 3: the row needs setup, in words that say the file of saved keys could not be used and was left as it is, to restart, and if this stays to move wallet/account-keys.json out of the profile folder. Step 4: account-keys.json holds the edited text exactly and one file named account-keys.json.unreadable-<time> holds the same bytes. Step 5: the address is shown, and the file holds the key the Account now answers.
+  Failure:   An address in step 1: the Account was held to the first key it answered, so the key the person had checked was replaced silently. A new account-keys.json in step 4 with no version 2 text: the file was renamed and carried on empty. Two copies of the same bytes: a copy is made at every start.
+  Evidence:  The text of account-keys.json and the folder listing before step 1 and after steps 4 and 5, and a screenshot of the row in step 3, on each system
+  Status:    open
+````
+
+````
+PT-FX-94-9  A site that asks to sign with an Account that needs setup is told so, and the sheet says so when the Account turns to need setup after Confirm, on Windows and macOS
+  Added:     2026-11-06, FX-94, branch wip/int-FX-94
+  Check:     With the saved keys of an installed Account in a form the browser does not read, a site's request for an address or a signature with that Account fails with words that say the Account needs setup and where to read why, opens no sheet and signs nothing.
+  Why here:  The unit tests run the call path over fakes; only a running browser shows what the site receives and that no sheet opens for an Account that cannot answer.
+  Setup:     The setup of PT-FX-94-8, with the fixture Account chosen for the site by Settings, and a page of the tester's own that calls the Ethereum code for its address and then asks to sign a message.
+  Steps:     1. Open the page and ask for the address. 2. Ask to sign a message. 3. Read orivon://integrations.
+  Expected:  Steps 1 and 2: the page receives an error that says the Account needs setup before it can answer and to open the Integrations page and read the row of the Account; no sheet opens. Step 3: the row says why.
+  Failure:   A bare "no provider can answer this call now": the reason did not reach the page. A sheet in step 2: a key was believed that the browser could not check.
+  Evidence:  The error the page received, and a screenshot of the row
+  Status:    open
+````
 ### FX-82 A THORChain swap is signed only when two independent THORNode operators agree on its vault
 
 ````

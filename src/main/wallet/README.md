@@ -41,7 +41,7 @@ main addresses, what they hold and the last things it signed, built by `wallet-s
 | `test-wallet-seam.ts` | `ORIVON_TEST_WALLET_MNEMONIC` and `__orivonDevWallet`, compiled out of an ordinary build |
 | `code-providers.ts` | `createWalletProviders`: the `ETH_0_1`, `BTC_0_1` and `NOSTR_0_1` providers, one Crypto per call; maps a Crypto's refusal to `invalid` or `unavailable` |
 | `sign-flow.ts` | `confirmAndSign`, `confirmAndCipher`: prepare, decode, screen, rate, ask, and on Confirm check the call is still wanted, then sign and log |
-| `wallet-session.ts` | `openSession`, `mustBeWanted`, `holdsSameKey`: the call's parties, its signal, and the checks made again after Confirm. It answers `internal:payments` as it answers a site, with the main address, only for a call main made through the router's internal door; the sheet is asked on the tab the call names, or over the wallet's page for a `background` call (`asking-place.ts`), and then names the site that is paid |
+| `wallet-session.ts` | `openSession`, `mustBeWanted`, `heldKeyState`: the call's parties, its signal, and the checks made again after Confirm. It answers `internal:payments` as it answers a site, with the main address, only for a call main made through the router's internal door; the sheet is asked on the tab the call names, or over the wallet's page for a `background` call (`asking-place.ts`), and then names the site that is paid |
 | `asking-place.ts` | `placeOf`, `askingFor`: which tab a call asks on, from the sender, and when it is anchored instead (an integration's own chain, or the payments' background work) |
 | `payments-feed.ts` | the door the popover, the wallet button and the Health view read the payments in progress through, provided by the payments once they start; the wallet never imports the payments |
 | `account-specific-door.ts` | `createAccountSpecificDoor`: the one way a site's own integration (the Crypto it runs on the fly for that site alone) uses an Account. Answers `accountGetKey` and `accountOperate` only for a running on-the-fly principal, reads the site at the root of the chain, asks "Account (specific)" on the first use (or shows the notice when no Account answers) and records the grant under the load of the tab that made the call (`loadedUnder(origin, serves.sender)`), asks again about a grant it holds when that tab's page came over plain HTTP (`confirmUse`), refuses a payload type or a path an official coin uses, and has the person confirm every signature. No Electron |
@@ -114,8 +114,13 @@ connection. A wallet read of the network goes through the router, never a socket
 
 **A first start is the absence of a keystore, nothing else.** `first-launch-account.ts` makes an account only when the
 wallet folder holds neither `keystore.json` nor a copy of one that was set aside. A keystore with no accounts is the
-person's doing and is not a first start. A keystore that is not JSON, not an object, of another version or with no list of accounts is renamed to
-`keystore.json.unreadable-<time>-<digits>`, a name of its own each time, and never written over. A seal the keyring will not
+person's doing and is not a first start. A keystore that is there and that this build cannot use (not JSON, not an object, of another version, with no list of accounts, or
+past what a start reads) stays where it is, and a copy of it is kept beside it as `keystore.json.unreadable-<time>-<digits>`, one copy of the same bytes however many starts find it.
+Nothing is created, imported or written until the person decides: the accounts page says the file was left as it is and names the copy, hides Create account and Import, and offers
+Set the saved accounts aside and start again, a question with a double press. That moves the file onto its copy (one file keeps the bytes; a file edited since is kept under a name of its own), says where it is
+kept, and leaves the next start no more a first start than before, since a copy stands in the folder. A file that cannot be read at all (a permission, a folder where the file belongs) is left as it is with no
+copy and no way to set it aside from the page; the page and the Account's health say to restart. A start taking either for a first start would put a new account where the person's own are, and one that moved the file
+itself would leave a newer version of Orivon a fresh keystore with its own accounts only in the copy. An account kept in memory (`memoryOnly`) writes nothing and is the one thing taken meanwhile. A seal the keyring will not
 open (a locked keyring, a changed backend) leaves the file where it is and marks that account locked; listing never opens a
 seal. Taking a locked keyring for a first start would silently put a new account where the person's own is.
 
