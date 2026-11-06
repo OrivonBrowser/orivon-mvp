@@ -13,7 +13,7 @@ dependencies. `import-folder.ts` lists a folder to import and copies it, `files-
 `integration-steps.ts` builds the steps of a Delete that take the ticked integrations away and spare the rest, over injected dependencies
 (for a site that holds a row of `installed.json` this build cannot read, which every site does while a row names no site, it names no library, lets go of
 no shared copy, spares the files and wallet choices of the principals the row names, and when it names none forgets the site's own wallet choices and
-none of its integrations'; `noteSparedByKeptRows` notes it once for the report),
+none of its integrations'; `sparedNoter` notes it once for the report),
 and `delete-plan.ts` is the order every step of a Delete runs in (`deleteStepsOf`, over a record that names each step, so one cannot be left
 out or moved without a test failing) with the step that forgets where the site was chosen to take links.
 `web3site-data-domain.ts` is the `web3siteData` channel of the Settings page
@@ -207,3 +207,9 @@ site written down as owed one (`releaseLeftovers`, from `releases-owed.json`), n
 site, with the site's permissions, storage and offline copy, which go with the site, so a kept widget starts over like the site's next
 visit. A site that added integrations but holds no permission and is not kept offline is not listed in Settings > Web3sites, so its
 integrations are removed in the Integrations page.
+
+A Delete that spares what a row this build cannot read may own says so for the report (`delete-spared`), once for the Delete, however many steps spare, and only
+when a step ran and spared something (`stepsThatSpare` builds the steps that can over one `sparedNoter`). The steps that spare are the one that keeps the files
+of a principal the row may name, the wallet step (the connections and marks, and the per-site address choices, of such a principal), the shared libraries
+step (a shared copy the site was served), and `releasedStep` when `releaseIfLast` answers `stays` only for that row, with no integration of the site left
+and a library or the folder of the site's files still there.

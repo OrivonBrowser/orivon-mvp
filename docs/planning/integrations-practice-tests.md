@@ -5930,3 +5930,57 @@ PT-IX-06c-2  A set of hostile icons runs nothing, reaches no address and is neve
   Evidence:  The list of files and what each did, the logging server's request log, and a screenshot of the Search list on each system
   Status:    open
 ````
+### IX-04 Every integration row says what it uses
+
+````
+PT-IX-04-1  Built-in rows say which codes they use, and say so in amber when nothing answers one, on Windows and macOS
+  Added:     2026-11-05, IX-04, branch wip/int-IX-04
+  Check:     That the line "Uses ..." sits under the name of every row that uses a code, the same in Network nodes, Name resolution, Crypto and Address lists, that it names the code as the row declares it, and that it turns amber with "nothing answers it" when a needed code has no answer.
+  Why here:  The unit tests prove the facts and the words, and the end-to-end specs read the text at one window size. Only a run on each system shows how the line wraps or is cut at the system's text size, whether the amber reads on the system's theme, and that the rows of the three lists keep their edges with a second grey line.
+  Setup:     A real build of this branch on a Windows and a macOS computer, each with a fresh profile and Helios on. Open orivon://integrations.
+  Steps:     1. Open Network nodes and read the Chainlink prices row. 2. Open Name resolution and read the ENS row. 3. Open Crypto and read Orivon Ethereum and Orivon Bitcoin. 4. Open Network nodes and switch Helios off, then read the Chainlink prices row, then Name resolution and read the ENS row. 5. Switch Helios on.
+  Expected:  Step 1: under "Built in" the grey line reads Uses ETH_NET_0_1_READONLY, and no line reads "through your Ethereum node". Step 2: the ENS row reads Uses ETH_NET_0_1_READONLY. Step 3: Orivon Ethereum reads Uses ETH_NET_0_1_READONLY and Orivon Bitcoin reads Uses BTC_NET_0_1_READONLY when there is one, in grey. Step 4: both rows read Uses ETH_NET_0_1_READONLY: nothing answers it, in amber, and their status reads Needs setup. Step 5: both lines go back to grey with no "nothing answers it".
+  Failure:   A row of one list with no line while the others have it: that list draws its rows its own way. The old words "through your Ethereum node" anywhere: the hand-written note is back. An amber line while the status of the row is Working, or the reverse: the list and the health read different facts.
+  Evidence:  A screenshot of each step on each system
+  Status:    open
+````
+
+````
+PT-IX-04-2  An integration chosen for another alone is named on its row, and the row goes back to the code when the chosen one stops answering, on Windows and macOS
+  Added:     2026-11-05, IX-04, branch wip/int-IX-04
+  Check:     That a row of an installed integration reads the name of the integration the person chose for it, not the code, that its page and its row say the same, and that a chosen integration that is switched off leaves the row reading the code with an amber line naming the one that stopped answering.
+  Why here:  The end-to-end spec drives the choice and the switch with the pointer on Linux. Only a person on each system sees the amber line at the system's text size beside the row's other lines, and reads whether the two places tell one story.
+  Setup:     A real build of this branch on a Windows and a macOS computer, each with a fresh profile, Helios on and a second Ethereum node installed (any node that provides ETH_NET_0_1_READONLY). An installed integration that uses ETH_NET_0_1_READONLY, with the person's grant for it. Open orivon://integrations.
+  Steps:     1. Open the integration's page, press Change under its use of the Ethereum network and choose the second node. 2. Go back to its type's list and read its row. 3. Switch the second node off and read the row, then open the integration's page. 4. Switch the second node on, and on the integration's page choose the browser default.
+  Expected:  Step 1: the use reads answered by the second node, and "Chosen for this integration alone." appears. Step 2: the row reads Uses and the name of the second node. Step 3: the row reads Uses ETH_NET_0_1_READONLY with an amber line "<node> is chosen for ETH_NET_0_1_READONLY but is not answering"; the page says answered by Helios and carries the same amber sentence. Step 4: the row reads Uses ETH_NET_0_1_READONLY with no amber line.
+  Failure:   The row naming the second node in step 3: the list ignores that the router no longer asks it. The row reading the code in step 2: the list does not read the integration's grant. An amber line on the row with none on the page, or the reverse: the two do not share their facts.
+  Evidence:  A screenshot of the row and of the page after each step on each system
+  Status:    open
+````
+### IX-13c The EthFS integration: ETHFS_0_1 reads and writes files through the browser-wide Ethereum standards
+
+````
+PT-IX-13c-1  A folder is stored on Sepolia from a real page with one confirmation and reads back verified, on Windows and macOS
+  Added:     2026-11-05, IX-13c, branch wip/int-IX-13c
+  Check:     That a page granted the write group of ETHFS_0_1 stores a two-file folder on Sepolia with the built-in Account, that the one sheet matches what is then sent, and that the folder reads back from the chain through the page.
+  Why here:  The end-to-end specs run the real shell against a model of the FileStore and against the real FileStore bytecode on a local node; only a real window on each system shows the sheet read as a person reads it, a real node's fee and nonce, and a real Sepolia block time under the sending of the series.
+  Setup:     A real build of this branch on a Windows and a macOS computer, each with a fresh profile and internet, Settings > Developer "Ethereum test networks in the wallet" on and the node (Your own servers) set to a Sepolia execution server, so the chain id the browser reads is 11155111; the Account holding a throwaway phrase funded with a few Sepolia ether (never a real one); a test page on loopback whose script calls orivon.use("ETHFS_0_1") and uploadFolder("pt-13c-<unique>", [index.html, css/app.css]).
+  Steps:     1. Open the test page and allow ETHFS_0_1 with the write group. 2. Press the page's upload button and read the sheet: its headline, the Files, Transactions, Gas, Fee, Nonces and Kept rows. 3. Press Sign all. 4. Watch the page's progress (uploadStatus) until it ends. 5. Read both files back with readFile and the manifest "pt-13c-<unique>/.ethfs-folder.json". 6. Press the upload button again.
+  Expected:  Step 2: one sheet, "Store 4 files on EthFS with N transactions", with the first three filenames and "and 1 more" (the sheet cuts the list), an "All under" row naming the folder every file sits under, N as the sum of the chunks and the four files, nonces in a run from the account's count, and a row that says it is public and cannot be removed. Step 3: no second sheet. Step 4: the steps go waiting, sent, mined one after the other and the upload ends done. Step 5: the same bytes, and a manifest listing css and index.html. Step 6: no sheet; the page is told nothing-to-send.
+  Failure:   A second sheet, or a sheet that lists a different number of transactions from the ones the node then shows for the account: the series is not the one that was signed. A step stuck at sent: the browser waits for a receipt it cannot read. A read that differs: the plan and the store disagree.
+  Evidence:  A screenshot of the sheet and of the page's progress on each system, and the transaction hashes of the account on a Sepolia explorer
+  Status:    open
+````
+
+````
+PT-IX-13c-2  An upload that is rejected, cancelled or refused leaves nothing behind and says why in the report
+  Added:     2026-11-05, IX-13c, branch wip/int-IX-13c
+  Check:     That Reject sends nothing, that uploadCancel stops a running upload after the transaction already sent, and that a chain without EthFS (Hoodi) is refused with a reason a person can read in orivon://report.
+  Why here:  The unit and end-to-end specs read the page's answers; the reason a person is given when something goes wrong is in the report page, and only a run with the real window shows that the line is there and says what to do.
+  Setup:     The build and test page of PT-IX-13c-1, and a second profile whose Ethereum node is a Hoodi execution server (chain id 560048).
+  Steps:     1. Start an upload of a 60,000-byte file and press Reject on the sheet; read the account's nonce on an explorer. 2. Start it again, press Sign all, and call uploadCancel from the page after the first step shows sent. 3. Read uploadStatus. 4. Open orivon://report and read the lines that start with "ethfs:". 5. In the Hoodi profile, start an upload and read the page's answer, then orivon://report.
+  Expected:  Step 1: the page is told it was denied and the nonce has not moved. Step 3: the state is cancelled, the first step sent or mined and every later one skipped, and the account's nonce rose by the number of steps that were sent. Step 4: the line "ethfs: uploadFile failed as denied" for the Reject, which is the person's answer and no fault, no line for the cancel, and a line for any step that stopped on its own. Step 5: the page gets invalid, and the report says the chain has no EthFS.
+  Failure:   A nonce that moved after Reject, or a step sent after the cancel: the series was not held to what the person answered. A Hoodi upload that asks for a signature: the chain list does not hold.
+  Evidence:  The page's printed answers, the report text and the explorer's nonce before and after
+  Status:    open
+````
