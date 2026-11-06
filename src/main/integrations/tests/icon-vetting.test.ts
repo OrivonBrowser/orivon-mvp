@@ -127,8 +127,15 @@ describe('vetIcon: what is refused', () => {
     expect(refusal(text(bomb))).toBe('too-complex')
   })
 
+  it('reads a file of many unclosed style tags in time that grows with its size', () => {
+    const many = svgOf('<style>'.repeat(9000))
+    const started = performance.now()
+    vetIcon(text(many))
+    expect(performance.now() - started).toBeLessThan(100)
+  })
+
   it('refuses the elements that draw their content again for each element that names them', () => {
-    for (const element of ['<pattern id="p" width="2" height="2"><rect width="1" height="1"/></pattern>', '<filter id="f"><feGaussianBlur stdDeviation="2"/></filter>', '<mask id="m"><rect width="8" height="8" fill="#fff"/></mask>', '<marker id="k"><path d="M0 0"/></marker>']) {
+    for (const element of ['<pattern id="p" width="2" height="2"><rect width="1" height="1"/></pattern>', '<filter id="f"><feGaussianBlur stdDeviation="2"/></filter>', '<mask id="m"><rect width="8" height="8" fill="#fff"/></mask>', '<marker id="k"><path d="M0 0"/></marker>', '<image href="#a" width="4" height="4"/>']) {
       expect(refusal(text(svgOf(`<defs>${element}</defs>`))), element).toBe('too-complex')
     }
     expect(refusal(text(svgOf('<defs><PATTERN id="p" width="2" height="2"/></defs>')))).toBe('too-complex')
@@ -221,6 +228,12 @@ describe('takesBuiltInPlace', () => {
     for (const name of ['Lens', 'Sensors', 'Heliosphere', 'Densities', 'Nymph', 'Dnsmasq', 'Hello', 'Acme feed', 'Chain prices']) {
       expect(takesBuiltInPlace(name, own, builtIns), name).toBe(false)
     }
+  })
+
+  it('keeps its own icon for a name that only shares a word with the title of a built-in row', () => {
+    const rows = builtInNamesOf([{ name: 'Account' }, { name: 'Names' }, { name: 'Torrent' }], MARK_IDS)
+    for (const name of ['Trezor Account', 'Handshake Names', 'Torrent search', 'Arweave gateway']) expect(takesBuiltInPlace(name, own, rows), name).toBe(false)
+    for (const name of ['Account', 'N\u0430mes', 'Torrent']) expect(takesBuiltInPlace(name, own, rows), name).toBe(true)
   })
 
   it('reads the names of the sources Orivon reads records from the same way', () => {

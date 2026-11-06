@@ -92,13 +92,13 @@ const SVG_ACTIVE: readonly RegExp[] = [
 export const MAX_FRAGMENT_REFERENCES = 16
 
 /** The elements that draw their content again for each element that names them, and that may name others in turn: a file with one is refused, whatever its size. */
-const SVG_FANOUT = /<\s*(?:[^\s<>/:="']+:)?(?:pattern|filter|mask|marker)\b/i
+const SVG_FANOUT = /<\s*(?:[^\s<>/:="']+:)?(?:pattern|filter|mask|marker|image)\b/i
 
 /** What names something in the file: a link to a fragment, or a `url()` of one. */
 const SVG_REFERENCE = /(?:\b(?:href|src)\s*=\s*["']\s*#|url\s*\(\s*["']?\s*#)/gi
 
-/** A style sheet of the file, with its text in the first group. */
-const SVG_STYLE_SHEET = /<\s*(?:[^\s<>/:="']+:)?style\b[^>]*>([^]*?)<\s*\/\s*(?:[^\s<>/:="']+:)?style\s*>/gi
+/** The opening of a style sheet; everything after it is read for a name, in one pass, so the work stays linear in the size of the file. */
+const SVG_STYLE_OPEN = /<\s*(?:[^\s<>/:="']+:)?style\b/i
 
 /**
  * Whether drawing `svg` could take more work than a picture the size of an icon needs. The vetting of what it may hold (`SVG_ACTIVE`) lets it name
@@ -108,7 +108,8 @@ const SVG_STYLE_SHEET = /<\s*(?:[^\s<>/:="']+:)?style\b[^>]*>([^]*?)<\s*\/\s*(?:
  */
 function svgTooComplex (svg: string): boolean {
   if (SVG_FANOUT.test(svg)) return true
-  if (Array.from(svg.matchAll(SVG_STYLE_SHEET)).some((sheet) => /url\s*\(/i.test(sheet[1] ?? ''))) return true
+  const opened = svg.search(SVG_STYLE_OPEN)
+  if (opened >= 0 && /url\s*\(/i.test(svg.slice(opened))) return true
   return (svg.match(SVG_REFERENCE) ?? []).length > MAX_FRAGMENT_REFERENCES
 }
 
@@ -177,23 +178,34 @@ function namesWithin (name: string): ReadonlySet<string> {
   return within
 }
 
+/** The names an installed integration may not carry beside its own icon: `whole` holds the ones it may not equal, `words` the ones it may not hold as a word or a run of words either. */
+export interface BuiltInNames {
+  readonly whole: ReadonlySet<string>
+  readonly words: ReadonlySet<string>
+}
+
+const keysOf = (names: Iterable<string>): string[] => [...names].flatMap((name) => readingsOf(name).map((words) => words.join(''))).filter((key) => key !== '')
+
 /**
- * The names an installed integration may not carry beside its own icon, each as it draws: every built-in's name and the services their marks
- * stand for.
+ * The names an installed integration may not carry beside its own icon, each as it draws. A built-in row's name is a title that ordinary words
+ * share ("Account", "Names", "Torrent"), so only a name that draws as the whole of it is refused; the services the marks stand for are refused
+ * as a word or a run too.
  */
-export function builtInNamesOf (builtIns: readonly { readonly name: string }[], markIds: Iterable<string>): ReadonlySet<string> {
-  return new Set([...builtIns.map((row) => row.name), ...markIds].flatMap((name) => readingsOf(name).map((words) => words.join(''))).filter((key) => key !== ''))
+export function builtInNamesOf (builtIns: readonly { readonly name: string }[], markIds: Iterable<string>): BuiltInNames {
+  return { whole: new Set(keysOf(builtIns.map((row) => row.name))), words: new Set(keysOf(markIds)) }
 }
 
 /**
  * Whether drawing `digest` beside `name` would put a built-in's identity on an installed integration: its icon is a built-in's mark, or its name
- * draws as a built-in's, or holds one as a word. The icon is not judged by how it looks: a mark with one byte changed has another digest, so it is
- * the name that has to stand in the way.
+ * draws as a built-in's, or holds the name of a service a mark stands for as a word. The icon is not judged by how it looks: a mark with one byte
+ * changed has another digest, so it is the name that has to stand in the way.
  */
-export function takesBuiltInPlace (name: string, digest: string, builtInNames: ReadonlySet<string>): boolean {
+export function takesBuiltInPlace (name: string, digest: string, builtIn: BuiltInNames): boolean {
   if (BUILTIN_MARK_DIGESTS.has(digest)) return true
+  const named = (key: string): boolean => builtIn.words.has(key) || isBuiltinSourceName(key)
+  if (keysOf([name]).some((key) => builtIn.whole.has(key) || named(key))) return true
   for (const key of namesWithin(name)) {
-    if (builtInNames.has(key) || isBuiltinSourceName(key)) return true
+    if (named(key)) return true
   }
   return false
 }
