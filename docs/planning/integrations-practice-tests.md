@@ -6114,8 +6114,8 @@ PT-IX-13d-2  Every example of Explore EthFS opens verified from a real mainnet n
   Why here:  The end-to-end spec opens the three examples whose bytes the vectors hold; the other fifteen are only on mainnet, and only a run against a real node shows that each is read, unwrapped and drawn as the list says.
   Setup:     A real build of this branch on one computer with internet and its Ethereum node set to a public mainnet server; the site served from its recipe.
   Steps:     1. Open Explore EthFS and press Open on each of the eighteen cards in turn. 2. For each, read the Kind and Size rows and the preview. 3. Press Show as stored on a gzipped script, then Undo the wrapping. 4. Press Download on a font and on the PDF. 5. Press Open eth:// address on one file.
-  Expected:  Step 2: each opens with its address, the size on its card, the kind its title implies (a script as text, a font specimen, a picture, a page shown without its scripts, and for the PDF a line that it is downloaded, not previewed). Step 3: the stored text is shown, then the unpacked file. Step 4: a file with the right extension is saved. Step 5: the browser answers the eth:// address in whichever way this build handles the scheme, and the site's own tab is not changed.
-  Failure:   A card that says it cannot be read for a file on the list: the list holds a file the library cannot verify. A preview that runs a script or loads from the network: the frame is not sandboxed.
+  Expected:  Step 2: each opens with its address, the size on its card, the kind its title implies (a script as text, a font specimen, a picture, a page shown as its source text, and for the PDF a line that it is downloaded, not previewed). Step 3: the stored text is shown, then the unpacked file. Step 4: a file with the right extension is saved. Step 5: the browser answers the eth:// address in whichever way this build handles the scheme, and the site's own tab is not changed.
+  Failure:   A card that says it cannot be read for a file on the list: the list holds a file the library cannot verify. A preview that runs a script, loads from the network or draws a page instead of its source: the frame holds more than the escaped text and the data: pictures the site builds for it.
   Evidence:  The list of cards with the result of each, and a screenshot of one picture, one font and one page
   Status:    open
 ````
@@ -6247,5 +6247,32 @@ PT-LP-03-2  The first load that goes through a tunnel nobody has used yet lists 
   Expected:  Step 1: the ruler starts with Connection, the step is Nym with the line Opening the first connection; this can take a minute or more, and it reads connected at the tunnel's first response, while the Name step runs beside it (for an ipfs:// site read from gateways it appears when the document is first fetched, since nothing before that goes through the tunnel). Step 2: the second load lists no Connection step. Step 3: the load fails, the Connection step reads stopped, and nothing is left running. Step 4: no Connection step is listed, since nothing of the load goes through the tunnel.
   Failure:   A Connection step on the second load: the latch was not set by a response. A Connection step on the load of step 4: a request to this computer was counted as the tunnel's. A Connection step that stays running after the page shows: it is not ended at the first response. The tunnel named as the wrong one: the table was given another's name.
   Evidence:  A screenshot of the first frame, one after a minute, and the page after step 2, on each system
+  Status:    open
+````
+### IXF-13d The EthFS Web3site: a preview that reaches no network, text read whole, honest progress, bounded memory, and names shown safely
+
+````
+PT-IXF-13d-1  A page kept on EthFS that sends its visitor elsewhere is shown as its source on a real network, on Windows and macOS
+  Added:     2026-11-06, IXF-13d, branch wip/int-IXF-13d
+  Check:     That an HTML file read from a real chain, which asks to be replaced by another address and to preconnect to it, is shown as its source text in the preview frame, and that a server you run sees no connection from the computer.
+  Why here:  The end-to-end spec uses a probe on loopback inside a private network namespace and a modelled chain; only a real computer on a real network, with the system's own network stack, shows that nothing leaves it when the file is opened, which is what keeps a visitor's address from a page's author.
+  Setup:     A real build of this branch on a Windows and a macOS computer with internet and a Sepolia execution server set as the node; the site served from its recipe in the ports checkout; a web server you control that logs every request and connection (a tiny one on a cloud machine is enough), at an address the computer can reach; a funded throwaway Sepolia account (never a real one).
+  Steps:     1. On Upload, pick a single file named probe.html holding <!doctype html><meta http-equiv="refresh" content="0;url=http://<your server>/refresh"><link rel="preconnect" href="http://<your server>"><a href="http://<your server>/click">go</a>, and store it. 2. In Your uploads press the address of probe.html, or paste its eth:// address into Open. 3. Read the frame and the line under it. 4. Wait one minute. 5. Read your server's log.
+  Expected:  Step 3: the frame shows the page's markup as plain text, the line under it says the page is shown as its source and runs when its eth:// address is opened, and nothing in the frame is a link. Step 5: no request and no connection from the computer's address.
+  Failure:   A request or a connection in step 5: the frame went somewhere or preconnected. A frame that shows a blank page or the word go as a link: the page was drawn instead of shown as text.
+  Evidence:  A screenshot of the frame and the line under it on each system, and your server's log from step 5
+  Status:    open
+````
+
+````
+PT-IXF-13d-2  Picking a very large folder is refused without reading it, on Windows and macOS
+  Added:     2026-11-06, IXF-13d, branch wip/int-IXF-13d
+  Check:     That choosing a folder of many thousands of files, or of gigabytes, ends in a plan that lists what is over the limits and does not freeze or crash the tab.
+  Why here:  The unit tests check the sizes against the limits and the end-to-end spec picks a few small files; only the system's own folder chooser on a real project folder shows that the page answers at once and the tab's memory does not grow, which is the defect (every file was read into memory before any limit was looked at).
+  Setup:     A real build of this branch on a Windows and a macOS computer; the site served from its recipe; a folder with at least five thousand small files and more than a gigabyte in all (a project folder with its node_modules, or a copied photo library).
+  Steps:     1. Open Upload and watch the tab's memory in the system's task manager. 2. Press Choose a folder and pick that folder. 3. Read the plan box. 4. Choose a folder of three small files.
+  Expected:  Step 3: within a second or two the box lists a few of the files that cannot be kept, a line counting the rest, a line saying together the files are more than one upload is sent with, and a line saying how many files are more than one folder holds; Upload stays off; the tab's memory does not grow by more than a few megabytes. Step 4: the plan of the three files, and the earlier problems are gone.
+  Failure:   A tab that freezes or grows by the size of the folder: the files are read before they are checked. A plan box with thousands of lines: the list of problems is not bounded.
+  Evidence:  A screenshot of the plan box in step 3 and the task manager's figures for the tab before and after, on each system
   Status:    open
 ````
