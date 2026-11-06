@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -356,6 +356,24 @@ describe('a releases-owed.json that is not usable as a whole', () => {
     expect(vi.mocked(writeFileAtomic)).not.toHaveBeenCalled()
     expect(lines.join('\n')).toContain('not written over')
     expect(lines.every((line) => line.startsWith('[releases-owed]'))).toBe(true)
+    expect(noted).toEqual([expect.objectContaining({ area: 'releases-owed', code: 'blocked' })])
+  })
+
+  it('is not written over when the sixty-four copies it may have beside it are used up, and no site is said to be owed', () => {
+    const userData = folder()
+    const text = '{"version":1,"origins":"https://a.example"}'
+    seed(userData, text)
+    writeFileSync(`${fileOf(userData)}.corrupt`, 'copy 0')
+    for (let n = 1; n < 64; n += 1) writeFileSync(`${fileOf(userData)}.corrupt-${String(n)}`, `copy ${String(n)}`)
+    const lines: string[] = []
+    const owed = createReleasesOwed({ userData, log: (line) => { lines.push(line) } })
+    expect(owed.add('https://b.example')).toBe(false)
+    expect(owed.list()).toEqual([])
+    expect(owed.drop('https://a.example')).toBe(true)
+    expect(readFileSync(fileOf(userData), 'utf8')).toBe(text)
+    expect(existsSync(`${fileOf(userData)}.corrupt-64`)).toBe(false)
+    expect(vi.mocked(writeFileAtomic)).not.toHaveBeenCalled()
+    expect(lines.join('\n')).toContain('no copy could be kept')
     expect(noted).toEqual([expect.objectContaining({ area: 'releases-owed', code: 'blocked' })])
   })
 

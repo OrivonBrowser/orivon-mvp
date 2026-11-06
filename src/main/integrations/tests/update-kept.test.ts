@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -226,6 +226,23 @@ describe('a site whose version this build cannot read', () => {
     expect(JSON.parse(textOf(userData))).toEqual({ version: 1, kept: { 'https://b.example': 'root-2' } })
     expect(lines).toEqual([expect.stringMatching(/^\[update-kept\] .*a copy is kept beside it$/)])
     expect(noted).toEqual([expect.objectContaining({ area: 'update-kept', code: 'set-aside', detail: 'update-kept.json' })])
+  })
+
+  it('writes nothing over a file when the sixty-four copies it may have beside it are used up, and says so to a report', () => {
+    const userData = folder()
+    const text = '{"version":1,"kept":"https://a.example"}'
+    seed(userData, text)
+    writeFileSync(`${fileOf(userData)}.corrupt`, 'copy 0')
+    for (let n = 1; n < 64; n += 1) writeFileSync(`${fileOf(userData)}.corrupt-${String(n)}`, `copy ${String(n)}`)
+    const lines: string[] = []
+    const kept = createUpdateKept({ userData, log: (line) => { lines.push(line) } })
+    kept.keep('https://b.example', 'root-2')
+    expect(() => { kept.forgetAll() }).toThrow('could not be saved')
+    expect(textOf(userData)).toBe(text)
+    expect(existsSync(`${fileOf(userData)}.corrupt-64`)).toBe(false)
+    expect(vi.mocked(writeFileAtomic)).not.toHaveBeenCalled()
+    expect(lines.join('\n')).toContain('no copy could be kept')
+    expect(noted).toEqual([expect.objectContaining({ area: 'update-kept', code: 'blocked' })])
   })
 
   it('writes nothing over a file it could neither read nor copy, and forgetting every site then says it could not be saved', () => {

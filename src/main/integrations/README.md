@@ -372,8 +372,8 @@ throws, `retire` never writes a lower number, a Delete reports that it could not
 `"version": 1`, and a file with none reads as 1; any other version, a file that is not a JSON object, or a container of the wrong kind stops code storage for every principal
 (the file is copied beside itself as `<file>.corrupt` when it can be, and left as it is) until Clear data, which replaces the salt and the file.
 
-A file that cannot be used as a whole (not JSON, of another version, with a list or object of the wrong kind) is copied beside itself as `<file>.corrupt` and
-written over; one that can be neither read nor copied is not written over, and the store says so: the releases owed answer that a site is not owed, the versions kept
+A file that cannot be used as a whole (not JSON, of another version, with a list or object of the wrong kind) is copied beside itself (`stored-file.ts` names the copies) and
+written over; one that can be neither read nor copied, or beside which the sixty-four copies it may make are used up, is not written over for the run, and the store says so: the releases owed answer that a site is not owed, the versions kept
 cannot be saved, the choices to run on the fly and the load choices refuse the change and say so, and the code partitions refuse the keep, so a Delete that needs it fails.
 
 **What a store keeps reaches orivon://report.** Each store notes, once per start and through the problems path (`../diagnostics/problem-hook.ts`), how many of its entries it
