@@ -48,6 +48,15 @@ export function streamedText (event: CliEvent): StreamedText | undefined {
   return undefined
 }
 
+/** The bytes a `stream_event` carries of what the model is writing: text, thinking or the input of a tool call, as the program prints them. */
+export function streamedBytes (event: CliEvent): number {
+  const inner = event['event']
+  if (event['type'] !== 'stream_event' || !isRecord(inner) || inner['type'] !== 'content_block_delta' || !isRecord(inner['delta'])) return 0
+  const delta = inner['delta']
+  const written = delta['type'] === 'text_delta' ? delta['text'] : delta['type'] === 'thinking_delta' ? delta['thinking'] : delta['type'] === 'input_json_delta' ? delta['partial_json'] : undefined
+  return typeof written === 'string' ? Buffer.byteLength(written) : 0
+}
+
 /** The message a `stream_event` starts, if it starts one: its id and the count at its start, which holds every token the model reads for it. */
 export function startedMessage (event: CliEvent): { readonly id: string, readonly usage: MessageUsage } | undefined {
   const inner = event['event']
@@ -89,6 +98,16 @@ export interface AssistantMessage {
   readonly toolUses: readonly string[]
   /** The text blocks of the message, whole. */
   readonly texts: readonly string[]
+  /** The bytes the model wrote in the blocks it holds: text, thinking, and the name and input of each tool call. */
+  readonly bytes: number
+}
+
+/** The bytes the model wrote in a block of a message. */
+function blockBytes (block: CliEvent): number {
+  if (block['type'] === 'text' && typeof block['text'] === 'string') return Buffer.byteLength(block['text'])
+  if (block['type'] === 'thinking' && typeof block['thinking'] === 'string') return Buffer.byteLength(block['thinking'])
+  if (block['type'] === 'tool_use') return Buffer.byteLength(typeof block['name'] === 'string' ? block['name'] : '') + Buffer.byteLength(JSON.stringify(block['input'] ?? {}))
+  return 0
 }
 
 /** A whole message of the model, as the program prints it when the message is complete or a block of it is. */
@@ -101,7 +120,8 @@ export function assistantMessage (event: CliEvent): AssistantMessage | undefined
     id: message['id'],
     usage: readUsage(usage),
     toolUses: blocks.filter((block) => block['type'] === 'tool_use' && typeof block['id'] === 'string' && typeof block['name'] === 'string' && block['name'].startsWith(BRIDGE_TOOL_PREFIX)).map((block) => block['id'] as string),
-    texts: blocks.filter((block) => block['type'] === 'text' && typeof block['text'] === 'string').map((block) => block['text'] as string)
+    texts: blocks.filter((block) => block['type'] === 'text' && typeof block['text'] === 'string').map((block) => block['text'] as string),
+    bytes: blocks.reduce((sum, block) => sum + blockBytes(block), 0)
   }
 }
 

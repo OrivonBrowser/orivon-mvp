@@ -58,13 +58,15 @@ output limit is the program's own. Pictures are stated as unsupported until a li
 
 **A call reports what its own messages used, read at their end.** The input is every token the model read (fresh, written to the cache and read from it, the program's own system prompt among them), the output
 what it wrote, and both are counted from the `message_delta` of each message: the `assistant` event of the same message carries the count as it was when its first block was written, which is far short of the
-end for a message that calls a tool. The turn's `result` is read only when no message was printed, because a turn that calls a tool is read in two calls and its total would be counted in both. A grant's
-daily budget and the call record both read this count (`tests/claude-usage.test.ts`).
+end for a message that calls a tool. The turn's `result` is read only when no message was printed, because a turn that calls a tool is read in two calls and its total would be counted in both. A message that has not ended
+when its answer does (a tool call reaches the reader before the program prints the count) is recorded at the larger of the count the program last gave for it and the bytes of it seen (`message-tally.ts`), so it
+is never counted for less than was written. A grant's daily budget and the call record both read this count (`tests/claude-usage.test.ts`).
 
 **The program takes no cap on its output, so the read cuts the answer.** A request's `maxOutputTokens` (else the standard's 8,192, `DEFAULT_OUTPUT_TOKENS`) is the most a call may use and what the budget counts a call at when nothing reports
 its use, so a call that wrote more would be counted for less than it used. `readSegment` therefore ends the answer with the stop `length` once its output reaches the cap, and the provider ends the session as a cancel does (a program
-cut in the middle of a message cannot be asked anything more). What a message wrote is known when it ends; while it is under way it is counted by the bytes streamed, `STREAM_BYTES_PER_TOKEN` to a token (more tokens
-than English text takes, so the cut is early rather than late; *provisional*, a live run settles it). The usage of a cut answer holds the input the program read, from the start of its message, and the output so far.
+cut in the middle of a message cannot be asked anything more). What a message wrote is known when it ends; while it is under way the cut is decided by the bytes streamed, `STREAM_BYTES_PER_TOKEN` to a token (more tokens
+than English text takes, so the cut is early rather than late; *provisional*, a live run settles it). The usage a cut answer reports is not that estimate: it holds the input the program read, from the start of
+its message, and an output no lower than the bytes seen of the message under way, because a token is at least a byte and a count the router trusts must not fall short of what was written.
 
 **What a call is counted for when nothing reports its use.** The router adds `meterOverhead` to the request's bound and its input: `CLAUDE_METER_OVERHEAD`, the program's own prompt with the short `--system-prompt` every start passes
 (609 tokens, measured; the default prompt, about 3,500, is never used) and what the bridge's listing of the most tools a request may carry (128, the module's bound) weighs beyond the router's count of them. The two are added,

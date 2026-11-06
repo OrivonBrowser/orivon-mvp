@@ -62,8 +62,9 @@ words saying so, and whether the program can read them from a file instead is a 
 The login check refuses a plan it cannot name: only the personal plans (Pro, Max and Ultra) pass, and a value it does not know is refused, not allowed.
 The models are asked for by alias (`sonnet`, `opus`, `haiku`), are stated as reading no pictures, and the program has no flag that caps
 an answer, so the provider cuts one itself: it ends the answer with the stop `length` once its output reaches the request's `maxOutputTokens` (else 8,192) and
-ends the program, because a budget counts a call that nothing reports at that bound and the program could write more. A message's output is counted by the bytes
-streamed until it ends, at three bytes to a token, which is a provisional figure. The call record names `https://api.anthropic.com` as the destination, a constant, since Orivon cannot see where the program sends its
+ends the program, because a budget counts a call that nothing reports at that bound and the program could write more. Where to cut is decided by the bytes
+streamed while a message is under way, at three bytes to a token, a provisional figure; what is reported is an upper bound, the larger of the program's latest count of the message and the bytes seen
+of it, since a token is at least a byte. The call record names `https://api.anthropic.com` as the destination, a constant, since Orivon cannot see where the program sends its
 requests. A conversation with no id is answered by a session that ends with its answer; a call that carries the session's earlier messages and only
 tool results or new user messages after them continues the same program, and any other call ends the session and starts one from a transcript.
 

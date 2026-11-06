@@ -73,23 +73,23 @@ describe('an answer', () => {
     expect(provider.meterOverhead).toBe(CLAUDE_METER_OVERHEAD)
   })
 
-  it('cuts an answer that passes the output its request allows, ends the program as a cancel does, and counts the input the program read and the output written', async () => {
+  it('cuts an answer that passes the output its request allows, ends the program as a cancel does, and counts the input the program read and the bytes written as the output', async () => {
     const answer = await respond(request([user('script:long:100')], { maxOutputTokens: 20 }))
     expect(answer.error).toBeUndefined()
     expect(answer.items.filter((item) => item.type === 'text')).toHaveLength(6)
-    expect(answer.final).toEqual({ stopReason: 'length', usage: { inputTokens: 10, outputTokens: 20 } })
+    expect(answer.final).toEqual({ stopReason: 'length', usage: { inputTokens: 10, outputTokens: 60 } })
     const pid = run.starts()[0]?.pid ?? 0
     expect(await until(() => !alive(pid))).toBe(true)
     expect(manager.open()).toBe(0)
-    expect(ledger.entries()).toEqual([expect.objectContaining({ outcome: 'length', inputTokens: 10, outputTokens: 20 })])
+    expect(ledger.entries()).toEqual([expect.objectContaining({ outcome: 'length', inputTokens: 10, outputTokens: 60 })])
     expect(health.stateOf(CLAUDE_CODE_ID)).toBe('connected')
   })
 
   it('cuts an answer of a request that names no limit at the standard\'s default of 8,192 tokens', async () => {
     const answer = await respond(request([user('script:long:3000')]))
     expect(answer.final).toMatchObject({ stopReason: 'length', usage: { inputTokens: 10 } })
-    expect(answer.final?.usage.outputTokens).toBeGreaterThanOrEqual(8192)
-    expect(answer.final?.usage.outputTokens).toBeLessThan(8200)
+    expect(answer.final?.usage.outputTokens, 'the bytes seen when the answer was cut at 8,192 tokens of three bytes').toBeGreaterThanOrEqual(8192 * 3)
+    expect(answer.final?.usage.outputTokens).toBeLessThan(8192 * 3 + 100)
     expect(answer.items.filter((item) => item.type === 'text').length).toBeLessThan(3000)
   })
 

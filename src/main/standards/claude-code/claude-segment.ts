@@ -2,34 +2,23 @@
 // it makes through the bridge (with the others it makes in the same breath) becomes tool-call items and ends the answer with the stop `tool`,
 // the program left waiting. The next call of the conversation answers the waiting calls and reads the rest. A failure is thrown as the kind it is.
 import { failureError } from '../model-providers/failure-kinds.js'
-import type { ModelFinal, ModelItem, ModelUsage, StopReason } from '../model-providers/model-types.js'
+import type { ModelFinal, ModelItem, StopReason } from '../model-providers/model-types.js'
 import { MAX_CALL_ARGUMENTS, MAX_ID, MAX_ITEM_TEXT } from '../model-providers/stream-mapping.js'
-import { assistantMessage, claudeFailureKind, cliResult, finalUsage, laterUsage, startedMessage, startupProblem, streamedText } from './cli-events.js'
-import type { MessageUsage } from './cli-events.js'
+import { assistantMessage, claudeFailureKind, cliResult, finalUsage, startedMessage, startupProblem, streamedBytes, streamedText } from './cli-events.js'
 import type { ClaudeSession } from './claude-session.js'
-import { START_TIMEOUT_MS, STREAM_BYTES_PER_TOKEN, TOOL_BATCH_MS } from './limits.js'
+import { START_TIMEOUT_MS, TOOL_BATCH_MS } from './limits.js'
 import type { BridgeCall } from './mcp-bridge.js'
+import { MessageTally, usageOfResult } from './message-tally.js'
 
 /** What reading an answer takes of a session: its queue, what it was started to be and the calls it waits on. */
 export type SegmentSession = Pick<ClaudeSession, 'started' | 'expectedTools' | 'version' | 'queue' | 'pending' | 'errors'>
 
-const whole = (count: number): number => Math.min(1_000_000_000, Math.max(0, Math.round(count)))
-
-function totalOf (messages: ReadonlyMap<string, MessageUsage>): ModelUsage {
-  let input = 0
-  let output = 0
-  let cached = 0
-  for (const usage of messages.values()) {
-    input += usage.input
-    output += usage.output
-    cached += usage.cached
-  }
-  return { inputTokens: whole(input), outputTokens: whole(output), ...(cached > 0 ? { cachedInputTokens: whole(cached) } : {}) }
-}
-
 function* slices (type: 'text' | 'reasoning', text: string): Generator<ModelItem> {
   for (let at = 0; at < text.length; at += MAX_ITEM_TEXT) yield { type, text: text.slice(at, at + MAX_ITEM_TEXT) }
 }
+
+/** The bytes of the name and the arguments of a call. */
+const callBytes = (call: BridgeCall): number => Buffer.byteLength(call.name) + Buffer.byteLength(JSON.stringify(call.arguments ?? {}))
 
 function callItem (call: BridgeCall): ModelItem | undefined {
   const text = JSON.stringify(call.arguments ?? {})
@@ -42,33 +31,20 @@ export type SegmentFinal = ModelFinal & { readonly cut?: true }
 /**
  * The items of the next answer of `session`, then its end. `signal` ends the read (a cancelled call); the caller then ends the session, since a
  * program cut off in the middle of an answer cannot be resumed. The program takes no cap on its output, so once the answer reaches `outputCap` tokens
- * the read ends it with the stop `length` and `cut`, and the caller ends the session. What a message has written is known at its end; until then it is
- * counted by the bytes streamed (`STREAM_BYTES_PER_TOKEN`), and the usage of a cut answer holds that count with the input the program read.
+ * the read ends it with the stop `length` and `cut`, and the caller ends the session. What a message has written is known at its end; until then the cut
+ * is decided by the bytes streamed (`STREAM_BYTES_PER_TOKEN` to a token), while the usage reported, of a cut answer and of one that stops for a tool call
+ * before its message ends, counts those bytes one for one, an upper bound on the tokens (`message-tally.ts`).
  */
 export async function * readSegment (session: SegmentSession, signal: AbortSignal, outputCap: number): AsyncGenerator<ModelItem, SegmentFinal> {
-  const usageOf = new Map<string, MessageUsage>()
-  const ended = new Set<string>()
-  let streamedBytes = 0
+  const tally = new MessageTally()
   const streamed = new Set<string>()
   const toolUses = new Set<string>()
   const calls: BridgeCall[] = []
   let message = ''
   let firstCallAt = 0
 
-  const written = (): number => {
-    let tokens = Math.ceil(streamedBytes / STREAM_BYTES_PER_TOKEN)
-    for (const id of ended) tokens += usageOf.get(id)?.output ?? 0
-    return tokens
-  }
-  /** The text as items; true when the answer has reached its cap by them. */
-  const give = function * (type: 'text' | 'reasoning', text: string): Generator<ModelItem, boolean> {
-    yield * slices(type, text)
-    streamedBytes += Buffer.byteLength(text)
-    return written() >= outputCap
-  }
   const cutAnswer = function * (): Generator<ModelItem, SegmentFinal> {
-    const total = totalOf(usageOf)
-    const usage = { ...total, outputTokens: Math.max(total.outputTokens, whole(written())) }
+    const usage = tally.total()
     yield { type: 'usage', usage }
     return { stopReason: 'length', usage, cut: true }
   }
@@ -78,7 +54,7 @@ export async function * readSegment (session: SegmentSession, signal: AbortSigna
   for (;;) {
     const wait = !session.started ? START_TIMEOUT_MS : calls.length > 0 ? Math.max(1, firstCallAt + TOOL_BATCH_MS - Date.now()) : undefined
     const next = await session.queue.next(wait, signal)
-    if (next === 'aborted') return { stopReason: 'cancelled', usage: totalOf(usageOf) }
+    if (next === 'aborted') return { stopReason: 'cancelled', usage: tally.total(message) }
     if (next === 'timeout') {
       if (calls.length === 0) throw failureError(claudeFailureKind({ timedOut: true }))
     } else if (next.kind === 'exit' || next.kind === 'oversize') {
@@ -101,36 +77,38 @@ export async function * readSegment (session: SegmentSession, signal: AbortSigna
       const begun = startedMessage(event)
       if (begun !== undefined) {
         message = begun.id
-        streamedBytes = 0
-        usageOf.set(message, laterUsage(usageOf.get(message), begun.usage))
+        tally.snapshot(message, begun.usage)
         continue
       }
       const counted = finalUsage(event)
       if (counted !== undefined) {
-        if (message !== '') {
-          usageOf.set(message, laterUsage(usageOf.get(message), counted))
-          ended.add(message)
-          streamedBytes = 0
-        }
+        if (message !== '') tally.end(message, counted)
         continue
       }
-      const text = streamedText(event)
-      if (text !== undefined) {
-        streamed.add(message)
-        if (yield * give(text.kind, text.text)) return yield * cutAnswer()
+      const bytes = streamedBytes(event)
+      if (bytes > 0) {
+        tally.stream(message, bytes)
+        const text = streamedText(event)
+        if (text !== undefined) {
+          streamed.add(message)
+          yield * slices(text.kind, text.text)
+        }
+        if (tally.estimate() >= outputCap) return yield * cutAnswer()
         continue
       }
       const finished = assistantMessage(event)
       if (finished !== undefined) {
-        usageOf.set(finished.id, laterUsage(usageOf.get(finished.id), finished.usage))
+        tally.snapshot(finished.id, finished.usage)
+        tally.print(finished.id, finished.bytes)
         for (const id of finished.toolUses) toolUses.add(id)
-        if (!streamed.has(finished.id)) for (const block of finished.texts) if (yield * give('text', block)) return yield * cutAnswer()
+        if (!streamed.has(finished.id)) for (const block of finished.texts) yield * slices('text', block)
+        if (tally.estimate() >= outputCap) return yield * cutAnswer()
         continue
       }
       const result = cliResult(event)
       if (result !== undefined) {
         if (result.failed) return fail(result.said, result.status)
-        const usage = usageOf.size > 0 ? totalOf(usageOf) : totalOf(new Map([['result', result.usage]]))
+        const usage = tally.size > 0 ? tally.total(message) : usageOfResult(result.usage)
         yield { type: 'usage', usage }
         const stop: StopReason = result.stop
         return { stopReason: stop, usage }
@@ -139,7 +117,7 @@ export async function * readSegment (session: SegmentSession, signal: AbortSigna
     const everyCallIn = toolUses.size > 0 && [...toolUses].every((id) => calls.some((call) => call.id === id))
     if (calls.length > 0 && (everyCallIn || next === 'timeout')) {
       const items = calls.map(callItem)
-      const usage = totalOf(usageOf)
+      const usage = tally.total(message, calls.reduce((sum, call) => sum + callBytes(call), 0))
       if (items.some((item) => item === undefined)) {
         for (const call of calls) call.answer({ text: 'the call was too large to carry', isError: true })
         return { stopReason: 'length', usage }

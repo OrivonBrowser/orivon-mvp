@@ -74,6 +74,36 @@ describe('the usage an answer of the program reports', () => {
     expect(first.final.usage.outputTokens + second.final.usage.outputTokens).toBe(turn.outputTokens)
   })
 
+  it('records at least the bytes of what a message wrote when the segment ends for a tool call before the message\'s own count arrives', async () => {
+    const input = { query: 'b'.repeat(100) }
+    const call = { kind: 'call' as const, call: { id: 'toolu_1', name: 'get_secret_word', arguments: input, answer: () => true } }
+    const printed = [{ type: 'text', text: 'a'.repeat(400) }, { type: 'tool_use', id: 'toolu_1', name: TOOL, input }]
+    const { final } = await answer(sessionOf([init, start('m1', counts(2, 4037, 0, 32)), assistant('m1', counts(2, 4037, 0, 32), printed), call]))
+    const wrote = 400 + new TextEncoder().encode(TOOL).byteLength + new TextEncoder().encode(JSON.stringify(input)).byteLength
+    expect(final).toEqual({ stopReason: 'tool', usage: { inputTokens: 4039, outputTokens: wrote } })
+  })
+
+  it('counts what the program streamed of a message that has not ended, the input of a tool call among it', async () => {
+    const input = { query: 'b'.repeat(100) }
+    const call = { kind: 'call' as const, call: { id: 'toolu_1', name: 'get_secret_word', arguments: input, answer: () => true } }
+    const json = line({ type: 'stream_event', event: { type: 'content_block_delta', index: 1, delta: { type: 'input_json_delta', partial_json: JSON.stringify(input) } } })
+    const { final } = await answer(sessionOf([init, start('m1', counts(2, 4037, 0, 32)), text('a'.repeat(300)), json, assistant('m1', counts(2, 4037, 0, 32), [{ type: 'tool_use', id: 'toolu_1', name: TOOL, input }]), call]))
+    expect(final.stopReason).toBe('tool')
+    expect(final.usage.outputTokens).toBeGreaterThanOrEqual(300 + JSON.stringify(input).length)
+  })
+
+  it('counts the calls it was handed when the program printed no message of them', async () => {
+    const input = { query: 'b'.repeat(100) }
+    const call = { kind: 'call' as const, call: { id: 'toolu_1', name: 'get_secret_word', arguments: input, answer: () => true } }
+    const { final } = await answer(sessionOf([init, start('m1', counts(2, 4037, 0, 1)), call]))
+    expect(final.usage.outputTokens).toBe(new TextEncoder().encode('get_secret_word').byteLength + new TextEncoder().encode(JSON.stringify(input)).byteLength)
+  })
+
+  it('takes the final count of a message that ended as it is, and the snapshot only of one that has not', async () => {
+    const { final } = await answer(sessionOf([init, start('m1', counts(2, 607, 0, 4)), text('x'.repeat(100)), delta(counts(2, 607, 0, 4)), result(counts(2, 607, 0, 4))]))
+    expect(final.usage.outputTokens, 'a hundred bytes were seen, and the message said it wrote four tokens').toBe(4)
+  })
+
   it('falls back to the turn\'s own total when the program printed no message of the answer', async () => {
     const { final } = await answer(sessionOf([init, result(counts(3, 10, 0, 9))]))
     expect(final.usage).toEqual({ inputTokens: 13, outputTokens: 9 })
@@ -93,24 +123,31 @@ describe('the usage an answer of the program reports', () => {
 describe('the output cap of an answer', () => {
   const piece = text('0123456789'.repeat(3))
 
-  it('cuts the answer where its output reaches the cap, counting the bytes of a message under way, and reports the input the program read', async () => {
+  it('cuts the answer where its output reaches the cap, by the bytes of a message under way at three to a token, and reports the input the program read and the bytes as the output', async () => {
     const session = sessionOf([init, start('m1', counts(2, 607, 0, 1)), piece, piece, piece, piece, piece])
     const { items, final } = await answer(session, 25)
     expect(items.filter((item) => item.type === 'text')).toHaveLength(3)
-    expect(items.at(-1)).toEqual({ type: 'usage', usage: { inputTokens: 609, outputTokens: 30 } })
-    expect(final).toEqual({ stopReason: 'length', usage: { inputTokens: 609, outputTokens: 30 }, cut: true })
+    expect(items.at(-1)).toEqual({ type: 'usage', usage: { inputTokens: 609, outputTokens: 90 } })
+    expect(final).toEqual({ stopReason: 'length', usage: { inputTokens: 609, outputTokens: 90 }, cut: true })
     expect(await session.queue.next(1, none()), 'the rest of the answer was not read').toMatchObject({ kind: 'line' })
   })
 
   it('counts a message that ended by what it wrote and the one under way by its bytes', async () => {
     const session = sessionOf([init, start('m1', counts(2, 4037, 0, 32)), text('ok'), delta(counts(2, 4037, 0, 61)), start('m2', counts(2, 0, 4098, 1)), piece, piece])
     const { final } = await answer(session, 70)
-    expect(final).toEqual({ stopReason: 'length', usage: { inputTokens: 8139, outputTokens: 71, cachedInputTokens: 4098 }, cut: true })
+    expect(final).toEqual({ stopReason: 'length', usage: { inputTokens: 8139, outputTokens: 91, cachedInputTokens: 4098 }, cut: true })
   })
 
   it('counts the text the program prints whole as it counts the text it streams', async () => {
     const { final } = await answer(sessionOf([init, start('m1', counts(2, 607, 0, 1)), assistant('m1', counts(2, 607, 0, 1), [{ type: 'text', text: 'x'.repeat(90) }])]), 20)
-    expect(final).toMatchObject({ stopReason: 'length', usage: { inputTokens: 609, outputTokens: 30 }, cut: true })
+    expect(final).toMatchObject({ stopReason: 'length', usage: { inputTokens: 609, outputTokens: 90 }, cut: true })
+  })
+
+  it('records at least the bytes seen of the message it cuts, for a model whose tokens are a byte each', async () => {
+    const bytes = text('x'.repeat(100))
+    const { final } = await answer(sessionOf([init, start('m1', counts(2, 607, 0, 1)), bytes, bytes, bytes, bytes, bytes, bytes, bytes, bytes]), 200)
+    expect(final).toMatchObject({ stopReason: 'length', cut: true })
+    expect(final.usage.outputTokens, 'six pieces of 100 bytes reach 200 tokens at three bytes each, and are 600 bytes').toBeGreaterThanOrEqual(600)
   })
 
   it('leaves an answer under its cap alone', async () => {
