@@ -51,6 +51,12 @@ code points. The page carries no script and no external resource, and the verifi
 and without ranges, since two reads of a listing need not agree. A file in a folder downloads under the last segment of its
 link, which is how the browser names it: the verifier sends no `Content-Disposition`.
 
+A reader that has to reach every file, which a page made for people cannot give it, asks the mounted site for the entries of a folder
+instead (`MountedSite.folder`, [`folder-entries.ts`](folder-entries.ts)): each entry's own name, typed `file`, `folder` or `other` and with the
+size a file states, from blocks read through the same verifying blockstore, at most 1000 entries of a folder and `more` when there are more, a
+name cut at 1024 characters and typed `other`. The shape is [`../resolution/folder.ts`](../resolution/folder.ts), light enough for the main
+process to validate a reply with it.
+
 **The node is one endpoint, read as a gateway is, and it is a row of its own.** `ipfsProtocolOf` offers two rows of the person's load order,
 `ipfs-node` and `ipfs-gateways`, each a gatherer over the same code; a host with no node has the gateways row alone. The node's row is
 [`../verifier-host/ipfs-sources.ts`](../verifier-host/ipfs-sources.ts)'s `nodeSource`: it mounts from the node when the host says it is

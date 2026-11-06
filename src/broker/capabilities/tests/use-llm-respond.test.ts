@@ -57,9 +57,9 @@ describe('LLM_0_1 respond, a metered group every holder may be granted', () => {
     expect(use.handleForPrincipal(INTEGRATION, MODEL, { provided: true })).toEqual({ code: MODEL, functions: ['models', 'respond'], streams: ['respond'] })
   })
 
-  it('meters respond in tokens by the usage its final value reports and bounds it by the request, and lists models without counting them', () => {
+  it('meters respond in tokens by the usage its final value reports and bounds it by the request and the input it carries, and lists models without counting them', () => {
     const registry = createOfficialRegistry()
-    expect(registry.meterOf(MODEL, 'respond')).toEqual({ unit: 'tokens', used: ['usage.inputTokens', 'usage.outputTokens'], bound: 'request.maxOutputTokens', boundDefault: 8192 })
+    expect(registry.meterOf(MODEL, 'respond')).toEqual({ unit: 'tokens', used: ['usage.inputTokens', 'usage.outputTokens'], bound: 'request.maxOutputTokens', boundDefault: 8192, input: { arg: 'request', perBlob: 50000 } })
     expect(registry.meterFor(MODEL, 'respond')).not.toBeNull()
     expect(registry.meterFor(MODEL, 'models')).toBeNull()
   })

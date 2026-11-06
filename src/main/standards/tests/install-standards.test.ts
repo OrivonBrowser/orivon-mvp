@@ -56,6 +56,7 @@ function setup (score: PageScoreLookup['websiteScore'] = async () => ({ provider
     verifierEthRpc: vi.fn(async () => ({ ok: true as const, result: '0x1', answeredBy: { provider: 'helios' as const, proven: true } })),
     verifierNameRecords: vi.fn(async () => ({ ok: true as const, ownerDefault: null, records: [], provenance: { by: 'Helios', proven: true, block: 3 } })),
     verifierIpfsGet: vi.fn(async () => ({ ok: true as const, bytes: new Uint8Array([1]) })),
+    verifierIpfsFolder: vi.fn(async () => unavailable),
     verifierIpfsAdd: vi.fn(async () => unavailable),
     verifierIpfsPin: vi.fn(async () => unavailable),
     verifierIpfsPins: vi.fn(async () => unavailable),
@@ -84,6 +85,9 @@ describe('installing the standards', () => {
     expect(standards.providers.providersFor('DATA_GATHERING_0_1')).toHaveLength(0)
     expect(standards.providers.coreFor('DATA_GATHERING_0_1')).toHaveLength(1)
     expect(standards.useRouter.hasProvider('DATA_GATHERING_0_1', SITE)).toBe(true)
+    // The preview group of IPFS_0_2 is the browser's alone: its provider is a core one, beside the ordinary IPFS provider that answers the other groups.
+    expect(standards.providers.coreFor('IPFS_0_2').map((provider) => provider.id)).toEqual(['builtin-ipfs-preview'])
+    expect(standards.providers.providersFor('IPFS_0_2').map((provider) => provider.id)).toEqual(['builtin-ipfs'])
     expect(standards.providers.providersFor('WEB_FETCH_0_1')).toHaveLength(0)
     expect(standards.providers.coreFor('WEB_FETCH_0_1')).toHaveLength(1)
     expect(standards.connectionLevels.levelOf('builtin-ethereum')).toEqual({ level: 2, by: 'Orivon' })

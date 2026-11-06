@@ -8,7 +8,7 @@ describe('buildDiagnostics', () => {
   const diagnostics = buildDiagnostics(FACTS)
 
   it('has the groups the notice describes, in order, and nothing else', () => {
-    expect(Object.keys(diagnostics)).toEqual(['app', 'system', 'gpu', 'displays', 'processes', 'browser', 'networks', 'integrationScores', 'models', 'webFetch', 'recentCrashes', 'problems'])
+    expect(Object.keys(diagnostics)).toEqual(['app', 'system', 'gpu', 'displays', 'processes', 'browser', 'networks', 'integrationScores', 'models', 'webFetch', 'publishScan', 'recentCrashes', 'problems'])
     expect(Object.keys(diagnostics.app)).toEqual(['commit', 'channel', 'electron', 'chromium', 'node', 'v8', 'packaged', 'uptimeSec'])
     expect(Object.keys(diagnostics.system)).toEqual(['platform', 'release', 'arch', 'cpus', 'cpuModel', 'memoryMb', 'freeMemoryMb', 'locale', 'session', 'desktop', 'ozone'])
     expect(Object.keys(diagnostics.browser)).toEqual(['windows', 'tabs', 'privateSession', 'tunnels', 'extensions', 'appSockets', 'metered', 'settings', 'ownServers'])
@@ -55,6 +55,15 @@ describe('buildDiagnostics', () => {
     const stated = buildDiagnostics({ ...FACTS, webFetch: { answers: { allowed: 2, unreadable: 0, blocked: false }, reads: [wider] } }).webFetch
     expect(stated).toEqual({ answers: { allowed: 2, unreadable: 0, blocked: false }, reads: [reading] })
     expect(JSON.stringify(stated)).not.toMatch(/token=abc|the page said|private/)
+  })
+
+  it('states what the scans before publishing did as counts and fixed words, and copies only the fields of a reading', () => {
+    const reading = { scans: 3, files: 40, bytes: 12_000, clean: 1, blocked: 2, incomplete: 1, notScanned: { 'not-kept': 1 }, findings: { secret: 2, location: 1 }, answers: { publish: 1, exclude: 1, remembered: 1 } }
+    const wider = { ...reading, lastPath: 'private/notes.txt', lastCid: 'bafy', findings: { ...reading.findings, 'broken': Number.NaN } }
+    const stated = buildDiagnostics({ ...FACTS, publishScan: wider }).publishScan
+    expect(stated).toEqual(reading)
+    expect(Object.keys(stated)).toEqual(['scans', 'files', 'bytes', 'clean', 'blocked', 'incomplete', 'notScanned', 'findings', 'answers'])
+    expect(JSON.stringify(stated)).not.toMatch(/private|bafy/)
   })
 
   it('states how many tabs carry each tunnel choice, as counts and nothing else', () => {

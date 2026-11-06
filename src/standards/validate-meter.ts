@@ -16,7 +16,7 @@ function namesOf (value: unknown): readonly string[] | null {
 /** Checks the meter a group declares on its own, apart from the functions it counts. */
 export function checkMeterShape (value: unknown, path: string, errors: string[]): void {
   if (value === undefined) return
-  const meter = strictObject(value, path, ['unit', 'used', 'bound', 'boundDefault'], [], errors)
+  const meter = strictObject(value, path, ['unit', 'used', 'bound', 'boundDefault'], ['input'], errors)
   if (meter === null) return
   if (!(METER_UNITS as readonly unknown[]).includes(meter.unit)) errors.push(`${path}.unit: must be one of ${METER_UNITS.join(', ')}`)
   const used = checkList(meter.used, `${path}.used`, METER_LIMITS.maxUsedPaths, errors)
@@ -25,6 +25,11 @@ export function checkMeterShape (value: unknown, path: string, errors: string[])
   })
   if (namesOf(meter.bound) === null) errors.push(`${path}.bound: must be an argument name and then field names joined by dots, at most ${METER_LIMITS.maxPathDepth} deep`)
   checkWhole(meter.boundDefault, `${path}.boundDefault`, 1, METER_LIMITS.maxAmount, errors)
+  if (meter.input === undefined) return
+  const input = strictObject(meter.input, `${path}.input`, ['arg', 'perBlob'], [], errors)
+  if (input === null) return
+  if (!isUsableName(input.arg)) errors.push(`${path}.input.arg: must be the name of an argument`)
+  checkWhole(input.perBlob, `${path}.input.perBlob`, 1, METER_LIMITS.maxAmount, errors)
 }
 
 /** The type at the end of `names` below `type`, going through object fields only; null when the way is not there. */
@@ -69,6 +74,9 @@ export function checkMetering (groups: ReadonlyMap<string, Json>, functions: Jso
       const names = namesOf(field)
       if (names !== null && !isCountType(typeAt(finalOf(fn.result), names))) errors.push(`${path}.result: the meter counts ${JSON.stringify(field)}, which is not a whole number field, of at least zero, of the final value`)
     }
+    const input = typeof meter.input === 'object' && meter.input !== null ? meter.input as Json : undefined
+    const takes = (name: unknown): boolean => Array.isArray(fn.args) && (fn.args as Json[]).some((candidate) => candidate?.name === name)
+    if (input !== undefined && !takes(input.arg)) errors.push(`${path}.args: the meter counts the input held by the argument ${JSON.stringify(input.arg)}, which the function does not take`)
     const bound = namesOf(meter.bound)
     if (bound === null) continue
     const arg = Array.isArray(fn.args) ? (fn.args as Json[]).find((candidate) => candidate?.name === bound[0]) : undefined
