@@ -85,6 +85,19 @@ describe('the site data domain', () => {
     expect(remove.mock.calls.map((call) => call[1]).sort()).toEqual(['a', 'b'])
   })
 
+  it('tells what keeps a record of the site\'s origins when its data is removed, for a listed domain alone', async () => {
+    const { session } = fake()
+    const removed: string[][] = []
+    const domain = siteDataDomain(() => session, 2000, (origins) => { removed.push([...origins]) })
+    await ask(domain, { type: 'removeSite', domain: 'shop.example' })
+    await ask(domain, { type: 'list' })
+    await ask(domain, { type: 'removeSite', domain: 'evil.example' })
+    expect(removed).toEqual([])
+    await ask(domain, { type: 'removeSite', domain: 'shop.example' })
+    expect(removed).toHaveLength(1)
+    expect([...(removed[0] ?? [])].sort()).toEqual(['http://shop.example', 'http://www.shop.example', 'https://shop.example', 'https://www.shop.example'])
+  })
+
   it('refuses a domain it never listed and one that is not text', async () => {
     const { session, clearData } = fake()
     const domain = siteDataDomain(() => session)

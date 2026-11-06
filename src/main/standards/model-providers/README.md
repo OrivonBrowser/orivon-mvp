@@ -11,7 +11,7 @@ the items of the code, written in a record that holds no content, and tells the 
 | `failure-kinds.ts` | the failure kinds (auth, usage-limit, rate-limit, too-large, model-unavailable, timeout, connection, rejected), the map from what a service said to a kind, and the fixed words of each; a failure is `unavailable` with the kind in `platformCode` |
 | `stream-mapping.ts` | the library's stream events into items, the total usage and the stop; cuts what is longer than the code allows and ends a refusal as `refused`, not as a failure |
 | `guarded-fetch.ts` | the `fetch` the library is given: only the connection's own origin, no redirect, and the status and the first bytes of a refusal kept for the failure map |
-| `pi-bridge.ts` | the one file that imports the library: one provider of its own for each connection, the request into the library's conversation, the events out |
+| `pi-bridge.ts` | the one file that imports the library, when a connection is first asked and not before: one provider of its own for each connection, the request into the library's conversation, the events out |
 | `model-provider.ts` | `createModelProvider`: the `CodeProvider` of one connection, its cancel, its deadline, its health and its record |
 | `connection.ts`, `connection-store.ts` | the description of a connection, the check of an address, and the small per-profile file that keeps the descriptions |
 | `credential-vault.ts` | the secrets, encrypted by the system keyring and kept as ciphertext in a file of their own |
@@ -43,6 +43,8 @@ call too, and a call is never made outside it. A server of this computer or a ho
 at the tunnel's far end), by a fetch that dials only localhost, a loopback literal or a private one. The library is given that `fetch` for every call and reads no environment
 variable, no file and no stored credential of its own (`guarded-fetch.ts` refuses any other origin and any redirect).
 
+**The library is read when a connection is first asked.** Its vendor SDKs are large, and a browser whose person connected no model, or has not asked one yet, should not parse them at start: `pi-bridge.ts` imports the library with `import()` the first time a call reaches it, keeps the loaded collection for the run, and tries again at the next call when the load failed. `tests/reachability.test.ts` fails if the library comes to be in the chunk the bridge starts from.
+
 **Only the providers a connection stands for are registered.** The library ships sign-in flows for plans and a legacy provider that borrow another program's client id. None is registered:
 `pi-bridge.ts` builds a collection of the connection providers alone, and `tests/reachability.test.ts` bundles what this process builds and fails if the strings of those flows are in it.
 
@@ -56,6 +58,8 @@ failure is the answer. A refusal by the model (`content_filter` and the like) is
 
 **Who pays is part of the provider.** A connection is `subscription`, `per-request` or `none` (a server of this computer). The router never moves a call that missed a subscription to a
 per-request connection unless the setting `models.fallbackToPerRequest` is on, and it is off until the person turns it on (`../who-pays.ts`).
+
+**The call record goes with the history and with a site's data.** An entry names the site that asked, so what forgets the person's history forgets the entries of the same span (`HistoryService` tells `forgetCalls` the range it cleared, all of it for Clear browsing data with all history), and what deletes a site's data (the Web3sites delete plan, the site popup's "Delete all data for this site", Settings' site data list) forgets the entries of that site and of the integrations it offers (`forgetCallsOf`). A removed connection takes its own entries with it. History kept for fewer days than the record's age bound does not shorten the record.
 
 **Nothing is kept in a private session.** The connections and the call record are in memory alone, empty at the start, and the vault keeps a key for the run. Whether a connection may be
 used in private windows is the person's to allow; until the Models page offers it, a private session has no connections.

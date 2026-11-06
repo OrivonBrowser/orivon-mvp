@@ -210,3 +210,30 @@ describe('what the registry and the pages are told', () => {
     expect(heard).toBe(4)
   })
 })
+
+describe('what clearing history and a site\'s data does to the call record', () => {
+  async function withCalls (): Promise<Rig> {
+    const r = rig()
+    const added = await r.service.add(HOSTED, KEY)
+    if (!added.ok) throw new Error('refused')
+    const call = (at: number, caller: string): void => r.ledger.record({ at, caller, provider: added.connection.id, model: 'small', destination: 'https://api.example.test', inputTokens: 5, outputTokens: 2, outcome: 'end' })
+    call(NOW - 7_200_000, 'https://bisq.eth')
+    call(NOW - 60_000, 'https://bisq.eth')
+    call(NOW - 30_000, 'integration:https://other.eth#agent')
+    return r
+  }
+
+  it('forgets the calls of a span of time', async () => {
+    const r = await withCalls()
+    r.service.forgetCalls(NOW - 3_600_000, NOW)
+    expect(r.ledger.entries().map((entry) => entry.at)).toEqual([NOW - 7_200_000])
+  })
+
+  it('forgets the calls of a site and of the integrations it offers', async () => {
+    const r = await withCalls()
+    r.service.forgetCallsOf('https://bisq.eth')
+    expect(r.ledger.entries().map((entry) => entry.caller)).toEqual(['integration:https://other.eth#agent'])
+    r.service.forgetCallsOf('https://other.eth')
+    expect(r.ledger.entries()).toEqual([])
+  })
+})

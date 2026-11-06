@@ -68,6 +68,14 @@ export function onTheFlyStep (forget: (origin: string) => Promise<void> | void):
   return { name: 'integrations it ran for itself', run: forget }
 }
 
+/**
+ * The step that forgets the calls the site, and the integrations it offers, made to the person's AI models: the record names the site that asked. `forget` is the
+ * models' own and takes the site's origin. Runs after the site's integrations are removed, since the record names them too.
+ */
+export function modelCallsStep (forget: (origin: string) => void): DeleteStep {
+  return { name: 'record of calls to your AI models', run: forget }
+}
+
 export interface ProvidedIntegrationsDeps {
   /** The integrations the origin added to the browser, each by the id the removal takes. */
   readonly providedBy: (origin: string) => ReadonlyArray<{ readonly id: string }>
