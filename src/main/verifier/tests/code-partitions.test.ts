@@ -671,7 +671,7 @@ describe('what the file holds that this build does not hold', () => {
       const { dir } = fresh()
       const text = '{not json'
       seed(dir, text)
-      mkdirSync(`${fileOf(dir)}.corrupt`)
+      for (let n = 0; n < 64; n += 1) writeFileSync(`${fileOf(dir)}.corrupt${n === 0 ? '' : `-${String(n)}`}`, `taken ${String(n)}`)
       const lines: string[] = []
       const parts = opened(dir, (line) => { lines.push(line) })
       expect(() => { parts.noteKept(SITE) }).toThrow('not written over')
@@ -679,6 +679,7 @@ describe('what the file holds that this build does not hold', () => {
       expect(() => parts.generationOf(SITE)).toThrow('code storage is stopped')
       expect(textOf(dir)).toBe(text)
       expect(lines.every((line) => line.startsWith('[code-partitions]'))).toBe(true)
+      expect(lines.join('\n')).toContain('no copy could be kept')
     })
 
     it('does not stop it when the file is missing, has no version, or has version 1', () => {
