@@ -1,12 +1,15 @@
 // The rules a person sets for each payment type, kept in `payments/rules.json` of the profile folder (version 1). Read once as
-// untrusted text and written whole and atomically after each change. A rule this build cannot read, a second of a kind, a type or a key
-// of the file it does not know stay in the file as written through every change, and are never in force. A store built without a path
-// keeps everything in memory, which is what a private session gets: payments are not available there, and a rule set in one must not outlive it.
+// untrusted text and written whole and atomically after each change. A rule this build cannot read (one that does not hold, a second of a kind, one with a
+// member it does not know), a type that holds no list, a type or a key of the file it does not know stay in the file as written through every change.
+// A rule that is not read is not off: the rules of a type that keeps one, and of every type when the file as a whole is in doubt, hold one opaque rule that
+// breaks every route, so that a rule this build cannot judge refuses and never allows. A store built without a path keeps everything in memory, which is
+// what a private session gets: payments are not available there, and a rule set in one must not outlive it.
 
 import { mkdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
 import type { PaymentRules, Rule, RuleKind } from '../../payments/rules.js'
+import { RULE_KINDS } from '../../payments/rules.js'
 import { PAYMENT_TYPES } from '../../payments/types.js'
 import type { PaymentType } from '../../payments/types.js'
 import { composeKept, NO_KEPT, scanKept, writtenList } from '../integrations/kept-list.js'
@@ -14,15 +17,18 @@ import type { KeptLayout, KeptShape } from '../integrations/kept-list.js'
 import { isRecord, MAX_FILE_BYTES, readStoredFile } from '../integrations/stored-file.js'
 import type { Log } from '../integrations/stored-file.js'
 import { rawMembers, unknownMembers } from '../integrations/unread-rows.js'
-import { keptWords, memberValueText } from './kept-file.js'
+import { keptWords, memberValueText, repeatsMember } from './kept-file.js'
 import type { StoreProblem } from './kept-file.js'
 
 const FILE_VERSION = 1
 const MAX_FACILITATORS = 32
 const MAX_ID_LENGTH = 1024
 
-/** The kinds of rule, in the order the rules of one type are kept and shown. */
-export const RULE_KINDS: readonly RuleKind[] = ['never-custodial', 'max-fee', 'prefer-lightning', 'only-facilitators', 'always-shield-through']
+/** The kinds of rule a person can set, in the order the rules of one type are kept and shown: every kind but the opaque one that stands for a rule not read. */
+export const SETTABLE_RULE_KINDS: readonly RuleKind[] = RULE_KINDS.filter((kind) => kind !== 'unread')
+
+/** What stands for the rules of a type this version cannot read: it breaks every route of the type, and only the person setting it aside for one payment lifts it. */
+const UNREAD: Rule = Object.freeze({ kind: 'unread' })
 
 /** An amount in whole units with up to two decimals, the most a person can mean by a fee in a currency; `parseRule` also requires it above zero. */
 const FEE_LIMIT = /^(?:0|[1-9]\d{0,8})(?:\.\d{1,2})?$/
@@ -32,9 +38,19 @@ const PROTOCOL = /^[a-z][a-z0-9-]{0,31}$/
 
 export type RuleChange = 'saved' | 'invalid' | 'not-saved'
 
+/** Where the file holds rules this version cannot read, for the page that shows the rules. */
+export interface RulesDoubt {
+  /** How many rules of each type the file keeps unread: a rule, a repeat, or a member that holds no list. */
+  readonly kept: Readonly<Record<PaymentType, number>>
+  /** The file as a whole is in doubt (set aside, left as it is, or with a member beside its rules): every type holds the opaque rule. */
+  readonly whole: boolean
+}
+
 export interface PaymentRulesStore {
-  /** The rules in force, as a copy. */
+  /** The rules in force, as a copy: with the opaque rule `unread` last in each type that holds rules this version cannot read, and in every type when the file is in doubt as a whole. */
   rules: () => PaymentRules
+  /** Where the file holds rules this version cannot read. */
+  unread: () => RulesDoubt
   /**
    * Sets the rule of `kind` for `paymentType`, or clears it when `rule` is undefined. Nothing changes unless the answer is
    * `saved`: `invalid` for a rule this store would not read back, `not-saved` when the file could not be written.
@@ -44,7 +60,7 @@ export interface PaymentRulesStore {
 
 export const paymentRulesPath = (userData: string): string => join(userData, 'payments', 'rules.json')
 
-/** The rule `value` says, with only the fields this build knows, or undefined when it is not one that holds. */
+/** The rule `value` says, with only the fields this build knows, or undefined when it is not one that holds. A rule a page asks for is read this way. */
 export function parseRule (value: unknown): Rule | undefined {
   if (!isRecord(value)) return undefined
   switch (value.kind) {
@@ -74,21 +90,26 @@ type Layouts = Record<PaymentType, KeptLayout>
 const emptyLists = (): Lists => ({ ethereum: [], 'bitcoin-onchain': [], lightning: [] })
 const noLayouts = (): Layouts => ({ ethereum: NO_KEPT, 'bitcoin-onchain': NO_KEPT, lightning: NO_KEPT })
 
-const byKind = (a: Rule, b: Rule): number => RULE_KINDS.indexOf(a.kind) - RULE_KINDS.indexOf(b.kind)
+const byKind = (a: Rule, b: Rule): number => SETTABLE_RULE_KINDS.indexOf(a.kind) - SETTABLE_RULE_KINDS.indexOf(b.kind)
+
+/** A rule of the file, read only when it says nothing this build does not know: a member it does not know may narrow what the rule means, and the rule would be applied without it. */
+function readStoredRule (value: unknown): Rule | undefined {
+  const rule = parseRule(value)
+  if (rule === undefined || !isRecord(value)) return undefined
+  const own = Object.keys(rule)
+  return Object.keys(value).length === own.length && own.every((key) => Object.hasOwn(value, key)) ? rule : undefined
+}
 
 /** The words of a report when the file cannot be written over. */
 export const RULES_BLOCKED_WORDS = 'Orivon could not read or set aside its file of payment rules, or cannot read the rules in it, so it changes no rule and writes nothing over it.'
 /** The words of a report when the file has grown to the size it is read at and a change would pass it. */
 export const RULES_FULL_WORDS = 'Orivon\'s file of payment rules is as large as it is read at, so it changes no rule until some of what it holds can be taken out.'
 
-/** How a list of the rules of one type is read and written: one rule of each kind holds, and a second of a kind is kept, not read. */
+/** How a list of the rules of one type is read and written: one rule of each kind holds, and a second of a kind, or a rule with a member this build does not know, is kept, not read. */
 const ruleShape: KeptShape<Rule> = {
-  read: parseRule,
+  read: readStoredRule,
   keyOf: (rule) => rule.kind,
   nameOf: (value) => isRecord(value) && typeof value['kind'] === 'string' ? value['kind'] : undefined,
-  known: new Set(['kind', 'limit', 'unit', 'ids', 'protocol']),
-  // A rule changed is a rule chosen anew: the keys the earlier one carried that this build does not know go with it.
-  fingerprintOf: (rule) => JSON.stringify(rule),
   write: (rule) => JSON.stringify(rule)
 }
 
@@ -129,6 +150,13 @@ function openRules (file: Readonly<Record<string, unknown>>, text: string): Open
 /** How many members of the file are kept as it has them: rules, repeats, types and keys this build does not read. */
 const keptIn = (opened: Pick<Opened, 'layouts' | 'junk' | 'rest'>): number => PAYMENT_TYPES.reduce((count, type) => count + opened.layouts[type].kept.length, opened.junk.size + opened.rest.size)
 
+/** Whether the file writes `rules`, or a type inside it, more than once. */
+function repeatsMemberOf (text: string): boolean {
+  if (repeatsMember(text)) return true
+  const own = rawMembers(text)?.findLast((member) => member.key === 'rules')
+  return own !== undefined && repeatsMember(memberValueText(own.member))
+}
+
 const copyOf = (lists: Lists): PaymentRules => ({
   ethereum: lists.ethereum.map(copyRule),
   'bitcoin-onchain': lists['bitcoin-onchain'].map(copyRule),
@@ -136,6 +164,7 @@ const copyOf = (lists: Lists): PaymentRules => ({
 })
 
 const copyRule = (rule: Rule): Rule => rule.kind === 'only-facilitators' ? { kind: 'only-facilitators', ids: [...rule.ids] } : { ...rule }
+
 
 export interface PaymentRulesStoreOptions {
   /** Where the rules are kept, or null to keep them in memory only. */
@@ -155,13 +184,20 @@ export function createPaymentRulesStore (options: PaymentRulesStoreOptions): Pay
   let rest: ReadonlyMap<string, string> = new Map()
   let top = ''
   let blocked: string | undefined
+  /** The file was set aside in this launch: the rules in it are in a copy this version does not read. */
+  let setAside = false
   if (path !== null) {
     const read = readStoredFile(path, FILE_VERSION, log)
     if (read.kind === 'read' && read.file['rules'] !== undefined && !isRecord(read.file['rules'])) {
-      // Rules in a form this build does not read: they are neither used nor written over, since the first change would replace them.
+      // Rules in a form this build does not read: they are neither used nor written over, since the first change would replace them. Every type is in doubt.
       blocked = 'the payment rules are in a form this version does not read'
       log(`[payments] ${blocked}`)
       note(RULES_BLOCKED_WORDS, 'rules-unreadable-form', blocked)
+    } else if (read.kind === 'read' && repeatsMemberOf(read.text)) {
+      // A member written twice reads as its last, and the first would be gone at the first change: the file is left as it is, with every type in doubt.
+      blocked = 'the payment rules file writes a member twice'
+      log(`[payments] ${blocked}`)
+      note(RULES_BLOCKED_WORDS, 'rules-repeated-member', blocked)
     } else if (read.kind === 'read') {
       const opened = openRules(read.file, read.text)
       lists = opened.lists
@@ -176,6 +212,7 @@ export function createPaymentRulesStore (options: PaymentRulesStoreOptions): Pay
       }
     } else if (read.kind === 'unreadable') {
       blocked = read.kept ? undefined : 'the payment rules file could not be read'
+      setAside = read.kept
       note(read.kept ? 'Orivon could not read its file of payment rules as a whole, so no rule is in force; a copy of the file was kept beside it.' : RULES_BLOCKED_WORDS, read.kept ? 'rules-set-aside' : 'rules-blocked', 'rules.json')
     }
   }
@@ -210,10 +247,20 @@ export function createPaymentRulesStore (options: PaymentRulesStoreOptions): Pay
     }
   }
 
+  /** The whole file is in doubt: left as it is, set aside in this launch, or with a member beside its rules that may be a rule for every type. */
+  const whole = (): boolean => blocked !== undefined || setAside || top !== ''
+  /** How many members of a type the file keeps as it has them, which is how many rules of it this version cannot read. */
+  const unreadIn = (type: PaymentType): number => layouts[type].kept.length + (junk.has(type) ? 1 : 0)
+  const withDoubt = (type: PaymentType, list: readonly Rule[]): readonly Rule[] => whole() || unreadIn(type) > 0 ? [...list, UNREAD] : list
+
   return {
-    rules: () => copyOf(lists),
+    rules () {
+      const held = copyOf(lists)
+      return { ethereum: withDoubt('ethereum', held.ethereum), 'bitcoin-onchain': withDoubt('bitcoin-onchain', held['bitcoin-onchain']), lightning: withDoubt('lightning', held.lightning) }
+    },
+    unread: () => ({ whole: whole(), kept: { ethereum: unreadIn('ethereum'), 'bitcoin-onchain': unreadIn('bitcoin-onchain'), lightning: unreadIn('lightning') } }),
     set (paymentType, kind, rule) {
-      if (!PAYMENT_TYPES.includes(paymentType) || !RULE_KINDS.includes(kind)) return 'invalid'
+      if (!PAYMENT_TYPES.includes(paymentType) || !SETTABLE_RULE_KINDS.includes(kind)) return 'invalid'
       const parsed = rule === undefined ? undefined : parseRule(rule)
       if (rule !== undefined && (parsed === undefined || parsed.kind !== kind)) return 'invalid'
       const kept = lists[paymentType].filter((held) => held.kind !== kind)

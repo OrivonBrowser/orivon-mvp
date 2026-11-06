@@ -6,9 +6,9 @@ import { h } from '../../shared/dom.js'
 import { refusalWords } from '../model.js'
 import {
   FEE_LIMIT_WORDS, FEE_UNIT, LAST_FACILITATOR_WORDS, NEVER_CUSTODIAL, NO_SHIELDING, ONLY_FACILITATORS, PREFER_LIGHTNING, RULES_INTRO, RULE_TYPES,
-  SHIELD_THROUGH, TYPE_TITLE, firstFacilitators, offersPreferLightning, parseFeeLimit, ruleOf, ruleWords, toggledFacilitators
+  SHIELD_THROUGH, TYPE_TITLE, firstFacilitators, offersPreferLightning, parseFeeLimit, ruleOf, ruleWords, toggledFacilitators, unreadWords
 } from '../payment-rules.js'
-import type { PaymentRules, PaymentType, Rule, RuleKind } from '../payment-rules.js'
+import type { PaymentRules, PaymentType, Rule, RuleKind, UnreadRules } from '../payment-rules.js'
 import type { IntegrationRow, PageContext, Reply } from '../types.js'
 
 /** What main answers to `paymentRules`. */
@@ -17,6 +17,8 @@ export interface RulesAnswer {
   readonly rules: PaymentRules
   /** The protocols a facilitator that is on can shield through. */
   readonly shielding: readonly string[]
+  /** Where the file holds rules this version cannot read; left out when it holds none. */
+  readonly unread?: UnreadRules
 }
 
 /** What every line of the rules needs: the page, the way to ask for the rules again, what main last said, and the facilitators the person has. */
@@ -150,7 +152,9 @@ function card (lines: Lines, type: PaymentType): HTMLElement {
     facilitatorsLine(lines, type),
     shieldLine(lines, type))
   list.setAttribute('aria-label', `Rules for ${TYPE_TITLE[type]}`)
-  return h('section', { className: 'rule-card' }, h('h4', { className: 'rule-card-title', textContent: TYPE_TITLE[type] }), list)
+  const unread = unreadWords(lines.answer.unread, type)
+  const note = unread === undefined ? null : h('p', { className: 'rule-unread', role: 'note', textContent: unread })
+  return h('section', { className: 'rule-card' }, h('h4', { className: 'rule-card-title', textContent: TYPE_TITLE[type] }), note, list)
 }
 
 /** The Rules part of the Payments list: a card for each payment type, over the facilitators the person has. `reload` asks for the rules again and draws them. */

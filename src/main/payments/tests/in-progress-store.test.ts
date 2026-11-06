@@ -43,6 +43,11 @@ describe('the file of payments in progress', () => {
     expect(readFile(text, KNOWN)).toMatchObject({ payments: [], whole: true })
   })
 
+  it('reads a payment whose rule of unread kind was set aside, which is the one rule a person sets aside to pay while a rule is in doubt', () => {
+    const waived = paymentOf({ waived: ['unread', 'never-custodial'], legs: broadcast.legs })
+    expect(readFile(fileText([waived]), KNOWN).payments).toEqual([waived])
+  })
+
   it('refuses a leg that names an executor this build does not have', () => {
     const read = readFile(fileText([broadcast]), new Set(['other']))
     expect(read.payments).toEqual([])

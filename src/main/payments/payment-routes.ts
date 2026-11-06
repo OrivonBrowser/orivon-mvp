@@ -98,6 +98,7 @@ function ruleWords (rule: Rule, names: (id: string) => string): string {
     case 'prefer-lightning': return 'prefer Lightning'
     case 'only-facilitators': return `only ${rule.ids.map(names).join(', ')}`
     case 'always-shield-through': return `always shield through ${rule.protocol}`
+    case 'unread': return 'a rule this version cannot read'
   }
 }
 

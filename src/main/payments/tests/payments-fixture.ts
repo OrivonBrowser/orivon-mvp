@@ -29,7 +29,7 @@ export function legOf (last: boolean, facilitator = 'fake', over: Partial<Leg> =
     facilitator,
     provider: 'https://fake.example',
     score: 'not-rated',
-    inputs: { custody: 'none', timelockBlocks: null, whoCanStop: ['you'] },
+    inputs: { custody: over.custody ?? 'none', timelockBlocks: null, whoCanStop: ['you'] },
     ...over
   }
 }

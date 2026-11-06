@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { rawMembers, rawRows } from '../../integrations/unread-rows.js'
-import { fileText, MAX_FILE_BYTES, MAX_PAYMENTS } from '../in-progress-model.js'
+import { fileText, MAX_FILE_BYTES, MAX_PAYMENTS, readFile } from '../in-progress-model.js'
 import { IN_PROGRESS_ASIDE_PREFIX, IN_PROGRESS_FILE, openInProgressStore } from '../in-progress-store.js'
 import type { StoreProblem } from '../kept-file.js'
 import { heldOf, NOW, paymentOf, storedLeg } from './payments-fixture.js'
@@ -26,10 +26,10 @@ function seed (dir: string, rows: readonly string[], top = ''): void {
 }
 
 describe('the payments in progress a build cannot read', () => {
-  it('stay in the file byte for byte through every write, with the keys of the file and of a payment it does not know', () => {
+  it('stay in the file byte for byte through every write, with the keys of the file it does not know', () => {
     const dir = dirOf()
     const unread = Array.from({ length: 12 }, (_, n) => future(n))
-    const readable = JSON.stringify({ ...JSON.parse(fileText([ended(1)])).payments[0], note: { a: 2.0 } }).replace('"note":{"a":2}', '"note":{"a": 2.0}')
+    const readable = JSON.stringify(JSON.parse(fileText([ended(1)])).payments[0])
     seed(dir, [...unread.slice(0, 5), readable, ...unread.slice(5)], ', "newer": { "x": [1, 2.0] }')
     const store = open(dir)
     expect(store.loaded.payments).toHaveLength(1)
@@ -37,7 +37,7 @@ describe('the payments in progress a build cannot read', () => {
     expect(store.write([...store.loaded.payments, ended(2)])).toBe(true)
     const after = rowsOf(dir)
     expect(after.filter((text) => text.includes('"newer"'))).toEqual(unread)
-    expect(after.find((text) => text.includes(idOf(1)))).toContain('"note":{"a": 2.0}')
+    expect(JSON.parse(after.find((text) => text.includes(idOf(1))) ?? 'null')).toEqual(JSON.parse(readable))
     expect(rawMembers(readFileSync(join(dir, IN_PROGRESS_FILE), 'utf8'))?.find((member) => member.key === 'newer')?.member).toBe('"newer":{ "x": [1, 2.0] }')
     expect(open(dir).kept()).toBe(12)
   })
@@ -68,6 +68,21 @@ describe('the payments in progress a build cannot read', () => {
     expect(store.write([...store.loaded.payments, ended(99)])).toBe(true)
     expect(rowsOf(dir)).toHaveLength(MAX_PAYMENTS + 4)
     expect(open(dir).loaded.payments.at(-1)?.id).toBe(idOf(99))
+  })
+
+  it('make room for a payment that still has work to do before one that has none, whatever their order, so a refund that is due is never what is kept unread', () => {
+    const dir = dirOf()
+    const due = (n: number) => paymentOf({ id: idOf(n), legs: [storedLeg({ state: 'refund-pending', held: heldOf({ phase: 'refund-pending', refundAfterBlock: 870_123 }) })] })
+    const payments = [due(0), due(1), ...Array.from({ length: MAX_PAYMENTS }, (_, n) => ended(n + 2))]
+    writeFileSync(join(dir, IN_PROGRESS_FILE), fileText(payments))
+    const store = open(dir)
+    expect(store.loaded.payments).toHaveLength(MAX_PAYMENTS)
+    expect(store.loaded.payments.slice(0, 2).map((payment) => payment.id)).toEqual([idOf(0), idOf(1)])
+    expect(store.kept()).toBe(2)
+    expect(store.keptNames()).toEqual([idOf(2), idOf(3)])
+    expect(store.write(store.loaded.payments)).toBe(true)
+    expect(rowsOf(dir)).toHaveLength(MAX_PAYMENTS + 2)
+    expect(open(dir).loaded.payments.slice(0, 2).map((payment) => payment.id)).toEqual([idOf(0), idOf(1)])
   })
 
   it('keep a second payment with an id, and take it with that payment when it goes, so a restart does not bring it back', () => {
@@ -180,5 +195,143 @@ describe('a file of payments in progress that cannot be read as a whole', () => 
     }
     expect(readFileSync(join(dir, IN_PROGRESS_FILE), 'utf8')).toBe(text)
     expect(notes.map((note) => note.code)).toContain('in-progress-not-set-aside')
+  })
+})
+
+/** A payment as the file holds it, to be given a member the way a newer build would. */
+const asWritten = (id: number, held = false): Record<string, any> => JSON.parse(fileText([paymentOf({ id: idOf(id), legs: [storedLeg(held ? { state: 'broadcast', held: heldOf({ phase: 'broadcast' }) } : {})] })])).payments[0]
+
+describe('a payment with a member this build does not know, at any depth', () => {
+  it.each([
+    ['of the payment', (p: Record<string, any>) => { p.topKey = 2 }],
+    ['of a leg', (p: Record<string, any>) => { p.legs[0].newerLegKey = 1 }],
+    ['of the quote a leg was made from', (p: Record<string, any>) => { p.legs[0].leg.quoteId = 'q-1' }],
+    ['of the fee of a leg', (p: Record<string, any>) => { p.legs[0].leg.fee.sponsor = 'x' }],
+    ['of the asset a leg takes', (p: Record<string, any>) => { p.legs[0].leg.from.chain = 'base' }],
+    ['of the amounts a leg was prepared with', (p: Record<string, any>) => { p.legs[0].prepared.memo = 'x' }],
+    ['of the state an executor holds', (p: Record<string, any>) => { p.legs[0].held.replacement = { txid: 'ab'.repeat(32), signedHex: 'cd' } }],
+    ['of what an executor expects', (p: Record<string, any>) => { p.legs[0].held.expected.memo = 'x' }],
+    ['of the unit of the amount', (p: Record<string, any>) => { p.unit.name = 'dollar' }]
+  ])('is kept as written and read as nothing when a newer build wrote a member %s', (_name, add) => {
+    const file = { version: 1, payments: [asWritten(1, true)] }
+    add(file.payments[0] as Record<string, any>)
+    const read = readFile(JSON.stringify(file), KNOWN)
+    expect(read.payments).toEqual([])
+    expect(read.layout.kept).toHaveLength(1)
+    expect(JSON.parse(read.layout.kept[0]?.text ?? 'null')).toEqual(file.payments[0])
+  })
+
+  it('stays in the file with every nested member after any other payment is begun, ended or saved', () => {
+    const dir = dirOf()
+    const newer = asWritten(1, true)
+    newer.legs[0].newerLegKey = 1
+    newer.legs[0].held.replacement = { txid: 'ab'.repeat(32), signedHex: 'cd' }
+    const text = JSON.stringify(newer).replace('"newerLegKey":1', '"newerLegKey": 1.0')
+    seed(dir, [text, JSON.stringify(asWritten(2))])
+    const notes: StoreProblem[] = []
+    const store = open(dir, notes)
+    expect(store.kept()).toBe(1)
+    expect(store.loaded.payments.map((payment) => payment.id)).toEqual([idOf(2)])
+    expect(notes.map((note) => note.code)).toEqual(['kept-records'])
+    expect(store.write([...store.loaded.payments, ended(3)])).toBe(true)
+    expect(store.write(store.loaded.payments)).toBe(true)
+    expect(rowsOf(dir)[0]).toBe(text)
+    expect(open(dir).kept()).toBe(1)
+  })
+
+  it('is never acted on: it is not among the payments the runner is given, so nothing of it is sent, refunded or retried', () => {
+    const dir = dirOf()
+    const newer = asWritten(1, true)
+    newer.legs[0].state = 'refund-pending'
+    newer.legs[0].held.phase = 'refund-pending'
+    newer.legs[0].held.replacement = { txid: 'ab'.repeat(32), signedHex: 'cd' }
+    seed(dir, [JSON.stringify(newer)])
+    const store = open(dir)
+    expect(store.loaded.payments).toEqual([])
+    expect(store.kept()).toBe(1)
+  })
+
+  it('is read as before when it writes nothing this build does not know, in every shape it writes', () => {
+    const full = paymentOf({
+      id: idOf(5),
+      deadlineAt: NOW + 600_000,
+      waived: ['max-fee', 'never-custodial'],
+      legs: [
+        storedLeg({ leg: { ...storedLeg().leg, rate: '1.01', protocol: 'railgun', target: '0x1111111111111111111111111111111111111111' }, refund: '0x9858EfFD232B4033E47d90003D41EC34EcaEda94', state: 'refund-pending', stop: 'waiting-refund', held: heldOf({ phase: 'refund-pending', chainId: 1, nonce: 3, broadcastAt: NOW, failure: 'the swap timed out', delivered: '25000000', confirmations: { have: 1, need: 3 }, refundAfterBlock: 900_000, refundHex: '02f8bb', preimage: 'cd'.repeat(32), payout: `0x${'ab'.repeat(32)}:3` }) }),
+        storedLeg({ leg: { ...storedLeg().leg, from: { code: 'BTC_0_1', asset: 'BTC' }, to: { code: 'LN_0_1', asset: 'BTC' }, mechanism: 'lightning', score: 2 }, destination: `lnbc1${'q'.repeat(300)}`, state: 'failed', stop: 'rejected' })
+      ]
+    })
+    const read = readFile(fileText([full]), KNOWN)
+    expect(read.layout.kept).toEqual([])
+    expect(read.payments).toEqual([full])
+  })
+})
+
+describe('a file of payments with a member written twice', () => {
+  it('is set aside whole, so the earlier payments are in a copy and not erased at the next save', () => {
+    const dir = dirOf()
+    const text = `{"version":1,"payments":[${JSON.stringify(asWritten(1))}],"payments":[${JSON.stringify(asWritten(2))}]}`
+    writeFileSync(join(dir, IN_PROGRESS_FILE), text)
+    const store = open(dir)
+    expect(store.loaded.whole).toBe(true)
+    const copies = readdirSync(dir).filter((name) => name.startsWith(IN_PROGRESS_ASIDE_PREFIX))
+    expect(copies).toHaveLength(1)
+    expect(readFileSync(join(dir, copies[0] as string), 'utf8')).toBe(text)
+  })
+})
+
+describe('a file of payments that starts with a byte order mark', () => {
+  it('is read as the file it is: the payments are found, nothing is set aside, and the next write has no mark', () => {
+    const dir = dirOf()
+    writeFileSync(join(dir, IN_PROGRESS_FILE), `\ufeff${fileText([ended(1)])}`)
+    const notes: StoreProblem[] = []
+    const store = open(dir, notes)
+    expect(store.loaded.whole).toBe(false)
+    expect(store.loaded.payments.map((payment) => payment.id)).toEqual([idOf(1)])
+    expect(notes).toEqual([])
+    expect(readdirSync(dir)).toEqual([IN_PROGRESS_FILE])
+    expect(store.write([...store.loaded.payments, ended(2)])).toBe(true)
+    expect(readFileSync(join(dir, IN_PROGRESS_FILE), 'utf8').startsWith('{')).toBe(true)
+  })
+
+  it('keeps the payments it cannot read, byte for byte, the same way', () => {
+    const dir = dirOf()
+    writeFileSync(join(dir, IN_PROGRESS_FILE), `\ufeff{ "version": 1, "payments": [${future(1)}] }`)
+    const store = open(dir)
+    expect(store.kept()).toBe(1)
+    expect(store.write([ended(2)])).toBe(true)
+    expect(rowsOf(dir)).toContain(future(1))
+  })
+})
+
+describe('a file of payments set aside as a whole', () => {
+  it('is told to a report in fixed words that name no path, and the copy it was kept as is named', () => {
+    const dir = dirOf()
+    writeFileSync(join(dir, IN_PROGRESS_FILE), '{"version":9')
+    const notes: StoreProblem[] = []
+    const store = open(dir, notes)
+    expect(notes.map((note) => note.code)).toEqual(['in-progress-set-aside'])
+    expect(notes[0]?.summary).not.toContain(dir)
+    expect(notes[0]?.summary).toContain('copy')
+    expect(store.asideName()).toBe(`${IN_PROGRESS_ASIDE_PREFIX}${String(NOW)}`)
+    expect(open(dirOf()).asideName()).toBeUndefined()
+  })
+
+  it('is told when it is a file past the size it is read at, which is never read into memory', () => {
+    const dir = dirOf()
+    writeFileSync(join(dir, IN_PROGRESS_FILE), ' '.repeat(MAX_FILE_BYTES + 1))
+    const notes: StoreProblem[] = []
+    open(dir, notes)
+    expect(notes.map((note) => note.code)).toEqual(['in-progress-set-aside'])
+  })
+})
+
+describe('the names of the payments kept', () => {
+  it('are the ids they say they have, in the order of the file, and undefined for one that says none, so the person can tell them apart', () => {
+    const dir = dirOf()
+    seed(dir, [future(0), '5', JSON.stringify(JSON.parse(fileText([ended(1)])).payments[0]), '{"legs":[]}', future(2)])
+    const store = open(dir)
+    expect(store.kept()).toBe(4)
+    expect(store.keptNames()).toEqual([idOf(900), undefined, undefined, idOf(902)])
   })
 })

@@ -4,10 +4,11 @@
 // a refund that comes due and is answered no stays due, is never started again, and is asked again at the next launch. The signatures
 // are real (the Account holds the published BIP-39 test phrase); nothing is sent. The wallet button's mark and the file under
 // <profile>/payments are read as a person's tools would. Records of the payments file and of the swaps file that this build cannot read
-// are named on the panel and are in their files exactly as they were typed after a payment ends.
+// are named on the panel and are in their files exactly as they were typed after a payment ends and after the swaps file is rewritten for real;
+// a payments file that starts with a byte order mark is read, and a swaps file of a version this build does not read is kept as a named copy.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-payments-in-progress.test.ts
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ElectronApplication } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
@@ -19,7 +20,7 @@ import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
 import { closeSiteTab } from '../support/web3site-data-support.js'
 import type { AppServer } from './code-support.js'
-import { anchorLoaded, anchorOpen, answer, begin, dismiss, hostOf, markOf, outcomes, payingTab, paymentsEnv, problems, stored, view } from './payments-support.js'
+import { anchorLoaded, anchorOpen, answer, begin, dismiss, hostOf, markOf, outcomes, payingTab, paymentsEnv, problems, stored, takeRefundIndex, view } from './payments-support.js'
 
 let rpc: RunningEthRpcFixture
 const servers: AppServer[] = []
@@ -164,6 +165,8 @@ it('keeps the records of its payments file and its swaps file that it cannot rea
   try {
     expect((await view(second.app)).items.map((item) => item.id)).toEqual(['unreadable-0', 'unreadable-1', 'kept-swaps'])
     expect((await view(second.app)).items.at(-1)?.now).toContain('1 record')
+    // Two rows that hold nothing of what they say are told apart by their place and the start of the id they give.
+    expect((await view(second.app)).items.slice(0, 2).map((item) => item.title)).toEqual(['A saved payment (1, id 00000000)', 'A saved payment (2, id 00000000)'])
 
     const paying = await openPayer(second.app, second.chrome, 'pays-beside-unread')
     expect((await begin(second.app, { origin: paying.origin, sender: paying.sender, legs: 2 })).ok).toBe(true)
@@ -178,12 +181,51 @@ it('keeps the records of its payments file and its swaps file that it cannot rea
     expect(after.indexOf(unreadPayments[0] as string)).toBeLessThan(after.indexOf(unreadPayments[1] as string))
     expect(after).toContain('"newer":{ "x": [1, 2.0] }')
     expect(readFileSync(join(dir, 'boltz-swaps.json'), 'utf8')).toBe(swaps)
+    // A Lightning swap takes a refund key as it begins, which writes the swaps file whole: what it cannot read is in it as it was typed.
+    expect(await takeRefundIndex(second.app)).toBe(1001)
+    const rewritten = readFileSync(join(dir, 'boltz-swaps.json'), 'utf8')
+    expect(rewritten).not.toBe(swaps)
+    expect(JSON.parse(rewritten).nextIndex).toBe(1002)
+    expect(rewritten).toContain(unreadSwap)
+    expect(rewritten).toContain('"newer":{ "note": [1, 2.0] }')
     expect((await view(second.app)).items.map((item) => item.id)).toEqual(['unreadable-0', 'unreadable-1', 'kept-swaps'])
     expect((await problems(second.app)).map((problem) => problem.reason)).toEqual(['unreadable', 'unreadable'])
     expect(await dismiss(second.app, 'unreadable-0')).toBe(true)
     const dismissed = readFileSync(join(dir, 'in-progress.json'), 'utf8')
     expect(dismissed).not.toContain(unreadPayments[0] as string)
     expect(dismissed).toContain(unreadPayments[1] as string)
+  } finally {
+    await closeElectron(second.app).catch(() => {})
+  }
+}, QA_TEST_TIMEOUT_MS)
+
+it('reads a payments file that starts with a byte order mark as the file it is, and keeps a swaps file of a version it does not read as a named copy', async () => {
+  const first = await launchShell({ env: env() })
+  const profile = profileDirOf(first.app)
+  if (profile === undefined) throw new Error('the launcher did not report a profile directory')
+  await closeElectron(first.app, { keepProfile: true })
+
+  const unreadPayment = '{ "id": "00000000000003e8",  "legs": "newer", "amount": 25.00 }'
+  const swaps = '{ "version": 3, "nextIndex": 7, "swaps": [ {"id": "newer", "refundIndex": 6} ] }'
+  const dir = join(profile, 'payments')
+  mkdirSync(dir, { recursive: true })
+  writeFileSync(join(dir, 'in-progress.json'), `\ufeff{ "version": 1, "payments": [${unreadPayment}] }`)
+  writeFileSync(join(dir, 'boltz-swaps.json'), swaps)
+
+  const second = await launchShell({ env: env(), reuseProfile: profile })
+  try {
+    const names = readdirSync(dir)
+    expect(names.filter((name) => name.startsWith('in-progress.json.unreadable-'))).toEqual([])
+    const copies = names.filter((name) => name.startsWith('boltz-swaps.json.unreadable-'))
+    expect(copies).toHaveLength(1)
+    expect(readFileSync(join(dir, copies[0] as string), 'utf8')).toBe(swaps)
+    const items = (await view(second.app)).items
+    expect(items.map((item) => item.id)).toEqual(['unreadable-0', 'swaps-aside'])
+    expect(items[1]?.now).toContain(copies[0] as string)
+    expect(items[1]?.actions).toEqual([])
+    expect(readFileSync(join(dir, 'in-progress.json'), 'utf8')).toContain(unreadPayment)
+    // The refund key counter starts past every index the copy names, so a key of a swap in the copy is never handed out again.
+    expect(await takeRefundIndex(second.app)).toBeGreaterThanOrEqual(7)
   } finally {
     await closeElectron(second.app).catch(() => {})
   }

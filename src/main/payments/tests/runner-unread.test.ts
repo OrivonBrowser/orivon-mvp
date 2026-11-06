@@ -10,7 +10,7 @@ import type { LegState } from '../executors/executor.js'
 import { fileText } from '../in-progress-model.js'
 import { IN_PROGRESS_ASIDE_PREFIX, IN_PROGRESS_FILE } from '../in-progress-store.js'
 import type { StoreProblem } from '../kept-file.js'
-import { SWAPS_WAIT_WORDS } from '../payments-view.js'
+import { SWAP_NOT_FOUND_WORDS, SWAPS_WAIT_WORDS, swapInCopyWords } from '../payments-view.js'
 import { createPaymentRunner } from '../runner.js'
 import type { RunnerDeps } from '../runner.js'
 import { fakeExecutor, fakeFacilitator, heldOf, legOf, NOW, paymentOf, planOf, storedLeg } from './payments-fixture.js'
@@ -104,11 +104,21 @@ describe('the payments file keeps what the runner cannot read', () => {
     expect(keptRows(ctx.file())).toHaveLength(40)
   })
 
-  it('count a file set aside as a whole as one more, dismissed once', () => {
+  it('are told apart in the panel by their place and the start of the id they say they have, and none shows what it holds', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orivon-runner-unread-'))
+    seed(dir, [future(0), future(1), '{"legs":"newer-with-no-id"}'])
+    const items = rig({ dir }).runner.view().items
+    expect(items.map((item) => item.title)).toEqual(['A saved payment (1, id 00000000)', 'A saved payment (2, id 00000000)', 'A saved payment (3)'])
+    expect(JSON.stringify(items)).not.toContain('newer-with-no-id')
+  })
+
+  it('count a file set aside as a whole as one more, named by its copy, dismissed once', () => {
     const dir = mkdtempSync(join(tmpdir(), 'orivon-runner-unread-'))
     writeFileSync(join(dir, IN_PROGRESS_FILE), '{"version":9')
     const ctx = rig({ dir })
     expect(readdirSync(dir).filter((name) => name.startsWith(IN_PROGRESS_ASIDE_PREFIX))).toHaveLength(1)
+    expect(ctx.notes.map((note) => note.code)).toEqual(['in-progress-set-aside'])
+    expect(ctx.runner.view().items[0]?.now).toContain(readdirSync(dir).find((name) => name.startsWith(IN_PROGRESS_ASIDE_PREFIX)) ?? 'missing')
     expect(ctx.runner.view().items.map((item) => item.id)).toEqual(['unreadable-0'])
     expect(ctx.runner.dismiss('unreadable-0')).toBe(true)
     expect(ctx.runner.dismiss('unreadable-0')).toBe(false)
@@ -131,13 +141,13 @@ describe('a payments file that can be neither read nor set aside', () => {
 
 describe('the file of Lightning swaps, as the runner sees it', () => {
   it('names a count of unread swaps once, with no way to dismiss it', () => {
-    const ctx = rig({ swapsFile: { blocked: () => undefined, kept: () => 2 } })
+    const ctx = rig({ swapsFile: { blocked: () => undefined, kept: () => 2, aside: () => [] } })
     const items = ctx.runner.view().items
     expect(items.map((item) => item.id)).toEqual(['kept-swaps'])
     expect(items[0]?.now).toContain('2 records')
     expect(items[0]?.actions).toEqual([])
     expect(ctx.runner.dismiss('kept-swaps')).toBe(false)
-    expect(rig({ swapsFile: { blocked: () => undefined, kept: () => 0 } }).runner.view().items).toEqual([])
+    expect(rig({ swapsFile: { blocked: () => undefined, kept: () => 0, aside: () => [] } }).runner.view().items).toEqual([])
   })
 
   describe('a refund that is due while the file cannot be read', () => {
@@ -150,7 +160,7 @@ describe('the file of Lightning swaps, as the runner sees it', () => {
       const executor = fakeExecutor(BOLTZ_FACILITATOR_ID, {
         advance: lockThenDue,
         refund: (state) => {
-          if (out !== undefined) throw new LegError('refused', 'the file of swaps could not be read or set aside, so this swap cannot be found')
+          if (out !== undefined) throw new LegError('refused', 'the file of swaps could not be read or set aside, so this swap cannot be found', 'swaps-file-blocked')
           return { ...state, phase: 'refunded' }
         }
       })
@@ -161,7 +171,7 @@ describe('the file of Lightning swaps, as the runner sees it', () => {
         if (polls === 3) out = undefined
         await Promise.resolve()
       }
-      const ctx = rig({ executors: [executor], delay, swapsFile: { blocked: () => out, kept: () => 0 } })
+      const ctx = rig({ executors: [executor], delay, swapsFile: { blocked: () => out, kept: () => 0, aside: () => [] } })
       peek = () => {
         seen.view = ctx.runner.view().items[0]
         seen.problems = ctx.runner.problems()
@@ -177,14 +187,46 @@ describe('the file of Lightning swaps, as the runner sees it', () => {
       expect(ctx.logs.filter((line) => line.includes('a refund that is due was not signed'))).toEqual([])
     })
 
-    it('is parked as before when the file is readable and the executor refuses, so a swap that is not kept is not waited for', async () => {
-      const executor = fakeExecutor(BOLTZ_FACILITATOR_ID, { advance: lockThenDue, refund: () => { throw new LegError('refused', 'the swap for this payment is not kept, or is not consistent') } })
-      const ctx = rig({ executors: [executor], swapsFile: { blocked: () => undefined, kept: () => 0 } })
+    it('is parked as before when the file is readable and the swap is not consistent, so a refusal with no cause named is not waited for', async () => {
+      const executor = fakeExecutor(BOLTZ_FACILITATOR_ID, { advance: lockThenDue, refund: () => { throw new LegError('refused', 'the swap for this payment is not consistent') } })
+      const ctx = rig({ executors: [executor], swapsFile: { blocked: () => undefined, kept: () => 0, aside: () => [] } })
       ctx.runner.begin(planOf([legOf(true, BOLTZ_FACILITATOR_ID)]))
       await ctx.runner.settled()
       expect(executor.refunds).toHaveLength(1)
       expect(ctx.runner.problems()).toMatchObject([{ reason: 'check-failed' }])
       expect(ctx.logs.filter((line) => line.includes('a refund that is due was not signed'))).toHaveLength(1)
+    })
+
+    it('is parked once as a swap that is not there when the file is read and no copy of it was set aside, with no Ask again that could only fail', async () => {
+      const executor = fakeExecutor(BOLTZ_FACILITATOR_ID, { advance: lockThenDue, refund: () => { throw new LegError('refused', 'the swap for this payment is not kept', 'swap-not-found') } })
+      const ctx = rig({ executors: [executor], swapsFile: { blocked: () => undefined, kept: () => 1, aside: () => [] } })
+      ctx.runner.begin(planOf([legOf(true, BOLTZ_FACILITATOR_ID)]))
+      await ctx.runner.settled()
+      expect(executor.refunds).toHaveLength(1)
+      expect(ctx.runner.problems()).toMatchObject([{ reason: 'swap-not-found' }])
+      const item = ctx.runner.view().items[0]
+      expect(item).toMatchObject({ status: 'waiting', now: SWAP_NOT_FOUND_WORDS, actions: [] })
+      expect(item?.now).not.toContain('signature')
+    })
+
+    it('waits and says so, never parked as a failed check, when the swap is not in the file but a copy of the file that was set aside is kept', async () => {
+      let polls = 0
+      const seen: { view: unknown, problems: unknown } = { view: undefined, problems: undefined }
+      const executor = fakeExecutor(BOLTZ_FACILITATOR_ID, { advance: lockThenDue, refund: () => { throw new LegError('refused', 'the swap for this payment is not kept', 'swap-not-found') } })
+      let peek = (): void => {}
+      const delay = async (): Promise<void> => {
+        polls += 1
+        if (polls === 4) { peek(); ctx.runner.stop() }
+        await Promise.resolve()
+      }
+      const ctx = rig({ executors: [executor], delay, swapsFile: { blocked: () => undefined, kept: () => 0, aside: () => ['boltz-swaps.json.unreadable-1'] } })
+      peek = () => { seen.view = ctx.runner.view().items[0]; seen.problems = ctx.runner.problems() }
+      ctx.runner.begin(planOf([legOf(true, BOLTZ_FACILITATOR_ID)]))
+      await ctx.runner.settled()
+      expect(executor.refunds.length).toBeGreaterThanOrEqual(3)
+      expect(seen.view).toMatchObject({ status: 'waiting', now: swapInCopyWords('boltz-swaps.json.unreadable-1'), actions: [] })
+      expect(seen.problems).toMatchObject([{ reason: 'swap-in-copy' }])
+      expect(ctx.logs.filter((line) => line.includes('a refund that is due was not signed'))).toEqual([])
     })
   })
 })

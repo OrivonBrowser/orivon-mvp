@@ -1,9 +1,9 @@
 // The payments in progress, kept in `<userData>/payments/in-progress.json`, written whole and atomically (a temporary file in the same
 // folder, synced, then renamed) before the runner goes on, so the signed bytes of a leg are on disk before anything is sent. A private
-// session gives no folder: it keeps nothing in memory either that a restart could resume. A record this version cannot read stays in the file
-// as it was written, with the keys of the file and of the payments it does not know, through every save, and is never acted on: nothing the
-// person might still owe is thrown away unseen. A file this version cannot read as a whole is set aside, and a file it can neither read nor set
-// aside is left as it is and never written over.
+// session gives no folder: it keeps nothing in memory either that a restart could resume. A record this version cannot read, or reads only in
+// part (a member of it at any depth that it does not know), stays in the file as it was written through every save, with the keys of the file
+// it does not know, and is never acted on: nothing the person might still owe is thrown away unseen. A file this version cannot read as a
+// whole is set aside, and a file it can neither read nor set aside is left as it is and never written over.
 import { mkdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
@@ -11,7 +11,7 @@ import { dropKept, NO_KEPT } from '../integrations/kept-list.js'
 import type { KeptLayout } from '../integrations/kept-list.js'
 import { composeFile, EMPTY_FILE, MAX_FILE_BYTES, readFile } from './in-progress-model.js'
 import type { StoredPayment } from './in-progress-model.js'
-import { keptWords, moveAside } from './kept-file.js'
+import { keptWords, moveAside, withoutBom } from './kept-file.js'
 import type { StoreProblem } from './kept-file.js'
 
 export const IN_PROGRESS_FILE = 'in-progress.json'
@@ -21,6 +21,8 @@ export const IN_PROGRESS_ASIDE_PREFIX = `${IN_PROGRESS_FILE}.unreadable-`
 export const IN_PROGRESS_BLOCKED_WORDS = 'Orivon could not read or set aside its file of payments in progress, so it starts no payment and writes nothing over it.'
 /** The words of a report when the file has grown to the size it is read at and a write would pass it. */
 export const IN_PROGRESS_FULL_WORDS = 'Orivon\'s file of payments in progress is as large as it is read at, so it starts no payment until some of what it holds can be taken out.'
+/** The words of a report when the file was set aside as a whole: the payments in it are not followed or refunded by this version, and the copy is kept. */
+export const IN_PROGRESS_ASIDE_WORDS = 'Orivon could not read its file of payments in progress as a whole, so it kept the file as a copy beside it and went on with none. A payment or a refund that was only in the copy is not followed by this version: keep the copy.'
 
 export interface InProgressStoreOptions {
   /** `<userData>/payments`. Left out, nothing is read or written. */
@@ -42,6 +44,10 @@ export interface InProgressStore {
   kept: () => number
   /** Takes the kept record `at` out of the file, `payments` being the ones now kept. False when there is none, or the file could not be written. */
   dismissKept: (at: number, payments: readonly StoredPayment[]) => boolean
+  /** The ids the kept records say they have, in the order of the file, and undefined for one that says none: they tell the rows the person is shown apart. */
+  keptNames: () => readonly (string | undefined)[]
+  /** The name, in the folder of the file, of the copy it was set aside as at this start; undefined when it was not. */
+  asideName: () => string | undefined
   /** Why the file is left as it is, when it could be neither read nor set aside; undefined otherwise. It is read again at the next start. */
   blocked: () => string | undefined
 }
@@ -53,6 +59,7 @@ export function openInProgressStore (options: InProgressStoreOptions): InProgres
   let loaded: InProgressStore['loaded'] = EMPTY_FILE
   let layout: KeptLayout = NO_KEPT
   let blocked: string | undefined
+  let aside: string | undefined
 
   const note = (summary: string, code: string, detail: string): void => { options.noteProblem?.({ summary, code, detail }) }
   const block = (why: string, code: string): void => {
@@ -68,7 +75,7 @@ export function openInProgressStore (options: InProgressStoreOptions): InProgres
     try {
       // A file past the cap is never read into memory: it is set aside whole, as an unreadable one is.
       oversized = statSync(path).size > MAX_FILE_BYTES
-      if (!oversized) text = readFileSync(path, 'utf8')
+      if (!oversized) text = withoutBom(readFileSync(path, 'utf8'))
     } catch (error) {
       // What is not known cannot be written over: a payment in it may hold signed bytes.
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') block(`the payments in progress could not be read: ${(error as Error).message}`, 'in-progress-unreadable')
@@ -78,8 +85,9 @@ export function openInProgressStore (options: InProgressStoreOptions): InProgres
       if (read.whole) {
         loaded = { payments: [], whole: true }
         try {
-          const aside = moveAside(dir, IN_PROGRESS_FILE, IN_PROGRESS_ASIDE_PREFIX, now())
+          aside = moveAside(dir, IN_PROGRESS_FILE, IN_PROGRESS_ASIDE_PREFIX, now())
           log(`[payments] the payments in progress file was not one this version wrote, and was kept as ${aside}`)
+          note(IN_PROGRESS_ASIDE_WORDS, 'in-progress-set-aside', aside)
         } catch (error) {
           block(`the payments in progress file could not be set aside: ${(error as Error).message}`, 'in-progress-not-set-aside')
         }
@@ -127,6 +135,8 @@ export function openInProgressStore (options: InProgressStoreOptions): InProgres
       return save(payments, gone.size === 0 ? layout : dropKept<StoredPayment>(layout, (repeat) => gone.has(repeat.id)).layout)
     },
     kept: () => layout.kept.length,
+    keptNames: () => layout.kept.map((each) => each.name),
+    asideName: () => aside,
     dismissKept (at, payments) {
       if (layout.kept[at] === undefined) return false
       return save(payments, { ...layout, kept: layout.kept.filter((_, index) => index !== at) })

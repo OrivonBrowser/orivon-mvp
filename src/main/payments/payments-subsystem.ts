@@ -84,6 +84,8 @@ export interface PaymentsServices {
   readonly ruleSettings: PaymentRulesSettings
   /** The file of Lightning swaps: why it cannot be read now, how many of its records are kept unread, and the copies of it that were set aside. */
   readonly swapsFile: SwapsFile
+  /** Takes the next refund key index of the file of Lightning swaps, which rewrites the file. Only the test seam calls it, to have the real file written. */
+  readonly takeRefundIndex: () => number
 }
 
 export interface PaymentsOptions {
@@ -211,7 +213,8 @@ export function createPaymentsServices (options: PaymentsOptions): PaymentsServi
     rules: rules.rules,
     priority: registry.priority,
     ruleSettings,
-    swapsFile: { blocked: boltzSwaps.blocked, kept: boltzSwaps.kept, aside: boltzSwaps.aside }
+    swapsFile: { blocked: boltzSwaps.blocked, kept: boltzSwaps.kept, aside: boltzSwaps.aside },
+    takeRefundIndex: boltzSwaps.takeIndex
   }
 }
 
@@ -327,7 +330,8 @@ export const paymentsSubsystem: Subsystem = {
 
 /** The rules as the Integrations page reaches them: the services are read at each call, because the page starts before they do. */
 export const livePaymentRules: PaymentRulesSettings = {
-  rules: () => started?.rules() ?? NO_RULES,
+  unread: () => started?.ruleSettings.unread() ?? { whole: false, kept: { ethereum: 0, 'bitcoin-onchain': 0, lightning: 0 } },
+  rules: () => started?.ruleSettings.rules() ?? NO_RULES,
   shielding: () => started?.ruleSettings.shielding() ?? [],
   set: (paymentType, kind, rule) => started?.ruleSettings.set(paymentType, kind, rule) ?? 'not-saved'
 }

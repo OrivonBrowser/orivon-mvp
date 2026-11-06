@@ -134,6 +134,14 @@ function loadRowsOf (value: unknown): LoadRow[] | undefined {
 
 const INVALID: DomainReply = { ok: false, reason: 'invalid-request' }
 const reply = (refusal: ChangeRefusal): DomainReply => ({ ok: false, reason: refusal })
+
+/** The rules the page may draw, and, only when the file holds rules this version cannot read, where it does. */
+function paymentRulesReply (settings: PaymentRulesSettings): DomainReply {
+  const unread = settings.unread()
+  const doubt = unread.whole || Object.values(unread.kept).some((count) => count > 0)
+  const answer = { ok: true as const, rules: settings.rules(), shielding: settings.shielding(), ...(doubt ? { unread } : {}) }
+  return answer
+}
 const TURNED_OFF: DomainReply = { ok: false, reason: 'turned-off' }
 
 export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomain {
@@ -205,7 +213,7 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
           return deps.scoreFilters.set(id, on) ? { ok: true } : { ok: false, reason: 'failed' }
         }
         case 'paymentRules':
-          return deps.paymentRules === undefined ? { ok: false, reason: 'unavailable' } : { ok: true, rules: deps.paymentRules.rules(), shielding: deps.paymentRules.shielding() }
+          return deps.paymentRules === undefined ? { ok: false, reason: 'unavailable' } : paymentRulesReply(deps.paymentRules)
         case 'setPaymentRule': {
           // Payments are not available in a private window, so a rule set there would be for nothing.
           if (service.privateSession) return reply('private-session')

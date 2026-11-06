@@ -162,8 +162,8 @@ export interface ViewContext {
   readonly setAside?: string
   /** Payments whose current leg waits for the file of Lightning swaps to be readable, by payment id. */
   readonly swapsWait?: ReadonlySet<string>
-  /** Refunds that wait for a swap that is not in the file while a copy of it is kept, by payment id, with the name of the latest copy. */
-  readonly swapInCopy?: ReadonlyMap<string, string>
+  /** Refunds that wait for a swap that is not in the file while a copy of it is kept, by payment id; the panel names the latest of `asideSwaps`. */
+  readonly swapInCopy?: ReadonlySet<string>
   /** How many records of the file of Lightning swaps are kept unread. */
   readonly keptSwaps?: number
   /** The copies of the file of Lightning swaps that were set aside, oldest first. */
@@ -178,7 +178,7 @@ function itemOf (payment: StoredPayment, context: ViewContext): PaymentItemView 
   const reason = context.parked.get(payment.id)
   const parked = reason !== undefined
   const waitsOnFile = context.swapsWait?.has(payment.id) === true
-  const inCopy = context.swapInCopy?.get(payment.id)
+  const inCopy = context.swapInCopy?.has(payment.id) === true ? (context.asideSwaps ?? []).at(-1) ?? 'a copy' : undefined
   const lost = reason === 'swap-not-found'
   const legs = payment.legs.map((stored) => ({ icon: icon(stored, parked), text: legText(stored.leg) }))
   const title = `${payment.amount} ${payment.unit.symbol} to ${siteWords(payment.payer)}`

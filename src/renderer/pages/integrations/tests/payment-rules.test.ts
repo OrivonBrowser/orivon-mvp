@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { firstFacilitators, offersPreferLightning, parseFeeLimit, ruleOf, ruleWords, toggledFacilitators } from '../payment-rules.js'
+import { firstFacilitators, offersPreferLightning, parseFeeLimit, ruleOf, ruleWords, toggledFacilitators, unreadWords } from '../payment-rules.js'
 import type { PaymentRules } from '../payment-rules.js'
 import type { IntegrationRow } from '../types.js'
 
@@ -46,5 +46,27 @@ describe('the facilitators a rule names', () => {
     expect(toggledFacilitators(['a'], 'b')).toEqual(['a', 'b'])
     expect(toggledFacilitators(['a', 'b'], 'a')).toEqual(['b'])
     expect(toggledFacilitators(['a'], 'a')).toBeNull()
+  })
+})
+
+describe('the rules this version cannot read', () => {
+  const unread = { whole: false, kept: { ethereum: 0, 'bitcoin-onchain': 0, lightning: 0 } }
+
+  it('says nothing when every rule was read', () => {
+    expect(unreadWords(undefined, 'ethereum')).toBeUndefined()
+    expect(unreadWords(unread, 'ethereum')).toBeUndefined()
+  })
+
+  it('counts them for the type they stand in, and says every route of it is treated as breaking a rule and is paid only by setting that aside once', () => {
+    const words = unreadWords({ ...unread, kept: { ...unread.kept, ethereum: 2 } }, 'ethereum') ?? ''
+    expect(words).toContain('2 rules')
+    expect(words).toContain('Ethereum payments')
+    expect(words).toContain('pay without the rule once')
+    expect(unreadWords({ ...unread, kept: { ...unread.kept, ethereum: 1 } }, 'ethereum')).toContain('1 rule ')
+    expect(unreadWords({ ...unread, kept: { ...unread.kept, ethereum: 2 } }, 'lightning')).toBeUndefined()
+  })
+
+  it('says the file as a whole is in doubt, for every type, when it is', () => {
+    for (const type of ['ethereum', 'bitcoin-onchain', 'lightning'] as const) expect(unreadWords({ ...unread, whole: true }, type)).toContain('whole')
   })
 })

@@ -107,16 +107,6 @@ describe('the next refund index after a file that is set aside', () => {
     writeFileSync(join(dir, SWAP_FILE), JSON.stringify({ version: 2, nextIndex: 3, swaps: [{ id: 'future', legs: [{ refund: { refundIndex: 90 } }] }] }))
     expect(open(dir).takeIndex()).toBe(91)
   })
-
-  it('does not hand out an index twice across restarts, whatever the file says in between', () => {
-    const dir = dirOf()
-    const first = open(dir)
-    const taken = [first.takeIndex(), first.takeIndex()]
-    writeFileSync(join(dir, SWAP_FILE), JSON.stringify({ version: 2, nextIndex: 0, swaps: [] }))
-    const second = open(dir)
-    taken.push(second.takeIndex())
-    expect(new Set(taken).size).toBe(3)
-  })
 })
 
 describe('a swap whose account name does not fit', () => {

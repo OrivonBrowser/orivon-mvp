@@ -60,9 +60,12 @@ describe('the lockup of a swap', () => {
     const error = await refusal(r.executor().start(await r.confirm(), r.signal))
     expect(error.reason).toContain('could not be read or set aside')
     expect(error.reason).not.toContain('not consistent')
+    expect(error.code).toBe('swaps-file-blocked')
     expect(r.w.lockupSigns).toBe(0)
     r.w.blocked = undefined
-    expect((await refusal(r.executor().start(await r.confirm(), r.signal))).reason).toContain('not kept, or is not consistent')
+    const missing = await refusal(r.executor().start(await r.confirm(), r.signal))
+    expect(missing.reason).toContain('is not kept')
+    expect(missing.code).toBe('swap-not-found')
   })
 
   it('refuses an invoice with a bad checksum, one for another payment hash, and one that lapses before the lockup would confirm', async () => {

@@ -7,6 +7,8 @@ import type { Rule } from '../../../payments/rules.js'
 import { createPaymentRulesStore, paymentRulesPath, parseRule } from '../payment-rules-store.js'
 
 const quiet = (): void => {}
+const UNREAD: Rule = { kind: 'unread' }
+const IN_DOUBT = { ethereum: [UNREAD], 'bitcoin-onchain': [UNREAD], lightning: [UNREAD] }
 const profile = (): string => mkdtempSync(join(tmpdir(), 'orivon-payment-rules-'))
 const open = (userData: string) => createPaymentRulesStore({ path: paymentRulesPath(userData), log: quiet })
 
@@ -68,7 +70,7 @@ describe('the rules a person sets for each payment type', () => {
     writeFileSync(join(userData, 'payments'), 'a file where the folder should be')
     const store = open(userData)
     expect(store.set('ethereum', 'never-custodial', never)).toBe('not-saved')
-    expect(store.rules()).toEqual(NO_RULES)
+    expect(store.rules()).toEqual(IN_DOUBT)
   })
 })
 
@@ -81,7 +83,7 @@ describe('a rules file that cannot be read and was not copied aside', () => {
     const store = createPaymentRulesStore({ path, log: quiet })
     expect(store.set('ethereum', 'never-custodial', never)).toBe('not-saved')
     expect(readFileSync(path, 'utf8')).toBe('x'.repeat(9 * 1024 * 1024))
-    expect(store.rules()).toEqual(NO_RULES)
+    expect(store.rules()).toEqual(IN_DOUBT)
   })
 })
 
@@ -131,25 +133,25 @@ describe('the file', () => {
     writeFileSync(paymentRulesPath(userData), text)
   }
 
-  it('that cannot be read as JSON leaves no rules, and a copy is kept beside it for the person to mend', () => {
+  it('that cannot be read as JSON leaves no rules read and every type in doubt, and a copy is kept beside it for the person to mend', () => {
     const userData = profile()
     write(userData, '{ not json')
-    expect(open(userData).rules()).toEqual(NO_RULES)
+    expect(open(userData).rules()).toEqual(IN_DOUBT)
     expect(readFileSync(`${paymentRulesPath(userData)}.corrupt`, 'utf8')).toBe('{ not json')
   })
 
-  it('of a version this build does not read leaves no rules, and is not written over by a read', () => {
+  it('of a version this build does not read leaves no rules read and every type in doubt, and is not written over by a read', () => {
     const userData = profile()
     write(userData, JSON.stringify({ version: 2, rules: { ethereum: [never] } }))
-    expect(open(userData).rules()).toEqual(NO_RULES)
+    expect(open(userData).rules()).toEqual(IN_DOUBT)
   })
 
-  it('reads the rules that hold, and leaves a rule that does not, a type it does not know and a list that is no list in the file, never in force', () => {
+  it('reads the rules that hold, and leaves a rule that does not, a type it does not know and a list that is no list in the file, the types that keep one in doubt', () => {
     const userData = profile()
     const logged: string[] = []
     write(userData, JSON.stringify({ version: 1, rules: { ethereum: [never, { kind: 'max-fee', limit: '0', unit: 'USD' }, { kind: 'never-custodial' }], monero: [never], lightning: 'no' } }))
     const store = createPaymentRulesStore({ path: paymentRulesPath(userData), log: (message) => { logged.push(message) } })
-    expect(store.rules()).toEqual({ ...NO_RULES, ethereum: [never] })
+    expect(store.rules()).toEqual({ ...NO_RULES, ethereum: [never, UNREAD], lightning: [UNREAD] })
     expect(logged.join('\n')).toContain('4 records')
   })
 })

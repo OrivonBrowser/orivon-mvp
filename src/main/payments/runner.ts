@@ -5,7 +5,6 @@
 // The paying tab is a live tab of this launch only and is never written: after a restart, and whenever the tab is gone, a signature
 // that is due is asked over the wallet's activity page.
 import { randomBytes } from 'node:crypto'
-import { BOLTZ_FACILITATOR_ID } from '../../payments/facilitators/boltz.js'
 import type { Facilitator } from '../../payments/facilitator.js'
 import type { PaymentRules, RuleContext } from '../../payments/rules.js'
 import { isConfirmedPayment } from './confirmed-payment.js'
@@ -23,6 +22,8 @@ import { problemsOf } from './runner-problems.js'
 import type { Problem } from './runner-problems.js'
 import { paymentsViewOf } from './payments-view.js'
 import type { ParkReason } from './payments-view.js'
+import type { BoltzSwapStore } from './swap-store.js'
+import { waitingOnSwaps } from './swaps-wait.js'
 import type { PaymentsView } from '../wallet/wallet-popover-view.js'
 
 export { confirmedPayment, isConfirmedPayment } from './confirmed-payment.js'
@@ -56,13 +57,8 @@ export interface RunnerDeps {
   readonly swapsFile?: SwapsFile
 }
 
-/** What the runner asks of the file of Lightning swaps. */
-export interface SwapsFile {
-  readonly blocked: () => string | undefined
-  readonly kept: () => number
-  /** The copies of the file that were set aside because it could not be read as a whole, oldest first. */
-  readonly aside: () => readonly string[]
-}
+/** What the runner asks of the file of Lightning swaps: why it cannot be read, how many records it keeps unread, and the copies of it set aside. */
+export type SwapsFile = Pick<BoltzSwapStore, 'blocked' | 'kept' | 'aside'>
 
 export interface PaymentRunner {
   begin: (payment: ConfirmedPayment) => BeginResult
@@ -323,19 +319,6 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
     return 'next'
   }
 
-  /** Whether the leg needs its record in the file of swaps, and the file cannot be read now: a Boltz leg that is sent or due a refund can be neither followed nor refunded without it. */
-  const waitsOnSwaps = (stored: StoredLeg): boolean => stored.leg.facilitator === BOLTZ_FACILITATOR_ID && (stored.state === 'broadcast' || stored.state === 'confirming' || stored.state === 'refund-pending') && deps.swapsFile?.blocked() !== undefined
-
-  /** The payments whose current leg waits on the file of swaps. */
-  function waitingOnSwaps (): Set<string> {
-    const waiting = new Set<string>()
-    for (const payment of payments) {
-      const current = payment.legs.find((leg) => !isFinishedState(leg.state))
-      if (current !== undefined && waitsOnSwaps(current)) waiting.add(payment.id)
-    }
-    return waiting
-  }
-
   async function refund (payment: StoredPayment, at: number, signal: AbortSignal): Promise<Move> {
     const stored = payment.legs[at] as StoredLeg
     const executor = deps.executorFor(stored.leg.facilitator)
@@ -471,27 +454,16 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
     changed()
   }
 
-  const problems = (): readonly Problem[] => problemsOf(payments, { parked, slow, swapsWait: waitingOnSwaps(), swapInCopy, unreadable: unreadableCount(), unreadableSince })
+  const problems = (): readonly Problem[] => problemsOf(payments, { parked, slow, swapsWait: waitingOnSwaps(payments, deps.swapsFile), swapInCopy, unreadable: unreadableCount(), unreadableSince })
 
   return {
     begin,
     resume,
-    view: () => {
-      const copies = deps.swapsFile?.aside() ?? []
-      const latest = copies[copies.length - 1]
-      return paymentsViewOf(payments, {
-        parked,
-        unreadable: unreadableCount(),
-        unreadableNames: store.keptNames(),
-        ...(setAside ? { setAside: store.asideName() ?? 'a copy' } : {}),
-        accounts: refundAccounts,
-        swapsWait: waitingOnSwaps(),
-        swapInCopy: new Map([...swapInCopy].map((id) => [id, latest ?? 'a copy'])),
-        keptSwaps: deps.swapsFile?.kept() ?? 0,
-        asideSwaps: copies,
-        fileBlocked: store.blocked() !== undefined
-      })
-    },
+    view: () => paymentsViewOf(payments, {
+      parked, accounts: refundAccounts, swapsWait: waitingOnSwaps(payments, deps.swapsFile), swapInCopy, fileBlocked: store.blocked() !== undefined,
+      unreadable: unreadableCount(), unreadableNames: store.keptNames(), ...(setAside ? { setAside: store.asideName() ?? 'a copy' } : {}),
+      keptSwaps: deps.swapsFile?.kept() ?? 0, asideSwaps: deps.swapsFile?.aside() ?? []
+    }),
     askAgain (id) {
       if (inert || !parked.has(id) || drivers.has(id) || find(id) === undefined) return false
       start(id)

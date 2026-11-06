@@ -299,6 +299,20 @@ describe('a later leg that waited for its signature', () => {
     expect(ctx.runner.problems()).toMatchObject([{ facilitator: 'fake', reason: 'rule-broken' }])
   })
 
+  it('is not asked either when a rule appears that this version cannot read, and is asked once the person set it aside for the payment', async () => {
+    const { ctx, executor, id } = await parked()
+    ctx.setRules({ ...NO_RULES, ethereum: [{ kind: 'unread' }] })
+    expect(ctx.runner.askAgain(id)).toBe(true)
+    await ctx.runner.settled()
+    expect(executor.started).toHaveLength(3)
+    expect(ctx.runner.problems()).toMatchObject([{ facilitator: 'fake', reason: 'rule-broken' }])
+    const waived = await parked(planOf(TWO, { waived: ['unread'] }), {})
+    waived.ctx.setRules({ ...NO_RULES, ethereum: [{ kind: 'unread' }] })
+    expect(waived.ctx.runner.askAgain(waived.id)).toBe(true)
+    await waived.ctx.runner.settled()
+    expect(waived.executor.started.length).toBeGreaterThan(3)
+  })
+
   it('is quoted and prepared again when its quote ran out while it waited, and the signature asked is for the new leg', async () => {
     const { ctx, executor, begun, id } = await parked(planOf([legOf(false), legOf(true, 'fake', { expiresAt: NOW + 300_000 })]))
     const asked = executor.started[1]?.leg.expiresAt as number

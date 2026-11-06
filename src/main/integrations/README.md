@@ -326,14 +326,34 @@ this build knows, so a key a newer build added inside one is lost at the first c
 
 **The payments stores keep what they cannot read.** The Boltz swaps file (`payments/swap-store.ts`), the file of payments in progress
 (`payments/in-progress-model.ts`, `in-progress-store.ts`) and the payment rules file (`payments/payment-rules-store.ts`) read their lists with
-`scanKept` and write them with `composeKept` ([`kept-list.ts`](kept-list.ts)): a record this build cannot read, a repeat of a readable id, and a record past the
-number it holds stay in the file as it was written, in its place, through every save, and so do the keys of the file and of a record it does not know. No
-count drops one. A write that would pass the size the file is read at is refused and says so in a report note. A kept
+`scanKept` and write them with `composeKept` ([`kept-list.ts`](kept-list.ts)): a record this build cannot read, a repeat of a readable id, and the keys of
+the file it does not know stay in the file as it was written, in its place, through every save. No count drops one. A write that would pass the size the file
+is read at is refused and says so in a report note. A file that starts with a byte order mark is read as the file it is, and is written without the mark. A kept
 record never refunds, sends, retries or counts toward a budget. Taking out a record this build can read takes its repeats with it, so a restart does not bring
-one back. A file that cannot be read as a whole is renamed under a free name (`kept-file.ts`'s `moveAside`), and one that can be neither read nor set aside is
-left as it is, blocks writes, and says so; the swaps file is read again once a minute, and a refund that waits on it is not parked. A refund key index a swap
-spent is never handed out again, whatever the file says. Each store notes how many records it keeps (code `kept-records`), and the Payments view names the
-records of the payments file and a swap whose refund cannot run. Known limit: a rule kept as unreadable does not hold the payments it would have bound.
+one back.
+
+What counts as unreadable is decided by doubt, not by what was understood. A payment is read only when writing it again gives the very payment that was read, so
+one with a member this build does not know at any depth (a key of a leg, the replacement a lockup holds) is kept whole and never resumed, and the payments that
+still have work to do are read before the ones that have none when the file holds more than the build keeps. A swap whose Account name is a text longer than the build
+writes is kept unread. A rule with a member this build does not know is kept unread, as is a second rule of a kind. A member written twice in a file would be
+read as its last, so a swaps file or a payments file that does it is set aside, and a rules file that does it is left as it is.
+
+A file that cannot be read as a whole is renamed under a free name (`kept-file.ts`'s `moveAside`) and a report note says so (`swaps-set-aside`,
+`in-progress-set-aside`, `rules-set-aside`); the Payments view names the copies of the swaps file that are beside it, and the refund index counter starts past every
+index a copy names, and a long way past when no counter in it can be read (a skipped index costs nothing). A file that can be neither read nor set aside is
+left as it is, blocks writes, and says so; the swaps file is read again once a minute. A refund that waits on a swaps file it cannot read is not parked. A refund
+whose swap is not in a file that reads waits and names the copy of the file when one was set aside, and otherwise is shown as a swap this build cannot find,
+with nothing to ask again. A refund key index a swap spent is never handed out again, whatever the file says.
+
+A rule that is not read is not off. The rules store adds one opaque rule (kind `unread`) after the rules of a payment type that keeps one it cannot read or a
+member of that type that holds no list, and to every type when the file was set aside in this launch, is left as it is, or has a member beside its rules. It
+breaks every route of its type, so the sheet lists each as breaking "a rule this version cannot read", and a payment is made only by setting it aside once (the
+two presses of a red sheet). A later leg of a payment that did not set it aside ends as `rule-broken`. A person cannot set the opaque rule, and the rules page
+says how many rules of a type it cannot read. A type this build has no payments for adds none.
+
+Each store notes how many records it keeps (code `kept-records`), and the Payments view names the records of the payments file by place and by the start of the
+id they say they have, and a swap whose refund cannot run. Known limit, of this build: the person cannot remove a kept swap record or a kept rule from the
+app, and removing a kept payment deletes it for every version; the files can be mended by hand.
 
 **Stores under `src/main` that still erase what they cannot read on the next save.** Each is an open item; none is changed by the stores above.
 The list is what was read, not every store: a store in neither this table nor the paragraph after it was not read, and its absence says nothing about whether it

@@ -13,8 +13,7 @@ export interface StoreProblem {
   readonly detail: string
 }
 
-/** The text of a file without the byte order mark an editor on Windows puts first: `JSON.parse` refuses it, and a file it starts is a file of this build all the same. */
-export const withoutBom = (text: string): string => text.charCodeAt(0) === 0xfeff ? text.slice(1) : text
+export { withoutBom } from '../integrations/stored-file.js'
 
 /** Whether the JSON object `text` writes a member's key more than once: parsing keeps the last, so a save would erase the earlier ones. */
 export function repeatsMember (text: string): boolean {

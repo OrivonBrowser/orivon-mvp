@@ -51,6 +51,8 @@ export interface DevPayments {
   readonly askAgain: (id: string) => boolean
   readonly dismiss: (id: string) => boolean
   readonly resume: () => void
+  /** Takes the next refund key index of the file of Lightning swaps, as a Lightning swap does when it is begun: the real file is written, with what it keeps unread. */
+  readonly takeRefundIndex: () => number
   /** How each payment begun in this run ended. */
   readonly outcomes: Array<{ readonly id: string, readonly outcome: 'paid' | 'failed' }>
 }
@@ -194,7 +196,7 @@ export function withDevQuoters (own: readonly Facilitator[], quoters: readonly F
 }
 
 /** The fake facilitators and executors and the hook that starts a payment over them, in a build that carries the seam; undefined in an ordinary build. */
-export function devPaymentsSeam (services: Pick<PaymentsServices, 'portsFor'>): DevPaymentsSeam | undefined {
+export function devPaymentsSeam (services: Pick<PaymentsServices, 'portsFor' | 'takeRefundIndex'>): DevPaymentsSeam | undefined {
   if (!SEAM_ENABLED) return undefined
   const plain = executorOf(FAKE_ID, false, services.portsFor)
   const locking = executorOf(FAKE_LOCK_ID, true, services.portsFor)
@@ -218,6 +220,7 @@ export function devPaymentsSeam (services: Pick<PaymentsServices, 'portsFor'>): 
         askAgain: runner.askAgain,
         dismiss: runner.dismiss,
         resume: runner.resume,
+        takeRefundIndex: services.takeRefundIndex,
         begin: (plan) => {
           const ids = plan.legs === 2 ? [FAKE_ID, plan.lockLast === true ? FAKE_LOCK_ID : FAKE_ID] : [plan.lockLast === true ? FAKE_LOCK_ID : FAKE_ID]
           const legs = ids.map((facilitator, at) => legOf(at, at === ids.length - 1, facilitator))
