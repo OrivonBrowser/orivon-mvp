@@ -154,6 +154,7 @@
     { "prefix": ".github/workflows/live-session.yml", "run": [] },
     { "prefix": "resources", "run": ["window", "extensions", "toolbar", "shell-pages"] },
     { "prefix": "resources/swarm-node", "run": ["web3"] },
+    { "prefix": "resources/gnosis-light-client", "run": ["web3"] },
     { "prefix": "resources/ipfs-node", "run": ["web3"] },
     { "prefix": "resources/nym-tunnel", "run": [] },
     { "prefix": "resources/wit", "run": [] },

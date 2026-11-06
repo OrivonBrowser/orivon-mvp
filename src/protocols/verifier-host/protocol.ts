@@ -8,17 +8,22 @@ import type { DdocReport, ServedFrom } from '../resolution/providers.js'
 import type { LoadRow } from '../resolution/load-order.js'
 import type { HeldTransport } from '../resolution/walk.js'
 import type { LocalNodeState } from '../local-node/protocol.js'
+import type { LightClientNetwork } from './chain-params.js'
+import type { GnosisHostConfig, LightClientConfig, LightClientState } from './light-client-protocol.js'
 import type { CheckpointFound, CheckpointGiven, CheckpointWanted } from './checkpoint-protocol.js'
 import type { GatherCall, GatherConfig, GatherFailure, GatherRecordType } from './gather-protocol.js'
 import type { DnslinkValuesAnswer, NameOwnerAnswer, PublisherRequest } from './name-owner-protocol.js'
 import type { CodeCallMessage, CodeCancelMessage, CodeReplyMessage, ETH_READONLY_CODE, EthProviderEntry, EthProvidersMessage } from './eth-node-protocol.js'
 import type { NameResolverConfig, NameResolversMessage } from './name-resolver-protocol.js'
+import type { IpfsImport, IpfsPin } from './keep-protocol.js'
 
 export * from './checkpoint-protocol.js'
 export * from './gather-protocol.js'
+export * from './light-client-protocol.js'
 export * from './eth-node-protocol.js'
 export * from './name-owner-protocol.js'
 export * from './name-resolver-protocol.js'
+export * from './keep-protocol.js'
 
 /** The longest URL a pointer may carry, as a browser's own address limit is. */
 export const MAX_POINTER_URL = 2048
@@ -41,13 +46,10 @@ export const MAX_LOAD_ROWS = 64
 export const MAX_CROSS_CHECKS = 200
 export const MAX_CROSS_CHECK_DIFFERED = 16
 export const MAX_CROSS_CHECK_PATH = 512
-/** The most bytes a read for a principal's code hands back, and the most one add takes in. */
+/** The most bytes a read for a principal's code hands back. */
 export const MAX_CODE_READ_BYTES = 4 * 1024 * 1024
 /** The longest content type a file read for a page may carry, as `DATA_GATHERING_0_1` declares it. */
 export const MAX_CONTENT_TYPE = 128
-export const MAX_ADD_BYTES = 1024 * 1024
-/** The most pins one listing holds. */
-export const MAX_PINS = 1000
 /** The most partition keys one `swarm-forget` names: a partition has a key for the direct route and one for each tunnel. */
 export const MAX_FORGET_SITES = 256
 /** What a name's records answer may hold: the records, the longest value and protocol, and the longest name of the node that answered. */
@@ -77,24 +79,6 @@ export type TunnelRoute = 'nym' | 'socks5' | 'integration'
  * (`HostConfig.profileFronts`).
  */
 export type FetchRoute = 'direct' | TunnelRoute
-
-export interface LightClientConfig {
-  /** Asked in order: a request that fails or errors goes to the next. */
-  readonly executionRpcs: readonly string[]
-  readonly consensusRpc: string
-  /** A finalized beacon block root, chosen by the shell. */
-  readonly checkpoint: string
-  /** The chain the servers and the checkpoint are of (`chain-params.ts`: an Ethereum network, or `gnosis`). Absent: mainnet. */
-  readonly network?: EthNetwork | 'gnosis'
-  /**
-   * Of the addresses above, those the person named that are on this computer or their home network (`localhost`, or a loopback or
-   * private address literal). They are reached by `local-rpc-fetch.ts` and by nothing else, never through a proxy or a tunnel; the host
-   * checks each is such a literal and refuses to start the client if one is not, or if a local address above is missing from here.
-   */
-  readonly localEndpoints?: readonly string[]
-  /** Whether the execution servers, and the consensus server, are the person's own and not Orivon's (the person's replace Orivon's, they are never added to them). Absent: Orivon's. */
-  readonly ownServers?: { readonly execution: boolean, readonly consensus: boolean }
-}
 
 /**
  * The header the shell stamps on a request of a site that holds a broad grant the person has not confirmed for a server's files: its
@@ -256,20 +240,9 @@ export interface HostConfig extends NameResolverConfig {
     readonly off?: Readonly<Partial<Record<EthTestNetwork, string>>>
     readonly fixtureRpcs?: Readonly<Partial<Record<EthTestNetwork, string>>>
   }
+  /** Gnosis Chain's light client, started by a read that names `gnosis` and stopped after a while with none. */
+  readonly gnosis?: GnosisHostConfig
 }
-
-export type LightClientState =
-  | { readonly state: 'off' }
-  | { readonly state: 'starting' }
-  | { readonly state: 'syncing', readonly since: number }
-  /** `at`: when the newest verified block was produced, in ms, so a head that stopped advancing shows its age. `clockLeadMs`: how far this computer's clock is behind the chain's, negative when it is ahead, when the light client allows for it. */
-  | { readonly state: 'synced', readonly block: number, readonly at: number, readonly clockLeadMs?: number }
-  /**
-   * `bootstrapMissing`: Helios could not start because the consensus server answered 404 to the bootstrap of the checkpoint it was given.
-   * `ownServersFailed`: a server the person named is why: every execution server they named is in trouble or none is mainnet, or their
-   * beacon server did not give the bootstrap, or, for a chain that ships no checkpoint, a checkpoint. Absent when the clock, or one of Orivon's servers, may be the cause.
-   */
-  | { readonly state: 'failed', readonly reason: string, readonly retryAt: number | undefined, readonly bootstrapMissing?: true, readonly ownServersFailed?: true }
 
 /**
  * What comparing the files a site was served with the same files from a second source found so far (`LoadChoice.crossCheck`).
@@ -323,8 +296,8 @@ export interface EthAnsweredBy {
   readonly provider: 'helios' | 'fixture'
   readonly proven: boolean
   readonly block?: number
-  /** The test network the answer is of; left out for mainnet. */
-  readonly network?: EthTestNetwork
+  /** The network the answer is of (a test network, or Gnosis Chain); left out for mainnet. */
+  readonly network?: EthTestNetwork | 'gnosis'
 }
 
 export type EthRpcReply =
@@ -337,13 +310,6 @@ export type EthRpcReply =
 export type CodeFailure = 'refused' | 'unavailable' | 'unverifiable' | 'not-found' | 'limit'
 
 export type CodeReply<T extends object = Record<never, never>> = (T & { readonly ok: true }) | { readonly ok: false, readonly failure: CodeFailure, readonly reason: string }
-
-/** A pin the IPFS node holds in a partition. */
-export interface IpfsPin {
-  readonly cid: string
-  readonly blocks?: number
-  readonly bytes?: number
-}
 
 /** The record types a name lists beside its owner's default: the text records that name content. `link` is only shown, and the contenthash is the default. */
 export const LISTED_RECORD_TYPES = ['ipfs', 'bzz', 'arw', 'magnet', 'https', 'http', 'ddoc'] as const
@@ -392,6 +358,8 @@ export type HostRequest =
   | { readonly kind: 'ipfs-get', readonly cid: string, readonly path?: string, readonly partition: string, readonly route?: TunnelRoute, readonly maxBytes: number }
   /** Adds `bytes` (at most `MAX_ADD_BYTES`) to the IPFS node in `partition`; the CID is answered only after the bytes were read back and compared. */
   | { readonly kind: 'ipfs-add', readonly partition: string, readonly bytes: Uint8Array, readonly route?: TunnelRoute }
+  /** Has the IPFS node keep the folder or file the CAR `bytes` (at most `MAX_IMPORT_BYTES`) holds, pinned in `partition`; the CID is answered only when it is the root the CAR's own header names. */
+  | { readonly kind: 'ipfs-import', readonly partition: string, readonly bytes: Uint8Array, readonly route?: TunnelRoute }
   /** Has the IPFS node fetch, check and keep `cid` in `partition`, or let go of it with `unpin`. `deadlineMs` is the time the caller was given: a pin waits for its turn and runs within it, and never past the host's own bound. */
   | { readonly kind: 'ipfs-pin', readonly cid: string, readonly partition: string, readonly unpin?: boolean, readonly deadlineMs?: number, readonly route?: TunnelRoute }
   | { readonly kind: 'ipfs-pins', readonly partition: string, readonly route?: TunnelRoute }
@@ -399,8 +367,8 @@ export type HostRequest =
   | { readonly kind: 'swarm-get', readonly reference: string, readonly path?: string, readonly partition: string, readonly route?: TunnelRoute, readonly maxBytes: number }
   /** Deletes the Swarm chunks and followed feed updates the host keeps on disk under the partition keys `sites` (at most `MAX_FORGET_SITES`; `chunkStoreKeys` makes them): a Delete of a site. Answered once the rows are gone. */
   | { readonly kind: 'swarm-forget', readonly sites: readonly string[] }
-  /** A read of Ethereum a page asked for, answered by the light client of the route, or `eth_sendRawTransaction`, sent once to one execution server of that route and never retried (`light-client/single-send.ts`). `ccipRead` false: an `eth_call` that needs an offchain lookup answers its revert data instead of following it. `network`: absent is mainnet; a test network is answered by its own light client, and only while test networks are on. */
-  | { readonly kind: 'eth-rpc', readonly method: string, readonly params: readonly unknown[], readonly route?: TunnelRoute, readonly ccipRead?: boolean, readonly network?: EthNetwork }
+  /** A read of Ethereum a page asked for, answered by the light client of the route, or `eth_sendRawTransaction`, sent once to one execution server of that route and never retried (`light-client/single-send.ts`). `ccipRead` false: an `eth_call` that needs an offchain lookup answers its revert data instead of following it. `network`: absent is mainnet; a test network is answered by its own light client, and only while test networks are on, and `gnosis` by Gnosis Chain's. */
+  | { readonly kind: 'eth-rpc', readonly method: string, readonly params: readonly unknown[], readonly route?: TunnelRoute, readonly ccipRead?: boolean, readonly network?: LightClientNetwork }
   /** The records of a top-level-domain name (`vitalik.eth`) a page asked for, read the way a load of the name reads them and never more: a name's resolver and its records, not an Ethereum call a page chooses. */
   | { readonly kind: 'name-records', readonly name: string, readonly route?: TunnelRoute }
   | PublisherRequest
@@ -418,6 +386,7 @@ export interface HostReplies {
   'eth-rpc': EthRpcReply
   'ipfs-get': CodeReply<{ readonly bytes: Uint8Array }>
   'ipfs-add': CodeReply<{ readonly cid: string }>
+  'ipfs-import': CodeReply<{ readonly imported: IpfsImport }>
   'ipfs-pin': CodeReply<{ readonly pin: IpfsPin }>
   'ipfs-pins': CodeReply<{ readonly pins: readonly IpfsPin[] }>
   'swarm-get': CodeReply<{ readonly bytes: Uint8Array }>
@@ -474,6 +443,8 @@ export type FromHost =
   | { readonly type: 'reply', readonly id: number, readonly ok: true, readonly value: unknown }
   | { readonly type: 'reply', readonly id: number, readonly ok: false, readonly message: string }
   | { readonly type: 'status', readonly status: LightClientState }
+  /** What Gnosis Chain's light client is doing (the shared route's one): `off` when it was never started or has stopped after a while with no read. Sent when it changes. */
+  | { readonly type: 'gnosis-status', readonly status: LightClientState }
   | CheckpointFound
   | { readonly type: 'ipns-sequence', readonly key: string, readonly sequence: string }
   | { readonly type: 'swarm-feed-index', readonly feed: string, readonly index: string }

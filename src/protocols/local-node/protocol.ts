@@ -60,7 +60,11 @@ export type ChainResult =
 /** One function of the chain's standard code, asked of the browser: its arguments in the shape the standard declares, its answer in the shape the standard returns. A signal that fires when the answer is no longer wanted. */
 export type ChainAnswer = (fn: string, args: readonly unknown[], signal: AbortSignal) => Promise<ChainResult>
 
-/** How long a call for the chain may take before the node's import answers a reason and main stops it. *Provisional*: the node does nothing else while it waits, and the answer times of the provider that serves the chain, once there is one, would settle the figure. */
+/**
+ * How long a call for the chain may take before the node's import answers a reason and main stops it. The node does nothing else while it waits. The browser's own light client
+ * answered every function in under 0.4 s but a log window, and a window of 1024 blocks over a quiet contract in 2.4 s, from one run on one connection; a window over a
+ * contract with a log in nearly every block takes more than 30 s and is cut here. *Provisional*: the node's own scan of the history, run against the light client, would settle it.
+ */
 export const CHAIN_CALL_TIMEOUT_MS = 20_000
 
 export type ToNode =

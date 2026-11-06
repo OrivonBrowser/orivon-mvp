@@ -79,6 +79,7 @@ describe('buildHostConfig', () => {
     store: () => store,
     listeningGate: new ListeningGate(1_000),
     lightClientSwitchedOff: () => true,
+    gnosis: { servers: new EthServersSource(), artifact: async () => ({ ok: false, reason: 'no files' }), files: [] },
     ethProviders: () => undefined,
     ethTestnets: () => false,
     throughTunnel: () => {}

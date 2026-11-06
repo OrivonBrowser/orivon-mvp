@@ -10,6 +10,7 @@ import type { LightClientState } from '../../protocols/verifier-host/protocol.js
 import type { SwarmNodeState } from '../../protocols/swarm-node/protocol.js'
 import type { IpfsNodeState } from '../../protocols/ipfs-node/protocol.js'
 import { displayEndpoint } from '../../protocols/verifier-host/light-client/endpoint-mask.js'
+import type { GnosisClientView } from './gnosis-view.js'
 
 export interface LightClientView {
   /** One word for the badge: off, waiting, starting, syncing, synced, failed, down. `waiting`: on, with no host running until a .eth address needs it. */
@@ -28,6 +29,8 @@ export interface LightClientView {
   readonly checkpointAgeSeconds?: number
   /** Whether that checkpoint was fetched at run time from beacon servers that agreed, rather than shipped or stored by the light client. */
   readonly checkpointFetched?: true
+  /** Gnosis Chain's light client, once something has read the chain in this run. */
+  readonly gnosis?: GnosisClientView
   /** The Swarm node Orivon runs, when this run uses it. */
   readonly swarmNode?: SwarmNodeView
   /** Orivon's IPFS node, when the person reads IPFS from it. */
@@ -50,6 +53,8 @@ export interface VerifierFacts {
   readonly switchedOff: boolean
   /** Which of the Ethereum servers below the person named in Settings: said in the labels and the sentences, and the way back is named when they fail. */
   readonly ownServers?: { readonly execution: boolean, readonly consensus: boolean }
+  /** Gnosis Chain's light client, present once something has read the chain in this run. */
+  readonly gnosis?: { readonly status: LightClientState, readonly view: GnosisClientView }
   readonly swarmNode?: SwarmNodeState
   /** Present when the person reads IPFS from the node: what it is doing, and whether it may ask a lookup service. */
   readonly ipfsNode?: { readonly state: IpfsNodeState, readonly lookupService: boolean }
@@ -185,6 +190,7 @@ export function lightClientView (facts: VerifierFacts, now: number): LightClient
     ...(facts.checkpoint?.ok === true && facts.checkpoint.source === 'fetched' && { checkpointFetched: true as const }),
     checkpoint: checkpointLine(facts.checkpoint, facts.checkpointFetchProblem, facts.ownServers?.consensus === true),
     about: ABOUT,
+    ...(facts.gnosis !== undefined && { gnosis: facts.gnosis.view }),
     ...(facts.swarmNode !== undefined && { swarmNode: swarmNodeView(facts.swarmNode) }),
     ...(facts.ipfsNode !== undefined && { ipfsNode: ipfsNodeView(facts.ipfsNode.state, facts.ipfsNode.lookupService) }),
     endpoints: [

@@ -22,6 +22,7 @@ import { originOf, type BuiltinEnvironment, type BuiltinVerifier } from './built
 import { createCryptoAccessProvider } from './builtin-providers/crypto-access.js'
 import { createDataFetchProvider } from './builtin-providers/data-fetch.js'
 import { createEthNetProvider } from './builtin-providers/eth-net.js'
+import { createGnosisNetProvider } from './builtin-providers/gnosis-net.js'
 import { createIpfsProvider } from './builtin-providers/ipfs.js'
 import { createEnsNamesProvider } from './builtin-providers/names.js'
 import { createSwarmProvider } from './builtin-providers/swarm.js'
@@ -29,6 +30,7 @@ import { createWeb3ScoreProvider } from './builtin-providers/web3-score.js'
 import { isConnectionLevel, type ConnectionSource } from './connection-levels.js'
 import { createHostedProviders, servedByRoutes } from './hosted-providers.js'
 import { installModels } from './install-models.js'
+import { installWebFetch } from './install-web-fetch.js'
 import type { ModelInputs } from './install-models.js'
 import { createRegistryProviders } from './registry-providers.js'
 import { answersGroup } from './standard-router.js'
@@ -43,6 +45,8 @@ export interface InstallStandardsInputs {
   readonly nodes?: NodeSources
   /** What the person's model connections are given of the browser; without it there are none. */
   readonly models?: ModelInputs
+  /** The folder of the profile, where what the person answered about the websites a page reader may read is kept; without it the answers last for the run. */
+  readonly profileFolder?: string
   readonly now?: () => number
 }
 
@@ -56,7 +60,7 @@ function cryptoCodesOn (ctx: SubsystemContext, browserOnly: (code: string) => bo
 }
 
 /** Adds the providers the browser ships, rates them, and publishes `ctx.websiteScore` as a call of `WEB3_SCORE_0_1`. Throws when the standards have not started. */
-export function installStandards (ctx: SubsystemContext, { websiteScore, connectionScores, verifier, nodes, models, now = Date.now }: InstallStandardsInputs): void {
+export function installStandards (ctx: SubsystemContext, { websiteScore, connectionScores, verifier, nodes, models, profileFolder, now = Date.now }: InstallStandardsInputs): void {
   const standards = ctx.standards
   if (standards === undefined) throw new Error('the standards have not started')
   // Read at each call: the routes may be published after the standards.
@@ -69,7 +73,7 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, connect
       if (origin !== undefined) standards.served.note(origin, code, group, name)
     }
   }
-  for (const provider of [createWeb3ScoreProvider(websiteScore, env), createEthNetProvider(verifier, env), createEnsNamesProvider(verifier, env), createIpfsProvider(verifier, env), createSwarmProvider(verifier, env)]) {
+  for (const provider of [createWeb3ScoreProvider(websiteScore, env), createEthNetProvider(verifier, env), createGnosisNetProvider(verifier, env), createEnsNamesProvider(verifier, env), createIpfsProvider(verifier, env), createSwarmProvider(verifier, env)]) {
     standards.providers.add(provider)
   }
   const made = nodes === undefined ? [] : createNetworkNodes({ ...env, ...nodes, report: nodeConditions.reporter, siteTunnel: servedByRoutes(ctx).siteTunnel, callInternal: async (...call) => await standards.router.callInternal(...call) })
@@ -91,8 +95,13 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, connect
   }), { core: true })
   // Content a page fetches by its address is read by the browser through the person's rows for its type, never by a provider an integration adds.
   standards.providers.add(createDataFetchProvider(verifier, env), { core: true })
+  // A public page is read as text by the browser too, for an integration that asks, after the person said yes to its website.
+  installWebFetch(ctx, standards, env, profileFolder)
   rateBuiltins(standards.connectionLevels)
   standards.connectionLevels.attach(connectionSourceOf(ctx, connectionScores))
+
+  // The daily budgets of metered groups are the broker's, which starts after the standards: the router asks for them at each call.
+  standards.budgetsFrom(() => ctx.broker?.use.budgets)
 
   // A node or the ENS resolver answers while its row in the registry is on, and in the place the person gave it. The Web3 Score rows are not bound here: the one provider above answers through the lookup, which asks every score row that is on, and it answers after the rows.
   if (ctx.integrations !== undefined) {

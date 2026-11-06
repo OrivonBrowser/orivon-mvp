@@ -52,6 +52,10 @@ export interface UseOptions {
  * and one that keeps sending is cut off. It does nothing on a stream that has
  * ended. After it the iteration finishes with no error and `result` rejects
  * `'closed'`, as a call whose caller left does.
+ *
+ * A stream of a metered group (see `CodeHandle`) is counted against the day's
+ * budget when it ends: by what its final value reports, or in full when it is
+ * cancelled, cut off, fails, or is left without reading its final value.
  */
 export interface CodeStream<Item = unknown, Final = unknown> extends AsyncIterable<Item> {
   /** The final value, once the last item has been delivered; the error that ended the stream otherwise. */
@@ -76,6 +80,17 @@ export interface CodeStream<Item = unknown, Final = unknown> extends AsyncIterab
  * `'limit'` while `USE_LIMITS.inFlightPerCode` calls on that code are already
  * in flight. A call the page cancels, or one that times out, keeps its place
  * among them until the integration has finished its work.
+ *
+ * Some groups are metered, a language model's tokens for one: the person's
+ * grant of such a group carries a daily budget, and the browser counts what each
+ * call used against it. A call, or a stream, started once the day's total has
+ * reached the budget rejects `'limit'` with `platformCode` `BUDGET_REASON`, before
+ * any provider is asked, until local midnight or until the person raises the
+ * budget. A call under way when the budget is crossed finishes. What a call used
+ * is what the provider reports; a provider that reports nothing, and a call that
+ * is cancelled, times out, fails or is cut off, count in full at the most the
+ * request allows the call to use. The page is told neither the budget nor the
+ * total, only that a call was refused.
  */
 export type CodeHandle = { readonly code: StandardCode } &
 Readonly<Record<string, (...args: unknown[]) => Promise<unknown> | CodeStream>>
@@ -113,6 +128,13 @@ export interface OrivonUse {
     options?: UseOptions
   ): Promise<UseResult<Codes>>
 }
+
+/**
+ * The `platformCode` of the `'limit'` a call rejects with once the daily budget of a metered group is spent. It is
+ * part of the contract, unlike every other `platformCode`: a page may switch on it to tell a spent budget from too
+ * many calls in flight.
+ */
+export const BUDGET_REASON = 'budget'
 
 /**
  * Bounds on `orivon.use`, on the calls of the handles it returns and on the

@@ -231,7 +231,7 @@ function isEthRpcReply (value: unknown): value is EthRpcReply {
   if (value['ok'] !== true || !isRecord(value['answeredBy'])) return false
   const by = value['answeredBy']
   if ((by['provider'] !== 'helios' && by['provider'] !== 'fixture') || typeof by['proven'] !== 'boolean' || (by['block'] !== undefined && !isCount(by['block']))) return false
-  if (by['network'] !== undefined && !ETH_TEST_NETWORKS.includes(by['network'] as never)) return false
+  if (by['network'] !== undefined && by['network'] !== 'gnosis' && !ETH_TEST_NETWORKS.includes(by['network'] as never)) return false
   const lookup = value['offchainLookup']
   if (lookup !== undefined && (typeof lookup !== 'string' || lookup.length > MAX_REVERT_HEX || !HEX_DATA.test(lookup))) return false
   return isBoundedJson(value['result'], { nodes: 0 })
@@ -246,6 +246,10 @@ function isCodeReply (value: unknown, shaped: (reply: Record<string, unknown>) =
   if (!isRecord(value)) return false
   if (value['ok'] === false) return CODE_FAILURES.has(value['failure']) && typeof value['reason'] === 'string' && value['reason'].length <= MAX_SOURCE_MESSAGE
   return value['ok'] === true && shaped(value)
+}
+
+function isImported (value: unknown): boolean {
+  return isRecord(value) && typeof value['cid'] === 'string' && CID_TEXT.test(value['cid']) && isCount(value['blocks']) && isCount(value['bytes'])
 }
 
 function isPin (value: unknown): boolean {
@@ -405,6 +409,7 @@ export function isHostReplyValue<K extends HostRequest['kind']> (kind: K, value:
     case 'ipfs-get': case 'swarm-get': return isCodeReply(value, isFileBytes)
     case 'record-fetch': return isCodeReply(value, isFetched)
     case 'ipfs-add': return isCodeReply(value, (reply) => typeof reply['cid'] === 'string' && CID_TEXT.test(reply['cid']))
+    case 'ipfs-import': return isCodeReply(value, (reply) => isImported(reply['imported']))
     case 'ipfs-pin': return isCodeReply(value, (reply) => isPin(reply['pin']))
     case 'ipfs-pins': return isCodeReply(value, (reply) => Array.isArray(reply['pins']) && reply['pins'].length <= MAX_PINS && reply['pins'].every(isPin))
     case 'swarm-forget': return isRecord(value) && isCount(value['removed'])
@@ -427,7 +432,7 @@ export function isFromHost (message: unknown): message is FromHost {
   switch (message.type) {
     case 'listening': return typeof message['fingerprint'] === 'string'
     case 'failed': return (message['stage'] === 'start' || message['stage'] === 'listen') && typeof message['message'] === 'string'
-    case 'status': return isLightClientState(message['status'])
+    case 'status': case 'gnosis-status': return isLightClientState(message['status'])
     case 'checkpoint': return typeof message['root'] === 'string' && BLOCK_ROOT_PATTERN.test(message['root']) && typeof message['timestamp'] === 'number'
     case 'ipns-sequence': return typeof message['key'] === 'string' && isDecimal(message['sequence'])
     case 'node-wanted': return typeof message['node'] === 'string'
@@ -440,7 +445,7 @@ export function isFromHost (message: unknown): message is FromHost {
     case 'code-cancel': return isCount(message['id'])
     case 'gather-call': return isGatherAsk(message)
     case 'gather-cancel': return isCount(message['id'])
-    case 'checkpoint-wanted': return isCount(message['id']) && ETH_TEST_NETWORKS.includes(message['network'] as EthTestNetwork)
+    case 'checkpoint-wanted': return isCount(message['id']) && (message['network'] === 'gnosis' || ETH_TEST_NETWORKS.includes(message['network'] as EthTestNetwork))
     case 'reply':
       if (typeof message['id'] !== 'number') return false
       if (message['ok'] === true) return 'value' in message

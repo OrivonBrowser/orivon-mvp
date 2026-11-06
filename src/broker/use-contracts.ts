@@ -50,7 +50,8 @@ export type CodeGrantDecision = 'not-now' | 'this-time' | 'remembered'
 /** What the person answered: how long, and which groups of which asked code they left on. */
 export interface CodeGrantAnswer {
   readonly decision: CodeGrantDecision
-  readonly groups: ReadonlyArray<{ readonly code: string, readonly groups: readonly string[] }>
+  /** `budgets` holds the daily budget the person set for a metered group among `groups`; a metered group left out of it gets the browser's default. */
+  readonly groups: ReadonlyArray<{ readonly code: string, readonly groups: readonly string[], readonly budgets?: Readonly<Record<string, number>> }>
   /** Whether the page that showed the question had been loaded from a source Orivon checked. Set by main's asker, never read from a page; recorded with each group allowed. */
   readonly givenUnder?: GivenUnder
 }
@@ -175,6 +176,40 @@ export interface UseAuthorization {
   release (): void
 }
 
+/** A call the router started under a daily budget: it says what the call used when the call is over. */
+export interface BudgetTicket {
+  /** Adds what the call used to today's total, once: a second call does nothing. A call that is never counted used nothing. */
+  count (amount: number): void
+}
+
+/** What one holder has used today of one metered group, for `orivon://report`: numbers and a kind, never a name, an address or content. */
+export interface BudgetReading {
+  readonly kind: 'site' | 'integration' | 'extension'
+  /** The code of the module that defines the group. */
+  readonly code: string
+  readonly group: string
+  readonly used: number
+  /** The largest budget the holder's grants of the group give, or null when it holds none now. */
+  readonly budget: number | null
+  /** Calls refused today for a spent budget. */
+  readonly refused: number
+}
+
+/**
+ * The daily budgets of metered groups as the router needs them. Main's alone: the router is given it, no transport calls it, and a
+ * page never learns its budget or its total.
+ */
+export interface UseBudgets {
+  /**
+   * Called for a call of a metered function, before any provider is asked. Throws `limit` with `platformCode` `BUDGET_REASON` once
+   * what the holder has used today of the group has reached the budget of its grant, and `denied` for a holder with no such grant.
+   * `caller` is the principal that holds the grant: a site, an integration or an extension; anything else throws `internal`.
+   */
+  open (caller: Principal, code: string, group: string): BudgetTicket
+  /** Today's use of every holder that has used a metered group or been refused one. */
+  readings (): readonly BudgetReading[]
+}
+
 export interface BrokerUseMethods {
   plan (origin: string, codes: readonly string[], groups?: readonly string[]): CodeGrantPlan
   /** Records the answer for the groups that were in `plan` and are still groups a page may use. Not now ends all asking for the visit. */
@@ -200,6 +235,13 @@ export interface BrokerUseMethods {
   forgetCodeEverywhere (code: string): void
   /** The sites that hold a grant of exactly `code`, remembered or this-time. Main's alone, for finding what an Account's removal reaches; no transport calls it. */
   holders (code: string): readonly string[]
+  /**
+   * Changes the daily budget of a metered group a holder has been granted: a site's, given by its origin, or an integration's, given by
+   * its principal. Whether the holder had the grant. Main's alone, no transport calls it; throws `invalid` for a number that is no budget.
+   */
+  setDailyBudget (holder: string, code: string, group: string, dailyBudget: number): boolean
+  /** The daily budgets the router counts against. */
+  readonly budgets: UseBudgets
   /** One group, or every group of the code when `group` is absent; whether anything was removed. */
   revoke (origin: string, code: string, group?: string): boolean
   /**
