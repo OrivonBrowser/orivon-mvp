@@ -28,13 +28,6 @@ export interface UseCapabilityOptions {
 /** One uniform refusal: a denial that varied by reason would make the boundary a probe. */
 const denied = (): Error => fail('denied', 'this code is not granted to this caller')
 
-/**
- * Groups of a code that only an integration may hold, by the module's code. A site's grant carries no daily budget yet, and a
- * model call spends the person's plan or money, so a site's plan reads the code as unknown and its answer grants nothing.
- * Lifted once a grant of a metered group carries a budget.
- */
-const INTEGRATION_ONLY_GROUPS: Readonly<Record<string, readonly string[]>> = { LLM_0_1: ['respond'] }
-
 /** A call the broker let through and has not released: its group, and what stops it when the group is taken away. */
 interface OpenCall {
   readonly code: string
@@ -55,18 +48,16 @@ export function createUseCapability ({ ledger, standards, now, canonical: canoni
     }
   })
 
-  /** The groups of `code` `principal` may use: not browser-only, not held back from all but integrations, and (when the page narrowed) among `wanted`. */
-  function pageGroups (principal: Principal, code: string, wanted?: readonly string[]): readonly string[] {
+  /** The groups of `code` a page may use: not browser-only, and (when the page narrowed) among `wanted`. */
+  function pageGroups (code: string, wanted?: readonly string[]): readonly string[] {
     if (standards === undefined || parseStandardCode(code) === null) return []
-    const moduleCode = standards.lookup(code)?.code
-    const heldBack = moduleCode !== undefined && Object.hasOwn(INTEGRATION_ONLY_GROUPS, moduleCode) && parsePrincipal(principal)?.kind !== 'integration' ? INTEGRATION_ONLY_GROUPS[moduleCode] ?? [] : []
-    return standards.groupsFor(code).filter((group) => !standards.isBrowserOnly(code, group) && !heldBack.includes(group) && (wanted === undefined || wanted.includes(group)))
+    return standards.groupsFor(code).filter((group) => !standards.isBrowserOnly(code, group) && (wanted === undefined || wanted.includes(group)))
   }
 
   /** After a Not now the whole visit is declined, so every row not granted in full is, known or unknown alike: the plan says nothing about what this browser supports. */
   function planCode (principal: Principal, code: string, wanted: readonly string[] | undefined, visitDeclined: boolean): PlanCode {
     const declined = ledger.isDeclined(principal, code)
-    const ids = standards === undefined ? [] : pageGroups(principal, code, wanted)
+    const ids = standards === undefined ? [] : pageGroups(code, wanted)
     const view = ids.length === 0 ? null : standards?.describe(code)
     if (view === null || view === undefined) return { code, known: false, groups: [], declined: declined || visitDeclined }
     const groups = ids.flatMap((id): PlanGroup[] => {
@@ -104,7 +95,7 @@ export function createUseCapability ({ ledger, standards, now, canonical: canoni
     for (const { code, groups: left, budgets: set } of answer.groups) {
       const offered = plan.codes.find((row) => row.code === code)
       if (offered === undefined) continue
-      const allowed = pageGroups(principal, code).filter((group) => left.includes(group) && offered.groups.some((candidate) => candidate.id === group))
+      const allowed = pageGroups(code).filter((group) => left.includes(group) && offered.groups.some((candidate) => candidate.id === group))
       if (allowed.length === 0) continue
       ledger.grant(principal, code, allowed, {
         duration: answer.decision === 'remembered' ? 'remembered' : 'this-time',
@@ -224,7 +215,7 @@ export function createUseCapability ({ ledger, standards, now, canonical: canoni
 
   function handleOf (principal: Principal, code: string, { provided, groups }: { readonly provided: boolean, readonly groups?: readonly string[] }): CodeHandleSpec | null {
     if (!provided || standards === undefined) return null
-    const granted = pageGroups(principal, code, groups).filter((group) => ledger.has(principal, code, group))
+    const granted = pageGroups(code, groups).filter((group) => ledger.has(principal, code, group))
     if (granted.length === 0) return null
     const functions = standards.functionsFor(code, granted)
     if (functions.length === 0) return null
@@ -237,7 +228,7 @@ export function createUseCapability ({ ledger, standards, now, canonical: canoni
     if (standards === undefined) throw fail('unavailable', 'this browser holds no standards')
     const spec = standards.lookup(code)?.functions
     const group = spec !== undefined && Object.hasOwn(spec, fn) ? spec[fn]?.group : undefined
-    if (group === undefined || !pageGroups(principal, code).includes(group) || !standards.functionsFor(code, [group]).includes(fn) || !ledger.has(principal, code, group)) throw denied()
+    if (group === undefined || !pageGroups(code).includes(group) || !standards.functionsFor(code, [group]).includes(fn) || !ledger.has(principal, code, group)) throw denied()
     const shape = standards.checkCall(code, fn, args)
     if (!shape.ok) throw fail('invalid', `${fn}: ${shape.reason}`)
     const key = chainRoot === undefined ? `${principal}\n${code}` : `${principal}\n${chainRoot}\n${code}`

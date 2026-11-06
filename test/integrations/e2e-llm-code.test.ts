@@ -2,7 +2,7 @@
 // test/apps/integrations/scripted-model/ installs two scripted models (a router-ordered pair that provide it with no network) and an
 // integration, `asker`, that declares the code in its `uses`. A page of a bare site calls the asker; the asker reads `respond` on its own
 // behalf with `for await`, items in order and then the final value. The router falls back to the second model before the first item and never
-// after, and a Web3site that asks for the code is offered no `respond`.
+// after, and a Web3site that asks for the code is offered `respond` under a daily budget.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-llm-code.test.ts
 import { afterAll, beforeAll, expect, it } from 'vitest'
@@ -12,6 +12,7 @@ import { QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { SCRIPTED_MODELS } from '../apps/integrations/scripted-model/site.mjs'
 import { grantCode, openSite, readRows } from './code-support.js'
 import { askUseTracked, callCode } from './use-support.js'
+import { ended, runWhen, startRun } from './stream-support.js'
 import { ASK_CODE, MODEL_CODE, launchModels, modelWhen } from './model-support.js'
 import type { ModelRun } from './model-support.js'
 
@@ -101,18 +102,35 @@ it('[app:llm-0-1-falls-back-before-the-first-item] when the model first in the p
 }, QA_TEST_TIMEOUT_MS)
 
 // Last: the site that asks is opened in the tab in front, and the pages before it are gone from it.
-it('[app:llm-0-1-respond-is-not-offered-to-a-site] a Web3site that asks for LLM_0_1 is shown no respond, is answered null after Allow and holds no grant of it, while the integration of the same browser keeps its', async () => {
+it('[app:llm-0-1-respond-is-offered-to-a-site-under-a-budget] a Web3site that asks for LLM_0_1 is offered the Use your AI model row, is given a handle holding models and respond once the person allows it, reads an answer of respond to its end, and finds the next one refused limit once the daily budget of its grant is spent, while the integration of the same browser keeps its own use', async () => {
   expect(await callCode(asker.site, asker.view, ASK_CODE, 'holds', [])).toEqual({ value: '["models","respond"]' })
   const { site, view } = await openSite(run.app, run.chrome, 'model-site')
   try {
     const asked = askUseTracked(site, view, [MODEL_CODE])
     const panel = await waitQuestion(run.app)
-    expect((await readRows(panel)).map((row) => row.words)).not.toContain('Use your AI model')
+    expect((await readRows(panel)).map((row) => row.words)).toContain('Use your AI model')
     await answerQuestion(run.app, 'Allow on this site')
-    expect(await asked.outcome).toEqual({ handles: [null] })
-    expect(await grantCode(run.app, site.origin, MODEL_CODE, ['respond'])).toEqual([])
-    expect(await callCode(site, view, MODEL_CODE, 'models', [])).toEqual({ error: 'no-handle' })
+    const outcome = await asked.outcome
+    expect(outcome).toMatchObject({ handles: [{ code: MODEL_CODE }] })
+    expect('handles' in outcome ? outcome.handles[0]?.functions.slice().sort() : null).toEqual(['models', 'respond'])
+    expect(await callCode(site, view, MODEL_CODE, 'models', [])).toMatchObject({ value: expect.any(Array) })
   } finally {
     await site.close()
   }
+
+  const spender = await openSite(run.app, run.chrome, 'model-spender', [{ code: MODEL_CODE, groups: ['respond'], budgets: { respond: 3 } }])
+  try {
+    const request = [{ role: 'user', parts: [{ type: 'text', text: 'hello' }] }]
+    await startRun(spender.site, spender.view, 'first', MODEL_CODE, 'respond', [{ input: request }], { watchResult: true })
+    const first = await runWhen(spender.site, spender.view, 'first', (seen) => ended(seen) && seen.result !== 'pending')
+    expect(first.loop).toBe('done')
+    expect(first.result).toMatchObject({ ok: true, value: { stopReason: 'end' } })
+    await startRun(spender.site, spender.view, 'second', MODEL_CODE, 'respond', [{ input: request }], { watchResult: true })
+    const second = await runWhen(spender.site, spender.view, 'second', (seen) => ended(seen) && seen.result !== 'pending')
+    expect(second.items, 'a refused call reaches no model').toEqual([])
+    expect(second.result).toEqual({ ok: false, code: 'limit' })
+  } finally {
+    await spender.site.close()
+  }
+  expect(await callCode(asker.site, asker.view, ASK_CODE, 'holds', [])).toEqual({ value: '["models","respond"]' })
 }, QA_TEST_TIMEOUT_MS)
