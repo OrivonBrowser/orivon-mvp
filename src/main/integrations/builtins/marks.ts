@@ -12,6 +12,7 @@ const MARK_OF_ROW: Readonly<Record<string, string>> = {
   'builtin:load-ipfs-gateways': 'ipfs',
   'builtin:swarm-node': 'swarm',
   'builtin:load-swarm-node': 'swarm',
+  'builtin:load-ethfs': 'ethereum',
   'builtin:helios': 'helios',
   'builtin:esplora': 'mempool',
   'builtin:chainlink-prices': 'chainlink',

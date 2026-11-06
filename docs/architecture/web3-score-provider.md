@@ -227,6 +227,7 @@ gave like this, and only such a verdict; a level the client observed itself is d
 | `arw:7hY2dQxLwq0tZ5Nf_3vKpB8mR1cJ4sEoUaGiTkWnXyA` | `68d3be4e` | `68` |
 | `btmh:12200123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef` | `26e6b79d` | `26` |
 | `btih:0123456789abcdef0123456789abcdef01234567` | `4f44e2c6` | `4f` |
+| `ethfs:0123456789abcdef0123456789abcdef01234567` | `5386d69d` | `53` |
 | `integration:26054c511f3394b66c6a022a48d82e559d637ac4b111657482ec6b7a7447fbcf#swap-quotes` | `4fb50266` | `4f` |
 | `integration:decl:26054c511f3394b66c6a022a48d82e559d637ac4b111657482ec6b7a7447fbcf` | `43134bb4` | `43` |
 | `integration:builtin:ethfs` | `178c8cf0` | `17` |
@@ -246,6 +247,7 @@ An identifier is `<type>:<value>`, ASCII with no whitespace.
 | `arw` | An Arweave transaction id: 43 characters of base64url, exactly | `website` | yes |
 | `btmh` | A torrent's SHA-256 multihash in lowercase hex: `1220` and 64 hex characters, 68 in all | `website` | yes |
 | `btih` | A torrent's SHA-1 info-hash in lowercase hex: 40 characters. An older, weaker hash than `btmh` | `website` | yes |
+| `ethfs` | The pointer of an EthFS file on Ethereum in lowercase hex: 40 characters, without the `0x` (the address `eth://0x<pointer>` names). The pointer commits to the file's bytes | `website` | yes |
 | `caip10` | A CAIP-10 account of an EVM contract: `eip155:`, the chain's number without leading zeros, `:`, and `0x` with 40 lowercase hex characters (`eip155:1:0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48`). The contract an operation calls; another namespace is not looked up | `operation` | yes |
 | `caip2` | A CAIP-2 chain, such as `eip155:1`: a network a connection reaches | `connection` | no |
 | `origin` | An `https://host[:port]` origin: a service a connection reaches | `connection` | no |
@@ -462,8 +464,8 @@ What follows bounds this build of Orivon, not the standard.
   shown are the files the identifier names: an installed app's bundle hash, or the CID a `.eth`
   name or an `ipfs://` address resolved to. On a local origin in developer mode, the bundle hash
   in the tree that origin serves stands in, and the page says it is developer mode.
-- **A source's report is checked.** An installed source of content says what it loaded (for a site loaded through
-  one, `arw:`, `btmh:` or `btih:` identity, beside the CID and the bundle hash above), and the lookup is
+- **A source's report is checked.** An installed source of content, and the EthFS source Orivon ships, says what it loaded (for a site loaded through
+  one, `arw:`, `btmh:`, `btih:` or `ethfs:` identity, beside the CID and the bundle hash above), and the lookup is
   made for that identity only when it passes `src/standards/record-identity.ts`: it has a form the record type
   lists, and where the name's record names the content by its hash (a CID, an Arweave transaction id, an infohash) it is
   exactly that identity. Under a pointer record (an IPNS key, a DNSLink, a Swarm feed) the source

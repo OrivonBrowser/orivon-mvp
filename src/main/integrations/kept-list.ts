@@ -70,7 +70,7 @@ export function writtenList (list: readonly unknown[], text: string, key: string
 }
 
 /** The value of a member of an object as written: `member` is the member's text, a key, a colon and the value. */
-function memberValue (member: string): string {
+export function memberValue (member: string): string {
   let at = 1
   while (at < member.length && member.charAt(at) !== '"') at += member.charAt(at) === '\\' ? 2 : 1
   return member.slice(member.indexOf(':', at) + 1)
