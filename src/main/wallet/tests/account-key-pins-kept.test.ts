@@ -271,7 +271,7 @@ describe('why an Account is held to no key', () => {
     expect(pins.heldBack(C)).toBeUndefined()
   })
 
-  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)('is told for every Account when the file can be neither read nor set aside', () => {
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)('is told for every Account when the file can be neither copied nor read as one this version knows, and does not say to restart', () => {
     const dir = folder()
     writeFileSync(join(dir, ACCOUNT_KEYS_FILE), 'not json')
     chmodSync(dir, 0o500)
@@ -279,7 +279,8 @@ describe('why an Account is held to no key', () => {
     const pins = createAccountKeyPins({ dir, log: (line) => { lines.push(line) } })
     chmodSync(dir, 0o700)
     lines.length = 0
-    expect(pins.heldBack(A)).toMatch(/restart/i)
+    expect(pins.heldBack(A)).toMatch(/Wallet page.*set it aside/)
+    expect(pins.heldBack(A)).not.toMatch(/restart/i)
     expect(pins.put(A, NAME, K1)).toBe(false)
     expect(lines).toHaveLength(1)
     expect(lines[0]).toContain(A)
@@ -305,6 +306,7 @@ describe('why an Account is held to no key', () => {
     chmodSync(join(dir, ACCOUNT_KEYS_FILE), 0o600)
     expect(pins.heldBack(A) ?? '').not.toMatch(/moved aside/)
     expect(pins.heldBack(A) ?? '').toMatch(/left as it is/)
+    expect(pins.heldBack(A) ?? '').toMatch(/restart Orivon/)
   })
 
   it('is nothing for an Account whose keys are held', () => {

@@ -74,10 +74,10 @@ function ethProvider (deps: WalletProvidersDeps): CodeProvider {
       const net = fn === 'signTransactions' ? memoized(reads) : reads
       const built = createEthCrypto({ net })
       const crypto = deps.cryptos?.cryptoFor(code, built, context) ?? built
-      const session = await openSession(deps, crypto, code, context)
+      const verb = Object.hasOwn(ETH_VERBS, fn) ? ETH_VERBS[fn] : undefined
+      const session = await openSession(deps, crypto, code, context, verb === undefined && fn !== 'signTransactions' ? 'address' : 'key')
       if (fn === 'getAddresses') return [session.text]
       if (fn === 'signTransactions') return await signPlan(deps.flow, { session, context, crypto, net, transactions: args[0] as readonly unknown[] })
-      const verb = Object.hasOwn(ETH_VERBS, fn) ? ETH_VERBS[fn] : undefined
       if (verb === undefined) return unknownFunction()
       const ready = await prepared(crypto, fn, args, session)
       const signature = await confirmAndSign(deps.flow, { session, context, code, verb, request: ready.request, style: 'parts' })
@@ -103,7 +103,8 @@ function btcProvider (deps: WalletProvidersDeps): CodeProvider {
       const parties = partiesOfCall(deps, context)
       const getTransaction = deps.reads.transaction(context, parties)
       // The funding transactions are read for this caller alone: the Crypto cannot tell callers apart, and the cap is per site.
-      const session = await openSession(deps, createBtcCrypto({ publicKey: async () => null, getTransaction }), code, context)
+      const verb = Object.hasOwn(BTC_VERBS, fn) ? BTC_VERBS[fn] : undefined
+      const session = await openSession(deps, createBtcCrypto({ publicKey: async () => null, getTransaction }), code, context, verb === undefined ? 'address' : 'key')
       if (fn === 'getAddresses') return [session.text]
       if (fn === 'getAddressLists') return [...await deps.service.usableLists(code)]
       if (fn === 'swapRefundKey') {
@@ -120,7 +121,6 @@ function btcProvider (deps: WalletProvidersDeps): CodeProvider {
         const built = await crypto.build(args as readonly PlainValue[], session.source)
         return built.ok ? built.result : refused(built.reason)
       }
-      const verb = Object.hasOwn(BTC_VERBS, fn) ? BTC_VERBS[fn] : undefined
       if (verb === undefined) return unknownFunction()
       const ready = await prepared(crypto, fn, args, session)
       const btc = await btcContextOf(session, fn === 'signSwapRefund' ? refundPayScript(ready.request.payload) ?? undefined : undefined, ready.request.ownIndexes)
@@ -131,6 +131,9 @@ function btcProvider (deps: WalletProvidersDeps): CodeProvider {
   }
 }
 
+/** The NOSTR_0_1 calls that use the key, as against the one that reads the public key. */
+const NOSTR_KEY_USES: ReadonlySet<string> = new Set(['signEvent', 'nip44Encrypt', 'nip44Decrypt'])
+
 function nostrProvider (deps: WalletProvidersDeps): CodeProvider {
   const code = 'NOSTR_0_1'
   const builtin = createNostrCrypto()
@@ -139,7 +142,7 @@ function nostrProvider (deps: WalletProvidersDeps): CodeProvider {
     async call (_code, fn, args, context) {
       mustBeWanted(context)
       const crypto = deps.cryptos?.cryptoFor(code, builtin, context) ?? builtin
-      const session = await openSession(deps, crypto, code, context)
+      const session = await openSession(deps, crypto, code, context, NOSTR_KEY_USES.has(fn) ? 'key' : 'address')
       if (fn === 'getPublicKey') return nostrKeyAnswer(session.publicKey) ?? refused('failed')
       if (fn === 'signEvent') {
         const ready = await prepared(crypto, fn, args, session)

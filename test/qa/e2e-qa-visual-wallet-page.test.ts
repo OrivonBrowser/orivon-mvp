@@ -144,6 +144,39 @@ for (const scheme of SCHEMES) {
   }, QA_TEST_TIMEOUT_MS * 2)
 }
 
+for (const scheme of SCHEMES) {
+  it(`orivon://wallet leaves a file of Account keys that another version wrote as it is, and offers the one way out (${scheme})`, async () => {
+    const { app, chrome } = await launchShell({
+      scheme,
+      env: { ORIVON_TEST_PASSWORD_KEYRING: '1', ORIVON_TEST_WALLET_MNEMONIC: '' },
+      seedProfile: async (dir) => {
+        await mkdir(join(dir, 'wallet'), { recursive: true })
+        await writeFile(join(dir, 'wallet', 'account-keys.json'), JSON.stringify({ version: 2, pins: {} }))
+      }
+    })
+    try {
+      await runPhase('visual state of the wallet page over a file of Account keys of another version', async (check) => {
+        const page = await openWallet(app, chrome)
+        await page.locator('.view .banner.error').waitFor()
+        check('the account made at the first start has a card', await waitFor(async () => (await page.locator('.acard').count()) === 2))
+        check('the page says where the copy is and offers the one way out', /a copy was kept in the wallet folder of your profile as account-keys\.json\.unreadable-\d+\./.test((await page.locator('.view .banner.error p').textContent()) ?? '') && (await page.getByRole('button', { name: 'Set the saved Account keys aside and start again...' }).count()) === 1)
+        // The copy is named by the time it was made, which differs on every run: the picture holds a name of the same length.
+        await page.evaluate(() => {
+          const words = document.querySelector('.view .banner.error p') as HTMLElement
+          words.textContent = (words.textContent ?? '').replace(/account-keys\.json\.unreadable-\d+/, 'account-keys.json.unreadable-1700000000000')
+        })
+        await page.mouse.move(1270, 20)
+        await state(check, app, `wallet-keys-blocked-${scheme}`, {
+          expected: 'orivon://wallet is open: the heading "Wallet" with a grey line under it, a left column with four lines "Accounts" (selected), "Addresses", "Connections" and "Activity", and on the right the heading "Accounts" with the buttons "Create account" and "Import recovery phrase" at its right. Under it a framed red banner holds one paragraph that says the file of keys saved for installed Accounts is not one this version of Orivon can read, that it was left as it is, that a copy was kept in the wallet folder of the profile as account-keys.json.unreadable-1700000000000, that no Account is held to a key until this is settled, and what setting it aside means; under the paragraph, inside the banner, a plain button "Set the saved Account keys aside and start again...". Under the banner two framed cards one under another with the same width: "Main account", with the grey line "Recovery phrase on this computer · created" and a date (the day it ran, left out of the comparison) and the buttons "Rename" and "Remove...", and "Saved passwords (this computer)" with its sentence and the button "Open Saved passwords". The words are whole, the button sits inside the banner with space around it, the banner and the cards share the same left and right edges and nothing overlaps or is cut.',
+          action: 'Opened orivon://wallet in a profile whose wallet/account-keys.json is a file of version 2, which this version cannot read, and waited for the banner and the first account.'
+        }, page)
+      })
+    } finally {
+      await closeElectron(app)
+    }
+  }, QA_TEST_TIMEOUT_MS * 2)
+}
+
 // The fixture sites are named by their origin, whose port is different on every run: each rectangle covers the text that holds one.
 const LABEL_OF_THE_SEPARATE_SITE: Rect = { x: 930, y: 408, width: 190, height: 44 }
 const GROUP_OF_THE_SEPARATE_SITE: Rect[] = [{ x: 392, y: 656, width: 260, height: 26 }, { x: 392, y: 688, width: 240, height: 24 }]
