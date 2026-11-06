@@ -15,8 +15,9 @@ export interface SiteNonceRequest {
   /** The node's count of the address at the latest block, read once the address is free of every payment in flight. */
   readonly latest: () => Promise<number>
   /**
-   * The nonce the page named. It does not wait for the address, because a page that names its nonce speeds up or cancels an earlier transaction, or sends the one after it, and
-   * waiting for the earlier one to go through would make that impossible. It is held like any other only when it is the next free nonce, and it never lowers or lifts what the address has taken.
+   * The nonce the page named. It does not wait for the site's own earlier transactions, because a page that names its nonce speeds up or cancels an earlier transaction, or sends the
+   * one after it, and waiting for the earlier one to go through would make that impossible. It waits for a payment of the address that is going on or that holds a nonce, which the page
+   * may name because the node does not show it yet. It is held like any other when it is the next free nonce or follows nonces that are all held, and it never lowers what the address has taken.
    */
   readonly given?: number
   readonly signal: AbortSignal
@@ -43,7 +44,7 @@ export interface SiteNonceClaim {
 export type SendOutcome = 'sent' | 'not-sent' | 'unknown'
 
 export interface SiteNonces {
-  /** Waits until nothing holds the address, then holds it for the sheet and names the nonce to sign at. Throws when `signal` aborts or the wait runs out. */
+  /** Waits until nothing holds the address (a nonce the page names: until no payment does), then holds it for the sheet and names the nonce to sign at. Throws when `signal` aborts or the wait runs out. */
   claim: (request: SiteNonceRequest) => Promise<SiteNonceClaim>
   /** Tells how the send of a signed transaction ended: the nonce stays taken only for bytes the network took, and the address is let go; for bytes that may be in a pool it stays held until a block shows them or the node does not know them. */
   sent: (address: string, raw: Uint8Array, outcome: SendOutcome) => void

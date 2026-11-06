@@ -505,3 +505,58 @@ describe('the floor read without waiting', () => {
     expect(await run).toBe(7)
   })
 })
+
+describe('what a signer that does not queue may read of a key', () => {
+  it('lists the nonces held for a key, lowest first, and not the ones that ran out', () => {
+    const time = fakeTime(5)
+    const ledger = createNonceLedger(time.now, time.after)
+    expect(ledger.heldNonces('k')).toEqual([])
+    ledger.hold('k', 9, time.now() + 90_000)
+    ledger.hold('k', 7, time.now() + 1_000)
+    ledger.hold('other', 3, time.now() + 90_000)
+    expect(ledger.heldNonces('k')).toEqual([7, 9])
+    time.advance(1_000)
+    expect(ledger.heldNonces('k')).toEqual([9])
+    ledger.unhold('k', 9)
+    expect(ledger.heldNonces('k')).toEqual([])
+  })
+
+  it('says a key is working from the moment its work is let past the queue and the holds until the work ends, and not while it only waits', async () => {
+    const time = fakeTime(5)
+    const ledger = createNonceLedger(time.now, time.after)
+    ledger.hold('k', 7, time.now() + 90_000)
+    let finish: () => void = () => {}
+    const gate = new Promise<void>((resolve) => { finish = resolve })
+    const run = ledger.exclusive('k', async (floor) => { await gate; return floor })
+    const behind = ledger.exclusive('k', async (floor) => floor)
+    await later(5)
+    expect(ledger.working('k')).toBe(false)
+    ledger.unhold('k', 7)
+    await later(5)
+    expect(ledger.working('k')).toBe(true)
+    expect(ledger.working('other')).toBe(false)
+    finish()
+    await run
+    await behind
+    expect(ledger.working('k')).toBe(false)
+  })
+
+  it('says a key is no longer working when its work threw, and when a run behind it gave up while it worked', async () => {
+    const time = fakeTime(5)
+    const ledger = createNonceLedger(time.now, time.after)
+    await expect(ledger.exclusive('k', async () => { throw new Error('declined') })).rejects.toThrow('declined')
+    expect(ledger.working('k')).toBe(false)
+    let finish: () => void = () => {}
+    const gate = new Promise<void>((resolve) => { finish = resolve })
+    const run = ledger.exclusive('k', async () => { await gate })
+    await later(5)
+    const gone = new AbortController()
+    const behind = ledger.exclusive('k', async () => 0, gone.signal)
+    gone.abort()
+    await expect(behind).rejects.toThrow()
+    expect(ledger.working('k')).toBe(true)
+    finish()
+    await run
+    expect(ledger.working('k')).toBe(false)
+  })
+})

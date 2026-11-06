@@ -52,6 +52,13 @@ export interface NonceLedger {
   floorOf: (key: string) => number
   /** Whether a hold is in force on `nonce` of `key`. */
   heldAt: (key: string, nonce: number) => boolean
+  /** The nonces of `key` a hold is in force on, lowest first. */
+  heldNonces: (key: string) => readonly number[]
+  /**
+   * Whether the work of a run for `key` is going on: it was let past the earlier runs and the holds, and has not ended. It may have read the nonce it will sign at and
+   * not yet taken it, so nothing else signs for `key` meanwhile. A run that still waits is not working.
+   */
+  working: (key: string) => boolean
   /**
    * Notes that the transaction holding `nonce` of `key` has the chain's count below its nonce while no hold is on the nonce the count stands at, `missing`, or that it no
    * longer has: told after every step of a sent leg. The note counts from the first time it was told for that nonce.
@@ -98,6 +105,8 @@ export function createNonceLedger (clock: () => number = () => performance.now()
   const tails = new Map<string, Promise<unknown>>()
   const next = new Map<string, number>()
   const holds = new Map<string, Map<number, Hold>>()
+  /** The keys whose run has been let past the queue and the holds, and has not ended. */
+  const running = new Set<string>()
   /** What waits on a hold of a key, woken when a hold is let go. */
   const watchers = new Map<string, Set<() => void>>()
 
@@ -157,15 +166,18 @@ export function createNonceLedger (clock: () => number = () => performance.now()
     })
   }
 
-  async function waitForHolds (key: string, signal: AbortSignal | undefined, began: number, tell: (waiting: boolean, holder?: string) => void): Promise<void> {
+  /**
+   * Waits for the holds of `key` to be gone and calls `mark` in the same step that finds none, so that nothing which reads `working` can fall between the two.
+   */
+  async function waitForHolds (key: string, signal: AbortSignal | undefined, began: number, tell: (waiting: boolean, holder?: string) => void, mark: () => void): Promise<void> {
     for (;;) {
       if (signal?.aborted === true) {
-        if (soonest(key) === undefined) return
+        if (soonest(key) === undefined) { mark(); return }
         throw new LegError('unavailable', 'the payment was cancelled while it waited for an earlier one from this address to go through')
       }
       const asking = await askChain(key, signal)
       const until = soonest(key)
-      if (until === undefined) return
+      if (until === undefined) { mark(); return }
       const patience = began + HOLD_WAIT_MS - now()
       if (patience <= 0) throw new AddressHeldError(holderOf(key))
       tell(true, holderOf(key))
@@ -210,20 +222,25 @@ export function createNonceLedger (clock: () => number = () => performance.now()
           if (on) waiting?.(true, holder)
           else waiting?.(false)
         }
+        let marked = false
         try {
-          // A payment cancelled while it is queued leaves at once; the runs ahead of it go on, and the ones behind wait for them (below). One queued longer than
-          // a payment waits for a hold ends the same way: it is not begun, and says why.
-          if (earlier !== undefined) {
-            tell(true)
-            const left = await waitBehind(earlier, signal, began + HOLD_WAIT_MS - now())
-            if (left === 'aborted') throw new LegError('unavailable', 'the payment was cancelled before it was signed')
-            if (left === 'late') throw new AddressHeldError()
+          try {
+            // A payment cancelled while it is queued leaves at once; the runs ahead of it go on, and the ones behind wait for them (below). One queued longer than
+            // a payment waits for a hold ends the same way: it is not begun, and says why.
+            if (earlier !== undefined) {
+              tell(true)
+              const left = await waitBehind(earlier, signal, began + HOLD_WAIT_MS - now())
+              if (left === 'aborted') throw new LegError('unavailable', 'the payment was cancelled before it was signed')
+              if (left === 'late') throw new AddressHeldError()
+            }
+            await waitForHolds(key, signal, began, tell, () => { marked = true; running.add(key) })
+          } finally {
+            tell(false)
           }
-          await waitForHolds(key, signal, began, tell)
+          return await work(next.get(key) ?? 0)
         } finally {
-          tell(false)
+          if (marked) running.delete(key)
         }
-        return await work(next.get(key) ?? 0)
       })()
       const tail = Promise.all([earlier, run.catch(() => undefined)]).then(() => undefined)
       tails.set(key, tail)
@@ -253,6 +270,11 @@ export function createNonceLedger (clock: () => number = () => performance.now()
       soonest(key)
       return holds.get(key)?.has(nonce) === true
     },
+    heldNonces (key) {
+      soonest(key)
+      return [...holds.get(key)?.keys() ?? []].sort((a, b) => a - b)
+    },
+    working: (key) => running.has(key),
     behind (key, nonce, missing) {
       const hold = holds.get(key)?.get(nonce)
       if (hold === undefined) return

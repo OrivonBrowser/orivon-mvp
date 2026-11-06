@@ -1,112 +1,12 @@
 import { describe, expect, it, vi } from 'vitest'
 import { PAYMENTS_PRINCIPAL } from '../../../broker/policy/principal.js'
-import { readSignedTransaction } from '../../../wallet/eth/eth-signed.js'
 import { cleanConfirmSpec } from '../../shell/confirm-sheet/confirm-spec.js'
-import { codeOf, ETH_ADDRESS_0, nextSheet, SITE, walletFixture } from '../../wallet/tests/wallet-fixture.js'
-import type { SiteNonces } from '../../wallet/site-nonces.js'
+import { codeOf, ETH_ADDRESS_0, nextSheet, SITE } from '../../wallet/tests/wallet-fixture.js'
 import { patienceOf, WAIT_FOR_ADDRESS_MS } from '../../wallet/site-transaction.js'
-import { holdLeg, keyOfLeg } from '../executors/ethereum-holds.js'
-import { AddressHeldError } from '../executors/executor.js'
-import { createNonceLedger, HOLD_WAIT_MS, PROBE_EVERY_MS } from '../executors/nonce-ledger.js'
-import { createSiteNonces, UNCONFIRMED_HOLD_MS } from '../site-nonces.js'
-
-const KEY = keyOfLeg({ chainId: 1, from: ETH_ADDRESS_0 })
-const PAYEE = '0x1111111111111111111111111111111111111111'
-const site = { to: PAYEE, value: '0x16345785d8a0000' }
-
-const later = async (ms: number): Promise<void> => { await new Promise((resolve) => setTimeout(resolve, ms)) }
-const nonceOf = (raw: unknown): number | undefined => readSignedTransaction(raw as Uint8Array)?.nonce
-const txidOf = (raw: unknown): string => readSignedTransaction(raw as Uint8Array)?.txid ?? ''
-/** Whether `work`, a payment that begins now, is still waiting for the address after a moment. */
-const waits = async (work: Promise<unknown>): Promise<boolean> => await Promise.race([work.then(() => false, () => false), later(30).then(() => true)])
-
-/** A clock and a timer that a test moves, so that nothing waits in real time. */
-function fakeTime (start = 1_000) {
-  let now = start
-  const pending = new Set<{ readonly at: number, readonly fire: () => void }>()
-  return {
-    now: () => now,
-    after: (ms: number, fire: () => void): (() => void) => {
-      const entry = { at: now + ms, fire }
-      pending.add(entry)
-      return () => { pending.delete(entry) }
-    },
-    advance (ms: number): void {
-      now += ms
-      for (const entry of [...pending]) if (entry.at <= now) { pending.delete(entry); entry.fire() }
-    }
-  }
-}
-
-/** The wallet over a ledger of its own, the node counting `count` transactions of the address at the latest block, and one tab of the site. */
-async function world (count = 7) {
-  const time = fakeTime()
-  const ledger = createNonceLedger(time.now, time.after)
-  const doorLogs: string[] = []
-  /** The node: its count at the latest block, the transactions it knows that no block has, whether it answers the door's own reads, and who those reads were made for. */
-  const node = { count, pool: new Set<string>(), down: false, origins: [] as string[] }
-  const door = createSiteNonces(ledger, {
-    log: (message) => { doorLogs.push(message) },
-    reads: (origin) => {
-      node.origins.push(origin)
-      return {
-        transactionCount: async () => { if (node.down) throw new Error('down'); return node.count },
-        isKnown: async (txid) => { if (node.down) throw new Error('down'); return node.pool.has(txid) }
-      }
-    }
-  })
-  const seen = { claims: 0, unsigned: 0, signed: 0 }
-  /** The door the wallet is given, which counts what the wallet asks of it. */
-  const nonces: SiteNonces = {
-    claim: async (request) => {
-      seen.claims += 1
-      const claim = await door.claim(request)
-      return { ...claim, signed: (raw) => { seen.signed += 1; claim.signed(raw) }, unsigned: () => { seen.unsigned += 1; claim.unsigned() } }
-    },
-    sent: (address, raw, outcome) => { door.sent(address, raw, outcome) }
-  }
-  const fixture = await walletFixture({ nonces })
-  const base = fixture.reply.eth
-  fixture.reply.eth = (fn, args) => fn === 'getTransactionCount' ? node.count : base(fn, args)
-  const tab = fixture.newTab(1)
-  // The first call of a session unlocks the Account, which takes a while: do it before a test measures a deadline.
-  await fixture.call('ETH_0_1', 'getAddresses', [], { tab })
-  const send = async (transaction: Record<string, unknown> = site): Promise<unknown> => await fixture.call('ETH_0_1', 'signTransaction', [transaction], { tab })
-  /** What a payment that begins now would take as its place: the ledger's floor, after the earlier runs and the holds. */
-  const payment = async (): Promise<number> => await ledger.exclusive(KEY, async (floor) => Math.max(node.count, floor))
-  /** A payment leg signed and sent at `nonce` that no block shows yet, held as every executor holds it. */
-  const inFlight = (nonce: number): void => {
-    ledger.take(KEY, nonce)
-    holdLeg(ledger, { chainId: 1, from: ETH_ADDRESS_0, nonce, txid: `0x${String(nonce).padStart(64, '0')}`, signedAt: time.now(), broadcastAt: time.now() }, time.now())
-  }
-  /** The node learns of signed bytes that no block shows yet: a pool holds them. */
-  const pool = (raw: unknown): void => { node.pool.add(txidOf(raw)) }
-  /** A block shows signed bytes: the count passes their nonce and the pool no longer holds them. */
-  const mine = (raw: unknown): void => { node.pool.delete(txidOf(raw)); node.count = Math.max(node.count, (nonceOf(raw) ?? 0) + 1) }
-  return { time, ledger, door: nonces, fixture, node, tab, send, payment, inFlight, pool, mine, seen, doorLogs }
-}
-
-type World = Awaited<ReturnType<typeof world>>
-
-/** Moves the clock `ms` forward as often as the ledger asks the node, giving what waits a moment to ask after each step. */
-async function pass (w: World, ms: number): Promise<void> {
-  for (let left = ms; left > 0; left -= PROBE_EVERY_MS) {
-    w.time.advance(Math.min(PROBE_EVERY_MS, left))
-    await later(5)
-  }
-}
-
-/** Makes the page leave the moment the Account has signed: after the key was used and before the wallet answers. */
-function leaveAfterSigning (w: World, gone: AbortController): void {
-  const { account } = w.fixture
-  w.fixture.operate.mockRestore()
-  const original = account.accountOperate.bind(account)
-  vi.spyOn(account, 'accountOperate').mockImplementation(async (...args) => {
-    const answer = await original(...args)
-    gone.abort()
-    return answer
-  })
-}
+import { PROBE_EVERY_MS } from '../executors/nonce-ledger.js'
+import { UNCONFIRMED_HOLD_MS } from '../site-nonces.js'
+import { KEY, leaveAfterSigning, later, nonceOf, pass, PAYEE, site, txidOf, waits, world } from './site-nonces-rig.js'
+import type { World } from './site-nonces-rig.js'
 
 describe('a site\'s transaction while a payment of the same address is in flight', () => {
   it('is signed after the nonce of a payment that was sent and is not in a block, never at it', async () => {
@@ -405,138 +305,30 @@ describe('the nonce a site\'s transaction takes', () => {
   })
 })
 
-describe('the hold of a signed transaction, asked of the chain', () => {
-  it('lets go for a payment that waits, once a block has the nonce, though the hold has hours to run and no site transaction asks again', async () => {
-    const w = await world(7)
-    const signing = w.send()
-    const sheet = await nextSheet(w.fixture)
-    w.time.advance(1_000)
-    let began: { readonly floor: number, readonly at: number } | undefined
-    const paying = w.payment().then((floor) => { began = { floor, at: w.time.now() } })
-    const t0 = w.time.now()
-    await pass(w, 39_000)
-    sheet.answer('confirm')
-    const raw = await signing as Uint8Array
-    w.pool(raw)
-    await pass(w, 12_000)
-    expect(began).toBeUndefined()
-    w.mine(raw)
-    await pass(w, 2 * PROBE_EVERY_MS)
-    await paying
-    expect(began?.floor).toBe(8)
-    expect((began?.at ?? Infinity) - t0 + 1_000).toBeLessThan(HOLD_WAIT_MS)
-  })
-
-  it('lets the next transaction of the app go on at once when a block has the first, because nothing of it is left to wait for', async () => {
-    const w = await world(7)
-    w.fixture.auto.answer = 'confirm'
-    const raw = await w.send() as Uint8Array
-    w.pool(raw)
-    w.mine(raw)
-    const began = Date.now()
-    expect(nonceOf(await w.fixture.call('ETH_0_1', 'signTransaction', [site], { tab: w.tab, deadlineMs: 5_000 }))).toBe(8)
-    expect(Date.now() - began).toBeLessThan(2_000)
-    expect(w.doorLogs.some((line) => line.includes('a block has its nonce'))).toBe(true)
-  })
-
-  it('keeps the address held while the node knows a transaction no block has, past the grace, and ends a payment that waits for it with the words of the hold', async () => {
-    const w = await world(7)
-    w.fixture.auto.answer = 'confirm'
-    const raw = await w.send() as Uint8Array
-    w.pool(raw)
-    const paying = w.payment().then(() => 'began', (error: unknown) => error)
-    await pass(w, UNCONFIRMED_HOLD_MS + PROBE_EVERY_MS)
-    expect(await waits(paying)).toBe(true)
-    await pass(w, HOLD_WAIT_MS)
-    expect(await paying).toBeInstanceOf(AddressHeldError)
-    expect(w.ledger.heldAt(KEY, 7)).toBe(true)
-    expect(await waits(w.payment())).toBe(true)
-  })
-
-  it('lets go when the node does not know the transaction a grace after the signature, so an app that never sent its bytes leaves no gap', async () => {
-    const w = await world(7)
-    w.fixture.auto.answer = 'confirm'
-    await w.send()
-    const paying = w.payment()
-    await pass(w, UNCONFIRMED_HOLD_MS - PROBE_EVERY_MS)
-    expect(await waits(paying)).toBe(true)
-    await pass(w, 2 * PROBE_EVERY_MS)
-    expect(await paying).toBe(7)
-  })
-
-  it('does not let go of a hold while the count has not passed the nonce and the node knows the transaction', async () => {
-    const w = await world(7)
-    w.fixture.auto.answer = 'confirm'
-    w.pool(await w.send() as Uint8Array)
-    expect(await codeOf(w.fixture.call('ETH_0_1', 'signTransaction', [site], { tab: w.tab, deadlineMs: 600 }))).toBe('limit')
-  })
-
-  it('lets go of the hold of an open sheet whose nonce a block already has, which is no longer free', async () => {
-    const w = await world(7)
-    const signing = w.send()
-    const sheet = await nextSheet(w.fixture)
-    w.node.count = 9
-    w.fixture.auto.answer = 'confirm'
-    expect(nonceOf(await w.fixture.call('ETH_0_1', 'signTransaction', [site], { tab: w.tab, deadlineMs: 5_000 }))).toBe(9)
-    sheet.answer('reject')
-    expect(await codeOf(signing)).toBe('denied')
-  })
-
-  it('keeps the hold when the node does not answer, and a payment that waits ends by the longest it waits', async () => {
-    const w = await world(7)
-    w.fixture.auto.answer = 'confirm'
-    const raw = await w.send() as Uint8Array
-    w.pool(raw)
-    w.mine(raw)
-    w.node.down = true
-    const paying = w.payment().then(() => 'began', (error: unknown) => error)
-    await pass(w, HOLD_WAIT_MS + PROBE_EVERY_MS)
-    expect(await paying).toBeInstanceOf(AddressHeldError)
-    expect(w.ledger.heldAt(KEY, 7)).toBe(true)
-  })
-
-  it('asks the node for the site that made the transaction, once the call that made it is over', async () => {
-    const w = await world(7)
-    w.fixture.auto.answer = 'confirm'
-    await w.send()
-    const paying = w.payment()
-    await pass(w, UNCONFIRMED_HOLD_MS + 2 * PROBE_EVERY_MS)
-    await paying
-    expect(w.node.origins.length).toBeGreaterThan(0)
-    expect(new Set(w.node.origins).size).toBe(1)
-    expect(w.node.origins[0]).toContain(new URL(SITE).hostname)
-  })
-
-  it('names, to the payment that waits, a transaction of a site as what holds the address, and a payment of its own as what holds it when it does', async () => {
-    const siteHeld = await world(7)
-    siteHeld.fixture.auto.answer = 'confirm'
-    siteHeld.pool(await siteHeld.send() as Uint8Array)
-    await codeOf(siteHeld.fixture.call('ETH_0_1', 'signTransaction', [site], { tab: siteHeld.tab, deadlineMs: 600 }))
-    expect(siteHeld.fixture.logs.some((line) => line.includes('held by an earlier transaction of a site'))).toBe(true)
-
-    const paid = await world(7)
-    paid.fixture.auto.answer = 'confirm'
-    const raw = await paid.send() as Uint8Array
-    paid.pool(raw)
-    paid.door.sent(ETH_ADDRESS_0, raw, 'not-sent')
-    paid.inFlight(7)
-    await codeOf(paid.fixture.call('ETH_0_1', 'signTransaction', [site], { tab: paid.tab, deadlineMs: 600 }))
-    expect(paid.fixture.logs.some((line) => line.includes('held by a payment'))).toBe(true)
-    expect(paid.fixture.logs.some((line) => line.includes('held by an earlier transaction of a site'))).toBe(false)
-  })
-})
-
 describe('a nonce the page names', () => {
-  it('does not wait for the holds of its address: a page that names its nonce speeds up, cancels or follows an earlier transaction, which would never go through before it', async () => {
+  it('waits for the holds of a payment like any other transaction, and answers limit when the payment is still in the way: it is never signed at the nonce above a payment\'s, nor at the payment\'s', async () => {
     const w = await world(7)
     w.inFlight(7)
     w.fixture.auto.answer = 'confirm'
     const began = Date.now()
-    expect(nonceOf(await w.fixture.call('ETH_0_1', 'signTransaction', [{ ...site, nonce: 8 }], { tab: w.tab, deadlineMs: 5_000 }))).toBe(8)
-    expect(Date.now() - began).toBeLessThan(2_000)
-    expect(w.seen.claims).toBe(1)
-    expect(w.fixture.logs).toEqual([])
+    expect(await codeOf(w.fixture.call('ETH_0_1', 'signTransaction', [{ ...site, nonce: 8 }], { tab: w.tab, deadlineMs: 800 }))).toBe('limit')
+    expect(Date.now() - began).toBeLessThan(780)
+    expect(w.fixture.sheets).toHaveLength(0)
+    expect(w.fixture.operate).not.toHaveBeenCalled()
     expect(w.ledger.heldAt(KEY, 7)).toBe(true)
+    expect(w.fixture.logs.some((line) => line.includes('held by a payment'))).toBe(true)
+  })
+
+  it('goes on once the payment it waited for is in a block', async () => {
+    const w = await world(7)
+    w.inFlight(7)
+    w.fixture.auto.answer = 'confirm'
+    const signing = w.fixture.call('ETH_0_1', 'signTransaction', [{ ...site, nonce: 8 }], { tab: w.tab, deadlineMs: 5_000 })
+    await later(30)
+    expect(w.fixture.sheets).toHaveLength(0)
+    w.node.count = 8
+    w.ledger.unhold(KEY, 7)
+    expect(nonceOf(await signing)).toBe(8)
   })
 
   it('signs the nonce after a native app\'s own, which the node knows and no block has, at once, and does not touch the hold of the first', async () => {
@@ -641,37 +433,6 @@ describe('a nonce the page names', () => {
     w.fixture.reply.eth = (fn, args) => { if (fn === 'getTransactionCount') throw new Error('down'); return base(fn, args) }
     w.fixture.auto.answer = 'confirm'
     expect(nonceOf(await w.send({ ...site, nonce: 5 }))).toBe(5)
-  })
-})
-
-describe('the holds of a payment that a site\'s transaction never lets go of', () => {
-  it('keeps a payment\'s hold on nonce 9 when a native speed-up names nonce 7 below it and a block later has 7, and says a payment holds the address', async () => {
-    const w = await world(7)
-    w.ledger.take(KEY, 7)
-    w.ledger.take(KEY, 8)
-    w.fixture.auto.answer = 'confirm'
-    const speedUp = await w.fixture.call('ETH_0_1', 'signTransaction', [{ ...site, nonce: 7 }], { tab: w.tab }) as Uint8Array
-    expect(nonceOf(speedUp)).toBe(7)
-    w.inFlight(9)
-    w.node.count = 8
-    expect(await codeOf(w.fixture.call('ETH_0_1', 'signTransaction', [site], { tab: w.tab, deadlineMs: 600 }))).toBe('limit')
-    expect(w.ledger.heldAt(KEY, 9)).toBe(true)
-    expect(await waits(w.payment())).toBe(true)
-    expect(w.fixture.logs.some((line) => line.includes('held by a payment'))).toBe(true)
-    expect(w.fixture.logs.some((line) => line.includes('held by an earlier transaction of a site'))).toBe(false)
-  })
-
-  it('does not blame a site for a payment that holds a nonce a site\'s transaction held before it went', async () => {
-    const w = await world(7)
-    w.fixture.auto.answer = 'confirm'
-    await w.send()
-    const paying = w.payment()
-    await pass(w, UNCONFIRMED_HOLD_MS + PROBE_EVERY_MS)
-    expect(await paying).toBe(7)
-    w.inFlight(7)
-    expect(await codeOf(w.fixture.call('ETH_0_1', 'signTransaction', [site], { tab: w.tab, deadlineMs: 600 }))).toBe('limit')
-    expect(w.fixture.logs.some((line) => line.includes('held by a payment'))).toBe(true)
-    expect(w.fixture.logs.some((line) => line.includes('held by an earlier transaction of a site'))).toBe(false)
   })
 })
 
