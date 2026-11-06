@@ -6042,42 +6042,7 @@ PT-S11-03-2  A Web3site that asks for the person's AI model is offered it as a r
   Evidence:  A screenshot of the question and of the Uses page on each system, and what the reader said in step 2
   Status:    open
 ````
-### S11-26c A metered call that ends with no report counts the most it could have used, its input included
 
-````
-PT-S11-26c-1  A request that names one token of output and carries a large input, cancelled after its first item, is counted for the input the service billed
-  Added:     2026-11-06, S11-26c, branch wip/int-S11-26c
-  Check:     That the count of such a call is at or above the input tokens the person's service billed for it, and that the bound is reached by cancelling and never by reading to the end
-  Why here:  The tests count against a model that answers from a script and a bound worked out from bytes. Only a real service shows what it bills for the same request (its own tokenizer, its own framing, a prompt it adds), and that a cancelled call is billed for the whole input
-  Setup:     A build of this branch on Windows, macOS and Linux with a real AI model connected by key, a bare site on a loopback address that holds the respond group of LLM_0_1 under a daily budget of 1,000,000 through the developer-only grant, a page with a Send button that calls handle.respond with maxOutputTokens 1 and a prompt of 300 KiB of ordinary English text, reads one item and cancels, and the service's own usage page or request log
-  Steps:     1. Press Send once. 2. Read the input tokens the service billed for that request. 3. Read orivon://report, technical details, for the entry of LLM_0_1 and respond. 4. Repeat with a prompt of 300 KiB of Chinese text and with a prompt of 300 KiB of random base64
-  Expected:  Step 3 and 4: used is at or above the input tokens billed in step 2 for each prompt, and below that figure plus 8,192 plus 1,500
-  Failure:   A count below the billed input tokens: the bytes of a request are not an upper bound of its tokens for that text, which is the claim the count rests on. A count more than a few thousand above the bytes of the request: something other than the request is being counted
-  Evidence:  The input tokens the service billed for each prompt, the used figure of the report for each, and the size of each prompt in bytes, on each system
-  Status:    open
-
-PT-S11-26c-2  The most one image is counted at, 50,000, is at or above what each connected service bills for the largest image it accepts
-  Added:     2026-11-06, S11-26c, branch wip/int-S11-26c
-  Check:     That the ceiling stated in the module for one image is not below what OpenAI, Anthropic and Gemini bill for an image of the sizes that bill the most, and that the documented figures it was set from still hold
-  Why here:  The ceiling was set from each vendor's documentation, read on one day, and the documentation of image tokens is rewritten as models change. Only a real call with a real picture of the largest accepted size shows what is billed today, and only a model the person has actually connected is worth checking
-  Setup:     The setup of PT-S11-26c-1, with a connection of each service the person has a key for, a PNG of 8000 by 8000 pixels, one of 2048 by 768, and one of 1 by 1, and in each service's own model list the oldest and the newest vision model
-  Steps:     1. For each service, model and picture, send one request with that picture alone and maxOutputTokens 1, and note the input tokens the service reports. 2. Send the same request from a page, cancel it after its first item, and note the figure the report shows for that holder
-  Expected:  Step 1: no input token figure above 50,000 for a picture alone, whatever the service. Step 2: the report's used figure at or above the figure of step 1 for the same call
-  Failure:   A figure above 50,000 for one picture: the ceiling does not hold for that model, and the module's number and the table of the decision record are raised. A used figure under the billed one: the images are counted below what they cost
-  Evidence:  The service, model, picture size, billed input tokens and the report's figure, one row each
-  Status:    open
-
-PT-S11-26c-3  What a hosted service adds to a call that the request does not show is within the 1,000 the browser adds
-  Added:     2026-11-06, S11-26c, branch wip/int-S11-26c
-  Check:     That the input tokens a hosted service bills for a request that offers tools exceed the tokens of the request's own text by no more than the overhead the browser declares for the connection
-  Why here:  The 804 tokens of the largest prompt for tools come from a vendor page. Only a real request with a tool, compared with the same request counted by the service's own token counter, shows what the service adds today for the models the person uses
-  Setup:     The setup of PT-S11-26c-1, with one tool whose parameters are the empty object, and the service's own counter of input tokens where it has one
-  Steps:     1. Send one request with the text "hi" and no tool, reading the input tokens the service reports. 2. Send the same request with the one tool and read the figure again. 3. Subtract the two, and subtract from the second the tokens the tool's own name, description and parameters come to by the service's counter
-  Expected:  Step 3: at most 1,000 for every model of every hosted connection tried
-  Failure:   More than 1,000: a service adds more than the browser counts, and the declared overhead is raised for that kind of connection
-  Evidence:  The service, model and the three figures
-  Status:    open
-````
 ### S11-19a The IPFS node announces a kept site and publishes an IPNS name for it, from a computer nobody can dial, through a relay
 
 ````
@@ -6123,6 +6088,79 @@ PT-S11-19a-4  A computer behind a home router that forwards nothing publishes a 
   Expected:  Step 1: no firewall prompt and no listening socket but the node's API port on loopback. Step 3: announced within a minute. Step 4: the page and the name within 90 seconds. Step 5: the fetch works within 3 minutes of waking (the node asks the relay again). Step 6: it works within 3 minutes
   Failure:   A system prompt in step 1: the node listens on a port. A page that is not fetched after a sleep or a change of network: the node does not renew its reservation or does not announce its new circuit address
   Evidence:  The system's listening-socket list after step 1, the seconds of steps 4 to 6, and the node's log lines about the relay
+  Status:    open
+````
+
+### S11-31d Gnosis Chain answers are proven true live, and a server that lies is refused
+
+````
+PT-S11-31d-1  The Gnosis light client's WebAssembly build loads on Windows and macOS, and a page's reads of the live chain answer within the times measured on Linux
+  Added:     2026-11-06, S11-31d, branch wip/int-S11-31d
+  Check:     That the build of the Gnosis light client loads and starts on Windows and on macOS, that a page reads Gnosis Chain through GNOSIS_NET_0_1 (the first read, a balance, a count, code, a call, logs of a recent range, the receipt of a transaction taken from them, and a send that cannot be valid refused as `invalid`), and what each takes
+  Why here:  The live spec is opt-in and reaches the public Gnosis servers; node scripts/ci/cross-os.mjs runs the shell's smoke and screenshots on GitHub's runners and loads neither the build nor the chain. Only a Windows computer and a Mac show whether the WebAssembly compiles there, whether the connection to the servers works behind that system's network stack, and how long each call takes on slower disks and an antivirus
+  Setup:     A Windows computer and a Mac on an ordinary home connection, this repository's checkout and its dependencies installed as docs/development/setup.md says. The three files of the pinned build in resources/gnosis-light-client (node scripts/fetch-local-nodes.mjs once the release pins them, otherwise the folder holding them named in ORIVON_GNOSIS_LIGHT_CLIENT_DIR). Then node scripts/build-e2e.mjs
+  Steps:     1. Run the live spec: on macOS ORIVON_LIVE_ETH=1 ORIVON_REQUIRE_GNOSIS_BUILD=1 node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/web3/e2e-gnosis-net-live.test.ts; on Windows the same in PowerShell with $env:ORIVON_LIVE_ETH='1'; $env:ORIVON_REQUIRE_GNOSIS_BUILD='1' first. 2. Keep the lines that begin with [live]. 3. Open Settings, Web3, and read the row for Gnosis Chain. 4. Run the spec again ten minutes later, so a fresh checkpoint is fetched
+  Expected:  Three tests pass. The first read, which starts the client, answers within 90 seconds (on Linux it takes 4 seconds). A balance, a count, a code and a call each answer within 2 seconds (Linux: 60 to 350 ms). The logs of 41 blocks of WXDAI answer within 15 seconds (Linux: 2 to 4 seconds), the receipt within 3 seconds (Linux: 250 ms), the refused send within 3 seconds with the code invalid (Linux: 190 ms). The query over 1024 blocks of the quiet contract answers within 20 seconds (Linux: 3 to 6 seconds); the one over 1024 blocks of WXDAI is expected to hit the 30 second deadline as it does on Linux. Settings shows the client as synced, then off after ten idle minutes
+  Failure:   A message that a file of the build is missing, or whose hash is not the pinned one: the build in the folder is not the pinned one. A WebAssembly compile or instantiate error in the log: the build does not load on that system. A first read answered unavailable with "no recent Gnosis Chain checkpoint could be fetched": the servers are not reachable from that network, which is not a defect of the build; say which network. Times several times the Linux ones with every call passing: the system is slow with the build, and the deadlines of the module need a look
+  Evidence:  The [live] lines and the pass or fail of the three tests on each system, the row of Settings, and the main process log lines about the Gnosis light client
+  Status:    open
+
+PT-S11-31d-2  A server that lies about Gnosis Chain is refused on Windows and macOS: the recorded answers replayed whole pass, and each changed one is refused in the client's own words
+  Added:     2026-11-06, S11-31d, branch wip/int-S11-31d
+  Check:     That the unit test and the end-to-end spec that replay answers recorded from Gnosis Chain pass on Windows and on macOS: the unchanged recording gives a page the recorded values, and a changed balance, storage proof node, log, receipt field, block hash or finality signature is refused
+  Why here:  node scripts/ci/cross-os.mjs does not run this spec or load the Gnosis build. The spec pins the build's clock and finds the build's frames by the name of its module; only a run on each system shows that the pinned time reaches the build there, that Chromium trusts the spec's certificate through the key hash it is told, and that the loopback listener answers the client's requests as the real servers do
+  Setup:     As PT-S11-31d-1 without the network. openssl on the PATH (on Windows the one in Git for Windows, usr\bin\openssl.exe), because the spec makes a self-signed certificate for the Gnosis server names. ORIVON_REQUIRE_GNOSIS_BUILD=1
+  Steps:     1. Run npx vitest run src/protocols/verifier-host/light-client/tests/gnosis-lying-server.test.ts. 2. Run node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-gnosis-net-lying-server.test.ts. 3. In the output of step 2 find the lines the main process logged about the Gnosis light client
+  Expected:  Step 1: every test passes, with no skipped one. Step 2: both tests pass; the log of step 3 holds one refusal for each changed answer in the client's words (invalid account proof, invalid storage proof, missing log, receipts root mismatch, historical block does not match requested block, invalid sync committee signature) and a synced client before the first and after the last
+  Failure:   The unchanged recording refused as too old or out of sync: the pinned time does not reach the build on that system. A page that is handed a value in a test of a changed answer, or a test that fails with "changed nothing" or "never reached the client": the check was not made, and no tamper test counts until it is. The certificate refused by the system's network stack: no refusal is then for a changed answer
+  Evidence:  The output of both steps on each system, and the log lines of step 3
+  Status:    open
+
+PT-S11-31d-3  The recording of Gnosis Chain's answers is made again by hand after a new build of the light client, and the offline tests still prove what they say
+  Added:     2026-11-06, S11-31d, branch wip/int-S11-31d
+  Check:     That the recorder makes a recording the offline tests accept when the build of the light client asks other questions, or the chain changes a fork, and that every changed-answer test still changes something
+  Why here:  The recorder asks the live servers and the build's questions, and no gate reaches the network; only a person with the network and the new build can make the recording
+  Setup:     The new build in resources/gnosis-light-client, a computer that reaches the Gnosis servers in under a second (not the heavy server, whose connection takes several seconds a request and fails the checkpoint fetch). Nothing else running on the computer
+  Steps:     1. Run ORIVON_RECORD_GNOSIS=1 node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/web3/record-gnosis-answers.test.ts. 2. Check that test/fixtures/gnosis-chain/answers.json changed and is under 1 MB. 3. Run the unit test and the end-to-end spec of PT-S11-31d-2 with ORIVON_REQUIRE_GNOSIS_BUILD=1
+  Expected:  Step 1 passes and prints the number of beacon and execution answers, the head and the logs recorded. Step 3: every test passes. A vector the new recording cannot change (a field it no longer holds) makes its test throw a message that names the vector, which is the cue to rewrite that vector and not to loosen the test
+  Failure:   The recorder fails with "no checkpoint: unreachable": the servers are too slow from this computer. The offline tests failing with a request the recording lacks (the log of the replay names it): the new build asks something the recorder did not keep, and the recorder is extended to keep it
+  Evidence:  The recorder's output, the size of the file and the output of step 3
+  Status:    open
+````
+### S11-26c A metered call that ends with no report counts the most it could have used, its input included
+
+````
+PT-S11-26c-1  A request that names one token of output and carries a large input, cancelled after its first item, is counted for the input the service billed
+  Added:     2026-11-06, S11-26c, branch wip/int-S11-26c
+  Check:     That the count of such a call is at or above the input tokens the person's service billed for it, and that the bound is reached by cancelling and never by reading to the end
+  Why here:  The tests count against a model that answers from a script and a bound worked out from bytes. Only a real service shows what it bills for the same request (its own tokenizer, its own framing, a prompt it adds), and that a cancelled call is billed for the whole input
+  Setup:     A build of this branch on Windows, macOS and Linux with a real AI model connected by key, a bare site on a loopback address that holds the respond group of LLM_0_1 under a daily budget of 1,000,000 through the developer-only grant, a page with a Send button that calls handle.respond with maxOutputTokens 1 and a prompt of 300 KiB of ordinary English text, reads one item and cancels, and the service's own usage page or request log
+  Steps:     1. Press Send once. 2. Read the input tokens the service billed for that request. 3. Read orivon://report, technical details, for the entry of LLM_0_1 and respond. 4. Repeat with a prompt of 300 KiB of Chinese text and with a prompt of 300 KiB of random base64
+  Expected:  Step 3 and 4: used is at or above the input tokens billed in step 2 for each prompt, and below that figure plus 8,192 plus 1,500
+  Failure:   A count below the billed input tokens: the bytes of a request are not an upper bound of its tokens for that text, which is the claim the count rests on. A count more than a few thousand above the bytes of the request: something other than the request is being counted
+  Evidence:  The input tokens the service billed for each prompt, the used figure of the report for each, and the size of each prompt in bytes, on each system
+  Status:    open
+
+PT-S11-26c-2  The most one image is counted at, 50,000, is at or above what each connected service bills for the largest image it accepts
+  Added:     2026-11-06, S11-26c, branch wip/int-S11-26c
+  Check:     That the ceiling stated in the module for one image is not below what OpenAI, Anthropic and Gemini bill for an image of the sizes that bill the most, and that the documented figures it was set from still hold
+  Why here:  The ceiling was set from each vendor's documentation, read on one day, and the documentation of image tokens is rewritten as models change. Only a real call with a real picture of the largest accepted size shows what is billed today, and only a model the person has actually connected is worth checking
+  Setup:     The setup of PT-S11-26c-1, with a connection of each service the person has a key for, a PNG of 8000 by 8000 pixels, one of 2048 by 768, and one of 1 by 1, and in each service's own model list the oldest and the newest vision model
+  Steps:     1. For each service, model and picture, send one request with that picture alone and maxOutputTokens 1, and note the input tokens the service reports. 2. Send the same request from a page, cancel it after its first item, and note the figure the report shows for that holder
+  Expected:  Step 1: no input token figure above 50,000 for a picture alone, whatever the service. Step 2: the report's used figure at or above the figure of step 1 for the same call
+  Failure:   A figure above 50,000 for one picture: the ceiling does not hold for that model, and the module's number and the table of the decision record are raised. A used figure under the billed one: the images are counted below what they cost
+  Evidence:  The service, model, picture size, billed input tokens and the report's figure, one row each
+  Status:    open
+
+PT-S11-26c-3  What a hosted service adds to a call that the request does not show is within the 1,000 the browser adds
+  Added:     2026-11-06, S11-26c, branch wip/int-S11-26c
+  Check:     That the input tokens a hosted service bills for a request that offers tools exceed the tokens of the request's own text by no more than the overhead the browser declares for the connection
+  Why here:  The 804 tokens of the largest prompt for tools come from a vendor page. Only a real request with a tool, compared with the same request counted by the service's own token counter, shows what the service adds today for the models the person uses
+  Setup:     The setup of PT-S11-26c-1, with one tool whose parameters are the empty object, and the service's own counter of input tokens where it has one
+  Steps:     1. Send one request with the text "hi" and no tool, reading the input tokens the service reports. 2. Send the same request with the one tool and read the figure again. 3. Subtract the two, and subtract from the second the tokens the tool's own name, description and parameters come to by the service's counter
+  Expected:  Step 3: at most 1,000 for every model of every hosted connection tried
+  Failure:   More than 1,000: a service adds more than the browser counts, and the declared overhead is raised for that kind of connection
+  Evidence:  The service, model and the three figures
   Status:    open
 ````
 ### S11-17 A site previews a folder it kept in a tab that says Preview, reaches nothing and leaves nothing behind: the real node serves it, the real network sees nothing of it, and the real disk keeps no trace

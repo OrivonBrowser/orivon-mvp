@@ -7,7 +7,8 @@ import type { Mock } from 'vitest'
 import { PinMismatch } from '../../../local-node/pinned-file.js'
 import type { PinnedFile } from '../../../local-node/protocol.js'
 import type { ClientBuild } from '../../protocol.js'
-import { GNOSIS_GLUE, GNOSIS_WASM, GnosisProvider, gnosisFactory, loadGnosisBuild } from '../gnosis-build.js'
+import { installHeliosClock, pinGnosisClock, resetHeliosClock, setHeliosClockLead } from '../clock.js'
+import { GNOSIS_GLUE, GNOSIS_WASM, GnosisProvider, glueModuleUrl, gnosisFactory, loadGnosisBuild } from '../gnosis-build.js'
 import type { ClientOptions } from '../client-factories.js'
 
 const GLUE = Buffer.from('export const glue = 1\n')
@@ -49,10 +50,7 @@ describe('loadGnosisBuild', () => {
       importGlue: async (source) => { sources.push(source); return glue.namespace },
       compile: async (bytes) => { compiled.push(bytes); return 'module' as never }
     })
-    expect(sources).toHaveLength(1)
-    expect(sources[0]?.toString().startsWith(GLUE.toString())).toBe(true)
-    // The glue's frames carry a name of their own, which the clock reads to tell Helios from anything else.
-    expect(sources[0]?.toString()).toContain('//# sourceURL=file:///orivon-helios-gnosis/index.js')
+    expect(sources).toEqual([GLUE])
     expect(compiled).toEqual([WASM])
     expect(glue.initialised).toEqual([{ module: 'module' }])
     expect(loaded.start(OPTIONS)).toBeInstanceOf(GnosisProvider)
@@ -189,5 +187,27 @@ describe('GnosisProvider', () => {
     const wait = vi.fn(async () => {})
     await new GnosisProvider({ chain_id: () => 100, wait_synced: wait }).waitSynced()
     expect(wait).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('glueModuleUrl', () => {
+  afterEach(() => { resetHeliosClock() })
+
+  it('names the frames of the glue so that the clock lent to Helios, and the one a test pins, reach the Gnosis build and nothing else', async () => {
+    installHeliosClock()
+    const glue = await import(/* @vite-ignore */ glueModuleUrl(Buffer.from('export const now = () => Date.now()'))) as { now: () => number }
+    setHeliosClockLead(120_000)
+    expect(glue.now() - Date.now()).toBeGreaterThan(119_000)
+    pinGnosisClock(1_700_000_000_000)
+    expect(glue.now()).toBe(1_700_000_000_000)
+    expect(Math.abs(Date.now() - new Date().getTime())).toBeLessThan(1_000)
+  })
+
+  it('carries the glue\'s bytes, whole, as a module a loader can read back', async () => {
+    const source = Buffer.from('export const answer = 42 // \u00e9\n')
+    const url = glueModuleUrl(source)
+    expect(url.startsWith('data:text/javascript;')).toBe(true)
+    expect(Buffer.from(url.slice(url.indexOf('base64,') + 7), 'base64')).toEqual(source)
+    expect(((await import(/* @vite-ignore */ url)) as { answer: number }).answer).toBe(42)
   })
 })

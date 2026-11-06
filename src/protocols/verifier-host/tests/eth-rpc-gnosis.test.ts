@@ -4,6 +4,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { WebFetch } from '../egress.js'
 import { GNOSIS_TUNNEL_REASON } from '../gnosis-source.js'
+import { glueModuleUrl } from '../light-client/gnosis-build.js'
+import { installHeliosClock, resetHeliosClock } from '../light-client/clock.js'
 import type { CheckpointRenewal, ClientLane, LightClientPace } from '../light-client/light-client.js'
 import { GNOSIS_IDLE_MS, GNOSIS_OFF_REASON } from '../protocol.js'
 import type { EthRpcReply, FromHost, HostConfig, LightClientConfig, LightClientState, TunnelRoute } from '../protocol.js'
@@ -128,5 +130,30 @@ describe('a read of Gnosis Chain', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+})
+
+describe('the clock a test build gives the Gnosis Chain client', () => {
+  const PINNED = 1_700_000_000_000
+  afterEach(() => { resetHeliosClock() })
+
+  /** What a module of the Gnosis build reads as the time: its frames carry the name the build gives them. */
+  async function glueTime (): Promise<number> {
+    installHeliosClock()
+    const glue = await import(/* @vite-ignore */ glueModuleUrl(Buffer.from('export const now = () => Date.now()'))) as { now: () => number }
+    return glue.now()
+  }
+
+  it('is the instant the config names, when the host may use fixtures', async () => {
+    const host = await startHost(config({ fixtureGnosisClockMs: PINNED }), world().deps)
+    running.push(host)
+    expect(await glueTime()).toBe(PINNED)
+  })
+
+  it('is the true time when the host may not use fixtures, whatever the config names', async () => {
+    const { deps } = world()
+    const host = await startHost(config({ fixtureGnosisClockMs: PINNED }), { ...deps, fixturesAllowed: false })
+    running.push(host)
+    expect(Math.abs(await glueTime() - Date.now())).toBeLessThan(1_000)
   })
 })
