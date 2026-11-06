@@ -3,14 +3,16 @@
 // reads, so adding the same integration to the browser never carries it over: the installed integration answers for every site, and this
 // grant was given for one. It names the declaration it was given for by hash, so a site that declares the integration differently is asked
 // again. Only a remembered grant is written; one given for this visit, a decline and everything in a private session stay in memory. A record of
-// the file that this build cannot read stays in it as it was written, in its place, through every save, and grants nothing.
+// the file that this build cannot read stays in it as it was written, in its place, through every save, and grants nothing; it goes with the grant it
+// names when that is taken back (a switch, the integration's removal, a Delete, Clear data) or given anew, which a person can always do.
 import { mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
 import { parsePrincipal } from '../../broker/policy/principal.js'
-import { NO_KEPT, composeKept, dropKept, keepsUnreadable, scanKept, writtenList } from '../integrations/kept-list.js'
+import { NO_KEPT, composeKept, dropKept, scanKept, writtenList } from '../integrations/kept-list.js'
 import type { KeptLayout, KeptShape } from '../integrations/kept-list.js'
 import { isRecord, readStoredFile } from '../integrations/stored-file.js'
+import type { StoreProblem } from '../integrations/stored-file.js'
 import { unknownMembers } from '../integrations/unread-rows.js'
 import { DebouncedWriter } from '../storage/debounced-writer.js'
 
@@ -59,7 +61,7 @@ export interface AccountSpecificGrants {
   all: () => readonly AccountSpecificGrant[]
   /** The site's last page closed: what was given for this time ends, and so does every decline. A remembered grant stays. */
   endVisit: (principal: string) => void
-  /** The integration is no longer one the site runs for itself (it was added to the browser): every grant of it ends, whatever its duration. */
+  /** The integration is no longer one the site runs for itself (it was added to the browser): every grant of it ends, whatever its duration. A record of the file this build cannot read stays. */
   dropPrincipal: (principal: string) => void
   /** Delete: every grant of an integration of this origin, whatever its duration. How many. */
   forgetOrigin: (origin: string) => number
@@ -105,17 +107,29 @@ function readGrant (value: unknown): AccountSpecificGrant | undefined {
 /** The grant as the file keeps it: a remembered one has no `duration`. */
 const stored = ({ duration: _duration, ...rest }: AccountSpecificGrant): Omit<AccountSpecificGrant, 'duration'> => rest
 
+/** The principal and the site a name made by `keyOf` is of. */
+const partsOf = (name: string): readonly [string, string] => {
+  const at = name.indexOf('\n')
+  return [name.slice(0, at), name.slice(at + 1)]
+}
+
 const shape: KeptShape<AccountSpecificGrant> = {
   read: readGrant,
   keyOf: (grant) => keyOf(grant.principal, grant.origin),
-  nameOf: (value) => isRecord(value) && typeof value['principal'] === 'string' && typeof value['origin'] === 'string' ? keyOf(value['principal'], value['origin']) : undefined,
+  // A record that says a principal and a site names them; one whose text holds a line break names nothing, since no grant is kept under it.
+  nameOf: (value) => isRecord(value) && typeof value['principal'] === 'string' && typeof value['origin'] === 'string' && !value['principal'].includes('\n') && !value['origin'].includes('\n') ? keyOf(value['principal'], value['origin']) : undefined,
   known: new Set(['principal', 'origin', 'declarationHash', 'account', 'givenUnder']),
   fingerprintOf: (grant) => grant.declarationHash,
   write: (grant) => JSON.stringify(stored(grant)),
   limit: { max: MAX_ACCOUNT_SPECIFIC_GRANTS, keep: 'last' }
 }
 
-export function createAccountSpecificGrants (filePath: string | null): AccountSpecificGrants {
+export interface AccountSpecificGrantsOptions {
+  /** Told, for a report, when records are kept that this build cannot read and when the file is left as it is. The words are fixed, `detail` reaches the log only. */
+  readonly noteProblem?: (problem: StoreProblem) => void
+}
+
+export function createAccountSpecificGrants (filePath: string | null, options: AccountSpecificGrantsOptions = {}): AccountSpecificGrants {
   /** Insertion order is write order, so the first key is the grant written longest ago. */
   const held = new Map<string, AccountSpecificGrant>()
   const declines = new Set<string>()
@@ -155,12 +169,16 @@ export function createAccountSpecificGrants (filePath: string | null): AccountSp
     loaded = true
     if (filePath === null) return
     const read = readStoredFile(filePath, FILE_VERSION, (message) => { console.warn(message) }, { list: 'grants' })
+    // `readStoredFile` told the report of a file it could neither read nor copy, once: this store does not say the same cause again.
     if (read.kind === 'unreadable') blocked = !read.kept
     if (read.kind !== 'read') return
     const scanned = scanKept(shape, writtenList(read.file['grants'] as unknown[], read.text, 'grants'), unknownMembers(undefined, read.text, FILE_KEYS))
     layout = scanned.layout
     for (const grant of scanned.records) held.set(keyOf(grant.principal, grant.origin), grant)
-    if (layout.kept.length > 0) console.warn(`[orivon] ${String(layout.kept.length)} Account (specific) grant records this build cannot read are kept as the file has them`)
+    if (layout.kept.length > 0) {
+      console.warn(`[orivon] ${String(layout.kept.length)} Account (specific) grant records this build cannot read or keeps beside a newer one are kept as the file has them`)
+      options.noteProblem?.({ summary: 'The file of Account (specific) grants has records that this version of Orivon does not use. They are kept as they are and grant nothing.', code: 'account-specific-kept', detail: `${String(layout.kept.length)} records` })
+    }
   }
 
   function trim (): void {
@@ -172,10 +190,11 @@ export function createAccountSpecificGrants (filePath: string | null): AccountSp
 
   /**
    * Drops every grant `drop` names, and with them the records of the file that this build reads and keeps all the same (one that repeats a grant, one past
-   * the limit): left there, the next start would read them as live. The file is rewritten only when a remembered grant or such a record went. Returns how many
-   * grants of the store went.
+   * the limit) and the records it cannot read that name the same principal and site (`byName`): left there, the next start would read them as live, and a newer
+   * build would find the grant the person took back. The file is rewritten only when a remembered grant or such a record went. Returns how many grants of the
+   * store went, and how many records of the file.
    */
-  function remove (drop: (grant: AccountSpecificGrant) => boolean): number {
+  function remove (drop: (grant: AccountSpecificGrant) => boolean, byName: (principal: string, origin: string) => boolean = () => false): { readonly grants: number, readonly records: number } {
     load()
     let count = 0
     let wrote = false
@@ -187,20 +206,14 @@ export function createAccountSpecificGrants (filePath: string | null): AccountSp
       count += 1
       if (grant.duration === 'remembered') wrote = true
     }
-    const taken = dropKept<AccountSpecificGrant>(layout, drop)
+    const taken = dropKept<AccountSpecificGrant>(layout, drop, (name) => byName(...partsOf(name)))
     if (taken.dropped > 0) {
       layout = taken.layout
       wrote = true
     }
     if (wrote) writer?.schedule()
     if (count > 0) changed(origins)
-    return count
-  }
-
-  /** Says how many records of the file that this build cannot read may belong to the site `origin` and stay in it: they grant nothing, and a Delete does not reach them. */
-  function reportUnreadable (origin: string): void {
-    const mine = layout.kept.filter((each) => each.record === undefined && each.text.includes(JSON.stringify(origin))).length
-    if (mine > 0) console.warn(`[orivon] ${String(mine)} Account (specific) grant records this build cannot read stay in the file after the Delete of their site; they grant nothing`)
+    return { grants: count, records: taken.dropped }
   }
 
   return {
@@ -211,7 +224,7 @@ export function createAccountSpecificGrants (filePath: string | null): AccountSp
       const found = held.get(keyOf(principal, origin))
       if (found === undefined) return undefined
       if (found.declarationHash === declarationHash) return found
-      remove((each) => each.principal === principal && each.origin === origin)
+      remove((each) => each.principal === principal && each.origin === origin, (p, o) => p === principal && o === origin)
       return undefined
     },
 
@@ -219,9 +232,8 @@ export function createAccountSpecificGrants (filePath: string | null): AccountSp
       load()
       const kept = readGrant({ ...grant, duration: undefined })
       if (kept === undefined) return false
-      // A record of the file for this caller and site that cannot be read is not given a second beside it; one that can be read is replaced.
-      if (keepsUnreadable(layout, keyOf(grant.principal, grant.origin))) return false
-      const replaced = dropKept<AccountSpecificGrant>(layout, (each) => each.principal === grant.principal && each.origin === grant.origin)
+      // The records of the file for this caller and site, readable or not, are replaced by the grant the person gives: left beside it, a start would read one as a repeat of it.
+      const replaced = dropKept<AccountSpecificGrant>(layout, (each) => each.principal === grant.principal && each.origin === grant.origin, (name) => name === keyOf(grant.principal, grant.origin))
       layout = replaced.layout
       if (replaced.dropped > 0 && grant.duration === 'this-time') writer?.schedule()
       held.delete(keyOf(grant.principal, grant.origin))
@@ -234,7 +246,8 @@ export function createAccountSpecificGrants (filePath: string | null): AccountSp
     },
 
     revoke (principal, origin) {
-      return remove((grant) => grant.principal === principal && grant.origin === origin) > 0
+      const gone = remove((grant) => grant.principal === principal && grant.origin === origin, (p, o) => p === principal && o === origin)
+      return gone.grants + gone.records > 0
     },
 
     ofOrigin (origin) {
@@ -254,19 +267,18 @@ export function createAccountSpecificGrants (filePath: string | null): AccountSp
 
     dropPrincipal (principal) {
       for (const key of [...declines]) if (key.startsWith(`${principal}\n`)) declines.delete(key)
+      // A sweep that runs by itself spares what it cannot read: only the person's switch, Delete and Clear data take those records.
       remove((grant) => grant.principal === principal)
     },
 
     forgetOrigin (origin) {
       for (const key of [...declines]) if (key.endsWith(`\n${origin}`)) declines.delete(key)
-      const count = remove((grant) => grant.origin === origin)
-      reportUnreadable(origin)
-      return count
+      return remove((grant) => grant.origin === origin, (_p, o) => o === origin).grants
     },
 
     forgetAll () {
       declines.clear()
-      return remove(() => true)
+      return remove(() => true, () => true).grants
     },
 
     decline (principal, origin) {

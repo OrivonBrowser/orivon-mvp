@@ -150,7 +150,7 @@ describe('a keystore record this build cannot read', () => {
     writeFileSync(join(made.walletDir, KEYSTORE_FILE), `{"version":1,"accounts":[${[...records.map((record) => JSON.stringify(record)), UNREAD].join(',')}]}`)
     const again = await reopen(made)
     expect(again.keystore.list()).toHaveLength(MAX_ACCOUNTS - 1)
-    expect(again.keystore.keptCount()).toBe(1)
+    expect(again.keystore.unusableCount()).toBe(1)
     expect((await again.keystore.create({ label: 'The last one' })).ok).toBe(true)
     expect(await again.keystore.create({ label: 'One too many' })).toEqual({ ok: false, reason: 'too-many' })
     expect(keystoreText(made.walletDir)).toContain(UNREAD)
@@ -216,11 +216,26 @@ describe('a keystore file that would be read as too large', () => {
     expect(walletFiles(made.walletDir)).toEqual([KEYSTORE_FILE])
   })
 
-  it('is written while it fits: the same file takes a change that stays within the size', async () => {
-    const { made } = await nearly(600)
+  it('is written up to the size a start reads and not a byte past it: a change that fills the room exactly is kept, one more byte is refused', async () => {
+    const exact = await nearly(5)
+    const fits = await reopen(exact.made)
+    const id = fits.keystore.list()[0]?.id ?? ''
+    expect((await fits.keystore.rename(id, 'Onexxxxx')).ok).toBe(true)
+    expect(Buffer.byteLength(keystoreText(exact.made.walletDir))).toBe(MAX_FILE_BYTES)
+    expect((await reopen(fits)).keystore.list()[0]?.label).toBe('Onexxxxx')
+
+    const over = await nearly(4)
+    const full = await reopen(over.made)
+    expect(await full.keystore.rename(full.keystore.list()[0]?.id ?? '', 'Onexxxxx')).toEqual({ ok: false, reason: 'too-large' })
+    expect(keystoreText(over.made.walletDir)).toBe(over.before)
+  })
+
+  it('takes a removal at that size, which only makes the file smaller', async () => {
+    const { made, before } = await nearly(10)
     const again = await reopen(made)
-    expect((await again.keystore.markBackedUp(again.keystore.list()[0]?.id ?? '')).ok).toBe(true)
-    expect((await reopen(again)).keystore.list()[0]?.backedUp).toBe(true)
+    expect((await again.keystore.remove(again.keystore.list()[0]?.id ?? '')).ok).toBe(true)
+    expect(Buffer.byteLength(keystoreText(made.walletDir))).toBeLessThan(Buffer.byteLength(before))
+    expect((await reopen(again)).keystore.list()).toEqual([])
   })
 })
 
@@ -229,17 +244,17 @@ describe('a keystore file this build cannot read as a whole', () => {
     ['is not JSON', 'not json {'],
     ['is another version', JSON.stringify({ version: 2, accounts: [{ id: 'x', sealed: 'AAAA' }] })],
     ['holds no list of accounts', JSON.stringify({ version: 1, accounts: {} })]
-  ])('is moved aside byte for byte when it %s, and never written over', async (_name, text) => {
+  ])('is copied beside itself byte for byte when it %s, and never written over', async (_name, text) => {
     const made = make()
     mkdirSync(made.walletDir, { recursive: true })
     writeFileSync(join(made.walletDir, KEYSTORE_FILE), text)
-    expect(await made.keystore.open()).toBe('set-aside')
+    expect(await made.keystore.open()).toBe('unreadable')
     const [aside] = walletFiles(made.walletDir).filter((name) => name !== KEYSTORE_FILE)
     expect(readFileSync(join(made.walletDir, aside ?? ''), 'utf8')).toBe(text)
-    expect(existsSync(join(made.walletDir, KEYSTORE_FILE))).toBe(false)
+    expect(readFileSync(join(made.walletDir, KEYSTORE_FILE), 'utf8')).toBe(text)
   })
 
-  it('is left where it is when it can be neither read nor moved, and nothing is written over it', async () => {
+  it('is left where it is when it can be neither read nor copied, and nothing is written over it', async () => {
     const made = make()
     mkdirSync(join(made.walletDir, KEYSTORE_FILE), { recursive: true })
     expect(await made.keystore.open()).toBe('unreadable')
@@ -294,6 +309,19 @@ describe('an account whose id repeats an earlier one', () => {
     expect(keystoreText(made.walletDir)).not.toContain('Repeat')
   })
 
+  it('says whether a record of an account that this build cannot read stays with it, for the words of the removal', async () => {
+    const { made, id } = await repeated()
+    const stored = (JSON.parse(keystoreText(made.walletDir)) as { accounts: unknown[] }).accounts.map((account) => JSON.stringify(account))
+    const again = await reopen(made)
+    expect(again.keystore.keepsRecordOf(id)).toBe(false)
+    expect(again.keystore.keepsRecordOf('nobody')).toBe(false)
+    writeFileSync(join(made.walletDir, KEYSTORE_FILE), `{"version":1,"accounts":[${[...stored, `{"id":${JSON.stringify(id)},"words":36,"sealed":"AAAA"}`].join(',')}]}`)
+    const newer = await reopen(made)
+    expect(newer.keystore.keepsRecordOf(id)).toBe(true)
+    expect((await newer.keystore.remove(id)).ok).toBe(true)
+    expect(newer.keystore.keepsRecordOf(id)).toBe(true)
+  })
+
   it('is counted in the log, with no id and no key', async () => {
     const { made, id } = await repeated(2)
     const again = await reopen(made)
@@ -302,5 +330,77 @@ describe('an account whose id repeats an earlier one', () => {
     expect(lines[0]).toContain('2')
     expect(lines.join('\n')).not.toContain(id)
     expect(lines.join('\n')).not.toMatch(/sealed|AAAA/)
+  })
+})
+
+describe('the accounts a keystore keeps and does not list', () => {
+  /** A profile whose keystore file holds `count` readable accounts, ids `id0`.., all sealed with the phrase of the first. */
+  async function holding (count: number, extra: readonly string[] = []): Promise<Made> {
+    const made = make()
+    await made.keystore.create({ label: 'One' })
+    const stored = JSON.parse(keystoreText(made.walletDir)) as { accounts: Array<Record<string, unknown>> }
+    const many = Array.from({ length: count }, (_, at) => JSON.stringify({ ...stored.accounts[0], id: `id${String(at)}`, label: `Account ${String(at)}` }))
+    writeFileSync(join(made.walletDir, KEYSTORE_FILE), `{"version":1,"accounts":[${[...many, ...extra].join(',')}]}`)
+    return made
+  }
+
+  it('fill the limit with the accounts listed: after a removal a new account is refused with words that say so, and nothing is lost', async () => {
+    const made = await holding(MAX_ACCOUNTS + 6)
+    const again = await reopen(made)
+    expect(again.keystore.list()).toHaveLength(MAX_ACCOUNTS)
+    expect((await again.keystore.remove('id0')).ok).toBe(true)
+    const before = keystoreText(made.walletDir)
+    expect(await again.keystore.create({ label: 'New' })).toEqual({ ok: false, reason: 'too-many-kept' })
+    expect(await again.keystore.importPhrase({ phrase: PHRASE_B, label: 'Imported' })).toEqual({ ok: false, reason: 'too-many-kept' })
+    expect(keystoreText(made.walletDir)).toBe(before)
+    expect(idsOf(made.walletDir)).toHaveLength(MAX_ACCOUNTS + 5)
+  })
+
+  it('are made room for by removing enough accounts, and the account made then is listed at the next start and shows its phrase', async () => {
+    const made = await holding(MAX_ACCOUNTS + 6)
+    const again = await reopen(made)
+    for (let at = 0; at < 6; at += 1) await again.keystore.remove(`id${String(at)}`)
+    expect(await again.keystore.create({ label: 'Still full' })).toEqual({ ok: false, reason: 'too-many-kept' })
+    await again.keystore.remove('id6')
+    const created = await again.keystore.create({ label: 'Fresh' })
+    expect(created.ok).toBe(true)
+    const later = await reopen(again)
+    const fresh = later.keystore.list().find((account) => account.label === 'Fresh')
+    expect(fresh).toBeDefined()
+    expect((await later.keystore.phraseOf(fresh?.id ?? '')).ok).toBe(true)
+    expect(later.keystore.list()).toHaveLength(MAX_ACCOUNTS)
+  })
+
+  it('count against the limit only when this build can read them: a record it cannot read leaves the room as it was', async () => {
+    const made = await holding(MAX_ACCOUNTS - 2, [UNREAD, NOT_AN_OBJECT, 'null'])
+    const again = await reopen(made)
+    expect((await again.keystore.create({ label: 'Sixty-three' })).ok).toBe(true)
+    expect((await again.keystore.create({ label: 'Sixty-four' })).ok).toBe(true)
+    expect(await again.keystore.create({ label: 'Sixty-five' })).toEqual({ ok: false, reason: 'too-many' })
+  })
+
+  it('are told from the ones it cannot use: only an account in a form this build cannot read is called unusable', async () => {
+    const repeat = JSON.stringify({ id: 'id0', label: 'Repeat', createdAt: 1, words: 12, backedUp: false, sealed: sealedBytes(PHRASE_B) })
+    const made = await holding(MAX_ACCOUNTS + 2, [repeat, 'null', '7', NOT_AN_OBJECT, '[1,2]', UNREAD])
+    const again = await reopen(made)
+    expect(again.keystore.unusableCount()).toBe(1)
+    expect(again.keystore.list()).toHaveLength(MAX_ACCOUNTS)
+  })
+
+  it('reach the problems path of a report once, with fixed words and counts only, when anything of the file is kept', async () => {
+    const notes: Array<{ summary: string, code: string, detail: string }> = []
+    const made = await holding(MAX_ACCOUNTS + 2, [UNREAD, NOT_AN_OBJECT])
+    const again = make({ dir: made.dir, keyring: made.keyring, noteProblem: (problem) => { notes.push(problem) } })
+    await again.keystore.open()
+    expect(notes).toHaveLength(1)
+    expect(notes[0]?.code).toBe('accounts-kept')
+    expect(notes[0]?.detail).toMatch(/unusable 1/)
+    expect(notes[0]?.detail).toMatch(/past the limit 2/)
+    expect(`${notes[0]?.summary ?? ''}${notes[0]?.detail ?? ''}`).not.toMatch(/future|AAAA|kdf|id0/)
+    const clean = make()
+    const quiet: unknown[] = []
+    const fresh = make({ dir: clean.dir, keyring: clean.keyring, noteProblem: (problem) => { quiet.push(problem) } })
+    await fresh.keystore.open()
+    expect(quiet).toEqual([])
   })
 })

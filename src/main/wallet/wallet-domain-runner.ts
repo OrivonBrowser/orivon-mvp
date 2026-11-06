@@ -10,6 +10,7 @@ import type { SubsystemContext } from '../registry.js'
 import type { ShellServices } from '../shell/shell-services.js'
 import { askQuestion } from '../shell/question/ask-question.js'
 import { forgetServed, sitesServedBy } from './account-connections.js'
+import { accountKeyPinsOf } from './account-key-pins.js'
 import { MNEMONIC_ACCOUNT_ID } from './builtins.js'
 import { phraseClipboard, walletDomain } from './wallet-domain.js'
 import { seatedWalletService } from './wallet-service-seat.js'
@@ -71,6 +72,7 @@ export function walletDomainFor (ctx: SubsystemContext, services: Pick<ShellServ
       favicon: (origin) => faviconOf(services.windows, origin),
       display: formatOriginForDisplay
     },
+    sparedKeys: () => accountKeyPinsOf(ctx).sparedCount(),
     lockSigner: () => { wallet.signer.lockNow() },
     forget: (served) => { forgetServed({ triage: wallet.triage, revoke: (principal, code) => { ctx.broker?.use.revoke(principal, code) } }, served) }
   })
