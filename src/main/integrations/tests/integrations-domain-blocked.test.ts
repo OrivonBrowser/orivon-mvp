@@ -11,7 +11,7 @@ import type { IntegrationsService } from '../integrations-service.js'
 import type { PageList } from '../page-rows.js'
 import { builtIn, installed, nodeDeclaration, profile } from './support.js'
 
-const caller = { page: 'integrations' as const, contents: {} as WebContents }
+const caller = { page: 'settings' as const, contents: {} as WebContents }
 const IPFS = builtIn('ipfs-node', 'network-node', 'IPFS_0_1')
 const NEWER_ROWS = JSON.stringify({ version: 2, entries: [{ id: 'https://newer.example#thing', origin: 'https://newer.example', future: true }] })
 const NEWER_GRANTS = JSON.stringify({ version: 2, grants: [{ principal: 'integration:https://newer.example#thing', future: true }] })

@@ -8,7 +8,8 @@ import { defineProtocol } from '../../../protocol.js'
 import { ENS } from '../../../ens/descriptor.js'
 import { nodeSource } from '../../ipfs-sources.js'
 import { referenceCid } from '../../../swarm/reference.js'
-import { FAILURE_TTL_MS, MAX_CONCURRENT_MOUNTS, MAX_MOUNTS_PER_PRINCIPAL, MAX_SITES, mustRemount, Sites, SITE_TTL_MS, STALE_SERVE_MS } from '../sites.js'
+import { FAILURE_TTL_MS, MAX_CONCURRENT_MOUNTS, MAX_MOUNTS_PER_PRINCIPAL, MAX_SITES, Sites, SITE_TTL_MS, STALE_SERVE_MS } from '../sites.js'
+import { mustRemount } from '../site-facts.js'
 
 const P = 'https://top.example'
 /** Two CIDs of each kind that a source of that kind may report: the walk refuses a report of any other shape. */

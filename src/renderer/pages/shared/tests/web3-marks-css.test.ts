@@ -3,6 +3,7 @@ import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { createServer } from 'vite'
+import { DEFAULT_MARKS } from '../../../../trust/provider-marks.js'
 import { MARK_LABELS } from '../../../../trust/web3-mark.js'
 
 const RENDERER = resolve(dirname(fileURLToPath(import.meta.url)), '../../..')
@@ -65,6 +66,17 @@ describe('the shared mark stylesheet', () => {
     const base = shared.find((candidate) => candidate.selector === '.web3-mark')
     expect(base?.declarations.get('color')).toBe('var(--ink)')
     expect(base?.declarations.get('background')).toContain('var(--tone)')
+  })
+
+  it('draws the three graded marks in the look provider-marks.ts names as Orivon\'s own', () => {
+    const shared = rulesOf(marksText)
+    const dark = rulesOf(marksText.slice(marksText.indexOf('@media (prefers-color-scheme: dark)')))
+    for (const look of Object.values(DEFAULT_MARKS)) {
+      const selector = `.web3-mark[data-mark='${look.label}']`
+      expect([look.label, shared.find((rule) => rule.selector === selector)?.declarations.get('--tone')]).toEqual([look.label, look.tone])
+      expect([look.label, shared.find((rule) => rule.selector === selector)?.declarations.get('--ink')]).toEqual([look.label, look.ink.light])
+      expect([look.label, dark.find((rule) => rule.selector === selector)?.declarations.get('--ink')]).toEqual([look.label, look.ink.dark])
+    }
   })
 
   it('is imported by every entry that draws a shield or a mark', () => {

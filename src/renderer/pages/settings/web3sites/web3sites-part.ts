@@ -69,7 +69,7 @@ export class Web3sitesPart implements SettingsPart {
   private again = false
   private readonly reload: () => void
 
-  constructor (private readonly bridge: OrivonInternal, private readonly notify: () => void) {
+  constructor (private readonly bridge: OrivonInternal, private readonly notify: () => void, private readonly show: (section: string, rest: string) => void = () => {}) {
     // A bulk revoke or an install granting several capabilities at once fires `apps.changed` once per grant:
     // coalesced, it costs one refetch, not one per grant.
     this.reload = coalesce(() => { void this.fetch() })
@@ -337,9 +337,9 @@ export class Web3sitesPart implements SettingsPart {
     await this.fetch()
   }
 
-  /** Takes the person to the Link schemes list of the Integrations page, where the app each kind of link opens in is chosen. */
-  async openLinkSchemes (): Promise<void> {
-    await this.bridge.request('pages', { type: 'open', page: 'integrations', path: '/type/link-scheme' })
+  /** Takes the person to the Link schemes list of Integrations, where the app each kind of link opens in is chosen. */
+  openLinkSchemes (): void {
+    this.show('integrations', '/type/link-scheme')
   }
 
   async forgetDevice (origin: string, key: string): Promise<void> {

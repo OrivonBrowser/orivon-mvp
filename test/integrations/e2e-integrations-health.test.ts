@@ -1,4 +1,4 @@
-// The Health view of orivon://integrations in the running shell: a card for each integration that is not working, with
+// The Health view of orivon://settings/integrations in the running shell: a card for each integration that is not working, with
 // its name, its type, how it is doing and the buttons that fit it; the amber dot of the sidebar; the IPFS node turned Off
 // in the Loading view, which makes a card with Details; an installed integration that cannot answer, with 'Use the
 // built-in instead' on a second press; one Orivon turned off, with the reason and Remove and no way to switch it on; and
@@ -50,7 +50,7 @@ const cardIds = async (page: Page): Promise<string[]> => await page.locator('.he
 
 /** Opens the Health view by its sidebar item, as a person does. */
 async function openHealth (page: Page): Promise<void> {
-  await page.locator('.side-item', { hasText: 'Health' }).click()
+  await page.locator('.nav-sub', { hasText: 'Health' }).click()
   await page.waitForSelector('h2.type-title:has-text("Health")')
 }
 
@@ -68,7 +68,7 @@ it('makes a card for the IPFS node when its row is Off in Loading, with Details,
 
     await openHealth(page)
     expect(await waitFor(async () => (await cardIds(page)).includes(IPFS_NODE))).toBe(true)
-    expect(await page.locator('.side-item', { hasText: 'Health' }).locator('.dot.warn').count()).toBe(1)
+    expect(await page.locator('.nav-sub', { hasText: 'Health' }).locator('.dot.warn').count()).toBe(1)
     const ipfs = card(page, IPFS_NODE)
     expect(await ipfs.locator('.card-name').textContent()).toBe("Orivon's IPFS node")
     expect(await ipfs.locator('.card-type').textContent()).toBe('Network node · Built in')
@@ -76,10 +76,10 @@ it('makes a card for the IPFS node when its row is Off in Loading, with Details,
     expect(await buttons(page, IPFS_NODE)).toEqual(['Details'])
 
     await ipfs.getByRole('button', { name: /^Details/ }).click()
-    expect(await waitFor(() => new URL(page.url()).pathname === `/entry/${encodeURIComponent(IPFS_NODE)}`)).toBe(true)
+    expect(await waitFor(() => new URL(page.url()).pathname === `/integrations/entry/${encodeURIComponent(IPFS_NODE)}`)).toBe(true)
     expect(await page.locator('h2.type-title').textContent()).toBe("Orivon's IPFS node")
 
-    await page.locator('.side-item', { hasText: 'Loading' }).click()
+    await page.locator('.nav-sub', { hasText: 'Loading' }).click()
     await page.locator('.load-order .lo-row[data-id="ipfs-node"] .segmented button', { hasText: /^On$/ }).click()
     await openHealth(page)
     expect(await waitFor(async () => !(await cardIds(page)).includes(IPFS_NODE))).toBe(true)
@@ -107,7 +107,7 @@ it('offers an installed integration that cannot answer the built-in instead, on 
     await card(page, NEEDY_ID).locator('.btn.armed').click()
     // The built-ins are above it again, so the way back is gone and the card stays: it still cannot answer.
     expect(await waitFor(async () => (await buttons(page, NEEDY_ID)).join() === 'Details,Find one')).toBe(true)
-    await page.locator('.side-item', { hasText: 'Network nodes' }).click()
+    await page.locator('.nav-sub', { hasText: 'Network nodes' }).click()
     await page.waitForSelector('section.group')
     const names = await namesUnder(page, CODE)
     expect(names).toEqual(['Alpha feed', 'Beta feed', 'Gamma feed', 'My feed'])
@@ -206,7 +206,7 @@ it('says everything is working once nothing is wrong, and a row the person switc
     expect(await waitFor(async () => (await page.locator('.health-ok').count()) === 1)).toBe(true)
     expect(await page.locator('.health-ok').textContent()).toBe('Everything is working.')
     expect(await page.locator('.health-card').count()).toBe(0)
-    expect(await page.locator('.side-item', { hasText: 'Health' }).locator('.dot.warn').count()).toBe(0)
+    expect(await page.locator('.nav-sub', { hasText: 'Health' }).locator('.dot.warn').count()).toBe(0)
     expect(mainOutput(app)).not.toContain('uncaught exception')
   } finally {
     await closeElectron(app)
@@ -262,7 +262,7 @@ it('keeps a list another version wrote: says so over a view and in a card of Hea
     expect(await banner.textContent()).toBe(words)
     expect(words).toContain('Integrations, Health says how')
     expect(words).not.toContain('Try again')
-    expect(await page.locator('.side-item', { hasText: 'Health' }).locator('.dot.warn').count()).toBe(1)
+    expect(await page.locator('.nav-sub', { hasText: 'Health' }).locator('.dot.warn').count()).toBe(1)
 
     // Health says it in its first card, with the report button, and not twice.
     await openHealth(page)
