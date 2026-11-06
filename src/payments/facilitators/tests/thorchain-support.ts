@@ -101,5 +101,15 @@ export function createNode (): Node {
 }
 
 export function deps (node: Node, over: Partial<ThorchainDeps> = {}): ThorchainDeps {
-  return { now: () => NOW, receiptsProvable: () => true, ethereumChain: async () => 1, bitcoinNetwork: 'mainnet', thornode: node.reads, code: async () => new Uint8Array(), ...over }
+  return {
+    now: () => NOW,
+    receiptsProvable: () => true,
+    ethereumChain: async () => 1,
+    ethereumFees: async () => ({ maxFeePerGas: 30_000_000_000n, maxPriorityFeePerGas: 1_000_000_000n }),
+    bitcoinFeeRate: async () => 10,
+    bitcoinNetwork: 'mainnet',
+    thornode: node.reads,
+    code: async () => new Uint8Array(),
+    ...over
+  }
 }
