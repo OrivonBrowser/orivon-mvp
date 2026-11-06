@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { ASIDE_PREFIX, KEYSTORE_FILE } from '../keystore.js'
@@ -66,6 +66,49 @@ describe('a keystore file this build cannot use as a whole', () => {
   })
 })
 
+describe('a keystore file that cannot be copied', () => {
+  const noteInto = (notes: Array<{ summary: string, code: string, detail: string }>) => ({ noteProblem: (problem: { summary: string, code: string, detail: string }) => { notes.push(problem) } })
+  const unusedCopies = (walletDir: string): void => {
+    mkdirSync(walletDir, { recursive: true })
+    for (let n = 0; n < 64; n += 1) writeFileSync(join(walletDir, `${ASIDE_PREFIX}used-${String(n)}`), `other bytes ${String(n)}`)
+  }
+
+  it('says in the report that no copy was kept when the file is past the size a copy is made up to', async () => {
+    const notes: Array<{ summary: string, code: string, detail: string }> = []
+    const made = profileWith(' '.repeat(9 * 1024 * 1024), noteInto(notes))
+    expect(await made.keystore.open()).toBe('unreadable')
+    expect(made.keystore.blocked()).toEqual({ cause: 'form' })
+    expect(asides(made.walletDir)).toEqual([])
+    expect(notes.map((note) => note.code)).toEqual(['accounts-unreadable'])
+    expect(notes[0]?.summary).not.toMatch(/copy was kept/)
+    expect(notes[0]?.summary).toMatch(/no copy of it could be kept/)
+    expect(notes[0]?.summary.length).toBeLessThanOrEqual(200)
+  })
+
+  it('says in the report that no copy was kept when the copies beside it are used up, and says a copy was kept when one was', async () => {
+    const notes: Array<{ summary: string, code: string, detail: string }> = []
+    const made = make(noteInto(notes))
+    unusedCopies(made.walletDir)
+    writeFileSync(join(made.walletDir, KEYSTORE_FILE), NEWER)
+    await made.keystore.open()
+    expect(made.keystore.blocked()).toEqual({ cause: 'form' })
+    expect(notes[0]?.summary).not.toMatch(/copy was kept/)
+    const kept: Array<{ summary: string, code: string, detail: string }> = []
+    await profileWith(NEWER, noteInto(kept)).keystore.open()
+    expect(kept[0]?.summary).toMatch(/a copy was kept beside it/)
+  })
+
+  it('can still be set aside by the person, under a name of its own, and then takes an account', async () => {
+    const made = profileWith(' '.repeat(9 * 1024 * 1024))
+    await made.keystore.open()
+    const moved = await made.keystore.startAgain()
+    expect(moved.ok).toBe(true)
+    expect(existsSync(join(made.walletDir, KEYSTORE_FILE))).toBe(false)
+    expect(asides(made.walletDir)).toHaveLength(1)
+    expect((await made.keystore.create({ label: 'Fresh' })).ok).toBe(true)
+  })
+})
+
 describe('setting a keystore aside to start again', () => {
   it('moves the file onto its copy, keeps that copy, and then takes a new account beside it', async () => {
     const made = profileWith(NEWER)
@@ -110,6 +153,57 @@ describe('setting a keystore aside to start again', () => {
     expect(readFileSync(join(made.walletDir, KEYSTORE_FILE), 'utf8')).toBe(good)
     expect(made.keystore.blocked()).toBeUndefined()
     expect(made.keystore.list().map((account) => account.label)).toEqual(['Mended'])
+  })
+
+  it('keeps the file under a name of its own when the copy that was made of it has been removed', async () => {
+    const made = profileWith(NEWER)
+    await made.keystore.open()
+    const copy = made.keystore.blocked()?.copy ?? ''
+    rmSync(join(made.walletDir, copy))
+    const result = await made.keystore.startAgain()
+    expect(result.ok).toBe(true)
+    expect(existsSync(join(made.walletDir, KEYSTORE_FILE))).toBe(false)
+    expect(asides(made.walletDir).map((name) => readFileSync(join(made.walletDir, name), 'utf8'))).toEqual([NEWER])
+    expect(made.keystore.blocked()).toBeUndefined()
+    expect((await made.keystore.create({ label: 'Fresh' })).ok).toBe(true)
+  })
+
+  it('no longer blocks when the file was moved out by hand, and keeps its copy', async () => {
+    const made = profileWith(NEWER)
+    await made.keystore.open()
+    const copy = made.keystore.blocked()?.copy ?? ''
+    rmSync(join(made.walletDir, KEYSTORE_FILE))
+    let told = 0
+    made.keystore.onChange(() => { told += 1 })
+    expect(await made.keystore.startAgain()).toEqual({ ok: false, reason: 'not-blocked' })
+    expect(told).toBe(1)
+    expect(made.keystore.blocked()).toBeUndefined()
+    expect(asides(made.walletDir)).toEqual([copy])
+    expect((await made.keystore.create({ label: 'Fresh' })).ok).toBe(true)
+    expect(readFileSync(join(made.walletDir, copy), 'utf8')).toBe(NEWER)
+  })
+
+  it('keeps the accounts imported into memory while the file was blocked when it is mended', async () => {
+    const ok = make()
+    await ok.keystore.create({ label: 'Mended' })
+    const good = readFileSync(join(ok.walletDir, KEYSTORE_FILE), 'utf8')
+    const made = profileWith(NEWER, { keyring: ok.keyring })
+    await made.keystore.open()
+    const memory = await made.keystore.importPhrase({ phrase: PHRASE_A, label: 'In memory', memoryOnly: true })
+    expect(memory.ok).toBe(true)
+    writeFileSync(join(made.walletDir, KEYSTORE_FILE), good)
+    expect(await made.keystore.startAgain()).toEqual({ ok: false, reason: 'not-blocked' })
+    expect(made.keystore.list().map((account) => [account.label, account.persisted])).toEqual([['Mended', true], ['In memory', false]])
+    expect(made.keystore.list()).toHaveLength(2)
+  })
+
+  it('keeps the accounts imported into memory while the file was blocked when it is moved out by hand', async () => {
+    const made = profileWith(NEWER)
+    await made.keystore.open()
+    await made.keystore.importPhrase({ phrase: PHRASE_A, label: 'In memory', memoryOnly: true })
+    rmSync(join(made.walletDir, KEYSTORE_FILE))
+    await made.keystore.startAgain()
+    expect(made.keystore.list().map((account) => account.label)).toEqual(['In memory'])
   })
 
   it('is refused for a keystore that is not blocked, and in a private window', async () => {
