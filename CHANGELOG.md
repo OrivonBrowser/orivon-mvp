@@ -21,6 +21,7 @@ public surface of `src/contracts/` (named `contracts/<file>`).
 
 ### Added
 
+- **Background brightness for the new tab**: a slider in Settings, Appearance, under the picture choice, makes the Orivon picture or your own darker or brighter, from 20% to 180%. Open new tabs follow as you move it; the text, tiles and search box keep their colours.
 - **The Web3 / Web2 switch and the tunnel button on Orivon's own pages**: on `orivon://settings` and the others, the switch shows all the time and the tunnel button is drawn, reading as it does on a new tab; its popup is the Browser-wide panel alone.
 - **A website asks before it gets WebGPU**: "wants to use your graphics card for WebGPU", with Block and Grant WebGPU, kept per site in Settings, Sites. On an X11 session, granting also turns on "Use the graphics card for WebGPU on X11" and offers Restart Orivon, which reopens the site by its origin (your tabs and windows too when Orivon continues where it left off, and no site for a tab with a tunnel of its own). The bug report counts the sites allowed and blocked, never which.
 
@@ -35,6 +36,7 @@ public surface of `src/contracts/` (named `contracts/<file>`).
 - **A strong password fills the password and its confirmation, and nothing else,** on sign-up pages with no `<form>` or with each box in layers of its own: a PIN after them, a login in the page's header and the current-password box of a change-password form stay as they were, also from the password button. A press on the sign-in list under a box that grows or moves as it takes the focus no longer opens the list again with another password before the click lands. A press that fills nothing leaves a line in the bug report saying why.
 - **The top of the window no longer goes blank when Explore asks for Web3 Score data on a first search.** The question comes up while the page still loads, and Chromium then counted the tab strip and toolbar as covered by the loading screen, so they stopped drawing until the window moved or the tab changed. The loading screen now stops one pixel short of the window's right edge, which Chromium does not count as covering them, and a repair that still finds them hidden shows them again and says so in the bug report.
 - **Restart Orivon from an AppImage** starts the AppImage file again, for the Settings rows that restart and for the WebGPU offer; it quit before and never came back, because the program it named sat in a mount that ends with the process.
+- **A `.eth` page no longer fails after 45 s when one Ethereum server stops answering**, the failure a reload then got past at once. Orivon asks the next server when one has not answered within 1 s, gives up on a server after 10 s while another is left to ask, and asks a server that keeps failing last; the bug report says which server was slow, and what a name that ran out of time was waiting for.
 
 ## [0.1.0] - 2026-11-05
 

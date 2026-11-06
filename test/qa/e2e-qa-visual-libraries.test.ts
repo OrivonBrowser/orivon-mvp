@@ -1,4 +1,4 @@
-// Visual QA of the Libraries page of orivon://integrations when the shared-library store cannot do its work as usual: the list of libraries cannot be
+// Visual QA of the Libraries page of orivon://settings/integrations when the shared-library store cannot do its work as usual: the list of libraries cannot be
 // read, its file is nearly as large as this version reads, copies lie in the folder that the list does not show, a listed copy is damaged, and a
 // Remove is refused for want of room. Each profile is seeded with the files
 // of the state, the page is opened as a person does, and the state is audited, compared with a machine-local pixel baseline and written to
@@ -76,7 +76,7 @@ for (const scheme of SCHEMES) {
         check('the page never says nothing is here', !words.join(' ').includes('Nothing here yet'))
         check('no Remove button is offered while the list cannot be read', (await page.getByRole('button', { name: /^Remove/ }).count()) === 0)
         await state(check, app, `libraries-unreadable-${scheme}`, {
-          expected: 'orivon://integrations is open on "Libraries", selected in the column at the left. The pane shows the title "Libraries", a sentence that says what a library is, and one notice box with the bold title "The list of libraries cannot be read" over grey sentences that say the browser leaves that file and the copies beside it as they are, keeps no new library, and that closing Orivon and mending the file or moving it out of the folder leaves the copies either way. There is no list of rows, no "Nothing here yet" and no button. The box is inside the pane, not cut, with its text readable in light and in dark',
+          expected: 'orivon://settings/integrations is open on "Libraries", selected among the types nested under Integrations in the Settings sidebar. The pane shows the title "Libraries", a sentence that says what a library is, and one notice box with the bold title "The list of libraries cannot be read" over grey sentences that say the browser leaves that file and the copies beside it as they are, keeps no new library, and that closing Orivon and mending the file or moving it out of the folder leaves the copies either way. There is no list of rows, no "Nothing here yet" and no button. The box is inside the pane, not cut, with its text readable in light and in dark',
           action: 'Started a profile whose libraries folder holds one module and an index.json of another version, and opened Libraries.'
         })
       })
@@ -97,7 +97,7 @@ for (const scheme of SCHEMES) {
         check('the page says removing a library frees little of it and names the way out', words.includes('frees little of it') && words.includes('move index.json out of the libraries folder'), words)
         check('the copy that is listed is still listed', (await page.locator('.irow.library-row').count()) === 1)
         await state(check, app, `libraries-full-by-size-${scheme}`, {
-          expected: 'orivon://integrations is open on "Libraries". Above the list is one notice box with the bold title "The list of libraries is full" over grey sentences that say removing a library below frees little of it, that nothing in this window empties the rest, and that the way out is to close Orivon, move index.json out of the libraries folder and start it again. Under it is one row, "sqlite3 3.46.0", with a coloured letter tile, the grey line "used by 2 Web3sites · 1.2 MB · sha256:" followed by four characters and two dots, and a red "Remove" button at the right. Nothing overlaps and nothing is cut',
+          expected: 'orivon://settings/integrations is open on "Libraries". Above the list is one notice box with the bold title "The list of libraries is full" over grey sentences that say removing a library below frees little of it, that nothing in this window empties the rest, and that the way out is to close Orivon, move index.json out of the libraries folder and start it again. Under it is one row, "sqlite3 3.46.0", with a coloured letter tile, the grey line "used by 2 Web3sites · 1.2 MB · sha256:" followed by four characters and two dots, and a red "Remove" button at the right. Nothing overlaps and nothing is cut',
           action: 'Started a profile whose index.json lists one library and is 100 bytes short of the size this version reads, and opened Libraries.'
         })
       })
@@ -127,7 +127,7 @@ for (const scheme of SCHEMES) {
         check('the first press removes nothing: all five copies are in the folder', folder().join() === named(SQLITE, HASHER, LEFT_A, LEFT_B, LEFT_C).join(), folder().join())
         await page.mouse.move(1230, 420)
         await state(check, app, `libraries-unlisted-armed-${scheme}`, {
-          expected: 'orivon://integrations is open on "Libraries". Above the list is one box with the bold title "3 copies are in the folder and not in the list" over grey sentences that give their size (2.5 MB), say the browser could not be sure that nothing needs them, and say removing them frees the space and cannot be undone; under the sentences is a red button that reads "Press again to remove 3", drawn in its pressed-once look. Under the box are two rows, "hasher 1.0.2" (used by 2 Web3sites, 90 kB) and "sqlite3 3.46.0" (used by 1 Web3site, 1.2 MB), each with a red "Remove" button. Nothing overlaps and nothing is cut',
+          expected: 'orivon://settings/integrations is open on "Libraries". Above the list is one box with the bold title "3 copies are in the folder and not in the list" over grey sentences that give their size (2.5 MB), say the browser could not be sure that nothing needs them, and say removing them frees the space and cannot be undone; under the sentences is a red button that reads "Press again to remove 3", drawn in its pressed-once look. Under the box are two rows, "hasher 1.0.2" (used by 2 Web3sites, 90 kB) and "sqlite3 3.46.0" (used by 1 Web3site, 1.2 MB), each with a red "Remove" button. Nothing overlaps and nothing is cut',
           action: 'Started a profile whose libraries folder holds two listed modules and three the list does not show, with a member in index.json of a later version, opened Libraries and pressed Remove all once.'
         })
         await page.getByRole('button', { name: 'Press again to remove 3' }).click()
@@ -136,7 +136,7 @@ for (const scheme of SCHEMES) {
         check('the two listed copies stay, on the page and in the folder', (await page.locator('.irow.library-row').count()) === 2 && folder().join() === named(SQLITE, HASHER).join(), folder().join())
         await page.mouse.move(1230, 420)
         await state(check, app, `libraries-unlisted-removed-${scheme}`, {
-          expected: 'orivon://integrations is open on "Libraries". Under the title and the sentence that says what a library is, one grey line reads "Removed 3 copies that the list did not show." The two rows stay under it, "hasher 1.0.2" and "sqlite3 3.46.0", each with a red "Remove" button. The box about copies in the folder is gone and so is "Nothing here yet". Nothing overlaps and nothing is cut',
+          expected: 'orivon://settings/integrations is open on "Libraries". Under the title and the sentence that says what a library is, one grey line reads "Removed 3 copies that the list did not show." The two rows stay under it, "hasher 1.0.2" and "sqlite3 3.46.0", each with a red "Remove" button. The box about copies in the folder is gone and so is "Nothing here yet". Nothing overlaps and nothing is cut',
           action: 'Pressed Remove all a second time, within the time the first press stays armed.'
         })
         check('the line on the page is no live region, so that a screen reader is told once', (await page.locator('p.muted[role="status"]').count()) === 0)
