@@ -3,10 +3,11 @@
 // store, so every site in it loads its own copy and a private window leaves nothing behind. Listed above the loader, which
 // reads the published store when it registers the first pinned site.
 import { join } from 'node:path'
+import { noteProblem } from '../diagnostics/problem-hook.js'
 import { publishLibraries } from '../registry.js'
 import type { Subsystem } from '../registry.js'
 import { createLibraryStore } from './library-store.js'
-import { hashesNamedByIntegrations } from './named-by-integrations.js'
+import { namesOfIntegrations } from './names-of-integrations.js'
 
 export const LIBRARIES_DIR = 'libraries'
 
@@ -19,7 +20,8 @@ export const librariesSubsystem: Subsystem = {
       root: join(userData, LIBRARIES_DIR),
       now: () => Date.now(),
       log: (message) => { console.warn(message) },
-      named: () => hashesNamedByIntegrations(userData)
+      named: () => namesOfIntegrations(userData),
+      note: (problem) => { noteProblem(problem) }
     }))
   }
 }

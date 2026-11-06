@@ -149,7 +149,7 @@ describe('what a restart finds', () => {
     await store.keep(refOf(bytes), A, sourceOf(bytes))
     writeFileSync(join(root, `${'12'.repeat(32)}.wasm.4242.tmp`), 'half')
     writeFileSync(join(root, `${'ab'.repeat(32)}.wasm`), 'a copy a crash left')
-    const again = createLibraryStore({ root, now: () => 1, named: () => new Set() })
+    const again = createLibraryStore({ root, now: () => 1, named: () => ({ hashes: new Set<string>(), blind: false }) })
     expect(again.list()).toHaveLength(1)
     expect(readdirSync(root).filter((name) => name.endsWith('.wasm') || name.endsWith('.tmp'))).toEqual([`${sha(bytes)}.wasm`])
   })

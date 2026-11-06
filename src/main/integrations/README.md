@@ -336,10 +336,11 @@ A Delete of a site and Clear data forget only the grants this build reads: a kep
 a list is not kept, and only the keys of a record itself are kept, not those nested in it.
 
 **The index of the shared libraries is kept by the same rules.** `libraries/library-index.ts` reads `libraries/index.json` with `readStoredFile` and keeps, through `kept-list.ts`,
-an entry it cannot read (a repeat of a hash, a number and a list past the 256 copies included), the keys of an entry it can read that it does not know and the members of the
-file it does not know, through every save. A kept entry counts against the 256 copies. A file that is not an index of this version is copied beside itself and never
-written over, and the store then keeps nothing and sweeps nothing. The sweep removes a `<sha256>.wasm` only when no readable entry, no kept entry and no record of the
-integrations (the text of `installed.json` and `grants.json` and of their `.corrupt` copies) writes its hash; in doubt it keeps the file. `libraries/README.md` has the rest.
+an entry it cannot read (a repeat of a hash, a number, a null and a list past the 256 copies included), the keys of an entry it can read that it does not know and the members of the
+file it does not know, through every save. Only the entries it reads count against the 256 copies. A file that is not an index of this version is copied beside itself and never
+written over, and the store then keeps nothing and sweeps nothing. The sweep removes a `<sha256>.wasm` only when no readable entry, no part of the index kept as written, no copy of the
+index set aside and no record of the integrations (the text of `installed.json` and `grants.json` and of their copies set aside) writes its hash in any form `libraries/hash-names.ts` reads;
+in doubt it keeps the file. `libraries/README.md` has the rest.
 
 **Stores under `src/main` that still erase what they cannot read on the next save.** Each is an open item; none is changed by the stores above.
 The list is what was read, not every store: the stores under "Not yet read" were not checked.
