@@ -111,8 +111,8 @@ export function createOverlayHost (deps: OverlayHostDeps): OverlayHostHandle {
     const inPane = placement.kind === 'area' || (placement.kind === 'pane' && placement.scope !== 'tab-area')
     const area = inPane ? deps.paneArea?.() ?? deps.area() : deps.area()
     const rect = overlayBounds(slot.def.placement, slot.anchor, { width, height, area }, slot.height, limits)
-    // A cover as wide as the window leaves its last pixel column uncovered: see README.md's Design notes for why.
-    return slot.def.layer === 'cover' && rect.width >= width ? { ...rect, width: rect.width - COVER_GAP } : rect
+    // An opaque cover as wide as the window leaves its last pixel column uncovered; a clear one, which blocks input, does not: see README.md's Design notes.
+    return slot.def.layer === 'cover' && slot.def.surface !== 'clear' && rect.width >= width ? { ...rect, width: rect.width - COVER_GAP } : rect
   }
 
   function handlerFor (slot: Slot): OverlayHandler {
