@@ -5841,6 +5841,17 @@ PT-S11-06-5  The sign-in tab works with the person's passkey, a single sign-on a
   Failure:   A prompt that does not appear in the tab: the session is not the person's own. A callback taken from the other tab: the capture is not bound to its tab
   Evidence:  A screenshot of each prompt, the answer of each call, and the connections after steps 4 and 5
   Status:    open
+
+PT-S11-06-6  What the plan's route adds to a call is no more than the 1,000 tokens the browser counts it for, and a stream cut at the request's limit stops the request at the route
+  Added:     2026-11-06, S11-06, branch wip/int-S11-06
+  Check:     That the input tokens the route reports for a request that offers tools exceed the request's own token count by at most 1,000, that a request with a limit that the route does not take is cut by the browser at that limit, and that the route stops writing when the browser closes the stream
+  Why here:  OpenAI says that tool definitions are injected into the prompt and billed as input and gives no size, so the 1,000 is taken from the largest figure any service documents. Only a real request shows what this route adds today for the models the person uses, and how soon a closed stream stops being billed against the five-hour limit
+  Setup:     As PT-S11-06-1 after a completed sign-in; a tokenizer for the model that counts a request's text and tool definitions as JSON; the usage page of the account's ChatGPT settings
+  Steps:     1. Ask 'Reply with the word ok.' with no tools and read the input tokens in the call record. 2. Ask the same with one small tool, then with five tools, and read them again. 3. Ask 'Write a story of 2,000 words.' with maxOutputTokens 50 and read the text, the stop reason and the record. 4. Read the account's usage page before and after step 3
+  Expected:  Step 2: the input tokens minus the tokenizer's count of the request is at most 1,000 for each case; the figure replaces PLAN_ADDED_TOKENS in plan-connection.ts when it is larger or far smaller. Step 3: about 150 bytes of text, the stop reason length and an output of 50 in the record. Step 4: the usage page shows a request of the size of the cut and not of the story
+  Failure:   A difference above 1,000: the declared overhead is too small and a call that ends with no report is counted for less than the route may bill. A story that keeps arriving after the cut: the stream is not closed upstream
+  Evidence:  The input tokens of steps 1 and 2 beside the tokenizer's counts, the text and the record of step 3, and the usage page before and after
+  Status:    open
 ````
 ### S11-31c The browser answers GNOSIS_NET_0_1 itself: a light client of Orivon's own Helios build that starts when a page reads the chain and stops when it does not
 

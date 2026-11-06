@@ -14,10 +14,12 @@ import type { ModelConnection } from '../connection.js'
 import { createCredentialVault } from '../credential-vault.js'
 import { USAGE_PROBE_MS, createModelHealth } from '../model-health.js'
 import { createModelProvider } from '../model-provider.js'
+import { DEFAULT_OUTPUT_TOKENS } from '../model-types.js'
 import type { ModelRequest } from '../model-types.js'
 import { createPiRunner } from '../pi-bridge.js'
 import type { PiRunner } from '../pi-bridge.js'
-import { PLAN_ADDRESS, PLAN_KIND, PLAN_MODELS } from '../plan-connection.js'
+import { PLAN_ADDED_TOKENS, PLAN_ADDRESS, PLAN_KIND, PLAN_MODELS } from '../plan-connection.js'
+import { BYTES_PER_OUTPUT_TOKEN, cutUsage } from '../plan-output.js'
 import { createPlanSessions } from '../plan-sessions.js'
 import { REJECTED_FIELDS } from '../plan-request.js'
 import { beginSignIn, completeSignIn, readCallback } from '../plan-sign-in.js'
@@ -298,5 +300,80 @@ describe('a plan connection with no way to renew its sign-in', () => {
     const answer = await read(await made.call('LLM_0_1', 'respond', [ask('Hello')], live()))
     expect(answer.error?.platformCode).toBe('auth')
     expect(r.route.seen).toHaveLength(before)
+  })
+})
+
+describe('the output limit of a request, which the route does not take', () => {
+  /** A library that writes `size` bytes at a time until the stream is stopped upstream, and gives up after a hundred, so a stream nothing stops fails the test. */
+  function endless (size: number) {
+    const seen = { produced: 0, aborted: false, returned: false }
+    const runner: PiRunner = {
+      stream: (call) => (async function * () {
+        try {
+          for (let at = 0; at < 100; at += 1) {
+            seen.produced += 1
+            yield { type: 'text_delta', delta: 'x'.repeat(size) } as const
+          }
+        } finally {
+          seen.aborted = call.signal.aborted
+          seen.returned = true
+        }
+      })(),
+      forget: () => undefined,
+      providers: () => [],
+      catalogue: async () => new Map()
+    }
+    return { runner, seen }
+  }
+  const written = (items: readonly { type: string, text?: string }[]): string => items.filter((item) => item.type === 'text').map((item) => item.text).join('')
+
+  it('cuts a stream that goes past it there, ends the call as length and stops the request upstream', async () => {
+    const { runner, seen } = endless(20)
+    const r = await rig(runner)
+    const answer = await respond(r, ask('Write a long story.', { maxOutputTokens: 10 }))
+    expect(written(answer.items)).toHaveLength(10 * BYTES_PER_OUTPUT_TOKEN)
+    expect(answer.final?.stopReason).toBe('length')
+    expect(answer.final?.usage.outputTokens).toBe(10)
+    expect(seen).toEqual({ produced: 2, aborted: true, returned: true })
+    expect(r.ledger.entries()[0]).toMatchObject({ outcome: 'length', outputTokens: 10 })
+    expect(r.health.stateOf(ID)).toBe('connected')
+  })
+
+  it('is 8192 tokens when the request names none', async () => {
+    const { runner, seen } = endless(1000)
+    const r = await rig(runner)
+    const answer = await respond(r)
+    expect(written(answer.items)).toHaveLength(DEFAULT_OUTPUT_TOKENS * BYTES_PER_OUTPUT_TOKEN)
+    expect(answer.final).toMatchObject({ stopReason: 'length', usage: { outputTokens: DEFAULT_OUTPUT_TOKENS } })
+    expect(seen.aborted).toBe(true)
+  })
+
+  it('records a cut call as the router counts one that ends with no report, so the budget never falls short of the bound', async () => {
+    const { runner } = endless(20)
+    const r = await rig(runner)
+    const request = ask('Write a long story.', { maxOutputTokens: 10 })
+    const answer = await respond(r, request)
+    expect(answer.final?.usage).toEqual(cutUsage(request, 10))
+    expect(answer.final?.usage.inputTokens).toBeGreaterThanOrEqual(PLAN_ADDED_TOKENS)
+  })
+
+  it('cuts the answer of the route itself, through the real library, and the route is still sent no limit', async () => {
+    const r = await rig()
+    const answer = await respond(r, ask('Hello', { maxOutputTokens: 2 }))
+    expect(written(answer.items)).toBe('Hello,')
+    expect(answer.final).toMatchObject({ stopReason: 'length', usage: { outputTokens: 2 } })
+    expect(Object.hasOwn(r.route.seen[0]?.body ?? {}, 'max_output_tokens')).toBe(false)
+  })
+
+  it('leaves an answer that ends under it as the route reported it, with the route\'s own count of tokens', async () => {
+    const r = await rig()
+    const answer = await respond(r, ask('Hello', { maxOutputTokens: 100 }))
+    expect(written(answer.items)).toBe('Hello, world')
+    expect(answer.final).toEqual({ stopReason: 'end', usage: { inputTokens: 10, outputTokens: 4 } })
+  })
+
+  it('declares what the route adds to every call', async () => {
+    const r = await rig()
+    expect(r.made.meterOverhead).toBe(PLAN_ADDED_TOKENS)
   })
 })

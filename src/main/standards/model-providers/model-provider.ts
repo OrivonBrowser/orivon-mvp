@@ -12,9 +12,11 @@ import { classifyFailure, failureError, failureKindOf } from './failure-kinds.js
 import { guardedFetch } from './guarded-fetch.js'
 import type { Fetch } from './guarded-fetch.js'
 import type { ModelHealth } from './model-health.js'
+import { PLAN_ADDED_TOKENS } from './plan-connection.js'
 import { renewingFetch } from './plan-fetch.js'
+import { createOutputCut, cutUsage } from './plan-output.js'
 import type { PlanSessions } from './plan-sessions.js'
-import { ADDED_TOKENS } from './model-types.js'
+import { ADDED_TOKENS, DEFAULT_OUTPUT_TOKENS } from './model-types.js'
 import type { ModelEntry, ModelFinal, ModelItem, ModelRequest } from './model-types.js'
 import type { PiRunner } from './pi-bridge.js'
 import { capabilityProblem, itemProblem, requestProblem } from './request-rules.js'
@@ -45,6 +47,8 @@ export function createModelProvider (deps: ModelProviderDeps): CodeProvider {
   const { connection } = deps
   const local = isLocalConnection(connection)
   const signsIn = connection.kind === PLAN_KIND
+  /** The plan's route takes no output limit, so the provider keeps the request's own (`plan-output.ts`). */
+  const keepsLimit = signsIn
   const { plan } = deps
   const listed = (): readonly ModelEntry[] => deps.models?.() ?? connection.models
 
@@ -82,6 +86,8 @@ export function createModelProvider (deps: ModelProviderDeps): CodeProvider {
     const timer = setTimeout(() => { timedOut = true; stop() }, Math.max(0, context.deadlineAt - started))
     let mapped: AsyncGenerator<ModelItem, ModelFinal> | undefined
     let waited = false
+    const limit = request.maxOutputTokens ?? DEFAULT_OUTPUT_TOKENS
+    const cut = keepsLimit ? createOutputCut(limit) : undefined
     try {
       // A plan that is spent is left alone: nothing is sent, and the router goes on before the first item, to another provider only if the person allowed it.
       if (connection.billing === 'subscription' && deps.health.paused(connection.id)) {
@@ -113,7 +119,16 @@ export function createModelProvider (deps: ModelProviderDeps): CodeProvider {
         }
         const wrong = itemProblem(step.value)
         if (wrong !== undefined) throw new PiStreamFailure('the library sent an item the code does not have', usage)
-        yield step.value
+        const kept = cut === undefined ? step.value : cut.admit(step.value)
+        if (kept !== undefined) yield kept
+        if (cut?.reached === true) {
+          // The route takes no limit, so the limit is kept here: the request is stopped upstream and the call ends as `length`.
+          stop()
+          usage = cutUsage(request, limit)
+          outcome = 'length'
+          deps.health.answered(connection.id)
+          return { stopReason: 'length', usage }
+        }
       }
     } catch (error) {
       if (outcome === 'invalid') throw error
@@ -145,7 +160,7 @@ export function createModelProvider (deps: ModelProviderDeps): CodeProvider {
     where: local ? 'this computer' : 'the service you connected',
     codes: [MODEL_CODE],
     billing: connection.billing,
-    meterOverhead: ADDED_TOKENS,
+    meterOverhead: signsIn ? PLAN_ADDED_TOKENS : ADDED_TOKENS,
     async call (_code, fn, args, context) {
       if (fn === 'models') {
         await keyFor()
