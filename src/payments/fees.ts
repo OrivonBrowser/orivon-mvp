@@ -26,6 +26,21 @@ export const APPROVAL_GAS = 70_000n
 /** What a quote allows for a Bitcoin payment: a few inputs, the payment and the change. */
 export const BITCOIN_TRANSFER_VBYTES = 200n
 
+/**
+ * How much dearer than the fee read at plan a leg after the first is reserved, in percent (*provisional*). The legs before it take from a minute (a transfer) to an hour (a
+ * THORChain swap, up to 2 hours at worst), and the leg's fee is read again at its turn, after the earlier legs have moved the funds, so a refusal for the fee there strands them.
+ * An Ether fee cap is already twice the base fee, so a rise of half again is a base fee up by half: about four full blocks in a row, and more than the swing of an ordinary hour; a
+ * Bitcoin rate that rises by half in an hour is a busy one. Above the margin the leg waits for the person to add to the address or for the fee to fall, and is not ended. The
+ * first leg is reserved at the fee as read: it is refused before anything has moved, and it is read again within the minute after Pay. A season of real fees would settle the figure.
+ */
+export const LATER_LEG_FEE_MARGIN_PERCENT = 50n
+
+/** `amount` of gas, in wei, with the margin of a leg after the first, rounded up. */
+export const withLaterLegMargin = (amount: bigint): bigint => (amount * (100n + LATER_LEG_FEE_MARGIN_PERCENT) + 99n) / 100n
+
+/** The Bitcoin rate a leg after the first is priced at: the rate read at plan with the margin, rounded up to a whole satoshi per virtual byte. */
+export const laterLegRate = (rate: number): number => btcPricedRate(rate * (100 + Number(LATER_LEG_FEE_MARGIN_PERCENT)) / 100)
+
 /** The fee fields of an EIP-1559 transaction, in wei per gas. */
 export interface EthFees {
   readonly maxFeePerGas: bigint

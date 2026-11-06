@@ -93,6 +93,17 @@ describe('what the sheet says of the network fee', () => {
     await result
   })
 
+  it('says nothing can pay, not that the fee could not be read, when what is held is short and the fee of a way the person has none of could not be read either', async () => {
+    const down: Facilitator = { ...carrier('swap-down', 'DAI', undefined), serves: (from, to) => from.asset === 'DAI' && to.asset === 'USDC', quote: async () => { throw new FeeUnreadable() } }
+    const made = setup({ held: [{ asset: USDC, balance: 24_999_999n }], only: () => [carrier('direct', 'USDC', GAS), down] })
+    const { result } = await asked(made)
+    expect(made.bodyOf().routes).toEqual([])
+    expect(made.bodyOf().notice).toBe('Nothing you hold can pay this right now.')
+    expect(made.logs).toEqual([])
+    made.opens[0]?.answer('reject')
+    await result
+  })
+
   it('says a payee that is a contract cannot be paid through several steps, rather than that nothing is held', async () => {
     const stated: NetworkCost = { kind: 'gas', asset: ETH, amount: 1_000n, contractAmount: 10n ** 12n }
     for (const [code, words, logged] of [

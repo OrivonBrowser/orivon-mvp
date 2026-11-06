@@ -162,6 +162,8 @@ export async function composeRoutes(input: ComposeInput): Promise<ComposeResult>
   let frontier: readonly Node[] = roots
   let calls = 0
   let capped = false
+  /** The requests whose quoter could not read the going fee. */
+  const unreadable: LegRequest[] = []
 
   for (let depth = 1; depth <= MAX_LEGS && frontier.length > 0 && askable.length > 0; depth++) {
     const pending: { node: Node; request: LegRequest; quoter: FacilitatorQuoter }[] = []
@@ -187,6 +189,7 @@ export async function composeRoutes(input: ComposeInput): Promise<ComposeResult>
           if (input.signal?.aborted === true) throw new Error('aborted')
           raw = await untilAborted(quoter.quote(request, input.signal), input.signal)
         } catch (error) {
+          if (error instanceof FeeUnreadable) unreadable.push(request)
           dropped[error instanceof FeeUnreadable ? 'fee-unreadable' : 'quoter-failed']++
           return { node, legs }
         }
@@ -230,7 +233,7 @@ export async function composeRoutes(input: ComposeInput): Promise<ComposeResult>
   }
   const ordered = [...byId.values()].sort(input.order ?? defaultOrder)
   const unpriced = new Set<Unpriced>()
-  if (dropped['fee-unreadable'] > 0) unpriced.add('fee-unreadable')
+  if (unreadable.some((request) => couldBeFunded(request, input.holdings))) unpriced.add('fee-unreadable')
   const reserve = await payeeReserve(ordered, input)
   const kept: Route[] = []
   for (const route of ordered) {
@@ -247,6 +250,17 @@ export async function composeRoutes(input: ComposeInput): Promise<ComposeResult>
   const offeredFrom = new Set(routes.map((route) => assetKey((route.legs[0] as Leg).from)))
   const feeShort = [...heldBack.values()].filter((short) => !offeredFrom.has(assetKey(short.asset)))
   return { routes, calls, capped, refused, feeShort, unpriced: [...unpriced], dropped }
+}
+
+/**
+ * Whether the person holds enough of what a request starts from for its fee, which could not be read, to be the reason no way is offered: some of it, and, for a request that
+ * moves an asset to itself, which is priced at the amount, at least the amount. A way whose fee was not read has no quote to measure the holding by, so any other is judged by
+ * whether the person holds the asset at all; one the person holds none of is no way they could pay with, whatever its fee.
+ */
+function couldBeFunded (request: LegRequest, holdings: readonly Holding[]): boolean {
+  const held = holdings.find((holding) => sameAsset(holding.asset, request.from))
+  if (held === undefined || held.balance <= 0n) return false
+  return !sameAsset(request.from, request.to) || held.balance >= request.amount
 }
 
 type Reserved = { readonly legs: readonly Leg[] } | { readonly refused: Extract<Unpriced, 'payee-contract' | 'payee-unreadable'> }
