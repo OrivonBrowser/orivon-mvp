@@ -85,7 +85,7 @@ describe('a call dispatched to a provided function', () => {
     return { bridge, run: async (fn, ...args) => await entry.dispatch(7, fn, 2, 5000, args), abort: entry.abort }
   }
 
-  it('runs it with a context of the depth, the deadline, a signal and a use bound to the call, then the arguments, and answers its value', async () => {
+  it('runs it with a context of the depth, the deadline, a signal, a use bound to the call and a progress, then the arguments, and answers its value', async () => {
     const seen: unknown[] = []
     const { run } = provideOne({ getBalance: (context: Record<string, unknown>, address: string) => { seen.push(Object.keys(context).sort(), context.depth, context.deadlineAt, context.signal instanceof AbortSignal, Object.isFrozen(context), address); return '0x1' } })
     await expect(run('getBalance', '0xabc')).resolves.toEqual({ ok: true, value: '0x1' })
