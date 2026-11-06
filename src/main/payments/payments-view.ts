@@ -26,7 +26,7 @@ const REASON_WORDS: Readonly<Record<ProblemReason, string>> = {
   'waiting-signature': 'it is waiting for your signature',
   'waiting-refund': 'your refund is waiting for your signature',
   'waiting-refund-account': 'your refund waits for the Account the swap was made with to be the main Account',
-  'address-held': 'another payment from the same address had not gone through yet, so this step did not begin',
+  'address-held': 'another payment from the same address, or a transaction a site sent from it, had not gone through yet, so this step did not begin',
   'given-up': 'you gave up on it while it waited behind a missing transaction',
   slow: 'a step is taking longer than expected',
   unreadable: 'a saved payment could not be read'

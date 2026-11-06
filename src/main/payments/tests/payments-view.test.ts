@@ -73,7 +73,7 @@ describe('the words of a payment in progress', () => {
 
   it('says a payment that stopped for its address did not begin its step', () => {
     const bare = paymentOf({ legs: [storedLeg({ state: 'failed', stop: 'address-held' })] })
-    expect(paymentsViewOf([bare], none).items[0]).toMatchObject({ now: 'It stopped: another payment from the same address had not gone through yet, so this step did not begin.', ifItStops: 'Nothing was sent.' })
+    expect(paymentsViewOf([bare], none).items[0]).toMatchObject({ now: 'It stopped: another payment from the same address, or a transaction a site sent from it, had not gone through yet, so this step did not begin.', ifItStops: 'Nothing was sent.' })
   })
 
   it('names a transaction a later leg may have sent beside what the earlier legs delivered, even when no earlier transaction of that leg is recorded', () => {
