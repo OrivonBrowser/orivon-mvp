@@ -293,6 +293,11 @@ function isDnslinkValuesAnswer (reply: Record<string, unknown>): boolean {
 
 const isFileBytes = (reply: Record<string, unknown>): boolean => reply['bytes'] instanceof Uint8Array && reply['bytes'].length <= MAX_CODE_READ_BYTES
 
+/** A file of an IPFS read: its bytes, the path they were found at and the type the source gave, which a page of the browser's own serves it with. */
+const isServedFile = (reply: Record<string, unknown>): boolean => isFileBytes(reply) &&
+  (reply['servedPath'] === undefined || (isShortString(reply['servedPath'], MAX_GATHER_PATH) && reply['servedPath'].startsWith('/'))) &&
+  (reply['contentType'] === undefined || (isShortString(reply['contentType'], MAX_CONTENT_TYPE) && /^[\x20-\x7e]+$/.test(reply['contentType'])))
+
 /** A file of the content a page's fetch named: its bytes, the content type when the source gave one a page may be told, the identity the page supplied, and the name of the row that served (for the person's Uses page, never the page's). */
 const isFetched = (reply: Record<string, unknown>): boolean => isFileBytes(reply) &&
   (reply['contentType'] === undefined || (isShortString(reply['contentType'], MAX_CONTENT_TYPE) && /^[\x20-\x7e]+$/.test(reply['contentType']))) &&
@@ -406,7 +411,8 @@ export function isHostReplyValue<K extends HostRequest['kind']> (kind: K, value:
     case 'mount': return isSiteProvenance(value)
     case 'status': return isLightClientState(value)
     case 'eth-rpc': return isEthRpcReply(value)
-    case 'ipfs-get': case 'swarm-get': return isCodeReply(value, isFileBytes)
+    case 'ipfs-get': return isCodeReply(value, isServedFile)
+    case 'swarm-get': return isCodeReply(value, isFileBytes)
     case 'record-fetch': return isCodeReply(value, isFetched)
     case 'ipfs-add': return isCodeReply(value, (reply) => typeof reply['cid'] === 'string' && CID_TEXT.test(reply['cid']))
     case 'ipfs-import': return isCodeReply(value, (reply) => isImported(reply['imported']))

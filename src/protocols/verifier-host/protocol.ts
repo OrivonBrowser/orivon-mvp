@@ -14,6 +14,7 @@ import type { DnslinkValuesAnswer, NameOwnerAnswer, PublisherRequest } from './n
 import type { CodeCallMessage, CodeCancelMessage, CodeReplyMessage, ETH_READONLY_CODE, EthProviderEntry, EthProvidersMessage } from './eth-node-protocol.js'
 import type { NameResolverConfig, NameResolversMessage } from './name-resolver-protocol.js'
 import type { IpfsImport, IpfsPin } from './keep-protocol.js'
+import type { ServedFile } from './served-file.js'
 
 export * from './checkpoint-protocol.js'
 export * from './gather-protocol.js'
@@ -380,7 +381,7 @@ export type HostRequest =
   /** Resolves and mounts the host in the partition if it is not mounted there, then answers as `provenance` does. `only`: the walk keeps the first record of that type and no other. `latest` proves the name now even when it is mounted. */
   | ({ readonly kind: 'mount', readonly host: string, readonly partition: string, readonly route?: TunnelRoute, readonly only?: RecordType, readonly latest?: true } & HostLoadChoice)
   | { readonly kind: 'status' }
-  /** One file of IPFS content, every block checked, read in `partition` (a principal's own, `code:<principal>`): `maxBytes` at most `MAX_CODE_READ_BYTES`. */
+  /** One file of IPFS content, every block checked, read in `partition` (a principal's own, `code:<principal>`): `maxBytes` at most `MAX_CODE_READ_BYTES`. The reply names the file that was served and the type the source gave it, so a page of the browser's own can serve it as a site would. */
   | { readonly kind: 'ipfs-get', readonly cid: string, readonly path?: string, readonly partition: string, readonly route?: TunnelRoute, readonly maxBytes: number }
   /** Adds `bytes` (at most `MAX_ADD_BYTES`) to the IPFS node in `partition`; the CID is answered only after the bytes were read back and compared. */
   | { readonly kind: 'ipfs-add', readonly partition: string, readonly bytes: Uint8Array, readonly route?: TunnelRoute }
@@ -410,7 +411,7 @@ export interface HostReplies {
   mount: SiteProvenance
   status: LightClientState
   'eth-rpc': EthRpcReply
-  'ipfs-get': CodeReply<{ readonly bytes: Uint8Array }>
+  'ipfs-get': CodeReply<ServedFile>
   'ipfs-add': CodeReply<{ readonly cid: string }>
   'ipfs-import': CodeReply<{ readonly imported: IpfsImport }>
   'ipfs-pin': CodeReply<{ readonly pin: IpfsPin }>
