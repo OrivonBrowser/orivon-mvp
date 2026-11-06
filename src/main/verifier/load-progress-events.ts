@@ -5,10 +5,12 @@ import { failRunningLoads, loadReadings, recordLoadProgress } from '../loading-s
 import { setLoadReader } from '../diagnostics/load-hook.js'
 import type { ProcessEvents } from './process-supervisor.js'
 import type { SupervisorEvents } from './host-supervisor.js'
+import { exposeLoadProgress } from './test-seam.js'
 
 /** The supervisor's event for `load-progress`; also gives a report its way to read the loads that ended. */
 export function loadProgressEvents (): Pick<SupervisorEvents, 'loadProgress'> {
   setLoadReader(loadReadings)
+  exposeLoadProgress(recordLoadProgress)
   return { loadProgress: recordLoadProgress }
 }
 

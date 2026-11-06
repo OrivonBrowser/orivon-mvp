@@ -5,9 +5,11 @@
 import type { Server } from 'node:http'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { Page } from 'playwright'
+import type { Locator, Page } from 'playwright'
 import { integrationIdOf } from '../../src/trust/integration-subject.js'
 import type { Integration } from '../../src/contracts/index.js'
+import { loadEntryId } from '../../src/protocols/resolution/load-order.js'
+import { UBLOCK_ID } from '../../src/main/integrations/builtins/extensions.js'
 import { CODE, SITE, builtIn, installedRow, seedGrant, seedInstalled } from '../support/integrations-page-support.js'
 import { bucketOf, listen } from '../web3/score-provider-support.js'
 
@@ -37,6 +39,18 @@ export const VERDICTS: Readonly<Record<string, Verdict>> = {
   [integrationIdOf({ kind: 'builtin', rowId: BETA.id }) ?? '']: { level: 3 },
   [integrationIdOf({ kind: 'builtin', rowId: GAMMA.id }) ?? '']: { level: 1 },
   [`integration:${DESK_BUNDLE}#desk`]: { level: 2, warnings: [{ kind: 'malware' }] }
+}
+
+/** The sources of the Loading table the provider judges; the rest of the table (the owner's record, Swarm, EthFS, the gateways) is left unjudged. */
+export const LOAD_VERDICTS: Readonly<Record<string, Verdict>> = {
+  [integrationIdOf({ kind: 'builtin', rowId: loadEntryId('ipfs-node') }) ?? '']: { level: 4 },
+  [integrationIdOf({ kind: 'builtin', rowId: loadEntryId('https') }) ?? '']: { level: 3 },
+  [integrationIdOf({ kind: 'builtin', rowId: loadEntryId('http') }) ?? '']: { level: 1, warnings: [{ kind: 'malware' }] }
+}
+
+/** uBlock Origin, the built-in extension a new profile has no copy of in these specs, so that its card is the one that offers to turn it on. */
+export const EXTENSION_VERDICTS: Readonly<Record<string, Verdict>> = {
+  [integrationIdOf({ kind: 'builtin', rowId: UBLOCK_ID }) ?? '']: { level: 4 }
 }
 
 /** The provider's files: its description, the `integration` bucket of each verdict, and `marks` when it publishes any. */
@@ -70,6 +84,15 @@ export function seedMarkedProfile (address: string): (dir: string) => Promise<vo
   }
 }
 
+/** A profile that starts with the provider as the one the person chose, and nothing else of the registry's: the built-ins are the browser's own. */
+export function seedProviderProfile (address: string, then?: (dir: string) => void | Promise<void>): (dir: string) => Promise<void> {
+  return async (dir) => {
+    await mkdir(dir, { recursive: true })
+    await writeFile(join(dir, 'settings.json'), JSON.stringify({ version: 1, values: { 'web3.scoreProvider': address } }))
+    await then?.(dir)
+  }
+}
+
 /** One drawn mark: what it says, its names, the look the provider gave it and whether it carries the red "!". */
 export interface DrawnRowMark {
   readonly text: string
@@ -81,20 +104,36 @@ export interface DrawnRowMark {
   readonly warned: boolean
 }
 
+/** What one drawn mark reports of itself, as a function the page runs on each `.web3-mark`. */
+const DRAW = `(el) => ({
+  text: el.textContent ?? '',
+  mark: el.getAttribute('data-mark') ?? '',
+  name: el.getAttribute('aria-label') ?? '',
+  title: el.getAttribute('title') ?? '',
+  look: el.getAttribute('data-look'),
+  tone: el.style.getPropertyValue('--tone'),
+  warned: el.hasAttribute('data-warned')
+})`
+
 const READ = `(row) => {
   const scope = row === null
     ? document.querySelector('.entry-head')
     : Array.from(document.querySelectorAll('.irow')).find((each) => each.querySelector('.row-name')?.textContent === row)
-  return Array.from(scope?.querySelectorAll('.web3-mark') ?? [], (el) => ({
+  return Array.from(scope?.querySelectorAll('.web3-mark') ?? [], ${DRAW})
+}`
+
+/** The marks drawn inside `scope` (a row of the Loading table, a card of the Extensions type), in the order drawn. */
+export async function marksIn (scope: Locator): Promise<DrawnRowMark[]> {
+  return await scope.locator('.web3-mark').evaluateAll((marks): DrawnRowMark[] => marks.map((el) => ({
     text: el.textContent ?? '',
     mark: el.getAttribute('data-mark') ?? '',
     name: el.getAttribute('aria-label') ?? '',
     title: el.getAttribute('title') ?? '',
     look: el.getAttribute('data-look'),
-    tone: el.style.getPropertyValue('--tone'),
+    tone: (el as HTMLElement).style.getPropertyValue('--tone'),
     warned: el.hasAttribute('data-warned')
-  }))
-}`
+  })))
+}
 
 /** The marks the row named `row` wears in the list on the page, in the order drawn; with no `row`, the marks in the header of the page of one integration. */
 export async function marksOf (page: Page, row: string | null): Promise<DrawnRowMark[]> {

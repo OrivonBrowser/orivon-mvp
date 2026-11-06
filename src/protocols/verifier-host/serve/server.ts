@@ -291,7 +291,7 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
     }
     // A page's file is read again when nothing answered. The page itself is not, since its error page offers Try again and the person's own request starts anew; nor is an install's read, which has its own way to try again.
     const plan: ReadPlan = { route: paceOf(route, routes), left: left.signal, retries: isNavigation(req) || typeof expected === 'string' ? 0 : FILE_RETRIES }
-    page = openStep(loading, { stage: 'page', by: site.servedFrom?.source === undefined ? 'Orivon' : rowNameOf(site.servedFrom.source, registry.installedRows()), label: `Fetching ${url.pathname}` })
+    page = openStep(loading, { stage: 'page', by: site.servedFrom?.source === undefined ? 'Orivon' : rowNameOf(site.servedFrom.source, registry.installedRows()), label: url.pathname === '/' ? 'Fetching the page' : `Fetching ${url.pathname}` })
     // The gatherer that reads the document says what it is doing on the page's step, and the bytes this server has sent are only said while it has said nothing.
     let gathererSpoke = false
     const gathererReport: StepReport | undefined = page === undefined ? undefined : (detail, fraction) => { gathererSpoke = true; page?.report(detail, fraction) }

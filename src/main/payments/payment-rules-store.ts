@@ -3,15 +3,18 @@
 // which is what a private session gets: payments are not available there, and a rule set in one must not outlive it.
 
 import { mkdirSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
 import type { PaymentRules, Rule, RuleKind } from '../../payments/rules.js'
 import { PAYMENT_TYPES } from '../../payments/types.js'
 import type { PaymentType } from '../../payments/types.js'
-import { isRecord, readStoredFile } from '../integrations/stored-file.js'
+import { noteStore } from '../integrations/kept-stores.js'
+import { isRecord, isStoredFileBlocked, mustLeave, readStoredFile } from '../integrations/stored-file.js'
 import type { Log } from '../integrations/stored-file.js'
 
 const FILE_VERSION = 1
+const RULES_KEY = 'rules'
+const WORDS = { area: 'payments', what: 'The payment rules' } as const
 const MAX_FACILITATORS = 32
 const MAX_ID_LENGTH = 1024
 
@@ -71,7 +74,7 @@ const byKind = (a: Rule, b: Rule): number => RULE_KINDS.indexOf(a.kind) - RULE_K
 /** The rules a file lists: one rule of each kind for each known type, the first that holds. A rule that does not hold is dropped and counted. */
 function listsOf (file: Readonly<Record<string, unknown>>, log: Log): Lists {
   const lists = emptyLists()
-  const stored = isRecord(file.rules) ? file.rules : {}
+  const stored = isRecord(file[RULES_KEY]) ? file[RULES_KEY] : {}
   let dropped = 0
   for (const type of PAYMENT_TYPES) {
     const list = stored[type]
@@ -106,11 +109,13 @@ export function createPaymentRulesStore (options: PaymentRulesStoreOptions): Pay
   const { path } = options
   const log = options.log ?? ((message: string) => { console.warn(message) })
   let lists = emptyLists()
+  /** The file is there and this build cannot use it as a whole, or could not copy it: it is left as it is, and a change is refused. Only bytes that are not JSON, copied and read back, start the rules over. */
   let blocked = false
   if (path !== null) {
-    const read = readStoredFile(path, FILE_VERSION, log)
+    const read = readStoredFile(path, FILE_VERSION, log, { object: RULES_KEY, ownNote: true })
     if (read.kind === 'read') lists = listsOf(read.file, log)
-    blocked = read.kind === 'unreadable' && !read.kept
+    else noteStore(WORDS, read, 0, basename(path))
+    blocked = mustLeave(read) || isStoredFileBlocked(path)
   }
 
   const write = (next: Lists): boolean => {

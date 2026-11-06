@@ -6,12 +6,13 @@
 // the file that this build cannot read stays in it as it was written, in its place, through every save, and grants nothing; it goes with the grant it
 // names when that is taken back (a switch, the integration's removal, a Delete, Clear data) or given anew, which a person can always do.
 import { mkdirSync } from 'node:fs'
-import { dirname } from 'node:path'
+import { basename, dirname } from 'node:path'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
 import { parsePrincipal } from '../../broker/policy/principal.js'
 import { NO_KEPT, composeKept, dropKept, scanKept, writtenList } from '../integrations/kept-list.js'
 import type { KeptLayout, KeptShape } from '../integrations/kept-list.js'
-import { isRecord, readStoredFile } from '../integrations/stored-file.js'
+import { noteStore } from '../integrations/kept-stores.js'
+import { isRecord, isStoredFileBlocked, mustLeave, readStoredFile } from '../integrations/stored-file.js'
 import type { StoreProblem } from '../integrations/stored-file.js'
 import { unknownMembers } from '../integrations/unread-rows.js'
 import { DebouncedWriter } from '../storage/debounced-writer.js'
@@ -26,6 +27,7 @@ const FILE_VERSION = 1
 export const MAX_ACCOUNT_SPECIFIC_GRANTS = 2000
 const MAX_TEXT = 200
 const FILE_KEYS: ReadonlySet<string> = new Set(['version', 'grants'])
+const WORDS = { area: 'wallet', what: 'The Account (specific) grants' } as const
 
 /** The Account the person picked for the integration. The label is shown in the site info; the ids say which Account answers. */
 export interface GrantedAccount {
@@ -137,7 +139,7 @@ export function createAccountSpecificGrants (filePath: string | null, options: A
   let loaded = false
   /** Where the records this build cannot read stand among the ones it can, and the keys of the file it does not know. */
   let layout: KeptLayout = NO_KEPT
-  /** A file is there that could be neither read nor copied: nothing is written over it, and the grants hold for this run. */
+  /** A file is there that this build cannot use as a whole, or could not copy: nothing is written over it, and the grants hold for this run. Only bytes that are not JSON, copied and read back, start the store over. */
   let blocked = false
   const writer = filePath === null ? null : new DebouncedWriter(async () => { writeNow() })
 
@@ -147,7 +149,7 @@ export function createAccountSpecificGrants (filePath: string | null, options: A
     if (filePath === null) return
     load()
     if (blocked) {
-      console.warn('[orivon] the Account (specific) grants file could not be read or copied, so nothing is written over it and the grants hold for this run only')
+      console.warn('[orivon] the Account (specific) grants file is not one this build can use as it is, so nothing is written over it and the grants hold for this run only')
       return
     }
     try {
@@ -163,15 +165,17 @@ export function createAccountSpecificGrants (filePath: string | null, options: A
     }
   }
 
-  /** Reads the file on first use. A file that is missing starts the store empty; one that cannot be used is copied beside itself first, and one that cannot even be copied is left as it is. */
+  /** Reads the file on first use. A file that is missing starts the store empty, and so does one whose bytes are not JSON once they are copied beside it and read back; any other file that cannot be used is copied too and left as it is. */
   function load (): void {
     if (loaded) return
     loaded = true
     if (filePath === null) return
-    const read = readStoredFile(filePath, FILE_VERSION, (message) => { console.warn(message) }, { list: 'grants' })
-    // `readStoredFile` told the report of a file it could neither read nor copy, once: this store does not say the same cause again.
-    if (read.kind === 'unreadable') blocked = !read.kept
-    if (read.kind !== 'read') return
+    const read = readStoredFile(filePath, FILE_VERSION, (message) => { console.warn(message) }, { list: 'grants', ownNote: true })
+    blocked = mustLeave(read) || isStoredFileBlocked(filePath)
+    if (read.kind !== 'read') {
+      noteStore(WORDS, read, 0, basename(filePath))
+      return
+    }
     const scanned = scanKept(shape, writtenList(read.file['grants'] as unknown[], read.text, 'grants'), unknownMembers(undefined, read.text, FILE_KEYS))
     layout = scanned.layout
     for (const grant of scanned.records) held.set(keyOf(grant.principal, grant.origin), grant)

@@ -3,16 +3,15 @@
 // series, and sends it while this page follows its progress.
 
 import { el, fill } from '../dom.js'
-import { bytesLabel, gasLabel, plural, shortPointer } from '../format.js'
+import { bytesLabel, gasLabel, plural, shortPointer, visible } from '../format.js'
 import { describeError } from '../orivon.js'
-import { cleanPath, commonFolder, planUpload, relativeTo, SEND_LIMITS } from '../upload-plan.js'
+import { cleanPath, commonFolder, planUpload, relativeTo, SEND_LIMITS, sizeProblems } from '../upload-plan.js'
+import { followUpload, POLL_MS } from '../upload-follow.js'
 import { remember } from '../uploads-record.js'
 import { chainOf } from '../chain.js'
 import { fileHash } from '../router.js'
 import { addressOf } from '../target.js'
 
-const POLL_MS = 2000
-const POLL_RETRIES = 4
 const CANCELLED_UNSENT = 'You did not confirm, so nothing was sent.'
 const STORING_UNAVAILABLE = "Storing did not start. Either no Ethereum node can be asked, or the EthFS answering here is this site's own copy, which only reads; storing needs the EthFS built into Orivon."
 
@@ -30,6 +29,13 @@ export function uploadView (root, app) {
   let plan = /** @type {import('../upload-plan.js').Plan | null} */ (null)
   let planning = 0
   let busy = false
+  /** @type {string[]} */
+  let refusal = []
+  /**
+   * An upload whose progress cannot be read now: its series may still be sending, so Upload stays off until it is known.
+   * @type {{ handle: import('../orivon.js').Handle, state: any } | null}
+   */
+  let unread = null
 
   const files = /** @type {HTMLInputElement} */ (el('input', { id: 'pick-files', type: 'file', multiple: true }))
   const folder = /** @type {HTMLInputElement} */ (el('input', { id: 'pick-folder', type: 'file', webkitdirectory: true }))
@@ -50,10 +56,19 @@ export function uploadView (root, app) {
   async function choose (/** @type {HTMLInputElement} */ input, /** @type {'files' | 'folder'} */ how) {
     const list = [...(input.files ?? [])]
     if (list.length === 0) return
-    const read = await Promise.all(list.map(async (file) => {
-      const relative = how === 'folder' ? cleanPath(/** @type {any} */ (file).webkitRelativePath || file.name) : file.name
-      return await pickOf(file, relative)
-    }))
+    const named = list.map((file) => ({ file, path: how === 'folder' ? cleanPath(/** @type {any} */ (file).webkitRelativePath || file.name) : file.name }))
+    // What the sizes alone rule out is said before a byte is read: a folder of thousands of files or of gigabytes is never held in memory.
+    refusal = sizeProblems(named.map(({ file, path }) => ({ path, size: file.size })), how === 'folder' || list.length > 1 ? 'folder' : 'file')
+    if (refusal.length > 0) {
+      picks = []
+      name.value = ''
+      if (unread === null) progress.replaceChildren()
+      await replan()
+      return
+    }
+    /** @type {import('../upload-plan.js').Pick[]} */
+    const read = []
+    for (const { file, path } of named) read.push(await pickOf(file, path))
     picks = read
     if (how === 'folder' || read.length > 1) {
       mode = 'folder'
@@ -64,7 +79,7 @@ export function uploadView (root, app) {
       mode = 'file'
       name.value = read[0]?.path ?? ''
     }
-    progress.replaceChildren()
+    if (unread === null) progress.replaceChildren()
     await replan()
   }
 
@@ -79,12 +94,13 @@ export function uploadView (root, app) {
     gzipRow.hidden = mode === 'folder'
     fill(picked, picks.length > 0 && el('table', { class: 'files' },
       el('thead', {}, el('tr', {}, el('th', { text: 'File' }), el('th', { text: 'Size' }))),
-      el('tbody', {}, picks.slice(0, 50).map((pick) => el('tr', {}, el('td', { class: 'mono', text: pick.path }), el('td', { text: bytesLabel(pick.bytes.length) })))),
+      el('tbody', {}, picks.slice(0, 50).map((pick) => el('tr', {}, el('td', { class: 'mono', text: visible(pick.path) }), el('td', { text: bytesLabel(pick.bytes.length) })))),
       picks.length > 50 && el('tfoot', {}, el('tr', {}, el('td', { colspan: 2, class: 'muted', text: `and ${picks.length - 50} more` })))))
     if (picks.length === 0) {
-      plan = null
+      plan = refusal.length > 0 ? { ok: false, problems: refusal } : null
       fill(planBox)
       send.disabled = true
+      renderPlan()
       return
     }
     fill(planBox, el('p', { class: 'muted', text: 'Working out the plan...' }))
@@ -96,7 +112,7 @@ export function uploadView (root, app) {
 
   function renderPlan () {
     if (plan === null) return
-    send.disabled = busy || !plan.ok
+    send.disabled = busy || unread !== null || !plan.ok
     if (!plan.ok) {
       fill(planBox, el('ul', { class: 'problems', role: 'alert' }, plan.problems.map((text) => el('li', { class: 'problem', text }))))
       return
@@ -114,7 +130,7 @@ export function uploadView (root, app) {
         el('dd', { id: 'plan-gas', text: `up to ${gasLabel(plan.gas)} in all` })),
       el('table', { class: 'files addresses' },
         el('thead', {}, el('tr', {}, el('th', { text: 'Will be stored as' }), el('th', { text: 'Its address' }))),
-        el('tbody', {}, plan.files.slice(0, 60).map((file) => el('tr', {}, el('td', { class: 'mono', text: file.filename }), el('td', { class: 'mono', title: addressOf(file.pointer), text: shortPointer(file.pointer) }))))),
+        el('tbody', {}, plan.files.slice(0, 60).map((file) => el('tr', {}, el('td', { class: 'mono', text: visible(file.filename) }), el('td', { class: 'mono', title: addressOf(file.pointer), text: shortPointer(file.pointer) }))))),
       el('p', { class: 'muted', text: 'An address is known before anything is sent, because it commits to the file. A chunk or a file the chain already holds costs nothing and is left out of the series; the confirmation shows the series that is sent, and the fee.' }),
       el('p', { class: 'muted', text: 'What is stored is public and cannot be removed. EthFS names are one shared list: the first to write a name keeps it for good, and a folder of your own keeps yours safe.' }))
   }
@@ -128,6 +144,7 @@ export function uploadView (root, app) {
     const unsent = state.state === 'cancelled' && steps.every((step) => step.state === 'skipped')
     fill(progress,
       el('h2', { text: 'Upload' }),
+      el('p', { id: 'upload-id', class: 'muted mono', text: `Upload ${state.id}` }),
       el('p', { id: 'upload-state', 'data-state': state.state, text: `${words[/** @type {keyof typeof words} */ (state.state)] ?? state.state}${steps.length > 0 ? `: ${mined} of ${steps.length} transactions mined` : ''}` }),
       steps.length > 0 && el('progress', { max: steps.length, value: mined, 'aria-label': 'Transactions mined' }),
       failed !== undefined && el('p', { class: 'problem', role: 'alert', text: failed.error ?? 'A transaction failed.' }),
@@ -135,7 +152,7 @@ export function uploadView (root, app) {
       (state.state === 'sending' || state.state === 'awaiting-confirmation') && el('button', { id: 'upload-cancel', class: 'btn', type: 'button', text: state.state === 'sending' ? 'Stop sending' : 'Cancel', on: { click: () => { void cancel(state.id) } } }),
       el('table', { class: 'files addresses' },
         el('thead', {}, el('tr', {}, el('th', { text: 'File' }), el('th', { text: 'Address' }))),
-        el('tbody', {}, state.files.map((/** @type {{ filename: string, pointer: string }} */ file) => el('tr', {}, el('td', { class: 'mono', text: file.filename }), el('td', {}, el('a', { class: 'mono', href: fileHash(file.pointer), title: addressOf(file.pointer), text: shortPointer(file.pointer) })))))),
+        el('tbody', {}, state.files.map((/** @type {{ filename: string, pointer: string }} */ file) => el('tr', {}, el('td', { class: 'mono', text: visible(file.filename) }), el('td', {}, el('a', { class: 'mono', href: fileHash(file.pointer), title: addressOf(file.pointer), text: shortPointer(file.pointer) })))))),
       (state.state === 'done' || state.state === 'nothing-to-send') && el('p', {}, el('a', { class: 'btn primary', href: '#/uploads', text: 'See it in Your uploads' })))
   }
 
@@ -147,7 +164,7 @@ export function uploadView (root, app) {
   }
 
   async function upload () {
-    if (plan === null || !plan.ok || busy) return
+    if (plan === null || !plan.ok || busy || unread !== null) return
     const current = plan
     busy = true
     send.disabled = true
@@ -185,23 +202,44 @@ export function uploadView (root, app) {
     }
   }
 
-  /** @param {import('../orivon.js').Handle} handle @param {any} first */
+  /**
+   * Follows an upload to its end. When its progress cannot be read it says so and keeps Upload off: the series is still being sent.
+   * @param {import('../orivon.js').Handle} handle @param {any} first
+   */
   async function follow (handle, first) {
-    let state = first
-    let failures = 0
-    showProgress(state)
-    while ((state.state === 'sending' || state.state === 'awaiting-confirmation') && !stopped) {
-      await new Promise((resolve) => { setTimeout(resolve, app.pollMs ?? POLL_MS) })
-      if (stopped) return
-      try {
-        state = await handle.uploadStatus(state.id)
-        failures = 0
+    const { ending, state } = await followUpload({
+      first,
+      status: async (id) => await handle.uploadStatus(id),
+      wait: async (ms) => { await new Promise((resolve) => { setTimeout(resolve, ms) }) },
+      stopped: () => stopped,
+      pollMs: app.pollMs ?? POLL_MS,
+      onState: (state, troubled) => {
         showProgress(state)
-      } catch (error) {
-        if (++failures > POLL_RETRIES) throw error
-        showProgress(state)
-        progress.append(el('p', { class: 'muted', role: 'status', text: 'Could not read the progress, trying again.' }))
+        if (troubled) progress.append(el('p', { class: 'muted', role: 'status', text: 'Could not read the progress, trying again.' }))
       }
+    })
+    unread = ending === 'unknown' ? { handle, state } : null
+    if (unread !== null) showUnread(unread)
+  }
+
+  /** @param {{ handle: import('../orivon.js').Handle, state: any }} held */
+  function showUnread (held) {
+    showProgress(held.state)
+    progress.append(
+      el('p', { id: 'upload-unread', class: 'problem', role: 'alert', text: `The progress of upload ${held.state.id} cannot be read now. Its transactions may still be going out, so Upload stays off until the page can read it again.` }),
+      el('button', { id: 'upload-recheck', class: 'btn', type: 'button', text: 'Check again', on: { click: () => { void recheck() } } }))
+  }
+
+  async function recheck () {
+    if (unread === null || busy) return
+    const { handle, state } = unread
+    busy = true
+    renderPlan()
+    try {
+      await follow(handle, state)
+    } finally {
+      busy = false
+      renderPlan()
     }
   }
 
