@@ -9,12 +9,22 @@ import { openRowMenu } from '../../shared/row-menu.js'
 import type { MenuItem } from '../../shared/row-menu.js'
 import { BLOCK_LIST_TITLE, healthWords, offersControls, placeKey, rowKey, showsRemove, turnedOffWords } from '../model.js'
 import { pathFor } from '../router.js'
+import { notAnsweringLines, usesSegments, usesWords } from '../uses-words.js'
 import { VERIFIED_WORDS } from '../wallet-words.js'
 import type { IntegrationGroup, IntegrationRow, PageContext, RowParts } from '../types.js'
 import { command } from './command.js'
 import { arm, isArmed, press } from './two-press.js'
 
 const DOT_BY_STATUS = { working: 'ok', starting: 'idle', 'needs-setup': 'warn', 'needs-ok': 'warn', failing: 'danger', off: 'idle' } as const
+
+/** What the row uses, the same line under every type's rows: the note and a type's own words stand beside it, never in its place. */
+function usesCells (row: IntegrationRow): Array<HTMLElement | null> {
+  const uses = row.uses ?? []
+  if (uses.length === 0) return []
+  const line = h('span', { className: 'row-uses', title: usesWords(uses) },
+    ...usesSegments(uses).map((segment) => segment.warn === true ? h('span', { className: 'uses-warn', textContent: segment.text }) : segment.text))
+  return [line, ...notAnsweringLines(uses).map((words) => h('span', { className: 'row-uses-warn', textContent: words, title: words }))]
+}
 
 function nameCell (row: IntegrationRow, ctx: PageContext, parts: RowParts, place: string): HTMLElement {
   const href = pathFor({ view: 'entry', id: row.id })
@@ -31,6 +41,7 @@ function nameCell (row: IntegrationRow, ctx: PageContext, parts: RowParts, place
     // A type that words its rows says its words ahead of the origin, on the one line.
     h('span', { className: row.builtIn ? 'row-origin built-in' : 'row-origin', textContent: words === undefined ? origin : [words, origin].filter((part) => part !== '').join(' · ') }),
     parts.words !== undefined || row.note === undefined ? null : h('span', { className: 'row-note muted', textContent: `· ${row.note}` }),
+    ...usesCells(row),
     row.verified === true ? h('span', { className: 'row-verified', textContent: VERIFIED_WORDS }) : null,
     blockListCell(row, ctx, place))
 }
@@ -177,7 +188,7 @@ export function integrationRow (row: IntegrationRow, group: IntegrationGroup, ro
   const base = row.turnedOff !== undefined ? 'irow off turned-off' : row.state === 'off' ? 'irow off' : 'irow'
   const item = h('li', { className: served ? `${base} served-row` : base },
     gripCell(row, group, rows, place, served),
-    serviceIcon(row.icon, row.name, 'row-tile', 'div'),
+    serviceIcon(row.icon, row.name, 'row-tile', 'div', row.iconUrl),
     nameCell(row, ctx, parts, place),
     markCell(row),
     healthCell(row),

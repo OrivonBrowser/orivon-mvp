@@ -16,6 +16,8 @@ export type ConnectDecision = 'silent' | 'prompt'
 export interface ExistingConnection {
   /** The person switched the code off for this caller, and nothing has switched it on since. */
   readonly switchedOff: boolean
+  /** What the person switched off could not be read, so `switchedOff` is no answer: the connection is asked, and what is given holds for this time only. */
+  readonly unknown?: boolean
 }
 
 export interface ConnectFacts {
@@ -27,10 +29,10 @@ export interface ConnectFacts {
   readonly existing?: ExistingConnection | undefined
 }
 
-/** `silent` only when every fact allows it: a switch the person turned off stays off until they turn it on, whatever the site's score. */
+/** `silent` only when every fact allows it: a switch the person turned off stays off until they turn it on, whatever the site's score, and one that cannot be read counts as turned off. */
 export function connectDecision (facts: ConnectFacts): ConnectDecision {
   if (!facts.unlock || !facts.autoConnectOn) return 'prompt'
-  return facts.existing?.switchedOff === true ? 'prompt' : 'silent'
+  return facts.existing?.switchedOff === true || facts.existing?.unknown === true ? 'prompt' : 'silent'
 }
 
 /** A row of the question: a code and the group of it that is asked, if a module describes it. */

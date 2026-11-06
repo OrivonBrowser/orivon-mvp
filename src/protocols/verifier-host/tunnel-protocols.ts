@@ -16,6 +16,7 @@ import type { CcipRequest } from '../ens/resolver.js'
 import { ipfsProtocol, ipfsProtocolOf } from '../ipfs/protocol.js'
 import { createIpfsGatherer } from '../ipfs/gatherer.js'
 import { swarmProtocol, swarmProtocolOf } from '../swarm/protocol.js'
+import { ethfsProtocol } from '../ethfs/protocol.js'
 import { dohTxtResolver } from './doh.js'
 import { allowlisted, DEFAULT_CCIP_LIMITS, guardedCcipRequest } from './egress.js'
 import type { CcipDeps } from './egress.js'
@@ -33,7 +34,7 @@ import { SWARM_NODE_IDENTITY, SWARM_NODE_WORDS } from '../swarm-node/protocol.js
 import type { HostDeps } from './service.js'
 import type { Fetch } from '../gateways/gateways.js'
 import { lightClientFetch } from './light-client/lane-fetch.js'
-import { paceOn, routeFor } from './pace.js'
+import { lightClientPace, paceOn, routeFor } from './pace.js'
 import type { RoutePace } from '../route-pace.js'
 import { offEthSource } from './eth-rpc.js'
 import type { EthSource } from './eth-rpc.js'
@@ -89,7 +90,7 @@ function startEns (config: HostConfig, deps: HostDeps, fetch: HostDeps['fetch'],
     resolvers.push(offResolver(why))
     return { protocol: defineProtocol(ENS, { resolvers }), eth: offEthSource(why) }
   }
-  const { provider, status } = lazyLightClient(() => deps.startLightClient(lightClient, reach.send, () => {}, tunnel, { syncWaitMs: paceOn(route).syncWaitMs, startAfterMs: 0 }))
+  const { provider, status } = lazyLightClient(() => deps.startLightClient(lightClient, reach.send, () => {}, tunnel, { ...lightClientPace(paceOn(route)), startAfterMs: 0 }))
   const ccip = tunnelCcipDeps(fetch)
   const ccipRequest: CcipRequest = async (parameters, signal) => await guardedCcipRequest(parameters, ccip, DEFAULT_CCIP_LIMITS, signal)
   // Only the tunnel's own light client, whatever nodes the person ordered: a node that main reaches leaves the browser by its own route, and a tunnelled visit's name sent that way would be tied to this computer's address.
@@ -157,5 +158,7 @@ export function startTunnelProtocols (config: HostConfig, deps: HostDeps, stores
   const named = withRecordSources(ens.protocol, tunnelCcipDeps(fetch), loopbackAllowed(config, deps), stores.recordBytes)
   // A source that runs as a page leaves by the whole browser's route, not by this tunnel: it serves this set's websites only when that is the same route.
   const names = withGatherSources(named, gatherRows(config, stores.gather, stores.recordBytes, config.tunnelSitesReadIntegrations?.[tunnel] === true ? undefined : INTEGRATION_NOT_TUNNELLED))
-  return { protocols: [names, startIpfs(config, deps, fetch, stores, ipfsNode, controls, route, readsNodes), startSwarm(config, deps, fetch, swarmNode, stores, route, readsNodes, tunnel)], route, eth: own.eth }
+  // The file a visit reads names itself to the node that is asked, so only the tunnel's own light client answers, as it does a page's read.
+  const ethfs = ethfsProtocol({ ethNet: heliosOnly(own.eth.provider), budgetMs: () => paceOn(route).mountTimeoutMs, log: (line) => { console.error(`[verifier] ${line}`) } })
+  return { protocols: [names, startIpfs(config, deps, fetch, stores, ipfsNode, controls, route, readsNodes), startSwarm(config, deps, fetch, swarmNode, stores, route, readsNodes, tunnel), ethfs], route, eth: own.eth }
 }

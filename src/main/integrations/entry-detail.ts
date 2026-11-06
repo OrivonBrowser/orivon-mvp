@@ -5,12 +5,10 @@
 import type { Principal } from '../../broker/policy/principal.js'
 import { satisfiesCode } from '../../broker/policy/standard-code.js'
 import type { IntegrationType, StandardCode } from '../../contracts/index.js'
-import { entryProvides, entryUses } from '../../integrations/dependency-graph.js'
+import { entryProvides } from '../../integrations/dependency-graph.js'
 import { isVerifiedImplementation } from '../../integrations/grant-record.js'
 import type { IntegrationGrant } from '../../integrations/grant-record.js'
 import type { IntegrationHealth } from '../../integrations/health.js'
-import { onePerIntegration, servingRows } from '../../integrations/serving.js'
-import type { ServingFilter } from '../../integrations/serving.js'
 import { KEY_KIND_BY_TYPE, allowedInPrivateWindows } from '../../integrations/registry-model.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { connectionLine } from '../standards/connection-levels.js'
@@ -19,6 +17,8 @@ import { BACKGROUND_EXECUTION, BACKGROUND_GRANT_ID, HID_GRANT_ID, hidAccessRow, 
 import { VAULT_ENTRY_ID } from './builtins/passwords.js'
 import { typeWords } from './install-refusals.js'
 import { siteOf } from './page-rows.js'
+import { usesFactsOf } from './uses-facts.js'
+import type { UseOption } from './uses-facts.js'
 
 /** A code grant a site holds, as the browser's ledger lists it. */
 export interface SiteCodeGrant {
@@ -55,6 +55,8 @@ export interface DetailFacts {
   readonly approvedDevices?: (principal: Principal) => readonly string[]
   /** Whether an installed Account answered another key for an address it gave before. */
   readonly keyChanged?: (principal: Principal) => boolean
+  /** Why the newer version of a site is not applied, when a record this version of Orivon cannot read holds its integrations back. */
+  readonly updateHeldBack?: (origin: string) => string | undefined
 }
 
 export interface DetailProvides {
@@ -72,10 +74,7 @@ export interface DetailGrant {
   readonly on: boolean
 }
 
-export interface DetailOption {
-  readonly id: string
-  readonly name: string
-}
+export type DetailOption = UseOption
 
 export interface DetailUse {
   readonly code: string
@@ -93,6 +92,10 @@ export interface DetailUse {
   readonly options: readonly DetailOption[]
   /** Whether the page offers [Change]. */
   readonly changeable: boolean
+  /** The browser itself answers every group the integration was granted of the code, so no row is asked. */
+  readonly byBrowser?: true
+  /** The name of a row chosen for this integration alone that the router passes over now, so the browser's order answers instead. */
+  readonly notAnswering?: string
 }
 
 export interface DetailSite {
@@ -130,7 +133,8 @@ export interface EntryDetail {
   readonly grants: readonly DetailGrant[]
   readonly uses: readonly DetailUse[]
   readonly usedBy: readonly DetailSite[]
-  readonly update: { readonly hash?: string, readonly installedAt: number }
+  /** `heldBack`: why a newer version of the site is not applied, when it is not. */
+  readonly update: { readonly hash?: string, readonly installedAt: number, readonly heldBack?: string }
   readonly privateWindows: { readonly settable: boolean, readonly allowed: boolean, readonly words: string }
   /** Why Orivon turned this integration off; set, the page shows no switch. */
   readonly turnedOffByOrivon?: string
@@ -202,33 +206,6 @@ function providesOf (rows: readonly IntegrationEntry[]): DetailProvides[] {
   return lines.filter((line) => line.values.length > 0)
 }
 
-/** The rows that serve `code`, in the person's order, one for each integration, `except` left out. */
-export function optionsFor (all: readonly IntegrationEntry[], code: string, except: string, filter: ServingFilter = {}): DetailOption[] {
-  return onePerIntegration(servingRows(all.filter((row) => row.id !== except), code, filter)).map(({ id, name }) => ({ id, name }))
-}
-
-/** What the router passes over, as the browser's facts say it now. */
-const filterOf = (facts: DetailFacts | undefined): ServingFilter => ({
-  revoked: (row) => facts?.revocationOf?.(row) !== undefined,
-  skipped: (row) => row.principal !== undefined && facts?.skipped?.(row.principal) === true
-})
-
-/**
- * The rows that can answer a use of `code` for the integration `id`: those `optionsFor` names that the router would ask, and none
- * when the browser itself answers every group the integration was granted, because the router asks no row for those.
- */
-export function optionsOfUse (all: readonly IntegrationEntry[], id: string, code: string, grant: IntegrationGrant | undefined, facts: DetailFacts | undefined): DetailOption[] {
-  const groups = grant?.uses.find((granted) => granted.code === code)?.groups ?? []
-  if (groups.length > 0 && groups.every((group) => facts?.isCoreAnswered?.(code, group) === true)) return []
-  return optionsFor(all, code, id, filterOf(facts))
-}
-
-/** The row chosen for `code` for this integration alone, if it still is one of `options`. */
-export function chosenFor (grant: IntegrationGrant | undefined, code: string, options: readonly DetailOption[]): DetailOption | undefined {
-  const id = grant?.providerOverrides[code]
-  return id === undefined ? undefined : options.find((option) => option.id === id)
-}
-
 function useWords (title: string | undefined, code: string, groups: readonly string[]): string {
   if (title === undefined) return code
   return groups.length === 0 ? title : `${title} (${groups.join(', ')})`
@@ -236,22 +213,21 @@ function useWords (title: string | undefined, code: string, groups: readonly str
 
 function usesOf (first: IntegrationEntry, all: readonly IntegrationEntry[], grant: IntegrationGrant | undefined, facts: DetailFacts): DetailUse[] {
   const declared = first.declaration?.uses ?? []
-  return entryUses(first).map((use): DetailUse => {
-    const options = optionsOfUse(all, first.id, use.code, grant, facts)
-    const chosen = chosenFor(grant, use.code, options)
-    const answering = chosen ?? options[0]
-    const groups = grant?.uses.find((granted) => granted.code === use.code)?.groups ?? []
-    const why = declared.find((each) => each.code === use.code)?.why
+  return usesFactsOf(first, all, grant, facts).map((fact): DetailUse => {
+    const groups = grant?.uses.find((granted) => granted.code === fact.code)?.groups ?? []
+    const why = declared.find((each) => each.code === fact.code)?.why
     return {
-      code: use.code,
-      words: useWords(facts.titleOf(use.code), use.code, groups),
-      optional: use.optional === true,
+      code: fact.code,
+      words: useWords(facts.titleOf(fact.code), fact.code, groups),
+      optional: fact.optional,
       ...(why === undefined ? {} : { why }),
-      ...(answering === undefined ? {} : { answeredBy: answering.name }),
-      ...(chosen === undefined ? {} : { chosen: chosen.id }),
-      ...(options[0] === undefined ? {} : { browserDefault: options[0].name }),
-      options,
-      changeable: grant !== undefined && (options.length > 1 || chosen !== undefined)
+      ...(fact.answering === undefined ? {} : { answeredBy: fact.answering.name }),
+      ...(fact.chosen === undefined ? {} : { chosen: fact.chosen.id }),
+      ...(fact.options[0] === undefined ? {} : { browserDefault: fact.options[0].name }),
+      options: fact.options,
+      changeable: grant !== undefined && (fact.options.length > 1 || fact.chosen !== undefined),
+      ...(fact.byBrowser ? { byBrowser: true as const } : {}),
+      ...(fact.notAnswering === undefined ? {} : { notAnswering: fact.notAnswering.name })
     }
   })
 }
@@ -323,6 +299,7 @@ export function entryDetail (request: DetailRequest): EntryDetail | undefined {
   const provides = providesOf(rows)
   const codes = provides.find((line) => line.label === 'Codes')?.values ?? []
   const revoked = facts.revocationOf?.(first)
+  const heldBack = first.builtIn || first.origin === undefined ? undefined : facts.updateHeldBack?.(first.origin)
   return {
     id,
     name: first.name,
@@ -340,7 +317,7 @@ export function entryDetail (request: DetailRequest): EntryDetail | undefined {
     grants: grantsOf(first, grant, facts),
     uses: usesOf(first, all, grant, facts),
     usedBy: rows.every((row) => row.state === 'off') ? [] : sitesUsing(provided, facts.siteGrants()),
-    update: { ...(first.declarationHash === undefined ? {} : { hash: first.declarationHash }), installedAt: first.installedAt },
+    update: { ...(first.declarationHash === undefined ? {} : { hash: first.declarationHash }), installedAt: first.installedAt, ...(heldBack === undefined ? {} : { heldBack }) },
     privateWindows: { settable: first.type !== 'payment' && first.type !== 'extension', allowed: allowedInPrivateWindows(first), words: first.widget === undefined ? privateWindowsWords(first) : WIDGET_PRIVATE },
     ...(revoked === undefined ? {} : { turnedOffByOrivon: revoked }),
     removable: !first.builtIn

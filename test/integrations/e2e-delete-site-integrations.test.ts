@@ -135,7 +135,7 @@ it('[app:integration-remove-clears-grants] [app:site-delete-keeps-what-it-added-
       // Nothing ticked: the site's data goes, and everything it added stays.
       await remove.click()
       check('the second press deletes: the row leaves the list', await waitFor(async () => await settings.locator('li.w3s-site', { hasText: 'Score site' }).count() === 0, 60_000))
-      check('and the list says nothing was removed from the browser', /^Deleted .+: its files, browser storage, permissions and offline copy\.$/.test(await settings.locator('li.w3s-status').first().textContent() ?? ''))
+      check('and the list says nothing was removed from the browser', await waitFor(async () => /^Deleted .+: its files, browser storage, permissions and offline copy\.$/.test(await settings.locator('li.w3s-status').first().textContent() ?? ''), 15_000))
       check(`the three integrations are still installed (${JSON.stringify(installedIds(userData))})`, installedIds(userData).length === 3)
       check('with their records and the code grant the provider held', readStoredGrants(userData).length === 3 && codesOf(userData, 'score').length === 1)
       check('and the files they run from', existsSync(join(bundleDirectory(userData), 'pin.json')))
@@ -153,7 +153,7 @@ it('[app:integration-remove-clears-grants] [app:site-delete-keeps-what-it-added-
       check(`two boxes are ticked, and the others are not (${JSON.stringify(await removeChoices(again))})`, JSON.stringify(await removeChoices(again)) === JSON.stringify(['Site score (Web3 Score)|ticked', 'Site catalogue (catalogue)|unticked', 'Trade (standard)|unticked', `${NAME} (extension)|ticked`]))
       await second.click()
       check('the second press deletes: the row leaves the list', await waitFor(async () => await settings.locator('li.w3s-site', { hasText: 'Score site' }).count() === 0, 60_000))
-      check('and the list names what went with the site', (await settings.locator('li.w3s-status').first().textContent() ?? '').endsWith(` offline copy. Removed from your browser too: Site score, ${NAME}.`))
+      check('and the list names what went with the site', await waitFor(async () => (await settings.locator('li.w3s-status').first().textContent() ?? '').endsWith(` offline copy. Removed from your browser too: Site score, ${NAME}.`), 15_000))
       check(`the ticked integration is gone and the others stay (${JSON.stringify(installedIds(userData))})`, await waitFor(() => installedIds(userData).join() === `${ORIGIN}#catalogue,${ORIGIN}#trade`, 15_000))
       check('its code grant went with it', codesOf(userData, 'score').length === 0)
       check(`and its record, while the records of the two that stay are kept (${JSON.stringify(readStoredGrants(userData).map((grant) => grant.declarationId))})`, JSON.stringify(readStoredGrants(userData).map((grant) => grant.declarationId).sort()) === JSON.stringify(['catalogue', 'trade']))

@@ -18,6 +18,18 @@ export function riskChip (risk: RiskLevel): HTMLElement {
   return chip
 }
 
+/** The only `data:` URLs the title's image is set from: the shape main's `ICON_URL` (`question-spec.ts`) lets through, checked again here. */
+const ICON_URL = /^data:image\/(?:png|webp|x-icon|svg\+xml);base64,[A-Za-z0-9+/]+={0,2}$/
+
+/** The image beside the title of a question about one thing, or nothing when main sent none or the image will not load. */
+export function titleIcon (url: string | undefined): HTMLImageElement | undefined {
+  if (url === undefined || !ICON_URL.test(url)) return undefined
+  const image = h('img', { className: 'q-icon', src: url, alt: '', draggable: false })
+  image.setAttribute('aria-hidden', 'true')
+  image.addEventListener('error', () => { image.remove() }, { once: true })
+  return image
+}
+
 /** What the badge says: `L4 · Attila`, `L2` for a level nobody judged, `Not rated`. */
 export function badgeText (badge: QuestionBadge): string {
   if (badge.level === null) return 'Not rated'

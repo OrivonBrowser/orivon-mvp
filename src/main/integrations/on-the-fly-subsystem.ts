@@ -20,6 +20,7 @@ import { publishOnTheFly } from '../registry.js'
 import type { Subsystem } from '../registry.js'
 import { groupsProvided, hostedChannelsOf } from '../standards/hosted-providers.js'
 import { createIntegrationProvider } from '../standards/integration-provider.js'
+import { holdsPrincipal, keptPrincipal } from './held-principal.js'
 import { createIntegrationBundles } from './integration-bundles.js'
 import { createOnTheFly, declarationCheck } from './on-the-fly.js'
 import { createOnTheFlyChoices } from './on-the-fly-choices.js'
@@ -46,7 +47,14 @@ export const onTheFlySubsystem: Subsystem = {
     // No record names a bundle here, so a newer pin replaces the tree it finds.
     const bundles = createIntegrationBundles({ userData, root, fetch: electronFetch, resolve: electronResolveHost, now: () => Date.now(), named: () => new Set() })
     // Nothing is written to the profile from a private window: its choices end with it.
-    const choices = createOnTheFlyChoices(ctx.privateSession ? null : join(userData, INTEGRATIONS_DIR, CHOICES_FILE))
+    // A forget owed while the file could not be read is made once it can, and the grants of the integrations it takes out go with it.
+    const released = (origin: string, declarationIds: readonly string[]): void => {
+      for (const id of declarationIds) {
+        const principal = integrationPrincipal(origin, id)
+        if (principal !== null && !holdsPrincipal(integrations, principal)) broker.use.forgetPrincipal(principal)
+      }
+    }
+    const choices = createOnTheFlyChoices(ctx.privateSession ? null : join(userData, INTEGRATIONS_DIR, CHOICES_FILE), undefined, { released })
     const strike = (principal: Principal, reason: string): void => {
       const lifetime = ctx.integrationHost?.lifetime
       if (lifetime === undefined) console.warn(`[integration-host] ${principal}: ${reason}`)
@@ -66,7 +74,8 @@ export const onTheFlySubsystem: Subsystem = {
         revocationFor: integrations.revocationFor,
         ...(onTheFlySkipsHostingCheck() ? { skipRunnableGate: true } : {})
       })),
-      isInstalled: (principal) => integrations.entries().some((entry) => !entry.builtIn && entry.principal === principal),
+      isInstalled: (principal) => holdsPrincipal(integrations, principal),
+      isKept: (principal) => keptPrincipal(integrations, principal),
       pages: pageTracker,
       bundles,
       endHost: async (principal) => { await ctx.integrationHost?.end(principal, 'on-the-fly') },

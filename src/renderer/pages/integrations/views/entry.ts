@@ -36,7 +36,7 @@ function header (first: IntegrationRow, detail: EntryDetail | null, ctx: PageCon
       onclick: (event: MouseEvent) => { event.preventDefault(); ctx.navigate(back) }
     }),
     h('div', { className: 'entry-title' },
-      serviceIcon(first.icon, first.name, 'row-tile', 'div'),
+      serviceIcon(first.icon, first.name, 'row-tile', 'div', first.iconUrl),
       h('div', { className: 'entry-name' },
         // What the Web3 Score providers say of the integration, beside its name; the offering site's own score is a chip below.
         h('div', { className: 'entry-name-line' }, h('h2', { className: 'type-title', textContent: first.name }), ...markChips(first.mark)),
