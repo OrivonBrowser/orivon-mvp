@@ -4,7 +4,7 @@ import { schnorr, secp256k1 } from '@noble/curves/secp256k1'
 import { p2wpkh, Transaction } from '@scure/btc-signer'
 import { checkQuotedLeg } from '../../../../payments/check-quote.js'
 import { BITCOIN, createBoltzFacilitator, LIGHTNING } from '../../../../payments/facilitators/boltz.js'
-import type { BoltzSwapRecord } from '../../../../payments/facilitators/boltz.js'
+import type { BoltzSwapRecord, FreshRefund } from '../../../../payments/facilitators/boltz.js'
 import { HASH, PREIMAGE, recordOf } from '../../../../payments/facilitators/tests/swap-builder.js'
 import { validInvoice } from '../../../../payments/lightning/tests/invoice-builder.js'
 import { decodeAddress, encodeAddress } from '../../../../wallet/btc/btc-address.js'
@@ -34,6 +34,10 @@ const own = p2wpkh(secp256k1.getPublicKey(walletKey, true))
 const stranger = p2wpkh(secp256k1.getPublicKey(Uint8Array.from({ length: 32 }, (_, index) => index + 60), true))
 export const OWN_ADDRESS = encodeAddress(own.script, 'mainnet') ?? ''
 export const STRANGER_ADDRESS = encodeAddress(stranger.script, 'mainnet') ?? ''
+/** A second address of the person's, which a refund taken to a fresh address pays, and the path the wallet derives it at. */
+const freshWallet = p2wpkh(secp256k1.getPublicKey(Uint8Array.from({ length: 32 }, (_, index) => index + 120), true))
+export const FRESH_ADDRESS = encodeAddress(freshWallet.script, 'mainnet') ?? ''
+export const FRESH_PATH = "m/84'/0'/0'/0/7"
 
 /** The invoice the swap pays: 100,000 satoshis, for the hash of `PREIMAGE`, good for a day. */
 export const INVOICE = validInvoice({ hash: HASH, amountSats: 100_000, expirySeconds: 86_400, timestamp: NOW / 1000 })
@@ -65,6 +69,8 @@ export interface World {
   confirmationsDown: boolean
   /** The address the wallet pays from and takes a refund to: the main Account's. */
   address: string
+  /** Makes the wallet unable to name the address it pays from. */
+  addressDown: boolean
   sent: Uint8Array[]
   sendError: PortError | null
   /** The confirmations a refund has once it is sent; 0 leaves it in the mempool. */
@@ -74,20 +80,59 @@ export interface World {
   /** The payers the refund was asked of. */
   refundPayers: Payer[]
   refundPsbts: Uint8Array[]
+  /** The path of the payee the refund was asked with, one for each time it was asked; undefined when it was asked for the funding address. */
+  refundPayeePaths: Array<string | undefined>
   refundAnswer: RefundAnswer
+  /** What the wallet answers when a refund asks for a fresh address; `undefined` leaves the dependency out, so a refund pays the address that funded the lockup. */
+  fresh: FreshRefund | undefined
+  /** How many times the wallet was asked for a fresh address. */
+  freshAsks: number
+  /** How many indexes the wallet kept: an address it was asked for that the executor accepted, answered before the executor gave up. */
+  taken: number
+  /** What the executor said of an address the wallet made and it could not accept, one for each time. */
+  rejected: string[]
+  /** How the wallet answers: at once (`answer`), never (`hang`), or when `release` is called (`late`, after which it keeps the index only if the executor has not given up). */
+  freshMode: 'answer' | 'hang' | 'late'
+  release: (() => void) | undefined
+  /** The events of a refund that matter in order: an address kept with the swap and the signature asked for. */
+  events: string[]
+  /** The addresses kept with the swap, one for each time the store was updated. */
+  updates: Array<{ readonly id: string, readonly refundAddress: string, readonly refundAddressPath: string }>
+  /** Whether the store refuses to keep an address, as a disk that cannot be written does. */
+  updateFails: boolean
+  /** The lines the executor logged. */
+  logs: string[]
   walletKeyAt: (index: number) => Uint8Array
   /** The signed refund, once there is one. */
   signedRefund: Uint8Array | undefined
 }
 
-export function world (over: { network?: 'mainnet' | 'regtest', timeout?: number, account?: string } = {}): World {
+/** The wallet as the executor asks it: the address is made, the executor says whether it can use it, and only then is the index kept, and not if the executor has given up by then. */
+async function askFresh (w: World, accept: Parameters<NonNullable<BoltzExecutorDeps['refundAddress']>>[0], signal: AbortSignal): Promise<FreshRefund> {
+  w.freshAsks += 1
+  if (w.freshMode === 'hang') await new Promise<never>(() => {})
+  if (w.freshMode === 'late') await new Promise<void>((resolve) => { w.release = resolve })
+  const answer = w.fresh as FreshRefund
+  if (!answer.ok) return answer
+  const refusal = accept(answer)
+  if (refusal !== undefined) {
+    w.rejected.push(refusal)
+    return { ok: false, reason: refusal }
+  }
+  if (!signal.aborted) w.taken += 1
+  return answer
+}
+
+export const FRESH_OK: FreshRefund = { ok: true, address: FRESH_ADDRESS, path: FRESH_PATH }
+
+export function world (over: { network?: 'mainnet' | 'regtest', timeout?: number, account?: string, fresh?: FreshRefund, recorded?: boolean, freshMode?: World['freshMode'] } = {}): World {
   const timeout = over.timeout ?? TIMEOUT
-  const made = recordOf({ invoice: INVOICE, network: over.network ?? 'mainnet' }, over.network ?? 'mainnet', timeout)
+  const made = recordOf({ invoice: INVOICE, network: over.network ?? 'mainnet', ...(over.recorded === true ? { refundAddress: FRESH_ADDRESS, refundAddressPath: FRESH_PATH } : {}) }, over.network ?? 'mainnet', timeout)
   const record = over.account === undefined ? made : { ...made, account: over.account }
   return {
     record, now: NOW, settled: [], kept: record, tip: TIP, rate: 12, word: 'transaction.confirmed', down: false, statusCalls: 0, historyCalls: 0,
-    coins: [{ txid: '11'.repeat(32), index: 0, sats: Number(FUNDS), address: OWN_ADDRESS }], utxos: [], history: [], deposits: [], raws: new Map(), confirmations: new Map(), confirmationsDown: false, address: OWN_ADDRESS,
-    sent: [], sendError: null, refundConfirmations: 1, lockupSigns: 0, refundSigns: 0, refundPayers: [], refundPsbts: [], refundAnswer: 'sign', walletKeyAt: () => secp256k1.getPublicKey(REFUND_PRIVATE, true), signedRefund: undefined
+    coins: [{ txid: '11'.repeat(32), index: 0, sats: Number(FUNDS), address: OWN_ADDRESS }], utxos: [], history: [], deposits: [], raws: new Map(), confirmations: new Map(), confirmationsDown: false, address: OWN_ADDRESS, addressDown: false,
+    sent: [], sendError: null, refundConfirmations: 1, lockupSigns: 0, refundSigns: 0, refundPayers: [], refundPsbts: [], refundPayeePaths: [], refundAnswer: 'sign', fresh: over.fresh, freshAsks: 0, taken: 0, rejected: [], freshMode: over.freshMode ?? 'answer', release: undefined, events: [], updates: [], updateFails: false, logs: [], walletKeyAt: () => secp256k1.getPublicKey(REFUND_PRIVATE, true), signedRefund: undefined
   }
 }
 
@@ -104,7 +149,7 @@ function signRefund (psbt: Uint8Array, key: Uint8Array): Uint8Array {
 export function ports (w: World): BoltzPorts {
   return {
     btc: {
-      address: async () => w.address,
+      address: async () => { if (w.addressDown) throw new PortError('unavailable'); return w.address },
       coins: async () => w.coins,
       feeRate: async () => w.rate,
       build: async (outputs) => {
@@ -139,10 +184,12 @@ export function ports (w: World): BoltzPorts {
         return tx.extract()
       },
       refundKey: async (index) => w.walletKeyAt(index),
-      refund: async (psbt, _index, payer) => {
+      refund: async (psbt, _index, payer, _signal, payeePath) => {
         w.refundSigns += 1
         w.refundPayers.push(payer)
         w.refundPsbts.push(psbt)
+        w.refundPayeePaths.push(payeePath)
+        w.events.push('signature asked')
         if (w.refundAnswer === 'decline') throw new LegError('declined', 'the person did not confirm the signature')
         if (w.refundAnswer === 'cancel') throw new LegError('cancelled', 'the signature sheet closed without an answer')
         const signed = w.refundAnswer === 'elsewhere' ? signRefund(redirected(psbt), REFUND_PRIVATE) : signRefund(psbt, REFUND_PRIVATE)
@@ -186,14 +233,26 @@ export interface Rig {
   readonly signal: AbortSignal
 }
 
-export function rig (over: Parameters<typeof world>[0] = {}): Rig {
+export function rig (over: Parameters<typeof world>[0] & { freshMs?: number } = {}): Rig {
   const w = world(over)
   const deps: BoltzExecutorDeps = {
     now: () => w.now,
     monotonic: () => w.now,
     network: over.network ?? 'mainnet',
-    swaps: { find: (address) => w.kept !== undefined && w.kept.address === address ? w.kept : undefined, settle: (id) => { w.settled.push(id) } },
-    portsFor: () => ports(w)
+    swaps: {
+      find: (address) => w.kept !== undefined && w.kept.address === address ? w.kept : undefined,
+      settle: (id) => { w.settled.push(id) },
+      update: (id, change) => {
+        if (w.updateFails) throw new Error('the disk refuses')
+        w.updates.push({ id, ...change })
+        w.events.push('address kept')
+        w.kept = w.kept === undefined ? w.kept : { ...w.kept, ...change }
+      }
+    },
+    portsFor: () => ports(w),
+    log: (message) => { w.logs.push(message) },
+    ...(over.freshMs === undefined ? {} : { refundAddressMs: over.freshMs }),
+    ...(w.fresh === undefined ? {} : { refundAddress: async (accept, signal) => await askFresh(w, accept, signal) })
   }
   const facilitator = createBoltzFacilitator({
     service: { pairs: async () => { throw new Error('not asked') }, createSubmarine: async () => { throw new Error('not asked') }, swapStatus: async () => null },

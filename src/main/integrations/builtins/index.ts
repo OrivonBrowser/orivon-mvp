@@ -10,6 +10,7 @@ import { dashboardSource } from './dashboard.js'
 import { extensionsSource } from './extensions.js'
 import { linkSchemesSource } from './link-schemes.js'
 import { loadingGapsSource, loadingSource } from './loading.js'
+import { withMarks } from './marks.js'
 import { nameResolutionSource } from './name-resolution.js'
 import { networkNodesSource } from './network-nodes.js'
 import { passwordsSource } from './passwords.js'
@@ -54,7 +55,7 @@ export const BUILTIN_SOURCES: readonly BuiltinSource[] = [
   uniswapSource
 ]
 
-/** Every row this build ships, in the order the sources are listed. */
+/** Every row this build ships, in the order the sources are listed, each with the mark it shows (`marks.ts`). */
 export function describeBuiltins (env: BuiltinEnv): NewBuiltIn[] {
-  return BUILTIN_SOURCES.flatMap((source) => source(env))
+  return withMarks(BUILTIN_SOURCES.flatMap((source) => source(env)))
 }

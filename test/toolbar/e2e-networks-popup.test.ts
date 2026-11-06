@@ -1,6 +1,6 @@
 // The Available networks popup in the running shell: it lists the four nodes Orivon runs on this computer, each with
 // its status and a switch; a switch writes the setting Settings uses for the same thing, so Settings shows it moved;
-// the light client's switch is fixed while the run forces it off; and the dot on the toolbar button says nothing runs
+// Helios's switch is fixed while the run forces it off; and the dot on the toolbar button says nothing runs
 // while no node does; an installed integration that failed has a card with a Report this problem link that opens the report
 // page at that failure. The popup's lifecycle (Escape, a click away, reopening after a crash) is in
 // e2e-toolbar-popups.test.ts. Set ORIVON_UI_SHOTS_DIR to also write screenshots in both colour schemes.
@@ -48,6 +48,14 @@ async function cards (popup: Page): Promise<CardRead[]> {
   }))
 }
 
+/** The mark on each card, and whether the browser decoded it: a file the page may not load, or one that is not there, has no width. */
+async function marksOf (popup: Page): Promise<Array<{ readonly id: string, readonly drawn: boolean }>> {
+  return await evaluateRetrying(popup, () => Array.from(document.querySelectorAll<HTMLImageElement>('.card .card-mark')).map((mark) => ({
+    id: mark.closest<HTMLElement>('.card')?.dataset['id'] ?? '',
+    drawn: !mark.hidden && mark.complete && mark.naturalWidth > 0
+  })))
+}
+
 const cardOf = async (popup: Page, id: string): Promise<CardRead | undefined> => (await cards(popup)).find((card) => card.id === id)
 
 async function settingsFile (app: ElectronApplication): Promise<Record<string, unknown>> {
@@ -67,9 +75,12 @@ it('lists the four nodes in order, each with a status word and a switch, under a
     expect(await popup.locator('h1').textContent()).toBe('Available networks')
     expect(await popup.locator('.subtitle').textContent()).toContain('so pages load without a company\'s server in between')
     const read = await cards(popup)
-    expect(read.map((card) => card.name)).toEqual(['Ethereum light client', 'IPFS node', 'Swarm node', 'Nym tunnel'])
+    expect(read.map((card) => card.name)).toEqual(['Helios', 'IPFS node', 'Swarm node', 'Nym tunnel'])
     for (const card of read) expect(['Running', 'Starting', 'Syncing', 'Asleep', 'Off', 'Not running']).toContain(card.status)
     expect(await popup.locator('.card .switch').count()).toBe(4)
+    // Each card wears the mark of the service it is, drawn from a file this build bundles (the popup's CSP allows nothing else).
+    expect(await waitFor(async () => (await marksOf(popup)).every((mark) => mark.drawn) && (await marksOf(popup)).length === 4)).toBe(true)
+    expect((await marksOf(popup)).map((mark) => mark.id)).toEqual(['light-client', 'ipfs', 'swarm', 'nym'])
     // No node failed, so no card offers a report: the link is only on a card that failed (e2e-eth-light-client-status.test.ts).
     expect(await popup.locator('.card-report:visible').count()).toBe(0)
     expect(await chrome.locator('#networks-btn .networks-dot').getAttribute('data-dot')).toBe('none')
@@ -81,11 +92,11 @@ it('lists the four nodes in order, each with a status word and a switch, under a
   }
 }, QA_TEST_TIMEOUT_MS)
 
-it('says the light client is off and fixes its switch while the run forces it off', async () => {
+it('says Helios is off and fixes its switch while the run forces it off', async () => {
   const { app, chrome } = await launchShell()
   try {
     const popup = await openPopup(app, chrome)
-    expect(await cardOf(popup, 'light-client')).toMatchObject({ status: 'Off', on: false, disabled: true, note: expect.stringContaining('started with the light client switched off') as string })
+    expect(await cardOf(popup, 'light-client')).toMatchObject({ status: 'Off', on: false, disabled: true, note: expect.stringContaining('started with Helios switched off') as string })
   } finally {
     await closeElectron(app)
   }

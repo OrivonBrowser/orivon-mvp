@@ -78,7 +78,7 @@ it('answers from the network\'s own endpoint once the person switches the settin
   expect(methods(mainnet), 'a read of Sepolia reached mainnet\'s endpoint').toEqual(['eth_getBalance'])
 
   // Hoodi has no endpoint in this run and the light client is off in a test build, so it says why instead of reading another network.
-  expect(await ask('hoodi', 'eth_getBalance', [ACCOUNT])).toMatchObject({ ok: false, failure: 'unavailable', reason: expect.stringContaining('light client is switched off') })
+  expect(await ask('hoodi', 'eth_getBalance', [ACCOUNT])).toMatchObject({ ok: false, failure: 'unavailable', reason: expect.stringContaining('Helios, the Ethereum light client, is switched off') })
 
   // A signed transaction of the test network reaches its endpoint once, and never mainnet's.
   expect(await ask('sepolia', 'eth_sendRawTransaction', [RAW])).toEqual({ ok: true, result: hashOfRaw(RAW), answeredBy: { provider: 'fixture', proven: false, network: 'sepolia' } })

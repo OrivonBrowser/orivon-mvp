@@ -13,6 +13,7 @@ import { createGraces, isConfirmedLeg, LegError, refuse } from './executor.js'
 import { createNonceLedger } from './nonce-ledger.js'
 import type { NonceLedger } from './nonce-ledger.js'
 import type { BtcPort, EthPort, SignPort } from './ports.js'
+import { releaseHold } from './thorchain-ethereum.js'
 
 /** What an executor reaches the world through for one paying site: every read it makes is made on that site's behalf. */
 export interface PaymentPorts {
@@ -83,6 +84,7 @@ export function createDirectTransferExecutor (deps: DirectExecutorDeps): LegExec
       }
     },
     adopt: (state) => { adoptEthereum(nonces, state) },
+    release: (state) => { if (state.executor === EXECUTOR_ID) releaseHold(nonces, state, graces) },
     async abandon (state, signal) {
       if (state.executor !== EXECUTOR_ID) return undefined
       return state.network === 'bitcoin' ? await abandonBitcoin(bitcoinFor(state.payer), state, signal) : await abandonEthereum(ethereumFor(state.payer), state, signal)

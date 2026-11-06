@@ -7,8 +7,8 @@
 import { sha256 } from '@noble/hashes/sha2.js'
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js'
 import { BITCOIN, BOLTZ_FACILITATOR_ID, LIGHTNING, LOCKUP_CONFIRMATION_SECONDS, SWAP_TIMEOUT_MAX_BLOCKS } from '../../../payments/facilitators/boltz.js'
-import type { BoltzNetwork } from '../../../payments/facilitators/boltz.js'
-import { rebuildSwap } from '../../../payments/facilitators/boltz-record.js'
+import type { AskFreshRefund, BoltzNetwork, FreshRefund, RefundAddress } from '../../../payments/facilitators/boltz.js'
+import { refundAddressFits, rebuildSwap } from '../../../payments/facilitators/boltz-record.js'
 import type { RebuiltSwap } from '../../../payments/facilitators/boltz-record.js'
 import { Bolt11Error, decodeBolt11 } from '../../../payments/lightning/bolt11.js'
 import { sameAsset } from '../../../payments/types.js'
@@ -28,8 +28,10 @@ export const BOLTZ_EXECUTOR_ID = 'boltz-swap'
 
 /** The blocks that must remain before the refund height for coins to be locked: three to confirm, and the rest for the service to pay. *Provisional*. */
 export const LOCKUP_MIN_BLOCKS = 36
-/** What a refund pays per virtual byte when the node has no estimate: a refund waits for no estimator. *Provisional*. */
+/** What a refund pays per virtual byte when the node has no estimate: a refund waits for no estimator. *Provisional*: the fee rates a real node answers when a refund is due, seen in a run of PT-FX-83-1 on the real network, settle it. */
 export const FALLBACK_REFUND_RATE = 10
+/** How long a refund waits for the wallet to give a fresh address before it pays the address the wallet pays from instead. *Provisional*: a measured time the Account takes to answer for an address on a real profile settles it. */
+export const REFUND_ADDRESS_MS = 20_000
 /** The words of the service that say the invoice is paid; the leg ends only when the preimage is on chain too. */
 export const PAID_WORDS: ReadonlySet<string> = new Set(['invoice.paid', 'transaction.claim.pending', 'transaction.claimed'])
 /** After a status the service could not answer, it is not asked for this long, doubling each failure up to the ceiling. */
@@ -44,9 +46,19 @@ export interface BoltzExecutorDeps {
   /** A clock a step of the wall clock cannot move (`performance.now`): the grace after a send is measured on both. */
   readonly monotonic: () => number
   readonly network: BoltzNetwork
-  readonly swaps: Pick<BoltzSwapStore, 'find' | 'settle'>
+  readonly swaps: Pick<BoltzSwapStore, 'find' | 'settle' | 'update'>
   /** The ports for the site at `origin`. */
   readonly portsFor: (origin: string) => BoltzPorts
+  /**
+   * A fresh address of the person's own Bitcoin list for a refund to pay, asked for when the refund falls due and never before: the address and the path
+   * it is derived at, or the words of why the wallet gave none. The wallet keeps the index only after the address has been made and `accept` has judged it,
+   * and not at all once the signal has fired. Left out, a refund pays the address the wallet pays from.
+   */
+  readonly refundAddress?: AskFreshRefund
+  /** How long the wallet has to give it; `REFUND_ADDRESS_MS` when left out. */
+  readonly refundAddressMs?: number
+  /** Where the executor says what it decided that the person cannot see; the lines reach the report. */
+  readonly log?: (message: string) => void
 }
 
 interface Kept {
@@ -73,8 +85,11 @@ async function read<T> (work: () => Promise<T>, what: string): Promise<T> {
 }
 
 export function createBoltzExecutor (deps: BoltzExecutorDeps): LegExecutor {
+  const log = deps.log ?? ((message: string) => { console.warn(message) })
   /** The refunds signed in this launch, by the lockup's id, so that one whose broadcast failed is sent again and never asked for twice. */
   const signedRefunds = new Map<string, Uint8Array>()
+  /** A fresh address the wallet kept and the swap's record could not, by swap id: asked for again, it is used again and no second index is taken. */
+  const unrecorded = new Map<string, RefundAddress>()
   const statusSkips = new Map<string, { readonly failures: number, readonly until: number }>()
   const graces = createGraces(deps.now, deps.monotonic)
 
@@ -275,6 +290,39 @@ export function createBoltzExecutor (deps: BoltzExecutorDeps): LegExecutor {
     return kept !== null && tip !== undefined && tip >= kept.record.timeoutBlockHeight ? state : undefined
   }
 
+  /**
+   * A fresh address of the person's own for the refund of `record`, kept with the swap before it is returned, or the words of why there is none: the wallet
+   * gave none in time, gave one that cannot be used, or the store could not keep it. The caller pays the address the wallet pays from then, which the
+   * wallet proves is the person's own like any other, so a refund is never lost for want of an address.
+   */
+  async function freshPayee (record: KeptSwap, signal: AbortSignal): Promise<RefundAddress | string> {
+    if (deps.refundAddress === undefined) return 'the executor has no wallet to ask'
+    if (signal.aborted) throw unavailable('the refund was stopped')
+    let taken = unrecorded.get(record.id)
+    if (taken === undefined) {
+      const timer = AbortSignal.timeout(deps.refundAddressMs ?? REFUND_ADDRESS_MS)
+      const stop = AbortSignal.any([signal, timer])
+      const gone = new Promise<never>((_resolve, reject) => { stop.addEventListener('abort', () => { reject(new Error(timer.aborted ? 'the wallet did not answer in time' : 'the refund was stopped')) }, { once: true }) })
+      let answer: FreshRefund
+      try {
+        answer = await Promise.race([deps.refundAddress((candidate) => refundAddressFits(candidate.address, candidate.path, deps.network) ? undefined : 'the wallet gave an address that cannot be used', stop), gone])
+      } catch (error) {
+        if (signal.aborted) throw unavailable('the refund was stopped')
+        return `the wallet could not be asked (${error instanceof Error ? error.message : String(error)})`
+      }
+      if (!answer.ok) return answer.reason
+      taken = { address: answer.address, path: answer.path }
+    }
+    try {
+      deps.swaps.update(record.id, { refundAddress: taken.address, refundAddressPath: taken.path })
+    } catch (error) {
+      unrecorded.set(record.id, taken)
+      return `the address could not be kept with the swap (${error instanceof Error ? error.message : String(error)})`
+    }
+    unrecorded.delete(record.id)
+    return taken
+  }
+
   async function refund (state: LegState, payer: Payer, signal: AbortSignal): Promise<LegState> {
     if (state.phase !== 'refund-pending') return refuse('this leg has no refund due')
     const kept = keptAt(state.expected.to)
@@ -287,19 +335,25 @@ export function createBoltzExecutor (deps: BoltzExecutorDeps): LegExecutor {
     const tip = await read(async () => await ports.chain.tip(signal), 'the Bitcoin node could not tell the height of the chain')
     if (tip < record.timeoutBlockHeight) throw unavailable('the refund height has not been reached')
 
-    const to = await ports.btc.address(payer, signal).catch((error: unknown) => { throw error instanceof LegError ? error : unavailable('the wallet could not give the address to pay the refund to') })
-    const payee = decodeAddress(to)
-    if (payee === null) return refuse('the address the refund goes to cannot be read')
-    const fits = (made: ReturnType<typeof readSpendingTransaction>): made is NonNullable<typeof made> => {
+    // The address the wallet pays from for the payer: the one that funded the lockup, unless the person's choice of Account or list has moved since. The wallet
+    // proves any payee is the person's own, this one as a fresh one, and only this one without a path to name.
+    const payingAddress = async (): Promise<string> => await ports.btc.address(payer, signal).catch((error: unknown) => { throw error instanceof LegError ? error : unavailable('the wallet could not give the address to pay the refund to') })
+    // A record that holds an address pays it. One that holds none and has signed bytes behind it signed them to the paying address, for a fresh
+    // address is kept before anything is signed to it; without a fresh address to ask for, the refund pays the paying address too.
+    const held = signedRefunds.get(lockup.txid) ?? (state.refundHex === undefined ? undefined : hexToBytes(state.refundHex))
+    let to = record.refundAddress ?? (held !== undefined || deps.refundAddress === undefined ? await payingAddress() : undefined)
+    let path = record.refundAddressPath
+    let payee = to === undefined ? null : decodeAddress(to)
+    if (to !== undefined && payee === null) return refuse('the address the refund goes to cannot be read')
+    const fits = (made: ReturnType<typeof readSpendingTransaction>, script: Uint8Array): made is NonNullable<typeof made> => {
       const only = made?.inputs.length === 1 ? made.inputs[0] : undefined
       const output = made?.outputs.length === 1 ? made.outputs[0] : undefined
       return made !== null && only !== undefined && output !== undefined && only.txid === lockup.txid && only.index === lockup.vout && only.sequence === REFUND_SEQUENCE &&
-        made.lockTime === record.timeoutBlockHeight && sameBytes(output.script, payee.script) && output.amount < lockup.sats &&
+        made.lockTime === record.timeoutBlockHeight && sameBytes(output.script, script) && output.amount < lockup.sats &&
         classifySpend(made, { txid: lockup.txid, index: lockup.vout }, rebuilt.claimLeaf, rebuilt.refundLeaf)?.kind === 'refund'
     }
     // Signed bytes a leg holds came back from a file: they are used only when they are still the refund this lockup, record and payee give.
-    const keptBytes = state.refundHex === undefined ? undefined : hexToBytes(state.refundHex)
-    let raw = signedRefunds.get(lockup.txid) ?? (keptBytes !== undefined && fits(readSpendingTransaction(keptBytes)) ? keptBytes : undefined)
+    let raw = held !== undefined && payee !== null && fits(readSpendingTransaction(held), payee.script) ? held : undefined
     if (raw === undefined) {
       // Right before the signature: the lockup is still there, with the value the record says, and nothing has spent it. The coin list is a check, not a gate:
       // a swap address crowded with coins cannot be listed, and a refund of a coin that is spent cannot confirm, so what spent the lockup is looked for and nothing shown lets the signature go on.
@@ -321,13 +375,32 @@ export function createBoltzExecutor (deps: BoltzExecutorDeps): LegExecutor {
       // The refund is signed with the key the swap was made with: another main Account would sign a refund the swap's script does not accept.
       const key = await ports.sign.refundKey(record.refundIndex, payer, signal).catch((error: unknown) => { throw error instanceof LegError ? error : unavailable('the wallet could not give the refund key') })
       if (bytesToHex(key) !== record.refundPublicKey) throw new RefundAccountError(record.account)
+      // The address is chosen here, once the refund is going to be signed: a swap that was claimed, or whose lockup never confirmed, has taken no index of the wallet's.
+      if (to === undefined) {
+        const taken = await freshPayee(record, signal)
+        if (typeof taken === 'string') {
+          try {
+            to = await payingAddress()
+          } catch (error) {
+            log(`[payments] the refund of swap ${record.id} was to go to a new address of the person's own and could not (${taken}); the address to pay instead could not be read either, so nothing was signed`)
+            throw error
+          }
+          const where = to === state.from ? `${to}, the address that funded the lockup` : `${to}, the address the wallet pays from now and not ${state.from}, the one that funded the lockup`
+          log(`[payments] the refund of swap ${record.id} goes to ${where}, not to a new address of the person's own: ${taken}`)
+        } else {
+          to = taken.address
+          path = taken.path
+        }
+        payee = decodeAddress(to)
+      }
+      if (payee === null) return refuse('the address the refund goes to cannot be read')
       const estimate = await ports.btc.feeRate(signal).catch(() => null)
       const rate = estimate === null || !(estimate >= 1) ? FALLBACK_REFUND_RATE : Math.min(estimate, MAX_REFUND_FEE_RATE)
       const built = buildSwapRefund(rebuilt.tree, rebuilt.outputKey, lockup, payee.script, rate)
       if (!built.ok) return refuse('the refund cannot be built from the kept swap')
-      const signed = await ports.sign.refund(built.psbt, record.refundIndex, payer, signal)
+      const signed = await ports.sign.refund(built.psbt, record.refundIndex, payer, signal, path)
       const made = readSpendingTransaction(signed)
-      if (!fits(made) || made.outputs[0]?.amount !== lockup.sats - built.feeSats) throw new LegError('refused', 'the wallet returned something other than the refund that was asked for')
+      if (!fits(made, payee.script) || made.outputs[0]?.amount !== lockup.sats - built.feeSats) throw new LegError('refused', 'the wallet returned something other than the refund that was asked for')
       raw = signed
       signedRefunds.set(lockup.txid, signed)
     }

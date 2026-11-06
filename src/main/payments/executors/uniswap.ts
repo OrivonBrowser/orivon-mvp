@@ -17,11 +17,12 @@ import { MSG_SENDER } from '../../../wallet/eth/uniswap-contracts.js'
 import type { PaymentPorts } from './direct-transfer.js'
 import { abandonEthereum, adoptEthereum, advanceEthereum } from './ethereum-transfer.js'
 import type { EthereumDeps } from './ethereum-transfer.js'
-import type { ConfirmedLeg, LegExecutor, LegState, Payer } from './executor.js'
+import type { ConfirmedLeg, LegExecutor, LegState, Payer, SentStep } from './executor.js'
 import { createGraces, isConfirmedLeg, LegError, refuse } from './executor.js'
 import type { NonceLedger } from './nonce-ledger.js'
 import { createNonceLedger } from './nonce-ledger.js'
 import { PortError } from './ports.js'
+import { releaseHold } from './thorchain-ethereum.js'
 
 export const UNISWAP_EXECUTOR_ID = 'uniswap'
 
@@ -71,6 +72,8 @@ interface Run {
   readonly fees: EthFees
   readonly leg: ConfirmedLeg['leg']
   readonly signal: AbortSignal
+  /** Told when an allowance goes to the network. */
+  readonly sent?: (step: SentStep) => void
 }
 
 const keyOf = (run: Run): string => `${String(run.chainId)}:${run.from.toLowerCase()}`
@@ -129,6 +132,7 @@ async function approve (run: Run, turn: Turn, approval: Approval): Promise<void>
       throw new LegError('unavailable', 'the network did not take the allowance')
     }
   }
+  run.sent?.('allowance')
   const sleep = run.deps.sleep ?? wait
   while (!run.signal.aborted && run.deps.now() < run.leg.expiresAt) {
     const found = await run.ports.eth.receipt(signed.txid, run.chainId, run.signal).catch(() => null)
@@ -163,7 +167,7 @@ async function begin (deps: UniswapExecutorDeps, nonces: NonceLedger, input: Con
   if (leg.facilitator !== UNISWAP_ID || leg.mechanism !== 'swap' || pair === undefined) return refuse('not a leg of Uniswap')
   const router = pair.deployment.router
   if (leg.input !== prepared.input || leg.output !== prepared.output || !sameAddress(prepared.target, router)) return refuse('the prepared leg is not the one that was confirmed')
-  if (!deps.receiptsProvable()) return refuse('the payment could not be checked: the light client is off')
+  if (!deps.receiptsProvable()) return refuse('the payment could not be checked: Helios, the Ethereum light client, is off')
   const payee = readPayee(input.destination)
   if ('reason' in payee) return refuse(`the payee is not one that can be paid: ${payee.message}`)
 
@@ -173,29 +177,29 @@ async function begin (deps: UniswapExecutorDeps, nonces: NonceLedger, input: Con
   const from = await ports.eth.address(payer, signal)
   const fees = await ports.eth.fees(signal)
   if (!ethFeesInBounds(fees)) return refuse('the network asks a fee above what Orivon pays')
-  const run: Run = { deps, nonces, ports, payer, chainId, from, fees, leg, signal }
+  const run: Run = { deps, nonces, ports, payer, chainId, from, fees, leg, signal, ...(input.sent === undefined ? {} : { sent: input.sent }) }
   checkTime(run)
 
-  // Priced again now, with the cap the person confirmed: a price that has moved past it is told before anything is signed.
-  const priced: PricedRoute | null = await priceRoutes(async (to, data) => await ports.call(to, data, signal).catch(() => null), pair, leg.output, signal)
-  if (priced === null) throw new LegError('unavailable', 'no pool prices the swap now')
-  if (priced.amountIn > leg.input) return refuse('the price has moved past the limit that was confirmed')
-
-  // What the swap may spend is the confirmed limit or, when the price is lower now, that price and its margin: no wrap and no allowance is above the fresh quote.
-  const cap = amountInMaxOf(priced.amountIn) < leg.input ? amountInMaxOf(priced.amountIn) : leg.input
-  const deadline = BigInt(Math.floor(leg.expiresAt / 1000))
-  const swap = swapCall({ pair, route: priced.route, amountOut: leg.output, amountInMax: cap, recipient: sameAddress(payee.address, from) ? MSG_SENDER : payee.address, deadline })
-  const approvals = await missingApprovals(run, pair, cap, deadline)
-  const [coin, held] = await Promise.all([ports.eth.balance(from, signal), pair.input.kind === 'token' ? ports.eth.tokenBalance(pair.input.token.contract, from, signal) : Promise.resolve(0n)])
-  // A coin is paid inside the call, which can be simulated now; a token's call can only be simulated once its allowances are mined.
-  const early = pair.input.kind === 'coin' ? await gasFor(run, swap, SWAP_GAS_LIMIT) : undefined
-  const feeCap = ((early ?? SWAP_GAS_ESTIMATE) + APPROVAL_GAS_ESTIMATE * BigInt(approvals.length)) * fees.maxFeePerGas
-  if (pair.input.kind === 'coin' ? coin < swap.value + feeCap : held < cap || coin < feeCap) return refuse('the paying address does not hold enough for this payment')
-
-  // The allowances and the swap are one turn of the ledger: a payment held unsent cannot be put between them, and a payment that waited for such a hold finds the
-  // quote's time checked again at its turn.
+  // The allowances and the swap are one turn of the ledger: a payment held unsent cannot be put between them. Everything the signatures depend on is read at the
+  // turn, after any wait for an earlier payment from the address: the quote's time, the price with the cap the person confirmed, the allowances the swap lacks and
+  // the balance a payment that went before may have spent.
   const signed = await nonces.exclusive(keyOf(run), async (floor) => {
     checkTime(run)
+    const priced: PricedRoute | null = await priceRoutes(async (to, data) => await ports.call(to, data, signal).catch(() => null), pair, leg.output, signal)
+    if (priced === null) throw new LegError('unavailable', 'no pool prices the swap now')
+    if (priced.amountIn > leg.input) return refuse('the price has moved past the limit that was confirmed')
+
+    // What the swap may spend is the confirmed limit or, when the price is lower now, that price and its margin: no wrap and no allowance is above the fresh quote.
+    const cap = amountInMaxOf(priced.amountIn) < leg.input ? amountInMaxOf(priced.amountIn) : leg.input
+    const deadline = BigInt(Math.floor(leg.expiresAt / 1000))
+    const swap = swapCall({ pair, route: priced.route, amountOut: leg.output, amountInMax: cap, recipient: sameAddress(payee.address, from) ? MSG_SENDER : payee.address, deadline })
+    const approvals = await missingApprovals(run, pair, cap, deadline)
+    const [coin, held] = await Promise.all([ports.eth.balance(from, signal), pair.input.kind === 'token' ? ports.eth.tokenBalance(pair.input.token.contract, from, signal) : Promise.resolve(0n)])
+    // A coin is paid inside the call, which can be simulated now; a token's call can only be simulated once its allowances are mined.
+    const early = pair.input.kind === 'coin' ? await gasFor(run, swap, SWAP_GAS_LIMIT) : undefined
+    const feeCap = ((early ?? SWAP_GAS_ESTIMATE) + APPROVAL_GAS_ESTIMATE * BigInt(approvals.length)) * fees.maxFeePerGas
+    if (pair.input.kind === 'coin' ? coin < swap.value + feeCap : held < cap || coin < feeCap) return refuse('the paying address does not hold enough for this payment')
+
     const turn: Turn = { floor }
     for (const approval of approvals) await approve(run, turn, approval)
     checkTime(run)
@@ -247,6 +251,7 @@ export function createUniswapExecutor (deps: UniswapExecutorDeps): LegExecutor {
       if (state.executor !== UNISWAP_EXECUTOR_ID) return refuse('not a leg of Uniswap')
       return await abandonEthereum(ethereumFor(state.payer), state, signal)
     },
-    adopt: (state) => { adoptEthereum(nonces, state) }
+    adopt: (state) => { adoptEthereum(nonces, state) },
+    release: (state) => { if (state.executor === UNISWAP_EXECUTOR_ID) releaseHold(nonces, state, graces) }
   }
 }

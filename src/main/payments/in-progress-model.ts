@@ -9,7 +9,8 @@ import { RULE_KINDS } from '../../payments/rules.js'
 import type { Leg } from '../../payments/types.js'
 import { CUSTODIES, MECHANISMS } from '../../payments/types.js'
 import { isUnits, MAX_UNITS } from '../../payments/units.js'
-import type { Expected, LegPhase, LegState } from './executors/executor.js'
+import type { Expected, LegPhase, LegState, SentStep } from './executors/executor.js'
+import { SENT_STEPS } from './executors/executor.js'
 import { THORCHAIN_EXECUTOR_ID } from './executors/thorchain-state.js'
 import type { SwapApproval, SwapChain, SwapDeposit, SwapPayout, SwapProgress, ThorchainState } from './executors/thorchain-state.js'
 import type { RunState } from './leg-states.js'
@@ -31,6 +32,8 @@ export interface StoredLeg {
   readonly held?: LegState
   /** Why the leg ended, for a `failed` leg. */
   readonly stop?: StopReason
+  /** A transaction the leg sent ahead of the one it holds, such as an allowance: a leg that sent one is kept as a record that says so, and is not told as one that sent nothing. */
+  readonly sent?: SentStep
   readonly since: number
 }
 
@@ -261,13 +264,15 @@ function readStoredLeg (value: unknown, knownExecutors: ReadonlySet<string>): St
   if (value['held'] !== undefined && held === undefined) return undefined
   const stop = value['stop']
   if (stop !== undefined && !STOP_REASONS.includes(stop as never)) return undefined
+  const sent = value['sent']
+  if (sent !== undefined && !SENT_STEPS.includes(sent as never)) return undefined
   const runState = state as RunState
   // A leg past the signature holds the bytes, and a leg before it holds none: anything else is a record this version did not write.
   const signed = runState === 'broadcast' || runState === 'confirming' || runState === 'refund-pending' || runState === 'refunded'
   if (signed && held === undefined) return undefined
   if ((runState === 'quoted' || runState === 'awaiting-signature') && held !== undefined) return undefined
   if (runState !== 'quoted' && runState !== 'failed' && prepared === undefined) return undefined
-  return { leg, destination, ...(refund === undefined ? {} : { refund }), ...(prepared === undefined ? {} : { prepared }), state: runState, ...(held === undefined ? {} : { held }), ...(stop === undefined ? {} : { stop: stop as StopReason }), since: value['since'] as number }
+  return { leg, destination, ...(refund === undefined ? {} : { refund }), ...(prepared === undefined ? {} : { prepared }), state: runState, ...(held === undefined ? {} : { held }), ...(stop === undefined ? {} : { stop: stop as StopReason }), ...(sent === undefined ? {} : { sent: sent as SentStep }), since: value['since'] as number }
 }
 
 export interface ReadEntry {

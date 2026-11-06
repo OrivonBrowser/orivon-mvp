@@ -20,13 +20,14 @@ import { readStatus } from '../facilitator-channel.js'
 import type { PaymentPorts } from './direct-transfer.js'
 import { adoptEthereum, advanceEthereum } from './ethereum-transfer.js'
 import type { EthereumDeps } from './ethereum-transfer.js'
-import type { ConfirmedLeg, LegExecutor, LegState, Payer } from './executor.js'
+import type { ConfirmedLeg, LegExecutor, LegState, Payer, SentStep } from './executor.js'
 import { createGraces, failed, isAbsorbing, isConfirmedLeg, LegError, refuse } from './executor.js'
 import type { NonceLedger } from './nonce-ledger.js'
 import { createNonceLedger } from './nonce-ledger.js'
 import { containsBytes, logsCarry, transfersTo } from './facilitator-payout.js'
 import type { EthLog, EthPort, EthReceipt } from './ports.js'
 import { PortError } from './ports.js'
+import { releaseHold } from './thorchain-ethereum.js'
 
 /** The executor id every installed facilitator's legs are stored under. */
 export const CHANNEL_EXECUTOR_ID = 'facilitator-channel'
@@ -87,6 +88,8 @@ interface Run {
   readonly fees: EthFees
   readonly leg: Leg
   readonly signal: AbortSignal
+  /** Told when a step before the last goes to the network. */
+  readonly sent?: (step: SentStep) => void
 }
 
 const keyOf = (run: Run): string => `${String(run.chainId)}:${run.from.toLowerCase()}`
@@ -144,6 +147,7 @@ async function sendAndWait (run: Run, turn: Turn, step: SignStep): Promise<void>
       throw new LegError('unavailable', 'the network did not take a transaction the payment needs')
     }
   }
+  run.sent?.('step')
   const sleep = run.deps.sleep ?? wait
   while (!run.signal.aborted && run.deps.now() < run.leg.expiresAt) {
     const found = await run.ports.eth.receipt(signed.txid, run.chainId, run.signal).catch(() => null)
@@ -164,7 +168,7 @@ async function begin (deps: ChannelExecutorDeps, nonces: NonceLedger, facilitato
   if (leg.facilitator !== facilitator) return refuse('not a leg of this facilitator')
   if (asset === undefined || asset.kind === 'bitcoin' || asset.test || out === undefined || out.kind !== 'token' || out.test || out.chainId !== asset.chainId) return refuse('the leg is not between assets of Ethereum that can be carried out here')
   if (leg.input !== prepared.input || prepared.output < leg.output) return refuse('the prepared leg is not the one that was confirmed')
-  if (!deps.receiptsProvable()) return refuse('the payment could not be checked: the light client is off')
+  if (!deps.receiptsProvable()) return refuse('the payment could not be checked: Helios, the Ethereum light client, is off')
   const payee = readPayee(input.destination)
   if ('reason' in payee) return refuse(`the payee is not one that can be paid: ${payee.message}`)
   const memo = deps.stepsOf(facilitator, leg, input.destination)
@@ -177,19 +181,18 @@ async function begin (deps: ChannelExecutorDeps, nonces: NonceLedger, facilitato
   const from = await ports.eth.address(payer, signal)
   const fees = await ports.eth.fees(signal)
   if (!ethFeesInBounds(fees)) return refuse('the network asks a fee above what Orivon pays')
-  const run: Run = { deps, nonces, ports, payer, chainId: asset.chainId, from, fees, leg, signal }
+  const run: Run = { deps, nonces, ports, payer, chainId: asset.chainId, from, fees, leg, signal, ...(input.sent === undefined ? {} : { sent: input.sent }) }
   checkTime(run)
 
   const moved = read.steps.reduce((sum, step) => sum + step.value, 0n)
   const feeCap = STEP_GAS_ESTIMATE * BigInt(read.steps.length) * fees.maxFeePerGas
-  const [coin, held] = await Promise.all([ports.eth.balance(from, signal), asset.kind === 'token' ? ports.eth.tokenBalance(asset.token.contract, from, signal) : Promise.resolve(0n)])
-  if (asset.kind === 'token' ? held < leg.input || coin < feeCap : coin < moved + feeCap) return refuse('the paying address does not hold enough for this payment')
-
   const last = read.steps[read.steps.length - 1] as SignStep
-  // The steps are one turn of the ledger: a payment held unsent cannot be put between them, and a payment that waited for such a hold finds the quote's time
-  // checked again at its turn.
+  // The steps are one turn of the ledger: a payment held unsent cannot be put between them. The quote's time and the balance a payment that went before may
+  // have spent are read at the turn, after any wait for an earlier payment from the address.
   const signed = await nonces.exclusive(keyOf(run), async (floor) => {
     checkTime(run)
+    const [coin, held] = await Promise.all([ports.eth.balance(from, signal), asset.kind === 'token' ? ports.eth.tokenBalance(asset.token.contract, from, signal) : Promise.resolve(0n)])
+    if (asset.kind === 'token' ? held < leg.input || coin < feeCap : coin < moved + feeCap) return refuse('the paying address does not hold enough for this payment')
     const turn: Turn = { floor }
     for (const step of read.steps.slice(0, -1)) await sendAndWait(run, turn, step)
     checkTime(run)
@@ -294,6 +297,7 @@ export function createChannelExecutor (deps: ChannelExecutorDeps, facilitator: s
     adopt: (state) => {
       adoptEthereum(nonces, state)
       if (state.payout !== undefined) claims.add(state.payout)
-    }
+    },
+    release: (state) => { if (state.executor === CHANNEL_EXECUTOR_ID) releaseHold(nonces, state, graces) }
   }
 }

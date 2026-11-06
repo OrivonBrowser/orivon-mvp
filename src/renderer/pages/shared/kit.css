@@ -225,6 +225,9 @@
   user-select: none;
 }
 
+/* A bundled mark in the place a letter tile takes: the surface's own class sets the size and the radius. */
+.service-mark { display: block; flex: none; object-fit: contain; user-select: none; }
+
 .item-icon { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 20px; height: 20px; color: var(--wink-dim); }
 .item-icon svg, .item-icon img { width: 16px; height: 16px; }
 
