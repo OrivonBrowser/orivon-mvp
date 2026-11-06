@@ -132,6 +132,16 @@ describe('the rows the shell adds about a request', () => {
     const facts = { headline: 'h', rows: [], chips: [] }
     expect(withRows(facts, [])).toBe(facts)
   })
+
+  it('are never the ones cut off: a decoded call with a full strip loses its own last rows and keeps the shell\'s, after the rest', () => {
+    const rows = Array.from({ length: 12 }, (_, at) => ({ label: `Field${String(at)}`, value: 'x' }))
+    const facts = withNotes(withRows({ headline: 'h', rows, chips: [] }, [order]), [{ label: 'Note', value: 'n' }])
+    const labels = facts.rows.map((row) => row.label)
+    expect(labels).toHaveLength(12)
+    expect(labels).toContain('Order')
+    expect(labels.indexOf('Order')).toBe(11)
+    expect(withRows({ headline: 'h', rows, chips: [] }, [order]).rows.slice(0, 11).map((row) => row.label)).toEqual(rows.slice(0, 11).map((row) => row.label))
+  })
 })
 
 describe('a request nothing could read', () => {
