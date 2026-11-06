@@ -247,7 +247,7 @@ describe('the loading screen page, as the load goes wrong and ends', () => {
     mounted.shown({ ...view(), steps: loadSteps([NAME_DONE, FAILED, NEXT]) })
     expect(find('.loading-screen-by').textContent).toBe('IPFS Public gateways')
     expect(find('.loading-screen-tried').hidden).toBe(false)
-    expect(find('.loading-screen-tried').textContent).toBe("1 source tried before: Orivon's IPFS node (did not answer within 6.2 s, 6 s)")
+    expect(find('.loading-screen-tried').textContent).toBe("1 source tried before: Orivon's IPFS node (did not answer within 6.2 s)")
     expect(find('.loading-screen-tried').title).toBe(find('.loading-screen-tried').textContent)
     expect(find('.loading-screen-elapsed').textContent).toBe('0 s')
     expect(find('.loading-screen-fill').style.getPropertyValue('width')).toBe('0%')

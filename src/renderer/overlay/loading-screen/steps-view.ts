@@ -109,9 +109,14 @@ export function detailOf (step: LoadStep): string {
   return step.detail ?? step.label
 }
 
+/** A duration written in a line ("within 22.6 s", "after 1 min 2 s", "in 5 seconds"), not a size or a count. */
+const NAMES_A_TIME = /\d\s*(?:ms|s|sec|seconds?|min|minutes?)\b/i
+
+/** How a step that did not work ended: its own line, with the time it took unless the line already says one. */
 const failedWhy = (step: LoadStep): string => {
   const took = elapsedText((step.endedMs ?? step.startedMs) - step.startedMs)
-  return step.detail === undefined ? took : `${step.detail}, ${took}`
+  if (step.detail === undefined) return took
+  return NAMES_A_TIME.test(step.detail) ? step.detail : `${step.detail}, ${took}`
 }
 
 /**

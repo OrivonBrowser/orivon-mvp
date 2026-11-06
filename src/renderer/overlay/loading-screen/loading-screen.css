@@ -139,15 +139,19 @@ body[data-overlay='loading-screen'] .loading-screen[data-mode='steps'] .loading-
   white-space: nowrap;
   text-overflow: ellipsis;
 }
+/* It wraps to two lines before it cuts, so the reason a source gave up stays readable; the full list is in the title. */
 body[data-overlay='loading-screen'] .loading-screen-tried {
+  display: -webkit-box;
   box-sizing: border-box;
   max-width: 100%;
   margin-top: 14px;
   overflow: hidden;
   color: var(--wink-off);
   font-size: 12px;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
 }
 
 /* An indeterminate bar: a faint track and a segment of the accent sliding across it. */

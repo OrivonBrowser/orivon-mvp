@@ -53,6 +53,14 @@ async function windowRects (app: ElectronApplication, cover: Page, selectors: st
   return inner.map((box) => ({ x: Math.floor(view.bounds.x + box.x) - 3, y: Math.floor(view.bounds.y + box.y) - 3, width: Math.ceil(box.width) + 6, height: Math.ceil(box.height) + 6 }))
 }
 
+/** The line of what was tried before shows all of its text on at most two lines: nothing is clamped away. */
+async function triedIsWhole (cover: Page): Promise<boolean> {
+  return await cover.locator('.loading-screen-tried').evaluate((node) => {
+    const line = Number.parseFloat(getComputedStyle(node).lineHeight) || (Number.parseFloat(getComputedStyle(node).fontSize) * 1.2)
+    return node.scrollHeight <= node.clientHeight + 1 && node.clientHeight <= line * 2 + 1
+  })
+}
+
 /** Makes the cover page's clock read `seconds` for the step it shows, and stand still. */
 async function holdClock (cover: Page, seconds: number): Promise<void> {
   await cover.evaluate((wanted) => {
@@ -137,10 +145,11 @@ for (const scheme of SCHEMES) {
         if (!trying) throw new Error(`the screen never showed the gateways row: ${JSON.stringify(await cover.locator('.loading-screen').innerText())}`)
         await holdClock(cover, HELD_SECONDS)
         check('its bar fills toward the limit of the row', await cover.locator('.loading-screen-bar').getAttribute('data-mode') === 'limit')
-        check('the node that gave up is told as tried before', await cover.locator('.loading-screen-tried').textContent() === `1 source tried before: ${NODE} (did not answer within 22.6 s, 22 s)`)
+        check('the node that gave up is told as tried before', await cover.locator('.loading-screen-tried').textContent() === `1 source tried before: ${NODE} (did not answer within 22.6 s)`)
+        check('the line of what was tried before is wrapped whole onto two lines, never cut', await triedIsWhole(cover), JSON.stringify(await cover.locator('.loading-screen-tried').boundingBox()))
         await cover.evaluate(async () => { await Promise.all(document.getAnimations().filter((animation) => animation instanceof CSSTransition).map(async (animation) => await animation.finished)) })
         await state(check, app, `loading-screen-content-${scheme}`, {
-          expected: `${COLUMN}: a green disc with a white check and the word "Name" dim, a filled indigo disc with a soft halo and the word "Content" in bold, an empty ring with a faint "Page"; the line between Name and Content is green, the one between Content and Page is the faint border colour. Under the ruler the current step: the bold words "IPFS Public gateways" and, after a gap, the dim time "3 s" on the same line; under it the dim line "Loading the content"; under that a thin bar of 160px whose indigo fill covers about a seventh of the faint track from its left end; under it, dim and on one line, "1 source tried before: Orivon's IPFS node (did not answer within 22.6 s, 22 s)", cut by an ellipsis if it does not fit. ${SAME_FRAME}`,
+          expected: `${COLUMN}: a green disc with a white check and the word "Name" dim, a filled indigo disc with a soft halo and the word "Content" in bold, an empty ring with a faint "Page"; the line between Name and Content is green, the one between Content and Page is the faint border colour. Under the ruler the current step: the bold words "IPFS Public gateways" and, after a gap, the dim time "3 s" on the same line; under it the dim line "Loading the content"; under that a thin bar of 160px whose indigo fill covers about a seventh of the faint track from its left end; under it, dim and wrapped onto two lines, "1 source tried before: Orivon's IPFS node (did not answer within 22.6 s)", whole, with no ellipsis. ${SAME_FRAME}`,
           action: 'Told main the steps of a load whose node row gave up after its limit and whose gateways row was then asked for the content; held the cover page clock at 3 s.',
           audit: { pages: [cover], verticalScroll: 'forbid' }
         })
@@ -150,11 +159,11 @@ for (const scheme of SCHEMES) {
         const paging = await waitFor(async () => await ruler() === 'done,done,current' && await cover.locator('.loading-screen-detail').textContent() === 'Fetching /', 10_000)
         check('the page is being fetched: Name done, Content done, Page current', paging, JSON.stringify([await ruler(), await by()]))
         if (!paging) throw new Error(`the screen never showed the fetch of the page: ${JSON.stringify(await cover.locator('.loading-screen').innerText())}`)
-        check('the source that gave up is still told as tried before', await cover.locator('.loading-screen-tried').textContent() === `1 source tried before: ${NODE} (did not answer within 22.6 s, 22 s)`)
+        check('the source that gave up is still told as tried before', await cover.locator('.loading-screen-tried').textContent() === `1 source tried before: ${NODE} (did not answer within 22.6 s)`)
         await holdClock(cover, HELD_SECONDS)
         const sliding = await windowRects(app, cover, ['.loading-screen-bar'])
         await state(check, app, `loading-screen-tried-${scheme}`, {
-          expected: `${COLUMN}: a green disc with a white check and the word "Name" dim, a second green disc with a white check and the word "Content" dim, a filled indigo disc with a soft halo and the word "Page" in bold; both lines between the marks are green. Under the ruler the current step: the bold words "IPFS Public gateways" and, after a gap, the dim time "3 s" on the same line; under it the dim line "Fetching /"; under that a thin bar of 160px with a short indigo segment sliding on a faint track (masked: it follows the real time); under it, dim and on one line, "1 source tried before: Orivon's IPFS node (did not answer within 22.6 s, 22 s)". ${SAME_FRAME}`,
+          expected: `${COLUMN}: a green disc with a white check and the word "Name" dim, a second green disc with a white check and the word "Content" dim, a filled indigo disc with a soft halo and the word "Page" in bold; both lines between the marks are green. Under the ruler the current step: the bold words "IPFS Public gateways" and, after a gap, the dim time "3 s" on the same line; under it the dim line "Fetching /"; under that a thin bar of 160px with a short indigo segment sliding on a faint track (masked: it follows the real time); under it, dim and wrapped onto two lines, "1 source tried before: Orivon's IPFS node (did not answer within 22.6 s)", whole, with no ellipsis. ${SAME_FRAME}`,
           action: 'Told main the steps of the same load once the gateways row had the content and was fetching the page; held the cover page clock at 3 s.',
           ignore: sliding,
           audit: { pages: [cover], verticalScroll: 'forbid' }

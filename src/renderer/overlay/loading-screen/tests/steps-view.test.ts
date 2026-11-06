@@ -198,6 +198,15 @@ describe('the line of what was tried before', () => {
     expect(triedBefore(load([only], { ended: 'failed' }), only)).toBeUndefined()
   })
 
+  it('adds the time a step took only when its own line does not already give one', () => {
+    const limited = (detail: string): LoadStep => failedRow("Orivon's IPFS node", { detail, startedMs: 1000, endedMs: 23_000 })
+    expect(triedBefore(load([NAME_DONE, limited('did not answer within 22.6 s'), next]), next)?.text).toBe("1 source tried before: Orivon's IPFS node (did not answer within 22.6 s)")
+    expect(triedBefore(load([NAME_DONE, limited('gave up after 1 min 2 s'), next]), next)?.text).toBe("1 source tried before: Orivon's IPFS node (gave up after 1 min 2 s)")
+    expect(triedBefore(load([NAME_DONE, limited('no answer in 5 seconds'), next]), next)?.text).toBe("1 source tried before: Orivon's IPFS node (no answer in 5 seconds)")
+    expect(triedBefore(load([NAME_DONE, limited('refused 3 sources'), next]), next)?.text).toBe("1 source tried before: Orivon's IPFS node (refused 3 sources, 22 s)")
+    expect(triedBefore(load([NAME_DONE, limited('3 of 9 blocks, 120 KB'), next]), next)?.text).toBe("1 source tried before: Orivon's IPFS node (3 of 9 blocks, 120 KB, 22 s)")
+  })
+
   it('words a failed step with no line by its time alone', () => {
     const bare = step({ stage: 'content', state: 'failed', by: 'Node', startedMs: 0, endedMs: 1000 })
     expect(triedBefore(load([bare, next]), next)?.text).toBe('1 source tried before: Node (1 s)')
