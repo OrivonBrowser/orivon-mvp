@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { request } from 'node:https'
 import type { AddressInfo } from 'node:net'
 import type { Server } from 'node:https'
@@ -11,8 +11,9 @@ import { ProtocolRegistry } from '../../../registry.js'
 import { defineProtocol } from '../../../protocol.js'
 import { ENS } from '../../../ens/descriptor.js'
 import { createRunCertificate } from '../certificate.js'
-import { createVerifierServer } from '../server.js'
+import { createVerifierServer, REDIRECT_FOLLOWED_WITHIN_MS } from '../server.js'
 import { MAX_BUFFERED_BYTES } from '../buffer-budget.js'
+import { EXPECT_LEAF_HEADER } from '../../../../loader/fetch/content-root.js'
 import type { ServedSites, SiteRecord } from '../sites.js'
 
 const ROOT = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
@@ -155,28 +156,56 @@ describe('the page step of a page load, listed by the server', () => {
   })
 
   it.each([
-    ['an answer that tells the browser its copy is current', { ...DOCUMENT, 'if-none-match': `"${ROOT}"` }, '/', 304, 'loaded'],
-    ['a range the document does not have', { ...DOCUMENT, range: 'bytes=999999-' }, '/', 416, 'failed']
-  ] as const)('ends the load by what it answered: %s', async (_what, headers, path, status, outcome) => {
+    ['an answer that tells the browser its copy is current', { ...DOCUMENT, 'if-none-match': `"${ROOT}"` }, '/', 304, 'loaded', undefined],
+    ['a range the document does not have', { ...DOCUMENT, range: 'bytes=999999-' }, '/', 416, 'failed', 'The range asked for is not in the file'],
+    ['a file that is not the one the declared tree names', { ...DOCUMENT, [EXPECT_LEAF_HEADER]: `sha256:${'0'.repeat(64)}` }, '/', 502, 'failed', 'The file is not the one its tree names']
+  ] as const)('ends the load by what it answered: %s', async (_what, headers, path, status, outcome, word) => {
     const { record, progress } = loaded()
     records.set('answer.eth', record)
     expect(await get('answer.eth', headers, path)).toBe(status)
     await ended(progress)
     expect(progress.snapshot().ended).toBe(outcome)
+    if (word === undefined) expect(pageStep(progress)).toBeUndefined()
+    else expect(pageStep(progress)).toMatchObject({ state: 'failed', detail: word })
   })
 
-  it('leaves the load open at the redirect to a folder\'s slash form, and the request that follows it reads the document and ends it', async () => {
-    const folder = mount({ open: async (path) => ({ servedPath: `${path.replace(/\/$/, '')}/index.html`, size: PAGE.length, body: (async function * () { yield PAGE })() }) })
-    const { record, progress } = loaded(folder)
-    records.set('blog.eth', record)
-    expect(await get('blog.eth', DOCUMENT, '/blog')).toBe(301)
-    expect(pageStep(progress)).toMatchObject({ label: 'Fetching /blog', state: 'skipped' })
-    expect(progress.snapshot().ended).toBeUndefined()
-    expect(await get('blog.eth', DOCUMENT, '/blog/')).toBe(200)
-    await ended(progress)
-    const pages = progress.snapshot().steps.filter((step) => step.stage === 'page')
-    expect(pages.map((step) => [step.label, step.state])).toEqual([['Fetching /blog', 'skipped'], ['Fetching /blog/', 'done']])
-    expect(progress.snapshot().ended).toBe('loaded')
+  describe('a redirect to a folder that nobody follows', () => {
+    afterEach(() => { vi.useRealTimers() })
+    const folder = (): ReturnType<typeof loaded> => loaded(mount({ open: async (path) => ({ servedPath: `${path.replace(/\/$/, '')}/index.html`, size: PAGE.length, body: (async function * () { yield PAGE })() }) }))
+
+    it('ends the load as loaded after a few seconds, so a later visit to the kept mount starts a load of its own steps', async () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      const { record, progress } = folder()
+      records.set('lost.eth', record)
+      expect(await get('lost.eth', DOCUMENT, '/blog')).toBe(301)
+      vi.advanceTimersByTime(REDIRECT_FOLLOWED_WITHIN_MS - 1)
+      expect(progress.snapshot().ended).toBeUndefined()
+      vi.advanceTimersByTime(1)
+      expect(progress.snapshot().ended).toBe('loaded')
+      expect(progress.snapshot().steps.filter((step) => step.stage === 'page').map((step) => step.state)).toEqual(['skipped'])
+    })
+
+    it('leaves a load alone when the redirect was followed: its page step was opened since, and the request that opened it ends the load', async () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      const { record, progress } = folder()
+      records.set('followed.eth', record)
+      expect(await get('followed.eth', DOCUMENT, '/blog')).toBe(301)
+      const following = progress.open({ stage: 'page', by: "Orivon's IPFS node", label: 'Fetching /blog/' })
+      vi.advanceTimersByTime(10 * REDIRECT_FOLLOWED_WITHIN_MS)
+      expect(progress.snapshot().ended).toBeUndefined()
+      following.done()
+    })
+
+    it('holds no timer that would keep the host alive, and none for a redirect that was followed in time', async () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      const { record, progress } = folder()
+      records.set('timer.eth', record)
+      await get('timer.eth', DOCUMENT, '/blog')
+      expect(vi.getTimerCount()).toBe(1)
+      vi.advanceTimersByTime(REDIRECT_FOLLOWED_WITHIN_MS)
+      expect(vi.getTimerCount()).toBe(0)
+      expect(progress.snapshot().ended).toBe('loaded')
+    })
   })
 
   it('ends the load for a HEAD, whose document is not sent', async () => {
