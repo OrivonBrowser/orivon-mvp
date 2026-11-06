@@ -2,7 +2,7 @@
 // (`LATER_LEG_FEE_MARGIN_PERCENT`); a fee that has already risen past that margin by Pay is found here, while the funds are still the person's, and not at a later step, after
 // the earlier steps moved them. The question put to each step's facilitator is the pair and the amount the plan put to it.
 import { checkQuotedLeg } from '../../payments/check-quote.js'
-import { DEFAULT_LIMITS } from '../../payments/compose.js'
+import { DEFAULT_LIMITS, untilAborted } from '../../payments/compose.js'
 import type { Facilitator } from '../../payments/facilitator.js'
 import { laterLegRate, withLaterLegMargin } from '../../payments/fees.js'
 import type { Leg, Route } from '../../payments/types.js'
@@ -26,7 +26,8 @@ export async function laterFeeRise (facilitators: readonly Facilitator[], route:
     if (facilitator === undefined) continue
     const request = { from: leg.from, to: leg.to, amount: leg.output }
     let answers: readonly unknown[]
-    try { answers = await facilitator.quote(request, signal) } catch { return 'unread' }
+    // A facilitator that ignores its signal cannot hold Pay past the page leaving.
+    try { answers = await untilAborted(facilitator.quote(request, signal), signal) } catch { return 'unread' }
     const fresh = answers.map((raw) => checkQuotedLeg(raw, request, facilitator, now, DEFAULT_LIMITS)).find((checked) => 'leg' in checked)
     if (fresh === undefined || !('leg' in fresh)) return 'unread'
     if (risenPast(leg, fresh.leg)) return at

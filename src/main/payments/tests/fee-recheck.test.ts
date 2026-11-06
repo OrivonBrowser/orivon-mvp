@@ -75,4 +75,12 @@ describe('the fee of a later step, asked again at Pay', () => {
   it('leaves a step whose facilitator is no longer there to the executor, which refuses what it cannot carry', async () => {
     expect(await laterFeeRise([hop('hop-a', 'ETH', 'DAI', DURATION)], route(gas(GAS)), NOW, stop)).toBeUndefined()
   })
+
+  it('is not held past the page leaving by a facilitator that never answers and ignores its signal', async () => {
+    const never: Facilitator = { ...hop('hop-b', 'DAI', 'USDC', DURATION), quote: () => new Promise(() => {}) }
+    const leaving = new AbortController()
+    const asked = laterFeeRise([hop('hop-a', 'ETH', 'DAI', DURATION), never], route(gas(GAS)), NOW, leaving.signal)
+    leaving.abort()
+    expect(await asked).toBe('unread')
+  })
 })

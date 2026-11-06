@@ -70,7 +70,7 @@ interface Node {
 const defaultOrder = (a: Route, b: Route): number => a.legs.length - b.legs.length || a.duration.expected - b.duration.expected || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
 
 /** A quoter that never answers cannot hold the ask past the caller's abort. */
-function untilAborted<T>(pending: Promise<T>, signal: AbortSignal | undefined): Promise<T> {
+export function untilAborted<T>(pending: Promise<T>, signal: AbortSignal | undefined): Promise<T> {
   if (signal === undefined) return pending
   return new Promise<T>((resolve, reject) => {
     const stop = (): void => reject(new Error('aborted'))
