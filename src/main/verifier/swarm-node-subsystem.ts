@@ -7,9 +7,13 @@ import { SWARM_NODE_IDENTITY } from '../../protocols/swarm-node/protocol.js'
 import type { SwarmNodeState } from '../../protocols/swarm-node/protocol.js'
 import manifest from '../../../resources/swarm-node/swarm-node.json'
 import { CHAIN_FUNCTIONS, GNOSIS_NET_CODE } from '../../protocols/swarm-node/chain-mapper.js'
+import { chainConfigured } from '../../protocols/swarm-node/config.js'
 import type { StandardRouter } from '../standards/standard-router.js'
 import { createLocalNodeSubsystem } from './local-node-subsystem.js'
 import { createNodeChainAnswerer } from './node-chain-answerer.js'
+import { createNodeKeySeal } from './swarm-node-key.js'
+import type { NodeKeySeal, NodeKeySealDeps } from './swarm-node-key.js'
+import type { SwarmNodeReading } from '../diagnostics/diagnostics-facts.js'
 import type { LocalNodeManifest } from './local-node-artifact.js'
 import { ethTestSeam } from './test-seam.js'
 
@@ -32,10 +36,20 @@ export function configureSwarmNodeChain (options: { router: () => Pick<StandardR
   routerOf = options.router
 }
 
+/** What seals the node's key password, once the secret store is known: until then a start is handed none, and the node's key lives for that run only. */
+let keySeal: NodeKeySeal | undefined
+
+export function configureSwarmNodeKey (options: NodeKeySealDeps): void {
+  keySeal = createNodeKeySeal(options)
+}
+
+const chain = createNodeChainAnswerer({ router: () => routerOf(), code: GNOSIS_NET_CODE, functions: CHAIN_FUNCTIONS })
+
 export const swarmNode = createLocalNodeSubsystem({
   kind: SWARM_NODE_IDENTITY,
   manifest: MANIFEST,
-  chain: createNodeChainAnswerer({ router: () => routerOf(), code: GNOSIS_NET_CODE, functions: CHAIN_FUNCTIONS }),
+  chain,
+  secret: async () => await keySeal?.secret(),
   disabled: () => ethTestSeam() !== undefined ? 'a test build serves Swarm from its own endpoints' : allowedByPerson() ? undefined : SWARM_SWITCHED_OFF
 })
 
@@ -51,4 +65,9 @@ export function swarmNodeState (): SwarmNodeState {
 /** The Bee API endpoint the Swarm protocol reads from. */
 export function swarmNodeEndpoint (): string {
   return swarmNode.endpoint()
+}
+
+/** What a bug report says of the node's chain and key: whether a chain is configured, where the key stands, and how the node's calls for the chain ended. */
+export function swarmNodeReading (): SwarmNodeReading {
+  return { chainConfigured: chainConfigured(), key: keySeal?.storage() ?? 'unused', chainCalls: chain.counts() }
 }
