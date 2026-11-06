@@ -13,6 +13,7 @@ import { dialTcp, listenTcp, nodeFs } from '../adapters/node-adapters.js'
 import { dialTls } from '../adapters/tls-adapter.js'
 import { bindUdp } from '../adapters/udp-adapter.js'
 import { codeGrantStorageFor } from '../grants/node-code-grant-storage.js'
+import { meterStorageFor } from '../grants/node-meter-storage.js'
 import { nodeLedgerStorage } from '../grants/node-ledger-storage.js'
 import { cachingProxyProbe } from './proxy-probe.js'
 import { systemProxyFor } from '../../main/route/system-proxy.js'
@@ -124,6 +125,8 @@ export const brokerIpcSubsystem: Subsystem = {
       ledgerStorage: nodeLedgerStorage(ctx.app.getPath('userData')),
       // A private window keeps what it was given in memory only, bar the integrations the person allowed there, whose code grants it reads.
       codeGrantStorage: codeGrantStorageFor(ctx.app.getPath('userData'), ctx.privateSession),
+      // What each holder has used of a metered group today: kept beside the grants, and in a private window only in memory over a read-only copy.
+      meterStorage: meterStorageFor(ctx.app.getPath('userData'), ctx.privateSession),
       // The standards a page may ask for with orivon.use: the read side of the process's one registry, never the registry itself.
       standards: liveRegistry().view,
       // orivon.fs.userSelected's real OS picker (L5-userselected), worded and

@@ -88,3 +88,30 @@ export function nodeMeterStorage (userDataPath: string): MeterStorage {
     }
   }
 }
+
+/**
+ * The broker's meter storage: the files under `userDataPath`, or in a private window a copy of what the integrations and extensions the
+ * person allowed there have used, read and never written, with what the window counts kept in memory over it. A site's use is not
+ * read from the files, as nothing else about a site is in a private window.
+ */
+export function meterStorageFor (userDataPath: string, privateSession: boolean): MeterStorage {
+  const stored = nodeMeterStorage(userDataPath)
+  if (!privateSession) return stored
+  const isCopied = (principal: Principal): boolean => {
+    const kind = parsePrincipal(principal)?.kind
+    return kind === 'integration' || kind === 'extension'
+  }
+  const changed = new Map<Principal, readonly MeterRow[] | null>()
+  return {
+    read: (principal) => {
+      if (changed.has(principal)) return changed.get(principal) ?? undefined
+      return isCopied(principal) ? stored.read(principal) : undefined
+    },
+    write: (principal, rows) => { changed.set(principal, rows) },
+    delete: (principal) => { changed.set(principal, null) },
+    listPrincipals: () => {
+      const copied = stored.listPrincipals().filter((principal) => isCopied(principal) && !changed.has(principal))
+      return [...copied, ...[...changed].filter(([, rows]) => rows !== null).map(([principal]) => principal)]
+    }
+  }
+}

@@ -22,6 +22,8 @@ export interface CodeGrantLedgerOptions {
   /** Absent, nothing is written: the ledger of a private window. */
   readonly storage?: CodeGrantStorage | undefined
   readonly now: () => number
+  /** Told after everything held for a principal is forgotten, so what is kept apart for it (its use of a metered group) goes too. */
+  readonly onForget?: ((principal: Principal) => void) | undefined
 }
 
 export type CodeGrantListener = (principal: Principal) => void
@@ -48,6 +50,7 @@ const isHolder = (kind: ParsedPrincipal['kind'] | undefined): boolean => kind ==
 export class CodeGrantLedger {
   readonly #storage: CodeGrantStorage | undefined
   readonly #now: () => number
+  readonly #onForget: ((principal: Principal) => void) | undefined
   readonly #principals = new Map<Principal, PrincipalState>()
   readonly #listeners = new Set<CodeGrantListener>()
   /** The principals with a stored file, listed once on first use: what answers `holdsAny` for one nothing has touched. */
@@ -56,6 +59,7 @@ export class CodeGrantLedger {
   constructor (options: CodeGrantLedgerOptions) {
     this.#storage = options.storage
     this.#now = options.now
+    this.#onForget = options.onForget
   }
 
   /** Returns the unsubscribe. The listener is told which principal changed, after the change is applied. */
@@ -175,6 +179,11 @@ export class CodeGrantLedger {
       if ([...(this.#existing(principal)?.rows.values() ?? [])].some((row) => row.code === code)) found.push(principal)
     }
     return found
+  }
+
+  /** The row `principal` holds for the group, or undefined. */
+  get (principal: Principal, code: string, group: string): CodeGrant | undefined {
+    return this.#existing(principal)?.rows.get(rowKey(code, group))
   }
 
   granted (principal: Principal): readonly CodeGrant[] {
@@ -300,6 +309,7 @@ export class CodeGrantLedger {
     }
     this.#principals.delete(principal)
     this.#stored?.delete(principal)
+    this.#onForget?.(principal)
     if (had) this.#tell(principal)
   }
 

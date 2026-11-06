@@ -89,3 +89,24 @@ describe('a stored budget', () => {
     expect(parsePersistedCodeGrants([{ code: CODE, group: 'spend', grantedAt: 5, dailyBudget: 40 }])?.[0]?.dailyBudget).toBe(40)
   })
 })
+
+describe('forgetting a holder', () => {
+  it('tells who was forgotten, by whichever way it went, after the rows are gone', () => {
+    const forgotten: string[] = []
+    const ledger = new CodeGrantLedger({ now: () => 1, onForget: (principal) => { forgotten.push(principal) } })
+    for (const holder of [SITE, INTEGRATION, 'https://other.eth']) ledger.grant(holder, CODE, ['spend'], { duration: 'remembered' })
+    ledger.forgetOrigin(SITE)
+    ledger.forgetPrincipal(INTEGRATION)
+    ledger.forgetAllSites()
+    expect(forgotten).toEqual([SITE, INTEGRATION, 'https://other.eth'])
+  })
+
+  it('does not tell when the disk would not let the rows go', () => {
+    const forgotten: string[] = []
+    const storage = { ...memoryStorage(), delete: () => { throw new Error('read only') } }
+    const ledger = new CodeGrantLedger({ storage, now: () => 1, onForget: (principal) => { forgotten.push(principal) } })
+    ledger.grant(SITE, CODE, ['spend'], { duration: 'remembered' })
+    expect(() => { ledger.forgetPrincipal(SITE) }).toThrow()
+    expect(forgotten).toEqual([])
+  })
+})
