@@ -6,7 +6,7 @@
 // e2e-toolbar-popups.test.ts. Set ORIVON_UI_SHOTS_DIR to also write screenshots in both colour schemes.
 // RUN THIS WITH:
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/toolbar/e2e-networks-popup.test.ts
-import { readFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
@@ -87,6 +87,31 @@ it('lists the four nodes in order, each with a status word and a switch, under a
     // Set ORIVON_UI_SHOTS_DIR to also photograph the popup in both colour schemes.
     await shoot(app, chrome, popup, 'networks-popup')
     await shoot(app, chrome, chrome, 'networks-toolbar')
+  } finally {
+    await closeElectron(app)
+  }
+}, QA_TEST_TIMEOUT_MS)
+
+it('holds the IPFS switch and points to Integrations, Health while a list of built-in choices cannot be used, and moves nothing', async () => {
+  const newerChoices = (dir: string): void => {
+    mkdirSync(join(dir, 'integrations'), { recursive: true })
+    writeFileSync(join(dir, 'integrations', 'builtins.json'), JSON.stringify({ version: 2, entries: [] }))
+  }
+  const { app, chrome } = await launchShell({ seedProfile: newerChoices })
+  try {
+    const popup = await openPopup(app, chrome)
+    expect(await waitFor(async () => (await cardOf(popup, 'ipfs'))?.disabled === true)).toBe(true)
+    expect(await cardOf(popup, 'ipfs')).toMatchObject({ on: true, disabled: true, note: expect.stringContaining('A file of your integrations cannot be used, so this switch cannot be changed. Integrations, Health says which file and how to go on.') as string })
+    expect(await cardOf(popup, 'swarm')).toMatchObject({ disabled: false })
+    // The switch is held, and a press that reaches main anyway is refused: the file is as it was written.
+    expect(await popup.evaluate(async () => await (window as unknown as { orivonNetworks: { setSwitch: (id: string, on: boolean) => Promise<boolean> } }).orivonNetworks.setSwitch('ipfs', false))).toBe(false)
+    const userData = await app.evaluate(({ app: electronApp }) => electronApp.getPath('userData'))
+    expect(readFileSync(join(userData, 'integrations', 'builtins.json'), 'utf8')).toBe(JSON.stringify({ version: 2, entries: [] }))
+    // Another switch of the popup moves as ever.
+    await popup.locator('.card[data-id="swarm"] .switch').click()
+    expect(await waitFor(async () => (await cardOf(popup, 'swarm'))?.on === false)).toBe(true)
+    expect((await cardOf(popup, 'ipfs'))?.on).toBe(true)
+    await shoot(app, chrome, popup, 'networks-popup-ipfs-held')
   } finally {
     await closeElectron(app)
   }
