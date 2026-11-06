@@ -52,7 +52,7 @@ at a width its content measures, such as the link bubble ([`../link-status/`](..
 view that is attached and shows nothing, and the view may reach past the window's edge, where it is clipped.
 
 **A pane is the page area, and a cover lies under everything else.** `{ kind: 'pane' }` takes the pane of the tab in
-front (`paneArea()`, else the whole tab area) exactly, but for the pixel column a cover as wide as the window leaves uncovered
+front (`paneArea()`, else the whole tab area) exactly, but for the pixel column an opaque cover as wide as the window leaves uncovered
 (see Design notes): the host ignores the page's height reports and repositions it
 on every layout, and its corners are square, like a dock. `layer: 'cover'` puts a view under every bar, adopted panel
 and popup: `restack()` attaches covers first, and a `never` overlay that joins the window when its page is ready does
@@ -112,8 +112,9 @@ fullscreen, a `setBounds`), and in a window never resized when a question was sh
 page still loads); a find bar or a popup shown over the cover turned the chrome hidden again, three or four times in a second, and in
 some runs it stayed hidden for over a second. A transparent view, a view one pixel narrower, a view below the chrome in the stack and
 a small view alone do not do it, and a view one pixel wider than the window, clipped at its edge, does. A sheet over the page, then
-a find bar and a popup, in a resized window, left the chrome shown with no turn to hidden. So `boundsFor` leaves a cover as wide as
-the window one pixel column short of its right edge (`COVER_GAP`), where the tab's own colour shows: with that gap a cover alone, a
+a find bar and a popup, in a resized window, left the chrome shown with no turn to hidden. So `boundsFor` leaves an opaque cover as wide as
+the window one pixel column short of its right edge (`COVER_GAP`), where the tab's own colour shows (a `clear` cover, which
+blocks input under a confirm sheet, keeps the full width, since a transparent view does not do it): with that gap a cover alone, a
 question over it, and a bar and a popup over both, in a window resized or not, never turned the chrome hidden.
 
 The first computation after an attach is the wrong one, and hiding and showing the view in one turn makes Chromium compute again;

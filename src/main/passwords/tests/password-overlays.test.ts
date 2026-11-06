@@ -659,7 +659,7 @@ describe('the chooser under a focused box', () => {
     const r = rig()
     const { handler } = attach(passwordSuggestOverlay, r)
     await ready(r)
-    handler.show?.(undefined)
+    await handler.show?.(undefined)
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     try {
       expect(await handler.request({ type: 'generate' })).toEqual({ ok: false })
