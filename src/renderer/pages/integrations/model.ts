@@ -114,7 +114,7 @@ export function refusalWords (reason: string, detail?: string): string {
     case 'not-switchable': return 'A payment is never available in a private window.'
     case 'host-running': return 'It is still running for a site. Close that site and try again.'
     case 'not-saved': return 'That change could not be saved.'
-    case 'list-unreadable': return detail ?? 'A file of your integrations cannot be used, so nothing is changed. Open the version of Orivon that can read it, or start with a new list in Health and start Orivon again.'
+    case 'list-unreadable': return detail ?? 'A file of your integrations cannot be used, so nothing is changed. Open the version of Orivon that can read it, or start with a new list: Integrations, Health says how, and Orivon uses it after you start Orivon again.'
     case 'unavailable': return 'This cannot be done in this build.'
     case 'failed': return detail ?? 'That could not be done.'
     default: return 'That could not be done.'

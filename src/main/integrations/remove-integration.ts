@@ -8,7 +8,8 @@ import type { LiveRegistry } from '../standards/live-registry.js'
 import type { IntegrationBundles } from './integration-bundles.js'
 import type { IntegrationsService } from './integrations-service.js'
 import { isChoiceRow } from './link-scheme-rows.js'
-import { blockedWords } from './blocked-lists.js'
+import { HELD_FOR_RUN, blockedWords } from './blocked-lists.js'
+import { isKept } from './registry-store.js'
 import type { ReleasesOwed } from './releases-owed.js'
 import type { UpdateKept } from './update-kept.js'
 
@@ -41,10 +42,14 @@ export interface RemoveDeps {
 
 const refused = (reason: RemoveRefusal): RemoveResult => ({ ok: false, reason })
 
-/** The removal refused because a file of the registry cannot be used, with the words that say which and the ways out. */
-const listUnreadable = (integrations: Pick<IntegrationsService, 'blockedFiles' | 'noteBlocked'>): RemoveResult => {
+/**
+ * The removal refused because a file of the registry cannot be used, with the words that say which and the ways out. `heldForRun` is for a row added in this
+ * run that no file records (an address on this computer): its words also say when it goes.
+ */
+const listUnreadable = (integrations: Pick<IntegrationsService, 'blockedFiles' | 'noteBlocked'>, heldForRun = false): RemoveResult => {
   integrations.noteBlocked()
-  return { ok: false, reason: 'list-unreadable', words: blockedWords(integrations.blockedFiles()) }
+  const words = blockedWords(integrations.blockedFiles())
+  return { ok: false, reason: 'list-unreadable', words: heldForRun ? `${HELD_FOR_RUN} ${words}` : words }
 }
 
 const REFUSALS: Readonly<Record<string, RemoveRefusal>> = { 'built-in': 'built-in', 'private-session': 'private-session', 'unknown-entry': 'unknown', 'list-unreadable': 'list-unreadable' }
@@ -57,8 +62,8 @@ const refusalOf = (reason: string): RemoveRefusal => REFUSALS[reason] ?? 'not-sa
 export async function removeIntegration (deps: RemoveDeps, id: string, known?: ReadonlySet<string>): Promise<RemoveResult> {
   if (deps.integrations.privateSession) return refused('private-session')
   // Before the host is ended and the code grants are forgotten: the rows and the record that would go with them cannot be written, so nothing moves. An id the registry does not hold may be one the file holds.
-  if (deps.integrations.blockedFiles().length > 0) return listUnreadable(deps.integrations)
   const first = deps.integrations.entries().find((entry) => entry.id === id)
+  if (deps.integrations.blockedFiles().length > 0) return listUnreadable(deps.integrations, first !== undefined && !first.builtIn && !isKept(first))
   if (first === undefined) return refused('unknown')
   if (first.builtIn) return refused('built-in')
   // A widget runs as its site, holds no grant and has no files of its own: its row is all there is to remove, and it may be the last

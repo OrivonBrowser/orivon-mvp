@@ -2,7 +2,6 @@
 // for each installed one, and the one place a change is checked, kept and announced. Published as `ctx.integrations`.
 // Plain TypeScript over the stores. A private session starts from the copies it was given, holds every change in memory,
 // and refuses the changes that would make it a different registry: installs, removals and the private-windows switch.
-import { join } from 'node:path'
 import type { IntegrationType } from '../../contracts/index.js'
 import type { Principal } from '../../broker/policy/principal.js'
 import { add, removeIntegration, setPrivateWindows } from '../../integrations/registry-edit.js'
@@ -12,15 +11,16 @@ import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { EMPTY_REVOCATIONS, indexRevocations } from '../../integrations/revocations.js'
 import type { RevocationList, RevocationSubject } from '../../integrations/revocations.js'
 import { leavesRevokedRowRunning, revocationReasonOf, turnOffRevoked } from '../../integrations/revoked-rows.js'
-import { blockedItem, noteBlocked } from './blocked-lists.js'
+import { noteBlocked } from './blocked-lists.js'
 import type { BlockedFile, BlockedItem } from './blocked-lists.js'
 import type { BuiltInChoice } from './entry-codec.js'
 import { GrantStore } from './grant-store.js'
 import { choiceKey, choicesToKeep, privateView, repaired, withBuiltIns } from './registry-assembly.js'
 import { RegistryStore, isKept } from './registry-store.js'
-import { setAsideList } from './set-aside-list.js'
-import type { SetAsideResult } from './set-aside-list.js'
-import { GRANTS_FILE, INTEGRATIONS_DIR } from './stored-file.js'
+import { NewListDesk } from './new-list-desk.js'
+import type { NewListResult } from './new-list-desk.js'
+import type { SetAsideFile } from './set-aside-list.js'
+import { GRANTS_FILE } from './stored-file.js'
 import type { Log } from './stored-file.js'
 import { noteRefusedForKeptRows } from './unread-problems.js'
 
@@ -72,8 +72,16 @@ export interface IntegrationsService {
   blockedItems: () => readonly BlockedItem[]
   /** Where a blocked file is, absolute (under its new name once it was set aside): for the control that shows the file. Undefined for a file that is not blocked. */
   blockedPath: (file: BlockedFile) => string | undefined
-  /** Sets a blocked file aside (`set-aside-list.ts`) so the next start begins a new one; nothing in this run changes. */
-  startNewList: (file: BlockedFile, at: number) => SetAsideResult | { readonly ok: false, readonly reason: 'not-blocked', readonly detail: string }
+  /** The first press of "Start with a new list": false when the file is not blocked, or there is nothing to confirm because Orivon has no copy of it to keep. */
+  armNewList: (file: BlockedFile, at: number) => boolean
+  /** Cancel after the first press. */
+  cancelNewList: () => void
+  /** The second press: sets a blocked file aside (`set-aside-list.ts`) so the next start begins a new one; nothing in this run changes. A press no first press preceded moves nothing. */
+  startNewList: (file: BlockedFile, at: number) => NewListResult | { readonly ok: false, readonly reason: 'not-blocked', readonly detail: string }
+  /** The files set aside in the profile folder, by this run or an earlier start, each with its copy: they stay there and are listed, so the person can name one back. */
+  setAsideFiles: () => readonly SetAsideFile[]
+  /** Where the set-aside file named is, absolute; undefined for a name the profile folder does not hold as one. */
+  setAsidePath: (name: string) => string | undefined
   /** Why `edit` would be refused, without making it and without asking anything; undefined when `change` would make it. For a question that must not be asked for a change that cannot be made. */
   wouldRefuse: (edit: RegistryChange) => ChangeRefusal | undefined
   /** The rows as everything else reads them: a row of an integration that waits for the person to accept its publisher is off whatever state the person left it in, and is back in that state once they accept. */
@@ -147,8 +155,8 @@ export function createIntegrationsService (options: IntegrationsOptions): Integr
     return files
   }
   const noted = (): string | undefined => noteBlocked(blockedFiles())
-  /** The name each blocked file was moved to in this run. */
-  const movedAside = new Map<BlockedFile, string>()
+  /** What the page may do about a blocked file: the two presses of a new list, and what was set aside. */
+  const desk = new NewListDesk(options.userData)
   if (blockedFiles().length > 0) {
     log(`[integrations] ${blockedFiles().join(', ')} cannot be used, so nothing is written over it and no integration is changed in this run`)
     noted()
@@ -245,14 +253,13 @@ export function createIntegrationsService (options: IntegrationsOptions): Integr
     grants,
     blockedFiles,
     noteBlocked: noted,
-    blockedItems: () => blockedFiles().map((file) => blockedItem(file, movedAside.get(file))),
-    blockedPath: (file) => blockedFiles().includes(file) ? join(options.userData, INTEGRATIONS_DIR, movedAside.get(file) ?? file) : undefined,
-    startNewList: (file, at) => {
-      if (!blockedFiles().includes(file)) return { ok: false, reason: 'not-blocked', detail: `${file} can be used, so it is not moved.` }
-      const done = movedAside.has(file) ? { ok: true as const, movedTo: movedAside.get(file) ?? '' } : setAsideList(options.userData, file, at)
-      if (done.ok) movedAside.set(file, done.movedTo)
-      return done
-    },
+    blockedItems: () => blockedFiles().map((file) => desk.item(file)),
+    blockedPath: (file) => blockedFiles().includes(file) ? desk.pathOf(file) : undefined,
+    armNewList: (file, at) => blockedFiles().includes(file) && desk.arm(file, at),
+    cancelNewList: () => { desk.disarm() },
+    startNewList: (file, at) => blockedFiles().includes(file) ? desk.start(file, at) : { ok: false, reason: 'not-blocked', detail: `${file} can be used, so it is not moved.` },
+    setAsideFiles: () => desk.asideFiles(),
+    setAsidePath: (name) => desk.asidePath(name),
     wouldRefuse: (edit) => {
       const why = refusalOf(edit(rows))
       if (why?.reason === 'list-unreadable') noted()

@@ -1,7 +1,7 @@
 // A JSON file of the integrations stores, read as untrusted text: the person can edit it, a crash can cut it, a later
 // build can have written a newer version of it. A file that is there but cannot be used is copied beside itself, so
 // whatever the person could mend is not lost when the store writes the file again.
-import { constants, copyFileSync, existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
+import { accessSync, closeSync, constants, copyFileSync, existsSync, fsyncSync, openSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { noteProblem } from '../diagnostics/problem-hook.js'
 
@@ -131,6 +131,81 @@ function holdsBytes (copy: string, bytes: Buffer): boolean {
   }
 }
 
+/** Writes the bytes of the file at `path` to disk, so a crash right after cannot leave a copy that is cut or empty. Best effort on a platform that refuses. */
+function fsyncFile (path: string): void {
+  let fd: number
+  try {
+    fd = openSync(path, 'r+')
+  } catch {
+    return
+  }
+  try {
+    fsyncSync(fd)
+  } catch {
+    // A copy that cannot be flushed is still there and whole; nothing can be done about it.
+  } finally {
+    closeSync(fd)
+  }
+}
+
+/**
+ * Writes the entries of the folder at `dir` to disk, so a rename in it survives a crash right after. Best effort: Windows cannot open a folder, and
+ * some filesystems refuse, and the rename has already happened.
+ */
+export function fsyncFolder (dir: string): void {
+  let fd: number
+  try {
+    fd = openSync(dir, 'r')
+  } catch {
+    return
+  }
+  try {
+    fsyncSync(fd)
+  } catch {
+    // Nothing to undo: the entry is renamed, and only its durability across a crash in the next moments is lost.
+  } finally {
+    closeSync(fd)
+  }
+}
+
+/** Why no copy of a file can be made beside it. */
+export type NoCopyCause = 'too-large' | 'unreadable' | 'copies-used-up' | 'not-written'
+
+/**
+ * Why a copy of the file at `path` cannot be made beside it, without making or reading one; undefined when one can. A file past the size read, a name that is
+ * not a file or cannot be read, and a folder whose names for copies are all taken by copies of other bytes. A copy that is there and of the same size is not looked
+ * into: the press that needs it checks the bytes.
+ */
+export function noCopyCause (path: string): NoCopyCause | undefined {
+  let size: number
+  try {
+    const info = statSync(path)
+    if (!info.isFile()) return 'unreadable'
+    if (info.size > MAX_FILE_BYTES) return 'too-large'
+    accessSync(path, constants.R_OK)
+    size = info.size
+  } catch {
+    return 'unreadable'
+  }
+  const folder = dirname(path)
+  let names: string[]
+  try {
+    names = readdirSync(folder).filter((name) => name.startsWith(`${basename(path)}.corrupt`))
+  } catch {
+    return 'unreadable'
+  }
+  if (names.length < MAX_COPIES) return undefined
+  return names.some((name) => { try { return statSync(join(folder, name)).size === size } catch { return false } }) ? undefined : 'copies-used-up'
+}
+
+/**
+ * Keeps a copy of the file at `path` beside it under the names `readStoredFile` gives its copies (`<name>.corrupt`, then `<name>.corrupt-<n>`), so `corruptCopiesOf`
+ * finds it; a copy of the same bytes that stands there is the copy. Returns the name of the copy, written to disk. Throws when none can be made.
+ */
+export function copyOfUnusable (path: string): string {
+  return copyBeside(path, `${basename(path)}.corrupt`, '')
+}
+
 /**
  * Copies the file to `<name>.corrupt`, or to the first `<name>.corrupt-<n>` that is free: a copy made earlier is never overwritten, a copy of the same bytes is not
  * made twice, and a name that a folder or a file that cannot be read stands at is passed over. Throws when none can be made.
@@ -141,6 +216,7 @@ function copyAside (path: string): void {
     const copy = copyName(path, n)
     try {
       copyFileSync(path, copy, constants.COPYFILE_EXCL)
+      fsyncFile(copy)
       return
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error
@@ -166,6 +242,7 @@ export function copyBeside (path: string, prefix: string, stamp: string): string
     const name = n === 0 ? `${prefix}${stamp}` : `${prefix}${stamp}-${String(n)}`
     try {
       copyFileSync(path, join(folder, name), constants.COPYFILE_EXCL)
+      fsyncFile(join(folder, name))
       return name
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error

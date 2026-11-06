@@ -201,7 +201,8 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
           const verified = new Set(entries.filter((row) => row.principal !== undefined && isVerifiedImplementation(service.grants.get(row.principal)?.conformance)).map((row) => row.id))
           const listed = withVerified(pageList(entries, deps.modules, deps.healthOf ?? defaultHealth, deps.revocationOf), (id) => verified.has(id))
           const blocked = service.blockedFiles()
-          return { ...(deps.scoreFilters === undefined ? listed : withBlockLists(listed, deps.scoreFilters)), ...(deps.scoreMix === undefined ? {} : { scoreMix: deps.scoreMix.get() }), ...(blocked.length === 0 ? {} : { blocked: blockedWords(blocked), blockedFiles: service.blockedItems().map((item) => ({ ...item, canShow: deps.showFile !== undefined })) }) }
+          const aside = service.setAsideFiles()
+          return { ...(deps.scoreFilters === undefined ? listed : withBlockLists(listed, deps.scoreFilters)), ...(deps.scoreMix === undefined ? {} : { scoreMix: deps.scoreMix.get() }), ...(blocked.length === 0 ? {} : { blocked: blockedWords(blocked), blockedFiles: service.blockedItems().map((item) => ({ ...item, canShow: deps.showFile !== undefined })) }), ...(aside.length === 0 ? {} : { setAside: aside.map((each) => ({ ...each, canShow: deps.showFile !== undefined })) }) }
         }
         case 'setScoreMix': {
           if (typeof request.on !== 'boolean') return INVALID
@@ -326,7 +327,8 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
           const result = await deps.remove(request.id)
           if (result.ok) return { ok: true }
           if (result.reason === 'unavailable') return { ok: false, reason: 'unavailable' }
-          return result.reason === 'unknown' ? reply('unknown-entry') : { ok: false, reason: result.reason }
+          // `words` are set for a refusal a blocked file caused: they say which file and, for a row held for this run only, when it goes.
+          return result.reason === 'unknown' ? reply('unknown-entry') : { ok: false, reason: result.reason, ...('words' in result && result.words !== undefined ? { detail: result.words } : {}) }
         }
         case 'installFrom': {
           if (!isText(request.address, MAX_ADDRESS_LENGTH)) return INVALID
@@ -412,11 +414,27 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
           deps.openReport(problemReportPath(note), caller)
           return { ok: true }
         }
+        case 'armNewList': {
+          if (!isBlockedFile(request.file)) return INVALID
+          return service.armNewList(request.file, (deps.now ?? Date.now)()) ? { ok: true } : reply('wrong-state')
+        }
+        case 'cancelNewList':
+          service.cancelNewList()
+          return { ok: true }
         case 'startNewList': {
           if (!isBlockedFile(request.file)) return INVALID
           const done = service.startNewList(request.file, (deps.now ?? Date.now)())
           if (done.ok) return { ok: true, movedTo: done.movedTo }
           return done.reason === 'not-blocked' ? { ok: false, reason: 'wrong-state', detail: done.detail } : { ok: false, reason: 'failed', detail: done.detail }
+        }
+        case 'showSetAside': {
+          if (typeof request.name !== 'string') return INVALID
+          if (deps.showFile === undefined) return { ok: false, reason: 'unavailable' }
+          // The page names the file it was told of; main knows whether the folder holds it and where.
+          const path = service.setAsidePath(request.name)
+          if (path === undefined) return reply('wrong-state')
+          deps.showFile(path)
+          return { ok: true }
         }
         case 'showBlockedFile': {
           if (!isBlockedFile(request.file)) return INVALID

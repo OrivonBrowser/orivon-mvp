@@ -7,7 +7,7 @@ import { sinceWords } from '../entry-words.js'
 import { healthCard, problemRows } from '../model.js'
 import type { HealthCard } from '../model.js'
 import { pathFor } from '../router.js'
-import type { BlockedFileInfo, PageContext, PageView } from '../types.js'
+import type { BlockedFileInfo, PageContext, PageView, SetAsideInfo } from '../types.js'
 import { command } from './command.js'
 import { removeKey } from './row.js'
 import { isArmed, press } from './two-press.js'
@@ -91,22 +91,27 @@ function fileButton (file: BlockedFileInfo, name: string, className: string, lab
   return made
 }
 
-/** One blocked file: where it is, what it holds, and the two ways out the page can take: showing it, and starting with a new list on a second press. */
+/**
+ * One blocked file: where it is, what it holds, and the ways out the page can take: showing it, and starting with a new list on a second press, which main
+ * will not act on without the first. A file Orivon has no copy of is moved by hand, so it offers no new list.
+ */
 function blockedFileItem (file: BlockedFileInfo, ctx: PageContext): HTMLElement {
   const show = file.canShow ? fileButton(file, 'show', 'btn small', 'Show the file', () => { command(ctx, 'showBlockedFile', { file: file.file }) }) : null
   const lines: Array<HTMLElement | null> = [h('p', { className: 'blocked-file-line' }, h('code', { textContent: file.path }), h('span', { className: 'muted', textContent: ` · ${file.what}` }))]
   if (file.moved !== undefined) {
     lines.push(h('p', { className: 'blocked-file-moved', textContent: file.moved }), h('div', { className: 'card-actions' }, show))
+  } else if (file.byHand !== undefined || file.confirm === undefined) {
+    lines.push(h('p', { className: 'blocked-file-by-hand', textContent: file.byHand ?? '' }), h('div', { className: 'card-actions' }, show))
   } else if (confirming === file.file) {
     lines.push(
       h('p', { className: 'blocked-file-confirm', role: 'alert', textContent: file.confirm }),
       h('div', { className: 'card-actions' },
         fileButton(file, 'confirm', 'btn danger small armed', 'Start with a new list', () => { confirming = null; command(ctx, 'startNewList', { file: file.file }) }),
-        fileButton(file, 'cancel', 'btn small', 'Cancel', () => { confirming = null; ctx.repaint() }),
+        fileButton(file, 'cancel', 'btn small', 'Cancel', () => { confirming = null; command(ctx, 'cancelNewList', {}); ctx.repaint() }),
         show))
   } else {
     lines.push(h('div', { className: 'card-actions' },
-      fileButton(file, 'new-list', 'btn small', 'Start with a new list…', () => { confirming = file.file; ctx.repaint() }),
+      fileButton(file, 'new-list', 'btn small', 'Start with a new list…', () => { command(ctx, 'armNewList', { file: file.file }, (reply) => { if (reply.ok) { confirming = file.file; ctx.repaint() } }) }),
       show))
   }
   const item = h('li', { className: 'blocked-file' }, ...lines)
@@ -129,6 +134,27 @@ function blockedCard (words: string, files: readonly BlockedFileInfo[], ctx: Pag
   return item
 }
 
+/** One file that a new list set aside, with the copy beside it: kept, so the version of Orivon that can read it can use it again once it is named back. */
+function setAsideItem (file: SetAsideInfo, ctx: PageContext): HTMLElement {
+  const show = file.canShow ? h('button', { className: 'btn small', type: 'button', textContent: 'Show the file', onclick: () => { command(ctx, 'showSetAside', { name: file.name }) } }) : null
+  show?.setAttribute('aria-label', `Show the file: integrations/${file.name}`)
+  const item = h('li', { className: 'blocked-file' },
+    h('p', { className: 'blocked-file-line' }, h('code', { textContent: `integrations/${file.name}` })),
+    h('p', { className: 'muted' }, file.copy === undefined ? 'No copy of it stands beside it.' : 'A copy of it stands beside it: ', file.copy === undefined ? null : h('code', { textContent: file.copy })),
+    h('div', { className: 'card-actions' }, show))
+  item.dataset['setAside'] = file.name
+  return item
+}
+
+/** The files a new list set aside, listed on every visit to Health after Orivon starts again, as long as they stay in the folder. */
+function setAsideSection (files: readonly SetAsideInfo[], ctx: PageContext): HTMLElement | null {
+  if (files.length === 0) return null
+  return h('section', { className: 'set-aside' },
+    h('h3', { className: 'set-aside-title', textContent: 'Lists you started over from' }),
+    h('p', { className: 'muted', textContent: 'Orivon kept each of these files when you started with a new list, with a copy beside it. The version of Orivon that can read one can use it again once you name it back. Orivon never deletes them.' }),
+    h('ul', { className: 'blocked-files', role: 'list' }, ...files.map((file) => setAsideItem(file, ctx))))
+}
+
 export const healthView: PageView = {
   render: (root, _place, ctx) => {
     const cards = problemRows(ctx.snapshot).map((row) => healthCard(row, ctx.snapshot, ctx.isPrivate, ctx.canFindOne, ctx.canReportProblem))
@@ -138,6 +164,7 @@ export const healthView: PageView = {
       h('p', { className: 'type-blurb', textContent: 'What is not working, and what you can do about it.' }),
       cards.length === 0 && blocked === undefined
         ? h('p', { className: 'health-ok', textContent: 'Everything is working.' })
-        : h('ul', { className: 'health-cards', role: 'list' }, blocked === undefined ? null : blockedCard(blocked, ctx.snapshot.blockedFiles ?? [], ctx), ...cards.map((card) => cardItem(card, ctx))))
+        : h('ul', { className: 'health-cards', role: 'list' }, blocked === undefined ? null : blockedCard(blocked, ctx.snapshot.blockedFiles ?? [], ctx), ...cards.map((card) => cardItem(card, ctx))),
+      setAsideSection(ctx.snapshot.setAside ?? [], ctx))
   }
 }

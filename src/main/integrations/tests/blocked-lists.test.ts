@@ -214,16 +214,38 @@ describe('grants.json that cannot be used', () => {
     expect(noted.map((each) => each.code)).toEqual(['list-unreadable'])
     const words = blockedWords(['grants.json'])
     expect(words).toContain('integrations/grants.json')
-    expect(words).toContain('Start with a new list')
+    expect(words).toContain('Integrations, Health says how')
     expect(words).toContain('open the version of Orivon that can read it')
     expect(words).not.toContain('Try again')
+  })
+})
+
+describe('the card of a blocked file that Orivon has no copy of', () => {
+  it.each([
+    ['too-large', 'the file is larger than 8 MB.'],
+    ['unreadable', 'it is not a file Orivon can read.'],
+    ['copies-used-up', 'the copies of damaged files beside it are used up.'],
+    ['not-written', 'a copy could not be written beside it.']
+  ] as const)('offers no new list when the cause is %s, and says to quit Orivon and move the file by hand', (cause, why) => {
+    for (const file of ['installed.json', 'grants.json', 'builtins.json'] as const) {
+      const item = blockedItem(file, undefined, cause)
+      expect(item.confirm).toBeUndefined()
+      expect(item.byHand).toContain(`Orivon cannot copy integrations/${file}: ${why}`)
+      expect(item.byHand).toContain('quit Orivon, move the file out of its folder by hand ("Show the file" opens the folder), and start Orivon again')
+      expect(item.byHand).toContain('stops listing')
+      expect(item.byHand).not.toContain('Press again')
+    }
+  })
+
+  it('says the file was moved once it was, whatever else is known of it', () => {
+    expect(blockedItem('installed.json', 'installed.json.set-aside-1', 'unreadable')).toMatchObject({ movedTo: 'installed.json.set-aside-1', moved: expect.stringContaining('start it again') as string })
   })
 })
 
 describe('the words of a blocked file', () => {
   it('say what is kept, what stops, and the two ways out, for one file and for several, without leading with the other version', () => {
     const one = blockedWords(['installed.json'])
-    expect(one).toBe('Orivon cannot use the list of integrations you installed (integrations/installed.json): another version of Orivon wrote it, or it is cut or damaged. Orivon leaves it as it is and writes nothing over it. The integrations you installed are left out of this run, and none can be added, changed or removed. To go on, open the version of Orivon that can read it, or start with a new list: in Integrations, Health, "Start with a new list" sets it aside, and Orivon uses a new list after you quit it and start it again. A new list may forget the Account key pins and the records it kept for them.')
+    expect(one).toBe('Orivon cannot use the list of integrations you installed (integrations/installed.json): another version of Orivon wrote it, or it is cut or damaged. Orivon leaves it as it is and writes nothing over it. The integrations you installed are left out of this run. Only one from an address on this computer can be added, and it lasts for this run only; none can be removed, and no choice about the built-ins can be changed. To go on, open the version of Orivon that can read it, or start with a new list: Integrations, Health says how, and Orivon uses a new list after you quit it and start it again. A new list may forget the Account key pins and the records it kept for them.')
     const both = blockedWords(['installed.json', 'grants.json'])
     expect(both).toContain('the list of integrations you installed and the record of what you allowed each of them (integrations/installed.json and integrations/grants.json): another version of Orivon wrote them, or they are cut or damaged')
     expect(both).toContain('start with new lists')
