@@ -5234,6 +5234,42 @@ PT-FX-87-1  A payment whose send the node took but never answered is paid once, 
   Evidence:  A screenshot of the card at minutes 1, 10 and 12 of step 2 and at step 3, the proxy's log, and the node's transaction list
   Status:    open
 ````
+### FX-91 A leg that sent a step is never begun again, and every Ethereum leg holds its address until a block
+
+````
+PT-FX-91-1  A swap whose allowance was sent and whose router call then failed is never begun again by Ask again, and its panel says an allowance was sent and the payment was not
+  Added:     2026-11-06, FX-91, branch wip/int-FX-91
+  Check:     That a token swap through Uniswap, whose first transaction is an allowance the browser sends before the router call, ends when the router call cannot be built, is not begun a second time by the person's Ask again or by a relaunch, sends exactly one allowance, and tells the person in the wallet's popover that an allowance was sent and the payment itself was not
+  Why here:  The unit tests fail the router call's gas estimate with a fake and count the sends of a fake node. Only a running shell on a chain shows that the allowance is on the node once, that the in-progress file of a real profile holds the record before the allowance is sent, and that the popover's words and the Ask again button behave as the record says after a relaunch
+  Setup:     A test build of this branch (scripts/build-e2e.mjs) with ORIVON_DEVNETS=1 and the anvil devnet of test/support/devnets/anvil.ts on chain id 1, the light client on, the Account funded with the token and some Ether, and Uniswap's contracts deployed on the devnet; a page of the tester's own that asks the browser to pay 10 of the token to an address of the tester's in another token, so that the route is a swap; a scratch JSON-RPC proxy in front of the node that forwards everything but makes eth_estimateGas for the router address fail once the allowance is mined
+  Steps:     1. Ask for the payment and confirm the route and the signature of the allowance. 2. Read the payment in the wallet's popover once the router call has failed. 3. Press Ask again if the popover offers it, and read the node's transaction list. 4. Quit the browser, start it again on the same profile, open the popover and read the payment. 5. Read the node's transaction list and the payee's balance
+  Expected:  Step 2: the card reads that an allowance was sent, and the payment itself was not, and that the outcome is in the wallet's activity; it never reads that nothing was sent. Step 3: no further signature is asked; the node holds one allowance and no router call. Step 4: the card reads the same words. Step 5: the node holds the one allowance, the payee holds nothing, and no second allowance was signed
+  Failure:   'Nothing was sent' or a card with no mention of the allowance: the record was lost or the words ignore it. A second signature sheet for an allowance at step 3 or after the relaunch: the leg was begun again. A second allowance on the node: the same
+  Evidence:  A screenshot of the card at steps 2 and 4, the proxy's log, the node's transaction list and the in-progress file after step 1
+  Status:    open
+
+PT-FX-91-2  Two token payments from one address are signed one after the other, the second waits and says why, and a token the Account holds only once is never paid twice or mined as a revert
+  Added:     2026-11-06, FX-91, branch wip/int-FX-91
+  Check:     That a payment begun from an address with an Ethereum payment signed or sent and not in a block waits for that payment to go through and says so, that it checks the balance again once a block shows the first, and is refused there when the token is spent, or signs the nonce after the first when the balance covers both; for a direct transfer, a swap on Uniswap, a leg of an installed facilitator and a THORChain deposit as the first payment
+  Why here:  The unit tests give the ledger's readers a fake whose balance moves only when a test says. Only a running shell on a real chain with automine off shows that the readers give the balance and the transaction count of the latest block, which do not count the first payment, so that without the hold the second payment would be signed at the same nonce or would spend the token again and be mined as a revert, and that the popover and the sheet word the wait truly
+  Setup:     A test build of this branch (scripts/build-e2e.mjs) with ORIVON_DEVNETS=1 and the anvil devnet of test/support/devnets/anvil.ts on chain id 1, with the light client on and automine switched off (anvil_setAutomine false); the Account holds 150 of a token and some Ether; a page of the tester's own that asks the browser to pay 100 of the token to an address of the tester's, opened in two tabs
+  Steps:     1. Ask for the first payment in tab one and confirm it and its signature. 2. Ask for the second in tab two before mining a block, confirm the route, and read the sheet and the popover. 3. Mine a block with evm_mine, and read the popover, the second tab and the node. 4. Give the Account 100 more of the token and repeat steps 1 to 3, mining one more block at the end. 5. Repeat step 1 to 3 with the first payment a swap through Uniswap, then a leg of an installed facilitator, then a THORChain deposit, each sent from the same address
+  Expected:  Step 2: the sheet and the popover read that the second payment is waiting for an earlier payment from this address to go through; no signature sheet for it is open, and the node holds one transaction. Step 3: the first payment reads paid; the second payment, at its turn, checks the balance (50 of the token), stops, and its card says that it did not go on; nothing was signed for it, and the node holds one mined transaction and no revert. Step 4: with 150 of the token left, the second payment is signed at the nonce after the first and mined with the next block. Step 5: the same waiting words and the same outcome for each kind of first payment
+  Failure:   A signature sheet for the second payment at step 2: the address was not held. A second transaction at the first one's nonce, or one mined as a revert at step 3: the second payment read the balance or the count before the first was in a block. A wait that never ends after the block: the hold was not let go
+  Evidence:  A screenshot of the popover at steps 2 and 3 for each kind of first payment, and the node's transaction list and receipts after each step 3
+  Status:    open
+
+PT-FX-91-3  A payment sent and not yet mined at a quit keeps the address held after the relaunch, and a payment begun then waits for it
+  Added:     2026-11-06, FX-91, branch wip/int-FX-91
+  Check:     That an Ethereum payment signed or sent and not in a block when the browser quits holds its address again after the relaunch, that a payment begun in the new launch waits and says so, and that the wait ends at the block
+  Why here:  The unit tests restart the executors with a fresh ledger over a fake chain. Only a real quit and relaunch on one profile shows that the runner takes the saved leg up again (`adopt`) before a new payment can sign
+  Setup:     The setup of PT-FX-91-2 with one tab, automine off, and a payment of Ether (0.01) as the first payment
+  Steps:     1. Ask for the first payment, confirm it, and wait until the popover reads that it is being sent. 2. Quit the browser and start it again on the same profile with the node still not mining. 3. Before the popover reads anything about the first payment, ask for a second payment and read the popover. 4. Mine a block and read the popover and the node
+  Expected:  Step 3: the second payment waits and its card reads that it is waiting for an earlier payment from this address to go through. Step 4: the first payment reads paid and the second is signed at the next nonce
+  Failure:   A signature sheet for the second payment at step 3: the address was not held after the relaunch. A second payment signed at the first one's nonce: the same. A second payment still waiting at step 4 after the block: the hold was not let go
+  Evidence:  A screenshot of the popover at steps 3 and 4, and the node's transaction list
+  Status:    open
+````
 ### FX-85 Deleting a Web3site offers each integration and extension installed from it, to remove or keep
 
 ````

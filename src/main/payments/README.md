@@ -22,7 +22,8 @@ executors of the direct transfer, of the Boltz swap, of THORChain and of Uniswap
 | `thorchain-source.ts` | THORChain's row and `FacilitatorSource` |
 | `uniswap-source.ts` | Uniswap's row and `FacilitatorSource`: a coin and the pinned tokens, never the wrapped coin |
 | `holdings.ts` | `createHoldings`: the Ether and the pinned tokens read as `internal:payments` for the paying site, and the Bitcoin a payment can spend (the coins of the receive address it pays from, of its change address and of the addresses the wallet took for the person's own receiving, a Boltz refund's); `firstHoldingsAccount` picks the Account the popover shows first; `mainAccountName` names the Account that answers for a code, which a Boltz swap keeps |
-| `runner.ts` | `createPaymentRunner`: carries a confirmed payment out leg by leg while the browser runs and takes it up again at the next launch; it re-exports the names of `confirmed-payment.ts` |
+| `runner.ts` | `createPaymentRunner`: carries a confirmed payment out leg by leg while the browser runs and takes it up again at the next launch, and never begins again a leg whose record says it sent a step; it re-exports the names of `confirmed-payment.ts` |
+| `runner-attempts.ts` | what the runner does with a leg whose beginning failed (end it, ask again, or park it until the person asks), and which ended records stay until the person dismisses them |
 | `runner-problems.ts` | `problemsOf`: the payments the runner lists as problems for the Health view and the panel (a parked leg, a failed leg with a reason that is a fault, a slow payment, a record that could not be read); a first leg that ended for want of its address is no problem, its record tells the person |
 | `confirmed-payment.ts` | `PaymentPlan`, `ConfirmedPayment` and `confirmedPayment`, the only way to make what the runner's `begin` accepts (a Lightning invoice in the all-capitals form of a QR code is kept in lower case), and `isConfirmedPayment`, which `begin` asks |
 | `leg-states.ts` | the states of a leg and the only moves between them (`step`), and `eventForPhase`, which turns an executor's phase into a move |
@@ -54,7 +55,8 @@ executors of the direct transfer, of the Boltz swap, of THORChain and of Uniswap
 | `executors/ethereum-transfer.ts`, `executors/bitcoin-transfer.ts` | the two halves: the checks before a signature, the signature, the held bytes, and what done means |
 | `executors/boltz.ts` | `createBoltzExecutor`: checks the kept swap against the leg, locks the exact amount to the swap address, watches the service's word and the chain, ends on the preimage (before the time lock passed or after), never fails a leg whose lockup may be locked for a missed read, never settles the swap of a lockup of which a send was recorded (at the refund height it sends the bytes again at every step, as the Bitcoin direct transfer does, and gives the leg up only `MEMPOOL_GIVE_UP_MS` after the later of the last send and the last time a read found it), and takes the coins back through the refund leaf once the time lock has passed, signed with the key the swap was made with. The address it pays is chosen then: the one kept with the record, else a fresh address of the person's own that it asks the wallet for right before the signature, with a deadline and the leg's signal, and keeps in the record first (the wallet makes and spells the address and the executor checks it before the wallet keeps the index; the wallet's signer proves it is the Account's own by its path), else, when the wallet gives none, the address the wallet pays from, with a line in the log that names the address paid and why |
 | `executors/boltz-ports.ts`, `executors/boltz-router-ports.ts` | the chain reads, the service's status and the refund signature the Boltz executor needs, and the ports over the router's internal door (`BTC_NET_0_1`, `BOLTZ_NET_0_1`, `BTC_0_1`) that fill them |
-| `executors/nonce-ledger.ts` | Ethereum nonces given out one at a time per paying address and chain |
+| `executors/nonce-ledger.ts` | Ethereum nonces given out one at a time per paying address and chain, and the hold that keeps a payment from the same address waiting while one is signed or sent and not in a block |
+| `executors/ethereum-holds.ts` | the hold every Ethereum leg keeps on its paying address from its signature until a block shows it: how it is taken, renewed after every step, restored at a restart and let go |
 | `executors/uniswap.ts` | `createUniswapExecutor`: prices again, lets Permit2 take exactly the cap when the input is a token, and signs the router call |
 | `executors/uniswap-ports.ts` | `createCallPort`: `eth_call` through the light client's proven read for the paying site; an answer it did not prove is no answer |
 | `executors/ports.ts` | the ports an executor reaches the world through, so it runs under plain tests with fakes |
@@ -160,6 +162,25 @@ same bytes again while the network does not know them, and reads what became of 
 address and chain, so two tabs paying at once never share one, and `adopt` gives a held state's nonce back to the ledger after a restart. A leg the
 network finally refuses (its bytes refused and unknown to the node a `REFUSAL_GRACE_MS` after the last send recorded, or after signing when none is recorded)
 gives its nonce back, so the next payment does not queue behind a gap; a read that fails in that case leaves the leg as it was.
+
+**Every Ethereum leg holds its address from its signature until a block shows it** (`executors/ethereum-holds.ts`): a direct transfer of Ether or of a token, a swap on
+Uniswap, a leg of an installed facilitator and a THORChain deposit. The ledger's readers ask for the balance and the transaction count at the latest block, which do
+not count a transaction that is only signed or sent, so a payment let in from the address meanwhile would sign behind a nonce that is a gap if the earlier
+transaction never goes, or read a balance the earlier one still has to take. It waits instead, for at most `HOLD_WAIT_MS`, for the earlier payment to go through, and
+ends saying so when that time passes. A node refuses a transfer of Ether the balance cannot cover, but mines a token transfer the balance cannot cover as a revert,
+so for a token the hold is the only guard. The hold lasts a grace and a margin past the latest of the leg's validity, its last send recorded and the time of the
+step that gave it; every step gives it again, so a leg that stays signed or sent because its reads fail keeps the address. It ends at a block (the leg is `confirming`
+or `done`), when the leg fails or is given up (`abandon`, or the runner letting go of it with `release`), or when it runs out. `adopt` holds the address again for a leg
+taken up at a restart that is signed or sent and not in a block, and the hold then runs out a grace and a margin after the launch if no step follows. An allowance that
+is sent and not yet mined is covered only by the hold of the leg it was sent for.
+
+**A leg whose record says it sent a step is never begun again** (`runner-attempts.ts`). A swap on Uniswap whose token needs an allowance, and a leg of an installed
+facilitator whose first steps are sent ahead of the last, send those transactions from `start`, before the leg returns its own. The runner is told of each before
+it is sent (`ConfirmedLeg.sent`), keeps it in the leg's record in `in-progress.json`, and takes the record back to what went out before when the network refused the
+send; a record that cannot be kept sends nothing. A leg with such a record is not begun again by a retry, by the second attempt over the wallet's page, by the
+parking of a later leg or by the person's Ask again, since a second beginning signs and sends those transactions a second time: it ends, and the panel says what
+was sent and that the payment itself was not. A record that tells the person something (a leg done, a transaction sent or held, a payment that ended for want of its
+address) is never evicted to make room for a new payment; when every record of the file tells something or a run still owns it, a new payment is refused as busy until one is dismissed.
 
 **A send whose outcome is not known is not a send that did not happen.** A send that timed out (`PortError` kind `unknown`, which the router's `closed`
 at a quit and an answer it could not read also map to) may have reached the node, so the shared steps of the direct transfers
