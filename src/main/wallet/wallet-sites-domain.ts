@@ -22,7 +22,7 @@ import type { SigningLog } from './signing-log.js'
 import type { TriageStore } from './triage-store.js'
 import type { WalletService } from './wallet-service.js'
 
-export type SiteRefusal = 'unavailable' | 'invalid-request' | 'invalid-label' | 'not-connected' | 'unknown-list' | 'unknown-group' | 'cancelled' | 'busy' | 'not-saved' | 'not-ended' | 'nothing-kept' | 'copy-failed' | 'failed'
+export type SiteRefusal = 'unavailable' | 'invalid-request' | 'invalid-label' | 'not-connected' | 'unknown-list' | 'unknown-group' | 'cancelled' | 'busy' | 'not-saved' | 'not-ended' | 'nothing-kept' | 'copy-failed' | 'failed' | 'list-unreadable'
 type Refusal = { readonly ok: false, readonly reason: SiteRefusal }
 
 export interface SiteHost {
@@ -37,8 +37,8 @@ export interface SiteHost {
   readonly groupsOf: (code: string) => readonly string[]
   /** Ends the grant of `code` for the site, every group of it. An open handle of the site then fails its next check. */
   readonly revoke: (origin: string, code: string) => void
-  /** Makes the list the default of its code in the registry; false when the registry would not. */
-  readonly setDefault: (code: string, listId: string) => boolean
+  /** Makes the list the default of its code in the registry; false when the registry would not, `list-unreadable` when a file of the registry that this build cannot use would have to record it. */
+  readonly setDefault: (code: string, listId: string) => boolean | 'list-unreadable'
   readonly favicon: (origin: string) => string | null
   readonly display: (origin: string) => string
 }
@@ -149,7 +149,8 @@ export function siteRequests (host: SiteHost): (request: SiteRequest, caller: In
     })
     if ('ok' in answer) return refuse(answer.reason === 'busy' ? 'busy' : 'failed')
     if (answer.clicked !== true || answer.response !== USE_IT) return refuse('cancelled')
-    return host.setDefault(code, listId) ? { ok: true } : refuse('failed')
+    const done = host.setDefault(code, listId)
+    return done === true ? { ok: true } : refuse(done === 'list-unreadable' ? 'list-unreadable' : 'failed')
   }
 
   function groupsRename (request: SiteRequest): unknown {
