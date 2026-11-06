@@ -262,6 +262,9 @@ describe('the confirmation an upload waits for', () => {
   it('holds the account of a series from its start to its end, whichever way it ends, and no other account', async () => {
     const asked = open()
     const { store, start } = rig({ receipt: async () => null }, { mineTimeoutMs: 10 ** 12 }, asked.sign)
+    const awaiting = store.start(OWNER, start())
+    expect(store.cancel(OWNER, awaiting.id)).toBe(true)
+    expect(store.holds(SIGNER)).toBe(false)
     expect(store.holds(SIGNER)).toBe(false)
     const first = store.start(OWNER, start())
     expect(store.holds(SIGNER)).toBe(true)
@@ -271,11 +274,30 @@ describe('the confirmation an upload waits for', () => {
     await vi.waitFor(() => { expect(store.status(OWNER, first.id)?.state).toBe('sending') })
     expect(store.holds(SIGNER)).toBe(true)
     store.cancel(OWNER, first.id)
-    expect(store.holds(SIGNER)).toBe(false)
     const failing = rig({ send: async () => { throw coded('invalid') } })
     const second = failing.store.start(OWNER, failing.start())
     await settled(failing.store, second.id)
     expect(failing.store.holds(SIGNER)).toBe(false)
+  })
+
+  it('keeps the account held after a cancel while a sent transaction is not yet seen mined, and frees it once the receipt arrives, sending nothing after', async () => {
+    let mined = false
+    const sent: string[] = []
+    const { store, start } = rig({
+      send: async (raw) => { const hash = `0x${Buffer.from(raw).toString('hex')}`; sent.push(hash); return hash },
+      receipt: async () => mined ? { status: 1 } : null
+    }, { mineTimeoutMs: 10 ** 12 })
+    const first = store.start(OWNER, start(['chunk', 'chunk', 'file']))
+    await vi.waitFor(() => { expect(store.status(OWNER, first.id)?.steps[0]?.state).toBe('sent') })
+    expect(store.cancel(OWNER, first.id)).toBe(true)
+    expect(store.status(OWNER, first.id)?.state).toBe('cancelled')
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    expect(store.holds(SIGNER)).toBe(true)
+    mined = true
+    await vi.waitFor(() => { expect(store.holds(SIGNER)).toBe(false) })
+    expect(store.status(OWNER, first.id)?.steps.map((step) => step.state)).toEqual(['mined', 'skipped', 'skipped'])
+    expect(store.status(OWNER, first.id)?.state).toBe('cancelled')
+    expect(sent).toHaveLength(1)
   })
 })
 

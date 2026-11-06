@@ -462,11 +462,10 @@ describe('ETHFS_0_1 uploads', () => {
     expect((await call('uploadStatus', first.id)).state).toBe('sending')
     expect(await code(call('uploadFile', 'b.txt', new TextEncoder().encode('b')))).toBe('limit')
     expect(signs()).toBe(1)
+    await vi.waitFor(async () => { expect((await call('uploadStatus', first.id)).steps[0].state).toBe('sent') })
     await call('uploadCancel', first.id)
-    const second = await call('uploadFile', 'b.txt', new TextEncoder().encode('b'))
-    expect(second.state).toBe('awaiting-confirmation')
-    expect(signs()).toBeGreaterThanOrEqual(1)
-    await call('uploadCancel', second.id)
+    expect(await code(call('uploadFile', 'b.txt', new TextEncoder().encode('b')))).toBe('limit')
+    expect(signs()).toBe(1)
   })
 
   it('refuses two calls that plan at once for one account, so only the first signs, however the two interleave', async () => {

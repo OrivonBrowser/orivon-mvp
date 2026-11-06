@@ -82,6 +82,8 @@ interface Job {
   readonly files: readonly UploadFile[]
   readonly steps: UploadStep[]
   readonly abort: AbortController
+  /** Set by a cancel that left a sent transaction to be waited for: no further transaction is sent. */
+  stopped: boolean
   state: UploadState
   finishedAt: number | undefined
 }
@@ -114,7 +116,7 @@ export function createUploadStore (ports: UploadPorts, options: UploadStoreOptio
   readonly finished: (owner: string, chainId: number, files: readonly UploadFile[]) => UploadProgress
   readonly status: (owner: string, id: string) => UploadProgress | undefined
   readonly cancel: (owner: string, id: string) => boolean | undefined
-  /** Whether a series for `signer` is awaiting its confirmation or being sent. */
+  /** Whether a series for `signer` is awaiting its confirmation, being sent, or has a sent transaction not yet seen mined (a cancelled series waits for it, up to the mine timeout). */
   readonly holds: (signer: string) => boolean
   readonly kept: (owner: string) => number
 } {
@@ -208,6 +210,11 @@ export function createUploadStore (ports: UploadPorts, options: UploadStoreOptio
         step.hash = hash
         step.state = 'sent'
         const receipt = await mined(job, wire, hash)
+        if (job.stopped) {
+          // Cancelled while this transaction was out: it is waited for so the account stays held until it is mined, and nothing after it is sent.
+          step.state = receipt === 'timeout' ? 'failed' : receipt.status === 1 ? 'mined' : 'failed'
+          return
+        }
         if (receipt === 'timeout') {
           failStep(job, at, `the transaction was not mined within ${String(Math.round(mineTimeoutMs / 60_000))} minutes; it may still be, and the files after it were not sent`)
           return
@@ -247,6 +254,7 @@ export function createUploadStore (ports: UploadPorts, options: UploadStoreOptio
         files: start.files,
         steps: start.steps.map((step) => ({ kind: step.kind, pointer: step.pointer, hash: null, state: 'waiting', error: null })),
         abort: new AbortController(),
+        stopped: false,
         state: 'awaiting-confirmation',
         finishedAt: undefined
       }
@@ -256,7 +264,7 @@ export function createUploadStore (ports: UploadPorts, options: UploadStoreOptio
     },
     finished (owner, chainId, files) {
       sweep()
-      const job: Job = { id: randomUUID(), owner, signer: undefined, chainId, files, steps: [], abort: new AbortController(), state: 'nothing-to-send', finishedAt: ports.now() }
+      const job: Job = { id: randomUUID(), owner, signer: undefined, chainId, files, steps: [], abort: new AbortController(), stopped: false, state: 'nothing-to-send', finishedAt: ports.now() }
       jobs.set(job.id, job)
       return progressOf(job)
     },
@@ -270,10 +278,12 @@ export function createUploadStore (ports: UploadPorts, options: UploadStoreOptio
       if (job === undefined || job.owner !== owner) return undefined
       if (!inFlight(job)) return false
       conclude(job, 'cancelled')
-      job.abort.abort()
+      // A transaction already sent is waited for to the end; the abort would cut that wait and free the account while it is pending.
+      if (job.steps.some((step) => step.state === 'sent')) job.stopped = true
+      else job.abort.abort()
       return true
     },
-    holds: (signer) => [...jobs.values()].some((job) => job.signer === signer && inFlight(job)),
+    holds: (signer) => [...jobs.values()].some((job) => job.signer === signer && (inFlight(job) || job.steps.some((step) => step.state === 'sent'))),
     kept: (owner) => {
       sweep()
       return ownedBy(owner).length
