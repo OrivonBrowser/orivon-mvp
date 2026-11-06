@@ -177,7 +177,7 @@ for (const scheme of SCHEMES) {
       await runPhase('visual state of the Health view that lists a file set aside', async (check) => {
         const page = await openIntegrations(app, chrome, '/health')
         check('the file set aside is listed', await waitFor(async () => (await page.locator('.set-aside .blocked-file').count()) === 1))
-        await page.evaluate(() => { document.querySelector('.set-aside')?.scrollIntoView({ block: 'start' }) })
+        await page.evaluate(() => { const content = document.querySelector('.content'); content?.scrollTo(0, content.scrollHeight) })
         await page.mouse.move(1270, 20)
         await state(check, app, `integrations-health-set-aside-${scheme}`, {
           expected: 'orivon://integrations/health is open and scrolled to its end: "Health" is selected with an amber dot in the types down the left, a column of framed cards of rows that need setup ends above the smaller bold heading "Lists you started over from", and under that heading a grey paragraph reads "Orivon kept each of these files when you started with a new list. The version of Orivon that can read one can use it again once you name it back. Orivon never deletes them.", and under a thin line one entry: "integrations/installed.json.set-aside-20260101T000000Z" in a monospace face, a grey line "A copy of it stands beside it: installed.json.corrupt" with the name in a monospace face, and one small button "Show the file". No card has a switch. The words wrap inside the page and nothing overlaps or is cut.',
