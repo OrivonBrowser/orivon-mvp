@@ -6,6 +6,7 @@
 import { CID } from 'multiformats/cid'
 import { ipfsSourceOf, rowTypeOf } from '../resolution/load-order.js'
 import type { InstalledRows, LoadRow } from '../resolution/load-order.js'
+import type { FolderEntries } from '../resolution/folder.js'
 import type { MountedSite } from '../resolution/providers.js'
 import { GatewaysOffered, ResolutionError } from '../resolution/records.js'
 import { parseReference, referenceCid } from '../swarm/reference.js'
@@ -14,6 +15,7 @@ import { MAX_CODE_READ_BYTES, clipMessage } from './protocol.js'
 import type { CodeReply, FetchRoute, HostRequest } from './protocol.js'
 
 type IpfsGet = Extract<HostRequest, { kind: 'ipfs-get' }>
+type IpfsFolder = Extract<HostRequest, { kind: 'ipfs-folder' }>
 type SwarmGet = Extract<HostRequest, { kind: 'swarm-get' }>
 
 /** How long a read, its mount included, may take in all. */
@@ -141,6 +143,24 @@ export async function ipfsGet (request: IpfsGet, sites: SiteSource, cancelled?: 
   const cid = canonicalCid(request.cid)
   if (cid === undefined) return refuse('the CID is not a base32 CIDv1')
   return await readCodeFile(sites, `${cid}.ipfs.orivon`, request.partition, request.route, request.path, request.maxBytes, readSignal(cancelled))
+}
+
+/** What `path` of the content `cid` names holds, read in the asking principal's own partition: a file, or the typed entries of a folder. */
+export async function ipfsFolder (request: IpfsFolder, sites: SiteSource, cancelled?: AbortSignal): Promise<CodeReply<FolderEntries>> {
+  const refusal = (CODE_PARTITION.test(request.partition) ? undefined : 'a read is made only in the partition of the code that asks') ?? pathRefusal(request.path)
+  if (refusal !== undefined) return refuse(refusal)
+  const cid = canonicalCid(request.cid)
+  if (cid === undefined) return refuse('the CID is not a base32 CIDv1')
+  const signal = readSignal(cancelled)
+  try {
+    const { site } = await sites.get(`${cid}.ipfs.orivon`, request.partition, request.route)
+    if (site.folder === undefined) return { ok: false, failure: 'unavailable', reason: 'this content cannot be listed as a folder' }
+    const relative = withoutLeadingSlash(request.path ?? '')
+    const target = relative === '' ? '/' : `/${relative.split('/').map(encodeURIComponent).join('/')}`
+    return { ok: true, ...(await site.folder(target, signal)) }
+  } catch (error) {
+    return readFailure(error, signal)
+  }
 }
 
 export async function swarmGet (request: SwarmGet, sites: SiteSource, cancelled?: AbortSignal): Promise<CodeReply<{ bytes: Uint8Array }>> {

@@ -3,6 +3,7 @@
 // (../protocol.ts) groups them under the namespaces it serves.
 
 import type { ContentIdentity, ContentRoot, NameRecord, PointerStep, RecordType, ResolutionError, SourceChecks, SourceFailure } from './records.js'
+import type { FolderEntries } from './folder.js'
 
 /**
  * Where a name lives: a top-level domain, `.eth`, whose names are hosts; or
@@ -103,6 +104,8 @@ export interface MountedSite {
   hasNewer?: () => boolean
   /** `/` and a directory serve its `index.html` (a protocol may list a directory that has none). Throws a ResolutionError; `not-found` for a missing path. */
   open: (path: string, range?: GatherRange, signal?: AbortSignal) => Promise<GatheredFile>
+  /** The entries of the folder at `path`, each typed, which a scan of the whole content needs: `open` of a folder answers a page made for people. Offered by a protocol whose content is folders and files (IPFS). Throws a ResolutionError. */
+  folder?: (path: string, signal?: AbortSignal) => Promise<FolderEntries>
   ddoc: () => DdocReport
 }
 
