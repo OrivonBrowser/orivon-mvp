@@ -84,6 +84,8 @@ describe('installing the standards', () => {
     expect(standards.providers.providersFor('DATA_GATHERING_0_1')).toHaveLength(0)
     expect(standards.providers.coreFor('DATA_GATHERING_0_1')).toHaveLength(1)
     expect(standards.useRouter.hasProvider('DATA_GATHERING_0_1', SITE)).toBe(true)
+    expect(standards.providers.providersFor('WEB_FETCH_0_1')).toHaveLength(0)
+    expect(standards.providers.coreFor('WEB_FETCH_0_1')).toHaveLength(1)
     expect(standards.connectionLevels.levelOf('builtin-ethereum')).toEqual({ level: 2, by: 'Orivon' })
     expect(standards.connectionLevels.levelOf('builtin-ens')).toEqual({ level: 2, by: 'Orivon' })
     expect(standards.connectionLevels.levelOf('builtin-ipfs')).toEqual({ level: 3, by: 'Orivon' })

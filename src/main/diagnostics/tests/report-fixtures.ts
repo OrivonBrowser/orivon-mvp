@@ -51,6 +51,7 @@ export const FACTS: DiagnosticsFacts = {
     { row: 'installed', type: 'catalogue', filedBy: 'declaration', outcome: 'no-score', at: '2026-11-05T20:00:01Z' }
   ],
   models: [],
+  webFetch: { answers: { allowed: 0, unreadable: 0, blocked: false }, reads: [] },
   crashes: [CRASH],
   problems: [PROBLEM, OTHER_PROBLEM]
 }
