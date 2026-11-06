@@ -31,7 +31,7 @@ export interface SignStep {
 
 /** Why an answer's steps were refused; each is a fixed word of this file, and none is taken from the answer. */
 export type StepRefusal =
-  | 'not-steps' | 'count' | 'wait-position' | 'not-a-transaction' | 'wrong-chain' | 'foreign-contract' | 'bad-value' | 'value-too-high'
+  | 'not-steps' | 'count' | 'wait-position' | 'not-a-transaction' | 'wrong-chain' | 'foreign-contract' | 'bad-value' | 'value-too-high' | 'early-value'
   | 'token-call' | 'approval-too-high' | 'approval-spender' | 'bad-data'
 
 /** What the quote fixed for the leg. */
@@ -114,8 +114,9 @@ function tokenCallRefusal (to: string, data: Uint8Array, bounds: StepBounds, inT
 /**
  * The steps a facilitator answered for a leg, held to what the quote fixed. `signs` requests that are transactions, then at most one
  * wait for the facilitator to pay out; a wait anywhere else is refused, because the browser keeps one signed transaction between runs
- * and nothing else. The coin that goes in is moved by the requests together for no more than the leg takes in; a token that goes in
- * is moved by the contracts that were named, never by value.
+ * and nothing else. The coin that goes in is moved by the last request alone, for no more than the leg takes in: an earlier request is sent and
+ * waited for on its own, and one whose send is of unknown outcome ends the payment with that coin moved. A token that goes in is moved by the
+ * contracts that were named, never by value.
  */
 export function readSteps (raw: unknown, bounds: StepBounds): StepsRead {
   if (!Array.isArray(raw) || raw.length === 0 || raw.length > MAX_SIGN_STEPS + 1) return refuse('not-steps')
@@ -125,6 +126,7 @@ export function readSteps (raw: unknown, bounds: StepBounds): StepsRead {
   const steps: SignStep[] = []
   let waits = false
   let moved = 0n
+  let signs = 0
   for (const [at, item] of raw.entries()) {
     const step = record(item)
     if (step === undefined) return refuse('not-steps')
@@ -146,6 +148,8 @@ export function readSteps (raw: unknown, bounds: StepBounds): StepsRead {
     if (value > MAX_UNITS) return refuse('bad-value')
     moved += value
     if (inToken === undefined ? moved > bounds.input : value !== 0n) return refuse('value-too-high')
+    if (value !== 0n && signs < bounds.signs - 1) return refuse('early-value')
+    signs += 1
     const text = request['data']
     if (typeof text !== 'string' || !HEX_DATA.test(text) || (text.length - 2) / 2 > MAX_STEP_DATA_BYTES) return refuse('bad-data')
     const data = hexToBytes(text.slice(2))

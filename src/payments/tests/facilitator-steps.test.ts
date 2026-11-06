@@ -54,10 +54,18 @@ describe('the steps a facilitator may ask the Account to sign', () => {
     expect(reason([sign('router.eth', 1n)], inEther)).toBe('foreign-contract')
   })
 
-  it('refuses more value than the leg takes in, in one request or across them, and any value when a token goes in', () => {
+  it('refuses more value than the leg takes in, and any value when a token goes in', () => {
     expect(reason([sign(ROUTER, ONE_ETH + 1n)], inEther)).toBe('value-too-high')
-    expect(reason([sign(ROUTER, ONE_ETH / 2n + 1n), sign(OTHER, ONE_ETH / 2n)], { ...inEther, contracts: [ROUTER, OTHER], signs: 2 })).toBe('value-too-high')
     expect(reason([sign(USDC, 0n, encodeApprove(ROUTER, 1n)), sign(ROUTER, 1n)], inToken)).toBe('value-too-high')
+  })
+
+  it('refuses coin on any request but the last, which is the only one the runner holds unsent', () => {
+    const two = { ...inEther, contracts: [ROUTER, OTHER], signs: 2 }
+    expect(reason([sign(OTHER, ONE_ETH / 2n), sign(ROUTER, ONE_ETH / 2n)], two)).toBe('early-value')
+    expect(reason([sign(OTHER, 1n), sign(ROUTER, 0n)], two)).toBe('early-value')
+    expect(reason([sign(OTHER, 0n), sign(ROUTER, ONE_ETH)], two)).toBe('ok')
+    expect(reason([sign(ROUTER, ONE_ETH)], inEther)).toBe('ok')
+    expect(reason([sign(OTHER, 0n), sign(OTHER, 0n), sign(ROUTER, 1n), { kind: 'wait' }], { ...inEther, contracts: [ROUTER, OTHER], signs: 3 })).toBe('ok')
   })
 
   it('refuses a request that is not a decimal value, calldata that is not hex or is too long', () => {

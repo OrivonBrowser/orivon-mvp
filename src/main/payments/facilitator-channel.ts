@@ -80,6 +80,7 @@ const STEP_WORDS: Readonly<Record<StepRefusal, string>> = {
   'foreign-contract': 'asked for a signature to a contract its quote did not name',
   'bad-value': 'asked for a signature with a value that is not a number',
   'value-too-high': 'asked for a signature that moves more than the leg takes in',
+  'early-value': 'asked for a signature that moves coin before the last one',
   'token-call': 'asked for a call on a token that is not an approval of the token that goes in',
   'approval-too-high': 'asked for an approval above what the leg takes in',
   'approval-spender': 'asked for an approval to a spender its quote did not name',
