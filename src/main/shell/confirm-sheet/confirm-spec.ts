@@ -9,7 +9,7 @@ import { needsDoublePress, type RiskLevel } from '../../consent/risk-scale.js'
 import { DOUBLE_PRESS_MS, GUARD_MS } from '../question/question-spec.js'
 import { MIN_SECOND_PRESS_MS } from './confirm-gate.js'
 import type { PanelBands } from './panel-layout.js'
-import { MAX_EARLIER_LINES, MAX_PAYMENT_LEGS, MAX_PAYMENT_ROUTES } from './payment-body.js'
+import { MAX_EARLIER_LENGTH, MAX_EARLIER_LINES, MAX_PAYMENT_LEGS, MAX_PAYMENT_ROUTES } from './payment-body.js'
 import type { PaymentBody, PaymentLegView, PaymentRouteView } from './payment-body.js'
 
 /** What a confirmation came to. `cancelled` is every way out that is not the person pressing Reject: a closed or navigated tab, a full queue, an abort. */
@@ -130,7 +130,6 @@ const MAX_STEP = 80
 const MAX_ROW_TEXT = 160
 const MAX_ADDRESS = 128
 const MAX_NOTICE = 200
-const MAX_EARLIER = 320
 const MAX_ROUTE_ID = 32
 
 /** The labels the shell's own rows may wear. A row of any other label is the payload's, whatever its flag says. */
@@ -246,7 +245,7 @@ function cleanPaymentBody (body: PaymentBody): PaymentBody {
     notice: body.notice === undefined || cleanLine(body.notice, MAX_NOTICE) === '' ? undefined : cleanLine(body.notice, MAX_NOTICE),
     canWaive: body.canWaive === true,
     waived: body.waived === true,
-    earlier: (Array.isArray(body.earlier) ? body.earlier : []).map((each) => cleanLine(each, MAX_EARLIER)).filter((each) => each !== '').slice(0, MAX_EARLIER_LINES)
+    earlier: (Array.isArray(body.earlier) ? body.earlier : []).map((each) => cleanLine(each, MAX_EARLIER_LENGTH)).filter((each) => each !== '').slice(0, MAX_EARLIER_LINES)
   }
 }
 

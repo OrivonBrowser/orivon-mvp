@@ -28,12 +28,24 @@ const site = (origin: string): string => origin.replace(/^[a-z][a-z0-9+.-]*:\/\/
 const shortened = (value: string): string => value.length <= 24 ? value : `${value.slice(0, 12)}...${value.slice(-8)}`
 const named = (payment: PendingPayment): string => `${payment.amount} ${payment.unit} for ${site(payment.origin)}, to ${shortened(payment.payee)}`
 
-function lineOf (payment: PendingPayment, same: boolean, bound: boolean | undefined): string {
-  if (!same) return `This payment is built on the coins of an earlier payment (${named(payment)}) that the network has not shown. Only one of the two can be mined: if this one is, that payment never arrives.`
+/** Why an earlier payment matters to the new one: it paid a payee the page accepts, it was made for the same site, or the new payment is built on its coins. */
+type Concern = 'payee' | 'site' | 'coins'
+
+/** One that may still arrive: no node shows it. */
+function waitingLine (payment: PendingPayment, concern: Concern, bound: boolean | undefined): string {
+  if (concern === 'coins') return `This payment is built on the coins of an earlier payment (${named(payment)}) that the network has not shown. Only one of the two can be mined: if this one is, that payment never arrives.`
   const earlier = `An earlier payment (${named(payment)}) was sent and the network has not shown it, so it may still arrive.`
   if (bound === true) return `${earlier} This payment is built on the same coins, so only one of the two can be mined and you cannot pay twice. If that cannot be done, the payment is not made.`
-  if (bound === false) return `${earlier} This payment is not built on the same coins, so both could be mined and you would pay twice.`
+  if (bound === false) return `${earlier} This payment is not built on the same coins, so both could be mined${concern === 'payee' ? ' and you would pay twice.' : '; if this pays for the same thing, you would pay twice.'}`
   return `${earlier} A payment now could be mined beside it.`
+}
+
+/** One a node showed after its site was told it had failed: it is being mined. */
+function lateLine (payment: PendingPayment, concern: Concern, bound: boolean | undefined): string {
+  if (concern === 'coins') return `This payment is built on the coins of an earlier payment (${named(payment)}) that its site was told had failed and is now being mined. Only one of the two can be mined.`
+  const earlier = `An earlier payment (${named(payment)}) that its site was told had failed is now being mined`
+  if (bound === true) return `${earlier}. This payment is built on the same coins, so only one of the two can be mined and you cannot pay twice.`
+  return `${earlier}; ${concern === 'payee' ? 'paying again pays twice.' : 'if this pays for the same thing, paying again pays twice.'}`
 }
 
 /**
@@ -43,14 +55,14 @@ function lineOf (payment: PendingPayment, same: boolean, bound: boolean | undefi
 export function earlierPayments (pending: readonly PendingPayment[], paying: PayingNow): EarlierPayments {
   const lines: Array<{ readonly payment: PendingPayment, readonly line: string }> = []
   for (const payment of pending) {
-    const same = payment.origin === paying.origin || paying.addresses.includes(payment.payee)
+    const concern: Concern = paying.addresses.includes(payment.payee) ? 'payee' : payment.origin === paying.origin ? 'site' : 'coins'
     const bitcoin = paying.bitcoin
     const bound = bitcoin === undefined ? undefined : bitcoin.spends && bitcoin.from !== undefined && bitcoin.from === payment.from
-    if (!same && bound !== true) continue
-    lines.push({ payment, line: lineOf(payment, same, bound) })
+    if (concern === 'coins' && bound !== true) continue
+    lines.push({ payment, line: payment.late === true ? lateLine(payment, concern, bound) : waitingLine(payment, concern, bound) })
   }
   if (lines.length === 0) return NONE
   const shown = lines.slice(0, MAX_NAMED).map((each) => each.line)
   const rest = lines.length - shown.length
-  return { lines: rest > 0 ? [...shown, `${String(rest)} more earlier payment${rest === 1 ? '' : 's'} that the network has not shown ${rest === 1 ? 'is' : 'are'} not listed here.`] : shown, warns: true }
+  return { lines: rest > 0 ? [...shown, `${String(rest)} more earlier payment${rest === 1 ? '' : 's'} that may still be mined ${rest === 1 ? 'is' : 'are'} not listed here.`] : shown, warns: true }
 }

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { cleanConfirmSpec, cleanLine, cleanPanelName, needsTwoPresses, viewOf, type ConfirmSpec } from '../confirm-spec.js'
+import { MAX_EARLIER_LENGTH } from '../payment-body.js'
 
 const SPEC: ConfirmSpec = {
   asker: { kind: 'site', origin: 'https://bisq.eth', scoreLevel: 4, provider: 'Attila' },
@@ -214,8 +215,14 @@ describe('the body of a payment sheet', () => {
     const body = bodyOf(payment({ earlier: ['An earlier payment\nmay arrive.', 'x'.repeat(500), '', 5, 'a', 'b', 'c'] }))
     expect(body.earlier).toHaveLength(4)
     expect(body.earlier[0]).toBe('An earlier payment may arrive.')
-    expect(body.earlier[1]?.length).toBeLessThanOrEqual(320)
+    expect(body.earlier[1]?.length).toBe(MAX_EARLIER_LENGTH)
     expect(bodyOf(payment({ earlier: 'nope' })).earlier).toEqual([])
+  })
+
+  it('keeps a sentence about an earlier payment whole when it names a site of 60 characters', () => {
+    const sentence = `An earlier payment (0.000000000001 BTC for ${'s'.repeat(56)}.eth, to bc1qw508d6qe...7kv8f3t4) was sent and the network has not shown it, so it may still arrive. This payment is built on the same coins, so only one of the two can be mined and you cannot pay twice. If that cannot be done, the payment is not made.`
+    expect(sentence.length).toBeGreaterThan(320)
+    expect(bodyOf(payment({ earlier: [sentence] })).earlier).toEqual([sentence])
   })
 
   it('carries the step of a payment\'s signature into the view, cleaned and cut', () => {

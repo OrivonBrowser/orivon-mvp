@@ -10,6 +10,9 @@ export const MAX_PAYMENT_LEGS = 3
 /** The most sentences about earlier payments a sheet draws: the payments it names and the line that counts the rest. */
 export const MAX_EARLIER_LINES = 4
 
+/** The most characters of one sentence about an earlier payment the sheet keeps: the longest the payments module writes, with a site named in 60 characters, fits. */
+export const MAX_EARLIER_LENGTH = 480
+
 /** One step of a route, in the shell's words. `providerSays` is the facilitator's own sentence and is drawn as the request's, never as the shell's. */
 export interface PaymentLegView {
   /** `swap (Uniswap)`. */

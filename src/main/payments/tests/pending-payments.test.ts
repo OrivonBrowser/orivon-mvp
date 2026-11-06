@@ -31,8 +31,17 @@ describe('the earlier payments that may still arrive', () => {
     expect(pendingPayments([payment([leg({ held: held({ network: 'ethereum' }) })])], new Set([TXID]))).toEqual([])
   })
 
-  it('leaves out a send a node showed, which the ledger holds until it is done but the network did show', () => {
+  it('lists a send a node showed after its site was told it had failed, as one that is being mined', () => {
+    const arrived = payment([leg({ state: 'confirming', held: held({ phase: 'confirming', arrivedLate: true }) })])
+    expect(pendingPayments([arrived], new Set([TXID]))).toEqual([{ origin: 'https://shop.eth', payee: PAYEE, amount: '0.0001', unit: 'BTC', txid: TXID, from: 'bc1qsender', late: true }])
+    const resent = payment([leg({ state: 'broadcast', held: held({ phase: 'broadcast', arrivedLate: true }) })])
+    expect(pendingPayments([resent], new Set([TXID]))[0]).toMatchObject({ late: true })
+  })
+
+  it('leaves out a send a node showed that was not given up, which the network did show, and a late send the ledger lets go', () => {
     expect(pendingPayments([payment([leg({ state: 'confirming', held: held({ phase: 'confirming' }) })])], new Set([TXID]))).toEqual([])
+    expect(pendingPayments([payment([leg({ state: 'done', held: held({ phase: 'done', arrivedLate: true }) })])], new Set([TXID]))).toEqual([])
+    expect(pendingPayments([payment([leg({ state: 'confirming', held: held({ phase: 'confirming', arrivedLate: true }) })])], new Set())).toEqual([])
     expect(pendingPayments([payment([leg({ state: 'broadcast', held: held({ phase: 'broadcast' }) })])], new Set([TXID]))).toHaveLength(1)
   })
 })
