@@ -1,0 +1,300 @@
+// Publishing a site a page kept on this computer, from a real page in the real shell, against a fixture that stands in for the IPFS node Orivon
+// runs and a second fixture node that stands for a peer reached through the relay: a page granted `publish` and `address` imports a folder, asks
+// to announce it and the browser checks it, asks the person, and only then lets the node announce. Nothing reaches the peer before the person
+// says yes, on a Not now, for a folder with a secret in it, for a folder another site keeps, for a call that ended or with no relay set. A name
+// made for the page points at the folder and the peer resolves it. The counts reach the report and carry no content id, key or name.
+//
+//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-publish-announce.test.ts
+import { writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { afterAll, beforeAll, expect, it } from 'vitest'
+import type { ElectronApplication, Page } from 'playwright'
+import { unmarshalIPNSRecord } from 'ipns'
+import { FAKE_SECRETS } from '../../src/main/publish-scan/tests/fixtures.test-helpers.js'
+import type { AnnouncingReading } from '../../src/main/announce/stats.js'
+import { carOfDag } from '../../src/protocols/ipfs/tests/car.test-helpers.js'
+import { buildDag } from '../../src/protocols/ipfs/tests/dag.test-helpers.js'
+import { createFixtureNetwork, startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
+import { answerQuestion, noNativeDialogs, pressQuestionLink, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
+import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
+import { activeTabInfo, findViewShowing, waitFor } from '../support/smoke-helpers.mjs'
+import { bytesOf, openSite, runCode, verifierListening } from './code-support.js'
+import type { AppServer, CodeRun, StepOutcome } from './code-support.js'
+
+const CODE = 'IPFS_0_2'
+const GROUPS = ['read', 'store', 'preview', 'publish', 'address']
+const CHUNK = 60_000
+const RELAY = '/ip4/93.184.216.34/tcp/4821/p2p/12D3KooWT1YgJCM1X5ddHQBWwPU3uv51jpH4QBMkgzzgjxDy9xja'
+const GOOD = { 'index.html': '<!doctype html><title>garden</title><body>tomatoes in May</body>', 'style.css': 'body { color: #123 }' }
+const SECRET = { 'index.html': '<!doctype html><title>garden</title>', 'app/config.js': `export const token = "${FAKE_SECRETS['github'] ?? ''}"\n` }
+
+let app: ElectronApplication
+let chrome: Page
+let node: Awaited<ReturnType<typeof startFixtureGateway>>
+let peer: Awaited<ReturnType<typeof startFixtureGateway>>
+let publicGateway: Awaited<ReturnType<typeof startFixtureGateway>>
+const servers: AppServer[] = []
+
+beforeAll(async () => {
+  const network = createFixtureNetwork()
+  node = await startFixtureGateway({}, { features: 'add,pin,car,provide,ipns', network })
+  peer = await startFixtureGateway({}, { network })
+  publicGateway = await startFixtureGateway({})
+  const launched = await launchShell({
+    seedProfile: async (dir) => { await writeFile(join(dir, 'settings.json'), JSON.stringify({ version: 1, values: { 'web3.ipfsPublishRelay': RELAY } })) },
+    env: {
+      ORIVON_TEST_ETH_FIXTURES: JSON.stringify({}),
+      ORIVON_TEST_IPFS_GATEWAYS: publicGateway.url,
+      ORIVON_TEST_DOH: `${publicGateway.url}/dns-query`,
+      ORIVON_TEST_IPFS_NODE: node.url,
+      ORIVON_TEST_IPFS_NODE_RETRY_WAIT_MS: '500'
+    }
+  })
+  app = launched.app
+  chrome = launched.chrome
+  await stubNativeDialogs(app)
+  expect(await verifierListening(app)).toBe(true)
+}, 120_000)
+
+afterAll(async () => {
+  await app.close().catch(() => {})
+  await Promise.all(servers.map(async (server) => { await server.close() }))
+  await Promise.all([node.close(), peer.close(), publicGateway.close()])
+  expect(await assertNoElectronSurvivors()).toEqual([])
+})
+
+const setSetting = async (key: string, value: unknown): Promise<void> => {
+  await app.evaluate((_electron, [k, v]) => { (globalThis as unknown as { __orivonDevSidePanel: { setSetting: (k: string, v: unknown) => void } }).__orivonDevSidePanel.setSetting(k as string, v) }, [key, value])
+}
+
+async function reading (): Promise<AnnouncingReading> {
+  return await app.evaluate(() => (globalThis as unknown as { __orivonDevAnnouncer: { stats: { reading: () => unknown } } }).__orivonDevAnnouncer.stats.reading()) as AnnouncingReading
+}
+
+/** What each counter of `group` gained between two readings, for the keys named. */
+function gained (before: AnnouncingReading, after: AnnouncingReading, group: 'announces' | 'withdrawals' | 'keys' | 'names' | 'verdicts' | 'sheet'): Record<string, number> {
+  const out: Record<string, number> = {}
+  for (const [key, count] of Object.entries(after[group])) if (count !== (before[group][key] ?? 0)) out[key] = count - (before[group][key] ?? 0)
+  return out
+}
+
+/** A site that keeps `files` in its own space as a folder, and the content id it was answered. */
+async function keeps (site: AppServer, view: Page, files: Record<string, string | Uint8Array>): Promise<string> {
+  const dag = await buildDag(files)
+  const car = carOfDag(dag)
+  const chunks: Uint8Array[] = []
+  for (let at = 0; at < car.length; at += CHUNK) chunks.push(car.subarray(at, at + CHUNK))
+  const id = `folder-${dag.root.toString().slice(-8)}`
+  const run = await runCode(site, view, CODE, [
+    { fn: 'importBegin', args: [id, car.length] },
+    ...chunks.map((chunk) => ({ fn: 'importChunk', args: [id, bytesOf(chunk)] })),
+    { fn: 'importEnd', args: [id] }
+  ])
+  expect(run.steps.at(-1)).toMatchObject({ ok: true, value: { cid: dag.root.toString() } })
+  return dag.root.toString()
+}
+
+/** The peer's answer for the root block of `cid`: 200 once a node announced it, 404 until then. */
+async function peerHas (cid: string): Promise<boolean> {
+  return (await fetch(`${peer.url}/ipfs/${cid}?format=raw`)).status === 200
+}
+
+const stepOf = (run: CodeRun, index = 0): StepOutcome => run.steps[index] as StepOutcome
+
+/** One call of the page's handle, with nothing in front of the person. */
+async function callOnce (site: AppServer, view: Page, fn: string, args: unknown[] = []): Promise<StepOutcome> {
+  return stepOf(await runCode(site, view, CODE, [{ fn, args }]))
+}
+
+/** Calls `fn` and answers the sheet it raises with the button labelled `label`; returns what the sheet said and what the page was told. */
+async function callAnswering (site: AppServer, view: Page, fn: string, args: unknown[], label: string): Promise<{ said: Awaited<ReturnType<typeof readQuestion>>, outcome: StepOutcome }> {
+  const pending = callOnce(site, view, fn, args)
+  const panel = await waitQuestion(app)
+  const said = await readQuestion(panel)
+  await answerQuestion(app, label)
+  return { said, outcome: await pending }
+}
+
+async function newSite (id: string): Promise<{ site: AppServer, view: Page }> {
+  const opened = await openSite(app, chrome, id, [{ code: CODE, groups: GROUPS }])
+  servers.push(opened.site)
+  return opened
+}
+
+it('[app:ipfs-code-publish-after-the-persons-yes] announces a folder the page keeps only after the check and the person\'s yes, and nothing before, on Not now, or for a folder another site keeps', async () => {
+  const start = await reading()
+  const { site, view } = await newSite('announce')
+  const cid = await keeps(site, view, GOOD)
+  expect(await peerHas(cid)).toBe(false)
+
+  // The page learns that a relay is set and that the folder is held here and announced nowhere.
+  expect(stepOf(await runCode(site, view, CODE, [{ fn: 'published' }]))).toMatchObject({
+    ok: true, value: { relay: 'set', reachable: true, sites: [{ cid, held: 'this-computer', announced: 'no', names: [] }] }
+  })
+
+  // The sheet names the page, the folder in its short form, where it will be reachable and that it cannot be taken back; nothing has reached the peer while it is up.
+  const siteTab = (await activeTabInfo(chrome)).activeId as string
+  const asking = callOnce(site, view, 'provide', [cid])
+  const panel = await waitQuestion(app)
+  const said = await readQuestion(panel)
+  expect(said.title).toBe('Publish this site?')
+  expect(said.warning).toBe(true)
+  expect(said.buttons).toEqual(['Not now', 'Publish'])
+  expect(said.facts.join('\n')).toContain(`${cid.slice(0, 8)}...${cid.slice(-6)}`)
+  expect(said.facts.join('\n')).not.toContain(cid)
+  expect(said.facts.join('\n')).toMatch(/Reachable: from this computer, through the relay you set/)
+  expect(`${said.message} ${said.facts.join(' ')}`).toMatch(/cannot be taken back/)
+  expect(said.link).toMatch(/preview/i)
+  expect(await peerHas(cid)).toBe(false)
+
+  // The link opens the sealed preview of exactly that folder and leaves the question open.
+  await panel.waitForSelector('.q:not(.arming)')
+  await pressQuestionLink(panel)
+  expect(await waitFor(() => findViewShowing(app, chrome, `https://${cid}.ipfs.orivon/`) !== undefined, 30_000)).toBe(true)
+  expect(await peerHas(cid)).toBe(false)
+  // The preview opened in a tab of its own; the question waits in the site's tab, and is answered when the person comes back to it.
+  await chrome.locator(`.tab[data-id="${siteTab}"]`).click()
+  await answerQuestion(app, 'Publish')
+  const first = await asking
+  expect(first).toMatchObject({ ok: true, value: { verdict: 'ok', blocks: expect.any(Number), bytes: expect.any(Number) } })
+  expect(await peerHas(cid)).toBe(true)
+
+  // The answer is kept for this page and this folder: announcing it again raises no sheet. The list says it is announced.
+  expect(await callOnce(site, view, 'provide', [cid])).toMatchObject({ ok: true, value: { verdict: 'ok' } })
+  expect(await questionGone(app)).toBe(true)
+  expect(await callOnce(site, view, 'published')).toMatchObject({ ok: true, value: { sites: [{ cid, announced: 'yes' }] } })
+
+  // Stopping the announce takes the folder off the peer, and announcing it again is a new question, which a Not now leaves unannounced.
+  expect(await callOnce(site, view, 'unprovide', [cid])).toEqual({ ok: true, value: true })
+  expect(await peerHas(cid)).toBe(false)
+  expect(await callOnce(site, view, 'unprovide', [cid])).toEqual({ ok: true, value: false })
+  const declined = await callAnswering(site, view, 'provide', [cid], 'Not now')
+  expect(declined.outcome).toEqual({ ok: true, value: { verdict: 'declined' } })
+  expect(await peerHas(cid)).toBe(false)
+
+  // Another site cannot announce the first site's folder: it is as unknown as one never imported, and no sheet is raised for it.
+  const other = await newSite('announce-other')
+  expect(await callOnce(other.site, other.view, 'provide', [cid])).toEqual({ ok: false, code: 'invalid' })
+  expect(await callOnce(other.site, other.view, 'unprovide', [cid])).toEqual({ ok: true, value: false })
+  expect(await questionGone(app)).toBe(true)
+  expect(await peerHas(cid)).toBe(false)
+
+  // Text that is no content id is refused as it is for a folder never kept.
+  expect(await callOnce(site, view, 'provide', ['not a content id'])).toEqual({ ok: false, code: 'invalid' })
+
+  // Counts and fixed words only: what the report would say, with no content id, key or name in it.
+  const counts = await reading()
+  expect(counts.relaySet).toBe(true)
+  expect(gained(start, counts, 'announces')).toEqual({ ok: 2, declined: 1, invalid: 2 })
+  expect(gained(start, counts, 'withdrawals')).toEqual({ withdrawn: 1, 'not-announced': 2 })
+  expect(gained(start, counts, 'verdicts')).toEqual({ ok: 3 })
+  expect(gained(start, counts, 'sheet')).toEqual({ asked: 2, publish: 1, 'not-now': 1, remembered: 1, previewed: 1 })
+  expect(JSON.stringify(counts)).not.toMatch(/bafy|bafk|k51|93\.184/)
+  expect(await noNativeDialogs(app)).toEqual([])
+}, QA_TEST_TIMEOUT_MS)
+
+it('[app:ipfs-code-publish-after-the-persons-yes] tells the page what the check found and announces nothing for a folder with a secret in it, and takes Publish anyway on the check\'s sheet as the yes', async () => {
+  const start = await reading()
+  const { site, view } = await newSite('announce-secret')
+  const dirty = await keeps(site, view, SECRET)
+
+  // Exclude names the files to leave out; no second sheet follows and nothing reaches the peer.
+  const excluded = await callAnswering(site, view, 'provide', [dirty], 'Exclude these files')
+  expect(excluded.said.title).toBe('Check before publishing')
+  expect(excluded.outcome).toEqual({ ok: true, value: { verdict: 'exclude', paths: ['app/config.js'] } })
+  expect(await questionGone(app)).toBe(true)
+  expect(await peerHas(dirty)).toBe(false)
+
+  // The check's answer is kept, so asking again gives the same verdict and raises nothing.
+  expect(await callOnce(site, view, 'provide', [dirty])).toEqual({ ok: true, value: { verdict: 'exclude', paths: ['app/config.js'] } })
+  expect(await questionGone(app)).toBe(true)
+
+  // Ask the agent tells the page the kinds of what was found, never the match.
+  const second = await keeps(site, view, { ...SECRET, 'notes.txt': `${FAKE_SECRETS['npm'] ?? ''}\n` })
+  const agent = await callAnswering(site, view, 'provide', [second], 'Ask the agent')
+  expect(agent.outcome).toEqual({ ok: true, value: { verdict: 'ask-agent', kinds: ['secret'] } })
+  expect(JSON.stringify(agent.outcome)).not.toContain(FAKE_SECRETS['npm'] ?? '?')
+  expect(await peerHas(second)).toBe(false)
+
+  // Publish anyway is the person's yes: the folder is announced and no second sheet asks.
+  const third = await keeps(site, view, { ...SECRET, 'extra.txt': 'one more file' })
+  const anyway = await callAnswering(site, view, 'provide', [third], 'Publish anyway')
+  expect(anyway.said.title).toBe('Check before publishing')
+  expect(anyway.outcome).toMatchObject({ ok: true, value: { verdict: 'ok' } })
+  expect(await questionGone(app)).toBe(true)
+  expect(await peerHas(third)).toBe(true)
+
+  const counts = await reading()
+  expect(gained(start, counts, 'verdicts')).toEqual({ exclude: 2, 'ask-agent': 1, ok: 1 })
+  expect(gained(start, counts, 'sheet')).toEqual({ 'given-by-scan': 1 })
+  expect(JSON.stringify(counts)).not.toMatch(/config\.js|bafy|bafk/)
+  expect(await noNativeDialogs(app)).toEqual([])
+}, QA_TEST_TIMEOUT_MS)
+
+it('[app:ipfs-code-address-names-own-folder] makes a key for the page, names a folder with it after the same check and yes, and lets a peer resolve the name to that folder, for that page alone', async () => {
+  const start = await reading()
+  const { site, view } = await newSite('address')
+  const cid = await keeps(site, view, GOOD)
+
+  const made = await callOnce(site, view, 'keyCreate', ['my-site'])
+  expect(made).toMatchObject({ ok: true, value: { label: 'my-site', name: expect.stringMatching(/^k[0-9a-z]{40,80}$/) } })
+  const name = ((made as { value: { name: string } }).value).name
+  expect(await callOnce(site, view, 'keyCreate', ['my-site'])).toMatchObject({ ok: true, value: { label: 'my-site', name } })
+  expect(await callOnce(site, view, 'keyCreate', ['a label with spaces'])).toEqual({ ok: false, code: 'invalid' })
+
+  // Naming a folder that is not announced yet is the first word of it on the network: the same sheet comes first, and Not now names nothing.
+  const refused = await callAnswering(site, view, 'namePublish', ['my-site', cid], 'Not now')
+  expect(refused.outcome).toEqual({ ok: true, value: { verdict: 'declined' } })
+  expect((await fetch(`${peer.url}/ipns/${name}?format=ipns-record`)).status).toBe(404)
+
+  const named = await callAnswering(site, view, 'namePublish', ['my-site', cid], 'Publish')
+  expect(named.said.title).toBe('Publish this site?')
+  expect(named.outcome).toMatchObject({ ok: true, value: { verdict: 'ok', name, sequence: 1, peers: expect.any(Number) } })
+
+  // The peer resolves the name to the folder, from a record signed by the key the browser holds.
+  const resolved = await fetch(`${peer.url}/ipns/${name}?format=ipns-record`)
+  expect(resolved.status).toBe(200)
+  expect(unmarshalIPNSRecord(new Uint8Array(await resolved.arrayBuffer())).value).toBe(`/ipfs/${cid}`)
+  expect(await callOnce(site, view, 'published')).toMatchObject({ ok: true, value: { sites: [{ cid, names: [name] }] } })
+
+  // The key and the folder are the page's own: another site cannot name with this key, nor name a folder it does not keep.
+  const other = await newSite('address-other')
+  expect(await callOnce(other.site, other.view, 'namePublish', ['my-site', cid])).toEqual({ ok: false, code: 'invalid' })
+  const otherCid = await keeps(other.site, other.view, { 'index.html': '<!doctype html><title>other</title>' })
+  await callOnce(other.site, other.view, 'keyCreate', ['my-site'])
+  expect(await callOnce(other.site, other.view, 'namePublish', ['my-site', cid])).toEqual({ ok: false, code: 'invalid' })
+  expect(await callOnce(site, view, 'namePublish', ['my-site', otherCid])).toEqual({ ok: false, code: 'invalid' })
+  expect(await questionGone(app)).toBe(true)
+
+  const counts = await reading()
+  expect(gained(start, counts, 'keys')).toEqual({ made: 3, invalid: 1 })
+  expect(gained(start, counts, 'names')).toEqual({ ok: 1, declined: 1, invalid: 3 })
+  expect(JSON.stringify(counts)).not.toMatch(/bafy|bafk|k51|my-site/)
+  expect(await noNativeDialogs(app)).toEqual([])
+}, QA_TEST_TIMEOUT_MS)
+
+it('[app:ipfs-code-publish-after-the-persons-yes] answers unavailable and announces nothing while no relay is set, and the page can learn why', async () => {
+  const start = await reading()
+  const { site, view } = await newSite('announce-no-relay')
+  const cid = await keeps(site, view, { 'index.html': '<!doctype html><title>no relay</title>' })
+  await setSetting('web3.ipfsPublishRelay', '')
+  try {
+    expect(await callOnce(site, view, 'provide', [cid])).toEqual({ ok: false, code: 'unavailable' })
+    expect(await callOnce(site, view, 'keyCreate', ['no-relay'])).toEqual({ ok: false, code: 'unavailable' })
+    expect(await callOnce(site, view, 'namePublish', ['no-relay', cid])).toEqual({ ok: false, code: 'unavailable' })
+    expect(await questionGone(app)).toBe(true)
+    expect(await peerHas(cid)).toBe(false)
+    expect(await callOnce(site, view, 'published')).toMatchObject({ ok: true, value: { relay: 'none', reachable: false, sites: [{ cid, held: 'this-computer', announced: 'no' }] } })
+    const counts = await reading()
+    expect(counts.relaySet).toBe(false)
+    expect(gained(start, counts, 'announces')).toEqual({ 'no-relay': 1 })
+    expect(gained(start, counts, 'keys')).toEqual({ 'no-relay': 1 })
+    expect(gained(start, counts, 'names')).toEqual({ 'no-relay': 1 })
+    expect(JSON.stringify(counts)).not.toMatch(/93\.184|12D3Koo/)
+  } finally {
+    await setSetting('web3.ipfsPublishRelay', RELAY)
+  }
+  expect((await reading()).relaySet).toBe(true)
+  expect(await noNativeDialogs(app)).toEqual([])
+}, QA_TEST_TIMEOUT_MS)

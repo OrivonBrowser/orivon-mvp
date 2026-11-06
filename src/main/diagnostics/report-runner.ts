@@ -22,6 +22,7 @@ import { networkReadings } from './network-hook.js'
 import { modelReadings } from './model-hook.js'
 import { webFetchReading } from './web-fetch-hook.js'
 import { publishScanReading } from './publish-scan-hook.js'
+import { publishingReading } from './publishing-hook.js'
 import type { Post } from './report-channel.js'
 import { reportDomain } from './report-domain.js'
 import type { TestKind } from './report-domain.js'
@@ -108,6 +109,7 @@ async function readFacts (services: ShellServices, ctx: SubsystemContext): Promi
     models: modelReadings(),
     webFetch: webFetchReading(),
     publishScan: publishScanReading(),
+    publishing: publishingReading(),
     crashes: diagnostics()?.crashes() ?? [],
     problems: diagnostics()?.problems() ?? []
   }

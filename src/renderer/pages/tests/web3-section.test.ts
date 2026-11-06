@@ -203,6 +203,25 @@ describe('the IPFS rows', () => {
     expect(candidate.visible?.(state)).toBe(true)
     expect(candidate.control.type === 'info' && candidate.control.text(state)).toBe('Not in use: a proxy is configured.')
   })
+
+  it('is a text box for the relay setting, shown while the node is in use and hidden otherwise', () => {
+    const candidate = row('web3-ipfs-relay')
+    expect(candidate.control.type === 'text' && candidate.control.key).toBe('web3.ipfsPublishRelay')
+    expect(candidate.visible?.(withSource('node'))).toBe(true)
+    expect(candidate.visible?.(withSource('gateways'))).toBe(false)
+  })
+
+  it('says that nothing is announced without one, and what a relay can see', () => {
+    const help = row('web3-ipfs-relay').help ?? ''
+    expect(help).toMatch(/With none set, nothing is announced/)
+    expect(help).toMatch(/A relay can see that this computer publishes/)
+  })
+
+  it('comes after the node\'s state and before the Swarm rows', () => {
+    const ids = web3.rows.map((each) => each.id)
+    expect(ids.indexOf('web3-ipfs-relay')).toBe(ids.indexOf('web3-ipfs-node') + 1)
+    expect(ids.indexOf('web3-ipfs-relay')).toBeLessThan(ids.indexOf('web3-swarm-enabled'))
+  })
 })
 
 describe('the Ethereum server rows', () => {

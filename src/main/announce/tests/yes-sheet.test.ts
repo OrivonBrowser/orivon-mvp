@@ -1,0 +1,50 @@
+import { describe, expect, it } from 'vitest'
+import { normaliseSpec } from '../../shell/question/question-spec.js'
+import { ASK_BEFORE_ANNOUNCE, NOT_NOW, PREVIEW_LINK, PUBLISH, TITLE, yesSheet } from '../yes-sheet.js'
+
+const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
+
+describe('the sheet that asks for the person\'s yes', () => {
+  it('names the site in the panel\'s header and the folder only in its short form', () => {
+    const spec = yesSheet(CID, 'garden.example')
+    expect(spec.title).toBe(TITLE)
+    expect(spec.origin).toBe('garden.example')
+    expect(spec.facts).toContain(`Folder: ${CID.slice(0, 8)}...${CID.slice(-6)}`)
+    expect(JSON.stringify(spec)).not.toContain(CID)
+  })
+
+  it('says where the folder is reachable and that the announce cannot be taken back', () => {
+    const facts = (yesSheet(CID, 'garden.example').facts ?? []).join('\n')
+    expect(facts).toContain('Reachable: from this computer, through the relay you set')
+    expect(facts).toContain('It cannot be taken back')
+  })
+
+  it('carries the link that opens the preview of the folder', () => {
+    expect(yesSheet(CID, 'garden.example').link).toBe(PREVIEW_LINK)
+  })
+
+  it('offers Not now first and in focus, and Publish guarded, with Not now as the way out', () => {
+    const spec = yesSheet(CID, 'garden.example')
+    expect(spec.buttons).toEqual(['Not now', 'Publish'])
+    expect(spec.buttons[NOT_NOW]).toBe('Not now')
+    expect(spec.buttons[PUBLISH]).toBe('Publish')
+    expect(spec.focus).toBe(NOT_NOW)
+    expect(spec.cancelId).toBe(NOT_NOW)
+    expect(spec.guarded).toEqual([PUBLISH])
+    expect(spec.warning).toBe(true)
+  })
+
+  it('draws no header when the asker has no origin', () => {
+    expect(yesSheet(CID, undefined)).not.toHaveProperty('origin')
+  })
+
+  it('is a question the panel accepts, link included', () => {
+    const normal = normaliseSpec(yesSheet(CID, 'garden.example'))
+    expect(normal.link).toBe(PREVIEW_LINK)
+    expect(normal.buttons).toEqual(['Not now', 'Publish'])
+  })
+
+  it('is on', () => {
+    expect(ASK_BEFORE_ANNOUNCE).toBe(true)
+  })
+})

@@ -101,6 +101,14 @@ export const web3: Section = {
       control: { type: 'info', text: (state) => state.web3.status?.view.ipfsNode?.summary ?? '' }
     },
     {
+      id: 'web3-ipfs-relay',
+      label: 'Relay for publishing your sites',
+      help: 'A site kept on this computer is announced through a relay, because a computer behind a router cannot be dialled directly. With none set, nothing is announced and a page that asks to publish is told a relay is needed. An address looks like /dns4/relay.example.org/tcp/443/p2p/12D3Koo..., ending in the relay\'s id. A relay can see that this computer publishes and which peers reach it. A change applies at once.',
+      keywords: ['ipfs', 'relay', 'publish', 'announce', 'site', 'libp2p', 'circuit', 'network', 'node'],
+      control: { type: 'text', key: 'web3.ipfsPublishRelay', placeholder: '/dns4/relay.example.org/tcp/443/p2p/12D3Koo...', problem: 'Write it as /dns4/<name>/tcp/<port>/p2p/<relay id>, with ip4 or ip6 and an address in place of dns4 and the name if you prefer. It must be a public address.' },
+      visible: (state) => ipfsNodeInUse(state.web3.loadOrder)
+    },
+    {
       id: 'web3-swarm-enabled',
       label: 'Run a Swarm node on this computer',
       help: 'Swarm content loads only from a node Orivon runs here, which starts when a Swarm address is opened. Turn it off and a Swarm address says Swarm is off. A change applies at once.',
