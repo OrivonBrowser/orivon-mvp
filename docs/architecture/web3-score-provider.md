@@ -219,6 +219,7 @@ gave like this, and only such a verdict; a level the client observed itself is d
 | `btmh:12200123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef` | `26e6b79d` | `26` |
 | `btih:0123456789abcdef0123456789abcdef01234567` | `4f44e2c6` | `4f` |
 | `integration:26054c511f3394b66c6a022a48d82e559d637ac4b111657482ec6b7a7447fbcf#swap-quotes` | `4fb50266` | `4f` |
+| `integration:decl:26054c511f3394b66c6a022a48d82e559d637ac4b111657482ec6b7a7447fbcf` | `43134bb4` | `43` |
 | `integration:builtin:ethfs` | `178c8cf0` | `17` |
 
 ## Identifiers
@@ -228,9 +229,10 @@ An identifier is `<type>:<value>`, ASCII with no whitespace.
 | Type | Value | Subject | Looked up by Orivon in this build |
 |---|---|---|---|
 | `sha256` | 64 lowercase hex: an Orivon bundle hash ([bundle-hash.md](bundle-hash.md)) | `website`; `connection`, for an installed integration ([below](#connection-identifiers)) | yes |
-| `sha256` | 64 lowercase hex: the SHA-256 of a library's, an extension's or a component's own file | `integration` ([below](#integration-identifiers)) | no |
-| `integration` | 64 lowercase hex, `#`, and a declaration id: an integration installed with its site's bundle pinned | `integration` ([below](#integration-identifiers)) | no |
-| `integration` | `builtin:` and the name of an integration Orivon ships (*provisional*, [below](#integration-identifiers)) | `integration` | no |
+| `sha256` | 64 lowercase hex: the SHA-256 of a library's, an extension's or a component's own file | `integration` ([below](#integration-identifiers)) | yes |
+| `integration` | 64 lowercase hex, `#`, and a declaration id: an integration installed with its site's bundle pinned | `integration` ([below](#integration-identifiers)) | yes |
+| `integration` | `decl:` and 64 lowercase hex: the SHA-256 of the canonical JSON of an integration's declaration, for an integration that is only data | `integration` ([below](#integration-identifiers)) | yes |
+| `integration` | `builtin:` and the name of an integration Orivon ships (*provisional*, [below](#integration-identifiers)) | `integration` | yes |
 | `cid` | A CIDv1 in lowercase base32: the root of IPFS content | `website`; `connection`, for an installed integration (provisional, [below](#connection-identifiers)) | yes |
 | `arw` | An Arweave transaction id: 43 characters of base64url, exactly | `website` | yes |
 | `btmh` | A torrent's SHA-256 multihash in lowercase hex: `1220` and 64 hex characters, 68 in all | `website` | yes |
@@ -244,10 +246,11 @@ An identifier is written exactly as its row says: another case, length, padding 
 know a type never asks for it, so a provider may add types without breaking an older client.
 
 A provider may publish operation, connection and integration subjects now; this build of Orivon reads `website`
-buckets, for an installed integration `connection` buckets ([Connection levels](#connection-levels)), and
+buckets, for an installed integration `connection` buckets ([Connection levels](#connection-levels)), for each integration
+`integration` buckets ([How Orivon uses an answer](#how-orivon-uses-an-answer)), and
 for the contract a confirmation concerns `operation` buckets ([Operation scores](#operation-scores)). It reads a
-website's operations and connections from inside its evaluation, and no other operation bucket. This build of Orivon does not fetch `P/marks.json` and draws only its own marks; it reads an
-evaluation's `mark` and uses nothing of it yet.
+website's operations and connections from inside its evaluation, and no other operation bucket. This build of Orivon does not fetch `P/marks.json` and draws only its own marks; it keeps an
+evaluation's `mark` with the verdict and uses nothing of it yet.
 
 ### Connection identifiers
 
@@ -265,22 +268,33 @@ rating". No field is added to version 1, and a version 1 reader that finds the e
 
 An `integration` evaluation is about one integration, not about the site that offers it. An installed site pins one bundle
 for all its integrations, so the bundle hash alone gives every integration of the site one verdict, and a new verdict at every
-update of the site. An integration is filed under the identifier of the code it runs, and under its own declaration:
+update of the site. An integration is filed under the identifier of what it is, and under its own declaration:
 
 | The integration | Its identifier |
 |---|---|
 | Installed with its site's bundle pinned | `integration:<64 hex>#<declaration id>`: the bundle hash without its `sha256:`, a `#`, and the id its declaration gives it (lower-case letters, digits, `.`, `_` and `-`, at most 64 characters, the first a letter or a digit) |
-| A library, an extension or a component: one file pinned by its own hash | `sha256:<64 hex>`: the SHA-256 of that file |
-| Shipped with Orivon | `integration:builtin:<name>`: `builtin:` and the name of its row, in the characters of a declaration id |
+| A library or an extension: one file pinned by its own hash | `sha256:<64 hex>`: the SHA-256 of that file |
+| A component or a standard with a file of its own, installed without its site's bundle pinned | `sha256:<64 hex>`: the SHA-256 of that file |
+| Only data (a score provider, a catalogue, a search, a link scheme: no code bundle and no file) | `integration:decl:<64 hex>`: the SHA-256 of its declaration as Orivon's manifest reader returns it (see below), even when its site's bundle was pinned |
+| Shipped with Orivon | `integration:builtin:<name>`: `builtin:` and the name of its row, in the characters of a declaration id. The row of a standard is `builtin:std-<CODE>`, with the standard's code in upper case; its identifier writes the letters in lower case (`integration:builtin:std-eth_0_1` for `ETH_0_1`), and a row id that is already lower case is unchanged. Codes are upper-case letters, digits and `_`, so two standards never share an identifier |
 
-An integration with nothing pinned, such as a declaration that only gives data, has no identifier and is not filed. The
-identifier sits in the bucket of its SHA-256 like any other, and a value that breaks its form is not another identifier
-and is not looked up.
+Which one an integration has is the first of these that fits, in this order: a library or an extension is its file; one with no
+code (data only, no file of its own) is its declaration, even when its site's bundle was pinned, so that its identifier does not
+depend on what else the install held or change at an update of the site; any other integration whose site's bundle was pinned is that bundle's, so a component that also names its own file is filed by the
+bundle, as the other integrations of its site are; one with only a file of its own is that file; one with neither is its
+declaration. The hashed declaration is the one Orivon's manifest reader returns for the type: only the keys the type defines (a key it does
+not know is dropped), the values as read. Its canonical JSON has the keys of every object in UTF-16 code-unit order and no
+white space, the text a module is hashed as. For `{"type":"web3-score","id":"scores","name":"Scores","address":"https://scores.example/score"}` the text is
+`{"address":"https://scores.example/score","id":"scores","name":"Scores","type":"web3-score"}` and the identifier is
+`integration:decl:178575d7ba578c7387236d75704f77c23155252ec0ef19afe20b80db576d3665`. A provider hashes the declaration as the reader would return it, not the raw manifest entry: a reformatted declaration keeps its identifier, and an edited one has
+another. An integration none of these names has no identifier and is not filed. The identifier sits in the bucket of its
+SHA-256 like any other, and a value that breaks its form is not another identifier and is not looked up.
 
 Every integration is judged the same way, whether it is built into the browser or installed from a site: the subject, the
 scale, the marks and the way a client shows the verdict make no exception for a built-in, and the identifier is the only
-difference. The identifier of a built-in is *provisional*: it is the id of its row until Orivon's built-in integrations are
-published as packages beside the others, and then it is the bundle hash like any other. Publishing them is what settles it.
+difference. The identifier of a built-in is *provisional*: it is the id of its row, with the letters of a standard's row
+lower-cased, until Orivon's built-in integrations are published as packages beside the others, and then it is the bundle hash
+like any other. Publishing them is what settles it.
 
 An integration evaluation is on the website scale ([Scales](#scales)), so its level groups as a website's does: 1 is Web2,
 2 and 3 are Web2.5, and 4 is Web3. A client reads its `trustlessity`, `summary`, `version`, `evidence`, `warnings`,
@@ -409,6 +423,10 @@ about this set of sites: the pattern of buckets one page load produces, such as 
 directory of sites asks for at once. It still never sees an identifier, a name or an address, and the
 grant is the person's consent to that pattern.
 
+A page asks without calling anything when its markup names a subject: each `<orivon-mark of="...">` element it holds
+is looked up as a call to `websiteScore` is, once for each distinct subject and for at most 64 of them in a document, so
+the provider sees the pattern of buckets a page's markup produces as it sees one its script produces.
+
 A client that uses a provider's block list ([Block lists](#block-lists)) also fetches `P/filters.json`, the same file for
 everyone, so that request names no site: the provider learns that this address runs a client that keeps its list. A client
 that draws a provider's marks fetches `P/marks.json` the same way, and the provider learns only that it draws them.
@@ -416,7 +434,9 @@ that draws a provider's marks fetches `P/marks.json` the same way, and the provi
 A client that asks about an integration asks for the bucket of its identifier, as for a site. The provider learns that bucket,
 which every integration whose identifier hashes there shares, and, from the integrations a person has installed, the
 pattern of buckets one round of lookups produces. It never sees an identifier. Asking about every installed integration
-discloses more than asking about the one a person is looking at.
+discloses more than asking about the one a person is looking at, and this build asks about every integration its Integrations
+page lists, so the provider learns the pattern of what is installed whenever that page is open, at most once in ten minutes
+for each integration. The built-in integrations are the same in every build, so their buckets name nothing of the person.
 
 ## How Orivon uses an answer
 
@@ -445,6 +465,11 @@ What follows bounds this build of Orivon, not the standard.
   met, and the shown level stays the observed one.
 - **Web? until judged.** A Level 2 site no provider has judged (none chosen, not reached yet, no score for
   it) carries a gray Web? mark in place of Web2.5; the shield keeps Level 2's colour.
+- **One definition of the marks.** The five marks (Web2, Web2.5, Web3, Web?, Unprotected), their labels and the rule that
+  picks one from a level are `src/trust/web3-mark.ts`. How a mark and the shield look is one stylesheet,
+  `src/renderer/pages/shared/web3-marks.css`, which the address bar, the Web3 Score page, the confirmation sheet, the
+  question panel, the site info and the shell's own pages all import, so a change to either reaches every place a mark is
+  drawn.
 - **A score stays while the provider cannot be asked.** The last score a provider gave for a site is shown
   while a later ask is under way or fails, and is replaced by the next answer, lower, higher or "no score".
 - **Only at the names the evaluation lists.** A judgement is of the content, and a name is not
@@ -482,6 +507,30 @@ What follows bounds this build of Orivon, not the standard.
   "did not answer" kept for 1 minute. While a slow provider (a cold IPFS fetch) is still loading,
   the shield and the page show the lookup as under way and ask again every 2 seconds until it
   answers.
+- **A page can place a mark, with a grant.** An `<orivon-mark of="...">` element in a page that holds `trust.score` is
+  drawn by Orivon from the verdict the lead provider (the first in the person's order that judged the subject) gives
+  for `of`, an address as `websiteScore` reads it or an identifier of a type [Identifiers](#identifiers) lists for a `website`: the
+  graded mark the level gives, in the provider's own look of it once the client reads its `marks.json`, and the mark the
+  evaluation names beside it. Web? is drawn when no provider judged the subject, and for a page without the grant, which
+  asks nobody. The page can read what was drawn in one shape, `graded`, `level`, `provider`, `providerMarks`
+  (`capability-api.md`), whatever the provider's marks look like. Nothing in a provider's files changes for this.
+- **Each integration is asked about by itself.** The providers that are on are asked for the `integration` bucket of every
+  integration the browser lists, built-in or installed, under the identifier [Integration identifiers](#integration-identifiers)
+  gives it. The verdict shown is the first provider's in the person's order that judged it, named, with that provider's mark
+  when the evaluation names one; the warnings of every provider are kept, each named, and the lowest Security level, as for a
+  site; with `web3.scoreMix` off only the first provider is asked. A built-in is judged like any other integration and is not
+  rated by Orivon for its mark: with no provider's verdict it has none. This is the mark of the integration; the connection
+  level above, and the cap it puts on a page a source loaded, are unchanged.
+- **Never waited for.** A list of integrations is drawn at once from what the providers last settled; a row with no settled
+  verdict reads as still being asked, and the list is drawn again when an answer changes what it shows, so opening it never waits
+  on a provider. At most four rows are asked at a time. Answers are kept for 10 minutes and a failure for 1, as for a site, and
+  the last verdict a provider settled for an integration stays (the most recent 256) while it cannot be asked, until its next
+  answer replaces it. An integration none of whose identifiers is well formed, a placeholder row and a widget are not asked about.
+- **A report says why a row has no verdict.** For each integration the bug report's technical details state whether a provider
+  judged it, the level, which provider in the person's order gave the verdict shown (a place in the order, never a name), what the
+  integration is filed under, when the answer came, and otherwise the reason: not answered yet, no score, no provider reached, no
+  provider on, or nothing to file it under. A built-in is named by its row; an installed integration, its site and its provider
+  are not named.
 - **A page can ask, with a grant.** `orivon.trust.websiteScore(address)` answers the provider's name and
   the level it judged for the content an `ipfs://` or `bzz://` address or a `.eth` name (bare or over `https`) names,
   for a page that declared and was granted `trust.score` (`ADR-0058`). Without the grant it rejects
@@ -599,8 +648,9 @@ code, so it draws the level as it stands and the next question draws one that se
 integration that provides codes as "Connection L1 · Attila" or "Connection not rated".
 
 - **What Orivon ships keeps Orivon's own level**, named "Orivon": the Ethereum light client, the IPFS node and the Swarm node, set
-  after reading what each connects to. In this build they have no pinned content a provider could file a rating under, so no
-  provider is asked about them.
+  after reading what each connects to. In this build they have no pinned content a provider could file a connection rating under,
+  so no provider is asked about their connection. A provider is asked whether it judged them as integrations, which is the mark
+  and not this level ([How Orivon uses an answer](#how-orivon-uses-an-answer)).
 - **An installed integration is rated by a Web3 Score provider, or not at all.** The browser asks the providers that are on for the
   `connection` bucket of the identifier of the content the integration was pinned from, as its install record holds it
   ([Connection identifiers](#connection-identifiers)). The level shown is the first provider in the person's order that rated it,

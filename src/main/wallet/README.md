@@ -47,12 +47,13 @@ main addresses, what they hold and the last things it signed, built by `wallet-s
 | `account-specific-grant.ts` | `createAccountSpecificGrants`: what the person let a site's own integration use of an Account, by (principal, scoped origin) with the declaration hash it was given for, in `integrations/account-specific.json` (only a remembered grant is written; memory only in a private session), and the visit's declines |
 | `account-specific-wiring.ts`, `account-door-seat.ts` | `createAccountSpecificSeat`: the door built from the wallet's Accounts, the question and notice drawn in the asking tab, and the sign flow with a request it cannot decode shown as severe; `seatAccountDoor` and `accountDoor` keep it for the integration host's channel, which the wallet starts after |
 | `account-specific-hook.ts`, `held-account-specific.ts` | what the site info reads of the grants (`uses <account>` and its switch), the grants as a kind of the hold on a site that loads from a server nothing can check, and `confirmAccountUse`: the same question put when the integration of a page that came over plain HTTP uses a grant held from when the files were checked |
-| `wallet-service.ts` | `createWalletService`: which Accounts, lists and Cryptos serve a code, and the address handed to a site (`siteAddress`) |
+| `wallet-service.ts` | `createWalletService`: which Accounts, lists and Cryptos serve a code, the address handed to a site (`siteAddress`) and a fresh address no caller or group holds (`freshAddress`, which a swap's refund pays when it falls due; the index is kept last, after the caller has proved the address made at the counter's next index and while it still waits, and only if the counter has not moved; a code at its cap, an exhausted counter and a state that cannot be saved are refused for those reasons and no others) |
+| `bitcoin-own-coins.ts` | `confirmedCoinsOf`: the confirmed coins of the paying address, its change address and the receive address at each index taken for the person's own receiving, at most the largest coins one payment can prove and fit (`buildableCoins`), four reads at a time, a refund address that cannot be read counted as holding nothing; `paymentsSpendableBitcoin` and `paymentsBitcoinAddresses` are what the holdings and the executor read; `paymentsFreshBitcoin` is the fresh address a swap's refund pays |
 | `wallet-events.ts` | `createWalletEvents`: one change signal for the triage, the keystore and the registry |
 | `triage-store.ts` | `createTriageStore`: the address groups and counters in `<userData>/wallet/triage.json` (no loopback choice is written); a file it cannot read is set aside and its indexes kept; memory only in a private session, whose separate groups count from a random point at or above 2^30 (`privateSeparateStart`) |
 | `net-reads.ts` | `createNetReads`: the Crypto's chain, transaction and Bitcoin reads under `internal:wallet`, bound to the read-only codes and capped per site; its `broadcast` sends a payment the person just confirmed |
 | `wallet-decode.ts` | `createWalletDecoder`: the module's decoder run per call, with the Bitcoin decoder bound to the caller's addresses |
-| `btc-context.ts` | `btcContextOf`: the scripts the person owns and the network, for the Bitcoin decoder |
+| `btc-context.ts` | `btcContextOf`: the scripts the person owns (the receive addresses of the own indexes a payment names and the address a swap refund pays, which the Crypto proved) and the network, for the Bitcoin decoder |
 | `operation-rating.ts` | `rateOperation`: the operation score shown on a sheet; "not rated" unless both the contract and the address that gains power have a score |
 | `confirm-facts.ts` | `factsFromLine`: a decoder's line as the sheet's headline, rows and chips; `withNotes` adds words that came with a request as rows of its own box |
 | `connections.ts` | `createConnections`: `<userData>/wallet/connections.json`, one `{principal, code, connectedAt, how, switchedOff}` per grant, `switchedOff` naming the groups the person took back; `forget(origin, keeping)` (the record and the address choices of the site and its integrations, except the principals in `keeping`, the integrations that stay in the browser), `forgetPrincipals(principals)` (the same for integrations that were removed, and no other principal) and `forgetAllSites()`; memory only in a private session, and no page whose grants are not written is written |
@@ -81,7 +82,7 @@ main addresses, what they hold and the last things it signed, built by `wallet-s
 | `log-rows.ts` | `readLog`: a page of the signing log in the words a person reads, and the callers for the filter |
 | `account-connections.ts` | `choicesServedBy`, `sitesServedBy`, `forgetServed`: the sites an Account serves (by their choices and by who holds the grant), and ending their grant and dropping their choice when it is removed |
 | `wallet-service-seat.ts` | `seatWalletService`: keeps the service `installWalletCodes` built for a page that reads it later |
-| `balances.ts` | `createWalletBalances`: the one reader of what the main addresses hold; walks the person's node order itself, labels each answer from the node that gave it, keeps a 30 second memory per line and one read in flight per account and network; with `tokens` set it also reads each pinned token of the network in one batched call to Multicall3, for a payment's holdings |
+| `balances.ts` | `createWalletBalances`: the one reader of what the person's own addresses hold (the main range and the indexes taken for own receiving); walks the person's node order itself, labels each answer from the node that gave it, keeps a 30 second memory per line and one read in flight per account and network; with `tokens` set it also reads each pinned token of the network in one batched call to Multicall3, for a payment's holdings |
 | `balances-source.ts` | `balancesOverStandards`: wires the reader to the router, the built-in light client's proven read, the connection levels and the call tracker |
 | `wallet-readers.ts` | `publishWalletReaders`, `walletReaders()`: the service and the reader the popover reads once the wallet has started |
 | `wallet-addresses.ts` | `createDeriver`, `codesServedBy`: the address an Account's key has at an index of a code, spelled by the code's Crypto |
@@ -206,8 +207,19 @@ has that switch on; once one has, that its account works on sites in the window 
 window. An Account kept for private windows is neither listed nor read and no balance is asked. A wallet that has not started answers 'setting up',
 and the popover reads the wallet only when it is shown, never when it is made ahead.
 
-**One reader, one burst.** `balances.ts` reads the balances of the main addresses only: the first 20 indexes of each chain
-less every index a separate group holds, so no node sees a site's separate address beside the person's others. It takes the
+**One reader, one burst.** `balances.ts` reads the balances of the person's own addresses only: the first 20 indexes of each chain
+and every index the triage state lists as taken for the person's own receiving (`ownIndexes`: a Boltz swap's refund address is one,
+whatever its index), less every index a separate group holds, so no node sees a site's separate address beside the person's others.
+The list is what the wallet itself handed out, not a scan past the highest index taken: a scan would reach the separate addresses
+too. A code takes at most 100 such indexes (`MAX_OWN_INDEXES`, one more address on every read each), and past it the wallet refuses
+to give another rather than give an address the balance would not read. A payment spends from the address it was given, its change
+address and the receive address at each of those own indexes no separate group holds (`WalletService.ownIndexes`): only the payments principal, only on the
+built-in mnemonic Account, and only for an index an input of the transaction names, so a site, an integration and another Account never spend them. A payment that
+spends a refund's coin together with a coin of the paying address puts both in one transaction, and anyone who reads the chain, the payee and Boltz among them, can
+then tell that the two addresses belong to one wallet. The refund already links its address to the payment that funded the lockup; this links it to the paying address as well. In this build the person does not choose
+which coins a payment spends. A caller that takes a chain's
+amount from another reader names the chains it wants (`chains`), and the others are neither derived nor asked; a read of some chains is a flight of its
+own that waits for the others of the account and network, so the addresses are never asked twice. It takes the
 principal it reads as from its caller, walks the person's order of nodes with the router's provider option and labels the
 answer with the node that gave it. 'verified' comes only from the built-in light client's own reply for the value shown
 (`createEthProvenRead` in `../standards/builtin-providers/eth-net.ts`); every other node shows its name and level. Reads start

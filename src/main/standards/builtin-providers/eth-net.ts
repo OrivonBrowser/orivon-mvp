@@ -1,10 +1,11 @@
-// ETH_NET_0_1 answered by the light client Orivon ships, through the verifier host's requests to Ethereum: the reads of the
+// ETH_NET_0_1 answered by Helios, the light client Orivon ships, through the verifier host's requests to Ethereum: the reads of the
 // module and `sendRawTransaction`, which the host sends once to one execution server. Each function says which JSON-RPC method it
 // asks and how the reply becomes what the module declares.
 
 import { fail } from '../../../broker/errors.js'
 import { LIGHT_CLIENT_CANNOT_ANSWER, LOG_RANGE_TOO_WIDE } from '../../../protocols/verifier-host/eth-rpc-params.js'
 import type { EthNetwork, EthRpcReply } from '../../../protocols/verifier-host/protocol.js'
+import { HELIOS_NAME } from '../../integrations/builtins/network-nodes.js'
 import type { CodeProvider } from '../standard-router.js'
 import { failedWith, msLeft, routeOriginOf, servedForHost, type BuiltinEnvironment, type BuiltinVerifier } from './environment.js'
 import { array, bytes, hexOf, integer, log, orNull, quantity, record, text, transactionHash, transactionParam } from './eth-values.js'
@@ -174,7 +175,7 @@ async function sent (ask: () => Promise<EthRpcReply>): Promise<unknown> {
 export function createEthNetProvider (verifier: BuiltinVerifier, env: BuiltinEnvironment): CodeProvider {
   return {
     id: ETH_NET_PROVIDER_ID,
-    name: "Orivon's Ethereum light client",
+    name: HELIOS_NAME,
     where: 'this computer',
     codes: ['ETH_NET_0_1'],
     async call (_code, fn, args, context) {

@@ -10,6 +10,8 @@ export const TRIAGE_VERSION = 1
 
 /** The most main addresses a wallet reads per chain. A separate group's indexes start at this value, or at the state's `separateFrom`, so a burst over the main range never holds one. */
 export const MAX_ADDRESSES = 20
+/** The most indexes one code takes for the person's own receiving. Each is one more address every balance read asks about, and a read has a minute to finish. */
+export const MAX_OWN_INDEXES = 100
 export const MAX_GROUPS = 10_000
 export const MAX_CHOICES = 100_000
 const MAX_LABEL = 60
@@ -51,6 +53,11 @@ export interface TriageState {
   readonly choices: readonly SiteChoice[]
   readonly next: Readonly<Record<string, number>>
   /**
+   * The indexes of each code taken for an address of the person's own that no group holds (`takeUnusedIndex`), lowest first. The balance
+   * reads them beside the main range, so whatever lands there is counted wherever the index is. Left out while a code has none.
+   */
+  readonly ownIndexes?: Readonly<Record<string, readonly number[]>>
+  /**
    * Where a group other than the main one starts counting, in place of `MAX_ADDRESSES`. Left out, it starts there. A state that has
    * no file of its own (a private session's) sets it to a range the profile's counters never reach, so none of its groups can
    * hold an index the profile gave another site. Never written to a file or read from one.
@@ -67,6 +74,7 @@ export type TriageRefusal =
   | 'unknown-group'
   | 'exhausted'
   | 'too-many'
+  | 'moved'
 
 export type TriageEdit = { readonly ok: true, readonly state: TriageState } | { readonly ok: false, readonly reason: TriageRefusal }
 export type GroupAllocation = { readonly ok: true, readonly state: TriageState, readonly group: AddressGroup } | { readonly ok: false, readonly reason: TriageRefusal }
@@ -135,6 +143,39 @@ export function ensureIndex (state: TriageState, groupId: string, code: string):
     return assign(first.state, groupId, code)
   }
   return assign(state, groupId, code)
+}
+
+/** The indexes `takeUnusedIndex` took for a code, lowest first. */
+export function ownIndexesOf (state: TriageState, code: string): readonly number[] {
+  return state.ownIndexes !== undefined && Object.hasOwn(state.ownIndexes, code) ? state.ownIndexes[code] ?? [] : []
+}
+
+/** The indexes a group other than the main one holds for a code: addresses a site was given of its own, which nothing of the person's reads or spends. */
+export function separateIndexesOf (state: TriageState, code: string): ReadonlySet<number> {
+  return new Set(state.groups.filter((group) => group.id !== MAIN_GROUP_ID).flatMap((group) => indexOf(group, code) ?? []))
+}
+
+/** The indexes taken for the person's own receiving that no separate group holds: the ones whose coins the person's payments may spend. */
+export function spendableOwnIndexesOf (state: TriageState, code: string): readonly number[] {
+  const separate = separateIndexesOf(state, code)
+  return ownIndexesOf(state, code).filter((index) => !separate.has(index))
+}
+
+/**
+ * Takes the code's next unused index for an address that no group holds: the counter moves past it, so no group is ever given it, and
+ * the index is kept in `ownIndexes`, so the balance reads it wherever it lies. The edit is kept before the index is used. The index
+ * taken is the counter before the edit (`counterOf(state, code) - 1` after it). A code that has taken `MAX_OWN_INDEXES` is refused,
+ * never given an address the balance would not read. With `expected`, the index is taken only if it is the counter now: a caller that spelled
+ * the address of an index before taking it is refused 'moved' when the counter has run on since.
+ */
+export function takeUnusedIndex (state: TriageState, code: string, expected?: number): TriageEdit {
+  if (parseStandardCode(code) === null) return refuse('invalid-code')
+  const index = counterOf(state, code)
+  if (index >= HARDENED) return refuse('exhausted')
+  if (expected !== undefined && expected !== index) return refuse('moved')
+  const taken = ownIndexesOf(state, code)
+  if (taken.length >= MAX_OWN_INDEXES) return refuse('too-many')
+  return done({ ...state, next: { ...state.next, [code]: index + 1 }, ownIndexes: { ...state.ownIndexes, [code]: [...taken, index] } })
 }
 
 /** A new group with an index for each of `codes`: every code's next value, never one a group already holds. */

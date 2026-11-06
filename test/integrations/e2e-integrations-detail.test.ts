@@ -115,7 +115,7 @@ it('shows who an installed integration is, what it earned at install, what it ma
     expect(grantsOf(app).grants.find((item) => item.id === 'network-node')?.on).toBe(true)
 
     // What it uses: answered by the first provider the person ordered, a code nobody answers said so.
-    expect(await useLines(page)).toEqual(['Ethereum network (read) · answered by Ethereum light client', 'Bitcoin network · no provider yet'])
+    expect(await useLines(page)).toEqual(['Ethereum network (read) · answered by Helios', 'Bitcoin network · no provider yet'])
     expect(await page.locator('#section-uses .entry-use').first().locator('.link-btn').textContent()).toBe('Change')
     expect(await page.locator('#section-uses .entry-use').nth(1).locator('.link-btn').count()).toBe(0)
     expect(await texts(page, '#section-uses .badge')).toEqual(['Optional'])
@@ -126,7 +126,7 @@ it('shows who an installed integration is, what it earned at install, what it ma
 
     // [Change] opens the list: the browser's choice first, then the others.
     await page.locator('#section-uses .entry-use').first().locator('.link-btn').click()
-    expect(await texts(page, '#section-uses .provider-choice')).toEqual(['Browser default (Ethereum light client)', 'Spare node'])
+    expect(await texts(page, '#section-uses .provider-choice')).toEqual(['Browser default (Helios)', 'Spare node'])
     expect(await page.locator('#section-uses .provider-choice input').first().isChecked()).toBe(true)
     await page.locator('#section-uses .provider-choice', { hasText: 'Spare node' }).click()
     expect(await waitFor(async () => (await useLines(page))[0] === 'Ethereum network (read) · answered by Spare node')).toBe(true)
@@ -142,7 +142,7 @@ it('shows who an installed integration is, what it earned at install, what it ma
     await page.locator('#section-uses .entry-use').first().locator('.link-btn').click()
     expect(await page.locator('#section-uses .provider-choice input').nth(1).isChecked()).toBe(true)
     await page.locator('#section-uses .provider-choice', { hasText: 'Browser default' }).click()
-    expect(await waitFor(async () => (await useLines(page))[0] === 'Ethereum network (read) · answered by Ethereum light client')).toBe(true)
+    expect(await waitFor(async () => (await useLines(page))[0] === 'Ethereum network (read) · answered by Helios')).toBe(true)
     expect(grantsOf(app).providerOverrides).toEqual({})
     expect(await answering(app, DESK_PRINCIPAL)).toEqual(callerBefore)
     expect(mainOutput(app)).not.toContain('uncaught exception')
@@ -238,7 +238,7 @@ it('gives a built-in the same page with its switch and no Remove, the sites that
     expect(await app.evaluate(() => (globalThis as unknown as { __orivonDevGrantCode?: unknown }).__orivonDevGrantCode !== undefined)).toBe(true)
     expect(await grantCode(app, 'https://used.example', READ, ['read'])).toEqual(['read'])
     const page = await openEntry(app, chrome, HELIOS)
-    expect(await page.locator('h2.type-title').textContent()).toBe('Ethereum light client')
+    expect(await page.locator('h2.type-title').textContent()).toBe('Helios')
     expect(await page.locator('.entry-origin').textContent()).toBe('Built in')
     expect(await texts(page, '.entry-chips .badge')).toEqual(['Network node', READ, 'ETH_NET_0_1'])
     expect(await page.locator('#section-provides .connection').textContent()).toBe('Connection L2 · Orivon')
