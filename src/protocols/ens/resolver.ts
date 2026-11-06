@@ -7,7 +7,7 @@
 import { BaseError, ContractFunctionRevertedError, createPublicClient, custom, decodeErrorResult, decodeFunctionResult, encodeFunctionData, hexToBytes, parseAbi, toFunctionSelector, toHex } from 'viem'
 import type { Address, Hex } from 'viem'
 import { namehash, packetToBytes } from 'viem/ens'
-import { mostSpecificFailure, ResolutionError } from '../resolution/records.js'
+import { RESOLVER_TITLES, mostSpecificFailure, ResolutionError } from '../resolution/records.js'
 import type { NameRecord, ResolutionFailure } from '../resolution/records.js'
 import type { NameResolver } from '../resolution/providers.js'
 import { deadlineSignal, unlessAborted } from '../resolution/timing.js'
@@ -364,6 +364,7 @@ export function createEnsResolver (options: EnsResolverOptions): NameResolver {
 
   return {
     id: 'ens',
+    title: RESOLVER_TITLES.ens,
     namespaces: ['.eth'],
     unprovenAnswerBy: (outcome) => unprovenWord.get(outcome),
     async resolve (host, signal = new AbortController().signal) {

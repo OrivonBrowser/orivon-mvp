@@ -49,7 +49,8 @@ screen, or a kiosk) it waits and asks when one is, retrying every few seconds. T
 here downloads or installs a release.
 
 **The update button.** While a release newer than the running one is on offer, a button "Update Orivon" sits at the top
-left of the new-tab page, in every window of the profile, and stays until the running version catches up: "Not now",
+left of the new-tab page, in every window of the profile (under the dashboard notice bar when that shows, never over its
+words or buttons), and stays until the running version catches up: "Not now",
 Escape or a closed tab dismiss the question and leave the button. It is accent-filled, and its tooltip names both
 versions ("Orivon 0.0.12 is available. You have 0.0.11."). A press asks the same question again in the window it was
 pressed in (`askAgain`), though the version was already told: the two download buttons are in the panel, so the button
