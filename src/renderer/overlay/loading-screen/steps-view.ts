@@ -114,14 +114,24 @@ const failedWhy = (step: LoadStep): string => {
   return step.detail === undefined ? took : `${step.detail}, ${took}`
 }
 
-/** The steps of the current stage that did not work, folded ones counted, as one line; nothing when none failed. */
+/**
+ * The stage whose failures the line tells: the current step's own. A page being fetched reads the content stage instead, since the
+ * rows that did not serve the load fail there and the page step belongs to the one that did.
+ */
+function triedStageOf (steps: LoadSteps, current: LoadStep): LoadStage {
+  const attemptsBefore = steps.steps.some((step) => step.stage === 'page' && step !== current && step.state === 'failed')
+  return current.stage === 'page' && !attemptsBefore ? 'content' : current.stage
+}
+
+/** The steps that did not work in the stage the line is about, folded ones counted, as one line; nothing when none failed. */
 export function triedBefore (steps: LoadSteps, current: LoadStep | undefined): TriedView | undefined {
   if (current === undefined) return undefined
-  const failed = steps.steps.filter((step) => step.stage === current.stage && step !== current && step.state === 'failed')
-  const folded = current.stage === 'content' ? steps.folded ?? 0 : 0
+  const stage = triedStageOf(steps, current)
+  const failed = steps.steps.filter((step) => step.stage === stage && step !== current && step.state === 'failed')
+  const folded = stage === 'content' ? steps.folded ?? 0 : 0
   const count = failed.length + folded
   if (count === 0) return undefined
-  const [one, many] = TRIED_NOUNS[current.stage]
+  const [one, many] = TRIED_NOUNS[stage]
   const latest = failed.at(-1)
   const lines = [...(folded > 0 ? [`${String(folded)} earlier, not listed`] : []), ...failed.map((step) => `${step.by} (${failedWhy(step)})`)]
   if (count === 1 && latest !== undefined) {

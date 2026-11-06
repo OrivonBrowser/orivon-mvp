@@ -183,6 +183,16 @@ describe('the line of what was tried before', () => {
     expect(triedBefore(load([]), undefined)).toBeUndefined()
   })
 
+  it('tells a page being fetched the sources the content stage tried before, and its own failed attempts when it has them', () => {
+    const fetching = step({ stage: 'page', state: 'running', by: 'Gateways', label: 'Fetching /', startedMs: 20_000 })
+    const steps = load([NAME_DONE, failedRow("Orivon's IPFS node"), step({ stage: 'content', state: 'done', by: 'Gateways', startedMs: 13_000, endedMs: 13_001 }), fetching])
+    expect(triedBefore(steps, fetching)?.text).toBe("1 source tried before: Orivon's IPFS node (did not answer, 12 s)")
+    expect(triedBefore(load([NAME_DONE, step({ stage: 'content', state: 'done', endedMs: 5 }), fetching]), fetching)).toBeUndefined()
+    const refused = step({ stage: 'page', state: 'failed', by: 'Gateways', label: 'Fetching /', detail: 'refused', startedMs: 20_000, endedMs: 21_000 })
+    const again = step({ stage: 'page', state: 'running', by: 'Gateways', label: 'Fetching /', startedMs: 21_000 })
+    expect(triedBefore(load([NAME_DONE, failedRow('Node'), refused, again]), again)?.text).toBe('1 attempt tried before: Gateways (refused, 1 s)')
+  })
+
   it('leaves the current step out when it is the one that failed', () => {
     const only = failedRow('Node')
     expect(triedBefore(load([only], { ended: 'failed' }), only)).toBeUndefined()
