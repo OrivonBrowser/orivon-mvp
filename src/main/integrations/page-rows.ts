@@ -8,6 +8,7 @@ import { INSTALLABLE_CRYPTO_CODES, LISTABLE_CODES } from '../../integrations/dep
 import { backToBuiltIn } from '../../integrations/registry-edit.js'
 import { onePerIntegration, servingRows } from '../../integrations/serving.js'
 import { RECORD_TYPES } from '../../standards/record-types/index.js'
+import type { IntegrationMark } from '../../trust/integration-mark.js'
 import { accountKeyWords } from './account-words.js'
 import { askEachTimeId } from './builtins/link-schemes.js'
 import type { IntegrationHealth } from '../../integrations/health.js'
@@ -79,6 +80,8 @@ export interface PageRow {
   readonly blockList?: PageBlockList
   /** An installed Crypto or Address list whose tests at install all passed, with at least one that expected an answer. Set by the domain, not by `pageList`. */
   readonly verified?: true
+  /** What the Web3 Score providers say of the integration, drawn as a Web3, Web2.5, Web2 or Web? mark; absent for a row that is no integration's code to judge. Set by the domain (`./integration-marks.ts`), not by `pageList`. */
+  readonly mark?: IntegrationMark
 }
 
 export interface PageBlockList {

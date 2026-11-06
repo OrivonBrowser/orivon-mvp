@@ -34,6 +34,8 @@ import { KEPT_RECORDS_NOTE, Ordinals, keptSiteConfirm, keptSiteWords, numbered }
 import type { SetAsideOutcome } from './kept-set-aside.js'
 import { forgetHandler, sweepIdleChoices } from './link-scheme-rows.js'
 import { isVerifiedImplementation } from '../../integrations/grant-record.js'
+import { withMarks } from './integration-marks.js'
+import type { MarkFacts } from './integration-marks.js'
 import { defaultHealth, pageList, withBlockLists, withVerified } from './page-rows.js'
 import type { BlockListFacts, ModuleFacts } from './page-rows.js'
 import type { UsesBrowser, UsesSource } from './uses-facts.js'
@@ -115,6 +117,8 @@ export interface IntegrationsDomainDeps {
   readonly iconsOf?: (entries: readonly IntegrationEntry[]) => Promise<ReadonlyMap<string, string>>
   /** The per-provider switch "Use its block list". `set` answers whether the setting took it. Without it the rows have no switch. */
   readonly scoreFilters?: BlockListFacts & { readonly set: (id: string, on: boolean) => boolean }
+  /** What the Web3 Score providers say of each integration, as the mark its row wears. Without it the rows wear none. */
+  readonly marks?: MarkFacts
 }
 
 interface Request {
@@ -234,10 +238,11 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
           const kept = service.keptSites().map((site) => ({ origin: site.origin, records: site.records, words: keptSiteWords(site, service.keptHoldOf(site.origin).rows), confirm: keptSiteConfirm(site) }))
           for (const site of kept) reported.once(site.origin, () => noteProblem({ area: 'integration', summary: numbered(KEPT_RECORDS_NOTE, siteNumbers.of(site.origin)), code: 'grants-kept', detail: `${String(site.records)} record(s) of grants.json that this version cannot read are kept for ${site.origin}` }))
           const copies = service.setAsideCopies()
+          const marked = deps.marks === undefined ? listed : withMarks(listed, entries, deps.marks)
           const blocked = service.blockedFiles()
           const icons = await iconsOf(entries)
           return {
-            ...(deps.scoreFilters === undefined ? listed : withBlockLists(listed, deps.scoreFilters)),
+            ...(deps.scoreFilters === undefined ? marked : withBlockLists(marked, deps.scoreFilters)),
             ...(deps.scoreMix === undefined ? {} : { scoreMix: deps.scoreMix.get() }),
             ...(icons.size === 0 ? {} : { icons: Object.fromEntries(icons) }),
             ...(kept.length === 0 ? {} : { kept }),

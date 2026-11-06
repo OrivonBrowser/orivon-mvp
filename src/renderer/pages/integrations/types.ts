@@ -2,6 +2,7 @@
 // types are a copy of the ones main sends (`src/main/integrations/page-rows.ts`): a page imports types, never values,
 // from main, so a change to one is made in both.
 import type { IntegrationType } from '../../../contracts/integrations.js'
+import type { IntegrationMark } from '../../../trust/integration-mark.js'
 import type { Place } from './router.js'
 
 export type { IntegrationType }
@@ -65,6 +66,8 @@ export interface IntegrationRow {
   readonly blockList?: { readonly on: boolean, readonly note?: string }
   /** An installed Crypto or Address list whose tests at install all passed. */
   readonly verified?: true
+  /** What the Web3 Score providers say of the integration, as the mark its row wears (`src/trust/integration-mark.ts`); absent for a row that is no integration's code to judge. */
+  readonly mark?: IntegrationMark
 }
 
 /** A stored row of the page, by what addresses it. */
@@ -256,6 +259,8 @@ export interface SidebarItem {
   readonly id: string
   readonly label: string
   readonly place: Place
+  /** Draws the line's glyph, a new element at each call; the sidebar sizes it. */
+  readonly icon: () => SVGSVGElement
   /** A number shown beside the label; null shows none. */
   count?: (snapshot: Snapshot) => number | null
   /** True draws the amber dot. */

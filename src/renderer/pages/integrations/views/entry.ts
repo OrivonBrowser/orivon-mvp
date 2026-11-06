@@ -2,6 +2,7 @@
 // are the ones the integration has, one for each code, namespace or scheme it answers; everything else is the detail main
 // sends for it. The detail is asked for again whenever the registry changes, and the last one stays drawn meanwhile.
 import { h, replaceChildren } from '../../shared/dom.js'
+import { markChips } from '../../shared/integration-mark-view.js'
 import { serviceIcon } from '../../shared/service-icon.js'
 import { scoreWords } from '../entry-words.js'
 import { healthWords } from '../model.js'
@@ -37,7 +38,8 @@ function header (first: IntegrationRow, detail: EntryDetail | null, ctx: PageCon
     h('div', { className: 'entry-title' },
       serviceIcon(first.icon, first.name, 'row-tile', 'div', first.iconUrl),
       h('div', { className: 'entry-name' },
-        h('h2', { className: 'type-title', textContent: first.name }),
+        // What the Web3 Score providers say of the integration, beside its name; the offering site's own score is a chip below.
+        h('div', { className: 'entry-name-line' }, h('h2', { className: 'type-title', textContent: first.name }), ...markChips(first.mark)),
         origin(first, detail),
         detail === null ? h('p', { className: 'muted', textContent: healthWords(first.health) }) : chips(detail))),
     detail?.turnedOffByOrivon === undefined ? null

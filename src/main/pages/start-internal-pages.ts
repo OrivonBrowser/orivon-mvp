@@ -19,6 +19,7 @@ import { askCaller } from '../consent/ask-caller.js'
 import { seatedCryptoReplace } from '../wallet/crypto-replace-seat.js'
 import { dashboardCommands } from '../dashboard/dashboard-commands.js'
 import { integrationsDomain } from '../integrations/integrations-domain.js'
+import { integrationMarkFacts } from '../integrations/integration-marks.js'
 import { startIntegrationVerdicts } from '../integrations/start-integration-verdicts.js'
 import { livePaymentRules } from '../payments/payments-subsystem.js'
 import { librariesFacts } from '../libraries/library-rows.js'
@@ -156,6 +157,10 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
   }
   const integrations = ctx.integrations
   const health = ctx.integrationHealth
+  const integrationsChanged = (): void => { services.internalPages.publish('integrations.changed', undefined, ['settings']) }
+  // What the Web3 Score providers say of each integration: a report reads it, a row wears its mark, and an answer or a set of marks that changes a mark redraws the page.
+  const integrationMarks = integrationMarkFacts(startIntegrationVerdicts(integrations, services.scoreProvider, integrationsChanged), services.scoreMarks.lookup)
+  services.scoreMarks.onChange(integrationsChanged)
   const routes = ctx.routes
   if (routes === undefined) throw new Error('startInternalPages requires ctx.routes -- check routeSubsystem\'s position in subsystems.ts')
   // The host is published after the pages start, so it is read when a runner is asked about or opened.
@@ -312,6 +317,7 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
       openReport: (path, caller) => { services.windows.findOwner(caller.contents)?.tabs.openInternal('report', path) },
       showFile: (path) => { shell.showItemInFolder(path) },
       ...(health === undefined ? {} : { healthOf: health.healthOf }),
+      marks: integrationMarks,
       ...librariesFacts(ctx),
       ...detailDeps(ctx)
     }),
@@ -403,11 +409,8 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
   })
   extensions.prefs.onChange(() => { services.internalPages.publish('extensions.changed', undefined, ['settings']) })
   extensions.commandKeys.onChange(() => { services.internalPages.publish('extensions.changed', undefined, ['settings']) })
-  const integrationsChanged = (): void => { services.internalPages.publish('integrations.changed', undefined, ['settings']) }
   integrations.onChange(integrationsChanged)
   integrations.grants.onChange(integrationsChanged)
-  // What the Web3 Score providers say of each integration: a report reads it, and an answer that changes a row redraws the page.
-  startIntegrationVerdicts(integrations, services.scoreProvider, integrationsChanged)
   services.hidIntegrationDevices.onChange(integrationsChanged)
   health?.onChange(integrationsChanged)
   watchWallet(services, ctx)

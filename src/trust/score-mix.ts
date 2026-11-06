@@ -134,6 +134,8 @@ export function mixedVerdict (ordered: readonly ProviderVerdict[], mixOn: boolea
 export interface IntegrationKnown {
   readonly level: number
   readonly by: string
+  /** The address the shown provider's files are read from, which is where its marks are looked up. */
+  readonly address: string
   /** The id of the shown provider's own mark, when its evaluation names one; never another provider's. */
   readonly mark?: string
   /** Every provider's warnings, each named, as for a website. */
@@ -150,5 +152,5 @@ export function integrationKnownOf (settled: readonly ProviderVerdict[]): Integr
   const { shown, warnings, security } = mixVerdicts(judged, true)
   if (shown === null) return undefined
   const mark = lead.evaluation.mark
-  return { level: shown.level, by: shown.by, ...(mark === undefined ? {} : { mark }), warnings, security }
+  return { level: shown.level, by: shown.by, address: lead.provider.address, ...(mark === undefined ? {} : { mark }), warnings, security }
 }
