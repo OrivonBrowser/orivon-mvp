@@ -8,6 +8,7 @@ import { extensionPrincipal, integrationPrincipal } from '../broker/policy/princ
 import { parseStandardCode } from '../broker/policy/standard-code.js'
 import { BROWSER_SCOPE, DEFAULTED_TYPES, KEY_KIND_BY_TYPE, ONE_LIST_TYPES, STATES_BY_GROUP, entriesOf, entriesOfType, findEntry, groupOf, keysOf, scopeOfKey, widgetKey } from './registry-model.js'
 import type { EntryRef, EntryState, EntryUse, IntegrationEntry } from './registry-model.js'
+import { SHA256, identityOf } from './registry-identity.js'
 
 export type RegistryRefusal =
   | 'unknown-entry'
@@ -47,6 +48,8 @@ export interface NewBuiltIn {
   readonly placeholder?: true
   /** A few words on the list row: the node a built-in works through, the kind of keys an Account holds, the path an Address list derives. */
   readonly note?: string
+  /** The id of a mark the build bundles (`IntegrationEntry.icon`); never a path or an address. */
+  readonly icon?: string
   readonly installedAt: number
 }
 
@@ -83,9 +86,6 @@ export interface NewExtensionRow {
   readonly off?: boolean
 }
 
-/** `builtin:<name>`, or `builtin:std-<CODE>` for the module a standard code is defined by, whose codes are upper case. */
-const BUILT_IN_ID = /^builtin:[a-z0-9][a-z0-9-]{0,63}$|^builtin:std-[A-Z0-9_]{1,96}$/
-const SHA256 = /^[0-9a-f]{64}$/
 const MAX_KEY_LENGTH = 128
 
 const done = (entries: readonly IntegrationEntry[]): RegistryEdit => ({ ok: true, entries })
@@ -185,31 +185,6 @@ function commit (entries: readonly IntegrationEntry[], type: IntegrationType, ke
   }
   for (const row of settled) if (!placed.has(row.id)) result.push(row)
   return result
-}
-
-type Identity = Pick<IntegrationEntry, 'id' | 'name' | 'builtIn'> &
-Pick<Partial<IntegrationEntry>, 'principal' | 'origin' | 'declarationHash' | 'declaration' | 'provides' | 'uses' | 'library' | 'placeholder' | 'note'>
-
-/** Who the new row is, or why it cannot be a row of this type and key. */
-function identityOf (input: NewEntry, type: IntegrationType): Identity | RegistryRefusal {
-  if (input.builtIn) {
-    if (!BUILT_IN_ID.test(input.id) || input.name.length === 0) return 'invalid-entry'
-    return {
-      id: input.id,
-      name: input.name,
-      builtIn: true,
-      ...(input.placeholder === true ? { placeholder: true as const } : {}),
-      ...(input.provides === undefined ? {} : { provides: input.provides }),
-      ...(input.uses === undefined ? {} : { uses: input.uses }),
-      ...(input.library === undefined ? {} : { library: input.library }),
-      ...(input.note === undefined ? {} : { note: input.note })
-    }
-  }
-  const { declaration, origin } = input
-  const principal = integrationPrincipal(origin, declaration.id)
-  if (principal === null) return 'invalid-principal'
-  if (!SHA256.test(input.declarationHash) || (type !== 'tunnel' && !keysOf(declaration).includes(input.key))) return 'invalid-entry'
-  return { id: `${origin}#${declaration.id}`, name: declaration.name, builtIn: false, principal, origin, declarationHash: input.declarationHash, declaration }
 }
 
 /** An installed dashboard sees every integration the person installed, so it is never active because nothing else was: only choosing it, after its question, makes it so. */

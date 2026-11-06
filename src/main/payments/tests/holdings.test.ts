@@ -1,15 +1,17 @@
 import { describe, expect, it } from 'vitest'
 import { PAYMENTS_PRINCIPAL } from '../../../broker/policy/principal.js'
 import { BITCOIN_ASSET, ethereumAsset } from '../../../payments/assets.js'
-import { emptyTriageState } from '../../../wallet/address-groups.js'
-import type { BalanceQuery, BalanceSnapshot, ChainBalance } from '../../wallet/balances.js'
+import { MAX_ADDRESSES, emptyTriageState, takeUnusedIndex } from '../../../wallet/address-groups.js'
+import type { TriageState } from '../../../wallet/address-groups.js'
+import { createWalletBalances } from '../../wallet/balances.js'
+import type { BalanceDeps, BalanceQuery, BalanceSnapshot, ChainBalance } from '../../wallet/balances.js'
 import { MNEMONIC, accountOffer, freshSources } from '../../../wallet/tests/fixtures.js'
 import { createHoldings, mainAccountName } from '../holdings.js'
 
 const SITE = 'https://shop.eth'
 const ready = (units: bigint): ChainBalance => ({ state: 'ready', units, badge: { kind: 'verified' } })
 
-function rig (over: { change?: bigint | Error, testNetworks?: boolean, account?: boolean, snapshots?: Record<string, Partial<BalanceSnapshot>>, tokens?: Record<string, Record<string, ChainBalance>> } = {}) {
+function rig (over: { spendable?: bigint | Error | null, testNetworks?: boolean, account?: boolean, snapshots?: Record<string, Partial<BalanceSnapshot>>, tokens?: Record<string, Record<string, ChainBalance>> } = {}) {
   const queries: BalanceQuery[] = []
   const holdings = createHoldings({
     balances: () => ({
@@ -22,7 +24,7 @@ function rig (over: { change?: bigint | Error, testNetworks?: boolean, account?:
     account: async () => over.account === false ? undefined : { accountKey: 'builtin\nmain', derive: async () => null },
     triage: emptyTriageState,
     testNetworks: () => over.testNetworks === true,
-    ...(over.change === undefined ? {} : { bitcoinChange: async () => { if (over.change instanceof Error) throw over.change; return over.change ?? 0n } })
+    ...(over.spendable === undefined ? {} : { bitcoinSpendable: async () => { if (over.spendable instanceof Error) throw over.spendable; return over.spendable ?? undefined } })
   })
   return { holdings, queries }
 }
@@ -53,11 +55,65 @@ describe('what the person holds, for the planner', () => {
     expect(on.queries.map((query) => query.network)).toEqual(['mainnet', 'sepolia'])
   })
 
-  it('counts what sits at the change address of the paying index in the Bitcoin held, and ignores a change it could not read', async () => {
+  it('holds as Bitcoin what a payment can spend, and not what the balance reader shows beyond it: a refund at an address of the person\'s own is in the popover\'s total and not here', async () => {
+    const popover = { mainnet: { bitcoin: ready(50_000n + 900_000n) } }
+    expect(await rig({ snapshots: popover, spendable: 57_000n }).holdings(SITE)).toEqual([{ asset: BITCOIN_ASSET, balance: 57_000n }])
+    expect((await rig({ snapshots: popover }).holdings(SITE)).find((holding) => holding.asset.asset === 'BTC')?.balance).toBe(950_000n)
+  })
+
+  it('leaves the Bitcoin chain out of the balance read while the spendable reader answers for Bitcoin, and reads it when nothing else does', async () => {
+    const wired = rig({ spendable: 1n })
+    await wired.holdings(SITE)
+    expect(wired.queries[0]?.chains).toEqual(['ethereum'])
+    const bare = rig()
+    await bare.holdings(SITE)
+    expect(bare.queries[0]?.chains).toBeUndefined()
+  })
+
+  it('sends no Bitcoin read of the balance reader on a cold read, however many addresses were taken for refunds, and asks the spendable reader once', async () => {
+    let triage: TriageState = { ...emptyTriageState(), next: { BTC_0_1: MAX_ADDRESSES } }
+    for (let taken = 0; taken < 40; taken++) {
+      const made = takeUnusedIndex(triage, 'BTC_0_1')
+      if (!made.ok) throw new Error(made.reason)
+      triage = made.state
+    }
+    const routed: string[] = []
+    const derived: string[] = []
+    const balances = createWalletBalances({
+      nodesFor: (code) => code === 'ETH_NET_0_1' ? [{ id: 'node', name: 'A node' }] : [{ id: 'esplora', name: 'Esplora' }],
+      lightClientId: 'light-client',
+      callInternal: (async (_principal: string, code: string, fn: string) => {
+        routed.push(`${code}:${fn}`)
+        if (fn === 'getBalance') return '0x1'
+        if (fn === 'getUTXOs') return [{ txid: 'a', index: 0, sats: 1, height: 1 }]
+        throw new Error('not answered')
+      }) as BalanceDeps['callInternal'],
+      provenRead: async () => { throw new Error('the light client is not among the nodes') },
+      levelOf: () => null,
+      track: () => ({ id: 1, end: () => {} }),
+      waitWords: () => 'Asking the node',
+      now: () => 1_000_000
+    })
+    const spendable: string[] = []
+    const holdings = createHoldings({
+      balances: () => balances,
+      account: async () => ({ accountKey: 'builtin\nmain', derive: async (code, index) => { derived.push(`${code}:${String(index)}`); return `${code}${String(index)}` } }),
+      triage: () => triage,
+      testNetworks: () => false,
+      bitcoinSpendable: async (origin) => { spendable.push(origin); return 5_000n }
+    })
+    expect(await holdings(SITE)).toEqual([{ asset: ethereumAsset('mainnet', 'ETH'), balance: BigInt(MAX_ADDRESSES) }, { asset: BITCOIN_ASSET, balance: 5_000n }])
+    expect(routed.filter((call) => call.startsWith('BTC'))).toEqual([])
+    expect(derived.filter((call) => call.startsWith('BTC'))).toEqual([])
+    expect(routed.filter((call) => call === 'ETH_NET_0_1_READONLY:getBalance')).toHaveLength(MAX_ADDRESSES)
+    expect(spendable).toEqual([SITE])
+  })
+
+  it('holds no Bitcoin when the coins a payment spends cannot be read, never a zero or the balance reader\'s total', async () => {
     const snapshots = { mainnet: { bitcoin: ready(50_000n) } }
-    expect(await rig({ snapshots, change: 7_000n }).holdings(SITE)).toEqual([{ asset: BITCOIN_ASSET, balance: 57_000n }])
-    expect(await rig({ snapshots: { mainnet: {} }, change: 7_000n }).holdings(SITE)).toEqual([{ asset: BITCOIN_ASSET, balance: 7_000n }])
-    expect(await rig({ snapshots, change: new Error('no node') }).holdings(SITE)).toEqual([{ asset: BITCOIN_ASSET, balance: 50_000n }])
+    expect(await rig({ snapshots, spendable: new Error('no node') }).holdings(SITE)).toEqual([])
+    expect(await rig({ snapshots, spendable: null }).holdings(SITE)).toEqual([])
+    expect(await rig({ snapshots, spendable: 0n }).holdings(SITE)).toEqual([])
   })
 
   it('holds nothing when the wallet has no account to read', async () => {

@@ -160,7 +160,7 @@ async function begin (deps: ChannelExecutorDeps, nonces: NonceLedger, facilitato
   if (leg.facilitator !== facilitator) return refuse('not a leg of this facilitator')
   if (asset === undefined || asset.kind === 'bitcoin' || asset.test || out === undefined || out.kind !== 'token' || out.test || out.chainId !== asset.chainId) return refuse('the leg is not between assets of Ethereum that can be carried out here')
   if (leg.input !== prepared.input || prepared.output < leg.output) return refuse('the prepared leg is not the one that was confirmed')
-  if (!deps.receiptsProvable()) return refuse('the payment could not be checked: the light client is off')
+  if (!deps.receiptsProvable()) return refuse('the payment could not be checked: Helios, the Ethereum light client, is off')
   const payee = readPayee(input.destination)
   if ('reason' in payee) return refuse(`the payee is not one that can be paid: ${payee.message}`)
   const memo = deps.stepsOf(facilitator, leg, input.destination)

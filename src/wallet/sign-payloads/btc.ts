@@ -8,7 +8,8 @@ import { signSimple } from '../btc/bip322.js'
 import { readMessagePayload } from '../btc/message-frame.js'
 import { btcPath, coinOf, ECDSA_SCHEME, KIND_OF_PURPOSE, parseBtcPath, sameAccount, SCHNORR_SCHEME, type BtcPath } from '../btc/btc-paths.js'
 import { derivationsOf, readPsbt, viewInputs, type Derivation, type InputView } from '../btc/psbt-inspect.js'
-import { BTC_SWAP_REFUND, finishRefund, inspectSwapRefund, parseSwapRefundPath, refundDigest } from '../btc/swap-refund.js'
+import { BTC_SWAP_REFUND, finishRefund, inspectSwapRefund, parseSwapRefundPath, payeeIsKey, readRefundPayee, refundDigest } from '../btc/swap-refund.js'
+import type { InspectedRefund } from '../btc/swap-refund.js'
 import type { SignRequest } from '../account.js'
 
 export const BTC_PSBT = 'btc-psbt'
@@ -27,7 +28,7 @@ export interface BtcSigner {
   readonly auxRand?: Uint8Array
 }
 
-export type BtcSignRefusal = 'unsupported' | 'unreadable' | 'unproven' | 'sighash' | 'nothing-to-sign' | 'path' | 'failed'
+export type BtcSignRefusal = 'unsupported' | 'unreadable' | 'unproven' | 'sighash' | 'nothing-to-sign' | 'path' | 'payee' | 'failed'
 export type BtcSignResult = { readonly ok: true, readonly signature: Uint8Array } | { readonly ok: false, readonly reason: BtcSignRefusal }
 
 const refuse = (reason: BtcSignRefusal): BtcSignResult => ({ ok: false, reason })
@@ -137,16 +138,35 @@ function signPsbt (request: SignRequest, signer: BtcSigner): BtcSignResult {
 }
 
 /**
+ * Whether the one output of the refund pays an address of this seed: the key origin it names is a BIP-84 or BIP-86 path of the refund key's
+ * coin, and the key this signer derives there is the key it names and the one its script pays to. Nothing the payload says about whose
+ * address it is counts for more than that derivation.
+ */
+function payeeIsOwn (read: InspectedRefund, coin: 0 | 1, signer: BtcSigner): boolean {
+  const payee = readRefundPayee(read, coin)
+  if (payee === null || (payee.fingerprint !== 0 && payee.fingerprint !== signer.fingerprint)) return false
+  const key = signer.privateKeyAt(payee.path)
+  if (key === null) return false
+  try {
+    return payeeIsKey(payee, compressedPublicKey(key), read.payScript)
+  } finally {
+    key.fill(0)
+  }
+}
+
+/**
  * The refund of a swap: the key is the one at a swap-refund path and signs the leaf that names it, in a PSBT of one input and one output,
- * and nothing else. The payee is the Crypto's to judge: it knows the address the call was made for.
+ * and nothing else. The output must pay an address of this seed, proved here by derivation and never taken from the Crypto's word.
  */
 function signRefund (request: SignRequest, signer: BtcSigner): BtcSignResult {
-  if (!SCHEMES.has(request.scheme) || parseSwapRefundPath(request.path) === null) return refuse('path')
+  const refundPath = parseSwapRefundPath(request.path)
+  if (!SCHEMES.has(request.scheme) || refundPath === null) return refuse('path')
   const key = signer.privateKeyAt(request.path)
   if (key === null) return refuse('path')
   try {
     const read = inspectSwapRefund(request.payload, compressedPublicKey(key))
     if (!read.ok) return refuse(read.reason === 'unreadable' ? 'unreadable' : 'failed')
+    if (!payeeIsOwn(read, refundPath.coin, signer)) return refuse('payee')
     return { ok: true, signature: finishRefund(read, signSchnorr(refundDigest(read), key, signer.auxRand)) }
   } finally {
     key.fill(0)

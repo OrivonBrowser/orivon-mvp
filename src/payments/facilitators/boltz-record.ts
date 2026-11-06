@@ -4,9 +4,10 @@
 // coins are locked to it and no refund is signed from it.
 
 import { hex } from '@scure/base'
-import { encodeAddress } from '../../wallet/btc/btc-address.js'
+import { decodeAddress, encodeAddress, scriptKind } from '../../wallet/btc/btc-address.js'
+import { KIND_OF_PURPOSE, parseBtcPath } from '../../wallet/btc/btc-paths.js'
 import type { RefundTree } from '../../wallet/btc/swap-refund.js'
-import type { BoltzSwapRecord } from './boltz.js'
+import type { BoltzNetwork, BoltzSwapRecord } from './boltz.js'
 import { claimLeafScript, refundLeafScript, swapOutput } from './boltz-tree.js'
 
 export interface RebuiltSwap {
@@ -38,4 +39,15 @@ export function rebuildSwap (record: BoltzSwapRecord): RebuiltSwap | null {
   } catch {
     return null
   }
+}
+
+/**
+ * Whether `address` and `path` are a pair a refund can be paid to on `network`: a native segwit or taproot address of that network, and a
+ * BIP-84 or BIP-86 path of its coin type whose purpose is the address's kind. Only the shape: that the Account derives that address at that
+ * path is what the wallet and the signer prove when the refund is signed.
+ */
+export function refundAddressFits (address: string, path: string, network: BoltzNetwork): boolean {
+  const decoded = decodeAddress(address)
+  const parts = parseBtcPath(path)
+  return decoded !== null && parts !== null && !decoded.legacy && decoded.network === network && parts.coin === (network === 'mainnet' ? 0 : 1) && scriptKind(decoded.script) === KIND_OF_PURPOSE[parts.purpose]
 }

@@ -1,5 +1,5 @@
 // The three names a Website level goes by when a surface groups sites rather than rating one:
-// Level 1 is Web2, Levels 2 and 3 are Web2.5, Level 4 is Web3. The address bar's mark and the
+// Level 1 is Web2, Levels 2 and 3 are Web2.5, Level 4 is Web3. The mark (`web3-mark.ts`) and the
 // usage report both read it here, so the two can never disagree about which site is which.
 import type { ScoreLevel } from './website-level.js'
 

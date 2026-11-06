@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { fail } from '../../../broker/errors.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { BOLTZ_FACILITATOR_ID } from '../../../payments/facilitators/boltz.js'
@@ -7,15 +7,31 @@ import { THORCHAIN_ID } from '../../../payments/facilitators/thorchain.js'
 import { UNISWAP_ID } from '../../../payments/facilitators/uniswap.js'
 import { node, single } from '../../../payments/facilitators/tests/uniswap-node.js'
 import { amountInMaxOf } from '../../../payments/facilitators/uniswap-swap.js'
+import { PAYMENTS_PRINCIPAL } from '../../../broker/policy/principal.js'
+import { composeRoutes } from '../../../payments/compose.js'
+import { ASK, BTC as BTC_ASSET, hold, NOW as PLAN_NOW, pair, quoted, quoter, SUPPORTED, USDC } from '../../../payments/tests/fixtures.js'
 import { MULTICALL3 } from '../../../wallet/eth/eth-token-calls.js'
-import { emptyTriageState } from '../../../wallet/address-groups.js'
+import { MAX_OWN_INDEXES, allocateGroup, emptyTriageState } from '../../../wallet/address-groups.js'
+import { createWalletBalances } from '../../wallet/balances.js'
+import { paymentsFreshBitcoin, paymentsOwnBitcoin } from '../../wallet/bitcoin-own-coins.js'
+import { walletFixture } from '../../wallet/tests/wallet-fixture.js'
+import { firstHoldingsAccount } from '../holdings.js'
+import { publishWalletReaders } from '../../wallet/wallet-readers.js'
 import { PINNED_TOKENS } from '../../../wallet/eth/tokens.js'
 import { describeBuiltins } from '../../integrations/builtins/index.js'
 import { PAYMENT_KEY } from '../facilitator-registry.js'
-import { createPaymentsServices, storedRules } from '../payments-subsystem.js'
+import { createPaymentsServices, refundAddressOf, storedRules } from '../payments-subsystem.js'
 import type { PaymentsOptions, PaymentsServices } from '../payments-subsystem.js'
+import type { BoltzExecutorDeps } from '../executors/boltz.js'
 
 const SITE = 'https://shop.eth'
+const ACCEPT = (): undefined => undefined
+const NEVER_STOPPED = new AbortController().signal
+const made = vi.hoisted(() => ({ boltz: [] as unknown[] }))
+vi.mock('../executors/boltz.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../executors/boltz.js')>()
+  return { ...actual, createBoltzExecutor: (deps: Parameters<typeof actual.createBoltzExecutor>[0]) => { made.boltz.push(deps); return actual.createBoltzExecutor(deps) } }
+})
 const direct: IntegrationEntry = { id: DIRECT_TRANSFER_ID, type: 'payment', key: PAYMENT_KEY, builtIn: true, name: 'Direct transfer (built in)', scope: 'browser', state: 'on', order: 0, installedAt: 0 }
 const boltz: IntegrationEntry = { id: BOLTZ_FACILITATOR_ID, type: 'payment', key: PAYMENT_KEY, builtIn: true, name: 'Boltz (built in)', scope: 'browser', state: 'on', order: 1, installedAt: 0 }
 const uniswap: IntegrationEntry = { id: UNISWAP_ID, type: 'payment', key: PAYMENT_KEY, builtIn: true, name: 'Uniswap (on-chain)', scope: 'browser', state: 'on', order: 1, installedAt: 0 }
@@ -48,10 +64,10 @@ describe('the payments services', () => {
   it('ships the direct transfer, Boltz, THORChain and then Uniswap as built-in rows of the payment type, on from the first start', () => {
     const rows = describeBuiltins({ modules: [] }).filter((row) => row.type === 'payment')
     expect(rows).toEqual([
-      { builtIn: true, id: DIRECT_TRANSFER_ID, type: 'payment', key: 'payment', name: 'Direct transfer (built in)', installedAt: 0 },
-      { builtIn: true, id: BOLTZ_FACILITATOR_ID, type: 'payment', key: 'payment', name: 'Boltz (built in)', installedAt: 0 },
-      { builtIn: true, id: THORCHAIN_ID, type: 'payment', key: 'payment', name: 'THORChain (built in)', installedAt: 0 },
-      { builtIn: true, id: UNISWAP_ID, type: 'payment', key: 'payment', name: 'Uniswap (on-chain)', installedAt: 0 }
+      { builtIn: true, id: DIRECT_TRANSFER_ID, type: 'payment', key: 'payment', name: 'Direct transfer (built in)', installedAt: 0, icon: 'orivon' },
+      { builtIn: true, id: BOLTZ_FACILITATOR_ID, type: 'payment', key: 'payment', name: 'Boltz (built in)', installedAt: 0, icon: 'boltz' },
+      { builtIn: true, id: THORCHAIN_ID, type: 'payment', key: 'payment', name: 'THORChain (built in)', installedAt: 0, icon: 'thorchain' },
+      { builtIn: true, id: UNISWAP_ID, type: 'payment', key: 'payment', name: 'Uniswap (on-chain)', installedAt: 0, icon: 'uniswap' }
     ])
   })
 
@@ -233,5 +249,91 @@ describe('the rules the runner judges by when none are provided', () => {
     const context = storedRules(() => undefined).ruleContext({ symbol: 'ETH', decimals: 18 })
     expect(context.priceFee({ amount: 0n } as never)).toBe(0n)
     expect(context.priceFee({ amount: 21_000n } as never)).toBeUndefined()
+  })
+})
+
+describe('the address a refund asks the wallet for', () => {
+  it('is a fresh address of the person\'s own with its path, and the words of why when the wallet is not started or gave none', async () => {
+    expect(await refundAddressOf(() => undefined)(ACCEPT, NEVER_STOPPED)).toEqual({ ok: false, reason: 'the wallet is not started' })
+    const wallet = await walletFixture()
+    const readers = { service: wallet.service, balances: createWalletBalances({} as never) }
+    const first = await refundAddressOf(() => readers)(ACCEPT, NEVER_STOPPED)
+    expect(first).toMatchObject({ ok: true, path: "m/84'/0'/0'/0/1" })
+    for (let taken = 1; taken < MAX_OWN_INDEXES; taken++) expect(await refundAddressOf(() => readers)(ACCEPT, NEVER_STOPPED)).toMatchObject({ ok: true })
+    const atCap = await refundAddressOf(() => readers)(ACCEPT, NEVER_STOPPED)
+    expect(atCap).toEqual({ ok: false, reason: `the wallet already keeps ${String(MAX_OWN_INDEXES)} addresses of its own for refunds, the most its balance reads` })
+  })
+})
+
+describe('the Boltz executor the services build', () => {
+  it('is given the wallet to ask for the address a refund pays, which keeps the index it answers with and judges the address first', async () => {
+    const wallet = await walletFixture()
+    const readers = { service: wallet.service, balances: createWalletBalances({} as never) }
+    made.boltz.length = 0
+    services({ readers: () => readers })
+    const deps = made.boltz.at(-1) as BoltzExecutorDeps
+    expect(deps.refundAddress).toBeTypeOf('function')
+    expect(await deps.refundAddress?.(() => 'not for the swap', NEVER_STOPPED)).toEqual({ ok: false, reason: 'not for the swap' })
+    expect(wallet.triage.state().ownIndexes).toBeUndefined()
+    expect(await deps.refundAddress?.(ACCEPT, NEVER_STOPPED)).toMatchObject({ ok: true, path: "m/84'/0'/0'/0/1" })
+    expect(wallet.triage.state().ownIndexes).toEqual({ BTC_0_1: [1] })
+  })
+
+  it('asks no wallet while the wallet is not started, and says so', async () => {
+    made.boltz.length = 0
+    services()
+    const deps = made.boltz.at(-1) as BoltzExecutorDeps
+    expect(await deps.refundAddress?.(ACCEPT, NEVER_STOPPED)).toEqual({ ok: false, reason: 'the wallet is not started' })
+  })
+})
+
+describe('what the person holds for a payment, after a refund went to an address of their own', () => {
+  it('counts the coins a payment can spend and not the refund\'s, so the planner does not fund a route from them, while the wallet\'s total counts both', async () => {
+    const wallet = await walletFixture()
+    expect(await wallet.service.siteAddress(PAYMENTS_PRINCIPAL, 'BTC_0_1')).toMatchObject({ ok: true })
+    expect(wallet.triage.edit((state) => allocateGroup(state, { id: 'site', label: 'site', codes: ['BTC_0_1'] }))).toMatchObject({ ok: true })
+    const refund = await paymentsFreshBitcoin(wallet.service)(ACCEPT, NEVER_STOPPED)
+    const own = await paymentsOwnBitcoin(wallet.service)()
+    if (!refund.ok || own === null) throw new Error('the wallet gave no addresses')
+    expect(refund.path).toBe("m/84'/0'/0'/0/21")
+    const coins = new Map<string, number>([[own[0] as string, 40_000], [own[1] as string, 7_000], [refund.address, 900_000]])
+    const callInternal = (async (_principal: string, code: string, fn: string, args: readonly unknown[]) => {
+      if (code === 'BTC_NET_0_1_READONLY' && fn === 'getUTXOs') {
+        const sats = coins.get(String(args[0]))
+        return sats === undefined ? [] : [{ txid: 'ab'.repeat(32), index: 0, sats, height: 1 }]
+      }
+      if (fn === 'getBalance') return '0x0'
+      throw fail('unavailable', 'no')
+    }) as never
+    const balances = createWalletBalances({
+      nodesFor: (code) => [{ id: code === 'ETH_NET_0_1' ? 'light' : 'esplora', name: 'node' }],
+      lightClientId: 'light',
+      callInternal,
+      provenRead: async () => ({ value: '0x0', proven: true, block: 1 }),
+      levelOf: () => null,
+      track: () => ({ id: 1, end: () => {} }),
+      waitWords: () => '',
+      now: () => 1_800_000_000_000
+    })
+    const readers = { service: wallet.service, balances }
+    publishWalletReaders(readers)
+    try {
+      const r = services({ readers: () => readers, callInternal: () => callInternal, triage: wallet.triage.state })
+      const held = await r.services.holdings(SITE)
+      expect(held).toEqual([{ asset: { code: 'BTC_0_1', asset: 'BTC' }, balance: 47_000n }])
+
+      const account = await firstHoldingsAccount(wallet.service)
+      if (account === undefined) throw new Error('no account')
+      const popover = await balances.read({ principal: 'internal:wallet', accountKey: account.accountKey, network: 'mainnet', triage: wallet.triage.state(), derive: account.derive })
+      // The wallet's total reads the receive addresses, the refund's among them; the change address is spendable and is not one of them.
+      expect(popover.bitcoin).toMatchObject({ state: 'ready', units: 940_000n })
+
+      const route = (): ReturnType<typeof quoter> => quoter('thorchain', [pair(BTC_ASSET, USDC)], (request) => [quoted(request, { input: 100_000n })])
+      const planned = async (holdings: typeof held) => (await composeRoutes({ ask: ASK, supported: SUPPORTED, now: PLAN_NOW, quoters: [route()], holdings })).routes
+      expect(await planned(held)).toEqual([])
+      expect((await planned([hold(BTC_ASSET, 940_000n)])).length).toBeGreaterThan(0)
+    } finally {
+      publishWalletReaders(undefined)
+    }
   })
 })
