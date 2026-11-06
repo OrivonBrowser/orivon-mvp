@@ -13,7 +13,7 @@ export const budgetsSection: EntrySection = {
   render: (_rows, ctx, entry) => {
     const rows = entry.budgets ?? []
     if (rows.length === 0 || entry.turnedOffByOrivon !== undefined) return null
-    return frame('budgets', 'Daily limits', h('ul', { className: 'budgets' }, ...rows.map((row) => {
+    return frame('budgets', 'Daily limits', h('ul', { className: 'entry-list budgets' }, ...rows.map((row) => {
       const item = budgetItem(row, {
         mark: (control, kind) => { control.dataset['focus'] = `${entry.id}\n${row.code}\n${row.group}:budget-${kind}` },
         set: (dailyBudget) => { command(ctx, 'setBudget', { id: entry.id, code: row.code, group: row.group, dailyBudget }) }
