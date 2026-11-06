@@ -19,7 +19,7 @@ import type { PaymentPorts } from './direct-transfer.js'
 import { abandonEthereum, adoptEthereum, advanceEthereum } from './ethereum-transfer.js'
 import type { EthereumDeps } from './ethereum-transfer.js'
 import type { ConfirmedLeg, LegExecutor, LegState, Payer, SentStep } from './executor.js'
-import { createGraces, isConfirmedLeg, LegError, refuse, refuseFee } from './executor.js'
+import { createGraces, isConfirmedLeg, LegError, refuse, refuseFee, refuseFeeBounds } from './executor.js'
 import type { NonceLedger } from './nonce-ledger.js'
 import { createNonceLedger } from './nonce-ledger.js'
 import { PortError } from './ports.js'
@@ -177,7 +177,7 @@ async function begin (deps: UniswapExecutorDeps, nonces: NonceLedger, input: Con
   if (await ports.eth.chainId(signal) !== chainId) return refuse('the wallet is not on the network of this payment')
   const from = await ports.eth.address(payer, signal)
   const fees = await ports.eth.fees(signal)
-  if (!ethFeesInBounds(fees)) return refuse('the network asks a fee above what Orivon pays')
+  if (!ethFeesInBounds(fees)) return refuseFeeBounds(fees)
   const run: Run = { deps, nonces, ports, payer, chainId, from, fees, leg, signal, ...(input.sent === undefined ? {} : { sent: input.sent }) }
   checkTime(run)
 
@@ -200,7 +200,8 @@ async function begin (deps: UniswapExecutorDeps, nonces: NonceLedger, input: Con
     // Ether must cover every transaction of the leg at the most each may be given: the same figure the planner reserved, for the allowances this swap lacks.
     const early = pair.input.kind === 'coin' ? await gasFor(run, swap, SWAP_GAS_LIMIT) : undefined
     const feeCap = early === undefined ? gasReserve({ kind: 'swap', approvals: approvals.length }, fees) : early * fees.maxFeePerGas
-    if (pair.input.kind === 'coin' ? coin < swap.value + feeCap : held < cap || coin < feeCap) return refuseFee()
+    if (pair.input.kind === 'token' && held < cap) return refuseFee('input')
+    if (pair.input.kind === 'coin' ? coin < swap.value + feeCap : coin < feeCap) return refuseFee()
 
     const turn: Turn = { floor }
     for (const approval of approvals) await approve(run, turn, approval)

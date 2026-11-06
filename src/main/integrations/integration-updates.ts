@@ -200,7 +200,7 @@ export function createIntegrationUpdates (deps: IntegrationUpdatesDeps, turns: T
 
   async function plan (origin: string, hintedUrl: string): Promise<UpdatePlan | undefined> {
     const planned = await buildInstallPlan(planDeps, { hintedUrl, boundMs: BOUND_MS })
-    return planned.ok && planned.plan.origin === origin ? planUpdate(deps, heldAt(origin), planned.plan, deps.integrations.grants.keepsBundleOf(origin)) : undefined
+    return planned.ok && planned.plan.origin === origin ? planUpdate(deps, heldAt(origin), planned.plan, deps.integrations.grants.bundleHoldFor(origin)) : undefined
   }
 
   /** Records that a record this version cannot read holds the site's integrations back, and notes it once for the version offered, where the person and a report can read it. */
@@ -316,7 +316,7 @@ export function createIntegrationUpdates (deps: IntegrationUpdatesDeps, turns: T
       const looked = await checkPublisher(origin, held, signal)
       if (looked === 'unproven') return { refused: nameNotProven(NOT_PROVEN) }
       if (looked !== 'ok') return 'none'
-      const update = planUpdate(deps, held, planned.plan, deps.integrations.grants.keepsBundleOf(origin))
+      const update = planUpdate(deps, held, planned.plan, deps.integrations.grants.bundleHoldFor(origin))
       if (update.refusals[0] !== undefined) {
         noteRefusedAdds(update.refusals.map((refusal) => refusal.code))
         return { refused: update.refusals[0] }

@@ -169,6 +169,16 @@ export class RegistryStore {
   }
 
   /**
+   * How the rows kept hold the site `origin`: by a row this build could not read, or one that names no site, or a list that cannot be used, or only by readable
+   * rows past the cap; undefined when none does. It is `holdsUnreadable` with the reason.
+   */
+  holdForOrigin (origin: string): UnreadHold | undefined {
+    if (!this.holdsUnreadable(origin)) return undefined
+    if (this.#blocked.has(INSTALLED_FILE) || this.#namesNoSite) return 'unreadable'
+    return this.#layout.unread.filter((row) => row.origins.includes(origin)).every((row) => row.past === true) ? 'past-cap' : 'unreadable'
+  }
+
+  /**
    * How the rows kept hold the id `id`, as the registry spells it: by a row this build could not read, or only by readable rows past the cap, which it
    * reads no further; undefined when none does.
    */
