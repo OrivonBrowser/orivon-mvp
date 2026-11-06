@@ -36,7 +36,7 @@ class FakeWorker implements ComponentWorker {
 function recordingRuntime (): { runtime: ReturnType<typeof createHostRuntime>, bridge: HostBridge, dispatchers: Map<string, HostDispatch> } {
   const runtime = createHostRuntime(LAUNCH.codes)
   const dispatchers = new Map<string, HostDispatch>()
-  const bridge: HostBridge = { ...runtime.bridge, provide: (code, names, dispatch, abort) => { dispatchers.set(code, dispatch); runtime.bridge.provide(code, names, dispatch, abort) } }
+  const bridge: HostBridge = { ...runtime.bridge, provide: (code, names, dispatch, abort, pull) => { dispatchers.set(code, dispatch); runtime.bridge.provide(code, names, dispatch, abort, pull) } }
   return { runtime, bridge, dispatchers }
 }
 

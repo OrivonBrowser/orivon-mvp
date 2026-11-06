@@ -25,6 +25,11 @@ export const TUNNEL_STREAM = { windowBytes: 256 * 1024, frameBytes: 64 * 1024 } 
 export type ToIntegration =
   | { readonly type: 'call', readonly id: number, readonly code: string, readonly fn: string, readonly args: readonly unknown[], readonly depth: number, readonly deadlineAt: number }
   | { readonly type: 'cancel', readonly id: number }
+  /** Asks for the next item of the stream the integration answered call `id` with (a `reply` with `stream`), one read at a time. */
+  | { readonly type: 'pull', readonly id: number }
+  /** The answer to the integration's own `pull` of the stream it opened with the `call-code` `id`. */
+  | { readonly type: 'step', readonly id: number, readonly ok: true, readonly done: boolean, readonly value: unknown }
+  | { readonly type: 'step', readonly id: number, readonly ok: false, readonly code: OrivonErrorCode }
   | { readonly type: 'answer', readonly id: number, readonly ok: true, readonly value: unknown }
   | { readonly type: 'answer', readonly id: number, readonly ok: false, readonly code: OrivonErrorCode }
   | { readonly type: 'tunnel-open', readonly id: number, readonly host: string, readonly port: number, readonly isolation: string }
@@ -37,9 +42,20 @@ export type ToIntegration =
 export type FromIntegration =
   | { readonly type: 'ready', readonly provides: readonly string[], readonly tunnel?: true }
   | { readonly type: 'reply', readonly id: number, readonly ok: true, readonly value: unknown }
+  /** The function returned an async iterable: the integration holds it under `id` and gives its items to a `pull` one at a time. */
+  | { readonly type: 'reply', readonly id: number, readonly ok: true, readonly stream: true }
   | { readonly type: 'reply', readonly id: number, readonly ok: false, readonly code: OrivonErrorCode }
+  /** The answer to the browser's `pull` of the stream held under `id`: an item, or with `done` the final value. */
+  | { readonly type: 'step', readonly id: number, readonly ok: true, readonly done: boolean, readonly value: unknown }
+  | { readonly type: 'step', readonly id: number, readonly ok: false, readonly code: OrivonErrorCode }
   | { readonly type: 'use', readonly id: number, readonly codes: readonly string[], readonly groups?: readonly string[] }
-  | { readonly type: 'call-code', readonly id: number, readonly code: string, readonly fn: string, readonly args: readonly unknown[], readonly serving?: number }
+  /**
+   * With `stream`, a function that streams its result: no `answer` comes back. The browser opens the stream and the integration reads it with `pull`
+   * (a failure to open is the answer to the first one) and ends it with `cancel`, both naming `id`.
+   */
+  | { readonly type: 'call-code', readonly id: number, readonly code: string, readonly fn: string, readonly args: readonly unknown[], readonly serving?: number, readonly stream?: true }
+  | { readonly type: 'pull', readonly id: number }
+  | { readonly type: 'cancel', readonly id: number }
   | { readonly type: 'tunnel-opened', readonly id: number, readonly ok: boolean }
   /** A component's background instance ended by itself, in `failure` or by returning (none); the document starts it again on its own wait. */
   | { readonly type: 'background-ended', readonly failure?: OrivonErrorCode }
@@ -103,12 +119,27 @@ export function parseFromIntegration (data: unknown): Parsed<FromIntegration> {
       return { ok: true, message: { type, provides: [...data.provides as string[]], tunnel: true } }
     }
     case 'reply': {
-      const extra = keysOnly(data, ['type', 'id', 'ok', 'value', 'code'])
+      const extra = keysOnly(data, ['type', 'id', 'ok', 'value', 'code', 'stream'])
       if (extra !== undefined) return refuse(id, extra)
       if (!isId(id)) return refuse(undefined, 'a reply names the call it answers')
+      if (data.stream !== undefined) return data.stream === true && data.ok === true && !Object.hasOwn(data, 'value') && !Object.hasOwn(data, 'code') ? { ok: true, message: { type, id, ok: true, stream: true } } : refuse(id, 'a stream is an answer with no value and no code')
       if (data.ok === true) return Object.hasOwn(data, 'code') ? refuse(id, 'an answer carries no code') : { ok: true, message: { type, id, ok: true, value: data.value } }
       if (data.ok !== false || Object.hasOwn(data, 'value')) return refuse(id, 'ok is true or false, and a failure carries a code only')
       return { ok: true, message: { type, id, ok: false, code: replyCodeOf(data.code) } }
+    }
+    case 'step': {
+      const extra = keysOnly(data, ['type', 'id', 'ok', 'done', 'value', 'code'])
+      if (extra !== undefined) return refuse(id, extra)
+      if (!isId(id)) return refuse(undefined, 'a step names the stream it answers')
+      if (data.ok === true) return typeof data.done === 'boolean' && !Object.hasOwn(data, 'code') ? { ok: true, message: { type, id, ok: true, done: data.done, value: data.value } } : refuse(id, 'a step says whether the stream is done, and carries no code')
+      if (data.ok !== false || Object.hasOwn(data, 'value') || Object.hasOwn(data, 'done')) return refuse(id, 'ok is true or false, and a failure carries a code only')
+      return { ok: true, message: { type, id, ok: false, code: replyCodeOf(data.code) } }
+    }
+    case 'pull':
+    case 'cancel': {
+      const extra = keysOnly(data, ['type', 'id'])
+      if (extra !== undefined) return refuse(id, extra)
+      return isId(id) ? { ok: true, message: { type, id } } : refuse(undefined, `${type} names a stream`)
     }
     case 'use': {
       const extra = keysOnly(data, ['type', 'id', 'codes', 'groups'])
@@ -120,13 +151,13 @@ export function parseFromIntegration (data: unknown): Parsed<FromIntegration> {
       return { ok: true, message: { type, id, codes: [...data.codes], groups: [...data.groups] } }
     }
     case 'call-code': {
-      const extra = keysOnly(data, ['type', 'id', 'code', 'fn', 'args', 'serving'])
+      const extra = keysOnly(data, ['type', 'id', 'code', 'fn', 'args', 'serving', 'stream'])
       if (extra !== undefined) return refuse(id, extra)
       if (!isId(id)) return refuse(undefined, 'a request has an id')
       if (typeof data.code !== 'string' || parseStandardCode(data.code) === null || !isUsableName(data.fn) || !isArgs(data.args)) return refuse(id, 'call-code names a code, a function and a list of arguments')
-      if (data.serving === undefined) return { ok: true, message: { type, id, code: data.code, fn: data.fn, args: [...data.args] } }
-      if (!isId(data.serving)) return refuse(id, 'serving is the id of a call')
-      return { ok: true, message: { type, id, code: data.code, fn: data.fn, args: [...data.args], serving: data.serving } }
+      if (data.stream !== undefined && data.stream !== true) return refuse(id, 'stream is true when the function streams its result')
+      if (data.serving !== undefined && !isId(data.serving)) return refuse(id, 'serving is the id of a call')
+      return { ok: true, message: { type, id, code: data.code, fn: data.fn, args: [...data.args], ...(data.serving === undefined ? {} : { serving: data.serving }), ...(data.stream === undefined ? {} : { stream: true as const }) } }
     }
     case 'tunnel-opened': {
       const extra = keysOnly(data, ['type', 'id', 'ok'])
@@ -160,9 +191,17 @@ export function parseToIntegration (data: unknown): Parsed<ToIntegration> {
       if (typeof depth !== 'number' || !Number.isSafeInteger(depth) || depth < 1 || typeof deadlineAt !== 'number' || !Number.isFinite(deadlineAt)) return refuse(id, 'call carries its depth and its deadline')
       return { ok: true, message: { type, id, code, fn, args: [...args], depth, deadlineAt } }
     }
-    case 'cancel': {
+    case 'cancel':
+    case 'pull': {
       const extra = keysOnly(data, ['type', 'id'])
       return extra === undefined ? { ok: true, message: { type, id } } : refuse(id, extra)
+    }
+    case 'step': {
+      const extra = keysOnly(data, ['type', 'id', 'ok', 'done', 'value', 'code'])
+      if (extra !== undefined) return refuse(id, extra)
+      if (data.ok === true) return typeof data.done === 'boolean' && !Object.hasOwn(data, 'code') ? { ok: true, message: { type, id, ok: true, done: data.done, value: data.value } } : refuse(id, 'a step says whether the stream is done, and carries no code')
+      if (data.ok !== false || Object.hasOwn(data, 'value') || Object.hasOwn(data, 'done')) return refuse(id, 'ok is true or false, and a failure carries a code only')
+      return { ok: true, message: { type, id, ok: false, code: replyCodeOf(data.code) } }
     }
     case 'answer': {
       const extra = keysOnly(data, ['type', 'id', 'ok', 'value', 'code'])

@@ -71,7 +71,7 @@ describe('dispatchFs/dispatchApp/dispatchId fail closed on an unrouted method, i
     const broker = stubBroker([])
     const event = frameFor(APP)
 
-    await expect(dispatchUse(broker, APP, UNROUTED as unknown as UseControlMethod, {}, undefined, event, undefined, new AbortController().signal, undefined))
+    await expect(dispatchUse(broker, APP, UNROUTED as unknown as UseControlMethod, 'request-1', {}, undefined, event, undefined, new AbortController().signal, undefined))
       .rejects.toMatchObject({ code: 'internal' })
   })
 

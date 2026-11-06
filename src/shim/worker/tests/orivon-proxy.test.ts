@@ -247,6 +247,16 @@ describe('orivon.use from a Worker', () => {
     expect(utxo?.value.methods).toEqual(['getUTXOs'])
   })
 
+  it('answers a function of a code that streams its result as unavailable, and ends the stream it was given', async () => {
+    const cancel = vi.fn()
+    const stream = Object.freeze(Object.assign(Object.create(null) as Record<PropertyKey, unknown>, { result: Promise.resolve(1), cancel, [Symbol.asyncIterator]: () => ({}) }))
+    const client = connectUse(async () => codeHandle('STREAM_0_1', { watch: async () => stream }))
+    const handle = await client.use('STREAM_0_1') as Record<string, Method>
+
+    await expect(handle.watch?.()).rejects.toMatchObject({ name: 'OrivonError', code: 'unavailable' })
+    expect(cancel).toHaveBeenCalledTimes(1)
+  })
+
   it('releases a code handle with the port: nothing is closed, even by a function named close', async () => {
     const close = vi.fn(async () => undefined)
     const client = connectUse(async () => codeHandle('WEB3_SCORE_0_1', { websiteScore: async () => 1, close }))

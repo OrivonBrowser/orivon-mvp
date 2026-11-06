@@ -5398,3 +5398,39 @@ PT-S11-31b-4  A consensus server the person named is asked alone for the Gnosis 
   Status:    open
 ````
 
+### S11-02b A function that streams its result reaches a page, a worker and an integration as a stream read one item at a time, and ends when the page cancels, leaves, or loses its grant
+
+````
+PT-S11-02b-1  A page that reads a streamed result with for await sees each item as the provider makes it, not all of them at the end, and leaving the loop stops the provider
+  Added:     2026-11-05, S11-02b, branch wip/int-S11-02b
+  Check:     That the items of a stream reach a page one by one as they are made, through the page, the preload, the browser's control channel, the router, the host's channel and the provider's page, and that a break out of the loop reaches the provider's page
+  Why here:  The unit tests give each hop a double that answers at once. Only a real window shows the pace of the items, which a hop that waited for the whole stream before it passed one on would hide, and the provider's page being told the stream was withdrawn
+  Setup:     A test build of this branch (node scripts/build-e2e.mjs) on Windows, macOS and Linux, each with a fresh profile, the site of test/apps/integrations/stream-site/ served as streams.eth with its standards and its integrations installed (copy a first), a bare site on a loopback address that holds the watch group of STREAM_0_1@streams.eth, and a page of that site with a Start button that calls handle.trickle(20, 500) in a for await loop writing each number to the page with the time, and a Stop button that leaves the loop after the third number
+  Steps:     1. Open the page and press Start. 2. Watch the numbers appear for five seconds. 3. Press Start again and press Stop after the third number. 4. Read, from the provider's page record (the host seam's call of nodeState), what was started, withdrawn and given back
+  Expected:  Step 2: a number about every half second, the first at once, and the page stays usable between them. Step 3: after Stop no number appears, and the page shows no error. Step 4: trickle was started twice, withdrawn once (by the Stop) and given back once
+  Failure:   All the numbers at the end of ten seconds: a hop waits for the whole stream. A number after Stop: the cancel did not reach the provider or the page kept reading. An error on Stop: leaving a loop is reported as a failure
+  Evidence:  A screen recording of steps 1 to 3 with the timestamps on screen on each system, and the page record of step 4
+  Status:    open
+
+PT-S11-02b-2  Taking a use back in the site info while a stream is under way ends the stream with denied within a second, on every system
+  Added:     2026-11-05, S11-02b, branch wip/int-S11-02b
+  Check:     That a grant taken back by a person with the Uses switch reaches a stream already open, ends it with denied and tells the provider's page, and that nothing is delivered after the switch
+  Why here:  The unit tests revoke a grant through the ledger. Only the real site info popover, the real tab and a stream under way show the switch reaching the stream the page holds, and the page's next read throwing the code a person's choice makes
+  Setup:     The setup of PT-S11-02b-1, with a Start button that calls handle.trickle(1000, 200) and writes each number and the code of the error the loop ended with
+  Steps:     1. Open the page and press Start. 2. After the fifth number open the site info popover, the Uses page, and switch STREAM_0_1@streams.eth (watch) off. 3. Close the popover and read the page. 4. Read the provider's page record
+  Expected:  Step 3: no number arrives after the switch, within about a second of it, and the page shows the error code denied. Step 4: trickle was withdrawn
+  Failure:   Numbers that go on after the switch: the grant is checked at the start of a stream only. An error other than denied: the page cannot tell a person's choice from a failure of the provider
+  Evidence:  A screen recording of steps 1 to 3 on each system, and the page record of step 4
+  Status:    open
+
+PT-S11-02b-3  A stream whose page navigates away or closes is ended and the provider's page is told, however many integrations lie between
+  Added:     2026-11-05, S11-02b, branch wip/int-S11-02b
+  Check:     That the browser ends a stream when the tab that asked for it leaves the site or closes, within a few seconds, and that the end reaches the provider's page through an integration that reads the stream, so no provider is left producing numbers nobody reads
+  Why here:  The unit tests move the clock under a double of the tab. Only a real tab that navigates and closes shows the browser noticing, and only the real hosts of two integrations show the end crossing both channels
+  Setup:     The setup of PT-S11-02b-1, with a Start button that calls handle.pipe(1000, 200) of PIPE_0_1@streams.eth (the site's pipe page, which reads STREAM_0_1@streams.eth) in a for await loop
+  Steps:     1. Open the page and press Start. 2. After the third number navigate the tab to another site. 3. After ten seconds read the provider's page record and the pipe page's record. 4. Open the page again, press Start, and close the tab after the third number. 5. After ten seconds read both records again
+  Expected:  Steps 3 and 5: the pipe page's record says pipe was withdrawn and given back, and the provider's says trickle was withdrawn and given back, once more each time
+  Failure:   A record with no withdrawal after ten seconds: the stream was left running until the longest time a stream may run, holding one of the sixteen places its code has among the calls in flight
+  Evidence:  The two records after step 3 and after step 5 on each system
+  Status:    open
+````

@@ -18,6 +18,7 @@
 // ever reaches the main world; only installOrivon's own compiled body does.
 
 import type { OrivonErrorCode } from '../../contracts/errors.js'
+import type { StreamSource } from './main-world-code-stream.js'
 import type { FileStat, LookupAddress, SecureHandshake, SendRefusal } from '../../contracts/handles.js'
 import type { BindScope, CapabilityRequest, SecureConnectOptions } from '../../contracts/index.js'
 import type { ResponseEnvelope } from '../../contracts/ipc.js'
@@ -94,6 +95,8 @@ export interface MainWorldDirectoryBridge {
 export interface MainWorldCodeSpec {
   readonly code: string
   readonly functions: readonly string[]
+  /** The functions among `functions` that stream their result, which the handle gives as a `CodeStream`. Absent when none does. */
+  readonly streams?: readonly string[]
 }
 
 /**
@@ -271,6 +274,8 @@ export interface MainWorldBridge {
   useRequest: (codes: readonly string[], groups?: readonly string[]) => Promise<ReadonlyArray<MainWorldCodeSpec | null>>
   /** One function of one granted code (`use.call`); `onAbandon` registers the page's withdrawal, which sends `use.cancel`. */
   useCall: (code: string, fn: string, args: readonly unknown[], onAbandon?: (listener: () => void) => void) => Promise<unknown>
+  /** One function of one granted code that streams its result (`use.stream`): the closures `./main-world-code-stream.ts` builds the page's `CodeStream` from, handed over at once. */
+  useStream: (code: string, fn: string, args: readonly unknown[]) => StreamSource
   /** `orivon.pay`: asks for a payment and follows it. `PaymentRequest` is copied field by field in the main world before it crosses. */
   payRequest: (request: PaymentRequest) => Promise<MainWorldPayBridge>
   /** `net.lookup` (d-0030) -- plain data, not a bridge: no per-socket state to wrap, unlike every other `net*` entry above. */

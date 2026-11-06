@@ -55,6 +55,8 @@ export interface RigOptions {
   readonly eth?: boolean
   /** The Account's door for a site's own integration; the integration then declares the Account among what it uses, and the Account's module is defined. */
   readonly account?: ChannelDeps['account']
+  /** The module that defines BTC_NET_0_1, in place of the plain one; `streamModuleJson()` adds `watchBlocks`, a function that streams its result. */
+  readonly module?: Record<string, any>
 }
 
 export function rig (options: RigOptions = {}): Rig {
@@ -63,7 +65,7 @@ export function rig (options: RigOptions = {}): Rig {
   const codes = options.eth === true ? [NET, ETH] : [NET]
   const eth = OFFICIAL_MODULES.find((module) => module.code === ETH)
   const accountModule = OFFICIAL_MODULES.find((module) => module.code === ACCOUNT_CODE)
-  const registry = createStandardRegistry([moduleJson() as StandardModule, ...(options.eth === true && eth !== undefined ? [eth] : []), ...(options.account !== undefined && accountModule !== undefined ? [accountModule] : [])])
+  const registry = createStandardRegistry([(options.module ?? moduleJson()) as StandardModule, ...(options.eth === true && eth !== undefined ? [eth] : []), ...(options.account !== undefined && accountModule !== undefined ? [accountModule] : [])])
   const view = registry.asView()
   const use = createUseCapability({ ledger, standards: view, now: () => Date.now(), canonical })
   if (options.granted !== false) use.grantPrincipal(principal, use.plan(SITE, codes), { decision: 'remembered', groups: codes.map((code) => ({ code, groups: ['read'] })) })

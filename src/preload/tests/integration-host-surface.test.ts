@@ -25,8 +25,11 @@ function end (): FakeEnd {
 const flush = async (): Promise<void> => { await vi.advanceTimersByTimeAsync(0) }
 const refused = (run: () => unknown): unknown => { try { run() } catch (error) { return error } return undefined }
 
+/** A pull for a provide that returns no stream: the document never has one to read. */
+const noPull = async (): Promise<unknown> => await Promise.resolve({ ok: false, code: 'closed' })
+
 function provideOne (bridge: HostBridge, code = CODE, dispatch: Parameters<HostBridge['provide']>[2] = async () => await Promise.resolve({ ok: true, value: 1 }), abort: (id: number) => void = () => {}): void {
-  bridge.provide(code, ['chainId'], dispatch, abort)
+  bridge.provide(code, ['chainId'], dispatch, abort, noPull)
 }
 
 beforeEach(() => { vi.useFakeTimers() })
@@ -85,11 +88,11 @@ describe('provide', () => {
     expect(port.sent).toEqual([{ type: 'ready', provides: [CODE] }, { type: 'ready', provides: [CODE, 'BTC_NET_0_1'] }])
     expect([...runtime.provided()]).toEqual([[CODE, ['chainId']], ['BTC_NET_0_1', ['chainId']]])
     const dispatch = async (): Promise<unknown> => await Promise.resolve(null)
-    expect(refused(() => { runtime.bridge.provide(CODE, ['chainId'], dispatch, () => {}) })).toMatchObject({ name: 'OrivonError', code: 'invalid' })
-    expect(refused(() => { runtime.bridge.provide('', ['chainId'], dispatch, () => {}) })).toMatchObject({ code: 'invalid' })
-    expect(refused(() => { runtime.bridge.provide('A_0_1', [], dispatch, () => {}) })).toMatchObject({ code: 'invalid' })
-    expect(refused(() => { runtime.bridge.provide('A_0_1', [1 as unknown as string], dispatch, () => {}) })).toMatchObject({ code: 'invalid' })
-    expect(refused(() => { runtime.bridge.provide('A_0_1', new Array(65).fill('f') as string[], dispatch, () => {}) })).toMatchObject({ code: 'invalid' })
+    expect(refused(() => { runtime.bridge.provide(CODE, ['chainId'], dispatch, () => {}, noPull) })).toMatchObject({ name: 'OrivonError', code: 'invalid' })
+    expect(refused(() => { runtime.bridge.provide('', ['chainId'], dispatch, () => {}, noPull) })).toMatchObject({ code: 'invalid' })
+    expect(refused(() => { runtime.bridge.provide('A_0_1', [], dispatch, () => {}, noPull) })).toMatchObject({ code: 'invalid' })
+    expect(refused(() => { runtime.bridge.provide('A_0_1', [1 as unknown as string], dispatch, () => {}, noPull) })).toMatchObject({ code: 'invalid' })
+    expect(refused(() => { runtime.bridge.provide('A_0_1', new Array(65).fill('f') as string[], dispatch, () => {}, noPull) })).toMatchObject({ code: 'invalid' })
     expect(runtime.provided().has('A_0_1')).toBe(false)
   })
 
@@ -98,13 +101,13 @@ describe('provide', () => {
     const port = end()
     runtime.accept(port)
     const dispatch = async (): Promise<unknown> => await Promise.resolve(null)
-    expect(refused(() => { runtime.bridge.provide(`${CODE} `, ['chainId'], dispatch, () => {}) })).toMatchObject({ code: 'invalid' })
+    expect(refused(() => { runtime.bridge.provide(`${CODE} `, ['chainId'], dispatch, () => {}, noPull) })).toMatchObject({ code: 'invalid' })
     provideOne(runtime.bridge)
     expect(port.sent).toEqual([{ type: 'ready', provides: [CODE] }])
   })
 
   it('throws plain objects, never an Error, so a thrown code survives the bridge', () => {
-    const thrown = refused(() => { createHostRuntime({ [CODE]: ['chainId'] }).bridge.provide('', [], (async () => await Promise.resolve(null)) as never, () => {}) })
+    const thrown = refused(() => { createHostRuntime({ [CODE]: ['chainId'] }).bridge.provide('', [], (async () => await Promise.resolve(null)) as never, () => {}, noPull) })
     expect(thrown instanceof Error).toBe(false)
     expect(thrown).toMatchObject({ code: 'invalid' })
   })
@@ -112,7 +115,7 @@ describe('provide', () => {
 
 describe('what a page may provide', () => {
   const dispatch = (async () => await Promise.resolve(null)) as never
-  const attempt = (allowed: Record<string, string[]>, code: string, names: string[]): unknown => refused(() => { createHostRuntime(allowed).bridge.provide(code, names, dispatch, () => {}) })
+  const attempt = (allowed: Record<string, string[]>, code: string, names: string[]): unknown => refused(() => { createHostRuntime(allowed).bridge.provide(code, names, dispatch, () => {}, noPull) })
 
   it.each([
     ['a code the declaration does not provide', { [CODE]: ['chainId'] }, 'BTC_NET_0_1', ['chainId']],
@@ -126,9 +129,9 @@ describe('what a page may provide', () => {
 
   it('records nothing for a refused provide, and accepts the exact functions of a declared code', () => {
     const runtime = createHostRuntime({ [CODE]: ['chainId', 'getLogs'] })
-    expect(refused(() => { runtime.bridge.provide(CODE, ['chainId'], dispatch, () => {}) })).toMatchObject({ code: 'invalid' })
+    expect(refused(() => { runtime.bridge.provide(CODE, ['chainId'], dispatch, () => {}, noPull) })).toMatchObject({ code: 'invalid' })
     expect(runtime.provided().size).toBe(0)
-    runtime.bridge.provide(CODE, ['getLogs', 'chainId'], dispatch, () => {})
+    runtime.bridge.provide(CODE, ['getLogs', 'chainId'], dispatch, () => {}, noPull)
     expect([...runtime.provided().keys()]).toEqual([CODE])
   })
 
@@ -171,7 +174,7 @@ describe('a call from the browser', () => {
       { type: 'reply', id: 3, ok: false, code: 'unavailable' },
       { type: 'reply', id: 4, ok: false, code: 'unavailable' }
     ])
-    runtime.bridge.provide('B_0_1', ['f'], async () => await Promise.reject(new Error('boom')), () => {})
+    runtime.bridge.provide('B_0_1', ['f'], async () => await Promise.reject(new Error('boom')), () => {}, noPull)
     port.arrive(call({ id: 5, code: 'B_0_1', fn: 'f' }))
     await flush()
     expect(port.sent.at(-1)).toEqual({ type: 'reply', id: 5, ok: false, code: 'unavailable' })

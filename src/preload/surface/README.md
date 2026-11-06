@@ -6,6 +6,7 @@ definition), `control-call.ts` (the call and timeout machinery: `call` on `CONTR
 `web.ts`, `use.ts` and `pay.ts` (bridge closures), and `main-world-socket.ts`, the one function serialised into the
 main world, with its types in `main-world-bridges.ts`. `main-world-streams.ts` is the second function
 serialised into the main world: it builds the socket, server and datagram streams `main-world-socket.ts` hands the page, and the `IdentityHandle` of `id.requestIdentity`.
+`main-world-code-stream.ts` is the fourth: it builds the `CodeStream` a handle gives for a function that streams its result, over the closures `use.ts`'s `useStreamBridge` bridged.
 `webauthn-probe.ts` is the third: a dev-only shim, compiled out of an ordinary build, that answers the page's `navigator.credentials` WebAuthn calls from a software authenticator in main (`../../main/dev/webauthn-probe-authenticator.ts`).
 
 **What it depends on.** `electron` (via `require`), [`../../contracts/`](../../contracts/) for
@@ -56,6 +57,20 @@ function or throws leaves the install standing and makes `net.connect`, `connect
 `installStreamBuilders` throws and `exposeOrivon` falls back to its fail-closed surface. `../child-host.ts` calls `installStreamBuilders` on its own isolated target first.
 The alternative, keeping the three builders inline and moving `buildFile`, `buildWebContext` and `buildDirectory` out
 instead, frees about 65 lines; it is the plan only if that spec ever finds the slot readable.
+
+**A `CodeStream` is built in the main world, over bridged closures, and the page's `for await` is the proof.** `contextBridge` drops
+symbol-keyed properties and prototypes, so an object the isolated world builds with `Symbol.asyncIterator` reaches the page with no way to be
+iterated. `use.ts`'s `useStreamBridge` therefore bridges only a `{ next, cancel }` pair (the request that opens the stream starts at once; each
+`next` is one `use.next` read, so nothing is read ahead of the loop), and [`main-world-code-stream.ts`](main-world-code-stream.ts)'s `makeCodeStream`,
+run in the page, makes the frozen, null-prototype object with `result`, `cancel` and `Symbol.asyncIterator` over them. The builder reaches
+`installOrivon` through a second one-shot slot, `Symbol.for('orivon.code-stream')`, on the same terms as the stream builders' (left by
+`installCodeStreamBuilder`, read once by `installOrivon`, deleted in the same synchronous preload turn; `../child-host.ts` and the host document of
+an integration, `../integration-host-world.ts`, do the same on their own targets). Without the slot a function that streams throws `denied` at the
+call, as a socket does without its builders. `test/integrations/e2e-use-stream.test.ts` iterates a real one with `for await` in a real page, which a
+unit test cannot: the unit tests see the object before `contextBridge` has copied it. Reads are taken one at a time in the order made, as an async
+iterator's are; leaving the loop is `cancel()`; `result` carries a no-op handler so a page that only iterates raises no unhandled rejection, and a page
+that reads it still sees the failure. `result` settles from the reads the page makes, so a page that awaits `result` and never reads the items leaves it
+pending: the browser ends the stream at its longest time, and a read after that is `closed`.
 
 **What is wired, and what is left off.** The broker side is
 `../../broker/transport/ipc.ts`'s `handleControlRequest`; `fs.readFileSync`, and the page's synchronous
