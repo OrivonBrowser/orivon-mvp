@@ -118,6 +118,8 @@ export interface LightClientPace {
   readonly startAfterMs: number
   /** The longest wait between two tries after a failed start; `MAX_RETRY_MS` when absent. */
   readonly maxRetryMs?: number
+  /** Whether a request waiting for the first sync is answered with a failed start's reason at once, instead of after its whole wait; the tries go on behind it. */
+  readonly releaseOnFailure?: boolean
 }
 
 /** Asks for a checkpoint to start from, as the shell is asked; undefined when there is none, and the config's stands. */
@@ -380,6 +382,7 @@ export function startHeliosLightClient (config: LightClientConfig, fetch: WebFet
         }
       }
       const delay = Math.min(FIRST_RETRY_MS * 2 ** attempt, pace.maxRetryMs ?? MAX_RETRY_MS)
+      if (pace.releaseOnFailure === true) markSynced()
       synced = new Promise<void>((resolve) => { markSynced = resolve })
       // Plain words stand in for Helios's text where the clock may be the cause and the servers could not say; where they say it is right, a head too old is a server's.
       const plain = behind && measured === undefined ? CLOCK_BEHIND_REASON : ahead && measured === undefined ? CLOCK_AHEAD_REASON : ahead && measured === 0 ? serverBehindReason(headAgeSeconds) : undefined

@@ -67,7 +67,7 @@ describe('the source of Gnosis Chain', () => {
     expect(await read(source)).toBe('0x64')
     expect(started).toHaveLength(1)
     expect(started[0]?.config).toBe(CLIENT)
-    expect(started[0]?.pace).toEqual({ syncWaitMs: GNOSIS_SYNC_WAIT_MS, startAfterMs: 0, maxRetryMs: 30_000 })
+    expect(started[0]?.pace).toEqual({ syncWaitMs: GNOSIS_SYNC_WAIT_MS, startAfterMs: 0, maxRetryMs: 30_000, releaseOnFailure: true })
     expect(started[0]?.request).toHaveBeenCalledWith({ method: 'eth_chainId' })
   })
 

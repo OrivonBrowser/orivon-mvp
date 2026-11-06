@@ -1,6 +1,6 @@
 // What answers a page's read of Gnosis Chain: a light client of Orivon's own build of Helios, started by the first read and stopped again once no read has come for
 // `GNOSIS_IDLE_MS` (protocol.ts), because it asks a server every five second slot for as long as it runs (about 63 MB an hour, an estimate), and a person who is not reading the
-// chain should not pay for that. The first read waits for it to sync, within the read's own deadline, instead of failing. It reaches the network only as the Ethereum light
+// chain should not pay for that. The first read waits for it to sync, within the read's own deadline, instead of failing, and is answered with the reason at once when the start fails. It reaches the network only as the Ethereum light
 // client does, through the lane of its own, and starts from the checkpoint main fetches each time it starts, since no release can ship one that lasts (`chain-params.ts`).
 
 import { ResolutionError } from '../resolution/records.js'
@@ -53,7 +53,7 @@ function lazyClient (gnosis: GnosisConfig, deps: HostDeps, checkpoints: Checkpoi
     reach.send,
     (message) => { if (message.type === 'status') tell(message.status) },
     undefined,
-    { syncWaitMs: GNOSIS_SYNC_WAIT_MS, startAfterMs: 0, maxRetryMs: RETRY_MS },
+    { syncWaitMs: GNOSIS_SYNC_WAIT_MS, startAfterMs: 0, maxRetryMs: RETRY_MS, releaseOnFailure: true },
     async () => await checkpoints.ask('gnosis')
   )
 
