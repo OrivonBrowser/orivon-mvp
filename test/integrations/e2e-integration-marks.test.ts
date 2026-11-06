@@ -1,0 +1,102 @@
+// Every row of the Integrations section of Settings, and the page of each integration, wears the mark the Web3 Score providers
+// earned it: Web3, Web2.5 or Web2 by the level the provider gave, in the provider's own look when it publishes one, and Web?
+// when none has judged it. A built-in is judged like an installed integration. The mark names the provider, carries the red "!"
+// of a warning, and is drawn from what the providers last settled: the list opens at once and redraws as answers land. The
+// provider is a plain static server on loopback (a static build of web3-score-manager is the same), made the one provider on.
+//
+//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-integration-marks.test.ts
+import type { Server } from 'node:http'
+import { afterAll, expect, it } from 'vitest'
+import { assertNoElectronSurvivors, closeElectron, mainOutput } from '../support/launch-electron.mjs'
+import { describeBuiltIns, entryPath, openIntegrations } from '../support/integrations-page-support.js'
+import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
+import { waitFor } from '../support/smoke-helpers.mjs'
+import { MARKS_FILE } from '../web3/score-provider-support.js'
+import { BUILT_INS, DESK_ID, PROVIDER_NAME, marksOf, seedMarkedProfile, startProvider } from './integration-marks-support.js'
+
+afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
+
+const NO_JUDGEMENT = 'No Web3 Score provider has judged this integration'
+
+const close = async (server: Server): Promise<void> => { await new Promise<void>((resolve) => { server.close(() => { resolve() }) }) }
+
+it('draws on each row the mark its provider gave it, Web? where none did, and the red "!" of a warning, and names the provider', async () => {
+  const asked: string[] = []
+  const provider = await startProvider(asked)
+  const { app, chrome } = await launchShell({ env: { ORIVON_DEV_ORIGINS: '1' }, seedProfile: seedMarkedProfile(provider.address) })
+  try {
+    await describeBuiltIns(app, BUILT_INS)
+    const page = await openIntegrations(app, chrome, '/type/network-node')
+    const wearing = async (name: string): Promise<string> => (await marksOf(page, name)).map((mark) => mark.text).join('|')
+
+    // The list opens at once with Web? where nothing is settled yet, and the answers land without a reload.
+    expect(await waitFor(async () => (await wearing('Alpha feed')) === 'Web3' && (await wearing('Beta feed')) === 'Web2.5' && (await wearing('Gamma feed')) === 'Web2' && (await wearing('Price desk')) === 'Web2.5', 15_000)).toBe(true)
+
+    const [alpha] = await marksOf(page, 'Alpha feed')
+    expect(alpha?.mark).toBe('Web3')
+    expect(alpha?.name).toBe(`Integration level 4 (Web3), judged by ${PROVIDER_NAME}`)
+    expect(alpha?.title).toBe(alpha?.name)
+    expect(alpha?.look).toBeNull()
+    expect((await marksOf(page, 'Beta feed'))[0]?.name).toBe(`Integration level 3 (Web2.5), judged by ${PROVIDER_NAME}`)
+    expect((await marksOf(page, 'Gamma feed'))[0]?.name).toBe(`Integration level 1 (Web2), judged by ${PROVIDER_NAME}`)
+
+    // A built-in nobody judged wears Web?, and says so; so does the rule for an installed integration the provider judged.
+    const [quiet] = await marksOf(page, 'Quiet feed')
+    expect(quiet).toMatchObject({ text: 'Web?', mark: 'Web?', name: NO_JUDGEMENT, title: NO_JUDGEMENT, warned: false })
+
+    // The installed integration is filed under its site's pinned bundle and its declaration id, and its warning is the red "!".
+    const [desk] = await marksOf(page, 'Price desk')
+    expect(desk).toMatchObject({ text: 'Web2.5', warned: true })
+    expect(desk?.name).toBe(`Integration level 2 (Web2.5), judged by ${PROVIDER_NAME} · Warning: malware (${PROVIDER_NAME})`)
+
+    // The provider was asked for its description and the buckets of the integrations in view; it publishes no marks, and none was asked for twice.
+    expect(asked.every((path) => /^\/score\/(provider\.json|marks\.json|integration\/[0-9a-f]{2}\.json)$/.test(path)), asked.join(', ')).toBe(true)
+    expect(asked.some((path) => path.startsWith('/score/integration/'))).toBe(true)
+    expect(mainOutput(app)).not.toContain('uncaught exception')
+  } finally {
+    await closeElectron(app)
+    await close(provider.server)
+  }
+}, QA_TEST_TIMEOUT_MS * 2)
+
+it('draws the provider\'s own look on the mark and the chip it added, on a row and on the page of the integration', async () => {
+  const asked: string[] = []
+  const provider = await startProvider(asked, undefined, MARKS_FILE)
+  const { app, chrome } = await launchShell({ env: { ORIVON_DEV_ORIGINS: '1', ORIVON_TEST_SCORE_MARKS_DELAY_MS: '0' }, seedProfile: seedMarkedProfile(provider.address) })
+  try {
+    await describeBuiltIns(app, BUILT_INS)
+    const page = await openIntegrations(app, chrome, '/type/network-node')
+    expect(await waitFor(async () => (await marksOf(page, 'Alpha feed'))[0]?.look === 'web3', 15_000)).toBe(true)
+
+    // Web3 is restyled by this provider; the evaluation names its mark "audited", which is drawn beside it.
+    const [graded, added] = await marksOf(page, 'Alpha feed')
+    expect(graded).toMatchObject({ text: 'Web3', look: 'web3', tone: '#7c3aed' })
+    expect(graded?.name).toBe(`Integration level 4 (Web3), judged by ${PROVIDER_NAME}, marked Audited`)
+    expect(added).toMatchObject({ text: 'Audited', look: 'audited', tone: '#0369a1', name: `Audited, a mark from ${PROVIDER_NAME}: A third party read the code.` })
+
+    // A level it has no restyle for, a warning on an installed integration and an integration it did not judge keep Orivon's own marks.
+    expect(await marksOf(page, 'Beta feed')).toMatchObject([{ text: 'Web2.5', look: null, tone: '' }])
+    expect((await marksOf(page, 'Price desk'))[0]).toMatchObject({ text: 'Web2.5', look: null, warned: true })
+    expect(await marksOf(page, 'Quiet feed')).toMatchObject([{ text: 'Web?', look: null }])
+
+    // The page of the integration wears the same mark beside its name, and the offering site's score is not it.
+    const entry = await openIntegrations(app, chrome, entryPath('builtin:alpha-feed'))
+    await entry.waitForSelector('.entry-name-line .web3-mark')
+    expect(await waitFor(async () => (await marksOf(entry, null)).length === 2, 8_000)).toBe(true)
+    const [headGraded, headAdded] = await marksOf(entry, null)
+    expect(headGraded).toMatchObject({ text: 'Web3', look: 'web3', name: graded?.name })
+    expect(headAdded).toMatchObject({ text: 'Audited', look: 'audited' })
+    expect(await entry.locator('h2.type-title').textContent()).toBe('Alpha feed')
+    expect(await entry.locator('.entry-chips .badge').allTextContents()).not.toContain('Web3 Score L4')
+
+    const unjudged = await openIntegrations(app, chrome, entryPath(DESK_ID))
+    await unjudged.waitForSelector('.entry-name-line .web3-mark')
+    expect((await marksOf(unjudged, null))[0]).toMatchObject({ text: 'Web2.5', warned: true })
+
+    expect(asked.filter((path) => path === '/score/marks.json')).toHaveLength(1)
+    expect(mainOutput(app)).not.toContain('uncaught exception')
+  } finally {
+    await closeElectron(app)
+    await close(provider.server)
+  }
+}, QA_TEST_TIMEOUT_MS * 2)
