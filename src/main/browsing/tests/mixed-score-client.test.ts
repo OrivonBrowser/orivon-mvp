@@ -121,6 +121,53 @@ describe('createMixedScoreClient', () => {
   })
 })
 
+describe('the name a provider gives itself, mixed', () => {
+  const SELF = ' (as it names itself)'
+
+  it('shows a provider that names itself like another that is on with who said it, and leaves the other its name', async () => {
+    const files = { ...provider(FIRST.address, 'Attila', 4), ...provider(SECOND.address, 'Attila', 2) }
+    const mixed = await clientOf(files, { sources: [FIRST, SECOND], mix: true }).client.verdictFor(ID)
+    expect(mixed.mix.shown).toEqual({ level: 4, by: 'Attila' })
+    expect(mixed.mix.disagreeing).toEqual([{ by: `Attila${SELF}`, level: 2 }])
+    expect(mixed.mix.providers.map((row) => row.name)).toEqual(['Attila', `Attila${SELF}`])
+    expect(mixed.verdict).toMatchObject({ status: 'judged', provider: { name: 'Attila', address: FIRST.address } })
+  })
+
+  it('names the shown provider that way too when it is the one that judged', async () => {
+    const files = { ...provider(FIRST.address, 'Attila', undefined), ...provider(SECOND.address, 'Attila', 2) }
+    const mixed = await clientOf(files, { sources: [FIRST, SECOND], mix: true }).client.verdictFor(ID)
+    expect(mixed.mix.shown).toEqual({ level: 2, by: `Attila${SELF}` })
+    expect(mixed.verdict).toMatchObject({ status: 'judged', provider: { name: `Attila${SELF}`, address: SECOND.address } })
+  })
+
+  it('never lets a provider be called Orivon, alone or not, and names the first provider the same way', async () => {
+    const { client } = clientOf(provider(SECOND.address, 'Orivon', 2), { sources: [SECOND], mix: true })
+    expect((await client.verdictFor(ID)).mix.shown).toEqual({ level: 2, by: `Orivon${SELF}` })
+    expect(await client.providerName()).toBe(`Orivon${SELF}`)
+  })
+
+  it('compares with the providers that are on now, so a name kept from a lookup follows the registry', async () => {
+    const files = { ...provider(FIRST.address, 'Attila', undefined), ...provider(SECOND.address, 'Attila', 2) }
+    const state = { sources: [SECOND], mix: true }
+    const { client, asked } = clientOf(files, state)
+    expect((await client.verdictFor(ID)).mix.shown).toEqual({ level: 2, by: 'Attila' })
+    state.sources = [FIRST, SECOND]
+    const asks = asked.filter((url) => url.startsWith(SECOND.address)).length
+    expect((await client.verdictFor(ID)).mix.shown).toEqual({ level: 2, by: `Attila${SELF}` })
+    expect(asked.filter((url) => url.startsWith(SECOND.address))).toHaveLength(asks)
+    state.sources = [SECOND]
+    expect((await client.verdictFor(ID)).mix.shown).toEqual({ level: 2, by: 'Attila' })
+  })
+
+  it('does not compare with a provider that is off, or with the address a provider is named by when its description cannot be read', async () => {
+    const state = { sources: [SECOND], mix: true }
+    const { client } = clientOf({ ...provider(SECOND.address, 'Attila', 2) }, state)
+    expect((await client.verdictFor(ID)).mix.shown).toEqual({ level: 2, by: 'Attila' })
+    state.sources = [{ ...SECOND, address: 'https://orivon.example/score' }]
+    expect(await client.providerName()).toBe('https://orivon.example/score')
+  })
+})
+
 describe('the connection of an installed integration, mixed', () => {
   const PINNED = 'sha256:' + 'cd'.repeat(32)
 
@@ -163,6 +210,12 @@ describe('the connection of an installed integration, mixed', () => {
     const asks = asked.length
     expect(client.connectionKnown(PINNED)).toEqual({ level: 2, by: 'Kann' })
     expect(asked).toHaveLength(asks)
+  })
+
+  it('names what it knows by the name a provider is shown by', async () => {
+    const { client } = clientOf({ ...rater(FIRST.address, 'Attila', undefined), ...rater(SECOND.address, 'Attila', 2) }, { sources: [FIRST, SECOND], mix: true })
+    await client.connectionFor(PINNED)
+    expect(client.connectionKnown(PINNED)).toEqual({ level: 2, by: 'Attila (as it names itself)' })
   })
 
   it('stops knowing what a provider that is turned off or removed said, what mixing off leaves out, and what is forgotten', async () => {
@@ -235,6 +288,12 @@ describe('one integration, mixed', () => {
     expect(client.integrationKnown(SWAP)).toEqual({ level: 2, by: 'Kann', address: SECOND.address, mark: 'kann-seal', warnings: [], security: null })
     expect(asked).toHaveLength(asks)
     expect(client.integrationKnown(SIBLING)).toBeUndefined()
+  })
+
+  it('names what it knows by the name a provider is shown by', async () => {
+    const { client } = clientOf({ ...judge(FIRST.address, 'Attila', undefined), ...judge(SECOND.address, 'Attila', { trustlessity: { level: 2 }, warnings: [{ kind: 'drainer' }] }) }, { sources: [FIRST, SECOND], mix: true })
+    await client.integrationFor(SWAP)
+    expect(client.integrationKnown(SWAP)).toMatchObject({ level: 2, by: 'Attila (as it names itself)', warnings: [{ by: 'Attila (as it names itself)', kind: 'drainer' }] })
   })
 
   it('unions the warnings of every provider and takes the lowest Security level, though the first provider\'s level is the one shown', async () => {

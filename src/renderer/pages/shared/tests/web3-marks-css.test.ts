@@ -3,6 +3,7 @@ import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { createServer } from 'vite'
+import { PLATE_TINTS } from '../../../../trust/mark-values.js'
 import { DEFAULT_MARKS } from '../../../../trust/provider-marks.js'
 import { MARK_LABELS } from '../../../../trust/web3-mark.js'
 
@@ -77,6 +78,15 @@ describe('the shared mark stylesheet', () => {
       expect([look.label, shared.find((rule) => rule.selector === selector)?.declarations.get('--ink')]).toEqual([look.label, look.ink.light])
       expect([look.label, dark.find((rule) => rule.selector === selector)?.declarations.get('--ink')]).toEqual([look.label, look.ink.dark])
     }
+  })
+
+  it('draws the plate at the tints a provider\'s ink is checked at: the one at rest, and the one under the pointer', () => {
+    const shared = rulesOf(marksText)
+    const tintOf = (selector: string): number | undefined => {
+      const found = /color-mix\(in srgb, var\(--tone\) (\d+)%, transparent\)/.exec(shared.find((rule) => rule.selector === selector)?.declarations.get('background') ?? '')?.[1]
+      return found === undefined ? undefined : Number(found) / 100
+    }
+    expect([tintOf('.web3-mark'), tintOf('button.web3-mark:hover')]).toEqual([...PLATE_TINTS])
   })
 
   it('is imported by every entry that draws a shield or a mark', () => {

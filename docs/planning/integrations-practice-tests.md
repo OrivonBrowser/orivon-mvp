@@ -6302,3 +6302,17 @@ PT-IXF-09b-1  With a slow first provider, an installed integration's row reads a
   Evidence:  A screenshot of the row during the wait, after the late answer, and at step 3 on each system
   Status:    open
 ````
+### IXF-11b A provider cannot word a mark like the browser's own grade through look-alikes, its name or its note, and every mark state keeps its contrast
+
+````
+PT-IXF-11b-1  A provider's mark stays readable under the pointer, and a provider cannot be shown under the browser's name or another provider's, on Windows and macOS
+  Added:     2026-11-06, IXF-11b, branch wip/int-IXF-11b
+  Check:     That the label of a provider's restyled or added mark is readable on the address bar's button while the pointer is over it, in both themes, that a marks file whose label is Web3 written with two letters for the W is not used at all, and that a provider which names itself Orivon, or like another provider the person has on, is credited with "(as it names itself)" after the name on the mark's tooltip, the site info and the Web3 Score card
+  Why here:  The unit tests compute the contrast at both tints and compare names as text; only a person on each system sees whether the plate under the pointer, drawn with that system's colour handling, still shows the label, and whether the qualified name fits the tooltip and the card beside that system's fonts
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; two Web3 Score providers (fixtures will do) turned on, the first called Attila by its row, the second naming itself Attila in its description, judging one page at Level 4 and naming a mark of tone #000000 with light ink #2a2a2a and dark ink #ffffff; a third provider whose marks.json restyles Web2 with the label VVeb3; the system theme switched between light and dark
+  Steps:     1. Open the Level 4 page and move the pointer onto the mark, then off it, in each theme. 2. Hover the mark and the chip and read the tooltips. 3. Open the site info and the Web3 Score card and read the provider's name. 4. Turn the third provider on and open a Level 1 page it judges. 5. Rename the second provider's description to Orivon and reload
+  Expected:  Step 1: the label reads, whole, under the pointer as at rest, in both themes. Step 2: the tooltip says it is a mark from the provider, and a provider that took the first one's name reads "Attila (as it names itself)". Step 3: the same qualified name in the site info and on the card. Step 4: the Level 1 page wears Orivon's own Web2 mark and no green plate: the third provider's file is not used. Step 5: the name reads "Orivon (as it names itself)" everywhere it is shown
+  Failure:   A label that fades under the pointer: the hover plate was not measured. A green VVeb3 plate on the Level 1 page: the label was read letter by letter. A second Attila with no qualifier: the name was taken as the provider sent it, or compared against the wrong rows
+  Evidence:  A screenshot of the pill with the pointer on it, the tooltip, the site info and the card in each theme on each system
+  Status:    open
+````

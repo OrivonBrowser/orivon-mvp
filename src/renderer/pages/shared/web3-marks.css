@@ -7,7 +7,8 @@
    that has none of the entry's stylesheets. The mark reads two custom properties and nothing else per mark: --tone
    draws the dot and tints the plate, --ink is the text, darker than the tone in the light theme and lighter in the dark,
    since the raw tone (yellow above all) is too faint as small text on either surface. Each graded ink reaches 4.5:1 on its
-   plate over the darkest light surface and the lightest dark surface a mark is drawn on (src/trust/mark-values.ts). A data-mark
+   plate, at rest and under the pointer, over the darkest light surface and the lightest dark surface a mark is drawn on
+   (src/trust/mark-values.ts, which holds both tints). A data-mark
    rule below sets them; a value set on the element itself wins over it. */
 
 /* Theme-invariant: a level's colour is the fact the level names, not a light or dark design choice. */
@@ -66,6 +67,7 @@ button.web3-mark {
   cursor: pointer;
   transition: color 300ms ease, background-color 300ms ease, box-shadow 300ms ease;
 }
+/* 22% is the second of mark-values.ts's PLATE_TINTS: a provider's ink is measured on this plate too. */
 button.web3-mark:hover { background: color-mix(in srgb, var(--tone) 22%, transparent); }
 button.web3-mark:focus-visible { outline: 2px solid var(--tone); outline-offset: 1px; }
 
