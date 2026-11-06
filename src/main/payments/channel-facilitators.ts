@@ -8,6 +8,7 @@ import { FACILITATOR_CODE } from '../../integrations/dependency-graph.js'
 import { readDirectAsset } from '../../payments/assets.js'
 import { readDeclaredLegs } from '../../payments/declared-legs.js'
 import type { Facilitator } from '../../payments/facilitator.js'
+import type { EthFees } from '../../payments/fees.js'
 import type { SupportedAsset } from '../../payments/types.js'
 import { sameAsset } from '../../payments/types.js'
 import type { StandardRouter } from '../standards/standard-router.js'
@@ -25,6 +26,8 @@ export interface ChannelFacilitatorsDeps {
   readonly now: () => number
   /** Whether the browser can check a receipt: a route whose delivery it could never confirm is not offered, as the built-in ones are not. */
   readonly receiptsProvable: () => boolean
+  /** What the Ether node says a transaction should pay now for the site at `origin`, or null: the gas a leg needs beside its input is reserved at it. */
+  readonly ethereumFees?: (origin: string, signal: AbortSignal | undefined) => Promise<EthFees | null>
 }
 
 export interface ChannelFacilitators extends InstalledFacilitators {
@@ -70,7 +73,8 @@ export function createChannelFacilitators (deps: ChannelFacilitatorsDeps): Chann
         call: callFor(entry, origin),
         memory,
         now: deps.now,
-        strike: (reason) => { deps.strike(principal, reason) }
+        strike: (reason) => { deps.strike(principal, reason) },
+        ...(deps.ethereumFees === undefined ? {} : { ethereumFees: async (signal: AbortSignal | undefined) => await deps.ethereumFees?.(origin, signal) ?? null })
       })
     },
     assets: (entry) => deps.receiptsProvable() ? startingAssets(entry) : [],

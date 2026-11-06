@@ -5,9 +5,11 @@ import { PERMIT2 } from '../../../wallet/eth/eth-known.js'
 import { encodeApprove } from '../../../wallet/eth/thorchain-calls.js'
 import { UNISWAP_DEPLOYMENTS } from '../../../wallet/eth/uniswap-contracts.js'
 import { ATTACKER, channelRig, CONTRACT, DAI, DAI_INPUT, ETH_INPUT, OUTPUT, preparedFor, quoteFor, ROW, USDC, wireAsset } from '../executors/tests/channel-rig.js'
-import { ETH_ADDRESS, NOW, PAYEE } from '../executors/tests/rig.js'
+import { ETH_ADDRESS, FEES, NOW, PAYEE } from '../executors/tests/rig.js'
+import { ethereumAsset } from '../../../payments/assets.js'
 import { createChannelMemory, legKey, readStatus, stepsKey, stepWords } from '../facilitator-channel.js'
 
+const ETH = ethereumAsset('mainnet', 'ETH')
 const UNISWAP_ROUTER = UNISWAP_DEPLOYMENTS[0]?.router ?? ''
 const THORCHAIN_ROUTER = THORCHAIN_ROUTERS[0]?.contract ?? ''
 
@@ -38,6 +40,23 @@ describe('the facilitator an installed payment integration is', () => {
     expect(Object.keys(leg ?? {})).not.toContain('provider')
     const checked = (await r.confirm()).leg
     expect(checked).toMatchObject({ facilitator: ROW.id, provider: 'https://testswap.eth', score: 'not-rated' })
+  })
+
+  it('states the gas of its signatures from the browser\'s own estimate and the going fee, whatever the answer says of it', async () => {
+    const r = channelRig()
+    r.world.quote = () => [quoteFor('ETH', { network: { kind: 'gas', asset: wireAsset('ETH'), amount: '0' } })]
+    expect((await r.facilitator.quote(r.request()))[0]?.network).toEqual({ kind: 'gas', asset: ETH, amount: 250_000n * FEES.maxFeePerGas })
+    r.world.from = 'DAI'
+    r.world.quote = () => [quoteFor('DAI')]
+    expect((await r.facilitator.quote(r.request('DAI')))[0]?.network).toEqual({ kind: 'gas', asset: ETH, amount: 2n * 250_000n * FEES.maxFeePerGas })
+  })
+
+  it('states no network fee while the fee node does not answer, and is offered on its input alone', async () => {
+    const r = channelRig()
+    r.eth.world.fees = null
+    const [leg] = await r.facilitator.quote(r.request())
+    expect(leg).toBeDefined()
+    expect(Object.keys(leg ?? {})).not.toContain('network')
   })
 
   it('drops a leg for another pair, a mechanism or pair it did not declare, and counts both against it', async () => {

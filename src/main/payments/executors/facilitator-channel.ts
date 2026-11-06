@@ -10,7 +10,7 @@ import { readDirectAsset } from '../../../payments/assets.js'
 import { readPayee } from '../../../payments/facilitators/uniswap.js'
 import { readSteps } from '../../../payments/facilitator-steps.js'
 import type { SignStep } from '../../../payments/facilitator-steps.js'
-import { ethFeesInBounds } from '../../../payments/fees.js'
+import { ethFeesInBounds, STEP_GAS_ESTIMATE } from '../../../payments/fees.js'
 import type { EthFees } from '../../../payments/fees.js'
 import type { Leg } from '../../../payments/types.js'
 import { readSignedTransaction } from '../../../wallet/eth/eth-signed.js'
@@ -32,9 +32,8 @@ import { releaseHold } from './thorchain-ethereum.js'
 /** The executor id every installed facilitator's legs are stored under. */
 export const CHANNEL_EXECUTOR_ID = 'facilitator-channel'
 
-/** The most gas one transaction of a leg may ask for, and what the balance check assumes each costs (*provisional*). */
+/** The most gas one transaction of a leg may ask for (*provisional*). */
 export const STEP_GAS_LIMIT = 500_000n
-export const STEP_GAS_ESTIMATE = 250_000n
 
 /** How long the quote must still have left before anything is signed, and how often a receipt is looked for. */
 export const MIN_LEFT_MS = 20_000

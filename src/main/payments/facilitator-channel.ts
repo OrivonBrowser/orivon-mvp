@@ -11,6 +11,9 @@ import type { Facilitator, PreparedLeg, PrepareDetails } from '../../payments/fa
 import { checksumOf, readSteps } from '../../payments/facilitator-steps.js'
 import type { StepRefusal } from '../../payments/facilitator-steps.js'
 import { readQuotedLeg, readWireAsset, readWireUnits, wireAsset, wireLeg, wireRequest } from '../../payments/facilitator-wire.js'
+import { ethFeesInBounds, STEP_GAS_ESTIMATE } from '../../payments/fees.js'
+import type { EthFees } from '../../payments/fees.js'
+import { ethereumAsset, NATIVE_SYMBOL, readDirectAsset } from '../../payments/assets.js'
 import type { Leg, LegFee, Mechanism, QuotedLeg } from '../../payments/types.js'
 import { assetKey } from '../../payments/types.js'
 
@@ -97,6 +100,8 @@ export interface ChannelFacilitatorDeps {
   readonly now: () => number
   /** Counts against the integration; the reason is a fixed word of this file, never taken from an answer. */
   readonly strike: (reason: string) => void
+  /** What the Ether node says a transaction should pay now, or null. Left out, or null, a leg states no network fee and is offered on its input alone. */
+  readonly ethereumFees?: (signal: AbortSignal | undefined) => Promise<EthFees | null>
 }
 
 /** The routes a row declared at install. */
@@ -114,6 +119,16 @@ const record = (value: unknown): Record<string, unknown> | undefined => typeof v
 function quotedOf (leg: Leg): QuotedLeg {
   const { facilitator: _facilitator, provider: _provider, score: _score, inputs, ...rest } = leg
   return { ...rest, ...(inputs.timelockBlocks === null ? {} : { timelockBlocks: inputs.timelockBlocks }), whoCanStop: inputs.whoCanStop }
+}
+
+/**
+ * What the executor will need on top of a leg's input: the gas it assumes for each signature, at the fee cap, in the Ether of the leg's chain. The facilitator
+ * says how many signatures; the browser's own estimate and the going fee are the rest, so an answer cannot lower the reserve. Nothing for a leg the executor would refuse.
+ */
+function networkOf (leg: QuotedLeg, signs: number, fees: EthFees | null): Pick<QuotedLeg, 'network'> {
+  const asset = readDirectAsset(leg.from)
+  if (fees === null || !ethFeesInBounds(fees) || asset === undefined || asset.kind === 'bitcoin' || asset.test) return {}
+  return { network: { kind: 'gas', asset: ethereumAsset('mainnet', NATIVE_SYMBOL), amount: STEP_GAS_ESTIMATE * BigInt(signs) * fees.maxFeePerGas } }
 }
 
 function feeOf (value: unknown): LegFee | undefined {
@@ -155,6 +170,7 @@ export function createChannelFacilitator (deps: ChannelFacilitatorDeps): Facilit
     const raw = await deps.call('quote', [wireRequest(request)], signal)
     if (!Array.isArray(raw)) return []
     const legs: QuotedLeg[] = []
+    const fees = deps.ethereumFees === undefined ? null : await deps.ethereumFees(signal).catch((): null => null)
     for (const item of raw.slice(0, MAX_RAW_LEGS)) {
       const read = readQuotedLeg(item, request, declared, self, deps.now())
       if (!read.ok) {
@@ -162,7 +178,7 @@ export function createChannelFacilitator (deps: ChannelFacilitatorDeps): Facilit
         continue
       }
       deps.memory.remember(legKey(self.id, read.quoted.leg), { contracts: read.quoted.contracts, signs: read.quoted.signs }, read.quoted.leg.expiresAt)
-      legs.push(read.quoted.leg)
+      legs.push({ ...read.quoted.leg, ...networkOf(read.quoted.leg, read.quoted.signs, fees) })
     }
     return legs
   }
