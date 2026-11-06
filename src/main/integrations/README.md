@@ -10,7 +10,7 @@ checks, keeps and announces every change. The model, the changes and the record'
 | `stored-file.ts` | reads a JSON file of the stores as untrusted text; a file that cannot be used is copied beside itself as `<name>.corrupt` when a store may write over it (the readers that only look never copy), and one over the size limit is left alone |
 | `entry-codec.ts` | how a built-in's choices and an installed row are written and read back; an installed row is rebuilt from its pinned declaration and must hash to the hash it carries |
 | `registry-store.ts` | `integrations/builtins.json` and `integrations/installed.json`; `readInstalledNamespacesBeforeReady` for the verifier's start, which drops each row that is off, revoked, reserved or not routable |
-| `unread-rows.ts` | the rows of `installed.json` this build cannot read (a newer build wrote them, or a hand edit left them): the text of each as the file has it, kept up to 256 rows and 1 MiB, and written back in its place by every save; the sites they name count as held |
+| `unread-rows.ts` | what `installed.json` holds that this build does not understand: the rows it cannot read (a newer build wrote them, or a hand edit left them), the keys of a row it reads that it does not know, and the keys of the file it does not know, each as the file has it and written back in its place by every save; the sites, ids and principals the unread rows name count as held |
 | `grant-store.ts` | `integrations/grants.json`, the record of what the person accepted, by principal |
 | `registry-assembly.ts` | puts the files and the built-ins this build ships together at start-up, and repairs what a hand-edited file would break |
 | `integrations-service.ts` | `IntegrationsService`: the rows, `providersFor`, `onChange`, `seedBuiltIns`, `change`, `install`, `uninstall`, `setPrivateWindows` and the grant store |
@@ -258,15 +258,19 @@ released by a site that is owed a release: a row that cannot be read is not kept
 whole, so the site then holds only its libraries. `extensionsCarriedFrom` (in `carried-extensions.ts`) does the same
 for the extensions a site's declarations installed, which the extension registry knows by their install source.
 
-**A row this build cannot read is kept, not dropped.** `RegistryStore.load` reads the rows of `installed.json` that hold and keeps each other
-object of the list as the file wrote it (`unread-rows.ts` takes its text from the file, so numbers, escapes and key order are not touched),
-up to 256 rows and 1 MiB; what is past either limit, a repeat of a readable row, an item that is not an object and a row past the 1024 a file may
-hold are logged and left out. Every save writes the readable rows and the kept ones in one list, each kept row after the nearest row before it in the
-file that is still there, so a downgrade or a hand edit never costs the person a row they cannot see. `readWhole` stays false while any row is kept,
-which keeps the start-up sweep and every release that concludes something from a missing row from running, and
-`IntegrationsService.holdsUnreadable(origin)` names the sites such a row mentions (by its origin and the start of its id), so `releaseIfLast` and
-`releaseWithoutTurn` answer `stays` for them and leave the site's entry on the list of releases owed. A file that cannot be read as a whole is still
-copied to `installed.json.corrupt` and written over.
+**What `installed.json` holds that this build does not understand is kept as the file has it.** `RegistryStore.load` reads the rows that hold and
+keeps every other object of the list as the file wrote it (`unread-rows.ts` takes the text from the file, so numbers, escapes and key order are not
+touched), however many and however large, bounded only by the size of the file a store reads; an item that is not an object and a repeat of a
+readable row are logged and left out. A row it reads keeps the keys it does not know, and the file keeps its own, for as long as the row is the one
+they came with: a row written anew for the same id, by an install or an update, has none of them. Every save writes the readable rows and the kept
+ones in one list, each kept row after the nearest row before it in the file that is still there, so a downgrade or a hand edit never costs the
+person a row they cannot see. `readWhole` stays false while any row is kept, which keeps the start-up sweep and every release that concludes
+something from a missing row from running. `IntegrationsService.holdsUnreadable(origin)` names the sites such a row mentions (by its origin and the
+start of its id), so `releaseIfLast` and `releaseWithoutTurn` answer `stays` for them and leave the site's entry on the list of releases owed.
+`holdsUnreadableId` and `unreadPrincipalsOf` name the ids and the principals the kept rows give: the install plan refuses an id a kept row holds
+(`unreadable-entry`) and the service refuses a change that would write one, an install that is cancelled after its files were pinned takes back no
+files of a site that holds one, and a Delete spares the files and wallet choices of a principal a kept row names and forgets no integration of the
+site when a row names none. A file that cannot be read as a whole, or holds no list of rows, is copied to `installed.json.corrupt` and written over.
 
 **A revoked row is off in the service, not only on the page.** `IntegrationsService` applies the list when it is created and
 whenever `setRevocations` takes a newer one, and `apply` refuses any change that would leave a revoked row running as
