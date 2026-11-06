@@ -132,6 +132,7 @@ describe('reading a verdict', () => {
       kind: 'judged',
       level: 3,
       by: 'Attila',
+      address: 'https://Attila.example/score',
       mark: 'audited',
       warnings: [{ by: 'Attila', kind: 'malware' }],
       security: { by: 'Attila', level: 2, answered: 1 }
@@ -274,7 +275,7 @@ describe('the verdicts of a report', () => {
   it('lists the rows without a verdict before the rows with one', () => {
     const entries = seeded(builtIn('first', 'data-gathering', 'k1'), builtIn('second', 'data-gathering', 'k2'), builtIn('third', 'data-gathering', 'k3')) as IntegrationEntry[]
     const { verdicts, known } = rig(entries)
-    known.set(integrationIdOf({ kind: 'builtin', rowId: 'builtin:first' }) ?? '', { level: 4, by: 'Attila', warnings: [], security: null })
+    known.set(integrationIdOf({ kind: 'builtin', rowId: 'builtin:first' }) ?? '', { level: 4, by: 'Attila', address: 'https://attila.example/score', warnings: [], security: null })
     expect(verdicts.readings().map((reading) => `${reading.row} ${reading.outcome}`)).toEqual(['builtin:second asking', 'builtin:third asking', 'builtin:first judged'])
   })
 

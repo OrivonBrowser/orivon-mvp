@@ -2,7 +2,9 @@ import { createHash } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
 import { identityOfInstalled, integrationIdOf, isIntegrationId } from '../integration-subject.js'
 import type { InstalledIntegration, IntegrationIdentity } from '../integration-subject.js'
+import { describeBuiltins } from '../../main/integrations/builtins/index.js'
 import { standardsSource } from '../../main/integrations/builtins/standards.js'
+import { builtinEnv } from '../../main/integrations/seed-builtins.js'
 import { OFFICIAL_MODULES } from '../../standards/official/index.js'
 
 const HEX = 'ab'.repeat(32)
@@ -109,7 +111,9 @@ describe('integrationIdOf: the row of a standard, whose code is upper case', () 
   it('gives no two standard rows one identifier, and none the identifier of a built-in named in lower case', () => {
     const ids = rows.map((rowId) => integrationIdOf({ kind: 'builtin', rowId }))
     expect(new Set(ids).size).toBe(rows.length)
-    expect(ids).not.toContain('integration:builtin:ethfs')
+    const lowerCase = describeBuiltins({ ...builtinEnv(), linkSchemes: () => ['mailto', 'sms'] }).map((row) => row.id).filter((rowId) => rowId === rowId.toLowerCase())
+    expect(lowerCase.length).toBeGreaterThan(rows.length)
+    for (const rowId of lowerCase) expect(ids, rowId).not.toContain(`integration:${rowId}`)
   })
 
   it('leaves a row id that is already lower case exactly as it is', () => {
