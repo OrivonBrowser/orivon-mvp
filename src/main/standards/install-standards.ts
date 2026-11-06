@@ -15,6 +15,7 @@ import type { PageScoreLookup } from '../browsing/page-score-lookup.js'
 import type { IntegrationLifetime } from '../integration-host/lifetime-manager.js'
 import { publishWebsiteScore, type SubsystemContext } from '../registry.js'
 import { createNetworkNodes } from '../network-nodes/builtins.js'
+import { installPublishGate } from '../publish-scan/check-before-publish.js'
 import { nodeConditions } from '../network-nodes/node-conditions.js'
 import type { NodeSources } from '../network-nodes/builtins.js'
 import { BUILTIN_ROW_PROVIDERS, RATER, WALLET_PROVIDER_BY_CODE, rateBuiltins } from './builtin-providers/builtin-connection.js'
@@ -69,6 +70,8 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, connect
       if (origin !== undefined) standards.served.note(origin, code, group, name)
     }
   }
+  // The check before a publish is built here, beside the providers that keep content; the announce that will call it comes later.
+  installPublishGate(verifier)
   for (const provider of [createWeb3ScoreProvider(websiteScore, env), createEthNetProvider(verifier, env), createEnsNamesProvider(verifier, env), createIpfsProvider(verifier, env), createSwarmProvider(verifier, env)]) {
     standards.providers.add(provider)
   }

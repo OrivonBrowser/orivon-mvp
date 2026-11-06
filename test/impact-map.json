@@ -114,6 +114,7 @@
     { "prefix": "src/main/network-nodes", "run": ["integrations", "web3"] },
     { "prefix": "src/main/permissions", "run": ["sites"] },
     { "prefix": "src/main/permissions/site-info-controller.ts", "run": ["sites", "toolbar", "web3"] },
+    { "prefix": "src/main/publish-scan", "run": ["integrations", "qa"] },
     { "prefix": "src/main/privacy", "run": ["sites"] },
     { "prefix": "src/main/qr", "run": ["page"] },
     { "prefix": "src/main/reader", "run": ["page"] },
