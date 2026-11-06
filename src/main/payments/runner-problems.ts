@@ -14,7 +14,7 @@ export interface Problem {
 }
 
 /** The reasons a failed leg is listed as a problem: a leg that ended for want of its address is no fault of a service, and its record tells the person. */
-const NOTABLE: readonly StopReason[] = ['check-failed', 'rule-broken', 'pays-less', 'deadline-passed', 'delivered-less', 'quote-unavailable', 'network-failed', 'no-executor']
+const NOTABLE: readonly StopReason[] = ['interrupted', 'check-failed', 'rule-broken', 'pays-less', 'deadline-passed', 'delivered-less', 'quote-unavailable', 'network-failed', 'no-executor']
 
 export interface ProblemSources {
   readonly payments: readonly StoredPayment[]

@@ -708,6 +708,7 @@ describe('the address an Ethereum deposit holds while it is signed and not sent'
     const state = await r.executor(nonces).start(await r.confirm(request, BTC_DESTINATION), r.signal) as ThorchainState
     // The last send was tried when the validity ended: the leg ends at the first step after the grace that follows, and the address is held until then.
     const tried = NOW + DEPOSIT_VALID_MS
+    r.clock.now = tried
     settleHold(nonces, { ...state, broadcastAt: tried }, tried, DEPOSIT_VALID_MS)
     r.clock.now = tried + REFUSAL_GRACE_MS + 1
     expect(await isHeld(nonces)).toBe(true)

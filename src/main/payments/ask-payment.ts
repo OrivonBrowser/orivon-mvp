@@ -25,7 +25,7 @@ import type { PaymentEnd, PaymentSheet, PaymentSheetInput, PaymentSheetResult } 
 import { planRoutes, rankPlanned, sameSheet } from './payment-plan.js'
 import type { PlanServices } from './payment-plan.js'
 import { priceWords, routeView, ruleLine, stepWords } from './payment-routes.js'
-import { ADDRESS_WAIT_NOW } from './payments-view.js'
+import { isAddressWait } from './payments-view.js'
 import type { RouteWords } from './payment-routes.js'
 import { confirmedPayment } from './runner.js'
 import type { BeginResult, PaymentRunner } from './runner.js'
@@ -40,6 +40,8 @@ export const PRICE_CHANGED_WORDS = 'The price changed while you decided. Check t
 export const AMOUNTS_CHANGED_WORDS = 'The amounts changed when the payment was prepared. Check the row, then pay.'
 export const NOT_PREPARED_WORDS = 'Orivon could not prepare this payment. Nothing was sent.'
 export const NOT_STARTED_WORDS = 'Orivon could not start this payment. Nothing was sent.'
+export const FULL_WORDS = 'Orivon keeps as many payments as it can and has no room for this one. Nothing was sent. Open the payments in progress, dismiss the ones that stopped, then pay again.'
+export const BUSY_WORDS = 'Orivon is already running as many payments at once as it can. Nothing was sent. Wait for one to finish, then pay again.'
 export const TOO_LATE_WORDS = 'No route can finish before the deadline the site set.'
 export const DEADLINE_PASSED_WORDS = 'The deadline the site set for this payment has passed. Nothing was sent.'
 
@@ -341,7 +343,7 @@ export function createPaymentSheet (deps: AskPaymentDeps): PaymentSheet {
     }))
     if (!begun.ok) {
       log(`[pay] the payment for ${origin} was not started: ${begun.reason}`)
-      return { kind: 'reshow', notice: NOT_STARTED_WORDS }
+      return { kind: 'reshow', notice: begun.reason === 'full' ? FULL_WORDS : begun.reason === 'busy' ? BUSY_WORDS : NOT_STARTED_WORDS }
     }
     return { kind: 'started', begun, legs: route.legs, accept }
   }
@@ -363,7 +365,7 @@ export function createPaymentSheet (deps: AskPaymentDeps): PaymentSheet {
   /** The words over the signature the runner asks for now, from the leg the payment is at. */
   function currentStep (runner: PaymentRunner | undefined, id: string, legs: readonly Leg[]): string | undefined {
     const item = runner?.view().items.find((candidate) => candidate.id === id)
-    if (item?.now === ADDRESS_WAIT_NOW) return 'Waiting for an earlier payment from this address to go through'
+    if (isAddressWait(item?.now)) return 'Waiting for an earlier payment from this address to go through'
     const at = item?.legs.findIndex((leg) => leg.icon === 'asking') ?? -1
     return stepWords(legs, at === -1 ? 0 : at)
   }

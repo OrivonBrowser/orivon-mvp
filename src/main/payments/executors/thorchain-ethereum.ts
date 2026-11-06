@@ -55,7 +55,7 @@ const sameAddress = (a: string, b: string): boolean => a.toLowerCase() === b.toL
 const keyOf = (from: string): string => `${String(MAINNET_CHAIN_ID)}:${from.toLowerCase()}`
 
 /** The nonce of the allowance ahead of a deposit, which goes back to the ledger with it. */
-const approvalNonces = (state: LegState): readonly number[] => {
+export const approvalNonces = (state: LegState): readonly number[] => {
   const approval = isThorchainState(state) ? state.swap.approval : undefined
   return approval === undefined ? [] : [approval.nonce]
 }
@@ -120,7 +120,7 @@ export async function startEthereumDeposit (deps: EthereumDepositDeps, input: Co
     if (deps.now() >= Number(plan.expiration) * 1000) throw new LegError('refused', 'the quote lapsed while the signatures were made')
     deps.nonces.take(keyOf(from), nonce)
     const signedAt = deps.now()
-    holdLeg(deps.nonces, { chainId: MAINNET_CHAIN_ID, from, nonce, signedAt }, signedAt, DEPOSIT_VALID_MS)
+    holdLeg(deps.nonces, { chainId: MAINNET_CHAIN_ID, from, nonce, signedAt, txid: deposit.txid }, signedAt, DEPOSIT_VALID_MS)
     return {
       executor: THORCHAIN_EXECUTOR_ID,
       phase: 'signed',

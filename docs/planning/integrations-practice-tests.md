@@ -5269,6 +5269,39 @@ PT-FX-91-3  A payment sent and not yet mined at a quit keeps the address held af
   Failure:   A signature sheet for the second payment at step 3: the address was not held after the relaunch. A second payment signed at the first one's nonce: the same. A second payment still waiting at step 4 after the block: the hold was not let go
   Evidence:  A screenshot of the popover at steps 3 and 4, and the node's transaction list
   Status:    open
+
+PT-FX-91-4  An allowance sent and not mined holds its address after its payment ended and after a relaunch, and two presses of Dismiss let it go
+  Added:     2026-11-06, FX-91, branch wip/int-FX-91
+  Check:     That the allowance of a token payment, sent while the node mines nothing, keeps the Account's address held when the quote ends and the payment is shown as stopped and again after a relaunch, that a payment begun from the address waits and its line names the stopped payment, that the stopped payment says its transaction may not be in a block yet, and that the first press of Dismiss asks for a second while the second lets the address go and removes the record
+  Why here:  The unit tests give the ledger a fake chain and a clock they move. Only a running shell on a real chain shows that the chain's count and the node's list of transactions agree with what the hold asks, that the in-progress file of a real profile holds the transaction after the payment ended, and that the popover's words and the two presses read truly on each system
+  Setup:     The setup of PT-FX-91-2 on a Windows and a macOS computer, with one tab, automine off, a token payment that needs an allowance as the first payment, and a second page payment of Ether (0.01) ready
+  Steps:     1. Ask for the first payment and sign its allowance, and wait until the quote ends and the popover shows the payment as stopped. 2. Read the stopped payment's card. 3. Ask for the second payment and read its card. 4. Quit the browser and start it again on the same profile, with the node still not mining, then repeat step 3. 5. Press Dismiss on the stopped payment once and read its card, then press it again and read the second payment's card. 6. Mine a block and read the node
+  Expected:  Step 2: the card reads that the payment stopped and that a transaction it sent may not be in a block yet, so a payment from the address waits for it, and that Dismiss stops that wait and the transaction may still be mined. Steps 3 and 4: the second payment waits, with no signature sheet, and its card names the stopped payment by its amount and the site. Step 5: the first press changes the card to ask for a second press and removes nothing; the second press removes the card and the second payment is signed at once, at the nonce after the allowance. Step 6: the allowance is mined with the next block
+  Failure:   A signature sheet for the second payment in steps 3 or 4: the transaction no longer holds the address after the payment ended or after the relaunch. A second payment signed at the allowance's nonce: the nonce was not taken back. The card removed by the first press: the confirmation is missing. A second payment still waiting after step 5: the address was not let go
+  Evidence:  A screenshot of the cards at steps 2, 3, 4 and 5 on each system, and the in-progress file after step 1
+  Status:    open
+
+PT-FX-91-5  A payment waiting behind a missing transaction is said to be stuck after ten minutes, and two presses of Dismiss give it up and free the address
+  Added:     2026-11-06, FX-91, branch wip/int-FX-91
+  Check:     That a payment sent at a nonce above the chain's count, with no transaction known at the count, is not described as an ordinary wait but as stuck after ten minutes, naming the number it needs, that a payment begun from the address names the stuck one and says to dismiss it, that Dismiss asks for a second press, and that the second ends the payment as given up and lets the next payment sign the missing number
+  Why here:  The unit tests make the gap with a fake whose count they set. Only a real node in which a transaction of the address was dropped from the pool (anvil_dropTransaction) shows that the count reads as the unit tests assume and that the words and the two presses make sense to a person reading them
+  Setup:     The setup of PT-FX-91-2 with one tab and automine off; the first payment of Ether (0.01) signed and sent, a second payment of Ether (0.02) signed and sent behind it, then the first one dropped from the node's pool with anvil_dropTransaction
+  Steps:     1. Read the second payment's card for the first ten minutes. 2. Read it again once ten minutes have passed. 3. Ask for a third payment and read its card. 4. Press Dismiss on the second payment, read its card, then press it again. 5. Read the third payment's card and the node, then mine a block and read the node again
+  Expected:  Step 1: the card reads an ordinary wait for the network. Step 2: the card reads that the payment is stuck and cannot go on without a transaction numbered as the dropped one, from this address, and offers Dismiss. Step 3: the third payment waits and its card names the second payment as stuck and says to dismiss it. Step 4: the first press asks for a second press, the second ends the payment as given up, with words that say it may still be mined. Step 5: the third payment is signed at the dropped transaction's number and, once mined, the chain's count passes it
+  Failure:   The words of a stuck payment in step 1: the gap is noticed too soon. A card with no mention of a number or of Dismiss at step 2: the gap is not noticed. The third payment still waiting after step 4: the address was not let go. The third payment signed at a number past the dropped one: the floor was not put back
+  Evidence:  A screenshot of the cards at steps 1, 2, 3 and 4, and the node's pool and count after step 5
+  Status:    open
+
+PT-FX-91-6  A full list of payments says why a new payment is not accepted and how to make room, and a payment refused for its address leaves one record
+  Added:     2026-11-06, FX-91, branch wip/int-FX-91
+  Check:     That a new payment, asked while the list holds sixteen records that tell the person something, is refused on the sheet with words that say to open the payments in progress and dismiss the stopped ones, that four payments running at once are refused with words that say to wait, and that a payment refused again and again for its address leaves one record
+  Why here:  The unit tests fill the list with fakes. Only a running shell shows the sheet drawn again with the notice in place, the panel listing sixteen records readably, and that dismissing a few really makes room
+  Setup:     The setup of PT-FX-91-2 with automine off and a page that asks for a payment of Ether (0.01) at a button
+  Steps:     1. Ask for a first payment, sign it and let the network hold it, then ask for payments from the address until each ends with the address held, nine times, and read the panel. 2. Fill the list to sixteen by dismissing nothing and asking for payments from other sites or amounts, then ask for one more and read the sheet. 3. Dismiss two records, ask again and read the sheet
+  Expected:  Step 1: the panel lists one record for the repeated payment, not nine. Step 2: the sheet reads that Orivon has no room for the payment, that nothing was sent, and to open the payments in progress and dismiss the ones that stopped. Step 3: the payment is accepted
+  Failure:   Nine records in step 1: retries fill the list. Words that say only that Orivon could not start the payment in step 2: the way out is not told
+  Evidence:  A screenshot of the panel after step 1 and of the sheet in steps 2 and 3
+  Status:    open
 ````
 ### FX-85 Deleting a Web3site offers each integration and extension installed from it, to remove or keep
 

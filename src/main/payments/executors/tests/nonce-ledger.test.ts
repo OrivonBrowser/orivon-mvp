@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { AddressHeldError, HELD_UNSENT_WORDS } from '../executor.js'
 import type { LegError } from '../executor.js'
-import { createNonceLedger, HOLD_WAIT_MS } from '../nonce-ledger.js'
+import { createNonceLedger, GAP_AFTER_MS, HOLD_WAIT_MS, PROBE_EVERY_MS } from '../nonce-ledger.js'
 
 const later = async (ms: number): Promise<void> => { await new Promise((resolve) => setTimeout(resolve, ms)) }
 
@@ -323,6 +323,171 @@ describe('the nonce ledger', () => {
     expect(calls).toEqual([true, false, true, false])
     expect(await ledger.exclusive('free', async () => 'free', undefined, (waiting) => { calls.push(waiting) })).toBe('free')
     expect(calls).toEqual([true, false, true, false])
+  })
+
+  describe('the clock', () => {
+    it('tells its own time, so a hold is set in the time it reads', () => {
+      const time = fakeTime(7_000)
+      expect(createNonceLedger(time.now, time.after).now()).toBe(7_000)
+    })
+  })
+
+  describe('a hold that a payment that waits can see the end of', () => {
+    function probed (answers: boolean[], throws = false) {
+      const time = fakeTime()
+      const ledger = createNonceLedger(time.now, time.after)
+      let asked = 0
+      ledger.take('k', 5)
+      ledger.hold('k', 5, time.now() + 3 * 86_400_000, {
+        txid: '0xaa',
+        settled: async () => {
+          const at = asked
+          asked += 1
+          if (throws) throw new Error('the node did not answer')
+          return answers[Math.min(at, answers.length - 1)] ?? false
+        }
+      })
+      return { time, ledger, asked: () => asked }
+    }
+
+    it('lets the payment begin at once when the hold is already over for the chain, and the hold is gone', async () => {
+      const { ledger } = probed([true])
+      expect(await ledger.exclusive('k', async (floor) => floor)).toBe(6)
+      expect(ledger.heldAt('k', 5)).toBe(false)
+      expect(ledger.holdOn('0xaa')).toBeUndefined()
+    })
+
+    it('asks again every so often while the payment waits, and begins the payment the moment the chain shows the hold over', async () => {
+      const { time, ledger, asked } = probed([false, false, true])
+      const run = ledger.exclusive('k', async (floor) => floor)
+      await later(5)
+      expect(asked()).toBe(1)
+      time.advance(PROBE_EVERY_MS)
+      await later(5)
+      expect(asked()).toBe(2)
+      time.advance(PROBE_EVERY_MS)
+      expect(await run).toBe(6)
+    })
+
+    it('does not ask when nothing waits', async () => {
+      const { time, ledger, asked } = probed([true])
+      time.advance(10 * PROBE_EVERY_MS)
+      await later(5)
+      expect(asked()).toBe(0)
+      expect(ledger.heldAt('k', 5)).toBe(true)
+    })
+
+    it('keeps the hold when the chain cannot be asked, and the payment ends by the longest it waits', async () => {
+      const { time, ledger } = probed([true], true)
+      const run = ledger.exclusive('k', async () => 'began').then(() => 'began', (caught: unknown) => caught)
+      await later(5)
+      for (let at = 0; at < HOLD_WAIT_MS / PROBE_EVERY_MS; at += 1) { time.advance(PROBE_EVERY_MS); await later(2) }
+      expect(await run).toBeInstanceOf(AddressHeldError)
+      expect(ledger.heldAt('k', 5)).toBe(true)
+    })
+
+    it('names the transaction that holds the address to the payment that waits, and names it in the error when the wait ends', async () => {
+      const { time, ledger } = probed([false])
+      const told: Array<string | undefined> = []
+      const run = ledger.exclusive('k', async () => 'began', undefined, (waiting, holder) => { if (waiting) told.push(holder) }).then(() => 'began', (caught: unknown) => caught)
+      await later(5)
+      expect(told).toEqual(['0xaa'])
+      for (let at = 0; at < HOLD_WAIT_MS / PROBE_EVERY_MS; at += 1) { time.advance(PROBE_EVERY_MS); await later(2) }
+      expect(await run).toMatchObject({ holder: '0xaa' })
+    })
+  })
+
+  describe('a hold the person gives up on', () => {
+    it('is let go by the id of its transaction, and the nonce goes back when it was the last one taken', async () => {
+      const ledger = createNonceLedger()
+      ledger.take('k', 5)
+      ledger.hold('k', 5, ledger.now() + 600_000, { txid: '0xaa' })
+      expect(ledger.holdOn('0xaa')).toEqual({})
+      ledger.letGo('0xaa')
+      expect(ledger.heldAt('k', 5)).toBe(false)
+      expect(await ledger.exclusive('k', async (floor) => floor)).toBe(5)
+    })
+
+    it('leaves a nonce that a later one is taken behind where it is', async () => {
+      const ledger = createNonceLedger()
+      ledger.take('k', 5)
+      ledger.take('k', 6)
+      ledger.hold('k', 5, ledger.now() + 600_000, { txid: '0xaa' })
+      ledger.letGo('0xaa')
+      expect(await ledger.exclusive('k', async (floor) => floor)).toBe(7)
+    })
+
+    it('does nothing for a transaction it holds nothing for', () => {
+      const ledger = createNonceLedger()
+      expect(() => { ledger.letGo('0xbb') }).not.toThrow()
+    })
+  })
+
+  describe('a leg that waits behind a nonce no transaction is known at', () => {
+    function stuck () {
+      const time = fakeTime()
+      const ledger = createNonceLedger(time.now, time.after)
+      ledger.take('k', 7)
+      ledger.hold('k', 7, time.now() + 86_400_000, { txid: '0xbb' })
+      return { time, ledger }
+    }
+
+    it('is said to be stuck only after it has waited behind the same missing nonce for a long time', () => {
+      const { time, ledger } = stuck()
+      ledger.behind('k', 7, 5)
+      expect(ledger.holdOn('0xbb')).toEqual({})
+      time.advance(GAP_AFTER_MS - 1)
+      expect(ledger.holdOn('0xbb')).toEqual({})
+      time.advance(1)
+      expect(ledger.holdOn('0xbb')).toEqual({ missing: 5 })
+    })
+
+    it('starts counting again when the missing nonce is another, and stops when the leg is no longer behind a gap', () => {
+      const { time, ledger } = stuck()
+      ledger.behind('k', 7, 5)
+      time.advance(GAP_AFTER_MS)
+      ledger.behind('k', 7, 6)
+      expect(ledger.holdOn('0xbb')).toEqual({})
+      time.advance(GAP_AFTER_MS)
+      expect(ledger.holdOn('0xbb')).toEqual({ missing: 6 })
+      ledger.behind('k', 7, undefined)
+      expect(ledger.holdOn('0xbb')).toEqual({})
+    })
+
+    it('keeps what it knows of the gap through the renewal of its hold at every step', () => {
+      const { time, ledger } = stuck()
+      ledger.behind('k', 7, 5)
+      time.advance(GAP_AFTER_MS)
+      ledger.hold('k', 7, time.now() + 86_400_000, { txid: '0xbb' })
+      expect(ledger.holdOn('0xbb')).toEqual({ missing: 5 })
+    })
+
+    it('is let go by the person with the floor put back to the missing nonce, so the next payment takes it and the leg can go on behind it', async () => {
+      const { time, ledger } = stuck()
+      ledger.behind('k', 7, 5)
+      time.advance(GAP_AFTER_MS)
+      ledger.letGo('0xbb')
+      expect(ledger.heldAt('k', 7)).toBe(false)
+      expect(await ledger.exclusive('k', async (floor) => floor)).toBe(5)
+    })
+
+    it('does not put the floor back under a nonce that another leg still holds', async () => {
+      const { time, ledger } = stuck()
+      ledger.take('k', 9)
+      ledger.hold('k', 9, time.now() + 86_400_000, { txid: '0xcc' })
+      ledger.behind('k', 7, 5)
+      time.advance(GAP_AFTER_MS)
+      ledger.letGo('0xbb')
+      ledger.unhold('k', 9)
+      expect(await ledger.exclusive('k', async (floor) => floor)).toBe(10)
+    })
+
+    it('knows whether a nonce is held, for the leg to tell a gap from an earlier payment that is still going', () => {
+      const { ledger } = stuck()
+      expect(ledger.heldAt('k', 7)).toBe(true)
+      expect(ledger.heldAt('k', 6)).toBe(false)
+      expect(ledger.heldAt('other', 7)).toBe(false)
+    })
   })
 })
 

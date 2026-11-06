@@ -9,14 +9,16 @@ import type { Facilitator } from '../../payments/facilitator.js'
 import type { PaymentRules, RuleContext } from '../../payments/rules.js'
 import { isConfirmedPayment } from './confirmed-payment.js'
 import type { ConfirmedPayment } from './confirmed-payment.js'
-import { AddressHeldError, confirmedLeg, LegError, RefundAccountError } from './executors/executor.js'
-import type { LegExecutor, LegState, Payer, SentStep } from './executors/executor.js'
+import { AddressHeldError, confirmedLeg, GIVEN_UP_FAILURE, LegError, RefundAccountError } from './executors/executor.js'
+import type { LegExecutor, LegState, Payer, PendingStep, SentStep } from './executors/executor.js'
+import type { NonceLedger } from './executors/nonce-ledger.js'
 import { MAX_ACTIVE, MAX_PAYMENTS, readFile, fileText } from './in-progress-model.js'
 import type { StopReason, StoredLeg, StoredPayment } from './in-progress-model.js'
 import { openInProgressStore } from './in-progress-store.js'
 import { eventForPhase, isFinishedState, step } from './leg-states.js'
 import type { RunEvent, RunState } from './leg-states.js'
 import { prepareLater, stopOfWaitingLeg } from './prepare-later.js'
+import { heldSteps, stuckBehind } from './payment-holds.js'
 import { paymentsViewOf } from './payments-view.js'
 import { afterFailedStart, tellsThePerson } from './runner-attempts.js'
 import { problemsOf } from './runner-problems.js'
@@ -29,7 +31,7 @@ export type { Problem } from './runner-problems.js'
 
 export type BeginResult =
   | { readonly ok: true, readonly id: string, readonly outcome: Promise<'paid' | 'failed'>, /** The transaction id of the last leg once the payment ended, for the receipt a page reads; undefined when it did not end paid. */ readonly txid: Promise<string | undefined>, /** The preimage the last leg ended with when it paid a Lightning invoice, for the receipt of that payment; undefined otherwise. */ readonly preimage: Promise<string | undefined> }
-  | { readonly ok: false, readonly reason: 'private' | 'busy' | 'not-confirmed' | 'invalid' | 'no-executor' | 'unwritable' }
+  | { readonly ok: false, readonly reason: 'private' | 'busy' | 'full' | 'not-confirmed' | 'invalid' | 'no-executor' | 'unwritable' }
 
 export interface RunnerDeps {
   /** `<userData>/payments`; left out, nothing is kept. */
@@ -44,6 +46,8 @@ export interface RunnerDeps {
   readonly tabIsLive: (sender: number, origin: string) => boolean
   readonly now: () => number
   readonly delay: (ms: number, signal: AbortSignal) => Promise<void>
+  /** What the nonce ledger the executors share knows of the transactions that hold an address, and the person's word to let one go; left out, nothing is known of them. */
+  readonly holds?: Pick<NonceLedger, 'holdOn' | 'letGo'>
   readonly pollMs?: number
   /** Calls `fire` after `ms` and returns what cancels it; left out, a timer. */
   readonly after?: (ms: number, fire: () => void) => () => void
@@ -89,8 +93,12 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
   const unreadable: string[] = inert ? [] : [...store.loaded.unreadable, ...(store.loaded.whole ? ['the whole file'] : [])]
   const unreadableSince = deps.now()
   const parked = new Map<string, StopReason>()
-  /** The payments whose current leg waits for an earlier payment from its address to go through. */
-  const addressWaits = new Set<string>()
+  /** The payments whose current leg waits for an earlier payment from its address to go through, with the transaction that holds the address when the ledger said. */
+  const addressWaits = new Map<string, string | undefined>()
+  /** The payments whose Dismiss was pressed once, on a payment that holds its address: the second press lets it go. */
+  const armed = new Set<string>()
+  /** The active payments the person gave up on while they waited behind a missing transaction: the driver ends each at its next step. */
+  const givenUp = new Set<string>()
   /** The Account a parked refund waits for, by payment id, when the swap kept its name. */
   const refundAccounts = new Map<string, string>()
   const slow = new Set<string>()
@@ -119,9 +127,10 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
 
   const withLeg = (payment: StoredPayment, at: number, change: Partial<StoredLeg>): StoredPayment => ({ ...payment, legs: payment.legs.map((leg, index) => index === at ? { ...leg, ...change } : leg) })
   const sentOf = (payment: StoredPayment, at: number): SentStep | undefined => (payment.legs[at] as StoredLeg).sent
-  const withSent = (payment: StoredPayment, at: number, step: SentStep | undefined): StoredPayment => step === undefined
-    ? { ...payment, legs: payment.legs.map((leg, index) => { if (index !== at) return leg; const { sent: _gone, ...rest } = leg; return rest }) }
-    : withLeg(payment, at, { sent: step })
+  const withSent = (payment: StoredPayment, at: number, step: SentStep | undefined, pending?: PendingStep): StoredPayment => {
+    const bare = { ...payment, legs: payment.legs.map((leg, index) => { if (index !== at) return leg; const { sent: _gone, pending: _mined, ...rest } = leg; return rest }) }
+    return step === undefined ? bare : withLeg(bare, at, { sent: step, ...pending === undefined ? {} : { pending } })
+  }
 
   function move (payment: StoredPayment, at: number, event: RunEvent, change: Partial<StoredLeg> = {}): StoredPayment {
     const stored = payment.legs[at] as StoredLeg
@@ -131,6 +140,8 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
 
   /** Ends the payment at this leg. */
   function end (payment: StoredPayment, at: number, reason: StopReason, event: RunEvent = 'broke'): Move {
+    // A payment cut short after a transaction of its own went out leaves its record, and a report must show why it ended there.
+    if (reason === 'interrupted' && sentOf(payment, at) !== undefined) log('[payments] a payment ended after a transaction it needs was sent, and was not begun again')
     commit(move(payment, at, event, { stop: reason }))
     return 'next'
   }
@@ -144,6 +155,8 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
   function remove (id: string): void {
     payments = payments.filter((payment) => payment.id !== id)
     parked.delete(id)
+    armed.delete(id)
+    givenUp.delete(id)
     refundAccounts.delete(id)
     slow.delete(id)
     tabs.delete(id)
@@ -161,12 +174,26 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
     tabs.delete(payment.id)
     parked.delete(payment.id)
     addressWaits.delete(payment.id)
+    armed.delete(payment.id)
+    givenUp.delete(payment.id)
     refundAccounts.delete(payment.id)
     slow.delete(payment.id)
     // A payment that moved nothing and a payment that was paid leave no record; one that stopped after funds moved or a transaction was sent stays until the person
     // dismisses it, and so does one that ended for want of an address, which nothing else tells the person.
     if (isPaid(payment) || !tellsThePerson(payment)) remove(payment.id)
+    else if (onlyAddressHeld(payment)) forgetRepeats(payment)
     else changed()
+  }
+
+  /** A payment that ended for want of its address and sent nothing: its record is all there is of it. */
+  const onlyAddressHeld = (payment: StoredPayment): boolean => payment.legs.every((stored) => stored.held === undefined && stored.sent === undefined && stored.state !== 'done') && payment.legs.some((stored) => stored.stop === 'address-held')
+
+  /** The same payment asked again and refused again for the same reason leaves one record, the latest, so that retries cannot fill the list. */
+  function forgetRepeats (payment: StoredPayment): void {
+    const same = (other: StoredPayment): boolean => other.id !== payment.id && isEnded(other) && onlyAddressHeld(other) && other.payer === payment.payer && other.amount === payment.amount && other.unit.symbol === payment.unit.symbol
+    payments = payments.filter((other) => !same(other))
+    store.write(payments, unreadable)
+    changed()
   }
 
   /** The place a signature is asked when no tab is: the wallet's page, naming the site that is paid. */
@@ -246,16 +273,17 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
     const stopRun = (): void => { limit.abort() }
     signal.addEventListener('abort', stopRun, { once: true })
     const cancelTimer = payment.deadlineAt === undefined ? undefined : fireAt(payment.deadlineAt, stopRun)
-    const onWait = (on: boolean): void => {
-      if (on) addressWaits.add(payment.id)
+    const onWait = (on: boolean, holder?: string): void => {
+      if (on) addressWaits.set(payment.id, holder)
       else addressWaits.delete(payment.id)
       changed()
     }
     // What the leg sends ahead of its own is kept on the leg before it goes: a later attempt, or the end of this one, must not read as a leg that sent nothing.
     // The disk that refuses the record is told so, and the leg sends nothing.
-    const onSent = (step: SentStep | undefined): boolean => {
-      if ((payment.legs[at] as StoredLeg).sent === step) return true
-      payment = withSent(payment, at, step)
+    const onSent = (step: SentStep | undefined, pending?: PendingStep): boolean => {
+      const kept = payment.legs[at] as StoredLeg
+      if (kept.sent === step && kept.pending?.txid === pending?.txid) return true
+      payment = withSent(payment, at, step, pending)
       return commit(payment)
     }
     const attempt = async (payer: Payer): Promise<LegState> => await executor.start(confirmedLeg({ leg: stored.leg, prepared, destination: stored.destination, payer, waiting: onWait, sent: onSent }), limit.signal)
@@ -303,6 +331,12 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
         commit(move(payment, at, 'broke', { held: abandoned, stop: 'deadline-passed' }))
         return 'next'
       }
+    }
+    // The person gave up on a payment stuck behind a missing transaction: it is no longer followed, and the address is let go for the next payment.
+    if (givenUp.delete(payment.id)) {
+      deps.holds?.letGo(held.txid)
+      commit(move(payment, at, 'broke', { held: { ...held, phase: 'failed', failure: GIVEN_UP_FAILURE }, stop: 'given-up' }))
+      return 'next'
     }
     let next: LegState
     try {
@@ -399,7 +433,7 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
     if (payments.length - finished.length >= MAX_ACTIVE) return { ok: false, reason: 'busy' }
     // Room is made by dropping a record that tells the person nothing and that no run owns; a record that is sent, held or in flight is never dropped.
     const droppable = finished.find((payment) => !drivers.has(payment.id) && !tellsThePerson(payment))
-    if (payments.length >= MAX_PAYMENTS && droppable === undefined) return { ok: false, reason: 'busy' }
+    if (payments.length >= MAX_PAYMENTS && droppable === undefined) return { ok: false, reason: 'full' }
     if (payments.length >= MAX_PAYMENTS) payments = payments.filter((payment) => payment !== droppable)
     const now = deps.now()
     const id = randomBytes(8).toString('hex')
@@ -431,9 +465,13 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
 
   function resume (): void {
     if (inert) return
-    // A payout that ended a leg stays that leg's: every executor is told of each before any leg is carried on, finished legs included.
+    // A payout that ended a leg stays that leg's: every executor is told of each before any leg is carried on, finished legs included. So is a transaction a leg
+    // sent ahead of its own that no block was shown to have, the leg itself having ended: it holds its address again.
     for (const payment of payments) {
-      for (const stored of payment.legs) if (stored.held?.payout !== undefined) deps.executorFor(stored.leg.facilitator)?.adopt(stored.held)
+      for (const stored of payment.legs) {
+        if (stored.held?.payout !== undefined) deps.executorFor(stored.leg.facilitator)?.adopt(stored.held)
+        if (stored.pending !== undefined) deps.executorFor(stored.leg.facilitator)?.adoptStep?.(stored.pending, payment.payer)
+      }
     }
     for (const payment of [...payments]) {
       const first = payment.legs[0] as StoredLeg
@@ -454,7 +492,7 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
   return {
     begin,
     resume,
-    view: () => paymentsViewOf(payments, { parked, unreadable, accounts: refundAccounts, waiting: addressWaits }),
+    view: () => paymentsViewOf(payments, { parked, unreadable, accounts: refundAccounts, waiting: addressWaits, armed, ...deps.holds === undefined ? {} : { holds: deps.holds } }),
     askAgain (id) {
       if (inert || !parked.has(id) || drivers.has(id) || find(id) === undefined) return false
       start(id)
@@ -471,7 +509,23 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
         return true
       }
       const payment = find(id)
-      if (payment === undefined || !isEnded(payment)) return false
+      if (payment === undefined) return false
+      // A payment that holds its address is let go on the second press: the first shows what it does, and that the payment may still be mined.
+      const stuck = isEnded(payment) ? undefined : stuckBehind(payment, deps.holds)
+      const holding = isEnded(payment) ? heldSteps(payment, deps.holds) : []
+      if (!isEnded(payment) && stuck === undefined) return false
+      if ((stuck !== undefined || holding.length > 0) && !armed.has(id)) {
+        armed.add(id)
+        changed()
+        return true
+      }
+      armed.delete(id)
+      if (stuck !== undefined) {
+        givenUp.add(id)
+        changed()
+        return true
+      }
+      for (const txid of holding) deps.holds?.letGo(txid)
       remove(id)
       return true
     },

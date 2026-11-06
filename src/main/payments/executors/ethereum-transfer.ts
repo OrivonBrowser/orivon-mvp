@@ -101,7 +101,7 @@ export async function startEthereum (deps: EthereumDeps, input: ConfirmedLeg, as
     deps.nonces.take(key, nonce)
     // Held from the signature to a block, still inside the turn: no payment is let in between.
     const signedAt = deps.now()
-    holdLeg(deps.nonces, { chainId: asset.chainId, from, nonce, signedAt }, signedAt)
+    holdLeg(deps.nonces, { chainId: asset.chainId, from, nonce, signedAt, txid: read.txid }, signedAt)
     return {
       executor: EXECUTOR_ID,
       phase: 'signed',

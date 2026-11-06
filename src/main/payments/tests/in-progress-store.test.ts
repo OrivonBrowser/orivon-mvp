@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { fileText, MAX_FILE_BYTES, MAX_PAYMENTS, MAX_UNREADABLE, readFile, readHeld } from '../in-progress-model.js'
 import { IN_PROGRESS_ASIDE_PREFIX, IN_PROGRESS_FILE, openInProgressStore } from '../in-progress-store.js'
-import { heldOf, legOf, NOW, paymentOf, storedLeg } from './payments-fixture.js'
+import { heldOf, legOf, NOW, PAYEE, paymentOf, storedLeg } from './payments-fixture.js'
 
 const KNOWN = new Set(['fake'])
 const dirOf = (): string => mkdtempSync(join(tmpdir(), 'orivon-in-progress-'))
@@ -29,6 +29,22 @@ describe('the file of payments in progress', () => {
     const text = JSON.parse(fileText([sent], []))
     text.payments[0].legs[0].sent = 'a service said this'
     expect(readFile(JSON.stringify(text), KNOWN)).toMatchObject({ payments: [], unreadable: [expect.any(String)] })
+  })
+
+  it('reads back the earlier transaction a leg sent that no block has shown, and keeps a record whose transaction is not one as unreadable', () => {
+    const pending = { chainId: 1, from: PAYEE, nonce: 7, txid: `0x${'cd'.repeat(32)}`, sentAt: NOW }
+    const kept = paymentOf({ legs: [storedLeg({ state: 'failed', stop: 'network-failed', sent: 'allowance', pending }), storedLeg({ leg: legOf(true) })] })
+    expect(readFile(fileText([kept], []), KNOWN).payments).toEqual([kept])
+    const damaged = (change: (leg: Record<string, any>) => void) => {
+      const text = JSON.parse(fileText([kept], []))
+      change(text.payments[0].legs[0])
+      return readFile(JSON.stringify(text), KNOWN)
+    }
+    expect(damaged((leg) => { delete leg.sent })).toMatchObject({ payments: [], unreadable: [expect.any(String)] })
+    expect(damaged((leg) => { leg.pending.txid = '0x12' })).toMatchObject({ payments: [], unreadable: [expect.any(String)] })
+    expect(damaged((leg) => { leg.pending.from = 'a service said this' })).toMatchObject({ payments: [], unreadable: [expect.any(String)] })
+    expect(damaged((leg) => { leg.pending.nonce = -1 })).toMatchObject({ payments: [], unreadable: [expect.any(String)] })
+    expect(damaged((leg) => { leg.pending.chainId = 0.5 })).toMatchObject({ payments: [], unreadable: [expect.any(String)] })
   })
 
   it('keeps a record it cannot read as text, with the rest of the file intact', () => {

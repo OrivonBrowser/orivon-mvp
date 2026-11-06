@@ -39,16 +39,12 @@ export interface DirectExecutorDeps {
 const asLegError = (error: unknown): LegError => error instanceof LegError ? error : new LegError('unavailable', 'a service the payment needs did not answer')
 
 export function createDirectTransferExecutor (deps: DirectExecutorDeps): LegExecutor {
-  const nonces = deps.nonces ?? createNonceLedger(deps.now)
+  const nonces = deps.nonces ?? createNonceLedger(deps.monotonic)
   const graces = createGraces(deps.now, deps.monotonic)
-  const ethereumFor = (origin: string): EthereumDeps => {
-    const { eth, sign } = deps.portsFor(origin)
-    return { now: deps.now, graces, testNetworks: deps.testNetworks, receiptsProvable: deps.receiptsProvable, eth, sign, nonces }
-  }
-  const bitcoinFor = (origin: string): BitcoinDeps => {
-    const { btc, sign } = deps.portsFor(origin)
-    return { now: deps.now, graces, btc, sign }
-  }
+  const ethereumOver = ({ eth, sign }: PaymentPorts): EthereumDeps => ({ now: deps.now, graces, testNetworks: deps.testNetworks, receiptsProvable: deps.receiptsProvable, eth, sign, nonces })
+  const bitcoinOver = ({ btc, sign }: PaymentPorts): BitcoinDeps => ({ now: deps.now, graces, btc, sign })
+  const ethereumFor = (origin: string): EthereumDeps => ethereumOver(deps.portsFor(origin))
+  const bitcoinFor = (origin: string): BitcoinDeps => bitcoinOver(deps.portsFor(origin))
 
   async function begin (input: ConfirmedLeg, signal: AbortSignal): Promise<LegState> {
     if (!isConfirmedLeg(input)) return refuse('a payment starts only from a route the person confirmed')
@@ -60,9 +56,9 @@ export function createDirectTransferExecutor (deps: DirectExecutorDeps): LegExec
     return asset.kind === 'bitcoin' ? await startBitcoin(bitcoinFor(origin), input, signal) : await startEthereum(ethereumFor(origin), input, asset, signal)
   }
 
-  async function step (state: LegState, signal: AbortSignal): Promise<LegState> {
+  async function step (state: LegState, ports: PaymentPorts, signal: AbortSignal): Promise<LegState> {
     if (state.executor !== EXECUTOR_ID) return refuse('not a leg of the direct transfer')
-    return state.network === 'bitcoin' ? await advanceBitcoin(bitcoinFor(state.payer), state, signal) : await advanceEthereum(ethereumFor(state.payer), state, signal)
+    return state.network === 'bitcoin' ? await advanceBitcoin(bitcoinOver(ports), state, signal) : await advanceEthereum(ethereumOver(ports), state, signal)
   }
 
   return {
@@ -75,7 +71,8 @@ export function createDirectTransferExecutor (deps: DirectExecutorDeps): LegExec
       }
     },
     async advance (state, signal) {
-      return await stepHeld(nonces, deps.now, state, async () => await step(state, signal))
+      const ports = deps.portsFor(state.payer)
+      return await stepHeld({ nonces, now: deps.now, eth: ports.eth }, state, async () => await step(state, ports, signal), signal)
     },
     adopt: (state) => { adoptEthereum(nonces, state); settleHold(nonces, state, deps.now()) },
     release: (state) => { if (state.executor === EXECUTOR_ID) releaseHold(nonces, state, graces) },

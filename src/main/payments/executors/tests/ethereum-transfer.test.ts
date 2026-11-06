@@ -238,6 +238,17 @@ describe('an Ether transfer', () => {
     expect(next.nonce).toBe(8)
   })
 
+  it('signs the nonce after a payment of the launch before even when the network still shows the count before it once that payment is in a block', async () => {
+    const r = rig()
+    const signed = await r.executor().start(await r.confirm(ask(ETH, ONE_TENTH), PAYEE), r.signal)
+    const restarted = r.executor()
+    restarted.adopt(signed)
+    r.eth.world.receipts.set(signed.txid, { receipt: receiptOf(signed.txid, 1), verified: true })
+    expect((await restarted.advance(signed, r.signal)).phase).toBe('done')
+    expect(r.eth.world.count).toBe(signed.nonce)
+    expect((await restarted.start(await r.confirm(ask(ETH, ONE_TENTH), PAYEE), r.signal)).nonce).toBe((signed.nonce ?? 0) + 1)
+  })
+
   it('keeps a payment that is signed or sent from a launch before waiting at the next launch, and the one after it signs the next nonce', async () => {
     const r = rig()
     const signed = await r.executor().start(await r.confirm(ask(ETH, ONE_TENTH), PAYEE), r.signal)

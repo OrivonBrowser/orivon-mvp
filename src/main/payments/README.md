@@ -30,6 +30,7 @@ executors of the direct transfer, of the Boltz swap, of THORChain and of Uniswap
 | `in-progress-model.ts` | the stored payment and leg, and the strict reading of the file (untrusted input; a record that does not fit is kept as text, a THORChain leg's swap included) |
 | `in-progress-store.ts` | `<userData>/payments/in-progress.json`, written whole and atomically; no folder, no file |
 | `prepare-later.ts` | what stands between a later leg and its signature: the earlier leg's delivery, a new quote, the rules of now, the facilitator's `prepare` held to what the payee is owed (a refusal of the payee itself ends the leg as a failed check, never retried, while a failed read of the chain for it is), and the checks a leg that waited for its signature meets again |
+| `payment-holds.ts` | which transactions of a payment still hold its address as the nonce ledger knows them: what the panel words and what a Dismiss may let go |
 | `payments-view.ts` | the panel as plain data, and Orivon's own words for every reason a payment stops, among them a refund that waits for the Account its swap was made with, by name |
 | `dev-fake-executor.ts` | the test build's fake facilitators and executors (a Lightning leg among them, whose receipt is a preimage) and `__orivonDevPayments`, which starts a payment over them |
 | `swap-store.ts` | `openSwapStore`: `<userData>/payments/boltz-swaps.json` (version 2; version 1 is read as it is), the swaps a Lightning payment made, each with the name of the Account its refund key is of (a swap kept without one is read without it, and its refund line names no Account), the fresh address of the person's own that its refund pays with the path it is derived at (`update` keeps it once, when the refund falls due; a record with none refunds to the address that funded its lockup), and the next refund key index; a swap is written before the person is asked to lock coins, and the index is written before it is handed out |
@@ -55,8 +56,8 @@ executors of the direct transfer, of the Boltz swap, of THORChain and of Uniswap
 | `executors/ethereum-transfer.ts`, `executors/bitcoin-transfer.ts` | the two halves: the checks before a signature, the signature, the held bytes, and what done means |
 | `executors/boltz.ts` | `createBoltzExecutor`: checks the kept swap against the leg, locks the exact amount to the swap address, watches the service's word and the chain, ends on the preimage (before the time lock passed or after), never fails a leg whose lockup may be locked for a missed read, never settles the swap of a lockup of which a send was recorded (at the refund height it sends nothing, since the invoice has lapsed and a late lockup would lock coins for nothing, reads the node at every step, and the swap address only when the node does not know the lockup, opens the refund only once a block has the lockup (the node counts a confirmation, or the swap address lists it with a block's height; bytes alone show none), and gives the leg up as `failed` only `MEMPOOL_GIVE_UP_MS` after the later of the last send and the last time a read found it, after which the swap is kept but Orivon no longer watches it), and takes the coins back through the refund leaf once the time lock has passed, signed with the key the swap was made with. The address it pays is chosen then: the one kept with the record, else a fresh address of the person's own that it asks the wallet for right before the signature, with a deadline and the leg's signal, and keeps in the record first (the wallet makes and spells the address and the executor checks it before the wallet keeps the index; the wallet's signer proves it is the Account's own by its path), else, when the wallet gives none, the address the wallet pays from, with a line in the log that names the address paid and why |
 | `executors/boltz-ports.ts`, `executors/boltz-router-ports.ts` | the chain reads, the service's status and the refund signature the Boltz executor needs, and the ports over the router's internal door (`BTC_NET_0_1`, `BOLTZ_NET_0_1`, `BTC_0_1`) that fill them |
-| `executors/nonce-ledger.ts` | Ethereum nonces given out one at a time per paying address and chain, and the hold that keeps a payment from the same address waiting while one is signed or sent and not in a block |
-| `executors/ethereum-holds.ts` | the hold every Ethereum leg keeps on its paying address from its signature until a block shows it: how it is taken, renewed after every step, restored at a restart and let go |
+| `executors/nonce-ledger.ts` | Ethereum nonces given out one at a time per paying address and chain, on the monotonic clock, and the hold that keeps a payment from the same address waiting while one is signed or sent and not in a block: what a hold is for, how a waiting payment asks the chain whether it is over, the number a leg is stuck behind, and the person's word to let one go |
+| `executors/ethereum-holds.ts` | the hold every Ethereum leg keeps on its paying address from its signature until a block shows it, and the hold of an earlier transaction of a leg: how they are taken, renewed after every step, restored at a restart and let go, and how a gap is noticed |
 | `site-nonces.ts` | `createSiteNonces`: the nonce ledger as a site's own Ethereum transaction takes it (provided to the wallet's door, `../wallet/site-nonces.ts`): waits for the payments of the address, names the nonce after the floor, holds the address while the person decides and for the send, and takes the nonce only for bytes the network took |
 | `executors/uniswap.ts` | `createUniswapExecutor`: prices again, lets Permit2 take exactly the cap when the input is a token, and signs the router call |
 | `executors/uniswap-ports.ts` | `createCallPort`: `eth_call` through the light client's proven read for the paying site; an answer it did not prove is no answer |
@@ -172,8 +173,28 @@ ends saying so when that time passes. A node refuses a transfer of Ether the bal
 so for a token the hold is the only guard. The hold lasts a grace and a margin past the latest of the leg's validity, its last send recorded and the time of the
 step that gave it; every step gives it again, so a leg that stays signed or sent because its reads fail keeps the address. It ends at a block (the leg is `confirming`
 or `done`), when the leg fails or is given up (`abandon`, or the runner letting go of it with `release`), or when it runs out. `adopt` holds the address again for a leg
-taken up at a restart that is signed or sent and not in a block, and the hold then runs out a grace and a margin after the launch if no step follows. An allowance that
-is sent and not yet mined is covered only by the hold of the leg it was sent for.
+taken up at a restart that is signed or sent and not in a block, and the hold then runs out a grace and a margin after the launch if no step follows. Every time in the
+ledger, a hold's end and a wait's, is read on the monotonic clock the executors give (`options.monotonic`), so a wall clock set forward ends no hold.
+
+**An earlier transaction of a leg holds the address on its own** (`holdStep` in `executors/ethereum-holds.ts`). An allowance, and a call that moves no Ether in a leg
+that takes Ether in, is sent from `start`, before the leg's own transaction. From its send it holds its address and its nonce until the chain shows it: the chain's
+transaction count passes its nonce, or the network no longer knows it a grace after the send (then its nonce goes back when it was the last one taken). The hold does
+not end with the leg's quote or the leg, since the chain may still take the transaction. A payment from the address that waits for it asks the chain every
+`PROBE_EVERY_MS` whether the hold is over, reads the balance of the address only then, so that it counts what the transaction spent, and is told which payment holds
+the address, which its line in the panel names. The runner keeps the transaction on the leg's record (`StoredLeg.pending`: the chain, the address, the nonce, the
+transaction id and the time of the send) from the send until a block shows it, and hands it to the executor at a launch (`LegExecutor.adoptStep`), which takes the
+nonce back and holds the address again. A transaction the chain neither shows nor drops holds the address for at most 72 hours. The panel of a payment that ended
+with such a transaction says it may not be in a block yet and that a payment from the address waits for it; Dismiss, pressed twice, stops that wait, and the
+transaction may still be mined later.
+
+**A leg that waits behind a transaction nothing is known at can be given up.** After every step of a leg that is sent and not in a block, the executor compares the
+chain's transaction count with the leg's nonce. When the count is lower, no hold is on the nonce it stands at and the count is not another nonce of the same leg, a
+transaction is missing from the address, and the ledger notes it (`NonceLedger.behind`); the count only moves up, so a leg that stands behind it for `GAP_AFTER_MS` is
+stuck. The panel then says so, naming the number the payment cannot go on without, and offers Dismiss; the line of a payment that waits for the address names the
+stuck payment and says to dismiss it. Dismiss on a payment that holds its address is pressed twice: the first press says what it does and that the payment may still be
+mined, the second ends the leg as given up (`given-up`, with a failure that says so), lets its hold go (`NonceLedger.letGo`) and puts the ledger's floor back to the
+missing number when no other hold is on it or past it, so the next payment from the address signs that number and the stuck leg can go on behind it. The payment is
+never ended on its own: it is signed and may still be mined, and ending it without the person would stop Orivon following a payment that may pay.
 
 **A site's own transaction takes its nonce from the same ledger** (`site-nonces.ts`). A site's `eth_sendTransaction` signs through the wallet, whose Crypto reads the count at the latest block, so left to
 itself it would sign at the nonce of a payment that is sent and not in a block and replace it. The wallet's door asks the ledger for the nonce instead: inside the ledger's turn, after
@@ -190,7 +211,11 @@ it is sent (`ConfirmedLeg.sent`), keeps it in the leg's record in `in-progress.j
 send; a record that cannot be kept sends nothing. A leg with such a record is not begun again by a retry, by the second attempt over the wallet's page, by the
 parking of a later leg or by the person's Ask again, since a second beginning signs and sends those transactions a second time: it ends, and the panel says what
 was sent and that the payment itself was not. A record that tells the person something (a leg done, a transaction sent or held, a payment that ended for want of its
-address) is never evicted to make room for a new payment; when every record of the file tells something or a run still owns it, a new payment is refused as busy until one is dismissed.
+address) is never evicted to make room for a new payment; when every record of the file tells something or a run still owns it, a new payment is refused (`BeginResult`
+reason `full`) with words that say to dismiss the payments that stopped, and four payments running at once are the other limit (`busy`, with its own words). A payment
+that ended for want of its address and sent nothing leaves one record for its payer, amount and unit, the latest, so retries cannot fill the file. A record the disk
+refuses before a step is sent sends nothing and ends the leg at once as a failed check; the person is not asked to sign again for nothing. A leg ended without being
+begun again (`interrupted`) is logged and listed among the problems, so a report shows why a payment stopped after a transaction of it went out.
 
 **A send whose outcome is not known is not a send that did not happen.** A send that timed out (`PortError` kind `unknown`, which the router's `closed`
 at a quit and an answer it could not read also map to) may have reached the node, so the shared steps of the direct transfers
