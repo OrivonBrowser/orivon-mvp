@@ -17,6 +17,14 @@ export interface PageContext {
   readonly available: boolean
   readonly keyring: boolean
   readonly accounts: readonly AccountRow[]
+  /** How many saved accounts the file keeps that this version does not use. */
+  readonly unreadable: number
+  /** Set while the file that holds the accounts is left as it is: why, and the copy kept beside it. */
+  readonly blocked: { readonly cause: 'form' | 'read', readonly copy?: string } | undefined
+  /** The files of saved accounts that were set aside, by name. */
+  readonly asides: readonly string[]
+  /** How many Accounts that are no longer installed have their saved keys kept for now. */
+  readonly sparedKeys: number
   /** Counts what main announced changed under the page: a view that fetched at an earlier count fetches again. */
   readonly version: number
   request: <T>(type: string, body?: object) => Promise<T>

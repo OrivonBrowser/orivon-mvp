@@ -329,7 +329,7 @@ describe('a grants.json that holds no list of records', () => {
   it('is not written over when no copy could be made', () => {
     const userData = profile()
     writeGrants(userData, '{"version":1,"grants":7}')
-    mkdirSync(`${pathOf(userData)}.corrupt`)
+    for (let n = 0; n < 64; n += 1) mkdirSync(`${pathOf(userData)}.corrupt${n === 0 ? '' : `-${String(n)}`}`)
     const store = openStore(userData)
     expect(() => { store.put(monero) }).toThrow(GrantStoreError)
     expect(textOf(userData)).toBe('{"version":1,"grants":7}')
