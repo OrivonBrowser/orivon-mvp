@@ -265,11 +265,11 @@ project's own source, and a feature of Orivon's own shows Orivon's, never a thir
 for a row that names none. An installed row has no mark and no declaration can set one, so a site cannot show the mark of a
 built-in beside its own name.
 
-**The Web3 mark.** Beside its name every row, built-in or installed, wears the Web3 mark the Web3 Score providers earned the
+**The Web3 mark.** Between its name and how it is doing, every row of the types listed by the page's own rows, built-in or installed, wears the Web3 mark the Web3 Score providers earned the
 integration (`src/main/integrations/integration-marks.ts`): the graded mark of the level the first provider that judged it gave,
 in that provider's look of it, with the mark the evaluation names beside it and the red "!" when a provider warns; Web? while the
 providers are being asked and when none judged it. A placeholder row and a widget wear none, for neither is an integration's
-code. The mark rides on each row `list` answers and the page draws it again when an answer lands, so opening the section never
+code; nor does a card of the Extensions type or a shared copy under Libraries, whose lists the extensions domain draws, in this build. The mark rides on each row `list` answers and the page draws it again when an answer lands, so opening the section never
 waits on a provider. The page of an integration shows the same mark beside its name, with the offering site's own score
 below it, worded as the site's. The rule is that of [the Web3 Score provider](web3-score-provider.md): no built-in is
 exempt.

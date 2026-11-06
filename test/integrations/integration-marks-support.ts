@@ -1,7 +1,7 @@
 // What the specs of the marks on the Integrations page share: a Web3 Score provider that judges integrations (its `integration`
 // buckets, and optionally its `marks.json`), the built-ins and the installed integration it judges, and a reader for the marks a
 // row, or the page of one integration, wears. The provider is a plain static server on loopback, as a static build of
-// web3-score-manager is; the profile names it the way a person's settings once did, which makes it the one provider on.
+// web3-score-manager is; the profile sets the retired web3.scoreProvider key, which the migration turns into the one provider on.
 import type { Server } from 'node:http'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'

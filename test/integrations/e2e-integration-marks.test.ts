@@ -87,7 +87,7 @@ it('draws the provider\'s own look on the mark and the chip it added, on a row a
     expect(headGraded).toMatchObject({ text: 'Web3', look: 'web3', name: graded?.name })
     expect(headAdded).toMatchObject({ text: 'Audited', look: 'audited' })
     expect(await entry.locator('h2.type-title').textContent()).toBe('Alpha feed')
-    expect(await entry.locator('.entry-chips .badge').allTextContents()).not.toContain('Web3 Score L4')
+    expect((await entry.locator('.entry-chips .badge').allTextContents()).some((text) => text.includes('Web3 Score'))).toBe(false)
 
     const unjudged = await openIntegrations(app, chrome, entryPath(DESK_ID))
     await unjudged.waitForSelector('.entry-name-line .web3-mark')

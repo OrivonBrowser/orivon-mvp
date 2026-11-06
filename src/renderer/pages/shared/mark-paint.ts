@@ -1,6 +1,6 @@
 // Paints the Web2 / Web2.5 / Web3 / Web? / Unprotected mark on an element from a level, in the look of the provider that gave
-// the level when it has one (./mark-look.ts). Every surface that draws a mark takes it from here, through
-// `../../web3-shield.ts`: the address bar, the cards and sheets, and the rows of Settings. It lives under pages/shared/ so
+// the level when it has one (./mark-look.ts). The chrome and the cards take it from here through
+// `../../web3-shield.ts`, which re-exports it; a page, such as the rows of Settings, imports it from here directly. It lives under pages/shared/ so
 // an internal page can import it in development, as it does the stylesheet it feeds.
 import type { ProviderLook } from '../../../trust/provider-look.js'
 import { markOfLevel, web3Mark } from '../../../trust/web3-mark.js'
