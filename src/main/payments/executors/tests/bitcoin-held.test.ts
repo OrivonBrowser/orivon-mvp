@@ -1,14 +1,14 @@
 // The coins of a Bitcoin send that was tried and that no node shows stay protected when they leave the list of coins (a node shows the send, or an address cannot be read),
 // a spender ends a send only when it is verified, a send an earlier launch may have made counts as tried, and a payment is built from the coins of the sends it must replace.
 import { hexToBytes } from '@noble/hashes/utils.js'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { BITCOIN_ASSET } from '../../../../payments/assets.js'
 import { readSpendingTransaction } from '../../../../wallet/btc/swap-spend.js'
 import { MEMPOOL_GIVE_UP_MS } from '../bitcoin-transfer.js'
 import type { LegExecutor, LegState } from '../executor.js'
 import { isUnresolvedSend, NOT_SENT_FAILURE, REFUSAL_GRACE_MS, SPEND_READ_STEP_MS, SUPERSEDED_CONFIRMATIONS, UnresolvedSendError } from '../executor.js'
 import { PortError } from '../ports.js'
-import { ARRIVED_REFUSAL, NOT_REPLACING_REFUSAL, UNREADABLE_REFUSAL, UNRESOLVED_REFUSAL } from '../unresolved-sends.js'
+import { ARRIVED_REFUSAL, createUnresolvedSends, NOT_REPLACING_REFUSAL, UNREADABLE_REFUSAL, UNRESOLVED_REFUSAL } from '../unresolved-sends.js'
 import { ask, BTC_ADDRESS, BTC_PAYEE, coinOf, fundedCoin, NOW, pickAll, pickLargestFirst, rig, spenderOf } from './rig.js'
 
 const AMOUNT = 250_000n
@@ -319,7 +319,7 @@ describe('an earlier transaction of this wallet that a node names as the spender
     expect(await executor.watch?.(state, r.signal)).toEqual(state)
   })
 
-  it('does not end the send when it is the send itself under another id, or a payment whose leg ended', async () => {
+  it('does not end the send when the spender is a payment of this wallet whose own leg is unresolved', async () => {
     const { r, executor, state } = await mayArrive()
     r.btc.world.coins = [fundedCoin(1), fundedCoin(2)]
     const replacement = await pay(r, executor, AMOUNT + 50_000n)
@@ -386,5 +386,45 @@ describe('a first send that the network answered as refused', () => {
     expect(await executor.advance(stamped, r.signal)).toEqual(stamped)
     r.clock.now += 1
     expect(await executor.advance(stamped, r.signal)).toMatchObject({ phase: 'failed', ending: 'may-arrive' })
+  })
+})
+
+describe('a send that stops holding back the coins of a new payment', () => {
+  it('is logged once, by a label of this launch, with the reason and without its id or its coin', async () => {
+    const r = rig()
+    const executor = r.executor()
+    const state = await pay(r, executor)
+    const lines: string[] = []
+    const ledger = createUnresolvedSends((line) => { lines.push(line) })
+    ledger.track(state, true)
+    ledger.forget(state.txid)
+    expect(lines).toEqual([])
+    ledger.track(state, true)
+    ledger.forget(state.txid, 'a block holds a payment of yours that spends its coin')
+    ledger.forget(state.txid, 'a block holds a payment of yours that spends its coin')
+    expect(lines).toEqual(['[payments] send #1 no longer holds back the coins of a new payment: a block holds a payment of yours that spends its coin'])
+    expect(lines.join('\n')).not.toContain(state.txid)
+    expect(lines.join('\n')).not.toContain(COIN)
+  })
+
+  it('is logged when a payment of this wallet proves its coin spent, and the log carries no id, coin or amount', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    try {
+      const { r, executor, state } = await mayArrive()
+      r.btc.world.coins = [fundedCoin(2), fundedCoin(1)]
+      const replacement = await pay(r, executor, AMOUNT + 50_000n)
+      r.btc.world.confirmations.set(replacement.txid, SUPERSEDED_CONFIRMATIONS)
+      await executor.advance(replacement, r.signal)
+      r.btc.world.coins = [fundedCoin(2)]
+      r.btc.world.outspends.set(COIN, { spent: true, txid: replacement.txid, confirmations: SUPERSEDED_CONFIRMATIONS })
+      await pay(r, executor)
+      const lines = warn.mock.calls.map((call) => String(call[0]))
+      expect(lines.filter((line) => /send #\d+ no longer holds back/.test(line))).toHaveLength(1)
+      for (const line of lines) {
+        for (const secret of [state.txid, replacement.txid, COIN, BTC_ADDRESS, BTC_PAYEE, String(AMOUNT)]) expect(line).not.toContain(secret)
+      }
+    } finally {
+      warn.mockRestore()
+    }
   })
 })

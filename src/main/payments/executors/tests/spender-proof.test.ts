@@ -1,7 +1,7 @@
 // A transaction a node names as the spender of a coin is believed only when its bytes carry a valid signature for the coin's script, checked over the amounts and scripts of the
 // transactions it spends from, which must hash to the ids asked for.
 import { secp256k1 } from '@noble/curves/secp256k1'
-import { p2tr, p2wpkh, SigHash, Transaction } from '@scure/btc-signer'
+import { p2tr, p2wpkh, SigHash, TaprootControlBlock, Transaction } from '@scure/btc-signer'
 import { describe, expect, it } from 'vitest'
 import { funding } from '../../../../wallet/btc/tests/psbt-fixtures.js'
 import { MAX_PROOF_INPUTS, spenderSigns } from '../spender-proof.js'
@@ -31,6 +31,29 @@ function spend (coins: readonly { readonly coin: Coin, readonly sats: bigint, re
   tx.finalize()
   return { raw: tx.extract(), txid: tx.id }
 }
+
+type Spender = ReturnType<typeof spend>
+
+/** The same transaction with the witness of its first input changed after it was signed, so that a signature in it is still the key's and only the shape or the type of the witness is wrong. */
+function rewitnessed (spender: Spender, change: (witness: readonly Uint8Array[]) => readonly Uint8Array[]): Spender {
+  const tx = Transaction.fromRaw(spender.raw, { allowUnknownOutputs: true, allowUnknownInputs: true, disableScriptCheck: true })
+  tx.updateInput(0, { finalScriptWitness: [...change(tx.getInput(0).finalScriptWitness ?? [])] }, true)
+  return { raw: tx.toBytes(true, true), txid: spender.txid }
+}
+
+/** The same transaction serialized without its witnesses, as a node that dropped them would serve it. */
+function unwitnessed (spender: Spender): Spender {
+  const tx = Transaction.fromRaw(spender.raw, { allowUnknownOutputs: true, allowUnknownInputs: true, disableScriptCheck: true })
+  return { raw: tx.toBytes(true, false), txid: spender.txid }
+}
+
+const TYPES_A_WALLET_DOES_NOT_MAKE = [
+  ['NONE', SigHash.NONE],
+  ['SINGLE', SigHash.SINGLE],
+  ['ALL | ANYONECANPAY', SigHash.ALL_ANYONECANPAY],
+  ['NONE | ANYONECANPAY', SigHash.NONE_ANYONECANPAY],
+  ['SINGLE | ANYONECANPAY', SigHash.SINGLE_ANYONECANPAY]
+] as const
 
 describe('a spender of a native SegWit coin', () => {
   const coin = coinOf(wpkh.script, 50_000n, 21)
@@ -76,6 +99,27 @@ describe('a spender of a native SegWit coin', () => {
     expect(lighter.txid).not.toBe(coin.txid)
     expect(await spenderSigns(spender.raw, spender.txid, coin, async () => lighter.parent)).toBe(false)
   })
+
+  it.each(TYPES_A_WALLET_DOES_NOT_MAKE)('is not proved by a valid signature of the key that commits to less than every input and output (%s)', async (_name, type) => {
+    const spender = spend([entry], { sighash: type })
+    expect(await spenderSigns(spender.raw, spender.txid, coin, parentsOf(coin))).toBe(false)
+  })
+
+  it.each(TYPES_A_WALLET_DOES_NOT_MAKE)('is not proved by a signature of every input and output that names another type (%s) in its last byte', async (_name, type) => {
+    const spender = rewitnessed(spend([entry]), ([signature, publicKey]) => [Uint8Array.of(...(signature as Uint8Array).subarray(0, -1), type), publicKey as Uint8Array])
+    expect(await spenderSigns(spender.raw, spender.txid, coin, parentsOf(coin))).toBe(false)
+  })
+
+  it('is not proved when the witness is not exactly a signature and the key', async () => {
+    const spender = spend([entry])
+    expect(await spenderSigns(spender.raw, spender.txid, coin, parentsOf(coin))).toBe(true)
+    const extra = rewitnessed(spender, (witness) => [...witness, Uint8Array.of(0x50, 1, 2)])
+    expect(await spenderSigns(extra.raw, extra.txid, coin, parentsOf(coin))).toBe(false)
+    const stripped = rewitnessed(spender, ([signature]) => [signature as Uint8Array])
+    expect(await spenderSigns(stripped.raw, stripped.txid, coin, parentsOf(coin))).toBe(false)
+    const bare = unwitnessed(spender)
+    expect(await spenderSigns(bare.raw, bare.txid, coin, parentsOf(coin))).toBe(false)
+  })
 })
 
 describe('a spender of a Taproot coin', () => {
@@ -102,6 +146,58 @@ describe('a spender of a Taproot coin', () => {
     const many = Array.from({ length: MAX_PROOF_INPUTS + 1 }, (_, at) => coinOf(taproot.script, 1_000n, 100 + at))
     const spender = spend(many.map((coin) => ({ coin, sats: 1_000n, script: taproot.script, taproot: true })))
     expect(await spenderSigns(spender.raw, spender.txid, many[0] as Coin, parentsOf(...many))).toBe(false)
+  })
+})
+
+describe('a spender of a Taproot coin whose witness is not the one a wallet makes for a payment', () => {
+  const coin = coinOf(taproot.script, 80_000n, 51)
+  const entry = { coin, sats: 80_000n, script: taproot.script, taproot: true }
+  const proves = async (spender: Spender): Promise<boolean> => await spenderSigns(spender.raw, spender.txid, coin, parentsOf(coin))
+
+  it('is proved by the two signatures a wallet makes: the default type and an explicit ALL', async () => {
+    const standard = spend([entry])
+    expect(await proves(standard)).toBe(true)
+    const explicit = spend([entry], { sighash: SigHash.ALL })
+    expect(await proves(explicit)).toBe(true)
+  })
+
+  it.each(TYPES_A_WALLET_DOES_NOT_MAKE)('is not proved by a valid signature that commits to less than every input and output (%s)', async (_name, type) => {
+    expect(await proves(spend([entry], { sighash: type }))).toBe(false)
+  })
+
+  it('is not proved by the default signature carrying the type byte of the default, or the type of ALL', async () => {
+    const standard = spend([entry])
+    expect(await proves(rewitnessed(standard, ([signature]) => [Uint8Array.of(...(signature as Uint8Array), SigHash.DEFAULT)]))).toBe(false)
+    expect(await proves(rewitnessed(standard, ([signature]) => [Uint8Array.of(...(signature as Uint8Array), SigHash.ALL)]))).toBe(false)
+  })
+
+  it('is not proved when a signature is not 64 or 65 bytes, or the transaction has no witness', async () => {
+    const standard = spend([entry])
+    expect(await proves(rewitnessed(standard, ([signature]) => [Uint8Array.of(...(signature as Uint8Array), SigHash.ALL, 0)]))).toBe(false)
+    expect(await proves(rewitnessed(standard, ([signature]) => [(signature as Uint8Array).subarray(0, 63)]))).toBe(false)
+    expect(await proves(unwitnessed(standard))).toBe(false)
+  })
+
+  it('is not proved when the signature of the key is followed by an annex', async () => {
+    const standard = spend([entry])
+    expect(await proves(rewitnessed(standard, (witness) => [...witness, Uint8Array.of(0x50, 1, 2, 3)]))).toBe(false)
+  })
+
+  it('is not proved when the signature of the key is followed by a script and a control block, which is how a script path is spent', async () => {
+    const standard = spend([entry])
+    const controlBlock = Uint8Array.of(0xc0, ...taproot.tapInternalKey)
+    expect(await proves(rewitnessed(standard, (witness) => [...witness, Uint8Array.of(0x51), controlBlock]))).toBe(false)
+  })
+
+  it('is not proved by a spend of the script path of a coin that also pays to the key', async () => {
+    const leaf = p2tr(taproot.tapInternalKey, [{ script: Uint8Array.of(0x51) }], undefined, true)
+    const pathCoin = coinOf(leaf.script, 60_000n, 52)
+    const [control, script] = leaf.tapLeafScript?.[0] as NonNullable<typeof leaf.tapLeafScript>[number]
+    const tx = new Transaction({ allowUnknownInputs: true, allowUnknownOutputs: true, disableScriptCheck: true })
+    tx.addInput({ txid: pathCoin.txid, index: pathCoin.index, witnessUtxo: { script: leaf.script, amount: 60_000n } })
+    tx.addOutput({ script: p2wpkh(secp256k1.getPublicKey(STRANGER, true)).script, amount: 10_000n })
+    tx.updateInput(0, { finalScriptWitness: [script.subarray(0, -1), TaprootControlBlock.encode(control)] }, true)
+    expect(await spenderSigns(tx.toBytes(true, true), tx.id, pathCoin, parentsOf(pathCoin))).toBe(false)
   })
 })
 
