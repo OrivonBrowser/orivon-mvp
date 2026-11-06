@@ -11,7 +11,7 @@ import { isDnsLabel } from '../../resolution/dns-name.js'
 import { loadedUnderOf } from '../../resolution/loaded-under.js'
 import { rowNameOf } from '../../resolution/load-order.js'
 import { openStep } from '../../resolution/progress.js'
-import type { LoadProgress, LoadStep, StepHandle } from '../../resolution/progress.js'
+import type { LoadProgress, LoadStep, StepHandle, StepReport } from '../../resolution/progress.js'
 import { bytesText } from '../../resolution/progress-words.js'
 import { IDENTITY_TEXT, RecordsNotLoaded, ResolutionError, SourceHeld, rootId } from '../../resolution/records.js'
 import type { GatheredFile } from '../../resolution/providers.js'
@@ -292,7 +292,10 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
     // A page's file is read again when nothing answered. The page itself is not, since its error page offers Try again and the person's own request starts anew; nor is an install's read, which has its own way to try again.
     const plan: ReadPlan = { route: paceOf(route, routes), left: left.signal, retries: isNavigation(req) || typeof expected === 'string' ? 0 : FILE_RETRIES }
     page = openStep(loading, { stage: 'page', by: site.servedFrom?.source === undefined ? 'Orivon' : rowNameOf(site.servedFrom.source, registry.installedRows()), label: `Fetching ${url.pathname}` })
-    file = await readWithRetries(async () => await site.open(url.pathname, undefined, left.signal), plan.route, plan.left, plan.retries)
+    // The gatherer that reads the document says what it is doing on the page's step, and the bytes this server has sent are only said while it has said nothing.
+    let gathererSpoke = false
+    const gathererReport: StepReport | undefined = page === undefined ? undefined : (detail, fraction) => { gathererSpoke = true; page?.report(detail, fraction) }
+    file = await readWithRetries(async () => await site.open(url.pathname, undefined, left.signal, gathererReport), plan.route, plan.left, plan.retries)
     // A directory is served at its slash form, whether as its index.html or as a listing of its entries.
     if (!url.pathname.endsWith('/') && ((file.servedPath.length > 1 && file.servedPath.endsWith('/')) || (file.servedPath.endsWith('/index.html') && !url.pathname.endsWith('/index.html')))) {
       await release(file)
@@ -329,9 +332,9 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
     const reopenRange = range.kind === 'satisfiable' && expectedLeaf === undefined ? range.range : undefined
     if (reopenRange !== undefined) {
       await release(file)
-      file = await readWithRetries(async () => await site.open(url.pathname, reopenRange, left.signal), plan.route, plan.left, plan.retries)
+      file = await readWithRetries(async () => await site.open(url.pathname, reopenRange, left.signal, gathererReport), plan.route, plan.left, plan.retries)
     }
-    const reopen = async (): Promise<GatheredFile> => await site.open(url.pathname, reopenRange, left.signal)
+    const reopen = async (): Promise<GatheredFile> => await site.open(url.pathname, reopenRange, left.signal, gathererReport)
     const length = range.kind === 'satisfiable' ? range.range.end - range.range.start + 1 : file.size
     const headers: Record<string, string> = { ...common, 'content-length': String(length) }
     if (range.kind === 'satisfiable') headers['content-range'] = `bytes ${String(range.range.start)}-${String(range.range.end)}/${String(file.size)}`
@@ -348,7 +351,7 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
     // Only a file sent whole is compared with a second source: the hash of a range, or of a listing the protocol made, is of no file.
     const whole = crossCheck?.wants(url.pathname) !== true || range.kind === 'satisfiable' || file.listing === true ? undefined : (digest: string): void => { crossCheck.compare(url.pathname, digest) }
     const step = page
-    const received = step === undefined ? undefined : (total: number): void => { step.report(bytesText(total), length > 0 ? Math.min(1, total / length) : undefined) }
+    const received = step === undefined ? undefined : (total: number): void => { if (!gathererSpoke) step.report(bytesText(total), length > 0 ? Math.min(1, total / length) : undefined) }
     failed = !await sendBody(res, status, headers, file, reopen, length, budget, partition, bufferedResponseDeadlineMs, typeof expected === 'string', plan, whole, received)
   } catch (error) {
     failed = true

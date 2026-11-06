@@ -97,6 +97,9 @@ it('shows who an installed integration is, what it earned at install, what it ma
     expect(await page.locator('h2.type-title').textContent()).toBe('Price desk')
     expect(await page.locator('.entry-origin').textContent()).toBe('From site.example')
     expect(await page.locator('.entry-origin a').getAttribute('href')).toBe(SITE)
+    // Beside the name sits the mark the Web3 Score providers earned it: Web? while none has judged it, and its words say so.
+    expect(await page.locator('.entry-name-line .web3-mark').getAttribute('data-mark')).toBe('Web?')
+    expect(await page.locator('.entry-name-line .web3-mark').getAttribute('title')).toContain('No Web3 Score provider has judged this integration')
     expect(await texts(page, '.entry-chips .badge')).toEqual(['Network node', CODE, 'Verified implementation'])
     expect(await texts(page, '#section-about p')).toEqual(['Reaches a network for your sites.'])
     expect(await texts(page, '#section-provides .provided')).toEqual([`Codes${CODE}`])
