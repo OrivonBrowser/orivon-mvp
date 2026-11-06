@@ -33,7 +33,7 @@ describe('the rows of the load order a profile starts with', () => {
 
   it('keys each source by the record type it loads, in one list that counts over every type', () => {
     const entries = service().entries()
-    expect(entriesOfType(entries, 'data-gathering').map((entry) => entry.order)).toEqual([0, 1, 2, 3, 4, 5])
+    expect(entriesOfType(entries, 'data-gathering').map((entry) => entry.order)).toEqual([0, 1, 2, 3, 4, 5, 6])
     expect(new Set(entries.map((entry) => entry.key)).size).toBeGreaterThan(1)
   })
 })
@@ -92,7 +92,7 @@ describe('the sources that load by asking a server', () => {
     const made = service()
     expect(made.install(installed(MIRROR, 'ipfs', 'https://source.example')).ok).toBe(true)
     expect(made.install(installed(BEE, 'bzz', 'https://source.example')).ok).toBe(true)
-    expect(idsOf(made)).toEqual(['owner', 'ipfs-node', 'swarm-node', BEE_ID, 'ipfs-gateways', MIRROR_ID, 'https', 'http'])
+    expect(idsOf(made)).toEqual(['owner', 'ipfs-node', 'swarm-node', BEE_ID, 'ethfs', 'ipfs-gateways', MIRROR_ID, 'https', 'http'])
   })
 
   it('lists each endpoint of an IPFS or Swarm declaration with the row it is, and nothing else', () => {

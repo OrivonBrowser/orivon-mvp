@@ -73,7 +73,7 @@ describe('the load order the settings file held', () => {
     expect(service.install(installed(MINE, 'ipfs')).ok).toBe(true)
     const before = loadOrderOf(service.entries())
     expect(before.map((row) => row.id)).toEqual(['owner', 'ipfs-node', 'swarm-node', 'ethfs', 'ipfs-gateways', 'https://site.example#mine', 'https', 'http'])
-    const wanted = moveRow(DEFAULT_LOAD_ORDER, 'owner', 5)
+    const wanted = moveRow(DEFAULT_LOAD_ORDER, 'owner', 6)
     expect(migrate(service, settingsHolding(encodeLoadOrder(wanted)))).toBe('migrated')
     expect(loadOrderOf(service.entries()).map((row) => row.id)).toEqual(['ipfs-node', 'swarm-node', 'ethfs', 'ipfs-gateways', 'https', 'https://site.example#mine', 'http', 'owner'])
   })

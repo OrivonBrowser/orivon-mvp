@@ -89,7 +89,7 @@ function itemAnswer (inner: Hex, records: Records): Hex {
 }
 
 const RESOLVE_SELECTOR = encodeFunctionData({ abi: universalResolverAbi, functionName: 'resolveWithGateways', args: ['0x', '0x', []] }).slice(0, 10)
-const TEXT_KEYS = ['content.ipfs', 'content.bzz', 'content.arw', 'content.magnet', 'content.https', 'content.http', 'content.ddoc', 'url']
+const TEXT_KEYS = ['content.ipfs', 'content.bzz', 'content.arw', 'content.magnet', 'content.ethfs', 'content.https', 'content.http', 'content.ddoc', 'url']
 
 /** The nine calls of the multicall a name's records are read with. */
 function itemCalls (name: string): Hex[] {

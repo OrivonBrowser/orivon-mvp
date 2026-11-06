@@ -136,9 +136,9 @@ it('[app:eth-address-loads-a-file-from-ethereum] loads a file stored on Ethereum
       // The address loads the page, and is shown as itself.
       await clickAddressBarRetrying(chrome, url(chain.plain))
       const typed = await waitForTab(chrome, { title: 'on chain' }, LOAD_TIMEOUT_MS)
-      check(`the typed address loads the page, shown as ${url(chain.plain)}/ (${JSON.stringify(typed)})`, typed.ok && typed.info?.address === `${url(chain.plain)}/`)
+      check(`the typed address loads the page, shown as ${url(chain.plain)}/ (${JSON.stringify(typed)})`, typed.ok && (typed as unknown as { info?: { address?: string } }).info?.address === `${url(chain.plain)}/`)
       const view = findViewShowing(running, chrome, `https://${chain.plain}.eth.orivon/`)
-      check('and serves it at the origin of its pointer', view !== undefined && await evaluateRetrying(view, () => document.body.dataset['chain']) === 'on chain')
+      check(`and serves it at the origin of its pointer (${JSON.stringify(running.windows().map((each) => each.url()))})`, view !== undefined && await evaluateRetrying(view, () => document.body.dataset['chain']) === 'on chain')
       const typedInfo = await siteInfoText(running, chrome)
       check(`the site info names the EthFS row as the source (${typedInfo.slice(0, 300).replaceAll('\n', ' | ')})`, typedInfo.includes('Loaded from') && typedInfo.includes(ROW_WORDS.ethfs.name))
 

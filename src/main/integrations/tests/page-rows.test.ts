@@ -50,7 +50,7 @@ describe('expectedKeys', () => {
   })
 
   it('lists the record types a site can be loaded from for the sources of the load order', () => {
-    expect(expectedKeys('data-gathering', MODULES)).toEqual(['ipfs', 'bzz', 'arw', 'magnet', 'https', 'http'])
+    expect(expectedKeys('data-gathering', MODULES)).toEqual(['ipfs', 'bzz', 'arw', 'magnet', 'ethfs', 'https', 'http'])
   })
 })
 
@@ -73,13 +73,14 @@ describe('pageList', () => {
     const gathering = seeded(
       builtIn('load-ipfs-node', 'data-gathering', 'ipfs'),
       builtIn('load-swarm-node', 'data-gathering', 'bzz'),
+      builtIn('load-ethfs', 'data-gathering', 'ethfs'),
       builtIn('load-https', 'data-gathering', 'https'),
       builtIn('load-http', 'data-gathering', 'http')
     )
     const { groups } = pageList(gathering, MODULES)
     const order = groups.filter((group) => group.type === 'data-gathering')
     expect(order.filter((group) => group.empty).map((group) => group.key)).toEqual(['arw', 'magnet'])
-    expect(order.filter((group) => !group.empty).map((group) => group.key)).toEqual(['ipfs', 'bzz', 'https', 'http'])
+    expect(order.filter((group) => !group.empty).map((group) => group.key)).toEqual(['ipfs', 'bzz', 'ethfs', 'https', 'http'])
   })
 
   it('keeps the place of a record type no source gathers out of every group, and sends it as a gap at its place in the list', () => {

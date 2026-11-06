@@ -103,8 +103,8 @@ it('draws a row for each record type nobody gathers, and its Find one lists what
     const page = await openIntegrations(app, findChrome(app), '/loading')
     await page.waitForSelector(EMPTY)
 
-    // The six sources keep their rows; the two types nobody gathers stand before the two servers, as rows that are not sources.
-    expect(await page.locator(SOURCES).count()).toBe(6)
+    // The seven sources keep their rows; the two types nobody gathers stand before the two servers, as rows that are not sources.
+    expect(await page.locator(SOURCES).count()).toBe(7)
     expect(await placesOf(page)).toEqual(NEW_PROFILE)
     expect(await gaps(page)).toEqual(['arw', 'magnet'])
     expect(await page.locator(`${EMPTY}[data-record-type="arw"]`).textContent()).toBe('ArweaveNo source yetFind one')
@@ -165,7 +165,7 @@ it('draws no row for a record type a source gathers, and names that source\'s ty
   try {
     const page = await openIntegrations(app, chrome, '/loading')
     await page.waitForSelector(EMPTY)
-    expect(await page.locator(SOURCES).count()).toBe(7)
+    expect(await page.locator(SOURCES).count()).toBe(8)
     expect(await gaps(page)).toEqual(['magnet'])
     const installed = page.locator(`${SOURCES}[data-id="https://site.example#arweave-gateway"]`)
     expect(await installed.locator('.lo-badge').textContent()).toBe('Arweave')
