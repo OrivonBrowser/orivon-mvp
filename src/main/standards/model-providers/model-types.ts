@@ -1,6 +1,18 @@
 // The shapes of `LLM_0_1` as the providers of this folder read and write them. They mirror the official module
 // (`src/standards/official/llm-0-1.json`), never a vendor's wire format.
 
+/**
+ * The most a request that names no `maxOutputTokens` may be answered with, which is what the module's meter counts such a call at (`meter.boundDefault`;
+ * `tests/llm-meter.test.ts` holds them equal).
+ */
+export const DEFAULT_OUTPUT_TOKENS = 8192
+
+/**
+ * What a service adds to every call besides the request, in tokens, and what a call that ends with no report from it is counted for besides the request's
+ * own bound. README.md's Design notes give the figures it covers.
+ */
+export const ADDED_TOKENS = 1000
+
 export type ModelRole = 'user' | 'assistant' | 'tool'
 
 export interface ModelPart {

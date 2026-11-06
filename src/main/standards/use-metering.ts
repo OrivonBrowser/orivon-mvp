@@ -1,6 +1,6 @@
 // What the router does for a call of a metered function: opens the holder's daily budget before any provider is asked, and says what the
 // call used when it is over. The rules are the browser's alone: a provider is never told that a call is metered, and a call counts at its
-// bound unless a provider reported what it used and finished.
+// bound, which holds its input, unless a provider reported what it used and finished.
 import { parsePrincipal, type Principal } from '../../broker/policy/principal.js'
 import type { RoutedStream, UseBudgets } from '../../broker/use-contracts.js'
 import { callBound, usageReported } from '../../standards/meter.js'
@@ -21,8 +21,8 @@ export interface MeteringOptions {
 
 /** The life of one metered call, told to it by the router as the call goes. */
 export interface MeteredCall {
-  /** A provider is about to be asked: from here a failure of the call counts at its bound. */
-  begin (): void
+  /** A provider is about to be asked: from here a failure of the call counts at its bound. `overhead` is what that provider adds to every call (`CodeProvider.meterOverhead`). */
+  begin (overhead?: number): void
   /** The provider answered `unavailable`, so it spent nothing and the router goes on to the next. */
   unspent (): void
   /** The call ended with this value (a stream's final value): it counts as the provider reported, else at its bound. */
@@ -49,6 +49,8 @@ export function startMetering (options: MeteringOptions): MeteredCall | null {
   if (source === undefined) throw options.unavailable()
   const ticket = source.open(principal, code, group)
   const bound = callBound(meter, spec, args)
+  let overhead = 0
+  let streamed = 0
   let pending = false
   let settled = false
   const settle = (amount: number): void => {
@@ -57,27 +59,35 @@ export function startMetering (options: MeteringOptions): MeteredCall | null {
     settled = true
     ticket.count(amount)
   }
-  const reported = (final: unknown): number => usageReported(meter, final) ?? bound
+  /** A call that no report ends counts the most it could have used, and never less than the total a usage item of the stream gave. */
+  const atMost = (): number => Math.min(Number.MAX_SAFE_INTEGER, Math.max(bound + overhead, streamed))
+  const reported = (final: unknown): number => usageReported(meter, final) ?? atMost()
+  const total = (item: unknown): void => { streamed = Math.max(streamed, usageReported(meter, item) ?? 0) }
   return {
-    begin () { pending = true },
+    begin (added = 0) {
+      pending = true
+      overhead = added
+    },
     unspent () { pending = false },
     value (final) { settle(reported(final)) },
-    failed () { if (pending) settle(bound) },
+    failed () { if (pending) settle(atMost()) },
     stream (inner, head) {
       if (head.done === true) settle(reported(head.value))
+      else total(head.value)
       return {
         async next () {
           try {
             const step = await inner.next()
             if (step.done === true) settle(reported(step.value))
+            else total(step.value)
             return step
           } catch (error) {
-            settle(bound)
+            settle(atMost())
             throw error
           }
         },
         cancel () {
-          settle(bound)
+          settle(atMost())
           inner.cancel()
         }
       }

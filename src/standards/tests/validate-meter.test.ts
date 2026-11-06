@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { validateModule } from '../validate-module.js'
 import { redefinedGroups } from '../module-diff.js'
 import type { StandardModule } from '../module-format.js'
-import { meteredModuleJson, moduleJson } from './module-fixture.js'
+import { meteredInputModuleJson, meteredModuleJson, moduleJson } from './module-fixture.js'
 
 type Json = Record<string, any>
 
@@ -25,6 +25,10 @@ describe('a metered group: what the validator accepts', () => {
     module.functions.respond.args = [{ name: 'limit', type: { kind: 'integer', min: 1, max: 5000 } }]
     module.functions.answer.args = [{ name: 'limit', type: { kind: 'integer', min: 1, max: 5000 } }]
     expect(validateModule(module).ok).toBe(true)
+  })
+
+  it('accepts a meter that counts the input of a call, held by an argument every counted function takes', () => {
+    expect(validateModule(meteredInputModuleJson()).ok).toBe(true)
   })
 
   it('accepts a module with no meter as it did before', () => {
@@ -51,6 +55,45 @@ describe('a metered group: what the validator refuses', () => {
     for (const boundDefault of [0, -1, 1.5, '4000', 1_000_000_001]) {
       expect(errorsOf((module) => { module.groups.spend.meter.boundDefault = boundDefault }), String(boundDefault)).toContain('groups.spend.meter.boundDefault')
     }
+  })
+
+  it('an input that is no object, holds a field it does not know, or lacks one', () => {
+    const errors = (input: unknown): string => {
+      const module = meteredInputModuleJson()
+      module.groups.spend.meter.input = input
+      const result = validateModule(module)
+      expect(result.ok, JSON.stringify(input)).toBe(false)
+      return result.ok ? '' : result.errors.join('\n')
+    }
+    expect(errors('request')).toContain('groups.spend.meter.input')
+    expect(errors(null)).toContain('groups.spend.meter.input')
+    expect(errors({ arg: 'request', perBlob: 5000, perToken: 1 })).toContain('unknown field "perToken"')
+    expect(errors({ arg: 'request' })).toContain('groups.spend.meter.input.perBlob')
+    expect(errors({ perBlob: 5000 })).toContain('groups.spend.meter.input.arg')
+  })
+
+  it('an input argument that is no name, and a ceiling that is not a whole number from 1', () => {
+    for (const arg of ['request.prompt', '', 5, '__proto__']) {
+      const module = meteredInputModuleJson()
+      module.groups.spend.meter.input.arg = arg
+      expect(validateModule(module).ok, String(arg)).toBe(false)
+    }
+    for (const perBlob of [0, -1, 1.5, '5000', 1_000_000_001]) {
+      const module = meteredInputModuleJson()
+      module.groups.spend.meter.input.perBlob = perBlob
+      const result = validateModule(module)
+      expect(result.ok ? '' : result.errors.join('\n'), String(perBlob)).toContain('groups.spend.meter.input.perBlob')
+    }
+  })
+
+  it('an input argument that a counted function does not take, but not one a function that spends nothing lacks', () => {
+    expect(errorsOf((module) => { module.groups.spend.meter.input = { arg: 'prompt', perBlob: 5000 } })).toContain('functions.respond.args: the meter counts the input held by the argument "prompt"')
+    const module = meteredInputModuleJson()
+    module.functions.answer.args = []
+    const refused = validateModule(module)
+    expect(refused.ok ? '' : refused.errors.join('\n')).toContain('functions.answer.args: the meter counts the input held by the argument "request"')
+    module.functions.answer.unmetered = true
+    expect(validateModule(module).ok).toBe(true)
   })
 
   it('a used field the final value of a function does not have, or one that is not a whole number that cannot be below zero', () => {
@@ -85,6 +128,7 @@ describe('a module that changes its meter', () => {
     const changed = meteredModuleJson()
     changed.groups.spend.meter.boundDefault = 8000
     expect(redefinedGroups(before, changed as StandardModule)).toEqual(['spend'])
+    expect(redefinedGroups(before, meteredInputModuleJson() as StandardModule)).toEqual(['spend'])
     const dropped = meteredModuleJson()
     delete dropped.groups.spend.meter
     delete dropped.functions.models.unmetered

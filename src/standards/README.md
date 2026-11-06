@@ -6,7 +6,7 @@ type language its functions are described in (`type-spec.ts`), the risk floors n
 must not use (`validate-module.ts`, with `validate-decoder.ts` and `validate-support.ts`), the shape check of a call and
 its result and of the items and final value of a stream (`call-shape.ts`), the context a nested call carries (`call-context.ts`), the registry of
 validated modules (`registry.ts`) and the conformance run (`conformance.ts`). A group that spends something of the person's may
-declare a `meter`: `validate-meter.ts` checks it against the functions it counts, and `meter.ts` reads what a call used and what a request bounds it at. It also holds
+declare a `meter`: `validate-meter.ts` checks it against the functions it counts, and `meter.ts` reads what a call used and the most a request lets it use, its input included. It also holds
 Orivon's own modules as JSON files (`official/`, pinned by the hash of their canonical JSON, `canonical-json.ts`),
 the record types that sources report identities by (`record-types/`, with the format and its validator in
 `record-type.ts`), the one check of what a source reports against the record it was asked to load
