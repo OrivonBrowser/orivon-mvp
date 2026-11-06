@@ -4,7 +4,7 @@
 //
 // This directory references only its own siblings -- no electron, no node:*,
 // no package -- and emits almost no runtime code; ./limits.js, ./standards.js,
-// ./pay.js, ./integrations.js and ./ipc.js hold the only runtime values. See
+// ./pay.js, ./mark.js, ./integrations.js and ./ipc.js hold the only runtime values. See
 // scripts/check-contracts-pure.mjs and
 // docs/planning/repo-and-parallel-work-design.md Part B.
 //
@@ -14,8 +14,8 @@
 // surface is disposable; this interface is not.
 //
 // Reading order for someone new: errors -> handles -> manifest -> embed ->
-// integrations -> capability-api -> app -> trust -> standards -> pay -> integration-host -> devices. Those are
-// the product surface; ./limits.ts, ./standards.ts, ./pay.ts, ./integrations.ts and ./ipc.ts
+// integrations -> capability-api -> app -> trust -> mark -> standards -> pay -> integration-host -> devices. Those are
+// the product surface; ./limits.ts, ./standards.ts, ./pay.ts, ./mark.ts, ./integrations.ts and ./ipc.ts
 // hold its runtime values, and this file re-exports all of them.
 
 export type { OrivonErrorCode, OrivonError } from './errors.js'
@@ -111,6 +111,17 @@ export type {
 export type { OrivonApp, OrivonSite, CapabilityRequest } from './app.js'
 
 export type { OrivonTrust, WebsiteScore } from './trust.js'
+
+export type {
+  OrivonMarkAttributes,
+  MarkId,
+  MarkSize,
+  MarkGrade,
+  AddedMark,
+  MarkResult,
+  MarkEventMap
+} from './mark.js'
+export { MARK_LIMITS } from './mark.js'
 
 export type {
   PaymentAmount,
