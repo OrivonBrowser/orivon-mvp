@@ -28,6 +28,8 @@ import { boltzTestUrl } from '../verifier/test-seam.js'
 import { providePaymentsFeed } from '../wallet/payments-feed.js'
 import { walletReaders } from '../wallet/wallet-readers.js'
 import type { WalletReaders } from '../wallet/wallet-readers.js'
+import { provideSiteNonces } from '../wallet/site-nonces.js'
+import type { SiteNonces } from '../wallet/site-nonces.js'
 import { walletServices } from '../wallet/wallet-subsystem.js'
 import { boltzSource } from './boltz-source.js'
 import { directTransferSource } from './direct-transfer-source.js'
@@ -54,6 +56,7 @@ import type { StoredPayment } from './in-progress-model.js'
 import { createPaymentRunner } from './runner.js'
 import type { PaymentRunner } from './runner.js'
 import { reasonWords } from './payments-view.js'
+import { createSiteNonces } from './site-nonces.js'
 import { openSwapStore } from './swap-store.js'
 import { createPaymentRulesSettings } from './payment-rules-settings.js'
 import type { PaymentRulesSettings } from './payment-rules-settings.js'
@@ -81,6 +84,8 @@ export interface PaymentsServices {
   readonly priority: () => readonly string[]
   /** What the Integrations page reads and changes of the rules. */
   readonly ruleSettings: PaymentRulesSettings
+  /** How a site's own Ethereum transaction takes its nonce after the payments of its address: the one nonce ledger the executors share. */
+  readonly siteNonces: SiteNonces
 }
 
 export interface PaymentsOptions {
@@ -146,7 +151,9 @@ export function createPaymentsServices (options: PaymentsOptions): PaymentsServi
     }
   }
   const refundAddress = refundAddressOf(options.readers)
-  const nonces = createNonceLedger(options.now)
+  // One clock for the ledger and for the holds a site's transaction sets on it.
+  const ledgerClock = options.now
+  const nonces = createNonceLedger(ledgerClock)
   const direct = { now: options.now, monotonic: options.monotonic, testNetworks: options.testNetworks, receiptsProvable: options.receiptsProvable, portsFor, nonces }
   const swaps = {
     now: options.now,
@@ -210,7 +217,8 @@ export function createPaymentsServices (options: PaymentsOptions): PaymentsServi
     portsFor,
     rules: rules.rules,
     priority: registry.priority,
-    ruleSettings
+    ruleSettings,
+    siteNonces: createSiteNonces(nonces, ledgerClock)
   }
 }
 
@@ -292,6 +300,7 @@ export const paymentsSubsystem: Subsystem = {
       boltzNetwork: boltzTestUrl() === undefined ? 'mainnet' : 'regtest'
     })
     const services = base
+    provideSiteNonces(services.siteNonces)
     const dev = devPaymentsSeam(services)
     if (dev?.rules !== undefined) providePaymentRules(dev.rules)
     // A test build also plans over the fake facilitators, so a payment sheet has routes to rank with no network.

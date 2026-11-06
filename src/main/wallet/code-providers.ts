@@ -19,6 +19,9 @@ import { paymentsRefundIndexes } from './bitcoin-own-coins.js'
 import type { NetReads } from './net-reads.js'
 import { confirmAndCipher, confirmAndSign } from './sign-flow.js'
 import type { SignFlowDeps } from './sign-flow.js'
+import { siteNonces } from './site-nonces.js'
+import type { SiteNonces } from './site-nonces.js'
+import { placeTransaction } from './site-transaction.js'
 import { mustBeWanted, openSession, partiesOfCall } from './wallet-session.js'
 import type { Session, SessionDeps } from './wallet-session.js'
 import type { InstalledCryptos } from './installed-cryptos.js'
@@ -28,6 +31,10 @@ export interface WalletProvidersDeps extends SessionDeps {
   readonly service: Pick<WalletService, 'siteAddress' | 'accountOf' | 'usableLists' | 'ownIndexes'>
   readonly reads: Pick<NetReads, 'eth' | 'transaction'>
   readonly flow: SignFlowDeps
+  /** Where a site's own transaction takes its nonce among the payments of its address; the door the payments provide when left out. */
+  readonly nonces?: SiteNonces
+  /** Where the wallet writes a line the report can show, with no address or amount in it; the console's warning when left out. */
+  readonly log?: (message: string) => void
   /** The Crypto the person installed in place of the build's (Ethereum and Nostr), when the registry's active Crypto of the code is one. Left out, the build's answers. */
   readonly cryptos?: Pick<InstalledCryptos, 'cryptoFor'>
 }
@@ -72,9 +79,20 @@ function ethProvider (deps: WalletProvidersDeps): CodeProvider {
       if (fn === 'getAddresses') return [session.text]
       const verb = Object.hasOwn(ETH_VERBS, fn) ? ETH_VERBS[fn] : undefined
       if (verb === undefined) return unknownFunction()
-      const ready = await prepared(crypto, fn, args, session)
-      const signature = await confirmAndSign(deps.flow, { session, context, code, verb, request: ready.request, style: 'parts' })
-      return await finished(crypto, fn, args, ready.carry, signature)
+      const placed = fn === 'signTransaction'
+        ? await placeTransaction({ nonces: deps.nonces ?? siteNonces, log: deps.log ?? ((message) => { console.warn(message) }), now: deps.flow.now }, { session, context, net, args })
+        : undefined
+      const asked = placed?.args ?? args
+      try {
+        const ready = await prepared(crypto, fn, asked, session)
+        const signature = await confirmAndSign(deps.flow, { session, context, code, verb, request: ready.request, style: 'parts', ...(placed === undefined || placed.rows.length === 0 ? {} : { rows: placed.rows }) })
+        const answer = await finished(crypto, fn, asked, ready.carry, signature)
+        placed?.signed()
+        return answer
+      } catch (error) {
+        placed?.unsigned()
+        throw error
+      }
     }
   }
 }

@@ -442,3 +442,21 @@ describe('what the person holds for a payment, after a refund went to an address
     }
   })
 })
+
+describe('the nonces a site\'s transaction takes from the payments', () => {
+  const request = (signal: AbortSignal) => ({ chainId: 1, address: '0x9858EfFD232B4033E47d90003D41EC34EcaEda94', latest: async () => 4, holdMs: 60_000, signal, waiting: () => {} })
+
+  it('are held on the clock of the ledger they are taken from, so a second transaction waits for the first\'s sheet', async () => {
+    const { services: made } = services({ now: () => 1_800_000_000_000, monotonic: () => 5 })
+    const first = await made.siteNonces.claim(request(new AbortController().signal))
+    expect(first.nonce).toBe(4)
+    const leaving = new AbortController()
+    let settled = false
+    const second = made.siteNonces.claim(request(leaving.signal)).then(() => { settled = true }, () => { settled = true })
+    await new Promise((resolve) => setTimeout(resolve, 30))
+    expect(settled).toBe(false)
+    first.unsigned()
+    await second
+    expect(settled).toBe(true)
+  })
+})

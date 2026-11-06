@@ -83,6 +83,12 @@ export function withWarnings (facts: ConfirmFacts, warnings: readonly string[]):
   return { ...facts, chips: chips.slice(0, MAX_CHIPS) }
 }
 
+/** `rows` the shell wrote about the request, after the rows the decoder read: the shell's own words, which are not in the bytes and not the page's. They give way only when the strip is full. */
+export function withRows (facts: ConfirmFacts, rows: readonly ConfirmRow[]): ConfirmFacts {
+  if (rows.length === 0) return facts
+  return { ...facts, rows: [...facts.rows, ...rows].slice(0, MAX_ROWS) }
+}
+
 /** `notes` after the rows the decoder read: text that came with the request, drawn as the request's own and never as a fact the bytes state. The notes give way when the strip is full. */
 export function withNotes (facts: ConfirmFacts, notes: readonly ConfirmRow[]): ConfirmFacts {
   if (notes.length === 0) return facts
