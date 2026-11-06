@@ -61,7 +61,7 @@ export function librariesNotice (status: LibrariesStatus | undefined): { readonl
   if (status?.full === 'size') {
     return {
       title: 'The list of libraries is full',
-      text: 'The file that lists the libraries is as large as this version of Orivon reads, mostly with entries it keeps but cannot read, so no new library is kept. Removing a library below frees little of it, and nothing in this window empties the rest. ' +
+      text: 'The file that lists the libraries is as large as this version of Orivon reads, so no new library is kept. Removing a library below frees little of it, and nothing in this window empties the rest. ' +
         'To make room, close Orivon, move index.json out of the libraries folder and start it again: the copies stay, and are then listed here as not in the list, where they can be removed. Web3sites still run, each from its own file. A report sent from orivon://report includes this.'
     }
   }
