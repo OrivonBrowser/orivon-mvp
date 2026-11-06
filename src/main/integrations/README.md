@@ -366,7 +366,8 @@ refused while the site serves other files, and the warning names the way out; a 
 Setting aside is `IntegrationsService.setAsideKept(origin, around)`, run through `kept-set-aside.ts` (`setAsideKept(deps, origin, { release })`), and it takes back what
 the records held as a removal does for an integration that goes. `GrantStore.setAsideKept` copies `grants.json` whole to `grants.set-aside-<time>.json` beside it
 (written new, fsynced and read back), then writes the file without the records kept for that site; a record that names two sites is set aside for both, and each
-card says so (`KeptSite.alsoFor`). The service works out `Freed` before the write: the principals the records name that no installed row and no other kept record
+card says so (`KeptSite.alsoFor`). A record that names no site may be anyone's, so every site's Delete question counts it and a set-aside for any site takes it (it
+stands for the site asked); a readable record that only stands past the cap is not one of these and is never set aside. The service works out `Freed` before the write: the principals the records name that no installed row and no other kept record
 still holds, and for a record that names a site and no principal every integration of the site that something else has a trace of (an on-the-fly choice, an
 Account-specific grant) and that nothing holds. `around.freeing` runs before the write and forgets their code grants and what their code stored; a throw there
 removes the copy and sets nothing aside, so a disk that refuses leaves everything as it was. `around.freed` runs in the same turn after the write and drops their
