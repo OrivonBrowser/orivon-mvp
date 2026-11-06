@@ -5,7 +5,7 @@
 // are real (the Account holds the published BIP-39 test phrase); nothing is sent. The wallet button's mark and the file under
 // <profile>/payments are read as a person's tools would. Records of the payments file and of the swaps file that this build cannot read
 // are named on the panel and are in their files exactly as they were typed after a payment ends and after the swaps file is rewritten for real;
-// a payments file that starts with a byte order mark is read, and a swaps file of a version this build does not read is kept as a named copy.
+// a payments file that starts with a byte order mark is read, and a swaps file or a payments file of a version this build does not read stays where it is, with a copy beside it, until the person sets it aside.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-payments-in-progress.test.ts
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -20,7 +20,7 @@ import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
 import { closeSiteTab } from '../support/web3site-data-support.js'
 import type { AppServer } from './code-support.js'
-import { anchorLoaded, anchorOpen, answer, begin, dismiss, hostOf, markOf, outcomes, payingTab, paymentsEnv, problems, stored, takeRefundIndex, view } from './payments-support.js'
+import { anchorLoaded, anchorOpen, answer, begin, dismiss, hostOf, markOf, outcomes, payingTab, paymentsEnv, problems, setAside, stored, takeRefundIndex, view } from './payments-support.js'
 
 let rpc: RunningEthRpcFixture
 const servers: AppServer[] = []
@@ -199,7 +199,7 @@ it('keeps the records of its payments file and its swaps file that it cannot rea
   }
 }, QA_TEST_TIMEOUT_MS)
 
-it('reads a payments file that starts with a byte order mark as the file it is, and keeps a swaps file of a version it does not read as a named copy', async () => {
+it('reads a payments file that starts with a byte order mark as the file it is, and leaves a swaps file of a version it does not read where it is until the person sets it aside', async () => {
   const first = await launchShell({ env: env() })
   const profile = profileDirOf(first.app)
   if (profile === undefined) throw new Error('the launcher did not report a profile directory')
@@ -214,18 +214,52 @@ it('reads a payments file that starts with a byte order mark as the file it is, 
 
   const second = await launchShell({ env: env(), reuseProfile: profile })
   try {
-    const names = readdirSync(dir)
-    expect(names.filter((name) => name.startsWith('in-progress.json.unreadable-'))).toEqual([])
-    const copies = names.filter((name) => name.startsWith('boltz-swaps.json.unreadable-'))
-    expect(copies).toHaveLength(1)
-    expect(readFileSync(join(dir, copies[0] as string), 'utf8')).toBe(swaps)
+    const copiesOf = (): string[] => readdirSync(dir).filter((name) => name.startsWith('boltz-swaps.json.unreadable-'))
+    expect(readdirSync(dir).filter((name) => name.startsWith('in-progress.json.unreadable-'))).toEqual([])
+    expect(copiesOf()).toHaveLength(1)
+    expect(readFileSync(join(dir, copiesOf()[0] as string), 'utf8')).toBe(swaps)
+    // The file stays where it is: a newer version may read it, and a swap in it may hold coins.
+    expect(readFileSync(join(dir, 'boltz-swaps.json'), 'utf8')).toBe(swaps)
     const items = (await view(second.app)).items
-    expect(items.map((item) => item.id)).toEqual(['unreadable-0', 'swaps-aside'])
-    expect(items[1]?.now).toContain(copies[0] as string)
-    expect(items[1]?.actions).toEqual([])
+    expect(items.map((item) => item.id)).toEqual(['unreadable-0', 'swaps-file'])
+    expect(items[1]?.actions).toEqual(['set-aside'])
     expect(readFileSync(join(dir, 'in-progress.json'), 'utf8')).toContain(unreadPayment)
-    // The refund key counter starts past every index the copy names, so a key of a swap in the copy is never handed out again.
+    // Setting the file aside is the person's choice; it moves to its copy, the store goes on with none, and the counter starts past every index the file names.
+    expect(await setAside(second.app, 'swaps-file')).toBe(true)
+    expect(readdirSync(dir)).not.toContain('boltz-swaps.json')
+    expect(copiesOf()).toHaveLength(1)
+    const after = (await view(second.app)).items
+    expect(after.map((item) => item.id)).toEqual(['unreadable-0', 'swaps-aside'])
+    expect(after[1]?.now).toContain(copiesOf()[0] as string)
+    expect(after[1]?.actions).toEqual([])
     expect(await takeRefundIndex(second.app)).toBeGreaterThanOrEqual(7)
+  } finally {
+    await closeElectron(second.app).catch(() => {})
+  }
+}, QA_TEST_TIMEOUT_MS)
+
+it('leaves a payments file of a version it does not read where it is, with a copy beside it, and moves it only when the person sets it aside', async () => {
+  const first = await launchShell({ env: env() })
+  const profile = profileDirOf(first.app)
+  if (profile === undefined) throw new Error('the launcher did not report a profile directory')
+  await closeElectron(first.app, { keepProfile: true })
+
+  const newer = '{"version":9,"payments":[{"id":"00000000000003e8","legs":"newer"}]}'
+  const dir = join(profile, 'payments')
+  mkdirSync(dir, { recursive: true })
+  writeFileSync(join(dir, 'in-progress.json'), newer)
+
+  const second = await launchShell({ env: env(), reuseProfile: profile })
+  try {
+    const copiesOf = (): string[] => readdirSync(dir).filter((name) => name.startsWith('in-progress.json.unreadable-'))
+    expect(copiesOf()).toHaveLength(1)
+    expect(readFileSync(join(dir, 'in-progress.json'), 'utf8')).toBe(newer)
+    expect(readFileSync(join(dir, copiesOf()[0] as string), 'utf8')).toBe(newer)
+    expect((await view(second.app)).items.map((item) => [item.id, item.actions])).toEqual([['payments-file', ['set-aside']]])
+    expect(await setAside(second.app, 'payments-file')).toBe(true)
+    expect(readdirSync(dir)).not.toContain('in-progress.json')
+    expect(copiesOf()).toHaveLength(1)
+    expect((await view(second.app)).items.map((item) => item.id)).toEqual(['unreadable-0'])
   } finally {
     await closeElectron(second.app).catch(() => {})
   }

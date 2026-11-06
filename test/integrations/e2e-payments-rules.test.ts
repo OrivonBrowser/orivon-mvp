@@ -5,13 +5,14 @@
 // routes by these rules and this order is covered below the page, in src/main/payments/tests/payment-rules-services.test.ts.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-payments-rules.test.ts
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import type { ElectronApplication, Locator, Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors, closeElectron, mainOutput, profileDirOf } from '../support/launch-electron.mjs'
 import { builtIn, describeBuiltIns, namesUnder, openIntegrations } from '../support/integrations-page-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
+import { answeringWith } from '../support/question-support.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
@@ -212,6 +213,35 @@ it('draws a stored shield rule as on and lets it be cleared, and presses a chip 
     expect(JSON.stringify(rulesOnDisk(profile)['ethereum'])).not.toContain('builtin:gone')
     await drawn(page, async () => { await switchOf(page, 'Ethereum payments', 'Always shield through').click() })
     expect(await waitFor(() => !JSON.stringify(rulesOnDisk(profile)['ethereum']).includes('always-shield-through'))).toBe(true)
+  } finally {
+    await closeElectron(app)
+  }
+}, QA_TEST_TIMEOUT_MS)
+
+it('treats every route as breaking a rule while the rules file is of a version it does not read, and moves it aside only through the question with two presses', async () => {
+  const newer = JSON.stringify({ version: 2, rules: { ethereum: [{ kind: 'never-custodial' }] } })
+  const { app, chrome } = await launch({ seedProfile: (dir: string) => { mkdirSync(dirname(rulesFile(dir)), { recursive: true }); writeFileSync(rulesFile(dir), newer) } })
+  try {
+    const page = await openPayments(app, chrome)
+    const profile = profileDirOf(app) ?? ''
+    const copiesOf = (): string[] => readdirSync(dirname(rulesFile(profile))).filter((name) => name.startsWith('rules.json.unreadable-'))
+    await page.waitForSelector('.rule-file [data-key="rules-set-aside"]')
+    expect(await page.locator('.rule-file').textContent()).toContain('not one this version reads')
+    expect(copiesOf()).toHaveLength(1)
+    // Nothing is written over the file while it is blocked, and no rule changes.
+    expect(await request(page, { type: 'setPaymentRule', paymentType: 'ethereum', kind: 'max-fee', rule: { kind: 'max-fee', limit: '5', unit: 'USD' } })).toEqual({ ok: false, reason: 'not-saved' })
+    expect(readFileSync(rulesFile(profile), 'utf8')).toBe(newer)
+    // A question that is cancelled changes nothing.
+    expect(await answeringWith(app, 'Cancel', request(page, { type: 'setAsidePaymentRules' }))).toEqual({ ok: false, reason: 'declined' })
+    expect(readFileSync(rulesFile(profile), 'utf8')).toBe(newer)
+    // The button of the question takes two presses, and then the file moves to its copy and the rules start empty.
+    expect(await answeringWith(app, 'Set aside the rules file (press twice)', request(page, { type: 'setAsidePaymentRules' }))).toEqual({ ok: true })
+    expect(existsSync(rulesFile(profile))).toBe(false)
+    expect(copiesOf()).toHaveLength(1)
+    expect(readFileSync(join(dirname(rulesFile(profile)), copiesOf()[0] as string), 'utf8')).toBe(newer)
+    expect(await request(page, { type: 'paymentRules' })).toMatchObject({ ok: true, rules: { ethereum: [], 'bitcoin-onchain': [], lightning: [] }, unread: { whole: false, canSetAside: false, aside: copiesOf() } })
+    expect(await request(page, { type: 'setPaymentRule', paymentType: 'ethereum', kind: 'never-custodial', rule: { kind: 'never-custodial' } })).toEqual({ ok: true })
+    expect(rulesOnDisk(profile)['ethereum']).toEqual([{ kind: 'never-custodial' }])
   } finally {
     await closeElectron(app)
   }

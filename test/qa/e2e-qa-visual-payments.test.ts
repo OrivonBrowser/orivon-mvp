@@ -8,6 +8,7 @@
 //
 // Run: npm run qa:visual      First run on a machine records baselines;
 //      ORIVON_QA_UPDATE_BASELINES=1 re-records after an intended change.
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
@@ -18,14 +19,14 @@ import { startEthRpcFixture } from '../support/eth-rpc-fixture.js'
 import type { RunningEthRpcFixture } from '../support/eth-rpc-fixture.js'
 import { pressConfirm, pressConfirmOnce, pressReject, waitConfirm } from '../support/confirm-support.js'
 import { openIntegrations } from '../support/integrations-page-support.js'
-import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
+import { assertNoElectronSurvivors, closeElectron, profileDirOf } from '../support/launch-electron.mjs'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { captureState, checkState, popupSized, prepareWindow, type Check, type Rect, type StateSpec } from '../support/qa-visual.js'
 import { findViewShowing, popoverShown, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { startRecordServer } from '../web3/record-server-support.js'
 import type { AppServer } from '../integrations/code-support.js'
 import { answer, begin, payingTab, paymentsEnv, problems } from '../integrations/payments-support.js'
-import { askPay, newPaySite, pickRow, rowsOf, textOf } from '../integrations/pay-sheet-support.js'
+import { askPay, newPaySite, pickRow, rowsOf, settledSheet, textOf } from '../integrations/pay-sheet-support.js'
 import { NAMED_HOST_RULES, registerBareSite } from '../integrations/use-support.js'
 
 const requested = (process.env['ORIVON_QA_SCHEMES'] ?? 'light,dark').split(',').map((s) => s.trim())
@@ -163,6 +164,72 @@ for (const scheme of SCHEMES) {
           maxDiffRatio: NAMES_A_PORT
         })
         await pressReject(step)
+      })
+    } finally {
+      await closeElectron(app)
+    }
+  }, QA_TEST_TIMEOUT_MS)
+
+  it(`the wallet popover offers to set a payments file it does not read aside, and the first press asks for the second (${scheme})`, async () => {
+    const { app, chrome } = await launchShell({
+      scheme,
+      env: paymentsEnv(rpc.url, 300),
+      seedProfile: async (dir: string) => {
+        await mkdir(join(dir, 'payments'), { recursive: true })
+        await writeFile(join(dir, 'payments', 'in-progress.json'), JSON.stringify({ version: 9, payments: [] }))
+      }
+    })
+    try {
+      await runPhase('visual states of the set-aside row in the wallet popover', async (check) => {
+        const popover = await openWallet(app, chrome)
+        await popover.locator('[data-key="payments"]').waitFor({ timeout: 30_000 })
+        await popover.locator('[data-key="payments"]').click()
+        await popover.locator('[data-key="set-aside-payments-file"]').waitFor({ timeout: 10_000 })
+        expect(await popupSized(app, PART)).toBe(true)
+        await state(check, app, `payments-popover-set-aside-${scheme}`, {
+          expected: 'The wallet popover shows the page "Payments in progress" with a "Back" link at the left of its heading. Under it one framed row titled "Saved payments" that says Orivon\'s file of payments in progress is not one this version reads, that it starts no payment and does not follow the payments in it, that the file stays where it is with a copy beside it, then a second paragraph that setting it aside moves the file to a name of its own and that no version reads it there. One button, "Set it aside (press twice)". The words are whole and wrap inside the row, and nothing overlaps or is cut off.',
+          action: 'Started a profile whose payments file is valid JSON of a version this build does not read, opened the wallet popover and pressed its "Payments in progress" line.'
+        })
+        await popover.locator('[data-key="set-aside-payments-file"]').click()
+        await popover.getByText('Press again to set it aside').waitFor({ timeout: 10_000 })
+        await state(check, app, `payments-popover-set-aside-armed-${scheme}`, {
+          expected: 'The same page after one press: the button now reads "Press again to set it aside" and the rest of the row is as before. Nothing moved, the row is still there, and nothing overlaps or is cut off.',
+          action: 'Pressed the "Set it aside (press twice)" button once.'
+        })
+        // The second press, after the guard, sets the file aside: the file is gone from its name and its copy holds its bytes.
+        const dir = join(profileDirOf(app) ?? '', 'payments')
+        const copies = (): string[] => readdirSync(dir).filter((name) => name.startsWith('in-progress.json.unreadable-'))
+        check('the file is still where it was after the first press', existsSync(join(dir, 'in-progress.json')) && copies().length === 1)
+        await popover.waitForTimeout(800)
+        await popover.locator('[data-key="set-aside-payments-file"]').click()
+        check('the second press moves the file to its copy', await waitFor(() => !existsSync(join(dir, 'in-progress.json')) && copies().length === 1, 15_000))
+        check('the copy holds the file\'s bytes', readFileSync(join(dir, copies()[0] ?? ''), 'utf8') === JSON.stringify({ version: 9, payments: [] }))
+      })
+    } finally {
+      await closeElectron(app)
+    }
+  }, QA_TEST_TIMEOUT_MS)
+
+  it(`the payment sheet names the rules it sets aside and keeps the others (${scheme})`, async () => {
+    const { app, chrome } = await launchShell({ scheme, env: { ...paymentsEnv(rpc.url), ORIVON_TEST_PAYMENT_RULES: JSON.stringify({ ethereum: [{ kind: 'never-custodial' }, { kind: 'unread' }] }) } })
+    try {
+      await runPhase('visual state of the payment sheet with one rule set aside by name', async (check) => {
+        const { site, view } = await newPaySite(app, chrome, servers, 'visual-pay-named-waive')
+        const sheet = await askPay(app, site, view, true)
+        check('every route is dimmed before the choice', (await rowsOf(sheet)).every((row) => row.broken !== ''))
+        await sheet.locator('.cs-waive').click()
+        await sheet.waitForSelector('.cs-waived')
+        await settledSheet(sheet)
+        const rows = await rowsOf(sheet)
+        check('a route can be paid and one that is custodial is still dimmed', rows.some((row) => row.broken === '') && rows.some((row) => row.broken.includes('never custodial')), JSON.stringify(rows))
+        check('the sheet names the rule it sets aside and not never custodial', /^Set aside for this payment only: a rule this version cannot read\.$/.test(await textOf(sheet, '.cs-waived')), await textOf(sheet, '.cs-waived'))
+        await state(check, app, `payment-sheet-set-aside-named-${scheme}`, {
+          expected: 'The tab dimmed under the wash with one sheet centred on it, the red high-risk look of a rule set aside: a red stripe and a "High risk" pill. Under the facts the line "Set aside for this payment only: a rule this version cannot read." Under it the numbered routes: those that do not use a custodian are selectable, the first selected, and the rows that use one are dimmed with "breaks your rule: never custodial" under their line. At the foot "Details", "Cancel" and an accent-coloured "Pay with 1 (press twice)". Nothing overlaps or is cut off.',
+          action: 'Opened a page, asked to be paid 25.00 USD with a rule that no Ethereum payment may be custodial and one rule this version cannot read, and chose to pay without the rule once.',
+          audit: { pages: [sheet], verticalScroll: 'forbid' },
+          maxDiffRatio: NAMES_A_PORT
+        })
+        await pressReject(sheet)
       })
     } finally {
       await closeElectron(app)

@@ -35,6 +35,9 @@ export const takeRefundIndex = async (app: ElectronApplication): Promise<number>
 export const dismiss = async (app: ElectronApplication, id: string): Promise<boolean> =>
   await app.evaluate((_electron, which) => (globalThis as unknown as { __orivonDevPayments: DevPayments }).__orivonDevPayments.dismiss(which), id)
 
+export const setAside = async (app: ElectronApplication, id: string): Promise<boolean> =>
+  await app.evaluate((_electron, which) => (globalThis as unknown as { __orivonDevPayments: DevPayments }).__orivonDevPayments.setAside(which), id)
+
 /** Whether a tab shows the wallet's activity page: the shell's pages are found by the address a person reads, not by the address the tab loads. */
 export const anchorOpen = (app: ElectronApplication): boolean => app.windows().some((window) => !window.isClosed() && window.url() === ANCHOR)
 
