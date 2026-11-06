@@ -90,6 +90,8 @@ export interface ModelServerOptions {
   readonly host?: string
   /** Whose wire format the server speaks; the OpenAI chat-completions stream when absent. */
   readonly flavor?: Flavor
+  /** The models an OpenAI-compatible server lists, when not the one it names by default. */
+  readonly models?: readonly string[]
   /** The key the server accepts, sent the way the flavor's service takes it; any request without it is refused as that service refuses. No key is checked when absent. */
   readonly key?: string
 }
@@ -118,7 +120,7 @@ const ANTHROPIC_ERRORS: Readonly<Record<string, { status: number, body: unknown 
 })()
 
 /** The models each flavor's list holds: the one that answers, and some that do not. */
-function listOf (flavor: Flavor): unknown {
+function listOf (flavor: Flavor, ids?: readonly string[]): unknown {
   const id = FLAVOR_MODEL[flavor]
   const listed = (ids: string[]): unknown => ({ object: 'list', data: ids.map((each) => ({ id: each, object: 'model', created: 1686935002, owned_by: 'fixture' })) })
   switch (flavor) {
@@ -131,7 +133,7 @@ function listOf (flavor: Flavor): unknown {
     ] }
     case 'openrouter': return { data: [{ id, name: 'Vendor: Tools Model', created: 1, context_length: 200000, architecture: { input_modalities: ['text', 'image'], output_modalities: ['text'] }, top_provider: { context_length: 190000, max_completion_tokens: 16000 }, supported_parameters: ['tools', 'max_tokens'] }] }
     case 'ollama': return { models: [{ name: id, model: id, details: { family: 'llama' } }, { name: 'nomic-embed-text:latest', model: 'nomic-embed-text:latest', details: { family: 'nomic-bert' } }] }
-    default: return { object: 'list', data: [{ id, object: 'model', created: 1, owned_by: 'fixture' }] }
+    default: return listed([...(ids ?? [id])])
   }
 }
 
@@ -312,7 +314,7 @@ export async function startModelServer (options: ModelServerOptions = {}): Promi
         return
       }
       if (request.method === 'GET' && (pathname.endsWith('/models') || pathname === '/api/tags')) {
-        send(response, 200, listOf(flavor))
+        send(response, 200, listOf(flavor, options.models))
         return
       }
       if (request.method === 'POST' && pathname === '/api/show') {

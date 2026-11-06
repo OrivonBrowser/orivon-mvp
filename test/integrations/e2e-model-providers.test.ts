@@ -38,7 +38,7 @@ beforeAll(async () => {
     env: KEYRING_ENV,
     args: [`--host-resolver-rules=MAP ${HOST} 127.0.0.1, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1`, `--ignore-certificate-errors-spki-list=${certificate.spki}`]
   })
-  connection = await addConnection(run.app, connectionTo(server.baseUrl, 'fixture-small'), FIXTURE_KEY)
+  connection = await addConnection(run.app, connectionTo(server.baseUrl), FIXTURE_KEY)
   await placeFirst(run.app, connection.id)
   asker = await run.consumer('model-asker')
 }, 300_000)
