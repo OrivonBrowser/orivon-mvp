@@ -11,14 +11,15 @@ import { isChoiceRow } from './link-scheme-rows.js'
 import type { ReleasesOwed } from './releases-owed.js'
 import type { UpdateKept } from './update-kept.js'
 
-export type RemoveRefusal = 'unknown' | 'built-in' | 'private-session' | 'host-running' | 'not-saved'
+/** `list-unreadable`: a file of the registry is there and cannot be used, so the rows and the record would be left for a reinstall to inherit. */
+export type RemoveRefusal = 'unknown' | 'built-in' | 'private-session' | 'host-running' | 'not-saved' | 'list-unreadable'
 
 export type RemoveResult =
   | { readonly ok: true, readonly bundleReleased: boolean, readonly keptFilesRemain?: true }
   | { readonly ok: false, readonly reason: RemoveRefusal }
 
 export interface RemoveDeps {
-  readonly integrations: Pick<IntegrationsService, 'entries' | 'privateSession' | 'loadedWholeFor' | 'holdsUnreadable' | 'uninstall'>
+  readonly integrations: Pick<IntegrationsService, 'entries' | 'privateSession' | 'loadedWholeFor' | 'holdsUnreadable' | 'uninstall'> & Partial<Pick<IntegrationsService, 'blockedFiles' | 'noteBlocked'>>
   readonly bundles: Pick<IntegrationBundles, 'release' | 'holdsFiles'>
   readonly registry: Pick<LiveRegistry, 'uninstall'>
   readonly use: Pick<BrokerUseMethods, 'forgetPrincipal' | 'forgetCodeEverywhere'>
@@ -38,7 +39,8 @@ export interface RemoveDeps {
 
 const refused = (reason: RemoveRefusal): RemoveResult => ({ ok: false, reason })
 
-const refusalOf = (reason: string): RemoveRefusal => reason === 'built-in' ? 'built-in' : reason === 'private-session' ? 'private-session' : reason === 'unknown-entry' ? 'unknown' : 'not-saved'
+const REFUSALS: Readonly<Record<string, RemoveRefusal>> = { 'built-in': 'built-in', 'private-session': 'private-session', 'unknown-entry': 'unknown', 'list-unreadable': 'list-unreadable' }
+const refusalOf = (reason: string): RemoveRefusal => REFUSALS[reason] ?? 'not-saved'
 
 /**
  * Removes the integration `id` (`<origin>#<declarationId>`). Each step runs only when the ones before it held, and a refusal leaves what was removed to be removed again.
@@ -46,6 +48,11 @@ const refusalOf = (reason: string): RemoveRefusal => reason === 'built-in' ? 'bu
  */
 export async function removeIntegration (deps: RemoveDeps, id: string, known?: ReadonlySet<string>): Promise<RemoveResult> {
   if (deps.integrations.privateSession) return refused('private-session')
+  // Before the host is ended and the code grants are forgotten: the rows and the record that would go with them cannot be written, so nothing moves. An id the registry does not hold may be one the file holds.
+  if ((deps.integrations.blockedFiles?.() ?? []).length > 0) {
+    deps.integrations.noteBlocked?.()
+    return refused('list-unreadable')
+  }
   const first = deps.integrations.entries().find((entry) => entry.id === id)
   if (first === undefined) return refused('unknown')
   if (first.builtIn) return refused('built-in')

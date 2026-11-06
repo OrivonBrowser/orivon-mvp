@@ -75,6 +75,8 @@ export interface Snapshot {
   readonly gaps: readonly IntegrationGap[]
   /** Whether every Web3 Score provider that is on is asked; absent when this build has no switch for it. */
   readonly scoreMix?: boolean
+  /** The words that say a file of the registry is there and cannot be used, and the way out; absent while every file can be used. */
+  readonly blocked?: string
 }
 
 /** Why main did not do what was asked, as it answers. */

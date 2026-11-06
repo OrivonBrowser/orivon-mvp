@@ -67,6 +67,7 @@ export function entryCommands (service: IntegrationsService, facts: DetailFacts 
     },
 
     override (id, code, chosen) {
+      if (service.grants.blocked) return refused('list-unreadable')
       const held = recordOf(id)
       if (held === undefined) return refused('unknown-entry')
       if (!entryUses(held.row).some((use) => use.code === code)) return INVALID
@@ -80,6 +81,8 @@ export function entryCommands (service: IntegrationsService, facts: DetailFacts 
     },
 
     setGrant (id, grant, on) {
+      // The record of what was accepted is the file that cannot be used: a row with no record in memory is not an integration that is gone.
+      if (service.grants.blocked) return refused('list-unreadable')
       const held = recordOf(id)
       if (held === undefined) return refused('unknown-entry')
       const item = held.grant.grants.find((each) => each.id === grant)

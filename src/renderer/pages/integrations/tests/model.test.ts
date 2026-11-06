@@ -69,6 +69,11 @@ describe('needsAttention', () => {
     expect(needsAttention(with_({ turnedOff: 'It sent addresses away.' }))).toBe(true)
     expect(needsAttention(with_({ state: 'off', health: { status: 'off' }, turnedOff: 'It sent addresses away.' }))).toBe(true)
   })
+
+  it('is true while a file of the registry cannot be used, with no row at all', () => {
+    expect(needsAttention({ rows: [], groups: [], gaps: [], blocked: 'Orivon cannot use the list of integrations you installed.' })).toBe(true)
+    expect(needsAttention({ rows: [], groups: [], gaps: [] })).toBe(false)
+  })
 })
 
 describe('the cards of the Health view', () => {
@@ -205,6 +210,8 @@ describe('the words', () => {
     expect(refusalWords('declined')).toContain('Your dashboard stays as it was')
     expect(refusalWords('declined', 'Orivon Nostr stays as it was: you did not replace it.')).toBe('Orivon Nostr stays as it was: you did not replace it.')
     expect(refusalWords('wrong-state')).toBe('That could not be done.')
+    expect(refusalWords('list-unreadable', 'Orivon cannot use the list of integrations you installed (integrations/installed.json).')).toBe('Orivon cannot use the list of integrations you installed (integrations/installed.json).')
+    expect(refusalWords('list-unreadable')).toContain('move the file out of the profile folder')
   })
 })
 

@@ -18,6 +18,7 @@ import type { EntryRef, EntryState, IntegrationEntry } from '../../integrations/
 import type { IntegrationHealth } from '../../integrations/health.js'
 import type { InternalCaller, InternalDomain } from '../pages/internal-ipc.js'
 import { problemReportPath } from '../diagnostics/problem-hook.js'
+import { blockedWords } from './blocked-lists.js'
 import { builtInExtensionIdOf } from './builtins/extensions.js'
 import { applyLoadOrder } from './builtins/loading.js'
 import { MAX_ROWS } from './entry-codec.js'
@@ -172,227 +173,245 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
     return reply('no-default')
   }
 
+  /** A refusal because a file of the registry cannot be used carries the words that say which and the way out, whichever command was refused. */
+  const withWords = (answer: unknown): unknown => {
+    if (typeof answer !== 'object' || answer === null) return answer
+    const refusal = answer as { readonly ok?: unknown, readonly reason?: unknown, readonly detail?: unknown }
+    return refusal.ok === false && refusal.reason === 'list-unreadable' && refusal.detail === undefined ? { ...refusal, detail: blockedWords(service.blockedFiles()) } : answer
+  }
+
+  const handle: InternalDomain['handle'] = async (command, caller) => {
+    const request = (typeof command === 'object' && command !== null ? command : {}) as Request
+    switch (request.type) {
+      case 'context':
+        return {
+          isPrivate: service.privateSession,
+          canAddFromSite: !service.privateSession && deps.installFrom !== undefined,
+          canFindOne: deps.findOne !== undefined,
+          canFindSource: deps.findSource !== undefined,
+          canReportProblem: deps.openReport !== undefined
+        }
+      case 'list': {
+        const entries = service.entries()
+        const verified = new Set(entries.filter((row) => row.principal !== undefined && isVerifiedImplementation(service.grants.get(row.principal)?.conformance)).map((row) => row.id))
+        const listed = withVerified(pageList(entries, deps.modules, deps.healthOf ?? defaultHealth, deps.revocationOf), (id) => verified.has(id))
+        const blocked = service.blockedFiles()
+        return { ...(deps.scoreFilters === undefined ? listed : withBlockLists(listed, deps.scoreFilters)), ...(deps.scoreMix === undefined ? {} : { scoreMix: deps.scoreMix.get() }), ...(blocked.length === 0 ? {} : { blocked: blockedWords(blocked) }) }
+      }
+      case 'setScoreMix': {
+        if (typeof request.on !== 'boolean') return INVALID
+        if (deps.scoreMix === undefined) return { ok: false, reason: 'unavailable' }
+        return deps.scoreMix.set(request.on) ? { ok: true } : { ok: false, reason: 'failed' }
+      }
+      case 'setScoreFilter': {
+        if (!isText(request.id, MAX_ID_LENGTH) || typeof request.on !== 'boolean') return INVALID
+        if (deps.scoreFilters === undefined) return { ok: false, reason: 'unavailable' }
+        const { id, on } = request
+        // Only a Web3 Score provider's row has a block list.
+        if (!service.entries().some((row) => row.id === id && row.type === 'web3-score')) return reply('unknown-entry')
+        return deps.scoreFilters.set(id, on) ? { ok: true } : { ok: false, reason: 'failed' }
+      }
+      case 'paymentRules':
+        return deps.paymentRules === undefined ? { ok: false, reason: 'unavailable' } : { ok: true, rules: deps.paymentRules.rules(), shielding: deps.paymentRules.shielding() }
+      case 'setPaymentRule': {
+        // Payments are not available in a private window, so a rule set there would be for nothing.
+        if (service.privateSession) return reply('private-session')
+        if (deps.paymentRules === undefined) return { ok: false, reason: 'unavailable' }
+        // Clearing a rule is said as `rule: null`; a request with no `rule` at all is a malformed one, not a clearing.
+        if (request.rule === undefined) return INVALID
+        const changed = deps.paymentRules.set(request.paymentType, request.kind, request.rule === null ? undefined : request.rule)
+        return changed === 'saved' ? { ok: true } : changed === 'invalid' ? INVALID : reply('not-saved')
+      }
+      case 'move': {
+        const ref = refOf(request)
+        if (ref === undefined || !isPosition(request.toIndex)) return INVALID
+        const toIndex = request.toIndex
+        return change((entries) => move(entries, ref, toIndex))
+      }
+      case 'moveInList': {
+        // The place counts among every row of the type, which is how the load order is one table across record types.
+        const ref = refOf(request)
+        if (ref === undefined || !isPosition(request.toIndex)) return INVALID
+        const toIndex = request.toIndex
+        return change((entries) => moveInList(entries, ref, toIndex))
+      }
+      case 'arrangeLoading': {
+        // Modes and places for the rows named; a row the registry does not hold, and a mode the row does not allow, make the whole request fail.
+        const rows = loadRowsOf(request.rows)
+        if (rows === undefined) return INVALID
+        const known = loadTableOf(service.entries())
+        for (const row of rows) {
+          const source = known.find((each) => each.row.id === row.id)?.source
+          if (source === undefined) return reply('unknown-entry')
+          if (row.mode !== 'off' && turnedOff(source)) return TURNED_OFF
+          if (loadTableOf([{ ...source, state: row.mode }])[0]?.row.mode !== row.mode) return reply('wrong-state')
+        }
+        return change(applyLoadOrder(rows))
+      }
+      case 'setState': {
+        const ref = refOf(request)
+        if (ref === undefined || !isState(request.state)) return INVALID
+        const state = request.state
+        const row = findEntry(service.entries(), ref)
+        if (state === 'on' && row?.type === 'dashboard' && !isWidgetKey(row.key) && deps.useDashboard !== undefined) return await deps.useDashboard(ref, caller)
+        if (state === 'on' && row?.type === 'crypto' && deps.useCrypto !== undefined) return await deps.useCrypto(ref, caller)
+        if (state !== 'off' && row !== undefined && turnedOff(row)) return TURNED_OFF
+        // A row of the load order is a source of content: the owner's own record is loaded or not, never asked about.
+        const bundledId = builtInExtensionIdOf(row)
+        const extensionId = bundledId ?? extensionIdOf(row)
+        if (extensionId !== undefined) {
+          // The extension's own switch is the truth; the row follows it through the extension's entries.
+          if (state === 'ask') return reply('wrong-state')
+          if (service.privateSession) return reply('private-session')
+          // A built-in's extension the person removed comes back on the press of its switch.
+          const addBack = bundledId !== undefined && state === 'on'
+          if (deps.extensions === undefined || (addBack && deps.extensions.turnOnBundled === undefined)) return { ok: false, reason: 'unavailable' }
+          try {
+            if (addBack) {
+              if (deps.extensions.turnOnBundled === undefined || !await deps.extensions.turnOnBundled(extensionId)) return reply('not-saved')
+            } else {
+              await deps.extensions.setEnabled(extensionId, state === 'on')
+            }
+          } catch (error) {
+            console.warn(`[integrations] the extension ${extensionId} could not be switched: ${String(error)}`)
+            return reply('not-saved')
+          }
+          return { ok: true }
+        }
+        const effective = row?.type === 'data-gathering' ? loadTableOf([{ ...row, state }])[0]?.row.mode : undefined
+        if (effective !== undefined && effective !== state) return reply('wrong-state')
+        return change((entries) => setState(entries, ref, state))
+      }
+      case 'makeDefault': {
+        const ref = refOf(request)
+        const row = ref === undefined ? undefined : findEntry(service.entries(), ref)
+        // A dashboard sees the whole list of what is installed, so choosing one asks first.
+        if (ref !== undefined && row?.type === 'dashboard' && !isWidgetKey(row.key) && deps.useDashboard !== undefined) return await deps.useDashboard(ref, caller)
+        // An installed Crypto decides what is signed for every site, so making one the default asks first.
+        if (ref !== undefined && row?.type === 'crypto' && deps.useCrypto !== undefined) return await deps.useCrypto(ref, caller)
+        return makeDefaultOf(request)
+      }
+      case 'useDashboard': {
+        const ref = refOf(request)
+        if (ref === undefined) return INVALID
+        return deps.useDashboard === undefined ? { ok: false, reason: 'unavailable' } : await deps.useDashboard(ref, caller)
+      }
+      case 'backToBuiltIn': {
+        // `type` names the command, so the integration type of the group travels as `kind`.
+        if (!isType(request.kind) || !isText(request.key, MAX_KEY_LENGTH)) return INVALID
+        const { kind, key } = request
+        // A link scheme's way back also forgets the app that was only chosen, as it stood for nothing else.
+        return change((entries) => kind === 'link-scheme' ? forgetHandler(entries, key) : backToBuiltIn(entries, kind, key))
+      }
+      case 'remove': {
+        if (!isText(request.id, MAX_ID_LENGTH)) return INVALID
+        if (service.privateSession) return reply('private-session')
+        const extensionId = extensionIdOf(service.entries().find((row) => row.id === request.id))
+        if (extensionId !== undefined) {
+          if (deps.extensions === undefined) return { ok: false, reason: 'unavailable' }
+          try {
+            await deps.extensions.uninstall(extensionId)
+          } catch (error) {
+            console.warn(`[integrations] the extension ${extensionId} could not be removed: ${String(error)}`)
+            return reply('not-saved')
+          }
+          return { ok: true }
+        }
+        if (deps.remove === undefined) return { ok: false, reason: 'unavailable' }
+        const result = await deps.remove(request.id)
+        if (result.ok) return { ok: true }
+        if (result.reason === 'unavailable') return { ok: false, reason: 'unavailable' }
+        return result.reason === 'unknown' ? reply('unknown-entry') : { ok: false, reason: result.reason }
+      }
+      case 'installFrom': {
+        if (!isText(request.address, MAX_ADDRESS_LENGTH)) return INVALID
+        if (service.privateSession) return reply('private-session')
+        if (deps.installFrom === undefined) return { ok: false, reason: 'unavailable' }
+        return await deps.installFrom(request.address.trim(), caller)
+      }
+      case 'entry':
+        return isText(request.id, MAX_ID_LENGTH) ? await entry.entry(request.id) : INVALID
+      case 'override': {
+        const chosen = request.chosen
+        if (!isText(request.id, MAX_ID_LENGTH) || !isText(request.code, MAX_KEY_LENGTH) || !(chosen === null || isText(chosen, MAX_ID_LENGTH))) return INVALID
+        return entry.override(request.id, request.code, chosen)
+      }
+      case 'setGrant':
+        return isText(request.id, MAX_ID_LENGTH) && isText(request.grant, MAX_KEY_LENGTH) && typeof request.on === 'boolean' ? entry.setGrant(request.id, request.grant, request.on) : INVALID
+      case 'setPrivateWindows': {
+        if (!isText(request.id, MAX_ID_LENGTH) || typeof request.allowed !== 'boolean') return INVALID
+        // An extension runs in a private window by the browser's own switch for it, not by this row.
+        const target = service.entries().find((row) => row.id === request.id)
+        if ((builtInExtensionIdOf(target) ?? extensionIdOf(target)) !== undefined) return reply('wrong-state')
+        const result = service.setPrivateWindows(request.id, request.allowed)
+        return result.ok ? { ok: true } : reply(result.reason)
+      }
+      case 'restart':
+        return isText(request.id, MAX_ID_LENGTH) ? entry.restart(request.id) : INVALID
+      case 'libraries':
+        return { ok: true, libraries: deps.libraries?.list() ?? [] }
+      case 'removeLibrary': {
+        if (typeof request.sha256 !== 'string' || !SHA256_PATTERN.test(request.sha256)) return INVALID
+        if (service.privateSession) return reply('private-session')
+        if (deps.libraries === undefined) return { ok: false, reason: 'unavailable' }
+        return await deps.libraries.remove(request.sha256) ? { ok: true } : reply('unknown-entry')
+      }
+      case 'findOne': {
+        if (!isText(request.code, MAX_KEY_LENGTH)) return INVALID
+        if (deps.findOne === undefined) return { ok: false, reason: 'unavailable' }
+        deps.findOne(request.code, caller)
+        return { ok: true }
+      }
+      case 'runner':
+        return isText(request.id, MAX_ID_LENGTH) ? { ok: true, runner: deps.runner?.has(request.id) === true } : INVALID
+      case 'openRunner': {
+        if (!isText(request.id, MAX_ID_LENGTH)) return INVALID
+        if (deps.runner === undefined) return { ok: false, reason: 'unavailable' }
+        return await deps.runner.open(request.id, caller)
+      }
+      case 'setup':
+        return isText(request.id, MAX_ID_LENGTH) ? { ok: true, accounts: await deps.accountSetup?.accounts(request.id) ?? null } : INVALID
+      case 'openSetup': {
+        if (!isText(request.id, MAX_ID_LENGTH)) return INVALID
+        if (deps.accountSetup === undefined) return { ok: false, reason: 'unavailable' }
+        return deps.accountSetup.open(request.id, caller)
+      }
+      case 'reportProblem': {
+        if (!isText(request.id, MAX_ID_LENGTH)) return INVALID
+        if (deps.openReport === undefined) return { ok: false, reason: 'unavailable' }
+        const { id } = request
+        const rows = service.entries().filter((row) => row.id === id)
+        if (rows.length === 0) return reply('unknown-entry')
+        // Only what the page lists as failing or not started, by the health it reads; a row Orivon turned off lists neither.
+        const failing = rows.filter((row) => !turnedOff(row))
+          .map((row) => ({ id: row.id, name: row.name, typeWords: typeWords(row.type), health: (deps.healthOf ?? defaultHealth)(row) }))
+          .find((row) => integrationProblem(row) !== undefined)
+        if (failing === undefined) return reply('wrong-state')
+        deps.openReport(problemReportPath(integrationNotes.note(failing, (deps.now ?? Date.now)())), caller)
+        return { ok: true }
+      }
+      case 'reportBlocked': {
+        if (deps.openReport === undefined) return { ok: false, reason: 'unavailable' }
+        const note = service.noteBlocked()
+        // Only while a file is blocked: the note is main's own, so a page can name nothing else.
+        if (note === undefined) return reply('wrong-state')
+        deps.openReport(problemReportPath(note), caller)
+        return { ok: true }
+      }
+      case 'findSource': {
+        // The type must be one a site can be loaded from, since the page's word is all main has for it.
+        if (!isText(request.recordType, MAX_KEY_LENGTH) || recordTypeDefinition(request.recordType) === undefined) return INVALID
+        if (deps.findSource === undefined) return { ok: false, reason: 'unavailable' }
+        deps.findSource(request.recordType, caller)
+        return { ok: true }
+      }
+      default:
+        return undefined
+    }
+  }
+
   return {
     pages: ['integrations'],
-    handle: async (command, caller) => {
-      const request = (typeof command === 'object' && command !== null ? command : {}) as Request
-      switch (request.type) {
-        case 'context':
-          return {
-            isPrivate: service.privateSession,
-            canAddFromSite: !service.privateSession && deps.installFrom !== undefined,
-            canFindOne: deps.findOne !== undefined,
-            canFindSource: deps.findSource !== undefined,
-            canReportProblem: deps.openReport !== undefined
-          }
-        case 'list': {
-          const entries = service.entries()
-          const verified = new Set(entries.filter((row) => row.principal !== undefined && isVerifiedImplementation(service.grants.get(row.principal)?.conformance)).map((row) => row.id))
-          const listed = withVerified(pageList(entries, deps.modules, deps.healthOf ?? defaultHealth, deps.revocationOf), (id) => verified.has(id))
-          return { ...(deps.scoreFilters === undefined ? listed : withBlockLists(listed, deps.scoreFilters)), ...(deps.scoreMix === undefined ? {} : { scoreMix: deps.scoreMix.get() }) }
-        }
-        case 'setScoreMix': {
-          if (typeof request.on !== 'boolean') return INVALID
-          if (deps.scoreMix === undefined) return { ok: false, reason: 'unavailable' }
-          return deps.scoreMix.set(request.on) ? { ok: true } : { ok: false, reason: 'failed' }
-        }
-        case 'setScoreFilter': {
-          if (!isText(request.id, MAX_ID_LENGTH) || typeof request.on !== 'boolean') return INVALID
-          if (deps.scoreFilters === undefined) return { ok: false, reason: 'unavailable' }
-          const { id, on } = request
-          // Only a Web3 Score provider's row has a block list.
-          if (!service.entries().some((row) => row.id === id && row.type === 'web3-score')) return reply('unknown-entry')
-          return deps.scoreFilters.set(id, on) ? { ok: true } : { ok: false, reason: 'failed' }
-        }
-        case 'paymentRules':
-          return deps.paymentRules === undefined ? { ok: false, reason: 'unavailable' } : { ok: true, rules: deps.paymentRules.rules(), shielding: deps.paymentRules.shielding() }
-        case 'setPaymentRule': {
-          // Payments are not available in a private window, so a rule set there would be for nothing.
-          if (service.privateSession) return reply('private-session')
-          if (deps.paymentRules === undefined) return { ok: false, reason: 'unavailable' }
-          // Clearing a rule is said as `rule: null`; a request with no `rule` at all is a malformed one, not a clearing.
-          if (request.rule === undefined) return INVALID
-          const changed = deps.paymentRules.set(request.paymentType, request.kind, request.rule === null ? undefined : request.rule)
-          return changed === 'saved' ? { ok: true } : changed === 'invalid' ? INVALID : reply('not-saved')
-        }
-        case 'move': {
-          const ref = refOf(request)
-          if (ref === undefined || !isPosition(request.toIndex)) return INVALID
-          const toIndex = request.toIndex
-          return change((entries) => move(entries, ref, toIndex))
-        }
-        case 'moveInList': {
-          // The place counts among every row of the type, which is how the load order is one table across record types.
-          const ref = refOf(request)
-          if (ref === undefined || !isPosition(request.toIndex)) return INVALID
-          const toIndex = request.toIndex
-          return change((entries) => moveInList(entries, ref, toIndex))
-        }
-        case 'arrangeLoading': {
-          // Modes and places for the rows named; a row the registry does not hold, and a mode the row does not allow, make the whole request fail.
-          const rows = loadRowsOf(request.rows)
-          if (rows === undefined) return INVALID
-          const known = loadTableOf(service.entries())
-          for (const row of rows) {
-            const source = known.find((each) => each.row.id === row.id)?.source
-            if (source === undefined) return reply('unknown-entry')
-            if (row.mode !== 'off' && turnedOff(source)) return TURNED_OFF
-            if (loadTableOf([{ ...source, state: row.mode }])[0]?.row.mode !== row.mode) return reply('wrong-state')
-          }
-          return change(applyLoadOrder(rows))
-        }
-        case 'setState': {
-          const ref = refOf(request)
-          if (ref === undefined || !isState(request.state)) return INVALID
-          const state = request.state
-          const row = findEntry(service.entries(), ref)
-          if (state === 'on' && row?.type === 'dashboard' && !isWidgetKey(row.key) && deps.useDashboard !== undefined) return await deps.useDashboard(ref, caller)
-          if (state === 'on' && row?.type === 'crypto' && deps.useCrypto !== undefined) return await deps.useCrypto(ref, caller)
-          if (state !== 'off' && row !== undefined && turnedOff(row)) return TURNED_OFF
-          // A row of the load order is a source of content: the owner's own record is loaded or not, never asked about.
-          const bundledId = builtInExtensionIdOf(row)
-          const extensionId = bundledId ?? extensionIdOf(row)
-          if (extensionId !== undefined) {
-            // The extension's own switch is the truth; the row follows it through the extension's entries.
-            if (state === 'ask') return reply('wrong-state')
-            if (service.privateSession) return reply('private-session')
-            // A built-in's extension the person removed comes back on the press of its switch.
-            const addBack = bundledId !== undefined && state === 'on'
-            if (deps.extensions === undefined || (addBack && deps.extensions.turnOnBundled === undefined)) return { ok: false, reason: 'unavailable' }
-            try {
-              if (addBack) {
-                if (deps.extensions.turnOnBundled === undefined || !await deps.extensions.turnOnBundled(extensionId)) return reply('not-saved')
-              } else {
-                await deps.extensions.setEnabled(extensionId, state === 'on')
-              }
-            } catch (error) {
-              console.warn(`[integrations] the extension ${extensionId} could not be switched: ${String(error)}`)
-              return reply('not-saved')
-            }
-            return { ok: true }
-          }
-          const effective = row?.type === 'data-gathering' ? loadTableOf([{ ...row, state }])[0]?.row.mode : undefined
-          if (effective !== undefined && effective !== state) return reply('wrong-state')
-          return change((entries) => setState(entries, ref, state))
-        }
-        case 'makeDefault': {
-          const ref = refOf(request)
-          const row = ref === undefined ? undefined : findEntry(service.entries(), ref)
-          // A dashboard sees the whole list of what is installed, so choosing one asks first.
-          if (ref !== undefined && row?.type === 'dashboard' && !isWidgetKey(row.key) && deps.useDashboard !== undefined) return await deps.useDashboard(ref, caller)
-          // An installed Crypto decides what is signed for every site, so making one the default asks first.
-          if (ref !== undefined && row?.type === 'crypto' && deps.useCrypto !== undefined) return await deps.useCrypto(ref, caller)
-          return makeDefaultOf(request)
-        }
-        case 'useDashboard': {
-          const ref = refOf(request)
-          if (ref === undefined) return INVALID
-          return deps.useDashboard === undefined ? { ok: false, reason: 'unavailable' } : await deps.useDashboard(ref, caller)
-        }
-        case 'backToBuiltIn': {
-          // `type` names the command, so the integration type of the group travels as `kind`.
-          if (!isType(request.kind) || !isText(request.key, MAX_KEY_LENGTH)) return INVALID
-          const { kind, key } = request
-          // A link scheme's way back also forgets the app that was only chosen, as it stood for nothing else.
-          return change((entries) => kind === 'link-scheme' ? forgetHandler(entries, key) : backToBuiltIn(entries, kind, key))
-        }
-        case 'remove': {
-          if (!isText(request.id, MAX_ID_LENGTH)) return INVALID
-          if (service.privateSession) return reply('private-session')
-          const extensionId = extensionIdOf(service.entries().find((row) => row.id === request.id))
-          if (extensionId !== undefined) {
-            if (deps.extensions === undefined) return { ok: false, reason: 'unavailable' }
-            try {
-              await deps.extensions.uninstall(extensionId)
-            } catch (error) {
-              console.warn(`[integrations] the extension ${extensionId} could not be removed: ${String(error)}`)
-              return reply('not-saved')
-            }
-            return { ok: true }
-          }
-          if (deps.remove === undefined) return { ok: false, reason: 'unavailable' }
-          const result = await deps.remove(request.id)
-          if (result.ok) return { ok: true }
-          if (result.reason === 'unavailable') return { ok: false, reason: 'unavailable' }
-          return result.reason === 'unknown' ? reply('unknown-entry') : { ok: false, reason: result.reason }
-        }
-        case 'installFrom': {
-          if (!isText(request.address, MAX_ADDRESS_LENGTH)) return INVALID
-          if (service.privateSession) return reply('private-session')
-          if (deps.installFrom === undefined) return { ok: false, reason: 'unavailable' }
-          return await deps.installFrom(request.address.trim(), caller)
-        }
-        case 'entry':
-          return isText(request.id, MAX_ID_LENGTH) ? await entry.entry(request.id) : INVALID
-        case 'override': {
-          const chosen = request.chosen
-          if (!isText(request.id, MAX_ID_LENGTH) || !isText(request.code, MAX_KEY_LENGTH) || !(chosen === null || isText(chosen, MAX_ID_LENGTH))) return INVALID
-          return entry.override(request.id, request.code, chosen)
-        }
-        case 'setGrant':
-          return isText(request.id, MAX_ID_LENGTH) && isText(request.grant, MAX_KEY_LENGTH) && typeof request.on === 'boolean' ? entry.setGrant(request.id, request.grant, request.on) : INVALID
-        case 'setPrivateWindows': {
-          if (!isText(request.id, MAX_ID_LENGTH) || typeof request.allowed !== 'boolean') return INVALID
-          // An extension runs in a private window by the browser's own switch for it, not by this row.
-          const target = service.entries().find((row) => row.id === request.id)
-          if ((builtInExtensionIdOf(target) ?? extensionIdOf(target)) !== undefined) return reply('wrong-state')
-          const result = service.setPrivateWindows(request.id, request.allowed)
-          return result.ok ? { ok: true } : reply(result.reason)
-        }
-        case 'restart':
-          return isText(request.id, MAX_ID_LENGTH) ? entry.restart(request.id) : INVALID
-        case 'libraries':
-          return { ok: true, libraries: deps.libraries?.list() ?? [] }
-        case 'removeLibrary': {
-          if (typeof request.sha256 !== 'string' || !SHA256_PATTERN.test(request.sha256)) return INVALID
-          if (service.privateSession) return reply('private-session')
-          if (deps.libraries === undefined) return { ok: false, reason: 'unavailable' }
-          return await deps.libraries.remove(request.sha256) ? { ok: true } : reply('unknown-entry')
-        }
-        case 'findOne': {
-          if (!isText(request.code, MAX_KEY_LENGTH)) return INVALID
-          if (deps.findOne === undefined) return { ok: false, reason: 'unavailable' }
-          deps.findOne(request.code, caller)
-          return { ok: true }
-        }
-        case 'runner':
-          return isText(request.id, MAX_ID_LENGTH) ? { ok: true, runner: deps.runner?.has(request.id) === true } : INVALID
-        case 'openRunner': {
-          if (!isText(request.id, MAX_ID_LENGTH)) return INVALID
-          if (deps.runner === undefined) return { ok: false, reason: 'unavailable' }
-          return await deps.runner.open(request.id, caller)
-        }
-        case 'setup':
-          return isText(request.id, MAX_ID_LENGTH) ? { ok: true, accounts: await deps.accountSetup?.accounts(request.id) ?? null } : INVALID
-        case 'openSetup': {
-          if (!isText(request.id, MAX_ID_LENGTH)) return INVALID
-          if (deps.accountSetup === undefined) return { ok: false, reason: 'unavailable' }
-          return deps.accountSetup.open(request.id, caller)
-        }
-        case 'reportProblem': {
-          if (!isText(request.id, MAX_ID_LENGTH)) return INVALID
-          if (deps.openReport === undefined) return { ok: false, reason: 'unavailable' }
-          const { id } = request
-          const rows = service.entries().filter((row) => row.id === id)
-          if (rows.length === 0) return reply('unknown-entry')
-          // Only what the page lists as failing or not started, by the health it reads; a row Orivon turned off lists neither.
-          const failing = rows.filter((row) => !turnedOff(row))
-            .map((row) => ({ id: row.id, name: row.name, typeWords: typeWords(row.type), health: (deps.healthOf ?? defaultHealth)(row) }))
-            .find((row) => integrationProblem(row) !== undefined)
-          if (failing === undefined) return reply('wrong-state')
-          deps.openReport(problemReportPath(integrationNotes.note(failing, (deps.now ?? Date.now)())), caller)
-          return { ok: true }
-        }
-        case 'findSource': {
-          // The type must be one a site can be loaded from, since the page's word is all main has for it.
-          if (!isText(request.recordType, MAX_KEY_LENGTH) || recordTypeDefinition(request.recordType) === undefined) return INVALID
-          if (deps.findSource === undefined) return { ok: false, reason: 'unavailable' }
-          deps.findSource(request.recordType, caller)
-          return { ok: true }
-        }
-        default:
-          return undefined
-      }
-    }
+    handle: async (command, caller) => withWords(await handle(command, caller))
   }
 }

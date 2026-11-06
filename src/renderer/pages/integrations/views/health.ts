@@ -79,14 +79,31 @@ function cardItem (card: HealthCard, ctx: PageContext): HTMLElement {
   return item
 }
 
+const BLOCKED_TITLE = 'Your integrations are kept as they are'
+
+/** The card of a file of the registry that cannot be used: main's words say which file and the way out, and the report is about main's own note of it. */
+function blockedCard (words: string, ctx: PageContext): HTMLElement {
+  const report = h('button', { className: 'btn small', type: 'button', textContent: 'Report this problem', onclick: () => { command(ctx, 'reportBlocked', {}) } })
+  report.dataset['focus'] = 'blocked:report'
+  const item = h('li', { className: 'health-card' },
+    serviceIcon(undefined, BLOCKED_TITLE, 'row-tile', 'div'),
+    h('div', { className: 'card-main' },
+      h('div', { className: 'card-title' }, h('span', { className: 'card-name', textContent: BLOCKED_TITLE })),
+      h('p', { className: 'card-state' }, h('span', { className: 'dot warn' }), h('span', { className: 'card-words', textContent: words })),
+      ctx.canReportProblem ? h('div', { className: 'card-actions' }, report) : null))
+  item.dataset['id'] = 'blocked'
+  return item
+}
+
 export const healthView: PageView = {
   render: (root, _place, ctx) => {
     const cards = problemRows(ctx.snapshot).map((row) => healthCard(row, ctx.snapshot, ctx.isPrivate, ctx.canFindOne, ctx.canReportProblem))
+    const blocked = ctx.snapshot.blocked
     replaceChildren(root,
       h('h2', { className: 'type-title', textContent: 'Health' }),
       h('p', { className: 'type-blurb', textContent: 'What is not working, and what you can do about it.' }),
-      cards.length === 0
+      cards.length === 0 && blocked === undefined
         ? h('p', { className: 'health-ok', textContent: 'Everything is working.' })
-        : h('ul', { className: 'health-cards', role: 'list' }, ...cards.map((card) => cardItem(card, ctx))))
+        : h('ul', { className: 'health-cards', role: 'list' }, blocked === undefined ? null : blockedCard(blocked, ctx), ...cards.map((card) => cardItem(card, ctx))))
   }
 }
