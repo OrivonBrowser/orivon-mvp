@@ -17,10 +17,10 @@ import { openInProgressStore } from './in-progress-store.js'
 import { eventForPhase, isFinishedState, step } from './leg-states.js'
 import type { RunEvent, RunState } from './leg-states.js'
 import { prepareLater, stopOfWaitingLeg } from './prepare-later.js'
-import { isLatePaid, paymentsViewOf } from './payments-view.js'
+import { paymentsViewOf } from './payments-view.js'
 import { problemsOf } from './runner-problems.js'
 import { fireAt, afterMs } from './runner-timers.js'
-import { adoptEnded, createSwapWatch, keepsLeg, letGo } from './runner-watch.js'
+import { adoptEnded, createSwapWatch, keepsLeg, letGo, recordAfterEnd } from './runner-watch.js'
 import type { Problem } from './runner-problems.js'
 import { storedPaymentOf } from './stored-payment.js'
 import type { PaymentsView } from '../wallet/wallet-popover-view.js'
@@ -70,8 +70,6 @@ type Move = 'next' | 'poll' | 'retry' | 'parked'
 
 const MAX_TRIES = 5
 
-/** The reasons a payment ends with that only its record tells the person, so that it stays in the panel though nothing moved. */
-const TOLD_BY_RECORD: ReadonlySet<StopReason> = new Set(['address-held', 'send-arrived', 'send-unresolved'])
 const SLOW_GRACE_MS = 600_000
 
 const isEnded = (payment: StoredPayment): boolean => payment.legs.some((leg) => leg.state === 'failed') || payment.legs.every((leg) => isFinishedState(leg.state))
@@ -162,14 +160,9 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
     addressWaits.delete(payment.id)
     refundAccounts.delete(payment.id)
     slow.delete(payment.id)
-    // A payment that moved nothing and a payment that was paid leave no record; one that stopped after funds moved or a transaction was sent stays until the person
-    // dismisses it, and so does one that ended for want of an address or for an earlier send from it, which nothing else tells the person.
-    const moved = payment.legs.some((leg) => leg.held !== undefined || leg.state === 'done' || leg.sent !== undefined)
-    const told = payment.legs.some((leg) => leg.state === 'failed' && leg.stop !== undefined && TOLD_BY_RECORD.has(leg.stop))
-    // A payment that was paid after the site was told it failed stays too: the site may ask again, and only the record tells the person it was paid.
-    const late = isPaid(payment) && payment.legs.some(isLatePaid)
-    if (late) log(`[payments] payment ${payment.id} was paid after the site was told it had failed: it stays in the panel until it is dismissed`)
-    if ((isPaid(payment) && !late) || (!moved && !told)) remove(payment.id)
+    const after = recordAfterEnd(payment, isPaid(payment))
+    if (after === 'late') log(`[payments] payment ${payment.id} was paid after the site was told it had failed: it stays in the panel until it is dismissed`)
+    if (after === 'none') remove(payment.id)
     else changed()
   }
 

@@ -202,7 +202,7 @@ describe('a send the site was told had failed, shown by a node afterwards', () =
 
   it('is still kept at the next launch, and is not dropped to make room for a new payment', async () => {
     const paidLate = { ...paymentWith({ ...paid(late(unresolvedHeld())) }), id: idAt(0) }
-    const done = { ...paidLate, legs: paidLate.legs.map((leg) => ({ ...leg, state: 'done' as const, stop: undefined })) }
+    const done = { ...paidLate, legs: paidLate.legs.map(({ stop: _stop, ...leg }) => ({ ...leg, state: 'done' as const })) }
     const others = Array.from({ length: MAX_PAYMENTS - 1 }, (_, at) => keptAt(at + 1, unresolvedHeld()))
     const run = launch([done, ...others], { watch: (state) => state })
     run.runner.resume()

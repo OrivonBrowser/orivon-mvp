@@ -3,7 +3,7 @@
 // for one of them reads them at once. A payment that keeps one is never dropped to make room for another.
 import { isUnresolvedSend, isWatchedLockup, WATCH_INTERVAL_MS } from './executors/executor.js'
 import type { LegExecutor, LegState } from './executors/executor.js'
-import type { StoredLeg, StoredPayment } from './in-progress-model.js'
+import type { StopReason, StoredLeg, StoredPayment } from './in-progress-model.js'
 import { eventForWatchedPhase, stepWatched } from './leg-states.js'
 import { isLatePaid } from './payments-view.js'
 
@@ -18,6 +18,21 @@ export const isKept = (stored: StoredLeg): boolean => isWatched(stored) || isUnr
 
 /** Whether the payment keeps a leg that is read again, or the record of one paid late: it stays in the file until the person dismisses it. */
 export const keepsLeg = (payment: StoredPayment): boolean => payment.legs.some((stored) => isKept(stored) || isLatePaid(stored))
+
+/** The reasons a payment ends with that only its record tells the person, so that it stays in the panel though nothing moved. */
+const TOLD_BY_RECORD: ReadonlySet<StopReason> = new Set(['address-held', 'send-arrived', 'send-unresolved'])
+
+/**
+ * What stays of a payment that ended. Nothing, when it moved nothing or was paid. Its record, until the person dismisses it, when it stopped after funds moved or a
+ * transaction was sent, when it ended for want of an address or for an earlier send from it, and when it was paid after the site was told it failed (`late`): the site may
+ * ask again, and only the record tells the person it was paid.
+ */
+export function recordAfterEnd (payment: StoredPayment, paid: boolean): 'late' | 'kept' | 'none' {
+  if (paid) return payment.legs.some(isLatePaid) ? 'late' : 'none'
+  const moved = payment.legs.some((leg) => leg.held !== undefined || leg.state === 'done' || leg.sent !== undefined)
+  const told = payment.legs.some((leg) => leg.state === 'failed' && leg.stop !== undefined && TOLD_BY_RECORD.has(leg.stop))
+  return moved || told ? 'kept' : 'none'
+}
 
 /**
  * Tells each executor of what ended a leg that it must go on knowing at this launch: a payout (finished legs included), and a Bitcoin send that may still be mined, which holds
