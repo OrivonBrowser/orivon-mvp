@@ -121,7 +121,8 @@ export interface FetchOptions {
  * one. Only the consensus server is asked for a bootstrap: it is the one server the light client bootstraps from, and the
  * others vouch for the root only, so requiring a bootstrap of them would refuse roots that serve the light client. One
  * server unreachable, or any two that differ, is a failure, and so is an attempt that outlasts `ATTEMPT_DEADLINE_MS`.
- * With `minServers: 1` and the consensus server as the only server, every check above holds of that one server alone.
+ * With `minServers: 1` and the consensus server as the only server, every check above holds of that one server alone, except that its
+ * `finalized` flag is not weighed: against no other server it is the server's word about itself, and a Lodestar node sets it false on the block it names as finalized.
  * `get` rejects when a server cannot be reached or answers with an error status, with `NotFoundAnswer` on a 404, and with
  * `MalformedAnswer` when what came back is not JSON.
  */
@@ -134,13 +135,15 @@ export async function fetchAgreedCheckpoint (get: (url: string) => Promise<unkno
     timer = setTimeout(() => { expired = true; resolve({ ok: false, problem: 'unreachable' }) }, options.deadlineMs ?? ATTEMPT_DEADLINE_MS)
   })
   try {
-    return await Promise.race([walk(get, distinct, consensusRpc, nowSeconds, options.unserved ?? new Set(), () => expired, options.chain ?? CHAIN_PARAMS.mainnet), deadline])
+    // The one server the person named is the root of trust and the only voice, so its `finalized` flag could vouch for nothing it does not already: it is not judged.
+    const sole = options.minServers === 1 && distinct.length === 1
+    return await Promise.race([walk(get, distinct, consensusRpc, nowSeconds, options.unserved ?? new Set(), () => expired, options.chain ?? CHAIN_PARAMS.mainnet, sole), deadline])
   } finally {
     clearTimeout(timer)
   }
 }
 
-async function walk (get: (url: string) => Promise<unknown>, distinct: readonly string[], consensusRpc: string, nowSeconds: number, unserved: ReadonlySet<string>, expired: () => boolean, chain: ChainParams): Promise<FetchOutcome> {
+async function walk (get: (url: string) => Promise<unknown>, distinct: readonly string[], consensusRpc: string, nowSeconds: number, unserved: ReadonlySet<string>, expired: () => boolean, chain: ChainParams, sole: boolean): Promise<FetchOutcome> {
   const timeOf = (slot: number): number => slotTimestamp(slot, chain)
   const { slotsPerEpoch, maxCheckpointAgeSeconds } = chain
   const settled = await Promise.all(distinct.map(async (server): Promise<Answer | 'unreachable'> => {
@@ -157,7 +160,7 @@ async function walk (get: (url: string) => Promise<unknown>, distinct: readonly 
   const [first] = answers as Array<Exclude<Answer, string>>
   if (first === undefined || !answers.every((a) => typeof a !== 'string' && a.root === first.root && a.slot === first.slot)) return { ok: false, problem: 'disagree' }
   const flags = (answers as Array<Exclude<Answer, string>>).map((a) => a.finalized)
-  if (flags.includes(false) && !flags.includes(true)) return { ok: false, problem: 'not-finalized' }
+  if (!sole && flags.includes(false) && !flags.includes(true)) return { ok: false, problem: 'not-finalized' }
   if (timeOf(first.slot) > nowSeconds + FUTURE_TOLERANCE_SECONDS) return { ok: false, problem: 'future' }
   if (nowSeconds - timeOf(first.slot) > maxCheckpointAgeSeconds) return { ok: false, problem: 'too-old' }
   const ordered = [consensusRpc, ...distinct.filter((server) => server !== consensusRpc)]

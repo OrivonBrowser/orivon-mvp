@@ -204,7 +204,7 @@ export async function answerEthRpc (request: EthRpcRequest, source: EthSource, c
   let result: unknown
   let by: EthAnsweredBy
   try {
-    if (request.network !== undefined && !ETH_NETWORKS.includes(request.network)) return refused(`${String(request.network)} is not a network this browser reads`)
+    if (request.network !== undefined && request.network !== 'gnosis' && !ETH_NETWORKS.includes(request.network)) return refused(`${String(request.network)} is not a network this browser reads`)
     const refusal = ethRpcRefusal(request.method, request.params)
     if (refusal !== undefined) return refused(refusal)
     const { method } = request

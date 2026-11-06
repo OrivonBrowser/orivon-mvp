@@ -416,7 +416,7 @@ describe('noting an integration that failed', () => {
     const asked = noter()
     const source = sourceOf()
     expect(source.dot()).toBe('amber')
-    expect(source.states()).toHaveLength(4)
+    expect(source.states()).toHaveLength(5)
     expect(asked).toEqual([])
     expect(source.reportPath(NODE)).toBeUndefined()
   })
@@ -462,7 +462,7 @@ describe('noting what failed', () => {
     r.ipfsState = { state: 'failed', reason: 'it stopped' }
     const source = createNetworksSource(r.env)
     expect(source.dot()).toBe('red')
-    expect(source.states()).toHaveLength(4)
+    expect(source.states()).toHaveLength(5)
     expect(asked).toEqual([])
     r.ipfsState = { state: 'ready', peers: 0 }
     source.view()
@@ -532,7 +532,8 @@ describe('noting what failed', () => {
       { id: 'light-client', status: 'Asleep', tone: 'idle', on: true },
       { id: 'ipfs', status: 'Not running', tone: 'bad', on: true },
       { id: 'swarm', status: 'Off', tone: 'idle', on: false },
-      { id: 'nym', status: 'Asleep', tone: 'idle', on: true }
+      { id: 'nym', status: 'Asleep', tone: 'idle', on: true },
+      { id: 'gnosis', status: 'Asleep', tone: 'idle', on: true }
     ])
   })
 })

@@ -1,4 +1,4 @@
-// How a test network's light client gets the checkpoint it starts from: only main can ask the beacon servers (through its own request path, and
+// How a test network's light client, or Gnosis Chain's, gets the checkpoint it starts from: only main can ask the beacon servers (through its own request path, and
 // with the checks that make an answer a trust root), so the host posts `checkpoint-wanted` and main answers `checkpoint-given`. A question is a
 // message with an id; an answer that does not come in time is no answer, and the client starts from the checkpoint its config holds.
 
@@ -9,7 +9,7 @@ export const CHECKPOINT_WAIT_MS = 15_000
 
 export interface CheckpointAsker {
   /** The root main gave for the network, or undefined when it gave none or did not answer in time. Never rejects. */
-  ask: (network: EthTestNetwork) => Promise<string | undefined>
+  ask: (network: EthTestNetwork | 'gnosis') => Promise<string | undefined>
   /** Main's answer to a question. One for a question that is not open is dropped. */
   reply: (message: Extract<ToHost, { type: 'checkpoint-given' }>) => void
 }
