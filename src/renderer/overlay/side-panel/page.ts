@@ -48,8 +48,19 @@ export const sidePanelPage: OverlayPage = {
     const foot = h('div', { className: 'sp-foot' })
     const body = h('div', { className: 'sp-body' }, list, foot)
     const search = h('div', { className: 'sp-search' }, input)
+    // What the browser draws for a guest that shows a page of its own (who it is, where from, Stop) or has only words to show.
+    const frameName = h('span', { className: 'sp-frame-name' })
+    const frameSite = h('span', { className: 'sp-frame-site' })
+    const fullButton = h('button', { type: 'button', className: 'btn small sp-frame-full' })
+    const stopButton = h('button', { type: 'button', className: 'btn small danger sp-frame-stop', title: 'Stop it and end what it is doing' }, 'Stop')
+    const frame = h('div', { className: 'sp-frame', role: 'group' }, h('span', { className: 'sp-frame-who' }, frameName, frameSite), fullButton, stopButton)
+    frame.hidden = true
+    const noticeText = h('p', { className: 'sp-notice-text' })
+    const noticeLink = h('button', { type: 'button', className: 'link-btn sp-notice-link' })
+    const notice = h('div', { className: 'sp-notice' }, noticeText, noticeLink)
+    notice.hidden = true
     root.append(edge.el, h('div', { className: 'sp-main' },
-      h('header', { className: 'sp-head' }, picker.button, close), picker.list, search, body))
+      h('header', { className: 'sp-head' }, picker.button, close), picker.list, frame, notice, search, body))
     content.append(root)
 
     const current = (): ViewMeta | undefined => views.find((entry) => entry.id === view)
@@ -113,6 +124,7 @@ export const sidePanelPage: OverlayPage = {
       const guestShown = inGuest()
       search.hidden = guestShown
       body.hidden = guestShown
+      drawGuest(guestShown ? guest : null)
       if (guestShown) return
       input.placeholder = meta?.searchLabel ?? 'Search'
       input.setAttribute('aria-label', meta?.searchLabel ?? 'Search')
@@ -137,6 +149,23 @@ export const sidePanelPage: OverlayPage = {
       })))
       setSelected(selected, false)
       drawFoot(meta)
+    }
+
+    function drawGuest (shownGuest: GuestMeta | null): void {
+      frame.hidden = shownGuest?.frame === undefined
+      notice.hidden = shownGuest?.notice === undefined
+      if (shownGuest?.frame !== undefined) {
+        frameName.textContent = shownGuest.frame.name
+        frameSite.textContent = shownGuest.frame.site
+        fullButton.textContent = shownGuest.full === true ? 'Back to side' : 'Full view'
+        fullButton.title = shownGuest.full === true ? 'Show the panel beside the page again' : 'Show the panel across the page'
+        fullButton.setAttribute('aria-pressed', String(shownGuest.full === true))
+      }
+      if (shownGuest?.notice !== undefined) {
+        noticeText.textContent = shownGuest.notice.text
+        noticeLink.hidden = shownGuest.notice.link === undefined
+        noticeLink.textContent = shownGuest.notice.link ?? ''
+      }
     }
 
     /** Shows `next` as the panel's view: its own search and selection, rows asked for. */
@@ -269,6 +298,9 @@ export const sidePanelPage: OverlayPage = {
       setSelected(selected ?? moveSelection(idsNow(), null, event.key === 'ArrowDown' ? 'first' : 'last'), true)
     })
     close.addEventListener('click', () => { send({ type: 'close' }) })
+    stopButton.addEventListener('click', () => { send({ type: 'guest', action: 'stop' }) })
+    fullButton.addEventListener('click', () => { send({ type: 'guest', action: 'full' }) })
+    noticeLink.addEventListener('click', () => { send({ type: 'guest', action: 'link' }) })
 
     // Escape never closes the panel: it clears what was typed, and once nothing is left it hands the keys to the page.
     content.addEventListener('keydown', (event) => {

@@ -190,10 +190,17 @@ export function allowedInPrivateWindows (entry: IntegrationEntry): boolean {
 
 /**
  * Whether a row lets its integration's host run: any row that is not off does, except that an AI agent runs only while it is the
- * one in use, since only the chosen agent is ever asked for anything and an idle one would hold the person's data for nothing.
+ * one in use and the person has AI agents switched on (Settings), since only the chosen agent is ever asked for anything and an idle
+ * one would hold the person's data for nothing. The one rule every place that starts, keeps or answers for a host asks.
  */
-export function runsHost (row: Pick<IntegrationEntry, 'type' | 'state'>): boolean {
-  return row.state !== 'off' && (row.type !== 'ai-agent' || row.state === 'on')
+export function runsHost (row: Pick<IntegrationEntry, 'type' | 'state'>, agentsOn: boolean): boolean {
+  if (row.state === 'off') return false
+  return row.type !== 'ai-agent' || (row.state === 'on' && agentsOn)
+}
+
+/** The AI agent in use: the installed one whose row is on, while AI agents are switched on. A row is never the agent in use merely because it exists. */
+export function agentInUse<T extends Pick<IntegrationEntry, 'type' | 'state' | 'builtIn'>> (rows: readonly T[], agentsOn: boolean): T | undefined {
+  return rows.find((row) => row.type === 'ai-agent' && !row.builtIn && runsHost(row, agentsOn))
 }
 
 /** The keys a declaration is installed under: one row for each code, namespace, record type or scheme it lists. */

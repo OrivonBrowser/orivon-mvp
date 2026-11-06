@@ -13,7 +13,15 @@ export interface ViewMeta {
   removable: boolean
   empty: string
 }
-export interface GuestMeta { id: string, title: string, icon?: string }
+/** An entry of the picker that Orivon does not draw, and when the browser draws a frame or words for it, what they say. */
+export interface GuestMeta {
+  id: string
+  title: string
+  icon?: string
+  frame?: { name: string, site: string }
+  notice?: { text: string, link?: string }
+  full?: boolean
+}
 
 export interface Shown {
   views: ViewMeta[]
@@ -40,7 +48,14 @@ export function asLimits (value: unknown): Limits | null {
 
 export function asGuest (value: unknown): GuestMeta | null {
   if (!isRecord(value) || !str(value['id']) || !str(value['title'])) return null
-  return { id: value['id'], title: value['title'], ...(str(value['icon']) ? { icon: value['icon'] } : {}) }
+  const frame = value['frame']
+  const notice = value['notice']
+  return {
+    id: value['id'], title: value['title'],
+    ...(str(value['icon']) ? { icon: value['icon'] } : {}),
+    ...(isRecord(frame) && str(frame['name']) && str(frame['site']) ? { frame: { name: frame['name'], site: frame['site'] }, full: value['full'] === true } : {}),
+    ...(isRecord(notice) && str(notice['text']) ? { notice: { text: notice['text'], ...(str(notice['link']) ? { link: notice['link'] } : {}) } } : {})
+  }
 }
 
 export function asGuests (value: unknown): GuestMeta[] {

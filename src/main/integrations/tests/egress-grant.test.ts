@@ -59,7 +59,7 @@ describe('whether an installed integration may reach the network now', () => {
 })
 
 describe('the seal of an AI agent', () => {
-  const agent = { type: 'ai-agent', id: 'helper', name: 'Helper', entry: 'agent.html' } as const
+  const agent = { type: 'ai-agent', id: 'helper', name: 'Helper', entry: 'agent.html', panel: 'panel.html' } as const
 
   it('is a type of the logic class, which has no network of its own', () => {
     expect(REACH_CLASS_BY_TYPE['ai-agent']).toBe('logic')
