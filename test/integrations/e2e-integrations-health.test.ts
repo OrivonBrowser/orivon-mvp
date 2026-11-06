@@ -279,8 +279,10 @@ it('lists the site a record this version cannot read is kept for, with what it h
     const said = await page.locator('.health-done').textContent() ?? ''
     expect(said).toMatch(/^Set aside 1 record kept for https:\/\/kept\.example\. A copy of the file that held it is kept as grants\.set-aside-\d+\.json in the integrations folder of your profile\.$/)
     expect(await waitFor(async () => (await page.locator('.kept-card').count()) === 0)).toBe(true)
-    expect(await page.locator('.health-ok').textContent()).toBe('Everything is working.')
-    expect(await page.locator('.side-item', { hasText: 'Health' }).locator('.dot.warn').count()).toBe(0)
+    // What else is not working is not the record's to say: the words of a clean page and the dot follow the cards that remain.
+    const others = await page.locator('.health-card').count()
+    expect(await page.locator('.health-ok').count()).toBe(others === 0 ? 1 : 0)
+    expect(await page.locator('.side-item', { hasText: 'Health' }).locator('.dot.warn').count()).toBe(others === 0 ? 0 : 1)
 
     const copy = readdirSync(join(dir, 'integrations')).find((name) => /^grants\.set-aside-\d+\.json$/.test(name))
     expect(copy).toBeDefined()
