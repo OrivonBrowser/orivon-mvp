@@ -10,11 +10,13 @@ import type { MountedSite } from '../../resolution/providers.js'
 import { DEFAULT_LOAD_ORDER } from '../../resolution/load-order.js'
 import type { LoadRow } from '../../resolution/load-order.js'
 import type { ProtocolRegistry, ResolvedName, WalkedSite } from '../../registry.js'
-import { recordTypeOf } from '../../resolution/walk.js'
 import { Slots } from '../../resolution/slots.js'
 import type { FetchRoute, LoadChoice, TunnelRoute } from '../protocol.js'
 import { choiceKey, NO_CHOICE } from './load-choice-of.js'
 import { CrossCheck, secondCandidateOf } from './cross-check.js'
+import { loadableTypes, servedAs } from './site-facts.js'
+import { NO_PROGRESS } from '../../resolution/progress.js'
+import type { LoadProgress } from '../../resolution/progress.js'
 
 /** How long a proven name stays fresh -- served with no re-check at all. */
 export const SITE_TTL_MS = 2 * 60_000
@@ -46,22 +48,6 @@ export const MAX_MOUNTS_PER_PRINCIPAL = 1
 export const mustRemount = (site: MountedSite, consented: string | undefined): boolean =>
   site.servedFrom?.reason !== undefined || (consented !== undefined && consented !== site.servedFrom?.source)
 
-/** The distinct types of `records` that a row could load. */
-function loadableTypes (records: readonly NameRecord[]): RecordType[] {
-  const types = new Set<RecordType>()
-  for (const record of records) {
-    const type = recordTypeOf(record)
-    if (type !== undefined && type !== 'ddoc' && type !== 'link') types.add(type)
-  }
-  return [...types]
-}
-
-/** What a page's bytes were served from: the root, the row and what stands behind them, and the web server a root-less mount read. */
-function servedAs ({ site }: SiteRecord): string {
-  const server = site.pointers.find((step) => step.step === 'contenthash' && step.pointer.kind === 'url')
-  return JSON.stringify([site.root === undefined ? null : rootId(site.root), site.servedFrom?.source, site.servedFrom?.checks, server?.step === 'contenthash' && server.pointer.kind === 'url' ? server.pointer.url : null])
-}
-
 export interface SiteRecord {
   readonly site: MountedSite
   readonly resolver: string
@@ -72,6 +58,8 @@ export interface SiteRecord {
   readonly recordTypes: readonly RecordType[]
   /** Present when the person has the cross-check on for the site: compares the files it serves with a second source's. */
   readonly crossCheck?: CrossCheck
+  /** The steps of the page load that made this mount, still open when the mount ends: the server lists the document's own step in it and ends it. Absent for a mount nobody watches. */
+  readonly progress?: LoadProgress
 }
 
 /**
@@ -143,7 +131,9 @@ export class Sites {
     private readonly takeConsent: (partition: string, row: string) => boolean = () => false,
     private order: readonly LoadRow[] = DEFAULT_LOAD_ORDER,
     /** The mounts one partition may have being proven at once, of the shared slots; absent, a partition may fill them. A mount kept in no partition is never held to it. */
-    private readonly mountsPerPartition?: number
+    private readonly mountsPerPartition?: number,
+    /** The steps of a page load of `host` in `partition`, kept and told to whoever watches. Absent: no load is watched. */
+    private readonly progressOf: (host: string, partition: string) => LoadProgress = () => NO_PROGRESS
   ) {}
 
   /** The person changed the order: no mount made under the old one is served again. */
@@ -194,7 +184,7 @@ export class Sites {
     // bytes, is refused and remembered as `moved`, never swapped in.
     const open = fresh ? undefined : current?.good === undefined ? undefined : current
     if (open?.moved !== undefined && open.retryAt !== undefined && open.retryAt > now) throw moved()
-    const mounted = this.mount(host, partition, choice, fixed)
+    const mounted = this.mount(host, partition, choice, fixed, fresh)
     const settled = open?.good === undefined ? mounted : mounted.then((found) => {
       if (open.good === undefined || servedAs(found) === servedAs(open.good)) return found
       open.moved = found
@@ -393,7 +383,9 @@ export class Sites {
     }
   }
 
-  private async mount (host: string, partition: string | undefined, choice: LoadChoice, fixed: FixedLoad | undefined): Promise<SiteRecord> {
+  /** `watched`: the mount is for a page load the person started, so its steps are listed (`progressOf`); an update check, a re-prove and a fixed load list none. */
+  private async mount (host: string, partition: string | undefined, choice: LoadChoice, fixed: FixedLoad | undefined, watched = false): Promise<SiteRecord> {
+    const progress = watched && partition !== undefined && fixed === undefined ? this.progressOf(host, partition) : NO_PROGRESS
     const controller = new AbortController()
     const timeoutMs = typeof this.timeoutMs === 'function' ? this.timeoutMs() : this.timeoutMs
     // The walk's own deadline falls after the abort below, so the row that runs out of time is ended by the abort and keeps its own words.
@@ -402,11 +394,12 @@ export class Sites {
     let timer: ReturnType<typeof setTimeout> | undefined
     const work = this.inTurn(partition, async () => await this.mounting.run(async () => {
       controller.signal.throwIfAborted()
-      const resolved = fixed?.names ?? await this.registry.resolve(host, controller.signal)
+      const resolved = fixed?.names ?? await this.registry.resolve(host, controller.signal, progress)
       const { site, candidates } = await this.registry.walk(resolved.name, resolved.records, {
         order,
         signal: controller.signal,
         deadlineAt,
+        progress,
         ...(fixed !== undefined && { party: fixed.party, checkedOnly: true as const }),
         ...(choice.from !== undefined && { prefer: choice.from }),
         ...(choice.only !== undefined && { only: choice.only }),
@@ -419,7 +412,7 @@ export class Sites {
       })
       // A mount with no partition is served once and never kept, so nothing would ever read what its comparisons found.
       const crossCheck = choice.crossCheck && partition !== undefined ? this.crossCheckOf(resolved.name, resolved.records, site, candidates, order, partition, choice) : undefined
-      return { site, resolver: resolved.resolver, mountedAt: this.now(), candidates, recordTypes: loadableTypes(resolved.records), ...(crossCheck !== undefined && { crossCheck }) }
+      return { site, resolver: resolved.resolver, mountedAt: this.now(), candidates, recordTypes: loadableTypes(resolved.records), ...(crossCheck !== undefined && { crossCheck }), ...(progress !== NO_PROGRESS && { progress }) }
     }))
     const deadline = new Promise<never>((_resolve, reject) => {
       timer = setTimeout(() => {
@@ -431,6 +424,9 @@ export class Sites {
     })
     try {
       return await Promise.race([deadline, work])
+    } catch (error) {
+      progress.end('failed')
+      throw error
     } finally {
       clearTimeout(timer)
     }

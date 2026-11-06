@@ -1,9 +1,10 @@
-import { readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { add } from '../../../integrations/registry-edit.js'
 import { createIntegrationInstall } from '../integration-install.js'
-import { releaseIfLast, releaseWithoutTurn } from '../remove-integration.js'
+import { librariesOf } from '../install-entry-points.js'
+import { oweBeforePin, releaseIfLast, releaseWithoutTurn } from '../remove-integration.js'
 import { createReleasesOwed } from '../releases-owed.js'
 import { ORIGIN, createRig, standardDeclaration, tradeFile } from './install-rig.js'
 import type { Rig } from './install-rig.js'
@@ -132,14 +133,65 @@ describe('a site that is owed a release while another site holds a row this buil
     expect(await next.bundles.holdsFiles(ORIGIN)).toBe(false)
   })
 
-  it('is not released while a kept row names no site, which may be its own', async () => {
-    const userData = await leftover('{ "type": "teleport" }')
+  it.each([['names no site at all', '{ "type": "teleport" }'], ['names a site in a spelling that parses to no origin', `{ "id": "site.example#future", "origin": "site.example", "type": "teleport" }`]])('is not released while a kept row %s, which may be its own', async (_name, kept) => {
+    const userData = await leftover(kept)
     const next = open(userData)
     expect(next.integrations.loadedWholeFor(ORIGIN)).toBe(false)
     expect(await serviceOf(next, userData).releaseLeftovers()).toEqual([])
     expect(await next.bundles.holdsFiles(ORIGIN)).toBe(true)
+  })
+
+  it.each([['names no site at all', '{ "type": "teleport" }'], ['names a site in a spelling that parses to no origin', `{ "id": "site.example#future", "origin": "site.example", "type": "teleport" }`]])('is answered as staying by a Delete while a kept row %s, and is not written down as owed: no start would make the release', async (_name, kept) => {
+    const userData = await leftover(kept)
+    const next = open(userData)
+    expect(next.integrations.holdsUnreadable(ORIGIN)).toBe(true)
+    expect(next.integrations.holdsUnreadable(OTHER_ORIGIN)).toBe(true)
     const owed = createReleasesOwed({ userData, log: () => {} })
-    expect(await releaseIfLast({ integrations: next.integrations, bundles: next.bundles, use: next.use, owed }, ORIGIN)).toBe('stuck')
+    owed.drop(ORIGIN)
+    owed.drop(OTHER_ORIGIN)
+    expect(await releaseIfLast({ integrations: next.integrations, bundles: next.bundles, use: next.use, owed }, ORIGIN)).toBe('stays')
+    expect(await releaseWithoutTurn({ integrations: next.integrations, bundles: next.bundles, owed }, ORIGIN)).toBe('stays')
     expect(await next.bundles.holdsFiles(ORIGIN)).toBe(true)
+    expect(owed.list()).toEqual([])
+  })
+
+  it('lists no library of any site for a Delete while a kept row names no site, and no principal of the site is known to be uninstalled', async () => {
+    const userData = await leftover('{ "type": "teleport" }')
+    const next = open(userData)
+    expect(librariesOf(next.integrations, ORIGIN)).toEqual([])
+    expect(librariesOf(next.integrations, OTHER_ORIGIN)).toEqual([])
+    expect(next.integrations.unreadPrincipalsOf(OTHER_ORIGIN)).toEqual({ principals: [], unnamed: true })
+  })
+})
+
+describe('the checks of a site whose rows were read whole, beside a row kept for another site', () => {
+  const KEPT_ELSEWHERE = `{ "id": "${OTHER_ORIGIN}#future",  "origin": "${OTHER_ORIGIN}", "type": "teleport" }`
+  const open = (): Rig => {
+    const userData = profile()
+    mkdirSync(join(userData, 'integrations'), { recursive: true })
+    writeFileSync(installedPath(userData), `{"version":1,"entries":[${KEPT_ELSEWHERE}]}`)
+    const made = createRig({ userData })
+    rigs.push(made)
+    return made
+  }
+  const nothing = { release: async () => {}, holdsFiles: async () => false }
+
+  it('is written down as owed before a pin, and the site that holds the row is not', () => {
+    const made = open()
+    const owed = createReleasesOwed({ userData: undefined })
+    expect(made.integrations.loadedWholeFor(ORIGIN)).toBe(true)
+    expect(oweBeforePin({ integrations: made.integrations, owed }, OTHER_ORIGIN)).toBe(false)
+    expect(oweBeforePin({ integrations: made.integrations, owed }, ORIGIN)).toBe(true)
+    expect(owed.list()).toEqual([ORIGIN])
+  })
+
+  it('is released without a turn when it holds nothing, and the site that holds the row stays', async () => {
+    const made = open()
+    const owed = createReleasesOwed({ userData: undefined })
+    owed.add(ORIGIN)
+    owed.add(OTHER_ORIGIN)
+    expect(await releaseWithoutTurn({ integrations: made.integrations, bundles: nothing, owed }, OTHER_ORIGIN)).toBe('stays')
+    expect(await releaseWithoutTurn({ integrations: made.integrations, bundles: nothing, owed }, ORIGIN)).toBe('released')
+    expect(owed.list()).toEqual([OTHER_ORIGIN])
   })
 })

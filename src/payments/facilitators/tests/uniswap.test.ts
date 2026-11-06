@@ -7,8 +7,8 @@ import { UNISWAP_DEPLOYMENTS } from '../../../wallet/eth/uniswap-contracts.js'
 import { ethereumAsset } from '../../assets.js'
 import { checkQuotedLeg } from '../../check-quote.js'
 import { composeRoutes } from '../../compose.js'
-import { changesOnPrepare } from '../../facilitator.js'
-import { MAX_ETH_FEE_PER_GAS } from '../../fees.js'
+import { changesOnPrepare, FeeUnreadable } from '../../facilitator.js'
+import { APPROVAL_GAS_LIMIT, MAX_ETH_FEE_PER_GAS, SWAP_GAS_LIMIT } from '../../fees.js'
 import type { Leg, LegRequest } from '../../types.js'
 import { APPROVAL_GAS_ESTIMATE, createUniswapFacilitator, priceRoutes, QUOTE_LIFETIME_MS, SWAP_GAS_ESTIMATE, TOKEN_QUOTE_LIFETIME_MS, UNISWAP_ID, UNISWAP_ORIGIN, UniswapRefusal } from '../uniswap.js'
 import type { UniswapDeps } from '../uniswap.js'
@@ -125,6 +125,14 @@ describe('a quote', () => {
     expect(coin.expiresAt).toBe(NOW + QUOTE_LIFETIME_MS)
   })
 
+  it('reserves the most gas the executor signs for the swap, and for a token the two allowances before it, whatever the sheet shows as the fee', async () => {
+    const { facilitator } = rig((key) => key.startsWith('single:') ? 10n ** 21n : undefined)
+    const coin = await legOf(facilitator, request('ETH', 'USDC', 1_500_000_000n))
+    const tokenLeg = await legOf(facilitator, request('DAI', 'USDC', 1_500_000_000n))
+    expect(coin.network).toEqual({ kind: 'gas', asset: asset('ETH'), amount: SWAP_GAS_LIMIT * FEES.maxFeePerGas })
+    expect(tokenLeg.network).toEqual({ kind: 'gas', asset: asset('ETH'), amount: (SWAP_GAS_LIMIT + 2n * APPROVAL_GAS_LIMIT) * FEES.maxFeePerGas })
+  })
+
   it('is empty where no pool prices the amount, where the node cannot answer, or where a price is not a number of units', async () => {
     expect(await rig(() => undefined).facilitator.quote(request('ETH', 'USDC', 1n))).toEqual([])
     expect(await rig(() => 0n).facilitator.quote(request('ETH', 'USDC', 1n))).toEqual([])
@@ -137,8 +145,8 @@ describe('a quote', () => {
     expect(await rig(prices, { receiptsProvable: () => false }).facilitator.quote(request('ETH', 'USDC', 1n))).toEqual([])
     expect(await rig(prices, { ethereumChain: async () => 11155111 }).facilitator.quote(request('ETH', 'USDC', 1n))).toEqual([])
     expect(await rig(prices, { ethereumChain: async () => null }).facilitator.quote(request('ETH', 'USDC', 1n))).toEqual([])
-    expect(await rig(prices, { ethereumFees: async () => ({ maxFeePerGas: MAX_ETH_FEE_PER_GAS + 1n, maxPriorityFeePerGas: 1n }) }).facilitator.quote(request('ETH', 'USDC', 1n))).toEqual([])
-    expect(await rig(prices, { ethereumFees: async () => null }).facilitator.quote(request('ETH', 'USDC', 1n))).toEqual([])
+    await expect(rig(prices, { ethereumFees: async () => ({ maxFeePerGas: MAX_ETH_FEE_PER_GAS + 1n, maxPriorityFeePerGas: 1n }) }).facilitator.quote(request('ETH', 'USDC', 1n))).rejects.toBeInstanceOf(FeeUnreadable)
+    await expect(rig(prices, { ethereumFees: async () => null }).facilitator.quote(request('ETH', 'USDC', 1n))).rejects.toBeInstanceOf(FeeUnreadable)
     expect(await rig(prices).facilitator.quote(request('USDC', 'USDC', 1n))).toEqual([])
     expect(await rig(prices).facilitator.quote(request('ETH', 'USDC', 0n))).toEqual([])
   })

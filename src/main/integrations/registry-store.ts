@@ -17,6 +17,7 @@ import type { BuiltInChoice, GroupRef } from './entry-codec.js'
 import { BUILTINS_FILE, INSTALLED_FILE, INTEGRATIONS_DIR, readStoredFile } from './stored-file.js'
 import type { Log, StoredFile } from './stored-file.js'
 import { NO_LAYOUT, composeInstalled, keepExtras, keepUnread } from './unread-rows.js'
+import { noteKeptRows } from './unread-problems.js'
 import type { InstalledLayout } from './unread-rows.js'
 
 const FILE_VERSION = 1
@@ -102,6 +103,8 @@ export class RegistryStore {
   /** The rows of `installed.json` this build could not read, and where they stand among the ones it could. */
   #layout: InstalledLayout = NO_LAYOUT
   #unreadOrigins: ReadonlySet<string> = new Set()
+  /** Whether a kept row names no site: it may be anyone's, so every site holds it. */
+  #namesNoSite = false
 
   constructor (userData: string, options: RegistryStoreOptions) {
     this.#dir = join(userData, INTEGRATIONS_DIR)
@@ -126,35 +129,42 @@ export class RegistryStore {
     return this.#whole || (this.#wholeBesidesKept && !this.#unreadOrigins.has(origin))
   }
 
-  /** How many more rows `installed.json` may hold: it holds at most `MAX_ROWS`, the rows this build cannot read counting as much as the others. */
+  /** How many more rows `installed.json` may hold: it holds at most `MAX_ROWS` rows this build reads and writes. The rows it cannot read, which it keeps as they are, do not count. */
   roomForRows (): number {
-    return Math.max(0, MAX_ROWS - this.#layout.order.length - this.#layout.unread.length)
+    return Math.max(0, MAX_ROWS - this.#layout.order.length)
   }
 
-  /** Whether `installed.json` holds `installed` and the rows this build cannot read without a row past `MAX_ROWS`, which the next start would read as a row it cannot. */
+  /** Whether `installed` is no more than the `MAX_ROWS` rows this build writes. */
   fits (installed: readonly IntegrationEntry[]): boolean {
-    return installed.filter(isKept).length + this.#layout.unread.length <= MAX_ROWS
+    return installed.filter(isKept).length <= MAX_ROWS
   }
 
   /**
-   * The sites that have a row in `installed.json` this build could not read. Such a row is kept and written back as the file had it, so the
-   * site holds something here whatever the rows that were read say; it is empty when the last `load` found none.
+   * The sites that a row in `installed.json` this build could not read names. Such a row is kept and written back as the file had it, so the
+   * site holds something here whatever the rows that were read say; it is empty when the last `load` found none. A row that names no site is not here:
+   * it is every site's (`holdsUnreadable`).
    */
   get unreadOrigins (): ReadonlySet<string> {
     return this.#unreadOrigins
   }
 
-  /** The ids of the rows this build could not read, as the file wrote them: an integration with one of these ids is in the browser already. */
+  /** Whether a row this build could not read may be the site `origin`'s: one names it, or one names no site and may be anyone's. */
+  holdsUnreadable (origin: string): boolean {
+    return this.#namesNoSite || this.#unreadOrigins.has(origin)
+  }
+
+  /** The ids of the rows this build could not read, as the file wrote them and as the registry would spell them: an integration with one of these ids is in the browser already. */
   get unreadIds (): ReadonlySet<string> {
-    return new Set(this.#layout.unread.flatMap((row) => row.id === undefined ? [] : [row.id]))
+    return new Set(this.#layout.unread.flatMap((row) => row.ids))
   }
 
   /**
    * The principals the rows this build could not read name for the site `origin`, from their ids, and whether one of them names none although it
-   * should (a widget, which runs as its site, needs none). With one that does, nothing may be concluded about which principals of the site are not installed.
+   * should (a widget, which runs as its site, needs none). A row that names no site counts for every site. With a row that names none, nothing may be
+   * concluded about which principals of the site are not installed.
    */
   unreadPrincipalsOf (origin: string): { readonly principals: readonly string[], readonly unnamed: boolean } {
-    const rows = this.#layout.unread.filter((row) => row.origins.includes(origin))
+    const rows = this.#layout.unread.filter((row) => row.origins.length === 0 || row.origins.includes(origin))
     return { principals: [...new Set(rows.flatMap((row) => row.principals))], unnamed: rows.some((row) => row.unnamed) }
   }
 
@@ -174,7 +184,9 @@ export class RegistryStore {
     this.#wholeBesidesKept = installed.kind === 'absent' || (list !== undefined && parsed.dropped === unread.length && unread.every((row) => row.origins.length > 0))
     this.#layout = { unread, order: parsed.entries.map(rowKey), ...extras }
     this.#unreadOrigins = new Set(unread.flatMap((row) => row.origins))
+    this.#namesNoSite = unread.some((row) => row.origins.length === 0)
     if (unread.length > 0) this.#log(`[integrations] ${String(unread.length)} installed rows this build cannot read are kept as the file has them`)
+    noteKeptRows(unread.length)
     if (parsed.dropped - unread.length > 0) this.#log(`[integrations] ${String(parsed.dropped - unread.length)} installed rows did not hold and were left out`)
     this.#held.set(BUILTINS_FILE, serializeBuiltInChoices(choices))
     this.#held.set(INSTALLED_FILE, composeInstalled(parsed.entries, this.#layout).text)
