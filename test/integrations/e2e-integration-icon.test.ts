@@ -89,7 +89,7 @@ it('[app:integration-own-icon-vetted] a site\'s icon is drawn beside its integra
         check(`${id} is the letter tile (${JSON.stringify(tile)})`, tile?.tag === 'div' && tile.src === '')
       }
       const sources = await page.locator('img').evaluateAll((all) => all.map((img) => (img as HTMLImageElement).getAttribute('src') ?? ''))
-      check(`no picture the page draws is an address of the site (${sources.length})`, sources.every((src) => src.startsWith('data:') || src.startsWith('orivon:') || src.startsWith('/') || src.startsWith('./') || src.startsWith('blob:') || src.startsWith('file:') || !src.includes(SITE)))
+      check(`no picture the page draws is an address of the site or of the web (${sources.length})`, sources.every((src) => !/^https?:/i.test(src) && !src.includes(SITE)))
       check('no native message box was opened', (await noNativeDialogs(app)).length === 0)
     } finally {
       if (app !== undefined) await closeElectron(app)
