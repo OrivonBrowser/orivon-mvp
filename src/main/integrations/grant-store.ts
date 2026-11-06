@@ -20,6 +20,8 @@ import type { EntryScope } from '../../integrations/registry-model.js'
 import { MAX_ROWS } from './entry-codec.js'
 import { GRANTS_FILE, INTEGRATIONS_DIR, isRecord, readStoredFile } from './stored-file.js'
 import type { Log } from './stored-file.js'
+import { noteKeptGrants } from './unread-problems.js'
+import { rawRows } from './unread-rows.js'
 
 const FILE_VERSION = 1
 const MAX_ITEMS = 64
@@ -136,19 +138,30 @@ export function grantOf (item: unknown): IntegrationGrant | null {
   return hasOwnPrincipal(grant) ? grant : null
 }
 
-/** The records a file lists, in file order; one that does not hold, or repeats an earlier principal, is dropped and counted. */
-export function parseGrants (list: unknown): { readonly grants: IntegrationGrant[], readonly dropped: number } {
-  if (!Array.isArray(list)) return { grants: [], dropped: 0 }
-  const grants: IntegrationGrant[] = []
+/** A record of the file that holds and is past the cap: where it stood in the list, and the record. */
+export interface PastRecord {
+  readonly index: number
+  readonly grant: IntegrationGrant
+}
+
+/**
+ * The records a file lists, in file order; one that does not hold, or repeats an earlier principal, is dropped and counted. When more than `MAX_ROWS`
+ * hold, `grants` are the newest `MAX_ROWS` (the ones listed last, the ones the person granted last) and the older ones are `past`: this build keeps them
+ * as the file has them and none of them acts.
+ */
+export function parseGrants (list: unknown): { readonly grants: IntegrationGrant[], readonly dropped: number, readonly past: readonly PastRecord[] } {
+  if (!Array.isArray(list)) return { grants: [], dropped: 0, past: [] }
+  const found: PastRecord[] = []
   const seen = new Set<Principal>()
-  let dropped = Math.max(0, list.length - MAX_ROWS)
-  for (const item of list.slice(0, MAX_ROWS) as unknown[]) {
+  let dropped = 0
+  for (const [index, item] of (list as unknown[]).entries()) {
     const grant = grantOf(item)
     if (grant === null || seen.has(grant.principal)) { dropped += 1; continue }
     seen.add(grant.principal)
-    grants.push(grant)
+    found.push({ index, grant })
   }
-  return { grants, dropped }
+  const older = Math.max(0, found.length - MAX_ROWS)
+  return { grants: found.slice(older).map(({ grant }) => grant), dropped, past: found.slice(0, older) }
 }
 
 /** The records of the profile folder `userData`, read without a store; the records a private session is copied from. */
@@ -163,7 +176,15 @@ export function readStoredGrantsIfPresent (userData: string, log: Log = () => {}
   return read.kind === 'read' ? parseGrants(read.file.grants).grants : undefined
 }
 
-export const serializeGrants = (grants: readonly IntegrationGrant[]): string => JSON.stringify({ version: FILE_VERSION, grants })
+/** A record past the cap, as the file had it. It never acts; it is written back before the records that do. */
+interface KeptGrant {
+  readonly principal: Principal
+  readonly text: string
+}
+
+/** The text of grants.json for `grants`, after the texts of `kept`, which are older than all of them. */
+export const serializeGrants = (grants: readonly IntegrationGrant[], kept: readonly KeptGrant[] = []): string =>
+  `{"version":${String(FILE_VERSION)},"grants":[${[...kept.map(({ text }) => text), ...grants.map((grant) => JSON.stringify(grant))].join(',')}]}`
 
 /** The change could not be kept. */
 export class GrantStoreError extends Error {}
@@ -174,11 +195,20 @@ export interface GrantStoreOptions {
   readonly log?: Log
 }
 
+/** The records `past` the cap as the file wrote them, in file order; each is written from what was parsed when the file's text cannot be matched to its list. */
+function keptOf (past: readonly PastRecord[], list: unknown, text: string): KeptGrant[] {
+  const texts = rawRows(text, 'grants')
+  const matched = Array.isArray(list) && texts?.length === list.length
+  return past.map(({ index, grant }) => ({ principal: grant.principal, text: (matched ? texts[index] : undefined) ?? JSON.stringify(grant) }))
+}
+
 export class GrantStore {
   readonly #path: string
   readonly #writable: boolean
   readonly #log: Log
   #grants: Map<Principal, IntegrationGrant> | undefined
+  /** The records past the cap that the file listed, oldest first: kept as written, never read as records. */
+  #kept: readonly KeptGrant[] = []
   #held: string | undefined
   #blocked = false
   #stopped: ReadonlySet<Principal> | undefined
@@ -211,7 +241,7 @@ export class GrantStore {
     if (!hasOwnPrincipal(grant)) throw new GrantStoreError('the record names a principal its origin and declaration do not make')
     const next = new Map(this.#loaded())
     next.set(grant.principal, grant)
-    this.#commit(next, grant.principal)
+    this.#commit(next, grant.principal, [], this.#keptWithout([grant.principal]))
   }
 
   /** Reads `principal` as stopped though its record could not be written; the next record kept for it replaces this. */
@@ -228,15 +258,16 @@ export class GrantStore {
     if (!grants.every(hasOwnPrincipal)) throw new GrantStoreError('a record names a principal its origin and declaration do not make')
     const next = new Map(this.#loaded())
     for (const grant of grants) next.set(grant.principal, grant)
-    this.#commit(next, grants[0]!.principal, grants.slice(1).map((grant) => grant.principal))
+    this.#commit(next, grants[0]!.principal, grants.slice(1).map((grant) => grant.principal), this.#keptWithout(grants.map((grant) => grant.principal)))
   }
 
-  /** Forgets the record of a principal; false when there was none. Throws `GrantStoreError`, having changed nothing, when it cannot be written. */
+  /** Forgets the record of a principal, and the one of it past the cap; false when there was none. Throws `GrantStoreError`, having changed nothing, when it cannot be written. */
   delete (principal: Principal): boolean {
-    if (!this.#loaded().has(principal)) return false
+    const kept = this.#keptWithout([principal])
+    if (!this.#loaded().has(principal) && kept.length === this.#kept.length) return false
     const next = new Map(this.#loaded())
     next.delete(principal)
-    this.#commit(next, principal)
+    this.#commit(next, principal, [], kept)
     return true
   }
 
@@ -246,9 +277,16 @@ export class GrantStore {
     return () => { this.#listeners.delete(listener) }
   }
 
-  #commit (next: Map<Principal, IntegrationGrant>, principal: Principal, others: readonly Principal[] = []): void {
-    this.#write(next)
+  /** The records past the cap that stay when the records of `principals` are written or forgotten: a record is never listed twice, and a forgotten one does not come back. */
+  #keptWithout (principals: readonly Principal[]): readonly KeptGrant[] {
+    this.#loaded()
+    return this.#kept.filter((kept) => !principals.includes(kept.principal))
+  }
+
+  #commit (next: Map<Principal, IntegrationGrant>, principal: Principal, others: readonly Principal[], kept: readonly KeptGrant[]): void {
+    this.#write(next, kept)
     this.#grants = next
+    this.#kept = kept
     this.#stopped = undefined
     for (const changed of [principal, ...others]) {
       this.#forced.delete(changed)
@@ -260,17 +298,22 @@ export class GrantStore {
     if (this.#grants !== undefined) return this.#grants
     const read = readStoredFile(this.#path, FILE_VERSION, this.#log)
     if (read.kind === 'unreadable' && !read.kept) this.#blocked = true
-    const parsed = read.kind === 'read' ? parseGrants(read.file.grants) : { grants: [], dropped: 0 }
+    const parsed = read.kind === 'read' ? parseGrants(read.file.grants) : { grants: [], dropped: 0, past: [] }
     if (parsed.dropped > 0) this.#log(`[integrations] ${String(parsed.dropped)} grant records did not hold and were left out`)
-    this.#held = serializeGrants(parsed.grants)
+    this.#kept = read.kind === 'read' ? keptOf(parsed.past, read.file.grants, read.text) : []
+    if (this.#kept.length > 0) {
+      this.#log(`[integrations] ${String(this.#kept.length)} older grant records are past the ${String(MAX_ROWS)} this build reads, and are kept as the file has them`)
+      noteKeptGrants(this.#kept.length)
+    }
+    this.#held = serializeGrants(parsed.grants, this.#kept)
     this.#grants = new Map(parsed.grants.map((grant) => [grant.principal, grant]))
     this.#stopped = undefined
     return this.#grants
   }
 
-  #write (next: ReadonlyMap<Principal, IntegrationGrant>): void {
+  #write (next: ReadonlyMap<Principal, IntegrationGrant>, kept: readonly KeptGrant[]): void {
     if (!this.#writable) return
-    const text = serializeGrants([...next.values()].filter((grant) => isPersistableOrigin(grant.origin)))
+    const text = serializeGrants([...next.values()].filter((grant) => isPersistableOrigin(grant.origin)), kept)
     if (text === this.#held) return
     if (this.#blocked) throw new GrantStoreError('grants.json could not be read and is not written over')
     try {

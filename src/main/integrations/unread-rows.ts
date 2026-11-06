@@ -126,12 +126,12 @@ function rawElements (text: string): string[] {
 }
 
 /**
- * The text of each element of the `entries` list of a file that parsed as a JSON object, exactly as written; undefined when the file has no such list.
- * A re-serialised row is not the same bytes: numbers, escapes, key order and repeated keys change.
+ * The text of each element of the `entries` list (or the list `name` names) of a file that parsed as a JSON object, exactly as written; undefined when the
+ * file has no such list. A re-serialised row is not the same bytes: numbers, escapes, key order and repeated keys change.
  */
-export function rawRows (text: string): string[] | undefined {
+export function rawRows (text: string, name = 'entries'): string[] | undefined {
   const members = rawMembers(text)
-  const last = members?.findLast((member) => member.key === 'entries')
+  const last = members?.findLast((member) => member.key === name)
   const list = last?.member.slice(last.member.indexOf(':', endOfString(last.member, 0)) + 1)
   return list === undefined || !list.startsWith('[') ? undefined : rawElements(list)
 }

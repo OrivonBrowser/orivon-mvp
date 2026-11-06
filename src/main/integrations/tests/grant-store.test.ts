@@ -3,6 +3,8 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import { GrantStore, GrantStoreError, grantOf, parseGrants, readStoredGrants } from '../grant-store.js'
+import { MAX_ROWS } from '../entry-codec.js'
+import type { IntegrationGrant } from '../../../integrations/grant-record.js'
 import { LOOPBACK, OTHER_ORIGIN, cryptoDeclaration, grantFor, profile } from './support.js'
 
 const quiet = (): void => {}
@@ -161,7 +163,7 @@ describe('a stored record', () => {
     const read = parseGrants([good, { nope: true }, good])
     expect(read.grants).toHaveLength(1)
     expect(read.dropped).toBe(2)
-    expect(parseGrants('x')).toEqual({ grants: [], dropped: 0 })
+    expect(parseGrants('x')).toEqual({ grants: [], dropped: 0, past: [] })
   })
 })
 
@@ -226,5 +228,60 @@ describe('the publisher and the stop a record carries', () => {
     expect(record).not.toBeNull()
     expect(record?.publisher).toBeUndefined()
     expect(record?.stopped).toBeUndefined()
+  })
+})
+
+describe('the records a file lists past the cap', () => {
+  const CAP = MAX_ROWS
+  const records = (count: number): IntegrationGrant[] => Array.from({ length: count }, (_, index) => grantFor(monero, `https://s${String(index)}.example`))
+  const grantsOf = (userData: string): Array<{ principal: string }> => (JSON.parse(readFileSync(file(userData), 'utf8')) as { grants: Array<{ principal: string }> }).grants
+
+  /** A profile whose grants.json lists `all` in order, the first with a member this build does not know. */
+  function listing (all: readonly IntegrationGrant[]): string {
+    const userData = profile()
+    mkdirSync(join(userData, 'integrations'), { recursive: true })
+    writeFileSync(file(userData), JSON.stringify({ version: 1, grants: all.map((grant, index) => index === 0 ? { ...grant, future: { a: [1, 2] } } : grant) }))
+    return userData
+  }
+
+  it('are not read: the newest 1024 are, and a save writes every one back, the older ones first as the file has them', () => {
+    const all = records(CAP + 76)
+    const userData = listing(all)
+    const store = new GrantStore(userData, { writable: true, log: quiet })
+    expect(store.list().map((grant) => grant.principal)).toEqual(all.slice(76).map((grant) => grant.principal))
+    expect(store.get(all[0]?.principal ?? '')).toBeUndefined()
+    store.put({ ...all[CAP + 75]!, grantedAt: 99 })
+    const text = readFileSync(file(userData), 'utf8')
+    expect(text.startsWith(`{"version":1,"grants":[${JSON.stringify({ ...all[0], future: { a: [1, 2] } })},${JSON.stringify(all[1])}`)).toBe(true)
+    expect(grantsOf(userData).map((grant) => grant.principal)).toEqual(all.map((grant) => grant.principal))
+  })
+
+  it('are written after the one the person just granted, which is the newest and is read after a restart', () => {
+    const all = records(CAP + 1)
+    const userData = listing(all.slice(0, CAP))
+    const store = new GrantStore(userData, { writable: true, log: quiet })
+    const newest = all[CAP]!
+    store.put(newest)
+    expect(grantsOf(userData)).toHaveLength(CAP + 1)
+    const reopened = new GrantStore(userData, { writable: true, log: quiet })
+    expect(reopened.get(newest.principal)).toEqual(newest)
+    expect(reopened.get(all[0]?.principal ?? '')).toBeUndefined()
+    reopened.put({ ...newest, grantedAt: 7 })
+    expect(grantsOf(userData)).toHaveLength(CAP + 1)
+  })
+
+  it('are forgotten with their principal and replaced by a new record of it, so that nothing forgotten comes back', () => {
+    const all = records(CAP + 2)
+    const userData = listing(all)
+    const store = new GrantStore(userData, { writable: true, log: quiet })
+    const [first, second] = all
+    if (first === undefined || second === undefined) throw new Error('no records')
+    expect(store.delete(first.principal)).toBe(true)
+    store.put({ ...second, grantedAt: 42 })
+    const after = grantsOf(userData)
+    expect(after).toHaveLength(CAP + 1)
+    expect(after.filter((record) => record.principal === first.principal)).toHaveLength(0)
+    expect(after.filter((record) => record.principal === second.principal)).toHaveLength(1)
+    expect(new GrantStore(userData, { writable: true, log: quiet }).get(second.principal)?.grantedAt).toBe(42)
   })
 })

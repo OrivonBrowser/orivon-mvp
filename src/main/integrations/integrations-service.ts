@@ -16,7 +16,7 @@ import { GrantStore } from './grant-store.js'
 import { choiceKey, choicesToKeep, privateView, repaired, withBuiltIns } from './registry-assembly.js'
 import { RegistryStore, isKept } from './registry-store.js'
 import type { Log } from './stored-file.js'
-import { noteRefusedForKeptRows } from './unread-problems.js'
+import { noteRefusedAdd } from './unread-problems.js'
 
 /** Why a change was not made. `private-session` is a change a private window does not make, `not-saved` one the disk refused, `full` one that would write more rows than the file holds. */
 export type ChangeRefusal = RegistryRefusal | 'private-session' | 'not-saved' | 'full'
@@ -85,9 +85,9 @@ export interface IntegrationsOptions {
 
 const refused = (reason: ChangeRefusal): ChangeResult => ({ ok: false, reason })
 
-/** A refusal that a row this build cannot read, or the rows it keeps, is the cause of: noted for the report as well as returned. */
-function keptRefusal (reason: ChangeRefusal, code: string): ChangeResult {
-  noteRefusedForKeptRows(code)
+/** A refusal of an add: noted for the report as well as returned. */
+function notedRefusal (reason: ChangeRefusal, code: string): ChangeResult {
+  noteRefusedAdd(code)
   return refused(reason)
 }
 
@@ -139,8 +139,8 @@ export function createIntegrationsService (options: IntegrationsOptions): Integr
     if (rows.some((entry) => entry.builtIn && findEntry(next, entry) === undefined)) return refused('built-in')
     if (leavesRevokedRowRunning(next, revoked)) return refused('not-switchable')
     if (privateSession && !sameRows(rows, next)) return refused('private-session')
-    if (next.some((entry) => !entry.builtIn && !rows.some((row) => row.id === entry.id) && store.unreadIds.has(entry.id))) return keptRefusal('duplicate', 'unreadable-entry')
-    if (!privateSession && next.filter(isKept).length > rows.filter(isKept).length && !store.fits(next)) return keptRefusal('full', 'too-many-rows')
+    if (next.some((entry) => !entry.builtIn && !rows.some((row) => row.id === entry.id) && store.unreadIds.has(entry.id))) return notedRefusal('duplicate', 'unreadable-entry')
+    if (!privateSession && next.filter(isKept).length > rows.filter(isKept).length && !store.fits(next)) return notedRefusal('full', 'too-many-rows')
     if (!privateSession) {
       const choices = choicesToKeep(next, remembered)
       try {

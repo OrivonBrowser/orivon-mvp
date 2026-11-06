@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import type { Integration } from '../../../contracts/index.js'
 import { add, removeIntegration } from '../../../integrations/registry-edit.js'
 import type { ConformanceInvoke } from '../../../standards/conformance.js'
+import { setProblemNoter } from '../../diagnostics/problem-hook.js'
 import { MAX_ROWS } from '../entry-codec.js'
 import { RegistryStore } from '../registry-store.js'
 import { createIntegrationInstall } from '../integration-install.js'
@@ -15,7 +16,10 @@ import { OTHER_ORIGIN, cryptoDeclaration, installed as installedRow, profile, wi
 // What an install does about a row of installed.json that this build cannot read: it never writes a second row for the id the row holds, and
 // never takes back files an earlier install of the site may still run from.
 const rigs: Rig[] = []
-afterEach(() => { for (const made of rigs.splice(0)) made.dispose() })
+afterEach(() => {
+  setProblemNoter(() => undefined)
+  for (const made of rigs.splice(0)) made.dispose()
+})
 
 const KEPT = `{ "id": "${ORIGIN}#search",  "origin": "${ORIGIN}", "type": "teleport", "big": 12345678901234567890 }`
 const installedPath = (userData: string): string => join(userData, 'integrations', 'installed.json')
@@ -89,6 +93,16 @@ describe('a profile that holds as many rows as Orivon keeps', () => {
     expect(made.asked).toEqual([])
     expect(made.integrations.change((rows) => add(rows, installedRow(searchDeclaration(), 'search', ORIGIN)))).toEqual({ ok: false, reason: 'full' })
     expect(rowsInFile(userData)).toBe(MAX_ROWS)
+  })
+
+  it('notes the refusal once, however many integrations of the plan the registry has no room for', async () => {
+    const codes: string[] = []
+    setProblemNoter((problem) => { codes.push(problem.code); return 'note' })
+    const made = createRig({ userData: filled(MAX_ROWS), site: { integrations: [searchDeclaration(), searchDeclaration({ id: 'second', name: 'Second search', url: 'https://second.example/?q=%s' })] } })
+    rigs.push(made)
+    const result = await made.runner.install({ hintedUrl: ORIGIN })
+    expect(result.outcome === 'refused' ? result.refusals.map((refusal) => refusal.code) : []).toEqual(['too-many-rows', 'too-many-rows'])
+    expect(codes).toEqual(['too-many-rows'])
   })
 
   it('takes the last row there is room for, and reads it back as a row, not as one it cannot read', async () => {

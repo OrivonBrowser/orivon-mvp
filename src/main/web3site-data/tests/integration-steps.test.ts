@@ -7,7 +7,9 @@ import type { DeletePlan, IntegrationRemoval } from '../delete-site-data.js'
 import { deleteStepsOf } from '../delete-plan.js'
 import { setProblemNoter } from '../../diagnostics/problem-hook.js'
 import type { NewProblem } from '../../diagnostics/problem-notes.js'
-import { installBackedDeps, integrationSteps, namedLibraries, noteSparedByKeptRows, sharedLibrariesStep, sparedCopies } from '../integration-steps.js'
+import { installBackedDeps, integrationSteps, namedLibraries, sharedLibrariesStep, sparedCopies, sparedNoter } from '../integration-steps.js'
+import type { LibraryRecord } from '../../libraries/library-store.js'
+import type { ConnectionRecord } from '../../wallet/connections.js'
 
 // How a Delete spares what stays: the steps the runner builds for the integrations of a site, over fakes. A site added a score
 // and a dashboard (in use as the new tab), the person ticked some of them, and what the plan forgets per site must leave the others whole.
@@ -46,6 +48,10 @@ interface Options {
   readonly unread?: { readonly principals: readonly string[], readonly unnamed: boolean }
   /** Extra principals the IPFS node has files kept for, beside the site's and its three integrations. */
   readonly keeping?: readonly string[]
+  /** The principals the wallet holds a connection for (default none). */
+  readonly connected?: readonly string[]
+  /** What the steps call when they spare what a row this build cannot read may own (default a spy). */
+  readonly spared?: (origin: string) => void
 }
 
 function rig (options: Options = {}) {
@@ -54,8 +60,10 @@ function rig (options: Options = {}) {
   const forgetCodeFiles = vi.fn(async (principal: string) => { calls.push(`files ${principal}`) })
   const connections = {
     forget: vi.fn((origin: string, keeping?: readonly string[]) => { calls.push(`forget ${origin} keeping ${JSON.stringify(keeping)}`) }),
-    forgetPrincipals: vi.fn((principals: readonly string[]) => { calls.push(`forget principals ${JSON.stringify(principals)}`) })
+    forgetPrincipals: vi.fn((principals: readonly string[]) => { calls.push(`forget principals ${JSON.stringify(principals)}`) }),
+    list: (): readonly ConnectionRecord[] => (options.connected ?? []).map((principal) => ({ principal, code: 'ETH_0_1', connectedAt: 1, how: 'asked' as const, switchedOff: [] }))
   }
+  const spared = vi.fn(options.spared ?? (() => {}))
   const grant = vi.fn((_origin: string, _plan: CodeGrantPlan, _decision: unknown) => { calls.push('list granted') })
   let held = options.listHeld !== false
   const broker = { use: { plan: () => listGrant(held), grant, granted: () => held ? [{ code: INTEGRATION_LIST_CODE, group: 'read' }] : [] } }
@@ -73,6 +81,7 @@ function rig (options: Options = {}) {
     connections: () => connections,
     permissionsFailed,
     broker: () => broker as never,
+    spared,
     remove,
     releaseIfLast: async () => options.release ?? 'stays'
   })
@@ -97,7 +106,7 @@ function rig (options: Options = {}) {
       list: nothing('list')
     })
   }
-  return { plan, calls, grant, connections, forgetCodeFiles, remove, entries: () => entries }
+  return { plan, calls, grant, connections, forgetCodeFiles, remove, spared, entries: () => entries }
 }
 
 const quiet = () => vi.spyOn(console, 'error').mockImplementation(() => {})
@@ -274,26 +283,49 @@ describe('what a Delete forgets of an integration whose row this build cannot re
     warn.mockRestore()
   })
 
-  describe('is noted for the report, once for each Delete of the site', () => {
+  describe('is noted for the report, once for each Delete that spares something of the site', () => {
     const noted: NewProblem[] = []
+    const NOTE = { area: 'integration', code: 'delete-spared', summary: 'A Delete left the libraries, shared copies, files and wallet choices of a site alone because an entry this version of Orivon cannot read may be theirs.', detail: ORIGIN }
     beforeEach(() => { noted.length = 0; setProblemNoter((problem) => { noted.push(problem); return 'note' }) })
     afterEach(() => { setProblemNoter(() => undefined) })
 
-    it('when the site holds a row this build cannot read, and not when it holds none', () => {
-      noteSparedByKeptRows({ holdsUnreadable: () => false }, ORIGIN)
-      noteSparedByKeptRows(undefined, ORIGIN)
+    it('by its first call, and not by the next', () => {
+      const spared = sparedNoter()
       expect(noted).toEqual([])
-      noteSparedByKeptRows({ holdsUnreadable: (origin) => origin === ORIGIN }, ORIGIN)
-      expect(noted).toEqual([{ area: 'integration', code: 'delete-spared', summary: 'A Delete left the libraries, shared copies, files and wallet choices of a site alone because an entry this version of Orivon cannot read may be theirs.', detail: ORIGIN }])
+      spared(ORIGIN)
+      spared(ORIGIN)
+      expect(noted).toEqual([NOTE])
     })
 
-    it('by the call that opens the Delete, not by its steps: the files and the wallet step say nothing of it each', async () => {
+    it('when the files of an integration that a row may own are spared, and once although the wallet step spares too', async () => {
       vi.spyOn(console, 'warn').mockImplementation(() => {})
-      const { plan } = rig({ unread: { principals: [], unnamed: true } })
+      const { plan } = rig({ unread: { principals: [], unnamed: true }, keeping: [principalOf(KEPT)], connected: [principalOf(KEPT)], spared: sparedNoter() })
       expect(await deleteSiteData(plan, ORIGIN)).toEqual({ ok: true, failed: [] })
-      expect(noted).toEqual([])
-      expect(console.warn).not.toHaveBeenCalled()
+      expect(noted).toEqual([NOTE])
       vi.restoreAllMocks()
+    })
+
+    it('when only the wallet choices of the principal the row names are spared', async () => {
+      const { plan, spared } = rig({ unread: { principals: [principalOf(KEPT)], unnamed: false }, connected: [principalOf(KEPT)], spared: sparedNoter() })
+      expect(await deleteSiteData(plan, ORIGIN)).toEqual({ ok: true, failed: [] })
+      expect(spared).toHaveBeenCalledExactlyOnceWith(ORIGIN)
+      expect(noted).toEqual([NOTE])
+    })
+
+    it('not when the site holds nothing that a row could own: the Delete forgot all it holds', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => {})
+      const { plan, spared } = rig({ unread: { principals: [], unnamed: true }, connected: [principalOf(SCORE), `integration:https://other.example#x`], spared: sparedNoter() })
+      expect(await deleteSiteData(plan, ORIGIN)).toEqual({ ok: true, failed: [] })
+      expect(spared).not.toHaveBeenCalled()
+      expect(noted).toEqual([])
+      vi.restoreAllMocks()
+    })
+
+    it('not when a refusal stopped the Delete before its steps', async () => {
+      const { plan, spared } = rig({ unread: { principals: [], unnamed: true }, keeping: [principalOf(KEPT)], spared: sparedNoter() })
+      expect(await deleteSiteData({ ...plan, refusals: [() => 'It is open.'] }, ORIGIN)).toEqual({ ok: false, failed: [], refused: 'It is open.' })
+      expect(spared).not.toHaveBeenCalled()
+      expect(noted).toEqual([])
     })
   })
 
@@ -310,11 +342,12 @@ describe('what a Delete forgets of an integration whose row this build cannot re
 
 describe('the shared libraries a Delete lets go of', () => {
   const withLibrary = (): IntegrationEntry[] => [...profile(), { ...row(`${ORIGIN}#adder`, 'library', 'adder'), declaration: { type: 'library', id: 'adder', name: 'adder', hash: 'a'.repeat(64) } } as unknown as IntegrationEntry]
-  const stepOf = (held: boolean, forgetSite: (origin: string, spare?: ReadonlySet<string>) => Promise<void>, chosen: readonly string[] = [SCORE, DASH, FEED]) => {
+  const copy = (usedBy: readonly string[]): LibraryRecord => ({ id: 'adder', version: '1', sha256: 'a'.repeat(64), bytes: 1, firstFetchMs: 1, usedBy })
+  const stepOf = (held: boolean, forgetSite: (origin: string, spare?: ReadonlySet<string>) => Promise<void>, chosen: readonly string[] = [SCORE, DASH, FEED], copies: readonly LibraryRecord[] = [], spared: (origin: string) => void = () => {}) => {
     const entries = withLibrary()
     const registry = { entries: () => entries, privateSession: false, holdsUnreadable: () => held }
     const named = namedLibraries(registry, ORIGIN, [`${ORIGIN}#adder`])
-    return { named, step: sharedLibrariesStep({ integrations: () => registry, libraries: () => ({ forgetSite }), chosen, named }) }
+    return { named, step: sharedLibrariesStep({ integrations: () => registry, libraries: () => ({ forgetSite, list: () => copies }), chosen, named, spared }) }
   }
 
   it('are let go of by the site, sparing the copies of the libraries the question did not name', async () => {
@@ -331,6 +364,16 @@ describe('the shared libraries a Delete lets go of', () => {
     expect([...named]).toEqual([])
     await step.run(ORIGIN)
     expect(forgetSite).not.toHaveBeenCalled()
+  })
+
+  it('say so when they leave a copy the site was served, and say nothing when the site was served none', async () => {
+    const spared = vi.fn()
+    await stepOf(true, vi.fn(async () => {}), undefined, [copy(['https://other.example'])], spared).step.run(ORIGIN)
+    expect(spared).not.toHaveBeenCalled()
+    await stepOf(true, vi.fn(async () => {}), undefined, [copy(['https://other.example', ORIGIN])], spared).step.run(ORIGIN)
+    expect(spared).toHaveBeenCalledExactlyOnceWith(ORIGIN)
+    await stepOf(false, vi.fn(async () => {}), undefined, [copy([ORIGIN])], spared).step.run(ORIGIN)
+    expect(spared).toHaveBeenCalledTimes(1)
   })
 })
 

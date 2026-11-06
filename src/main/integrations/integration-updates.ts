@@ -17,6 +17,7 @@ import type { PublisherReader } from './publisher-reader.js'
 import type { PlanItem, Refusal } from './install-plan.js'
 import { nameNotProven } from './install-refusals.js'
 import { offerRestart, resolversAddedBy } from './restart-offer.js'
+import { noteRefusedAdds } from './unread-problems.js'
 import type { Turns } from './turns.js'
 import type { UpdateKept } from './update-kept.js'
 import { installedOf, planUpdate } from './update-plan.js'
@@ -198,6 +199,7 @@ export function createIntegrationUpdates (deps: IntegrationUpdatesDeps, turns: T
       if (update === undefined || !update.asks) return { outcome: 'none' }
       if (update.refusals.length > 0) {
         console.warn(`[integrations] ${origin} offers a version that is not offered to the person: ${update.refusals.map((refusal) => refusal.words).join(' ')}`)
+        noteRefusedAdds(update.refusals.map((refusal) => refusal.code))
         return { outcome: 'refused', words: update.refusals.map((refusal) => refusal.words) }
       }
       if (deps.kept.has(origin, update.offeredKey)) return { outcome: 'kept' }
@@ -292,7 +294,10 @@ export function createIntegrationUpdates (deps: IntegrationUpdatesDeps, turns: T
       if (looked === 'unproven') return { refused: nameNotProven(NOT_PROVEN) }
       if (looked !== 'ok') return 'none'
       const update = planUpdate(deps, held, planned.plan)
-      if (update.refusals[0] !== undefined) return { refused: update.refusals[0] }
+      if (update.refusals[0] !== undefined) {
+        noteRefusedAdds(update.refusals.map((refusal) => refusal.code))
+        return { refused: update.refusals[0] }
+      }
       if (nameUnproven(update)) {
         console.warn(`[integrations] ${origin} was not updated before the add: ${NOT_PROVEN}`)
         return { refused: nameNotProven(NOT_PROVEN) }

@@ -39,7 +39,7 @@ import type { DeleteChoice, DeletePlan, DeleteRefusal, DeleteStep } from './dele
 import { createExporter } from './export-site.js'
 import { replaceFilesFolder } from './files-swap.js'
 import { copyImportFolder, walkImportFolder } from './import-folder.js'
-import { installBackedDeps, integrationSteps, namedLibraries, noteSparedByKeptRows, sharedLibrariesStep } from './integration-steps.js'
+import { installBackedDeps, integrationSteps, namedLibraries, sharedLibrariesStep, sparedNoter } from './integration-steps.js'
 import { readSiteArchive } from './site-archive-reader.js'
 import { createImporter } from './import-site.js'
 import type { PermissionRow } from './import-site.js'
@@ -93,8 +93,10 @@ export function web3siteDataDomainFor (services: ShellServices, ctx: SubsystemCo
   const stepsFor = (choice: DeleteChoice, origin: string): DeleteStep[] => {
     // Bounded when the request arrives, to the libraries the site holds: a page cannot name one the browser did not show for it.
     const libraries = namedLibraries(ctx.integrations, origin, choice.libraries)
-    noteSparedByKeptRows(ctx.integrations, origin)
+    // The steps that spare what a row this build cannot read may own say so for the report, once, and only when they run: after the refusals.
+    const spared = sparedNoter()
     const integration = integrationSteps({
+      spared,
       chosen: choice.integrations,
       integrations: () => ctx.integrations,
       principalsKeepingFor,
@@ -109,7 +111,7 @@ export function web3siteDataDomainFor (services: ShellServices, ctx: SubsystemCo
       offlineDownload: { name: 'offline download', run: async (origin) => { await firstVisitNow()?.forget(origin) } },
       offlineServing: { name: 'offline serving', run: async (origin) => { if (isOriginServedFromCacheSync(origin)) servedBefore.add(origin); await forgetServingFor(origin) } },
       permissions: permissionsStep(async (origin) => { await ctx.broker?.forgetOrigin(origin) }, permissionsFailed),
-      sharedLibraries: sharedLibrariesStep({ integrations: () => ctx.integrations, libraries: () => ctx.libraries, chosen: choice.integrations, named: libraries }),
+      sharedLibraries: sharedLibrariesStep({ integrations: () => ctx.integrations, libraries: () => ctx.libraries, chosen: choice.integrations, named: libraries, spared }),
       choices: choicesStep({
         schemes: services.schemeChoices,
         forgetDevices: (origin) => { services.hidDevices.forgetOrigin(origin) },

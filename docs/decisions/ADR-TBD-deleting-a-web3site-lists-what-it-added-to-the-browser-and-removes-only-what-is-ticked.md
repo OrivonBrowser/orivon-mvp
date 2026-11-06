@@ -75,7 +75,7 @@ it would from its own page, with nothing of its own running or granted.
   when the first list read after the answer no longer shows the site, since its panel goes with it, and are dropped when it still does.
 - A row of `installed.json` this build cannot read (a newer build wrote it, or a hand edit left it) is kept as the file has it and written
   back in its place by every save, however many there are and however large; it does not count against the 1024 rows the file holds of the rows
-  this build reads and writes (an install that would write a 1025th row of its own is refused, since it would come back as a row nobody can read).
+  this build reads and writes (an install that would write a 1025th row of its own is refused, since the next start would read the newest 1024 and keep the oldest as a row that no longer acts).
   A row this build can read keeps the keys it does not know until it is written anew, and gets them back if the row it replaced is put back.
   Dropping a row would let the first save of a session that could not read it erase the person's integration for good, and a later start that
   reads whole would judge the releases owed against rows that were gone. The rows are read whole for every site but the ones a kept row names, as

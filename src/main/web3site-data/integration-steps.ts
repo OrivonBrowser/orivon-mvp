@@ -24,10 +24,12 @@ export interface IntegrationStepsDeps {
   /** The principals of the site whose code asked the IPFS node to keep something, the site's own included. */
   readonly principalsKeepingFor: (origin: string) => readonly string[]
   readonly forgetCodeFiles: (principal: string) => Promise<void>
-  readonly connections: () => Pick<Connections, 'forget' | 'forgetPrincipals'> | undefined
+  readonly connections: () => Pick<Connections, 'forget' | 'forgetPrincipals' | 'list'> | undefined
   /** The origins whose permissions step failed in this delete: their address choices stay with the grants. */
   readonly permissionsFailed: Set<string>
   readonly broker: () => Pick<Broker, 'use'> | undefined
+  /** Called with the site when a step of this Delete spares what it would have forgotten, because a row this build cannot read may be the site's. */
+  readonly spared: (origin: string) => void
   /** The removal an install is taken back by. */
   readonly remove: (id: string) => Promise<IntegrationRemoval>
   /** Lets go of what a site keeps only while it has an integration here, once none is left. */
@@ -67,18 +69,29 @@ export function sparedCopies (integrations: Pick<IntegrationsService, 'entries' 
   return new Set(copies)
 }
 
-/** Notes for the report, once for the Delete of `origin` that calls it first, that the Delete spares what a row this build cannot read may be the site's own. */
-export function noteSparedByKeptRows (integrations: Pick<IntegrationsService, 'holdsUnreadable'> | undefined, origin: string): void {
-  if (integrations?.holdsUnreadable(origin) === true) noteDeleteSpared(origin)
+/**
+ * What a Delete calls when one of its steps spares what it would have forgotten, because a row this build cannot read may be the site's. It notes the
+ * Delete for the report the first time it is called, and not again: one Delete is one note, whichever steps spare. A Delete that spares nothing, or that
+ * a refusal stopped before its steps, calls it never.
+ */
+export function sparedNoter (): (origin: string) => void {
+  let noted = false
+  return (origin) => {
+    if (noted) return
+    noted = true
+    noteDeleteSpared(origin)
+  }
 }
 
 export interface SharedLibrariesDeps {
   readonly integrations: () => Pick<IntegrationsService, 'entries' | 'privateSession' | 'holdsUnreadable'> | undefined
-  readonly libraries: () => Pick<LibraryStore, 'forgetSite'> | undefined
+  readonly libraries: () => Pick<LibraryStore, 'forgetSite' | 'list'> | undefined
   /** The ids of the integrations the person ticked. */
   readonly chosen: readonly string[]
   /** The libraries the question named, as `namedLibraries` bounds them. */
   readonly named: ReadonlySet<string>
+  /** Called with the site when the step leaves a shared copy the site was served alone. */
+  readonly spared: (origin: string) => void
 }
 
 /**
@@ -91,8 +104,12 @@ export function sharedLibrariesStep (deps: SharedLibrariesDeps): DeleteStep {
     name: 'shared libraries',
     run: async (origin) => {
       const registry = deps.integrations()
-      if (registry?.holdsUnreadable(origin) === true) return
-      await deps.libraries()?.forgetSite(origin, sparedCopies(registry, origin, deps.chosen, deps.named))
+      const libraries = deps.libraries()
+      if (registry?.holdsUnreadable(origin) === true) {
+        if (libraries?.list().some((copy) => copy.usedBy.includes(origin)) === true) deps.spared(origin)
+        return
+      }
+      await libraries?.forgetSite(origin, sparedCopies(registry, origin, deps.chosen, deps.named))
     }
   }
 }
@@ -126,8 +143,11 @@ export function integrationSteps (deps: IntegrationStepsDeps): IntegrationSteps 
   // What a row this build cannot read names is installed too: its principal's files and choices are spared, and when a row names none the
   // principals of the site cannot be told apart, so no integration's are forgotten.
   const unread = (origin: string) => deps.integrations()?.unreadPrincipalsOf(origin) ?? { principals: [], unnamed: false }
-  const installedPrincipals = (origin: string): string[] => [...installed(origin).flatMap(({ principal }) => principal === undefined ? [] : [principal]), ...unread(origin).principals]
+  const readablePrincipals = (origin: string): string[] => installed(origin).flatMap(({ principal }) => principal === undefined ? [] : [principal])
+  const installedPrincipals = (origin: string): string[] => [...readablePrincipals(origin), ...unread(origin).principals]
   const unnamedRow = (origin: string): boolean => unread(origin).unnamed
+  // Whether a principal is spared only because of a row this build cannot read: one the row names, or any integration's while a row names none.
+  const sparedByUnread = (origin: string, principal: string): boolean => !readablePrincipals(origin).includes(principal) && (unread(origin).principals.includes(principal) || (unnamedRow(origin) && principalKind(principal) === 'integration'))
   const listed = (origin: string) => {
     const registry = deps.integrations()
     return registry === undefined ? [] : providedBy(registry, origin)
@@ -143,17 +163,20 @@ export function integrationSteps (deps: IntegrationStepsDeps): IntegrationSteps 
     }),
     keptFiles: keptFilesStep({
       principalsOf: (origin) => {
-        const spared = installedPrincipals(origin)
-        const keepIntegrations = unnamedRow(origin)
-        return deps.principalsKeepingFor(origin).filter((principal) => !spared.includes(principal) && !(keepIntegrations && principalKind(principal) === 'integration'))
+        const keeping = deps.principalsKeepingFor(origin)
+        if (keeping.some((principal) => sparedByUnread(origin, principal))) deps.spared(origin)
+        const readable = readablePrincipals(origin)
+        return keeping.filter((principal) => !readable.includes(principal) && !sparedByUnread(origin, principal))
       },
       forget: deps.forgetCodeFiles
     }),
     // Forgetting a choice while its grant stays would hand the integration the main address.
     walletConnections: walletConnectionsStep((origin) => {
+      const connections = deps.connections()
+      if (connections?.list().some((record) => record.principal.startsWith(`integration:${origin}#`) && sparedByUnread(origin, record.principal)) === true) deps.spared(origin)
       // The site's own choices go; the integrations' stay, since which of them are installed cannot be told. Not a failure: every Delete is the same.
-      if (unnamedRow(origin)) deps.connections()?.forgetPrincipals([origin])
-      else deps.connections()?.forget(origin, installedPrincipals(origin))
+      if (unnamedRow(origin)) connections?.forgetPrincipals([origin])
+      else connections?.forget(origin, installedPrincipals(origin))
     }, deps.permissionsFailed),
     integrations: integrationsStep({
       providedBy: listed,

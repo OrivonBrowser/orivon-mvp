@@ -4,13 +4,14 @@
 import { createHash } from 'node:crypto'
 import type { Integration } from '../../contracts/index.js'
 import type { Principal } from '../../broker/policy/principal.js'
+import { keysOf } from '../../integrations/registry-model.js'
 import { integrationWideningFrom } from '../../loader/update-route.js'
 import type { IntegrationWidening } from '../../loader/load-result.js'
 import { effectiveHosting } from '../../loader/manifest/integrations.js'
 import { BACKGROUND_GRANT_ID, HID_GRANT_ID } from '../../standards/risk-table.js'
 import { filesOf, runnableRefusal } from './install-plan.js'
 import type { InstallPlan, InstallPlanDeps, PlanItem, PlannedGrant, PlannedUse, Refusal } from './install-plan.js'
-import { droppedIntegration, typeWords } from './install-refusals.js'
+import { droppedIntegration, tooManyRows, typeWords } from './install-refusals.js'
 
 /**
  * `widened` and `type-changed` ask the person again. `moved`: the declaration differs and asks for nothing more. `same`: it is
@@ -114,19 +115,25 @@ function offeredKeyOf (offered: InstallPlan): string {
 
 /**
  * The refusals that stop an update: every check of an install, on each declaration that would be installed. The gate on what this
- * build can run applies only where the type or the way of running changed, since what is installed passed it already.
+ * build can run applies only where the type or the way of running changed, since what is installed passed it already. An update replaces
+ * the rows an integration holds and needs no room for them: the registry's room is asked only for the rows it adds, when the new declaration
+ * lists more keys than the one accepted, which are refused together once the room is used.
  */
-function refusalsOf (deps: Pick<InstallPlanDeps, 'skipRunnableGate'>, items: readonly UpdateItem[]): readonly Refusal[] {
+function refusalsOf (deps: Pick<InstallPlanDeps, 'skipRunnableGate' | 'integrations'>, items: readonly UpdateItem[]): readonly Refusal[] {
+  let room = deps.integrations.roomForRows()
   return items.flatMap((item) => {
     if (item.next === undefined) return item.installed.type !== 'library' && filesOf(item.installed).length > 0 ? [droppedIntegration(item.installed.name)] : []
     const moved = item.kind === 'type-changed' || effectiveHosting(item.next.declaration) !== effectiveHosting(item.installed)
     const gate = moved && deps.skipRunnableGate !== true ? runnableRefusal(item.next.declaration) : null
-    return [...item.next.refusals, ...(gate === null ? [] : [gate])]
+    const added = Math.max(0, item.next.entries.length - keysOf(item.installed).length)
+    const full = added > room
+    if (!full) room -= added
+    return [...item.next.refusals.filter((refusal) => refusal.code !== 'too-many-rows'), ...(full ? [tooManyRows(item.next.declaration.name)] : []), ...(gate === null ? [] : [gate])]
   })
 }
 
 /** What the update of the integrations installed from the site `offered` was read from would be. `held` are those installed. */
-export function planUpdate (deps: Pick<InstallPlanDeps, 'skipRunnableGate'>, held: readonly InstalledRow[], offered: InstallPlan): UpdatePlan {
+export function planUpdate (deps: Pick<InstallPlanDeps, 'skipRunnableGate' | 'integrations'>, held: readonly InstalledRow[], offered: InstallPlan): UpdatePlan {
   const items = held.map((row) => itemOf(row, offered))
   return {
     origin: offered.origin,
