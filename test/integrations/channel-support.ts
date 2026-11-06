@@ -49,8 +49,8 @@ export interface NodeRun {
 }
 
 /** Launches the shell, installs the page node of a site, starts its host, and says whether the page has provided its code. */
-export async function launchNode (options: { readonly recordScores?: boolean, readonly without?: readonly string[] } = {}): Promise<NodeRun> {
-  const rig = await startRig({ v1: await withDeclaredTree(ethNodePageSiteFiles(options.without === undefined ? {} : { without: [...options.without] })) }, {})
+export async function launchNode (options: { readonly recordScores?: boolean } = {}): Promise<NodeRun> {
+  const rig = await startRig({ v1: await withDeclaredTree(ethNodePageSiteFiles()) }, {})
   const origin = `https://${rig.gateway.roots['v1']!}.ipfs.orivon`
   const principal = integrationPrincipal(origin, 'node') ?? ''
   let app: ElectronApplication | undefined

@@ -244,10 +244,13 @@ it('offers Report this problem on the card of an installed integration that fail
 }, QA_TEST_TIMEOUT_MS * 3)
 
 it('says which node answers in place of an installed node whose page lacks a function its code gained', async () => {
-  // The page is a node built before the standard gained `getProof`: the browser refuses its whole code, and a call goes to the next node.
-  const run = await launchNode({ without: ['getProof'] })
+  // The node passed the tests when it was installed. The standard has since gained `getProof`, which the page now lacks at its next start: the browser refuses its whole code, and a call goes to the next node.
+  const run = await launchNode()
   try {
     const { app } = run
+    await seam(app, 'call', run.node, 'leaveOut', ['getProof'])
+    await seam(app, 'end', run.node)
+    expect(await seam<{ ok: boolean }>(app, 'start', run.node)).toMatchObject({ ok: true })
     const id = `${run.origin}#node`
     const page = await openIntegrations(app, findChrome(app), '/health')
     expect(await waitFor(async () => (await cardIds(page)).includes(id), 30_000), `the cards were ${(await cardIds(page)).join(', ')}`).toBe(true)

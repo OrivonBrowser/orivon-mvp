@@ -145,7 +145,14 @@ window.tryProvide = ({ code, names }) => {
   }
 }
 
-window.orivonIntegration.provide('ETH_NET_0_1_READONLY', {
+/** Names the functions this page leaves out of what it provides from its next start on, as a node built before the standard gained them does. */
+window.leaveOut = (names) => { localStorage.setItem('left-out', JSON.stringify(names)) }
+
+const leftOut = () => {
+  try { return JSON.parse(localStorage.getItem('left-out') ?? '[]') } catch { return [] }
+}
+
+const readonly = {
   chainId: () => CHAIN_ID,
   blockNumber: () => HEAD,
   getBalance: async (context, address) => {
@@ -173,4 +180,6 @@ window.orivonIntegration.provide('ETH_NET_0_1_READONLY', {
   getTransactionReceipt: unknown,
   getLogs: logs,
   getProof: unknown
-})
+}
+for (const name of leftOut()) delete readonly[name]
+window.orivonIntegration.provide('ETH_NET_0_1_READONLY', readonly)
