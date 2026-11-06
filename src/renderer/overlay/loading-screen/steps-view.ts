@@ -35,9 +35,14 @@ const TRIED_NOUNS: Readonly<Record<LoadStage, readonly [string, string]>> = {
   page: ['attempt', 'attempts']
 }
 
-/** Names the stages to draw: the ones every load has, and the connection first when the load needed one. */
+/**
+ * Names the stages to draw: the ones every load has, and the connection first when the load needed one. A load that only fetched a page, one
+ * served from a mount already made, has nothing to say of the name or the content, so it draws its page alone.
+ */
 function stagesOf (steps: LoadSteps): LoadStage[] {
-  return steps.steps.some((step) => step.stage === 'route') ? ['route', 'name', 'content', 'page'] : ['name', 'content', 'page']
+  const has = (stage: LoadStage): boolean => steps.steps.some((step) => step.stage === stage)
+  const named: LoadStage[] = has('page') && !has('name') && !has('content') ? ['page'] : ['name', 'content', 'page']
+  return has('route') ? ['route', ...named] : named
 }
 
 const isEnded = (step: LoadStep): boolean => step.state === 'done' || step.state === 'failed' || step.state === 'skipped'
