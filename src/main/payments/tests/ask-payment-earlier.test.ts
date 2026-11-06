@@ -51,7 +51,8 @@ function rig (pending: readonly PendingPayment[], bitcoinFrom: string | null = A
       holdings: async () => [{ asset: BTC, balance: 10n ** 8n }],
       rules: () => ({ rules: () => NO_RULES, ruleContext: (unit) => ({ unit, priceFee: () => 0n }) }),
       scores: { rate: async (routes) => routes },
-      now: () => NOW
+      now: () => NOW,
+      codeAt: async () => false
     }),
     runner: () => runner,
     shell: {
