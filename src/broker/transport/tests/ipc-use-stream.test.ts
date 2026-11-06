@@ -110,7 +110,7 @@ describe('use.stream and use.next', () => {
   it('is unavailable when the router carries no streams, and keeps no slot', async () => {
     const w = world()
     const router = { hasProvider: () => true, call: async () => 1 }
-    const ctx = { requestGrant: undefined, standards: { useRouter: router } }
+    const ctx: UseCtx & { requestGrant: undefined } = { requestGrant: undefined, standards: { useRouter: router } }
     for (let attempt = 0; attempt <= USE_LIMITS.inFlightPerCode; attempt++) {
       expect(await send(w, frameFor(APP), 'use.stream', STREAM, undefined, ctx)).toMatchObject({ ok: false, code: 'unavailable' })
     }
@@ -184,7 +184,7 @@ describe('use.cancel of a stream', () => {
   it('withdraws a stream that is still waiting for its first item: the router is told the asker left, and the open answers closed', async () => {
     const w = world()
     let signal: AbortSignal | undefined
-    const ctx = { requestGrant: undefined, standards: { useRouter: { hasProvider: () => true, call: async () => 1, stream: async (_call, stop) => { signal = stop; return await new Promise<RoutedStream>((_resolve, reject) => { stop.addEventListener('abort', () => { reject(fail('closed', 'left')) }) }) } } } }
+    const ctx: UseCtx & { requestGrant: undefined } = { requestGrant: undefined, standards: { useRouter: { hasProvider: () => true, call: async () => 1, stream: async (_call, stop) => { signal = stop; return await new Promise<RoutedStream>((_resolve, reject) => { stop.addEventListener('abort', () => { reject(fail('closed', 'left')) }) }) } } } }
     const frame = frameFor(APP)
     const opening = send(w, frame, 'use.stream', STREAM, 'o1', ctx)
     await tick()
