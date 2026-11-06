@@ -33,6 +33,10 @@ export const SHIELD_THROUGH = 'Always shield through'
 /** Where the file of rules holds rules this version cannot read, as main says it: how many of each type, and whether the whole file is in doubt. */
 export interface UnreadRules {
   readonly whole: boolean
+  /** The file is one this version does not read, which the person may set aside: main asks the question that does it. */
+  readonly canSetAside: boolean
+  /** The copies of the file kept beside it. */
+  readonly aside: readonly string[]
   readonly kept: Readonly<Record<PaymentType, number>>
 }
 
@@ -47,6 +51,17 @@ export function unreadWords (unread: UnreadRules | undefined, type: PaymentType)
   if (count === 0) return undefined
   return `${String(count)} ${count === 1 ? 'rule' : 'rules'} you set for ${TYPE_TITLE[type]} cannot be read by this version, so every route of it is treated as breaking a rule. To pay, choose to pay without the rule once.`
 }
+
+/** What the Rules part says of a file this version does not read, and of the copies kept of one: they stay where they are, and no version reads a copy there. */
+export function fileWords (unread: UnreadRules | undefined): string | undefined {
+  if (unread === undefined) return undefined
+  if (unread.canSetAside) return 'The file of your payment rules is not one this version reads (a newer version of Orivon may have written it). It stays where it is, with a copy beside it, and every route is treated as breaking a rule. A newer version can read it; or set it aside here to go on with no rules. Setting it aside moves it to a name of its own beside it, and the rules in it stop applying here.'
+  if (unread.aside.length === 0) return undefined
+  const latest = unread.aside[unread.aside.length - 1] ?? ''
+  return `Orivon keeps ${unread.aside.length === 1 ? 'a copy' : `${String(unread.aside.length)} copies`} of a file of payment rules beside it, the latest ${latest}. The rules in ${unread.aside.length === 1 ? 'it' : 'them'} do not apply here. No version reads ${unread.aside.length === 1 ? 'it' : 'them'} where ${unread.aside.length === 1 ? 'it is' : 'they are'}: ${unread.aside.length === 1 ? 'it' : 'one'} can be mended by hand, or put back as rules.json while Orivon is closed, in a version of Orivon that reads it.`
+}
+
+export const SET_ASIDE_RULES_LABEL = 'Set the rules file aside'
 
 export function ruleOf<K extends RuleKind> (rules: PaymentRules, type: PaymentType, kind: K): Extract<Rule, { kind: K }> | undefined {
   return rules[type].find((rule): rule is Extract<Rule, { kind: K }> => rule.kind === kind)

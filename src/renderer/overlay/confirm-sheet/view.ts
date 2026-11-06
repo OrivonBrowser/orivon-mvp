@@ -38,7 +38,7 @@ function isRouteView (value: unknown): boolean {
 function isPaymentBody (value: Record<string, unknown>): boolean {
   const { routes } = value
   return typeof value['amount'] === 'string' && optionalString(value['rule']) && Array.isArray(routes) && routes.every(isRouteView) && optionalString(value['selected']) &&
-    optionalString(value['notice']) && typeof value['canWaive'] === 'boolean' && typeof value['waived'] === 'boolean'
+    optionalString(value['notice']) && typeof value['canWaive'] === 'boolean' && typeof value['waived'] === 'boolean' && optionalString(value['setAside'])
 }
 
 function isBody (value: unknown): boolean {

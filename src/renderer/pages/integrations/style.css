@@ -56,6 +56,8 @@
 .rule-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .rule-note { font-size: 12.5px; }
 .rule-unread { margin: 0; padding: 0 14px 9px; color: var(--wink-dim); font-size: 13px; overflow-wrap: anywhere; }
+.rule-file { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin: 8px 0 12px; }
+.rule-file .rule-unread { padding: 0; }
 .payments-private { margin-top: 22px; }
 .group { margin-top: 22px; }
 .group-head { margin-bottom: 8px; color: var(--wink-dim); font-size: 12.5px; font-weight: 600; letter-spacing: 0.02em; overflow-wrap: anywhere; }

@@ -52,6 +52,7 @@ export function walletPopoverSource (ctx: SubsystemContext, facts: WindowFacts, 
       return () => { stopBalances?.(); stopHealth() }
     },
     copy: facts.copy,
-    payments: paymentsFeed
+    // A private window moves no file aside: its payments keep none.
+    payments: facts.isPrivate ? { ...paymentsFeed, setAside: () => false } : paymentsFeed
   }
 }

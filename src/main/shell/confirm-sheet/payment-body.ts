@@ -62,6 +62,8 @@ export interface PaymentBody {
   readonly canWaive: boolean
   /** The rules were set aside for this payment: said on the sheet, and the accepting button asks for two presses. */
   readonly waived: boolean
+  /** Which rules were set aside, as the person set them (`never custodial, fee at most 2.00`); undefined when none were. */
+  readonly setAside?: string | undefined
 }
 
 /** What a sheet shows of a payment that changes while it is up: the body, the accepting button's word, the risk and the score of the row selected. */

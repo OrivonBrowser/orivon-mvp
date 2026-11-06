@@ -63,8 +63,8 @@ export interface PaymentLegView {
   readonly text: string
 }
 
-/** What a button of one payment asks main to do: ask the signature again, or take a finished payment off the list. */
-export type PaymentAction = 'ask-again' | 'dismiss'
+/** What a button of one payment asks main to do: ask the signature again, take a finished payment off the list, or set aside a file this version does not read (two presses, counted by main). */
+export type PaymentAction = 'ask-again' | 'dismiss' | 'set-aside'
 
 export interface PaymentItemView {
   /** The row id the panel names a payment by; main looks the payment up from it. */
@@ -75,6 +75,8 @@ export interface PaymentItemView {
   readonly now: string
   readonly ifItStops: string
   readonly actions: readonly PaymentAction[]
+  /** Set by main on a `set-aside` row after its first press: the next press, soon enough, does it. */
+  readonly armed?: true
 }
 
 export interface PaymentsView {

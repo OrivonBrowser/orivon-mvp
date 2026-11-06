@@ -61,6 +61,11 @@ if (expectedUrl !== undefined && location.href === expectedUrl) {
       const view = await send({ type: 'dismiss', payment })
       return isView(view) ? view : null
     },
+    /** One press of the button that sets aside a file this version does not read; main counts the two. */
+    setAside: async (payment: string): Promise<PopoverView | null> => {
+      const view = await send({ type: 'setAside', payment })
+      return isView(view) ? view : null
+    },
     close: (): void => { void send({ type: 'close' }) },
     /** Tells main how tall the rendered content is, so the popover sizes to it. */
     reportHeight: (height: number): void => { void send({ type: 'contentHeight', height }) }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { firstFacilitators, offersPreferLightning, parseFeeLimit, ruleOf, ruleWords, toggledFacilitators, unreadWords } from '../payment-rules.js'
+import { fileWords, firstFacilitators, offersPreferLightning, parseFeeLimit, ruleOf, ruleWords, toggledFacilitators, unreadWords } from '../payment-rules.js'
 import type { PaymentRules } from '../payment-rules.js'
 import type { IntegrationRow } from '../types.js'
 
@@ -50,7 +50,7 @@ describe('the facilitators a rule names', () => {
 })
 
 describe('the rules this version cannot read', () => {
-  const unread = { whole: false, kept: { ethereum: 0, 'bitcoin-onchain': 0, lightning: 0 } }
+  const unread = { whole: false, canSetAside: false, aside: [] as string[], kept: { ethereum: 0, 'bitcoin-onchain': 0, lightning: 0 } }
 
   it('says nothing when every rule was read', () => {
     expect(unreadWords(undefined, 'ethereum')).toBeUndefined()
@@ -68,5 +68,33 @@ describe('the rules this version cannot read', () => {
 
   it('says the file as a whole is in doubt, for every type, when it is', () => {
     for (const type of ['ethereum', 'bitcoin-onchain', 'lightning'] as const) expect(unreadWords({ ...unread, whole: true }, type)).toContain('whole')
+  })
+})
+
+describe('the words about the file of rules itself', () => {
+  const unread = { whole: true, canSetAside: false, aside: [] as string[], kept: { ethereum: 0, 'bitcoin-onchain': 0, lightning: 0 } }
+
+  it('say nothing when no file is in doubt and no copy is kept', () => {
+    expect(fileWords(undefined)).toBeUndefined()
+    expect(fileWords({ ...unread, whole: false })).toBeUndefined()
+  })
+
+  it('offer to set a file this version does not read aside, and say it stays where it is until then and that the rules in it stop applying after', () => {
+    const words = fileWords({ ...unread, canSetAside: true, aside: ['rules.json.unreadable-1'] }) ?? ''
+    expect(words).toContain('not one this version reads')
+    expect(words).toContain('stays where it is')
+    expect(words).toContain('stop applying here')
+  })
+
+  it('name the latest copy that is kept and say no version reads it where it is, without promising any version does', () => {
+    const words = fileWords({ ...unread, whole: false, aside: ['rules.json.unreadable-1', 'rules.json.unreadable-2'] }) ?? ''
+    expect(words).toContain('2 copies')
+    expect(words).toContain('rules.json.unreadable-2')
+    expect(words).toContain('No version reads them where they are')
+    expect(words).not.toMatch(/newer version/)
+  })
+
+  it('say a single copy in the singular', () => {
+    expect(fileWords({ ...unread, whole: false, aside: ['rules.json.unreadable-1'] })).toContain('a copy')
   })
 })

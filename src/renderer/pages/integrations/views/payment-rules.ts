@@ -6,7 +6,7 @@ import { h } from '../../shared/dom.js'
 import { refusalWords } from '../model.js'
 import {
   FEE_LIMIT_WORDS, FEE_UNIT, LAST_FACILITATOR_WORDS, NEVER_CUSTODIAL, NO_SHIELDING, ONLY_FACILITATORS, PREFER_LIGHTNING, RULES_INTRO, RULE_TYPES,
-  SHIELD_THROUGH, TYPE_TITLE, firstFacilitators, offersPreferLightning, parseFeeLimit, ruleOf, ruleWords, toggledFacilitators, unreadWords
+  SET_ASIDE_RULES_LABEL, SHIELD_THROUGH, TYPE_TITLE, fileWords, firstFacilitators, offersPreferLightning, parseFeeLimit, ruleOf, ruleWords, toggledFacilitators, unreadWords
 } from '../payment-rules.js'
 import type { PaymentRules, PaymentType, Rule, RuleKind, UnreadRules } from '../payment-rules.js'
 import type { IntegrationRow, PageContext, Reply } from '../types.js'
@@ -157,6 +157,24 @@ function card (lines: Lines, type: PaymentType): HTMLElement {
   return h('section', { className: 'rule-card' }, h('h4', { className: 'rule-card-title', textContent: TYPE_TITLE[type] }), note, list)
 }
 
+/** The words about a file this version does not read, and the button that sets it aside; main asks the person two presses before it does. */
+function fileNote (lines: Lines): HTMLElement | null {
+  const { unread } = lines.answer
+  const words = fileWords(unread)
+  if (words === undefined) return null
+  const set = unread?.canSetAside === true
+    ? h('button', { type: 'button', className: 'btn small', textContent: SET_ASIDE_RULES_LABEL, onclick: () => {
+      void lines.ctx.request<Reply | undefined>('setAsidePaymentRules').then((reply) => {
+        const answer: Reply = reply ?? { ok: false, reason: 'invalid-request' }
+        lines.ctx.say(answer.ok || answer.reason === 'declined' ? null : refusalWords(answer.reason, answer.detail))
+        lines.reload()
+      })
+    } })
+    : null
+  if (set !== null) set.dataset['key'] = 'rules-set-aside'
+  return h('div', { className: 'rule-file', role: 'note' }, h('p', { className: 'rule-unread', textContent: words }), set)
+}
+
 /** The Rules part of the Payments list: a card for each payment type, over the facilitators the person has. `reload` asks for the rules again and draws them. */
 export function paymentRulesSection (ctx: PageContext, answer: RulesAnswer, reload: () => void): HTMLElement {
   const facilitators = ctx.snapshot.rows.filter((row) => row.type === 'payment').sort((a, b) => a.order - b.order)
@@ -164,5 +182,6 @@ export function paymentRulesSection (ctx: PageContext, answer: RulesAnswer, relo
   return h('section', { className: 'group payment-rules' },
     h('h3', { className: 'group-head', textContent: 'Rules' }),
     h('p', { className: 'muted rules-intro', textContent: RULES_INTRO }),
+    fileNote(lines),
     h('div', { className: 'rule-cards' }, ...RULE_TYPES.map((type) => card(lines, type))))
 }

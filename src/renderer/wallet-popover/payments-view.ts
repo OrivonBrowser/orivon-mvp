@@ -6,6 +6,7 @@ export interface PaymentsHandlers {
   readonly back: () => void
   readonly askAgain: (payment: string) => void
   readonly dismiss: (payment: string) => void
+  readonly setAside: (payment: string) => void
 }
 
 type PaymentsPage = Extract<PopoverView, { state: 'payments' }>
@@ -57,6 +58,7 @@ function itemNode (item: PaymentItemView, handlers: PaymentsHandlers): HTMLEleme
     const actions = element('div', 'payment-actions')
     if (item.actions.includes('ask-again')) actions.append(button('action', 'Ask again', `ask-again-${item.id}`, () => { handlers.askAgain(item.id) }))
     if (item.actions.includes('dismiss')) actions.append(button('action', 'Dismiss', `dismiss-${item.id}`, () => { handlers.dismiss(item.id) }))
+    if (item.actions.includes('set-aside')) actions.append(button('action', item.armed === true ? 'Press again to set it aside' : 'Set it aside (press twice)', `set-aside-${item.id}`, () => { handlers.setAside(item.id) }))
     root.append(actions)
   }
   return root

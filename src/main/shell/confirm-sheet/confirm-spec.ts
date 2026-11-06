@@ -244,7 +244,8 @@ function cleanPaymentBody (body: PaymentBody): PaymentBody {
     selected,
     notice: body.notice === undefined || cleanLine(body.notice, MAX_NOTICE) === '' ? undefined : cleanLine(body.notice, MAX_NOTICE),
     canWaive: body.canWaive === true,
-    waived: body.waived === true
+    waived: body.waived === true,
+    setAside: optionalLine(body.setAside)
   }
 }
 

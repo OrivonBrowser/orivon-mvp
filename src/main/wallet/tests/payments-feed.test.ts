@@ -10,6 +10,7 @@ describe('the door to the payments in progress', () => {
     expect(paymentsFeed.view()).toBe(NO_PAYMENTS)
     expect(paymentsFeed.askAgain('x')).toBe(false)
     expect(paymentsFeed.dismiss('x')).toBe(false)
+    expect(paymentsFeed.setAside('payments-file')).toBe(false)
     expect(paymentsFeed.stuckOf('direct')).toBeUndefined()
   })
 
@@ -17,11 +18,14 @@ describe('the door to the payments in progress', () => {
     let heard = 0
     const stop = paymentsFeed.onChange(() => { heard += 1 })
     const changes = new Set<() => void>()
-    const feed: PaymentsFeed = { view: () => VIEW, askAgain: () => true, dismiss: () => true, stuckOf: () => ({ reason: 'a payment is stuck: x', since: 1 }) }
+    const asked: string[] = []
+    const feed: PaymentsFeed = { view: () => VIEW, askAgain: () => true, dismiss: () => true, setAside: (id) => { asked.push(id); return true }, stuckOf: () => ({ reason: 'a payment is stuck: x', since: 1 }) }
     providePaymentsFeed(feed, (listener) => { changes.add(listener); return () => { changes.delete(listener) } })
     expect(heard).toBe(1)
     expect(paymentsFeed.view()).toBe(VIEW)
     expect(paymentsFeed.askAgain('x')).toBe(true)
+    expect(paymentsFeed.setAside('swaps-file')).toBe(true)
+    expect(asked).toEqual(['swaps-file'])
     expect(paymentsFeed.stuckOf('direct')).toEqual({ reason: 'a payment is stuck: x', since: 1 })
     for (const change of changes) change()
     expect(heard).toBe(2)
@@ -34,7 +38,7 @@ describe('the door to the payments in progress', () => {
     let heard = 0
     const quiet = paymentsFeed.onChange(() => { throw new Error('broken') })
     const loud = paymentsFeed.onChange(() => { heard += 1 })
-    providePaymentsFeed({ view: () => VIEW, askAgain: () => false, dismiss: () => false, stuckOf: () => undefined }, () => () => {})
+    providePaymentsFeed({ view: () => VIEW, askAgain: () => false, dismiss: () => false, setAside: () => false, stuckOf: () => undefined }, () => () => {})
     expect(heard).toBe(1)
     quiet()
     loud()

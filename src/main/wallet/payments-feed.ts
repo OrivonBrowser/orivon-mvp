@@ -13,6 +13,8 @@ export interface PaymentsFeed {
   readonly view: () => PaymentsView
   readonly askAgain: (id: string) => boolean
   readonly dismiss: (id: string) => boolean
+  /** Moves aside the file of payments in progress (`payments-file`) or of Lightning swaps (`swaps-file`) that this version does not read. */
+  readonly setAside: (id: string) => boolean
   /** The stuck payment a facilitator's row tells of, if one is. */
   readonly stuckOf: (facilitatorId: string) => StuckPayment | undefined
 }
@@ -44,6 +46,7 @@ export const paymentsFeed: PaymentsFeedDoor = {
   view: () => current?.feed.view() ?? NO_PAYMENTS,
   askAgain: (id) => current?.feed.askAgain(id) ?? false,
   dismiss: (id) => current?.feed.dismiss(id) ?? false,
+  setAside: (id) => current?.feed.setAside(id) ?? false,
   stuckOf: (facilitatorId) => current?.feed.stuckOf(facilitatorId),
   onChange: (listener) => {
     listeners.add(listener)
