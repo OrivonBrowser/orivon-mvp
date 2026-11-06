@@ -18,6 +18,7 @@ import type { FromNode } from '../../protocols/local-node/protocol.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import { BUILTIN_ROW_IDS, isRowId } from '../../protocols/resolution/load-order.js'
 import { DECIMAL } from './verifier-store.js'
+import { isLoadProgress } from './load-steps-check.js'
 
 function isRecord (value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
@@ -435,6 +436,7 @@ export function isFromHost (message: unknown): message is FromHost {
     case 'swarm-feed-index': return typeof message['feed'] === 'string' && isDecimal(message['index'])
     case 'name-scheme': return isNameScheme(message['host'], message['scheme'])
     case 'source-held': return isSourceHeld(message)
+    case 'load-progress': return isLoadProgress(message)
     case 'code-wait': return isCount(message['id']) && message['code'] === ETH_READONLY_CODE && isOnBehalfOfLoad(message['onBehalfOf']) && (message['state'] === 'start' || message['state'] === 'end')
     case 'code-call': return isCodeCall(message)
     case 'code-cancel': return isCount(message['id'])

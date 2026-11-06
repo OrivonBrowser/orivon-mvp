@@ -18,10 +18,13 @@ export const MAX_CARRIED = 256
 /** A row kept as the file had it. `position` is how many readable rows stood before it. */
 export interface UnreadRow {
   readonly text: string
-  /** The sites it names, by its origin, by the start of its id and by the principal it writes, as written and as the registry spells a site. */
+  /**
+   * The sites it names, by its origin, by the start of its id and by the principal it writes, as written and as the registry spells a site. Only a name
+   * that parses to an origin names a site: a row none of whose names does is empty here, and holds every site.
+   */
   readonly origins: readonly string[]
-  /** Its `id` as written, when it is a text. */
-  readonly id: string | undefined
+  /** Its `id` as written, when it is a text, and as the registry would spell it (the origin in its canonical form). */
+  readonly ids: readonly string[]
   /** The principals it names: the one its id gives, and the one it writes, when it writes one of an integration. */
   readonly principals: readonly string[]
   /** Whether it names no principal although it should (its id gives none and is not that of a widget, which runs as its site) and writes none. */
@@ -158,23 +161,32 @@ function writtenPrincipal (item: unknown): { readonly principal: string, readonl
   return parsed?.kind === 'integration' ? { principal: item['principal'], origin: parsed.origin } : undefined
 }
 
-/** The sites `named` name, each as written and as the registry would spell it; what is not a text of a sane length names none. */
+/** The sites `named` name, each as the registry would spell it and, when it differs, as written. What is not a text of a sane length, or parses to no origin, names no site. */
 export function spellingsOf (named: readonly unknown[]): string[] {
   const origins = new Set<string>()
   for (const site of named) {
     if (typeof site !== 'string' || site.length === 0 || site.length > MAX_ORIGIN_LENGTH) continue
-    origins.add(site)
     const key = isolationKeyFromUrl(site)
-    if (key !== null) origins.add(key)
+    if (key === null) continue
+    origins.add(site)
+    origins.add(key)
   }
   return [...origins]
 }
 
-/** The sites a row names, by its origin, by the start of its id and by the principal it writes, each as written and as the registry would spell it. */
+/** The sites a row names, by its origin, by the start of its id and by the principal it writes, each as the registry would spell it and, when it differs, as written. */
 function originsOf (item: unknown): string[] {
   if (!isRecord(item)) return []
   const { origin, id } = item
   return spellingsOf([origin, typeof id === 'string' && id.includes('#') ? id.slice(0, id.indexOf('#')) : undefined, writtenPrincipal(item)?.origin])
+}
+
+/** The ids a row holds: its `id` as written, and the same with the origin before the `#` spelled as the registry spells it, since the registry writes `<origin>#<declaration id>`. */
+function idsOf (id: unknown): string[] {
+  if (typeof id !== 'string') return []
+  const at = id.indexOf('#')
+  const key = at < 0 ? null : isolationKeyFromUrl(id.slice(0, at))
+  return key === null ? [id] : [...new Set([id, `${key}${id.slice(at)}`])]
 }
 
 /** The principals a row names, from its id `<origin>#<declarationId>` and from the one it writes, and whether it names none although it has one to name. */
@@ -209,7 +221,7 @@ export function keepUnread (list: readonly unknown[], text: string, found: reado
   return found.map(({ index, position }) => {
     const item = list[index]
     const id = isRecord(item) && typeof item['id'] === 'string' ? item['id'] : undefined
-    return { text: asWritten(texts?.[index], item), origins: originsOf(item), id, ...principalsOf(item, id), position }
+    return { text: asWritten(texts?.[index], item), origins: originsOf(item), ids: idsOf(id), ...principalsOf(item, id), position }
   })
 }
 
@@ -278,7 +290,11 @@ export function composeInstalled (rows: readonly IntegrationEntry[], layout: Ins
   })
   // The keys of a row that is gone, or that a row of another declaration replaced, are not written, but are kept for the row they came with: a save
   // that undoes the change (a failed update takes back the old row) puts the row back with its keys.
-  for (const [key, own] of [...layout.extras].filter(([key]) => !extras.has(key)).slice(-MAX_CARRIED)) extras.set(key, own)
+  // The cap keeps the newest: those carried before come first, the ones that left with this save last (`layout.order` is the rows the last text held).
+  const written = new Set(layout.order)
+  const gone = [...layout.extras].filter(([key]) => !extras.has(key))
+  const carried = [...gone.filter(([key]) => !written.has(key)), ...gone.filter(([key]) => written.has(key))]
+  for (const [key, own] of carried.slice(-MAX_CARRIED)) extras.set(key, own)
   const top = layout.top === '' ? '' : `,${layout.top}`
   return { text: `{"version":1,"entries":[${parts.join(',')}]${top}}`, layout: { unread, order, extras, top: layout.top } }
 }
