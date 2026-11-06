@@ -126,6 +126,12 @@ export const OFFICIAL_FUNCTION_REACH: Readonly<Record<string, Reach>> = {
   'IPFS_0_2.importEnd': 'writes',
   // The preview group is the browser's alone: it shows a folder a site keeps and sends nothing, so this only keeps the table whole.
   'IPFS_0_2.previewOpen': 'free',
+  // The publish and address groups are the browser's alone too, and they put a folder and a name on the network from this computer.
+  'IPFS_0_2.provide': 'writes',
+  'IPFS_0_2.unprovide': 'writes',
+  'IPFS_0_2.published': 'writes',
+  'IPFS_0_2.keyCreate': 'writes',
+  'IPFS_0_2.namePublish': 'writes',
   'NAMES_0_1.resolve': 'sends',
   'NOSTR_0_1.getPublicKey': 'free',
   'NOSTR_0_1.signEvent': 'free',
@@ -166,6 +172,8 @@ export const CHANNEL_WORDS: Readonly<Record<string, string>> = {
   'IPFS_0_1.store': 'Can send data out through IPFS (add)',
   'IPFS_0_2.read': 'Can send what it sees out through IPFS reads',
   'IPFS_0_2.store': 'Can send data out through IPFS (add, import)',
+  'IPFS_0_2.publish': 'Can send data out through IPFS (announce a folder)',
+  'IPFS_0_2.address': 'Can send data out through IPFS (name a folder)',
   'LLM_0_1.respond': 'Can send what it sees out through your AI model',
   'NAMES_0_1.resolve': 'Can send what it sees out through name lookups',
   'PASSWORD_0_1.keep': 'Can send data out through saved passwords (save and forget)',

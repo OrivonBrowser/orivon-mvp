@@ -8,7 +8,7 @@ import { grantIcon, isGrantIconKind } from '../../grant-icons.js'
 import type { Overlay, OverlayPage } from '../kit.js'
 import type { QuestionView } from '../../../main/shell/question/question-spec.js'
 import { createArrival } from './arrival.js'
-import { amountControl, factLines, optionList, riskChip, scoreBadge, type AmountControl, type OptionList } from './rows.js'
+import { amountControl, factLines, linkRow, optionList, riskChip, scoreBadge, type AmountControl, type OptionList } from './rows.js'
 import { displayOrder, isPageQuestion, isQuestionView, primaryIndex } from './view.js'
 import './question.css'
 
@@ -222,6 +222,7 @@ export const questionPage: OverlayPage = {
         view.title !== undefined && h('h1', { className: 'sheet-title q-title' }, view.title),
         view.risk === undefined ? h('p', { className: 'q-message', id: 'q-message' }, view.message) : h('div', { className: 'q-message-row' }, h('p', { className: 'q-message', id: 'q-message' }, view.message), riskChip(view.risk)),
         factLines(view.facts),
+        view.link === undefined ? undefined : linkRow(view.link, () => { if (!root.classList.contains('arming')) void overlay.request({ type: 'link', id: view.id }) }),
         choiceRows(view),
         options !== undefined && view.optionsLabel !== undefined && h('p', { className: 'q-options-label' }, view.optionsLabel),
         options?.element,

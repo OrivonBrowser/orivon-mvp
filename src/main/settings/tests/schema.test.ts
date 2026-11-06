@@ -121,6 +121,17 @@ describe('the settings schema', () => {
     expect(SETTINGS['web3.ipfsLookupService']).toEqual({ kind: 'bool', default: true })
   })
 
+  it('has no relay to publish through until the person sets one, and takes only a public libp2p address with a relay id', () => {
+    const relay = SETTINGS['web3.ipfsPublishRelay']
+    expect(relay).toMatchObject({ kind: 'text', default: '' })
+    const address = '/dns4/relay.example.org/tcp/443/p2p/12D3KooWT1YgJCM1X5ddHQBWwPU3uv51jpH4QBMkgzzgjxDy9xja'
+    expect(validateSetting(relay, '')).toBe('')
+    expect(validateSetting(relay, address)).toBe(address)
+    expect(validateSetting(relay, '/dns4/relay.example.org/tcp/443')).toBeUndefined()
+    expect(validateSetting(relay, 'https://relay.example.org')).toBeUndefined()
+    expect(validateSetting(relay, '/ip4/127.0.0.1/tcp/4001/p2p/12D3KooWT1YgJCM1X5ddHQBWwPU3uv51jpH4QBMkgzzgjxDy9xja')).toBeUndefined()
+  })
+
   it('leaves the Ethereum test networks off unless the person turns them on', () => {
     expect(SETTINGS['developer.ethTestnets']).toEqual({ kind: 'bool', default: false })
     expect(validateSetting(SETTINGS['developer.ethTestnets'], true)).toBe(true)

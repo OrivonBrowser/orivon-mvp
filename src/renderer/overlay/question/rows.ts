@@ -42,6 +42,11 @@ export function factLines (facts: readonly string[]): HTMLElement | undefined {
   }))
 }
 
+/** A link under the facts that does something for the person without answering the question; the press goes to main, which decides what it does. */
+export function linkRow (text: string, pressed: () => void): HTMLElement {
+  return h('p', { className: 'q-link-row' }, h('button', { type: 'button', className: 'q-link', onclick: pressed }, text))
+}
+
 export interface OptionList {
   readonly element: HTMLElement
   /** The id of the entry now selected. */

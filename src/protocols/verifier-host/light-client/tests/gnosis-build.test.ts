@@ -7,7 +7,8 @@ import type { Mock } from 'vitest'
 import { PinMismatch } from '../../../local-node/pinned-file.js'
 import type { PinnedFile } from '../../../local-node/protocol.js'
 import type { ClientBuild } from '../../protocol.js'
-import { GNOSIS_GLUE, GNOSIS_WASM, GnosisProvider, gnosisFactory, loadGnosisBuild } from '../gnosis-build.js'
+import { installHeliosClock, pinGnosisClock, resetHeliosClock, setHeliosClockLead } from '../clock.js'
+import { GNOSIS_GLUE, GNOSIS_WASM, GnosisProvider, glueModuleUrl, gnosisFactory, loadGnosisBuild } from '../gnosis-build.js'
 import type { ClientOptions } from '../client-factories.js'
 
 const GLUE = Buffer.from('export const glue = 1\n')
@@ -49,10 +50,7 @@ describe('loadGnosisBuild', () => {
       importGlue: async (source) => { sources.push(source); return glue.namespace },
       compile: async (bytes) => { compiled.push(bytes); return 'module' as never }
     })
-    expect(sources).toHaveLength(1)
-    expect(sources[0]?.toString().startsWith(GLUE.toString())).toBe(true)
-    // The glue's frames carry a name of their own, which the clock reads to tell Helios from anything else.
-    expect(sources[0]?.toString()).toContain('//# sourceURL=file:///orivon-helios-gnosis/index.js')
+    expect(sources).toEqual([GLUE])
     expect(compiled).toEqual([WASM])
     expect(glue.initialised).toEqual([{ module: 'module' }])
     expect(loaded.start(OPTIONS)).toBeInstanceOf(GnosisProvider)
@@ -148,6 +146,20 @@ describe('GnosisProvider', () => {
     expect(calls).toEqual([['get_balance', ['0xabc', 'latest']], ['get_block_number', []]])
   })
 
+  it('writes a balance and a count as the JSON-RPC writes them, where the build gives a decimal string and a number', async () => {
+    const { provider } = clientOf({ get_balance: async () => '40468937782008762008134346', get_transaction_count: async () => 1 })
+    expect(await provider.request({ method: 'eth_getBalance', params: ['0xabc', 'latest'] })).toBe('0x2179a18358ab3f3840e2ca')
+    expect(await provider.request({ method: 'eth_getTransactionCount', params: ['0xabc', 'latest'] })).toBe('0x1')
+  })
+
+  it('passes every other answer on as the build gave it', async () => {
+    const receipt = new Map<string, unknown>([['gasUsed', '0x5208'], ['effectiveGasPrice', '0x3b9aca00'], ['blobGasUsed', '0x20000']])
+    const { provider } = clientOf({ get_block_number: async () => '0x2ede17e', get_transaction_receipt: async () => receipt, estimate_gas: async () => '0x5208' })
+    expect(await provider.request({ method: 'eth_blockNumber' })).toBe('0x2ede17e')
+    expect(await provider.request({ method: 'eth_getTransactionReceipt', params: ['0x1'] })).toEqual({ gasUsed: '0x5208', effectiveGasPrice: '0x3b9aca00', blobGasUsed: '0x20000' })
+    expect(await provider.request({ method: 'eth_estimateGas', params: [{}] })).toBe('0x5208')
+  })
+
   it('passes a missing parameter as undefined, so the client takes its default', async () => {
     const { provider, calls } = clientOf({ call: async () => '0x' })
     await provider.request({ method: 'eth_call', params: [{ to: '0xabc' }] })
@@ -189,5 +201,27 @@ describe('GnosisProvider', () => {
     const wait = vi.fn(async () => {})
     await new GnosisProvider({ chain_id: () => 100, wait_synced: wait }).waitSynced()
     expect(wait).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('glueModuleUrl', () => {
+  afterEach(() => { resetHeliosClock() })
+
+  it('names the frames of the glue so that the clock lent to Helios, and the one a test pins, reach the Gnosis build and nothing else', async () => {
+    installHeliosClock()
+    const glue = await import(/* @vite-ignore */ glueModuleUrl(Buffer.from('export const now = () => Date.now()'))) as { now: () => number }
+    setHeliosClockLead(120_000)
+    expect(glue.now() - Date.now()).toBeGreaterThan(119_000)
+    pinGnosisClock(1_700_000_000_000)
+    expect(glue.now()).toBe(1_700_000_000_000)
+    expect(Math.abs(Date.now() - new Date().getTime())).toBeLessThan(1_000)
+  })
+
+  it('carries the glue\'s bytes, whole, as a module a loader can read back', async () => {
+    const source = Buffer.from('export const answer = 42 // \u00e9\n')
+    const url = glueModuleUrl(source)
+    expect(url.startsWith('data:text/javascript;')).toBe(true)
+    expect(Buffer.from(url.slice(url.indexOf('base64,') + 7), 'base64')).toEqual(source)
+    expect(((await import(/* @vite-ignore */ url)) as { answer: number }).answer).toBe(42)
   })
 })

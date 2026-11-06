@@ -25,12 +25,24 @@ export interface LocalNodeConfig {
   readonly dohEndpoints?: readonly string[]
   /** What the person chose that the kind turns into arguments (the IPFS node's routing mode): plain strings, set by main, read by the kind. Absent for a kind with none. */
   readonly options?: Readonly<Record<string, string>>
+  /** The secret a kind turns into an argument or a file for this start (the Swarm node's key password). Absent for a kind with none, and for a start that was handed none: the kind then makes one that lives for the run. */
+  readonly secret?: NodeSecret
   /**
    * Present when the node must reach the network through a tunnel and nothing else: every connection, datagram and name lookup
    * goes through the route main hands over on request (`route-ask`), and a node with no route has no network. Absent: the node
    * dials directly, as before.
    */
   readonly routed?: true
+}
+
+/**
+ * A secret a kind needs for one start. Main makes or unseals it, since only main reaches the system's secret store, and it travels over
+ * the parent port only: never written to the data directory in plain text, put in an environment, or printed.
+ */
+export interface NodeSecret {
+  readonly value: string
+  /** True when the secret store holds it for later starts; false when it lives for this run only, and what it protects dies with the run. */
+  readonly kept: boolean
 }
 
 /** Where the SOCKS5 server that carries a routed node is, and how to sign in to it. Sent over the parent port only, never in an argument or a log line. */

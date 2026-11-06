@@ -159,6 +159,36 @@ describe('what the person chose', () => {
   })
 })
 
+describe('the secret a kind needs', () => {
+  it('reaches the node in the start message, asked again at each start, and is in no other message', async () => {
+    let value = 'a'.repeat(48)
+    const h = harness(undefined, undefined, { secret: async () => ({ value, kept: true }) })
+    void h.controller.ensure()
+    await settle()
+    expect(h.nodes[0]?.sent).toEqual([expect.objectContaining({ type: 'start', config: expect.objectContaining({ secret: { value: 'a'.repeat(48), kept: true } }) as unknown })])
+    h.controller.verifierIdle()
+    h.nodes[0]?.exit(0)
+    value = 'b'.repeat(48)
+    void h.controller.ensure()
+    await settle()
+    expect(h.nodes[1]?.sent).toEqual([expect.objectContaining({ config: expect.objectContaining({ secret: { value: 'b'.repeat(48), kept: true } }) as unknown })])
+  })
+
+  it('is left out of the start message when the kind has none', async () => {
+    const h = harness(undefined, undefined, { secret: async () => undefined })
+    void h.controller.ensure()
+    await settle()
+    expect(h.nodes[0]?.sent).toEqual([expect.objectContaining({ type: 'start', config: expect.not.objectContaining({ secret: expect.anything() as unknown }) as unknown })])
+  })
+
+  it('is not part of the state the node card shows', async () => {
+    const h = harness(undefined, undefined, { secret: async () => ({ value: 'a'.repeat(48), kept: true }) })
+    void h.controller.ensure()
+    await settle()
+    expect(JSON.stringify(h.controller.state())).not.toContain('a'.repeat(48))
+  })
+})
+
 describe('a node that must not start', () => {
   it('is off with the reason when its files are missing, and nothing is forked', async () => {
     const h = harness()

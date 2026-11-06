@@ -36,6 +36,8 @@ export interface EthTestSeam {
   readonly testnetRpcs?: Readonly<Partial<Record<EthTestNetwork, string>>>
   /** The light clients of the test networks and of Gnosis Chain ask the real beacon servers for a checkpoint, as an ordinary build's do, so a suite can prove the fetch. */
   readonly liveTestnetCheckpoints?: true
+  /** The instant Gnosis Chain's light client and the fetch of its checkpoint read as the time, in ms, so answers recorded from the chain can be replayed. */
+  readonly gnosisClockMs?: number
 }
 
 /** Whether the beacon servers are asked for the checkpoint of a test network or of Gnosis Chain: always in an ordinary build, in a test build only when a suite opts in. */
@@ -85,7 +87,8 @@ export function parseEthTestSeam (env: Readonly<Record<string, string | undefine
   const retryWait = Number(env['ORIVON_TEST_IPFS_NODE_RETRY_WAIT_MS'])
   const ipfsNode = nodeEndpoint === undefined || nodeEndpoint === '' ? undefined : { endpoint: nodeEndpoint, ...(Number.isFinite(retryWait) && retryWait > 0 && { retryWaitMs: retryWait }) }
   const rpcs = parseEthRpc(env['ORIVON_TEST_ETH_RPC'])
-  return { fixtures: parsed as EthFixtures, ...(env['ORIVON_TEST_RECORD_URLS_ON_LOOPBACK'] === '1' && { recordUrlsOnLoopback: true as const }), gateways: list(env['ORIVON_TEST_IPFS_GATEWAYS']), swarmEndpoints: list(env['ORIVON_TEST_SWARM_ENDPOINTS']), dnsOverHttps: list(env['ORIVON_TEST_DOH']), ...(ipfsNode !== undefined && { ipfsNode }), ...(env['ORIVON_TEST_LIVE_TESTNET_CHECKPOINTS'] === '1' && { liveTestnetCheckpoints: true as const }), ...rpcs }
+  const gnosisClock = Number(env['ORIVON_TEST_GNOSIS_CLOCK_MS'])
+  return { fixtures: parsed as EthFixtures, ...(env['ORIVON_TEST_RECORD_URLS_ON_LOOPBACK'] === '1' && { recordUrlsOnLoopback: true as const }), gateways: list(env['ORIVON_TEST_IPFS_GATEWAYS']), swarmEndpoints: list(env['ORIVON_TEST_SWARM_ENDPOINTS']), dnsOverHttps: list(env['ORIVON_TEST_DOH']), ...(ipfsNode !== undefined && { ipfsNode }), ...(env['ORIVON_TEST_LIVE_TESTNET_CHECKPOINTS'] === '1' && { liveTestnetCheckpoints: true as const }), ...(Number.isSafeInteger(gnosisClock) && gnosisClock > 0 && { gnosisClockMs: gnosisClock }), ...rpcs }
 }
 
 export function ethTestSeam (): EthTestSeam | undefined {

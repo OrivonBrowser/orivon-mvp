@@ -58,6 +58,16 @@ function rig (): Rig {
 }
 
 describe('the view the popup is drawn from', () => {
+  it('reads from the Swarm node whether a key of an earlier version is still kept in plain text, each time the view is built', () => {
+    const r = rig()
+    let left = false
+    const source = createNetworksSource({ ...r.env, swarmPlainKeyLeft: () => left })
+    expect(source.view().cards[2]?.note).not.toContain('unprotected')
+    left = true
+    expect(source.view().cards[2]?.note).toContain('still kept unprotected on this computer')
+    expect(createNetworksSource(r.env).view().cards[2]?.note ?? '').not.toContain('unprotected')
+  })
+
   it('matches a process to its card by the process id, and falls back to its service name when the supervisor has none', () => {
     const r = rig()
     r.light = { ...r.light, state: 'synced', block: 5, headAt: 4_990_000 }

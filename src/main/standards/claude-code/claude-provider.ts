@@ -1,0 +1,110 @@
+// The `CodeProvider` of `LLM_0_1` that stands for the person's Claude Code. It checks a request against the rules of the code before any program
+// is started, reads the answer from the session the conversation belongs to, tells the router by the kind of failure whether the next provider
+// should be asked, and writes every call in the call record (never its content) and tells the connection's health how it ended.
+import { fail } from '../../../broker/errors.js'
+import type { CallLedger, LedgerOutcome } from '../model-providers/call-ledger.js'
+import { failureError, failureKindOf } from '../model-providers/failure-kinds.js'
+import type { FailureKind } from '../model-providers/failure-kinds.js'
+import type { ModelHealth } from '../model-providers/model-health.js'
+import { DEFAULT_OUTPUT_TOKENS } from '../model-providers/model-types.js'
+import type { ModelFinal, ModelItem, ModelRequest, ModelUsage } from '../model-providers/model-types.js'
+import { capabilityProblem, itemProblem, requestProblem } from '../model-providers/request-rules.js'
+import type { CodeProvider, ProviderContext, ServedParties } from '../standard-router.js'
+import { claudeFailureKind } from './cli-events.js'
+import { readSegment } from './claude-segment.js'
+import { CLAUDE_API_ORIGIN, CLAUDE_CODE_ID, CLAUDE_METER_OVERHEAD, CLAUDE_MODELS, MAX_INSTRUCTIONS_CHARS } from './limits.js'
+import type { Lease, SessionManager } from './session-manager.js'
+
+export const MODEL_CODE = 'LLM_0_1'
+
+export interface ClaudeProviderDeps {
+  readonly manager: SessionManager
+  readonly ledger: CallLedger
+  readonly health: ModelHealth
+  readonly partiesOf: (context: ProviderContext) => ServedParties | undefined
+  readonly now: () => number
+  /** Told how every failed call ended, for the count a report states. */
+  readonly onFailure?: (kind: FailureKind) => void
+}
+
+export function createClaudeProvider (deps: ClaudeProviderDeps): CodeProvider {
+  async function * respond (request: ModelRequest, context: ProviderContext): AsyncGenerator<ModelItem, ModelFinal> {
+    const started = deps.now()
+    const controller = new AbortController()
+    let timedOut = false
+    let outcome: LedgerOutcome = 'cancelled'
+    let usage: ModelUsage = { inputTokens: 0, outputTokens: 0 }
+    let model = request.model ?? CLAUDE_MODELS[0]?.id ?? 'none'
+    let lease: Lease | undefined
+    let readToEnd = false
+    const items: ModelItem[] = []
+    const stop = (): void => { controller.abort() }
+    context.signal.addEventListener('abort', stop, { once: true })
+    if (context.signal.aborted) stop()
+    const timer = setTimeout(() => { timedOut = true; stop() }, Math.max(0, context.deadlineAt - started))
+    try {
+      const refused = requestProblem(request) ?? (request.instructions !== undefined && request.instructions.length > MAX_INSTRUCTIONS_CHARS ? 'the instructions are longer than this provider takes' : undefined)
+      if (refused !== undefined) {
+        outcome = 'invalid'
+        throw fail('invalid', refused)
+      }
+      const entry = CLAUDE_MODELS.find((each) => each.id === (request.model ?? CLAUDE_MODELS[0]?.id))
+      if (entry === undefined) throw failureError('model-unavailable')
+      model = entry.id
+      const unfit = capabilityProblem(request, entry)
+      if (unfit !== undefined) {
+        outcome = 'invalid'
+        throw fail('invalid', unfit)
+      }
+      const caller = deps.partiesOf(context)?.caller ?? 'unknown'
+      lease = await deps.manager.lease(request, entry.id, request.conversationId === undefined ? undefined : `${caller}\0${request.conversationId}`)
+      const reading = readSegment(lease.session, controller.signal, request.maxOutputTokens ?? DEFAULT_OUTPUT_TOKENS)
+      for (;;) {
+        const step = await reading.next()
+        if (step.done === true) {
+          if (timedOut) throw failureError('timeout')
+          const { cut, ...final } = step.value
+          usage = final.usage
+          outcome = final.stopReason
+          // A program stopped in the middle of a message cannot be asked anything more, so a cut answer ends the session as a cancel does.
+          readToEnd = outcome !== 'cancelled' && cut !== true
+          if (outcome !== 'cancelled') deps.health.answered(CLAUDE_CODE_ID)
+          return final
+        }
+        if (itemProblem(step.value) !== undefined) throw failureError('rejected')
+        items.push(step.value)
+        yield step.value
+      }
+    } catch (error) {
+      if (outcome === 'invalid') throw error
+      if (controller.signal.aborted && !timedOut) return { stopReason: 'cancelled', usage }
+      const known = failureKindOf(error)
+      const kind = known ?? claudeFailureKind({ timedOut, said: error instanceof Error ? error.message : '' })
+      outcome = kind
+      // A model the provider does not list says nothing about the connection.
+      if (kind !== 'model-unavailable') deps.health.failed(CLAUDE_CODE_ID, kind)
+      deps.onFailure?.(kind)
+      throw known === undefined ? failureError(kind) : error
+    } finally {
+      clearTimeout(timer)
+      context.signal.removeEventListener('abort', stop)
+      stop()
+      if (lease !== undefined) await (readToEnd ? deps.manager.finish(lease, items, true) : deps.manager.drop(lease.session)).catch(() => undefined)
+      deps.ledger.record({ at: started, caller: deps.partiesOf(context)?.caller ?? 'unknown', provider: CLAUDE_CODE_ID, model, destination: CLAUDE_API_ORIGIN, inputTokens: usage.inputTokens, outputTokens: usage.outputTokens, outcome })
+    }
+  }
+
+  return {
+    id: CLAUDE_CODE_ID,
+    name: 'Claude',
+    where: 'the Claude Code on this computer',
+    codes: [MODEL_CODE],
+    billing: 'subscription',
+    meterOverhead: CLAUDE_METER_OVERHEAD,
+    async call (_code, fn, args, context) {
+      if (fn === 'models') return CLAUDE_MODELS.map((model) => ({ ...model }))
+      if (fn === 'respond') return respond(args[0] as ModelRequest, context)
+      throw fail('invalid', `${fn} is not a function of this provider`)
+    }
+  }
+}

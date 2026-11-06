@@ -1,6 +1,5 @@
-// The node's arguments, from the API port, the data directory and the
-// person's routing choice. It keeps one SQLite database (with its journal)
-// in the data directory, which is all it writes.
+// The node's arguments, from the API port, the data directory, the person's routing choice and the relay it publishes through. It keeps
+// one SQLite database (with its journal) in the data directory, which is all it writes.
 
 import { mkdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -8,6 +7,7 @@ import { GUEST_DATA_DIR } from '../local-node/kind.js'
 import type { LocalNodeConfig } from '../local-node/protocol.js'
 import { FEATURES_OPTION, ROUTING_OPTION } from './protocol.js'
 import type { RoutingMode } from './protocol.js'
+import { RELAY_OPTION, relayAddressProblem } from './relay.js'
 
 export const PROGRAM_NAME = 'ipfs-node'
 export const DATABASE_FILE = 'blocks.db'
@@ -37,10 +37,21 @@ function pinsOf (options: LocalNodeConfig['options']): boolean {
   return (options?.[FEATURES_OPTION] ?? '').split(',').includes('pin')
 }
 
+/**
+ * The relay the node publishes through: only when the manifest declares the build can publish (an older node would refuse `--publish`) and the
+ * person's relay is an address the node accepts. A node started without it has no way to announce a site, and its host says so to a page that asks.
+ */
+export function publishRelayOf (options: LocalNodeConfig['options']): string | undefined {
+  const relay = options?.[RELAY_OPTION]
+  if (relay === undefined || relayAddressProblem(relay) !== undefined) return undefined
+  return (options?.[FEATURES_OPTION] ?? '').split(',').includes('publish') ? relay : undefined
+}
+
 /** `argv[0]` is the program name. The node listens on loopback only, which `node-net.ts` enforces whatever the address says; the lookup services are named only when the person allows them. */
 export function nodeArguments (config: Pick<LocalNodeConfig, 'apiPort' | 'options'>): string[] {
   if (!Number.isInteger(config.apiPort) || config.apiPort < 1 || config.apiPort > 65_535) throw new RangeError('the API port is not a port')
   const routing = routingModeOf(config.options)
+  const relay = publishRelayOf(config.options)
   return [
     PROGRAM_NAME,
     '--addr', `127.0.0.1:${String(config.apiPort)}`,
@@ -48,6 +59,7 @@ export function nodeArguments (config: Pick<LocalNodeConfig, 'apiPort' | 'option
     '--routing-mode', routing,
     ...(routing === 'auto' ? ['--delegated-router', DELEGATED_ROUTERS.join(',')] : []),
     ...(pinsOf(config.options) ? ['--store-cap-bytes', String(STORE_CAP_BYTES), '--pin-cap-bytes', String(PIN_CAP_BYTES)] : []),
+    ...(relay === undefined ? [] : ['--publish', '--relay', relay]),
     '--db', `${GUEST_DATA_DIR}/${DATABASE_FILE}`,
     '--trace-filter', 'warn'
   ]

@@ -18,6 +18,7 @@ export function createIpfsPreviewProvider (env: BuiltinEnvironment): CodeProvide
     name: "Orivon's previews",
     where: 'this computer',
     codes: ['IPFS_0_2'],
+    groups: { IPFS_0_2: ['preview'] },
     async call (code, fn, args, context) {
       if (code !== 'IPFS_0_2' || fn !== 'previewOpen') throw fail('unavailable', 'no provider can answer this call now')
       const parties = servedForHost(env, context)

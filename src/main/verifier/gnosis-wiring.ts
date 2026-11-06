@@ -7,7 +7,7 @@ import { gnosisClientFiles, locateGnosisClient } from './gnosis-client.js'
 import { createGnosisCheckpoints } from './gnosis-checkpoint.js'
 import { gnosisClientLog } from './gnosis-view.js'
 import { EthServersSource } from './eth-servers-source.js'
-import { effectiveGnosisServers } from './eth-servers.js'
+import { effectiveGnosisServers, gnosisServersLine } from './eth-servers.js'
 import type { LightClientLogLine } from './status-view.js'
 
 export interface GnosisWiringDeps {
@@ -15,6 +15,8 @@ export interface GnosisWiringDeps {
   readonly asksServers: () => boolean
   /** Asks a beacon server for a JSON answer: `local` is the person's own consensus server, reached by `local-rpc-fetch.ts` and by nothing else. */
   readonly get: (url: string, local?: string) => Promise<unknown>
+  /** The time a checkpoint's age is measured against, in ms; the true time when absent. A test build replaying recorded answers sets it. */
+  readonly now?: () => number
 }
 
 export function createGnosisWiring (deps: GnosisWiringDeps) {
@@ -22,12 +24,15 @@ export function createGnosisWiring (deps: GnosisWiringDeps) {
   const servers = new EthServersSource(() => effectiveGnosisServers({ choice: 'orivon', rpcs: '', beacon: '' }))
   /** Gnosis Chain's light client, once something has read the chain since the host started: it runs only while something does. */
   let client: LightClientState | undefined
+  /** Whether the client has started since the host did or since it last stopped: the log says which servers it asks once for each start. */
+  let running = false
   /** Why the build's files cannot be loaded, as the last start of the host found: Settings and the Integrations page say it, since no client runs to. */
   let filesProblem: string | undefined
   const log = gnosisClientLog()
   /** Its light client asks for one each time it starts (the release ships none that would still be good): from the servers it was given. */
   const checkpoints = createGnosisCheckpoints({
     enabled: deps.asksServers,
+    ...(deps.now !== undefined && { now: deps.now }),
     get: async (url) => {
       const { url: consensus, local } = servers.consensus()
       return await deps.get(url, local ? consensus : undefined)
@@ -53,12 +58,19 @@ export function createGnosisWiring (deps: GnosisWiringDeps) {
     },
     /** What the client is doing, for the views: what the host reported, or the failure to find its files when it has reported nothing. */
     state: (): LightClientState | undefined => client ?? (filesProblem === undefined ? undefined : { state: 'failed', reason: filesProblem, retryAt: undefined } as const),
-    /** The host reported the client's state: the line to log for it, if any. */
-    reported: (value: LightClientState): LightClientLogLine | undefined => {
+    /** The host reported the client's state: the lines to log for it, in order. The first state of a start also says which servers are the person's. */
+    reported: (value: LightClientState): readonly LightClientLogLine[] => {
       client = value
-      return log(value)
+      const started = !running && value.state !== 'off'
+      running = value.state !== 'off'
+      const yours = started ? gnosisServersLine(servers.hosted()) : undefined
+      const status = log(value)
+      return [...(yours === undefined ? [] : [{ level: 'log', text: yours } as const]), ...(status === undefined ? [] : [status])]
     },
     /** The host went away or slept: nothing runs, and the next read starts the client again. */
-    hostGone: (): void => { client = undefined }
+    hostGone: (): void => {
+      client = undefined
+      running = false
+    }
   }
 }

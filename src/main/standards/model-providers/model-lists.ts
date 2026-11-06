@@ -284,6 +284,7 @@ const PARSERS = { openai: openaiList, anthropic: anthropicList, gemini: geminiLi
 export async function listModels (request: ListRequest): Promise<ListOutcome> {
   if (request.key !== undefined && keyProblem(request.kind, request.key) !== undefined) return { ok: false, failure: 'auth' }
   const shape = KINDS[request.kind].list
+  if (shape === undefined) return { ok: false, failure: 'rejected' }
   let models: readonly ModelEntry[]
   if (shape === 'ollama') {
     const listed = await ollamaList(request)

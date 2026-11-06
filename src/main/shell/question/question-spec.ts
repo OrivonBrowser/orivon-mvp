@@ -58,6 +58,8 @@ export interface QuestionSpec {
   readonly options?: readonly QuestionOption[]
   /** A short heading over `options`. */
   readonly optionsLabel?: string
+  /** A link under the message that does something for the person without answering: its text. What it does is the asker's `onLink`; the question stays open. */
+  readonly link?: string
 }
 
 /** The same shape as Electron's `MessageBoxReturnValue`, so a call site swaps one call for the other. */
@@ -104,6 +106,7 @@ export interface QuestionView {
   readonly facts: readonly string[]
   readonly options: readonly QuestionOption[] | undefined
   readonly optionsLabel?: string
+  readonly link?: string
   readonly guardMs: number
 }
 
@@ -122,6 +125,7 @@ export const MAX_OPTIONS = 8
 export const MAX_INPUT = 100_000
 
 const MAX_LABEL = 60
+const MAX_LINK = 80
 const MAX_CHOICE_ID = 60
 const MAX_CHOICE_MESSAGE = 4000
 const MAX_TAG = 40
@@ -275,7 +279,8 @@ export function normaliseSpec (spec: QuestionSpec): QuestionSpec {
     ...(badge === undefined ? {} : { badge }),
     ...(facts.length === 0 ? {} : { facts }),
     ...(options === undefined ? {} : { options }),
-    ...(options === undefined || spec.optionsLabel === undefined ? {} : { optionsLabel: cleanText(spec.optionsLabel, MAX_LABEL) })
+    ...(options === undefined || spec.optionsLabel === undefined ? {} : { optionsLabel: cleanText(spec.optionsLabel, MAX_LABEL) }),
+    ...(spec.link === undefined || page || cleanText(spec.link, MAX_LINK).trim() === '' ? {} : { link: cleanText(spec.link, MAX_LINK).trim() })
   }
 }
 
@@ -323,6 +328,7 @@ export function viewOf (id: string, spec: QuestionSpec): QuestionView {
     facts: spec.facts ?? [],
     options: spec.options,
     ...(spec.optionsLabel === undefined ? {} : { optionsLabel: spec.optionsLabel }),
+    ...(spec.link === undefined ? {} : { link: spec.link }),
     guardMs: GUARD_MS
   }
 }
