@@ -397,6 +397,22 @@ describe('the health of an installed integration with a host', () => {
     expect(healthOver(w)(row.id)).toMatchObject({ status: 'needs-setup', reason: expect.stringContaining('it lacks the function resolve of NAMES_0_1') as string })
   })
 
+  it('does not count a working row of another code of the same integration as answering the code that integration lacks a function of', () => {
+    const w = world()
+    const dual = nodeDeclaration('dual', ['ETH_NET_0_1', 'BTC_NET_0_1'])
+    const user = { ...resolverDeclaration('user', ['eth']), uses: [{ code: 'ETH_NET_0_1' }] } as never
+    w.entries = seeded(...describeBuiltins({ modules: [] }), installed(dual, 'ETH_NET_0_1'), installed(dual, 'BTC_NET_0_1'), installed(user, 'eth', OTHER_ORIGIN))
+      .map((entry) => entry.builtIn && entry.key.startsWith('ETH_NET_0_1') ? { ...entry, state: 'off' as const } : entry)
+    const of = healthOver(w)
+    const ethereum = w.entries.find((entry) => !entry.builtIn && entry.key === 'ETH_NET_0_1') as IntegrationEntry
+    const dependent = w.entries.find((entry) => !entry.builtIn && entry.type === 'name-resolution') as IntegrationEntry
+    expect(of(dependent.id)).toEqual({ status: 'working' })
+    w.lacks.set(ethereum.principal as string, [{ code: 'ETH_NET_0_1', missing: ['getProof'] }])
+    expect(of(ethereum.id, 'ETH_NET_0_1')).toMatchObject({ status: 'needs-setup', reason: expect.stringContaining('nothing else answers them') as string })
+    expect(of(ethereum.id, 'BTC_NET_0_1')).toEqual({ status: 'working' })
+    expect(of(dependent.id)).toEqual({ status: 'needs-setup', reason: 'no Ethereum node', code: 'ETH_NET_0_1' })
+  })
+
   it('never asks the host about a built-in row', () => {
     const w = withNode()
     w.hosted.set(HELIOS_ID, { status: 'failing', reason: 'not for a built-in', since: 1, strikes: 3 })

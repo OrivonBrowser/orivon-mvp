@@ -211,8 +211,9 @@ no row stands for the code at all, the router's answer decides. Health reads sta
 A row whose document refused the code it stands for, because the standard has gained a function since it was built, needs setup: the words name the
 missing functions and the next row of the person's order for that code that is on and works (the node Orivon ships, unless the person ordered another first), since
 calls for the code skip the provider; a row that lacks a function itself is never named as that answer, and a lack of one code does not touch the rows the integration has for
-its other codes. `standards/tests/official-functions.json` lists the functions of the official standards with the group of each, and its test fails on a function added,
-taken out or moved to another group, so a release records a standard that changed under the providers built before it.
+its other codes. A row that uses a code is not answered by another row of an integration that lacks a function of that code, whichever of its rows is looked at.
+`standards/tests/official-functions.json` lists the functions of the official standards with the group of each and the groups each profile keeps, and its test fails on a function added,
+taken out or moved to another group and on a profile that gained or lost a group, so a release records a standard that changed under the providers built before it.
 
 **A call is judged by where its arguments go, not by its `effect`.** Every function of a network code has the effect
 `network`, reads included, so the effect cannot tell a balance read from a name lookup. `reach-tables.ts` holds a verdict

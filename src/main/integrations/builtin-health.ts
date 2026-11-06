@@ -1,7 +1,7 @@
 // What each built-in reports about itself: working, starting, needs setup (with the words the Health view shows) or
 // failing. A built-in's own condition comes first: its switch in Settings, then what its node or tunnel says. A row that
 // works on its own but uses a code nothing can answer needs setup for that code, so the Health view can offer to find one.
-import { parseStandardCode } from '../../broker/policy/standard-code.js'
+import { parseStandardCode, satisfiesCode } from '../../broker/policy/standard-code.js'
 import type { Principal } from '../../broker/policy/principal.js'
 import type { IntegrationHealth } from '../../integrations/health.js'
 import type { HostedCondition } from '../../integrations/lifetime.js'
@@ -210,11 +210,15 @@ function hostedHealth (entry: IntegrationEntry, sources: HealthSources): Own {
   return { status: 'failing', reason: condition.reason, since: condition.since, strikes: condition.strikes }
 }
 
-/** Whether something can answer `code` now: a row that is on and itself works, else, when no row stands for it, whatever the router has. */
+/**
+ * Whether something can answer `code` now: a row that is on and itself works, else, when no row stands for it, whatever the router has. A row of an integration that
+ * lacks a function of `code` does not answer it, whichever of its rows is asked: the router refuses that code for the integration across every key.
+ */
 function answered (code: string, caller: Principal, sources: HealthSources): boolean {
   const rows = servingRows(sources.entries(), code, { revoked: (row) => sources.revocationOf(row) !== undefined })
   if (rows.length === 0) return sources.hasProvider(code, caller)
   return rows.some((row) => {
+    if (row.principal !== undefined && sources.lacksOf?.(row.principal).some((each) => satisfiesCode(each.code, code)) === true) return false
     const { status } = ownHealth(row, sources)
     return status === 'working' || status === 'starting'
   })
