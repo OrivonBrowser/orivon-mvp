@@ -3,8 +3,9 @@
 // `window.nodeState()` is what happened to this one, for a spec to read with the host seam's `call`.
 ;(function () {
   const CODE = 'LLM_0_1'
+  // Copy b reads images with the small model too, so a request copy a refuses for it is one the next model in the person's order can take.
   const MODELS = [
-    { id: 'scripted-small', name: 'Scripted small', contextTokens: 8192, outputTokens: 1024, tools: true, images: false },
+    { id: 'scripted-small', name: 'Scripted small', contextTokens: 8192, outputTokens: 1024, tools: true, images: window.nodeName === 'b' },
     { id: 'scripted-large', name: 'Scripted large', contextTokens: 200000, outputTokens: 8192, tools: true, images: true }
   ]
   const DEFAULT_MODEL = 'scripted-large'

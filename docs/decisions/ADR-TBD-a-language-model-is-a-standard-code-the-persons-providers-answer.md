@@ -51,8 +51,10 @@ or learns which provider answered.
 - **Fallback happens only before the first item.** A stream that fails part-way fails, and is never resumed elsewhere.
   A provider that cannot answer now, because it is not connected, is out of plan usage or does not serve the model
   asked for, answers `unavailable`, which is what makes the router ask the next one. A request that breaks the rules
-  of the code is `invalid`, and a provider says so before it connects anywhere; the router passes that on and does
-  not ask the next provider to answer a request that is wrong.
+  of the code, or asks a model for what it cannot do, is refused by the provider before it connects anywhere, with
+  `invalid`; the browser tells the router `unavailable` for it, as for every failure of a provider it does not ship, so
+  the router asks the next provider (one whose model can do more may take it), and an asker that no provider can take
+  reads `unavailable`. `invalid` reaches an asker only from the browser's own checks.
 - **No silent change of who pays.** A provider out of plan usage answers `unavailable` with the reason `usage-limit`.
   Fallback from a subscription to a provider that bills per request happens only when the person turned that on.
 - **Credentials stay inside the provider.** Callers and the agent never see them.

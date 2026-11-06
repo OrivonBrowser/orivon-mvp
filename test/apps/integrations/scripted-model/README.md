@@ -2,7 +2,7 @@
 
 **What lives here.** `files/` is the bundle of a site, served as `scripted-model.eth`, whose integrations answer and ask `LLM_0_1`.
 `model.js`, loaded by `a.html` and `b.html` (two copies, told apart by `window.nodeName`), is a network node that provides `LLM_0_1` with no
-network and no key: `models()` lists two models (`scripted-small`, which calls tools but reads no images, and `scripted-large`, which does both),
+network and no key: `models()` lists two models (`scripted-small`, which calls tools but reads no images in copy `a`, and in copy `b` reads them too, and `scripted-large`, which does both in both),
 and `respond(request)` checks the request as a provider must, then streams what a script says. `ask.js` is the page `asker`: it declares
 `LLM_0_1` in its `uses`, reads a streamed answer on its own behalf with `for await`, and answers `ASK_0_1@scripted-model.eth` (`chat`,
 `describeModels`, `holds`) with what it saw as JSON text, `{ items, final, error }`. `site.mjs` returns the files, the declarations (their hashes
