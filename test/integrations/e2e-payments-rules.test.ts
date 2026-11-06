@@ -1,4 +1,4 @@
-// The Payments list of orivon://integrations in the running shell: the facilitators in the person's order with a switch and a grip each
+// The Payments list of orivon://settings/integrations in the running shell: the facilitators in the person's order with a switch and a grip each
 // (the built-in direct transfer first, the facilitator the spec describes last), moved by Alt+Down, and the rules for each payment type, all off to begin with. A rule the
 // person turns on is kept in the profile, shown again after a relaunch, and refused by main when a page forges one it would not
 // read back. A private window runs no payment: it lists no facilitator, says payments are not available there, and shows no rules. The sheet that ranks
@@ -67,13 +67,13 @@ it('lists the facilitators with the direct transfer first, and moves one by the 
   const { app, chrome } = await launch()
   try {
     const page = await openPayments(app, chrome)
-    expect(await page.locator('.side-item[aria-current="page"] .side-label').textContent()).toBe('Payments')
+    expect(await page.locator('.nav-sub[aria-current="page"] .nav-label').textContent()).toBe('Payments')
     expect(await page.locator('.type-title').textContent()).toBe('Payments')
     const names = await namesUnder(page, 'Facilitators')
     expect(names[0]).toBe(DIRECT)
     expect(names.at(-1)).toBe(SECOND)
     expect(names.length).toBeGreaterThan(2)
-    expect(await page.locator('.side-item', { hasText: 'Payments' }).locator('.side-count').textContent()).toBe(String(names.length))
+    expect(await page.locator('.nav-sub', { hasText: 'Payments' }).locator('.nav-count').textContent()).toBe(String(names.length))
     expect(await page.locator('section.group', { has: page.locator('h3.group-head', { hasText: 'Facilitators' }) }).locator('.irow .row-pos').allTextContents()).toEqual(names.map((_, at) => String(at + 1)))
     expect(await row(page, DIRECT).locator('.row-origin').textContent()).toBe('Built in')
     expect(await row(page, DIRECT).locator('.switch input').getAttribute('aria-label')).toBe(`${DIRECT} is on`)

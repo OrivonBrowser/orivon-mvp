@@ -166,9 +166,10 @@ back in its own form: a provider chooses colours, a label and a shape, never mar
 - `tone` is `#rrggbb`, in either letter case: the colour of the mark's dot, and of its plate at a 13% tint.
 - `ink` is `{ "light", "dark" }`, each `#rrggbb`: the colour of the label in the light and in the dark theme. The ink must
   reach a contrast ratio of 4.5:1 on the plate, the tone at a 13% tint over white for `light` and over `#2b2c31` for `dark`.
-  The two grounds are *provisional*: settled when Orivon's own graded inks reach 4.5:1 on the light chrome surface, and the
-  rule then measures over that surface. A restyle whose ink falls short leaves the client's own look for that grade; an added
-  mark whose ink falls short is not drawn. Either stays in the file.
+  The ratio is measured on the plate over the surfaces a mark is drawn on, which differ from white: the grounds are `#e4e4eb`
+  for `light`, the darkest of the light surfaces, and `#35294b` for `dark`, the lightest of the dark ones, and a mark that
+  reads there reads on every other. Orivon's own graded inks reach the same ratio. A restyle whose ink falls short leaves the
+  client's own look for that grade; an added mark whose ink falls short is not drawn. Either stays in the file.
 - `icon` is `{ "path": "<d>" }`: one SVG path of at most 1,024 characters, for a view box of 24 by 24 that the client
   chooses. It begins with a move, and uses the commands `M m L l H h V v C c S s Q q T t A a Z z` with plain decimal
   numbers, none past 100 (360 for an arc's rotation), no exponent and no plus sign. A client draws it in the mark's tone and
@@ -180,9 +181,10 @@ back in its own form: a provider chooses colours, a label and a shape, never mar
 
 A label may not be, or contain, a word the client draws itself: `web2`, `web2.5`, `web3`, `web?`, `unprotected`,
 `warning`, or an exclamation mark. It is compared after Unicode compatibility folding, lower-casing, and dropping accents,
-every character that is not a letter, a digit, "?" or "!", and reading a letter that draws as one of a reserved word's
-characters (Cyrillic, Greek, Cherokee, small capitals, ezh, and the characters that look like "!" or "?") as that character,
-so "Web 3", "WEB-3", "Web/3", a "Web3" with an accent on the e and the same word wholly in Cyrillic letters are all `web3`.
+every character that is not a letter, a digit, "?" or "!", and reading each character as the one Unicode's table of
+characters that look alike (UTS #39, the "confusables" data) reads it as, with the small capitals and the ornamental
+"!" and "?" that table leaves out, so "Web 3", "WEB-3", "Web/3", a "Web3" with an accent on the e and the same word wholly
+in Cyrillic letters are all `web3`.
 A mark that restyles a graded mark may carry that mark's own word and no other. Web?, Unprotected and the red "!" that marks a warning are the client's: no mark
 restyles or adds them.
 
@@ -191,6 +193,12 @@ two marks that restyle one graded mark: a set read in part would draw a verdict 
 others. Fields this page does not name are ignored, at every level. A rejected file leaves the last set the client
 read in use. A provider with no marks answers 404, which is "none", and the client draws its own marks; any other failure
 means "this provider did not answer", and a client keeps the last set it read.
+
+A client fetches the file as it fetches a block list: whole, held in memory, and asked for again about once a day; a
+provider it has not asked yet is asked the first time one of its verdicts is drawn, and until the file arrives that verdict is
+drawn with the client's own marks. The request carries no credentials and is capped in size. The client resolves which marks
+draw a verdict once, where it holds the verdict, and hands the surfaces that draw it only the typed values, read again at
+each boundary; a surface applies a tone, an ink and a path and nothing else of a provider's.
 
 #### Which mark draws a verdict
 
@@ -206,7 +214,8 @@ gave like this, and only such a verdict; a level the client observed itself is d
   whether it counts. An evaluation whose `mark` is not an id in the form above is read as naming none.
 - **A mark changes nothing else.** The shield's colour, the level, what a mix may unlock, the cap a source puts on a page and
   the counts a client keeps follow the level and never the mark.
-- **It is the provider's.** A client names the provider whose mark it draws wherever it draws one.
+- **It is the provider's.** A client names the provider whose mark it draws wherever it draws one: in the mark's tooltip and
+  accessible name, and in the words of the shield. A mark never feeds the counts of sites by class a client reports.
 
 ### Test vectors
 
@@ -218,6 +227,7 @@ gave like this, and only such a verdict; a level the client observed itself is d
 | `arw:7hY2dQxLwq0tZ5Nf_3vKpB8mR1cJ4sEoUaGiTkWnXyA` | `68d3be4e` | `68` |
 | `btmh:12200123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef` | `26e6b79d` | `26` |
 | `btih:0123456789abcdef0123456789abcdef01234567` | `4f44e2c6` | `4f` |
+| `ethfs:0123456789abcdef0123456789abcdef01234567` | `5386d69d` | `53` |
 | `integration:26054c511f3394b66c6a022a48d82e559d637ac4b111657482ec6b7a7447fbcf#swap-quotes` | `4fb50266` | `4f` |
 | `integration:decl:26054c511f3394b66c6a022a48d82e559d637ac4b111657482ec6b7a7447fbcf` | `43134bb4` | `43` |
 | `integration:builtin:ethfs` | `178c8cf0` | `17` |
@@ -237,6 +247,7 @@ An identifier is `<type>:<value>`, ASCII with no whitespace.
 | `arw` | An Arweave transaction id: 43 characters of base64url, exactly | `website` | yes |
 | `btmh` | A torrent's SHA-256 multihash in lowercase hex: `1220` and 64 hex characters, 68 in all | `website` | yes |
 | `btih` | A torrent's SHA-1 info-hash in lowercase hex: 40 characters. An older, weaker hash than `btmh` | `website` | yes |
+| `ethfs` | The pointer of an EthFS file on Ethereum in lowercase hex: 40 characters, without the `0x` (the address `eth://0x<pointer>` names). The pointer commits to the file's bytes | `website` | yes |
 | `caip10` | A CAIP-10 account of an EVM contract: `eip155:`, the chain's number without leading zeros, `:`, and `0x` with 40 lowercase hex characters (`eip155:1:0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48`). The contract an operation calls; another namespace is not looked up | `operation` | yes |
 | `caip2` | A CAIP-2 chain, such as `eip155:1`: a network a connection reaches | `connection` | no |
 | `origin` | An `https://host[:port]` origin: a service a connection reaches | `connection` | no |
@@ -249,8 +260,9 @@ A provider may publish operation, connection and integration subjects now; this 
 buckets, for an installed integration `connection` buckets ([Connection levels](#connection-levels)), for each integration
 `integration` buckets ([How Orivon uses an answer](#how-orivon-uses-an-answer)), and
 for the contract a confirmation concerns `operation` buckets ([Operation scores](#operation-scores)). It reads a
-website's operations and connections from inside its evaluation, and no other operation bucket. This build of Orivon does not fetch `P/marks.json` and draws only its own marks; it keeps an
-evaluation's `mark` with the verdict and uses nothing of it yet.
+website's operations and connections from inside its evaluation, and no other operation bucket. It also reads each chosen
+provider's `P/marks.json` ([below](#pmarksjson)) and draws the verdicts that provider gave with it, keeping an
+evaluation's `mark` with the verdict so that the mark it names is drawn.
 
 ### Connection identifiers
 
@@ -342,6 +354,11 @@ name, and it is judged as a whole. A warning is the provider's word that the int
 
 A part is `{ "name", "trustlessity", "note"?, "id"? }`: `name` 1 to 80 characters, `note` at most
 300, and `id` an identifier of the part's own subject when it has one.
+
+Every string an evaluation or a description holds for a person (a provider's `name` and `about`, an evaluation's `name`,
+`version` and `summary`, a part's `name` and `note`, a warning's and a Security level's `note`) is plain text: a client
+reads it in Unicode form C, and an evaluation that holds a control, bidirectional or zero-width character is read as
+not one. A client draws such a string as text and never as markup.
 
 ### Names
 
@@ -447,8 +464,8 @@ What follows bounds this build of Orivon, not the standard.
   shown are the files the identifier names: an installed app's bundle hash, or the CID a `.eth`
   name or an `ipfs://` address resolved to. On a local origin in developer mode, the bundle hash
   in the tree that origin serves stands in, and the page says it is developer mode.
-- **A source's report is checked.** An installed source of content says what it loaded (for a site loaded through
-  one, `arw:`, `btmh:` or `btih:` identity, beside the CID and the bundle hash above), and the lookup is
+- **A source's report is checked.** An installed source of content, and the EthFS source Orivon ships, says what it loaded (for a site loaded through
+  one, `arw:`, `btmh:`, `btih:` or `ethfs:` identity, beside the CID and the bundle hash above), and the lookup is
   made for that identity only when it passes `src/standards/record-identity.ts`: it has a form the record type
   lists, and where the name's record names the content by its hash (a CID, an Arweave transaction id, an infohash) it is
   exactly that identity. Under a pointer record (an IPNS key, a DNSLink, a Swarm feed) the source
@@ -521,6 +538,13 @@ What follows bounds this build of Orivon, not the standard.
   site; with `web3.scoreMix` off only the first provider is asked. A built-in is judged like any other integration and is not
   rated by Orivon for its mark: with no provider's verdict it has none. This is the mark of the integration; the connection
   level above, and the cap it puts on a page a source loaded, are unchanged.
+- **Rows and pages wear the verdict.** Every row of Integrations in Settings, built-in or installed, and the page of one
+  integration, wears the graded mark of the level the first provider that judged it gave (Web3, Web2.5 or Web2), in that
+  provider's own look of it once its `marks.json` is read, with the chip of the mark the evaluation names beside it and the red
+  "!" when a provider warns. Web? is drawn while the providers are still being asked and when none judged the integration, and
+  its tooltip says which. The tooltip and the accessible name of every mark name the level and the provider that gave it. The
+  installed integration's site may have a score of its own; the page words it as the site's, in a chip apart from the mark, and
+  never as the integration's. A question whose asker is an integration would draw the same mark the same way; no question in this build has one.
 - **Never waited for.** A list of integrations is drawn at once from what the providers last settled; a row with no settled
   verdict reads as still being asked, and the list is drawn again when an answer changes what it shows, so opening it never waits
   on a provider. At most four rows are asked at a time. Answers are kept for 10 minutes and a failure for 1, as for a site, and

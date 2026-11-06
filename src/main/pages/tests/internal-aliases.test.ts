@@ -13,10 +13,13 @@ describe('aliasToInternal', () => {
     ['about:task-manager', 'tasks', '/'],
     ['about:settings', 'settings', '/'],
     ['chrome://history', 'history', '/'],
-    ['chrome://extensions/', 'integrations', '/type/extension'],
-    ['chrome://extensions', 'integrations', '/type/extension'],
-    ['about:extensions', 'integrations', '/type/extension'],
-    ['CHROME://Extensions/Shortcuts', 'integrations', '/type/extension/shortcuts'],
+    ['chrome://extensions/', 'settings', '/integrations/type/extension'],
+    ['chrome://extensions', 'settings', '/integrations/type/extension'],
+    ['about:extensions', 'settings', '/integrations/type/extension'],
+    ['CHROME://Extensions/Shortcuts', 'settings', '/integrations/type/extension/shortcuts'],
+    ['chrome://integrations', 'settings', '/integrations'],
+    ['about:integrations', 'settings', '/integrations'],
+    ['chrome://integrations/type/web3-score', 'settings', '/integrations/type/web3-score'],
     ['chrome://settings/search', 'settings', '/search'],
     ['about:tasks', 'tasks', '/']
   ])('reads %s as orivon://%s%s', (input, page, path) => {

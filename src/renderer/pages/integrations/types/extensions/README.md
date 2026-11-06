@@ -1,15 +1,15 @@
-# `src/renderer/pages/integrations/types/extensions/`: the Extensions type of `orivon://integrations`
+# `src/renderer/pages/integrations/types/extensions/`: the Extensions type of `orivon://settings/integrations`
 
-**What lives here.** The views of the Extensions type, drawn under its name in the Integrations page at
-`/type/extension`: the list of installed extensions, `/type/extension/details?id=` and `/type/extension/shortcuts`.
+**What lives here.** The views of the Extensions type, drawn under its name in the Integrations section of Settings at
+`/integrations/type/extension`: the list of installed extensions, `/type/extension/details?id=` and `/type/extension/shortcuts`.
 `view.ts` is the type's view (`extensionsView` in the page's `TYPE_VIEWS`): it draws the type's name, its two tabs and the
 view the address names, and gives that view the page's state and its own context. `router.ts` turns the path below
 `/type/extension` into a place and back, `state.ts` holds what main last sent, and `types.ts` says what a view, a details
 section and a card badge are. `registry.ts` lists them, one line each: `EXTENSION_VIEWS`, `DETAIL_SECTIONS` and
 `CARD_BADGES`. `views/` holds a view per place (the list, the details, the shortcuts page), the three chips a card shows
-(`views/chips.ts`) and `extensions.css`, which the Integrations stylesheet imports; `sections/` holds the details sections
+(`views/chips.ts`) and `extensions.css`, which the Integrations stylesheet imports and which applies inside the section's body only; `sections/` holds the details sections
 that are not part of a view's file. The main side is [`../../../../../main/extensions/`](../../../../../main/extensions/)'s
-`extensions-domain.ts`, which the page asks for the list and the details (its `pages` is `integrations`).
+`extensions-domain.ts`, which the page asks for the list and the details (its `pages` is `settings`). A view reads where it is from its context's `address()`, never from `location`: the address belongs to Settings.
 
 **Tied to Electron, entirely.** A sandboxed page; it reaches main only through the internal bridge.
 
@@ -26,8 +26,8 @@ of the path `extensionsPath` builds in main's `internal-pages.ts`.
 ## Design notes
 
 **`orivon://extensions` names this type.** The address bar, a link, a saved tab and
-`chrome://extensions` all read `orivon://extensions/<rest>` as `orivon://integrations/type/extension/<rest>`
-(`MOVED_PAGES` in main's `internal-pages.ts`), and the page itself is only `integrations`.
+`chrome://extensions` all read `orivon://extensions/<rest>` as `orivon://settings/integrations/type/extension/<rest>`
+(`MOVED_PAGES` in main's `internal-pages.ts`), and the page itself is only `settings`.
 
 **A feature adds a line, not a branch.** A details section, a card badge or a view is one entry in `registry.ts`, and
 the main side adds what it shows through `DETAIL_PARTS` and `ROW_PARTS`, so a feature never edits the list or the

@@ -7,7 +7,7 @@ import { base58btc } from 'multiformats/bases/base58'
 import { base36 } from 'multiformats/bases/base36'
 import * as Digest from 'multiformats/hashes/digest'
 import { dnsName } from '../resolution/dns-name.js'
-import { isAbsoluteUrlOf, parseArweaveId, parseMagnet } from '../resolution/pointer-text.js'
+import { isAbsoluteUrlOf, parseArweaveId, parseEthUrl, parseMagnet } from '../resolution/pointer-text.js'
 import type { ContentPointer } from '../resolution/records.js'
 import { ipnsPointer, swarmPointerOfReference } from './contenthash.js'
 import type { TextRecordType } from './record-keys.js'
@@ -110,6 +110,10 @@ export function parseTextRecord (type: TextRecordType, value: string): ContentPo
     case 'magnet': {
       const magnet = parseMagnet(value)
       return magnet === undefined ? undefined : { kind: 'magnet', ...magnet }
+    }
+    case 'ethfs': {
+      const pointer = parseEthUrl(value)
+      return pointer === undefined ? undefined : { kind: 'ethfs', pointer }
     }
     case 'https':
     case 'http':

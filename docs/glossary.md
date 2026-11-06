@@ -147,12 +147,14 @@ pinned, so later host compromise cannot silently swap code (`ADR-0006`).
 loopback, with no verification.
 
 **Contenthash**: the ENS record naming what a name's site is, ENSIP-7: an IPFS CID, an IPNS key,
-or a DNS name to follow through DNSLink. It is the name's Site Owner Default.
+or a DNS name to follow through DNSLink; Orivon also reads one that starts with the bytes of `eth://` and holds the address of an EthFS file. It is the name's Site Owner Default.
+
+**EthFS**: the contract that keeps files on Ethereum (`FileStore`). A File is named by a pointer, the address of its data contract, which commits to its bytes; `eth://0x<pointer>` is the address of one, and Orivon loads it as a one-file page, every byte checked against the pointer.
 
 **Record**: one pointer a name carries to where its site is, with a type (`contenthash`, `ipfs`, `bzz`,
-`arw`, `magnet`, `https`, `http`, `ddoc`, `link`), the key it was read from and a provenance. An ENS name
+`arw`, `magnet`, `ethfs`, `https`, `http`, `ddoc`, `link`), the key it was read from and a provenance. An ENS name
 carries its records beside its contenthash as text records under `content.ipfs`, `content.bzz`,
-`content.arw`, `content.magnet`, `content.https`, `content.http` and `content.ddoc`; the ENSIP-5 `url` record
+`content.arw`, `content.magnet`, `content.ethfs`, `content.https`, `content.http` and `content.ddoc`; the ENSIP-5 `url` record
 is a `link`, shown and never loaded. A `ddoc` record is a check on the files, not a source of them
 (`ADR-TBD-a-name-loads-from-several-records-in-the-order-the-person-sets`).
 
@@ -161,7 +163,7 @@ or the first `/ipfs/` or `/ipns/` DNSLink value of a DNS name in DNSLink's sort 
 is one the person has chosen to accept. Its row is the first in the recommended order of Load sites from.
 
 **Source row**: one line of the table under Loading in Integrations: the Site Owner Default,
-Orivon's IPFS node, Orivon's Swarm node, the public IPFS gateways, a site's server over HTTPS, a site's server
+Orivon's IPFS node, Orivon's Swarm node, EthFS Files on Ethereum, the public IPFS gateways, a site's server over HTTPS, a site's server
 over HTTP. A row has a mode, On, Ask or Off. A load tries the rows in the person's order and uses the first
 that serves a record of its type; Ask stops the load and offers the row for that one load. Surfaces name a row
 by the words the table gives it, never by its id.

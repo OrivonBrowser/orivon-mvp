@@ -11,12 +11,19 @@ import { DEFAULT_LOAD_ORDER } from '../../resolution/load-order.js'
 import type { LoadRow } from '../../resolution/load-order.js'
 import type { ProtocolRegistry, ResolvedName, WalkedSite } from '../../registry.js'
 import { Slots } from '../../resolution/slots.js'
-import type { FetchRoute, LoadChoice, TunnelRoute } from '../protocol.js'
+import type { FetchRoute, LoadChoice } from '../protocol.js'
 import { choiceKey, NO_CHOICE } from './load-choice-of.js'
 import { CrossCheck, secondCandidateOf } from './cross-check.js'
 import { loadableTypes, servedAs } from './site-facts.js'
-import { NO_PROGRESS } from '../../resolution/progress.js'
-import type { LoadProgress } from '../../resolution/progress.js'
+import { NO_PROGRESS, openStep } from '../../resolution/progress.js'
+import type { LoadProgress, StepHandle } from '../../resolution/progress.js'
+import type { TunnelLatch } from '../tunnel-latch.js'
+
+/** A tunnel a load may wait on: what the person calls it, and the latch that says whether a request through it has been answered yet. */
+export interface TunnelOfTable {
+  readonly name: string
+  readonly latch: Pick<TunnelLatch, 'hasAnswered' | 'watch'>
+}
 
 /** How long a proven name stays fresh -- served with no re-check at all. */
 export const SITE_TTL_MS = 2 * 60_000
@@ -34,6 +41,8 @@ export const FAILURE_TTL_MS = 5_000
 export const MOUNT_TIMEOUT_MS = 45_000
 /** Names kept at once, the least recently used dropped first: any page can make the host look up any number of names. */
 export const MAX_SITES = 64
+/** What the wait for a tunnel that has answered nothing yet says: the first connection through it is the slow one. */
+const CONNECTING_WORDS = 'Opening the first connection; this can take a minute or more'
 /** After the deadline aborts a mount, how long the mount has to say why it stopped before the deadline answers for it. */
 const ABORT_GRACE_MS = 200
 /** Names being proven at once. The rest wait, inside their own deadline. */
@@ -41,12 +50,8 @@ export const MAX_CONCURRENT_MOUNTS = 4
 /** How many names one principal's reads may have being proven at once, in a table that gives each partition a share: a principal that asks for many names nobody serves fills its own queue, not the slots every other principal's reads wait for. */
 export const MAX_MOUNTS_PER_PRINCIPAL = 1
 
-/**
- * Whether a mounted site must be mounted again for a page load the person starts: one a yes loaded (`ServedFrom.reason`: no other
- * mount gives one, and the next load asks again), and one served while the person has just said yes to another row for this site.
- */
-export const mustRemount = (site: MountedSite, consented: string | undefined): boolean =>
-  site.servedFrom?.reason !== undefined || (consented !== undefined && consented !== site.servedFrom?.source)
+/** What a mount was doing when its time ran out: the log says it, so a name that never loads says where it stopped. */
+type MountStage = 'waiting for a free slot' | 'proving the name' | 'loading its content'
 
 export interface SiteRecord {
   readonly site: MountedSite
@@ -133,7 +138,9 @@ export class Sites {
     /** The mounts one partition may have being proven at once, of the shared slots; absent, a partition may fill them. A mount kept in no partition is never held to it. */
     private readonly mountsPerPartition?: number,
     /** The steps of a page load of `host` in `partition`, kept and told to whoever watches. Absent: no load is watched. */
-    private readonly progressOf: (host: string, partition: string) => LoadProgress = () => NO_PROGRESS
+    private readonly progressOf: (host: string, partition: string) => LoadProgress = () => NO_PROGRESS,
+    /** The tunnel this table's loads leave through, when it is one: a watched load that finds it has carried nothing yet lists the wait for it. Absent: a direct table. */
+    private readonly tunnel?: TunnelOfTable
   ) {}
 
   /** The person changed the order: no mount made under the old one is served again. */
@@ -386,15 +393,19 @@ export class Sites {
   /** `watched`: the mount is for a page load the person started, so its steps are listed (`progressOf`); an update check, a re-prove and a fixed load list none. */
   private async mount (host: string, partition: string | undefined, choice: LoadChoice, fixed: FixedLoad | undefined, watched = false): Promise<SiteRecord> {
     const progress = watched && partition !== undefined && fixed === undefined ? this.progressOf(host, partition) : NO_PROGRESS
+    this.listConnecting(progress)
     const controller = new AbortController()
     const timeoutMs = typeof this.timeoutMs === 'function' ? this.timeoutMs() : this.timeoutMs
     // The walk's own deadline falls after the abort below, so the row that runs out of time is ended by the abort and keeps its own words.
     const deadlineAt = Date.now() + timeoutMs + ABORT_GRACE_MS
     const order = this.order
     let timer: ReturnType<typeof setTimeout> | undefined
+    let stage: MountStage = 'waiting for a free slot'
     const work = this.inTurn(partition, async () => await this.mounting.run(async () => {
       controller.signal.throwIfAborted()
+      stage = 'proving the name'
       const resolved = fixed?.names ?? await this.registry.resolve(host, controller.signal, progress)
+      stage = 'loading its content'
       const { site, candidates } = await this.registry.walk(resolved.name, resolved.records, {
         order,
         signal: controller.signal,
@@ -416,6 +427,7 @@ export class Sites {
     }))
     const deadline = new Promise<never>((_resolve, reject) => {
       timer = setTimeout(() => {
+        console.error(`[verifier] a name was not verified within ${String(timeoutMs / 1000)} s while ${stage}`)
         controller.abort()
         // A walk that gives the person a way on when its time runs out (an offer of a source) says so in the instant the abort reaches it.
         work.then(() => {}, (error: unknown) => { if (error instanceof SourceOffered) reject(error) })
@@ -423,13 +435,43 @@ export class Sites {
       }, timeoutMs)
     })
     try {
-      return await Promise.race([deadline, work])
+      const mounted = await Promise.race([deadline, work])
+      return mounted
     } catch (error) {
       progress.end('failed')
       throw error
     } finally {
       clearTimeout(timer)
     }
+  }
+
+  /**
+   * Watches the tunnel for a load that starts while nobody has used it yet: the wait is listed as the load's first step when a request goes out
+   * through the tunnel, and ended at the first answer. The request is not tied to the load, so a load watching a cold tunnel lists the step once any
+   * request of the table goes out through it, its own (a name, a record, the document the server reads after the mount) or another load's; a load
+   * that sends none before the tunnel answers lists none. The watch lasts until the tunnel answers or the load ends. A joined mount shares the step of
+   * the load that began it; a table that is no tunnel's, a tunnel that has answered, and a load nobody watches list none.
+   */
+  private listConnecting (progress: LoadProgress): void {
+    const { tunnel } = this
+    if (tunnel === undefined || progress === NO_PROGRESS || tunnel.latch.hasAnswered()) return
+    let step: StepHandle | undefined
+    const watching: Array<() => void> = []
+    const stop = (): void => { watching.splice(0).forEach((off) => { off() }) }
+    watching.push(
+      tunnel.latch.watch({
+        asked: () => {
+          if (step !== undefined) return
+          step = openStep(progress, { stage: 'route', by: tunnel.name, label: `Connecting through ${tunnel.name}` })
+          step?.report(CONNECTING_WORDS)
+        },
+        answered: () => {
+          step?.done('connected')
+          stop()
+        }
+      }),
+      progress.onChange(() => { if (progress.snapshot().ended !== undefined) stop() })
+    )
   }
 }
 
@@ -448,49 +490,4 @@ export interface FixedSites {
 /** What the server reads: also `latest`, for a request that names the root it reads (an install's), which asks where the name points now. */
 export interface ServedSites extends SiteSource {
   latest: (host: string, partition: string | undefined, route?: FetchRoute, retry?: boolean, choice?: LoadChoice) => Promise<SiteRecord>
-}
-
-/**
- * One `Sites` for each route, so a name a website in a tunnel's profile mounted is proved and read through that tunnel and is
- * never the record a direct website is served from, nor one the other tunnel's websites are served from. A tunnel's `Sites` is
- * made at the first request that names it.
- */
-export class RoutedSites implements ServedSites, FixedSites {
-  private readonly tunnels = new Map<TunnelRoute, Sites>()
-
-  constructor (private readonly direct: Sites, private readonly tunnel: (route: TunnelRoute) => Sites) {}
-
-  private for (route: FetchRoute | undefined): Sites {
-    if (route === undefined || route === 'direct') return this.direct
-    let sites = this.tunnels.get(route)
-    if (sites === undefined) {
-      sites = this.tunnel(route)
-      this.tunnels.set(route, sites)
-    }
-    return sites
-  }
-
-  async get (host: string, partition: string | undefined, route?: FetchRoute, retry = false, fresh = false, choice: LoadChoice = NO_CHOICE): Promise<SiteRecord> {
-    return await this.for(route).get(host, partition, retry, fresh, choice)
-  }
-
-  async latest (host: string, partition: string | undefined, route?: FetchRoute, retry = false, choice: LoadChoice = NO_CHOICE): Promise<SiteRecord> {
-    return await this.for(route).latest(host, partition, retry, choice)
-  }
-
-  async proveNow (host: string, partition: string, route?: FetchRoute, choice: LoadChoice = NO_CHOICE): Promise<SiteRecord> {
-    return await this.for(route).proveNow(host, partition, choice)
-  }
-
-  async getRecords (label: string, load: FixedLoad, partition: string, route?: FetchRoute): Promise<SiteRecord> {
-    return await this.for(route).getRecords(label, load, partition)
-  }
-
-  async current (host: string, partition: string, route?: FetchRoute, choice: LoadChoice = NO_CHOICE): Promise<SiteRecord | undefined> {
-    return await this.for(route).current(host, partition, choice)
-  }
-
-  async held (host: string, partition: string, route: FetchRoute | undefined, root: string): Promise<SiteRecord | undefined> {
-    return await this.for(route).held(host, partition, root)
-  }
 }

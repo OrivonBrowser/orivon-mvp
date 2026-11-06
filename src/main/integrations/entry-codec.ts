@@ -203,16 +203,24 @@ export const rowKey = (entry: IntegrationEntry): string => `${entry.id}\n${entry
 export interface UnreadItem {
   readonly index: number
   readonly position: number
+  /** Set on a row or record this build can read that stands past the cap: kept as the file has it, and never acting. */
+  readonly past?: true
 }
+
+/** How the items a file keeps hold an id: by one this build cannot read, or only by readable ones past the cap, which it reads no further. */
+export type UnreadHold = 'unreadable' | 'past-cap'
 
 /**
  * The installed rows a file lists, in file order, and the index in the list each came from. An item that does not hold, or repeats an earlier
  * row, is dropped and counted; the ones that are objects and do not hold are also named in `unread`, for the store to keep as they are. Every
  * item is read, wherever it stands: the cap bounds the rows this build reads and writes, not the rows it keeps. When more than `MAX_ROWS` rows hold,
- * the newest `MAX_ROWS` are the rows and the older ones are named in `unread` too, so the row the person added last is the one that acts.
+ * the last `MAX_ROWS` in the order the file lists them are the rows and the older ones are named in `unread` too (marked `past`). The file lists rows in
+ * the order the registry keeps them, which is not always the order they were added in, and `grants.json` lists records by when each principal was
+ * first granted, so over the cap the two files can keep different integrations as their newest. `past` is how many of the items in `unread` are such
+ * rows, which this build can read, and not rows it cannot.
  */
-export function parseInstalledEntries (list: unknown): { readonly entries: IntegrationEntry[], readonly indexes: number[], readonly dropped: number, readonly unread: UnreadItem[] } {
-  if (!Array.isArray(list)) return { entries: [], indexes: [], dropped: 0, unread: [] }
+export function parseInstalledEntries (list: unknown): { readonly entries: IntegrationEntry[], readonly indexes: number[], readonly dropped: number, readonly unread: UnreadItem[], readonly past: number } {
+  if (!Array.isArray(list)) return { entries: [], indexes: [], dropped: 0, unread: [], past: 0 }
   const entries: IntegrationEntry[] = []
   const indexes: number[] = []
   const unread: UnreadItem[] = []
@@ -231,9 +239,9 @@ export function parseInstalledEntries (list: unknown): { readonly entries: Integ
     indexes.push(index)
   }
   const older = Math.max(0, entries.length - MAX_ROWS)
-  if (older === 0) return { entries, indexes, dropped, unread }
+  if (older === 0) return { entries, indexes, dropped, unread, past: 0 }
   entries.splice(0, older)
-  const demoted = indexes.splice(0, older).map((index): UnreadItem => ({ index, position: 0 }))
-  const kept = [...unread.map(({ index, position }): UnreadItem => ({ index, position: Math.max(0, position - older) })), ...demoted].sort((a, b) => a.index - b.index)
-  return { entries, indexes, dropped: dropped + older, unread: kept }
+  const demoted = indexes.splice(0, older).map((index): UnreadItem => ({ index, position: 0, past: true }))
+  const kept = [...unread.map((item): UnreadItem => ({ ...item, position: Math.max(0, item.position - older) })), ...demoted].sort((a, b) => a.index - b.index)
+  return { entries, indexes, dropped: dropped + older, unread: kept, past: older }
 }

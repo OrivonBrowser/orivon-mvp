@@ -14,10 +14,14 @@ export interface Problem {
   readonly since: number
 }
 
-/** The reasons a failed leg is listed as a problem: a leg that ended for want of its address is no fault of a service, and its record tells the person. */
-const NOTABLE: readonly StopReason[] = ['check-failed', 'fee-not-covered', 'rule-broken', 'pays-less', 'deadline-passed', 'delivered-less', 'quote-unavailable', 'network-failed', 'no-executor']
+/** The reasons a failed leg is listed as a problem: a leg that ended for want of its address, for a network fee its address cannot cover, or because a wait for the person lapsed at the site's deadline (`wait-lapsed`), is no fault of a service. */
+const NOTABLE: readonly StopReason[] = ['check-failed', 'rule-broken', 'pays-less', 'deadline-passed', 'delivered-less', 'quote-unavailable', 'network-failed', 'no-executor']
+
+/** The reasons a payment waits for the person with nothing a service did: a step waiting for the network fee is told on its own card, and no health row is about it. */
+const FAULTLESS_WAITS: readonly string[] = ['fee-not-covered']
 
 export interface ProblemSources {
+  readonly payments: readonly StoredPayment[]
   readonly parked: ReadonlyMap<string, ParkReason>
   readonly slow: ReadonlySet<string>
   /** The payments whose current leg waits for the file of Lightning swaps to be readable. */
@@ -29,7 +33,8 @@ export interface ProblemSources {
   readonly unreadableSince: number
 }
 
-export function problemsOf (payments: readonly StoredPayment[], sources: ProblemSources): readonly Problem[] {
+export function problemsOf (sources: ProblemSources): readonly Problem[] {
+  const { payments } = sources
   const out: Problem[] = []
   for (const payment of payments) {
     const stoppedAt = payment.legs.findIndex((leg) => leg.state === 'failed')
@@ -37,8 +42,9 @@ export function problemsOf (payments: readonly StoredPayment[], sources: Problem
     const stored = payment.legs[current]
     if (stored === undefined) continue
     const waiting = sources.parked.get(payment.id)
-    if (waiting !== undefined) out.push({ paymentId: payment.id, facilitator: stored.leg.facilitator, reason: waiting, since: stored.since })
-    else if (stored.state === 'failed' && stored.stop !== undefined && NOTABLE.includes(stored.stop)) out.push({ paymentId: payment.id, facilitator: stored.leg.facilitator, reason: stored.stop, since: stored.since })
+    if (waiting !== undefined) {
+      if (!FAULTLESS_WAITS.includes(waiting)) out.push({ paymentId: payment.id, facilitator: stored.leg.facilitator, reason: waiting, since: stored.since })
+    } else if (stored.state === 'failed' && stored.stop !== undefined && NOTABLE.includes(stored.stop)) out.push({ paymentId: payment.id, facilitator: stored.leg.facilitator, reason: stored.stop, since: stored.since })
     else if (sources.slow.has(payment.id)) out.push({ paymentId: payment.id, facilitator: stored.leg.facilitator, reason: 'slow', since: stored.since })
   }
   for (const payment of payments) {

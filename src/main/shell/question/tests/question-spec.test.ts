@@ -162,11 +162,41 @@ describe('the rows a question may carry', () => {
     expect(normaliseSpec(spec({ risk: 'green' as never })).risk).toBeUndefined()
   })
 
+  it('keeps the look of a badge when every field of it reads again, and drops a look altered on the way', () => {
+    const look = { by: 'Attila', level: 4 as const, graded: undefined, added: { id: 'audited', label: 'Audited', tone: '#2563eb', ink: { light: '#1e3a8a', dark: '#bfdbfe' }, icon: undefined, note: undefined } }
+    expect(normaliseSpec(spec({ badge: { level: 4, by: 'Attila', look } })).badge).toEqual({ level: 4, by: 'Attila', look })
+    const altered = { ...look, added: { ...look.added, tone: 'red' } }
+    expect(normaliseSpec(spec({ badge: { level: 4, by: 'Attila', look: altered } })).badge).toEqual({ level: 4, by: 'Attila' })
+    expect(normaliseSpec(spec({ badge: { level: null, look } })).badge).toEqual({ level: null })
+  })
+
+  it('keeps the mark of an integration asker as the mark reads again, and the level and provider as the mark names them', () => {
+    expect(normaliseSpec(spec({ badge: { level: 4, by: 'Attila', integration: { level: 4, by: 'Attila' } } })).badge).toEqual({ level: 4, by: 'Attila', integration: { level: 4, by: 'Attila' } })
+    expect(normaliseSpec(spec({ badge: { level: null, integration: { level: null, why: 'no-score' } } })).badge).toEqual({ level: null, integration: { level: null, why: 'no-score' } })
+    // The mark speaks for the badge: a level or provider beside it that says otherwise is not kept.
+    expect(normaliseSpec(spec({ badge: { level: 1, by: 'Kann', integration: { level: 4, by: 'Attila' } } })).badge).toEqual({ level: 4, by: 'Attila', integration: { level: 4, by: 'Attila' } })
+  })
+
+  it('draws no badge for an integration mark that does not read again', () => {
+    expect(normaliseSpec(spec({ badge: { level: 4, by: 'Attila', integration: { level: 9, by: 'Attila' } as never } })).badge).toBeUndefined()
+    expect(normaliseSpec(spec({ badge: { level: 4, by: 'Attila', integration: { level: null } as never } })).badge).toBeUndefined()
+  })
+
   it('keeps a badge with a level from 1 to 4 or none, and the provider only beside a level', () => {
     expect(normaliseSpec(spec({ badge: { level: 4, by: ' Attila‮ ' } })).badge).toEqual({ level: 4, by: 'Attila' })
     expect(normaliseSpec(spec({ badge: { level: null, by: 'Attila' } })).badge).toEqual({ level: null })
     expect(normaliseSpec(spec({ badge: { level: 9 as never } })).badge).toBeUndefined()
     expect(normaliseSpec(spec({ badge: { level: 3, by: '   ' } })).badge).toEqual({ level: 3 })
+  })
+
+  it('keeps an icon only as the data URL of a type the contract names, in the browser\'s own questions', () => {
+    const png = `data:image/png;base64,${'iVBORw0KGgo='}`
+    expect(normaliseSpec(spec({ icon: png })).icon).toBe(png)
+    for (const kind of ['image/webp', 'image/x-icon', 'image/svg+xml']) expect(normaliseSpec(spec({ icon: `data:${kind};base64,AAAA` })).icon).toBeDefined()
+    for (const bad of ['https://a.example/i.png', 'data:text/html;base64,AAAA', 'data:image/jpeg;base64,AAAA', 'data:image/png,%89PNG', 'data:image/png;base64,AAAA"onerror="x', 'data:image/png;base64,', 'javascript:alert(1)', `data:image/png;base64,${'A'.repeat(90_000)}`]) {
+      expect(normaliseSpec(spec({ icon: bad })).icon, bad.slice(0, 40)).toBeUndefined()
+    }
+    expect(normaliseSpec(spec({ kind: 'page-confirm', icon: png })).icon).toBeUndefined()
   })
 
   it('keeps at most MAX_FACTS facts, cleaned, none empty', () => {
@@ -205,5 +235,10 @@ describe('the rows a question may carry', () => {
     expect(plain).toMatchObject({ risk: undefined, badge: undefined, facts: [], options: undefined, doublePressWhenRisky: [], doubleNote: '' })
     const full = viewOf('q', normaliseSpec(spec({ risk: 'high', badge: { level: 4, by: 'Attila' }, facts: ['A: b'], doublePress: [0], doublePressNote: 'Press Allow twice' })))
     expect(full).toMatchObject({ risk: 'high', badge: { level: 4, by: 'Attila' }, facts: ['A: b'], doublePress: [0], doubleNote: 'Press Allow twice' })
+  })
+
+  it('hands the view the icon main kept, and none otherwise', () => {
+    expect(viewOf('q', normaliseSpec(spec()))).not.toHaveProperty('icon')
+    expect(viewOf('q', normaliseSpec(spec({ icon: 'data:image/png;base64,AAAA' }))).icon).toBe('data:image/png;base64,AAAA')
   })
 })

@@ -9,7 +9,7 @@ import { createPaymentRulesSettings } from '../../payments/payment-rules-setting
 import { createPaymentRulesStore, paymentRulesPath } from '../../payments/payment-rules-store.js'
 import { profile } from './support.js'
 
-const caller = { page: 'integrations' as const, contents: {} as WebContents }
+const caller = { page: 'settings' as const, contents: {} as WebContents }
 const quiet = (): void => {}
 const never = { kind: 'never-custodial' }
 

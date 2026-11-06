@@ -40,6 +40,7 @@ const REASONS: Readonly<Record<string, string>> = {
   'unknown-create': 'That new account was not kept. Start again.',
   'no-phrase': 'This account holds no recovery phrase.',
   unavailable: 'The wallet is not ready yet. Try again in a moment.',
+  'list-unreadable': 'A file of your integrations cannot be used, so nothing was changed. Integrations, Health says which file and how to go on.',
   'invalid-request': 'Something went wrong. Nothing was changed.',
   'not-connected': 'That site is no longer connected.',
   'unknown-list': 'That path is not one this account can use.',
@@ -51,7 +52,15 @@ const REASONS: Readonly<Record<string, string>> = {
 export const SITE_REASONS: Readonly<Record<string, string>> = {
   'not-saved': 'Your change could not be saved, so nothing was changed.',
   'not-ended': 'That site could not be fully disconnected. Try again.',
+  'nothing-kept': 'There is nothing left to set aside.',
+  'copy-failed': 'The file could not be copied, so nothing was set aside. The file is as it was.',
   'invalid-label': 'That name cannot be used. Use one line of 1 to 60 characters.'
+}
+
+/** What the page says once items are set aside: how many, and where the copy of the whole file is. */
+export function setAsideWords (items: number, copy: string, wholeFile: boolean): string {
+  const what = wholeFile ? 'The connections file was set aside and a new one started' : `Set aside ${String(items)} ${items === 1 ? 'item' : 'items'}`
+  return `${what}. A copy of the whole file is kept as ${copy} in the wallet folder of your profile.`
 }
 
 /** The line for a refusal reply, or null when the reply is not one. An empty line means nothing is to be said. */

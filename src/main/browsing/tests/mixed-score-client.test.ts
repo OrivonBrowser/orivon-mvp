@@ -232,7 +232,7 @@ describe('one integration, mixed', () => {
     expect(client.integrationKnown(SWAP)).toBeUndefined()
     await client.integrationFor(SWAP)
     const asks = asked.length
-    expect(client.integrationKnown(SWAP)).toEqual({ level: 2, by: 'Kann', mark: 'kann-seal', warnings: [], security: null })
+    expect(client.integrationKnown(SWAP)).toEqual({ level: 2, by: 'Kann', address: SECOND.address, mark: 'kann-seal', warnings: [], security: null })
     expect(asked).toHaveLength(asks)
     expect(client.integrationKnown(SIBLING)).toBeUndefined()
   })
@@ -247,6 +247,7 @@ describe('one integration, mixed', () => {
     expect(client.integrationKnown(SWAP)).toEqual({
       level: 4,
       by: 'Attila',
+      address: FIRST.address,
       warnings: [{ by: 'Kann', kind: 'drainer' }],
       security: { by: 'Kann', level: 1, note: 'signs blind', answered: 2 }
     })

@@ -1,8 +1,11 @@
+import { writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Integration } from '../../../contracts/index.js'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import { validateModule } from '../../../standards/validate-module.js'
 import { deleteSiteData, integrationsStep, releasedStep } from '../../web3site-data/delete-site-data.js'
+import { blockedWords } from '../blocked-lists.js'
 import { add, addWidget } from '../../../integrations/registry-edit.js'
 import { keysOf } from '../../../integrations/registry-model.js'
 import { librariesOf, providedBy } from '../install-entry-points.js'
@@ -187,5 +190,34 @@ describe('Delete of a site that added integrations', () => {
     expect(made.ledger.has(VISITOR, TRADE, 'read')).toBe(false)
     expect(() => made.use.authorize(VISITOR, TRADE, 'broadcastTransaction', [new Uint8Array(1)])).toThrow(/denied|not granted/i)
     expect(() => made.use.authorize(VISITOR, TRADE, 'getBlockHeight', [])).toThrow()
+  })
+})
+
+describe('Delete of a site whose integrations cannot be removed because a file of the registry cannot be used', () => {
+  it.each([
+    ['grants.json', JSON.stringify({ version: 2, grants: [{ principal: 'integration:https://newer.example#thing', future: true }] })],
+    ['builtins.json', JSON.stringify({ version: 2, entries: [] })]
+  ])('tells it in its own words, with the restart and the way out, and never Try again, when %s is a newer version\'s', async (name, text) => {
+    const first = await installedAll()
+    writeFileSync(join(first.userData, 'integrations', name), text)
+    const made = createRig({ userData: first.userData, site: first.site })
+    rigs.push(made)
+    expect(made.integrations.blockedFiles()).toEqual([name])
+    const steps: string[] = []
+    const plan = {
+      refusals: [],
+      steps: [integrationsStep({
+        providedBy: (origin) => providedBy(made.integrations, origin),
+        chosen: providedBy(made.integrations, ORIGIN).map((entry) => entry.id),
+        remove: async (id) => await removeIntegration({ ...depsOf(made), endHost: async () => { steps.push('end') } }, id)
+      })]
+    }
+    const report = await deleteSiteData(plan, ORIGIN)
+    expect(report).toEqual({ ok: false, failed: [], later: [`Orivon could not remove the integrations you chose, so they are still installed. ${blockedWords([name as 'grants.json'])}`] })
+    expect(steps).toEqual([])
+    expect(providedBy(made.integrations, ORIGIN)).toHaveLength(3)
+    const told = report.ok ? [] : report.later ?? []
+    expect(told.join(' ')).not.toContain('Try again')
+    expect(told.join(' ')).toContain('Start with a new list')
   })
 })

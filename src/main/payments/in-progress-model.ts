@@ -22,7 +22,7 @@ import { isFinishedState, RUN_STATES } from './leg-states.js'
 import { legacyItems, repeatsAnywhere, repeatsMember, sameJson } from './kept-file.js'
 
 /** Why a leg ended or waits, as a fixed code. Each has Orivon's own words (`payments-view.ts`); a service's error text is never kept. */
-export const STOP_REASONS = ['rejected', 'interrupted', 'check-failed', 'fee-not-covered', 'rule-broken', 'pays-less', 'deadline-passed', 'delivered-less', 'quote-unavailable', 'network-failed', 'no-executor', 'waiting-signature', 'waiting-refund', 'waiting-refund-account', 'address-held'] as const
+export const STOP_REASONS = ['rejected', 'interrupted', 'check-failed', 'fee-not-covered', 'rule-broken', 'pays-less', 'deadline-passed', 'wait-lapsed', 'delivered-less', 'quote-unavailable', 'network-failed', 'no-executor', 'waiting-signature', 'waiting-refund', 'waiting-refund-account', 'address-held'] as const
 export type StopReason = (typeof STOP_REASONS)[number]
 
 export interface StoredLeg {

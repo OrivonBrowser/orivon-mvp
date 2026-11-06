@@ -75,7 +75,7 @@ describe('the three types in the page', () => {
     for (const type of ['account', 'crypto', 'address-list'] as const) {
       expect(infoFor(type)?.type).toBe(type)
       expect(TYPE_VIEWS[type]).toBeDefined()
-      expect(placeFor(`/type/${type}`).place).toEqual({ view: 'type', type })
+      expect(placeFor(`/integrations/type/${type}`).place).toEqual({ view: 'type', type })
     }
     expect(TYPES[0]?.type).toBe('network-node')
   })

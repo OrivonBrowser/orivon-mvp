@@ -6,6 +6,16 @@ import type { IntegrationGroup, IntegrationRow, IntegrationType, RowHealth, Snap
 /** A row, told apart from the others of its integration by its key. */
 export const rowKey = (row: Pick<IntegrationRow, 'id' | 'key'>): string => `${row.id}\n${row.key}`
 
+/** `snapshot` with the icon main vetted for each installed integration set on every one of its rows, so a view reads it beside the mark a built-in names. */
+export function withIcons (snapshot: Snapshot): Snapshot {
+  const icons = snapshot.icons
+  if (icons === undefined) return snapshot
+  return { ...snapshot, rows: snapshot.rows.map((row) => {
+    const iconUrl = row.builtIn || !Object.hasOwn(icons, row.id) ? undefined : icons[row.id]
+    return iconUrl === undefined ? row : { ...row, iconUrl }
+  }) }
+}
+
 /**
  * A row as one group draws it. A row listed under a key it serves is drawn again there, so what names its elements for the
  * keyboard and for a drag adds the group's key; under its own key the place is the row's key.
@@ -114,6 +124,8 @@ export function refusalWords (reason: string, detail?: string): string {
     case 'not-switchable': return 'A payment is never available in a private window.'
     case 'host-running': return 'It is still running for a site. Close that site and try again.'
     case 'not-saved': return 'That change could not be saved.'
+    case 'no-room': return 'Nothing was removed: the list of libraries has no room left to keep safe the copies beside this one. Removing copies this page shows as not in the list may make room. Otherwise close Orivon, move index.json out of the libraries folder of the profile and start it again: the copies stay, and are then listed here as not in the list.'
+    case 'list-unreadable': return detail ?? 'A file of your integrations cannot be used, so nothing is changed. Open the version of Orivon that can read it, or start with a new list in Health and start Orivon again.'
     case 'unavailable': return 'This cannot be done in this build.'
     case 'failed': return detail ?? 'That could not be done.'
     default: return 'That could not be done.'
@@ -162,7 +174,7 @@ export function problemRows (snapshot: Snapshot): IntegrationRow[] {
 }
 
 /** Whether any integration needs the person: the sidebar's Health item shows the amber dot. */
-export const needsAttention = (snapshot: Snapshot): boolean => problemRows(snapshot).length > 0
+export const needsAttention = (snapshot: Snapshot): boolean => snapshot.blocked !== undefined || problemRows(snapshot).length > 0
 
 /** What a card of the Health view says and offers for a row. */
 export interface HealthCard {

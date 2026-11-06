@@ -19,7 +19,8 @@ import { createIpfsAddressResolvers } from '../../../ipfs/address-resolver.js'
 import { createRunCertificate } from '../certificate.js'
 import { MAX_BUFFERED_BYTES } from '../buffer-budget.js'
 import { createVerifierServer } from '../server.js'
-import { RoutedSites, Sites } from '../sites.js'
+import { Sites } from '../sites.js'
+import { RoutedSites } from '../routed-sites.js'
 
 const ROOT = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
 // One backing store: every request's chunks are views of it, the way requests

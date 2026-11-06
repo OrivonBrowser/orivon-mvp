@@ -54,7 +54,7 @@ export function extensionsDomain (deps: ExtensionsDomainDeps): InternalDomain {
   }
 
   return {
-    pages: ['integrations'],
+    pages: ['settings'],
     handle: async (command, caller) => {
       const request = (typeof command === 'object' && command !== null ? command : {}) as ExtensionsRequest
       switch (request.type) {

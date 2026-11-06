@@ -7,7 +7,7 @@ function fake (replies: Record<string, unknown>): { bridge: OrivonInternal, requ
   const requests: unknown[] = []
   let listener: (topic: string, payload: unknown) => void = () => {}
   const bridge = {
-    page: 'integrations',
+    page: 'settings',
     platform: 'linux',
     request: async (domain: string, command: { type: string }) => { requests.push({ domain, ...command }); return replies[`${domain}.${command.type}`] },
     onEvent: (next: typeof listener) => { listener = next; return () => {} }
