@@ -153,19 +153,6 @@ describe('a lockup that may be locked is never ended by a missed read of the cha
     expect(await executor.advance(state, r.signal)).toMatchObject({ phase: 'refund-pending', refundAfterBlock: TIMEOUT })
   })
 
-  it('fails a sent lockup that neither the node nor the swap address holds at the height a grace after the send, and sends no more bytes', async () => {
-    const r = rig()
-    const { state, executor } = await sent(r)
-    r.w.confirmations.delete(state.txid)
-    r.w.tip = TIMEOUT
-    r.w.now = NOW + REFUSAL_GRACE_MS
-    expect(await executor.advance(state, r.signal)).toEqual(state)
-    r.w.now += 1
-    expect((await executor.advance(state, r.signal)).phase).toBe('failed')
-    expect(r.w.sent).toHaveLength(1)
-    expect(r.w.settled).toEqual([])
-  })
-
   it('goes on to its refund when the node answers nothing at the height and the swap address cannot be listed but the node holds the lockup bytes', async () => {
     const r = rig()
     const { state } = await sent(r)

@@ -1,3 +1,4 @@
+import { bytesToHex } from '@noble/hashes/utils.js'
 import { describe, expect, it } from 'vitest'
 import { REFUSAL_GRACE_MS } from '../executor.js'
 import { PortError } from '../ports.js'
@@ -62,16 +63,13 @@ describe('a lockup the site stopped accepting', () => {
     expect(r.w.settled).toEqual([])
   })
 
-  it('is left for the steps that decide at the refund height, which keep its swap: waiting inside a grace of the send, and ending the leg after it without settling', async () => {
+  it('is left for the steps that decide at the refund height, which send the bytes again and keep its swap', async () => {
     const { r, executor, tried } = await timedOut()
     r.w.tip = TIMEOUT
     r.w.now = NOW + 60_000 + REFUSAL_GRACE_MS
     expect(await executor.abandon?.(tried, r.signal)).toEqual(tried)
-    expect(await executor.advance(tried, r.signal)).toEqual(tried)
-    r.w.now += 1
-    expect(await executor.abandon?.(tried, r.signal)).toEqual(tried)
-    expect(await executor.advance(tried, r.signal)).toMatchObject({ phase: 'failed' })
-    expect(r.w.sent).toHaveLength(0)
+    expect(await executor.advance(tried, r.signal)).toMatchObject({ phase: 'broadcast', broadcastAt: r.w.now })
+    expect(r.w.sent.map((raw) => bytesToHex(raw))).toEqual([tried.signedHex])
     expect(r.w.settled).toEqual([])
   })
 

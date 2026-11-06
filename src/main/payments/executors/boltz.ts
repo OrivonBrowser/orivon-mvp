@@ -18,11 +18,12 @@ import { buildSwapRefund, MAX_REFUND_FEE_RATE, REFUND_SEQUENCE } from '../../../
 import type { Lockup } from '../../../wallet/btc/swap-refund.js'
 import { classifySpend, readSpendingTransaction } from '../../../wallet/btc/swap-spend.js'
 import type { KeptSwap, BoltzSwapStore } from '../swap-store.js'
-import { abandonBitcoin, advanceBitcoin, BITCOIN_CONFIRMATIONS, signPayment } from './bitcoin-transfer.js'
+import { abandonBitcoin, advanceBitcoin, BITCOIN_CONFIRMATIONS, MEMPOOL_GIVE_UP_MS, signPayment } from './bitcoin-transfer.js'
 import type { BitcoinDeps } from './bitcoin-transfer.js'
 import type { BoltzPorts } from './boltz-ports.js'
 import type { ConfirmedLeg, LegExecutor, LegState, Payer } from './executor.js'
-import { createGraces, failed, isAbsorbing, LegError, RefundAccountError, refuse, sendRecorded, sentLately, undelivered } from './executor.js'
+import { createGraces, failed, isAbsorbing, LegError, RefundAccountError, refuse, sendRecorded, sentLately, stampSend, undelivered } from './executor.js'
+import { PortError } from './ports.js'
 
 export const BOLTZ_EXECUTOR_ID = 'boltz-swap'
 
@@ -215,7 +216,7 @@ export function createBoltzExecutor (deps: BoltzExecutorDeps): LegExecutor {
     let current = state
     let locked: boolean
     if (due) {
-      // After the refund height no more bytes are sent: a lockup the node does not hold is not locked, and stays so.
+      // After the refund height nothing is sent for a lockup that was never sent: no coin is locked to it, and none is. The bytes of one of which a send was recorded are sent again below.
       const seen = await ports.btc.confirmations(current.txid, signal).catch(() => undefined)
       if (seen === undefined) return current
       if (seen === null) {
@@ -225,8 +226,8 @@ export function createBoltzExecutor (deps: BoltzExecutorDeps): LegExecutor {
           const held = await ports.chain.raw(current.txid, signal).catch(() => null)
           if (held === null || readSpendingTransaction(held)?.txid !== current.txid) return current
         } else if (!listed.some((touch) => touch.txid === current.txid)) {
-          // A node that lags does not list a lockup it was just sent: inside the grace of a send the leg waits, and its swap is kept for the refund a late block would make due.
-          return sentLately(current, graces) ? current : failed(current, 'the coins were not on the chain when the swap could be refunded')
+          if (!sendRecorded(current, graces)) return sentLately(current, graces) ? current : failed(current, 'the coins were not on the chain when the swap could be refunded')
+          return await lockupGone(current, ports, signal)
         }
       }
       locked = true
@@ -262,6 +263,22 @@ export function createBoltzExecutor (deps: BoltzExecutorDeps): LegExecutor {
     }
     // The lockup is locked here, so the way back opens at the height even when the chain could not be read: the refund asks the chain again before it asks for a signature.
     return due ? { ...current, phase: 'refund-pending', refundAfterBlock: kept.record.timeoutBlockHeight } : current
+  }
+
+  /**
+   * A lockup of which a send was recorded, at the refund height, that neither the node nor the swap address shows: the Bitcoin direct transfer's rule for bytes a
+   * node does not list. The same bytes are sent again at every step, a send taken or timed out being a send recorded, and the leg is given up only
+   * `MEMPOOL_GIVE_UP_MS` after the later of the last send and the last time a read found it, never inside the grace of a send. Until then the swap address is
+   * read at every step, so a block that has the lockup late takes the leg on to its refund. The swap is never settled: after the give-up its record stays kept.
+   */
+  async function lockupGone (current: LegState, ports: BoltzPorts, signal: AbortSignal): Promise<LegState> {
+    const sentNow = await ports.btc.send(hexToBytes(current.signedHex), signal).then(() => 'taken' as const, (error: unknown) => error instanceof PortError && error.kind === 'unknown' ? 'unknown' as const : 'refused' as const)
+    if (sentNow !== 'refused') {
+      const stamped = stampSend(graces, current)
+      return current.phase === 'signed' && sentNow === 'taken' ? { ...stamped, phase: 'broadcast' } : stamped
+    }
+    const last = Math.max(current.broadcastAt ?? current.signedAt, current.seenAt ?? 0)
+    return deps.now() - last > MEMPOOL_GIVE_UP_MS && !sentLately(current, graces) ? failed(current, 'the coins were not on the chain when the swap could be refunded') : current
   }
 
   /**
