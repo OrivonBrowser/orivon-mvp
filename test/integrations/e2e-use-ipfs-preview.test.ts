@@ -228,8 +228,9 @@ it('[app:ipfs-code-preview-sealed] shows a folder the site kept in a tab that sa
   await preview.waitForFunction(() => document.documentElement.dataset['done'] === '1', undefined, { timeout: 30_000 })
   expect((await reportOf(preview)).before).toEqual({ local: '1', session: '1', cookie: 'seen=1', databases: ['seen'], caches: ['seen'] })
 
-  // A link to a file of its own works.
-  await preview.click('#notes')
+  // A link to a file of its own works. The page's own refused navigation (its script tried one) leaves Playwright's click waiting on a
+  // navigation that never commits, so the link is pressed from the page.
+  await preview.evaluate(() => { document.getElementById('notes')?.click() })
   await preview.waitForURL(`https://${root}.ipfs.orivon/notes/a.txt`)
   expect(await preview.evaluate(() => document.body.innerText)).toBe('tomatoes in May, beans in June')
 
