@@ -31,7 +31,7 @@ import { keepLibraries } from './library-items.js'
 import type { NodeHosting } from './node-hosting.js'
 import type { ProviderCheckDeps } from './provider-checks.js'
 import type { PublisherReader } from './publisher-reader.js'
-import { alreadyAdded, bundleUnavailable, declaredDifferently, fileMissing, moduleInvalid, notSaved, otherBundle, tooLarge, tooMany } from './run-refusals.js'
+import { alreadyAdded, bundleUnavailable, declaredDifferently, fileMissing, moduleInvalid, notSaved, otherBundle, tooLarge, tooMany, tooManyRows } from './run-refusals.js'
 import type { RunRefusal } from './run-refusals.js'
 import { offerRestart } from './restart-offer.js'
 import { oweBeforePin } from './remove-integration.js'
@@ -246,7 +246,10 @@ async function write (deps: InstallRunDeps, work: Writing, undo: (() => void | P
       return edit
     })
     written = result.ok
-    if (!result.ok) return refused(result.reason === 'duplicate' ? alreadyAdded(items.map((item) => item.declaration.name).join(', ')) : notSaved())
+    if (!result.ok) {
+      const names = items.map((item) => item.declaration.name).join(', ')
+      return refused(result.reason === 'duplicate' ? alreadyAdded(names) : result.reason === 'full' ? tooManyRows(names) : notSaved())
+    }
   } finally {
     if (dropped && !written) deps.owed?.add(plan.origin)
   }

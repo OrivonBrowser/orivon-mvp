@@ -2,8 +2,9 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { Integration } from '../../../contracts/index.js'
-import { add } from '../../../integrations/registry-edit.js'
+import { add, removeIntegration } from '../../../integrations/registry-edit.js'
 import type { ConformanceInvoke } from '../../../standards/conformance.js'
+import { MAX_ROWS } from '../entry-codec.js'
 import { createIntegrationInstall } from '../integration-install.js'
 import type { NodeHosting } from '../node-hosting.js'
 import { ORIGIN, createRig, searchDeclaration, standardDeclaration, tradeFile } from './install-rig.js'
@@ -37,7 +38,7 @@ describe('an integration whose id a row this build cannot read holds', () => {
     expect(result.outcome).toBe('refused')
     const refusals = result.outcome === 'refused' ? result.refusals : []
     expect(refusals.map((refusal) => refusal.code)).toEqual(['unreadable-entry'])
-    expect(refusals[0]?.words).toBe('This version of Orivon cannot read the entry it holds for Site search. It leaves that entry as it is, so Site search is not added again.')
+    expect(refusals[0]?.words).toBe('This version of Orivon cannot read the entry it holds for Site search, so it leaves that entry as it is and does not add Site search again. The entry stays until a version of Orivon that can read it changes it.')
     expect(made.asked).toEqual([])
     expect(made.integrations.grants.list()).toEqual([])
     expect(readFileSync(installedPath(userData), 'utf8')).toContain(KEPT)
@@ -57,6 +58,52 @@ describe('an integration whose id a row this build cannot read holds', () => {
     const made = open(userData)
     expect((await made.runner.install({ hintedUrl: ORIGIN })).outcome).toBe('installed')
     expect(readFileSync(installedPath(userData), 'utf8')).toContain(KEPT.replace('#search', '#other'))
+  })
+})
+
+describe('a profile that holds as many rows as Orivon keeps', () => {
+  const open = (userData: string): Rig => {
+    const made = createRig({ userData, site: { integrations: [searchDeclaration()] } })
+    rigs.push(made)
+    return made
+  }
+  const keptRows = (count: number): string => Array.from({ length: count }, (_, index) => `{"id":"https://kept.example#k${String(index)}","origin":"https://kept.example","type":"teleport"}`).join(',')
+  const rowsInFile = (userData: string): number => (JSON.parse(readFileSync(installedPath(userData), 'utf8')) as { entries: unknown[] }).entries.length
+
+  it('refuses an install with words that say so, and a change that would write one more, and loses none', async () => {
+    const userData = profile()
+    writeInstalled(userData, `{"version":1,"entries":[${keptRows(MAX_ROWS)}]}`)
+    const made = open(userData)
+    expect(made.integrations.roomForRows()).toBe(0)
+    const result = await made.runner.install({ hintedUrl: ORIGIN })
+    expect(result.outcome).toBe('refused')
+    const refusals = result.outcome === 'refused' ? result.refusals : []
+    expect(refusals.map((refusal) => refusal.code)).toEqual(['too-many-rows'])
+    expect(made.asked).toEqual([])
+    expect(made.integrations.change((rows) => add(rows, installedRow(searchDeclaration(), 'search', ORIGIN)))).toEqual({ ok: false, reason: 'full' })
+    expect(rowsInFile(userData)).toBe(MAX_ROWS)
+  })
+
+  it('takes the last row there is room for, and reads it back as a row, not as one it cannot read', async () => {
+    const userData = profile()
+    writeInstalled(userData, `{"version":1,"entries":[${keptRows(MAX_ROWS - 1)}]}`)
+    const made = open(userData)
+    expect(made.integrations.roomForRows()).toBe(1)
+    expect((await made.runner.install({ hintedUrl: ORIGIN })).outcome).toBe('installed')
+    expect(made.integrations.roomForRows()).toBe(0)
+    expect(rowsInFile(userData)).toBe(MAX_ROWS)
+    const reopened = open(userData)
+    expect(reopened.integrations.entries().some((entry) => entry.id === `${ORIGIN}#search`)).toBe(true)
+    expect(reopened.integrations.holdsUnreadableId(`${ORIGIN}#search`)).toBe(false)
+  })
+
+  it('gives the room back when a row is removed', async () => {
+    const userData = profile()
+    writeInstalled(userData, `{"version":1,"entries":[${keptRows(MAX_ROWS - 1)}]}`)
+    const made = open(userData)
+    expect((await made.runner.install({ hintedUrl: ORIGIN })).outcome).toBe('installed')
+    expect(made.integrations.change((rows) => removeIntegration(rows, `${ORIGIN}#search`)).ok).toBe(true)
+    expect(made.integrations.roomForRows()).toBe(1)
   })
 })
 
