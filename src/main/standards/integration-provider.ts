@@ -1,10 +1,13 @@
 // The provider an installed integration that runs as a page or a component in a host of its own answers through: it asks the host's channel, checks what comes back, and
 // collapses every failure to `unavailable`, so the router walks on to the next provider; a write function's failure is `timeout`, since the write may have left. 'invalid', 'timeout' and 'limit' come
-// only from the browser's own checks; a provider can never pass a 'denied' off as the asker's revoked grant. Plain TypeScript.
+// only from the browser's own checks; a provider can never pass a 'denied' off as the asker's revoked grant. That holds for a function that streams as for one that does not: every read of the
+// integration's stream that fails, before its first item or after, is told to the router as the call path's failure is, and so is an item or a final value that breaks the shape or the
+// bytes the standard sets, which also costs the integration a strike. Plain TypeScript.
 import { fail } from '../../broker/errors.js'
 import type { Principal } from '../../broker/policy/principal.js'
 import { answerRuleBroken } from '../../broker/transport/use-validation.js'
-import { streamingFunctions } from '../../standards/module-format.js'
+import { streamChecker, type StreamChecker } from '../../standards/call-shape.js'
+import type { FunctionSpec } from '../../standards/module-format.js'
 import type { StandardRegistryView } from '../../standards/registry.js'
 import type { CallContext } from '../../standards/call-context.js'
 import { OFFICIAL_FUNCTION_REACH } from '../integrations/reach-tables.js'
@@ -44,14 +47,57 @@ function writes (registry: IntegrationProviderOptions['registry'], code: string,
   return spec !== undefined && module?.groups[spec.group]?.section === 'write'
 }
 
-/** Whether the module declares `fn` as a function that streams its result. */
-function streams (registry: IntegrationProviderOptions['registry'], code: string, fn: string): boolean {
+/** The checker of one stream of `fn`, the router's own, or null when the module does not declare `fn` as a function that streams its result. */
+function checkerOf (registry: IntegrationProviderOptions['registry'], code: string, fn: string): StreamChecker | null {
   const module = registry.lookup(code)
-  return module !== null && streamingFunctions(module).includes(fn)
+  return module !== null && Object.hasOwn(module.functions, fn) ? streamChecker(module.functions[fn] as FunctionSpec) : null
 }
 
 const isStream = (value: unknown): value is ProviderStream =>
   typeof value === 'object' && value !== null && typeof (value as Partial<ProviderStream>)[Symbol.asyncIterator] === 'function'
+
+/** What any failure of the integration is to the router: `unavailable`, or for a function that writes `timeout`, since `unavailable` would hand the same bytes to the next provider. */
+function collapsed (registry: IntegrationProviderOptions['registry'], code: string, fn: string): Error {
+  return writes(registry, code, fn) ? fail('timeout', 'the call took too long') : unavailable('the integration could not answer')
+}
+
+/**
+ * `stream` with every failure of a read told as `collapsed` says, whatever code the integration wore it in, and so is a step that breaks the
+ * shape or the bytes the standard sets (`broken` says so, and strikes), which the router would end with `invalid` or `limit` and so end its walk.
+ * Cancelling reaches the integration's own iterator, and a read that fails because the asker left is ignored by the router, which ends the
+ * stream with the asker's own reason.
+ */
+function collapsedStream (stream: ProviderStream, failure: () => Error, broken: (step: unknown) => boolean): ProviderStream {
+  return {
+    [Symbol.asyncIterator] () {
+      let inner: AsyncIterator<unknown, unknown, undefined>
+      try { inner = stream[Symbol.asyncIterator]() } catch { throw failure() }
+      let over = false
+      return {
+        next: async () => {
+          let step: IteratorResult<unknown, unknown>
+          try { step = await inner.next() } catch { throw failure() }
+          if (over) return step
+          if (broken(step)) throw failure()
+          if (step.done === true) over = true
+          return step
+        },
+        return: async (value) => await (inner.return?.(value) ?? { done: true, value })
+      }
+    }
+  }
+}
+
+/** Whether `step` breaks the shape or the bytes the standard sets, judged as the router judges the step of a stream. */
+function stepBroken (checker: StreamChecker, step: unknown): boolean {
+  try {
+    if (typeof step !== 'object' || step === null) return true
+    const { done, value } = step as Partial<IteratorResult<unknown, unknown>>
+    return !(done === true ? checker.final(value) : checker.item(value)).ok
+  } catch {
+    return true
+  }
+}
 
 export function createIntegrationProvider (options: IntegrationProviderOptions): CodeProvider {
   const { principal } = options
@@ -72,12 +118,17 @@ export function createIntegrationProvider (options: IntegrationProviderOptions):
         const channel = await options.channelFor(principal)
         const value = await channel.call({ code, fn, args, depth: context.depth, deadlineAt: context.deadlineAt, signal: context.signal, serves })
         // A function that streams is answered with the channel's stream, which the router reads and checks item by item; one plain value is no stream.
-        if (streams(options.registry, code, fn)) {
+        const checker = checkerOf(options.registry, code, fn)
+        if (checker !== null) {
           if (!isStream(value)) {
             options.strike(principal, `${fn} answered one value, and the standard defines a stream`)
             throw unavailable('the answer was not a stream')
           }
-          return value
+          return collapsedStream(value, () => collapsed(options.registry, code, fn), (step) => {
+            if (!stepBroken(checker, step)) return false
+            options.strike(principal, `${fn} streamed something that is not the shape the standard defines, or past the bytes a stream may carry`)
+            return true
+          })
         }
         // The router would throw `invalid` outside its walk for an answer that breaks a rule the shape cannot state, and end the walk with it.
         if (!options.registry.checkResult(code, fn, value).ok || answerRuleBroken(code, fn, value)) {
@@ -86,9 +137,7 @@ export function createIntegrationProvider (options: IntegrationProviderOptions):
         }
         return value
       } catch {
-        // A write may already be on the network: `timeout` ends the router's walk, `unavailable` would hand the same bytes to the next provider.
-        if (writes(options.registry, code, fn)) throw fail('timeout', 'the call took too long')
-        throw unavailable('the integration could not answer')
+        throw collapsed(options.registry, code, fn)
       }
     }
   }

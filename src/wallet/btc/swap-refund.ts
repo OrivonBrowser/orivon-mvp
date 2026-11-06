@@ -1,11 +1,15 @@
 // The refund of a swap's lockup through the script path: the PSBT that spends one outpoint through the refund leaf, the checks every reader
 // of it makes, and the signature the leaf takes. The keys of a refund are the browser's own (`swapRefundPath`) and sign this payload and
-// nothing else: no other PSBT is signed with them, and this payload is signed with no other key. Pure functions over bytes.
+// nothing else: no other PSBT is signed with them, and this payload is signed with no other key. The one output must name, as its key
+// origin, the path of an address of the Account, and the signer signs only when the key it derives there pays to that output.
+// Pure functions over bytes.
 import { sha256 } from '@noble/hashes/sha2.js'
 import { Script, SigHash, Transaction, utils } from '@scure/btc-signer'
-import { dustLimit } from './btc-address.js'
+import { dustLimit, scriptKind, scriptOfKey, xOnlyOf } from './btc-address.js'
 import { SWAP_REFUND_CHAIN } from './btc-address-lists.js'
-import { pathSegments, readPsbt } from './psbt-inspect.js'
+import { btcPath, KIND_OF_PURPOSE, parseBtcPath } from './btc-paths.js'
+import type { BtcPath } from './btc-paths.js'
+import { derivationsOf, pathSegments, readPsbt } from './psbt-inspect.js'
 
 /** The payload type a refund is asked of an Account with. */
 export const BTC_SWAP_REFUND = 'btc-swap-refund'
@@ -207,4 +211,53 @@ export function refundDigest (read: InspectedRefund): Uint8Array {
 export function finishRefund (read: InspectedRefund, signature: Uint8Array): Uint8Array {
   read.tx.updateInput(0, { finalScriptWitness: [signature, read.leaf, read.controlBlock] }, true)
   return read.tx.toPSBT(0)
+}
+
+/** The key origin the one output of a refund names: the address of the Account it pays, which the signer derives itself and compares. */
+export interface RefundPayee {
+  readonly path: string
+  readonly parts: BtcPath
+  readonly kind: 'p2wpkh' | 'p2tr'
+  /** The key as the output names it: compressed for native segwit, x-only for taproot. */
+  readonly publicKey: Uint8Array
+  readonly fingerprint: number
+}
+
+/**
+ * The key origin of the output of `read`, or null when it has none, has more than one, is not on a BIP-84 or BIP-86 path of `coin` (the
+ * refund chain is on none), or is of another shape than the script it sits on.
+ */
+export function readRefundPayee (read: InspectedRefund, coin: 0 | 1): RefundPayee | null {
+  const { ecdsa, taproot } = derivationsOf(read.tx.getOutput(0))
+  if (ecdsa.length + taproot.length !== 1) return null
+  const entry = (ecdsa[0] ?? taproot[0]) as (typeof ecdsa)[number]
+  const parts = parseBtcPath(entry.path)
+  if (parts === null || parts.coin !== coin) return null
+  const kind = KIND_OF_PURPOSE[parts.purpose]
+  if (scriptKind(read.payScript) !== kind || (kind === 'p2wpkh') !== (ecdsa.length === 1)) return null
+  return { path: entry.path, parts, kind, publicKey: entry.publicKey, fingerprint: entry.fingerprint }
+}
+
+/** Whether `derived`, the compressed key an Account holds at the payee's path, is the key the output names and the one its script pays to. */
+export function payeeIsKey (payee: RefundPayee, derived: Uint8Array, script: Uint8Array): boolean {
+  const named = payee.kind === 'p2wpkh' ? derived : xOnlyOf(derived)
+  const paid = scriptOfKey(derived, payee.kind)
+  return named !== null && sameBytes(named, payee.publicKey) && paid !== null && sameBytes(paid, script)
+}
+
+/** The refund PSBT of `read` with the output's key origin written: the address of `parts` that `publicKey` is the compressed key of. A builder does not know the master fingerprint, so it writes zero. */
+export function withRefundPayee (read: InspectedRefund, parts: BtcPath, publicKey: Uint8Array): Uint8Array {
+  const path = pathSegments(btcPath(parts)) ?? []
+  if (parts.purpose === 84) read.tx.updateOutput(0, { bip32Derivation: [[publicKey, { fingerprint: 0, path }]] })
+  else {
+    const internal = xOnlyOf(publicKey) ?? new Uint8Array()
+    read.tx.updateOutput(0, { tapInternalKey: internal, tapBip32Derivation: [[internal, { hashes: [], der: { fingerprint: 0, path } }]] })
+  }
+  return read.tx.toPSBT(0)
+}
+
+/** The script the one output of a refund PSBT pays, or null when the bytes are not a PSBT with one. */
+export function refundPayScript (payload: Uint8Array): Uint8Array | null {
+  const tx = readPsbt(payload)
+  return tx?.outputsLength === 1 ? tx.getOutput(0).script ?? null : null
 }

@@ -139,6 +139,27 @@ exactly one of `data`, `revert` and `offchainLookup`, and none or two is `invali
 in-flight calls. [`pending-uses.ts`](pending-uses.ts) is a second instance of the pending-dials table: a frame cancels only a
 call it began, and the two kinds never reach each other.
 
+### `use.stream`, `use.next` and `use.cancel` of a stream ([`dispatch/use-stream.ts`](dispatch/use-stream.ts))
+
+**A function that streams its result is read one item at a time, when the page asks.** `use.stream` carries `{ code, fn, args }` and answers
+once the router's provider has sent a first item (or ended); the stream is then kept for the frame that opened it, under the id of the request,
+and each `use.next` (`{ requestId }`) is one read of it, so the provider is read only as fast as the page reads and no item is buffered ahead of
+it. A read answers `{ done: false, value }` for an item and `{ done: true, value }` once for the final value, after which the stream is gone. A
+stream that is not there (it ended, was cancelled, was cut off, or another frame or origin opened it) is `closed`, the same for all of them, so a page learns
+nothing about a stream it did not open and never takes the end of one for a final value. A read that throws drops the stream.
+
+**The stream is one call in flight, the same caller, depth and page as `use.call`, and ends in four ways.** The place among the 16 per code is
+held from `use.stream` to the end. It ends when the page reads its final value or a failure, when the page sends `use.cancel` for the request id
+(also while the first item is still awaited, which is `closed`), when the sending frame has left the origin (a timer checks every five seconds,
+so a closed tab frees the provider within seconds), and at `USE_LIMITS.maxStreamMs` from the start. The broker owns no timer for an item that
+does not come: the router ends the stream `timeout` after `streamIdleMs` or the function's deadline, whichever is shorter, and the read throws it.
+
+**A grant taken back ends it `denied`.** The signal the broker gives the router aborts with a `denied` error when `UseAuthorization.signal`
+fires, which is how the router ends the stream `denied` rather than `closed`; a read that finds the grant gone throws `denied` and delivers
+nothing, even for an item the provider had already sent. `use.next` rides the handle-I/O budget with `use.cancel` and not the control bucket (the
+pacing limiter in [`control-limiter.ts`](control-limiter.ts)), because a page that reads one item per request would spend, in a second, the bucket
+every other call of the page shares; `use.stream` is a control call like `use.call`.
+
 ### `pay.request` and `pay.status` ([`dispatch/pay.ts`](dispatch/pay.ts), [`pay-validation.ts`](pay-validation.ts), [`pay-host.ts`](pay-host.ts))
 
 `orivon.pay` crosses here as two methods and is decided in `src/main/payments/`. The transport checks the shape of the request
@@ -149,9 +170,9 @@ has decided to show a sheet. The payload holds no origin, tab or permission, and
 **Only a secure page can ask.** A page whose origin is plain `http:` to a name that is not this computer is answered `unavailable` before the question is drawn
 (`isSecurePageOrigin` in [`../policy/origin.ts`](../policy/origin.ts): `https:`, a local file, or `http:` to `localhost` or a loopback address pass). Its script is
 written by whoever is on the way to it, and with the script the address a payment is made to; the browser's gate (`src/main/payments/pay-request.ts`) checks the
-same line again, so a payment main builds for a page is held to it too. The gate draws one more line the transport cannot: a page under an `https:` name whose files
-came over plain HTTP with nothing checking them (a `.eth` name loaded through its `content.http` record) is answered `unavailable` as well, read from the browser's own
-trust for that tab at the call and again after the question, so a page that turned unprotected meanwhile is shown no sheet.
+same line again, so a payment main builds for a page is held to it too. The gate reads one more thing the transport cannot: whether the files of a page under an `https:`
+name came over plain HTTP with nothing checking them (a `.eth` name loaded through its `content.http` record), from the browser's own trust for that tab, read as the call arrives and again once the question is
+answered, either read marking the sheet. The payment also belongs to the document that made the call: a commit of another document in the tab (a reload included) before the call has its id ends it `closed` with no sheet, a payment already begun reads `denied`, and a sheet that is open is withdrawn. Such a page is not turned away: the sheet wears the red Unprotected mark and takes two presses, and the person decides.
 
 **The site's right to ask is drawn here and held by the host.** `grant` asks the person through the question `use.request` draws (one
 question per frame at a time, an answer recorded only while the page is still on its origin) for the `request` group of `PAY_0_1`,

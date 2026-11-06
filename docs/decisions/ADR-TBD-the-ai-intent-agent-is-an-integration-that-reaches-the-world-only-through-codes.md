@@ -8,7 +8,7 @@
 - **Builds on:** [ADR-TBD](ADR-TBD-integration-grant-and-per-profile-registry.md) (registry, exclusive groups),
   [ADR-TBD](ADR-TBD-integration-hosting-and-reach-classes.md) (reach classes),
   [ADR-TBD](ADR-TBD-four-risk-levels-and-softening-by-web3-score.md) (risk levels),
-  ADR-TBD (a language model is a standard code the person's providers answer: `LLM_0_1`)
+  [ADR-TBD](ADR-TBD-a-language-model-is-a-standard-code-the-persons-providers-answer.md) (a language model is a standard code the person's providers answer: `LLM_0_1`)
 
 ## Decision
 

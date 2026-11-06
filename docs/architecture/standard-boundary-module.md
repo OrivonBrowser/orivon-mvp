@@ -282,8 +282,10 @@ rated" otherwise).
 - **Rate.** Each principal has a bucket of 64 calls on each code (128 for `WEB3_SCORE_0_1`, which a page asks about some
   sixty sites at a time) that refills at 8 a second, and a call with the
   bucket empty is refused `'limit'`. The browser's own internal calls that serve a request (`load of
-  bisq.eth`, or `fetch for app.example` for a page's fetch of a record) have a bucket of the same size for each principal, request and code; one that serves none is not
-  metered.
+  bisq.eth`, or `fetch for app.example` for a page's fetch of a record) have a bucket of the same size for each principal, request and code, larger for two codes
+  that the browser's own work reads in bulk (`DATA_GATHERING_0_1`, a source read a chunk at a time, and `BTC_NET_0_1`, which a payment reads once for each address it may spend from,
+  three times, for the sheet, for the plan again at Pay and for the executor: 384, which is 3 x 102); one that serves none is not metered. The 16 calls in flight are counted for each internal principal and code, shared by every request and site
+  they serve, so the payment reads of one site (four at a time) leave room for those of three other sites only while no leg read or broadcast is in flight.
 - **Streams.** A function that streams is called through `stream` (and `streamInternal` for the browser's own
   code), which resolves with a stream read one item at a time, `next()` giving an item or, at the end, the final
   value, and `cancel()`. A provider answers it with a promise of an async iterable, such as an async generator's
@@ -292,7 +294,8 @@ rated" otherwise).
   `'invalid'`. The provider is read only when the page asks for the next item, so one that is faster than its
   reader waits for it. The asker's signal ends the stream `'closed'`, or `'denied'` when it was aborted with a
   `'denied'` error as its reason, which is how the broker says the grant was taken back. The router also ends the stream when the provider fails or
-  goes (`'unavailable'`), an item or the final value breaks its shape (`'invalid'`) or its bytes (`'limit'`),
+  goes (`'unavailable'`), an item or the final value breaks its shape (`'invalid'`) or its bytes (`'limit'`; for a provider that is an installed
+  integration the browser strikes it and tells the router `'unavailable'` instead, as for a plain answer of the wrong shape),
   `USE_LIMITS.streamIdleMs` (or the function's shorter deadline) passes with no item (`'timeout'`, the first
   item included) or `USE_LIMITS.maxStreamMs` passes in all (`'timeout'`). The provider's signal fires on every
   end but the stream's own finish, and the router then calls the iterator's `return()`, never reads it again
@@ -369,6 +372,7 @@ and fails with the new ones; `createLiveRegistry` throws on a module that differ
 | `SWARM_0_1` | network-node | `read` (risk 2): `get` | |
 | `ETH_NET_0_1` | network-node | `read` (risk 2): `chainId` to `getProof`; `broadcast` (write, risk 4): `sendRawTransaction` | profile `READONLY` keeps `read` |
 | `GNOSIS_NET_0_1` | network-node | `read` (risk 2): `chainId`, `blockNumber`, `getBalance`, `getTransactionCount`, `getCode`, `call`, `getLogs`, `getTransactionReceipt`; `broadcast` (write, risk 4): `sendRawTransaction` | profile `READONLY` keeps `read`; chain id 100, amounts are xDAI as hexadecimal strings of wei; `call` follows no CCIP-Read and answers `data` or `revert` |
+| `LLM_0_1` | network-node | `respond` (read, risk 5): `models`, `respond` | `respond` streams: items `text`, `reasoning`, a whole `toolCall` and `usage`, then a `stopReason` and the total usage; a call carries 1 MiB in all, images included; a site is not offered `respond` until a grant carries a daily budget, an integration is |
 | `BTC_NET_0_1` | network-node | `read` (risk 2): `getUTXOs`, `getTransaction`, `getAddressHistory`, `estimateFees`, `getBlockHeight`, `addressActivity`; `broadcast` (write, risk 4): `broadcastTransaction` | profile `READONLY` keeps `read` |
 | `BTC_PRICE_0_1`, `ETH_PRICE_0_1` | network-node | `read` (risk 2): `price` | |
 | `BOLTZ_NET_0_1` | network-node | `quote` (read, risk 2): `pairs`; `swap` (write, risk 4): `createSubmarine`; `status` (read, risk 2): `swapStatus` | `browserOnly`: only the browser's own payments call it; amounts are whole satoshis |

@@ -9,8 +9,10 @@ import { isGroupId, parseStandardCode } from '../policy/standard-code.js'
 export interface UseRequestParams { readonly codes: readonly string[], readonly groups?: readonly string[] }
 /** `use.call`: one function of one code, with its arguments. No deadline, caller or origin: the browser sets those. */
 export interface UseCallParams { readonly code: string, readonly fn: string, readonly args: readonly unknown[] }
-/** `use.cancel`: the id of the page's own pending `use.call` request, as `net.cancel` names a dial. */
+/** `use.cancel`: the id of the page's own pending `use.call` or `use.stream` request, or of a stream it has open, as `net.cancel` names a dial. */
 export interface UseCancelParams { readonly requestId: string }
+/** `use.next`: the id of the `use.stream` request that opened the stream to read from. */
+export type UseNextParams = UseCancelParams
 
 const MAX_GROUPS = 16
 const MAX_ARGS = 16
@@ -47,6 +49,8 @@ export function isUseCallParams (payload: unknown): payload is UseCallParams {
 export function isUseCancelParams (payload: unknown): payload is UseCancelParams {
   return isRecord(payload) && hasOnly(payload, ['requestId']) && typeof payload.requestId === 'string'
 }
+
+export const isUseNextParams: (payload: unknown) => payload is UseNextParams = isUseCancelParams
 
 interface Pending { readonly value: unknown, readonly depth: number }
 

@@ -14,6 +14,8 @@ import { parseFromIntegration } from '../../integrations/host-protocol.js'
 import type { FromIntegration, ToIntegration } from '../../integrations/host-protocol.js'
 import { nested, topLevel } from '../../standards/call-context.js'
 import type { CallContext } from '../../standards/call-context.js'
+import { createInboundStream, createOutboundStreams } from './channel-streams.js'
+import type { InboundStream, PreparedStream } from './channel-streams.js'
 
 /** Calls to the integration, and requests from it, in flight at once. */
 export const MAX_IN_FLIGHT = 32
@@ -92,6 +94,10 @@ interface Pending {
   /** Aborts when the call ends in any way, which withdraws the calls made inside it. */
   readonly ended: AbortController
   readonly finish: (outcome: { readonly ok: true, readonly value: unknown } | { readonly ok: false, readonly error: unknown }) => void
+  /** The integration answered with a stream: the call is over for its asker, whose router now reads the stream, and over for the browser when the stream ends. */
+  readonly begin: () => InboundStream
+  /** Set by `begin`. */
+  inbound: InboundStream | undefined
 }
 
 const codeOf = (error: unknown): OrivonErrorCode => isOrivonErrorLike(error) ? error.code : 'unavailable'
@@ -183,11 +189,26 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
           else reject(outcome.error)
         }
         const cancel = (error: unknown): void => {
+          held.inbound?.fail(error)
           finish({ ok: false, error })
           send({ type: 'cancel', id })
         }
         const onAbandoned = (): void => { cancel(fail('closed', 'the call is no longer wanted')) }
-        pending.set(id, { serves: request.serves, ended, finish })
+        const held: Pending = {
+          serves: request.serves,
+          ended,
+          finish,
+          inbound: undefined,
+          // The router bounds a stream by the time it waits for an item and the time it runs, so the call's own deadline timer goes.
+          begin: () => {
+            clearTimeout(timer)
+            const stream = createInboundStream({ id, send, release: () => { finish({ ok: true, value: undefined }) }, strike: deps.strike })
+            held.inbound = stream
+            resolve(stream.stream)
+            return stream
+          }
+        }
+        pending.set(id, held)
         timer = setTimeout(() => { cancel(fail('timeout', 'the call took too long')) }, Math.max(0, request.deadlineAt - now()))
         timer.unref?.()
         request.signal.addEventListener('abort', onAbandoned, { once: true })
@@ -212,8 +233,16 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
       if (message.id >= nextId) deps.strike('a reply to a call the browser never made')
       return
     }
+    if (held.inbound !== undefined) {
+      deps.strike('a second reply to a call')
+      return
+    }
     if (!message.ok) {
       held.finish({ ok: false, error: fail(message.code, 'the integration reported a failure') })
+      return
+    }
+    if ('stream' in message) {
+      held.begin()
       return
     }
     if (measureClonedBytes(message.value, USE_LIMITS.resultBytes) === null) {
@@ -260,6 +289,27 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
     return value
   }
 
+  /** The call the integration asks for with `call-code`, once the browser has checked it and its place among the calls in flight is taken. Throws the refusal. */
+  function prepareCall (message: Extract<FromIntegration, { type: 'call-code' }>): PreparedStream & { readonly deadlineAt: number } {
+    if (!declaresUse(message.code)) throw fail('denied', 'this code is not one the integration declares')
+    // A request is nested only inside a call this host is answering now; a `serving` it was never sent is a call on its own behalf.
+    const parent = message.serving === undefined ? undefined : pending.get(message.serving)
+    const started = now()
+    let context = topLevel(principal, started, USE_LIMITS.maxCallMs)
+    let chainRoot: string | undefined
+    if (parent !== undefined) {
+      const next = nested(parent.serves, principal, started)
+      if (!next.ok) throw fail(next.code, 'the call cannot be made inside this one')
+      chainRoot = parent.serves.onBehalfOf ?? parent.serves.caller
+      context = { ...next.context, onBehalfOf: chainRoot }
+    }
+    if (measureClonedBytes(message.args, USE_LIMITS.callPayloadBytes) === null) throw fail('invalid', 'the arguments are not plain data within the size a call may have')
+    const args = withoutCcipRead(deps.moduleOf(message.code), message.fn, message.args)
+    const authorization = doors.authorize(message.code, message.fn, args, chainRoot)
+    const deadlineAt = Math.min(context.deadlineAt, authorization.deadlineAt)
+    return { authorization, deadlineAt, parentEnded: parent?.ended.signal, routed: { ...context, deadlineAt, code: message.code, fn: message.fn, args: [...args] } }
+  }
+
   async function onCallCode (message: Extract<FromIntegration, { type: 'call-code' }>): Promise<void> {
     let authorization: UseAuthorization | undefined
     try {
@@ -269,26 +319,12 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
         answer(message.id, { ok: true, value: await callAccount(message, door) })
         return
       }
-      // A request is nested only inside a call this host is answering now; a `serving` it was never sent is a call on its own behalf.
-      const parent = message.serving === undefined ? undefined : pending.get(message.serving)
-      const started = now()
-      let context = topLevel(principal, started, USE_LIMITS.maxCallMs)
-      let chainRoot: string | undefined
-      if (parent !== undefined) {
-        const next = nested(parent.serves, principal, started)
-        if (!next.ok) throw fail(next.code, 'the call cannot be made inside this one')
-        chainRoot = parent.serves.onBehalfOf ?? parent.serves.caller
-        context = { ...next.context, onBehalfOf: chainRoot }
-      }
-      if (measureClonedBytes(message.args, USE_LIMITS.callPayloadBytes) === null) throw fail('invalid', 'the arguments are not plain data within the size a call may have')
-      const args = withoutCcipRead(deps.moduleOf(message.code), message.fn, message.args)
-      authorization = doors.authorize(message.code, message.fn, args, chainRoot)
-      const deadlineAt = Math.min(context.deadlineAt, authorization.deadlineAt)
-      const routed: UseCall = { ...context, deadlineAt, code: message.code, fn: message.fn, args: [...args] }
+      const prepared = prepareCall(message)
+      authorization = prepared.authorization
       const granted = authorization
       let value: unknown
       try {
-        value = await untilEnded(deadlineAt - now(), [closing.signal, granted.signal, parent?.ended.signal], async (stop) => await router.call(routed, stop))
+        value = await untilEnded(prepared.deadlineAt - now(), [closing.signal, granted.signal, prepared.parentEnded], async (stop) => await router.call(prepared.routed, stop))
       } catch (error) {
         if (!granted.stillGranted()) throw fail('denied', 'this code is not granted to this caller')
         throw error
@@ -304,6 +340,19 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
       outbound.delete(message.id)
     }
   }
+
+  const outStreams = createOutboundStreams({
+    router,
+    send,
+    strike: deps.strike,
+    closing: closing.signal,
+    prepare: (message) => {
+      // The Account answers through its door and streams nothing.
+      if (accountFunctions(message.code) !== null) throw fail('invalid', 'not a function of this code')
+      return prepareCall(message)
+    },
+    ended: (id) => { outbound.delete(id) }
+  })
 
   function onReady (message: Extract<FromIntegration, { type: 'ready' }>): void {
     if (message.provides.some((code) => !declared.provides.includes(code))) deps.strike('it provides a code its declaration does not name')
@@ -324,6 +373,17 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
     switch (message.type) {
       case 'ready': onReady(message); return
       case 'reply': onReply(message); return
+      case 'step': {
+        const held = pending.get(message.id)
+        if (held?.inbound === undefined) {
+          if (message.id >= nextId) deps.strike('a step for a stream the browser never opened')
+          return
+        }
+        held.inbound.step(message)
+        return
+      }
+      case 'pull': outStreams.pull(message.id); return
+      case 'cancel': outStreams.cancel(message.id); return
       case 'tunnel-opened': return
       case 'background-ended': deps.backgroundEnded?.(message.failure); return
       case 'use':
@@ -342,6 +402,10 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
           return
         }
         outbound.add(message.id)
+        if (message.stream === true) {
+          outStreams.open(message)
+          return
+        }
         onCallCode(message).catch((error: unknown) => { deps.strike(`a request could not be answered: ${String(error)}`) })
       }
     }
@@ -361,7 +425,11 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
       if (closed) return
       closed = true
       closing.abort()
-      for (const held of [...pending.values()]) held.finish({ ok: false, error: fail('unavailable', 'the host is gone') })
+      outStreams.closeAll()
+      for (const held of [...pending.values()]) {
+        held.inbound?.fail(fail('unavailable', 'the host is gone'))
+        held.finish({ ok: false, error: fail('unavailable', 'the host is gone') })
+      }
       for (const wake of [...waiters]) wake()
     }
   }

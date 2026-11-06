@@ -10,16 +10,19 @@ steps behind a list of refusals. `site-archive.ts` is the pure half of an export
 dependencies. `import-folder.ts` lists a folder to import and copies it, `files-swap.ts` replaces the files folder in two renames,
 `site-archive-reader.ts` opens and proves an export before anything changes, `import-questions.ts` words the questions, and
 `import-site.ts` runs one import (the choice, a folder or an export) from injected dependencies.
+`integration-steps.ts` builds the steps of a Delete that take the ticked integrations away and spare the rest, over injected dependencies,
+and `delete-plan.ts` is the order every step of a Delete runs in (`deleteStepsOf`, over a record that names each step, so one cannot be left
+out or moved without a test failing) with the step that forgets where the site was chosen to take links.
 `web3site-data-domain.ts` is the `web3siteData` channel of the Settings page
 (`status`, `openFolder`, `export`, `import`, `openSite`, `delete`), and `web3site-data-runner.ts` builds the lists on the real machine.
 
-**Tied to Electron**, except `site-files.ts`, `site-busy.ts`, `delete-site-data.ts`, `web3site-data-domain.ts`, `site-archive.ts`, `site-archive-runner.ts`, `site-archive-reader.ts`, `export-site.ts`, `import-folder.ts`, `files-swap.ts`, `import-questions.ts` and `import-site.ts`, which
+**Tied to Electron**, except `site-files.ts`, `site-busy.ts`, `delete-site-data.ts`, `delete-plan.ts`, `integration-steps.ts`, `web3site-data-domain.ts`, `site-archive.ts`, `site-archive-runner.ts`, `site-archive-reader.ts`, `export-site.ts`, `import-folder.ts`, `files-swap.ts`, `import-questions.ts` and `import-site.ts`, which
 take every dependency as a parameter and run under plain vitest. The runner is the only file that imports `electron`.
 Owner stream: `shell`.
 
 **What it depends on.** `electron` (the runner only), [`../site-storage/`](../site-storage/) (the session a site's
 storage is in, and whether a hidden copy of it is open), [`../permissions/apps-domain.ts`](../permissions/apps-domain.ts)
-(`originOf`, the check every domain makes of an origin), [`../route/`](../route/), [`../site-settings/`](../site-settings/), [`../wallet/`](../wallet/) (`walletServices()`, the runner only), [`../verifier/`](../verifier/) (`loadChoices()`, `principalsKeepingFor` and `forgetCodeFiles`, the runner only), [`../integrations/`](../integrations/) (`providedBy` and the removal `ctx.integrationInstall` carries, the runner and the type of the status only),
+(`originOf`, the check every domain makes of an origin), [`../route/`](../route/), [`../site-settings/`](../site-settings/), [`../wallet/`](../wallet/) (`walletServices()`, the runner only), [`../verifier/`](../verifier/) (`loadChoices()`, `principalsKeepingFor` and `forgetCodeFiles`, the runner only), [`../integrations/`](../integrations/) (`installedFrom`, `providedBy`, `librariesOf`, `extensionsCarriedFrom` and the removal `ctx.integrationInstall` carries), [`../dashboard/`](../dashboard/) (`restoreListGrant`), [`../install/`](../install/) (`site-extensions.ts`, which lists the extensions a site's declarations installed, the runner only), [`../extensions/`](../extensions/) (the removal `ctx.extensions` carries, the runner only),
 [`../../broker/`](../../broker/) (the origin hash, the file system adapter, the principal and standard-code parsers and the `orivon.use` plan and grant types) and [`../../loader/`](../../loader/) (the pin, and
 `forgetServingFor`), [`../site-storage/`](../site-storage/) (the copy of a site's storage an export carries), [`../extensions/unpack-runner.ts`](../extensions/unpack-runner.ts) (the bounds and the entry check an archive passes), [`../permissions/app-switches.ts`](../permissions/app-switches.ts) (the path a permission is switched on through), [`../consent/`](../consent/) (`code-grant-words.ts`, the words and risk of a code row, `risk-scale.ts`, the type of the softening facts, and `code-grant-facts.ts` in the runner) and `adm-zip`.
 
@@ -31,12 +34,12 @@ storage is in, and whether a hidden copy of it is open), [`../permissions/apps-d
 asks the first-visit keeper to forget the origin: its download is cancelled, and nothing it staged is pinned afterwards.
 
 **Delete is a plan, not a function.** `deleteSiteData(plan, origin)` checks every refusal in order, then runs every
-step in order. A refusal returns the words of its reason (read after "Orivon did not delete anything:") or null; the first that gives words stops everything, and the reply carries them. The page shows them, and reads the site's status again so that a site in use also shows the note. A step that throws is logged
+step in order. The runner builds the plan again for each Delete, from what the person ticked (`stepsFor(choice)`). A refusal returns the words of its reason (read after "Orivon did not delete anything:") or null; the first that gives words stops everything, and the reply carries them. The page shows them, and reads the site's status again so that a site in use also shows the note. A step that throws is logged
 and named in the reply, and the steps after it still run: a site half-deleted must not stay half-served. The runner
 builds the plan in one place, in this order: stop its offline download, stop serving the site (its handler is retired even when its pin answered
 for it, because the pin is going), forget its grants (`Broker.forgetOrigin`: grants, picked paths, registration, version
 floor, remembered refusal and the site's own code grants), forget what its code asked the IPFS node to keep (`keptFilesStep`), forget what other stores keep per site (the kinds of link
-it opens, approved devices, its tunnel, its site settings), forget where the person chose it loads from (`loadChoicesStep`) and the broad grants it may keep when it loads from a server (`confirmedGrantsStep`), forget how it was connected to the wallet and the address choices kept for it (`walletConnectionsStep`), forget the integrations it ran for itself (`onTheFlyStep`: the remembered choice, the grants and the host, which is ended and its session cleared), remove the integrations it added to the browser (`integrationsStep`, which ends each one's host before it removes anything else of it, and forgets the version of the site the person turned down once none is left), clear its browser storage, remove its files and kept copy
+it opens, approved devices, its tunnel, its site settings), forget where the person chose it loads from (`loadChoicesStep`) and the broad grants it may keep when it loads from a server (`confirmedGrantsStep`), forget how it was connected to the wallet and the address choices kept for it (`walletConnectionsStep`), forget the integrations it ran for itself (`onTheFlyStep`: the remembered choice, the grants and the host, which is ended and its session cleared), remove the integrations the person ticked (`integrationsStep`, which ends each one's host before it removes anything else of it, and forgets the version of the site the person turned down once none is left), forget what the wallet spared of the ones that went, say so when the node kept what a removed integration had asked it to keep, give a dashboard that stays in use its list back, forget the calls it and its integrations made to the person's AI models (`modelCallsStep`: the record names the site that asked), remove the extensions the person ticked (`extensionsStep`), clear its browser storage, remove its files and kept copy
 from disk, and tell the Settings page.
 
 **Three places a later store, view or reason plugs in, each by adding one entry.**
@@ -142,7 +145,9 @@ read it.
 **Delete lets go of what the site's code kept in the IPFS node.** A site with the store group of `IPFS_0_1` pins files in a
 partition of the node that is its own (`code:<principal>`, or `code:<profile>:<principal>` in a tunnel's profile,
 `../verifier/code-partitions.ts`), exempt from eviction and counted against the pin budget. `keptFilesStep` runs once, after
-the site's grants are gone, for the site's own principal and each integration of it that asked the node to keep something: it
+the site's grants are gone, for the site's own principal and each integration of it that asked the node to keep something and is not
+installed (an installed one is spared: its own removal lets go of what it kept, when it is ticked, and `removedFilesStep` names
+*files kept through IPFS* when the node would not): it
 lets go of every pin the node lists for the principal in the shared partition and in each profile's, whatever profile the site
 runs in now, listing again until none, and then retires the principal's partition, so blocks the node holds as cache (what the site read, what an
 unpinned file leaves) are no longer under a name the site can ask for. The node is reached only for a principal recorded as
@@ -152,10 +157,50 @@ disk for the site (its page's partition, and each partition the step retires) ar
 when it listens, at the latest at its next start (`../verifier/README.md`); that never fails the step. The partition of the website
 itself (`<origin>`, where the pages it loads are cached) is not retired here: see the security model's row for what that leaves.
 
-**Delete takes away what the site added to the browser.** `integrationsStep` removes each integration the origin installed through
-the removal an install is taken back by (`ctx.integrationInstall.remove`), so a deleted site leaves no host, code grant, record,
-defined standard or file of its own. It runs after the site's grants and choices and before its storage, tries every
-integration even when one is refused, and fails, named *integrations*, when any was. The status of a site carries
-`providedIntegrations` (id, name and type in words), which the panel words on the armed Delete. A site that added integrations
-but holds no permission and is not kept offline is not listed in Settings > Web3sites: its integrations are removed in the
-Integrations page.
+**Delete offers what the site added to the browser, and takes away only what the person ticks.** The status of a site carries
+`providedIntegrations` and `providedExtensions` (id, name and the kind in words): the integrations it added, once each, and the
+extensions its declarations installed (`extensionsCarriedFrom`, from the extension registry's install source); a link-scheme row the
+browser made to remember a chosen app, and a library, are no item (`libraries` only names the libraries). The armed Delete lists
+each with a box that starts unticked, so an item stays in the browser unless the person ticks it, and the request carries the ids
+ticked (`remove.integrations`, `remove.extensions`). `choiceOf` reads them as a list of strings of bounded length; an id the site did
+not add is ignored by the step, so one site's Delete cannot remove another site's items. `integrationsStep` removes each ticked
+integration through the removal an install is taken back by (`ctx.integrationInstall.remove`), after the site's own grants and choices
+and before its browser storage, so nothing that goes runs on over data that is gone; `extensionsStep` removes each ticked extension
+through the removal the Extensions view uses (`ctx.extensions.uninstall`). Each step tries every ticked item even when one is refused,
+and fails, named *integrations* or *extensions*, when any was. A site's integration that runs for that site alone (never added to the
+browser) is not an item: `onTheFlyStep` still ends it with the site.
+
+**What stays when an integration is kept.** A kept integration stays installed and keeps what it holds under its own name: its row and
+the record of what the person accepted, the code grants it holds as `integration:<origin>#<id>`, its host, the files it runs from, what
+it asked the IPFS node to keep, and its wallet connection, switch-offs and address choices. The steps that forget something per site
+spare every integration still installed when they run, ticked or not (`installedFrom` reads them from the registry of the window the
+Delete is made in, so a private window spares what the private window carries, which is only the integrations allowed there, though
+its listing of what the site added shows none): `keptFilesStep` leaves the pins to the removal,
+and `Connections.forget(origin, keeping)` leaves the connection and choices, because forgetting a choice while the grant stays would
+hand the integration the main address. A ticked integration whose removal is refused is still installed and keeps both, and the Delete
+reports *integrations*; one that went has its connection and choices forgotten after the removal (`forgetPrincipals`), and a removal
+that could not make the node let go of its pins still removes it and the Delete's report carries the sentence about the files the node kept, with no Try again,
+since the record of which partition each principal kept files in (`partitions.retire`) is retired even when the node refuses, and a
+second Delete finds no principal that kept anything. Clearing Cached files under Privacy lets go of them, and clears the whole IPFS store, other
+sites' and integrations' files included, and the Delete says so. The version of the site the person kept the old one of is forgotten only when no
+integration of the site stays (`releaseIfLast`, below).
+
+Two things a kept integration uses are filed under the site's origin and not its own, and the plan gives them back. The list a dashboard
+in use reads is a code grant of the site's origin, which `Broker.forgetOrigin` takes with the rest, so a dashboard that is still
+installed and in use is granted it again after the removals (`restoreListGrant`, the grant that choosing the dashboard gives), when the
+site held it before the Delete (`dashboardHeldStep` notes it before the permissions step): a list the person had switched off stays off. The
+app the person chose for a kind of link is forgotten with the site, but an installed integration that takes the links is not a choice
+and stays the active row (`SchemeChoices.choicesOf` names only the choices the browser remembers).
+
+A library is no item of the Delete: it can be neither kept nor removed on its own. It goes when no other row of its site is left
+here, a widget included and the row that remembers a chosen app not (a Delete lists neither that row nor a library), with the files the site ran from and
+the version the person kept the old one of. `releasedStep` (*libraries and files its integrations left*) asks `releaseIfLast` for exactly that,
+after the removals, so it also sweeps a site whose only install is a library; the files go first, so whichever step could not be made leaves the site
+where it is found again, by a library row or by its pin. A step carries `later` when the report tells a sentence in place of the step's
+name and the page offers no Try again: the report then holds the sentence in `later` and not the step in `failed`. That is how the page words the
+files the IPFS node kept, which a second Delete cannot reach once the record of which partition each principal kept files in is retired, and a
+release that could not finish, which a second Delete of a site still listed does run again and which Orivon asks again at its next start for every
+site written down as owed one (`releaseLeftovers`, from `releases-owed.json`), never for a site that merely looks empty. When the rows were not read whole, `releaseIfLast` removes nothing and answers `stuck` for a site that seems to hold libraries or files, so the Delete does not claim they went and the first start that reads the rows whole makes the release. When the site is not on that list, because it holds a library the question did not name or because the entry could not be saved, a release that is cut short answers `unfinished`, as does one made with no list of releases owed, and the report holds a sentence of its own (`Told`): Orivon does not try again at its start, and deleting the site again tries once more while the site is still listed in Settings, since the Delete asks only once no integration of the site stays and a library row is shown nowhere. The question names the libraries of the site (`libraries` in the status, each with its id): under the rows it says whether they go, which they do once no integration of the site stays, and the request carries the ids it named. `deleteData` releases only those, bounded when the request arrives to the libraries the site holds (`namedLibraries`), so a page cannot name one of another site or one the browser did not show for it (`installBackedDeps`, `sparedCopies`): a library an install adds while the Delete waits its turn, or after the question was shown, is the person's and stays, with its shared copy, and the site is kept off the list of releases owed so a start does not release it. The exception to all of this is a widget: it runs as the
+site, with the site's permissions, storage and offline copy, which go with the site, so a kept widget starts over like the site's next
+visit. A site that added integrations but holds no permission and is not kept offline is not listed in Settings > Web3sites, so its
+integrations are removed in the Integrations page.

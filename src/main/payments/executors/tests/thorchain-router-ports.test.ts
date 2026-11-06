@@ -32,7 +32,7 @@ const quoteAnswer = {
   inboundAddress: 'bc1qvault', router: null, memo: '=:ETH.ETH:0xabc:100', dustThreshold: '10000', recommendedMinAmountIn: '20000', recommendedGasRate: '5', gasRateUnits: 'satsperbyte',
   inboundConfirmationSeconds: 600, outboundDelaySeconds: 30, totalSwapSeconds: 700
 }
-const vaultAnswer = { chain: 'BTC', address: 'bc1qvault', router: null, halted: false, globalTradingPaused: false, chainTradingPaused: false, chainLpActionsPaused: false, gasRate: '5', gasRateUnits: 'satsperbyte', outboundFee: '1', dustThreshold: '10000' }
+const vaultAnswer = { chain: 'BTC', address: 'bc1qvault', router: null, halted: false, globalTradingPaused: false, chainTradingPaused: false, chainLpActionsPaused: false, gasRate: '5', gasRateUnits: 'satsperbyte', outboundFee: '1', dustThreshold: '10000', agreedBy: ['First', 'Second'] }
 
 describe('the THORNode and wallet ports', () => {
   it('reads the code of an address through the light client for the paying site, and takes an answer it did not check for none', async () => {
@@ -55,7 +55,7 @@ describe('the THORNode and wallet ports', () => {
     expect(quote.expectedAmountOut).toBe(123n)
     expect(quote.fees.total).toBe(3n)
     expect(quote.memo).toBe('=:ETH.ETH:0xabc:100')
-    expect((await r.ports.thornode.inboundAddresses(signal))[0]?.gasRate).toBe(5n)
+    expect((await r.ports.thornode.inboundAddresses(signal))[0]).toMatchObject({ gasRate: 5n, agreedBy: ['First', 'Second'] })
     expect(await r.ports.thornode.depositStatus('abc', signal)).toBeNull()
     expect(r.seen[0]?.args).toEqual([{ fromAsset: 'BTC.BTC', toAsset: 'ETH.ETH', amount: '5', destination: '0xabc' }])
     for (const call of r.seen) {
@@ -69,6 +69,9 @@ describe('the THORNode and wallet ports', () => {
     const bad = rig(({ fn }) => fn === 'quote' ? { ...quoteAnswer, expectedAmountOut: 123 } : [{ ...vaultAnswer, halted: 'no' }])
     await expect(bad.ports.thornode.quote({ from: 'BTC.BTC', to: 'ETH.ETH', amount: 5n }, signal)).rejects.toBeInstanceOf(PortError)
     await expect(bad.ports.thornode.inboundAddresses(signal)).rejects.toBeInstanceOf(PortError)
+    // A vault that does not say which operators named it is not one an operator named.
+    const { agreedBy: _unsaid, ...unsaid } = vaultAnswer
+    await expect(rig(({ fn }) => fn === 'inboundAddresses' ? [unsaid] : undefined).ports.thornode.inboundAddresses(signal)).rejects.toBeInstanceOf(PortError)
     const broken = rig(() => failing())
     await expect(broken.ports.thornode.depositStatus('abc', signal)).rejects.toBeInstanceOf(PortError)
   })

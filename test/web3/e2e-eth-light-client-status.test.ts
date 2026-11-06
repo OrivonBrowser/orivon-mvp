@@ -1,4 +1,4 @@
-// The Available networks popup's "Ethereum light client" card, live: it says the
+// The Available networks popup's "Helios" card, live: it says the
 // client is off, with its switch fixed, when a run switches it off; that the verifier is not running
 // when its process dies, and recovers once the shell restarts it; and, with
 // the client on but every beacon API unreachable, it says it failed and why, and offers a report about the failure
@@ -29,7 +29,7 @@ async function openNetworks (app: ElectronApplication): Promise<Page> {
   return panel
 }
 
-/** The light client's card as the popup draws it: the status word, the sentence under it, and its switch. */
+/** Helios's card as the popup draws it: the status word, the sentence under it, and its switch. */
 async function lightClient (panel: Page): Promise<{ state: string, summary: string, on: boolean, disabled: boolean }> {
   return await evaluateRetrying(panel, () => {
     const card = document.querySelector('.card[data-id="light-client"]')
@@ -54,7 +54,7 @@ async function verifierPid (app: ElectronApplication): Promise<number | undefine
   return await app.evaluate(({ app: electronApp }) => electronApp.getAppMetrics().find((m) => m.type === 'Utility' && m.name === 'Orivon verifier')?.pid)
 }
 
-it('shows the light client off, with its switch fixed, when the run switches it off, while the verifier host still runs', async () => {
+it('shows Helios off, with its switch fixed, when the run switches it off, while the verifier host still runs', async () => {
   await runPhase('light-client-off', async (check) => {
     const app = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER] })
     try {
@@ -66,7 +66,7 @@ it('shows the light client off, with its switch fixed, when the run switches it 
       const panel = await openNetworks(app)
       const off = await waitFor(async () => (await lightClient(panel)).state === 'Off', 15_000)
       const shown = await lightClient(panel)
-      check(`switched off for the test run, the card says Off with its switch off and out of reach (${JSON.stringify(shown)})`, off && !shown.on && shown.disabled && /started with the light client switched off/.test(shown.summary))
+      check(`switched off for the test run, the card says Off with its switch off and out of reach (${JSON.stringify(shown)})`, off && !shown.on && shown.disabled && /started with Helios switched off/.test(shown.summary))
       const pidReady = await waitFor(async () => await verifierPid(app) !== undefined, 15_000)
       check(`the verifier host runs as a utility process all the same (pid ${String(await verifierPid(app))})`, pidReady)
       expect([off, idleBefore, pidReady]).toEqual([true, true, true])
@@ -110,7 +110,7 @@ it('says the verifier is not running when its process dies, and recovers once th
   })
 }, 120_000)
 
-it('shows the light client failed, and why, when no beacon API can be reached', async () => {
+it('shows Helios failed, and why, when no beacon API can be reached', async () => {
   await runPhase('light-client-failed', async (check) => {
     const app = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER], env: { ORIVON_ETH_LIGHT_CLIENT: 'on' }, seedProfile: seedFreshCheckpoint })
     try {
@@ -152,7 +152,7 @@ it('offers a report of the failure on the card, and opens the report page at tha
       check(`the report opens at a problem noted for it (${report.url()})`, noted !== undefined)
       const chosen = await waitFor(async () => (await report.inputValue('#report-crash')) === noted, 10_000)
       const label = await report.locator('#report-crash option:checked').textContent() ?? ''
-      check(`and that problem is the one chosen on the form (${label})`, chosen && label.startsWith('Ethereum light client: Not running.') && label.includes('(light-client,'))
+      check(`and that problem is the one chosen on the form (${label})`, chosen && label.startsWith('Helios: Not running.') && label.includes('(light-client,'))
       const gone = await waitFor(() => !app.windows().some((w) => w.url().endsWith('/renderer/networks/index.html') && !w.isClosed()), 10_000)
       check('the popup gives way to the report', gone)
       expect([quiet, failed, chosen, gone]).toEqual([true, true, true, true])

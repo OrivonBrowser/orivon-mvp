@@ -57,8 +57,12 @@ export function isConfirmView (value: unknown): value is ConfirmView {
     typeof value['code'] === 'string' && isFacts(value['facts']) && isOperationScore(value['operationScore']) && RISKS.includes(value['risk']) &&
     typeof value['riskWord'] === 'string' && isBody(value['body']) && typeof value['confirmLabel'] === 'string' && typeof value['doublePress'] === 'boolean' &&
     typeof value['guardMs'] === 'number' && typeof value['doublePressMs'] === 'number' && typeof value['minSecondPressMs'] === 'number' &&
-    PHASES.includes(value['phase']) && optionalString(value['failure']) && optionalString(value['step']) && (value['panel'] === undefined || isPanelFrame(value['panel'])) && (value['setup'] === undefined || value['setup'] === true)
+    PHASES.includes(value['phase']) && optionalString(value['failure']) && optionalString(value['step']) && (value['panel'] === undefined || isPanelFrame(value['panel'])) && (value['setup'] === undefined || value['setup'] === true) &&
+    (value['unprotected'] === undefined || value['unprotected'] === true)
 }
+
+/** The line under the red Unprotected mark of a sheet whose asker's files nothing checked. */
+export const UNPROTECTED_LINE = 'This page\'s files came over plain HTTP from a server nothing could check, so anyone on the network could have changed what it asks you to pay.'
 
 /** The line over an Account's panel, so the person knows whose words they are reading. The origin is the part the browser vouches for. */
 export const shownByParts = (name: string, origin: string): { readonly name: string, readonly origin: string } => ({ name: `Shown by ${name}`, origin: `(${origin})` })

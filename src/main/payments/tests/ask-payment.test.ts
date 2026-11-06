@@ -11,6 +11,7 @@ import type { AskPaymentDeps } from '../ask-payment.js'
 import { readOffer } from '../pay-offer.js'
 import type { PaymentSheetInput, PaymentSheetResult } from '../pay-sheet.js'
 import type { PlanServices } from '../payment-plan.js'
+import { ADDRESS_WAIT_NOW } from '../payments-view.js'
 import type { BeginResult, ConfirmedPayment, PaymentRunner } from '../runner.js'
 
 const NOW = 1_800_000_000_000
@@ -61,7 +62,7 @@ type PreparedRef = { current: ((leg: Leg) => { output?: bigint, fee?: bigint }) 
 
 interface Opened { readonly spec: ConfirmSpec, readonly payment: PaymentControl, readonly answer: (answer: ConfirmAnswer) => void, finished: boolean }
 
-function setup (options: { rules?: Partial<PaymentRules>, now?: { at: number }, holdings?: bigint, gone?: boolean, noRunner?: boolean, deadlineIn?: number, noLog?: boolean, only?: (prepared: PreparedRef) => Facilitator[] } = {}) {
+function setup (options: { rules?: Partial<PaymentRules>, now?: { at: number }, holdings?: bigint, gone?: boolean, noRunner?: boolean, deadlineIn?: number, noLog?: boolean, unprotected?: boolean, only?: (prepared: PreparedRef) => Facilitator[] } = {}) {
   const prepared: PreparedRef = { current: undefined }
   const pairs: Pair[] = [{ id: 'dex-a', custodial: false, fee: 400_000_000_000_000n }, { id: 'dex-b', custodial: true, fee: 100_000_000_000_000n }]
   const clock = options.now ?? { at: NOW }
@@ -76,17 +77,17 @@ function setup (options: { rules?: Partial<PaymentRules>, now?: { at: number }, 
     now: () => clock.at
   }
   const opens: Opened[] = []
-  const holds: Array<{ released: number, navigated: boolean }> = []
+  const holds: Array<{ released: number, navigated: boolean, stepWords: () => string | undefined }> = []
   const begun: ConfirmedPayment[] = []
   const changes: Array<() => void> = []
-  const state = { icon: 'asking' as string, status: 'running' as string, beginFails: false, facilitatorsDown: false, txid: '0xabc' as string | undefined, preimage: undefined as string | undefined, outcome: 'paid' as 'paid' | 'failed', ends: false, end: () => {}, stillOn: true }
+  const state = { icon: 'asking' as string, status: 'running' as string, beginFails: false, facilitatorsDown: false, txid: '0xabc' as string | undefined, preimage: undefined as string | undefined, outcome: 'paid' as 'paid' | 'failed', ends: false, end: () => {}, stillOn: true, now: undefined as string | undefined }
   const ending = new Promise<void>((resolve) => { state.end = resolve })
   const runner = {
     begin: (payment: ConfirmedPayment): BeginResult => {
       begun.push(payment)
       return state.beginFails ? { ok: false, reason: 'busy' } : { ok: true, id: 'pay-1', outcome: state.ends ? ending.then(() => state.outcome) : Promise.resolve(state.outcome), txid: Promise.resolve(state.txid), preimage: Promise.resolve(state.preimage) }
     },
-    view: () => ({ items: [{ id: 'pay-1', status: state.status, legs: [{ icon: state.icon }] }] }),
+    view: () => ({ items: [{ id: 'pay-1', status: state.status, legs: [{ icon: state.icon }], ...(state.now === undefined ? {} : { now: state.now }) }] }),
     onChange: (listener: () => void) => { changes.push(listener); return () => { changes.splice(changes.indexOf(listener), 1) } }
   } as unknown as PaymentRunner
   const deps: AskPaymentDeps = {
@@ -102,7 +103,7 @@ function setup (options: { rules?: Partial<PaymentRules>, now?: { at: number }, 
         const confirmation: Confirmation = { answer, failed: async () => {}, finish: () => { entry.finished = true } }
         return confirmation
       },
-      hold: () => { const hold = { released: 0, navigated: false }; holds.push(hold); return { release: () => { hold.released += 1 }, navigated: () => hold.navigated } satisfies PaymentHold },
+      hold: (_window, _tab, options) => { const hold = { released: 0, navigated: false, stepWords: options.stepWords }; holds.push(hold); return { release: () => { hold.released += 1 }, navigated: () => hold.navigated } satisfies PaymentHold },
       stillOn: () => state.stillOn
     },
     ownAddress: async () => OWN,
@@ -115,7 +116,7 @@ function setup (options: { rules?: Partial<PaymentRules>, now?: { at: number }, 
   const read = readOffer({ amount: { value: '25.00', unit: 'USD' }, accepts: [{ code: 'ETH_0_1', asset: 'USDC', to: PAYEE }], ...(options.deadlineIn === undefined ? {} : { deadline: new Date(NOW + options.deadlineIn).toISOString() }) }, NOW)
   if (!read.ok) throw new Error(read.message)
   const controller = new AbortController()
-  const input: PaymentSheetInput = { origin: SITE, tab: TAB, offer: read.offer, ask: read.ask, signal: controller.signal }
+  const input: PaymentSheetInput = { origin: SITE, tab: TAB, offer: read.offer, ask: read.ask, unprotected: options.unprotected === true, signal: controller.signal }
   const shown = (): Promise<PaymentSheetResult> => sheet.show(input)
   const until = async (done: () => boolean): Promise<void> => { for (let turn = 0; turn < 200 && !done(); turn += 1) await new Promise((resolve) => setTimeout(resolve, 2)) }
   const bodyOf = (at = opens.length - 1): PaymentBody => (opens[at] as Opened).payment.frame().body
@@ -149,6 +150,21 @@ describe('the rows of the sheet', () => {
     expect(made.opens[0]?.spec).toMatchObject({ asker: { kind: 'site', origin: SITE, scoreLevel: 4 }, verb: 'pay 25.00 USD', code: 'PAY_0_1', confirmLabel: 'Pay with 1', risk: 'medium' })
     made.opens[0]?.answer('reject')
     await expect(result).resolves.toEqual({ kind: 'closed' })
+  })
+
+  it('marks the sheet of a page whose files nothing checked, at a risk that takes two presses, and marks none that was checked', async () => {
+    const marked = setup({ unprotected: true })
+    const first = await asked(marked)
+    expect(marked.opens[0]?.spec).toMatchObject({ unprotected: true, risk: 'high' })
+    expect(marked.opens[0]?.payment.frame().risk, 'a row picked or a rule set aside draws the frame again at the same risk').toBe('high')
+    marked.opens[0]?.answer('reject')
+    await first.result
+    const checked = setup()
+    const second = await asked(checked)
+    expect(checked.opens[0]?.spec.unprotected).toBeUndefined()
+    expect(checked.opens[0]?.spec.risk).toBe('medium')
+    checked.opens[0]?.answer('reject')
+    await second.result
   })
 
   it('draws no sheet for a page that left while the routes were planned, and releases the hold', async () => {
@@ -480,6 +496,21 @@ describe('the tab\'s hold', () => {
     made.changes.forEach((listener) => { listener() })
     expect(made.holds[0]?.released).toBe(1)
     expect(made.changes).toEqual([])
+  })
+
+  it('words the sheet held over a payment that waits for an earlier one from its address as a wait, and not as a request for a signature', async () => {
+    const made = setup()
+    made.state.ends = true
+    const { result, pay } = await asked(made)
+    ;(made.opens[0] as Opened).payment.pay(pay)
+    made.opens[0]?.answer('confirm')
+    await result
+    const words = made.holds[0]?.stepWords as () => string | undefined
+    expect(words()).toBeUndefined()
+    made.state.now = ADDRESS_WAIT_NOW
+    expect(words()).toBe('Waiting for an earlier payment from this address to be sent')
+    made.state.now = undefined
+    expect(words()).toBeUndefined()
   })
 
   it('ends when the runner lets the payment go before its last signature', async () => {

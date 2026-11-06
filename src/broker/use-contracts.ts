@@ -157,6 +157,8 @@ export interface UseCtx {
 export interface CodeHandleSpec {
   readonly code: string
   readonly functions: readonly string[]
+  /** The functions among `functions` whose result is a stream, so the handle returns a `CodeStream` for them. Absent when none is. */
+  readonly streams?: readonly string[]
 }
 
 /** A call the broker let through. `release` frees its in-flight slot and is safe to call twice. */

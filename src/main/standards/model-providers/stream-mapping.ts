@@ -1,0 +1,115 @@
+// The library's stream of events as the items and the final value of `LLM_0_1`. Structural over the few fields of an event it reads, so it
+// names no library type and a test drives it with plain objects. What goes wrong is raised as a `PiStreamFailure` for the provider to classify
+// with what the wire showed; this file never decides why a call failed, only that it did.
+import type { ModelFinal, ModelItem, ModelUsage, StopReason } from './model-types.js'
+
+/** The most text one item may carry (`llm-0-1.json`). */
+export const MAX_ITEM_TEXT = 16384
+/** The most characters of arguments one tool call may carry, and the longest id or name. */
+export const MAX_CALL_ARGUMENTS = 65000
+export const MAX_ID = 64
+const MAX_TOKENS = 1_000_000_000
+
+export interface PiUsage {
+  readonly input: number
+  readonly output: number
+  readonly cacheRead: number
+  readonly cacheWrite: number
+  readonly reasoning?: number | undefined
+}
+
+export interface PiMessage {
+  readonly stopReason: string
+  readonly errorMessage?: string | undefined
+  readonly usage: PiUsage
+}
+
+export interface PiToolCall {
+  readonly id: string
+  readonly name: string
+  readonly arguments: unknown
+}
+
+/** One event of the library's stream: only the fields this file reads are named. */
+export interface PiEvent {
+  readonly type: string
+  readonly delta?: string
+  readonly toolCall?: PiToolCall
+  readonly reason?: string
+  readonly message?: PiMessage
+  readonly error?: PiMessage
+  /** On an `error` event: the library found that the conversation does not fit the model. */
+  readonly overflow?: boolean
+}
+
+/** The stream ended in a failure, or without a stop at all. `message` is what the library said; `usage` is what it had counted. */
+export class PiStreamFailure extends Error {
+  readonly usage: ModelUsage
+  readonly overflow: boolean
+  constructor (message: string, usage: ModelUsage, overflow = false) {
+    super(message)
+    this.name = 'PiStreamFailure'
+    this.usage = usage
+    this.overflow = overflow
+  }
+}
+
+/** A stop the model made on purpose by saying it will not answer: the library reports it as an error with these words. */
+const REFUSAL = /content_filter|refused to complete|stopped with: sensitive|finish_reason: (?:safety|blocklist|prohibited_content|spii|recitation|refusal)/i
+
+const whole = (count: number | undefined): number => Math.min(MAX_TOKENS, Math.max(0, Math.round(Number.isFinite(count) ? count as number : 0)))
+
+/** The tokens the library counted, as `LLM_0_1` counts them: the input includes what was read from or written to a cache. */
+export function usageOf (usage: PiUsage): ModelUsage {
+  return {
+    inputTokens: whole(usage.input + usage.cacheRead + usage.cacheWrite),
+    outputTokens: whole(usage.output),
+    ...(usage.cacheRead > 0 ? { cachedInputTokens: whole(usage.cacheRead) } : {}),
+    ...(usage.reasoning === undefined || usage.reasoning <= 0 ? {} : { reasoningTokens: whole(usage.reasoning) })
+  }
+}
+
+const STOPS: Readonly<Record<string, StopReason>> = { stop: 'end', length: 'length', toolUse: 'tool' }
+
+function* slices (type: 'text' | 'reasoning', text: string): Generator<ModelItem> {
+  for (let at = 0; at < text.length; at += MAX_ITEM_TEXT) yield { type, text: text.slice(at, at + MAX_ITEM_TEXT) }
+}
+
+/** A tool call of the library as an item, or undefined when its arguments are more than an item may carry. */
+function callItem (call: PiToolCall): ModelItem | undefined {
+  const text = JSON.stringify(call.arguments ?? {})
+  if (text.length > MAX_CALL_ARGUMENTS) return undefined
+  return { type: 'toolCall', id: call.id.slice(0, MAX_ID), name: call.name.slice(0, MAX_ID), arguments: text }
+}
+
+/**
+ * Reads the library's events and yields the items; returns the final value. A stream the person's signal ended is `cancelled` with what was
+ * counted; a model that refused is `refused`; a call whose arguments are too long to carry ends the answer as `length` without it. Any other
+ * failure, or a stream that ends without a stop, is a `PiStreamFailure`.
+ */
+export async function * mapPiEvents (events: AsyncIterable<PiEvent>, signal: AbortSignal): AsyncGenerator<ModelItem, ModelFinal> {
+  let calls = 0
+  for await (const event of events) {
+    if (event.type === 'text_delta' && event.delta !== undefined) yield * slices('text', event.delta)
+    else if (event.type === 'thinking_delta' && event.delta !== undefined) yield * slices('reasoning', event.delta)
+    else if (event.type === 'toolcall_end' && event.toolCall !== undefined) {
+      const item = callItem(event.toolCall)
+      if (item === undefined) return { stopReason: 'length', usage: { inputTokens: 0, outputTokens: 0 } }
+      calls += 1
+      yield item
+    } else if (event.type === 'done' && event.message !== undefined) {
+      const usage = usageOf(event.message.usage)
+      yield { type: 'usage', usage }
+      const stop = STOPS[event.message.stopReason] ?? 'end'
+      return { stopReason: stop === 'tool' && calls === 0 ? 'end' : stop, usage }
+    } else if (event.type === 'error' && event.error !== undefined) {
+      const usage = usageOf(event.error.usage)
+      if (signal.aborted || event.reason === 'aborted') return { stopReason: 'cancelled', usage }
+      const said = event.error.errorMessage ?? 'the stream failed'
+      if (REFUSAL.test(said)) return { stopReason: 'refused', usage }
+      throw new PiStreamFailure(said, usage, event.overflow === true)
+    }
+  }
+  if (signal.aborted) return { stopReason: 'cancelled', usage: { inputTokens: 0, outputTokens: 0 } }
+  throw new PiStreamFailure('Stream ended without finish_reason', { inputTokens: 0, outputTokens: 0 })
+}

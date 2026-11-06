@@ -1,0 +1,76 @@
+// The mark each built-in shows beside its name: the id of a file the renderer bundles (`src/renderer/assets/integrations/`, and the
+// tunnel list's Nym logo). It is listed here by row id, so the file that describes a feature's rows says what they do and not how
+// they look. A service shows its own mark; a feature of Orivon's own shows Orivon's, never a third party's. A row not listed keeps
+// the letter tile.
+import type { NewBuiltIn } from '../../../integrations/registry-edit.js'
+
+const ORIVON = 'orivon'
+
+const MARK_OF_ROW: Readonly<Record<string, string>> = {
+  'builtin:ipfs-node': 'ipfs',
+  'builtin:load-ipfs-node': 'ipfs',
+  'builtin:load-ipfs-gateways': 'ipfs',
+  'builtin:swarm-node': 'swarm',
+  'builtin:load-swarm-node': 'swarm',
+  'builtin:helios': 'helios',
+  'builtin:esplora': 'mempool',
+  'builtin:chainlink-prices': 'chainlink',
+  'builtin:thornode': 'thorchain',
+  'builtin:thorchain': 'thorchain',
+  'builtin:boltz': 'boltz',
+  'builtin:boltz-swap': 'boltz',
+  'builtin:uniswap': 'uniswap',
+  'builtin:ens': 'ens',
+  'builtin:nym': 'nym',
+  'builtin:ublock': 'ublock',
+  'builtin:search-web3-explore': 'explore',
+  'builtin:search-duckduckgo': 'duckduckgo',
+  'builtin:search-startpage': 'startpage',
+  'builtin:search-brave': 'brave',
+  'builtin:search-mojeek': 'mojeek',
+  'builtin:search-qwant': 'qwant',
+  'builtin:orivon-ethereum': 'ethereum',
+  'builtin:eth-metamask': 'ethereum',
+  'builtin:eth-legacy': 'ethereum',
+  'builtin:eth-ledger-live': 'ledger',
+  'builtin:orivon-bitcoin': 'bitcoin',
+  'builtin:btc-bip84': 'bitcoin',
+  'builtin:btc-bip86': 'bitcoin',
+  'builtin:btc-bip84-testnet': 'bitcoin',
+  'builtin:btc-bip86-testnet': 'bitcoin',
+  'builtin:btc-bip84-regtest': 'bitcoin',
+  'builtin:btc-bip86-regtest': 'bitcoin',
+  'builtin:orivon-nostr': 'nostr',
+  'builtin:nostr-nip06': 'nostr',
+  'builtin:load-owner': ORIVON,
+  'builtin:load-https': ORIVON,
+  'builtin:load-http': ORIVON,
+  'builtin:socks5': ORIVON,
+  'builtin:newtab': ORIVON,
+  'builtin:featured': ORIVON,
+  'builtin:attila': ORIVON,
+  'builtin:payment-sheet': ORIVON,
+  'builtin:orivon-mnemonic': ORIVON,
+  'builtin:saved-passwords': ORIVON,
+  'builtin:passwords': ORIVON,
+  'builtin:direct-transfer': ORIVON
+}
+
+/** The row ids this table names, so a test can tell one that no longer exists. */
+export const MARKED_ROW_IDS: readonly string[] = Object.keys(MARK_OF_ROW)
+
+/** The rows made one for each standard and one for each link scheme are all Orivon's own. */
+const ORIVON_PREFIXES: readonly string[] = ['builtin:std-', 'builtin:ask-']
+
+/** The mark of the built-in row `id`: listed above, Orivon's for a row of a family that is its own, else none. */
+export function markOf (id: string): string | undefined {
+  return MARK_OF_ROW[id] ?? (ORIVON_PREFIXES.some((prefix) => id.startsWith(prefix)) ? ORIVON : undefined)
+}
+
+/** `rows`, each with the mark it shows; a row that already names one keeps it. */
+export function withMarks (rows: readonly NewBuiltIn[]): NewBuiltIn[] {
+  return rows.map((row) => {
+    const icon = row.icon ?? markOf(row.id)
+    return icon === undefined ? row : { ...row, icon }
+  })
+}

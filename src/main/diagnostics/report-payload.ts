@@ -102,6 +102,8 @@ const DROP_ORDER: ReadonlyArray<(d: Diagnostics) => Diagnostics> = [
   (d) => ({ ...d, browser: { ...d.browser, extensions: [] } }),
   (d) => ({ ...d, gpu: { ...d.gpu, features: {} } }),
   (d) => ({ ...d, displays: [] }),
+  (d) => ({ ...d, integrationScores: [] }),
+  (d) => ({ ...d, models: [] }),
   (d) => ({ ...d, networks: [] }),
   (d) => ({ ...d, problems: [] })
 ]

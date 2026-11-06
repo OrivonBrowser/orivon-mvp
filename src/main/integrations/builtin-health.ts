@@ -1,13 +1,14 @@
 // What each built-in reports about itself: working, starting, needs setup (with the words the Health view shows) or
 // failing. A built-in's own condition comes first: its switch in Settings, then what its node or tunnel says. A row that
 // works on its own but uses a code nothing can answer needs setup for that code, so the Health view can offer to find one.
-import { parseStandardCode, satisfiesCode } from '../../broker/policy/standard-code.js'
+import { parseStandardCode } from '../../broker/policy/standard-code.js'
 import type { Principal } from '../../broker/policy/principal.js'
 import type { IntegrationHealth } from '../../integrations/health.js'
 import type { HostedCondition } from '../../integrations/lifetime.js'
-import { entryProvides, entryUses } from '../../integrations/dependency-graph.js'
+import { entryUses } from '../../integrations/dependency-graph.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { STOP_WORDS } from '../../integrations/publisher.js'
+import { servingRows } from '../../integrations/serving.js'
 import type { PublisherStop } from '../../integrations/publisher.js'
 import { turnedOffWords } from '../../integrations/revoked-rows.js'
 import type { LocalNodeState } from '../../protocols/local-node/protocol.js'
@@ -17,6 +18,8 @@ import type { LightClientView } from '../verifier/status-view.js'
 import { MNEMONIC_ACCOUNT_ID } from '../wallet/builtins.js'
 import type { AccountHealth } from '../wallet/wallet-health.js'
 import { isNetworkNodeRow } from '../network-nodes/builtins.js'
+import { isModelRowId } from '../standards/model-providers/connection.js'
+import type { RowCondition } from '../standards/model-providers/model-service.js'
 import { HELIOS_ID, IPFS_NODE_ID, SWARM_NODE_ID } from './builtins/network-nodes.js'
 import { loadOrderOf } from './builtins/loading.js'
 import { NYM_ID, SOCKS5_ID } from './builtins/tunnels.js'
@@ -43,6 +46,8 @@ export interface HealthSources {
   readonly hosted?: (principal: Principal) => HostedCondition | undefined
   /** Why a node of the main process is failing, when it is (`nodeConditions.failingOf`). */
   readonly nodeCondition?: (rowId: string) => { readonly reason: string, readonly since: number, readonly strikes: number } | undefined
+  /** Why a model connection's row is not working, when it is not (`ModelService.conditionOf`). */
+  readonly modelCondition?: (rowId: string) => RowCondition | undefined
   /** A payment that cannot go on, told by the facilitator whose leg it is stuck at (`paymentsFeed.stuckOf`). */
   readonly paymentCondition?: (rowId: string) => { readonly reason: string, readonly since: number } | undefined
   /** Called whenever any of the above may have changed. Returns the removal. */
@@ -82,6 +87,7 @@ const NOUNS: Readonly<Record<string, string>> = {
   SWARM: 'Swarm node',
   NAMES: 'name resolver',
   WEB3_SCORE: 'Web3 Score provider',
+  LLM: 'language model',
   ETH_PRICE: 'Ether price source',
   BTC_PRICE: 'Bitcoin price source',
   CRYPTO_ACCESS: 'cryptocurrency support'
@@ -148,7 +154,7 @@ function ownHealth (entry: IntegrationEntry, sources: HealthSources): Own {
     case NYM_ID: return nymHealth(sources)
     case SOCKS5_ID: return sources.settings.get('network.route.kind') === 'socks5' ? socks5Health(sources) : WORKING
     case MNEMONIC_ACCOUNT_ID: return sources.wallet?.account() ?? WORKING
-    default: return isNetworkNodeRow(entry.id) ? nodeFailing(entry, sources) : hostedHealth(entry, sources)
+    default: return isModelRowId(entry.id) ? modelHealth(entry, sources) : isNetworkNodeRow(entry.id) ? nodeFailing(entry, sources) : hostedHealth(entry, sources)
   }
 }
 
@@ -156,6 +162,14 @@ function ownHealth (entry: IntegrationEntry, sources: HealthSources): Own {
 function nodeFailing (entry: IntegrationEntry, sources: HealthSources): Own {
   const failure = sources.nodeCondition?.(entry.id)
   return failure === undefined ? WORKING : { status: 'failing', reason: failure.reason, since: failure.since, strikes: failure.strikes }
+}
+
+/** A model connection works until its key is refused or missing (it then waits for the person) or the service fails it (the plan or balance spent, too many requests, the service down), and works again once it answers. */
+function modelHealth (entry: IntegrationEntry, sources: HealthSources): Own {
+  const condition = sources.modelCondition?.(entry.id)
+  if (condition === undefined) return WORKING
+  if (condition.state === 'needs-sign-in') return needsSetup(condition.words)
+  return { status: 'failing', reason: condition.words, since: condition.since, strikes: condition.strikes }
 }
 
 /** An installed integration's host: failing after strikes, being made, or waiting for the person; otherwise it works. */
@@ -169,7 +183,7 @@ function hostedHealth (entry: IntegrationEntry, sources: HealthSources): Own {
 
 /** Whether something can answer `code` now: a row that is on and itself works, else, when no row stands for it, whatever the router has. */
 function answered (code: string, caller: Principal, sources: HealthSources): boolean {
-  const rows = sources.entries().filter((row) => row.state === 'on' && entryProvides(row).some((provided) => satisfiesCode(provided, code)))
+  const rows = servingRows(sources.entries(), code, { revoked: (row) => sources.revocationOf(row) !== undefined })
   if (rows.length === 0) return sources.hasProvider(code, caller)
   return rows.some((row) => {
     const { status } = ownHealth(row, sources)

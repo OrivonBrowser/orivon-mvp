@@ -1,5 +1,5 @@
 // What the standards router says and checks apart from routing: the one wording per error code, the codes a provider may forward, the
-// functions whose answer must set exactly one field, and the namespace of a name. No Electron.
+// functions whose answer must set exactly one field, the namespace of a name, which groups a provider answers, and the mark of an answer that had the wrong shape. No Electron.
 import { domainToASCII } from 'node:url'
 import type { OrivonErrorCode } from '../../contracts/index.js'
 
@@ -29,4 +29,24 @@ export function namespaceOf (name: string): string | null {
   const bare = name.endsWith('.') ? name.slice(0, -1) : name
   const label = domainToASCII(bare.slice(bare.lastIndexOf('.') + 1).toLowerCase())
   return /^[a-z0-9-]+$/.test(label) ? `.${label}` : null
+}
+
+const UNREADABLE = Symbol('unreadable answer')
+
+/**
+ * Marks the `invalid` the router raises when a provider answered but its answer is not the shape the call declares. It is no refusal by the network: whatever the
+ * call asked for may have been done, which a caller that sends something needs to tell from a provider that refused the request itself.
+ */
+export function unreadableAnswer<T extends Error> (error: T): T {
+  Object.defineProperty(error, UNREADABLE, { value: true })
+  return error
+}
+
+/** Whether `error` is the router's answer-shape failure (`unreadableAnswer`), as opposed to an `invalid` a provider raised. */
+export const isUnreadableAnswer = (error: unknown): boolean => typeof error === 'object' && error !== null && (error as Record<symbol, unknown>)[UNREADABLE] === true
+
+/** Whether `provider` answers the functions of `group` of the module `moduleCode`. */
+export function answersGroup (provider: { readonly groups?: Readonly<Record<string, readonly string[]>> | undefined }, moduleCode: string, group: string): boolean {
+  const groups = provider.groups !== undefined && Object.hasOwn(provider.groups, moduleCode) ? provider.groups[moduleCode] : undefined
+  return groups === undefined || groups.includes(group)
 }
