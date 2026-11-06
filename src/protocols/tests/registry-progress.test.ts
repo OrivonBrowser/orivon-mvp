@@ -3,7 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_LOAD_ORDER, rowNameOf, setMode } from '../resolution/load-order.js'
 import { LoadProgress, NO_PROGRESS } from '../resolution/progress.js'
-import type { StepReport } from '../resolution/progress.js'
+import type { StepHandle, StepReport } from '../resolution/progress.js'
 import { ResolutionError, SourceHeld, SourceOffered } from '../resolution/records.js'
 import type { ContentPointer, NameRecord, RecordType } from '../resolution/records.js'
 import type { DataGatherer, MountHints, MountedSite, NameResolver, Namespace } from '../resolution/providers.js'
@@ -53,6 +53,15 @@ const resolverOf = (id: string, answer: (report: StepReport | undefined) => Prom
 
 const GATEWAYS_ON = setMode(DEFAULT_LOAD_ORDER, 'ipfs-gateways', 'on')
 const progressOf = (): LoadProgress => new LoadProgress(Date.now)
+
+/** A step list that throws when a step is opened, and one whose steps throw on every call. */
+const openFails = (): LoadProgress => new (class extends LoadProgress { override open (): StepHandle { throw new Error('open bug') } })()
+const callsFail = (): LoadProgress => new (class extends LoadProgress {
+  override open (): StepHandle {
+    const bug = (): never => { throw new Error('step bug') }
+    return { report: bug, done: bug, failed: bug, skipped: bug, asking: bug, setLimit: bug }
+  }
+})()
 
 describe('ProtocolRegistry.resolve steps', () => {
   it('lists one name step for each resolver tried: the one that failed, then the one that answered', async () => {
@@ -139,6 +148,29 @@ describe('ProtocolRegistry.resolve steps', () => {
     progress.onChange(() => { throw new Error('listener bug') })
     const resolved = await registryOf({}, [resolverOf('r', async () => [contenthash()])]).resolve('a.eth', undefined, progress)
     expect(resolved.records).toHaveLength(1)
+  })
+
+  it('answers and fails as it would whatever the step list does: a title that throws, a list that throws on open or on any call of a step', async () => {
+    const titled: NameResolver = { id: 'plain', namespaces: ['.eth'], get title (): string { throw new Error('title bug') }, resolve: async () => [contenthash()] }
+    const named = progressOf()
+    expect((await registryOf({}, [titled]).resolve('a.eth', undefined, named)).resolver).toBe('plain')
+    expect(named.snapshot().steps.map((step) => step.by)).toEqual(['plain'])
+    for (const broken of [openFails(), callsFail()]) {
+      expect((await registryOf({}, [resolverOf('r', async () => [contenthash()])]).resolve('a.eth', undefined, broken)).records).toHaveLength(1)
+      await expect(registryOf({}, [resolverOf('r', async () => { throw new ResolutionError('not-found', 'no such name') })]).resolve('a.eth', undefined, broken)).rejects.toMatchObject({ failure: 'not-found' })
+    }
+  })
+
+  it('works out which resolver answered before it ends the step, so a resolver that cannot say is a failed step and not a done one', async () => {
+    const progress = progressOf()
+    const states: string[] = []
+    const resolver: NameResolver = { ...resolverOf('r', async () => [contenthash()]), answeredBy: () => { states.push(String(progress.snapshot().steps[0]?.state)); return 'r' } }
+    await registryOf({}, [resolver]).resolve('a.eth', undefined, progress)
+    expect(states).toEqual(['running'])
+    const unsure = progressOf()
+    const throwing: NameResolver = { ...resolverOf('t', async () => [contenthash()]), answeredBy: () => { throw new Error('cannot say') } }
+    await expect(registryOf({}, [throwing]).resolve('a.eth', undefined, unsure)).rejects.toMatchObject({ failure: 'unavailable' })
+    expect(unsure.snapshot().steps).toMatchObject([{ state: 'failed', detail: 'cannot say' }])
   })
 })
 
@@ -248,6 +280,37 @@ describe('ProtocolRegistry.walk steps', () => {
     expect(progress.snapshot().steps[0]?.detail).toBeTruthy()
   })
 
+  it('lists the Ask row as asking when the load is aborted before the walk reaches it, as when it stops there', async () => {
+    const controller = new AbortController()
+    const progress = progressOf()
+    const registry = registryOf({ 'ipfs-node': source('ipfs-node', waitsForAbort), 'ipfs-gateways': source('ipfs-gateways') })
+    const walking = registry.walk('a.eth', [contenthash()], request({ progress, signal: controller.signal })).catch((e: unknown) => e)
+    await vi.advanceTimersByTimeAsync(300)
+    controller.abort()
+    expect(await walking).toBeInstanceOf(SourceOffered)
+    expect(progress.snapshot().steps).toMatchObject([
+      { by: rowNameOf('ipfs-node'), state: 'failed', endedMs: 300 },
+      { by: rowNameOf('ipfs-gateways'), state: 'asking', detail: 'waiting for your answer' }
+    ])
+    const before = progressOf()
+    const stopped = new AbortController()
+    stopped.abort()
+    expect(await registry.walk('a.eth', [contenthash()], request({ progress: before, signal: stopped.signal })).catch((e: unknown) => e)).toBeInstanceOf(SourceOffered)
+    expect(before.snapshot().steps).toMatchObject([{ by: rowNameOf('ipfs-gateways'), state: 'asking' }])
+  })
+
+  it('lists a plain http row a site that keeps data is offered as asking, and loads it, with no stop, once the person said yes', async () => {
+    const order = setMode(DEFAULT_LOAD_ORDER, 'http', 'on')
+    const progress = progressOf()
+    const registry = registryOf({ http: source('http', async () => mounted('http', null)) })
+    const error = await registry.walk('a.eth', [server('http')], request({ progress, order, holdsSiteData: true })).catch((e: unknown) => e)
+    expect(error).toBeInstanceOf(SourceOffered)
+    expect(progress.snapshot().steps).toEqual([{ stage: 'content', by: rowNameOf('http'), label: 'Loading the content', state: 'asking', detail: 'plain HTTP cannot be checked, and this site keeps data here', startedMs: 0 }])
+    const yes = progressOf()
+    await registry.walk('a.eth', [server('http')], request({ progress: yes, order, holdsSiteData: true, consent: () => true }))
+    expect(yes.snapshot().steps).toMatchObject([{ state: 'done', detail: 'unprotected' }])
+  })
+
   it('lets a late report from a source whose time ran out change nothing', async () => {
     let late: StepReport | undefined
     const node = source('ipfs-node', async (hints) => { late = hints?.report; return await hangs(hints, undefined) })
@@ -266,5 +329,23 @@ describe('ProtocolRegistry.walk steps', () => {
     progress.onChange(() => { throw new Error('listener bug') })
     const walked = await registryOf({ 'ipfs-node': source('ipfs-node') }).walk('a.eth', [contenthash()], request({ progress }))
     expect(walked.site.servedFrom?.source).toBe('ipfs-node')
+  })
+
+  it('loads, fails and stops to ask as it would whatever the step list does: one that throws on open or on any call of a step', async () => {
+    for (const broken of [openFails(), callsFail()]) {
+      const sources = { 'ipfs-node': source('ipfs-node', fails('unavailable')), 'ipfs-gateways': source('ipfs-gateways') }
+      expect((await registryOf(sources).walk('a.eth', [contenthash()], request({ progress: broken, order: GATEWAYS_ON }))).site.servedFrom?.source).toBe('ipfs-gateways')
+      expect(await registryOf(sources).walk('a.eth', [contenthash()], request({ progress: broken })).catch((e: unknown) => e)).toBeInstanceOf(SourceOffered)
+      expect(await registryOf({ https: source('https') }).walk('a.eth', [server('https')], request({ progress: broken, holdUnchecked: ['https'] })).catch((e: unknown) => e)).toBeInstanceOf(SourceHeld)
+    }
+  })
+
+  it('leaves no step running when the callback that announces the row throws, and throws what it threw', async () => {
+    const progress = progressOf()
+    const node = source('ipfs-node')
+    const error = await registryOf({ 'ipfs-node': node }).walk('a.eth', [contenthash()], request({ progress, loading: () => { throw new Error('announce bug') } })).catch((e: unknown) => e)
+    expect(error).toMatchObject({ message: 'announce bug' })
+    expect(node.hints).toEqual([])
+    expect(progress.snapshot().steps).toEqual([])
   })
 })
