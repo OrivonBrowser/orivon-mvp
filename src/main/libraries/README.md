@@ -71,10 +71,12 @@ it is the person's choice, so a set-aside copy or a record of the integrations t
 written still names the hash in a part it keeps as written. The last use of a copy by a deleted site is judged otherwise: the site is taken out of every entry
 that names the hash, a repeat of the hash that names another site is never dropped, and the copy goes only when no entry of the hash names any site, no
 repeat holds keys this build does not know, the list did not inherit it, and nothing is in doubt. Otherwise the file stays on disk, listed nowhere, and the
-Libraries page shows it (below). The sites that remain are written to the record the store keeps, never more than a record is read with. A deletion or a removal
-whose protection the file has no room for rejects with `NoRoomToProtect`, having changed nothing: the Delete says the site is still named in the list and its copies
-stay (`sharedLibrariesStep`), and the Libraries page says nothing was removed and how to make room. Log lines and report notes name no hash and no path, only counts,
-fixed words and the system's error code.
+Libraries page shows it (below). The sites that remain are written to the record the store keeps, never more than a record is read with. A removal whose
+protection the file has no room for rejects with `NoRoomToProtect`, having changed nothing, and the Libraries page says nothing was removed and how to make room. A deletion in
+that case still takes the site out of every entry: the entries only it used stay as they were with no site (`usedBy` empty, which the index reads), so the index only
+shrinks and nothing has to be written down first, and their copies stay listed for the person to remove (the report carries a note with the count). Only when that
+cannot be written either does the deletion reject, and the Delete says where the copies are listed (`sharedLibrariesStep`). The store's own log lines and report notes name no hash and no
+path, only counts, fixed words and the system's error code or the kind of the error; reading `index.json` is done by the reader shared by every store, which logs the file it set aside.
 
 **A copy that fails its hash is marked, never removed.** The loader hashes a shared copy before it serves it. A copy that reads to its end and does not hash to its
 name is marked unusable for the rest of the run (`markUnusable`, given the identity of the file that was hashed, so that bytes which replaced the file while the hash

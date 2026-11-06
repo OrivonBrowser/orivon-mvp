@@ -66,10 +66,11 @@ export function recordsDoubt (named: (() => Names | undefined) | undefined): { r
   return names === undefined || names.blind ? { doubt: true, hashes: new Set() } : { doubt: false, hashes: names.hashes }
 }
 
-/** The system's code for a failure (`EPERM`), which names no path; `unknown` when it has none. The message of an error names the file, so it never reaches the log. */
+/** The system's code for a failure (`EPERM`), or the name of its kind (`IndexFull`) when it has none; both name no path. The message of an error names the file, so it never reaches the log. */
 export function codeOf (error: unknown): string {
   const code = typeof error === 'object' && error !== null ? (error as { readonly code?: unknown }).code : undefined
-  return typeof code === 'string' ? code : 'unknown'
+  if (typeof code === 'string') return code
+  return error instanceof Error && error.constructor.name !== '' ? error.constructor.name : 'unknown'
 }
 
 /** Removes a file the sweep judged stray; a folder of that name, or a file that will not go, is left and said without its name, and never thrown out of the start. */

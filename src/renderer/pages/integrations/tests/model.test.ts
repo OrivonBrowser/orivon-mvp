@@ -247,7 +247,7 @@ describe('the words', () => {
     expect(refusalWords('not-saved')).toBe('That change could not be saved.')
     const noRoom = refusalWords('no-room')
     expect(noRoom).not.toBe(refusalWords('not-saved'))
-    for (const part of ['Nothing was removed', 'no room left to keep safe the copies beside this one', 'not in the list may make room', 'move index.json out of the libraries folder and start it again']) expect(noRoom).toContain(part)
+    for (const part of ['Nothing was removed', 'no room left to keep safe the copies beside this one', 'not in the list may make room', 'move index.json out of the libraries folder of the profile and start it again']) expect(noRoom).toContain(part)
     expect(refusalWords('failed', 'This site declares no integrations')).toBe('This site declares no integrations')
     expect(refusalWords('declined')).toContain('Your dashboard stays as it was')
     expect(refusalWords('declined', 'Orivon Nostr stays as it was: you did not replace it.')).toBe('Orivon Nostr stays as it was: you did not replace it.')

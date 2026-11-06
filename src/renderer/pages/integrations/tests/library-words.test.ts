@@ -36,7 +36,7 @@ const OPEN: LibrariesStatus = { blocked: false, full: null, unlisted: { count: 0
 
 describe('the words that mark a copy that cannot be used', () => {
   it('say the copy is damaged or missing, that no Web3site uses it, and the two ways on', () => {
-    for (const part of ['damaged or missing', 'no Web3site uses it', 'puts a good one back', 'remove it']) expect(UNUSABLE_WORDS).toContain(part)
+    for (const part of ['damaged or missing', 'no Web3site uses it', 'A kept Web3site that loads this library with a good copy of its own puts it back', 'remove it']) expect(UNUSABLE_WORDS).toContain(part)
   })
 })
 
@@ -67,7 +67,7 @@ describe('the words that say the store cannot do its work', () => {
     expect(notice?.text).toContain('nearly as large as this version of Orivon reads')
     expect(notice?.text).toContain('Removing a library below frees little of it')
     expect(notice?.text).toContain('nothing in this window empties the rest')
-    expect(notice?.text).toContain('close Orivon, move index.json out of the libraries folder and start it again')
+    expect(notice?.text).toContain('close Orivon, move index.json out of the libraries folder of the profile and start it again')
     expect(notice?.text).not.toContain('until one is removed')
   })
 })

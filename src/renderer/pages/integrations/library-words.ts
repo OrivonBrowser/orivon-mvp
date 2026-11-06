@@ -38,7 +38,7 @@ export function libraryFacts (row: LibraryRow): string {
 }
 
 /** What a row says of a copy that cannot be used, so that the person can tell which copy is wrong. */
-export const UNUSABLE_WORDS = 'This copy is damaged or missing, so no Web3site uses it. The next kept Web3site that loads this library puts a good one back; you can also remove it.'
+export const UNUSABLE_WORDS = 'This copy is damaged or missing, so no Web3site uses it. A kept Web3site that loads this library with a good copy of its own puts it back; you can also remove it.'
 
 /** What the Libraries list says before its rows: what a copy is, and what removing one does to the Web3sites that use it. */
 export const LIBRARIES_BLURB = 'Libraries are code that Web3sites share, such as a hash or a database engine. Each is kept once, by its hash. ' +
@@ -67,7 +67,7 @@ export function librariesNotice (status: LibrariesStatus | undefined): { readonl
     return {
       title: 'The list of libraries is full',
       text: 'The file that lists the libraries is nearly as large as this version of Orivon reads, so no new library is kept. Removing a library below frees little of it, and nothing in this window empties the rest. ' +
-        'To make room, close Orivon, move index.json out of the libraries folder and start it again: the copies stay, and are then listed here as not in the list, where they can be removed. Web3sites still run, each from its own file. A report sent from orivon://report includes this.'
+        'To make room, close Orivon, move index.json out of the libraries folder of the profile and start it again: the copies stay, and are then listed here as not in the list, where they can be removed. Web3sites still run, each from its own file. A report sent from orivon://report includes this.'
     }
   }
   return undefined
