@@ -61,8 +61,11 @@ const failure = (error: unknown): CompatReply => {
   return { ok: false, code: mapped.code, message: mapped.message }
 }
 
-/** Codes of a send that the network certainly did not take. A timeout or a closed call may have been taken, and keeps its nonce. */
-const NOT_TAKEN: ReadonlySet<string> = new Set(['invalid', 'unavailable', 'denied', 'revoked', 'limit'])
+/**
+ * Codes of a send that the network certainly did not take. A timeout or a closed call may have been taken, and so may a send that ended `denied` or `revoked`: the grant
+ * is withdrawn while the call runs (a Disconnect), after the router handed the bytes on, and `needs` has already checked it before anything was signed.
+ */
+const NOT_TAKEN: ReadonlySet<string> = new Set(['invalid', 'unavailable', 'limit'])
 
 /** An answer the router could not read and a provider that crashed wear a code of a refusal, but the bytes may be in a pool: only a refusal a provider chose to raise says they are not. */
 const outcomeOf = (error: unknown): SendOutcome =>

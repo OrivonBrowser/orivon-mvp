@@ -520,7 +520,7 @@ describe('sending a transaction', () => {
       expect(sent).toEqual([{ address: MINE, raw: RAW, outcome: 'sent' }])
     })
 
-    it.each([['invalid', 'not-sent'], ['unavailable', 'not-sent'], ['denied', 'not-sent'], ['timeout', 'unknown'], ['closed', 'unknown']] as const)('tells %s of the network as %s', async (code, outcome) => {
+    it.each([['invalid', 'not-sent'], ['unavailable', 'not-sent'], ['limit', 'not-sent'], ['denied', 'unknown'], ['revoked', 'unknown'], ['timeout', 'unknown'], ['closed', 'unknown']] as const)('tells %s of the network as %s', async (code, outcome) => {
       const { sent, nonces } = told()
       const { handle } = handlerOf({ nonces })
       const world = worldOf({ held: CONNECTED, call: at('sendRawTransaction', () => { throw fail(code, 'no') }) })
