@@ -91,4 +91,8 @@ describe('the Swarm protocol', () => {
     expect(BUILTIN_ADDRESSES.originFor('bzz', canonical)).toBe(`https://${canonical}.bzz.orivon`)
     expect(BUILTIN_ADDRESSES.displayUrl(`https://${canonical}.bzz.orivon/x`)).toBe(`bzz://${canonical}/x`)
   })
+
+  it('goes by Swarm on the loading screen', () => {
+    expect(resolver?.title).toBe('Swarm')
+  })
 })

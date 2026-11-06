@@ -44,7 +44,7 @@ it('a call is answered by the page over the channel, carries its depth and deadl
       check(`an integer answer keeps its type (${JSON.stringify(count)})`, count.ok && count.value === 7)
 
       const handed = await run.routed({ ...balance(NODE_ADDRESSES.context), parentDepth: 0 })
-      check(`the page is handed a depth, a deadline, a signal and a use, and nothing else (${JSON.stringify(handed)})`, handed.ok && handed.value === 'depth=1;keys=deadlineAt,depth,signal,use')
+      check(`the page is handed a depth, a deadline, a signal, a use and a progress, and nothing else (${JSON.stringify(handed)})`, handed.ok && handed.value === 'depth=1;keys=deadlineAt,depth,progress,signal,use')
 
       const refused = await run.viaChannel(balance(NODE_ADDRESSES.refuse))
       const notAnAddress = await run.viaChannel(balance('not an address'))
