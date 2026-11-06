@@ -81,7 +81,7 @@ for (const scheme of SCHEMES) {
         await settings.mouse.move(grip.x + grip.width / 2, above.y + 6, { steps: 8 })
         check('the HTTPS row is lifted and a drop line is drawn', await waitFor(async () => await settings.locator(`${ROWS}.drag-lifted`).count() === 1 && await settings.locator('.lo-list .drop-line:not([hidden])').count() === 1))
         await state(check, app, `integrations-loading-dragging-${scheme}`, {
-          expected: 'The same list with the "HTTPS" row lifted: it has a soft shadow and sits above its neighbours, and a thin line in the accent colour marks the gap above the "Swarm" row, between the "Orivon\'s IPFS node" row and the Swarm row. The other rows stay where they were and nothing else changed on the page. The pointer is the grabbing hand.',
+          expected: 'The same list with the "HTTPS" row lifted: it has a soft shadow and sits above its neighbours, and a thin line in the accent colour marks the gap above the "Swarm" row, between the "Orivon\'s IPFS node" row and the Swarm row; the Swarm row, which the pointer is over, is tinted grey. The other rows stay where they were and nothing else changed on the page. The pointer is the grabbing hand.',
           action: 'Pressed the HTTPS row\'s grip, moved it up to the top edge of the Swarm row and held the button.'
         })
         await settings.keyboard.press('Escape')
@@ -186,7 +186,7 @@ for (const scheme of SCHEMES) {
         await settings.mouse.move(1270, 20)
         check('the order is one value and the button leads to Integrations', await settings.locator('#row-web3-load-order .value').count() === 1 && await settings.locator('#row-web3-load-order .lo-row').count() === 0)
         await state(check, app, `settings-web3-load-order-line-${scheme}`, {
-          expected: 'orivon://settings/web3 is open with the row "Load sites from" at the top of the page: its help text, which says the order is set in Integrations, under Loading, and on the right one grey paragraph that names the sources in use, in order, separated by ", then " (starting "Site Owner Default, then Orivon\'s IPFS node" and ending "HTTPS The site\'s server"), written out whole over several lines with no ellipsis, and a button "Change in Integrations" beside it. No table of rows, no grips and no On / Ask / Off controls are drawn. The rows below (lookup service, your IPFS node, the Swarm switch) follow under it.',
+          expected: 'orivon://settings/web3 is open with the row "Load sites from" at the top of the page: its help text, which says the order is set in Integrations, under Loading, and on the right one grey paragraph that names the sources in use, in order, separated by ", then " (starting "Site Owner Default, then Orivon\'s IPFS node, then Orivon\'s Swarm node, then EthFS Files on Ethereum", going on with "then IPFS Public gateways (asks first)" and ending "HTTPS The site\'s server"), written out whole over several lines with no ellipsis, and a button "Change in Integrations" beside it. No table of rows, no grips and no On / Ask / Off controls are drawn. The rows below (lookup service, your IPFS node, the Swarm switch) follow under it.',
           action: 'Opened orivon://settings/web3 on a fresh profile and scrolled the Load sites from row to the top.',
           ignore: [CHECKPOINT_AGE]
         })
