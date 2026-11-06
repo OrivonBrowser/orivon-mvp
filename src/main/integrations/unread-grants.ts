@@ -1,0 +1,117 @@
+// What `grants.json` holds that this build does not understand, kept as the file has it by the rules `unread-rows.ts` keeps `installed.json` by:
+// the records it cannot read, the keys of a record it can read that it does not know, and the keys of the file it does not know. A kept record
+// only holds: it is never a record of `GrantStore`, so nothing in this build is granted by it, and its principal, its site and the bundle it
+// names count as held, so nothing that belongs to it is forgotten or removed.
+import type { Principal } from '../../broker/policy/principal.js'
+import type { IntegrationGrant } from '../../integrations/grant-record.js'
+import type { UnreadItem } from './entry-codec.js'
+import { isRecord } from './stored-file.js'
+import { asWritten, itemTexts, placeKept, spellingsOf, unknownMembers } from './unread-rows.js'
+import type { RowExtras } from './unread-rows.js'
+
+const LIST_KEY = 'grants'
+const INTEGRATION_PREFIX = 'integration:'
+const MAX_NAMED_LENGTH = 4096
+/** The keys of a record this build reads and writes; any other key of a record it can read is kept as the file has it. */
+export const GRANT_KEYS: ReadonlySet<string> = new Set(['principal', 'origin', 'declarationId', 'type', 'scope', 'grants', 'uses', 'providerOverrides', 'declarationHash', 'bundleHash', 'conformance', 'listPins', 'publisher', 'stopped', 'grantedAt'])
+const FILE_KEYS: ReadonlySet<string> = new Set(['version', LIST_KEY])
+
+/** A record kept as the file had it. `position` is how many readable records stood before it. */
+export interface UnreadGrant {
+  readonly text: string
+  /** The sites it names, by its origin and by the origin its principal gives, as written and as the registry spells a site. */
+  readonly origins: readonly string[]
+  /** The integration principals it names: its `principal` as written, and the one its origin and declaration id make. */
+  readonly principals: readonly Principal[]
+  /** The bundle it says it runs from, as written. */
+  readonly bundleHash: string | undefined
+  /** Whether it names a site but no integration principal, so which principals of the site it holds cannot be told. */
+  readonly unnamed: boolean
+  readonly position: number
+}
+
+/** Where the kept records stand among the readable ones, and what else of the file is kept: `order` is the principals of the readable records in file order. */
+export interface GrantLayout {
+  readonly unread: readonly UnreadGrant[]
+  readonly order: readonly Principal[]
+  readonly extras: ReadonlyMap<Principal, RowExtras>
+  /** The members of the file this build does not know, as written, or empty. */
+  readonly top: string
+}
+
+export const NO_GRANT_LAYOUT: GrantLayout = { unread: [], order: [], extras: new Map(), top: '' }
+
+const textOf = (value: unknown): string | undefined => typeof value === 'string' && value.length <= MAX_NAMED_LENGTH ? value : undefined
+
+/** The site an integration principal `integration:<origin>#<declarationId>` names. */
+const siteOf = (principal: string): string => principal.slice(INTEGRATION_PREFIX.length, principal.includes('#') ? principal.indexOf('#') : undefined)
+
+/** What a record that did not hold names, from the text of its own fields. */
+function namedBy (item: unknown): Pick<UnreadGrant, 'origins' | 'principals' | 'bundleHash' | 'unnamed'> {
+  if (!isRecord(item)) return { origins: [], principals: [], bundleHash: undefined, unnamed: false }
+  const { principal, origin, declarationId, bundleHash } = item
+  const written = textOf(principal)
+  const sites = textOf(origin)
+  const id = textOf(declarationId)
+  const principals = new Set<Principal>()
+  if (written?.startsWith(INTEGRATION_PREFIX) === true) principals.add(written)
+  if (sites !== undefined && id !== undefined && !sites.includes('#')) principals.add(`${INTEGRATION_PREFIX}${sites}#${id}`)
+  const origins = spellingsOf([origin, ...[...principals].map(siteOf)])
+  return { origins, principals: [...principals], bundleHash: textOf(bundleHash), unnamed: origins.length > 0 && principals.size === 0 }
+}
+
+/** The records `found` names, as the file wrote them. When the file's text cannot be matched to its parsed list, a record is written from what was parsed. */
+export function keepUnreadGrants (list: readonly unknown[], text: string, found: readonly UnreadItem[]): UnreadGrant[] {
+  const texts = itemTexts(list, text, LIST_KEY)
+  return found.map(({ index, position }) => ({ text: asWritten(texts?.[index], list[index]), ...namedBy(list[index]), position }))
+}
+
+/** What tells a written record from the one it replaced: the declaration it carries and when it was accepted. */
+const fingerprintOf = (grant: IntegrationGrant): string => `${grant.declarationHash}\n${String(grant.grantedAt)}`
+
+/** The keys of each readable record that this build does not know, and of the file, for the store to write back. `indexes` is where each record stood in the list. */
+export function keepGrantExtras (list: readonly unknown[], text: string, grants: readonly IntegrationGrant[], indexes: readonly number[]): Pick<GrantLayout, 'extras' | 'top'> {
+  const texts = itemTexts(list, text, LIST_KEY)
+  const extras = new Map<Principal, RowExtras>()
+  grants.forEach((grant, at) => {
+    const index = indexes[at] ?? -1
+    const members = unknownMembers(list[index], texts?.[index], GRANT_KEYS)
+    if (members !== '') extras.set(grant.principal, { fingerprint: fingerprintOf(grant), members })
+  })
+  return { extras, top: unknownMembers(undefined, text, FILE_KEYS) }
+}
+
+/**
+ * The text of `grants.json` for `grants`, and the layout that text has. A kept record stands after the nearest record before it in the file that
+ * is still there, or first when none is; a record added since stands after the records the file held. The keys a record has that this build does
+ * not know go with it for as long as it is the record they came with: a record written anew for the same declaration has none of them.
+ */
+export function composeGrants (grants: readonly IntegrationGrant[], layout: GrantLayout): { readonly text: string, readonly layout: GrantLayout } {
+  const at = new Map(grants.map((grant, index) => [grant.principal, index]))
+  const following = placeKept(layout.unread, layout.order, at, grants.length)
+  const parts: string[] = []
+  const unread: UnreadGrant[] = []
+  const order: Principal[] = []
+  const extras = new Map<Principal, RowExtras>()
+  const place = (slot: number): void => {
+    for (const kept of following[slot] ?? []) {
+      parts.push(kept.text)
+      unread.push({ ...kept, position: order.length })
+    }
+  }
+  place(0)
+  grants.forEach((grant, index) => {
+    const own = layout.extras.get(grant.principal)
+    const extra = own?.fingerprint === fingerprintOf(grant) ? own : undefined
+    const written = JSON.stringify(grant)
+    parts.push(extra === undefined ? written : `${written.slice(0, -1)},${extra.members}}`)
+    if (extra !== undefined) extras.set(grant.principal, extra)
+    order.push(grant.principal)
+    place(index + 1)
+  })
+  // The keys of a record that is not in this write stay with it for as long as it is the record they came with, so that a record put again
+  // (the undo of a removal that could not be kept) is written with them.
+  for (const [principal, extra] of layout.extras) if (!at.has(principal)) extras.set(principal, extra)
+  const top = layout.top === '' ? '' : `,${layout.top}`
+  return { text: `{"version":1,"grants":[${parts.join(',')}]${top}}`, layout: { unread, order, extras, top: layout.top } }
+}

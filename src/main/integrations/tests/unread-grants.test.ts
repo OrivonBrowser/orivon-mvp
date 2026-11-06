@@ -1,0 +1,318 @@
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { describe, expect, it } from 'vitest'
+import { add } from '../../../integrations/registry-edit.js'
+import type { IntegrationGrant } from '../../../integrations/grant-record.js'
+import { holdsEgress } from '../egress-grant.js'
+import { GrantStore, GrantStoreError } from '../grant-store.js'
+import { createIntegrationsService } from '../integrations-service.js'
+import { ORIGIN, OTHER_ORIGIN, cryptoDeclaration, grantFor, installed, nodeDeclaration, profile } from './support.js'
+
+const quiet = (): void => {}
+const pathOf = (userData: string): string => join(userData, 'integrations', 'grants.json')
+const textOf = (userData: string): string => readFileSync(pathOf(userData), 'utf8')
+const writeGrants = (userData: string, text: string): void => {
+  mkdirSync(join(userData, 'integrations'), { recursive: true })
+  writeFileSync(pathOf(userData), text)
+}
+const principalsOf = (userData: string): string[] => (JSON.parse(textOf(userData)) as { grants: Array<{ principal: string }> }).grants.map((record) => record.principal)
+
+/** A record a newer build or a hand edit could have left: spaced, numbered and escaped as JSON.stringify never writes it. */
+const FUTURE = `integration:${ORIGIN}#future`
+const UNREAD = `{ "principal": "${FUTURE}",  "origin": "${ORIGIN}", "declarationId": "future", "type": "teleport", "bundleHash": "sha256:feed", "n": 1.0, "big": 12345678901234567890, "2": 1, "1": 2, "s": "\\u00e9" }`
+const SECOND = `{"principal":"integration:${ORIGIN}#second","origin":"${ORIGIN}","declarationId":"second","type":"teleport"}`
+const LAST = `{"principal":"integration:${OTHER_ORIGIN}#last","origin":"${OTHER_ORIGIN}","declarationId":"last","type":"teleport"}`
+
+const monero = grantFor(cryptoDeclaration('monero'))
+const sol = grantFor(cryptoDeclaration('sol'))
+const eth = grantFor(cryptoDeclaration('eth'))
+
+/** A profile whose grants.json holds `grants` in order, with each text of `unread` put at its index in the file as it ends up. */
+function profileWith (grants: readonly IntegrationGrant[], ...unread: Array<readonly [number, string]>): string {
+  const userData = profile()
+  const store = new GrantStore(userData, { writable: true, log: quiet })
+  for (const grant of grants) store.put(grant)
+  const texts = (JSON.parse(textOf(userData)) as { grants: unknown[] }).grants.map((record) => JSON.stringify(record))
+  for (const [index, text] of unread) texts.splice(index, 0, text)
+  writeGrants(userData, `{"version":1,"grants":[${texts.join(',\n  ')}]}`)
+  return userData
+}
+
+const openStore = (userData: string): GrantStore => new GrantStore(userData, { writable: true, log: quiet })
+
+describe('a grant record this build cannot read', () => {
+  it('is in the file byte for byte after a readable record is changed and saved', () => {
+    const userData = profileWith([monero, sol], [1, UNREAD])
+    const store = openStore(userData)
+    expect(store.list().map((grant) => grant.principal)).toEqual([monero.principal, sol.principal])
+    store.put({ ...monero, grantedAt: 99 })
+    expect(textOf(userData)).toContain(UNREAD)
+    expect(principalsOf(userData)).toEqual([monero.principal, FUTURE, sol.principal])
+    expect(openStore(userData).get(monero.principal)?.grantedAt).toBe(99)
+  })
+
+  it('survives a record added, several kept in one write, and one forgotten, each in its place', () => {
+    const userData = profileWith([monero, sol], [1, UNREAD])
+    const store = openStore(userData)
+    store.put(eth)
+    expect(principalsOf(userData)).toEqual([monero.principal, FUTURE, sol.principal, eth.principal])
+    store.putAll([{ ...monero, grantedAt: 5 }, { ...eth, grantedAt: 6 }])
+    expect(textOf(userData)).toContain(UNREAD)
+    expect(store.delete(sol.principal)).toBe(true)
+    expect(principalsOf(userData)).toEqual([monero.principal, FUTURE, eth.principal])
+    expect(store.delete(FUTURE)).toBe(false)
+    expect(textOf(userData)).toContain(UNREAD)
+  })
+
+  it('goes to the nearest record before it when the one it followed is forgotten, and first when none is left', () => {
+    const userData = profileWith([monero, sol, eth], [2, UNREAD])
+    const store = openStore(userData)
+    expect(principalsOf(userData)).toEqual([monero.principal, sol.principal, FUTURE, eth.principal])
+    store.delete(sol.principal)
+    expect(principalsOf(userData)).toEqual([monero.principal, FUTURE, eth.principal])
+    store.delete(monero.principal)
+    expect(principalsOf(userData)).toEqual([FUTURE, eth.principal])
+  })
+
+  it('keeps several in their order, at the start, in the middle and at the end', () => {
+    const userData = profileWith([monero, sol], [0, UNREAD], [1, SECOND], [3, LAST])
+    const store = openStore(userData)
+    expect(principalsOf(userData)).toEqual([FUTURE, `integration:${ORIGIN}#second`, monero.principal, `integration:${OTHER_ORIGIN}#last`, sol.principal])
+    store.put({ ...sol, grantedAt: 8 })
+    expect(principalsOf(userData)).toEqual([FUTURE, `integration:${ORIGIN}#second`, monero.principal, `integration:${OTHER_ORIGIN}#last`, sol.principal])
+    expect(textOf(userData)).toContain(`${UNREAD},${SECOND},`)
+  })
+
+  it('does not make a save write the file when nothing readable changed', () => {
+    const userData = profileWith([monero, sol], [1, UNREAD])
+    const before = textOf(userData)
+    const store = openStore(userData)
+    store.put(store.get(monero.principal) ?? monero)
+    expect(textOf(userData)).toBe(before)
+  })
+
+  it('is kept by a store that cannot write it, which writes nothing', () => {
+    const userData = profileWith([monero], [1, UNREAD])
+    const before = textOf(userData)
+    const session = new GrantStore(userData, { writable: false, log: quiet })
+    session.put({ ...monero, grantedAt: 77 })
+    expect(session.get(monero.principal)?.grantedAt).toBe(77)
+    expect(textOf(userData)).toBe(before)
+  })
+
+  it('is read back, with everything it held, by a build that can read it', () => {
+    const userData = profile()
+    const stored = JSON.stringify({ ...monero, grantedAt: 'later' })
+    writeGrants(userData, `{"version":1,"grants":[${stored}]}`)
+    const store = openStore(userData)
+    expect(store.list()).toEqual([])
+    store.put(sol)
+    expect(textOf(userData)).toContain(stored)
+    writeGrants(userData, textOf(userData).replace('"grantedAt":"later"', '"grantedAt":3'))
+    expect(openStore(userData).get(monero.principal)).toEqual(monero)
+  })
+})
+
+describe('what a grant record this build can read holds that it does not know', () => {
+  it('is kept as written with the record, and goes when the record is written anew', () => {
+    const userData = profile()
+    writeGrants(userData, `{"version":1,"grants":[${JSON.stringify(monero).slice(0, -1)}, "future": { "n": 1.0, "big": 12345678901234567890 }}]}`)
+    const store = openStore(userData)
+    store.put({ ...monero, grants: [{ id: 'crypto', risk: 8, optional: false, on: false }] })
+    expect(textOf(userData)).toContain('"future":{ "n": 1.0, "big": 12345678901234567890 }')
+    expect(openStore(userData).get(monero.principal)?.grants[0]?.on).toBe(false)
+    store.put({ ...monero, declarationHash: '0'.repeat(64) })
+    expect(textOf(userData)).not.toContain('future')
+  })
+
+  it('is kept for the file as well, in its place after the list', () => {
+    const userData = profile()
+    writeGrants(userData, `{"version":1,"grants":[${JSON.stringify(monero)}],"later": { "a": [1.0, 2] }, "more": 12345678901234567890}`)
+    const store = openStore(userData)
+    store.put({ ...monero, grantedAt: 9 })
+    expect(textOf(userData)).toMatch(/\],"later":\{ "a": \[1\.0, 2\] \},"more":12345678901234567890\}$/)
+    expect(JSON.parse(textOf(userData))).toMatchObject({ version: 1 })
+  })
+
+  it('is all the file says in the keys a record has: every key this build writes is one it knows', () => {
+    const full = grantFor(nodeDeclaration('node', ['BTC_NET_0_1']), ORIGIN, {
+      bundleHash: 'sha256:abc',
+      conformance: { passed: 3, ran: 3, skipped: 1, failed: [], answered: 2, at: 9 },
+      listPins: { ETH_0_1: 'pin' },
+      publisher: { kind: 'ens', owner: `0x${'1'.repeat(40)}`, key: 'k' },
+      stopped: { reason: 'not-recorded', at: 4 }
+    })
+    const userData = profile()
+    openStore(userData).put(full)
+    const reopened = openStore(userData)
+    reopened.put({ ...full, grantedAt: 11 })
+    const record = (JSON.parse(textOf(userData)) as { grants: Array<Record<string, unknown>> }).grants[0] ?? {}
+    expect(Object.keys(record).sort()).toEqual(Object.keys(JSON.parse(JSON.stringify({ ...full, grantedAt: 11 })) as object).sort())
+  })
+})
+
+describe('the unknown keys of a record that is taken out of a write', () => {
+  it('come back with the record when it is put again, as the undo of a removal that could not be kept does', () => {
+    const userData = profile()
+    const stored = `${JSON.stringify(monero).slice(0, -1)},"future":{"n":1.0}}`
+    writeGrants(userData, `{"version":1,"grants":[${stored},${JSON.stringify(sol)}]}`)
+    const store = openStore(userData)
+    const held = store.get(monero.principal)
+    if (held === undefined) throw new Error('no record')
+    store.delete(monero.principal)
+    expect(textOf(userData)).not.toContain('future')
+    store.put(held)
+    expect(textOf(userData)).toContain('"future":{"n":1.0}')
+    expect(principalsOf(userData)).toEqual([sol.principal, monero.principal])
+  })
+})
+
+describe('whether grants.json was read whole', () => {
+  const wholeWith = (grants: string): boolean => {
+    const userData = profile()
+    writeGrants(userData, `{"version":1,"grants":[${grants}]}`)
+    return openStore(userData).readWhole
+  }
+
+  it('is whole when the file is not there, holds no record, or every record left out was kept and names its site', () => {
+    expect(openStore(profile()).readWhole).toBe(true)
+    expect(wholeWith('')).toBe(true)
+    expect(wholeWith(`${UNREAD},${JSON.stringify(monero)}`)).toBe(true)
+  })
+
+  it('is not whole when a record was left out and not kept, or kept with no site, or the file holds no list', () => {
+    expect(wholeWith(`${JSON.stringify(monero)},${JSON.stringify(monero)}`)).toBe(false)
+    expect(wholeWith('"a text"')).toBe(false)
+    expect(wholeWith(`${UNREAD},{"type":"teleport"}`)).toBe(false)
+    const userData = profile()
+    writeGrants(userData, '{"version":1,"grants":7}')
+    expect(openStore(userData).readWhole).toBe(false)
+    writeGrants(userData, '{"version":2,"grants":[]}')
+    expect(openStore(userData).readWhole).toBe(false)
+  })
+})
+
+describe('no number of records erases one', () => {
+  it('keeps the objects past the ones it reads, as the file has them', () => {
+    const userData = profile()
+    const records = Array.from({ length: 1027 }, (_, index) => JSON.stringify(grantFor(cryptoDeclaration(`c${String(index)}`))))
+    const tail = [`{ "principal": "integration:${ORIGIN}#late", "n": 1.0 }`, '"not an object"', `{"principal":"integration:${ORIGIN}#last"}`]
+    writeGrants(userData, `{"version":1,"grants":[${[...records.slice(0, 1024), ...tail].join(',')}]}`)
+    const store = openStore(userData)
+    expect(store.list()).toHaveLength(1024)
+    store.put(grantFor(cryptoDeclaration('added')))
+    const text = textOf(userData)
+    expect(text).toContain(tail[0])
+    expect(text).toContain(tail[2])
+    expect(text).not.toContain('not an object')
+    expect((JSON.parse(text) as { grants: unknown[] }).grants).toHaveLength(1024 + 1 + 2)
+  })
+})
+
+describe('a grants.json that holds no list of records', () => {
+  it('is copied beside itself and read as empty, and the next save writes a file of its own', () => {
+    const userData = profile()
+    const odd = '{"version":1,"grants":{"monero":{"n":1}},"keep":true}'
+    writeGrants(userData, odd)
+    const store = openStore(userData)
+    expect(store.list()).toEqual([])
+    store.put(monero)
+    expect(readFileSync(`${pathOf(userData)}.corrupt`, 'utf8')).toBe(odd)
+    expect(principalsOf(userData)).toEqual([monero.principal])
+  })
+
+  it('is not written over when no copy could be made', () => {
+    const userData = profile()
+    writeGrants(userData, '{"version":1,"grants":7}')
+    mkdirSync(`${pathOf(userData)}.corrupt`)
+    const store = openStore(userData)
+    expect(() => { store.put(monero) }).toThrow(GrantStoreError)
+    expect(textOf(userData)).toBe('{"version":1,"grants":7}')
+  })
+})
+
+describe('a readable record for a principal a kept record names', () => {
+  it('is refused, and the kept record stays', () => {
+    const userData = profileWith([monero], [1, UNREAD])
+    const before = textOf(userData)
+    const store = openStore(userData)
+    const future = grantFor(cryptoDeclaration('future'))
+    expect(future.principal).toBe(FUTURE)
+    expect(() => { store.put(future) }).toThrow(GrantStoreError)
+    expect(() => { store.putAll([{ ...monero, grantedAt: 4 }, future]) }).toThrow(GrantStoreError)
+    expect(store.get(monero.principal)?.grantedAt).toBe(3)
+    expect(textOf(userData)).toBe(before)
+  })
+
+  it('is let change when it was read beside the kept one, which stays', () => {
+    const userData = profile()
+    const readable = JSON.stringify(grantFor(cryptoDeclaration('future')))
+    writeGrants(userData, `{"version":1,"grants":[${UNREAD},${readable}]}`)
+    const store = openStore(userData)
+    expect(store.list().map((grant) => grant.principal)).toEqual([FUTURE])
+    store.put({ ...grantFor(cryptoDeclaration('future')), grantedAt: 12 })
+    expect(textOf(userData)).toContain(UNREAD)
+    expect(principalsOf(userData)).toEqual([FUTURE, FUTURE])
+  })
+})
+
+describe('what a store says it holds for a kept record', () => {
+  it('names its sites, as written and as the registry spells them, its principals, its id and its bundle', () => {
+    const userData = profileWith([monero], [0, UNREAD], [1, `{"principal":"integration:${OTHER_ORIGIN}#far","origin":"${OTHER_ORIGIN}/","declarationId":"far","grantedAt":"x"}`])
+    const store = openStore(userData)
+    expect(store.holdsUnreadable(ORIGIN)).toBe(true)
+    expect(store.holdsUnreadable(OTHER_ORIGIN)).toBe(true)
+    expect(store.holdsUnreadable('https://nothing.example')).toBe(false)
+    expect(store.unreadPrincipalsOf(ORIGIN)).toEqual({ principals: [FUTURE], unnamed: false })
+    expect(store.unreadPrincipalsOf(OTHER_ORIGIN)).toEqual({ principals: [`integration:${OTHER_ORIGIN}#far`, `integration:${OTHER_ORIGIN}/#far`], unnamed: false })
+    expect(store.holdsUnreadableId(`${ORIGIN}#future`)).toBe(true)
+    expect(store.holdsUnreadableId(`${ORIGIN}#monero`)).toBe(false)
+    expect([...store.unreadBundles()]).toEqual(['sha256:feed'])
+    writeGrants(userData, textOf(userData).replace(UNREAD, '').replace('[,', '['))
+    const mended = openStore(userData)
+    expect(mended.holdsUnreadable(ORIGIN)).toBe(false)
+    expect(mended.unreadBundles().size).toBe(0)
+  })
+
+  it('says a record that names a site and no principal holds the principals of the site that cannot be told', () => {
+    const userData = profile()
+    writeGrants(userData, `{"version":1,"grants":[{"origin":"${ORIGIN}","type":"teleport"},{"principal":"integration:${OTHER_ORIGIN}#x","type":"teleport"}]}`)
+    const store = openStore(userData)
+    expect(store.unreadPrincipalsOf(ORIGIN)).toEqual({ principals: [], unnamed: true })
+    expect(store.unreadPrincipalsOf(OTHER_ORIGIN)).toEqual({ principals: [`integration:${OTHER_ORIGIN}#x`], unnamed: false })
+  })
+})
+
+describe('a kept grant record', () => {
+  const node = nodeDeclaration('node', ['BTC_NET_0_1'])
+  const would = grantFor(node)
+
+  it('grants nothing: the store never returns it and the broker\'s check of the sockets reads no record', () => {
+    const userData = profile()
+    // The record of an integration that may use the sockets, but for a value this build cannot read.
+    writeGrants(userData, `{"version":1,"grants":[${JSON.stringify({ ...would, grantedAt: 'yesterday' })}]}`)
+    const service = createIntegrationsService({ userData, privateSession: false, log: quiet })
+    expect(service.change((rows) => add(rows, installed(node, 'BTC_NET_0_1')))).toMatchObject({ ok: true })
+    expect(service.grants.get(would.principal)).toBeUndefined()
+    expect(service.grants.list()).toEqual([])
+    expect(service.grants.stopped().size).toBe(0)
+    expect(holdsEgress(service, would.principal)).toBe(false)
+    expect(textOf(userData)).toContain('"grantedAt":"yesterday"')
+    // The same record, readable, is what would have granted it.
+    const readable = profile()
+    writeGrants(readable, `{"version":1,"grants":[${JSON.stringify(would)}]}`)
+    const control = createIntegrationsService({ userData: readable, privateSession: false, log: quiet })
+    control.change((rows) => add(rows, installed(node, 'BTC_NET_0_1')))
+    expect(holdsEgress(control, would.principal)).toBe(true)
+  })
+
+  it('writes no file in a private session', () => {
+    const userData = profile()
+    writeGrants(userData, `{"version":1,"grants":[${UNREAD}]}`)
+    const before = textOf(userData)
+    const service = createIntegrationsService({ userData, privateSession: true, log: quiet })
+    expect(service.grants.list()).toEqual([])
+    expect(textOf(userData)).toBe(before)
+    expect(existsSync(`${pathOf(userData)}.corrupt`)).toBe(false)
+  })
+})

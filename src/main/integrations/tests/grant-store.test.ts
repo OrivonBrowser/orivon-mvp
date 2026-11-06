@@ -161,7 +161,7 @@ describe('a stored record', () => {
     const read = parseGrants([good, { nope: true }, good])
     expect(read.grants).toHaveLength(1)
     expect(read.dropped).toBe(2)
-    expect(parseGrants('x')).toEqual({ grants: [], dropped: 0 })
+    expect(parseGrants('x')).toEqual({ grants: [], indexes: [], dropped: 0, unread: [] })
   })
 })
 

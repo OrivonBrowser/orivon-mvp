@@ -1,7 +1,8 @@
 // The record of what a person accepted for each installed integration (`integrations/grants.json`, version 1), keyed by
 // the integration's principal. Read once as untrusted text, written whole and atomically after every change. A private
 // session reads the records it was copied, keeps every change in memory and writes nothing. A record of an integration
-// offered from a loopback or plain-http origin is never written (T13c).
+// offered from a loopback or plain-http origin is never written (T13c). What the file holds that this build does not
+// understand is kept as the file has it and written back in its place (`unread-grants.ts`).
 import { mkdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
@@ -18,8 +19,11 @@ import { BROWSER_SCOPE } from '../../integrations/registry-model.js'
 import type { ConformanceFailure } from '../../standards/conformance.js'
 import type { EntryScope } from '../../integrations/registry-model.js'
 import { MAX_ROWS } from './entry-codec.js'
+import type { UnreadItem } from './entry-codec.js'
 import { GRANTS_FILE, INTEGRATIONS_DIR, isRecord, readStoredFile } from './stored-file.js'
 import type { Log } from './stored-file.js'
+import { NO_GRANT_LAYOUT, composeGrants, keepGrantExtras, keepUnreadGrants } from './unread-grants.js'
+import type { GrantLayout } from './unread-grants.js'
 
 const FILE_VERSION = 1
 const MAX_ITEMS = 64
@@ -136,19 +140,44 @@ export function grantOf (item: unknown): IntegrationGrant | null {
   return hasOwnPrincipal(grant) ? grant : null
 }
 
-/** The records a file lists, in file order; one that does not hold, or repeats an earlier principal, is dropped and counted. */
-export function parseGrants (list: unknown): { readonly grants: IntegrationGrant[], readonly dropped: number } {
-  if (!Array.isArray(list)) return { grants: [], dropped: 0 }
+export interface ParsedGrants {
+  readonly grants: IntegrationGrant[]
+  /** The index in the list each of `grants` came from. */
+  readonly indexes: number[]
+  readonly dropped: number
+  /** The objects of the list that did not hold, for the store to keep as they are. */
+  readonly unread: UnreadItem[]
+}
+
+/**
+ * The records a file lists, in file order. An item that does not hold, or repeats an earlier principal, is dropped and counted; the ones that are
+ * objects and do not hold are also named in `unread`, for the store to keep as they are. The first `MAX_ROWS` items are read; an object past them is
+ * unread too, since it is not read.
+ */
+export function parseGrants (list: unknown): ParsedGrants {
+  if (!Array.isArray(list)) return { grants: [], indexes: [], dropped: 0, unread: [] }
   const grants: IntegrationGrant[] = []
+  const indexes: number[] = []
+  const unread: UnreadItem[] = []
   const seen = new Set<Principal>()
   let dropped = Math.max(0, list.length - MAX_ROWS)
-  for (const item of list.slice(0, MAX_ROWS) as unknown[]) {
+  for (const [index, item] of (list as unknown[]).entries()) {
+    if (index >= MAX_ROWS) {
+      if (isRecord(item)) unread.push({ index, position: grants.length })
+      continue
+    }
     const grant = grantOf(item)
-    if (grant === null || seen.has(grant.principal)) { dropped += 1; continue }
+    if (grant === null) {
+      dropped += 1
+      if (isRecord(item)) unread.push({ index, position: grants.length })
+      continue
+    }
+    if (seen.has(grant.principal)) { dropped += 1; continue }
     seen.add(grant.principal)
     grants.push(grant)
+    indexes.push(index)
   }
-  return { grants, dropped }
+  return { grants, indexes, dropped, unread }
 }
 
 /** The records of the profile folder `userData`, read without a store; the records a private session is copied from. */
@@ -180,6 +209,9 @@ export class GrantStore {
   readonly #log: Log
   #grants: Map<Principal, IntegrationGrant> | undefined
   #held: string | undefined
+  /** The records of the file this build could not read, and where they stand among the ones it could. */
+  #layout: GrantLayout = NO_GRANT_LAYOUT
+  #whole = true
   #blocked = false
   #stopped: ReadonlySet<Principal> | undefined
   /** Principals stopped in memory because the disk refused the record that says so; they read as stopped until a record is kept for them. */
@@ -209,6 +241,7 @@ export class GrantStore {
   /** Keeps `grant`, replacing the record of its principal. Throws `GrantStoreError`, having changed nothing, when it cannot be written. */
   put (grant: IntegrationGrant): void {
     if (!hasOwnPrincipal(grant)) throw new GrantStoreError('the record names a principal its origin and declaration do not make')
+    this.#refuseKept([grant])
     const next = new Map(this.#loaded())
     next.set(grant.principal, grant)
     this.#commit(next, grant.principal)
@@ -226,6 +259,7 @@ export class GrantStore {
   putAll (grants: readonly IntegrationGrant[]): void {
     if (grants.length === 0) return
     if (!grants.every(hasOwnPrincipal)) throw new GrantStoreError('a record names a principal its origin and declaration do not make')
+    this.#refuseKept(grants)
     const next = new Map(this.#loaded())
     for (const grant of grants) next.set(grant.principal, grant)
     this.#commit(next, grants[0]!.principal, grants.slice(1).map((grant) => grant.principal))
@@ -238,6 +272,44 @@ export class GrantStore {
     next.delete(principal)
     this.#commit(next, principal)
     return true
+  }
+
+  /**
+   * Whether the file was read whole: it was absent, or it held a list of records and every record left out was kept and names its site. When it is
+   * false the records held are not the whole of what the person accepted, so nothing may be concluded from a record that is missing. A site with
+   * a kept record is told apart by `holdsUnreadable`.
+   */
+  get readWhole (): boolean {
+    this.#loaded()
+    return this.#whole
+  }
+
+  /** Whether a record this build could not read is kept for the site `origin`: the site holds something here whatever `list` says. */
+  holdsUnreadable (origin: string): boolean {
+    this.#loaded()
+    return this.#layout.unread.some((kept) => kept.origins.includes(origin))
+  }
+
+  /** Whether a record this build could not read is kept for the integration `id` (`<origin>#<declarationId>`), which is the principal it runs as. */
+  holdsUnreadableId (id: string): boolean {
+    this.#loaded()
+    return this.#layout.unread.some((kept) => kept.principals.includes(`integration:${id}`))
+  }
+
+  /**
+   * The principals the records kept for the site `origin` name, and whether one of them names a site but no principal: then which principals of the
+   * site are not held cannot be told.
+   */
+  unreadPrincipalsOf (origin: string): { readonly principals: readonly Principal[], readonly unnamed: boolean } {
+    this.#loaded()
+    const kept = this.#layout.unread.filter((each) => each.origins.includes(origin))
+    return { principals: kept.flatMap((each) => each.principals), unnamed: kept.some((each) => each.unnamed) }
+  }
+
+  /** The bundles the records this build could not read say they run from: the files of each are held. */
+  unreadBundles (): ReadonlySet<string> {
+    this.#loaded()
+    return new Set(this.#layout.unread.flatMap((kept) => kept.bundleHash === undefined ? [] : [kept.bundleHash]))
   }
 
   /** Called with the principal after every change. Returns the removal. */
@@ -256,13 +328,30 @@ export class GrantStore {
     }
   }
 
+  /** Refuses a record for a principal that a kept record names while no readable one is held: a second record beside the kept one would be read as a repeat of it. */
+  #refuseKept (grants: readonly IntegrationGrant[]): void {
+    const held = this.#loaded()
+    const named = grants.find((grant) => !held.has(grant.principal) && this.#layout.unread.some((kept) => kept.principals.includes(grant.principal)))
+    if (named !== undefined) throw new GrantStoreError('grants.json holds a record for that principal that this build cannot read, and is not given a second')
+  }
+
+  /**
+   * Reads the file. A record that does not hold is kept as the file has it, every object of the list, and counted in the log; so are the keys of a record
+   * it reads that this build does not know. A file that holds no list of records is set aside as a whole, and read as empty.
+   */
   #loaded (): Map<Principal, IntegrationGrant> {
     if (this.#grants !== undefined) return this.#grants
-    const read = readStoredFile(this.#path, FILE_VERSION, this.#log)
+    const read = readStoredFile(this.#path, FILE_VERSION, this.#log, { list: 'grants' })
     if (read.kind === 'unreadable' && !read.kept) this.#blocked = true
-    const parsed = read.kind === 'read' ? parseGrants(read.file.grants) : { grants: [], dropped: 0 }
-    if (parsed.dropped > 0) this.#log(`[integrations] ${String(parsed.dropped)} grant records did not hold and were left out`)
-    this.#held = serializeGrants(parsed.grants)
+    const list = read.kind === 'read' && Array.isArray(read.file.grants) ? read.file.grants as unknown[] : undefined
+    const parsed = parseGrants(list)
+    const unread = read.kind === 'read' && list !== undefined ? keepUnreadGrants(list, read.text, parsed.unread) : []
+    const extras = read.kind === 'read' && list !== undefined ? keepGrantExtras(list, read.text, parsed.grants, parsed.indexes) : { extras: NO_GRANT_LAYOUT.extras, top: '' }
+    this.#layout = { unread, order: parsed.grants.map((grant) => grant.principal), ...extras }
+    this.#whole = read.kind === 'absent' || (list !== undefined && parsed.dropped === unread.length && unread.every((kept) => kept.origins.length > 0))
+    if (unread.length > 0) this.#log(`[integrations] ${String(unread.length)} grant records this build cannot read are kept as the file has them`)
+    if (parsed.dropped - unread.length > 0) this.#log(`[integrations] ${String(parsed.dropped - unread.length)} grant records did not hold and were left out`)
+    this.#held = composeGrants(parsed.grants, this.#layout).text
     this.#grants = new Map(parsed.grants.map((grant) => [grant.principal, grant]))
     this.#stopped = undefined
     return this.#grants
@@ -270,7 +359,8 @@ export class GrantStore {
 
   #write (next: ReadonlyMap<Principal, IntegrationGrant>): void {
     if (!this.#writable) return
-    const text = serializeGrants([...next.values()].filter((grant) => isPersistableOrigin(grant.origin)))
+    const composed = composeGrants([...next.values()].filter((grant) => isPersistableOrigin(grant.origin)), this.#layout)
+    const { text } = composed
     if (text === this.#held) return
     if (this.#blocked) throw new GrantStoreError('grants.json could not be read and is not written over')
     try {
@@ -280,5 +370,6 @@ export class GrantStore {
       throw new GrantStoreError(`grants.json could not be written: ${String(error)}`)
     }
     this.#held = text
+    this.#layout = composed.layout
   }
 }
