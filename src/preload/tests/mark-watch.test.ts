@@ -130,6 +130,18 @@ describe('createMarkWatch', () => {
     expect(r.changed).toEqual([])
   })
 
+  it('takes the drawing out of an element the page removed, so one put back with another subject shows nothing of the old', () => {
+    const host = new FakeHost({ of: 'ipfs://a' })
+    const r = rig([host])
+    r.watch.config('d1')
+    r.watch.draw('d1', [DRAW(0)])
+    r.hosts.splice(0, 1)
+    r.tick(SCAN_THROTTLE_MS)
+    r.fire()
+    r.runTimers()
+    expect(r.faces.get(host)?.cleared).toBe(1)
+  })
+
   it('clears the drawing and names the new subject when the page changes `of`, and draws again only on a new answer', () => {
     const host = new FakeHost({ of: 'ipfs://a' })
     const r = rig([host])

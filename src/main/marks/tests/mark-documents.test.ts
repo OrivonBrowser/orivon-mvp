@@ -18,6 +18,7 @@ interface Harness {
   readonly logged: string[]
   readonly grants: Set<string>
   doc: string
+  current: boolean
   answer: (subject: string) => Promise<PageMark>
 }
 
@@ -27,7 +28,7 @@ function harness (answer: (subject: string) => Promise<PageMark> = async () => j
   const logged: string[] = []
   const grants = new Set<string>(granted ? [ORIGIN] : [])
   const state: Harness = {
-    sent, asked, logged, grants, key: {}, doc: '', answer,
+    sent, asked, logged, grants, key: {}, doc: '', current: true, answer,
     docs: createMarkDocuments({
       granted: (origin) => grants.has(origin),
       markFor: async (_origin, subject) => { asked.push(subject); return await state.answer(subject) },
@@ -35,7 +36,7 @@ function harness (answer: (subject: string) => Promise<PageMark> = async () => j
       defer: (run) => { queueMicrotask(run) }
     })
   }
-  const link: DocumentLink = { origin: ORIGIN, send: (message) => { sent.push(message); return true } }
+  const link: DocumentLink = { origin: ORIGIN, send: (message) => { sent.push(message); return true }, current: () => state.current }
   state.doc = state.docs.open(state.key, link)
   return state
 }
@@ -128,7 +129,7 @@ describe('createMarkDocuments', () => {
 
   it('ignores a message of a document that is gone, and of one never opened', async () => {
     const h = harness()
-    const next = h.docs.open(h.key, { origin: ORIGIN, send: () => true })
+    const next = h.docs.open(h.key, { origin: ORIGIN, send: () => true, current: () => true })
     h.docs.subjects(h.key, h.doc, [{ slot: 0, of: 'ipfs://a', size: 'm', v: 1 }])
     h.docs.subjects({}, next, [{ slot: 0, of: 'ipfs://a', size: 'm', v: 1 }])
     await settle()
@@ -170,6 +171,22 @@ describe('createMarkDocuments', () => {
     h.docs.refresh()
     await settle()
     expect(draws(h).at(-1)).toMatchObject({ mark: 'web25' })
+  })
+
+  it('asks nothing on a refresh for a document whose page has moved on, and forgets it', async () => {
+    const h = harness()
+    h.docs.subjects(h.key, h.doc, [{ slot: 0, of: 'ipfs://a', size: 'm', v: 1 }])
+    await settle()
+    h.asked.length = 0
+    h.current = false
+    h.docs.refresh()
+    await settle()
+    expect(h.asked).toEqual([])
+    expect(h.docs.marked(h.key)).toBe(false)
+    h.current = true
+    h.docs.refresh()
+    await settle()
+    expect(h.asked).toEqual([])
   })
 
   it('pulses only a document that has elements, and not after close', async () => {

@@ -34,7 +34,12 @@ button.web3-mark.pulsing { animation: pulse 700ms ease-out 3; }
 `
 
 /** The span has the page's element as its parent and carries the attribute the guard sheet names. */
-const holds = (host: Element, span: Element, attr: string): boolean => span.parentNode === host && span.hasAttribute(attr)
+const holds = (host: Element, span: Element, attr: string): boolean => {
+  if (span.parentNode !== host || !span.hasAttribute(attr)) return false
+  // A second child with the attribute is the page's own, put in front of the browser's, or one an earlier drawing left behind.
+  for (const child of Array.from(host.children)) if (child !== span && child.hasAttribute(attr)) return false
+  return true
+}
 
 export function createFace (host: HTMLElement, attr: string, onPress: () => void): Face {
   let span: HTMLSpanElement | undefined
@@ -44,6 +49,7 @@ export function createFace (host: HTMLElement, attr: string, onPress: () => void
 
   function build (): void {
     span?.remove()
+    for (const old of Array.from(host.children)) if (old.hasAttribute(attr)) old.remove()
     span = document.createElement('span')
     span.setAttribute(attr, '')
     const root = span.attachShadow({ mode: 'closed' })
@@ -87,7 +93,11 @@ export function createFace (host: HTMLElement, attr: string, onPress: () => void
       drawn = { draw, size }
       paint(draw, size)
     },
-    clear: () => { drawn = undefined; span?.remove(); span = undefined },
+    clear: () => {
+      drawn = undefined
+      span?.remove()
+      span = undefined
+    },
     pulse: () => {
       if (button === undefined) return
       button.classList.remove('pulsing')

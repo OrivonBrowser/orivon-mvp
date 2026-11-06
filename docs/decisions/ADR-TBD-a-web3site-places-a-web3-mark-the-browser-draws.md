@@ -59,7 +59,7 @@ raised are decided as follows.
    of the drawing, and the grant is the gate.
 7. **Spoofing.** A drawn look-alike is not prevented: no pixel property proves a mark real. A real mark is checkable by
    action. A click, Enter or Space the person makes on it (`isTrusted`) opens a browser card; a mark that opens nothing is
-   not the browser's. A person can also ask the page's Web3 Score page to pulse every real mark. A page can always hide,
+   not the browser's. A person can also ask the Web3 Score card under the address bar's mark to pulse every real mark. A page can always hide,
    cover, distort or starve the mark of events through an ancestor, stacking, a capture-phase listener or
    `pointer-events`; a `:has()` rule on ancestors would rewrite the page's own layout and is not used. Misattribution
    (a genuine mark of site A beside a link to B) is named; the card names the subject.

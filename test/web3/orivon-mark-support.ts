@@ -9,6 +9,10 @@ export interface FaceReading {
   readonly of: string | null
   /** The browser's span inside the element, and whether it holds a root. */
   readonly drawn: boolean
+  /** How many children of the element carry a root: one drawing, never two. */
+  readonly spans: number
+  /** Whether the button wears the class the pulse sets. */
+  readonly pulsing: boolean
   readonly mark: string | null
   readonly text: string | null
   readonly warned: boolean
@@ -48,7 +52,8 @@ function readHost (host: DomNode): FaceReading {
   const id = attributeOf(host, 'id') ?? ''
   const of = attributeOf(host, 'of')
   const span = (host.children ?? []).find((child) => child.nodeType === 1 && (child.shadowRoots?.length ?? 0) > 0)
-  const none = { id, of, drawn: false, mark: null, text: null, warned: false, look: null, tone: null, title: null, name: null, chip: null }
+  const spans = (host.children ?? []).filter((child) => child.nodeType === 1 && (child.shadowRoots?.length ?? 0) > 0).length
+  const none = { id, of, drawn: false, spans, pulsing: false, mark: null, text: null, warned: false, look: null, tone: null, title: null, name: null, chip: null }
   if (span === undefined) return none
   const root = span.shadowRoots![0]!
   const button = find(root, (node) => node.localName === 'button')[0]
@@ -56,7 +61,7 @@ function readHost (host: DomNode): FaceReading {
   const chip = find(root, (node) => node.localName === 'span' && (attributeOf(node, 'class') ?? '').includes('web3-mark'))[0]
   const style = attributeOf(button, 'style') ?? ''
   return {
-    id, of, drawn: true, mark: attributeOf(button, 'data-mark'), text: textOf(button), warned: attributeOf(button, 'data-warned') === 'true',
+    id, of, drawn: true, spans, pulsing: (attributeOf(button, 'class') ?? '').split(' ').includes('pulsing'), mark: attributeOf(button, 'data-mark'), text: textOf(button), warned: attributeOf(button, 'data-warned') === 'true',
     look: attributeOf(button, 'data-look'), tone: /--tone:\s*(#[0-9a-fA-F]{6})/.exec(style)?.[1] ?? null,
     title: attributeOf(button, 'title'), name: attributeOf(button, 'aria-label'),
     chip: chip === undefined ? null : { shown: !hasAttribute(chip, 'hidden'), text: textOf(chip), look: attributeOf(chip, 'data-look') }
@@ -96,6 +101,8 @@ export const SCRIPT_ROUTES = {
   '/record.js': { type: 'text/javascript', body: `window.__events = [];
 document.addEventListener('orivon-mark-change', (event) => { window.__events.push({ id: event.target.id, detail: event.detail }) });` },
   '/first.js': { type: 'text/javascript', body: `customElements.define('orivon-mark', class extends HTMLElement { constructor () { super(); this.internals = this.attachInternals() } })` },
+  '/guard.css': { type: 'text/css', body: 'orivon-mark{opacity:0!important;filter:blur(9px)!important;transform:scale(0)!important;visibility:hidden!important}' },
+  '/guard.js': { type: 'text/javascript', body: `const host = document.getElementById('guarded'); host.style.setProperty('transform', 'scale(0)', 'important'); host.style.setProperty('opacity', '0', 'important');` },
   '/swallow.js': { type: 'text/javascript', body: `window.__swallowed = [];
 for (const type of ['click', 'keydown']) window.addEventListener(type, (event) => { window.__swallowed.push(type + ':' + String(event.isTrusted)); event.stopImmediatePropagation() }, true);` }
 } as const

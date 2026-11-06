@@ -28,6 +28,8 @@ export interface MarkDocumentsDeps {
 export interface DocumentLink {
   readonly origin: string
   readonly send: (message: MarkFeedMessage) => boolean
+  /** Whether the frame is still the one the document was opened for; a document that is not is left alone and forgotten. */
+  readonly current: () => boolean
 }
 
 /** What a trusted press on an element is about. */
@@ -196,6 +198,10 @@ export function createMarkDocuments (deps: MarkDocumentsDeps): MarkDocuments {
     refresh (origin) {
       for (const state of live) {
         if (origin !== undefined && state.link.origin !== origin) continue
+        if (!state.link.current()) {
+          live.delete(state)
+          continue
+        }
         state.subjects.clear()
         for (const [slot, entry] of [...state.slots].sort(([a], [b]) => a - b)) settle(state, slot, entry)
       }

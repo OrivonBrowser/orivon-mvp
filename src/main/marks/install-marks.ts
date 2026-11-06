@@ -14,6 +14,7 @@ import { createMarkDocuments, holdsScoreGrant } from './mark-documents.js'
 import type { PressedMark } from './mark-documents.js'
 import { installMarkWatchIpc, sendToFrame } from './mark-ipc.js'
 import type { MarkSender } from './mark-ipc.js'
+import { pressHandler } from './mark-press.js'
 import { markPulse } from './mark-pulse.js'
 
 export const installMarks: ShellInstaller = {
@@ -36,7 +37,7 @@ export const installMarks: ShellInstaller = {
     installMarkWatchIpc(ipcMain, services.windows, {
       hello: (sender) => {
         const { contents, origin } = sender
-        const doc = docs.open(contents, { origin, send: (message) => sendToFrame(contents, origin, message) })
+        const doc = docs.open(contents, { origin, send: (message) => sendToFrame(contents, origin, message), current: () => !contents.isDestroyed() && originFromUrl(contents.mainFrame.url) === origin })
         if (!watched.has(contents)) {
           watched.add(contents)
           contents.once('destroyed', () => { docs.close(contents) })
@@ -44,19 +45,14 @@ export const installMarks: ShellInstaller = {
         sendToFrame(contents, origin, { type: 'config', doc })
       },
       subjects: (sender, doc, items) => { docs.subjects(sender.contents, doc, items) },
-      press: (sender, doc, slot) => {
-        const { contents, window, tabId } = sender
-        // Only the person's own click or key press counts, as the browser saw it; a script cannot make one.
-        if (window.tabs.getState().activeTabId !== tabId) return
-        if (!sitePopups.personInput(contents)) {
-          console.log(`[marks] ${sender.origin}: a press with no input of the person's behind it opened no card`)
-          return
-        }
-        const pressed = docs.pressed(contents, doc, slot)
-        if (pressed === undefined) return
-        sitePopups.spendInput(contents)
-        void openCard(sender, pressed).catch((error: unknown) => { console.error('[marks] the card could not be opened:', error) })
-      }
+      press: pressHandler({
+        inFront: ({ window, tabId }) => window.tabs.getState().activeTabId === tabId,
+        personInput: ({ contents }) => sitePopups.personInput(contents),
+        spendInput: ({ contents }) => { sitePopups.spendInput(contents) },
+        pressed: ({ contents }, doc, slot) => docs.pressed(contents, doc, slot),
+        open: (sender, pressed) => { void openCard(sender, pressed).catch((error: unknown) => { console.error('[marks] the card could not be opened:', error) }) },
+        log: (line) => { console.log(line) }
+      })
     })
 
     markPulse.bind({ has: (contents) => docs.marked(contents), pulse: (contents) => docs.pulse(contents) })

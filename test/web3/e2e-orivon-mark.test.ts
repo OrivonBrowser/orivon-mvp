@@ -59,6 +59,9 @@ const HOSTILE_PAGE = pageOf('hostile',
 /** A page that keeps every click and key from reaching anything below its window. */
 const SWALLOW_PAGE = pageOf('swallow', element('swallowed', L4), ['/record.js', '/swallow.js'])
 
+/** A page that styles the element out of sight with `!important`, in a sheet and inline. */
+const GUARD_PAGE = `<!doctype html><meta charset="utf-8"><title>guard</title><link rel="stylesheet" href="/guard.css"><body>${element('guarded', L4, 'style="transform:scale(0)"')}<script src="/record.js"></script><script src="/guard.js"></script></body>`
+
 const INNER_PAGE = pageOf('inner', element('inside', L4), [])
 
 const ROUTES = {
@@ -67,6 +70,7 @@ const ROUTES = {
   '/many': { type: 'text/html; charset=utf-8', body: MANY_PAGE },
   '/hostile': { type: 'text/html; charset=utf-8', body: HOSTILE_PAGE },
   '/swallow': { type: 'text/html; charset=utf-8', body: SWALLOW_PAGE },
+  '/guard': { type: 'text/html; charset=utf-8', body: GUARD_PAGE },
   '/inner': { type: 'text/html; charset=utf-8', body: INNER_PAGE }
 }
 
@@ -232,6 +236,27 @@ it('[app:mark-element-draws-what-the-providers-judged] [app:mark-element-needs-t
         await app.windows().find((page) => page.url().includes(CARD))?.keyboard.press('Escape').catch(() => undefined)
         await waitFor(async () => !await popoverShown(app, CARD), 5_000)
 
+        // The keyboard presses a button makes into a click: Enter and Space, from the field's own focus order.
+        for (const key of ['Enter', 'Space']) {
+          await delay(PRESS_GAP_MS + 200)
+          await view.mouse.click(2, 2)
+          await view.keyboard.press('Tab')
+          await view.keyboard.press(key)
+          check(`[app:mark-press-opens-the-browsers-card] ${key} on the focused mark opens the card`, await waitFor(async () => await popoverShown(app, CARD), 10_000))
+          await app.windows().find((page) => page.url().includes(CARD))?.keyboard.press('Escape').catch(() => undefined)
+          await waitFor(async () => !await popoverShown(app, CARD), 5_000)
+        }
+
+        // "Show this page's marks" on the Web3 Score card pulses the real ones.
+        await chrome.click('#web3-score-btn')
+        const scoreCard = (): Page | undefined => app.windows().find((page) => page.url().includes('overlay=web3-score'))
+        check('[app:mark-press-opens-the-browsers-card] the Web3 Score card offers "Show this page\'s marks" for a page that has marks', await waitFor(async () => (await scoreCard()?.locator('.ws-pulse').count().catch(() => 0) ?? 0) > 0, 10_000))
+        await scoreCard()?.locator('.ws-pulse').click()
+        const pulsed = await facesWhen(view, (found) => byId(found, 'web3')?.pulsing === true, 5_000)
+        check(`[app:mark-press-opens-the-browsers-card] and pressing it makes the real marks pulse (${String(byId(pulsed, 'web3')?.pulsing)})`, byId(pulsed, 'web3')?.pulsing === true)
+        await chrome.click('#web3-score-btn')
+        await waitFor(async () => scoreCard() === undefined || !await popoverShown(app, 'overlay=web3-score'), 5_000)
+
         // A subject past the bound is drawn Web?, and a repeated subject costs nothing.
         const manyView = await visit(app, chrome, `${granted.origin}/many`)
         const many = await facesWhen(manyView, (found) => found.length === 66 && found.every((face) => face.drawn))
@@ -258,6 +283,32 @@ it('[app:mark-element-draws-what-the-providers-judged] [app:mark-element-needs-t
         await delay(ABSENCE_SETTLE_MS)
         const innerLeft = inner === undefined ? 'no frame' : await inner.evaluate(() => (document.getElementById('inside') as HTMLElement).children.length)
         check(`[app:mark-element-is-bounded] an element in a frame inside the page is left as written (${String(innerLeft)} children)`, innerLeft === 0)
+
+        // An element taken out, given another subject after the watcher let it go, and put back shows one drawing: the new subject's.
+        await hostileView.evaluate(() => {
+          const host = document.getElementById('emptied') as HTMLElement
+          ;(window as unknown as { __out: HTMLElement }).__out = host
+          host.remove()
+        })
+        await delay(700)
+        await hostileView.evaluate((subject: string) => {
+          const host = (window as unknown as { __out: HTMLElement }).__out
+          host.setAttribute('of', subject)
+          document.body.prepend(host)
+        }, L1)
+        const reused = await facesWhen(hostileView, (found) => byId(found, 'emptied')?.mark === 'Web2' && byId(found, 'emptied')?.spans === 1)
+        check(`[app:mark-element-draws-what-the-providers-judged] an element removed, renamed and put back has one drawing, of its new subject (${byId(reused, 'emptied')?.spans} drawings, ${byId(reused, 'emptied')?.mark})`,
+          byId(reused, 'emptied')?.spans === 1 && byId(reused, 'emptied')?.mark === 'Web2')
+
+        // A page styles the element out of sight in a sheet and inline, both !important: the browser's sheet keeps the drawing as it is.
+        const guardView = await visit(app, chrome, `${granted.origin}/guard`)
+        await facesWhen(guardView, (found) => byId(found, 'guarded')?.mark === 'Web3')
+        const guarded = await guardView.evaluate(() => {
+          const style = getComputedStyle(document.getElementById('guarded') as HTMLElement)
+          return { opacity: style.opacity, filter: style.filter, transform: style.transform, visibility: style.visibility }
+        })
+        check(`[app:mark-element-draws-what-the-providers-judged] the host keeps opacity 1, no filter, no transform and is visible against a page's !important rules and inline style (${JSON.stringify(guarded)})`,
+          guarded.opacity === '1' && guarded.filter === 'none' && guarded.transform === 'none' && guarded.visibility === 'visible')
 
         // A page that swallows every click and key before the mark hears it: no card opens, the mark stays, and the next page's press still works.
         const swallowView = await visit(app, chrome, `${granted.origin}/swallow`)

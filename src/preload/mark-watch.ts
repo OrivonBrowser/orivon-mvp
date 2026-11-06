@@ -104,6 +104,8 @@ export function createMarkWatch (env: MarkWatchEnv): MarkWatch {
     // The places of elements the page removed are free before new ones take any.
     for (const [host, entry] of tracked) {
       if (present.has(host)) continue
+      // The drawing stays in the detached element otherwise, and a page that puts it back with another subject shows the old one.
+      entry.face.clear()
       tracked.delete(host)
       bySlot.delete(entry.slot)
       free.push(entry.slot)
