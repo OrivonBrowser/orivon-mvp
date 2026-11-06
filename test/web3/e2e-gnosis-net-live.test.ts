@@ -140,6 +140,41 @@ describe.skipIf(!LIVE)('Gnosis Chain read through the light client, live', () =>
     expect(first.ms).toBeLessThan(FIRST_READ_MS)
   }, FIRST_READ_MS + 60_000)
 
+  it('proves the logs of a recent range and the receipt of a transaction in them, and refuses a send that cannot be valid, and times each', async () => {
+    const { site, view } = await openSite(app, chrome, 'gnosis-live-proofs', [{ code: CODE, groups: ['read', 'broadcast'] }])
+    servers.push(site)
+    const head = ((await runCode(site, view, CODE, [{ fn: 'blockNumber' }])).steps[0] as { value: number }).value
+    const from = head - 40
+
+    const logs = await timed(site, view, { fn: 'getLogs', args: [{ fromBlock: `0x${from.toString(16)}`, toBlock: `0x${head.toString(16)}`, address: [WXDAI], topics: [TRANSFER] }] })
+    expect(logs.outcome).toMatchObject({ ok: true })
+    const list = (logs.outcome as { value: Array<{ address: string, blockNumber: number, transactionHash: string }> }).value
+    expect(list.length, 'a token with a transfer in nearly every block has logs in forty blocks').toBeGreaterThan(0)
+    for (const log of list) {
+      expect(log.address.toLowerCase()).toBe(WXDAI)
+      expect(log.blockNumber).toBeGreaterThanOrEqual(from)
+      expect(log.blockNumber).toBeLessThanOrEqual(head)
+    }
+
+    // The receipt of a transaction taken from those logs: the newest one, in the block the log says.
+    const chosen = list[list.length - 1]!
+    const receipt = await timed(site, view, { fn: 'getTransactionReceipt', args: [chosen.transactionHash] })
+    expect(receipt.outcome).toMatchObject({ ok: true, value: { transactionHash: chosen.transactionHash, blockNumber: chosen.blockNumber } })
+
+    // A transaction signed for Ethereum by a key made now, which holds nothing on any chain: Gnosis Chain's servers refuse it for both reasons. It is sent to one server, once, and the
+    // refusal is the module's `invalid`: a failure that said `timeout` or `unavailable` would tell a page it may send the same bytes again.
+    const sender = privateKeyToAccount(generatePrivateKey())
+    const raw = await sender.signTransaction({ type: 'legacy', chainId: 1, nonce: 0, gas: 21_000n, gasPrice: 1_000_000_000n, to: '0x000000000000000000000000000000000000dEaD', value: 0n })
+    const sentAt = Date.now()
+    const sent = await timed(site, view, { fn: 'sendRawTransaction', args: [bytesOf(Buffer.from(raw.slice(2), 'hex'))] })
+    expect(sent.outcome, `the refusal of a transaction that cannot be valid (${String(Date.now() - sentAt)} ms)`).toEqual({ ok: false, code: 'invalid' })
+    // A receipt is proven present by its block's receipts root; the client has no proof that a transaction is absent, so for the refused one a page is told no provider can answer and is never given a receipt.
+    const after = await runCode(site, view, CODE, [{ fn: 'getTransactionReceipt', args: [keccak256(raw)] }])
+    expect(after.steps, 'a receipt was given for the refused transaction').toEqual([{ ok: false, code: 'unavailable' }])
+    console.log(`[live] times: ${JSON.stringify({ getLogs40: { logs: list.length, ms: logs.ms }, getTransactionReceipt: { ms: receipt.ms }, sendRawTransactionRefused: { ms: sent.ms } })}`)
+  }, 240_000)
+
+  // Last: the dense window below leaves the host fetching receipts for a while after the page's call gave up, which would delay a test that came after it.
   it('answers the other reads of the module, and times each', async () => {
     const { site, view } = await openSite(app, chrome, 'gnosis-live-reads', [{ code: CODE, groups: ['read', 'broadcast'] }])
     servers.push(site)
@@ -179,37 +214,4 @@ describe.skipIf(!LIVE)('Gnosis Chain read through the light client, live', () =>
     console.log(`[live] getLogs over 1024 blocks, a dense filter: ${JSON.stringify(dense)}`)
     console.log(`[live] times: ${JSON.stringify({ ...results, getLogs40: { ok: true, ms: logs.ms }, getLogs1024Sparse: sparse, getLogs1024Dense: dense })}`)
   }, 420_000)
-
-  it('proves the logs of a recent range and the receipt of a transaction in them, and refuses a send that cannot be valid, and times each', async () => {
-    const { site, view } = await openSite(app, chrome, 'gnosis-live-proofs', [{ code: CODE, groups: ['read', 'broadcast'] }])
-    servers.push(site)
-    const head = ((await runCode(site, view, CODE, [{ fn: 'blockNumber' }])).steps[0] as { value: number }).value
-    const from = head - 40
-
-    const logs = await timed(site, view, { fn: 'getLogs', args: [{ fromBlock: `0x${from.toString(16)}`, toBlock: `0x${head.toString(16)}`, address: [WXDAI], topics: [TRANSFER] }] })
-    expect(logs.outcome).toMatchObject({ ok: true })
-    const list = (logs.outcome as { value: Array<{ address: string, blockNumber: number, transactionHash: string }> }).value
-    expect(list.length, 'a token with a transfer in nearly every block has logs in forty blocks').toBeGreaterThan(0)
-    for (const log of list) {
-      expect(log.address.toLowerCase()).toBe(WXDAI)
-      expect(log.blockNumber).toBeGreaterThanOrEqual(from)
-      expect(log.blockNumber).toBeLessThanOrEqual(head)
-    }
-
-    // The receipt of a transaction taken from those logs: the newest one, in the block the log says.
-    const chosen = list[list.length - 1]!
-    const receipt = await timed(site, view, { fn: 'getTransactionReceipt', args: [chosen.transactionHash] })
-    expect(receipt.outcome).toMatchObject({ ok: true, value: { transactionHash: chosen.transactionHash, blockNumber: chosen.blockNumber } })
-
-    // A transaction signed for Ethereum by a key made now, which holds nothing on any chain: Gnosis Chain's servers refuse it for both reasons. It is sent to one server, once, and the
-    // refusal is the module's `invalid`: a failure that said `timeout` or `unavailable` would tell a page it may send the same bytes again.
-    const sender = privateKeyToAccount(generatePrivateKey())
-    const raw = await sender.signTransaction({ type: 'legacy', chainId: 1, nonce: 0, gas: 21_000n, gasPrice: 1_000_000_000n, to: '0x000000000000000000000000000000000000dEaD', value: 0n })
-    const sentAt = Date.now()
-    const sent = await timed(site, view, { fn: 'sendRawTransaction', args: [bytesOf(Buffer.from(raw.slice(2), 'hex'))] })
-    expect(sent.outcome, `the refusal of a transaction that cannot be valid (${String(Date.now() - sentAt)} ms)`).toEqual({ ok: false, code: 'invalid' })
-    const after = await runCode(site, view, CODE, [{ fn: 'getTransactionReceipt', args: [keccak256(raw)] }])
-    expect(after.steps, 'the refused transaction was mined').toEqual([{ ok: true, value: null }])
-    console.log(`[live] times: ${JSON.stringify({ getLogs40: { logs: list.length, ms: logs.ms }, getTransactionReceipt: { ms: receipt.ms }, sendRawTransactionRefused: { ms: sent.ms } })}`)
-  }, 240_000)
 })

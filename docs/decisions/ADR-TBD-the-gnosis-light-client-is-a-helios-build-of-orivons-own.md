@@ -174,6 +174,29 @@ host's own reply carries the refusal. A log left out of an answer is not noticed
 under `eth_getLogs` (a test asserts that limit). The receipt a page is given is the proven one:
 a field the server changes in the receipt it was asked for is not in the answer.
 
+## Measured against the chain
+
+`test/web3/e2e-gnosis-net-live.test.ts` (opt-in, `ORIVON_LIVE_ETH=1`) reads the live chain through a page's
+`GNOSIS_NET_0_1` handle in the real shell, on a Linux x64 desktop on a home connection, the default servers
+and a checkpoint fetched at the start. Each figure is the page's call from asking to answer, over four runs
+(the range is the fastest and slowest):
+
+| Call | Milliseconds | Notes |
+|---|---|---|
+| First read (fetch a checkpoint, start the client, sync) | 3700 to 4300 | The client waits for its sync inside the first call |
+| `chainId`, `blockNumber` | 60 to 110 | |
+| `getBalance`, `getTransactionCount` | 60 to 175 | |
+| `getCode` | 160 to 230 | |
+| `call` (`decimals()` of WXDAI) | 260 to 350 | |
+| `getLogs`, 41 blocks of WXDAI `Transfer` | 2200 to 4100 | About 430 logs, each found in a proven receipt |
+| `getLogs`, 1024 blocks of the postage stamp contract | 3100 to 5700 | 92 to 103 logs |
+| `getLogs`, 1024 blocks of WXDAI `Transfer` | no answer in 30 000 | The call's deadline passed in every run (`timeout`); the host goes on fetching receipts afterwards, and a read asked meanwhile waits behind it |
+| `getTransactionReceipt`, a transaction from those logs | 250 | Proven against its block's receipts root |
+| `sendRawTransaction`, signed for chain id 1 by a key that holds nothing | 185 to 205 | The server refuses; the page is told `invalid`, the send is made once, and the transaction's receipt is not given afterwards |
+
+The client cannot prove a transaction absent, so the receipt of the refused transaction is answered
+`unavailable`, never as a receipt. Nothing here was measured on Windows or macOS; `docs/planning/integrations-practice-tests.md` asks for those figures.
+
 ## Trust model
 
 - **No shipped root.** A checkpoint older than about 10 hours is unsafe on this chain, so no
