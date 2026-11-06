@@ -26,7 +26,7 @@ const profileWith = (grants: string): string => {
 
 function stepsOver (grants: string) {
   const service = createIntegrationsService({ userData: profileWith(grants), privateSession: false, log: () => {} })
-  const forgetCodeFiles = vi.fn(async () => {})
+  const forgetCodeFiles = vi.fn(async (_origin: string) => {})
   const connections = { forget: vi.fn(), forgetPrincipals: vi.fn() }
   const steps = integrationSteps({
     chosen: [],
