@@ -40,6 +40,10 @@ interface Options {
   readonly release?: 'stays' | 'released' | 'stuck'
   /** Whether the site held the list grant when the Delete began (default true). */
   readonly listHeld?: boolean
+  /** What the rows of the site that this build cannot read name (default none). */
+  readonly unread?: { readonly principals: readonly string[], readonly unnamed: boolean }
+  /** Extra principals the IPFS node has files kept for, beside the site's and its three integrations. */
+  readonly keeping?: readonly string[]
 }
 
 function rig (options: Options = {}) {
@@ -61,8 +65,8 @@ function rig (options: Options = {}) {
   })
   const steps = integrationSteps({
     chosen: options.chosen ?? [],
-    integrations: () => ({ entries: () => entries, privateSession: options.privateSession === true }),
-    principalsKeepingFor: () => [ORIGIN, principalOf(SCORE), principalOf(DASH), principalOf(FEED)],
+    integrations: () => ({ entries: () => entries, privateSession: options.privateSession === true, unreadPrincipalsOf: () => options.unread ?? { principals: [], unnamed: false } }),
+    principalsKeepingFor: () => [ORIGIN, principalOf(SCORE), principalOf(DASH), principalOf(FEED), ...options.keeping ?? []],
     forgetCodeFiles,
     connections: () => connections,
     permissionsFailed,
@@ -233,5 +237,26 @@ describe('the list the dashboard in use reads', () => {
     const { plan, grant } = rig({ entries })
     await deleteSiteData(plan, ORIGIN)
     expect(grant).not.toHaveBeenCalled()
+  })
+})
+
+describe('what a Delete forgets of an integration whose row this build cannot read', () => {
+  const KEPT = `${ORIGIN}#future`
+
+  it('spares the files and the wallet choices of the principal the row names', async () => {
+    const { plan, forgetCodeFiles, connections } = rig({ unread: { principals: [principalOf(KEPT)], unnamed: false }, keeping: [principalOf(KEPT)] })
+    expect(await deleteSiteData(plan, ORIGIN)).toEqual({ ok: true, failed: [] })
+    expect(forgetCodeFiles.mock.calls.map(([principal]) => principal)).toEqual([ORIGIN])
+    expect(connections.forget).toHaveBeenCalledExactlyOnceWith(ORIGIN, expect.arrayContaining([principalOf(KEPT), principalOf(SCORE)]))
+  })
+
+  it('forgets no integration of the site when a row names no principal, forgets the site\'s own, and says so', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const { plan, forgetCodeFiles, connections } = rig({ unread: { principals: [], unnamed: true }, keeping: [principalOf(KEPT)] })
+    expect(await deleteSiteData(plan, ORIGIN)).toEqual({ ok: false, failed: ['wallet connections and address choices'] })
+    expect(forgetCodeFiles.mock.calls.map(([principal]) => principal)).toEqual([ORIGIN])
+    expect(connections.forget).not.toHaveBeenCalled()
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('cannot read'))
+    warn.mockRestore()
   })
 })

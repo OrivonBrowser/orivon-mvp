@@ -3,6 +3,7 @@
 // until its own removal has run, in a private window too (whose listing is empty). No Electron: every dependency comes in, so the
 // wiring runs under plain vitest. See README.md.
 import type { Broker } from '../../broker/broker-contracts.js'
+import { principalKind } from '../../broker/policy/principal.js'
 import { restoreListGrant } from '../dashboard/dashboard-commands.js'
 import { holdsListGrant } from '../dashboard/list-grant.js'
 import { installedFrom, providedBy } from '../integrations/install-entry-points.js'
@@ -16,7 +17,7 @@ export interface IntegrationStepsDeps {
   /** The ids of the integrations the person ticked to remove. */
   readonly chosen: readonly string[]
   /** The profile's registry. Read at each step: it is published after the shell exists. */
-  readonly integrations: () => Pick<IntegrationsService, 'entries' | 'privateSession'> | undefined
+  readonly integrations: () => Pick<IntegrationsService, 'entries' | 'privateSession' | 'unreadPrincipalsOf'> | undefined
   /** The principals of the site whose code asked the IPFS node to keep something, the site's own included. */
   readonly principalsKeepingFor: (origin: string) => readonly string[]
   readonly forgetCodeFiles: (principal: string) => Promise<void>
@@ -56,7 +57,15 @@ export interface IntegrationSteps {
  */
 export function integrationSteps (deps: IntegrationStepsDeps): IntegrationSteps {
   const installed = (origin: string) => installedFrom(deps.integrations()?.entries() ?? [], origin)
-  const installedPrincipals = (origin: string): string[] => installed(origin).flatMap(({ principal }) => principal === undefined ? [] : [principal])
+  // What a row this build cannot read names is installed too: its principal's files and choices are spared, and when a row names none the
+  // principals of the site cannot be told apart, so no integration's are forgotten.
+  const unread = (origin: string) => deps.integrations()?.unreadPrincipalsOf(origin) ?? { principals: [], unnamed: false }
+  const installedPrincipals = (origin: string): string[] => [...installed(origin).flatMap(({ principal }) => principal === undefined ? [] : [principal]), ...unread(origin).principals]
+  const unnamedRow = (origin: string): boolean => {
+    const unnamed = unread(origin).unnamed
+    if (unnamed) console.warn(`[integrations] ${origin} has a row this version of Orivon cannot read that names no integration, so no integration of it is forgotten`)
+    return unnamed
+  }
   const listed = (origin: string) => {
     const registry = deps.integrations()
     return registry === undefined ? [] : providedBy(registry, origin)
@@ -71,11 +80,18 @@ export function integrationSteps (deps: IntegrationStepsDeps): IntegrationSteps 
       else listHeld.delete(origin)
     }),
     keptFiles: keptFilesStep({
-      principalsOf: (origin) => deps.principalsKeepingFor(origin).filter((principal) => !installedPrincipals(origin).includes(principal)),
+      principalsOf: (origin) => {
+        const spared = installedPrincipals(origin)
+        const keepIntegrations = unnamedRow(origin)
+        return deps.principalsKeepingFor(origin).filter((principal) => !spared.includes(principal) && !(keepIntegrations && principalKind(principal) === 'integration'))
+      },
       forget: deps.forgetCodeFiles
     }),
     // Forgetting a choice while its grant stays would hand the integration the main address.
-    walletConnections: walletConnectionsStep((origin) => { deps.connections()?.forget(origin, installedPrincipals(origin)) }, deps.permissionsFailed),
+    walletConnections: walletConnectionsStep((origin) => {
+      if (unnamedRow(origin)) throw new Error('a row of the site that this version cannot read names no integration, so the address choices of its integrations stay')
+      deps.connections()?.forget(origin, installedPrincipals(origin))
+    }, deps.permissionsFailed),
     integrations: integrationsStep({
       providedBy: listed,
       chosen: deps.chosen,
