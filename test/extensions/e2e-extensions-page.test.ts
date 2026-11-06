@@ -140,7 +140,7 @@ it('lists installed extensions with their updater sentence, toggles one off, rem
     await page.waitForSelector('.ext-list')
 
     // A details address for an extension that is not installed says so, with a way back.
-    await page.evaluate(() => { history.pushState(null, '', '/type/extension/details?id=nothing'); window.dispatchEvent(new PopStateEvent('popstate')) })
+    await page.evaluate(() => { history.pushState(null, '', '/integrations/type/extension/details?id=nothing'); window.dispatchEvent(new PopStateEvent('popstate')) })
     await page.waitForSelector('.ext-view .empty-state')
     expect(await page.locator('.ext-view .empty-state strong').textContent()).toBe('This extension is not installed')
     await page.locator('a.ext-back').click()
