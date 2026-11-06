@@ -208,8 +208,8 @@ site, with the site's permissions, storage and offline copy, which go with the s
 visit. A site that added integrations but holds no permission and is not kept offline is not listed in Settings > Web3sites, so its
 integrations are removed in the Integrations page.
 
-A Delete that spares what a row this build cannot read may own says so for the report (`delete-spared`), once for the Delete, however many steps spare, and only
+A Delete that spares what a row this build cannot read may own says so for the report (`delete-spared`, or `delete-spared-past-cap` when only readable entries past the most this version reads hold the site), once for the Delete, however many steps spare, and only
 when a step ran and spared something (`stepsThatSpare` builds the steps that can over one `sparedNoter`). The steps that spare are the one that keeps the files
 of a principal the row may name, the wallet step (the connections and marks, and the per-site address choices, of such a principal), the shared libraries
-step (a shared copy the site was served), and `releasedStep` when `releaseIfLast` answers `stays` only for that row, with no integration of the site left
+step (a shared copy the site was served that the Delete would have let go of: not one an integration of the site that stays keeps anyway), and `releasedStep` when `releaseIfLast` answers `stays` only for that row, with no integration of the site left
 and a library or the folder of the site's files still there.
