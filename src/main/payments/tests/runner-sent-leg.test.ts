@@ -70,6 +70,7 @@ describe('a leg of an installed facilitator whose allowance was sent and whose l
     expect(sentData(r).filter((data) => data.startsWith(APPROVE))).toHaveLength(1)
     expect(sentData(r).filter((data) => data === FINAL)).toHaveLength(0)
     expect(runner.view().items[0]).toMatchObject({ status: 'stopped', ifItStops: expect.stringMatching(/An earlier transaction may have been sent, and the payment itself was not/) })
+    expect(runner.problems()).toMatchObject([{ reason: 'network-failed' }])
   })
 })
 
