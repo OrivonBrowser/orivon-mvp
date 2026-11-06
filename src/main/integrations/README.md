@@ -372,13 +372,30 @@ throws, `retire` never writes a lower number, a Delete reports that it could not
 `"version": 1`, and a file with none reads as 1; any other version, a file that is not a JSON object, or a container of the wrong kind stops code storage for every principal
 (the file is copied beside itself as `<file>.corrupt` when it can be, and left as it is) until Clear data, which replaces the salt and the file.
 
-A file that cannot be used as a whole (not JSON, of another version, with a list or object of the wrong kind) is copied beside itself (`stored-file.ts` names the copies) and
-written over; one that can be neither read nor copied, or beside which the sixty-four copies it may make are used up, is not written over for the run, and the store says so: the releases owed answer that a site is not owed, the versions kept
-cannot be saved, the choices to run on the fly and the load choices refuse the change and say so, and the code partitions refuse the keep, so a Delete that needs it fails.
+A file that cannot be used as a whole is copied beside itself when it can be (`stored-file.ts` names the copies, and the copy is read back). Bytes that are not JSON at all start
+the store empty, and the file is written over, once their copy is read back (`startsEmpty`; a byte order mark in front is no failure). Every other cause leaves the file as it is,
+copy or no copy, because a build that can read it may find what this build cannot: a version or a form it does not read, a read error (a restart may mend it), a file past the size
+read, and bytes whose copy could not be made or read back (the sixty-four copies it may make being used up). While the file is left, every question is answered on the side of
+doubt, never from an empty state: the releases owed list no site and say that every site is held (`holds` true, `drop` and `add` false, so an install of a site the file may list
+is refused, and a start never releases what the person installed meanwhile); the versions kept last for the run only and the store says so; the choices to run on the fly and
+the load choices refuse the change and tell the person (the missing-provider sheet and the site-info popover each show a notice); the code partitions never start empty, whatever
+the cause, because a zero is a name a Delete retired.
+
+While code storage is stopped, `hasKept` and `hasRead` answer true for every principal and `principalsOf` lists the origin alone, so the removal of a profile's storage and a
+Delete end with an error and never report success having done nothing; an item of the `kept` or `read` list that this build cannot read puts the principal it names, or every
+principal when it names none, in the same doubt. The forget a Delete owed is written down in `verifier/code-forgets-owed.json`, a list kept as the releases owed are, and made at
+the host's next start (`createForgetsPayer`, `../verifier/code-files-forget.ts`); the debt of the removal of a profile's storage is the record that the site's storage is apart in that profile, which it leaves in place. Clear data deletes both files.
+A generation past the room is dropped at read as a retirement drops it at write, so its partition is named from 0 again; only a generation this build cannot read leaves a partition unnamed.
+
+A forget of only the confirmations of a site (`forgetConfirmedGrants`) takes out the confirmations and the members of the entry named for grants, and no other member, so the
+source and the cross-check stay; an entry past the room is split the same way, and one this build cannot read at all stays whole and the store says so. A write that makes the room
+too small (the oldest release, version, generation, choice or site) takes out with the oldest the items the file kept under its name, so it is not live again after a restart. An entry a hand edit
+left empty (`[]` or `{}`) holds no choice and refuses none.
 
 **What a store keeps reaches orivon://report.** Each store notes, once per start and through the problems path (`../diagnostics/problem-hook.ts`), how many of its entries it
-keeps unread (`kept-records`), that it set a file aside (`set-aside`) or could not and wrote nothing (`blocked`), in fixed words with a count and the file's name, never a
-site's. Each store logs under its own name (`[releases-owed]`, `[update-kept]`, `[on-the-fly-choices]`, `[load-choices]`, `[code-partitions]`). Known limit: only the keys
+keeps because it cannot read it (`kept-records`) and how many because they are past the room or repeat another (`kept-over`), that it set a file aside and started over it (`set-aside`) or left it as it is
+(`blocked`, with the cause: not JSON and no copy, a version or form, a read error, a file too large), that a version kept is not saved (`not-saved`) and that the confirmations of a site were not forgotten (`grants-kept`), in fixed words with a count and the file's name, never a
+site's. The code partitions say `unusable`, `unread`, `too-large`, `other-version` or `generation-unread`. Each store logs under its own name (`[releases-owed]`, `[update-kept]`, `[on-the-fly-choices]`, `[load-choices]`, `[code-partitions]`). Known limit: only the keys
 of a record or entry are kept, not what is nested in it; a `confirmedGrants` member of a load choice that is not a list is left as it is, and the person's confirmation for
 that site is not recorded until it is cleared.
 

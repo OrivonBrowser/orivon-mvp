@@ -5600,6 +5600,32 @@ PT-FX-98-3  Code storage stops, and a Delete says so, while code-partitions.json
   Status:    open
 ````
 
+````
+PT-FX-98-4  An install is refused, and nothing is released later, while releases-owed.json is of another version and names the site, on Windows and macOS
+  Added:     2026-11-06, FX-98, branch wip/int-FX-98
+  Check:     With integrations/releases-owed.json written as {"version":2,"origins":["<the fixture site's origin>"]}, installing a library alone from the fixture site is refused with a word that it could not be saved, the file stays as typed, and after a restart the library of another installed site is still there.
+  Why here:  The refusal belongs to the install the person starts and the release belongs to the sweep of the next start; only the running shell on each system shows both across a restart with the file left unread in between.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile and a test fixture site that declares one integration, then the browser quit. Write the file as said above and keep a copy.
+  Steps:     1. Start the browser, open the fixture site and install its integration. 2. Quit the browser and read the file. 3. Put back a file of version 1 with an empty "origins" list and start the browser. 4. Open orivon://report.
+  Expected:  Step 1: the install is refused and says it could not save the list of releases owed. Step 2: the file is exactly as typed. Step 4: the report lists one line for the releases owed that says a copy was kept beside the file, or none could be kept, with the file's name and no site.
+  Failure:   The install goes ahead in step 1: a start that can read the file would release what it installed. The file rewritten in step 2: a save wrote over a file of a version this build does not know.
+  Evidence:  The text of the file before step 1 and after step 2, a screenshot of the answer in step 1 and the lines of orivon://report in step 4, on each system
+  Status:    open
+````
+
+````
+PT-FX-98-5  Removing a website's separate storage, and a Delete, say they could not finish while code-partitions.json is of another version, and the Delete is paid at a start that can use the file, on Windows and macOS
+  Added:     2026-11-06, FX-98, branch wip/int-FX-98
+  Check:     With verifier/code-partitions.json written as {"version":3,"generations":{}}, removing the fixture site's separate storage in a profile reports that it could not finish and keeps the storage apart, and a Delete of the site writes the site in verifier/code-forgets-owed.json instead of reporting success.
+  Why here:  The refusal sits between the removal in the route store and the IPFS node, in the running shell; the unit tests cannot show the profile's storage staying apart, or the owed file written, after the shell's own error path.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile and a fixture site that kept files of its code in a profile of its own (a profile with separate storage), then the browser quit. Replace verifier/code-partitions.json with {"version":3,"generations":{}} and keep a copy.
+  Steps:     1. Start the browser and remove the fixture site's separate storage in that profile. 2. Press Delete for the fixture site in Settings > Web3sites and confirm. 3. Quit the browser and read verifier/code-partitions.json and verifier/code-forgets-owed.json. 4. Put back the copy with {"version":1,"generations":{}} and start the browser, then quit it and read code-forgets-owed.json again.
+  Expected:  Step 1: the removal says it could not finish, and the site's storage is still apart in that profile. Step 2: the Delete says it could not finish a step of the site's code. Step 3: code-partitions.json is exactly as typed, and code-forgets-owed.json lists one entry. Step 4: code-forgets-owed.json lists no entry.
+  Failure:   A removal that reports success in step 1: the code would read again what the person removed. No owed file in step 3: the forget a Delete could not make is forgotten. The owed entry still listed in step 4: the start did not pay it.
+  Evidence:  The text of both files after step 3 and step 4, and a screenshot of the answer in steps 1 and 2, on each system
+  Status:    open
+````
+
 ### FX-82 A THORChain swap is signed only when two independent THORNode operators agree on its vault
 
 ````
