@@ -338,8 +338,9 @@ your Ethereum node...".
 **Names and namespaces.** `NAMES_0_1` is routed by its `name` argument: the registry's routing key is the
 name itself, and the router reads the namespace (`.eth`, `.sol`, and others) from the name's last label. A
 result holds the owner's default record (null when there is none), up to 16 other records of type
-`contentHash`, `ipfs`, `bzz`, `arw`, `magnet`, `https`, `http` or `ddoc`, and the provenance: who answered,
-whether the answer was proven and, when it was, at which block. The `ddoc` type carries the `content.ddoc`
+`contentHash`, `ipfs`, `bzz`, `arw`, `magnet`, `ethfs`, `https`, `http` or `ddoc`, and the provenance: who answered,
+whether the answer was proven and, when it was, at which block. The `ethfs` type carries the `content.ethfs` key of
+an ENS name, written as `eth://` and the pointer of the file. The `ddoc` type carries the `content.ddoc`
 key of an ENS name and the `DDOC=` TXT value of a DNS name.
 
 ## Built-in providers
@@ -378,8 +379,8 @@ that tunnel.
   the name reads them, so they come through the person's Ethereum nodes with the same CCIP-Read fence, and it answers
   records only: no Ethereum call a page chooses passes through it. The contenthash is `ownerDefault`, with the protocol it
   names (`ipfs`, `ipns`, `bzz` or `arw`); `records` holds the text records that name content (`ipfs`, `bzz`, `arw`,
-  `magnet`, `https`, `http`, `ddoc`), each value written as an address (`ipfs://<cid>`, `bzz://<reference>`,
-  `ar://<id>`, `magnet:?xt=urn:btih:<hash>`, the URL, `sha256:<hash>`). A record this build cannot read, and the `url` link a
+  `magnet`, `ethfs`, `https`, `http`, `ddoc`), each value written as an address (`ipfs://<cid>`, `bzz://<reference>`,
+  `ar://<id>`, `eth://0x<pointer>`, `magnet:?xt=urn:btih:<hash>`, the URL, `sha256:<hash>`). A record this build cannot read, and the `url` link a
   name offers, are left out. `provenance` names the node that answered and whether it proved the answer, at the oldest block
   any record was read at; a name with no record answers none, from `Orivon`, unproven, and a name that cannot be one is
   `invalid`. A test build's fixture names say `fixture` and are never proven.

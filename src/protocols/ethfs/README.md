@@ -88,9 +88,11 @@ namespace where the first writer keeps a name for good: `planWrite` refuses a na
 `{ "format": "ethfs-folder/1", "entries": [{ "name", "type": "file" | "folder", "pointer" }] }`, sorted by name; an entry of type
 `folder` names the pointer of that folder's own manifest, so the tree reads back from the chain with no other record. A pointer commits
 to its bytes, so every manifest address is known before anything is sent and the manifests are planned deepest first, each after the
-files it lists. A file cannot be uploaded under the manifest's name. `planFolder` plans the files together through one
-[`cachedReader`](reader.ts) and refuses a plan of more than 256 transactions, the most one series holds; the prefix is a
-name that is written once, so a folder uploaded again with other content is refused as `taken` and one with the same content is free.
+files it lists. A file or a folder cannot be named as the manifest is, a name is at most 255 UTF-16 units and a folder lists at
+most 256 entries: the site that reads the tree refuses a whole manifest at one that breaks these, so `planFolder` refuses them
+first. It plans the files together through one [`cachedReader`](reader.ts) and refuses a plan of more than 256 transactions, the
+most one series holds; the prefix is a name that is written once, so a folder uploaded again with other content is refused as
+`taken` and one with the same content is free.
 
 **Gas figures are models, and the margin is on the limit.** [`gas.ts`](gas.ts) adds up the cost of the call, the CREATE2,
 the code deposit and the cold accounts, and [`tests/gas.test.ts`](tests/gas.test.ts) holds them within 3 percent of

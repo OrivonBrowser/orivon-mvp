@@ -46,10 +46,17 @@ describe('the records of a name, written as addresses', () => {
       { type: 'bzz', value: `bzz://${REFERENCE}` },
       { type: 'arw', value: `ar://${ARWEAVE}` },
       { type: 'magnet', value: `magnet:?xt=urn:btih:${HASH}` },
+      { type: 'ethfs', value: `eth://0x${HASH}` },
       { type: 'https', value: 'https://example.com/site' },
       { type: 'http', value: 'http://example.com/site' },
       { type: 'ddoc', value: BUNDLE }
     ])
+  })
+
+  it('lists a name whose only record is the EthFS text record, and gives it no default', () => {
+    const answer = answerOfRecords(fixtureRecords([['ethfs', { kind: 'ethfs', pointer: `0x${HASH}` }]]))
+    expect(answer.ownerDefault).toBeNull()
+    expect(answer.records).toEqual([{ type: 'ethfs', value: `eth://0x${HASH}` }])
   })
 
   it('names the protocol of a contenthash by the address it is written as', () => {
