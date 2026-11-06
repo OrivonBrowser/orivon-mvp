@@ -80,20 +80,27 @@ interface Slot {
 }
 
 const STRIPPED = /[\p{Cc}\p{Cf}\p{Cs}]/gu
+/** A character, or the start of the text, with its first three combining marks, then the marks past them. */
+const STACKED_MARKS = /((?:^|\P{M})\p{M}{3})\p{M}+/gu
 /** More than a line can ever keep, so cleaning a huge string costs the same as cleaning a long one. */
 const MOST_READ = 4096
 
-/** One line of plain text for a person: control, bidi-override and unpaired surrogate characters gone, whitespace collapsed, cut with an ellipsis. Undefined for what is not text or is empty once cleaned. */
-function lineOf (text: unknown, max: number): string | undefined {
+/**
+ * The one cleaning rule for text a person is shown from a provider, applied at every hop it crosses: one line of plain text, with control,
+ * bidi-override and unpaired surrogate characters gone, whitespace collapsed, at most three combining marks left after a character (a stack of
+ * them climbs over the lines above and below), and the whole cut to `max` with an ellipsis. Undefined for what is not text or is empty once cleaned.
+ */
+export function lineOf (text: unknown, max: number = MAX_STEP_DETAIL): string | undefined {
   if (typeof text !== 'string') return undefined
-  const plain = text.slice(0, MOST_READ).replace(STRIPPED, (char) => /\s/u.test(char) ? ' ' : '').replace(/\s+/gu, ' ').trim()
+  const plain = text.slice(0, MOST_READ).replace(STRIPPED, (char) => /\s/u.test(char) ? ' ' : '').replace(/\s+/gu, ' ').trim().replace(STACKED_MARKS, '$1')
   if (plain === '') return undefined
   if (plain.length <= max) return plain
   const cut = plain.slice(0, max - 1)
   return `${(/[\ud800-\udbff]$/.test(cut) ? cut.slice(0, -1) : cut).trimEnd()}\u2026`
 }
 
-const fractionOf = (value: unknown): number | undefined => typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 1 ? value : undefined
+/** How far along a step is: a finite number from 0 to 1, or nothing. */
+export const fractionOf = (value: unknown): number | undefined => typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 1 ? value : undefined
 const durationOf = (value: unknown): number | undefined => typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : undefined
 const isEnded = (slot: Slot): boolean => slot.state === 'done' || slot.state === 'failed' || slot.state === 'skipped'
 
@@ -253,10 +260,11 @@ class Unwatched extends LoadProgress {
 
 /**
  * Opens `step` on `progress` for the code that runs a load, as a handle none of whose calls can throw: a bug in a `LoadProgress` it is given (a subclass, a
- * double) never changes what the load returns or throws. Undefined when nobody watches the load.
+ * double) never changes what the load returns or throws. Undefined when nobody watches the load, which is also when `progress` is `NO_PROGRESS`: a provider is
+ * handed a report only for a step that is listed, and the browser asks an installed one for its lines only then.
  */
 export function openStep (progress: LoadProgress | undefined, step: StepSpec): StepHandle | undefined {
-  if (progress === undefined) return undefined
+  if (progress === undefined || progress === NO_PROGRESS) return undefined
   let handle: StepHandle
   try {
     handle = progress.open(step)

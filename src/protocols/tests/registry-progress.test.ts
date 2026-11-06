@@ -120,15 +120,13 @@ describe('ProtocolRegistry.resolve steps', () => {
     expect(progress.snapshot().steps[0]).not.toHaveProperty('fraction')
   })
 
-  it('hands the resolver no report when nobody watches, and a report that changes nothing for NO_PROGRESS', async () => {
+  it('hands the resolver no report when nobody watches, whether no progress is given or it is NO_PROGRESS', async () => {
     const seen: (StepReport | undefined)[] = []
     const resolver = resolverOf('r', async (report) => { seen.push(report); return [contenthash()] })
     const registry = registryOf({}, [resolver])
     await registry.resolve('a.eth')
     await registry.resolve('a.eth', undefined, NO_PROGRESS)
-    expect(seen[0]).toBeUndefined()
-    expect(typeof seen[1]).toBe('function')
-    expect(() => { seen[1]?.('x', 0.5) }).not.toThrow()
+    expect(seen).toEqual([undefined, undefined])
     expect(NO_PROGRESS.snapshot().steps).toEqual([])
   })
 
@@ -212,14 +210,13 @@ describe('ProtocolRegistry.walk steps', () => {
     await walking
   })
 
-  it('hands the source no report when nobody watches, and one that changes nothing for NO_PROGRESS', async () => {
+  it('hands the source no report when nobody watches, whether no progress is given or it is NO_PROGRESS', async () => {
     const node = source('ipfs-node')
     const registry = registryOf({ 'ipfs-node': node })
     await registry.walk('a.eth', [contenthash()], request())
     await registry.walk('a.eth', [contenthash()], request({ progress: NO_PROGRESS }))
     expect(node.hints[0]).not.toHaveProperty('report')
-    expect(typeof node.hints[1]?.report).toBe('function')
-    expect(() => { node.hints[1]?.report?.('x') }).not.toThrow()
+    expect(node.hints[1]).not.toHaveProperty('report')
     expect(NO_PROGRESS.snapshot().steps).toEqual([])
   })
 
