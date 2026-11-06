@@ -34,7 +34,7 @@ describe('an update when the registry holds as many rows as Orivon keeps', () =>
   })
 
   it('is refused, and noted once, when it would add rows it has no room for', async () => {
-    const codes: string[] = []
+    const codes: Array<string | undefined> = []
     setProblemNoter((problem) => { codes.push(problem.code); return 'note' })
     const handler = (schemes: readonly string[]) => ({ type: 'link-scheme', id: 'torrents', name: 'Torrent handler', schemes }) as never
     const made = createRig({ userData: holding(MAX_ROWS - 1), site: { integrations: [handler(['magnet'])] } })

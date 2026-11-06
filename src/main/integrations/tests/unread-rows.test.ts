@@ -439,7 +439,7 @@ describe('the rows a file holds, counted against the 1024 this build writes', ()
 })
 
 describe('the rows kept, said apart in the log and the report', () => {
-  const noted: Array<{ code: string, summary: string }> = []
+  const noted: Array<{ code: string | undefined, summary: string }> = []
   afterEach(() => { setProblemNoter(() => undefined) })
   const open = (rows: readonly string[]): string[] => {
     noted.length = 0

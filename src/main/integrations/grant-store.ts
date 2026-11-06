@@ -296,10 +296,10 @@ export class GrantStore {
     return Math.max(0, MAX_ROWS - this.#layout.order.length - this.#layout.unread.length)
   }
 
-  /** Whether a record this build could not read is kept for the site `origin`: the site holds something here whatever `list` says. */
+  /** Whether a record this build could not read is kept for the site `origin`, or names no site and may be anyone's: the site holds something here whatever `list` says. */
   holdsUnreadable (origin: string): boolean {
     this.#loaded()
-    return this.#layout.unread.some((kept) => kept.origins.includes(origin))
+    return this.#layout.unread.some((kept) => kept.origins.length === 0 || kept.origins.includes(origin))
   }
 
   /** Whether a record this build could not read is kept for the integration `id` (`<origin>#<declarationId>`), which is the principal it runs as. */
@@ -309,13 +309,13 @@ export class GrantStore {
   }
 
   /**
-   * The principals the records kept for the site `origin` name, and whether one of them names a site but no principal: then which principals of the
-   * site are not held cannot be told.
+   * The principals the records kept for the site `origin` name, and whether one of them names a site but no principal, or names no site at all: then
+   * which principals of the site are not held cannot be told.
    */
   unreadPrincipalsOf (origin: string): { readonly principals: readonly Principal[], readonly unnamed: boolean } {
     this.#loaded()
-    const kept = this.#layout.unread.filter((each) => each.origins.includes(origin))
-    return { principals: kept.flatMap((each) => each.principals), unnamed: kept.some((each) => each.unnamed) }
+    const kept = this.#layout.unread.filter((each) => each.origins.length === 0 || each.origins.includes(origin))
+    return { principals: kept.flatMap((each) => each.principals), unnamed: kept.some((each) => each.unnamed || each.origins.length === 0) }
   }
 
   /** The bundles the records this build could not read say they run from: the files of each are held. */
@@ -374,7 +374,7 @@ export class GrantStore {
     const list = read.kind === 'read' && Array.isArray(read.file.grants) ? read.file.grants as unknown[] : undefined
     const parsed = parseGrants(list)
     const unread = read.kind === 'read' && list !== undefined ? keepUnreadGrants(list, read.text, parsed.unread) : []
-    const extras = read.kind === 'read' && list !== undefined ? keepGrantExtras(list, read.text, parsed.grants, parsed.indexes) : { extras: NO_GRANT_LAYOUT.extras, top: '' }
+    const extras = read.kind === 'read' && list !== undefined ? keepGrantExtras(list, read.text, parsed.grants, parsed.indexes) : { extras: NO_GRANT_LAYOUT.extras, carried: NO_GRANT_LAYOUT.carried, top: '' }
     this.#layout = { unread, order: parsed.grants.map((grant) => grant.principal), ...extras }
     this.#whole = read.kind === 'absent' || (list !== undefined && parsed.dropped === 0)
     this.#wholeBesidesKept = read.kind === 'absent' || (list !== undefined && parsed.dropped === unread.length && unread.every((kept) => kept.origins.length > 0))

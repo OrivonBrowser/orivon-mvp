@@ -38,16 +38,24 @@ export interface RowExtras {
   readonly members: string
 }
 
+/**
+ * The unknown keys kept for the rows (or records) of a file: `extras` are those of the rows the last text held, and `carried` those of rows that left
+ * since, oldest first, so that the cap on what is carried keeps the newest.
+ */
+export interface CarriedExtras<K> {
+  readonly extras: ReadonlyMap<K, RowExtras>
+  readonly carried: ReadonlyMap<K, RowExtras>
+}
+
 /** Where the kept rows stand among the readable ones, and what else of the file is kept: `order` is the keys of the readable rows in file order. */
-export interface InstalledLayout {
+export interface InstalledLayout extends CarriedExtras<string> {
   readonly unread: readonly UnreadRow[]
   readonly order: readonly string[]
-  readonly extras: ReadonlyMap<string, RowExtras>
   /** The members of the file this build does not know, as written, or empty. */
   readonly top: string
 }
 
-export const NO_LAYOUT: InstalledLayout = { unread: [], order: [], extras: new Map(), top: '' }
+export const NO_LAYOUT: InstalledLayout = { unread: [], order: [], extras: new Map(), carried: new Map(), top: '' }
 
 const WHITESPACE = ' \t\n\r'
 
@@ -229,7 +237,7 @@ export function keepUnread (list: readonly unknown[], text: string, found: reado
 const fingerprintOf = (row: IntegrationEntry): string => `${row.declarationHash ?? JSON.stringify(row.widget)}\n${String(row.installedAt)}`
 
 /** The keys of each readable row that this build does not know, and of the file, for the store to write back. `indexes` is where each row stood in the list. */
-export function keepExtras (list: readonly unknown[], text: string, rows: readonly IntegrationEntry[], indexes: readonly number[]): Pick<InstalledLayout, 'extras' | 'top'> {
+export function keepExtras (list: readonly unknown[], text: string, rows: readonly IntegrationEntry[], indexes: readonly number[]): Pick<InstalledLayout, 'extras' | 'carried' | 'top'> {
   const texts = itemTexts(list, text)
   const extras = new Map<string, RowExtras>()
   rows.forEach((row, at) => {
@@ -237,7 +245,20 @@ export function keepExtras (list: readonly unknown[], text: string, rows: readon
     const members = unknownMembers(list[index], texts?.[index], ROW_KEYS)
     if (members !== '') extras.set(rowKey(row), { fingerprint: fingerprintOf(row), members })
   })
-  return { extras, top: unknownMembers(undefined, text, FILE_KEYS) }
+  return { extras, carried: new Map(), top: unknownMembers(undefined, text, FILE_KEYS) }
+}
+
+/** The unknown keys the row or record `key` has now: those it came with, or those carried for it, when they belong to the declaration written (`fingerprint`). */
+export function extraOf<K> (layout: CarriedExtras<K>, key: K, fingerprint: string): RowExtras | undefined {
+  return [layout.extras.get(key), layout.carried.get(key)].find((held) => held?.fingerprint === fingerprint)
+}
+
+/**
+ * What a save that wrote the keys `own` carries on: the sets of the last text that were not written now, behind those carried before, newest last. The
+ * cap keeps the newest, so the row or record that has just left, the one an undo asks for, is always kept, however it left (removed, or written anew).
+ */
+export function carriedAfter<K> (layout: CarriedExtras<K>, own: ReadonlyMap<K, RowExtras>): Map<K, RowExtras> {
+  return new Map([...layout.carried, ...layout.extras].filter(([key]) => !own.has(key)).slice(-MAX_CARRIED))
 }
 
 /**
@@ -280,8 +301,7 @@ export function composeInstalled (rows: readonly IntegrationEntry[], layout: Ins
   place(0)
   rows.forEach((row, index) => {
     const key = rowKey(row)
-    const own = layout.extras.get(key)
-    const extra = own?.fingerprint === fingerprintOf(row) ? own : undefined
+    const extra = extraOf(layout, key, fingerprintOf(row))
     const written = JSON.stringify(storedInstalled(row))
     parts.push(extra === undefined ? written : `${written.slice(0, -1)},${extra.members}}`)
     if (extra !== undefined) extras.set(key, extra)
@@ -290,11 +310,7 @@ export function composeInstalled (rows: readonly IntegrationEntry[], layout: Ins
   })
   // The keys of a row that is gone, or that a row of another declaration replaced, are not written, but are kept for the row they came with: a save
   // that undoes the change (a failed update takes back the old row) puts the row back with its keys.
-  // The cap keeps the newest: those carried before come first, the ones that left with this save last (`layout.order` is the rows the last text held).
-  const written = new Set(layout.order)
-  const gone = [...layout.extras].filter(([key]) => !extras.has(key))
-  const carried = [...gone.filter(([key]) => !written.has(key)), ...gone.filter(([key]) => written.has(key))]
-  for (const [key, own] of carried.slice(-MAX_CARRIED)) extras.set(key, own)
+  const carried = carriedAfter(layout, extras)
   const top = layout.top === '' ? '' : `,${layout.top}`
-  return { text: `{"version":1,"entries":[${parts.join(',')}]${top}}`, layout: { unread, order, extras, top: layout.top } }
+  return { text: `{"version":1,"entries":[${parts.join(',')}]${top}}`, layout: { unread, order, extras, carried, top: layout.top } }
 }

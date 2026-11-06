@@ -96,7 +96,7 @@ describe('a profile that holds as many rows as Orivon keeps', () => {
   })
 
   it('notes the refusal once, however many integrations of the plan the registry has no room for', async () => {
-    const codes: string[] = []
+    const codes: Array<string | undefined> = []
     setProblemNoter((problem) => { codes.push(problem.code); return 'note' })
     const made = createRig({ userData: filled(MAX_ROWS), site: { integrations: [searchDeclaration(), searchDeclaration({ id: 'second', name: 'Second search', url: 'https://second.example/?q=%s' })] } })
     rigs.push(made)

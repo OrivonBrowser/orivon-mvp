@@ -11,6 +11,11 @@ export function noteKeptRows (count: number): void {
   if (count > 0) noteProblem({ area: AREA, code: 'kept-rows', summary: `Orivon kept ${String(count)} installed integration ${count === 1 ? 'entry' : 'entries'} it cannot read, as the file has ${count === 1 ? 'it' : 'them'}.` })
 }
 
+/** The rows of `installed.json` this build can read that stand past the cap it reads: the older ones, which the registry keeps as the file has them and which never act. */
+export function noteRowsPastCap (count: number): void {
+  if (count > 0) noteProblem({ area: AREA, code: 'rows-past-cap', summary: `Orivon kept ${String(count)} older installed integration ${count === 1 ? 'entry' : 'entries'} past the most it reads, as the file has ${count === 1 ? 'it' : 'them'}, and they do not run.` })
+}
+
 const REFUSALS: ReadonlyMap<string, string> = new Map([
   ['unreadable-entry', 'An integration was not added because this version of Orivon holds an entry for it that it cannot read.'],
   ['too-many-rows', 'An integration was not added because the browser holds as many as Orivon keeps.']

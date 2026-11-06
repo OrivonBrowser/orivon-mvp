@@ -279,12 +279,11 @@ and keeps every object that does not hold as a row as the file wrote it (`unread
 order are not touched), however many and however large, bounded only by the size of the file a store reads; an item that is not an object and a
 repeat of a readable row are logged and left out. The 1024 bounds the rows this build reads and writes, never the ones it keeps: a kept row does
 not count against it, the install plan refuses what would not fit among the rows it writes (`too-many-rows`), and `apply` refuses a change that
-would write more (`full`), since with a 1025th row the next start would read the newest 1024 and keep the oldest as a row that no longer acts. A file
+would write more (`full`), since with a 1025th row the next start would read the newest 1024 and keep the oldest as a row that does not act. A file
 that lists more than 1024 rows it can read is read for the newest 1024, and the older ones are kept as the file has them and never act; `grants.json`
-does the same with its records (`parseGrants`): the newest 1024 are read, the older ones are written back first as the file has them, and a forget or a
-new record of a principal takes the older one of it out of the file. A row it reads keeps the keys it does not know, and the file keeps its own,
+does the same with its records (`parseGrants`). A row it reads keeps the keys it does not know, and the file keeps its own,
 for as long as the row is the one they came with: a row written anew for the same id, by an install or an update, has none of them, and they come
-back with the old row if a failed update puts it back (the newest 256 such sets are carried). Every save writes the readable rows and the kept ones in
+back with the old row if a failed update puts it back (the newest 256 such sets are carried: the ones that left in the last save are the newest, whether the row was removed or written anew; `grants.json` does the same). Every save writes the readable rows and the kept ones in
 one list, each kept row after the nearest row before it in the file that is still there, so a downgrade or a hand edit never costs the person a row
 they cannot see. A newer build that reads the file takes the version 1 fields as the truth where its own keys disagree with them, since nothing marks
 which build wrote last. What the kept rows cost the person reaches `orivon://report` as notes (`unread-problems.ts`): how many rows are kept because this build cannot read
@@ -328,7 +327,7 @@ counts against the 1024 records the file holds (`roomForRecords`, and `roomForRo
 is refused, so no number of records erases one. A site is not given a second set of files while a kept record names the first: an install or an update
 that would move the pin to another tree than the one a kept record of the site runs from is refused (`unreadBundlesOf`). A site never runs on the fly an
 integration a kept row or record names, and a Delete does not forget its code grants (`holdsPrincipal`); a kept record that names a site and no principal
-holds every integration of that site, as a kept row does, and one whose principal is not the canonical text names no principal. A principal that only a kept
+holds every integration of that site, as a kept row does, one that names no site holds every site (`holdsUnreadable`, and `unreadPrincipalsOf` is `unnamed`), and one whose principal is not the canonical text names no principal. A principal that only a kept
 record names is held, not installed: the registry change that follows a start ends its host if one runs but drops no Account use and forgets no choice
 (`keptPrincipal`). A kept record whose bundle hash cannot be read as text counts as naming the site's current pin, so an install or update of anything but a
 library that would move the pin is refused. An update that needs the site's files while a kept record names a bundle is refused before any question

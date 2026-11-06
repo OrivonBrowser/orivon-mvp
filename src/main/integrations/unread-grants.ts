@@ -7,8 +7,8 @@ import type { Principal } from '../../broker/policy/principal.js'
 import type { IntegrationGrant } from '../../integrations/grant-record.js'
 import type { UnreadItem } from './entry-codec.js'
 import { isRecord } from './stored-file.js'
-import { MAX_CARRIED, asWritten, itemTexts, placeKept, spellingsOf, unknownMembers } from './unread-rows.js'
-import type { RowExtras } from './unread-rows.js'
+import { asWritten, carriedAfter, extraOf, itemTexts, placeKept, spellingsOf, unknownMembers } from './unread-rows.js'
+import type { CarriedExtras, RowExtras } from './unread-rows.js'
 
 const LIST_KEY = 'grants'
 const INTEGRATION_PREFIX = 'integration:'
@@ -34,15 +34,14 @@ export interface UnreadGrant {
 }
 
 /** Where the kept records stand among the readable ones, and what else of the file is kept: `order` is the principals of the readable records in file order. */
-export interface GrantLayout {
+export interface GrantLayout extends CarriedExtras<Principal> {
   readonly unread: readonly UnreadGrant[]
   readonly order: readonly Principal[]
-  readonly extras: ReadonlyMap<Principal, RowExtras>
   /** The members of the file this build does not know, as written, or empty. */
   readonly top: string
 }
 
-export const NO_GRANT_LAYOUT: GrantLayout = { unread: [], order: [], extras: new Map(), top: '' }
+export const NO_GRANT_LAYOUT: GrantLayout = { unread: [], order: [], extras: new Map(), carried: new Map(), top: '' }
 
 const textOf = (value: unknown): string | undefined => typeof value === 'string' && value.length <= MAX_NAMED_LENGTH ? value : undefined
 
@@ -75,7 +74,7 @@ export function keepUnreadGrants (list: readonly unknown[], text: string, found:
 const fingerprintOf = (grant: IntegrationGrant): string => `${grant.declarationHash}\n${String(grant.grantedAt)}`
 
 /** The keys of each readable record that this build does not know, and of the file, for the store to write back. `indexes` is where each record stood in the list. */
-export function keepGrantExtras (list: readonly unknown[], text: string, grants: readonly IntegrationGrant[], indexes: readonly number[]): Pick<GrantLayout, 'extras' | 'top'> {
+export function keepGrantExtras (list: readonly unknown[], text: string, grants: readonly IntegrationGrant[], indexes: readonly number[]): Pick<GrantLayout, 'extras' | 'carried' | 'top'> {
   const texts = itemTexts(list, text, LIST_KEY)
   const extras = new Map<Principal, RowExtras>()
   grants.forEach((grant, at) => {
@@ -83,7 +82,7 @@ export function keepGrantExtras (list: readonly unknown[], text: string, grants:
     const members = unknownMembers(list[index], texts?.[index], GRANT_KEYS)
     if (members !== '') extras.set(grant.principal, { fingerprint: fingerprintOf(grant), members })
   })
-  return { extras, top: unknownMembers(undefined, text, FILE_KEYS) }
+  return { extras, carried: new Map(), top: unknownMembers(undefined, text, FILE_KEYS) }
 }
 
 /**
@@ -106,8 +105,7 @@ export function composeGrants (grants: readonly IntegrationGrant[], layout: Gran
   }
   place(0)
   grants.forEach((grant, index) => {
-    const own = layout.extras.get(grant.principal)
-    const extra = own?.fingerprint === fingerprintOf(grant) ? own : undefined
+    const extra = extraOf(layout, grant.principal, fingerprintOf(grant))
     const written = JSON.stringify(grant)
     parts.push(extra === undefined ? written : `${written.slice(0, -1)},${extra.members}}`)
     if (extra !== undefined) extras.set(grant.principal, extra)
@@ -116,7 +114,7 @@ export function composeGrants (grants: readonly IntegrationGrant[], layout: Gran
   })
   // The keys of a record that is gone, or that a record of another declaration replaced, are not written, but are kept for the record they came with: a
   // change that is taken back (a failed update puts the old record back) writes the record with its keys.
-  for (const [principal, own] of [...layout.extras].filter(([principal]) => !extras.has(principal)).slice(-MAX_CARRIED)) extras.set(principal, own)
+  const carried = carriedAfter(layout, extras)
   const top = layout.top === '' ? '' : `,${layout.top}`
-  return { text: `{"version":1,"grants":[${parts.join(',')}]${top}}`, layout: { unread, order, extras, top: layout.top } }
+  return { text: `{"version":1,"grants":[${parts.join(',')}]${top}}`, layout: { unread, order, extras, carried, top: layout.top } }
 }

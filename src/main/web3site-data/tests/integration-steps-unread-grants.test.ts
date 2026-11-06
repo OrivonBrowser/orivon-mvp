@@ -27,7 +27,7 @@ const profileWith = (grants: string): string => {
 function stepsOver (grants: string) {
   const service = createIntegrationsService({ userData: profileWith(grants), privateSession: false, log: () => {} })
   const forgetCodeFiles = vi.fn(async (_origin: string) => {})
-  const connections = { forget: vi.fn(), forgetPrincipals: vi.fn() }
+  const connections = { forget: vi.fn(), forgetPrincipals: vi.fn(), list: () => [] }
   const steps = integrationSteps({
     chosen: [],
     integrations: () => service,
@@ -36,6 +36,7 @@ function stepsOver (grants: string) {
     connections: () => connections,
     permissionsFailed: new Set(),
     broker: () => undefined,
+    spared: () => {},
     remove: async () => ({ ok: true }),
     releaseIfLast: async () => 'stays'
   })
@@ -84,7 +85,7 @@ describe('what a Delete does with the libraries of a site that holds a record th
     const named = namedLibraries(service, ORIGIN, [`${ORIGIN}#adder`])
     expect([...named]).toEqual([])
     const forgetSite = vi.fn(async () => {})
-    await sharedLibrariesStep({ integrations: () => service, libraries: () => ({ forgetSite }), chosen: [], named }).run(ORIGIN)
+    await sharedLibrariesStep({ integrations: () => service, libraries: () => ({ forgetSite, list: () => [] }), chosen: [], named, spared: () => {} }).run(ORIGIN)
     expect(forgetSite).not.toHaveBeenCalled()
   })
 
@@ -93,7 +94,7 @@ describe('what a Delete does with the libraries of a site that holds a record th
     const named = namedLibraries(service, ORIGIN, [`${ORIGIN}#adder`])
     expect([...named]).toEqual([`${ORIGIN}#adder`])
     const forgetSite = vi.fn(async () => {})
-    await sharedLibrariesStep({ integrations: () => service, libraries: () => ({ forgetSite }), chosen: [], named }).run(ORIGIN)
+    await sharedLibrariesStep({ integrations: () => service, libraries: () => ({ forgetSite, list: () => [] }), chosen: [], named, spared: () => {} }).run(ORIGIN)
     expect(forgetSite).toHaveBeenCalledOnce()
   })
 })
