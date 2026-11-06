@@ -110,8 +110,8 @@ it('[app:publish-scan-before-announce] reads the exact files a page kept, asks t
   const first = await checkAnswering(caller, dirty, 'Publish anyway')
   expect(first.said.title).toBe('Check before publishing')
   expect(first.said.warning).toBe(true)
-  // The panel draws the way out first, then the answers in the order they were offered.
-  expect(first.said.buttons).toEqual(['Ask the agent', 'Publish anyway', 'Exclude these files'])
+  // The panel draws the way out first, then the answers in the order they were offered, the safe one the main button.
+  expect(first.said.buttons).toEqual(['Ask the agent', 'Exclude these files', 'Publish anyway'])
   expect(first.said.message).toContain('found 2 things')
   expect(first.said.detail).toContain('Secrets (1)\n  app/config.js (line 1): looks like a GitHub token')
   expect(first.said.detail).toContain('Where a photo was taken (1)\n  photos/team.jpg:')

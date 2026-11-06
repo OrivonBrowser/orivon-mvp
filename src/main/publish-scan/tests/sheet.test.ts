@@ -23,9 +23,9 @@ describe('the publish sheet', () => {
     expect(spec.detail).toContain('Not blocking: other servers a visitor would reach\n  https://cdn.example.org (in index.html)')
   })
 
-  it('offers the three answers, with Exclude the one in focus and Publish anyway guarded', () => {
+  it('offers the three answers, with Exclude first and in focus and Publish anyway guarded', () => {
     const spec = sheetOf(findings)
-    expect(spec.buttons).toEqual(['Publish anyway', 'Ask the agent', 'Exclude these files'])
+    expect(spec.buttons).toEqual(['Exclude these files', 'Ask the agent', 'Publish anyway'])
     expect(spec.buttons[PUBLISH_ANYWAY]).toBe('Publish anyway')
     expect(spec.buttons[ASK_THE_AGENT]).toBe('Ask the agent')
     expect(spec.buttons[EXCLUDE_FILES]).toBe('Exclude these files')

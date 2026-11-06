@@ -5,9 +5,10 @@
 import type { QuestionSpec } from '../shell/question/question-spec.js'
 import type { Finding, FindingKind } from './types.js'
 
-export const PUBLISH_ANYWAY = 0
+/** The button numbers, in the order the buttons are given: the first is the one the panel draws as the main answer, which is the safe one. */
+export const EXCLUDE_FILES = 0
 export const ASK_THE_AGENT = 1
-export const EXCLUDE_FILES = 2
+export const PUBLISH_ANYWAY = 2
 
 /** Findings listed before the sheet says how many more there are: the panel is a small place. */
 export const SHEET_LINES = 14
@@ -72,7 +73,7 @@ export function sheetOf (findings: readonly Finding[], origin?: string): Questio
     ...(origin === undefined ? {} : { origin }),
     message: `Nothing is published yet. In the files that would be, Orivon found ${String(count)} thing${count === 1 ? '' : 's'} you may not want to publish.`,
     detail: [...lines, ...serversLine(warnings), '', 'Exclude removes the files from the publish: the site is imported again without them, and that is a new copy to preview. Publish anyway announces these exact files. Ask the agent publishes nothing and tells it what was found.'].join('\n'),
-    buttons: ['Publish anyway', 'Ask the agent', 'Exclude these files'],
+    buttons: ['Exclude these files', 'Ask the agent', 'Publish anyway'],
     cancelId: ASK_THE_AGENT,
     guarded: [PUBLISH_ANYWAY],
     focus: EXCLUDE_FILES
