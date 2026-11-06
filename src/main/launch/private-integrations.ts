@@ -7,9 +7,9 @@
 // a copy of that storage along, so the same keys sign in the private window and are gone with the session; one whose storage cannot
 // be copied stays out. The dashboard in use is carried only while the profile still holds the list grant it was chosen with, because
 // the private window gives that grant to it in memory. The first public key each Account answered travels too, so the window holds
-// the Account to the same keys, and the folder the copies were taken from is recorded, so the session can end a copy when the
-// profile ends the original (`../integrations/private-follow.ts`). The file that lists them also names each
-// exclusive group whose active installed row stayed behind, so the built-in beside it stands in there and nowhere else.
+// the Account to the same keys (a file of them that cannot be copied becomes a file the window cannot use, so it trusts none), and the folder
+// the copies were taken from is recorded, so the session can end a copy when the profile ends the original (`../integrations/private-follow.ts`).
+// The file that lists them also names each exclusive group whose active installed row stayed behind, so the built-in beside it stands in there and nowhere else.
 import { copyFileSync, cpSync, lstatSync, mkdirSync, rmSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
@@ -114,19 +114,45 @@ function lacksListGrant (from: string, entry: IntegrationEntry, log: (message: s
   return true
 }
 
-/** The first key each installed Account answered, so a private window holds an Account to the keys the profile does. Returns the copy, or undefined when there is none or it could not be made (the window then holds an Account to the first key it answers there). */
+/**
+ * What a private window is given in place of a file of keys it cannot be given: a file that no version reads as one of keys, so that the pins load blocked there.
+ * With no file at all the window would learn the first key each Account answers and believe it, which is what the profile's file exists to prevent.
+ */
+const UNUSABLE_KEYS = '{"version":0}\n'
+
+/** Whether there is nothing at `path`, a file, or something else (a link, a folder, a place that cannot be looked at). */
+function kindOf (path: string): 'absent' | 'file' | 'other' {
+  try {
+    return lstatSync(path).isFile() ? 'file' : 'other'
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === 'ENOENT' ? 'absent' : 'other'
+  }
+}
+
+/**
+ * The first key each installed Account answered, so a private window holds an Account to the keys the profile does. Returns the copy, or undefined when the profile has no file.
+ * A file that is there and cannot be copied (a link, a folder, a file held open) is given as a file the window reads as unusable: it then trusts no Account key, never the first
+ * one it is answered. Throws when not even that can be written.
+ */
 function copyAccountKeys (from: string, into: string, copy: (from: string, to: string) => void, log: (message: string) => void): string | undefined {
   const source = join(from, WALLET_DIR, ACCOUNT_KEYS_FILE)
-  if (!isFile(source)) return undefined
+  const found = kindOf(source)
+  if (found === 'absent') return undefined
   const target = join(into, WALLET_DIR, ACCOUNT_KEYS_FILE)
-  try {
-    copy(source, target)
-    return target
-  } catch (error) {
-    rmSync(target, { force: true })
-    log(`[private] the keys installed Accounts answered first could not be copied, so this private window holds them to the first key they answer in it: ${String(error)}`)
-    return undefined
+  if (found === 'file') {
+    try {
+      copy(source, target)
+      return target
+    } catch (error) {
+      rmSync(target, { force: true })
+      log(`[private] the keys installed Accounts answered first could not be copied, so this private window trusts no Account key: ${String(error)}`)
+    }
+  } else {
+    log('[private] the keys installed Accounts answered first are kept in something that is not a file, so this private window trusts no Account key')
   }
+  mkdirSync(dirname(target), { recursive: true, mode: 0o700 })
+  writeFileAtomic(target, UNUSABLE_KEYS)
+  return target
 }
 
 /** The exclusive groups whose active installed row is not in the copy, with those the source already names (a private session's own copies carry them on). */
