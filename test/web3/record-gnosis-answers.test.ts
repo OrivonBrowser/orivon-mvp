@@ -20,8 +20,8 @@ import { startHeliosLightClient } from '../../src/protocols/verifier-host/light-
 import { NO_CHECKPOINT } from '../../src/protocols/verifier-host/checkpoint-protocol.js'
 import type { FromHost } from '../../src/protocols/verifier-host/protocol.js'
 import manifest from '../../resources/gnosis-light-client/gnosis-light-client.json'
-import { bodyText, executionKey } from './gnosis-replay-support.js'
-import type { RecordedAnswers, RecordedResponse } from './gnosis-replay-support.js'
+import { bodyText, executionKey } from '../support/gnosis-replay-support.js'
+import type { RecordedAnswers, RecordedResponse } from '../support/gnosis-replay-support.js'
 
 const RECORD = process.env['ORIVON_RECORD_GNOSIS'] === '1'
 const OUTPUT = resolve(import.meta.dirname, '../fixtures/gnosis-chain/answers.json')

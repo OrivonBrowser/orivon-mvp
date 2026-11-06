@@ -121,34 +121,25 @@ export class GnosisReplay {
   }
 }
 
-/** Whether a served key is the one the answers hold for the request a test names (a prefix of the key, since a key carries the whole parameter list). */
-export function wasServed (replay: GnosisReplay, prefix: string): boolean {
-  return replay.served.some((key) => key.startsWith(prefix))
-}
-
 export interface ReplayServer {
-  readonly server: Server
   readonly port: number
-  readonly replay: GnosisReplay
   readonly close: () => Promise<void>
 }
 
-/** Serves the replay over a socket: plain HTTP on loopback, or HTTPS when `tls` holds a certificate. */
-export async function serveReplay (replay: GnosisReplay, createTlsServer?: (handler: Parameters<typeof createServer>[1]) => Server): Promise<ReplayServer> {
+/** Serves whichever replay `current` returns at each request over a socket on loopback: plain HTTP, or HTTPS when `createTlsServer` makes the server. */
+export async function serveReplay (current: () => GnosisReplay, createTlsServer?: (handler: Parameters<typeof createServer>[1]) => Server): Promise<ReplayServer> {
   const handler: Parameters<typeof createServer>[1] = (request, response) => {
     const chunks: Buffer[] = []
     request.on('data', (chunk: Buffer) => { chunks.push(chunk) })
     request.on('end', () => {
-      const answer = replay.answer(request.method ?? 'GET', request.url ?? '/', Buffer.concat(chunks).toString('utf8'))
+      const answer = current().answer(request.method ?? 'GET', request.url ?? '/', Buffer.concat(chunks).toString('utf8'))
       response.writeHead(answer.status, answer.headers).end(answer.text)
     })
   }
   const server = createTlsServer === undefined ? createServer(handler) : createTlsServer(handler)
   await new Promise<void>((resolve, reject) => { server.once('error', reject); server.listen(0, '127.0.0.1', resolve) })
   return {
-    server,
     port: (server.address() as AddressInfo).port,
-    replay,
     close: async () => { await new Promise<void>((resolve) => { server.close(() => { resolve() }); server.closeAllConnections() }) }
   }
 }
