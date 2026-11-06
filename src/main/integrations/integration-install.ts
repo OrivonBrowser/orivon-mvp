@@ -54,7 +54,9 @@ export function createIntegrationInstall (deps: InstallRunDeps & Pick<RemoveDeps
   const turns = createTurns()
   const extras = deps.updateExtras
   const removing = extras === undefined ? deps : { ...deps, updateKept: extras.kept }
-  const releaseIfLastTurn = async (origin: string): Promise<Release> => await releaseWithoutTurn(deps, origin) ?? await turns(async () => await releaseIfLast(removing, origin))
+  // `stillOwed` is read when the turn comes: an install that held it may have taken the site off the list, and what the person just added is not released.
+  const releaseIfLastTurn = async (origin: string, stillOwed: () => boolean = () => true): Promise<Release> =>
+    await releaseWithoutTurn(deps, origin) ?? await turns(async () => stillOwed() ? await releaseIfLast(removing, origin) : 'stays')
   const base = extras === undefined ? undefined : createIntegrationUpdates({ ...deps, ...extras }, turns)
   const updates = base === undefined || extras === undefined ? undefined : withCarried(base, deps, extras)
   const { install } = createInstallRunner(updates === undefined ? deps : { ...deps, updates }, turns)
@@ -63,14 +65,14 @@ export function createIntegrationInstall (deps: InstallRunDeps & Pick<RemoveDeps
     ...(updates === undefined ? {} : { updates }),
     ...createInstallEntryPoints({ install: { install }, integrations: deps.integrations, ...(deps.widgets === undefined ? {} : { widgets: deps.widgets }) }),
     remove: async (id) => await turns(async () => await removeIntegration(removing, id)),
-    releaseIfLast: releaseIfLastTurn,
+    releaseIfLast: async (origin) => await releaseIfLastTurn(origin),
     releaseLeftovers: async () => {
       const released: string[] = []
       const owed = deps.owed
       if (owed === undefined || deps.integrations.privateSession || !deps.integrations.loadedWhole) return released
       for (const origin of owed.list()) {
         try {
-          if (await releaseIfLastTurn(origin) === 'released') released.push(origin)
+          if (await releaseIfLastTurn(origin, () => owed.list().includes(origin)) === 'released') released.push(origin)
         } catch (error) {
           console.warn(`[integrations] the release of ${origin} could not be finished: ${String(error)}`)
         }

@@ -65,7 +65,7 @@ export interface InstallRunDeps extends InstallPlanDeps {
   readonly publisher?: PublisherReader
   /** Adds and updates the extensions a site carries, which the extension subsystem installs. Absent, a site's extension is refused as one this build cannot run. */
   readonly siteExtensions?: SiteExtensions | undefined
-  /** Where the site is written down before its files are pinned, so an install cut short after the pin leaves a release owed, found at the next start. */
+  /** Where a site that holds no row is written down before its files are pinned, so an install cut short after the pin leaves a release owed, found at the next start. */
   readonly owed?: ReleasesOwed
   /** Asks the update of the site's integrations that are installed already, when the files a new one needs are another version of the ones they run. */
   readonly updates?: { readonly beforeInstall: (hintedUrl: string, caller?: DialogCaller, signal?: AbortSignal, added?: PlanItem[]) => Promise<'updated' | 'kept' | 'cancelled' | 'none' | { readonly refused: Refusal }> }
@@ -223,21 +223,33 @@ async function write (deps: InstallRunDeps, work: Writing, undo: (() => void | P
     deps.integrations.grants.put(record)
     undo.push(() => { deps.integrations.grants.delete(principal) })
   }
-  const result = deps.integrations.change((rows) => {
-    let edit: RegistryEdit = { ok: true, entries: rows }
-    for (const input of items.flatMap((item) => item.entries)) {
-      if (!edit.ok) break
-      if (!input.builtIn && input.declaration.type === 'link-scheme') {
-        edit = withAskEachTime(edit.entries, input.key)
+  // The person chose to keep something from this site, a library alone included, so nothing it was owed before may be released by what they
+  // kept. It comes off the list before the rows are written, so a crash between the two leaves no library beside an entry; the entry is
+  // written again if the rows are not, and the install is refused when the list cannot be saved without the site.
+  const wasOwed = deps.owed?.list().includes(plan.origin) === true
+  if (wasOwed && deps.owed?.drop(plan.origin) === false) {
+    deps.owed.add(plan.origin)
+    return refused(notSaved())
+  }
+  let written = false
+  try {
+    const result = deps.integrations.change((rows) => {
+      let edit: RegistryEdit = { ok: true, entries: rows }
+      for (const input of items.flatMap((item) => item.entries)) {
         if (!edit.ok) break
+        if (!input.builtIn && input.declaration.type === 'link-scheme') {
+          edit = withAskEachTime(edit.entries, input.key)
+          if (!edit.ok) break
+        }
+        edit = add(edit.entries, input)
       }
-      edit = add(edit.entries, input)
-    }
-    return edit
-  })
-  if (!result.ok) return refused(result.reason === 'duplicate' ? alreadyAdded(items.map((item) => item.declaration.name).join(', ')) : notSaved())
-  // The person chose to keep something from this site, a library alone included: nothing it was owed before is released by what they kept.
-  deps.owed?.drop(plan.origin)
+      return edit
+    })
+    written = result.ok
+    if (!result.ok) return refused(result.reason === 'duplicate' ? alreadyAdded(items.map((item) => item.declaration.name).join(', ')) : notSaved())
+  } finally {
+    if (wasOwed && !written) deps.owed?.add(plan.origin)
+  }
   if (deps.libraries !== undefined && bundle !== undefined) {
     // Once the bundle is pinned its staging is gone, so the module is read from the pin; a bundle that was not pinned is still staged.
     const read = async (path: string, maxBytes: number): Promise<Uint8Array | undefined> => bundleHash === undefined ? await deps.bundles.readFetched(bundle, path, maxBytes) : await deps.bundles.readFile(plan.origin, path)

@@ -26,6 +26,19 @@ describe('the releases a site is owed', () => {
     expect(owed.list()).toEqual([])
   })
 
+  it('says whether a drop reached the file, since a drop that did not leaves the site owed after a restart', () => {
+    const userData = folder()
+    const owed = createReleasesOwed({ userData, log: () => {} })
+    owed.add('https://a.example')
+    expect(owed.drop('https://a.example')).toBe(true)
+    expect(owed.drop('https://a.example')).toBe(true)
+    owed.add('https://b.example')
+    rmSync(join(userData, 'integrations'), { recursive: true, force: true })
+    writeFileSync(join(userData, 'integrations'), 'a file where the folder goes')
+    expect(owed.drop('https://b.example')).toBe(false)
+    expect(createReleasesOwed({ userData: undefined }).drop('https://c.example')).toBe(true)
+  })
+
   it('survives a restart: the sites added are read again from the file, and a site dropped is not', () => {
     const userData = folder()
     const first = createReleasesOwed({ userData, log: () => {} })

@@ -481,6 +481,13 @@ describe('the last row of a site', () => {
       expect(owed.list()).toEqual([])
     })
 
+    it('is not written while the rows were not read whole: a row that was not read may be the site\'s own', () => {
+      const made = rig()
+      const owed = createReleasesOwed({ userData: undefined })
+      expect(oweBeforePin({ integrations: { ...made.integrations, loadedWhole: false }, owed }, ORIGIN)).toBe(false)
+      expect(owed.list()).toEqual([])
+    })
+
     it('is written for a site whose only row is the one that remembers a chosen app, which holds nothing of the site\'s', () => {
       const made = rig()
       const owed = createReleasesOwed({ userData: undefined })

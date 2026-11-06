@@ -143,11 +143,12 @@ export async function releaseWithoutTurn (deps: Pick<RemoveDeps, 'integrations' 
 /**
  * Writes `origin` down as owed a release before an install pins files for it, unless it holds a row already: the files are then the site's
  * to keep, and a library added alone from a site must survive an install of that site that is cut short, so the worst that is left is a
- * folder. Says whether it wrote the entry, so the install can take it back once its files are.
+ * folder. Nothing is written while the rows were not read whole, since a row that was not read may be the site's own. Says whether it wrote
+ * the entry, so the install can take it back once its files are.
  */
 export function oweBeforePin (deps: Pick<RemoveDeps, 'integrations' | 'owed'>, origin: string): boolean {
   const owed = deps.owed
-  if (owed === undefined || rowsOf(deps.integrations.entries(), origin).length > 0 || owed.list().includes(origin)) return false
+  if (owed === undefined || !deps.integrations.loadedWhole || rowsOf(deps.integrations.entries(), origin).length > 0 || owed.list().includes(origin)) return false
   owed.add(origin)
   return true
 }
