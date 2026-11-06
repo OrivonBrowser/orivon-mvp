@@ -6,6 +6,7 @@ import { web3Score } from '../browsing/site-trust.js'
 import { createScoreSoftening } from '../consent/score-softening.js'
 import type { ShownScore, SofteningLookup } from '../consent/score-softening.js'
 import { scoreLevelOverrideFor } from '../dev/score-levels.js'
+import { judgeOf } from '../../trust/provider-look.js'
 import { NO_MIX } from '../../trust/score-mix.js'
 import type { Mix } from '../../trust/score-mix.js'
 import type { QuestionBadge } from './question/question-rows.js'
@@ -31,7 +32,8 @@ export interface ShellSofteningDeps {
 export function badgeOf (score: Web3Score): QuestionBadge | undefined {
   if (score.overridden) return { level: score.level }
   if (score.pending || score.unreachable || score.noProvider) return undefined
-  if (score.judgedBy !== undefined) return { level: score.level, by: score.judgedBy }
+  const by = judgeOf(score.judgedBy, score.look, score.level)
+  if (by !== undefined || score.look !== undefined) return { level: score.level, ...(by === undefined ? {} : { by }), ...(score.look === undefined ? {} : { look: score.look }) }
   return score.unscored ? { level: null } : { level: score.level }
 }
 

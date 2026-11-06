@@ -1,7 +1,7 @@
 # `integrations/`: the marks beside the built-in integrations
 
 Each mark names the service a built-in integration is, or the feature of Orivon's own it is, and is shown for nothing else:
-beside the row on `orivon://integrations`, on the page of one integration, on its Health card, in the Libraries and Accounts
+beside the row on `orivon://settings/integrations`, on the page of one integration, on its Health card, in the Libraries and Accounts
 lists, and on the cards of the Available networks popup. The marks belong to their owners; none is changed beyond scaling and, where
 the table says so, drawing on a plate.
 

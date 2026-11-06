@@ -50,7 +50,7 @@ export function shellPlaces (windows: Pick<WindowRegistry, 'findTab'>): ShellPla
       const trust = url === undefined ? null : await within(Promise.resolve(place?.window.siteTrustFor?.(url)), SITE_SCORE_WAIT_MS, null)
       if (trust === null || trust === undefined || new URL(url ?? origin).origin !== origin) return { level: null }
       const level = trust.level.level
-      return { level: isScoreLevel(level) ? level : null, ...(trust.judged.status === 'judged' ? { provider: trust.judged.provider.name } : {}) }
+      return { level: isScoreLevel(level) ? level : null, ...(trust.judged.status === 'judged' ? { provider: trust.judged.provider.name } : {}), ...(trust.look === undefined ? {} : { look: trust.look }) }
     }
   }
 }

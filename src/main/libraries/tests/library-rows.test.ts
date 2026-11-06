@@ -12,7 +12,7 @@ const record: LibraryRecord = { id: 'lib.sqlite3', version: '3.46.0', sha256: HA
 const NONE = { count: 0, bytes: 0 }
 const OPEN: LibraryStatus = { blocked: false, full: null, kept: 0, leftInPlace: 0, byDoubt: 0, doubts: [], unlisted: NONE }
 const WIRE = { blocked: false, full: null, unlisted: NONE }
-const caller = { page: 'integrations' as const, contents: {} as WebContents }
+const caller = { page: 'settings' as const, contents: {} as WebContents }
 
 function domainWith (store: Partial<LibraryStore> | undefined, privateSession = false): (command: unknown) => Promise<unknown> {
   const service = createIntegrationsService({ userData: profile(), privateSession, log: () => {} })

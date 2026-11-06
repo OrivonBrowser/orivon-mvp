@@ -2,6 +2,7 @@
 // `askQuestion`, the view the panel is drawn from, and the cleaning every
 // string passes through on the way. No `electron` import, so it is unit
 // tested without a window and survives an engine change.
+import { readLook } from '../../../trust/provider-look.js'
 import type { RiskLevel } from '../../consent/risk-scale.js'
 import { doublePressNote, type QuestionBadge, type QuestionChoice, type QuestionOption } from './question-rows.js'
 
@@ -217,11 +218,12 @@ function cleanOptions (options: readonly QuestionOption[]): readonly QuestionOpt
   return kept.map(({ marked: _marked, ...option }, index) => index === picked ? { ...option, selected: true } : option)
 }
 
-/** A score badge main computed: a level from 1 to 4 or none (`Not rated`), and the provider's name when one judged. Anything else is no badge. */
+/** A score badge main computed: a level from 1 to 4 or none (`Not rated`), the provider's name when one judged and how it draws its verdict, read again here. Anything else is no badge. */
 function cleanBadge (badge: QuestionBadge): QuestionBadge | undefined {
   if (badge.level !== null && !LEVELS.includes(badge.level)) return undefined
   const by = badge.by === undefined ? '' : cleanText(badge.by, MAX_PROVIDER).trim()
-  return { level: badge.level, ...(by === '' || badge.level === null ? {} : { by }) }
+  const look = badge.level === null ? undefined : readLook(badge.look)
+  return { level: badge.level, ...(by === '' || badge.level === null ? {} : { by }), ...(look === undefined ? {} : { look }) }
 }
 
 /** At most MAX_FACTS lines, cleaned and none empty. */

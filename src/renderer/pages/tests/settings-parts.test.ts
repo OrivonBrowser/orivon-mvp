@@ -32,7 +32,24 @@ describe('Settings parts', () => {
     const create = vi.fn((): SettingsPart & { tag: string } => ({ tag: 'mine' }))
     const { state } = setup([{ name: 'sites', create }])
     expect(state.part<SettingsPart & { tag: string }>('sites').tag).toBe('mine')
-    expect(create).toHaveBeenCalledWith(expect.objectContaining({ request: expect.any(Function) }), expect.any(Function))
+    expect(create).toHaveBeenCalledWith(expect.objectContaining({ request: expect.any(Function) }), expect.any(Function), expect.any(Function))
+  })
+
+  it('hands a part the way to show another section of this page, which is the page\'s own link', () => {
+    const create = vi.fn((_bridge: OrivonInternal, _notify: () => void, show: (section: string, rest: string) => void): SettingsPart => { show('integrations', '/health'); return {} })
+    const { state } = setup([{ name: 'sites', create }])
+    const shown = vi.fn()
+    state.onShowSection(shown)
+    state.part('sites')
+    expect(state.part('sites')).toEqual({})
+    state.showSection('integrations', '/loading')
+    expect(shown).toHaveBeenCalledExactlyOnceWith('integrations', '/loading')
+    state.showSection('integrations')
+    expect(shown).toHaveBeenLastCalledWith('integrations', '')
+  })
+
+  it('shows nothing when the page has not said how', () => {
+    expect(() => { setup([]).state.showSection('integrations', '/x') }).not.toThrow()
   })
 
   it('refuses a part nobody registered', () => {
