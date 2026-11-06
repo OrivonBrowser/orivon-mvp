@@ -244,6 +244,8 @@ export function openSwapStore (options: SwapStoreOptions): BoltzSwapStore {
   // Set when a file is there that this version cannot use: the store does not know what it holds, and a write would replace it. `foreign` is a file the person may set aside.
   let blocked: { readonly why: string, readonly code: string, readonly foreign: boolean } | undefined
   let triedAt = options.now()
+  /** Whether a file that could not be read at all stood where the swaps file is: its refund indexes were never seen, so if it goes the counter jumps. */
+  let unseen = false
   /** Whether a report was told of a copy already, so that one made now is not told twice. */
   let reported = false
 
@@ -276,16 +278,19 @@ export function openSwapStore (options: SwapStoreOptions): BoltzSwapStore {
     const path = join(dir, SWAP_FILE)
     const found = findFile(path, MAX_SALVAGE_BYTES, 'the swaps file')
     if (found.kind === 'unusable') {
+      unseen = true
       block(`${found.why}, so it is left as it is`, found.code === 'too-large' ? 'swaps-too-large' : 'swaps-unreadable', false)
       return
     }
     if (found.kind === 'text') {
       const loaded = readFile(found.text)
+      // Whatever the file is, the indexes it names are spent: the counter takes them now, so a file that goes away later leaves it right.
+      nextIndex = Math.max(loaded.nextIndex, nextIndex)
+      unseen = false
       if (loaded.whole && !isJson(found.text)) {
         // Bytes that are no JSON at all: a copy, read back, and the store goes on with none. The counter never goes back, and jumps when it cannot be read.
         try {
           const copy = copyVerified(path, SWAP_ASIDE_PREFIX, options.now())
-          nextIndex = Math.max(loaded.nextIndex, nextIndex)
           log(`[payments] the swaps file is not JSON, and a copy of it is kept as ${copy}`)
           options.noteProblem?.({ summary: SWAPS_ASIDE_WORDS, code: 'swaps-set-aside', detail: copy })
           reported = true
@@ -300,13 +305,30 @@ export function openSwapStore (options: SwapStoreOptions): BoltzSwapStore {
         return
       } else {
         swaps = [...loaded.swaps]
-        nextIndex = Math.max(loaded.nextIndex, nextIndex)
         layout = loaded.layout
         noteKept()
       }
     }
+    const gone = found.kind === 'absent' && blocked !== undefined
     if (blocked !== undefined) log('[payments] the swaps file can be read again')
     blocked = undefined
+    if (gone) afterFileGone()
+  }
+
+  /** A file that blocked the store is not there any more: a file never read may have named any index, so the counter jumps, and it is written now so a start before the next swap keeps it. */
+  function afterFileGone (): void {
+    if (unseen) nextIndex = Math.min(MAX_INDEX + 1, nextIndex + INDEX_JUMP)
+    unseen = false
+    keepCounter()
+  }
+
+  /** Writes the file with the counter as it is and the swaps held, so the counter does not depend on a swap being made; a disk that refuses leaves it in memory, where the next write tries again. */
+  function keepCounter (): void {
+    try {
+      commit(swaps, layout)
+    } catch (error) {
+      log(`[payments] the refund index counter could not be saved: ${(error as Error).message}`)
+    }
   }
 
   /** A file that could not be used is read again, no sooner than the wait: a start-up lock (an antivirus scan, a sync client) passes, a mended file is read, and Lightning is usable without a restart. */
@@ -379,6 +401,7 @@ export function openSwapStore (options: SwapStoreOptions): BoltzSwapStore {
         swaps = []
         layout = NO_KEPT
         blocked = undefined
+        keepCounter()
         log(`[payments] the swaps file was set aside by the person and is kept as ${copy}`)
         return { ok: true, copy }
       } catch (error) {

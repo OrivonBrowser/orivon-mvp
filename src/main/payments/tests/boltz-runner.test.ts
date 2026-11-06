@@ -311,7 +311,7 @@ describe('a refund that falls due over the real file of swaps', () => {
     const copies = readdirSync(ctx.swapsDir).filter((name) => name.startsWith(SWAP_ASIDE_PREFIX))
     expect(copies).toHaveLength(1)
     expect(readFileSync(join(ctx.swapsDir, copies[0] as string), 'utf8')).toBe(text)
-    expect(readdirSync(ctx.swapsDir)).not.toContain(SWAP_FILE)
+    expect(JSON.parse(readFileSync(join(ctx.swapsDir, SWAP_FILE), 'utf8'))).toMatchObject({ version: 2, swaps: [] })
     expect(ctx.signs()).toBe(0)
     expect(stored(ctx.dir).legs[0]?.state).toBe('refund-pending')
     expect(ctx.second.problems()).toMatchObject([{ reason: 'swap-in-copy' }])

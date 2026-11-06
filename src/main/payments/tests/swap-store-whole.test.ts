@@ -1,4 +1,4 @@
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, truncateSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -99,7 +99,7 @@ describe('a swaps file of a version this build does not read', () => {
     const done = store.setAside()
     expect(done).toMatchObject({ ok: true })
     expect(copiesOf(dir)).toHaveLength(1)
-    expect(() => readFileSync(join(dir, SWAP_FILE))).toThrow()
+    expect(JSON.parse(readFileSync(join(dir, SWAP_FILE), 'utf8'))).toMatchObject({ version: 2, nextIndex: 61, swaps: [] })
     expect(readFileSync(join(dir, copiesOf(dir)[0] as string), 'utf8')).toBe(text)
     expect(store.aside()).toEqual(copiesOf(dir))
     expect(store.blocked()).toBeUndefined()
@@ -189,6 +189,55 @@ describe('the next refund index after a file that is set aside', () => {
 
   it('names an index kept in a member of a record, however deep, so a record of a newer build keeps its key', () => {
     expect(aside(JSON.stringify({ version: 2, nextIndex: 3, swaps: [{ id: 'future', legs: [{ refund: { refundIndex: 90 } }] }] }))).toBe(91)
+  })
+})
+
+describe('the refund index when a swaps file goes away', () => {
+  const quiet = (): void => {}
+  const reading = (dir: string) => openSwapStore({ dir, now: () => NOW, log: quiet, readAgainMs: 0 })
+  const counterOn = (dir: string): number => (JSON.parse(readFileSync(join(dir, SWAP_FILE), 'utf8')) as { nextIndex: number }).nextIndex
+
+  it('is on disk the moment the person sets a file aside, so a start before any swap hands out no index the file used', () => {
+    const dir = dirOf()
+    writeFileSync(join(dir, SWAP_FILE), JSON.stringify({ version: 3, nextIndex: 41, swaps: [{ ...record(1), refundIndex: 40 }] }))
+    expect(open(dir).setAside()).toMatchObject({ ok: true })
+    expect(counterOn(dir)).toBe(41)
+    expect(open(dir).takeIndex()).toBe(41)
+  })
+
+  it('is on disk too when the counter could not be read, jumped past anything the file named', () => {
+    const dir = dirOf()
+    writeFileSync(join(dir, SWAP_FILE), JSON.stringify({ version: 3, nextIndex: 'nine', swaps: [{ ...record(1), refundIndex: 8 }] }))
+    expect(open(dir).setAside()).toMatchObject({ ok: true })
+    expect(counterOn(dir)).toBeGreaterThanOrEqual(2 ** 20)
+    expect(open(dir).takeIndex()).toBeGreaterThanOrEqual(2 ** 20)
+  })
+
+  it('is read from a file that is moved away by hand while Orivon runs, and is on disk before the next swap', () => {
+    const dir = dirOf()
+    writeFileSync(join(dir, SWAP_FILE), JSON.stringify({ version: 3, nextIndex: 41, swaps: [{ ...record(1), refundIndex: 40 }] }))
+    const store = reading(dir)
+    expect(store.blocked()).toBeDefined()
+    rmSync(join(dir, SWAP_FILE))
+    expect(store.blocked()).toBeUndefined()
+    expect(counterOn(dir)).toBe(41)
+    expect(open(dir).takeIndex()).toBe(41)
+  })
+
+  it.each([
+    ['is too large to read', (path: string): void => { writeFileSync(path, ''); truncateSync(path, 33_554_433) }, (path: string): void => { rmSync(path) }],
+    ['cannot be read', (path: string): void => { mkdirSync(path) }, (path: string): void => { rmSync(path, { recursive: true }) }]
+  ])('jumps past anything a file that %s may have named once it is gone, and the jump is on disk', (_name, make, remove) => {
+    const dir = dirOf()
+    const path = join(dir, SWAP_FILE)
+    make(path)
+    const store = reading(dir)
+    expect(store.blocked()).toBeDefined()
+    remove(path)
+    expect(store.blocked()).toBeUndefined()
+    expect(counterOn(dir)).toBeGreaterThanOrEqual(2 ** 20)
+    expect(open(dir).takeIndex()).toBeGreaterThanOrEqual(2 ** 20)
+    expect(store.takeIndex()).toBeGreaterThanOrEqual(2 ** 20)
   })
 })
 
