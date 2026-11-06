@@ -199,12 +199,12 @@ export class RegistryStore {
   /**
    * The principals the rows this build could not read name for the site `origin`, from their ids, and whether one of them names none although it
    * should (a widget, which runs as its site, needs none). A row that names no site counts for every site. With a row that names none, nothing may be
-   * concluded about which principals of the site are not installed.
+   * concluded about which principals of the site are not installed. With `named`, a row that names no site is left out: it stands for no site's integrations.
    */
-  unreadPrincipalsOf (origin: string): { readonly principals: readonly string[], readonly unnamed: boolean } {
+  unreadPrincipalsOf (origin: string, named = false): { readonly principals: readonly string[], readonly unnamed: boolean } {
     // A list this build cannot use may name any integration of any site, so none can be told from the ones that are not installed.
     if (this.#blocked.has(INSTALLED_FILE)) return { principals: [], unnamed: true }
-    const rows = this.#layout.unread.filter((row) => row.origins.length === 0 || row.origins.includes(origin))
+    const rows = this.#layout.unread.filter((row) => row.origins.includes(origin) || (!named && row.origins.length === 0))
     return { principals: [...new Set(rows.flatMap((row) => row.principals))], unnamed: rows.some((row) => row.unnamed) }
   }
 

@@ -352,6 +352,14 @@ describe('a kept row that names no site', () => {
     expect(store.unreadPrincipalsOf('https://foo.eth')).toEqual({ principals: [], unnamed: true })
   })
 
+  it('leaves a row that names no site out of what a Delete of a site spares, beside a row that names it', () => {
+    const { store } = openStore(profileWith(rowOf(monero), [1, NAMELESS], [2, UNREAD]))
+    expect(store.unreadPrincipalsOf('https://foo.eth', true)).toEqual({ principals: [], unnamed: false })
+    expect(store.unreadPrincipalsOf(ORIGIN, true)).toEqual({ principals: [`integration:${FUTURE}`], unnamed: false })
+    expect(store.unreadPrincipalsOf(ORIGIN)).toEqual({ principals: [`integration:${FUTURE}`], unnamed: true })
+    expect(store.unreadPrincipalsOf('https://foo.eth')).toEqual({ principals: [], unnamed: true })
+  })
+
   it('does not hold a site that another row names, beside a row that does name one', () => {
     const { store } = openStore(profileWith(rowOf(monero), [1, UNREAD]))
     expect(store.holdsUnreadable(ORIGIN)).toBe(true)
