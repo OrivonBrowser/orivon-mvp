@@ -11,6 +11,15 @@ interface ContextReply {
   readonly keyring: boolean
 }
 
+const wholeCount = (value: unknown): number => typeof value === 'number' && value > 0 ? Math.floor(value) : 0
+
+function blockedOf (value: unknown): PageState['blocked'] {
+  if (typeof value !== 'object' || value === null) return undefined
+  const { cause, copy } = value as { cause?: unknown, copy?: unknown }
+  if (cause !== 'form' && cause !== 'read') return undefined
+  return typeof copy === 'string' ? { cause, copy } : { cause }
+}
+
 export class PageState {
   isPrivate = false
   available = true
@@ -18,6 +27,12 @@ export class PageState {
   accounts: readonly AccountRow[] = []
   /** How many saved accounts the file keeps that this version does not use. */
   unreadable = 0
+  /** Set while the file that holds the accounts is left as it is: why, and the copy kept beside it. */
+  blocked: { readonly cause: 'form' | 'read', readonly copy?: string } | undefined
+  /** The files of saved accounts that were set aside, by name. */
+  asides: readonly string[] = []
+  /** How many Accounts that are no longer installed have their saved keys kept for now. */
+  sparedKeys = 0
   version = 0
   private readonly listeners = new Set<() => void>()
 
@@ -36,10 +51,13 @@ export class PageState {
       this.available = context.available === true
       this.keyring = context.keyring === true
     }
-    const list = await this.bridge.request('wallet', { type: 'list' }) as { accounts?: readonly AccountRow[], unreadable?: unknown } | undefined
+    const list = await this.bridge.request('wallet', { type: 'list' }) as { accounts?: readonly AccountRow[], unreadable?: unknown, blocked?: unknown, asides?: unknown, sparedKeys?: unknown } | undefined
     if (list !== undefined && Array.isArray(list.accounts)) {
       this.accounts = list.accounts
-      this.unreadable = typeof list.unreadable === 'number' && list.unreadable > 0 ? Math.floor(list.unreadable) : 0
+      this.unreadable = wholeCount(list.unreadable)
+      this.blocked = blockedOf(list.blocked)
+      this.asides = Array.isArray(list.asides) ? list.asides.filter((name): name is string => typeof name === 'string') : []
+      this.sparedKeys = wholeCount(list.sparedKeys)
     }
   }
 

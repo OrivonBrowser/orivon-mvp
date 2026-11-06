@@ -13,18 +13,23 @@ export interface WalletFacts {
   readonly accounts: readonly Pick<KeystoreAccountInfo, 'locked' | 'persisted'>[]
   /** How many saved accounts the keystore file keeps that this version cannot use (`Keystore.unusableCount`): not the repeats, the accounts past the limit or the values that are no account. */
   readonly kept?: number
+  /** Why the keystore file is left as it is (`Keystore.blocked`), when it is. */
+  readonly blocked?: 'form' | 'read'
 }
 
 export const NO_KEYRING_WORDS = 'no OS keyring'
 const NOT_SAVED_WORDS = 'the account could not be saved'
 const LOCKED_WORDS = 'the OS keyring is locked'
 const UNREADABLE_WORDS = 'the saved accounts could not be read'
+const BLOCKED_FORM_WORDS = 'the file of saved accounts is not one this version of Orivon can read, so it was left as it is and a copy was kept; open the Wallet page to set it aside and start again, or use the version of Orivon that wrote it'
+const BLOCKED_READ_WORDS = 'the file of saved accounts could not be read, so it was left as it is. Restart Orivon; if this stays, check that wallet/keystore.json in your profile folder can be opened'
 const keptWords = (kept: number): string => `the saved accounts could not be read by this version of Orivon (${String(kept)} kept as they are)`
 
 /** The Account's health from the facts. A private runtime makes no account: it works unless every account it was lent reads locked. */
 export function accountHealth (facts: WalletFacts): AccountHealth {
   const { outcome, accounts } = facts
   if (outcome === undefined) return { status: 'starting' }
+  if (facts.blocked !== undefined) return { status: 'needs-setup', reason: facts.blocked === 'form' ? BLOCKED_FORM_WORDS : BLOCKED_READ_WORDS }
   if (outcome.kind === 'private') return accounts.length > 0 && accounts.every((account) => account.locked) ? { status: 'needs-setup', reason: LOCKED_WORDS } : { status: 'working' }
   if (outcome.kind === 'existing' && !outcome.keyring && accounts.some((account) => account.persisted)) return { status: 'needs-setup', reason: NO_KEYRING_WORDS }
   if (accounts.length > 0) return accounts.every((account) => account.locked) ? { status: 'needs-setup', reason: LOCKED_WORDS } : { status: 'working' }

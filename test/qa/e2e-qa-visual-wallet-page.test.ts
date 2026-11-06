@@ -111,6 +111,39 @@ for (const scheme of SCHEMES) {
   }, QA_TEST_TIMEOUT_MS * 2)
 }
 
+for (const scheme of SCHEMES) {
+  it(`orivon://wallet leaves a file of accounts that another version wrote as it is, and offers the one way out (${scheme})`, async () => {
+    const { app, chrome } = await launchShell({
+      scheme,
+      env: { ORIVON_TEST_PASSWORD_KEYRING: '1', ORIVON_TEST_WALLET_MNEMONIC: '' },
+      seedProfile: async (dir) => {
+        await mkdir(join(dir, 'wallet'), { recursive: true })
+        await writeFile(join(dir, 'wallet', 'keystore.json'), JSON.stringify({ version: 2, accounts: [{ id: 'future', sealed: 'AAAA', kdf: 'v2' }] }))
+      }
+    })
+    try {
+      await runPhase('visual state of the wallet page over a file of another version', async (check) => {
+        const page = await openWallet(app, chrome)
+        await page.locator('.banner.error').waitFor()
+        check('the buttons that make an account are not on the page', (await page.getByRole('button', { name: 'Create account' }).count()) === 0 && (await page.getByRole('link', { name: 'Import recovery phrase' }).count()) === 0)
+        check('the page says where the copy is and offers the one way out', /a copy was kept in the wallet folder of your profile as keystore\.json\.unreadable-\d+-[0-9a-f]+\./.test((await page.locator('.banner.error p').textContent()) ?? '') && (await page.getByRole('button', { name: 'Set the saved accounts aside and start again...' }).count()) === 1)
+        // The copy is named by the time it was made and eight random digits, which differ on every run: the picture holds a name of the same length.
+        await page.evaluate(() => {
+          const words = document.querySelector('.banner.error p') as HTMLElement
+          words.textContent = (words.textContent ?? '').replace(/keystore\.json\.unreadable-\d+-[0-9a-f]+/, 'keystore.json.unreadable-1700000000000-0a1b2c3d')
+        })
+        await page.mouse.move(1270, 20)
+        await state(check, app, `wallet-accounts-blocked-${scheme}`, {
+          expected: 'orivon://wallet is open: the heading "Wallet" with a grey line under it, a left column with four lines "Accounts" (selected), "Addresses", "Connections" and "Activity", and on the right the heading "Accounts" with no buttons at its right. Under it a framed red banner holds one paragraph that says the file that holds the accounts is not one this version of Orivon can read, that it was left as it is, that a copy was kept in the wallet folder of the profile as keystore.json.unreadable-1700000000000-0a1b2c3d, and that no account can be created or imported until this is settled; under the paragraph, inside the banner, a plain button "Set the saved accounts aside and start again...". Under the banner one framed card "Saved passwords (this computer)" with the grey line "Saved passwords", a sentence about where the saved logins are kept and one button "Open Saved passwords". There is no line that says "No accounts yet" and no "Create account" or "Import recovery phrase" button. The words are whole, the button sits inside the banner with space around it, the banner and the card share the same left and right edges and nothing overlaps or is cut.',
+          action: 'Opened orivon://wallet in a profile whose wallet/keystore.json is a file of version 2, which this version cannot read, and waited for the banner.'
+        })
+      })
+    } finally {
+      await closeElectron(app)
+    }
+  }, QA_TEST_TIMEOUT_MS * 2)
+}
+
 // The fixture sites are named by their origin, whose port is different on every run: each rectangle covers the text that holds one.
 const LABEL_OF_THE_SEPARATE_SITE: Rect = { x: 930, y: 408, width: 190, height: 44 }
 const GROUP_OF_THE_SEPARATE_SITE: Rect[] = [{ x: 392, y: 656, width: 260, height: 26 }, { x: 392, y: 688, width: 240, height: 24 }]

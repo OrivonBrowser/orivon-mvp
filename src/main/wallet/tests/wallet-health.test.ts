@@ -90,6 +90,16 @@ describe('the built-in Account', () => {
     expect(accountHealth({ outcome: { kind: 'existing', opening: 'unreadable', keyring: true }, accounts: [] })).toEqual({ status: 'needs-setup', reason: 'the saved accounts could not be read' })
   })
 
+  it('says what to do when the file of saved accounts is left as it is: set it aside from the Wallet page when it is not a file this version reads, restart when it could not be read', () => {
+    const outcome: WalletFacts['outcome'] = { kind: 'existing', opening: 'unreadable', keyring: true }
+    const form = accountHealth({ outcome, accounts: [], blocked: 'form' })
+    expect(form).toMatchObject({ status: 'needs-setup' })
+    expect((form as { reason: string }).reason).toMatch(/not one this version of Orivon can read.*copy.*Wallet page.*set it aside/)
+    const read = accountHealth({ outcome, accounts: [], blocked: 'read' })
+    expect((read as { reason: string }).reason).toMatch(/could not be read.*Restart Orivon/)
+    expect(accountHealth({ outcome: { kind: 'existing', opening: 'set-aside', keyring: true }, accounts: [] })).toEqual({ status: 'needs-setup', reason: 'the saved accounts could not be read' })
+  })
+
   it('needs setup with the words "no OS keyring" when saved accounts remain but the computer no longer has a keyring', () => {
     const outcome: WalletFacts['outcome'] = { kind: 'existing', opening: 'existing', keyring: false }
     expect(accountHealth({ outcome, accounts: [unlocked] })).toEqual({ status: 'needs-setup', reason: 'no OS keyring' })

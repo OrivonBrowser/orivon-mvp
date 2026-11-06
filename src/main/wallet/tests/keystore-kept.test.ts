@@ -244,17 +244,17 @@ describe('a keystore file this build cannot read as a whole', () => {
     ['is not JSON', 'not json {'],
     ['is another version', JSON.stringify({ version: 2, accounts: [{ id: 'x', sealed: 'AAAA' }] })],
     ['holds no list of accounts', JSON.stringify({ version: 1, accounts: {} })]
-  ])('is moved aside byte for byte when it %s, and never written over', async (_name, text) => {
+  ])('is copied beside itself byte for byte when it %s, and never written over', async (_name, text) => {
     const made = make()
     mkdirSync(made.walletDir, { recursive: true })
     writeFileSync(join(made.walletDir, KEYSTORE_FILE), text)
-    expect(await made.keystore.open()).toBe('set-aside')
+    expect(await made.keystore.open()).toBe('unreadable')
     const [aside] = walletFiles(made.walletDir).filter((name) => name !== KEYSTORE_FILE)
     expect(readFileSync(join(made.walletDir, aside ?? ''), 'utf8')).toBe(text)
-    expect(existsSync(join(made.walletDir, KEYSTORE_FILE))).toBe(false)
+    expect(readFileSync(join(made.walletDir, KEYSTORE_FILE), 'utf8')).toBe(text)
   })
 
-  it('is left where it is when it can be neither read nor moved, and nothing is written over it', async () => {
+  it('is left where it is when it can be neither read nor copied, and nothing is written over it', async () => {
     const made = make()
     mkdirSync(join(made.walletDir, KEYSTORE_FILE), { recursive: true })
     expect(await made.keystore.open()).toBe('unreadable')

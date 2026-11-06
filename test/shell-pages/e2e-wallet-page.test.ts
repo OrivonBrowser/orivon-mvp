@@ -5,7 +5,7 @@
 // only when the person allowed it there. No word of a phrase reaches the log or the report.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/shell-pages/e2e-wallet-page.test.ts
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
@@ -317,6 +317,72 @@ it('says how many saved accounts it cannot use, not the values that are no accou
     await card(page, 'Main account').waitFor({ state: 'detached' })
     const after = JSON.parse(readFileSync(file, 'utf8')) as { accounts: unknown[] }
     expect(after.accounts).toEqual([{ id: 'future', label: 'Newer', words: 36, sealed: 'AAAA', kdf: 'v2' }, newer, null, 7, 'x'])
+  } finally {
+    await closeElectron(second.app)
+  }
+}, QA_TEST_TIMEOUT_MS * 3)
+
+const SET_ASIDE = 'Set the saved accounts aside and start again...'
+const SET_ASIDE_PRESS = 'Set aside and start again (press twice)'
+
+it('leaves a keystore of another version as it is, names the copy it kept, and moves it aside only after a double press', async () => {
+  const first = await launchShell({ env: { ...FAKE_KEYRING, ...NO_TEST_PHRASE } })
+  let home = ''
+  try {
+    home = profileDirOf(first.app) ?? ''
+    expect(await waitFor(async () => (await outcomeOf(first.app))?.kind === 'created')).toBe(true)
+  } finally {
+    await closeElectron(first.app, { keepProfile: true })
+  }
+  const file = join(home, 'wallet', 'keystore.json')
+  const newer = JSON.stringify({ version: 2, accounts: [{ id: 'future', label: 'Newer', sealed: 'AAAA', kdf: 'v2' }] })
+  writeFileSync(file, newer)
+  const copies = (): string[] => readdirSync(join(home, 'wallet')).filter((name) => name.startsWith('keystore.json.unreadable-'))
+
+  const second = await launchShell({ env: { ...FAKE_KEYRING, ...NO_TEST_PHRASE }, reuseProfile: home })
+  try {
+    expect(await waitFor(async () => (await outcomeOf(second.app))?.kind === 'existing')).toBe(true)
+    const page = await openWallet(second.app, second.chrome)
+    const banner = page.locator('.banner.error')
+    await banner.waitFor()
+    // One copy was kept at the first look, and the file stands as the other version wrote it.
+    expect(copies()).toHaveLength(1)
+    expect(readFileSync(join(home, 'wallet', copies()[0] ?? ''), 'utf8')).toBe(newer)
+    expect(readFileSync(file, 'utf8')).toBe(newer)
+    const words = (await banner.locator('p').textContent()) ?? ''
+    expect(words).toContain('is not one this version of Orivon can read')
+    expect(words).toContain(`a copy was kept in the wallet folder of your profile as ${copies()[0] ?? ''}`)
+    // Nothing can be made while it stands: the buttons that make an account are not on the page.
+    expect(await page.getByRole('button', { name: 'Create account' }).count()).toBe(0)
+    expect(await page.getByRole('link', { name: 'Import recovery phrase' }).count()).toBe(0)
+    // The line that says "Create one" is not shown while nothing can be created.
+    expect(await page.locator('.empty').count()).toBe(0)
+    expect(await ask(page, { type: 'createStart' })).toMatchObject({ ok: false, reason: 'unreadable-file' })
+
+    // Cancelling the question leaves everything where it was.
+    await banner.getByRole('button', { name: SET_ASIDE }).click()
+    const question = await waitQuestion(second.app)
+    expect(await readQuestion(question)).toMatchObject({ title: 'Set the saved accounts aside and start again?', buttons: ['Cancel', SET_ASIDE_PRESS], warning: true })
+    await answerQuestion(second.app, 'Cancel')
+    await delay(600)
+    expect(readFileSync(file, 'utf8')).toBe(newer)
+    expect(await banner.count()).toBe(1)
+
+    // The double press moves the file onto its copy: one file keeps the bytes, and the page makes accounts again.
+    await banner.getByRole('button', { name: SET_ASIDE }).click()
+    await answerQuestion(second.app, SET_ASIDE_PRESS)
+    await banner.waitFor({ state: 'detached' })
+    expect(existsSync(file)).toBe(false)
+    expect(copies()).toHaveLength(1)
+    expect(readFileSync(join(home, 'wallet', copies()[0] ?? ''), 'utf8')).toBe(newer)
+    expect(await page.locator('.banner.info').allTextContents()).toEqual([`A file of saved accounts that this version of Orivon could not read is kept in the wallet folder of your profile as ${copies()[0] ?? ''}. A version that can read it can use it again.`])
+    await page.getByRole('button', { name: 'Create account' }).click()
+    await page.waitForSelector('.create .word-w')
+    await page.fill('#create-name', 'Fresh')
+    await page.getByRole('button', { name: 'I wrote it down' }).click()
+    await card(page, 'Fresh').waitFor()
+    expect(keystoreIn(await userDataOf(second.app)).accounts.map((account) => account.label)).toEqual(['Fresh'])
+    expect(readFileSync(join(home, 'wallet', copies()[0] ?? ''), 'utf8')).toBe(newer)
   } finally {
     await closeElectron(second.app)
   }

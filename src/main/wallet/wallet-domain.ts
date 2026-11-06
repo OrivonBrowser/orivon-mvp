@@ -1,5 +1,5 @@
 // What the wallet page may ask of the accounts of this profile: the list, a new account, an imported phrase, showing a
-// phrase and copying it, marking an account backed up, renaming it, removing it. A request is data from a document, so
+// phrase and copying it, marking an account backed up, renaming it, removing it, and setting aside a file of accounts that this version cannot read. A request is data from a document, so
 // every field is checked, and the page is trusted with none of the decisions: showing a phrase asks the person from
 // here and answers words only after the press; a copy takes the account alone and re-reads the words here; a new
 // account's words are made here and saved here. Pure over the services it is handed; ./wallet-domain-runner.ts builds
@@ -13,7 +13,7 @@ import type { ClipboardAccess, SecretClipboard } from '../passwords/secret-clipb
 import type { QuestionResult, QuestionSpec } from '../shell/question/question-spec.js'
 import type { Served } from './account-connections.js'
 import { MNEMONIC_ACCOUNT_WORDS } from './builtins.js'
-import type { CreateResult, Keystore, KeystoreAccountInfo, KeystoreRefusal, RemoveOutcome } from './keystore.js'
+import type { CreateResult, Keystore, KeystoreAccountInfo, KeystoreBlock, KeystoreRefusal, RemoveOutcome } from './keystore.js'
 import { SITE_REQUESTS, siteRequests } from './wallet-sites-domain.js'
 import type { SiteHost, SiteRefusal, SiteRequest } from './wallet-sites-domain.js'
 
@@ -36,7 +36,7 @@ export interface VaultCard {
 }
 
 export interface WalletHost {
-  readonly keystore: Pick<Keystore, 'open' | 'list' | 'unusableCount' | 'keepsRecordOf' | 'hasKeyring' | 'importPhrase' | 'phraseOf' | 'rename' | 'markBackedUp' | 'remove'>
+  readonly keystore: Pick<Keystore, 'open' | 'list' | 'unusableCount' | 'keepsRecordOf' | 'blocked' | 'asides' | 'startAgain' | 'hasKeyring' | 'importPhrase' | 'phraseOf' | 'rename' | 'markBackedUp' | 'remove'>
   /** This process is a private window's. */
   readonly privateSession: boolean
   /** In a private window: whether the person allowed the built-in Account there. */
@@ -54,6 +54,8 @@ export interface WalletHost {
   readonly lockSigner: () => void
   /** What the addresses, connections and activity views read and change. Left out, those requests are not answered. */
   readonly sites?: SiteHost
+  /** How many Accounts that are no longer installed have their saved keys kept for now (`AccountKeyPins.sparedCount`). */
+  readonly sparedKeys?: () => number
   readonly now?: () => number
   readonly newId?: () => string
   readonly newPhrase?: () => string
@@ -74,7 +76,7 @@ export interface AccountRow {
 
 export type WalletRefusal =
   | 'private' | 'unknown-account' | 'no-phrase' | 'cancelled' | 'busy' | 'locked' | 'no-reveal' | 'unknown-create'
-  | 'invalid-phrase' | 'invalid-label' | 'too-many' | 'too-many-kept' | 'too-large' | 'not-saved' | 'unreadable-file' | 'failed' | SiteRefusal
+  | 'invalid-phrase' | 'invalid-label' | 'too-many' | 'too-many-kept' | 'too-large' | 'not-saved' | 'unreadable-file' | 'nothing-to-set-aside' | 'not-moved' | 'failed' | SiteRefusal
 type Refusal = { readonly ok: false, readonly reason: WalletRefusal }
 
 interface Request {
@@ -137,6 +139,20 @@ function removeQuestion (name: string, backedUp: boolean, stays: boolean): Quest
   }
 }
 
+function startAgainQuestion (): QuestionSpec {
+  return {
+    kind: 'confirm',
+    title: 'Set the saved accounts aside and start again?',
+    message: 'The file that holds your accounts is not one this version of Orivon can read. It is moved aside and kept beside the new one, in the wallet folder of your profile, as keystore.json.unreadable- and a number. Nothing is deleted, and a version of Orivon that can read it can use it again. The accounts in it are not available here until then.',
+    warning: true,
+    buttons: ['Cancel', 'Set aside and start again (press twice)'],
+    cancelId: 0,
+    guarded: [SHOWN],
+    doublePress: [SHOWN],
+    focus: 'dialog'
+  }
+}
+
 const pressed = (answer: QuestionResult): boolean => answer.clicked === true && answer.response === SHOWN
 
 export function walletDomain (host: WalletHost): InternalDomain {
@@ -154,13 +170,24 @@ export function walletDomain (host: WalletHost): InternalDomain {
     backedUp: account.backedUp, locked: account.locked, persisted: account.persisted
   })
 
-  async function list (): Promise<{ readonly accounts: readonly AccountRow[], readonly unreadable?: number }> {
+  async function list (): Promise<{ readonly accounts: readonly AccountRow[], readonly unreadable?: number, readonly blocked?: KeystoreBlock, readonly asides?: readonly string[], readonly sparedKeys?: number }> {
     if (!available()) return { accounts: [] }
     await keystore.open()
     const rows = keystore.list().map(row)
     const vault = host.privateSession ? undefined : host.vault()
-    // `unreadable` is how many saved accounts the file keeps that this version cannot use, so that the page can say why a list is shorter than the file.
-    return { accounts: vault === undefined ? rows : [...rows, { id: vault.id, kind: 'vault', name: vault.name, type: VAULT_ACCOUNT_WORDS, createdAt: 0, backedUp: true, locked: false, persisted: true }], unreadable: keystore.unusableCount() }
+    const blocked = keystore.blocked()
+    // While the file is left as it is, the panel about it names its copy; the copies are listed once it is settled.
+    const asides = host.privateSession || blocked !== undefined ? [] : keystore.asides()
+    const sparedKeys = host.sparedKeys?.() ?? 0
+    // `unreadable` is how many saved accounts the file keeps that this version cannot use, so that the page can say why a list is shorter than the file. `blocked` says the
+    // whole file is left as it is, and `asides` names the copies of files set aside beside it.
+    return {
+      accounts: vault === undefined ? rows : [...rows, { id: vault.id, kind: 'vault', name: vault.name, type: VAULT_ACCOUNT_WORDS, createdAt: 0, backedUp: true, locked: false, persisted: true }],
+      unreadable: keystore.unusableCount(),
+      ...(blocked === undefined ? {} : { blocked }),
+      ...(asides.length === 0 ? {} : { asides }),
+      ...(sparedKeys > 0 ? { sparedKeys } : {})
+    }
   }
 
   /** The account a request names, when it is a recovery-phrase account of the keystore; otherwise the reason it is not. */
@@ -223,7 +250,10 @@ export function walletDomain (host: WalletHost): InternalDomain {
 
   const saved = (made: CreateResult): unknown => made.ok ? { ok: true, id: made.account.id, persisted: made.account.persisted } : fromKeystore(made.reason)
 
-  function createStart (caller: InternalCaller): unknown {
+  async function createStart (caller: InternalCaller): Promise<unknown> {
+    // Words the person is asked to write down are not made for a file that cannot take the account.
+    await keystore.open()
+    if (keystore.blocked() !== undefined) return refuse('unreadable-file')
     const createId = (host.newId ?? randomUUID)()
     const phrase = (host.newPhrase ?? newPhrase)()
     pending.set(caller.contents, { createId, phrase })
@@ -271,6 +301,16 @@ export function walletDomain (host: WalletHost): InternalDomain {
     return { ok: true }
   }
 
+  async function startAgain (caller: InternalCaller): Promise<unknown> {
+    await keystore.open()
+    if (keystore.blocked()?.cause !== 'form') return refuse('nothing-to-set-aside')
+    const answer = await ask(caller, startAgainQuestion())
+    if ('ok' in answer) return answer
+    if (!pressed(answer)) return refuse('cancelled')
+    const moved = await keystore.startAgain()
+    return moved.ok ? { ok: true, copy: moved.copy } : refuse(moved.reason === 'not-blocked' ? 'nothing-to-set-aside' : 'not-moved')
+  }
+
   async function run (request: Request, caller: InternalCaller): Promise<unknown> {
     switch (request.type) {
       case 'context':
@@ -296,11 +336,12 @@ export function walletDomain (host: WalletHost): InternalDomain {
       case 'reveal': return await reveal(request.id, caller)
       case 'copy': return await copy(request.id, caller)
       case 'backedUp': return await markBackedUp(request.id, caller)
-      case 'createStart': return createStart(caller)
+      case 'createStart': return await createStart(caller)
       case 'createConfirm': return await createConfirm(request, caller)
       case 'import': return await importPhrase(request)
       case 'rename': return await rename(request)
       case 'remove': return await remove(request.id, caller)
+      case 'startAgain': return await startAgain(caller)
       default: return undefined
     }
   }
@@ -320,5 +361,5 @@ export function walletDomain (host: WalletHost): InternalDomain {
   }
 }
 
-const CHANGES: ReadonlySet<string> = new Set(['reveal', 'copy', 'backedUp', 'createStart', 'createConfirm', 'import', 'rename', 'remove'])
+const CHANGES: ReadonlySet<string> = new Set(['reveal', 'copy', 'backedUp', 'createStart', 'createConfirm', 'import', 'rename', 'remove', 'startAgain'])
 const READS: ReadonlySet<string> = new Set(['context', 'list', 'hide', 'createCancel'])

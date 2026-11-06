@@ -1,7 +1,7 @@
 // The built-in wallet's recovery phrases, sealed by the OS keyring and kept in <userData>/wallet/keystore.json.
 // Electron-free: the keyring comes in as a SafeStorageLike. README.md's Design notes say why each rule below holds.
-import { randomBytes, randomUUID } from 'node:crypto'
-import { mkdirSync, readFileSync, readdirSync, renameSync, statSync } from 'node:fs'
+import { randomUUID } from 'node:crypto'
+import { mkdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
 import { canonicalPhrase, newPhrase } from '../../wallet/keys/mnemonic.js'
@@ -11,13 +11,11 @@ import type { KeptLayout } from '../integrations/kept-list.js'
 import type { StoreProblem } from '../integrations/stored-file.js'
 import { hasRealKeyring } from '../keyring/seed-store.js'
 import type { SafeStorageLike } from '../keyring/seed-store.js'
+import { ASIDE_PREFIX, KEYSTORE_FILE, asideCopies, hasAside, keepCopy, moveAside, readsAsKeystore } from './keystore-aside.js'
 import { EMPTY_KEYSTORE, MAX_ACCOUNTS, MAX_LABEL, composeKeystore, readKeystore } from './keystore-file.js'
 import type { StoredAccount } from './keystore-file.js'
 
-export const KEYSTORE_FILE = 'keystore.json'
-/** What an unusable keystore is renamed to, followed by a time and random digits: a copy of a keystore is a reason this is not a first start. */
-export const ASIDE_PREFIX = `${KEYSTORE_FILE}.unreadable-`
-export { MAX_ACCOUNTS }
+export { ASIDE_PREFIX, KEYSTORE_FILE, MAX_ACCOUNTS }
 const MAX_FILE_BYTES = 1024 * 1024
 const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f]/
 
@@ -37,8 +35,20 @@ export interface KeystoreAccountInfo {
   readonly persisted: boolean
 }
 
-/** What opening found: nothing yet, a keystore, a keystore that was unusable and is now beside itself, or one it could not read and left alone. */
+/** What opening found: nothing yet, a keystore, a copy of one that was set aside earlier (the file itself is gone), or a file it could not use and left alone. */
 export type KeystoreOpening = 'private' | 'first-start' | 'existing' | 'set-aside' | 'unreadable'
+
+/**
+ * Why the file is left as it is. `form`: it is there and is not one this version reads (a newer version wrote it, a cut or an edit left it); `copy` names the
+ * copy kept beside it, and is missing when none could be made. `read`: it could not be read at all.
+ */
+export interface KeystoreBlock {
+  readonly cause: 'form' | 'read'
+  readonly copy?: string
+}
+
+/** The one move the person may ask for: the file out of the way, so that a new account can be made. `copy` is where the file is kept now. */
+export type StartAgainResult = { readonly ok: true, readonly copy: string } | { readonly ok: false, readonly reason: 'not-blocked' | 'not-moved' }
 
 export type KeystoreRefusal = 'private-session' | 'no-keyring' | 'unreadable-file' | 'too-many' | 'too-many-kept' | 'too-large' | 'invalid-phrase' | 'invalid-label' | 'not-saved' | 'unknown-account'
 export type CreateResult = { readonly ok: true, readonly account: KeystoreAccountInfo } | { readonly ok: false, readonly reason: KeystoreRefusal }
@@ -68,6 +78,9 @@ const stampOf = (info: { readonly size: number, readonly mtimeMs: number, readon
 /** The file would be larger than a start reads, so the next start would set the whole keystore aside. */
 class KeystoreTooLarge extends Error {}
 
+const UNUSABLE_REPORT = 'The file that holds your wallet accounts is not one this version of Orivon can read. It was left as it is, a copy was kept beside it, and no account is created or imported until it is settled.'
+const UNREADABLE_REPORT = 'The file that holds your wallet accounts could not be read. It was left as it is, and no account is created or imported until it can be read.'
+
 const validLabel = (label: unknown): label is string => typeof label === 'string' && label.trim() !== '' && label.length <= MAX_LABEL && !CONTROL_CHARACTERS.test(label)
 
 export class Keystore {
@@ -77,6 +90,8 @@ export class Keystore {
   readonly #listeners = new Set<() => void>()
   readonly #locked = new Set<string>()
   #opening: Promise<KeystoreOpening> | undefined
+  /** Set while the file is there and cannot be used: nothing is created, imported or written until it can be. */
+  #blocked: KeystoreBlock | undefined
   #held: readonly Held[] = []
   /** Where the accounts this build cannot read stand among the ones it can, and the keys of the file it does not know: written back with every save. */
   #layout: KeptLayout = EMPTY_KEYSTORE.layout
@@ -111,6 +126,16 @@ export class Keystore {
     }))
   }
 
+  /** Why the file is left as it is, or undefined when it can be used (or there is none). */
+  blocked (): KeystoreBlock | undefined {
+    return this.#blocked
+  }
+
+  /** The copies of an unusable keystore that stand beside the file, by name. */
+  asides (): readonly string[] {
+    return this.#borrowed ? [] : asideCopies(this.#options.dir)
+  }
+
   /** How many accounts of the file are in a form this build cannot use. They are kept as the file has them and never listed; a repeat of an id, an account past the limit and a value that is no account are not among them. */
   unusableCount (): number {
     return countUnusableObjects(this.#layout)
@@ -141,23 +166,24 @@ export class Keystore {
     return await this.#serialized(async () => {
       if (this.#options.privateSession) return refused('private-session')
       if (!validLabel(input.label)) return refused('invalid-label')
-      const state = await this.open()
-      if (state === 'unreadable') return refused('unreadable-file')
+      await this.open()
+      if (this.#blocked !== undefined) return refused('unreadable-file')
       if (this.#filed() >= MAX_ACCOUNTS) return refused(this.#full())
       if (!await this.hasKeyring()) return refused('no-keyring')
       return await this.#add((this.#options.newPhrase ?? newPhrase)(input.bits ?? 128), input.label, true)
     })
   }
 
-  /** Keeps `phrase`. With no keyring, an unreadable file, or `memoryOnly`, the account lives in memory until the process ends and `persisted` says false. `backedUp` is the caller's word that the person holds the phrase elsewhere. */
+  /** Keeps `phrase`. With no keyring or `memoryOnly`, the account lives in memory until the process ends and `persisted` says false. A file this build cannot use refuses it, unless it is `memoryOnly`. `backedUp` is the caller's word that the person holds the phrase elsewhere. */
   async importPhrase (input: { readonly phrase: string, readonly label: string, readonly memoryOnly?: boolean, readonly backedUp?: boolean }): Promise<CreateResult> {
     return await this.#serialized(async () => {
       if (this.#options.privateSession) return refused('private-session')
       const phrase = canonicalPhrase(input.phrase)
       if (phrase === null) return refused('invalid-phrase')
       if (!validLabel(input.label)) return refused('invalid-label')
-      const state = await this.open()
-      const persist = input.memoryOnly !== true && state !== 'unreadable' && await this.hasKeyring()
+      await this.open()
+      if (input.memoryOnly !== true && this.#blocked !== undefined) return refused('unreadable-file')
+      const persist = input.memoryOnly !== true && await this.hasKeyring()
       // The limit is the file's: an account that lives in memory is written nowhere.
       if (persist && this.#filed() >= MAX_ACCOUNTS) return refused(this.#full())
       return await this.#add(phrase, input.label, persist, input.backedUp === true)
@@ -344,15 +370,19 @@ export class Keystore {
     try {
       const info = statSync(this.#path)
       if (this.#borrowed) this.#stamp = stampOf(info)
-      if (info.size > MAX_FILE_BYTES) return this.#setAside()
+      if (info.size > MAX_FILE_BYTES) return this.#unusable()
       text = readFileSync(this.#path, 'utf8')
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return this.#hasAside() ? 'set-aside' : 'first-start'
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return !this.#borrowed && hasAside(this.#options.dir) ? 'set-aside' : 'first-start'
       this.#log(`[wallet] the keystore could not be read and is left as it is: ${String(error)}`)
+      if (!this.#borrowed) {
+        this.#blocked = { cause: 'read' }
+        this.#options.noteProblem?.({ summary: UNREADABLE_REPORT, code: 'accounts-unreadable', detail: 'the file could not be read' })
+      }
       return 'unreadable'
     }
     const read = readKeystore(text)
-    if (read === undefined) return this.#setAside()
+    if (read === undefined) return this.#unusable()
     this.#held = read.accounts
     this.#layout = read.layout
     if (this.#borrowed) this.#lent = new Set(read.accounts.map((account) => account.id))
@@ -399,30 +429,54 @@ export class Keystore {
     this.#announce()
   }
 
-  #hasAside (): boolean {
-    if (this.#borrowed) return false
-    try {
-      return readdirSync(this.#options.dir).some((name) => name.startsWith(ASIDE_PREFIX))
-    } catch {
-      return false
-    }
-  }
-
-  /** An unusable keystore is renamed, never deleted and never written over. */
-  #setAside (): KeystoreOpening {
+  /**
+   * A keystore that is there and is not one this version reads: it stays where it is, a copy is kept beside it, and nothing is created, imported or written until
+   * the person sets it aside or a version that reads it is used. Taking it for a first start would put a new account where the person's own are.
+   */
+  #unusable (): KeystoreOpening {
     if (this.#borrowed) {
       this.#log('[wallet] the opening profile\'s keystore is not one this build can read; it is left as it is')
       return 'unreadable'
     }
-    const name = `${ASIDE_PREFIX}${String((this.#options.now ?? Date.now)())}-${randomBytes(4).toString('hex')}`
+    let copy: string | undefined
+    let failure = ''
     try {
-      renameSync(this.#path, join(this.#options.dir, name))
-      this.#log(`[wallet] the keystore is not one this build can read; it was moved to ${name}`)
-      return 'set-aside'
+      copy = keepCopy(this.#path, (this.#options.now ?? Date.now)())
     } catch (error) {
-      this.#log(`[wallet] the keystore is not usable and could not be moved aside, so it is left as it is: ${String(error)}`)
-      return 'unreadable'
+      failure = String(error)
     }
+    this.#blocked = copy === undefined ? { cause: 'form' } : { cause: 'form', copy }
+    this.#log(copy === undefined
+      ? `[wallet] the keystore is not one this build can read and no copy of it could be kept, so it is left as it is: ${failure}`
+      : `[wallet] the keystore is not one this build can read; it is left as it is and a copy was kept as ${copy}`)
+    this.#options.noteProblem?.({ summary: UNUSABLE_REPORT, code: 'accounts-unreadable', detail: `the file is not one this version reads; ${copy === undefined ? 'no copy could be kept' : 'a copy was kept'}` })
+    return 'unreadable'
+  }
+
+  /** Moves a keystore this build cannot use out of the way, keeping it, so that a new account can be made. Only when the file still cannot be used. */
+  async startAgain (): Promise<StartAgainResult> {
+    return await this.#serialized(async () => {
+      await this.open()
+      const blocked = this.#blocked
+      if (this.#options.privateSession || blocked?.cause !== 'form') return { ok: false, reason: 'not-blocked' }
+      if (readsAsKeystore(this.#path, MAX_FILE_BYTES)) {
+        // The file was mended since: it is read as it now is, and nothing is moved.
+        this.#blocked = undefined
+        this.#opening = Promise.resolve(this.#read())
+        this.#announce()
+        return { ok: false, reason: 'not-blocked' }
+      }
+      try {
+        const copy = moveAside(this.#path, this.#options.dir, blocked.copy, (this.#options.now ?? Date.now)())
+        this.#blocked = undefined
+        this.#log(`[wallet] the keystore was set aside by the person and is kept as ${copy}`)
+        this.#announce()
+        return { ok: true, copy }
+      } catch (error) {
+        this.#log(`[wallet] the keystore could not be set aside: ${String(error)}`)
+        return { ok: false, reason: 'not-moved' }
+      }
+    })
   }
 
   #announce (): void {

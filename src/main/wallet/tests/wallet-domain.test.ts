@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { KEYSTORE_FILE } from '../keystore.js'
@@ -425,7 +425,7 @@ describe('no recovery word reaches a log', () => {
 describe('a private window', () => {
   const mutating: Array<[string, Record<string, unknown>]> = [
     ['createStart', {}], ['createConfirm', { createId: 'create-1' }], ['import', { words: PHRASE_A }], ['reveal', { id: 'a1' }],
-    ['copy', { id: 'a1' }], ['backedUp', { id: 'a1' }], ['rename', { id: 'a1', label: 'New' }], ['remove', { id: 'a1' }]
+    ['copy', { id: 'a1' }], ['backedUp', { id: 'a1' }], ['rename', { id: 'a1', label: 'New' }], ['remove', { id: 'a1' }], ['startAgain', {}]
   ]
 
   it.each(mutating)('refuses %s, whatever the switch says', async (type, rest) => {
@@ -556,5 +556,47 @@ describe('removing an account', () => {
     rigged.answer = PRESSED
     expect(await rigged.send({ type: 'remove', id })).toEqual({ ok: true })
     expect(rigged.forgotten).toEqual([served])
+  })
+})
+
+describe('a keystore file this version cannot use', () => {
+  const NEWER = JSON.stringify({ version: 2, accounts: [{ id: 'x', label: 'Newer', words: 12, sealed: 'AAAA' }] })
+
+  async function blocked (): Promise<Rig> {
+    const made = make()
+    mkdirSync(made.walletDir, { recursive: true })
+    writeFileSync(join(made.walletDir, KEYSTORE_FILE), NEWER)
+    return await rig({ vault: false, made })
+  }
+
+  it('is told to the page with the copy that was kept, and no account can be started, created or imported over it', async () => {
+    const rigged = await blocked()
+    const list = await rigged.send({ type: 'list' })
+    expect(list).toEqual({ accounts: [], unreadable: 0, blocked: { cause: 'form', copy: expect.stringMatching(/^keystore\.json\.unreadable-/) } })
+    expect(await rigged.send({ type: 'createStart' })).toEqual({ ok: false, reason: 'unreadable-file' })
+    expect(await rigged.send({ type: 'import', words: PHRASE_A })).toEqual({ ok: false, reason: 'unreadable-file' })
+    expect(readFileSync(join(rigged.made.walletDir, KEYSTORE_FILE), 'utf8')).toBe(NEWER)
+  })
+
+  it('is set aside only after a question with a double press names where it will be kept, and nothing moves when the person cancels', async () => {
+    const rigged = await blocked()
+    expect(await rigged.send({ type: 'startAgain' })).toEqual({ ok: false, reason: 'cancelled' })
+    expect(rigged.asked[0]).toMatchObject({ title: 'Set the saved accounts aside and start again?', buttons: ['Cancel', 'Set aside and start again (press twice)'], cancelId: 0, doublePress: [1], warning: true })
+    expect(rigged.asked[0]?.message).toMatch(/kept beside the new one.*wallet folder.*keystore\.json\.unreadable-/)
+    expect(existsSync(join(rigged.made.walletDir, KEYSTORE_FILE))).toBe(true)
+    rigged.answer = PRESSED
+    const moved = await rigged.send({ type: 'startAgain' }) as { ok: true, copy: string }
+    expect(moved).toEqual({ ok: true, copy: expect.stringMatching(/^keystore\.json\.unreadable-/) })
+    expect(existsSync(join(rigged.made.walletDir, KEYSTORE_FILE))).toBe(false)
+    expect(readFileSync(join(rigged.made.walletDir, moved.copy), 'utf8')).toBe(NEWER)
+    expect(await rigged.send({ type: 'list' })).toEqual({ accounts: [], unreadable: 0, asides: [moved.copy] })
+    expect((await rigged.send({ type: 'import', words: PHRASE_A })).ok).toBe(true)
+  })
+
+  it('has nothing to set aside when the file is fine, and is not asked about then', async () => {
+    const rigged = await rig({ vault: false })
+    rigged.answer = PRESSED
+    expect(await rigged.send({ type: 'startAgain' })).toEqual({ ok: false, reason: 'nothing-to-set-aside' })
+    expect(rigged.asked).toEqual([])
   })
 })

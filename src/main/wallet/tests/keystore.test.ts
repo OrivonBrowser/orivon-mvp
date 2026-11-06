@@ -183,28 +183,7 @@ describe('importing a phrase', () => {
 })
 
 describe('a file the keystore cannot use', () => {
-  it.each([
-    ['is not JSON', 'not json {'],
-    ['is another version', JSON.stringify({ version: 2, accounts: [] })],
-    ['has no accounts list', JSON.stringify({ version: 1 })],
-    ['is an array', '[]']
-  ])('moves a file that %s aside under a name of its own, and does not call that a first start', async (_name, text) => {
-    const made = make()
-    mkdirSync(made.walletDir, { recursive: true })
-    writeFileSync(join(made.walletDir, KEYSTORE_FILE), text)
-
-    expect(await made.keystore.open()).toBe('set-aside')
-    expect(existsSync(join(made.walletDir, KEYSTORE_FILE))).toBe(false)
-    const [aside] = asides(made.walletDir)
-    expect(aside).toBeDefined()
-    expect(readFileSync(join(made.walletDir, aside ?? ''), 'utf8')).toBe(text)
-    expect(made.keystore.list()).toEqual([])
-
-    const later = make({ dir: made.dir, keyring: made.keyring })
-    expect(await later.keystore.open()).toBe('set-aside')
-  })
-
-  it('never overwrites an earlier set-aside copy: a second unreadable file gets a name of its own', async () => {
+  it('keeps a copy of a later unreadable file beside the earlier one under a name of its own', async () => {
     const made = make()
     mkdirSync(made.walletDir, { recursive: true })
     writeFileSync(join(made.walletDir, KEYSTORE_FILE), 'first')
@@ -215,32 +194,29 @@ describe('a file the keystore cannot use', () => {
     const names = asides(made.walletDir)
     expect(names).toHaveLength(2)
     expect(names.map((name) => readFileSync(join(made.walletDir, name), 'utf8')).sort()).toEqual(['first', 'second'])
+    expect(readFileSync(join(made.walletDir, KEYSTORE_FILE), 'utf8')).toBe('second')
   })
 
-  it('lets the person create a new account afterwards, beside the copy', async () => {
+  it('is not a first start once the person has set it aside, on that start or the ones after, and a new account is then taken beside the copy', async () => {
     const made = make()
     mkdirSync(made.walletDir, { recursive: true })
     writeFileSync(join(made.walletDir, KEYSTORE_FILE), 'garbage')
-    await made.keystore.open()
-    expect((await made.keystore.create({ label: 'Fresh' })).ok).toBe(true)
+    expect(await made.keystore.open()).toBe('unreadable')
+    expect((await made.keystore.startAgain()).ok).toBe(true)
+    expect(existsSync(join(made.walletDir, KEYSTORE_FILE))).toBe(false)
+    const later = make({ dir: made.dir, keyring: made.keyring })
+    expect(await later.keystore.open()).toBe('set-aside')
+    expect((await later.keystore.create({ label: 'Fresh' })).ok).toBe(true)
     expect(file(made.walletDir).accounts).toHaveLength(1)
     expect(asides(made.walletDir)).toHaveLength(1)
   })
 
-  it('leaves a file it cannot read where it is, refuses to write over it, and still takes an import in memory', async () => {
+  it('treats a folder where the file should be as unreadable and writes nothing over it', async () => {
     const made = make()
     mkdirSync(join(made.walletDir, KEYSTORE_FILE), { recursive: true })
     expect(await made.keystore.open()).toBe('unreadable')
     expect(await made.keystore.create({ label: 'Main account' })).toEqual({ ok: false, reason: 'unreadable-file' })
-    expect(await made.keystore.importPhrase({ phrase: PHRASE_A, label: 'Imported' })).toMatchObject({ ok: true, account: { persisted: false } })
     expect(readdirSync(made.walletDir)).toEqual([KEYSTORE_FILE])
-  })
-
-  it('treats a file far past any real size as unusable', async () => {
-    const made = make()
-    mkdirSync(made.walletDir, { recursive: true })
-    writeFileSync(join(made.walletDir, KEYSTORE_FILE), ' '.repeat(2 * 1024 * 1024))
-    expect(await made.keystore.open()).toBe('set-aside')
   })
 })
 

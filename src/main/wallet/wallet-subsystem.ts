@@ -80,7 +80,10 @@ export function createWalletSubsystem (options: WalletSubsystemOptions = {}): Su
       started = { keystore, account, signer, signingLog: new SigningLog(ctx.privateSession ? {} : { dir }), triage, connections: createConnections({ ...(ctx.privateSession ? {} : { dir }), triage, noteProblem: (problem) => { noteProblem({ area: 'wallet', ...problem }) } }), accountSpecific: createAccountSpecificGrants(ctx.privateSession ? null : join(ctx.app.getPath('userData'), 'integrations', 'account-specific.json'), { noteProblem: (problem) => { noteProblem({ area: 'wallet', ...problem }) } }) }
       publishAccountSpecific(started.accountSpecific)
       const first = createFirstLaunch({ keystore, privateSession: ctx.privateSession, testPhrase: options.testPhrase ?? testWalletPhrase })
-      walletHealth.publish(() => ({ outcome: first.outcome(), accounts: keystore.list(), kept: keystore.unusableCount() }))
+      walletHealth.publish(() => {
+        const blocked = keystore.blocked()?.cause
+        return { outcome: first.outcome(), accounts: keystore.list(), kept: keystore.unusableCount(), ...(blocked === undefined ? {} : { blocked }) }
+      })
       keystore.onChange(walletHealth.changed)
       exposeWalletForTests(keystore, first.outcome, { account, signer })
       first.run()
