@@ -1,0 +1,48 @@
+// The names and bounds of the Claude Code provider that more than one file reads. Every number is provisional: README.md's Design notes say what
+// would settle each.
+import type { ModelEntry } from '../model-providers/model-types.js'
+
+/** The id of the one Claude Code connection; the shape is that of every connection's id (`model-` and twelve hex digits). */
+export const CLAUDE_CODE_ID = 'model-c1a0de0c0de0'
+
+/** The oldest Claude Code this provider starts: the version whose flags and events were measured. Read from the program at every start. */
+export const MIN_CLAUDE_CODE_VERSION = '2.1.296'
+
+/** The name the program's tools carry in its own list: the key of the bridge in the configuration it is given. */
+export const BRIDGE_SERVER_NAME = 'orivon'
+export const BRIDGE_TOOL_PREFIX = `mcp__${BRIDGE_SERVER_NAME}__`
+
+/** Sessions open at once, and how long one may sit with no call before it is ended. */
+export const MAX_SESSIONS = 4
+export const SESSION_IDLE_MS = 10 * 60 * 1000
+/** How often idle sessions are looked for. */
+export const SWEEP_MS = 30 * 1000
+
+/** After the polite signal a process has this long before it is made to stop. */
+export const KILL_GRACE_MS = 2000
+/** The longest `--version`, the login check and the policy check may each take. */
+export const PREFLIGHT_TIMEOUT_MS = 15 * 1000
+/** From starting the program to its first event. */
+export const START_TIMEOUT_MS = 60 * 1000
+/** After the first tool call of an answer, how long to wait for the others the program made in the same breath. */
+export const TOOL_BATCH_MS = 1000
+
+/** The longest instructions the program is started with: they travel in its command line, which Windows caps at 32767 characters. */
+export const MAX_INSTRUCTIONS_CHARS = 24_000
+/** The most a line of the program's output, a request of the bridge and a captured output may hold. */
+export const MAX_LINE_BYTES = 8 * 1024 * 1024
+export const MAX_BRIDGE_BODY_BYTES = 1_200_000
+export const MAX_CAPTURE_BYTES = 64 * 1024
+
+/** Used when the caller gave no instructions: the program is always given a system prompt of its own making, never its default. */
+export const DEFAULT_INSTRUCTIONS = 'You are a helpful assistant.'
+
+/** Where a login by the plan sends its requests; Orivon does not see them, and records this as the call's destination. */
+export const CLAUDE_API_ORIGIN = 'https://api.anthropic.com'
+
+/** The models the program is asked for by alias. The program has no flag that caps an answer, so the output bound is the program's own. */
+export const CLAUDE_MODELS: readonly ModelEntry[] = [
+  { id: 'sonnet', name: 'Claude Sonnet', contextTokens: 200_000, outputTokens: 32_000, tools: true, images: false },
+  { id: 'opus', name: 'Claude Opus', contextTokens: 200_000, outputTokens: 32_000, tools: true, images: false },
+  { id: 'haiku', name: 'Claude Haiku', contextTokens: 200_000, outputTokens: 32_000, tools: true, images: false }
+]
