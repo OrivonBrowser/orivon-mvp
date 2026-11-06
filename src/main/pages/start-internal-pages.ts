@@ -15,6 +15,7 @@ import { askCaller } from '../consent/ask-caller.js'
 import { seatedCryptoReplace } from '../wallet/crypto-replace-seat.js'
 import { dashboardCommands } from '../dashboard/dashboard-commands.js'
 import { integrationsDomain } from '../integrations/integrations-domain.js'
+import { startIntegrationVerdicts } from '../integrations/start-integration-verdicts.js'
 import { livePaymentRules } from '../payments/payments-subsystem.js'
 import { librariesFacts } from '../libraries/library-rows.js'
 import { FILTER_OFF_SETTING, filterOffIds, withFilterSwitch } from '../browsing/score-filter-switch.js'
@@ -397,6 +398,8 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
   const integrationsChanged = (): void => { services.internalPages.publish('integrations.changed', undefined, ['settings']) }
   integrations.onChange(integrationsChanged)
   integrations.grants.onChange(integrationsChanged)
+  // What the Web3 Score providers say of each integration: a report reads it, and an answer that changes a row redraws the page.
+  startIntegrationVerdicts(integrations, services.scoreProvider, integrationsChanged)
   services.hidIntegrationDevices.onChange(integrationsChanged)
   health?.onChange(integrationsChanged)
   watchWallet(services, ctx)

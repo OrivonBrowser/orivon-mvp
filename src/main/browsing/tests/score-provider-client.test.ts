@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { bucketOf, createScoreProviderClient, providerBase } from '../score-provider-client.js'
 import { DIRECT_ROUTE, RouteMeter, TUNNEL_PROFILE } from '../../../protocols/route-pace.js'
 import type { FetchedJson } from '../score-provider-client.js'
+import type { IntegrationIdentity } from '../../../trust/integration-subject.js'
 import { SCORE_STANDARD } from '../../../trust/score-provider.js'
 
 const ASGARDEX = 'sha256:26054c511f3394b66c6a022a48d82e559d637ac4b111657482ec6b7a7447fbcf'
@@ -440,5 +441,178 @@ describe('the connection of an installed integration', () => {
     expect(connectionSettled(PINNED)).toMatchObject({ status: 'judged' })
     forget()
     expect(connectionSettled(PINNED)).toBeUndefined()
+  })
+})
+
+describe('one integration', () => {
+  const HEX = 'ab'.repeat(32)
+  const PINNED: IntegrationIdentity = { kind: 'pinned', bundleHash: `sha256:${HEX}`, declarationId: 'swap-quotes' }
+  const PINNED_ID = `integration:${HEX}#swap-quotes`
+  const bucket = (id: string): string => bucketOf(id, 2)
+  const file = (id: string, entry: Record<string, unknown>): FetchedJson => ok({ standard: SCORE_STANDARD, subject: 'integration', bucket: bucket(id), entries: [{ id, name: 'Quotes', evaluated: '2026-11-05', ...entry }] })
+  const withIntegration = (id: string, entry: Record<string, unknown> = { trustlessity: { level: 3 } }): Record<string, FetchedJson> => ({ [`${BASE}/provider.json`]: ok(DESCRIPTOR), [`${BASE}/integration/${bucket(id)}.json`]: file(id, entry) })
+
+  function integrationClient (files: Record<string, FetchedJson>, clock = { t: 0 }) {
+    const provider = fakeProvider(files)
+    const made = createScoreProviderClient({ providerAddress: () => BASE, isDevEthName: () => false, fetchJson: provider.fetchJson, now: () => clock.t })
+    return { ...made, asked: provider.asked, clock }
+  }
+
+  it('reads the integration bucket of the identifier, after the description, and no other subject\'s', async () => {
+    const { integrationVerdictFor, asked } = integrationClient(withIntegration(PINNED_ID))
+    expect(await integrationVerdictFor(PINNED)).toMatchObject({ status: 'judged', provider: { name: 'Test provider', address: BASE }, evaluation: { id: PINNED_ID, trustlessity: { level: 3, privacy: false } } })
+    expect(asked).toEqual([`${BASE}/provider.json`, `${BASE}/integration/${bucket(PINNED_ID)}.json`])
+  })
+
+  it('asks only for the bucket, never the identifier', async () => {
+    const { integrationVerdictFor, asked } = integrationClient(withIntegration(PINNED_ID))
+    await integrationVerdictFor(PINNED)
+    expect(asked.some((url) => url.includes(HEX) || url.includes('swap-quotes'))).toBe(false)
+  })
+
+  it.each([
+    ['a file pinned by its own hash', { kind: 'file', hash: HEX } as const, `sha256:${HEX}`],
+    ['an integration that is only data', { kind: 'declaration', hash: HEX } as const, `integration:decl:${HEX}`],
+    ['an integration Orivon ships', { kind: 'builtin', rowId: 'builtin:ethfs' } as const, 'integration:builtin:ethfs']
+  ])('files %s under its own identifier, and finds the verdict there', async (_what, identity, id) => {
+    const { integrationVerdictFor, asked } = integrationClient(withIntegration(id, { trustlessity: { level: 4, privacy: true } }))
+    expect(await integrationVerdictFor(identity)).toMatchObject({ status: 'judged', evaluation: { id, trustlessity: { level: 4, privacy: true } } })
+    expect(asked[1]).toBe(`${BASE}/integration/${bucket(id)}.json`)
+  })
+
+  it('reads the warnings, the Security level and the mark of the evaluation, and none of the names, operations or connections', async () => {
+    const entry = {
+      trustlessity: { level: 2 },
+      warnings: [{ kind: 'malware', note: 'it reads keys' }],
+      security: { level: 1, note: 'unsandboxed' },
+      mark: 'audited',
+      names: ['quotes.eth'],
+      operations: [{ name: 'swap', trustlessity: { level: 1 } }],
+      connections: [{ name: 'rpc', trustlessity: { level: 1 } }]
+    }
+    const verdict = await integrationClient(withIntegration(PINNED_ID, entry)).integrationVerdictFor(PINNED)
+    expect(verdict).toMatchObject({ status: 'judged', evaluation: { warnings: [{ kind: 'malware', note: 'it reads keys' }], security: { level: 1, note: 'unsandboxed' }, mark: 'audited', names: [], operations: [], connections: [] } })
+  })
+
+  it('reports no score for a bucket the provider lacks, and unreachable for one it served for another subject', async () => {
+    expect(await integrationClient({ [`${BASE}/provider.json`]: ok(DESCRIPTOR) }).integrationVerdictFor(PINNED)).toEqual({ status: 'no-score', provider: { name: 'Test provider', address: BASE } })
+    const website = ok({ standard: SCORE_STANDARD, subject: 'website', bucket: bucket(PINNED_ID), entries: [] })
+    expect(await integrationClient({ [`${BASE}/provider.json`]: ok(DESCRIPTOR), [`${BASE}/integration/${bucket(PINNED_ID)}.json`]: website }).integrationVerdictFor(PINNED))
+      .toMatchObject({ status: 'unreachable', reason: expect.stringMatching(/different bucket/) })
+  })
+
+  it('asks nobody about an identity none of whose forms is well formed, nor about none, and nobody when no provider is set', async () => {
+    const { integrationVerdictFor, integrationSettled, asked } = integrationClient(withIntegration(PINNED_ID))
+    const broken: IntegrationIdentity = { kind: 'pinned', bundleHash: `sha256:${HEX}`, declarationId: 'Swap Quotes' }
+    expect(await integrationVerdictFor(undefined)).toEqual({ status: 'not-assessable', address: BASE })
+    expect(await integrationVerdictFor(broken)).toEqual({ status: 'not-assessable', address: BASE })
+    expect(integrationSettled(broken)).toBeUndefined()
+    expect(asked).toEqual([])
+    const off = createScoreProviderClient({ providerAddress: () => ' ', isDevEthName: () => false, fetchJson: async () => ({ kind: 'missing' }) })
+    expect(await off.integrationVerdictFor(PINNED)).toEqual({ status: 'off' })
+  })
+
+  it('shares the description and its cache with the other subjects, but keeps the three apart for one identifier', async () => {
+    const id = `sha256:${HEX}`
+    const files: Record<string, FetchedJson> = {
+      ...withIntegration(id, { trustlessity: { level: 2 } }),
+      [`${BASE}/website/${bucket(id)}.json`]: ok({ standard: SCORE_STANDARD, subject: 'website', bucket: bucket(id), entries: [{ id, name: 'Site', evaluated: '2026-10-03', trustlessity: { level: 4 } }] }),
+      [`${BASE}/connection/${bucket(id)}.json`]: ok({ standard: SCORE_STANDARD, subject: 'connection', bucket: bucket(id), entries: [{ id, name: 'Node', evaluated: '2026-10-03', trustlessity: { level: 1 } }] })
+    }
+    const { integrationVerdictFor, verdictFor, connectionVerdictFor, integrationSettled, connectionSettled, asked } = integrationClient(files)
+    const file: IntegrationIdentity = { kind: 'file', hash: HEX }
+    expect(await verdictFor(id)).toMatchObject({ evaluation: { trustlessity: { level: 4 } } })
+    expect(await connectionVerdictFor(id)).toMatchObject({ evaluation: { trustlessity: { level: 1 } } })
+    expect(await integrationVerdictFor(file)).toMatchObject({ evaluation: { trustlessity: { level: 2 } } })
+    expect(integrationSettled(file)).toMatchObject({ evaluation: { trustlessity: { level: 2 } } })
+    expect(connectionSettled(id)).toMatchObject({ evaluation: { trustlessity: { level: 1 } } })
+    expect(asked.filter((url) => url.endsWith('provider.json'))).toHaveLength(1)
+    expect(asked).toHaveLength(4)
+  })
+
+  it('keeps an integration\'s settled verdict through more page and connection lookups than their maps hold, in a map of its own', async () => {
+    const { integrationVerdictFor, integrationSettled, verdictFor, connectionVerdictFor } = integrationClient(withIntegration(PINNED_ID))
+    await integrationVerdictFor(PINNED)
+    for (let i = 0; i < 300; i += 1) {
+      const id = `sha256:${i.toString(16).padStart(64, '0')}`
+      await verdictFor(id)
+      await connectionVerdictFor(id)
+    }
+    expect(integrationSettled(PINNED)).toMatchObject({ status: 'judged' })
+  })
+
+  it('remembers 256 integrations\' verdicts, the oldest first to go, past the 64 a connection map holds', async () => {
+    const files: Record<string, FetchedJson> = { [`${BASE}/provider.json`]: ok(DESCRIPTOR) }
+    const hashes = Array.from({ length: 257 }, (_, i) => i.toString(16).padStart(64, '0'))
+    const entries = new Map<string, unknown[]>()
+    for (const hash of hashes) {
+      const id = `integration:decl:${hash}`
+      entries.set(bucket(id), [...entries.get(bucket(id)) ?? [], { id, name: 'Quotes', evaluated: '2026-11-05', trustlessity: { level: 2 } }])
+    }
+    for (const [name, listed] of entries) files[`${BASE}/integration/${name}.json`] = ok({ standard: SCORE_STANDARD, subject: 'integration', bucket: name, entries: listed })
+    const { integrationVerdictFor, integrationSettled } = integrationClient(files)
+    for (const hash of hashes) await integrationVerdictFor({ kind: 'declaration', hash })
+    const settled = hashes.map((hash) => integrationSettled({ kind: 'declaration', hash })?.status)
+    expect(settled.filter((status) => status === 'judged')).toHaveLength(256)
+    expect(settled[0]).toBeUndefined()
+    expect(settled[256]).toBe('judged')
+  })
+
+  it('keeps what the provider last settled while it cannot be asked, and replaces it by the next answer', async () => {
+    const files = withIntegration(PINNED_ID)
+    const { integrationVerdictFor, integrationSettled, clock } = integrationClient(files)
+    expect(integrationSettled(PINNED)).toBeUndefined()
+    await integrationVerdictFor(PINNED)
+    files[`${BASE}/provider.json`] = { kind: 'failed', reason: 'down' }
+    clock.t = 11 * 60_000
+    expect(await integrationVerdictFor(PINNED)).toMatchObject({ status: 'judged', evaluation: { trustlessity: { level: 3 } } })
+    files[`${BASE}/provider.json`] = ok(DESCRIPTOR)
+    files[`${BASE}/integration/${bucket(PINNED_ID)}.json`] = file(PINNED_ID, { trustlessity: { level: 1 } })
+    clock.t = 22 * 60_000
+    await integrationVerdictFor(PINNED)
+    expect(integrationSettled(PINNED)).toMatchObject({ evaluation: { trustlessity: { level: 1 } } })
+  })
+
+  it('keeps an answer for ten minutes and a failure for one, so a fetch that failed is asked for again soon after', async () => {
+    const files = withIntegration(PINNED_ID)
+    files[`${BASE}/integration/${bucket(PINNED_ID)}.json`] = { kind: 'failed', reason: 'down' }
+    const { integrationVerdictFor, asked, clock } = integrationClient(files)
+    expect(await integrationVerdictFor(PINNED)).toMatchObject({ status: 'unreachable' })
+    const bucketUrl = `${BASE}/integration/${bucket(PINNED_ID)}.json`
+    await integrationVerdictFor(PINNED)
+    expect(asked.filter((url) => url === bucketUrl)).toHaveLength(1)
+    files[`${BASE}/integration/${bucket(PINNED_ID)}.json`] = file(PINNED_ID, { trustlessity: { level: 3 } })
+    clock.t = 61_000
+    expect(await integrationVerdictFor(PINNED)).toMatchObject({ status: 'judged' })
+    expect(asked.filter((url) => url === bucketUrl)).toHaveLength(2)
+    clock.t = 61_000 + 9 * 60_000
+    await integrationVerdictFor(PINNED)
+    expect(asked.filter((url) => url === bucketUrl)).toHaveLength(2)
+    clock.t = 61_000 + 11 * 60_000
+    await integrationVerdictFor(PINNED)
+    expect(asked.filter((url) => url === bucketUrl)).toHaveLength(3)
+  })
+
+  it('does not wait past waitMs and carries the lookup on, so the next ask finds the answer', async () => {
+    let release: (() => void) | undefined
+    const gate = new Promise<void>((resolve) => { release = resolve })
+    const files = withIntegration(PINNED_ID)
+    const made = createScoreProviderClient({
+      providerAddress: () => BASE,
+      isDevEthName: () => false,
+      fetchJson: async (url) => { if (url.includes('/integration/')) await gate; return files[url] ?? { kind: 'missing' } }
+    })
+    expect(await made.integrationVerdictFor(PINNED, 5)).toEqual({ status: 'pending', address: BASE })
+    release?.()
+    expect(await made.integrationVerdictFor(PINNED)).toMatchObject({ status: 'judged' })
+    expect(made.integrationSettled(PINNED)).toMatchObject({ status: 'judged' })
+  })
+
+  it('forgets what it settled when asked to forget', async () => {
+    const { integrationVerdictFor, integrationSettled, forget } = integrationClient(withIntegration(PINNED_ID))
+    await integrationVerdictFor(PINNED)
+    expect(integrationSettled(PINNED)).toMatchObject({ status: 'judged' })
+    forget()
+    expect(integrationSettled(PINNED)).toBeUndefined()
   })
 })
