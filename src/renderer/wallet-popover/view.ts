@@ -14,8 +14,7 @@ export interface PopoverHandlers {
   readonly backToWallet: () => void
   readonly askAgain: (payment: string) => void
   readonly dismiss: (payment: string) => void
-  /** The page grew or shrank where it is, with no push from main: the popover is measured again. */
-  readonly resized: () => void
+  readonly armDismiss: (payment: string) => void
 }
 
 type Ready = Extract<PopoverView, { state: 'ready' }>
@@ -183,6 +182,6 @@ export function viewNodes (view: PopoverView, handlers: PopoverHandlers): HTMLEl
     case 'ready':
       return readyNodes(view, handlers)
     case 'payments':
-      return paymentsNodes(view, { back: handlers.backToWallet, askAgain: handlers.askAgain, dismiss: handlers.dismiss, resized: handlers.resized })
+      return paymentsNodes(view, { back: handlers.backToWallet, askAgain: handlers.askAgain, dismiss: handlers.dismiss, armDismiss: handlers.armDismiss })
   }
 }

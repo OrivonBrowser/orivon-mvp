@@ -127,8 +127,13 @@ for (const scheme of SCHEMES) {
           action: 'Started a payment whose one step is a Bitcoin send that was tried and that no node shows, confirmed its signature, and opened the "Payments in progress" page of the wallet popover.',
           maxDiffRatio: NAMES_A_PORT
         })
+        // Main keeps the first press: a Dismiss that no first press came before is refused, whatever the page sends.
+        await popover.evaluate(async (payment) => { await (window as unknown as { orivonWallet: { dismiss: (id: string) => Promise<unknown> } }).orivonWallet.dismiss(payment) }, begun.id ?? '')
+        expect((await view(app)).items).toHaveLength(1)
+        expect(await dismiss.textContent()).toBe('Dismiss')
         await dismiss.click()
-        expect(await dismiss.textContent()).toBe('Press again to dismiss')
+        const asked = async (): Promise<boolean> => (await dismiss.textContent()) === 'Press again to dismiss'
+        expect(await waitFor(asked, 10_000)).toBe(true)
         expect(await popover.locator('.payment-risk').textContent()).toMatch(/you will have paid twice/)
         expect(await waitFor(buttonFits, 10_000)).toBe(true)
         expect(await popupSized(app, PART)).toBe(true)
@@ -138,7 +143,16 @@ for (const scheme of SCHEMES) {
           action: 'Pressed "Dismiss" once.',
           maxDiffRatio: NAMES_A_PORT
         })
-        await dismiss.click()
+        // The second press counts after a gap since the first and before the arm times out. A screenshot that took longer finds the button as it was at first, and the pair is made again.
+        for (let tries = 0; tries < 3 && (await view(app)).items.length > 0; tries++) {
+          if (!await asked()) {
+            await dismiss.click()
+            expect(await waitFor(asked, 10_000)).toBe(true)
+          }
+          await new Promise((resolve) => setTimeout(resolve, 700))
+          await dismiss.click()
+          await waitFor(async () => (await view(app)).items.length === 0, 5_000)
+        }
         expect(await waitFor(async () => (await view(app)).items.length === 0, 30_000)).toBe(true)
         expect(await waitFor(async () => (await outcomes(app)).some((outcome) => outcome.id === begun.id && outcome.outcome === 'failed'), 30_000)).toBe(true)
       })
