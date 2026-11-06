@@ -98,9 +98,9 @@ export function ethereumSigner (account: PrivateKeyAccount, asked: EthTransactio
   }
 }
 
-/** The routes the planner composes for `ask` from `holdings`, as the payment sheet asks for them. */
-export async function plannedRoutes (ask: PaymentAsk, holdings: readonly Holding[], facilitators: readonly Facilitator[], supported: readonly SupportedAsset[]): Promise<readonly Route[]> {
-  return (await composeRoutes({ ask, holdings, quoters: facilitators, supported, now: Date.now() })).routes
+/** The routes the planner composes for `ask` from `holdings`, as the payment sheet asks for them. `payeeHasCode` is the sheet's read of the code at the payee, which a route of several legs to an Ether payee needs. */
+export async function plannedRoutes (ask: PaymentAsk, holdings: readonly Holding[], facilitators: readonly Facilitator[], supported: readonly SupportedAsset[], payeeHasCode?: () => Promise<boolean | null>): Promise<readonly Route[]> {
+  return (await composeRoutes({ ask, holdings, quoters: facilitators, supported, now: Date.now(), ...(payeeHasCode === undefined ? {} : { payeeHasCode }) })).routes
 }
 
 /** The payment of one route as the payment sheet hands it to the runner: each leg's destination, and the first leg prepared for its own. */
