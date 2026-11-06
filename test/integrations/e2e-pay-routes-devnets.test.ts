@@ -29,7 +29,7 @@ import { createBoltzExecutor } from '../../src/main/payments/executors/boltz.js'
 import { createDirectTransferExecutor } from '../../src/main/payments/executors/direct-transfer.js'
 import type { PaymentPorts } from '../../src/main/payments/executors/direct-transfer.js'
 import { advanceBitcoin, signPayment } from '../../src/main/payments/executors/bitcoin-transfer.js'
-import { LegError } from '../../src/main/payments/executors/executor.js'
+import { createGraces, LegError } from '../../src/main/payments/executors/executor.js'
 import type { LegExecutor, LegState } from '../../src/main/payments/executors/executor.js'
 import type { EthTransaction } from '../../src/main/payments/executors/ports.js'
 import { createNonceLedger } from '../../src/main/payments/executors/nonce-ledger.js'
@@ -399,13 +399,14 @@ describe('Bitcoin into a Lightning invoice through a model of Boltz, on a Bitcoi
     const payee = regtestKey(91).address
     const payer = { origin: 'https://shop.example' }
     const owed = 50_000n
+    const graces = createGraces(Date.now, () => performance.now())
     const without = seedWallet(wallet, [])
     expect(await without.ports.btc.coins(without.main, signal)).toEqual([])
-    await expect(signPayment({ now: Date.now, ...without.ports }, { payer, destination: payee, amount: owed }, signal)).rejects.toThrow(/does not hold enough/)
+    await expect(signPayment({ now: Date.now, graces, ...without.ports }, { payer, destination: payee, amount: owed }, signal)).rejects.toThrow(/does not hold enough/)
 
     const person = seedWallet(wallet, [index])
     expect((await person.ports.btc.coins(person.main, signal)).map((coin) => [coin.address, BigInt(coin.sats)])).toEqual([[FRESH.address, refund[0]]])
-    const deps = { now: Date.now, ...person.ports }
+    const deps = { now: Date.now, graces, ...person.ports }
     const paid = await signPayment(deps, { payer, destination: payee, amount: owed }, signal)
     expect(person.requests.map((request) => request.ownIndexes)).toEqual([[index]])
     let leg: LegState = { executor: 'direct-transfer', phase: 'signed', network: 'bitcoin', payer: payer.origin, from: paid.from, signedHex: bytesToHex(paid.raw), txid: paid.txid, expected: { kind: 'bitcoin', to: payee, amount: owed.toString() }, signedAt: Date.now() }

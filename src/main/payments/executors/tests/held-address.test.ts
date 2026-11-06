@@ -9,6 +9,7 @@ import { createDirectTransferExecutor } from '../direct-transfer.js'
 import { confirmedLeg } from '../executor.js'
 import type { ConfirmedLeg, LegExecutor, LegState } from '../executor.js'
 import { createNonceLedger } from '../nonce-ledger.js'
+import { PortError } from '../ports.js'
 import type { NonceLedger } from '../nonce-ledger.js'
 import { ask, ETH_ADDRESS, NOW, PAYEE, rig } from './rig.js'
 import { channelRig } from './channel-rig.js'
@@ -200,13 +201,15 @@ describe('a leg the runner ends without a step of its own', () => {
     readonly nonces: NonceLedger
     readonly executor: LegExecutor
     readonly state: LegState
+    /** The rig of a direct transfer, whose node a test can make time out. */
+    readonly plain?: ReturnType<typeof rig>
   }
 
   async function signedDirect (): Promise<Signed> {
     const plain = rig()
     const nonces = createNonceLedger(() => NOW)
-    const executor = createDirectTransferExecutor({ now: () => NOW, testNetworks: () => false, receiptsProvable: () => true, portsFor: () => ({ eth: plain.eth.port, btc: plain.btc.port, sign: { ...plain.eth.sign, ...plain.btc.sign } }), nonces })
-    return { nonces, executor, state: await executor.start(await plain.confirm(ask(ETH, 10n ** 17n), PAYEE), plain.signal) }
+    const executor = createDirectTransferExecutor({ now: () => NOW, monotonic: () => NOW, testNetworks: () => false, receiptsProvable: () => true, portsFor: () => ({ eth: plain.eth.port, btc: plain.btc.port, sign: { ...plain.eth.sign, ...plain.btc.sign } }), nonces })
+    return { nonces, executor, plain, state: await executor.start(await plain.confirm(ask(ETH, 10n ** 17n), PAYEE), plain.signal) }
   }
 
   async function signedSwap (): Promise<Signed> {
@@ -254,5 +257,21 @@ describe('a leg the runner ends without a step of its own', () => {
     executor.release?.({ ...state, broadcastAt: NOW })
     executor.release?.({ ...state, phase: 'broadcast' })
     expect(await floorOf(nonces)).toBe(nonce + 1)
+  })
+
+  it.each(signed)('keeps the nonce of %s signed before this executor began, for a launch that was cut off may have sent it with its stamp lost', async (_name, make) => {
+    const { nonces, executor, state } = await make()
+    executor.release?.({ ...state, signedAt: NOW - 1 })
+    expect(await floorOf(nonces)).toBe((state.nonce as number) + 1)
+  })
+
+  it('keeps the nonce of a direct transfer a step of this launch tried to send, though the state it is let go with carries no stamp', async () => {
+    const { nonces, executor, state, plain } = await signedDirect()
+    const world = plain as ReturnType<typeof rig>
+    world.eth.world.sendError = new PortError('unknown')
+    expect((await executor.advance(state, world.signal)).broadcastAt).toBeDefined()
+    expect(state.broadcastAt).toBeUndefined()
+    executor.release?.(state)
+    expect(await floorOf(nonces)).toBe((state.nonce as number) + 1)
   })
 })

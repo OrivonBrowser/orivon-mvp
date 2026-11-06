@@ -535,7 +535,7 @@ describe('the address an Ethereum deposit holds while it is signed and not sent'
     const r = thorRig()
     const nonces = createNonceLedger(() => r.clock.now)
     const executor = r.executor(nonces)
-    const direct = createDirectTransferExecutor({ now: () => r.clock.now, testNetworks: () => false, receiptsProvable: () => true, portsFor: () => r.ports, nonces })
+    const direct = createDirectTransferExecutor({ now: () => r.clock.now, monotonic: () => r.clock.now - r.clock.skew, testNetworks: () => false, receiptsProvable: () => true, portsFor: () => r.ports, nonces })
     const plain = rig()
     // The address holds 1 ETH, a deposit that takes 0.8 of it is held, and a transfer of 0.5 ETH waits behind it.
     const state = await executor.start(await r.confirm(request, BTC_DESTINATION), r.signal) as ThorchainState
