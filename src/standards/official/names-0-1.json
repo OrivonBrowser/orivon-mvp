@@ -62,6 +62,7 @@
                     "bzz",
                     "arw",
                     "magnet",
+                    "ethfs",
                     "https",
                     "http",
                     "ddoc"
@@ -102,7 +103,7 @@
     }
   },
   "behaviour": {
-    "text": "resolve answers the records of a hostname. ownerDefault is the record the name's owner set as its default, with its protocol in type (null when there is none). records holds the other records, at most 16, each with a type (contentHash, ipfs, bzz, arw, magnet, https, http or ddoc) and its value as text; the ddoc type carries the content.ddoc key of an ENS name and the DDOC= TXT value of a DNS name. provenance says which source answered, whether the answer was proven (and at which block) or only reported. A name that does not exist answers no ownerDefault and no records. The namespace of the name (its last label, such as .eth or .sol) decides which resolver is asked.",
+    "text": "resolve answers the records of a hostname. ownerDefault is the record the name's owner set as its default, with its protocol in type (null when there is none). records holds the other records, at most 16, each with a type (contentHash, ipfs, bzz, arw, magnet, ethfs, https, http or ddoc) and its value as text; the ethfs type carries the content.ethfs key of an ENS name, written as eth:// and the pointer of the file; the ddoc type carries the content.ddoc key of an ENS name and the DDOC= TXT value of a DNS name. provenance says which source answered, whether the answer was proven (and at which block) or only reported. A name that does not exist answers no ownerDefault and no records. The namespace of the name (its last label, such as .eth or .sol) decides which resolver is asked.",
     "vectors": [
       {
         "fn": "resolve",

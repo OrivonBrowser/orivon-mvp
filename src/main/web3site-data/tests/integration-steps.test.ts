@@ -7,10 +7,10 @@ import type { DeletePlan, DeleteStep, IntegrationRemoval, SetAsideDone } from '.
 import { deleteStepsOf } from '../delete-plan.js'
 import { setProblemNoter } from '../../diagnostics/problem-hook.js'
 import type { NewProblem } from '../../diagnostics/problem-notes.js'
-import { CONNECTIONS_NOT_READ_WORDS, installBackedDeps, integrationSteps, namedLibraries, sharedLibrariesStep, sparedCopies, sparedNoter, stepsThatSpare } from '../integration-steps.js'
-import type { ConnectionsOwed, IntegrationSteps } from '../integration-steps.js'
+import { CONNECTIONS_NOT_READ_WORDS, CONNECTIONS_OWED_DELETE_WORDS, installBackedDeps, integrationSteps, namedLibraries, sharedLibrariesStep, sparedCopies, sparedNoter, stepsThatSpare } from '../integration-steps.js'
+import type { IntegrationSteps, OwedPrincipals } from '../integration-steps.js'
 import type { LibraryRecord } from '../../libraries/library-store.js'
-import { ConnectionsNotRead } from '../../wallet/connections.js'
+import { ConnectionsNotRead, ConnectionsOwed } from '../../wallet/connections.js'
 import type { ConnectionRecord } from '../../wallet/connections.js'
 
 // How a Delete spares what stays: the steps the runner builds for the integrations of a site, over fakes. A site added a score
@@ -50,12 +50,12 @@ interface Options {
   readonly unread?: { readonly principals: readonly string[], readonly unnamed: boolean }
   /** Extra principals the IPFS node has files kept for, beside the site's and its three integrations. */
   readonly keeping?: readonly string[]
-  /** The file of wallet connections could not be read: the wallet refuses to forget anything. */
-  readonly connectionsUnread?: boolean
+  /** The file of wallet connections could not be read: the wallet refuses to forget anything, and with 'owed' it wrote the forget down for the first start that reads the file. */
+  readonly connectionsUnread?: boolean | 'owed'
   /** The wallet has not started: the steps find no connections. */
   readonly noWallet?: boolean
   /** What the run still owes the wallet for removed integrations, shared by the Deletes of one run. */
-  readonly owed?: ConnectionsOwed
+  readonly owed?: OwedPrincipals
   /** The Delete question left the records of the site this version cannot read ticked, and this is how setting them aside ends. */
   readonly setAside?: SetAsideDone
   /** Called when the plan sets the records aside, with the steps done before it. */
@@ -96,14 +96,17 @@ function rig (options: Options = {}) {
   let entries = options.entries ?? profile()
   const calls: string[] = []
   const forgetCodeFiles = vi.fn(async (principal: string) => { calls.push(`files ${principal}`) })
-  const unread = options.connectionsUnread === true
+  const refuse = (): void => {
+    if (options.connectionsUnread === 'owed') throw new ConnectionsOwed('the site connections could not be read, so the forget is written down')
+    if (options.connectionsUnread === true) throw new ConnectionsNotRead('the site connections could not be read, so nothing was forgotten')
+  }
   const connections = {
     forget: vi.fn((origin: string, keeping?: readonly string[]) => {
-      if (unread) throw new ConnectionsNotRead('the site connections could not be read, so nothing was forgotten')
+      refuse()
       calls.push(`forget ${origin} keeping ${JSON.stringify(keeping)}`)
     }),
     forgetPrincipals: vi.fn((principals: readonly string[]) => {
-      if (unread) throw new ConnectionsNotRead('the site connections could not be read, so nothing was forgotten')
+      refuse()
       calls.push(`forget principals ${JSON.stringify(principals)}`)
     }),
     list: (): readonly ConnectionRecord[] => (options.connected ?? []).map((principal) => ({ principal, code: 'ETH_0_1', connectedAt: 1, how: 'asked' as const, switchedOff: [] }))
@@ -223,17 +226,30 @@ describe('what a Delete does while the file of wallet connections could not be r
     expect(remove).toHaveBeenCalledTimes(2)
   })
 
-  it('owes nothing of what it removed once the file was not read: the file the person sets aside is replaced by one whose records are theirs', async () => {
-    const { owed } = await first()
+  it('owes nothing of what it removed once the wallet wrote the forget down: the file the person sets aside is replaced by one whose records are theirs', async () => {
+    const { owed, report } = await first({ connectionsUnread: 'owed' })
+    expect(report).toEqual({ ok: false, failed: [], later: [CONNECTIONS_OWED_DELETE_WORDS] })
     expect(owed.get(ORIGIN)).toBeUndefined()
     const later = rig({ owed, entries: [] })
     expect(await deleteSiteData(later.plan, ORIGIN)).toEqual({ ok: true, failed: [] })
     expect(later.connections.forgetPrincipals).not.toHaveBeenCalled()
   })
 
+  it('keeps owing them, in the run, when the wallet could neither read its file nor write the forget down, and forgets them once it can', async () => {
+    const { owed } = await first()
+    expect(owed.get(ORIGIN)).toEqual([principalOf(SCORE), principalOf(FEED)])
+    const again = await first({ owed, entries: [] })
+    expect(again.report).toEqual({ ok: false, failed: [], later: [CONNECTIONS_NOT_READ_WORDS] })
+    expect(owed.get(ORIGIN)).toEqual([principalOf(SCORE), principalOf(FEED)])
+    const later = rig({ owed, entries: [] })
+    expect(await deleteSiteData(later.plan, ORIGIN)).toEqual({ ok: true, failed: [] })
+    expect(later.connections.forgetPrincipals).toHaveBeenCalledExactlyOnceWith([principalOf(SCORE), principalOf(FEED)])
+    expect(owed.size).toBe(0)
+  })
+
   it('still names the step when the wallet fails for another reason, and owes the connections to the next Delete of the site in the run', async () => {
     const error = quiet()
-    const owed: ConnectionsOwed = new Map()
+    const owed: OwedPrincipals = new Map()
     const made = rig({ chosen: [SCORE], owed })
     made.connections.forgetPrincipals.mockImplementationOnce(() => { throw new Error('the address choices could not be forgotten') })
     expect(await deleteSiteData(made.plan, ORIGIN)).toEqual({ ok: false, failed: ['wallet connections of the integrations removed'] })
@@ -246,7 +262,7 @@ describe('what a Delete does while the file of wallet connections could not be r
   })
 
   it('keeps owing them while the wallet has not started, and pays them once it has', async () => {
-    const owed: ConnectionsOwed = new Map()
+    const owed: OwedPrincipals = new Map()
     const made = rig({ chosen: [SCORE], owed, noWallet: true })
     expect(await deleteSiteData(made.plan, ORIGIN)).toEqual({ ok: true, failed: [] })
     expect(owed.get(ORIGIN)).toEqual([principalOf(SCORE)])
@@ -257,7 +273,7 @@ describe('what a Delete does while the file of wallet connections could not be r
   })
 
   it('pays them once: a Delete made after the wallet forgot them forgets nothing more', async () => {
-    const owed: ConnectionsOwed = new Map()
+    const owed: OwedPrincipals = new Map()
     const made = rig({ chosen: [SCORE], owed })
     await deleteSiteData(made.plan, ORIGIN)
     const later = rig({ owed, entries: [] })

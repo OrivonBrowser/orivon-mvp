@@ -137,7 +137,10 @@ export function createService () {
         return file.bytes
       }
       const wrapping = encoding === 'uploader' && 'filename' in target ? uploaderEncoding(target.filename) : { base64: true, gzip: false }
-      return decodeStored(file.bytes, wrapping, MAX_READ_BYTES)
+      const decoded = decodeStored(file.bytes, wrapping, MAX_READ_BYTES)
+      // Only gunzip is bounded by the limit above: base64 alone turns 6 MiB of stored text into more than a call answers.
+      if (decoded.length > MAX_READ_BYTES) throw new EthfsRefused('too-large', `the file is ${decoded.length} bytes once its wrapping is undone, more than a call answers`)
+      return decoded
     }),
     uploadFile: async () => { throw refuse('unavailable', WRITE_REFUSED) },
     uploadFolder: async () => { throw refuse('unavailable', WRITE_REFUSED) },

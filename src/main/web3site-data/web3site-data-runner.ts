@@ -44,7 +44,7 @@ import { createExporter } from './export-site.js'
 import { replaceFilesFolder } from './files-swap.js'
 import { copyImportFolder, walkImportFolder } from './import-folder.js'
 import { installBackedDeps, namedLibraries, stepsThatSpare } from './integration-steps.js'
-import type { ConnectionsOwed } from './integration-steps.js'
+import type { OwedPrincipals } from './integration-steps.js'
 import { readSiteArchive } from './site-archive-reader.js'
 import { createImporter } from './import-site.js'
 import type { PermissionRow } from './import-site.js'
@@ -97,7 +97,7 @@ export function web3siteDataDomainFor (services: ShellServices, ctx: SubsystemCo
   const permissionsFailed = new Set<string>()
 
   // The integrations a Delete removed whose wallet connections it could not forget yet, by site: the next Delete of the site in this run still forgets them.
-  const connectionsOwed: ConnectionsOwed = new Map()
+  const connectionsOwed: OwedPrincipals = new Map()
 
   // The steps of one Delete, built for what the person ticked: an integration or an extension that was not ticked stays in the browser.
   // The libraries the question named are the only ones the Delete releases: one an install adds while it waits its turn, or after the question was shown, is not the Delete's.

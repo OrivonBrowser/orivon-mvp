@@ -7,8 +7,8 @@ import { CONNECTIONS_FILE, createConnections } from '../../wallet/connections.js
 import type { Connections } from '../../wallet/connections.js'
 import { createTriageStore } from '../../wallet/triage-store.js'
 import { deleteSiteData } from '../delete-site-data.js'
-import { CONNECTIONS_NOT_READ_WORDS, integrationSteps } from '../integration-steps.js'
-import type { ConnectionsOwed } from '../integration-steps.js'
+import { CONNECTIONS_OWED_DELETE_WORDS, integrationSteps } from '../integration-steps.js'
+import type { OwedPrincipals } from '../integration-steps.js'
 
 // A Delete over the wallet's real store of connections, across the person's set-aside of the file it could not read: what the removed integration was owed
 // is not paid out of the file that replaces it, whose records are the person's since.
@@ -25,15 +25,17 @@ const row = (id: string): IntegrationEntry =>
   ({ id, principal: `integration:${id}`, origin: SITE, name: id, type: 'catalogue', key: 'catalogue', builtIn: false, state: 'on', declaration: undefined, widget: undefined }) as unknown as IntegrationEntry
 
 /** A wallet over a folder whose connections file is of a version this build does not read, so it is blocked until the person sets it aside. */
-function blockedWallet (): Connections {
+function blockedWallet (): { readonly dir: string, readonly connections: Connections } {
   const dir = mkdtempSync(join(tmpdir(), 'orivon-reset-'))
   dirs.push(dir)
   writeFileSync(join(dir, CONNECTIONS_FILE), JSON.stringify({ version: 99, records: [] }))
-  return createConnections({ dir, triage: createTriageStore({ log: () => {} }), now: () => 1_000, log: () => {} })
+  return { dir, connections: walletOver(dir) }
 }
 
+const walletOver = (dir: string): Connections => createConnections({ dir, triage: createTriageStore({ log: () => {} }), now: () => 1_000, log: () => {} })
+
 /** The Deletes of one run over `connections`, the installed integrations being `installed()`; the ticked ones are taken away. */
-function deletes (connections: Connections, installed: IntegrationEntry[], owed: ConnectionsOwed = new Map()) {
+function deletes (connections: Connections, installed: IntegrationEntry[], owed: OwedPrincipals = new Map()) {
   return async (chosen: readonly string[]) => {
     const steps = integrationSteps({
       chosen,
@@ -59,11 +61,11 @@ function deletes (connections: Connections, installed: IntegrationEntry[], owed:
 describe('a Delete made after the person set aside the file of wallet connections the one before could not read', () => {
   it('leaves the connections and switch-offs of an integration added again since, when the second Delete does not tick it', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
-    const connections = blockedWallet()
+    const { dir, connections } = blockedWallet()
     const installed = [row(X), row(OTHER)]
     const run = deletes(connections, installed)
 
-    expect(await run([X])).toEqual({ ok: false, failed: [], later: [CONNECTIONS_NOT_READ_WORDS] })
+    expect(await run([X])).toEqual({ ok: false, failed: [], later: [CONNECTIONS_OWED_DELETE_WORDS] })
     expect(installed.map((entry) => entry.id)).toEqual([OTHER])
 
     expect(connections.setAside().ok).toBe(true)
@@ -74,5 +76,9 @@ describe('a Delete made after the person set aside the file of wallet connection
     expect(await run([])).toEqual({ ok: true, failed: [] })
     expect(connections.get(PRINCIPAL, ETH)).toMatchObject({ switchedOff: ['sign'] })
     expect(connections.isSwitchedOff(PRINCIPAL, ETH, 'sign')).toBe(true)
+
+    // The wallet's own debt went with the set-aside, so a start that reads the file forgets nothing of what the person made since.
+    const restarted = walletOver(dir)
+    expect(restarted.get(PRINCIPAL, ETH)).toMatchObject({ switchedOff: ['sign'] })
   })
 })

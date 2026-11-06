@@ -5,12 +5,13 @@
 // is not painted, so a payload altered on its way draws Orivon's own mark. web3-marks.css reads the properties.
 //
 // Lives under pages/shared/ so an internal page can import it in development, as the stylesheet it feeds.
+import { MAX_ICON_PATH } from '../../../trust/mark-values.js'
 import type { MarkStyle, ProviderLook } from '../../../trust/provider-look.js'
 
 const SVG_NS = 'http://www.w3.org/2000/svg'
 const COLOUR = /^#[0-9a-f]{6}$/
 /** The path grammar `iconPathOf` writes: commands, numbers and single spaces. */
-const PATH = /^[MmLlHhVvCcSsQqTtAaZz0-9. -]{1,2048}$/
+const PATH = new RegExp(`^[MmLlHhVvCcSsQqTtAaZz0-9. -]{1,${String(MAX_ICON_PATH)}}$`)
 const PROPERTIES = ['--tone', '--ink-light', '--ink-dark'] as const
 
 const isDrawable = (style: MarkStyle): boolean =>

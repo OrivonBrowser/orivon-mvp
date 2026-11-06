@@ -79,9 +79,12 @@ that draws at once shows a level an earlier ask found, and a provider turned off
 **An integration is judged by its own subject, in a settled map of its own.** `integrationFor` asks the providers for the `integration` bucket of what
 identifies an integration (`../../trust/integration-subject.ts`), `integrationKnown` reads without a request the first provider in the order whose last
 settled verdict judged it, with that provider's mark, every provider's warnings and the lowest Security level (`integrationKnownOf` in
-`../../trust/score-mix.ts`). The client remembers 256 integrations' settled verdicts, apart from the pages' and the connections', so listing integrations
-never evicts a rating and browsing never evicts an integration's. `../integrations/integration-verdicts.ts` is the one caller: it reads these settled and
-asks in the background.
+`../../trust/score-mix.ts`). While the first provider in the order has yet to answer for an integration (`integrationPending`: its first lookup is under way and
+nothing is settled), `integrationKnown` reads nothing, since a later provider's word may be overturned by what the first is about to say, as a site's mix is
+`pendingFirst`; once the first has answered, settled or not, a later provider's word shows, and an ask again does not hold it back. The client remembers 2048
+integrations' settled verdicts, more than the 1024 rows a profile stores and the built-ins together and apart from the pages' and the connections', so listing integrations
+never evicts a rating a list is about to ask for again and browsing never evicts an integration's. `../integrations/integration-verdicts.ts` is the one caller: it reads
+these settled and asks in the background.
 
 **No verdict is kept for an operation.** `operation-score.ts` turns the contract an operation
 calls into its CAIP-10 account (`../../trust/operation-subject.ts`) and asks `mixed-score-client.ts`'s `operationFor`, which asks
