@@ -2,15 +2,17 @@
 // further move of the name is another version and asks again; the site's own app update keeps a record of its own, so declining
 // one never silences the other. Kept beside the registry's files; a private session keeps it in memory only. A site this build cannot read
 // a version for (a newer build wrote it, or a hand edit left it), and one past the room the file has, is kept as the file has it through every save,
-// and asks as if it had none; forgetting the site takes that member out with the version.
+// and asks as if it had none; forgetting the site takes that member out with the version. A file that cannot be used as a whole is left as it is, except
+// bytes that are not JSON, which start an empty list once their copy is read back; while it is left, a version kept lasts for the run only, and the store says so.
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
-import { INTEGRATIONS_DIR, readStoredFile } from './stored-file.js'
+import { INTEGRATIONS_DIR, mustLeave, readStoredFile } from './stored-file.js'
 import type { Log } from './stored-file.js'
 import { NO_KEPT, keepsName, scanKept, writtenMembers } from './kept-list.js'
 import type { KeptLayout, KeptShape } from './kept-list.js'
-import { composeReplacing, fileText, noteStore, prefixed, withoutNamed } from './kept-stores.js'
+import { composeReplacing, countKept, fileText, noteStore, prefixed, withoutNamed } from './kept-stores.js'
+import { noteProblem } from '../diagnostics/problem-hook.js'
 import { unknownMembers } from './unread-rows.js'
 
 export const UPDATE_KEPT_FILE = 'update-kept.json'
@@ -37,7 +39,7 @@ const shape: KeptShape<Member> = {
 export interface UpdateKept {
   /** Whether the person kept the old version when `offeredKey` of `origin` was offered. */
   has: (origin: string, offeredKey: string) => boolean
-  /** Remembers it. A site keeps the one version last declined. */
+  /** Remembers it. A site keeps the one version last declined. While the file is left as it is, it is remembered for this run only, and the store tells a report so. */
   keep: (origin: string, offeredKey: string) => void
   /** Forgets the site: its integrations are gone, or the person asked again by hand. */
   forget: (origin: string) => void
@@ -62,11 +64,11 @@ function readKept (path: string, log: Log): Opened {
   const read = readStoredFile(path, VERSION, log, { object: MEMBERS_KEY })
   if (read.kind !== 'read') {
     noteStore(WORDS, read, 0, UPDATE_KEPT_FILE)
-    return { kept: new Map(), layout: NO_KEPT, blocked: read.kind === 'unreadable' && !read.kept }
+    return { kept: new Map(), layout: NO_KEPT, blocked: mustLeave(read) }
   }
   const { records, layout } = scanKept(shape, writtenMembers(read.text, MEMBERS_KEY) ?? [], unknownMembers(undefined, read.text, FILE_KEYS))
   if (layout.kept.length > 0) log(`[${STORE}] ${String(layout.kept.length)} versions kept cannot be read by this build, or are past the room it has, and are kept as the file has them`)
-  noteStore(WORDS, undefined, layout.kept.length, UPDATE_KEPT_FILE)
+  noteStore(WORDS, undefined, countKept(layout), UPDATE_KEPT_FILE)
   return { kept: new Map(records), layout, blocked: false }
 }
 
@@ -99,8 +101,13 @@ export function createUpdateKept (options: UpdateKeptOptions): UpdateKept {
       if (offeredKey.length > MAX_KEY) return
       kept.delete(origin)
       kept.set(origin, offeredKey)
-      while (kept.size > MAX_SITES) kept.delete(kept.keys().next().value as string)
-      save()
+      // A site the room has no longer for goes with whatever the file kept under its name, so that it does not come back at the next start.
+      while (kept.size > MAX_SITES) {
+        const oldest = kept.keys().next().value as string
+        kept.delete(oldest)
+        layout = withoutNamed(layout, (name) => name === oldest)
+      }
+      if (!save() && opened?.blocked === true) noteProblem({ area: STORE, summary: `${WORDS.what}: a version the person kept is remembered until Orivon closes only, because the file that holds them is left as it is.`, code: 'not-saved', detail: UPDATE_KEPT_FILE })
     },
     forget: (origin) => {
       const named = keepsName(layout, origin)

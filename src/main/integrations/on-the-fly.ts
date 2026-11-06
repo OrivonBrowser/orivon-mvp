@@ -67,8 +67,8 @@ export interface OnTheFlyDeps {
 export interface OnTheFly {
   /** The integrations of `origin` the person could run on the fly for `code`, in the order the manifest lists them. Empty while the site has no page open. */
   offersFor: (origin: string, code: string) => Promise<readonly OnTheFlyOffer[]>
-  /** Remembers the choice of `offer` for `origin`. */
-  choose: (origin: string, offer: OnTheFlyOffer) => void
+  /** Remembers the choice of `offer` for `origin`. False when the store did not keep it (the file is left as it is, or holds an entry for the site that this build cannot read): the choice then does not stand, and whoever asked must say so. */
+  choose: (origin: string, offer: OnTheFlyOffer) => boolean
   /**
    * The providers `caller` is given for the module code `moduleCode`: only a caller in the scope of a choice (the site, and its own
    * on-the-fly integrations) is given one, and only for what no browser-wide provider answers. `wide` says whether one does, for the
@@ -328,7 +328,7 @@ export function createOnTheFly (deps: OnTheFlyDeps): OnTheFly {
     },
 
     choose (origin, offer) {
-      deps.choices.put({ origin, declarationId: offer.declarationId, declarationHash: offer.declarationHash, name: offer.name, codes: offer.codes, ...(offer.keys === undefined ? {} : { keys: offer.keys }) })
+      return deps.choices.put({ origin, declarationId: offer.declarationId, declarationHash: offer.declarationHash, name: offer.name, codes: offer.codes, ...(offer.keys === undefined ? {} : { keys: offer.keys }) })
     },
 
     providersFor (moduleCode, caller, wide) {

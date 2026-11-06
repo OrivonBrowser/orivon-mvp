@@ -19,7 +19,7 @@ import { createIntegrationsService } from '../integrations-service.js'
 import { createOnTheFlyChoices } from '../on-the-fly-choices.js'
 import type { OnTheFlyChoice } from '../on-the-fly-choices.js'
 import { SCORE_WAIT_MS, createOnTheFly, declarationCheck } from '../on-the-fly.js'
-import type { OnTheFlyDeps } from '../on-the-fly.js'
+import type { OnTheFlyDeps, OnTheFlyOffer } from '../on-the-fly.js'
 import { OTHER_ORIGIN, ORIGIN, profile } from './support.js'
 
 const PRICE: Integration = { type: 'network-node', id: 'price', name: 'Price node', codes: ['BTC_PRICE_0_1'], entry: 'node.html', onTheFly: true }
@@ -83,6 +83,17 @@ async function chosen (r: Rig, integration: Integration = PRICE): Promise<void> 
   if (offer === undefined) throw new Error('no offer')
   r.otf.choose(ORIGIN, offer)
 }
+
+describe('the choice of a site\'s own integration', () => {
+  it('says whether the store kept it, since one it refused does not stand and the person must be told', async () => {
+    const kept = rig()
+    const [offer] = await kept.otf.offersFor(ORIGIN, 'BTC_PRICE_0_1')
+    expect(kept.otf.choose(ORIGIN, offer as OnTheFlyOffer)).toBe(true)
+    const refused = rig({ choices: { ...createOnTheFlyChoices(null), put: () => false } })
+    expect(refused.otf.choose(ORIGIN, offer as OnTheFlyOffer)).toBe(false)
+    expect(refused.otf.providersFor('BTC_PRICE_0_1', SITE, none)).toEqual([])
+  })
+})
 
 describe('what a site offers to run on the fly', () => {
   it('offers the declarations marked onTheFly that answer the code, with the site\'s score', async () => {

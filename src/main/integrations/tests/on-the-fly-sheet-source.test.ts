@@ -9,7 +9,7 @@ const offer = (name: string, level: OnTheFlyOffer['level'] = 3): OnTheFlyOffer =
 
 describe('the sheet entries for a site\'s own integration', () => {
   it('lists each offer, the first selected, with where it runs and the score of the site', async () => {
-    const source = onTheFlySheetSource({ onTheFly: () => ({ offersFor: async () => [offer('Price feed'), offer('Other feed', null)], choose: () => {} }) })
+    const source = onTheFlySheetSource({ onTheFly: () => ({ offersFor: async () => [offer('Price feed'), offer('Other feed', null)], choose: () => true }) })
     const entries = await source(request())
     expect(entries.map((entry) => entry.option)).toEqual([
       { id: 'on-the-fly-0', message: 'Use the site\'s own Price feed', detail: 'runs only inside https://bisq.eth · Score L3', score: 3 },
@@ -19,7 +19,7 @@ describe('the sheet entries for a site\'s own integration', () => {
   })
 
   it('draws no score when it is not known', async () => {
-    const source = onTheFlySheetSource({ onTheFly: () => ({ offersFor: async () => [{ ...offer('Price feed'), level: undefined }], choose: () => {} }) })
+    const source = onTheFlySheetSource({ onTheFly: () => ({ offersFor: async () => [{ ...offer('Price feed'), level: undefined }], choose: () => true }) })
     const [entry] = await source(request())
     expect(entry?.option).toEqual({ id: 'on-the-fly-0', message: 'Use the site\'s own Price feed', detail: 'runs only inside https://bisq.eth' })
   })
@@ -32,17 +32,28 @@ describe('the sheet entries for a site\'s own integration', () => {
     expect(choose).toHaveBeenCalledWith(ORIGIN, offer('Price feed'))
   })
 
+  it('tells the person, by name, when the store did not keep the choice, and says nothing when it did', async () => {
+    const refused = vi.fn()
+    const kept = await onTheFlySheetSource({ onTheFly: () => ({ offersFor: async () => [offer('Price feed')], choose: () => true }), refused })(request())
+    await kept[0]?.choose({ caller: undefined })
+    expect(refused).not.toHaveBeenCalled()
+    const lost = await onTheFlySheetSource({ onTheFly: () => ({ offersFor: async () => [offer('Price feed')], choose: () => false }), refused })(request())
+    await lost[0]?.choose({ caller: undefined })
+    expect(refused).toHaveBeenCalledTimes(1)
+    expect(refused).toHaveBeenCalledWith('Price feed')
+  })
+
   it('offers nothing for a code alone, before the service exists, or when the site offers nothing', async () => {
     const offersFor = vi.fn(async () => [])
-    expect(await onTheFlySheetSource({ onTheFly: () => ({ offersFor, choose: () => {} }) })(request({ origin: undefined }))).toEqual([])
+    expect(await onTheFlySheetSource({ onTheFly: () => ({ offersFor, choose: () => true }) })(request({ origin: undefined }))).toEqual([])
     expect(offersFor).not.toHaveBeenCalled()
     expect(await onTheFlySheetSource({ onTheFly: () => undefined })(request())).toEqual([])
-    expect(await onTheFlySheetSource({ onTheFly: () => ({ offersFor, choose: () => {} }) })(request())).toEqual([])
+    expect(await onTheFlySheetSource({ onTheFly: () => ({ offersFor, choose: () => true }) })(request())).toEqual([])
   })
 
   it('asks the same in a private window: the entry is kept in memory only', async () => {
     const offersFor = vi.fn(async () => [offer('Price feed')])
-    const entries = await onTheFlySheetSource({ onTheFly: () => ({ offersFor, choose: () => {} }) })(request({ isPrivate: true }))
+    const entries = await onTheFlySheetSource({ onTheFly: () => ({ offersFor, choose: () => true }) })(request({ isPrivate: true }))
     expect(entries).toHaveLength(1)
     expect(offersFor).toHaveBeenCalledWith(ORIGIN, 'BTC_PRICE_0_1')
   })

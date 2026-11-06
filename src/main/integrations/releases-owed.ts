@@ -8,13 +8,15 @@
 // as a site that was left half-deleted. A private session keeps the list in memory only. An entry this build cannot read (a newer build wrote
 // it, or a hand edit left it), and one past the room the list has, is kept as the file has it through every save and is never released; one that
 // says which site it is for (a text, or an object with an `origin`) goes when that site is dropped, so an install that keeps the site's files never
-// leaves an entry for a later start to release them by.
+// leaves an entry for a later start to release them by. A file that cannot be used as a whole is left as it is, except bytes that are not JSON,
+// which start an empty list once their copy is read back: while it is left, the list is empty and every question about a site answers from doubt
+// (`holds` says yes, `drop` says it could not), so an install that would pass beside an entry the file may hold is refused.
 import { mkdirSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
-import { INTEGRATIONS_DIR, readStoredFile } from './stored-file.js'
+import { INTEGRATIONS_DIR, mustLeave, readStoredFile } from './stored-file.js'
 import type { Log } from './stored-file.js'
-import { composeReplacing, fileText, noteStore, prefixed, withoutNamed, withoutRepeats } from './kept-stores.js'
+import { composeReplacing, countKept, fileText, noteStore, prefixed, withoutNamed, withoutRepeats } from './kept-stores.js'
 import { NO_KEPT, keepsName, scanKept, writtenList } from './kept-list.js'
 import type { KeptLayout, KeptShape } from './kept-list.js'
 import { unknownMembers } from './unread-rows.js'
@@ -28,8 +30,15 @@ const MAX_ORIGIN = 300
 const MAX_NAME = 2048
 const LIST_KEY = 'origins'
 const FILE_KEYS: ReadonlySet<string> = new Set(['version', LIST_KEY])
-const STORE = 'releases-owed'
-const WORDS = { area: STORE, what: 'The releases owed' } as const
+
+/** What a list of this kind is called in the log and in a report, and the file it is kept in. */
+export interface OwedWords {
+  readonly store: string
+  readonly what: string
+  readonly file: string
+}
+
+const RELEASES_WORDS: OwedWords = { store: 'releases-owed', what: 'The releases owed', file: RELEASES_OWED_FILE }
 
 /** The site an entry says it is for: a text, or an object with an `origin` that is one; whatever else it is, it names none. */
 function siteOf (value: unknown): string | undefined {
@@ -51,9 +60,9 @@ export interface ReleasesOwed {
   list: () => readonly string[]
   /** Records that the release of `origin` is owed. Safe to repeat. False when the site is not on the list afterwards: the file could not be written, or the origin is not one a list holds. */
   add: (origin: string) => boolean
-  /** Records that `origin` has nothing left to release, or keeps an integration. Takes out every entry that names the site, one this build cannot read included. Safe to repeat. False when the file could not be written: the site is then still on the list, in memory as in the file. */
+  /** Records that `origin` has nothing left to release, or keeps an integration. Takes out every entry that names the site, one this build cannot read included. Safe to repeat. False when the file could not be written, and always while it is left as it is: the site is then still on the list, in memory as in the file. */
   drop: (origin: string) => boolean
-  /** Whether the file holds an entry that names `origin`, one this build reads (it is then in `list`) or one it keeps and never releases. */
+  /** Whether the file holds an entry that names `origin`, one this build reads (it is then in `list`) or one it keeps and never releases. True for every site while the file is left as it is, since it may hold one. */
   holds: (origin: string) => boolean
 }
 
@@ -70,42 +79,48 @@ interface Opened {
   readonly blocked: boolean
 }
 
-function readOwed (path: string, log: Log): Opened {
+function readOwed (path: string, log: Log, words: OwedWords): Opened {
   const read = readStoredFile(path, VERSION, log, { list: LIST_KEY })
+  const noted = { area: words.store, what: words.what }
   if (read.kind !== 'read') {
-    noteStore(WORDS, read, 0, RELEASES_OWED_FILE)
-    return { owed: new Set(), layout: NO_KEPT, blocked: read.kind === 'unreadable' && !read.kept }
+    noteStore(noted, read, 0, words.file)
+    return { owed: new Set(), layout: NO_KEPT, blocked: mustLeave(read) }
   }
   const items = withoutRepeats(shape, writtenList(read.file[LIST_KEY] as unknown[], read.text, LIST_KEY))
   const { records, layout } = scanKept(shape, items, unknownMembers(undefined, read.text, FILE_KEYS))
-  if (layout.kept.length > 0) log(`[${STORE}] ${String(layout.kept.length)} entries cannot be read by this build, or are past the room it has, and are kept as the file has them`)
-  noteStore(WORDS, undefined, layout.kept.length, RELEASES_OWED_FILE)
+  if (layout.kept.length > 0) log(`[${words.store}] ${String(layout.kept.length)} entries cannot be read by this build, or are past the room it has, and are kept as the file has them`)
+  noteStore(noted, undefined, countKept(layout), words.file)
   return { owed: new Set(records), layout, blocked: false }
 }
 
 export function createReleasesOwed (options: ReleasesOwedOptions): ReleasesOwed {
-  const log = prefixed(options.log ?? ((message: string) => { console.warn(message) }), STORE)
-  const path = options.userData === undefined ? undefined : join(options.userData, INTEGRATIONS_DIR, RELEASES_OWED_FILE)
-  const opened = path === undefined ? undefined : readOwed(path, log)
+  return createOwedList(options.userData === undefined ? undefined : join(options.userData, INTEGRATIONS_DIR, RELEASES_OWED_FILE), RELEASES_WORDS, options.log)
+}
+
+/** A list of texts owed something, kept in the file at `path` (absent: in memory only) as `createReleasesOwed` keeps the sites owed a release; `words` say what the list is called. */
+export function createOwedList (path: string | undefined, words: OwedWords, logTo?: Log): ReleasesOwed {
+  const log = prefixed(logTo ?? ((message: string) => { console.warn(message) }), words.store)
+  const opened = path === undefined ? undefined : readOwed(path, log, words)
   let owed: Set<string> = opened?.owed ?? new Set<string>()
   let layout: KeptLayout = opened?.layout ?? NO_KEPT
   const write = (next: ReadonlySet<string>, base: KeptLayout): boolean => {
     if (path === undefined) return true
     try {
-      mkdirSync(join(options.userData ?? '', INTEGRATIONS_DIR), { recursive: true, mode: 0o700 })
+      mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
       const composed = composeReplacing(shape, [...next], base)
       writeFileAtomic(path, fileText([`"version":${String(VERSION)}`, `"${LIST_KEY}":[${composed.parts.join(',')}]`], base.top))
       layout = composed.layout
       return true
     } catch (error) {
-      log(`[${STORE}] the releases owed could not be saved: ${String(error)}`)
+      log(`[${words.store}] ${words.what.toLowerCase()} could not be saved: ${String(error)}`)
       return false
     }
   }
+  const blocked = opened?.blocked === true
   // The list changes in memory only once the file holds the change. A failed save is tried once more at once, on the presumption that a file busy for a moment is a common cause (provisional: unmeasured, and a pause before the second try would need an asynchronous save).
   const commit = (next: Set<string>, base: KeptLayout = layout): boolean => {
-    if (opened?.blocked === true) {
-      log(`[${STORE}] the releases owed could not be read and the file is not written over`)
+    if (blocked) {
+      log(`[${words.store}] ${words.what.toLowerCase()} could not be read and the file is not written over`)
       return false
     }
     if (!write(next, base) && !write(next, base)) return false
@@ -118,16 +133,27 @@ export function createReleasesOwed (options: ReleasesOwedOptions): ReleasesOwed 
       if (owed.has(origin)) return true
       if (origin.length === 0 || origin.length > MAX_ORIGIN) return false
       const next = new Set(owed).add(origin)
-      while (next.size > MAX_SITES) next.delete(next.values().next().value as string)
-      return commit(next)
+      // An entry the room has no longer for goes with whatever the file kept under its name, so that it does not come back as a live one at the next start.
+      let base = layout
+      while (next.size > MAX_SITES) {
+        const oldest = next.values().next().value as string
+        next.delete(oldest)
+        base = withoutNamed(base, (name) => name === oldest)
+      }
+      return commit(next, base)
     },
     drop: (origin) => {
+      // A file that is left as it is may hold an entry for the site, which only a start that reads it can release: it does not come off the list, so whoever asks cannot go on as if it had.
+      if (blocked) {
+        log(`[${words.store}] ${words.what.toLowerCase()} could not be read, so nothing can be taken off the list`)
+        return false
+      }
       const named = keepsName(layout, origin)
       if (!owed.has(origin) && !named) return true
       const next = new Set(owed)
       next.delete(origin)
       return commit(next, withoutNamed(layout, (name) => name === origin))
     },
-    holds: (origin) => owed.has(origin) || keepsName(layout, origin)
+    holds: (origin) => blocked || owed.has(origin) || keepsName(layout, origin)
   }
 }

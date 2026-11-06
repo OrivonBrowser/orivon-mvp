@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -323,23 +323,56 @@ describe('a releases-owed.json that is not usable as a whole', () => {
     writeFileSync(fileOf(userData), text)
   }
 
-  it.each([
-    ['is not JSON', '{ not json'],
-    ['is of another version', '{"version":2,"origins":["https://a.example"]}'],
-    ['holds no list of origins', '{"version":1,"origins":{"https://a.example":1}}'],
-    ['holds only its version', '{"version":1}']
-  ])('is copied beside itself when it %s, read as empty and written over, and the store says so under its own name and to a report', (_what, text) => {
+  it('is copied beside itself when it is not JSON, read as empty and written over once the copy is read back, and the store says so under its own name and to a report', () => {
     const userData = folder()
+    const text = '{ not json'
     seed(userData, text)
     const lines: string[] = []
     const owed = createReleasesOwed({ userData, log: (line) => { lines.push(line) } })
     expect(owed.list()).toEqual([])
+    expect(owed.holds('https://b.example')).toBe(false)
     expect(owed.add('https://b.example')).toBe(true)
     expect(readFileSync(`${fileOf(userData)}.corrupt`, 'utf8')).toBe(text)
     expect(JSON.parse(readFileSync(fileOf(userData), 'utf8'))).toEqual({ version: 1, origins: ['https://b.example'] })
     expect(lines).toHaveLength(1)
     expect(lines[0]).toMatch(/^\[releases-owed\] .*a copy is kept beside it$/)
     expect(noted).toEqual([expect.objectContaining({ area: 'releases-owed', code: 'set-aside', detail: 'releases-owed.json' })])
+  })
+
+  it('starts with the bytes after a byte order mark, which is no failure of the file', () => {
+    const userData = folder()
+    seed(userData, '\uFEFF{"version":1,"origins":["https://a.example"]}')
+    const owed = createReleasesOwed({ userData, log: () => {} })
+    expect(owed.list()).toEqual(['https://a.example'])
+    expect(existsSync(`${fileOf(userData)}.corrupt`)).toBe(false)
+    expect(noted).toEqual([])
+  })
+
+  it.each([
+    ['is of another version', '{"version":2,"origins":["https://a.example"]}'],
+    ['holds no list of origins', '{"version":1,"origins":{"https://a.example":1}}'],
+    ['holds only its version', '{"version":1}'],
+    ['is not an object', '["https://a.example"]']
+  ])('is copied beside itself and left as it is when it %s: the list is empty, every site is held, nothing is dropped or added, and the store says so', (_what, text) => {
+    const userData = folder()
+    seed(userData, text)
+    const lines: string[] = []
+    const owed = createReleasesOwed({ userData, log: (line) => { lines.push(line) } })
+    expect(owed.list()).toEqual([])
+    expect(owed.holds('https://a.example')).toBe(true)
+    expect(owed.holds('https://never-listed.example')).toBe(true)
+    expect(owed.drop('https://a.example')).toBe(false)
+    expect(owed.drop('https://never-listed.example')).toBe(false)
+    expect(owed.add('https://b.example')).toBe(false)
+    expect(owed.list()).toEqual([])
+    expect(readFileSync(`${fileOf(userData)}.corrupt`, 'utf8')).toBe(text)
+    expect(readFileSync(fileOf(userData), 'utf8')).toBe(text)
+    expect(vi.mocked(writeFileAtomic)).not.toHaveBeenCalled()
+    expect(lines[0]).toMatch(/^\[releases-owed\] .*a copy is kept beside it$/)
+    expect(lines.every((line) => line.startsWith('[releases-owed]'))).toBe(true)
+    expect(noted).toEqual([expect.objectContaining({ area: 'releases-owed', code: 'blocked', detail: 'releases-owed.json' })])
+    expect(noted[0]?.summary).toContain('version or a form this build does not read')
+    expect(noted[0]?.summary).toContain('left as it is')
   })
 
   it('is not written over when no copy could be made, and no site is said to be owed', () => {
@@ -351,7 +384,8 @@ describe('a releases-owed.json that is not usable as a whole', () => {
     const owed = createReleasesOwed({ userData, log: (line) => { lines.push(line) } })
     expect(owed.add('https://b.example')).toBe(false)
     expect(owed.list()).toEqual([])
-    expect(owed.drop('https://a.example')).toBe(true)
+    expect(owed.drop('https://a.example')).toBe(false)
+    expect(owed.holds('https://a.example')).toBe(true)
     expect(readFileSync(fileOf(userData), 'utf8')).toBe(text)
     expect(vi.mocked(writeFileAtomic)).not.toHaveBeenCalled()
     expect(lines.join('\n')).toContain('not written over')
@@ -369,7 +403,8 @@ describe('a releases-owed.json that is not usable as a whole', () => {
     const owed = createReleasesOwed({ userData, log: (line) => { lines.push(line) } })
     expect(owed.add('https://b.example')).toBe(false)
     expect(owed.list()).toEqual([])
-    expect(owed.drop('https://a.example')).toBe(true)
+    expect(owed.drop('https://a.example')).toBe(false)
+    expect(owed.holds('https://a.example')).toBe(true)
     expect(readFileSync(fileOf(userData), 'utf8')).toBe(text)
     expect(existsSync(`${fileOf(userData)}.corrupt-64`)).toBe(false)
     expect(vi.mocked(writeFileAtomic)).not.toHaveBeenCalled()
@@ -383,6 +418,51 @@ describe('a releases-owed.json that is not usable as a whole', () => {
     seed(userData, text)
     const owed = createReleasesOwed({ userData, log: () => {} })
     expect(owed.add('https://b.example')).toBe(false)
+    expect(owed.holds('https://a.example')).toBe(true)
+    expect(owed.drop('https://a.example')).toBe(false)
     expect(readFileSync(fileOf(userData), 'utf8')).toBe(text)
+    expect(noted).toEqual([expect.objectContaining({ code: 'blocked' })])
+    expect(noted[0]?.summary).toContain('too large')
+  })
+
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)('is left as it is when it cannot be read, which a restart may mend: every site is held, and the store says so first as a read error', () => {
+    const userData = folder()
+    const text = '{"version":1,"origins":["https://a.example"]}'
+    seed(userData, text)
+    chmodSync(fileOf(userData), 0o000)
+    try {
+      const owed = createReleasesOwed({ userData, log: () => {} })
+      expect(owed.list()).toEqual([])
+      expect(owed.holds('https://a.example')).toBe(true)
+      expect(owed.drop('https://a.example')).toBe(false)
+      expect(owed.add('https://b.example')).toBe(false)
+      expect(noted).toEqual([expect.objectContaining({ code: 'blocked' })])
+      expect(noted[0]?.summary).toContain('could not be read, which a restart may mend')
+    } finally {
+      chmodSync(fileOf(userData), 0o600)
+    }
+    expect(readFileSync(fileOf(userData), 'utf8')).toBe(text)
+    expect(createReleasesOwed({ userData, log: () => {} }).list()).toEqual(['https://a.example'])
+  })
+})
+
+describe('what the list does when it is full or keeps a repeat', () => {
+  const seed = (userData: string, text: string): void => {
+    mkdirSync(join(userData, 'integrations'), { recursive: true })
+    writeFileSync(fileOf(userData), text)
+  }
+
+  it('does not bring back, at the next start, a site the room had no longer for, through an entry the file kept under its name', () => {
+    const userData = folder()
+    const sites = Array.from({ length: 500 }, (_each, at) => `https://site${String(at)}.example`)
+    seed(userData, JSON.stringify({ version: 1, origins: [...sites, { origin: 'https://site0.example', since: 1 }] }))
+    const owed = createReleasesOwed({ userData, log: () => {} })
+    expect(owed.holds('https://site0.example')).toBe(true)
+    expect(owed.add('https://new.example')).toBe(true)
+    expect(owed.list()).not.toContain('https://site0.example')
+    const restarted = createReleasesOwed({ userData, log: () => {} })
+    expect(restarted.holds('https://site0.example')).toBe(false)
+    expect(restarted.list()).toHaveLength(500)
+    expect(restarted.list().at(-1)).toBe('https://new.example')
   })
 })

@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -321,12 +321,64 @@ describe('a choice this build cannot read', () => {
     expect(noted).toEqual([{ area: 'on-the-fly-choices', summary: 'The integrations chosen to run on the fly: 2 entries are kept as the file has them, because this build cannot read them.', code: 'kept-records', detail: 'on-the-fly.json' }])
   })
 
+  describe('when the room is full', () => {
+    it('takes a choice the room has no longer for out with what the file kept under its name, so it is not live again after a restart and no newer choice is lost', async () => {
+      const first = JSON.stringify(stored('d0', { name: 'A' }))
+      const repeat = JSON.stringify(stored('d0', { name: 'B' }))
+      const others = Array.from({ length: MAX_CHOICES_PER_SITE - 1 }, (_, index) => JSON.stringify(stored(`d${String(index + 1)}`)))
+      const path = seed(`{"version":1,"sites":{"${SITE}":[${first},${others.join(',')},${repeat}]}}`)
+      const store = createOnTheFlyChoices(path, () => {})
+      expect(store.get(SITE, 'd0')?.name).toBe('A')
+      expect(store.put(choice('d16'))).toBe(true)
+      expect(store.get(SITE, 'd0')).toBeUndefined()
+      await store.flush()
+      const text = readFileSync(path, 'utf8')
+      expect(text).not.toContain('"B"')
+      const next = createOnTheFlyChoices(path, () => {})
+      expect(next.get(SITE, 'd0')).toBeUndefined()
+      expect(next.get(SITE, 'd1')?.name).toBe('Price d1')
+      expect(next.get(SITE, 'd16')?.name).toBe('Price d16')
+      expect(next.ofSite(SITE)).toHaveLength(MAX_CHOICES_PER_SITE)
+    })
+
+    it('takes a site the room has no longer for out with the entry the file kept under its name', async () => {
+      const sites = Array.from({ length: MAX_CHOICE_SITES }, (_, index) => `"https://site${String(index)}.eth":[${JSON.stringify(stored('a'))}]`)
+      const path = seed(`{"version":1,"sites":{${sites.join(',')}}}`)
+      const store = createOnTheFlyChoices(path, () => {})
+      expect(store.put(choice('z', { origin: 'https://new.eth' }))).toBe(true)
+      await store.flush()
+      expect(Object.keys((JSON.parse(readFileSync(path, 'utf8')) as { sites: object }).sites)).not.toContain('https://site0.eth')
+      expect(createOnTheFlyChoices(path, () => {}).sites()).toHaveLength(MAX_CHOICE_SITES)
+    })
+  })
+
+  describe('an entry a hand edit left empty', () => {
+    it.each([['a list', '[]'], ['an object', '{}']])('as %s holds no choice and does not refuse the choices of its site', async (_what, empty) => {
+      const path = seed(`{"version":1,"sites":{"${SITE}":${empty},"https://other.eth":[${JSON.stringify(stored('a'))}]}}`)
+      const store = createOnTheFlyChoices(path, () => {})
+      expect(store.sites()).toEqual(['https://other.eth'])
+      expect(store.put(choice('a'))).toBe(true)
+      await store.flush()
+      expect([...createOnTheFlyChoices(path, () => {}).sites()].sort()).toEqual([SITE, 'https://other.eth'].sort())
+      expect(noted).toEqual([])
+    })
+  })
+
+  describe('what a report is told of an entry past the room', () => {
+    it('is that it is past the room the store has, apart from the entries this build cannot read', () => {
+      const many = Array.from({ length: MAX_CHOICES_PER_SITE + 1 }, (_, index) => JSON.stringify(stored(`d${String(index)}`)))
+      const path = seed(`{"version":1,"sites":{"${SITE}":[${many.join(',')},${FUTURE}]}}`)
+      createOnTheFlyChoices(path, () => {}).sites()
+      expect(noted.map((each) => [each.code, each.summary])).toEqual([
+        ['kept-records', 'The integrations chosen to run on the fly: 1 entry is kept as the file has it, because this build cannot read it.'],
+        ['kept-over', 'The integrations chosen to run on the fly: 1 entry is kept as the file has it, because it is past the room the store has or repeats another.']
+      ])
+    })
+  })
+
   describe('in a file that cannot be used as a whole', () => {
-    it.each([
-      ['is not JSON', '{ not json'],
-      ['is of another version', `{"version":99,"sites":{"${SITE}":[${FUTURE}]}}`],
-      ['holds no object of sites', '{"version":1,"sites":[]}']
-    ])('is copied beside the file when it %s, which is read as empty and written over, and the store says so under its own name and to a report', async (_what, text) => {
+    it('is copied beside the file when it is not JSON, which is read as empty and written over once the copy is read back, and the store says so under its own name and to a report', async () => {
+      const text = '{ not json'
       const path = seed(text)
       const log: string[] = []
       const store = createOnTheFlyChoices(path, lines(log))
@@ -337,6 +389,45 @@ describe('a choice this build cannot read', () => {
       expect(JSON.parse(readFileSync(path, 'utf8'))).toEqual({ version: 1, sites: { [SITE]: [stored('a', { name: 'Price a' })] } })
       expect(log).toEqual([expect.stringMatching(/^\[on-the-fly-choices\] .*a copy is kept beside it$/)])
       expect(noted).toEqual([expect.objectContaining({ area: 'on-the-fly-choices', code: 'set-aside', detail: 'on-the-fly.json' })])
+    })
+
+    it.each([
+      ['is of another version', `{"version":99,"sites":{"${SITE}":[${FUTURE}]}}`],
+      ['holds no object of sites', '{"version":1,"sites":[]}'],
+      ['holds only its version', '{"version":1}']
+    ])('is copied beside the file and left as it is when it %s: a choice is refused, nothing is written over it, and the store says so under its own name and to a report', async (_what, text) => {
+      const path = seed(text)
+      const log: string[] = []
+      const store = createOnTheFlyChoices(path, lines(log))
+      expect(store.sites()).toEqual([])
+      expect(store.put(choice('a'))).toBe(false)
+      store.forget(SITE)
+      store.forgetAll()
+      await store.flush()
+      expect(readFileSync(`${path}.corrupt`, 'utf8')).toBe(text)
+      expect(readFileSync(path, 'utf8')).toBe(text)
+      expect(store.ofSite(SITE)).toEqual([])
+      expect(log[0]).toMatch(/^\[on-the-fly-choices\] .*a copy is kept beside it$/)
+      expect(noted).toEqual([expect.objectContaining({ area: 'on-the-fly-choices', code: 'blocked', detail: 'on-the-fly.json' })])
+      expect(noted[0]?.summary).toContain('left as it is')
+    })
+
+    it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)('is left as it is when it cannot be read, which a restart may mend, and a choice is refused', async () => {
+      const text = `{"version":1,"sites":{"${SITE}":[${JSON.stringify(stored('a'))}]}}`
+      const path = seed(text)
+      chmodSync(path, 0o000)
+      try {
+        const store = createOnTheFlyChoices(path, () => {})
+        expect(store.sites()).toEqual([])
+        expect(store.put(choice('b'))).toBe(false)
+        await store.flush()
+        expect(noted[0]).toEqual(expect.objectContaining({ area: 'on-the-fly-choices', code: 'blocked' }))
+        expect(noted[0]?.summary).toContain('could not be read, which a restart may mend')
+      } finally {
+        chmodSync(path, 0o600)
+      }
+      expect(readFileSync(path, 'utf8')).toBe(text)
+      expect(createOnTheFlyChoices(path, () => {}).sites()).toEqual([SITE])
     })
 
     it('is not written over when no copy could be made, and a choice is refused, not kept for this run in silence', async () => {

@@ -373,3 +373,38 @@ describe('a Remove that waits behind an install of a library of the same site', 
     expect(libraryRows(made)).toEqual([`${ORIGIN}#adder2`])
   })
 })
+
+describe('a list of releases owed whose file cannot be used as a whole', () => {
+  const listFile = (made: Rig): string => join(made.userData, 'integrations', 'releases-owed.json')
+  const seedList = (made: Rig, text: string): void => {
+    mkdirSync(join(made.userData, 'integrations'), { recursive: true })
+    writeFileSync(listFile(made), text)
+  }
+
+  it('refuses an install of a library alone, since the file may list the site and a start that reads it whole would release what the person installed', async () => {
+    const made = rigOf([library2])
+    const newer = JSON.stringify({ version: 2, origins: [ORIGIN] })
+    seedList(made, newer)
+    const owed = createReleasesOwed({ userData: made.userData, log: () => {} })
+    expect(owed.holds(ORIGIN)).toBe(true)
+    expect((await serviceOf(made, owed, { loader: keptLoader(made) }).install({ hintedUrl: ORIGIN })).outcome).toBe('refused')
+    expect(libraryRows(made)).toEqual([])
+    expect(readFileSync(listFile(made), 'utf8')).toBe(newer)
+    seedList(made, JSON.stringify({ version: 1, origins: [ORIGIN] }))
+    const restarted = createReleasesOwed({ userData: made.userData, log: () => {} })
+    expect(restarted.list()).toEqual([ORIGIN])
+    expect(await serviceOf(made, restarted).releaseLeftovers()).toEqual([ORIGIN])
+    expect(libraryRows(made)).toEqual([])
+  })
+
+  it('leaves the entry it keeps for a site as it is when an install of the site pins files and the pin fails, since nothing was owed by the install', async () => {
+    const made = rigOf([standardDeclaration(trade)])
+    const text = `{"version":1,"origins":[{ "origin": "${ORIGIN}",  "since": 1.0 }]}`
+    seedList(made, text)
+    const owed = createReleasesOwed({ userData: made.userData, log: () => {} })
+    const bundles = { ...made.bundles, pin: async () => ({ ok: false as const, reason: 'no room' }) }
+    expect((await serviceOf(made, owed, { bundles }).install({ hintedUrl: ORIGIN })).outcome).toBe('refused')
+    expect(readFileSync(listFile(made), 'utf8')).toBe(text)
+    expect(owed.holds(ORIGIN)).toBe(true)
+  })
+})

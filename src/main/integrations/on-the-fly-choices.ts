@@ -5,18 +5,20 @@
 // It lives in a file of its own and never in settings.json, which a private session is copied from. A choice this build cannot read (a newer
 // build wrote it, or a hand edit left it), a repeat of one, and what lies past the room a site or the file has, is kept as the file has it through
 // every save, with the keys of a choice it reads that it does not know and the keys of the file; a choice it keeps this way chooses nothing.
-// Forgetting a site, or one declaration of it, takes out everything the file holds under that name, what this build cannot read of it included.
+// Forgetting a site, or one declaration of it, takes out everything the file holds under that name, what this build cannot read of it included; so does a
+// choice the room has no longer for. A file that cannot be used as a whole is left as it is, except bytes that are not JSON, which start an empty store once
+// their copy is read back.
 import { mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
 import { integrationPrincipal } from '../../broker/policy/principal.js'
 import { parseStandardCode } from '../../broker/policy/standard-code.js'
 import { DebouncedWriter } from '../storage/debounced-writer.js'
-import { readStoredFile } from './stored-file.js'
+import { isRecord, mustLeave, readStoredFile } from './stored-file.js'
 import type { Log } from './stored-file.js'
 import { NO_KEPT, keepsName, scanKept, writtenMembers } from './kept-list.js'
 import type { KeptLayout, KeptShape } from './kept-list.js'
-import { composeReplacing, fileText, keepsNamed, noteStore, prefixed, valueOfMember, withoutNamed, writtenElements } from './kept-stores.js'
+import { addCounts, composeReplacing, countKept, fileText, keepsNamed, noteStore, prefixed, valueOfMember, withoutNamed, writtenElements } from './kept-stores.js'
 import { unknownMembers } from './unread-rows.js'
 
 /** The most sites remembered; past it the one written longest ago is forgotten. */
@@ -53,7 +55,7 @@ export interface OnTheFlyChoices {
   /** The choices of one site, in the order they were made. */
   ofSite: (origin: string) => readonly OnTheFlyChoice[]
   get: (origin: string, declarationId: string) => OnTheFlyChoice | undefined
-  /** Keeps the choice, replacing the site's choice for the same declaration. False when it is not one this store would read back, when the file cannot be written over, and when the file holds an entry for the site that this build cannot read, which a choice is never written over. */
+  /** Keeps the choice, replacing the site's choice for the same declaration. False when it is not one this store would read back, when the file is left as it is, and when the file holds an entry for the site that this build cannot read, which a choice is never written over. */
   put: (choice: OnTheFlyChoice) => boolean
   /** Forgets one integration of one site, or all of the site's when `declarationId` is absent: everything the file holds under that name goes, what this build cannot read of it included. */
   forget: (origin: string, declarationId?: string) => void
@@ -159,7 +161,7 @@ export function createOnTheFlyChoices (filePath: string | null, logTo: Log = (me
     if (filePath === null) return
     const read = readStoredFile(filePath, FILE_VERSION, log, { object: SITES_KEY })
     if (read.kind !== 'read') {
-      blocked = read.kind === 'unreadable' && !read.kept
+      blocked = mustLeave(read)
       noteStore(WORDS, read, 0, CHOICES_FILE)
       return
     }
@@ -167,23 +169,29 @@ export function createOnTheFlyChoices (filePath: string | null, logTo: Log = (me
     const texts = new Map(members.map((member) => [(member.value as [string, unknown])[0], member.text]))
     const shape = siteShape((value) => {
       const [origin, list] = value as [string, unknown]
-      if (!isOrigin(origin) || !Array.isArray(list)) return undefined
+      if (!isOrigin(origin)) return undefined
+      // An entry that holds nothing (a hand edit left `[]` or `{}`) is a site with no choice, not a member to keep and refuse every choice by.
+      if ((Array.isArray(list) && list.length === 0) || (isRecord(list) && Object.keys(list).length === 0)) return { origin, choices: [], layout: NO_KEPT }
+      if (!Array.isArray(list)) return undefined
       const inner = scanKept(choiceShape(origin), writtenElements(list, valueOfMember(texts.get(origin))), '')
       return inner.records.length === 0 && inner.layout.kept.length === 0 ? undefined : { origin, choices: inner.records, layout: inner.layout }
     }, () => '')
     const scanned = scanKept(shape, members, unknownMembers(undefined, read.text, FILE_KEYS))
     layout = scanned.layout
-    for (const site of scanned.records) sites.set(site.origin, site)
-    const inside = [...sites.values()].reduce((sum, site) => sum + site.layout.kept.length, 0)
-    const count = layout.kept.length + inside
+    for (const site of scanned.records) if (site.choices.length > 0 || site.layout.kept.length > 0) sites.set(site.origin, site)
+    const counts = addCounts(countKept(layout), ...[...sites.values()].map((site) => countKept(site.layout)))
+    const count = counts.unread + counts.over
     if (count > 0) log(`${String(count)} entries of the integrations chosen to run on the fly cannot be read by this build, or are past the room it has, and are kept as the file has them`)
-    noteStore(WORDS, undefined, count, CHOICES_FILE)
+    noteStore(WORDS, undefined, counts, CHOICES_FILE)
   }
 
+  /** Forgets the sites written longest ago past the cap, except the ones that hold items this build cannot read, and what the file kept under their names. */
   function trim (): void {
     for (const [origin, site] of sites) {
       if (sites.size <= MAX_CHOICE_SITES) break
-      if (site.layout.kept.length === 0) sites.delete(origin)
+      if (site.layout.kept.length > 0) continue
+      sites.delete(origin)
+      layout = withoutNamed(layout, (name) => name === origin)
     }
   }
 
@@ -208,9 +216,13 @@ export function createOnTheFlyChoices (filePath: string | null, logTo: Log = (me
       if (keepsName(layout, choice.origin)) return false
       const own = sites.get(choice.origin)
       const others = (own?.choices ?? []).filter((each) => each.declarationId !== choice.declarationId)
+      const all = [...others, choice]
+      // A choice the room has no longer for goes with whatever the site's list kept under its declaration, so that it does not come back at the next start.
+      const gone = all.slice(0, Math.max(0, all.length - MAX_CHOICES_PER_SITE))
+      const inner = gone.reduce((kept, each) => withoutNamed(kept, (name) => name === each.declarationId), own?.layout ?? NO_KEPT)
       // Re-inserted, so the map's order is the order of the last write.
       sites.delete(choice.origin)
-      sites.set(choice.origin, { origin: choice.origin, choices: [...others, choice].slice(-MAX_CHOICES_PER_SITE), layout: own?.layout ?? NO_KEPT })
+      sites.set(choice.origin, { origin: choice.origin, choices: all.slice(-MAX_CHOICES_PER_SITE), layout: inner })
       trim()
       writer?.schedule()
       return true

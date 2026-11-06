@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync } from 'node:fs'
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -210,13 +210,9 @@ describe('a site whose version this build cannot read', () => {
     expect(noted).toEqual([{ area: 'update-kept', summary: 'The versions kept: 2 entries are kept as the file has them, because this build cannot read them.', code: 'kept-records', detail: 'update-kept.json' }])
   })
 
-  it.each([
-    ['is not JSON', '{not json'],
-    ['is of another version', '{"version":2,"kept":{"https://a.example":"root-1"}}'],
-    ['holds no object of kept versions', '{"version":1,"kept":["https://a.example"]}'],
-    ['holds only its version', '{"version":1}']
-  ])('is copied beside itself when the file %s, the next save writes a file of its own, and the store says so under its own name and to a report', (_what, text) => {
+  it('is copied beside itself when the file is not JSON, the next save writes a file of its own, and the store says so under its own name and to a report', () => {
     const userData = folder()
+    const text = '{not json'
     seed(userData, text)
     const lines: string[] = []
     const kept = createUpdateKept({ userData, log: (line) => { lines.push(line) } })
@@ -226,6 +222,46 @@ describe('a site whose version this build cannot read', () => {
     expect(JSON.parse(textOf(userData))).toEqual({ version: 1, kept: { 'https://b.example': 'root-2' } })
     expect(lines).toEqual([expect.stringMatching(/^\[update-kept\] .*a copy is kept beside it$/)])
     expect(noted).toEqual([expect.objectContaining({ area: 'update-kept', code: 'set-aside', detail: 'update-kept.json' })])
+  })
+
+  it.each([
+    ['is of another version', '{"version":2,"kept":{"https://a.example":"root-1"}}'],
+    ['holds no object of kept versions', '{"version":1,"kept":["https://a.example"]}'],
+    ['holds only its version', '{"version":1}']
+  ])('is copied beside itself and left as it is when the file %s: nothing is written over it, a version kept lasts for the run, and the store says so under its own name and to a report', (_what, text) => {
+    const userData = folder()
+    seed(userData, text)
+    const lines: string[] = []
+    const kept = createUpdateKept({ userData, log: (line) => { lines.push(line) } })
+    expect(kept.has('https://a.example', 'root-1')).toBe(false)
+    kept.keep('https://b.example', 'root-2')
+    expect(kept.has('https://b.example', 'root-2')).toBe(true)
+    expect(() => { kept.forgetAll() }).toThrow('could not be saved')
+    expect(readFileSync(`${fileOf(userData)}.corrupt`, 'utf8')).toBe(text)
+    expect(textOf(userData)).toBe(text)
+    expect(vi.mocked(writeFileAtomic)).not.toHaveBeenCalled()
+    expect(lines[0]).toMatch(/^\[update-kept\] .*a copy is kept beside it$/)
+    expect(noted.map((each) => each.code)).toEqual(['blocked', 'not-saved'])
+    expect(noted[1]?.summary).toContain('until Orivon closes only')
+  })
+
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)('is left as it is when it cannot be read, and the first note says a restart may mend it', () => {
+    const userData = folder()
+    const text = '{"version":1,"kept":{"https://a.example":"root-1"}}'
+    seed(userData, text)
+    chmodSync(fileOf(userData), 0o000)
+    try {
+      const kept = createUpdateKept({ userData, log: () => {} })
+      expect(kept.has('https://a.example', 'root-1')).toBe(false)
+      kept.keep('https://b.example', 'root-2')
+      expect(() => { kept.forgetAll() }).toThrow('could not be saved')
+      expect(noted[0]).toEqual(expect.objectContaining({ code: 'blocked' }))
+      expect(noted[0]?.summary).toContain('could not be read, which a restart may mend')
+    } finally {
+      chmodSync(fileOf(userData), 0o600)
+    }
+    expect(textOf(userData)).toBe(text)
+    expect(createUpdateKept({ userData, log: () => {} }).has('https://a.example', 'root-1')).toBe(true)
   })
 
   it('writes nothing over a file when the sixty-four copies it may have beside it are used up, and says so to a report', () => {
@@ -242,7 +278,7 @@ describe('a site whose version this build cannot read', () => {
     expect(existsSync(`${fileOf(userData)}.corrupt-64`)).toBe(false)
     expect(vi.mocked(writeFileAtomic)).not.toHaveBeenCalled()
     expect(lines.join('\n')).toContain('no copy could be kept')
-    expect(noted).toEqual([expect.objectContaining({ area: 'update-kept', code: 'blocked' })])
+    expect(noted.map((each) => each.code)).toEqual(['blocked', 'not-saved'])
   })
 
   it('writes nothing over a file it could neither read nor copy, and forgetting every site then says it could not be saved', () => {
@@ -259,6 +295,6 @@ describe('a site whose version this build cannot read', () => {
     expect(vi.mocked(writeFileAtomic)).not.toHaveBeenCalled()
     expect(lines.length).toBeGreaterThan(0)
     expect(lines.every((line) => line.startsWith('[update-kept]'))).toBe(true)
-    expect(noted).toEqual([expect.objectContaining({ area: 'update-kept', code: 'blocked' })])
+    expect(noted.map((each) => each.code)).toEqual(['blocked', 'not-saved'])
   })
 })
