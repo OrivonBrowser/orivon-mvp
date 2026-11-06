@@ -17,6 +17,8 @@ export interface PageContext {
   readonly available: boolean
   readonly keyring: boolean
   readonly accounts: readonly AccountRow[]
+  /** How many saved accounts the file keeps that this version does not use. */
+  readonly unreadable: number
   /** Counts what main announced changed under the page: a view that fetched at an earlier count fetches again. */
   readonly version: number
   request: <T>(type: string, body?: object) => Promise<T>

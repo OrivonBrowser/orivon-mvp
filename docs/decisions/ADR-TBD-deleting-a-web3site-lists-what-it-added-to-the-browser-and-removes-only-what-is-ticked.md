@@ -89,9 +89,11 @@ it would from its own page, with nothing of its own running or granted.
   row. The bundle it says it runs from stays among the bundles records name, and an install or update that would pin other files for its site is
   refused. A site never runs on the fly an integration it names, and a Delete does not forget that integration's code grants.
 - A record of the Account (specific) grants file this build cannot read is kept the same way and only holds: it is never listed or found, a Delete of the
-  site and Clear data forget only the grants this build reads, and no grant is made for the principal and site it names. The wallet's other files keep
-  what they cannot read in place as well: an account of the keystore (its seal is copied, never opened or sealed again), the pins and flags of the keys held
-  for installed Accounts, and the lines of the signing log. The Account whose pins cannot be read is held to no key and is answered by none, so it fails closed.
+  site and Clear data forget every grant this build reads, the records of that file it reads and keeps (a repeat, one past the limit) included, so none comes back
+  at the next start, while a record it cannot read stays and the log says how many; no grant is made for the principal and site such a record names. The wallet's
+  other files keep what they cannot read in place as well: an account of the keystore (its seal is copied, never opened or sealed again), the pins and flags of the
+  keys held for installed Accounts, and the lines of the signing log. The Account whose pins cannot be read is held to no key and is answered by none, so it fails
+  closed, and the pins of an Account are forgotten only while no row this build cannot read may be that Account.
 - A kept widget starts over like the site's next visit, since it runs as the site and the site's data is what the Delete removes.
 - The wait for the second press is longer for a site that has rows, and each tick starts it over.
 - A kept extension keeps looking at the site it came from for new versions, as it did before; the site's data being gone does not

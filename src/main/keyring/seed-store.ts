@@ -63,7 +63,10 @@ export interface SeedResolution {
   readonly persistent: boolean
 }
 
-/** The members of the file's JSON object whose keys this build does not write, exactly as the file has them, joined by commas. `text` is JSON that parsed as an object. */
+/**
+ * The members of the file's JSON object whose keys this build does not write, exactly as the file has them, joined by commas. `text` is JSON that parsed as an object.
+ * A scan of its own: this layer depends on the modules `README.md` lists, and the scan of the integrations stores is not among them.
+ */
 function otherMembers (text: string): string {
   const skipSpace = (from: number): number => {
     let at = from

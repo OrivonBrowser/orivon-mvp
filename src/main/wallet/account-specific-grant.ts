@@ -8,7 +8,7 @@ import { mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
 import { parsePrincipal } from '../../broker/policy/principal.js'
-import { NO_KEPT, composeKept, keepsName, scanKept, writtenList } from '../integrations/kept-list.js'
+import { NO_KEPT, composeKept, dropKept, keepsUnreadable, scanKept, writtenList } from '../integrations/kept-list.js'
 import type { KeptLayout, KeptShape } from '../integrations/kept-list.js'
 import { isRecord, readStoredFile } from '../integrations/stored-file.js'
 import { unknownMembers } from '../integrations/unread-rows.js'
@@ -170,7 +170,11 @@ export function createAccountSpecificGrants (filePath: string | null): AccountSp
     }
   }
 
-  /** Drops every grant `drop` names and says so; the file is rewritten only when a remembered one went. */
+  /**
+   * Drops every grant `drop` names, and with them the records of the file that this build reads and keeps all the same (one that repeats a grant, one past
+   * the limit): left there, the next start would read them as live. The file is rewritten only when a remembered grant or such a record went. Returns how many
+   * grants of the store went.
+   */
   function remove (drop: (grant: AccountSpecificGrant) => boolean): number {
     load()
     let count = 0
@@ -183,10 +187,20 @@ export function createAccountSpecificGrants (filePath: string | null): AccountSp
       count += 1
       if (grant.duration === 'remembered') wrote = true
     }
-    if (count === 0) return 0
+    const taken = dropKept<AccountSpecificGrant>(layout, drop)
+    if (taken.dropped > 0) {
+      layout = taken.layout
+      wrote = true
+    }
     if (wrote) writer?.schedule()
-    changed(origins)
+    if (count > 0) changed(origins)
     return count
+  }
+
+  /** Says how many records of the file that this build cannot read may belong to the site `origin` and stay in it: they grant nothing, and a Delete does not reach them. */
+  function reportUnreadable (origin: string): void {
+    const mine = layout.kept.filter((each) => each.record === undefined && each.text.includes(JSON.stringify(origin))).length
+    if (mine > 0) console.warn(`[orivon] ${String(mine)} Account (specific) grant records this build cannot read stay in the file after the Delete of their site; they grant nothing`)
   }
 
   return {
@@ -197,7 +211,7 @@ export function createAccountSpecificGrants (filePath: string | null): AccountSp
       const found = held.get(keyOf(principal, origin))
       if (found === undefined) return undefined
       if (found.declarationHash === declarationHash) return found
-      remove((grant) => grant === found)
+      remove((each) => each.principal === principal && each.origin === origin)
       return undefined
     },
 
@@ -205,8 +219,11 @@ export function createAccountSpecificGrants (filePath: string | null): AccountSp
       load()
       const kept = readGrant({ ...grant, duration: undefined })
       if (kept === undefined) return false
-      // A record of the file for this caller and site that cannot be read is not given a second beside it.
-      if (keepsName(layout, keyOf(grant.principal, grant.origin))) return false
+      // A record of the file for this caller and site that cannot be read is not given a second beside it; one that can be read is replaced.
+      if (keepsUnreadable(layout, keyOf(grant.principal, grant.origin))) return false
+      const replaced = dropKept<AccountSpecificGrant>(layout, (each) => each.principal === grant.principal && each.origin === grant.origin)
+      layout = replaced.layout
+      if (replaced.dropped > 0 && grant.duration === 'this-time') writer?.schedule()
       held.delete(keyOf(grant.principal, grant.origin))
       held.set(keyOf(grant.principal, grant.origin), { ...kept, duration: grant.duration })
       declines.delete(keyOf(grant.principal, grant.origin))
@@ -242,7 +259,9 @@ export function createAccountSpecificGrants (filePath: string | null): AccountSp
 
     forgetOrigin (origin) {
       for (const key of [...declines]) if (key.endsWith(`\n${origin}`)) declines.delete(key)
-      return remove((grant) => grant.origin === origin)
+      const count = remove((grant) => grant.origin === origin)
+      reportUnreadable(origin)
+      return count
     },
 
     forgetAll () {

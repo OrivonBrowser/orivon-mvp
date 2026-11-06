@@ -5,6 +5,10 @@ export const PRIVATE_HOW = 'To use it here, turn on Allow in private windows for
 export const PRIVATE_READ_ONLY = 'Accounts are created, shown and removed in a normal window.'
 export const NO_KEYRING = 'This computer has no OS keyring: this account lasts until you close Orivon.'
 export const INVALID_PHRASE = 'Not a valid recovery phrase'
+/** The line under the accounts when the file keeps saved accounts this version does not use, and what that means for them. */
+export const unreadableAccountsWords = (count: number): string => count === 1
+  ? 'One saved account is in a form this version of Orivon cannot use. It stays in the file as it is and is not listed here; a newer version may use it.'
+  : `${String(count)} saved accounts are in a form this version of Orivon cannot use. They stay in the file as they are and are not listed here; a newer version may use them.`
 export const SITES_PRIVATE = 'Addresses, connections and activity are kept in a normal window. Open the wallet there to see them.'
 
 const REASONS: Readonly<Record<string, string>> = {
@@ -12,6 +16,7 @@ const REASONS: Readonly<Record<string, string>> = {
   'invalid-phrase': INVALID_PHRASE,
   'invalid-label': 'That name cannot be used. Use one line of 1 to 100 characters.',
   'too-many': 'This browser already holds as many accounts as it can.',
+  'too-large': 'The file that holds your accounts is as large as this version of Orivon reads, so nothing was changed.',
   'not-saved': 'The account could not be saved, so nothing was changed.',
   'unreadable-file': 'The file that holds your accounts could not be read, so nothing was changed.',
   locked: 'Your keyring would not open this account. Unlock it and try again.',

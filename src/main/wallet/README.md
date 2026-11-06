@@ -122,11 +122,15 @@ seal. Taking a locked keyring for a first start would silently put a new account
 **An account this build cannot read stays in the file, and is never used.** One account that does not hold (a newer build wrote it, a hand edit left it,
 it repeats an id, it lies past the 64 the keystore reads) does not set the whole file aside: the others stay listed and usable, and every save writes it back as
 the file has it, in its place, with the keys of a readable account and of the file that this build does not know. A kept account is not listed, its seal is not
-opened (`phraseOf` and `phraseToSign` answer `unknown-account`), its sealed bytes are copied and never sealed again, and it counts against the 64, so a keystore
-full of them takes no new account. A new account is refused (`not-saved`) when its id is one a kept account says it has. A re-seal after a rotated key is made only
-for an account this build opened. The log says how many were kept and nothing of them. `account-key-pins.ts`, `account-specific-grant.ts` and the signing log keep
-what they cannot read the same way (`../integrations/README.md`): the Account whose pins cannot be read is held to no key and answered by none, and a seed file
-that cannot be read stays where it is (`../keyring/README.md`).
+opened (`phraseOf` and `phraseToSign` answer `unknown-account`) and its sealed bytes are copied and never sealed again. The 64 counts the accounts the keystore
+holds, not the ones kept: the size of the file bounds those, and a change that would take the file past what a start reads (1 MiB) is refused (`too-large`) and
+never written, since the next start would set the whole file aside. An account that lives in memory is written nowhere and never counts against the 64. A new account is refused (`not-saved`) when its id is one a
+kept account says it has. Of an id the file repeats, the first readable record is the account, here and in a private window that follows the file; removing the account removes every record of
+its id this build can read, so no second key takes the id over at the next start, while a record of that id this build cannot read stays. A re-seal after a rotated key is made only
+for an account this build opened, and the members of the file it does not know are written beside the new seal, so a member that describes the old one is out of date. The log says how many were kept, how
+many repeat an id, and nothing of them. When no account can be used and some are kept, the Account's health needs setup, and the accounts page says how many are kept. `account-key-pins.ts`, `account-specific-grant.ts` and the signing log keep
+what they cannot read the same way (`../integrations/README.md`): the Account whose pins cannot be read is held to no key and answered by none, its row says so after "Needs setup" and the log names the Account,
+and a seed file that cannot be read stays where it is (`../keyring/README.md`).
 
 **One writer, over the latest state.** Every change to the file (create, import, re-seal after a rotated key, and the rename
 and backed-up flag later) is a job in one queue, and each job writes the accounts held when it starts, copying every other
