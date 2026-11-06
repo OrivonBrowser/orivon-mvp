@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { ALLOWANCE_SENT_FAILURE, NOT_SENT_FAILURE } from '../executors/executor.js'
-import { ifItStopsWords, nowWords, paymentsViewOf, reasonWords } from '../payments-view.js'
+import { ifItStopsWords, MAX_UNREADABLE_SHOWN, nowWords, paymentsViewOf, reasonWords, SWAPS_WAIT_WORDS } from '../payments-view.js'
 import type { StopReason } from '../in-progress-model.js'
 import { heldOf, legOf, paymentOf, storedLeg } from './payments-fixture.js'
 
-const none = { parked: new Map<string, StopReason>(), unreadable: [] as string[] }
+const none = { parked: new Map<string, StopReason>(), unreadable: 0 }
 const ID = 'a1b2c3d4e5f60718'
 
 describe('the words of a payment in progress', () => {
@@ -54,7 +54,7 @@ describe('the words of a payment in progress', () => {
   })
 
   it('shows a record it could not read as a card to dismiss, and shows nothing of what it held', () => {
-    const view = paymentsViewOf([], { ...none, unreadable: ['{"secret":"x"}'] })
+    const view = paymentsViewOf([], { ...none, unreadable: 1 })
     expect(view.items).toEqual([{ id: 'unreadable-0', title: 'A saved payment', status: 'stopped', legs: [], now: 'Orivon could not read this saved payment, so it did nothing with it.', ifItStops: 'Nothing was done with it.', actions: ['dismiss'] }])
     expect(JSON.stringify(view)).not.toContain('secret')
   })
@@ -75,8 +75,31 @@ describe('the words of a payment in progress', () => {
     expect(paymentsViewOf([due], { ...none, parked: new Map<string, StopReason>([[ID, 'waiting-refund']]) }).items[0]?.now).toBe('Now: your refund is waiting for your signature')
   })
 
+  it('names the first saved payments it cannot read and counts the rest in the last, so a file of thousands is a short list', () => {
+    const view = paymentsViewOf([], { ...none, unreadable: 500 })
+    expect(view.items).toHaveLength(MAX_UNREADABLE_SHOWN)
+    expect(view.items.map((item) => item.id)).toEqual(Array.from({ length: MAX_UNREADABLE_SHOWN }, (_, at) => `unreadable-${String(at)}`))
+    expect(view.items.slice(0, -1).every((item) => !item.now.includes('500'))).toBe(true)
+    expect(view.items.at(-1)?.now).toContain('500 could not be read in all')
+  })
+
+  it('says a payment waits for the file of Lightning swaps instead of offering Ask again, because nothing the person does reads that file', () => {
+    const due = paymentOf({ legs: [storedLeg({ state: 'refund-pending', held: heldOf({ phase: 'refund-pending', refundAfterBlock: 870_123 }) })] })
+    expect(paymentsViewOf([due], { ...none, swapsWait: new Set([ID]) }).items[0]).toMatchObject({ status: 'waiting', now: SWAPS_WAIT_WORDS, ifItStops: 'If it stops: refund after block 870123', actions: [] })
+    expect(paymentsViewOf([due], { ...none, swapsWait: new Set() }).items[0]?.now).not.toBe(SWAPS_WAIT_WORDS)
+  })
+
+  it('names a file of payments left as it is, and swaps kept unread, each once and with nothing to press', () => {
+    const view = paymentsViewOf([], { ...none, fileBlocked: true, keptSwaps: 1 })
+    expect(view.items.map((item) => [item.id, item.actions])).toEqual([['payments-file', []], ['kept-swaps', []]])
+    expect(view.items[1]?.now).toContain('1 record')
+    expect(view.items[1]?.now).not.toContain('records')
+    expect(paymentsViewOf([], { ...none, keptSwaps: 3 }).items[0]?.now).toContain('3 records')
+    expect(paymentsViewOf([], none).items).toEqual([])
+  })
+
   it('has Orivon\'s own sentence for every reason and every state, and never a service\'s text', () => {
-    for (const reason of ['rejected', 'interrupted', 'check-failed', 'rule-broken', 'pays-less', 'deadline-passed', 'delivered-less', 'quote-unavailable', 'network-failed', 'no-executor', 'waiting-signature', 'waiting-refund', 'waiting-refund-account', 'slow', 'unreadable'] as const) expect(reasonWords(reason)).toMatch(/^[a-z]/)
+    for (const reason of ['rejected', 'interrupted', 'check-failed', 'rule-broken', 'pays-less', 'deadline-passed', 'delivered-less', 'quote-unavailable', 'network-failed', 'no-executor', 'waiting-signature', 'waiting-refund', 'waiting-refund-account', 'slow', 'unreadable', 'waiting-swaps-file'] as const) expect(reasonWords(reason)).toMatch(/^[a-z]/)
     for (const state of ['quoted', 'awaiting-signature', 'broadcast', 'confirming', 'done', 'failed', 'refund-pending', 'refunded'] as const) expect(nowWords(storedLeg({ state }), 0).length).toBeGreaterThan(0)
   })
 })

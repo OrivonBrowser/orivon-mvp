@@ -7,7 +7,7 @@ import { NOT_SENT_FAILURE } from './executors/executor.js'
 import type { StopReason, StoredLeg, StoredPayment } from './in-progress-model.js'
 import { isFinishedState } from './leg-states.js'
 
-export type ProblemReason = StopReason | 'slow' | 'unreadable'
+export type ProblemReason = StopReason | 'slow' | 'unreadable' | 'waiting-swaps-file'
 
 const REASON_WORDS: Readonly<Record<ProblemReason, string>> = {
   rejected: 'you declined a step',
@@ -24,7 +24,8 @@ const REASON_WORDS: Readonly<Record<ProblemReason, string>> = {
   'waiting-refund': 'your refund is waiting for your signature',
   'waiting-refund-account': 'your refund waits for the Account the swap was made with to be the main Account',
   slow: 'a step is taking longer than expected',
-  unreadable: 'a saved payment could not be read'
+  unreadable: 'a saved payment could not be read',
+  'waiting-swaps-file': 'the file of Lightning swaps cannot be read yet, so a swap cannot be followed or refunded'
 }
 
 export const reasonWords = (reason: ProblemReason): string => REASON_WORDS[reason]
@@ -117,13 +118,26 @@ function refundAccountWords (name: string | undefined): string {
   return `Now: your refund waits for ${who} this swap was made with. Make it the main Account to sign the refund, then use Ask again.`
 }
 
+/** How many saved payments this version could not read the panel names one by one; the others are named as these are dismissed. */
+export const MAX_UNREADABLE_SHOWN = 8
+
+export const SWAPS_WAIT_WORDS = 'Now: Orivon cannot read its file of Lightning swaps yet, so it cannot follow or refund this swap. It reads the file again every minute and goes on by itself once it can; if it stays like this, close any program that holds boltz-swaps.json, or mend it.'
+
+const keptSwapsWords = (count: number): string => `Orivon's file of Lightning swaps holds ${String(count)} ${count === 1 ? 'record' : 'records'} this version cannot read, so ${count === 1 ? 'it is' : 'they are'} kept as written and never refunded here.`
+
 export interface ViewContext {
   /** Payments whose leg waits for the person, by the reason it was parked: asked once this launch and answered with no decision. */
   readonly parked: ReadonlyMap<string, StopReason>
   /** The Account a parked refund waits for, by payment id, for a swap that kept its name. */
   readonly accounts?: ReadonlyMap<string, string>
-  /** Records that could not be read, by the id the panel names them with. */
-  readonly unreadable: readonly string[]
+  /** How many saved payments could not be read, which the panel names by `unreadable-<n>`. */
+  readonly unreadable: number
+  /** Payments whose current leg waits for the file of Lightning swaps to be readable, by payment id. */
+  readonly swapsWait?: ReadonlySet<string>
+  /** How many records of the file of Lightning swaps are kept unread. */
+  readonly keptSwaps?: number
+  /** The file of payments in progress is left as it is, being neither readable nor set aside. */
+  readonly fileBlocked?: boolean
 }
 
 const isActive = (payment: StoredPayment): boolean => payment.legs.some((stored) => !isFinishedState(stored.state)) && !payment.legs.some((stored) => stored.state === 'failed')
@@ -131,6 +145,7 @@ const isActive = (payment: StoredPayment): boolean => payment.legs.some((stored)
 function itemOf (payment: StoredPayment, context: ViewContext): PaymentItemView {
   const reason = context.parked.get(payment.id)
   const parked = reason !== undefined
+  const waitsOnFile = context.swapsWait?.has(payment.id) === true
   const legs = payment.legs.map((stored) => ({ icon: icon(stored, parked), text: legText(stored.leg) }))
   const title = `${payment.amount} ${payment.unit.symbol} to ${siteWords(payment.payer)}`
   const failedAt = payment.legs.findIndex((stored) => stored.state === 'failed')
@@ -146,9 +161,9 @@ function itemOf (payment: StoredPayment, context: ViewContext): PaymentItemView 
   return {
     id: payment.id,
     title,
-    status: finished ? (refunded ? 'stopped' : 'done') : parked ? 'waiting' : 'active',
+    status: finished ? (refunded ? 'stopped' : 'done') : parked || waitsOnFile ? 'waiting' : 'active',
     legs,
-    now: finished ? nowWords(current, at) : reason === 'waiting-refund-account' ? refundAccountWords(context.accounts?.get(payment.id)) : reason === 'waiting-signature' && refundAt === -1 ? 'Now: waiting for your signature' : parked && refundAt === -1 ? `It is waiting: ${reasonWords(reason)}.` : nowWords(current, at),
+    now: waitsOnFile ? SWAPS_WAIT_WORDS : finished ? nowWords(current, at) : reason === 'waiting-refund-account' ? refundAccountWords(context.accounts?.get(payment.id)) : reason === 'waiting-signature' && refundAt === -1 ? 'Now: waiting for your signature' : parked && refundAt === -1 ? `It is waiting: ${reasonWords(reason)}.` : nowWords(current, at),
     ifItStops: ifItStopsWords(current),
     actions: parked ? ['ask-again'] : finished && refunded ? ['dismiss'] : []
   }
@@ -156,6 +171,13 @@ function itemOf (payment: StoredPayment, context: ViewContext): PaymentItemView 
 
 export function paymentsViewOf (payments: readonly StoredPayment[], context: ViewContext): PaymentsView {
   const items = payments.map((payment) => itemOf(payment, context))
-  const unreadable = context.unreadable.map((_, at): PaymentItemView => ({ id: `unreadable-${String(at)}`, title: 'A saved payment', status: 'stopped', legs: [], now: 'Orivon could not read this saved payment, so it did nothing with it.', ifItStops: 'Nothing was done with it.', actions: ['dismiss'] }))
-  return { items: [...items, ...unreadable], active: payments.filter((payment) => isActive(payment)).length }
+  const shown = Math.min(context.unreadable, MAX_UNREADABLE_SHOWN)
+  const more = context.unreadable > shown ? ` ${String(context.unreadable)} could not be read in all; the rest show as these are dismissed.` : ''
+  const unreadable = Array.from({ length: shown }, (_, at): PaymentItemView => ({ id: `unreadable-${String(at)}`, title: 'A saved payment', status: 'stopped', legs: [], now: `Orivon could not read this saved payment, so it did nothing with it.${at === shown - 1 ? more : ''}`, ifItStops: 'Nothing was done with it.', actions: ['dismiss'] }))
+  const kept = context.keptSwaps ?? 0
+  const notes: PaymentItemView[] = [
+    ...(context.fileBlocked === true ? [{ id: 'payments-file', title: 'Saved payments', status: 'stopped' as const, legs: [], now: 'Orivon could not read or set aside its file of payments in progress, so it starts no payment and writes nothing over it. Mend or remove payments/in-progress.json in your profile folder and restart Orivon.', ifItStops: 'Nothing was done with it.', actions: [] }] : []),
+    ...(kept === 0 ? [] : [{ id: 'kept-swaps', title: 'Lightning swaps', status: 'stopped' as const, legs: [], now: keptSwapsWords(kept), ifItStops: 'If coins were locked to one of them, a version of Orivon that can read it can refund them.', actions: [] }])
+  ]
+  return { items: [...items, ...unreadable, ...notes], active: payments.filter((payment) => isActive(payment)).length }
 }

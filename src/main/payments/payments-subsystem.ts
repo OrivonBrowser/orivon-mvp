@@ -82,6 +82,8 @@ export interface PaymentsServices {
   readonly priority: () => readonly string[]
   /** What the Integrations page reads and changes of the rules. */
   readonly ruleSettings: PaymentRulesSettings
+  /** The file of Lightning swaps: why it cannot be read now, and how many of its records are kept unread. */
+  readonly swapsFile: { readonly blocked: () => string | undefined, readonly kept: () => number }
 }
 
 export interface PaymentsOptions {
@@ -208,7 +210,8 @@ export function createPaymentsServices (options: PaymentsOptions): PaymentsServi
     portsFor,
     rules: rules.rules,
     priority: registry.priority,
-    ruleSettings
+    ruleSettings,
+    swapsFile: { blocked: boltzSwaps.blocked, kept: boltzSwaps.kept }
   }
 }
 
@@ -284,7 +287,7 @@ export const paymentsSubsystem: Subsystem = {
       receiptsProvable: () => devReceiptsProvable() || (environment?.receiptsProvable() ?? false),
       now: Date.now,
       strike: (principal, reason) => { ctx.integrationHost?.lifetime.strike(principal, 'malformed', reason) },
-      rules: createPaymentRulesStore({ path: ctx.privateSession ? null : paymentRulesPath(ctx.app.getPath('userData')) }),
+      rules: createPaymentRulesStore({ path: ctx.privateSession ? null : paymentRulesPath(ctx.app.getPath('userData')), noteProblem: (problem) => { noteProblem({ area: 'payments', ...problem }) } }),
       ...(ctx.privateSession ? {} : { dir: join(ctx.app.getPath('userData'), 'payments') }),
       boltzNetwork: boltzTestUrl() === undefined ? 'mainnet' : 'regtest'
     })
@@ -304,6 +307,8 @@ export const paymentsSubsystem: Subsystem = {
       tabIsLive: (sender, origin) => environment?.tabIsLive(sender, origin) ?? false,
       now: Date.now,
       delay: realDelay,
+      swapsFile: services.swapsFile,
+      noteProblem: (problem) => { noteProblem({ area: 'payments', ...problem }) },
       ...(dev?.pollMs === undefined ? {} : { pollMs: dev.pollMs })
     })
     const made = runner

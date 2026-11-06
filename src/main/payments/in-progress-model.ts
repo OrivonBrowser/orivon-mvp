@@ -1,6 +1,6 @@
 // What a payment in progress is, as the runner keeps it and as the file holds it, and the reading of that file. The file is untrusted
 // input: a same-user process or a torn write can shape it, so every field is checked against the shape this version writes, and what
-// does not fit is an unreadable record that is kept aside and shown, never acted on. Nothing here performs I/O.
+// does not fit is an unreadable record that stays in the file as it was written, through every save, and is never acted on. Nothing here performs I/O.
 import { parsePrincipal } from '../../broker/policy/principal.js'
 import { readAsset, readDuration, readFee, readStoppers, readText } from '../../payments/check-quote.js'
 import type { PreparedLeg } from '../../payments/facilitator.js'
@@ -9,11 +9,15 @@ import { RULE_KINDS } from '../../payments/rules.js'
 import type { Leg } from '../../payments/types.js'
 import { CUSTODIES, MECHANISMS } from '../../payments/types.js'
 import { isUnits, MAX_UNITS } from '../../payments/units.js'
+import { composeKept, NO_KEPT, scanKept, writtenList } from '../integrations/kept-list.js'
+import type { KeptLayout, KeptShape } from '../integrations/kept-list.js'
+import { unknownMembers } from '../integrations/unread-rows.js'
 import type { Expected, LegPhase, LegState } from './executors/executor.js'
 import { THORCHAIN_EXECUTOR_ID } from './executors/thorchain-state.js'
 import type { SwapApproval, SwapChain, SwapDeposit, SwapPayout, SwapProgress, ThorchainState } from './executors/thorchain-state.js'
 import type { RunState } from './leg-states.js'
 import { RUN_STATES } from './leg-states.js'
+import { legacyItems } from './kept-file.js'
 
 /** Why a leg ended or waits, as a fixed code. Each has Orivon's own words (`payments-view.ts`); a service's error text is never kept. */
 export const STOP_REASONS = ['rejected', 'interrupted', 'check-failed', 'rule-broken', 'pays-less', 'deadline-passed', 'delivered-less', 'quote-unavailable', 'network-failed', 'no-executor', 'waiting-signature', 'waiting-refund', 'waiting-refund-account'] as const
@@ -52,8 +56,6 @@ export interface StoredPayment {
 export const MAX_PAYMENTS = 16
 export const MAX_ACTIVE = 4
 export const MAX_FILE_BYTES = 1_048_576
-export const MAX_UNREADABLE = 8
-const MAX_RAW_ENTRY = 16_384
 
 const ID = /^[0-9a-f]{16}$/
 const HEX = /^(?:[0-9a-f]{2})+$/
@@ -268,12 +270,6 @@ function readStoredLeg (value: unknown, knownExecutors: ReadonlySet<string>): St
   return { leg, destination, ...(refund === undefined ? {} : { refund }), ...(prepared === undefined ? {} : { prepared }), state: runState, ...(held === undefined ? {} : { held }), ...(stop === undefined ? {} : { stop: stop as StopReason }), since: value['since'] as number }
 }
 
-export interface ReadEntry {
-  readonly payment?: StoredPayment
-  /** A record this version cannot read: kept as it was, never acted on. */
-  readonly unreadable?: string
-}
-
 export function readPayment (value: unknown, knownExecutors: ReadonlySet<string>): StoredPayment | undefined {
   if (!isObject(value) || typeof value['id'] !== 'string' || !ID.test(value['id'])) return undefined
   const { payer, unit, amount, waived, createdAt, deadlineAt, legs } = value
@@ -290,30 +286,16 @@ export function readPayment (value: unknown, knownExecutors: ReadonlySet<string>
 
 export interface ReadFile {
   readonly payments: readonly StoredPayment[]
-  /** Raw text of records that could not be read, each cut to a bound. */
-  readonly unreadable: readonly string[]
+  /** What the file keeps that this version does not read (a record, a repeat, one past the room, the keys it does not know), and where it stands, for the next write. */
+  readonly layout: KeptLayout
   /** The whole file could not be read: not JSON, not this version's shape, or past the size bound. */
   readonly whole: boolean
 }
 
-export const EMPTY_FILE: ReadFile = { payments: [], unreadable: [], whole: false }
+export const EMPTY_FILE: ReadFile = { payments: [], layout: NO_KEPT, whole: false }
 
-export function readFile (text: string, knownExecutors: ReadonlySet<string>): ReadFile {
-  if (text.length > MAX_FILE_BYTES) return { ...EMPTY_FILE, whole: true }
-  let parsed: unknown
-  try { parsed = JSON.parse(text) } catch { return { ...EMPTY_FILE, whole: true } }
-  if (!isObject(parsed) || parsed['version'] !== 1 || !Array.isArray(parsed['payments'])) return { ...EMPTY_FILE, whole: true }
-  const payments: StoredPayment[] = []
-  const unreadable: string[] = []
-  const unread = parsed['unreadable']
-  if (Array.isArray(unread)) for (const raw of unread) if (typeof raw === 'string' && unreadable.length < MAX_UNREADABLE) unreadable.push(raw.slice(0, MAX_RAW_ENTRY))
-  for (const entry of parsed['payments']) {
-    const payment = readPayment(entry, knownExecutors)
-    if (payment !== undefined && payments.length < MAX_PAYMENTS && !payments.some((other) => other.id === payment.id)) payments.push(payment)
-    else if (unreadable.length < MAX_UNREADABLE) unreadable.push(JSON.stringify(entry ?? null).slice(0, MAX_RAW_ENTRY))
-  }
-  return { payments, unreadable, whole: false }
-}
+const FILE_KEYS: ReadonlySet<string> = new Set(['version', 'payments'])
+const PAYMENT_KEYS: ReadonlySet<string> = new Set(['id', 'payer', 'unit', 'amount', 'waived', 'createdAt', 'deadlineAt', 'legs'])
 
 const bigintText = (value: bigint): string => value.toString()
 
@@ -321,14 +303,48 @@ function legJson (leg: Leg): unknown {
   return { ...leg, input: bigintText(leg.input), output: bigintText(leg.output), fee: { asset: leg.fee.asset, amount: bigintText(leg.fee.amount) } }
 }
 
-export function fileText (payments: readonly StoredPayment[], unreadable: readonly string[]): string {
-  const out = payments.map((payment) => ({
+/** A payment as the file holds it: amounts as decimal text. */
+function paymentJson (payment: StoredPayment): unknown {
+  return {
     ...payment,
     legs: payment.legs.map((stored) => ({
       ...stored,
       leg: legJson(stored.leg),
       ...(stored.prepared === undefined ? {} : { prepared: { ...stored.prepared, input: bigintText(stored.prepared.input), output: bigintText(stored.prepared.output), fee: { asset: stored.prepared.fee.asset, amount: bigintText(stored.prepared.fee.amount) } } })
     }))
-  }))
-  return `${JSON.stringify({ version: 1, payments: out, unreadable })}\n`
+  }
 }
+
+/** How the list of payments is read and written. At most `MAX_PAYMENTS` are read, the newest; the others are kept as written, as is a payment whose id an earlier one has. */
+function paymentShape (knownExecutors: ReadonlySet<string>): KeptShape<StoredPayment> {
+  return {
+    read: (value) => readPayment(value, knownExecutors),
+    keyOf: (payment) => payment.id,
+    nameOf: (value) => isObject(value) && typeof value['id'] === 'string' ? value['id'] : undefined,
+    known: PAYMENT_KEYS,
+    // A payment keeps the keys it does not know through every change of its legs, and not into a payment written anew.
+    fingerprintOf: (payment) => `${payment.id}\n${String(payment.createdAt)}`,
+    write: (payment) => JSON.stringify(paymentJson(payment)),
+    limit: { max: MAX_PAYMENTS, keep: 'last' }
+  }
+}
+
+export function readFile (text: string, knownExecutors: ReadonlySet<string>): ReadFile {
+  if (text.length > MAX_FILE_BYTES) return { ...EMPTY_FILE, whole: true }
+  let parsed: unknown
+  try { parsed = JSON.parse(text) } catch { return { ...EMPTY_FILE, whole: true } }
+  if (!isObject(parsed) || parsed['version'] !== 1 || !Array.isArray(parsed['payments'])) return { ...EMPTY_FILE, whole: true }
+  // The records an earlier version kept as text join the list they stood beside, so a record is read, or kept, whichever list held it.
+  const older = Array.isArray(parsed['unreadable'])
+  const items = [...writtenList(parsed['payments'], text, 'payments'), ...legacyItems(parsed['unreadable'])]
+  const { records, layout } = scanKept(paymentShape(knownExecutors), items, unknownMembers(undefined, text, older ? new Set([...FILE_KEYS, 'unreadable']) : FILE_KEYS))
+  return { payments: records, layout, whole: false }
+}
+
+/** The text of the file for `payments` and the records `kept` holds, and the layout that text has. */
+export function composeFile (payments: readonly StoredPayment[], kept: KeptLayout): { readonly text: string, readonly layout: KeptLayout } {
+  const composed = composeKept(paymentShape(new Set()), payments, kept)
+  return { text: `{"version":1,"payments":[${composed.parts.join(',')}]${kept.top === '' ? '' : `,${kept.top}`}}\n`, layout: composed.layout }
+}
+
+export const fileText = (payments: readonly StoredPayment[], kept: KeptLayout = NO_KEPT): string => composeFile(payments, kept).text

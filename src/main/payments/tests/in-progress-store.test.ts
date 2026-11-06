@@ -2,7 +2,7 @@ import { chmodSync, existsSync, mkdtempSync, readdirSync, readFileSync, statSync
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { fileText, MAX_FILE_BYTES, MAX_PAYMENTS, MAX_UNREADABLE, readFile, readHeld } from '../in-progress-model.js'
+import { fileText, MAX_FILE_BYTES, MAX_PAYMENTS, readFile, readHeld } from '../in-progress-model.js'
 import { IN_PROGRESS_ASIDE_PREFIX, IN_PROGRESS_FILE, openInProgressStore } from '../in-progress-store.js'
 import { heldOf, legOf, NOW, paymentOf, storedLeg } from './payments-fixture.js'
 
@@ -12,24 +12,25 @@ const broadcast = paymentOf({ legs: [storedLeg({ state: 'broadcast', held: heldO
 
 describe('the file of payments in progress', () => {
   it('reads back what it wrote, amounts and all', () => {
-    const read = readFile(fileText([broadcast], []), KNOWN)
-    expect(read).toEqual({ payments: [broadcast], unreadable: [], whole: false })
+    const read = readFile(fileText([broadcast]), KNOWN)
+    expect(read).toMatchObject({ payments: [broadcast], whole: false })
+    expect(read.layout.kept).toEqual([])
   })
 
   it('reads back the deadline of a payment, and a payment with none', () => {
     const late = paymentOf({ id: '0123456789abcdef', deadlineAt: NOW + 600_000, legs: broadcast.legs })
-    expect(readFile(fileText([late, broadcast], []), KNOWN).payments).toEqual([late, broadcast])
-    expect(readFile(fileText([late], []), KNOWN).payments[0]?.deadlineAt).toBe(NOW + 600_000)
-    expect(readFile(fileText([broadcast], []), KNOWN).payments[0]).not.toHaveProperty('deadlineAt')
+    expect(readFile(fileText([late, broadcast]), KNOWN).payments).toEqual([late, broadcast])
+    expect(readFile(fileText([late]), KNOWN).payments[0]?.deadlineAt).toBe(NOW + 600_000)
+    expect(readFile(fileText([broadcast]), KNOWN).payments[0]).not.toHaveProperty('deadlineAt')
   })
 
   it('keeps a record it cannot read as text, with the rest of the file intact', () => {
-    const text = JSON.parse(fileText([broadcast], []))
+    const text = JSON.parse(fileText([broadcast]))
     text.payments.push({ id: 'not-hex', legs: [] })
     const read = readFile(JSON.stringify(text), KNOWN)
     expect(read.payments).toEqual([broadcast])
-    expect(read.unreadable).toEqual([JSON.stringify({ id: 'not-hex', legs: [] })])
-    expect(JSON.parse(fileText(read.payments, read.unreadable)).unreadable).toEqual(read.unreadable)
+    expect(read.layout.kept.map((each) => each.text)).toEqual([JSON.stringify({ id: 'not-hex', legs: [] })])
+    expect(JSON.parse(fileText(read.payments, read.layout)).payments).toEqual(text.payments)
   })
 
   it.each([
@@ -39,13 +40,13 @@ describe('the file of payments in progress', () => {
     ['payments that are not a list', JSON.stringify({ version: 1, payments: {} })],
     ['a file past the size bound', ' '.repeat(MAX_FILE_BYTES + 1)]
   ])('treats %s as a file that cannot be read as a whole', (_name, text) => {
-    expect(readFile(text, KNOWN)).toEqual({ payments: [], unreadable: [], whole: true })
+    expect(readFile(text, KNOWN)).toMatchObject({ payments: [], whole: true })
   })
 
   it('refuses a leg that names an executor this build does not have', () => {
-    const read = readFile(fileText([broadcast], []), new Set(['other']))
+    const read = readFile(fileText([broadcast]), new Set(['other']))
     expect(read.payments).toEqual([])
-    expect(read.unreadable).toHaveLength(1)
+    expect(read.layout.kept).toHaveLength(1)
   })
 
   it.each([
@@ -71,22 +72,22 @@ describe('the file of payments in progress', () => {
     ['a deadline that is null', (p: Record<string, any>) => { p.deadlineAt = null }],
     ['a confirmation count that is not a count', (p: Record<string, any>) => { p.legs[0].held.confirmations = { have: -1, need: 3 } }]
   ])('does not read %s', (_name, damage) => {
-    const file = JSON.parse(fileText([broadcast], []))
+    const file = JSON.parse(fileText([broadcast]))
     damage(file.payments[0])
     const read = readFile(JSON.stringify(file), KNOWN)
     expect(read.payments).toEqual([])
-    expect(read.unreadable).toHaveLength(1)
+    expect(read.layout.kept).toHaveLength(1)
   })
 
   it('reads nothing twice, and never past the bounds on payments and kept text', () => {
-    const duplicate = JSON.parse(fileText([broadcast, broadcast], []))
+    const duplicate = JSON.parse(fileText([broadcast, broadcast]))
     expect(readFile(JSON.stringify(duplicate), KNOWN).payments).toHaveLength(1)
     const many = Array.from({ length: MAX_PAYMENTS + 3 }, (_, at) => paymentOf({ id: at.toString(16).padStart(16, '0') }))
-    const read = readFile(fileText(many, []), KNOWN)
+    const read = readFile(fileText(many), KNOWN)
     expect(read.payments).toHaveLength(MAX_PAYMENTS)
-    expect(read.unreadable).toHaveLength(3)
-    const junk = JSON.stringify({ version: 1, payments: Array.from({ length: MAX_UNREADABLE + 4 }, () => 5), unreadable: [] })
-    expect(readFile(junk, KNOWN).unreadable).toHaveLength(MAX_UNREADABLE)
+    expect(read.layout.kept).toHaveLength(3)
+    const junk = JSON.stringify({ version: 1, payments: Array.from({ length: 40 }, () => 5) })
+    expect(readFile(junk, KNOWN).layout.kept).toHaveLength(40)
   })
 
   it('drops a field of the executor state this version does not know', () => {
@@ -97,9 +98,9 @@ describe('the file of payments in progress', () => {
   it('reads a leg whose destination is a Lightning invoice, and not a text that merely starts like one', () => {
     const invoice = `lnbc1${'q'.repeat(300)}`
     const lightning = paymentOf({ legs: [storedLeg({ destination: invoice })] })
-    expect(readFile(fileText([lightning], []), KNOWN).payments).toEqual([lightning])
+    expect(readFile(fileText([lightning]), KNOWN).payments).toEqual([lightning])
     for (const bad of [`LNBC1${'Q'.repeat(300)}`, `ln${'q'.repeat(4091)}`, 'ln bc1', `lnbc1${'q'.repeat(300)}\n`]) {
-      expect(readFile(fileText([paymentOf({ legs: [storedLeg({ destination: bad })] })], []), KNOWN).payments).toEqual([])
+      expect(readFile(fileText([paymentOf({ legs: [storedLeg({ destination: bad })] })]), KNOWN).payments).toEqual([])
     }
   })
 
@@ -115,14 +116,14 @@ describe('the store', () => {
     const dir = join(dirOf(), 'payments')
     const store = openInProgressStore({ dir, knownExecutors: KNOWN, log: () => {} })
     expect(store.loaded.payments).toEqual([])
-    expect(store.write([broadcast], ['kept'])).toBe(true)
+    expect(store.write([broadcast])).toBe(true)
     expect(readdirSync(dir)).toEqual([IN_PROGRESS_FILE])
     if (process.platform !== 'win32') {
       expect(statSync(join(dir, IN_PROGRESS_FILE)).mode & 0o777).toBe(0o600)
       expect(statSync(dir).mode & 0o777).toBe(0o700)
     }
     const again = openInProgressStore({ dir, knownExecutors: KNOWN, log: () => {} })
-    expect(again.loaded).toEqual({ payments: [broadcast], unreadable: ['kept'], whole: false })
+    expect(again.loaded).toEqual({ payments: [broadcast], whole: false })
   })
 
   it('sets a file it cannot read as a whole aside and starts with none', () => {
@@ -138,7 +139,7 @@ describe('the store', () => {
 
   it('writes nothing when it was given no folder', () => {
     const store = openInProgressStore({ knownExecutors: KNOWN, log: () => {} })
-    expect(store.write([broadcast], [])).toBe(true)
+    expect(store.write([broadcast])).toBe(true)
     expect(store.loaded.payments).toEqual([])
   })
 
@@ -147,6 +148,6 @@ describe('the store', () => {
     const dir = dirOf()
     const store = openInProgressStore({ dir, knownExecutors: KNOWN, log: () => {} })
     chmodSync(dir, 0o500)
-    try { expect(store.write([broadcast], [])).toBe(false) } finally { chmodSync(dir, 0o700) }
+    try { expect(store.write([broadcast])).toBe(false) } finally { chmodSync(dir, 0o700) }
   })
 })
