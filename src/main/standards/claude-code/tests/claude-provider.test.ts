@@ -5,7 +5,7 @@ import { failureError } from '../../model-providers/failure-kinds.js'
 import { createModelHealth } from '../../model-providers/model-health.js'
 import { createClaudeProvider } from '../claude-provider.js'
 import { launchArguments } from '../launch-args.js'
-import { CLAUDE_CODE_ID, CLAUDE_MODELS, KILL_GRACE_MS, MAX_INSTRUCTIONS_CHARS } from '../limits.js'
+import { CLAUDE_CODE_ID, CLAUDE_METER_OVERHEAD, CLAUDE_MODELS, KILL_GRACE_MS, MAX_INSTRUCTIONS_CHARS } from '../limits.js'
 import { createSessionManager } from '../session-manager.js'
 import type { SessionManager } from '../session-manager.js'
 import { TIME_TOOL, alive, assistant, context, fixtureRun, read, request, toolResult, until, user } from './fixture-support.js'
@@ -67,6 +67,30 @@ describe('an answer', () => {
     expect(ledger.entries()).toEqual([expect.objectContaining({ provider: CLAUDE_CODE_ID, model: 'haiku', caller: 'site:https://one.eth', destination: 'https://api.anthropic.com', outcome: 'end', inputTokens: 10, outputTokens: 4 })])
     expect(JSON.stringify(ledger.entries())).not.toMatch(/script:plain|Hello|Answer briefly/)
     expect(health.stateOf(CLAUDE_CODE_ID)).toBe('connected')
+  })
+
+  it('says what each call is counted for besides its request, for a budget that is not told what the call used', () => {
+    expect(provider.meterOverhead).toBe(CLAUDE_METER_OVERHEAD)
+  })
+
+  it('cuts an answer that passes the output its request allows, ends the program as a cancel does, and counts the input the program read and the output written', async () => {
+    const answer = await respond(request([user('script:long:100')], { maxOutputTokens: 20 }))
+    expect(answer.error).toBeUndefined()
+    expect(answer.items.filter((item) => item.type === 'text')).toHaveLength(6)
+    expect(answer.final).toEqual({ stopReason: 'length', usage: { inputTokens: 10, outputTokens: 20 } })
+    const pid = run.starts()[0]?.pid ?? 0
+    expect(await until(() => !alive(pid))).toBe(true)
+    expect(manager.open()).toBe(0)
+    expect(ledger.entries()).toEqual([expect.objectContaining({ outcome: 'length', inputTokens: 10, outputTokens: 20 })])
+    expect(health.stateOf(CLAUDE_CODE_ID)).toBe('connected')
+  })
+
+  it('cuts an answer of a request that names no limit at the standard\'s default of 8,192 tokens', async () => {
+    const answer = await respond(request([user('script:long:3000')]))
+    expect(answer.final).toMatchObject({ stopReason: 'length', usage: { inputTokens: 10 } })
+    expect(answer.final?.usage.outputTokens).toBeGreaterThanOrEqual(8192)
+    expect(answer.final?.usage.outputTokens).toBeLessThan(8200)
+    expect(answer.items.filter((item) => item.type === 'text').length).toBeLessThan(3000)
   })
 
   it('lists the models it offers, each able to call tools', async () => {

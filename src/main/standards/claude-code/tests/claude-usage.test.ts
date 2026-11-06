@@ -1,15 +1,17 @@
 // What a call of `LLM_0_1` reports it used when the Claude Code program answers it: the metering of a grant and the call record both read it.
 // The events here have the shape the program prints (the counts are those of two recorded runs: one answer, and one answer that calls a tool),
 // fed to the reader of an answer with no process behind it.
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import type { ModelFinal, ModelItem } from '../../model-providers/model-types.js'
+import { inputWeight } from '../../../../standards/meter.js'
+import type { ModelItem } from '../../model-providers/model-types.js'
 import { finalUsage, laterUsage } from '../cli-events.js'
 import type { CliEvent } from '../cli-events.js'
 import { readSegment } from '../claude-segment.js'
-import type { SegmentSession } from '../claude-segment.js'
+import type { SegmentFinal, SegmentSession } from '../claude-segment.js'
 import { EventQueue } from '../event-queue.js'
 import type { SessionEvent } from '../claude-session.js'
-import { BRIDGE_TOOL_PREFIX } from '../limits.js'
+import { BRIDGE_TOOL_PREFIX, CLAUDE_METER_OVERHEAD, MAX_OFFERED_TOOLS, PROGRAM_PROMPT_TOKENS } from '../limits.js'
 
 const TOOL = `${BRIDGE_TOOL_PREFIX}get_secret_word`
 const none = (): AbortSignal => new AbortController().signal
@@ -31,9 +33,9 @@ function sessionOf (events: SessionEvent[]): SegmentSession {
   return { started: false, expectedTools: new Set([TOOL]), version: '2.1.296', queue, pending: new Map(), errors: '' }
 }
 
-async function answer (session: SegmentSession): Promise<{ items: ModelItem[], final: ModelFinal }> {
+async function answer (session: SegmentSession, cap = 8192): Promise<{ items: ModelItem[], final: SegmentFinal }> {
   const items: ModelItem[] = []
-  const reading = readSegment(session, none())
+  const reading = readSegment(session, none(), cap)
   for (;;) {
     const step = await reading.next()
     if (step.done === true) return { items, final: step.value }
@@ -85,5 +87,61 @@ describe('the usage an answer of the program reports', () => {
   it('takes the later of two counts of one message, field by field', () => {
     expect(laterUsage({ input: 5, output: 9, cached: 2 }, { input: 7, output: 4, cached: 0 })).toEqual({ input: 7, output: 9, cached: 2 })
     expect(finalUsage({ type: 'assistant' })).toBeUndefined()
+  })
+})
+
+describe('the output cap of an answer', () => {
+  const piece = text('0123456789'.repeat(3))
+
+  it('cuts the answer where its output reaches the cap, counting the bytes of a message under way, and reports the input the program read', async () => {
+    const session = sessionOf([init, start('m1', counts(2, 607, 0, 1)), piece, piece, piece, piece, piece])
+    const { items, final } = await answer(session, 25)
+    expect(items.filter((item) => item.type === 'text')).toHaveLength(3)
+    expect(items.at(-1)).toEqual({ type: 'usage', usage: { inputTokens: 609, outputTokens: 30 } })
+    expect(final).toEqual({ stopReason: 'length', usage: { inputTokens: 609, outputTokens: 30 }, cut: true })
+    expect(await session.queue.next(1, none()), 'the rest of the answer was not read').toMatchObject({ kind: 'line' })
+  })
+
+  it('counts a message that ended by what it wrote and the one under way by its bytes', async () => {
+    const session = sessionOf([init, start('m1', counts(2, 4037, 0, 32)), text('ok'), delta(counts(2, 4037, 0, 61)), start('m2', counts(2, 0, 4098, 1)), piece, piece])
+    const { final } = await answer(session, 70)
+    expect(final).toEqual({ stopReason: 'length', usage: { inputTokens: 8139, outputTokens: 71, cachedInputTokens: 4098 }, cut: true })
+  })
+
+  it('counts the text the program prints whole as it counts the text it streams', async () => {
+    const { final } = await answer(sessionOf([init, start('m1', counts(2, 607, 0, 1)), assistant('m1', counts(2, 607, 0, 1), [{ type: 'text', text: 'x'.repeat(90) }])]), 20)
+    expect(final).toMatchObject({ stopReason: 'length', usage: { inputTokens: 609, outputTokens: 30 }, cut: true })
+  })
+
+  it('leaves an answer under its cap alone', async () => {
+    const { final } = await answer(sessionOf([init, start('m1', counts(2, 607, 0, 4)), text('ok'), delta(counts(2, 607, 0, 4)), result(counts(2, 607, 0, 4))]), 1000)
+    expect(final).toEqual({ stopReason: 'end', usage: { inputTokens: 609, outputTokens: 4 } })
+  })
+})
+
+describe('what a call is counted for beyond its request', () => {
+  const bound = (node: unknown): number | undefined => {
+    if (typeof node !== 'object' || node === null) return undefined
+    const record = node as Record<string, unknown>
+    const tools = record['tools']
+    if (typeof tools === 'object' && tools !== null && (tools as Record<string, unknown>)['kind'] === 'array') return (tools as Record<string, number>)['maxItems']
+    for (const member of Object.values(record)) {
+      const found = bound(member)
+      if (found !== undefined) return found
+    }
+    return undefined
+  }
+
+  it('offers as many tools as the module lets a request carry', () => {
+    const module: unknown = JSON.parse(readFileSync(new URL('../../../../standards/official/llm-0-1.json', import.meta.url), 'utf8'))
+    expect(MAX_OFFERED_TOOLS).toBe(bound(module))
+  })
+
+  it('covers the program\'s prompt and what the listing of the most tools a request may offer weighs beyond the router\'s count of them', () => {
+    const tools = Array.from({ length: MAX_OFFERED_TOOLS }, (_, index) => ({ name: `${'t'.repeat(60)}${String(index).padStart(4, '0')}`, description: 'd'.repeat(2048), parameters: JSON.stringify({ type: 'object', properties: { query: { type: 'string', description: 'q'.repeat(15_000) } } }) }))
+    const listing = JSON.stringify(tools.map((tool) => ({ name: `${BRIDGE_TOOL_PREFIX}${tool.name}`, description: tool.description, inputSchema: JSON.parse(tool.parameters) as object })))
+    const listed = new TextEncoder().encode(listing).byteLength
+    expect(PROGRAM_PROMPT_TOKENS).toBeGreaterThanOrEqual(609)
+    expect(listed - inputWeight(tools, 50_000)).toBeLessThanOrEqual(CLAUDE_METER_OVERHEAD - PROGRAM_PROMPT_TOKENS)
   })
 })

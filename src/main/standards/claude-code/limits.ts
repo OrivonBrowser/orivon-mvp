@@ -34,6 +34,22 @@ export const MAX_LINE_BYTES = 8 * 1024 * 1024
 export const MAX_BRIDGE_BODY_BYTES = 1_200_000
 export const MAX_CAPTURE_BYTES = 64 * 1024
 
+/** What the program's own prompt weighs in input tokens with the short `--system-prompt` every start passes: one measured run, 609. The program's default prompt, about 3,500, is never used. */
+export const PROGRAM_PROMPT_TOKENS = 609
+/** The most tools a request may offer, which is `LLM_0_1`'s own bound (`tests/claude-usage.test.ts` holds them equal). */
+export const MAX_OFFERED_TOOLS = 128
+/** What the listing of one tool weighs beyond the request's own description of it: the prefix before its name, and the longer key of its schema (`inputSchema` for `parameters`). */
+export const TOOL_LISTING_EXTRA = BRIDGE_TOOL_PREFIX.length + 'inputSchema'.length - 'parameters'.length
+/**
+ * What each call is counted for beyond its request when no report ends it (`CodeProvider.meterOverhead`): the program's prompt, and what the bridge's listing of
+ * the most tools a request may offer adds to the router's count of them (their name, description and parameters, a byte for a token). The larger of the measured
+ * figure and the computed one would be the second; the two are added, which is more.
+ */
+export const CLAUDE_METER_OVERHEAD = PROGRAM_PROMPT_TOKENS + MAX_OFFERED_TOOLS * TOOL_LISTING_EXTRA
+
+/** How many bytes of streamed text count for one output token while a message is under way: its true count arrives when it ends. Provisional: a live run settles it (PT-S11-07-5). */
+export const STREAM_BYTES_PER_TOKEN = 3
+
 /** Used when the caller gave no instructions: the program is always given a system prompt of its own making, never its default. */
 export const DEFAULT_INSTRUCTIONS = 'You are a helpful assistant.'
 

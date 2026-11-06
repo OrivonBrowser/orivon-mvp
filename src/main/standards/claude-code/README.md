@@ -53,13 +53,22 @@ program can read them from a file is *provisional* until a live check says (prac
 failure the check exists to stop. A managed policy of the computer (files, folders, the macOS managed preferences, the Windows registry) is refused for the same reason: the person's own plan is not the one
 the policy controls.
 
-**The models are asked for by alias and are stated as reading no pictures.** The program offers `sonnet`, `opus` and `haiku`; which version an alias means is the program's. It has no flag that caps an answer, so
-`maxOutputTokens` is not applied and the stated output limit is the program's own. Pictures are stated as unsupported until a live check shows the program takes one through this input.
+**The models are asked for by alias and are stated as reading no pictures.** The program offers `sonnet`, `opus` and `haiku`; which version an alias means is the program's. It has no flag that caps an answer (the read cuts one, below), and the stated
+output limit is the program's own. Pictures are stated as unsupported until a live check shows the program takes one through this input.
 
 **A call reports what its own messages used, read at their end.** The input is every token the model read (fresh, written to the cache and read from it, the program's own system prompt among them), the output
 what it wrote, and both are counted from the `message_delta` of each message: the `assistant` event of the same message carries the count as it was when its first block was written, which is far short of the
 end for a message that calls a tool. The turn's `result` is read only when no message was printed, because a turn that calls a tool is read in two calls and its total would be counted in both. A grant's
 daily budget and the call record both read this count (`tests/claude-usage.test.ts`).
+
+**The program takes no cap on its output, so the read cuts the answer.** A request's `maxOutputTokens` (else the standard's 8,192, `DEFAULT_OUTPUT_TOKENS`) is the most a call may use and what the budget counts a call at when nothing reports
+its use, so a call that wrote more would be counted for less than it used. `readSegment` therefore ends the answer with the stop `length` once its output reaches the cap, and the provider ends the session as a cancel does (a program
+cut in the middle of a message cannot be asked anything more). What a message wrote is known when it ends; while it is under way it is counted by the bytes streamed, `STREAM_BYTES_PER_TOKEN` to a token (more tokens
+than English text takes, so the cut is early rather than late; *provisional*, a live run settles it). The usage of a cut answer holds the input the program read, from the start of its message, and the output so far.
+
+**What a call is counted for when nothing reports its use.** The router adds `meterOverhead` to the request's bound and its input: `CLAUDE_METER_OVERHEAD`, the program's own prompt with the short `--system-prompt` every start passes
+(609 tokens, measured; the default prompt, about 3,500, is never used) and what the bridge's listing of the most tools a request may carry (128, the module's bound) weighs beyond the router's count of them. The two are added,
+which is more than the larger of them. `tests/claude-usage.test.ts` holds the bound equal to the module's and the figure above what the listing of 128 full tools weighs.
 
 **The call record names one destination.** Orivon cannot see where the program sends its requests, so the record's destination is the constant `CLAUDE_API_ORIGIN`, and who pays is the plan, not a key.
 

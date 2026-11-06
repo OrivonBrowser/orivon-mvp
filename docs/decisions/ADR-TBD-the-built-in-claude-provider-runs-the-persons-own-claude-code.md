@@ -60,8 +60,10 @@ The caller's instructions are in the command line (`--system-prompt`), which Win
 words saying so, and whether the program can read them from a file instead is a check owed on a real program.
 
 The login check refuses a plan it cannot name: only the personal plans (Pro, Max and Ultra) pass, and a value it does not know is refused, not allowed.
-The models are asked for by alias (`sonnet`, `opus`, `haiku`), are stated as reading no pictures, and carry no output cap, because the program has no
-flag for one. The call record names `https://api.anthropic.com` as the destination, a constant, since Orivon cannot see where the program sends its
+The models are asked for by alias (`sonnet`, `opus`, `haiku`), are stated as reading no pictures, and the program has no flag that caps
+an answer, so the provider cuts one itself: it ends the answer with the stop `length` once its output reaches the request's `maxOutputTokens` (else 8,192) and
+ends the program, because a budget counts a call that nothing reports at that bound and the program could write more. A message's output is counted by the bytes
+streamed until it ends, at three bytes to a token, which is a provisional figure. The call record names `https://api.anthropic.com` as the destination, a constant, since Orivon cannot see where the program sends its
 requests. A conversation with no id is answered by a session that ends with its answer; a call that carries the session's earlier messages and only
 tool results or new user messages after them continues the same program, and any other call ends the session and starts one from a transcript.
 

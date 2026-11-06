@@ -48,12 +48,12 @@ export function streamedText (event: CliEvent): StreamedText | undefined {
   return undefined
 }
 
-/** The id of the message a `stream_event` starts, if it starts one. */
-export function startedMessage (event: CliEvent): string | undefined {
+/** The message a `stream_event` starts, if it starts one: its id and the count at its start, which holds every token the model reads for it. */
+export function startedMessage (event: CliEvent): { readonly id: string, readonly usage: MessageUsage } | undefined {
   const inner = event['event']
   if (event['type'] !== 'stream_event' || !isRecord(inner) || inner['type'] !== 'message_start' || !isRecord(inner['message'])) return undefined
   const id = inner['message']['id']
-  return typeof id === 'string' ? id : undefined
+  return typeof id === 'string' ? { id, usage: readUsage(isRecord(inner['message']['usage']) ? inner['message']['usage'] : {}) } : undefined
 }
 
 /** What a message used, as the program counts it: the input is every token the model read (fresh, written to the cache and read from it, the program's own system prompt among them). */

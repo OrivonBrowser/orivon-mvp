@@ -7,7 +7,7 @@ import { MAX_CALL_ARGUMENTS, MAX_ID, MAX_ITEM_TEXT } from '../model-providers/st
 import { assistantMessage, claudeFailureKind, cliResult, finalUsage, laterUsage, startedMessage, startupProblem, streamedText } from './cli-events.js'
 import type { MessageUsage } from './cli-events.js'
 import type { ClaudeSession } from './claude-session.js'
-import { START_TIMEOUT_MS, TOOL_BATCH_MS } from './limits.js'
+import { START_TIMEOUT_MS, STREAM_BYTES_PER_TOKEN, TOOL_BATCH_MS } from './limits.js'
 import type { BridgeCall } from './mcp-bridge.js'
 
 /** What reading an answer takes of a session: its queue, what it was started to be and the calls it waits on. */
@@ -36,17 +36,42 @@ function callItem (call: BridgeCall): ModelItem | undefined {
   return text.length > MAX_CALL_ARGUMENTS ? undefined : { type: 'toolCall', id: call.id.slice(0, MAX_ID), name: call.name.slice(0, MAX_ID), arguments: text }
 }
 
+/** The end of an answer, and whether the read cut it short at the output cap, which leaves the program in the middle of a message. */
+export type SegmentFinal = ModelFinal & { readonly cut?: true }
+
 /**
  * The items of the next answer of `session`, then its end. `signal` ends the read (a cancelled call); the caller then ends the session, since a
- * program cut off in the middle of an answer cannot be resumed.
+ * program cut off in the middle of an answer cannot be resumed. The program takes no cap on its output, so once the answer reaches `outputCap` tokens
+ * the read ends it with the stop `length` and `cut`, and the caller ends the session. What a message has written is known at its end; until then it is
+ * counted by the bytes streamed (`STREAM_BYTES_PER_TOKEN`), and the usage of a cut answer holds that count with the input the program read.
  */
-export async function * readSegment (session: SegmentSession, signal: AbortSignal): AsyncGenerator<ModelItem, ModelFinal> {
+export async function * readSegment (session: SegmentSession, signal: AbortSignal, outputCap: number): AsyncGenerator<ModelItem, SegmentFinal> {
   const usageOf = new Map<string, MessageUsage>()
+  const ended = new Set<string>()
+  let streamedBytes = 0
   const streamed = new Set<string>()
   const toolUses = new Set<string>()
   const calls: BridgeCall[] = []
   let message = ''
   let firstCallAt = 0
+
+  const written = (): number => {
+    let tokens = Math.ceil(streamedBytes / STREAM_BYTES_PER_TOKEN)
+    for (const id of ended) tokens += usageOf.get(id)?.output ?? 0
+    return tokens
+  }
+  /** The text as items; true when the answer has reached its cap by them. */
+  const give = function * (type: 'text' | 'reasoning', text: string): Generator<ModelItem, boolean> {
+    yield * slices(type, text)
+    streamedBytes += Buffer.byteLength(text)
+    return written() >= outputCap
+  }
+  const cutAnswer = function * (): Generator<ModelItem, SegmentFinal> {
+    const total = totalOf(usageOf)
+    const usage = { ...total, outputTokens: Math.max(total.outputTokens, whole(written())) }
+    yield { type: 'usage', usage }
+    return { stopReason: 'length', usage, cut: true }
+  }
 
   const fail = (said: string, status?: number): never => { throw failureError(claudeFailureKind({ said, errors: session.errors, status })) }
 
@@ -74,23 +99,32 @@ export async function * readSegment (session: SegmentSession, signal: AbortSigna
         continue
       }
       const begun = startedMessage(event)
-      if (begun !== undefined) message = begun
+      if (begun !== undefined) {
+        message = begun.id
+        streamedBytes = 0
+        usageOf.set(message, laterUsage(usageOf.get(message), begun.usage))
+        continue
+      }
       const counted = finalUsage(event)
       if (counted !== undefined) {
-        if (message !== '') usageOf.set(message, laterUsage(usageOf.get(message), counted))
+        if (message !== '') {
+          usageOf.set(message, laterUsage(usageOf.get(message), counted))
+          ended.add(message)
+          streamedBytes = 0
+        }
         continue
       }
       const text = streamedText(event)
       if (text !== undefined) {
         streamed.add(message)
-        yield * slices(text.kind, text.text)
+        if (yield * give(text.kind, text.text)) return yield * cutAnswer()
         continue
       }
       const finished = assistantMessage(event)
       if (finished !== undefined) {
         usageOf.set(finished.id, laterUsage(usageOf.get(finished.id), finished.usage))
         for (const id of finished.toolUses) toolUses.add(id)
-        if (!streamed.has(finished.id)) for (const block of finished.texts) yield * slices('text', block)
+        if (!streamed.has(finished.id)) for (const block of finished.texts) if (yield * give('text', block)) return yield * cutAnswer()
         continue
       }
       const result = cliResult(event)

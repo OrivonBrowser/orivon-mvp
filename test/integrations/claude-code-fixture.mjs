@@ -98,6 +98,11 @@ async function answer (prompt) {
   const id = startMessage()
   if (prompt.includes('script:signed-out')) return failure(401, 'Invalid API key · Please run /login')
   if (prompt.includes('script:plan-limit')) return failure(429, 'Claude usage limit reached|resets at 5pm')
+  const long = /script:long:(\d+)/.exec(prompt)
+  if (long !== null) {
+    text(id, Array.from({ length: Number(long[1]) }, () => 'abcdefghij'))
+    return end(id, 'long')
+  }
   if (prompt.includes('script:plain')) {
     text(id, ['Hello', ', ', 'world'])
     return end(id, 'Hello, world')

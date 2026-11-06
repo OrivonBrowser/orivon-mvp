@@ -6,12 +6,13 @@ import type { CallLedger, LedgerOutcome } from '../model-providers/call-ledger.j
 import { failureError, failureKindOf } from '../model-providers/failure-kinds.js'
 import type { FailureKind } from '../model-providers/failure-kinds.js'
 import type { ModelHealth } from '../model-providers/model-health.js'
+import { DEFAULT_OUTPUT_TOKENS } from '../model-providers/model-types.js'
 import type { ModelFinal, ModelItem, ModelRequest, ModelUsage } from '../model-providers/model-types.js'
 import { capabilityProblem, itemProblem, requestProblem } from '../model-providers/request-rules.js'
 import type { CodeProvider, ProviderContext, ServedParties } from '../standard-router.js'
 import { claudeFailureKind } from './cli-events.js'
 import { readSegment } from './claude-segment.js'
-import { CLAUDE_API_ORIGIN, CLAUDE_CODE_ID, CLAUDE_MODELS, MAX_INSTRUCTIONS_CHARS } from './limits.js'
+import { CLAUDE_API_ORIGIN, CLAUDE_CODE_ID, CLAUDE_METER_OVERHEAD, CLAUDE_MODELS, MAX_INSTRUCTIONS_CHARS } from './limits.js'
 import type { Lease, SessionManager } from './session-manager.js'
 
 export const MODEL_CODE = 'LLM_0_1'
@@ -57,16 +58,18 @@ export function createClaudeProvider (deps: ClaudeProviderDeps): CodeProvider {
       }
       const caller = deps.partiesOf(context)?.caller ?? 'unknown'
       lease = await deps.manager.lease(request, entry.id, request.conversationId === undefined ? undefined : `${caller}\0${request.conversationId}`)
-      const reading = readSegment(lease.session, controller.signal)
+      const reading = readSegment(lease.session, controller.signal, request.maxOutputTokens ?? DEFAULT_OUTPUT_TOKENS)
       for (;;) {
         const step = await reading.next()
         if (step.done === true) {
           if (timedOut) throw failureError('timeout')
-          usage = step.value.usage
-          outcome = step.value.stopReason
-          readToEnd = outcome !== 'cancelled'
-          if (readToEnd) deps.health.answered(CLAUDE_CODE_ID)
-          return step.value
+          const { cut, ...final } = step.value
+          usage = final.usage
+          outcome = final.stopReason
+          // A program stopped in the middle of a message cannot be asked anything more, so a cut answer ends the session as a cancel does.
+          readToEnd = outcome !== 'cancelled' && cut !== true
+          if (outcome !== 'cancelled') deps.health.answered(CLAUDE_CODE_ID)
+          return final
         }
         if (itemProblem(step.value) !== undefined) throw failureError('rejected')
         items.push(step.value)
@@ -97,6 +100,7 @@ export function createClaudeProvider (deps: ClaudeProviderDeps): CodeProvider {
     where: 'the Claude Code on this computer',
     codes: [MODEL_CODE],
     billing: 'subscription',
+    meterOverhead: CLAUDE_METER_OVERHEAD,
     async call (_code, fn, args, context) {
       if (fn === 'models') return CLAUDE_MODELS.map((model) => ({ ...model }))
       if (fn === 'respond') return respond(args[0] as ModelRequest, context)
