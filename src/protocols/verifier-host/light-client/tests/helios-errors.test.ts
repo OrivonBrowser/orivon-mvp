@@ -103,15 +103,10 @@ describe('bootstrapFetchFailed', () => {
 
 describe('syncWords', () => {
   it('says the client is starting before it has begun to sync', () => {
-    expect(syncWords({ state: 'starting' }, 5_000)).toBe('Starting Helios, the Ethereum light client')
+    expect(syncWords('starting')).toBe('Starting Helios, the Ethereum light client')
   })
 
-  it('says how long the sync has run once it has run a couple of seconds, and claims no progress', () => {
-    expect(syncWords({ state: 'syncing', since: 10_000 }, 10_900)).toBe('Helios is syncing with the Ethereum network')
-    expect(syncWords({ state: 'syncing', since: 10_000 }, 22_400)).toBe('Helios is syncing with the Ethereum network (12 s so far)')
-  })
-
-  it('reads a clock that went back as no time at all', () => {
-    expect(syncWords({ state: 'syncing', since: 10_000 }, 4_000)).toBe('Helios is syncing with the Ethereum network')
+  it('says it is syncing, claims no progress, and counts no seconds that the screen would show frozen', () => {
+    expect(syncWords('syncing')).toBe('Helios is syncing with the Ethereum network')
   })
 })

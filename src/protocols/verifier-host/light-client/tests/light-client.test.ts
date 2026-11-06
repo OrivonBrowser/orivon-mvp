@@ -172,7 +172,7 @@ describe('startHeliosLightClient -- one bad refresh does not fail every mount', 
     expect(answer).toBe('answered')
   })
 
-  it('tells a load waiting for the first sync that it is syncing, and how long this sync has run', async () => {
+  it('tells a load waiting for the first sync that it is syncing, without counting how long', async () => {
     const helios = fakeHelios()
     let finish: () => void = () => {}
     helios.waitSynced = async () => await new Promise<void>((resolve) => { finish = resolve })
@@ -182,7 +182,7 @@ describe('startHeliosLightClient -- one bad refresh does not fail every mount', 
     const lines: string[] = []
     const answered = client.provider.request({ method: 'eth_chainId', report: (line) => { lines.push(line) } })
     await vi.advanceTimersByTimeAsync(10)
-    expect(lines).toEqual(['Helios is syncing with the Ethereum network (3 s so far)'])
+    expect(lines).toEqual(['Helios is syncing with the Ethereum network'])
     finish()
     await vi.advanceTimersByTimeAsync(100)
     await expect(answered).resolves.toBe('0x1')

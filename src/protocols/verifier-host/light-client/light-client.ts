@@ -384,7 +384,7 @@ export function startHeliosLightClient (config: LightClientConfig, fetch: WebFet
         begin()
         // A failed client retries on its own schedule, so waiting here would only delay the answer.
         if (state.state === 'starting' || state.state === 'syncing') {
-          args.report?.(syncWords(state, Date.now()))
+          args.report?.(syncWords(state.state))
           await withTimeout(synced, pace.syncWaitMs, 'syncing').catch(() => {})
         }
         const client = helios
