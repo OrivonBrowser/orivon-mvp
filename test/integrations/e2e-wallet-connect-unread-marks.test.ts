@@ -89,20 +89,21 @@ it('[app:eth-0-1-connect-asks-while-switch-offs-are-unread] asks a Level 4 site 
   await answerQuestion(app, 'Only this time')
   expect((await first.address)?.toLowerCase()).toBe(ETH_ADDRESS_0.toLowerCase())
 
-  // Nothing was kept: the same site is asked again, not connected by the rule.
-  const second = connect(view)
-  await waitQuestion(app)
-  expect(second.settled(), 'an answer for this time only is not remembered').toBe(false)
-  await answerQuestion(app, 'Not now')
-  expect(await second.address).toBeUndefined()
-
   const text = await readFile(join(userData, 'wallet', 'connections.json'), 'utf8')
   expect(text, 'the record this build cannot read is in the file as it was written').toContain(UNREAD_RECORD)
 
+  // The tab leaves the site, which ends what was given for this visit.
   await clickAddressBarRetrying(chrome, 'orivon://report/')
   expect(await waitFor(() => app.windows().some((w) => w.url().startsWith('orivon://report') && !w.isClosed()))).toBe(true)
   const report = app.windows().find((w) => w.url().startsWith('orivon://report') && !w.isClosed()) as Page
   await report.waitForSelector('#report-crash')
   expect(await waitFor(async () => (await report.locator('#report-crash optgroup[label="Noticed this session"] option').allTextContents()).some((label) => /keeps 1 record of the wallet connections file that it cannot read/.test(label) && label.includes('connections-kept')))).toBe(true)
+
+  // Nothing was kept: the site is asked again at its next visit, not connected by the rule.
+  const again = connect(await visit(app, chrome, `${server.origin}/`))
+  await waitQuestion(app)
+  expect(again.settled(), 'an answer for this time only is not remembered').toBe(false)
+  await answerQuestion(app, 'Not now')
+  expect(await again.address).toBeUndefined()
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS * 2)
