@@ -1,4 +1,4 @@
-// What a mounted record says about itself: the types its rows could load, and what its bytes were served from.
+// What a mounted record says about itself: the types its rows could load, what its bytes were served from, and whether a page load must mount it again.
 
 import { rootId } from '../../resolution/records.js'
 import type { NameRecord, RecordType } from '../../resolution/records.js'
@@ -20,3 +20,10 @@ export function servedAs ({ site }: { readonly site: MountedSite }): string {
   const server = site.pointers.find((step) => step.step === 'contenthash' && step.pointer.kind === 'url')
   return JSON.stringify([site.root === undefined ? null : rootId(site.root), site.servedFrom?.source, site.servedFrom?.checks, server?.step === 'contenthash' && server.pointer.kind === 'url' ? server.pointer.url : null])
 }
+
+/**
+ * Whether a mounted site must be mounted again for a page load the person starts: one a yes loaded (`ServedFrom.reason`: no other
+ * mount gives one, and the next load asks again), and one served while the person has just said yes to another row for this site.
+ */
+export const mustRemount = (site: MountedSite, consented: string | undefined): boolean =>
+  site.servedFrom?.reason !== undefined || (consented !== undefined && consented !== site.servedFrom?.source)
