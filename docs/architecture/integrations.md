@@ -267,12 +267,15 @@ for a row that names none. An installed row has no mark: the icon its declaratio
 the site's own files, and never takes a built-in's mark (section The icon), so a site cannot show the mark of a built-in
 beside its own name.
 
-**The Web3 mark.** Between its name and how it is doing, every row, built-in or installed, wears the Web3 mark the Web3 Score providers earned the
+**The Web3 mark.** Every row of every list of integrations, built-in or installed, wears the Web3 mark the Web3 Score providers earned the
 integration (`src/main/integrations/integration-marks.ts`): the graded mark of the level the first provider that judged it gave,
 in that provider's look of it, with the mark the evaluation names beside it and the red "!" when a provider warns; Web? while the
-providers are being asked and when none judged it. A placeholder row and a widget wear none, for neither is an integration's
-code; nor does a card of the Extensions type or a shared copy under Libraries, whose lists the extensions domain draws, in this build. The mark rides on each row `list` answers and the page draws it again when an answer lands, so opening the section never
-waits on a provider. The page of an integration shows the same mark beside its name, with the offering site's own score
+providers are being asked and when none judged it. It stands between a row's name and how it is doing; in the Loading table, which
+says nothing of health, between the source's note and its mode; and on the card of an extension, after its name. A placeholder row
+and a widget wear none, for neither is an integration's code; nor does a shared copy under Libraries, a file kept by its hash that
+is no row of the registry, so no provider is asked about it. The mark rides on each row `list` answers; the Loading table and the
+cards of the Extensions type read it from the rows the page holds (a card names its row, `parts.integration`), and the page draws it
+again when an answer lands, so opening the section never waits on a provider. The page of an integration shows the same mark beside its name, with the offering site's own score
 below it, worded as the site's. The rule is that of [the Web3 Score provider](web3-score-provider.md): no built-in is
 exempt.
 

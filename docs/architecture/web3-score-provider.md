@@ -544,7 +544,8 @@ What follows bounds this build of Orivon, not the standard.
   "!" when a provider warns. Web? is drawn while the providers are still being asked and when none judged the integration, and
   its tooltip says which. The tooltip and the accessible name of every mark name the level and the provider that gave it. The
   installed integration's site may have a score of its own; the page words it as the site's, in a chip apart from the mark, and
-  never as the integration's. A question whose asker is an integration would draw the same mark the same way; no question in this build has one.
+  never as the integration's. The rows of the Loading table and the cards of the Extensions type count as rows; the shared
+  copies under Libraries are files kept by their hash, not rows of the registry, and wear none. A question whose asker is an integration would draw the same mark the same way; no question in this build has one.
 - **Never waited for.** A list of integrations is drawn at once from what the providers last settled; a row with no settled
   verdict reads as still being asked, and the list is drawn again when an answer changes what it shows, so opening it never waits
   on a provider. At most four rows are asked at a time. Answers are kept for 10 minutes and a failure for 1, as for a site, and
