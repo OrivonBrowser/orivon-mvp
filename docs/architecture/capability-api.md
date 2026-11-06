@@ -541,7 +541,8 @@ if (net) {
   runs too long, is `'timeout'`; an item or a stream past its bytes is `'limit'`. `cancel()` (or leaving a
   `for await` loop) ends the iteration with no error and rejects `result` `'closed'`, and reaches the provider.
   A stream takes no input once started, and counts as one call in flight until it ends.
-- A stream is read as the page reads it: the provider is asked for an item when the loop asks and not before, so a slow
+- A stream is read as the page reads it: the browser reads the first item when it opens the stream (a provider that fails
+  before it is followed by the next one), and the provider is asked for each later item when the loop asks, so a slow
   reader holds nothing back in the browser, and `result` settles as the reads reach the end, so a page that awaits `result`
   without reading the items sees it pending. The browser ends a stream, and tells the provider, when its page leaves or
   closes, when the person takes the use back (the next read is `'denied'`) and when it has run its longest. A read of a stream
