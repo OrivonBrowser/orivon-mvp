@@ -2,8 +2,9 @@
 // needs a key, and which of the library's adapters talks to it. Plain data. A kind says how to reach a service; nothing else in a description is a
 // vendor's word.
 import type { Billing } from './model-types.js'
+import { PLAN_ADDRESS } from './plan-connection.js'
 
-export const CONNECTION_KINDS = ['openai', 'anthropic', 'gemini', 'xai', 'openrouter', 'ollama', 'openai-compatible'] as const
+export const CONNECTION_KINDS = ['openai', 'anthropic', 'gemini', 'xai', 'openrouter', 'ollama', 'openai-compatible', 'chatgpt-plan'] as const
 export type ConnectionKind = typeof CONNECTION_KINDS[number]
 
 /** The library's adapter a kind is spoken through. */
@@ -16,11 +17,15 @@ export interface KindSpec {
   /** The words the person sees for the kind. */
   readonly label: string
   readonly api: ApiShape
-  readonly list: ListShape
+  /** How the service lists its models; absent when it lists none and the models are the ones this build names. */
+  readonly list?: ListShape
   /** The address of a service that is only reached at one, up to its API path; undefined when the person gives it. */
   readonly address?: string
-  /** `required` for a hosted service, `unless-local` for a server that may be a hosted one, `optional` for a server of the person's. */
-  readonly key: 'required' | 'unless-local' | 'optional'
+  /**
+   * `required` for a hosted service, `unless-local` for a server that may be a hosted one, `optional` for a server of the person's, `sign-in` for a
+   * plan that the person signs in to and holds no key for.
+   */
+  readonly key: 'required' | 'unless-local' | 'optional' | 'sign-in'
   /** What the person pays by: `by-address` is none for a server of this computer or a home network and per request for any other. */
   readonly billing: Billing | 'by-address'
   /** Whether the call's conversation id goes to the service as a hint to reuse its cache. */
@@ -34,7 +39,8 @@ export const KINDS: Readonly<Record<ConnectionKind, KindSpec>> = {
   xai: { label: 'xAI', api: 'openai-responses', list: 'openai', address: 'https://api.x.ai/v1', key: 'required', billing: 'per-request', cacheHint: false },
   openrouter: { label: 'OpenRouter', api: 'openai-completions', list: 'openrouter', address: 'https://openrouter.ai/api/v1', key: 'required', billing: 'per-request', cacheHint: true },
   ollama: { label: 'Ollama', api: 'openai-completions', list: 'ollama', key: 'optional', billing: 'none', cacheHint: false },
-  'openai-compatible': { label: 'An OpenAI-compatible server', api: 'openai-completions', list: 'openai', key: 'unless-local', billing: 'by-address', cacheHint: true }
+  'openai-compatible': { label: 'An OpenAI-compatible server', api: 'openai-completions', list: 'openai', key: 'unless-local', billing: 'by-address', cacheHint: true },
+  'chatgpt-plan': { label: 'ChatGPT plan', api: 'openai-responses', address: PLAN_ADDRESS, key: 'sign-in', billing: 'subscription', cacheHint: true }
 }
 
 /** Whether a connection of this kind needs a key to be made. */

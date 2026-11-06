@@ -1,0 +1,81 @@
+# `src/main/standards/claude-code/`: the person's own Claude Code as a provider of `LLM_0_1`
+
+**What lives here.** One built-in connection that runs the Claude Code the person already installed and signed in, as a `CodeProvider` of `LLM_0_1` that
+ends in the same router, record and health as the connections of [`../model-providers/`](../model-providers/README.md). Orivon never reads, copies or
+stores the program's credentials: it asks the program who is signed in, and starts it with fixed flags, an allowed environment and a loopback bridge that
+offers the caller's tools. The program is the only one this process starts on a computer, and only this one.
+
+| File | What it is |
+|---|---|
+| `limits.ts` | the names and bounds (version floor, session count and idle time, kill grace, timeouts, size caps), the fixed id, the models |
+| `executable-format.ts` | whether a file's first bytes are a native program of this system's kind (ELF, Mach-O, PE), never its extension |
+| `program-finder.ts` | the places the program is looked for, the header and version checks, and each refusal in words |
+| `login-check.ts`, `managed-policy.ts`, `preflight.ts` | the login must be the person's own plan with no API key behind it; a managed policy of the computer is refused; the three in the order they are asked |
+| `child-env.ts`, `launch-args.ts` | the environment as an allowlist of names, and the command line as one fixed list |
+| `run-program.ts`, `process-kill.ts` | the only place a process is started (no shell, no inherited environment), and how it and everything it started are ended on each system |
+| `mcp-bridge.ts` | the loopback server of the program's tools: a bearer token, no `Origin`, no other host name, a body bound, five methods |
+| `cli-events.ts`, `event-queue.ts`, `claude-segment.ts` | the program's stream-json lines into the items, usage and stop of `LLM_0_1`, and its failures into the failure kinds |
+| `conversation.ts` | the signatures that say whether a call continues a session or needs a new one, and the transcript a new one is started with |
+| `claude-session.ts`, `session-manager.ts` | one process with its bridge and private folder, and the bound sessions: lease, finish, idle sweep, end all |
+| `claude-provider.ts` | `createClaudeProvider`: the `CodeProvider`, its cancel, its deadline, its health and its record |
+| `claude-code-service.ts`, `connection-flag.ts` | connecting (every check passes first), the kept flag, disconnecting, the row's condition and the reading a bug report states |
+
+The wiring that is tied to Electron is [`../install-claude-code.ts`](../install-claude-code.ts) and the test seam [`../../dev/dev-claude-code.ts`](../../dev/dev-claude-code.ts), nothing else.
+
+**Tied to Electron?** No file here. A test hands each file a program of its own (`test/integrations/claude-code-fixture.mjs`, a native program that speaks what the real
+one was recorded speaking), a folder and fakes. The real program is never started by a test; a live check is a practice test.
+
+**What it depends on.** [`../model-providers/`](../model-providers/README.md) (the failure kinds, the record, the health, the item and request shapes),
+[`../standard-router.ts`](../standard-router.ts), [`../../../broker/errors.ts`](../../../broker/errors.ts),
+[`../../../broker/adapters/atomic-write.ts`](../../../broker/adapters/atomic-write.ts) and [`../../../integrations/registry-edit.ts`](../../../integrations/registry-edit.ts) (the row type).
+
+**What it must never import.** `electron`; a file that starts a process outside `run-program.ts`; a network client. The one server here is the bridge, on `127.0.0.1`,
+and it is listed in [`docs/architecture/egress.md`](../../../../docs/architecture/egress.md). Nothing here reads a credential of the program, keeps a path of the person's, or writes what was asked or answered.
+
+**Owner stream.** `broker`.
+
+## Design notes
+
+**No MCP library; five methods by hand.** The bridge answers `initialize`, `ping`, `tools/list`, `tools/call` and the notification the program sends after `initialize`, in JSON replies only. The official SDK
+was weighed (all JavaScript, so Rule 8 allows it) and left out: its server brings an HTTP framework and a token library for streams and sign-in flows this bridge never offers, and the security
+properties that matter here (bearer token compared in constant time, `Origin` refused, one allowed host name, a size bound, the loopback address alone) are the bridge's own and are tested in
+`tests/mcp-bridge.test.ts`. Revisit when the program needs a method these five do not cover.
+
+**The program waits inside its own tool call.** A call of a tool of the bridge is not answered until the caller's next `respond` carries its result. The program's loop is blocked in that call, so the
+turn that carried it ends with a `toolCall` item and the stop `tool`, and the process stays. Several calls the program makes in one breath are gathered for `TOOL_BATCH_MS` (or until each tool the
+message asked for has been called). A call that does not continue the session (`conversation.ts`) ends it and starts another from a transcript; it never answers a call with a different result.
+
+**The bridge's token is in a file, not in the command line.** The command line of a process is readable by every user of a computer; the file is in a folder of the session's own (0700) and is mode 0600,
+and it goes with the session. The caller's instructions are in the command line (`--system-prompt`), which is readable and capped on Windows, so they are bounded (`MAX_INSTRUCTIONS_CHARS`). Whether the
+program can read them from a file is *provisional* until a live check says (practice test), and would then replace this.
+
+**A login that cannot be named is refused.** The plan names pass (Pro, Max, Ultra) and a value the check does not know is refused rather than allowed, because letting an unknown plan through would be the
+failure the check exists to stop. A managed policy of the computer (files, folders, the macOS managed preferences, the Windows registry) is refused for the same reason: the person's own plan is not the one
+the policy controls.
+
+**The models are asked for by alias and are stated as reading no pictures.** The program offers `sonnet`, `opus` and `haiku`; which version an alias means is the program's. It has no flag that caps an answer (the read cuts one, below), and the stated
+output limit is the program's own. Pictures are stated as unsupported until a live check shows the program takes one through this input.
+
+**A call reports what its own messages used, read at their end.** The input is every token the model read (fresh, written to the cache and read from it, the program's own system prompt among them), the output
+what it wrote, and both are counted from the `message_delta` of each message: the `assistant` event of the same message carries the count as it was when its first block was written, which is far short of the
+end for a message that calls a tool. The turn's `result` is read only when no message was printed, because a turn that calls a tool is read in two calls and its total would be counted in both. A message that has not ended
+when its answer does (a tool call reaches the reader before the program prints the count) is recorded at the larger of the count the program last gave for it and the bytes of it seen (`message-tally.ts`), so it
+is never counted for less than was written. A grant's daily budget and the call record both read this count (`tests/claude-usage.test.ts`).
+
+**The program takes no cap on its output, so the read cuts the answer.** A request's `maxOutputTokens` (else the standard's 8,192, `DEFAULT_OUTPUT_TOKENS`) is the most a call may use and what the budget counts a call at when nothing reports
+its use, so a call that wrote more would be counted for less than it used. `readSegment` therefore ends the answer with the stop `length` once its output reaches the cap, and the provider ends the session as a cancel does (a program
+cut in the middle of a message cannot be asked anything more). What a message wrote is known when it ends; while it is under way the cut is decided by the bytes streamed, `STREAM_BYTES_PER_TOKEN` to a token (more tokens
+than English text takes, so the cut is early rather than late; *provisional*, a live run settles it). The usage a cut answer reports is not that estimate: it holds the input the program read, from the start of
+its message, and an output no lower than the bytes seen of the message under way, because a token is at least a byte and a count the router trusts must not fall short of what was written.
+
+**What a call is counted for when nothing reports its use.** The router adds `meterOverhead` to the request's bound and its input: `CLAUDE_METER_OVERHEAD`, the program's own prompt with the short `--system-prompt` every start passes
+(609 tokens, measured; the default prompt, about 3,500, is never used) and what the bridge's listing of the most tools a request may carry (128, the module's bound) weighs beyond the router's count of them. The two are added,
+which is more than the larger of them. `tests/claude-usage.test.ts` holds the bound equal to the module's and the figure above what the listing of 128 full tools weighs.
+
+**The call record names one destination.** Orivon cannot see where the program sends its requests, so the record's destination is the constant `CLAUDE_API_ORIGIN`, and who pays is the plan, not a key.
+
+**Every number is *provisional*.** The version floor is the version whose flags and events were measured. `MAX_SESSIONS` (4) and `SESSION_IDLE_MS` (10 minutes) bound the memory of programs left open; a measured
+use settles them. `KILL_GRACE_MS` (2 seconds) is how long a polite end is given. `START_TIMEOUT_MS` (60 seconds) covers a program starting on a slow disk.
+
+**A stop kills the process and everything it started.** On Linux and macOS the process leads its own group and the group is signalled (the polite signal, then the hard one after the grace). On Windows the tree is ended
+with `taskkill /T /F`. The hard end is scheduled only when the process was still there after the polite one.

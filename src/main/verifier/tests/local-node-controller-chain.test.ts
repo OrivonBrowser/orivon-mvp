@@ -18,7 +18,7 @@ function setup (withChain: boolean) {
   const nodes: FakeNode[] = []
   const answered: Array<{ call: NodeChainCall, reply: (result: ChainResult) => void }> = []
   let stops = 0
-  const chain: NodeChainAnswerer = { answer: (call, reply) => { answered.push({ call, reply }) }, stop: () => { stops += 1 } }
+  const chain: NodeChainAnswerer = { answer: (call, reply) => { answered.push({ call, reply }) }, stop: () => { stops += 1 }, counts: () => ({}) }
   const controller = new LocalNodeController({
     kind: SWARM_NODE_IDENTITY,
     fork: () => { const node = new FakeNode(); nodes.push(node); return node },

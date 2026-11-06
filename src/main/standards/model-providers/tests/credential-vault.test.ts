@@ -94,6 +94,18 @@ describe('the secrets of the connections', () => {
     expect(vault.has('conn-1')).toBe(false)
   })
 
+  it('keeps a secret of exactly 16384 bytes, across a restart, and refuses one of 16385', async () => {
+    const vault = createCredentialVault({ path, storage: createFakeKeyring() })
+    const longest = 'k'.repeat(16_384)
+    expect(MAX_SECRET).toBe(16_384)
+    expect(await vault.put('conn-1', longest)).toBe(true)
+    expect(await vault.put('conn-2', 'k'.repeat(16_385))).toBe(false)
+    expect(vault.has('conn-2')).toBe(false)
+    const reopened = createCredentialVault({ path, storage: createFakeKeyring() })
+    expect(await reopened.get('conn-1')).toBe(longest)
+    expect(await reopened.get('conn-2')).toBeUndefined()
+  })
+
   it('does not keep a secret it could not write down, and leaves the earlier one', async () => {
     const vault = createCredentialVault({ path, storage: createFakeKeyring() })
     await vault.put('conn-1', SECRET)

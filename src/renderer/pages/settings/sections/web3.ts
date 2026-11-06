@@ -101,6 +101,14 @@ export const web3: Section = {
       control: { type: 'info', text: (state) => state.web3.status?.view.ipfsNode?.summary ?? '' }
     },
     {
+      id: 'web3-ipfs-relay',
+      label: 'Relay for publishing your sites',
+      help: 'A site kept on this computer is announced through a relay, because a computer behind a router cannot be dialled directly. With none set, nothing is announced and a page that asks to publish is told a relay is needed. An address looks like /dns4/relay.example.org/tcp/443/p2p/12D3Koo..., ending in the relay\'s id. A relay can see that this computer publishes and which peers reach it. A change applies at once.',
+      keywords: ['ipfs', 'relay', 'publish', 'announce', 'site', 'libp2p', 'circuit', 'network', 'node'],
+      control: { type: 'text', key: 'web3.ipfsPublishRelay', placeholder: '/dns4/relay.example.org/tcp/443/p2p/12D3Koo...', problem: 'Write it as /dns4/<name>/tcp/<port>/p2p/<relay id>, with ip4 or ip6 and an address in place of dns4 and the name if you prefer. It must be a public address.' },
+      visible: (state) => ipfsNodeInUse(state.web3.loadOrder)
+    },
+    {
       id: 'web3-swarm-enabled',
       label: 'Run a Swarm node on this computer',
       help: 'Swarm content loads only from a node Orivon runs here, which starts when a Swarm address is opened. Turn it off and a Swarm address says Swarm is off. A change applies at once.',
@@ -122,6 +130,29 @@ export const web3: Section = {
       keywords: ['gnosis', 'xdai', 'chain', 'light client', 'swarm', 'status', 'helios'],
       visible: (state) => state.web3.status?.view.gnosis !== undefined,
       control: { type: 'info', text: (state) => state.web3.status?.view.gnosis?.summary ?? '' }
+    },
+    {
+      id: 'web3-gnosis-servers',
+      label: 'Gnosis Chain servers',
+      help: "Orivon's servers are the public Gnosis Chain servers Orivon asks by default. With your own, yours are asked instead of Orivon's, and Orivon's are not tried when yours fail: Swarm content waits until yours answer again, and the state of the light client above says which one broke. Every answer is still checked on this computer, so a server can stop a read from answering but never make it answer falsely. A server learns which accounts and contracts a page reads on Gnosis Chain, and the reads the Swarm node makes while it loads Swarm content; an address with a key in it ties them to your account there, even through a tunnel. A server on this computer or your home network is reached directly, never through a tunnel. In a private window that runs through Nym, Orivon's servers are always used. A change applies at once.",
+      keywords: ['gnosis', 'xdai', 'rpc', 'node', 'custom', 'own', 'server', 'servers', 'beacon', 'swarm', 'privacy', 'light client'],
+      control: { type: 'choice', key: 'web3.gnosisServers', locked: (state) => state.isHeld('web3.gnosisServers') }
+    },
+    {
+      id: 'web3-gnosis-rpcs',
+      label: 'Your Gnosis Chain servers',
+      help: 'Up to four addresses, asked in the order listed. An address on the internet starts with https://, like https://rpc.gnosischain.com/your-key. For a node on this computer or your home network, type its address, like http://127.0.0.1:8545 or http://192.168.1.20:8545. A key in an address is hidden here, in the logs and in bug reports. Leave the list empty to keep asking Orivon\'s Gnosis Chain servers.',
+      keywords: ['gnosis', 'xdai', 'rpc', 'node', 'custom', 'url', 'address', 'key', 'local', 'swarm'],
+      control: endpointListControl('web3.gnosisRpcs', { kind: 'execution', max: 4, placeholder: 'Add an address, like https://rpc.example.com/key', empty: "No address added: Orivon's Gnosis Chain servers are asked.", label: 'Add a Gnosis Chain server address', full: 'You can list up to 4 addresses' }),
+      visible: (state) => state.value('web3.gnosisServers') === 'custom'
+    },
+    {
+      id: 'web3-gnosis-beacon',
+      label: 'Your Gnosis Chain beacon server',
+      help: 'Optional. The light client starts from a recent checkpoint, which this server must be able to give, and it is the only server asked for one. An address has no ? part. Leave it empty to keep asking Orivon\'s Gnosis Chain beacon servers.',
+      keywords: ['gnosis', 'xdai', 'beacon', 'consensus', 'node', 'custom', 'url', 'address', 'checkpoint', 'swarm'],
+      control: endpointListControl('web3.gnosisBeacon', { kind: 'beacon', max: 1, placeholder: 'Add an address, like https://beacon.example.com', empty: "No address added: Orivon's Gnosis Chain beacon servers are asked.", label: 'Add a Gnosis Chain beacon server address', full: 'Remove the address to add another' }),
+      visible: (state) => state.value('web3.gnosisServers') === 'custom'
     },
     {
       id: 'web3-checkpoint',

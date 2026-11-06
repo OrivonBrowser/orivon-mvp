@@ -17,6 +17,7 @@ import { onOwnNodeRouteMoved, ownNodeEndpoint, ownRequestsTunnelled } from '../r
 import { systemProxyFor } from '../route/system-proxy.js'
 import { nodesRunThroughTunnel } from './node-route.js'
 import type { NodeChainAnswerer } from './node-chain-answerer.js'
+import type { NodeSecret } from '../../protocols/local-node/protocol.js'
 
 export interface LocalNodeSpec {
   readonly kind: NodeIdentity
@@ -29,6 +30,8 @@ export interface LocalNodeSpec {
   readonly disabled?: () => string | undefined
   /** What the person chose that the node's arguments follow, read at each start. */
   readonly options?: () => Readonly<Record<string, string>>
+  /** The secret a kind needs for each start. */
+  readonly secret?: () => Promise<NodeSecret | undefined>
   /** The chain the node's component imports, when it does: absent for a node that does not. */
   readonly chain?: NodeChainAnswerer
 }
@@ -48,6 +51,7 @@ export function createLocalNodeController (spec: LocalNodeSpec): LocalNodeContro
     route: { required: nodesRunThroughTunnel, endpoint: async () => await ownNodeEndpoint(spec.kind.name), onMoved: onOwnNodeRouteMoved },
     ...(spec.disabled === undefined ? {} : { disabled: spec.disabled }),
     ...(spec.options === undefined ? {} : { options: spec.options }),
+    ...(spec.secret === undefined ? {} : { secret: spec.secret }),
     ...(spec.chain === undefined ? {} : { chain: spec.chain }),
     apiPort: spec.apiPort,
     dataDir: () => join(app.getPath('userData'), spec.kind.name),

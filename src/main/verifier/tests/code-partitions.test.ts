@@ -44,6 +44,16 @@ describe('the generation of a principal\'s partition', () => {
     expect(parts.generationOf('https://other.example')).toBe(0)
   })
 
+  it('counts the retirements of every partition of the principal, the shared one and each profile\'s', () => {
+    const { parts } = fresh()
+    expect(parts.retirementsOf(SITE)).toBe(0)
+    parts.retire(SITE)
+    expect(parts.retirementsOf(SITE)).toBe(1)
+    parts.retire(SITE, PROFILES[0])
+    expect(parts.retirementsOf(SITE)).toBe(2)
+    expect(parts.retirementsOf(INTEGRATION)).toBe(0)
+  })
+
   it('is kept between runs, and the file names no site', () => {
     const { dir, parts } = fresh()
     parts.noteKept(SITE)

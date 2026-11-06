@@ -35,6 +35,11 @@ export class EthServersSource {
     return this.applied
   }
 
+  /** The servers the host was last built with (or, before there is a host, the ones asked now): the servers a client the host starts is given. */
+  hosted (): EthServers {
+    return this.applied ?? this.read()
+  }
+
   /** Whether the servers asked now are not those the host was built with (remembering them). An address typed while Orivon's servers are chosen changes nothing. */
   changed (): boolean {
     const now = this.read()

@@ -4,6 +4,7 @@
 import type { LightClientNetwork } from '../chain-params.js'
 import type { ClientBuild } from '../protocol.js'
 import { gnosisFactory } from './gnosis-build.js'
+import { inRpcForm } from './rpc-form.js'
 
 /** The part of a Helios client the light client uses. */
 export interface Helios {
@@ -22,10 +23,15 @@ export interface ClientOptions {
 
 export type ClientFactory = (options: ClientOptions) => Promise<Helios>
 
-/** The import is made when the first client starts, so that nothing of Helios loads in a process that never needs a light client. */
+/** The import is made when the first client starts, so that nothing of Helios loads in a process that never needs a light client. Its package writes a balance and a count in forms of its own, so its answers go through `inRpcForm`, as Gnosis Chain's do. */
 const ethereum = (network: 'mainnet' | 'sepolia' | 'hoodi'): ClientFactory => async (options) => {
   const { createHeliosProvider } = await import('@a16z/helios')
-  return await createHeliosProvider({ ...options, network, dbType: 'config' }, 'ethereum') as unknown as Helios
+  const provider = await createHeliosProvider({ ...options, network, dbType: 'config' }, 'ethereum') as unknown as Helios
+  return {
+    request: async (args) => inRpcForm(args.method, await provider.request(args)),
+    waitSynced: async () => { await provider.waitSynced() },
+    destroy: async () => { await provider.destroy() }
+  }
 }
 
 /** Gnosis Chain's client is the build Orivon makes of Helios (`gnosis-build.ts`), loaded from its pinned files when the first one starts. `undefined`: this build has no client for the chain, and a light client for it does not start. */

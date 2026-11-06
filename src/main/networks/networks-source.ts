@@ -57,6 +57,8 @@ export interface NetworksEnv {
   }
   readonly ipfs: LocalNodeSource
   readonly swarm: LocalNodeSource
+  /** Whether a key an earlier version left in plain hex is still on this computer: the Swarm node's card says so while it is. Left out: it never does. */
+  readonly swarmPlainKeyLeft?: () => boolean
   /** What the verifier host has read from a local node, by the node's name. */
   readonly traffic: (node: 'ipfs-node' | 'swarm-node') => { readonly active: number, readonly bytes: number }
   readonly nym: {
@@ -177,7 +179,7 @@ export function createNetworksSource (env: NetworksEnv): NetworksSource {
       integrations: env.integrations?.list() ?? [],
       lightClient: { view: env.lightClient.view(), enabled: env.settings.get('web3.lightClient') === true, forcedOff: env.lightClient.forcedOff(), ...(lightProcess === undefined ? {} : { process: lightProcess }) },
       ipfs: { ...node(env.ipfs, 'ipfs-node', SERVICE_NAMES.ipfs), enabled: order.find((row) => row.id === 'ipfs-node')?.mode !== 'off', gatewaysOn: order.some((row) => row.id === 'ipfs-gateways' && row.mode === 'on') },
-      swarm: { ...node(env.swarm, 'swarm-node', SERVICE_NAMES.swarm), enabled: env.settings.get('web3.swarmNode') === true },
+      swarm: { ...node(env.swarm, 'swarm-node', SERVICE_NAMES.swarm), enabled: env.settings.get('web3.swarmNode') === true, ...(env.swarmPlainKeyLeft?.() === true ? { plainKeyLeft: true } : {}) },
       nym: { enabled: env.settings.get('network.nym.enabled') === true, ...(env.settings.isHeld?.('network.nym.enabled') === true ? { held: true } : {}), inUse: kind === 'nym' || env.nym.usedByRoutes?.() === true, ...insteadOf(kind, integration), state: env.nym.state(), tunnels: env.nym.tunnels(), ...(nymProcess === undefined ? {} : { process: nymProcess }) }
     }
   }

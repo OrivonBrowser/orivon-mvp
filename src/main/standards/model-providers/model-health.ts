@@ -6,6 +6,12 @@ import type { FailureKind } from './failure-kinds.js'
 
 export type ConnectionState = 'connected' | 'needs-sign-in' | 'usage-limit' | 'failing'
 
+/**
+ * How long a connection whose plan is spent is left alone before one call is let through to see whether it answers. It spaces the probes and says
+ * nothing of when the plan resets: no reset time is read from a usage-limit code or guessed.
+ */
+export const USAGE_PROBE_MS = 10 * 60_000
+
 /** A connection that is not simply connected. */
 export interface ConnectionCondition {
   readonly state: Exclude<ConnectionState, 'connected'>
@@ -16,11 +22,17 @@ export interface ConnectionCondition {
   readonly since: number
   /** Failures in a row. */
   readonly strikes: number
+  /** For a usage limit: when the next call is let through. */
+  readonly probeAt?: number
 }
 
 export interface ModelHealth {
   answered (connectionId: string): void
   failed (connectionId: string, reason: FailureKind): void
+  /** Whether new calls through the connection wait: its plan is spent and the next probe is not due. */
+  paused (connectionId: string): boolean
+  /** Lets calls through again before the probe is due (the person asked to try again). Nothing changes for a connection that is not at its usage limit. */
+  resume (connectionId: string): void
   /** The condition of a connection, or undefined when it is connected. */
   conditionOf (connectionId: string): ConnectionCondition | undefined
   /** The state of a connection: `connected` when no condition stands. */
@@ -42,7 +54,17 @@ export function createModelHealth (now: () => number): ModelHealth {
     },
     failed (id, reason) {
       const before = conditions.get(id)
-      conditions.set(id, { state: stateOf(reason), reason, words: FAILURE_WORDS[reason], since: before?.since ?? now(), strikes: (before?.strikes ?? 0) + 1 })
+      conditions.set(id, { state: stateOf(reason), reason, words: FAILURE_WORDS[reason], since: before?.since ?? now(), strikes: (before?.strikes ?? 0) + 1, ...(reason === 'usage-limit' ? { probeAt: now() + USAGE_PROBE_MS } : {}) })
+      changed()
+    },
+    paused: (id) => {
+      const probeAt = conditions.get(id)?.probeAt
+      return probeAt !== undefined && now() < probeAt
+    },
+    resume (id) {
+      const held = conditions.get(id)
+      if (held?.state !== 'usage-limit' || held.probeAt === undefined) return
+      conditions.set(id, { ...held, probeAt: now() })
       changed()
     },
     conditionOf: (id) => conditions.get(id),

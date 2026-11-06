@@ -146,6 +146,20 @@ describe('GnosisProvider', () => {
     expect(calls).toEqual([['get_balance', ['0xabc', 'latest']], ['get_block_number', []]])
   })
 
+  it('writes a balance and a count as the JSON-RPC writes them, where the build gives a decimal string and a number', async () => {
+    const { provider } = clientOf({ get_balance: async () => '40468937782008762008134346', get_transaction_count: async () => 1 })
+    expect(await provider.request({ method: 'eth_getBalance', params: ['0xabc', 'latest'] })).toBe('0x2179a18358ab3f3840e2ca')
+    expect(await provider.request({ method: 'eth_getTransactionCount', params: ['0xabc', 'latest'] })).toBe('0x1')
+  })
+
+  it('passes every other answer on as the build gave it', async () => {
+    const receipt = new Map<string, unknown>([['gasUsed', '0x5208'], ['effectiveGasPrice', '0x3b9aca00'], ['blobGasUsed', '0x20000']])
+    const { provider } = clientOf({ get_block_number: async () => '0x2ede17e', get_transaction_receipt: async () => receipt, estimate_gas: async () => '0x5208' })
+    expect(await provider.request({ method: 'eth_blockNumber' })).toBe('0x2ede17e')
+    expect(await provider.request({ method: 'eth_getTransactionReceipt', params: ['0x1'] })).toEqual({ gasUsed: '0x5208', effectiveGasPrice: '0x3b9aca00', blobGasUsed: '0x20000' })
+    expect(await provider.request({ method: 'eth_estimateGas', params: [{}] })).toBe('0x5208')
+  })
+
   it('passes a missing parameter as undefined, so the client takes its default', async () => {
     const { provider, calls } = clientOf({ call: async () => '0x' })
     await provider.request({ method: 'eth_call', params: [{ to: '0xabc' }] })

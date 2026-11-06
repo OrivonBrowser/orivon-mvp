@@ -9,6 +9,8 @@ import { exposeModelsForTests } from '../dev/dev-models.js'
 import { devPasswordStorage } from '../passwords/dev-password-storage.js'
 import { createLocalRpcFetch } from '../../protocols/verifier-host/local-rpc-fetch.js'
 import { ownFetch } from '../route/own-requests.js'
+import { captureRedirect } from '../shell/redirect-capture.js'
+import type { OpenedTab } from '../shell/redirect-capture.js'
 import { publishModels } from '../registry-models.js'
 import type { SubsystemContext } from '../registry.js'
 import { createCallLedger } from './model-providers/call-ledger.js'
@@ -16,10 +18,16 @@ import { isLocalConnection } from './model-providers/connection.js'
 import { createConnectionStore } from './model-providers/connection-store.js'
 import { createCredentialVault } from './model-providers/credential-vault.js'
 import { ledgerFile } from './model-providers/ledger-file.js'
+import { guardedFetch } from './model-providers/guarded-fetch.js'
 import { createModelHealth } from './model-providers/model-health.js'
 import { createModelService } from './model-providers/model-service.js'
 import type { ModelPlaces, ModelService } from './model-providers/model-service.js'
 import { createPiRunner } from './model-providers/pi-bridge.js'
+import { installClaudeCode } from './install-claude-code.js'
+import { createPlanFlow } from './model-providers/plan-flow.js'
+import { createHostIdentity } from './model-providers/plan-host-id.js'
+import { createPlanSessions } from './model-providers/plan-sessions.js'
+import { OPENAI_ISSUER } from './model-providers/plan-sign-in.js'
 import type { StandardsService } from './standards-service.js'
 
 /** How often the connections are looked through for a list of models that is due to be asked for again, and how long after the start the first look is. */
@@ -32,6 +40,8 @@ const LOCAL_IDLE_MS = 300_000
 export interface ModelInputs {
   /** The person's choice, read at each call: may a call whose plan-paid connection could not answer go on to one paid per request. */
   readonly fallbackToPerRequest: () => boolean
+  /** Opens `url` in a tab in front, in the window the person is using, for them to sign in on; undefined when there is no window. */
+  readonly openSignInTab: (url: string) => OpenedTab | undefined
 }
 
 /**
@@ -46,10 +56,23 @@ export function installModels (ctx: SubsystemContext, standards: StandardsServic
   // A hosted service is asked as the browser asks for itself: through the tunnel when the whole browser is on it. A server of this computer or of a home network is asked at the address the person gave and nowhere else, never through a tunnel.
   const hosted = ownFetch(async (url, init) => await net.fetch(url, init))
   const local = createLocalRpcFetch({ idleTimeoutMs: LOCAL_IDLE_MS })
+  const vault = createCredentialVault({ path: join(folder, 'model-credentials.json'), storage: isPrivate ? SESSION_ONLY_STORAGE : devPasswordStorage() ?? safeStorage })
+  // The sign-in service is asked by the person's route too, and at its own origin alone.
+  const signInFetch = guardedFetch(hosted, OPENAI_ISSUER).fetch
+  const plan = {
+    sessions: createPlanSessions({ vault, fetch: signInFetch, now: Date.now }),
+    flow: createPlanFlow({
+      fetch: signInFetch,
+      host: createHostIdentity(vault),
+      tab: { open: async (url, matches, signal) => { const opened = inputs.openSignInTab(url); return opened === undefined ? undefined : await captureRedirect(opened, matches, signal) } },
+      now: Date.now
+    })
+  }
   const ledger = createCallLedger({ now: Date.now, storage: ledgerFile(join(folder, 'model-calls.json')), privateSession: isPrivate })
   const service = createModelService({
     store: createConnectionStore({ path: join(folder, 'model-connections.json'), now: Date.now, privateSession: isPrivate }),
-    vault: createCredentialVault({ path: join(folder, 'model-credentials.json'), storage: isPrivate ? SESSION_ONLY_STORAGE : devPasswordStorage() ?? safeStorage }),
+    vault,
+    plan,
     ledger,
     health: createModelHealth(Date.now),
     runner: createPiRunner(),
@@ -70,7 +93,11 @@ export function installModels (ctx: SubsystemContext, standards: StandardsServic
   setTimeout(refresh, REFRESH_FIRST_MS).unref()
   setInterval(refresh, REFRESH_CHECK_MS).unref()
   standards.allowPerRequestFallback(inputs.fallbackToPerRequest)
-  setModelReader(() => service.statuses())
+  const claude = installClaudeCode(ctx, standards, bind, ledger)
+  setModelReader(() => {
+    const own = claude.status()
+    return own === undefined ? service.statuses() : [...service.statuses(), own]
+  })
   publishModels(ctx, service)
   exposeModelsForTests(service, () => ledger.entries())
   return service

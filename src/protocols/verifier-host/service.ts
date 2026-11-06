@@ -35,6 +35,7 @@ import type { RecordType } from '../resolution/records.js'
 import type { SiteRecord } from './serve/sites.js'
 import { codeOrderOf, ipfsFolder, ipfsGet, swarmGet } from './code-reads.js'
 import { ipfsAdd, ipfsImport, ipfsPin, ipfsPins, keepDepsOf } from './ipfs-keep.js'
+import { ipfsPublish } from './ipfs-publish.js'
 import { IPFS_NODE_IDENTITY, IPFS_NODE_WORDS } from '../ipfs-node/protocol.js'
 import { answerEthRpc, fixtureEthSource, offEthSource } from './eth-rpc.js'
 import { nameRecords } from './name-records.js'
@@ -242,6 +243,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
       case 'ipfs-import': return await ipfsImport(request, keep, cancelled)
       case 'ipfs-pin': return await ipfsPin(request, keep, cancelled)
       case 'ipfs-pins': return await ipfsPins(request, keep, cancelled)
+      case 'ipfs-publish': return await ipfsPublish(request, keep, cancelled)
       case 'mount': {
         const choice = choiceIn(request)
         return provenanceOf(request.host, await (request.latest === true ? sites.proveNow(request.host, request.partition, request.route, choice) : sites.latest(request.host, request.partition, request.route, false, choice)), registryOf(request.route))
