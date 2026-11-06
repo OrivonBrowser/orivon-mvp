@@ -1,4 +1,4 @@
-import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, utimesSync, writeFileSync } from 'node:fs'
+import { chmodSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -207,6 +207,46 @@ describe('a file that is neither read nor copied', () => {
     writeFileSync(path, '{ broken')
     readStoredFile(path, 1, () => {})
     expect(isStoredFileBlocked(path)).toBe(false)
+  })
+})
+
+describe('what stands as the copy of a file', () => {
+  it('is no file of another kind with the same bytes: a copy of a name the person made is none, and a store writes its own', () => {
+    const dir = folder()
+    const path = join(dir, 'grants.json')
+    writeFileSync(path, '{ same')
+    writeFileSync(`${path}.corrupt.bak`, '{ same')
+    expect(readStoredFile(path, 1, () => {})).toEqual({ kind: 'unreadable', kept: true, cause: 'not-json' })
+    expect(readFileSync(`${path}.corrupt`, 'utf8')).toBe('{ same')
+    expect(corruptCopiesOf(path)).toEqual([`${path}.corrupt`])
+  })
+
+  it('is not the file itself under another name: a hard link to it is none, and the copy is written beside it', () => {
+    const dir = folder()
+    const path = join(dir, 'grants.json')
+    writeFileSync(path, '{ same')
+    linkSync(path, `${path}.corrupt`)
+    expect(readStoredFile(path, 1, () => {})).toEqual({ kind: 'unreadable', kept: true, cause: 'not-json' })
+    expect(statSync(`${path}.corrupt-1`).ino).not.toBe(statSync(path).ino)
+    expect(readFileSync(`${path}.corrupt-1`, 'utf8')).toBe('{ same')
+  })
+
+  it.skipIf(process.platform === 'win32')('is not a link: a link to the file at a copy name is none, and the copy is written beside it as a file of its own', () => {
+    const dir = folder()
+    const path = join(dir, 'grants.json')
+    writeFileSync(path, '{ same')
+    symlinkSync(path, `${path}.corrupt`)
+    expect(readStoredFile(path, 1, () => {})).toEqual({ kind: 'unreadable', kept: true, cause: 'not-json' })
+    expect(lstatSync(`${path}.corrupt-1`).isFile()).toBe(true)
+    expect(readFileSync(`${path}.corrupt-1`, 'utf8')).toBe('{ same')
+  })
+
+  it('is the same for the copy a caller names: only the stamp or a number follows its prefix', () => {
+    const dir = folder()
+    const path = join(dir, 'keys.json')
+    writeFileSync(path, 'first')
+    writeFileSync(join(dir, 'keys.json.unreadable-7.bak'), 'first')
+    expect(copyBeside(path, 'keys.json.unreadable-', '8')).toBe('keys.json.unreadable-8')
   })
 })
 

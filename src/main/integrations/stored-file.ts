@@ -1,7 +1,7 @@
 // A JSON file of the integrations stores, read as untrusted text: the person can edit it, a crash can cut it, a later
 // build can have written a newer version of it. A file that is there but cannot be used is copied beside itself, so
 // whatever the person could mend is not lost when the store writes the file again.
-import { closeSync, existsSync, fsyncSync, openSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { closeSync, existsSync, fsyncSync, lstatSync, openSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { noteProblem } from '../diagnostics/problem-hook.js'
 
@@ -152,6 +152,24 @@ function holdsBytes (copy: string, bytes: Buffer): boolean {
   }
 }
 
+/**
+ * Whether the name `name` beside `path` can be a copy of it that a store made: it is `prefix` and then only what a stamp or a number is made of (a `.bak` the person made is no
+ * copy of ours), it is a plain file, not a link, and it is not the file itself under another name (a hard link changes with the file), and it holds exactly `bytes`.
+ */
+function isCopyHolding (path: string, prefix: string, name: string, bytes: Buffer): boolean {
+  if (!isCopyName(name, prefix)) return false
+  try {
+    const copy = join(dirname(path), name)
+    const info = lstatSync(copy)
+    const original = statSync(path)
+    return info.isFile() && !(info.ino === original.ino && info.dev === original.dev) && holdsBytes(copy, bytes)
+  } catch {
+    return false
+  }
+}
+
+const isCopyName = (name: string, prefix: string): boolean => name.startsWith(prefix) && /^[0-9A-Za-z_-]*$/.test(name.slice(prefix.length))
+
 /** Writes `bytes` to a file at `copy` that does not exist yet, flushes it to the disk and reads it back; throws EEXIST when the name is taken, and leaves no copy that does not hold the bytes. */
 function writeCopy (copy: string, bytes: Buffer): void {
   const fd = openSync(copy, 'wx', 0o600)
@@ -180,8 +198,8 @@ export function copyBeside (path: string, prefix: string, stamp: string): string
   if (statSync(path).size > MAX_FILE_BYTES) throw new Error('the file is too large to copy')
   const bytes = readFileSync(path)
   const folder = dirname(path)
-  const have = readdirSync(folder).filter((name) => name.startsWith(prefix))
-  const same = have.find((name) => holdsBytes(join(folder, name), bytes))
+  const have = readdirSync(folder).filter((name) => isCopyName(name, prefix))
+  const same = have.find((name) => isCopyHolding(path, prefix, name, bytes))
   if (same !== undefined) return same
   if (have.length >= MAX_COPIES) throw new Error('the copies beside it are used up')
   for (let n = 0; n < MAX_COPIES; n += 1) {
