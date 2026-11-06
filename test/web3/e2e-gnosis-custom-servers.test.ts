@@ -235,8 +235,9 @@ it(`the person's own Gnosis Chain servers are chosen in Settings and are the one
     expect(lined, 'the main log says which servers the Gnosis client asks, masked').toBe(true)
     expect(await logText()).toContain(`beacon http://${beaconMasked}`)
   } else {
+    // An absent folder reads "is missing"; one that holds the files of another pin reads "is not the one this build pins".
     let shown = ''
-    expect(await waitFor(async () => { shown = (await settings.locator(state).textContent()) ?? ''; return /^Failed: .*file index\.js is missing/.test(shown) }, 30_000), `the state row says ${shown}`).toBe(true)
+    expect(await waitFor(async () => { shown = (await settings.locator(state).textContent()) ?? ''; return /^Failed: .*file index\.js (is missing|is not the one this build pins)/.test(shown) }, 30_000), `the state row says ${shown}`).toBe(true)
     await delay(ABSENCE_SETTLE_MS)
     expect([execution.paths, beacon.paths], 'a server was asked with no client to ask it').toEqual([[], []])
     expect(await logText()).not.toContain('Gnosis light client asks your own servers')
