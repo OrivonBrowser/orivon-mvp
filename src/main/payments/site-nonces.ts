@@ -15,30 +15,75 @@ import type { NonceLedger } from './executors/nonce-ledger.js'
  */
 export const UNCONFIRMED_HOLD_MS = 90_000
 
+/** How often a transaction that waits for its address asks the node whether a block already shows the signed transactions that hold it. */
+export const BLOCK_WATCH_MS = 5_000
+
 /** The nonces taken for site transactions whose send was not told yet; the oldest is forgotten past this many. */
 const MAX_OPEN = 256
 
 const keyOf = (chainId: number, address: string): string => keyOfLeg({ chainId, from: address })
 
-/** A transaction this door placed: the nonce the ledger holds for it (the next free one, whatever the page named), and whether the bytes extend the sequence. */
+/** A transaction this door placed: the nonce it is signed at, the one the ledger holds for it (the next free one, whatever the page named), and whether the bytes extend the sequence. */
 interface Placed {
   readonly key: string
+  readonly nonce: number
   readonly slot: number
   readonly take: boolean
+  /** Whether it was signed, which is when the bytes can be in a block. */
+  signed: boolean
+}
+
+export interface SiteNonceOptions {
+  /** Where the door writes a line the report can show, with no address or amount in it; the console's warning when left out. */
+  readonly log?: (message: string) => void
+  /** How often a waiting transaction asks the node for the count; `BLOCK_WATCH_MS` when left out. */
+  readonly watchEveryMs?: number
 }
 
 const warn = (message: string): void => { console.warn(message) }
 
 /** Every hold here is given by its length, so it is read on the clock the ledger was made with. */
-export function createSiteNonces (nonces: NonceLedger, log: (message: string) => void = warn): SiteNonces {
+export function createSiteNonces (nonces: NonceLedger, options: SiteNonceOptions = {}): SiteNonces {
+  const log = options.log ?? warn
+  const watchEveryMs = options.watchEveryMs ?? BLOCK_WATCH_MS
   /** The transactions this door placed that are not told over, by the nonce they were signed at: a send reported for any other changes nothing of the payments'. */
   const open = new Map<string, Placed>()
   const markOf = (key: string, nonce: number): string => `${key}#${String(nonce)}`
   const holderOf = (key: string): AddressHolder => [...open.values()].some((placed) => placed.key === key && nonces.heldAt(key, placed.slot)) ? 'site' : 'other'
 
+  /**
+   * While a transaction waits for its address, lets go of the holds of signed transactions that a block shows by now: the node's count passed their nonce, so nothing
+   * of them is left to wait for. A transaction whose send is never told (a native app sends the bytes itself) would otherwise hold the address after it was mined.
+   * The transaction whose sheet is still open is never let go here.
+   */
+  function watchBlocks (key: string, request: SiteNonceRequest): () => void {
+    let live = true
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const look = async (): Promise<void> => {
+      const signed = [...open.entries()].filter(([, placed]) => placed.key === key && placed.signed && nonces.heldAt(key, placed.slot))
+      if (signed.length > 0) {
+        const count = await request.latest().catch(() => undefined)
+        if (count !== undefined) {
+          for (const [mark, placed] of signed) {
+            if (count <= placed.nonce || open.get(mark) !== placed) continue
+            open.delete(mark)
+            nonces.unhold(key, placed.slot)
+          }
+        }
+      }
+      if (live) timer = setTimeout(() => { void look() }, watchEveryMs) // orivon:floating-ok -- `look` cannot reject: the read ends in a catch
+    }
+    void look() // orivon:floating-ok -- `look` cannot reject: the read ends in a catch
+    return () => {
+      live = false
+      clearTimeout(timer)
+    }
+  }
+
   return {
     async claim (request: SiteNonceRequest): Promise<SiteNonceClaim> {
       const key = keyOf(request.chainId, request.address)
+      const unwatch = watchBlocks(key, request)
       const { nonce, ahead, replaces, placed } = await nonces.exclusive(key, async (floor) => {
         // The count of a nonce the page named only tells whether it replaces something, so a node that does not answer here does not stop the page's own choice.
         const count = request.given === undefined ? await request.latest() : await request.latest().catch(() => undefined)
@@ -46,7 +91,7 @@ export function createSiteNonces (nonces: NonceLedger, log: (message: string) =>
         const nonce = request.given ?? free
         // The slot held is the next free one, which no payment holds, and not a nonce the page named, which may be a payment's own.
         nonces.holdFor(key, free, Math.min(request.holdMs(), UNCONFIRMED_HOLD_MS))
-        const placed: Placed = { key, slot: free, take: nonce === free }
+        const placed: Placed = { key, nonce, slot: free, take: nonce === free, signed: false }
         if (open.size >= MAX_OPEN) open.delete(open.keys().next().value as string)
         open.set(markOf(key, nonce), placed)
         return {
@@ -55,14 +100,18 @@ export function createSiteNonces (nonces: NonceLedger, log: (message: string) =>
           ahead: request.given === undefined && count !== undefined ? Math.max(0, nonce - count) : 0,
           replaces: request.given !== undefined && count !== undefined && request.given >= count && request.given < floor
         }
-      }, request.signal, (waiting) => { request.waiting(waiting, waiting ? holderOf(key) : undefined) })
+      }, request.signal, (waiting) => { request.waiting(waiting, waiting ? holderOf(key) : undefined) }).finally(unwatch)
       const mark = markOf(key, nonce)
       const mine = (): boolean => open.get(mark) === placed
       return {
         nonce,
         ahead,
         replaces,
-        signed: () => { if (mine()) nonces.holdFor(key, placed.slot, UNCONFIRMED_HOLD_MS) },
+        signed: () => {
+          if (!mine()) return
+          placed.signed = true
+          nonces.holdFor(key, placed.slot, UNCONFIRMED_HOLD_MS)
+        },
         unsigned: () => {
           if (!mine()) return
           open.delete(mark)

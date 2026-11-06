@@ -41,7 +41,7 @@ async function world (count = 7) {
   const time = fakeTime()
   const ledger = createNonceLedger(time.now, time.after)
   const doorLogs: string[] = []
-  const door = createSiteNonces(ledger, (message) => { doorLogs.push(message) })
+  const door = createSiteNonces(ledger, { log: (message) => { doorLogs.push(message) }, watchEveryMs: 20 })
   const seen = { claims: 0, unsigned: 0, signed: 0 }
   /** The door the wallet is given, which counts what the wallet asks of it. */
   const nonces: SiteNonces = {
@@ -65,7 +65,7 @@ async function world (count = 7) {
   /** A payment leg signed and sent at `nonce` that no block shows yet, held as every executor holds it. */
   const inFlight = (nonce: number): void => {
     ledger.take(KEY, nonce)
-    holdLeg(ledger, { chainId: 1, from: ETH_ADDRESS_0, nonce, signedAt: time.now(), broadcastAt: time.now() }, time.now())
+    holdLeg(ledger, { chainId: 1, from: ETH_ADDRESS_0, nonce, txid: `0x${String(nonce).padStart(64, '0')}`, signedAt: time.now(), broadcastAt: time.now() }, time.now())
   }
   return { time, ledger, door: nonces, fixture, node, tab, send, payment, inFlight, seen, doorLogs }
 }
@@ -369,6 +369,57 @@ describe('the nonce a site\'s transaction takes', () => {
     w.ledger.take(KEY, 8)
     w.door.sent(ETH_ADDRESS_0, raw, 'not-sent')
     expect(await w.payment()).toBe(9)
+  })
+})
+
+describe('a signed transaction that a block shows', () => {
+  it('lets the next transaction of the app go on at once, because nothing of it is left to wait for', async () => {
+    const w = await world(7)
+    w.fixture.auto.answer = 'confirm'
+    expect(nonceOf(await w.send())).toBe(7)
+    w.node.count = 8
+    const began = Date.now()
+    expect(nonceOf(await w.fixture.call('ETH_0_1', 'signTransaction', [site], { tab: w.tab, deadlineMs: 5_000 }))).toBe(8)
+    expect(Date.now() - began).toBeLessThan(2_000)
+  })
+
+  it('lets go of the address for a payment that waits for it once a block shows the transaction and another transaction asks', async () => {
+    const w = await world(7)
+    w.fixture.auto.answer = 'confirm'
+    await w.send()
+    w.node.count = 8
+    const paying = w.payment()
+    expect(await waits(paying)).toBe(true)
+    await w.send()
+    expect(await paying).toBe(8)
+  })
+
+  it('does not let go of a hold while the count has not passed the nonce', async () => {
+    const w = await world(7)
+    w.fixture.auto.answer = 'confirm'
+    await w.send()
+    expect(await codeOf(w.fixture.call('ETH_0_1', 'signTransaction', [site], { tab: w.tab, deadlineMs: 600 }))).toBe('limit')
+  })
+
+  it('never lets go of the hold of a transaction whose sheet is still open', async () => {
+    const w = await world(7)
+    const signing = w.send()
+    const sheet = await nextSheet(w.fixture)
+    w.node.count = 9
+    expect(await codeOf(w.fixture.call('ETH_0_1', 'signTransaction', [site], { tab: w.tab, deadlineMs: 600 }))).toBe('limit')
+    sheet.answer('reject')
+    expect(await codeOf(signing)).toBe('denied')
+  })
+
+  it('keeps the hold when the node does not answer the count', async () => {
+    const w = await world(7)
+    w.fixture.auto.answer = 'confirm'
+    await w.send()
+    w.node.count = 8
+    const base = w.fixture.reply.eth
+    w.fixture.reply.eth = (fn, args) => { if (fn === 'getTransactionCount') throw new Error('down'); return base(fn, args) }
+    expect(await codeOf(w.fixture.call('ETH_0_1', 'signTransaction', [site], { tab: w.tab, deadlineMs: 600 }))).toBe('limit')
+    expect(await waits(w.payment())).toBe(true)
   })
 })
 

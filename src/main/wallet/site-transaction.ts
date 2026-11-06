@@ -69,7 +69,7 @@ export async function placeTransaction (
   const patience = patienceOf(context.deadlineAt - deps.now())
   const impatient = new AbortController()
   const timer = setTimeout(() => { impatient.abort() }, patience)
-  let reading: 'the chain' | 'the count of the address' | undefined
+  let failed: 'the chain' | 'the count of the address' | undefined
   let began: number | undefined
   let waitedMs = 0
   let heldBy: AddressHolder = 'other'
@@ -78,22 +78,26 @@ export async function placeTransaction (
     deps.log(`[wallet] a site transaction waited ${seconds(waitedMs)} s for its address, held by ${HOLDER_WORDS[heldBy]}, and ${then}`)
     began = undefined
   }
+  /** A read of the node that must give a number; what it could not give is told in the log. */
+  const asked = async (what: NonNullable<typeof failed>, fn: string, args: readonly unknown[], valid: (value: number) => boolean): Promise<number> => {
+    let value: unknown
+    try {
+      value = await net(fn, args)
+    } catch (error) {
+      failed = what
+      throw error
+    }
+    if (typeof value === 'number' && Number.isSafeInteger(value) && valid(value)) return value
+    failed = what
+    return unavailable()
+  }
   try {
-    reading = 'the chain'
-    const chain = await net('chainId', [])
-    const chainId = typeof chain === 'number' && Number.isSafeInteger(chain) && chain > 0 ? chain : unavailable()
-    reading = undefined
+    const chainId = await asked('the chain', 'chainId', [], (value) => value > 0)
     const claim = await deps.nonces.claim({
       chainId,
       address: session.text,
       ...(named === undefined ? {} : { given: named }),
-      latest: async () => {
-        reading = 'the count of the address'
-        const count = await net('getTransactionCount', [session.text, 'latest'])
-        const read = typeof count === 'number' && Number.isSafeInteger(count) && count >= 0 ? count : unavailable()
-        reading = undefined
-        return read
-      },
+      latest: async () => await asked('the count of the address', 'getTransactionCount', [session.text, 'latest'], (value) => value >= 0),
       holdMs: () => Math.max(0, context.deadlineAt - deps.now()),
       signal: AbortSignal.any([context.signal, impatient.signal]),
       waiting: (on, by) => {
@@ -122,12 +126,12 @@ export async function placeTransaction (
       waited('the page left')
       throw fail('closed', 'the call is no longer wanted')
     }
-    if (impatient.signal.aborted && reading === undefined) {
+    if (impatient.signal.aborted && began !== undefined) {
       waited(`gave up at the limit of ${seconds(patience)} s`)
       throw fail('limit', 'an earlier transaction from this address has not gone through yet')
     }
     waited('failed')
-    deps.log(`[wallet] a site transaction was not signed: ${reading === undefined ? 'its place among the transactions of its address could not be taken' : `the node did not give ${reading}`}`)
+    deps.log(`[wallet] a site transaction was not signed: ${failed === undefined ? 'its place among the transactions of its address could not be taken' : `the node did not give ${failed}`}`)
     if (isOrivonErrorLike(error)) throw error
     return unavailable()
   } finally {
