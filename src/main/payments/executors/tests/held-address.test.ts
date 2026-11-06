@@ -40,7 +40,7 @@ async function direct (): Promise<Case & { drain: () => void }> {
   const plain = rig()
   const clock = { now: NOW }
   const nonces = heldLedger(() => clock.now)
-  const executor = createDirectTransferExecutor({ now: () => clock.now, testNetworks: () => false, receiptsProvable: () => true, portsFor: () => ({ eth: plain.eth.port, btc: plain.btc.port, sign: { ...plain.eth.sign, ...plain.btc.sign } }), nonces })
+  const executor = createDirectTransferExecutor({ now: () => clock.now, monotonic: () => clock.now, testNetworks: () => false, receiptsProvable: () => true, portsFor: () => ({ eth: plain.eth.port, btc: plain.btc.port, sign: { ...plain.eth.sign, ...plain.btc.sign } }), nonces })
   const leg = await plain.confirm(ask(ETH, 10n ** 17n), PAYEE)
   return { nonces, start: async (signal) => await executor.start(leg, signal), signs: () => plain.eth.world.signs, lapse: () => {}, drain: () => { plain.eth.world.coin = 0n } }
 }

@@ -18,7 +18,7 @@ import type { PaymentPorts } from './direct-transfer.js'
 import { abandonEthereum, adoptEthereum, advanceEthereum } from './ethereum-transfer.js'
 import type { EthereumDeps } from './ethereum-transfer.js'
 import type { ConfirmedLeg, LegExecutor, LegState, Payer } from './executor.js'
-import { isConfirmedLeg, LegError, refuse } from './executor.js'
+import { createGraces, isConfirmedLeg, LegError, refuse } from './executor.js'
 import type { NonceLedger } from './nonce-ledger.js'
 import { createNonceLedger } from './nonce-ledger.js'
 import { PortError } from './ports.js'
@@ -32,6 +32,8 @@ export type UniswapPorts = Pick<PaymentPorts, 'eth' | 'sign'> & { readonly call:
 
 export interface UniswapExecutorDeps {
   readonly now: () => number
+  /** A clock a step of the wall clock cannot move (`performance.now`): the grace after a send is measured on both. */
+  readonly monotonic: () => number
   /** Whether a mainnet receipt can be proven: the built-in light client is on. */
   readonly receiptsProvable: () => boolean
   readonly portsFor: (origin: string) => UniswapPorts
@@ -217,10 +219,10 @@ async function begin (deps: UniswapExecutorDeps, nonces: NonceLedger, input: Con
 
 export function createUniswapExecutor (deps: UniswapExecutorDeps): LegExecutor {
   const nonces = deps.nonces ?? createNonceLedger(deps.now)
-  const startedAt = deps.now()
+  const graces = createGraces(deps.now, deps.monotonic)
   const ethereumFor = (origin: string): EthereumDeps => {
     const { eth, sign } = deps.portsFor(origin)
-    return { now: deps.now, startedAt, testNetworks: () => false, receiptsProvable: deps.receiptsProvable, eth, sign, nonces }
+    return { now: deps.now, graces, testNetworks: () => false, receiptsProvable: deps.receiptsProvable, eth, sign, nonces }
   }
   return {
     id: UNISWAP_EXECUTOR_ID,

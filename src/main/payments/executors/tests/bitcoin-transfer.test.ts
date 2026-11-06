@@ -284,6 +284,7 @@ describe('a Bitcoin transfer whose send may have reached the node', () => {
     const { tried } = await timedOut(r, MINUTE)
     expect(tried).toMatchObject({ phase: 'signed', broadcastAt: NOW + MINUTE })
     expect(r.btc.world.sent).toHaveLength(0)
+    expect(r.btc.world.attempts).toHaveLength(1)
   })
 
   it('waits a grace after a relaunch even when the stamp of a send cut off at quit was never saved', async () => {

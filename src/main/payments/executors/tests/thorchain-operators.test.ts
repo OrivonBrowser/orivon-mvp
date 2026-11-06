@@ -442,7 +442,7 @@ describe('an Ethereum deposit held before it is sent, over two operators', () =>
     const r = thorRig()
     const nonces = createNonceLedger(() => r.clock.now)
     const executor = r.executor(nonces)
-    const direct = createDirectTransferExecutor({ now: () => r.clock.now, testNetworks: () => false, receiptsProvable: () => true, portsFor: () => r.ports, nonces })
+    const direct = createDirectTransferExecutor({ now: () => r.clock.now, monotonic: () => r.clock.now - r.clock.skew, testNetworks: () => false, receiptsProvable: () => true, portsFor: () => r.ports, nonces })
     const plain = rig()
     const state = await executor.start(await r.confirm({ from: ETH, to: BITCOIN_ASSET, amount: SATS }, BTC_DESTINATION), r.signal) as ThorchainState
     const begun = direct.start(await plain.confirm(ask(ETH, 10n ** 17n), PAYEE), r.signal)
@@ -531,6 +531,20 @@ describe('the address an Ethereum deposit holds while it is signed and not sent'
     const executor = r.executor(nonces)
     const state = await executor.start(await r.confirm(request, BTC_DESTINATION), r.signal) as ThorchainState
     executor.release?.({ ...state, broadcastAt: NOW + 1_000 })
+    expect(await isHeld(nonces)).toBe(false)
+    expect(await nonces.exclusive(KEY, async (floor) => floor)).toBe((state.nonce ?? 0) + 1)
+  })
+
+  it('keeps its nonces when this launch tried to send the leg and the stamp never reached the state it is let go with', async () => {
+    const r = thorRig()
+    const nonces = createNonceLedger(() => r.clock.now)
+    const executor = r.executor(nonces)
+    const state = await executor.start(await r.confirm(request, BTC_DESTINATION), r.signal) as ThorchainState
+    twoOperators(r, [btc(), eth()], [btc(), eth()])
+    r.eth.world.sendError = new PortError('unknown')
+    expect((await executor.advance(state, r.signal)).broadcastAt).toBeDefined()
+    expect(state.broadcastAt).toBeUndefined()
+    executor.release?.(state)
     expect(await isHeld(nonces)).toBe(false)
     expect(await nonces.exclusive(KEY, async (floor) => floor)).toBe((state.nonce ?? 0) + 1)
   })

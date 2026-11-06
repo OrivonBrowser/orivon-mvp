@@ -172,11 +172,49 @@ export const ALLOWANCE_SENT_FAILURE = 'the site stopped accepting the payment be
 export const REFUSAL_GRACE_MS = 600_000
 
 /**
+ * What an executor measures the grace on. The saved file carries wall-clock times, and a wall clock can be stepped (a clock set by hand or by a time
+ * service) by more than the grace between a send and the step that judges it, so this process also reads a monotonic clock that cannot: when the executor
+ * began, and for each leg when a send was last tried in this process. A grace is over only when both clocks say so.
+ */
+export interface Graces {
+  readonly now: () => number
+  /** The wall-clock time the executor began. */
+  readonly startedAt: number
+  readonly monotonic: () => number
+  readonly startedMono: number
+  /** The monotonic time of the last send tried in this process, by transaction id. */
+  readonly sends: Map<string, number>
+}
+
+export function createGraces (now: () => number, monotonic: () => number): Graces {
+  return { now, startedAt: now(), monotonic, startedMono: monotonic(), sends: new Map() }
+}
+
+/** The most sends remembered at once: older than twice the grace they decide nothing. */
+const MAX_REMEMBERED_SENDS = 512
+
+/** The leg with the time of a send of its bytes that was tried or taken, kept in the file (`broadcastAt`) and, for this process, on the monotonic clock. */
+export function stampSend<T extends LegState> (graces: Graces, state: T): T {
+  const at = graces.monotonic()
+  if (graces.sends.size >= MAX_REMEMBERED_SENDS) for (const [txid, when] of graces.sends) if (at - when > 2 * REFUSAL_GRACE_MS) graces.sends.delete(txid)
+  graces.sends.set(state.txid, at)
+  return { ...state, broadcastAt: graces.now() }
+}
+
+/**
  * Whether a send of this leg may have been made lately enough that the network may still be about to show it. A send that timed out can have been taken,
  * a node that lags says it does not know the bytes it was just sent, and a quit or a crash cuts a send off before its stamp is saved: inside the grace after
- * the last send recorded (`broadcastAt`), or after signing when none is, and after the executor began (`startedAt`), a leg is waited on, never ended as refused,
- * dropped or never sent.
+ * the last send recorded (`broadcastAt`), or after signing when none is, and after the executor began, a leg is waited on, never ended as refused, dropped
+ * or never sent. The grace is over only when the wall clock and the monotonic clock agree that it is (`Graces`), so a clock stepped forward ends none early;
+ * one stepped back only makes the wait longer.
  */
-export const sentLately = (state: LegState, now: number, startedAt = 0): boolean => now - Math.max(state.broadcastAt ?? state.signedAt, startedAt) <= REFUSAL_GRACE_MS
+export function sentLately (state: LegState, graces: Graces): boolean {
+  const wall = graces.now() - Math.max(state.broadcastAt ?? state.signedAt, graces.startedAt) <= REFUSAL_GRACE_MS
+  const monotonic = graces.monotonic() - Math.max(graces.sends.get(state.txid) ?? Number.NEGATIVE_INFINITY, graces.startedMono) <= REFUSAL_GRACE_MS
+  return wall || monotonic
+}
+
+/** Whether a send of this leg was recorded: kept in the file, or tried in this process before the file was written. A leg for which none was is a leg that never left. */
+export const sendRecorded = (state: LegState, graces: Graces): boolean => state.broadcastAt !== undefined || state.seenAt !== undefined || graces.sends.has(state.txid)
 
 export const isAbsorbing = (phase: LegPhase): boolean => phase === 'done' || phase === 'failed'

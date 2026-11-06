@@ -11,8 +11,8 @@ import { readRouterDeposit } from '../../../wallet/eth/decoders/thorchain-router
 import { readSignedTransaction } from '../../../wallet/eth/eth-signed.js'
 import { MAINNET_CHAIN_ID } from '../../../wallet/eth/tokens.js'
 import { decodeApprove, encodeApprove, encodeDepositWithExpiry, readDepositEvent } from '../../../wallet/eth/thorchain-calls.js'
-import type { ConfirmedLeg, LegState } from './executor.js'
-import { ALLOWANCE_SENT_FAILURE, failed, isAbsorbing, LegError, NOT_SENT_FAILURE, refuse, REFUSAL_GRACE_MS, sentLately, undelivered } from './executor.js'
+import type { ConfirmedLeg, Graces, LegState } from './executor.js'
+import { ALLOWANCE_SENT_FAILURE, failed, isAbsorbing, LegError, NOT_SENT_FAILURE, refuse, REFUSAL_GRACE_MS, sendRecorded, sentLately, stampSend, undelivered } from './executor.js'
 import { advanceEthereum } from './ethereum-transfer.js'
 import type { NonceLedger } from './nonce-ledger.js'
 import type { EthReceipt, EthTransaction } from './ports.js'
@@ -42,8 +42,8 @@ export interface EthereumDepositPlan {
 
 export interface EthereumDepositDeps {
   readonly now: () => number
-  /** When the executor began: see `EthereumDeps`. */
-  readonly startedAt: number
+  /** See `EthereumDeps`. */
+  readonly graces: Graces
   readonly receiptsProvable: () => boolean
   readonly ports: ThorchainPorts
   readonly nonces: NonceLedger
@@ -81,14 +81,14 @@ function giveBack (nonces: NonceLedger, state: ThorchainState, approvalHeld = fa
 
 /**
  * Lets go of a deposit the runner ended with no step of this executor's, so the address is not held for a leg that will never be sent. A deposit signed in
- * this launch that no step has tried to send has no stamp and nothing of it reached the network, so its nonces go back as well, or the next payment would
- * sign behind a gap. One signed before this launch, or one that is no longer `signed`, may have been sent by a launch whose stamp was lost with it: it keeps
- * its nonces, and the steps that follow decide.
+ * this launch that no send was recorded for, in the file or by this process, never reached the network, so its nonces go back as well, or the next payment
+ * would sign behind a gap. One signed before this launch, or one that is no longer `signed`, may have been sent by a launch whose stamp was lost with it: it
+ * keeps its nonces, and the steps that follow decide.
  */
-export function releaseHold (nonces: NonceLedger, state: ThorchainState, startedAt: number): void {
+export function releaseHold (nonces: NonceLedger, state: ThorchainState, graces: Graces): void {
   if (state.network !== 'ethereum' || state.nonce === undefined) return
   nonces.unhold(keyOf(state.from), state.nonce)
-  if (state.phase === 'signed' && state.broadcastAt === undefined && state.signedAt >= startedAt) giveBack(nonces, state)
+  if (state.phase === 'signed' && !sendRecorded(state, graces) && state.signedAt >= graces.startedAt) giveBack(nonces, state)
 }
 
 export async function startEthereumDeposit (deps: EthereumDepositDeps, input: ConfirmedLeg, plan: EthereumDepositPlan, payout: SwapPayout, signal: AbortSignal): Promise<ThorchainState> {
@@ -186,19 +186,22 @@ function routerTookDeposit (receipt: EthReceipt, deposit: NonNullable<ThorchainS
   })
 }
 
-/** Sends the allowance bytes before the deposit, and again while the network does not hold them: `sent` once it knows them, `wait` while that cannot be told, `dropped` when it long refused them and does not hold them. */
-async function approvalSent (deps: EthereumDepositDeps, state: ThorchainState, signal: AbortSignal): Promise<'sent' | 'wait' | 'dropped'> {
+/**
+ * Sends the allowance bytes before the deposit, and again while the network does not hold them: `sent` once it knows them, `tried` when the send did not end in an
+ * answer (it may have been taken), `wait` while a refusal cannot yet be believed, `dropped` when it long refused them and does not hold them.
+ */
+async function approvalSent (deps: EthereumDepositDeps, state: ThorchainState, signal: AbortSignal): Promise<'sent' | 'tried' | 'wait' | 'dropped'> {
   const approval = state.swap.approval
   if (approval === undefined) return 'sent'
   try {
     await deps.ports.eth.send(Uint8Array.from(Buffer.from(approval.signedHex, 'hex')), signal)
     return 'sent'
   } catch (error) {
-    if (!(error instanceof PortError) || error.kind !== 'rejected') return 'wait'
+    if (!(error instanceof PortError) || error.kind !== 'rejected') return 'tried'
     // The network may already hold these very bytes (a restart between the send and the save): a read that finds nothing is waited out first.
     const known = await deps.ports.eth.isKnown(approval.txid, signal).catch(() => null)
     if (known === true) return 'sent'
-    return known === false && state.phase === 'signed' && !sentLately(state, deps.now(), deps.startedAt) ? 'dropped' : 'wait'
+    return known === false && state.phase === 'signed' && !sentLately(state, deps.graces) ? 'dropped' : 'wait'
   }
 }
 
@@ -224,7 +227,7 @@ async function endUnsent (deps: EthereumDepositDeps, state: ThorchainState, sign
 export async function abandonEthereumDeposit (deps: EthereumDepositDeps, state: ThorchainState, signal: AbortSignal): Promise<ThorchainState | undefined> {
   if (state.phase !== 'signed') return state
   // A send that timed out or a restart between a send and its save leaves the leg signed while the network may still be about to show it: inside the grace it waits.
-  if (sentLately(state, deps.now(), deps.startedAt)) return undefined
+  if (sentLately(state, deps.graces)) return undefined
   const known = await deps.ports.eth.isKnown(state.txid, signal).catch(() => undefined)
   if (known === undefined) return undefined
   // An allowance sent ahead of the deposit may be in the network's hands: its nonce stays spoken for, and one that cannot be read waits.
@@ -245,7 +248,7 @@ async function heldDepositRefusal (deps: EthereumDepositDeps, state: ThorchainSt
   if (known !== false) return known === null ? state : undefined
   const doubt = await vaultDoubt(deps, state, signal)
   if (doubt === undefined) return undefined
-  return 'stop' in doubt && !sentLately(state, deps.now(), deps.startedAt) ? await endUnsent(deps, state, signal, doubt.stop) ?? state : state
+  return 'stop' in doubt && !sentLately(state, deps.graces) ? await endUnsent(deps, state, signal, doubt.stop) ?? state : state
 }
 
 async function vaultDoubt (deps: EthereumDepositDeps, state: ThorchainState, signal: AbortSignal): Promise<{ readonly stop: string } | { readonly wait: true } | undefined> {
@@ -263,15 +266,17 @@ export async function advanceEthereumDeposit (deps: EthereumDepositDeps, state: 
   if (state.phase === 'signed' && expiration !== undefined && deps.now() >= Number(expiration) * 1000) {
     // Held bytes are sent late only when the network already knows them (a crash between the send and the save); otherwise the router would refuse them and the allowance would be spent for nothing.
     const known = await deps.ports.eth.isKnown(state.txid, signal).catch(() => null)
-    if (known === null || (known === false && sentLately(state, deps.now(), deps.startedAt))) return state
+    if (known === null || (known === false && sentLately(state, deps.graces))) return state
     if (!known) return await endUnsent(deps, state, signal, 'the deposit expired before it was sent') ?? state
   }
   const doubted = await heldDepositRefusal(deps, state, signal)
   if (doubted !== undefined) return doubted
   if (state.phase === 'signed' || state.phase === 'broadcast') {
     const sent = await approvalSent(deps, state, signal)
-    // The allowance went out, or was tried: the network may be about to show it, and the deposit is not ended as never sent inside the grace of that.
-    if (sent === 'wait' && state.phase === 'signed') return { ...state, broadcastAt: deps.now() }
+    // A send that did not end in an answer may have been taken: the network may be about to show it, and the deposit is not ended as never sent inside the grace of that.
+    if (state.phase === 'signed' && sent === 'tried') return stampSend(deps.graces, state)
+    // A refusal is an answer, and no send: the leg waits, and its grace runs from the last send recorded, or from signing.
+    if (state.phase === 'signed' && sent === 'wait') return state
     if (sent === 'dropped') return giveUp(deps, state, 'the network did not accept the allowance')
   }
   let mined: EthReceipt | undefined
@@ -281,9 +286,9 @@ export async function advanceEthereumDeposit (deps: EthereumDepositDeps, state: 
     if (found !== null && found.receipt.transactionHash.toLowerCase() === state.txid) mined = found.receipt
     return found
   } }
-  const stepped = await advanceEthereum({ now: deps.now, startedAt: deps.startedAt, testNetworks: () => false, receiptsProvable: deps.receiptsProvable, eth: watching, sign: deps.ports.sign, nonces: deps.nonces }, state, signal)
+  const stepped = await advanceEthereum({ now: deps.now, graces: deps.graces, testNetworks: () => false, receiptsProvable: deps.receiptsProvable, eth: watching, sign: deps.ports.sign, nonces: deps.nonces }, state, signal)
   // A step that ends with the deposit still signed tried to send it: the network may be about to show it.
-  const result: ThorchainState = { ...stepped, ...(stepped.phase === 'signed' ? { broadcastAt: deps.now() } : {}), swap: state.swap }
+  const result: ThorchainState = { ...(stepped.phase === 'signed' ? stampSend(deps.graces, stepped) : stepped), swap: state.swap }
   if (result.phase !== 'done') return result
   const deposit = state.swap.deposit
   if (deposit === undefined || mined === undefined || !routerTookDeposit(mined, deposit)) return { ...failed(undelivered(result), 'the router did not take the deposit'), swap: state.swap }

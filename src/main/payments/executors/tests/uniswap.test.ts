@@ -427,7 +427,7 @@ describe('a payment that ends before its router call is signed', () => {
     const nonces = createNonceLedger()
     const noBitcoin = direct.btc.port
     const transfer = createDirectTransferExecutor({
-      now: () => NOW, testNetworks: () => false, receiptsProvable: () => true, nonces,
+      now: () => NOW, monotonic: () => NOW, testNetworks: () => false, receiptsProvable: () => true, nonces,
       portsFor: () => ({ eth: direct.eth.port, btc: noBitcoin, sign: { ...direct.eth.sign, ...direct.btc.sign } })
     })
     const [swapState, transferState] = await Promise.all([

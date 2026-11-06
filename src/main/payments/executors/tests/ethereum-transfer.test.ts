@@ -549,6 +549,7 @@ describe('an Ether transfer whose send may have reached the node', () => {
     const r = rig()
     const { tried } = await timedOut(r, MINUTE)
     expect(r.eth.world.sent).toHaveLength(0)
+    expect(r.eth.world.attempts).toHaveLength(1)
     expect(tried).toMatchObject({ phase: 'signed', broadcastAt: NOW + MINUTE })
   })
 

@@ -106,8 +106,8 @@ describe('Ether into USDC into the payee, on a fork of Ethereum mainnet', () => 
     const direct = createDirectTransferFacilitator({ now: Date.now, testNetworks: () => false, receiptsProvable: () => true, ethereumChain: async () => 1, ethereumFees: async () => await reads.eth.fees(signal), bitcoinFeeRate: async () => null })
     const nonces = createNonceLedger()
     const executors: Record<string, LegExecutor> = {
-      [UNISWAP_ID]: createUniswapExecutor({ now: Date.now, receiptsProvable: () => true, portsFor: () => ports, nonces }),
-      [DIRECT_TRANSFER_ID]: createDirectTransferExecutor({ now: Date.now, testNetworks: () => false, receiptsProvable: () => true, portsFor: () => ports, nonces })
+      [UNISWAP_ID]: createUniswapExecutor({ now: Date.now, monotonic: () => performance.now(), receiptsProvable: () => true, portsFor: () => ports, nonces }),
+      [DIRECT_TRANSFER_ID]: createDirectTransferExecutor({ now: Date.now, monotonic: () => performance.now(), testNetworks: () => false, receiptsProvable: () => true, portsFor: () => ports, nonces })
     }
     return { reads, asked, facilitators: [uniswap, direct], executors }
   }
@@ -230,8 +230,8 @@ describe('Bitcoin into Ether into the payee: a Bitcoin regtest, a THORNode and a
     ]
     const nonces = createNonceLedger()
     const executors = {
-      [THORCHAIN_ID]: createThorchainExecutor({ now: Date.now, receiptsProvable: () => true, bitcoinNetwork: 'regtest', portsFor: () => ports, nonces }),
-      [DIRECT_TRANSFER_ID]: createDirectTransferExecutor({ now: Date.now, testNetworks: () => false, receiptsProvable: () => true, portsFor: () => ports, nonces })
+      [THORCHAIN_ID]: createThorchainExecutor({ now: Date.now, monotonic: () => performance.now(), receiptsProvable: () => true, bitcoinNetwork: 'regtest', portsFor: () => ports, nonces }),
+      [DIRECT_TRANSFER_ID]: createDirectTransferExecutor({ now: Date.now, monotonic: () => performance.now(), testNetworks: () => false, receiptsProvable: () => true, portsFor: () => ports, nonces })
     }
     const ask: PaymentAsk = { unit: { symbol: 'ETH', decimals: 18 }, accepts: [{ asset: ETH, amount: '0.1' }] }
     const routes = await plannedRoutes(ask, [{ asset: BITCOIN_ASSET, balance: 600_000n }], facilitators, [{ asset: BITCOIN_ASSET, decimals: 8 }, { asset: ETH, decimals: 18 }])
@@ -296,7 +296,7 @@ describe('Bitcoin into a Lightning invoice through a model of Boltz, on a Bitcoi
     const service = createBoltzClient({ fetch: async (url, init) => await fetch(url, init), endpoint: boltz.api })
     const refunds = { signed: 0 }
     const facilitator = createBoltzFacilitator({ service, network: 'regtest', now: Date.now, tipHeight: async () => await wallet.esplora.tip(), refundKeys: { reserve: async () => ({ index: store.takeIndex(), publicKey: REFUND_PUBLIC }) }, swaps: store })
-    const executor = createBoltzExecutor({ now: Date.now, network: 'regtest', swaps: store, portsFor: () => boltzPorts(wallet, boltz.api, refunds) })
+    const executor = createBoltzExecutor({ now: Date.now, monotonic: () => performance.now(), network: 'regtest', swaps: store, portsFor: () => boltzPorts(wallet, boltz.api, refunds) })
     const invoice = validInvoice({ hash: sha256(preimage), hrp: 'lnbcrt1m', timestamp: Math.floor(Date.now() / 1000), expirySeconds: 86_400 })
     const ask: PaymentAsk = { unit: { symbol: 'BTC', decimals: 8 }, accepts: [{ asset: LIGHTNING, amount: '0.001' }] }
     const routes = await plannedRoutes(ask, [{ asset: BITCOIN, balance: 1_000_000n }], [facilitator], [{ asset: BITCOIN, decimals: 8 }, { asset: LIGHTNING, decimals: 8 }])

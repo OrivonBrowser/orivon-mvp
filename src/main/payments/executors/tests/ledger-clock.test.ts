@@ -18,10 +18,10 @@ const now = (): number => 42
 
 describe('the ledger an executor makes when it is given none', () => {
   it.each([
-    ['a direct transfer', () => createDirectTransferExecutor({ now, testNetworks: () => false, receiptsProvable: () => true, portsFor: NEVER })],
-    ['a swap on Uniswap', () => createUniswapExecutor({ now, receiptsProvable: () => true, portsFor: NEVER })],
-    ['a leg of an installed facilitator', () => createChannelExecutor({ now, receiptsProvable: () => true, portsFor: NEVER, stepsOf: () => undefined, statusOf: async () => undefined }, 'facilitator')],
-    ['a swap on THORChain', () => createThorchainExecutor({ now, receiptsProvable: () => true, portsFor: NEVER })]
+    ['a direct transfer', () => createDirectTransferExecutor({ now, monotonic: now, testNetworks: () => false, receiptsProvable: () => true, portsFor: NEVER })],
+    ['a swap on Uniswap', () => createUniswapExecutor({ now, monotonic: now, receiptsProvable: () => true, portsFor: NEVER })],
+    ['a leg of an installed facilitator', () => createChannelExecutor({ now, monotonic: now, receiptsProvable: () => true, portsFor: NEVER, stepsOf: () => undefined, statusOf: async () => undefined }, 'facilitator')],
+    ['a swap on THORChain', () => createThorchainExecutor({ now, monotonic: now, receiptsProvable: () => true, portsFor: NEVER })]
   ])('reads time on the clock of the executor of %s', (_name, make) => {
     clocks.made.length = 0
     make()

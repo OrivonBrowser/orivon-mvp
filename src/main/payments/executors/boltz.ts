@@ -22,7 +22,7 @@ import { abandonBitcoin, advanceBitcoin, BITCOIN_CONFIRMATIONS, signPayment } fr
 import type { BitcoinDeps } from './bitcoin-transfer.js'
 import type { BoltzPorts } from './boltz-ports.js'
 import type { ConfirmedLeg, LegExecutor, LegState, Payer } from './executor.js'
-import { failed, isAbsorbing, LegError, RefundAccountError, refuse, sentLately, undelivered } from './executor.js'
+import { createGraces, failed, isAbsorbing, LegError, RefundAccountError, refuse, sentLately, undelivered } from './executor.js'
 
 export const BOLTZ_EXECUTOR_ID = 'boltz-swap'
 
@@ -41,6 +41,8 @@ const MSAT_PER_SAT = 1000n
 
 export interface BoltzExecutorDeps {
   readonly now: () => number
+  /** A clock a step of the wall clock cannot move (`performance.now`): the grace after a send is measured on both. */
+  readonly monotonic: () => number
   readonly network: BoltzNetwork
   readonly swaps: Pick<BoltzSwapStore, 'find' | 'settle'>
   /** The ports for the site at `origin`. */
@@ -74,9 +76,9 @@ export function createBoltzExecutor (deps: BoltzExecutorDeps): LegExecutor {
   /** The refunds signed in this launch, by the lockup's id, so that one whose broadcast failed is sent again and never asked for twice. */
   const signedRefunds = new Map<string, Uint8Array>()
   const statusSkips = new Map<string, { readonly failures: number, readonly until: number }>()
-  const startedAt = deps.now()
+  const graces = createGraces(deps.now, deps.monotonic)
 
-  const bitcoinOf = (ports: BoltzPorts): BitcoinDeps => ({ now: deps.now, startedAt, btc: ports.btc, sign: ports.sign })
+  const bitcoinOf = (ports: BoltzPorts): BitcoinDeps => ({ now: deps.now, graces, btc: ports.btc, sign: ports.sign })
 
   function keptAt (address: string): Kept | null {
     const record = deps.swaps.find(address)
@@ -219,7 +221,7 @@ export function createBoltzExecutor (deps: BoltzExecutorDeps): LegExecutor {
         if (seen === null) {
           if (tip === undefined) return current
           // A lockup whose send timed out, or was cut off by a quit, may still be taken and mined: it waits a grace after that send before it is called never locked.
-          if (lapsed(kept.record, tip)) return sentLately(current, deps.now(), startedAt) ? current : failed(current, 'the swap lapsed before the coins were locked')
+          if (lapsed(kept.record, tip)) return sentLately(current, graces) ? current : failed(current, 'the swap lapsed before the coins were locked')
         }
       }
       // Bytes the node forgot are sent again only while the swap could still be paid: a late confirmation after the invoice lapsed would lock coins for nothing.

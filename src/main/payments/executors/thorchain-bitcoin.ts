@@ -11,7 +11,7 @@ import { decodeAddress } from '../../../wallet/btc/btc-address.js'
 import { dataScriptOf } from '../../../wallet/btc/btc-build.js'
 import { readSignedBitcoinTransaction } from '../../../wallet/btc/btc-signed.js'
 import { estimateVSize, readPsbt, viewInputsForFee, viewOutputs } from '../../../wallet/btc/psbt-inspect.js'
-import type { ConfirmedLeg } from './executor.js'
+import type { ConfirmedLeg, Graces } from './executor.js'
 import { LegError, refuse, sentLately } from './executor.js'
 import type { Coin } from './ports.js'
 import type { ThorchainPorts } from './thorchain-ports.js'
@@ -33,8 +33,8 @@ export interface BitcoinDepositPlan {
 
 export interface BitcoinDepositDeps {
   readonly now: () => number
-  /** When the executor began: see `BitcoinDeps`. */
-  readonly startedAt: number
+  /** See `BitcoinDeps`. */
+  readonly graces: Graces
   readonly ports: ThorchainPorts
 }
 
@@ -89,8 +89,8 @@ export function checkDeposit (built: { readonly psbt: Uint8Array, readonly chang
 /**
  * Whether a deposit still held, not yet known to the network, may be sent: the vault is read again from the operators, because one named long ago
  * may be retired since and funds sent to a retired vault are lost, and it is sent only while they still name it. `stop` says why not; `wait` is a
- * read that failed, operators that do not agree for now, or a stop inside the grace of a send that may have been made (the last one tried, or
- * signing when none is recorded: the bytes may be about to show), so nothing is decided and nothing is sent. A transaction the network already knows is let through, which covers a crash between the send and the save.
+ * read that failed, operators that do not agree for now, or a stop inside the grace of a send that may have been made (a grace after the last send
+ * recorded, or after signing when none is, and after the executor began: the bytes may be about to show), so nothing is decided and nothing is sent. A transaction the network already knows is let through, which covers a crash between the send and the save.
  */
 export async function bitcoinDepositRefusal (deps: BitcoinDepositDeps, state: ThorchainState, signal: AbortSignal): Promise<{ readonly stop: string } | { readonly wait: true } | undefined> {
   if (state.phase !== 'signed') return undefined
@@ -98,7 +98,7 @@ export async function bitcoinDepositRefusal (deps: BitcoinDepositDeps, state: Th
   if (seen === undefined) return { wait: true }
   if (seen !== null) return undefined
   const doubt = await heldDoubt(deps, state, signal)
-  return doubt !== undefined && 'stop' in doubt && sentLately(state, deps.now(), deps.startedAt) ? { wait: true } : doubt
+  return doubt !== undefined && 'stop' in doubt && sentLately(state, deps.graces) ? { wait: true } : doubt
 }
 
 async function heldDoubt (deps: BitcoinDepositDeps, state: ThorchainState, signal: AbortSignal): Promise<{ readonly stop: string } | { readonly wait: true } | undefined> {

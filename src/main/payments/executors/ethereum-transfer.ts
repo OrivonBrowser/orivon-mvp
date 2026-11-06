@@ -9,8 +9,8 @@ import { decodeTransfer, encodeTransfer, isTransferTo } from '../../../wallet/et
 import { readSignedTransaction } from '../../../wallet/eth/eth-signed.js'
 import { isPinnedContract } from '../../../wallet/eth/tokens.js'
 import { parseAddress, toChecksumAddress } from '../../../wallet/sign-payloads/eth-address.js'
-import type { ConfirmedLeg, LegState } from './executor.js'
-import { failed, isAbsorbing, LegError, NOT_SENT_FAILURE, refuse, sentLately } from './executor.js'
+import type { ConfirmedLeg, Graces, LegState } from './executor.js'
+import { failed, isAbsorbing, LegError, NOT_SENT_FAILURE, refuse, sentLately, stampSend } from './executor.js'
 import type { NonceLedger } from './nonce-ledger.js'
 import type { EthPort, EthReceipt, SignPort, EthTransaction } from './ports.js'
 import { PortError } from './ports.js'
@@ -19,8 +19,8 @@ export const EXECUTOR_ID = 'direct-transfer'
 
 export interface EthereumDeps {
   readonly now: () => number
-  /** When the executor began: a quit or a crash cuts a send off before its stamp is saved, so every leg waits a grace after a launch before it is called refused, dropped or never sent. */
-  readonly startedAt: number
+  /** What the grace after a send is measured on: a quit or a crash cuts a send off before its stamp is saved, and a clock can be stepped. */
+  readonly graces: Graces
   readonly testNetworks: () => boolean
   readonly receiptsProvable: () => boolean
   readonly eth: EthPort
@@ -145,20 +145,20 @@ export async function advanceEthereum (deps: EthereumDeps, state: LegState, sign
     try {
       await deps.eth.send(raw, signal)
       tried = true
-      current = { ...current, phase: 'broadcast', broadcastAt: deps.now() }
+      current = { ...stampSend(deps.graces, current), phase: 'broadcast' }
     } catch (error) {
       if (!(error instanceof PortError) || (error.kind !== 'unknown' && error.kind !== 'rejected')) return current
       if (error.kind === 'unknown') {
         // A send that timed out, or was cut off by the quit, may have been taken: the leg stays signed and stamped, the receipt is read at once (a first send that
         // was mined is paid), and neither a refusal of the next send nor a node that does not list the bytes yet ends it as never sent until a grace has passed.
         tried = true
-        current = { ...current, broadcastAt: deps.now() }
+        current = stampSend(deps.graces, current)
       } else {
         // A refusal can also mean the network already holds these very bytes (a restart between the send and the save), and a node
         // may not show a pending transaction yet: a read that fails, or finds nothing, is waited out before the leg is called failed.
         const known = await deps.eth.isKnown(current.txid, signal).catch(() => null)
         if (known === null) return current
-        if (!known) return sentLately(current, deps.now(), deps.startedAt) ? current : dropped(deps, current, 'the network did not accept the payment')
+        if (!known) return sentLately(current, deps.graces) ? current : dropped(deps, current, 'the network did not accept the payment')
         current = { ...current, phase: 'broadcast', broadcastAt: current.broadcastAt ?? deps.now() }
       }
     }
@@ -170,12 +170,12 @@ export async function advanceEthereum (deps: EthereumDeps, state: LegState, sign
       try {
         await deps.eth.send(raw, signal)
         // The node took them again: a node that lags may go on saying it does not know them, and a refusal of the next send is then no sign that another took the nonce.
-        return { ...current, broadcastAt: deps.now() }
+        return stampSend(deps.graces, current)
       } catch (error) {
         // A resend that timed out may have been taken too.
-        if (error instanceof PortError && error.kind === 'unknown') return { ...current, broadcastAt: deps.now() }
+        if (error instanceof PortError && error.kind === 'unknown') return stampSend(deps.graces, current)
         // Bytes the network refuses again, long after the last send it took or may have taken and still unknown: another transaction took the nonce.
-        if (error instanceof PortError && error.kind === 'rejected' && !sentLately(current, deps.now(), deps.startedAt) &&
+        if (error instanceof PortError && error.kind === 'rejected' && !sentLately(current, deps.graces) &&
           await deps.eth.isKnown(current.txid, signal).catch(() => null) === false) return dropped(deps, current, 'the network dropped the payment')
       }
     }
@@ -189,7 +189,7 @@ export async function advanceEthereum (deps: EthereumDeps, state: LegState, sign
 export async function abandonEthereum (deps: EthereumDeps, state: LegState, signal: AbortSignal): Promise<LegState | undefined> {
   if (state.phase !== 'signed') return state
   // A send that timed out or a restart between a send and its save leaves the leg signed while the network may still be about to show it: inside the grace it waits.
-  if (sentLately(state, deps.now(), deps.startedAt)) return undefined
+  if (sentLately(state, deps.graces)) return undefined
   const known = await deps.eth.isKnown(state.txid, signal).catch(() => undefined)
   if (known === undefined) return undefined
   return known ? state : dropped(deps, state, NOT_SENT_FAILURE)

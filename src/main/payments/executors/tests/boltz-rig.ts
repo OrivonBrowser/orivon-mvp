@@ -190,6 +190,7 @@ export function rig (over: Parameters<typeof world>[0] = {}): Rig {
   const w = world(over)
   const deps: BoltzExecutorDeps = {
     now: () => w.now,
+    monotonic: () => w.now,
     network: over.network ?? 'mainnet',
     swaps: { find: (address) => w.kept !== undefined && w.kept.address === address ? w.kept : undefined, settle: (id) => { w.settled.push(id) } },
     portsFor: () => ports(w)
