@@ -49,9 +49,15 @@ const MANY_PAGE = pageOf('many', [
   element('past', L4), element('again', `sha256:${'00'.repeat(32)}`)
 ].join(''))
 
-/** A page that gets in the way: a custom element of its own first, a page that empties the element, and an iframe. */
+/** A closed root the page declares on the element itself, serialisable, with a slot so what is inside shows. */
+const DECLARED = `<p><orivon-mark id="declared" of="${L1}"><template shadowrootmode="closed" shadowrootserializable><slot></slot><i>page-own-root</i></template>fallback text</orivon-mark></p>`
+
+/** A page that gets in the way: a custom element of its own first, a root of its own declared on an element, a page that empties the element, and an iframe. */
 const HOSTILE_PAGE = pageOf('hostile',
-  `<script src="/first.js"></script>${element('first', L4)}${element('emptied', L3)}<iframe id="inner" src="/inner" width="300" height="60"></iframe>`)
+  `<script src="/first.js"></script>${element('first', L4)}${DECLARED}${element('emptied', L3)}<iframe id="inner" src="/inner" width="300" height="60"></iframe>`)
+
+/** A page that keeps every click and key from reaching anything below its window. */
+const SWALLOW_PAGE = pageOf('swallow', element('swallowed', L4), ['/record.js', '/swallow.js'])
 
 const INNER_PAGE = pageOf('inner', element('inside', L4), [])
 
@@ -60,6 +66,7 @@ const ROUTES = {
   '/': { type: 'text/html; charset=utf-8', body: MARKS_PAGE },
   '/many': { type: 'text/html; charset=utf-8', body: MANY_PAGE },
   '/hostile': { type: 'text/html; charset=utf-8', body: HOSTILE_PAGE },
+  '/swallow': { type: 'text/html; charset=utf-8', body: SWALLOW_PAGE },
   '/inner': { type: 'text/html; charset=utf-8', body: INNER_PAGE }
 }
 
@@ -234,10 +241,16 @@ it('[app:mark-element-draws-what-the-providers-judged] [app:mark-element-needs-t
 
         // A page that gets in the way.
         const hostileView = await visit(app, chrome, `${granted.origin}/hostile`)
-        const hostile = await facesWhen(hostileView, (found) => byId(found, 'first')?.mark === 'Web3' && byId(found, 'emptied')?.mark === 'Web2.5')
+        const hostile = await facesWhen(hostileView, (found) => byId(found, 'first')?.mark === 'Web3' && byId(found, 'declared')?.mark === 'Web2' && byId(found, 'emptied')?.mark === 'Web2.5')
         const leaked = await hostileView.evaluate(() => ({ viaInternals: (document.getElementById('first') as unknown as { internals: ElementInternals }).internals.shadowRoot, root: (document.getElementById('first') as HTMLElement).shadowRoot }))
         check(`[app:mark-element-draws-what-the-providers-judged] a page that defined the element first still reads no root of the drawing, and the element is drawn (${byId(hostile, 'first')?.mark})`,
           leaked.viaInternals === null && leaked.root === null && byId(hostile, 'first')?.mark === 'Web3')
+        const declared = await hostileView.evaluate(() => {
+          const host = document.getElementById('declared') as HTMLElement & { getHTML: (options: { serializableShadowRoots: boolean }) => string }
+          return { html: host.getHTML({ serializableShadowRoots: true }), inner: host.innerHTML, root: host.shadowRoot }
+        })
+        check(`[app:mark-element-draws-what-the-providers-judged] an element with a closed root the page declared is drawn too, and serialising it hands the page nothing of the drawing (${JSON.stringify(declared.html)})`,
+          byId(hostile, 'declared')?.mark === 'Web2' && declared.root === null && declared.html.includes('page-own-root') && !/Web2|data-mark|aria-label|button|<style/.test(declared.html + declared.inner))
         await hostileView.evaluate(() => { (document.getElementById('emptied') as HTMLElement).innerHTML = '' })
         const redrawn = await facesWhen(hostileView, (found) => byId(found, 'emptied')?.drawn === true && byId(found, 'emptied')?.mark === 'Web2.5')
         check(`[app:mark-element-draws-what-the-providers-judged] a page that empties the element has the mark drawn again (${byId(redrawn, 'emptied')?.mark})`, byId(redrawn, 'emptied')?.mark === 'Web2.5')
@@ -245,6 +258,24 @@ it('[app:mark-element-draws-what-the-providers-judged] [app:mark-element-needs-t
         await delay(ABSENCE_SETTLE_MS)
         const innerLeft = inner === undefined ? 'no frame' : await inner.evaluate(() => (document.getElementById('inside') as HTMLElement).children.length)
         check(`[app:mark-element-is-bounded] an element in a frame inside the page is left as written (${String(innerLeft)} children)`, innerLeft === 0)
+
+        // A page that swallows every click and key before the mark hears it: no card opens, the mark stays, and the next page's press still works.
+        const swallowView = await visit(app, chrome, `${granted.origin}/swallow`)
+        await facesWhen(swallowView, (found) => byId(found, 'swallowed')?.mark === 'Web3')
+        await delay(PRESS_GAP_MS + 200)
+        await pressMark(swallowView, 'swallowed')
+        await delay(ABSENCE_SETTLE_MS)
+        const swallowed = await swallowView.evaluate(() => (window as unknown as { __swallowed: string[] }).__swallowed)
+        check(`[app:mark-press-opens-the-browsers-card] a page that swallows the person's click before the mark hears it opens no card (${swallowed.join(',')})`, swallowed.includes('click:true') && !await popoverShown(app, CARD))
+        const swallowedFaces = await facesWhen(swallowView, (found) => byId(found, 'swallowed')?.drawn === true)
+        check(`[app:mark-press-opens-the-browsers-card] and the mark is still drawn (${byId(swallowedFaces, 'swallowed')?.mark})`, byId(swallowedFaces, 'swallowed')?.mark === 'Web3')
+        const againView = await visit(app, chrome, `${granted.origin}/`)
+        await facesWhen(againView, (found) => byId(found, 'web3')?.mark === 'Web3')
+        await delay(PRESS_GAP_MS + 200)
+        await pressMark(againView, 'web3')
+        check('[app:mark-press-opens-the-browsers-card] the next page\'s press opens the card as before', await waitFor(async () => await popoverShown(app, CARD), 10_000))
+        await app.windows().find((page) => page.url().includes(CARD))?.keyboard.press('Escape').catch(() => undefined)
+        await waitFor(async () => !await popoverShown(app, CARD), 5_000)
 
         // An ordinary page with no registration at all has no grant, and gets the same neutral mark.
         const plainView = await visit(app, chrome, `${plain.origin}/`)

@@ -89,12 +89,15 @@ export async function facesWhen (page: Page, ready: (faces: FaceReading[]) => bo
 /**
  * The scripts the fixture pages load. A page of an app has a content security policy that allows no inline script, so each is
  * a file of the page's own origin: `/record.js` records each `orivon-mark-change` its elements fire, and `/first.js` defines
- * the tag as a custom element of the page's own before any element is parsed.
+ * the tag as a custom element of the page's own before any element is parsed, and `/swallow.js` keeps every click and key from the
+ * page's own listeners below it, as a page that wants no mark pressed does.
  */
 export const SCRIPT_ROUTES = {
   '/record.js': { type: 'text/javascript', body: `window.__events = [];
 document.addEventListener('orivon-mark-change', (event) => { window.__events.push({ id: event.target.id, detail: event.detail }) });` },
-  '/first.js': { type: 'text/javascript', body: `customElements.define('orivon-mark', class extends HTMLElement { constructor () { super(); this.internals = this.attachInternals() } })` }
+  '/first.js': { type: 'text/javascript', body: `customElements.define('orivon-mark', class extends HTMLElement { constructor () { super(); this.internals = this.attachInternals() } })` },
+  '/swallow.js': { type: 'text/javascript', body: `window.__swallowed = [];
+for (const type of ['click', 'keydown']) window.addEventListener(type, (event) => { window.__swallowed.push(type + ':' + String(event.isTrusted)); event.stopImmediatePropagation() }, true);` }
 } as const
 
 export const pageOf = (title: string, body: string, scripts: readonly string[] = ['/record.js']): string =>
