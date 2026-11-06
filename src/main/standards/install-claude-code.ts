@@ -58,8 +58,8 @@ export function installClaudeCode (ctx: SubsystemContext, standards: StandardsSe
     workDir: folder
   })
   service.start()
-  setInterval(() => { void service.sweep() }, SWEEP_MS).unref()
-  app.once('will-quit', () => { void service.endAll() })
+  setInterval(() => { void service.sweep().catch((error: unknown) => { console.error('[claude-code] ending idle sessions failed:', error) }) }, SWEEP_MS).unref()
+  app.once('will-quit', () => { void service.endAll().catch((error: unknown) => { console.error('[claude-code] ending sessions at quit failed:', error) }) })
   publishClaudeCode(ctx, service)
   exposeClaudeCodeForTests(service)
   return service

@@ -188,7 +188,7 @@ describe('the row\'s condition and the report', () => {
     const stream = await providers[0]?.call('LLM_0_1', 'respond', [request([user('script:plan-limit')])], context())
     await read(stream)
     const status = service.status()
-    expect(status).toMatchObject({ kind: 'claude-code', billing: 'subscription', local: true, state: 'usage-limit', reason: 'usage-limit', calls: 1, outcomes: { 'usage-limit': 1 }, program: { pathKind: 'test-program', version: '2.1.296', login: 'ok', plan: 'max', sessions: 0, bridgeRefused: {} } })
+    expect(status).toMatchObject({ kind: 'claude-code', billing: 'subscription', local: true, models: 3, state: 'usage-limit', reason: 'usage-limit', calls: 1, outcomes: { 'usage-limit': 1 }, program: { pathKind: 'test-program', version: '2.1.296', login: 'ok', plan: 'max', sessions: 0, bridgeRefused: {} } })
     expect(JSON.stringify(status)).not.toMatch(/script:plan-limit|resets at|person@|org-1|orivon-claude-fixture/)
   })
 })

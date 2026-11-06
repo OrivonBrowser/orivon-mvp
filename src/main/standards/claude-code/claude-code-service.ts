@@ -12,7 +12,7 @@ import type { ModelPlaces, RowCondition } from '../model-providers/model-service
 import type { ServedParties, ProviderContext } from '../standard-router.js'
 import { createClaudeProvider, MODEL_CODE } from './claude-provider.js'
 import type { ConnectionFlag } from './connection-flag.js'
-import { CLAUDE_CODE_ID } from './limits.js'
+import { CLAUDE_CODE_ID, CLAUDE_MODELS } from './limits.js'
 import type { Refusal } from './mcp-bridge.js'
 import type { PreflightResult } from './preflight.js'
 import type { PathKind, Program } from './program-finder.js'
@@ -46,6 +46,8 @@ export interface ClaudeCodeStatus {
   readonly kind: 'claude-code'
   readonly billing: 'subscription'
   readonly local: true
+  /** How many models the program offers. */
+  readonly models: number
   readonly state: ConnectionState
   readonly reason: string
   readonly calls: number
@@ -206,6 +208,7 @@ export function createClaudeCodeService (deps: ClaudeCodeServiceDeps): ClaudeCod
         kind: 'claude-code',
         billing: 'subscription',
         local: true,
+        models: CLAUDE_MODELS.length,
         state: view.state,
         reason: view.reason,
         calls: mine.length,

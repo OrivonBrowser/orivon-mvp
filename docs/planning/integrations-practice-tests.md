@@ -5809,3 +5809,83 @@ PT-S11-05-3  An Ollama server and another OpenAI-compatible server on this compu
   Evidence:  The lists of steps 2 and 5, and the answers of steps 3 and 4 with the server's log line for the loaded context
   Status:    open
 ````
+
+### S11-07 The person's own Claude Code answers LLM_0_1: a native program found by its header bytes, a plan login and no policy, started with fixed flags, an allowed environment and a loopback bridge, and ended with everything it started
+
+````
+PT-S11-07-1  On Windows the Claude Code the person installed is found by its header bytes and a script shim is refused, with no console window
+  Added:     2026-11-06, S11-07, branch wip/int-S11-07
+  Check:     That on Windows the browser finds the native claude.exe the installer puts under the user's folder, judges it a PE program by its first bytes and not by its name, reads its version and its login by running it, refuses the claude.cmd that npm leaves on the path as a script that is not a native program, and shows no console window while it does
+  Why here:  The unit tests judge real header bytes of a PE file and the e2e runs a fixture on Linux. Only a Windows computer with the real installer, the real npm shim, the real path rules, the console window and the real program's answers shows the finder looking in the places Windows uses, an extension that lies, and a window that flashes
+  Setup:     A test build of this branch (node scripts/build-e2e.mjs) on Windows 11 with the official Claude Code installed and signed in with a Pro or Max plan, and, in a second step, only the npm package (npm install -g @anthropic-ai/claude-code) so that claude.cmd is the only claude on the path; the hook __orivonDevClaudeCode in the running browser, with no ORIVON_TEST_CLAUDE_CODE set
+  Steps:     1. With the native installation present, call check() on the hook and read the summary. 2. Watch the taskbar and the screen while it runs. 3. Remove the native installation from the path and from the user's folder so that only the npm shim answers, and call check() again. 4. Rename claude.exe to claude.txt and put it back on the path as claude.cmd, and call check() once more
+  Expected:  Step 1: ok, a pathKind of home-install or on-path, the version of the installation (not below the floor) and the plan of the account. Step 2: no console window appears at any moment. Step 3: not ok with the code not-native and words that say the file is a script and not a native program. Step 4: not ok with not-native, since the bytes are not those of a PE program whatever the name says
+  Failure:   A pass in step 3 or 4: the check goes by the name. A flashing console window in step 2: the program is started without hiding its window. A not-found in step 1 although the installer's file is where the person's folder says: the places searched are not those of Windows
+  Evidence:  The summary of each step, a screen recording of step 2, and the listing of the folders and the path at steps 1, 3 and 4
+  Status:    open
+````
+
+````
+PT-S11-07-2  On macOS the program is found as a Mach-O file, and its login in the Keychain is read with the browser's allowed environment alone
+  Added:     2026-11-06, S11-07, branch wip/int-S11-07
+  Check:     That on macOS the browser finds the Claude Code installed by the official script or by Homebrew, judges it a Mach-O program (thin or universal) by its first bytes, and that with the environment cut down to the allowed names the program still reads its login from the Keychain, so that auth status reports the plan
+  Why here:  The unit tests judge real Mach-O header bytes and the environment list as text; only a Mac shows whether the program, started with HOME, USER, TMPDIR and the few other names and nothing else, can still open the login it keeps in the Keychain, and whether a name this list leaves out is one the Keychain needs
+  Setup:     A test build of this branch on macOS (Apple silicon, and an Intel one if there is one) with Claude Code installed by the official script and signed in with a Pro or Max plan; a second install by Homebrew; the hook __orivonDevClaudeCode, with no ORIVON_TEST_CLAUDE_CODE set; a terminal where claude auth status --json answers with loggedIn true
+  Steps:     1. Call check() on the hook and read the summary. 2. Connect through the hook and read the status. 3. In a terminal, run env -i HOME=$HOME USER=$USER TMPDIR=$TMPDIR PATH=/usr/bin:/bin ~/.local/bin/claude auth status --json and read the answer. 4. With the Homebrew installation first on the path, call check() again. 5. Sign out in the terminal (claude auth logout) and call check() once more
+  Expected:  Step 1: ok, a pathKind of home-install, the version and the plan. Step 2: connected, with a status that holds kinds and counts only. Step 3: loggedIn true with the plan, which shows the allowed names are enough for the Keychain; if it is a login-unreadable or a not-signed-in, the list of names lacks one the Keychain needs and the list must grow by that name. Step 4: ok with a pathKind of package-manager. Step 5: not ok with not-signed-in and the words that say so
+  Failure:   A not-signed-in at step 1 or 3 with the terminal signed in: the allowed environment lacks a name the Keychain needs. A not-native at step 1 or 4: the Mach-O check refuses a universal or a thin file the installers use. A pass at step 5: the login is not read
+  Evidence:  The summaries of steps 1, 2, 4 and 5, the output of step 3, and the names the environment of the program held (from the browser's own start-up record of a session, never its values)
+  Status:    open
+````
+
+````
+PT-S11-07-3  The real program takes every flag the browser passes, and its first event shows no API key, the bridge's tools alone and the bridge connected
+  Added:     2026-11-06, S11-07, branch wip/int-S11-07
+  Check:     That the Claude Code at the floor version and at the newest one lists each flag of the fixed command line in its help (-p, --input-format, --output-format, --verbose, --include-partial-messages, --model, --system-prompt, --tools, --setting-sources, --strict-mcp-config, --mcp-config, --restricted, --permission-mode, --no-session-persistence, --allowedTools), and that a session started with exactly those flags prints a system init event whose apiKeySource is none, whose mcp_servers names orivon as connected and whose tool list is the bridge's tools alone
+  Why here:  The unit tests pin the list of flags and the fixture speaks what was recorded of one version. Only the real program, on each system, shows that none of the flags is dropped or renamed, that the init event still has the shape the browser's check reads, and that Windows and macOS accept the same command line
+  Setup:     Windows, macOS and Linux, each with the real Claude Code signed in with a plan, at the floor version (MIN_CLAUDE_CODE_VERSION in src/main/standards/claude-code/limits.ts) and, in a second pass, at the newest; a test build of this branch; the asker site of test/apps/integrations/scripted-model/ opened as a consumer; the hook __orivonDevClaudeCode
+  Steps:     1. Run claude --help and tick each flag above against it. 2. Connect through the hook and ask for a short answer with one tool offered, from the asker. 3. In the output of the program (run by hand with the same flags and an MCP file naming any loopback server, never one with a real secret) read the first system init line. 4. With the program one version below the floor if one can be installed, call check()
+  Expected:  Step 1: every flag is in the help. Step 2: the answer streams to the asker and the final value has usage. Step 3: apiKeySource is none, mcp_servers holds orivon with status connected and no other server, tools holds the one tool of the call under the name mcp__orivon__<name> and no built-in tool. Step 4: not ok with the code too-old and words that name the floor
+  Failure:   A flag missing from the help: the version floor is wrong, or the program renamed it, and the line of flags must change. A tool list with a built-in tool: the flags no longer switch the program's own tools off. An mcp_servers entry other than orivon: the strict configuration is not strict. An apiKeySource other than none: a key reached the program
+  Evidence:  The help output with the flags ticked, the init line of each system and each version, and the summary of step 4
+  Status:    open
+````
+
+````
+PT-S11-07-4  A managed policy of the computer is found on Windows and on macOS and refuses the connection; a computer with none passes
+  Added:     2026-11-06, S11-07, branch wip/int-S11-07
+  Check:     That a Claude Code managed settings file, a managed preferences profile (macOS) or a policy key in the registry (Windows) makes the connection refuse with the code managed-policy and words that say a policy of the computer is in force, and that the same computer without them connects
+  Why here:  The unit tests ask a fake disk and a fake registry tool. Only a real Windows with the real registry and Program Files, and a real Mac with a configuration profile and the managed preferences folder, show that the places the browser asks are the ones the program reads, and that asking the registry through the system's own tool works from the browser
+  Setup:     Windows 11 and macOS, each with the real Claude Code signed in with a plan, a test build of this branch, the hook __orivonDevClaudeCode with no ORIVON_TEST_CLAUDE_CODE; an administrator account. For Windows: a managed-settings.json in C:\Program Files\ClaudeCode and, separately, a value under HKLM\SOFTWARE\Policies\ClaudeCode. For macOS: a managed-settings.json in /Library/Application Support/ClaudeCode and, separately, a profile that sets the com.anthropic.claudecode preferences
+  Steps:     1. With no policy anywhere, call check(). 2. Put the file of the system in place and call check(). 3. Take it away, put the registry value (Windows) or the profile (macOS) in place instead, and call check(). 4. Take every policy away and call check() again. 5. Connect through the hook while a policy is in place
+  Expected:  Steps 1 and 4: ok. Steps 2 and 3: not ok with the code managed-policy, whichever of the two places holds it. Step 5: refused, no row, no provider and no session
+  Failure:   A pass in step 2 or 3: the place the program reads a policy from is one the browser does not ask, and the list in src/main/standards/claude-code/managed-policy.ts must grow. A refusal in step 1 or 4: a place is asked that a plain computer holds something in
+  Evidence:  The summary of each step, and the file, the registry value or the profile that was in place at each
+  Status:    open
+````
+
+````
+PT-S11-07-5  With a real plan, an answer streams, a tool call round-trips in one process, the plan names read as the browser expects, and a spent plan is the usage-limit failure
+  Added:     2026-11-06, S11-07, branch wip/int-S11-07
+  Check:     That with the person's own Claude Code and a Pro, a Max and, when available, a Team and an Ultra account, an answer streams with usage, a tool call comes out as a toolCall item and the next respond carries the result into the same program, that auth status reports the plan under the names the check expects (Team and an unknown name refused), that a plan whose limit is spent ends as unavailable with the reason usage-limit, that two tools called in one breath arrive together, and that the program takes the instructions at their longest and a picture
+  Why here:  The e2e runs a fixture recorded from one version and never a real plan. Only the real program, under real plans, shows the values of subscriptionType, the event a spent plan produces, the parallel tool calls, the length of instructions a command line holds on each system, and whether a picture can reach it; each answer settles a bound the code states as provisional
+  Setup:     A test build of this branch on Windows, macOS and Linux with a real Claude Code signed in, one plan at a time; the asker site of test/apps/integrations/scripted-model/ as a consumer, extended by hand with a tool that answers; the hook __orivonDevClaudeCode; for the last step an account at its plan limit, or the program's own limit message
+  Steps:     1. Connect and ask a question of about a hundred words with no tool. 2. Ask with one tool offered and answer its call with the second respond of the same conversation. 3. Ask with two tools offered and a request that needs both. 4. Read subscriptionType in claude auth status --json for each plan available, and call check() for each. 5. Send instructions of 20,000 characters, and then of 30,000. 6. Send a message with a picture. 7. With an account at its plan limit, ask once. 8. Run the program by hand with --system-prompt-file and a file in place of --system-prompt
+  Expected:  Step 1: text arrives in pieces, then usage, then the stop end. Step 2: a toolCall item and the stop tool, then, after the second respond, the answer; the program's process id is the same for both turns. Step 3: both calls arrive as items of one turn. Step 4: the plan names are those the check passes for Pro, Max and Ultra, and refuses for Team; write each value seen into the check. Step 5: 20,000 characters are taken on each system; 30,000 are refused by the browser with words that say so before the program is started. Step 6: say what happened; the models state that they read no picture until this passes. Step 7: unavailable with the reason usage-limit before any item, and the next provider answers. Step 8: say whether the file flag exists on the version, so that the instructions can leave the command line
+  Failure:   A new process id in step 2: the session is not kept, and every tool call restarts the program. One call in step 3 and the other lost: the batching window is too short. A plan name in step 4 that the check does not know, from a plan that is the person's own: it is refused wrongly. A command line refused by Windows at 20,000: the cap must fall. A different event in step 7: the failure is not mapped and the call walks on wrongly
+  Evidence:  The answers and the process ids of steps 1 to 3, the plan names of step 4, the output of steps 5, 6 and 8, and the event of step 7
+  Status:    open
+````
+
+````
+PT-S11-07-6  Stop and disconnect end the real program and everything it started, on Windows and macOS
+  Added:     2026-11-06, S11-07, branch wip/int-S11-07
+  Check:     That leaving a stream, pressing Stop in the browser and disconnecting each end the Claude Code process and every process it started, on Windows (taskkill of the tree) and on macOS (the process group), within the grace, and that a program that ignores the polite end is made to stop
+  Why here:  The unit tests end a fixture and its child on Linux. Only the real program, which starts shells, language servers and its own helpers, on a real Windows and a real Mac, shows that nothing is left running after the end, and that no console window opens for taskkill
+  Setup:     A test build of this branch on Windows and macOS with the real Claude Code signed in; the asker site as a consumer; the hook __orivonDevClaudeCode; Task Manager or Activity Monitor open, sorted by name, showing child processes
+  Steps:     1. Connect and ask for a long answer; while it streams, leave the stream from the asker. 2. Ask again with a conversation id, let the answer finish, and leave it open for a minute. 3. Disconnect through the hook. 4. Ask again, and close the browser while the answer streams. 5. Look in the monitor for claude or node processes each time
+  Expected:  Step 1: the claude process and its children are gone within a few seconds of leaving. Step 2: one claude process stays. Step 3: it is gone, with its children. Step 4: nothing is left after the browser closes. Step 5: no process of the program remains at the end of any step, and no console window appeared on Windows
+  Failure:   A process left after step 1, 3 or 4: the end does not reach a child, and the way the tree is ended on that system must change. A claude process after the browser closed: the sessions are not ended at the browser's end. A console window in step 1: the taskkill is not hidden
+  Evidence:  A screen recording of the monitor through steps 1 to 4 on each system
+  Status:    open
+````

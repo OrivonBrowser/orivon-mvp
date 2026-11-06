@@ -21,6 +21,8 @@ the items of the code, written in a record that holds no content, and tells the 
 | `model-health.ts` | each connection's state: connected, needs sign-in, usage limit, failing |
 | `model-service.ts` | the connections as one service: add (checked first), refresh, remove, list, the row of the registry each one stands as, and what a bug report says of them |
 
+The connection to the person's own Claude Code is not a connection of this folder: it has no key, no address and no list a service gives, and lives in [`../claude-code/`](../claude-code/README.md), sharing this folder's failure kinds, record and health.
+
 The wiring that is tied to Electron is [`../install-models.ts`](../install-models.ts) and nothing else: the route a request leaves by, the system keyring,
 the profile folder.
 

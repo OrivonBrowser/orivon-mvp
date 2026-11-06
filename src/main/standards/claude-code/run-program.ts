@@ -45,12 +45,15 @@ export const runProgram: RunProgram = async (file, args, options) => await new P
   let timedOut = false
   let overflowed = false
   let spawnFailed = false
-  const timer = setTimeout(() => { timedOut = true; void killTree(child) }, options.timeoutMs)
+  const timer = setTimeout(() => {
+    timedOut = true
+    void killTree(child) // orivon:floating-ok -- killTree sends every signal inside a try/catch and never rejects
+  }, options.timeoutMs)
   child.stdout?.on('data', (chunk: Buffer) => {
     size += chunk.length
     if (size > MAX_CAPTURE_BYTES) {
       overflowed = true
-      void killTree(child)
+      void killTree(child) // orivon:floating-ok -- killTree never rejects
       return
     }
     chunks.push(chunk)
