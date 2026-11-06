@@ -26,7 +26,7 @@ interface Words {
 const WORDS: Readonly<Record<BlockedFile, Words>> = {
   [INSTALLED_FILE]: {
     what: 'the list of integrations you installed',
-    meanwhile: 'The integrations you installed are left out of this run. Only one from an address on this computer can be added, and it lasts for this run only; none can be removed, and no choice about the built-ins can be changed',
+    meanwhile: 'The integrations you installed are left out of this run. An integration can be added only from an address on this computer, and it lasts for this run only; none can be removed, and no choice about the built-ins can be changed',
     stops: 'the integrations you installed',
     forgets: 'the Account key pins and the records it kept for them'
   },
@@ -86,20 +86,27 @@ export function newListConfirmation (file: BlockedFile): string {
   return `Orivon renames ${pathOf(file)} to ${pathOf(file)}.set-aside- and the time, in the same folder, and starts a new empty file the next time it starts. This version then stops listing ${words.stops}. It may forget ${words.forgets}. The old file is kept there under its new name, so the version of Orivon that can read it still can once you name it back. Press again to do it.`
 }
 
-/** Why Orivon will not move a file it has no copy of, after "Orivon cannot copy <the file>:". */
-const NO_COPY_WORDS: Readonly<Record<NoCopyCause, string>> = {
-  gone: 'it is not there any more.',
+/** Why Orivon will not move a file it has no copy of, after "Orivon cannot copy <the file>:". A file that is gone has words of its own (`byHandWords`). */
+const NO_COPY_WORDS: Readonly<Record<Exclude<NoCopyCause, 'gone'>, string>> = {
   'too-large': `the file is larger than ${String(MAX_FILE_BYTES / (1024 * 1024))} MB.`,
   unreadable: 'it is not a file Orivon can read.',
   'copies-used-up': 'the copies of damaged files beside it are used up.',
   'not-written': 'a copy could not be written beside it.'
 }
 
-/** What the card of a file says when Orivon has no copy of it to keep: the way out is by hand, with the file shown in its folder. */
+/**
+ * What the card of a file says when Orivon has no copy of it to keep: the way out is by hand, and the card's own button shows the file in its folder where the page
+ * can. A file the person already moved needs no move, only a start.
+ */
 function byHandWords (file: BlockedFile, cause: NoCopyCause): string {
   const words = WORDS[file]
-  return `Orivon cannot copy ${pathOf(file)}: ${NO_COPY_WORDS[cause]} It moves no file it has no copy of. To start with a new list, quit Orivon, move the file out of its folder by hand ("Show the file" opens the folder), and start Orivon again. Keep the file: the version of Orivon that can read it still can. A new list stops listing ${words.stops} and may forget ${words.forgets}.`
+  const costs = `A new list stops listing ${words.stops} and may forget ${words.forgets}.`
+  if (cause === 'gone') return `${pathOf(file)} is not there any more, so there is nothing to move. Quit Orivon and start it again: with no file there it begins a new list. ${costs}`
+  return `Orivon cannot copy ${pathOf(file)}: ${NO_COPY_WORDS[cause]} It moves no file it has no copy of. To start with a new list, quit Orivon, move the file out of its folder by hand, and start Orivon again. Keep the file: the version of Orivon that can read it still can. ${costs}`
 }
+
+/** What the new tab says on the move buttons of its widgets while a file of the integrations cannot be used: moving one would have to be recorded in it. */
+export const ORDER_HELD_WORDS = 'The order cannot be changed now: a file of your integrations cannot be used. Integrations, Health says how.'
 
 /** What a row added in this run is told when it is removed while a file is blocked: it was held in memory only, as no file records it. */
 export const HELD_FOR_RUN = 'This integration was added for this run only, because a file of your integrations cannot be used. It cannot be removed now, and it is gone when Orivon starts again.'

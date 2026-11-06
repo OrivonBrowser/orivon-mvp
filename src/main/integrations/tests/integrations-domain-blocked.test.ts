@@ -8,6 +8,7 @@ import { integrationsDomain } from '../integrations-domain.js'
 import type { IntegrationsDomainDeps } from '../integrations-domain.js'
 import { createIntegrationsService } from '../integrations-service.js'
 import type { IntegrationsService } from '../integrations-service.js'
+import { ARM_MIN_MS } from '../new-list-desk.js'
 import type { PageList } from '../page-rows.js'
 import { builtIn, installed, nodeDeclaration, profile } from './support.js'
 
@@ -107,12 +108,18 @@ describe('the integrations page and "Start with a new list"', () => {
   it('moves the file on the second press, and a cancelled first press does not count', async () => {
     const userData = profileWith({ 'installed.json': NEWER_ROWS })
     const service = createIntegrationsService({ userData, privateSession: false, log: () => {} })
-    const ask = askOver(service, { now: () => NOW })
+    let now = NOW
+    const ask = askOver(service, { now: () => now })
     expect(await ask({ type: 'armNewList', file: 'installed.json' })).toEqual({ ok: true })
     expect(await ask({ type: 'cancelNewList' })).toEqual({ ok: true })
+    now = NOW + ARM_MIN_MS
     expect(await ask({ type: 'startNewList', file: 'installed.json' })).toMatchObject({ ok: false })
     expect(await ask({ type: 'armNewList', file: 'installed.json' })).toEqual({ ok: true })
-    expect(await ask({ type: 'startNewList', file: 'installed.json' })).toEqual({ ok: true, movedTo: 'installed.json.set-aside-20261106T170000Z' })
+    // A person reads what a new list costs first: a second press at the very moment of the first moves nothing.
+    expect(await ask({ type: 'startNewList', file: 'installed.json' })).toMatchObject({ ok: false, reason: 'failed' })
+    expect(await ask({ type: 'armNewList', file: 'installed.json' })).toEqual({ ok: true })
+    now += ARM_MIN_MS
+    expect(await ask({ type: 'startNewList', file: 'installed.json' })).toEqual({ ok: true, movedTo: 'installed.json.set-aside-20261106T170001Z' })
   })
 
   it('arms nothing for a file that is not blocked, or not a file of the registry', async () => {
@@ -124,8 +131,10 @@ describe('the integrations page and "Start with a new list"', () => {
 
   it('lists the files set aside, with their copy, once the next start uses a new list, and shows one only by a name the folder holds', async () => {
     const userData = profileWith({ 'installed.json': NEWER_ROWS })
-    const first = askOver(createIntegrationsService({ userData, privateSession: false, log: () => {} }), { now: () => NOW })
+    let now = NOW
+    const first = askOver(createIntegrationsService({ userData, privateSession: false, log: () => {} }), { now: () => now })
     await first({ type: 'armNewList', file: 'installed.json' })
+    now += ARM_MIN_MS
     await first({ type: 'startNewList', file: 'installed.json' })
 
     const shown: string[] = []

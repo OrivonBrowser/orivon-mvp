@@ -87,7 +87,7 @@ export function choicesStep (deps: ChoicesDeps): DeleteStep {
       deps.forgetRoute(origin)
       deps.resetSettings(origin)
       // After the rest: a link choice that stays is told in its own words, and the devices, route and settings are forgotten all the same.
-      if (refused !== undefined) throw new Told(`Orivon could not take back the links the site was chosen to open, so it still opens them. ${refused}`)
+      if (refused !== undefined) throw new Told(`Orivon could not take back the links the site was chosen to open. The choice stays recorded: it does nothing while the site is not allowed, and applies again only if the site is allowed again. ${refused}`)
     }
   }
 }

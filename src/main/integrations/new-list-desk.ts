@@ -11,6 +11,9 @@ import type { NoCopyCause } from './stored-file.js'
 /** How long the first press waits for the second: a person reads what a new list costs before pressing again. */
 export const ARM_WINDOW_MS = 60_000
 
+/** How soon after the first press the second counts: a double press comes before the page has drawn what a new list costs, so a person has not read it. */
+export const ARM_MIN_MS = 500
+
 export type NewListResult = SetAsideResult | { readonly ok: false, readonly reason: 'not-armed', readonly detail: string }
 
 export class NewListDesk {
@@ -52,13 +55,13 @@ export class NewListDesk {
     this.#armed = undefined
   }
 
-  /** The second press. A press no first press preceded, or one that came too late, moves nothing. A file already moved answers the name it was moved to. */
+  /** The second press. A press no first press preceded, one that came too late, and one that came before a person could have read the cost (`ARM_MIN_MS`) move nothing and use the first press up. A file already moved answers the name it was moved to. */
   start (file: BlockedFile, at: number): NewListResult {
     const armed = this.#armed
     this.#armed = undefined
     const earlier = this.#moved.get(file)
     if (earlier !== undefined) return { ok: true, movedTo: earlier }
-    if (armed?.file !== file || at - armed.at > ARM_WINDOW_MS || at < armed.at) return { ok: false, reason: 'not-armed', detail: 'Press "Start with a new list…" first, read what it does, and then confirm.' }
+    if (armed?.file !== file || at - armed.at > ARM_WINDOW_MS || at - armed.at < ARM_MIN_MS) return { ok: false, reason: 'not-armed', detail: 'Press "Start with a new list…" first, read what it does, and then confirm.' }
     const done = setAsideList(this.#userData, file, at)
     noteSetAside(file, done)
     if (done.ok) this.#moved.set(file, done.movedTo)

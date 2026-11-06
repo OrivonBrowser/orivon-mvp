@@ -36,7 +36,8 @@ describe('the Delete of a site chosen to open a kind of link, while builtins.jso
     expect(choices.get('magnet')).toBe(SITE)
     const deps = { schemes: choices, forgetDevices: vi.fn(), forgetRoute: vi.fn(), resetSettings: vi.fn() }
     const report = await deleteSiteData({ refusals: [], steps: [choicesStep(deps)] }, SITE)
-    expect(report).toEqual({ ok: false, failed: [], later: [expect.stringContaining('Orivon could not take back the links the site was chosen to open, so it still opens them. Orivon cannot use your choices for the built-in integrations')] })
+    expect(report).toEqual({ ok: false, failed: [], later: [expect.stringContaining('Orivon could not take back the links the site was chosen to open. The choice stays recorded: it does nothing while the site is not allowed, and applies again only if the site is allowed again. Orivon cannot use your choices for the built-in integrations')] })
+    expect(JSON.stringify(report)).not.toContain('still opens them')
     expect(report.ok === false && report.later?.[0]).toContain('Integrations, Health says how')
     expect(choices.get('magnet')).toBe(SITE)
     expect(deps.forgetDevices).toHaveBeenCalledExactlyOnceWith(SITE)

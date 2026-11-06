@@ -7,6 +7,7 @@ import { declarationHashOf } from '../../../loader/manifest/integrations.js'
 import { HELD_FOR_RUN, blockedItem, blockedWords } from '../blocked-lists.js'
 import { createIntegrationsService } from '../integrations-service.js'
 import type { IntegrationsService } from '../integrations-service.js'
+import { ARM_MIN_MS } from '../new-list-desk.js'
 import { removeIntegration } from '../remove-integration.js'
 import type { RemoveDeps } from '../remove-integration.js'
 import { setAsideName } from '../set-aside-list.js'
@@ -82,7 +83,7 @@ describe('the removal of a row, and the words about installs, while a file of th
 
   it('say that an address on this computer can still be added for this run, and that nothing can be removed', () => {
     const words = blockedWords(['installed.json'])
-    expect(words).toContain('Only one from an address on this computer can be added, and it lasts for this run only; none can be removed')
+    expect(words).toContain('An integration can be added only from an address on this computer, and it lasts for this run only; none can be removed')
     expect(words).not.toContain('none can be added')
   })
 
@@ -149,7 +150,7 @@ describe('Start with a new list', () => {
   /** The two presses: the first arms, the second moves. */
   const press = (service: IntegrationsService, file: 'installed.json' | 'grants.json' | 'builtins.json', at = AT) => {
     expect(service.armNewList(file, at)).toBe(true)
-    return service.startNewList(file, at)
+    return service.startNewList(file, at + ARM_MIN_MS)
   }
 
   it('moves the file to a name that ends in the time, keeps its bytes and the copy, and changes nothing in this run', () => {

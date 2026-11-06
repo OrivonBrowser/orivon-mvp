@@ -151,7 +151,7 @@ function setAsideSection (files: readonly SetAsideInfo[], ctx: PageContext): HTM
   if (files.length === 0) return null
   return h('section', { className: 'set-aside' },
     h('h3', { className: 'set-aside-title', textContent: 'Lists you started over from' }),
-    h('p', { className: 'muted', textContent: 'Orivon kept each of these files when you started with a new list, with a copy beside it. The version of Orivon that can read one can use it again once you name it back. Orivon never deletes them.' }),
+    h('p', { className: 'muted', textContent: 'Orivon kept each of these files when you started with a new list. The version of Orivon that can read one can use it again once you name it back. Orivon never deletes them.' }),
     h('ul', { className: 'blocked-files', role: 'list' }, ...files.map((file) => setAsideItem(file, ctx))))
 }
 
