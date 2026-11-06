@@ -43,6 +43,7 @@ export function createShellPaymentSheet (sources: PaymentSheetSources): PaymentS
       return services === undefined ? undefined : { facilitators: services.facilitators, supportedAssets: services.supportedAssets, holdings: services.holdings, rules: currentPaymentRules, scores, now: Date.now }
     },
     runner: paymentsRunner,
+    pending: () => paymentsRunner()?.pending() ?? [],
     shell: {
       findTab: (tab) => {
         const place = shell.windows.findTab(tab as WebContents)

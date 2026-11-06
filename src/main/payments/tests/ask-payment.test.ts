@@ -107,6 +107,7 @@ function setup (options: { rules?: Partial<PaymentRules>, now?: { at: number }, 
       stillOn: () => state.stillOn
     },
     ownAddress: async () => OWN,
+    pending: () => [],
     siteScore: async () => ({ level: 4 }),
     facilitatorName: (id) => id,
     account: async () => 'Main account',

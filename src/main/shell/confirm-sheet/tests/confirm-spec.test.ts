@@ -167,7 +167,7 @@ describe('the body of a payment sheet', () => {
   const route = (id: string, over: Record<string, unknown> = {}) => ({ id, number: 9, account: 'Main account', path: 'ETH (Ethereum) -> USDC (dex-a)', to: '0x22..22', toFull: '0x2222222222222222222222222222222222222222', score: 'L4', fee: 'fee 0.40 USD', time: 'about 1 min', broken: undefined, legs: [leg], ...over })
   const payment = (over: Record<string, unknown> = {}): ConfirmSpec => ({
     ...SPEC,
-    body: { kind: 'payment', amount: '25.00 USD', rule: undefined, routes: [route('r1'), route('r2')], selected: 'r1', notice: undefined, canWaive: false, waived: false, ...over } as never
+    body: { kind: 'payment', amount: '25.00 USD', rule: undefined, routes: [route('r1'), route('r2')], selected: 'r1', notice: undefined, canWaive: false, waived: false, earlier: [], ...over } as never
   })
   const bodyOf = (spec: ConfirmSpec): Extract<ConfirmSpec['body'], { kind: 'payment' }> => cleanConfirmSpec(spec).body as never
 
@@ -208,6 +208,14 @@ describe('the body of a payment sheet', () => {
     const body = bodyOf(payment({ canWaive: 'yes', waived: 1 }))
     expect(body.canWaive).toBe(false)
     expect(body.waived).toBe(false)
+  })
+
+  it('keeps the sentences about earlier payments, cleaned and cut, no more of them than the sheet draws, and drops what is not text', () => {
+    const body = bodyOf(payment({ earlier: ['An earlier payment\nmay arrive.', 'x'.repeat(500), '', 5, 'a', 'b', 'c'] }))
+    expect(body.earlier).toHaveLength(4)
+    expect(body.earlier[0]).toBe('An earlier payment may arrive.')
+    expect(body.earlier[1]?.length).toBeLessThanOrEqual(320)
+    expect(bodyOf(payment({ earlier: 'nope' })).earlier).toEqual([])
   })
 
   it('carries the step of a payment\'s signature into the view, cleaned and cut', () => {

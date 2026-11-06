@@ -7,6 +7,8 @@ import type { OperationScore } from './confirm-spec.js'
 /** The most routes and the most legs of a route a sheet draws; the planner's own caps are the same. */
 export const MAX_PAYMENT_ROUTES = 20
 export const MAX_PAYMENT_LEGS = 3
+/** The most sentences about earlier payments a sheet draws: the payments it names and the line that counts the rest. */
+export const MAX_EARLIER_LINES = 4
 
 /** One step of a route, in the shell's words. `providerSays` is the facilitator's own sentence and is drawn as the request's, never as the shell's. */
 export interface PaymentLegView {
@@ -62,6 +64,11 @@ export interface PaymentBody {
   readonly canWaive: boolean
   /** The rules were set aside for this payment: said on the sheet, and the accepting button asks for two presses. */
   readonly waived: boolean
+  /**
+   * What the shell knows of earlier payments the network has not shown, in its own words: the ones to the same payee or for the same site, and the ones the selected route
+   * is built on. Empty when there are none; when there are some, the accepting button asks for two presses.
+   */
+  readonly earlier: readonly string[]
 }
 
 /** What a sheet shows of a payment that changes while it is up: the body, the accepting button's word, the risk and the score of the row selected. */

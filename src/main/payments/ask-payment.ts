@@ -7,6 +7,7 @@
 //   - Pay is no signature: each leg's sheet is its own, asked by the runner with the facts of its bytes. The tab is held for the payment
 //     from here to the last leg's signature, so no other sheet of the page can slip in between and be confirmed as the next step.
 import type { PaymentReceipt } from '../../contracts/index.js'
+import { BITCOIN_ASSET, BITCOIN_CODE } from '../../payments/assets.js'
 import { changesOnPrepare } from '../../payments/facilitator.js'
 import { LIGHTNING } from '../../payments/facilitators/boltz.js'
 import type { PreparedLeg } from '../../payments/facilitator.js'
@@ -22,6 +23,9 @@ import type { ShellWindow } from '../shell/window-registry.js'
 import type { Payer } from './executors/executor.js'
 import type { OfferAccept, PayOffer } from './pay-offer.js'
 import type { PaymentEnd, PaymentSheet, PaymentSheetInput, PaymentSheetResult } from './pay-sheet.js'
+import { earlierPayments } from './earlier-payments.js'
+import type { EarlierPayments } from './earlier-payments.js'
+import type { PendingPayment } from './pending-payments.js'
 import { planRoutes, rankPlanned, sameSheet } from './payment-plan.js'
 import type { PlanServices } from './payment-plan.js'
 import { priceWords, routeView, ruleLine, stepWords } from './payment-routes.js'
@@ -63,6 +67,8 @@ export interface AskPaymentDeps {
   readonly facilitatorName: (facilitatorId: string) => string
   /** The Account that pays, named as the person sees it. */
   readonly account: () => Promise<string | undefined>
+  /** The earlier payments whose Bitcoin transaction the network has not shown, which the sheet names when one is to the same payee or for the same site, or is what the new payment is built on. */
+  readonly pending: () => readonly PendingPayment[]
   readonly log?: ((message: string) => void) | undefined
 }
 
@@ -132,7 +138,7 @@ function selectRow (session: Session, prefer: string | undefined): void {
 }
 
 /** One show of the sheet: the frame it is drawn from and the answers its page may give. */
-function createControl (deps: AskPaymentDeps, services: PlanServices, input: PaymentSheetInput, session: Session, ids: ReturnType<typeof createIds>, account: string | undefined): PaymentControl {
+function createControl (deps: AskPaymentDeps, services: PlanServices, input: PaymentSheetInput, session: Session, ids: ReturnType<typeof createIds>, account: string | undefined, bitcoinFrom: string | undefined): PaymentControl {
   const { origin, offer, ask } = input
   const log = deps.log ?? warn
   const source = services.rules()
@@ -146,7 +152,15 @@ function createControl (deps: AskPaymentDeps, services: PlanServices, input: Pay
     const plannerId = ids.named(sheetId)
     return plannerId === undefined ? undefined : session.ranked.find((entry) => entry.route.id === plannerId)
   }
-  const body = (): PaymentBody => {
+  const pending = deps.pending()
+  const addresses = offer.accepts.flatMap((accept) => accept.lightning === undefined ? [accept.to] : [accept.to, accept.lightning])
+  /** What is said of the earlier payments that matter to the route selected now. */
+  const earlierOf = (): EarlierPayments => {
+    if (pending.length === 0) return { lines: [], warns: false }
+    const route = session.ranked.find((entry) => entry.route.id === session.selected)?.route
+    return earlierPayments(pending, { origin, addresses, bitcoin: route === undefined ? undefined : { spends: route.legs.some((leg) => leg.from.code === BITCOIN_CODE), from: bitcoinFrom } })
+  }
+  const body = (earlier: EarlierPayments): PaymentBody => {
     const rules = source.rules()
     return {
       kind: 'payment',
@@ -156,18 +170,20 @@ function createControl (deps: AskPaymentDeps, services: PlanServices, input: Pay
       selected: session.selected === undefined ? undefined : ids.of(session.selected),
       notice: session.notice ?? (session.ranked.length === 0 ? (session.routes.some((route) => !finishesBefore(route, offer.deadlineAt, services.now())) ? TOO_LATE_WORDS : NOTHING_TO_PAY_WORDS) : session.selected === undefined ? NO_ROUTE_WORDS : undefined),
       canWaive: session.waived.length === 0 && session.ranked.some((entry) => !payableRow(entry)),
-      waived: session.waived.length > 0
+      waived: session.waived.length > 0,
+      earlier: earlier.lines
     }
   }
   return {
     frame: (): PaymentFrame => {
       const at = session.ranked.findIndex((entry) => entry.route.id === session.selected)
       const score = at === -1 ? undefined : session.ranked[at]?.route.score
+      const earlier = earlierOf()
       return {
-        body: body(),
+        body: body(earlier),
         confirmLabel: at === -1 ? 'Pay' : `Pay with ${String(at + 1)}`,
-        // The Unprotected mark is red, and a red sheet takes the two presses a high risk takes: the same rule as for a rule set aside.
-        risk: session.waived.length > 0 || input.unprotected ? 'high' : 'medium',
+        // The Unprotected mark is red, and a red sheet takes the two presses a high risk takes: the same rule as for a rule set aside, and for an earlier payment that may still arrive.
+        risk: session.waived.length > 0 || input.unprotected || earlier.warns ? 'high' : 'medium',
         operationScore: typeof score === 'number' ? { level: score as ScoreLevel } : 'not rated'
       }
     },
@@ -395,11 +411,13 @@ export function createPaymentSheet (deps: AskPaymentDeps): PaymentSheet {
         const ids = createIds()
         const account = await deps.account().catch(() => undefined)
         const site = await deps.siteScore(input.tab, origin).catch(() => ({ level: null as ScoreLevel | null }))
+        // Read for the one fact the sheet needs of it: whether a Bitcoin payment from this address is built on an earlier payment's coins.
+        const bitcoinFrom = deps.pending().length === 0 ? undefined : await deps.ownAddress(BITCOIN_ASSET, { origin, sender: target.sender }, signal).catch(() => undefined)
         for (;;) {
           // The routes, the account and the score were awaited: the page may have left, or given way to another document of the tab whose
           // reply this sheet would be, in between, and nothing is drawn for it.
           if (signal.aborted || hold.navigated() || !deps.shell.stillOn(input.tab, origin)) return CLOSED
-          const control = createControl(deps, services, input, session, ids, account)
+          const control = createControl(deps, services, input, session, ids, account, bitcoinFrom)
           const next = deps.shell.open(target.window, target.tabId, specOf(origin, site, offer, input.unprotected, control.frame()), { signal, payment: control })
           // The new sheet is asked before the old one is closed, so the page behind them is never left without one.
           confirmation?.finish()

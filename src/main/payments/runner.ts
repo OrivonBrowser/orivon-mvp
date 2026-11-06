@@ -18,9 +18,9 @@ import { eventForPhase, isFinishedState, step } from './leg-states.js'
 import type { RunEvent, RunState } from './leg-states.js'
 import { prepareLater, stopOfWaitingLeg } from './prepare-later.js'
 import { paymentsViewOf } from './payments-view.js'
-import { problemsOf } from './runner-problems.js'
+import { pendingPayments, problemsOf } from './runner-problems.js'
 import { adoptEnded, createSwapWatch, letGo } from './runner-watch.js'
-import type { Problem } from './runner-problems.js'
+import type { PendingPayment, Problem } from './runner-problems.js'
 import type { PaymentsView } from '../wallet/wallet-popover-view.js'
 
 export { confirmedPayment, isConfirmedPayment } from './confirmed-payment.js'
@@ -45,6 +45,8 @@ export interface RunnerDeps {
   readonly now: () => number
   readonly delay: (ms: number, signal: AbortSignal) => Promise<void>
   readonly pollMs?: number
+  /** The ids of the Bitcoin transactions the ledger of sends holds. */
+  readonly heldSends?: () => ReadonlySet<string>
   /** Calls `fire` after `ms` and returns what cancels it; left out, a timer. */
   readonly after?: (ms: number, fire: () => void) => () => void
   readonly log?: (message: string) => void
@@ -58,6 +60,8 @@ export interface PaymentRunner {
   askAgain: (id: string) => boolean
   dismiss: (id: string) => boolean
   problems: () => readonly Problem[]
+  /** The payments whose Bitcoin transaction the network has not shown and the ledger of sends holds, for the payment sheet to name. */
+  pending: () => readonly PendingPayment[]
   onChange: (listener: () => void) => () => void
   /** Settles when no payment has anything to do until the person or the clock moves. For tests. */
   settled: () => Promise<void>
@@ -104,9 +108,7 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
   const aborter = new AbortController()
 
   const changed = (): void => {
-    for (const listener of [...listeners]) {
-      try { listener() } catch (error) { log(`[payments] a listener failed: ${String(error)}`) }
-    }
+    for (const listener of [...listeners]) try { listener() } catch (error) { log(`[payments] a listener failed: ${String(error)}`) }
   }
   const find = (id: string): StoredPayment | undefined => payments.find((payment) => payment.id === id)
 
@@ -447,9 +449,8 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
     adoptEnded(payments, deps.executorFor, log)
     for (const payment of [...payments]) {
       const first = payment.legs[0] as StoredLeg
-      // A first signature that was never given is not asked for at a later launch: nothing has moved.
+      // A first signature that was never given is not asked for at a later launch (nothing has moved); one that sent an allowance first is ended and kept, saying so, and not signed late.
       if ((first.state === 'quoted' || first.state === 'awaiting-signature') && first.sent === undefined) { remove(payment.id); continue }
-      // One that sent an allowance before it was signed is ended and kept, saying so; it is not signed late.
       if (first.state === 'quoted' || first.state === 'awaiting-signature') { end(payment, 0, 'interrupted'); settle(find(payment.id) as StoredPayment); continue }
       // A payment that ended in the run that stopped before it was settled is settled now: a paid one leaves no record.
       if (isEnded(payment)) { settle(payment); continue }
@@ -459,8 +460,6 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
     changed()
     watching.start()
   }
-
-  const problems = (): readonly Problem[] => problemsOf({ payments, parked, slow, unreadable, unreadableSince })
 
   return {
     begin,
@@ -487,7 +486,8 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
       remove(id)
       return true
     },
-    problems,
+    problems: () => problemsOf({ payments, parked, slow, unreadable, unreadableSince }),
+    pending: () => pendingPayments(payments, deps.heldSends?.() ?? new Set<string>()),
     onChange: (listener) => {
       listeners.add(listener)
       return () => { listeners.delete(listener) }

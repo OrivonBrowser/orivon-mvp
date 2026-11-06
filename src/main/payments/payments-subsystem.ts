@@ -82,6 +82,8 @@ export interface PaymentsServices {
   readonly priority: () => readonly string[]
   /** What the Integrations page reads and changes of the rules. */
   readonly ruleSettings: PaymentRulesSettings
+  /** The ids of the Bitcoin transactions the ledger of sends holds: sent, and not shown by the network. */
+  readonly heldSends: () => ReadonlySet<string>
 }
 
 export interface PaymentsOptions {
@@ -212,7 +214,8 @@ export function createPaymentsServices (options: PaymentsOptions): PaymentsServi
     portsFor,
     rules: rules.rules,
     priority: registry.priority,
-    ruleSettings
+    ruleSettings,
+    heldSends: () => new Set(unresolved.coins().values())
   }
 }
 
@@ -307,6 +310,7 @@ export const paymentsSubsystem: Subsystem = {
       rules: () => rulesSource.rules(),
       ruleContext: (unit) => rulesSource.ruleContext(unit),
       tabIsLive: (sender, origin) => environment?.tabIsLive(sender, origin) ?? false,
+      heldSends: services.heldSends,
       now: Date.now,
       delay: realDelay,
       ...(dev?.pollMs === undefined ? {} : { pollMs: dev.pollMs })
