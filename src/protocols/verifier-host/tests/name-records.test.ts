@@ -58,6 +58,7 @@ describe('the records of a name, written as addresses', () => {
     expect(typeOf({ kind: 'dnslink', domain: 'example.org' })).toBe('ipns')
     expect(typeOf({ kind: 'arweave', id: ARWEAVE })).toBe('arw')
     expect(typeOf({ kind: 'ethfs', pointer: `0x${HASH}` })).toBe('eth')
+    expect(answerOfRecords(fixtureRecords([['contenthash', { kind: 'ethfs', pointer: `0x${HASH}` }]])).ownerDefault).toEqual({ type: 'eth', value: `eth://0x${HASH}` })
     expect(answerOfRecords(fixtureRecords([['contenthash', { kind: 'dnslink', domain: 'example.org' }]])).ownerDefault?.value).toBe('ipns://example.org')
   })
 
