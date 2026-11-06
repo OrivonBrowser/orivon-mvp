@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { IntegrationMark } from '../../../../trust/integration-mark.js'
 import type { MarkStyle, ProviderLook } from '../../../../trust/provider-look.js'
 import { FakeNode } from '../../../tests/fake-dom.js'
-import { markChips } from '../integration-mark-view.js'
+import { markChips, showMark } from '../integration-mark-view.js'
 
 // There is no DOM under vitest: a document that builds elements and text is enough to see what the chips were painted with.
 beforeEach(() => {
@@ -74,5 +74,41 @@ describe('markChips: the mark an integration wears', () => {
     expect(rest).toEqual([])
     expect(chip?.dataset['look']).toBeUndefined()
     expect(chip?.textContent).toBe('Web3')
+  })
+})
+
+describe('showMark: the mark of a row that lives across redraws', () => {
+  const slot = (): FakeNode => new FakeNode('span')
+
+  it('draws the chips in the slot and shows it', () => {
+    const where = slot()
+    showMark(where as unknown as HTMLElement, { level: 4, by: 'Attila', look: look(4, { added: style('audited', 'Audited') }) })
+    expect(where.kids.map((kid) => kid.textContent)).toEqual(['Web3', 'Audited'])
+    expect(where.hidden).toBe(false)
+  })
+
+  it('keeps the chips it drew while the mark is the same, and draws them again when a verdict changes it', () => {
+    const where = slot()
+    showMark(where as unknown as HTMLElement, { level: null, why: 'asking' })
+    const [first] = where.kids
+    showMark(where as unknown as HTMLElement, { level: null, why: 'asking' })
+    expect(where.kids[0]).toBe(first)
+    showMark(where as unknown as HTMLElement, { level: 3, by: 'Attila' })
+    expect(where.kids).toHaveLength(1)
+    expect(where.kids[0]).not.toBe(first)
+    expect(where.kids[0]?.textContent).toBe('Web2.5')
+  })
+
+  it('empties and hides the slot of a row that has no mark, or whose mark is not one', () => {
+    const where = slot()
+    showMark(where as unknown as HTMLElement, { level: 4, by: 'Attila' })
+    showMark(where as unknown as HTMLElement, undefined)
+    expect(where.kids).toEqual([])
+    expect(where.hidden).toBe(true)
+    showMark(where as unknown as HTMLElement, { level: 4, by: 'Attila' })
+    expect(where.hidden).toBe(false)
+    showMark(where as unknown as HTMLElement, { level: 9, by: 'Attila' })
+    expect(where.kids).toEqual([])
+    expect(where.hidden).toBe(true)
   })
 })
