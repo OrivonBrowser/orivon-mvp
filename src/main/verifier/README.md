@@ -219,6 +219,13 @@ The Swarm node asks for the chain through `chain-call` messages, which [`node-ch
 answers: nine named functions of `GNOSIS_NET_0_1`, at most eight at a time, each stopped after twenty seconds or when the
 process goes, made through the standards' router as the browser itself, and `unavailable` while the built-in provider of the code has no light client to answer it
 ([`ADR-TBD`](../../../docs/decisions/ADR-TBD-the-swarm-node-reaches-the-chain-through-one-import-of-the-browser.md)).
+The Swarm node's key password is [`swarm-node-key.ts`](swarm-node-key.ts)'s: it generates the password, seals it with the
+credential vault (so with Electron's `safeStorage` and the system's keyring), hands it to each start in the start message
+(`secret`), notes it for the log scrub, and moves a plain password file (`swarm-node.password`) into the vault once, deleting the file after reading the
+sealed one back. Where no real keyring is behind the vault, in a private session and when the vault cannot read what it
+holds, the password lives for the run and so does the node's key
+([`../../protocols/swarm-node/README.md`](../../protocols/swarm-node/README.md)). [`swarm-node-key-launch.ts`](swarm-node-key-launch.ts) is the part
+that imports `electron`, and `node-chain-answerer.ts` counts its answers by function and outcome for `orivon://report`.
 With the setting off a node runs direct beside the whole-browser tunnel, and the proxy question goes to the session that follows the system
 alone (`systemProxyFor`), because the default session answers with the tunnel's own front. [`node-route.ts`](node-route.ts) holds the
 three answers the rest asks (`nodesRunThroughTunnel`, `nodesMayServeTunnelSites`, `nodesFollowTunnel`); `buildHostConfig` hands the host

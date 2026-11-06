@@ -3,7 +3,7 @@
 // else (the pinned-file check, the confined network and files, the data
 // directory, the port, the reports to main) is the same for every kind.
 
-import type { ChainAnswer, FromNode, LocalNodeConfig } from './protocol.js'
+import type { ChainAnswer, FromNode, LocalNodeConfig, NodeSecret } from './protocol.js'
 
 /** Where the component sees the data directory. */
 export const GUEST_DATA_DIR = '/data'
@@ -42,8 +42,8 @@ export interface BrowserAsks {
 export interface NodeKind extends NodeIdentity {
   /** `argv` of the component, the program name first. */
   arguments: (config: LocalNodeConfig) => string[]
-  /** Makes what the node reads from its data directory (a config file, a key's password) for this run, with the directory made. */
-  prepare: (dataDir: string, apiPort: number) => Promise<void>
+  /** Makes what the node reads from its data directory (a config file, a key) for this run, with the directory made; `secret` is what main handed for this start. */
+  prepare: (dataDir: string, apiPort: number, secret?: NodeSecret) => Promise<void>
   /** Posts `listening` once the API answers and `ready` once the node is usable, until stopped. */
   watchReadiness: (deps: ReadinessDeps) => Readiness
   /**

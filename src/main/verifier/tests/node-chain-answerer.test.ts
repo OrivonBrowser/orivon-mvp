@@ -123,4 +123,38 @@ describe('answering a node\'s call for the chain', () => {
     t.answerer.answer({ id: 3, fn: 'chainId', args: [] }, t.reply)
     expect(t.asked).toHaveLength(3)
   })
+
+  it('counts the calls it answered by function and outcome, and puts a function it does not serve under other', async () => {
+    const t = setup()
+    t.answerer.answer({ id: 1, fn: 'blockNumber', args: [] }, t.reply)
+    t.answerer.answer({ id: 2, fn: 'blockNumber', args: [] }, t.reply)
+    t.answerer.answer({ id: 3, fn: 'chainId', args: [] }, t.reply)
+    t.answerer.answer({ id: 4, fn: 'getStorageAt-with-a-name-the-node-chose', args: [] }, t.reply)
+    t.asked[0]?.settle('0x10')
+    t.asked[1]?.fail(Object.assign(new Error('x'), { code: 'timeout' }))
+    t.asked[2]?.fail(new Error('plain'))
+    await flush()
+    expect(t.answerer.counts()).toEqual({
+      blockNumber: { ok: 1, timeout: 1 },
+      chainId: { unavailable: 1 },
+      other: { invalid: 1 }
+    })
+  })
+
+  it('carries no argument, address or value in what it counts', async () => {
+    const t = setup()
+    t.answerer.answer({ id: 1, fn: 'sendRawTransaction', args: ['0xf86c0a85deadbeef'] }, t.reply)
+    t.asked[0]?.settle('0xabc123')
+    await flush()
+    expect(JSON.stringify(t.answerer.counts())).not.toMatch(/deadbeef|abc123/)
+  })
+
+  it('does not count a call that the process\'s end stopped', async () => {
+    const t = setup()
+    t.answerer.answer({ id: 1, fn: 'blockNumber', args: [] }, t.reply)
+    t.answerer.stop()
+    t.asked[0]?.settle('0x1')
+    await flush()
+    expect(t.answerer.counts()).toEqual({})
+  })
 })
