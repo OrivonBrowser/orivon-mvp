@@ -8,7 +8,7 @@
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-integrations-detail.test.ts
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import type { ElectronApplication, Page } from 'playwright'
+import type { ElectronApplication, Locator, Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'
 import type { Integration } from '../../src/contracts/index.js'
@@ -78,7 +78,7 @@ async function openEntry (app: ElectronApplication, chrome: Page, id: string): P
   return page
 }
 
-const texts = async (page: Page, selector: string): Promise<string[]> => (await page.locator(selector).allTextContents()).map((text) => text.trim())
+const texts = async (scope: Page | Locator, selector: string): Promise<string[]> => (await scope.locator(selector).allTextContents()).map((text) => text.trim())
 const useLines = async (page: Page): Promise<string[]> => await texts(page, '#section-uses .entry-use-line')
 const fileOf = (app: ElectronApplication, name: string): string => join(profileDirOf(app) ?? '', 'integrations', name)
 const grantsOf = (app: ElectronApplication): { providerOverrides: Record<string, string>, grants: Array<{ id: string, on: boolean }> } =>
