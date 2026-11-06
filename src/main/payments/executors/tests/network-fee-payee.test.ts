@@ -149,18 +149,37 @@ describe('a fee that rises before a later leg', () => {
     return (await planned(quoters, [{ asset: USDC, balance: 25_000_000n }, { asset: ETH, balance: ether }], plan)).routes.filter((route) => route.legs.length === 2).length
   }
 
+  /** What the plan keeps back for the second leg: the least Ether with which the planner offers the route, less what the first leg takes. */
+  const reservedByPlanner = async (): Promise<bigint> => {
+    let refused = FIRST_LEG_GAS
+    let offered = FIRST_LEG_GAS + 4n * GAS
+    expect(await twoLegs(refused), 'the first leg alone is not a route of two').toBe(0)
+    expect(await twoLegs(offered), 'four fees are enough for a route of two').toBe(1)
+    while (offered - refused > 1n) {
+      const middle = (refused + offered) / 2n
+      if (await twoLegs(middle) === 1) offered = middle
+      else refused = middle
+    }
+    return offered - FIRST_LEG_GAS
+  }
+
   it('is reserved above the fee read at plan, and not a wei under it', async () => {
+    // The fee as the quote read it does not make the route: the plan keeps back more for a step that is paid minutes after the plan.
+    expect(await twoLegs(FIRST_LEG_GAS + GAS)).toBe(0)
     expect(await twoLegs(FIRST_LEG_GAS + RESERVE)).toBe(1)
     expect(await twoLegs(FIRST_LEG_GAS + RESERVE - 1n)).toBe(0)
+    expect(await reservedByPlanner()).toBe(RESERVE)
+    expect(RESERVE).toBeGreaterThan(GAS)
   })
 
-  it('is paid by the executor wherever the fee has risen within what was reserved, and refused above it before anything is signed', async () => {
-    // After the first leg the paying address holds what the leg delivered and the Ether the plan kept back for this one.
-    const within = RESERVE / 26_250n
+  it('is paid by the executor wherever the fee has risen within what the planner reserved, and refused above it before anything is signed', async () => {
+    // After the first leg the paying address holds what the leg delivered and the Ether the plan kept back for this one, which the planner states, not this test.
+    const reserved = await reservedByPlanner()
+    const within = reserved / 26_250n
     expect(within, 'the reserve admits a fee above the one read').toBeGreaterThan(FEES.maxFeePerGas)
     for (const [maxFeePerGas, paid] of [[FEES.maxFeePerGas, true], [within, true], [within + 1n, false]] as const) {
       const r = rig()
-      r.eth.world.coin = amount + RESERVE
+      r.eth.world.coin = amount + reserved
       const leg = await r.confirm(ask(ETH, amount), PAYEE)
       r.eth.world.fees = { maxFeePerGas, maxPriorityFeePerGas: FEES.maxPriorityFeePerGas }
       const refused = await refusalOf(r.executor().start(leg, r.signal))

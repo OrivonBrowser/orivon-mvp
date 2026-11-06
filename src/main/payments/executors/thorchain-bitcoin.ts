@@ -14,7 +14,7 @@ import { readSignedBitcoinTransaction } from '../../../wallet/btc/btc-signed.js'
 import { estimateVSize, readPsbt, viewInputsForFee, viewOutputs } from '../../../wallet/btc/psbt-inspect.js'
 import { advanceBitcoin } from './bitcoin-transfer.js'
 import type { ConfirmedLeg, Graces } from './executor.js'
-import { LegError, refuse, refuseFee, sentLately, stampSend } from './executor.js'
+import { LegError, refuse, refuseFee, refuseFeeBounds, sentLately, stampSend } from './executor.js'
 import { PortError } from './ports.js'
 import type { Coin } from './ports.js'
 import type { ThorchainPorts } from './thorchain-ports.js'
@@ -120,9 +120,9 @@ export async function startBitcoinDeposit (deps: BitcoinDepositDeps, input: Conf
   if (plan.amountSats <= 0n || plan.amountSats > BigInt(Number.MAX_SAFE_INTEGER)) return refuse('the amount cannot be paid')
   const from = await ports.btc.address(payer, signal)
   const wallet = await ports.btc.feeRate(signal)
-  if (!btcRateInBounds(wallet)) return refuse('the network asks a fee above what Orivon pays')
+  if (!btcRateInBounds(wallet)) return refuseFeeBounds(wallet)
   const rate = Math.max(wallet, plan.gasRate)
-  if (!btcRateInBounds(rate)) return refuse('THORChain asks a fee rate above what Orivon pays')
+  if (!btcRateInBounds(rate)) return refuseFeeBounds(rate, 'THORChain asks a fee rate above what Orivon pays')
   const coins = await ports.btc.coins(from, signal)
   // The same selection the wallet's build makes, with the vault and the memo's data output the build will be asked for, at the rate it will be asked at.
   const held = heldCoinsOf(coins)
