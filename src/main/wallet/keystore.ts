@@ -6,28 +6,19 @@ import { join } from 'node:path'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
 import { canonicalPhrase, newPhrase } from '../../wallet/keys/mnemonic.js'
 import type { EntropyBits } from '../../wallet/keys/mnemonic.js'
+import { keepsName } from '../integrations/kept-list.js'
+import type { KeptLayout } from '../integrations/kept-list.js'
 import { hasRealKeyring } from '../keyring/seed-store.js'
 import type { SafeStorageLike } from '../keyring/seed-store.js'
+import { EMPTY_KEYSTORE, MAX_ACCOUNTS, MAX_LABEL, composeKeystore, readKeystore } from './keystore-file.js'
+import type { StoredAccount } from './keystore-file.js'
 
 export const KEYSTORE_FILE = 'keystore.json'
 /** What an unusable keystore is renamed to, followed by a time and random digits: a copy of a keystore is a reason this is not a first start. */
 export const ASIDE_PREFIX = `${KEYSTORE_FILE}.unreadable-`
-export const MAX_ACCOUNTS = 64
-const FILE_VERSION = 1
+export { MAX_ACCOUNTS }
 const MAX_FILE_BYTES = 1024 * 1024
-const MAX_LABEL = 100
-const WORD_COUNTS: readonly number[] = [12, 15, 18, 21, 24]
 const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f]/
-
-/** What the file keeps of one account. `sealed` is the phrase under the keyring, base64. */
-interface StoredAccount {
-  readonly id: string
-  readonly label: string
-  readonly createdAt: number
-  readonly words: number
-  readonly backedUp: boolean
-  readonly sealed: string
-}
 
 /** An account as this process holds it: sealed on disk, or, with no `sealed`, a phrase that lives in memory until the process ends. */
 type Held = Omit<StoredAccount, 'sealed'> & { readonly sealed?: string, readonly phrase?: string }
@@ -68,36 +59,6 @@ export interface KeystoreOptions {
   readonly newPhrase?: (bits: EntropyBits) => string
 }
 
-function isStored (value: unknown): value is StoredAccount {
-  if (typeof value !== 'object' || value === null) return false
-  const account = value as Record<string, unknown>
-  return typeof account['id'] === 'string' && account['id'] !== '' && account['id'].length <= 64 &&
-    typeof account['label'] === 'string' && account['label'].length <= MAX_LABEL &&
-    typeof account['createdAt'] === 'number' && Number.isFinite(account['createdAt']) &&
-    typeof account['words'] === 'number' && WORD_COUNTS.includes(account['words']) &&
-    typeof account['backedUp'] === 'boolean' &&
-    typeof account['sealed'] === 'string' && account['sealed'] !== ''
-}
-
-/** The accounts of a keystore file's text, or undefined when the text is not a keystore of this version. */
-function parseKeystore (text: string): StoredAccount[] | undefined {
-  let parsed: unknown
-  try {
-    parsed = JSON.parse(text)
-  } catch {
-    return undefined
-  }
-  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return undefined
-  const { version, accounts } = parsed as { version?: unknown, accounts?: unknown }
-  if (version !== FILE_VERSION || !Array.isArray(accounts) || accounts.length > MAX_ACCOUNTS) return undefined
-  const stored: StoredAccount[] = []
-  for (const account of accounts) {
-    if (!isStored(account)) return undefined
-    stored.push({ id: account.id, label: account.label, createdAt: account.createdAt, words: account.words, backedUp: account.backedUp, sealed: account.sealed })
-  }
-  return new Set(stored.map((account) => account.id)).size === stored.length ? stored : undefined
-}
-
 /** What a file looks like from outside, so that a rewrite of it (an atomic one included) is told from no change. */
 const stampOf = (info: { readonly size: number, readonly mtimeMs: number, readonly ino: number }): string => `${String(info.size)}:${String(info.mtimeMs)}:${String(info.ino)}`
 
@@ -111,6 +72,8 @@ export class Keystore {
   readonly #locked = new Set<string>()
   #opening: Promise<KeystoreOpening> | undefined
   #held: readonly Held[] = []
+  /** Where the accounts this build cannot read stand among the ones it can, and the keys of the file it does not know: written back with every save. */
+  #layout: KeptLayout = EMPTY_KEYSTORE.layout
   /** A borrowed keystore: the ids the lent file held when it was read, which are all it will ever hold, and the look of the file then (`#follow`). */
   #lent: ReadonlySet<string> = new Set()
   #stamp: string | undefined
@@ -164,7 +127,7 @@ export class Keystore {
       if (!validLabel(input.label)) return refused('invalid-label')
       const state = await this.open()
       if (state === 'unreadable') return refused('unreadable-file')
-      if (this.#held.length >= MAX_ACCOUNTS) return refused('too-many')
+      if (this.#held.length + this.#layout.kept.length >= MAX_ACCOUNTS) return refused('too-many')
       if (!await this.hasKeyring()) return refused('no-keyring')
       return await this.#add((this.#options.newPhrase ?? newPhrase)(input.bits ?? 128), input.label, true)
     })
@@ -178,7 +141,7 @@ export class Keystore {
       if (phrase === null) return refused('invalid-phrase')
       if (!validLabel(input.label)) return refused('invalid-label')
       const state = await this.open()
-      if (this.#held.length >= MAX_ACCOUNTS) return refused('too-many')
+      if (this.#held.length + this.#layout.kept.length >= MAX_ACCOUNTS) return refused('too-many')
       const persist = input.memoryOnly !== true && state !== 'unreadable' && await this.hasKeyring()
       return await this.#add(phrase, input.label, persist, input.backedUp === true)
     })
@@ -307,6 +270,7 @@ export class Keystore {
     let next = [...this.#held, held]
     if (persist) {
       try {
+        if (keepsName(this.#layout, base.id)) throw new Error('the file holds an account of that id that this build cannot read')
         held = { ...base, sealed: (await this.#options.storage.encryptStringAsync(phrase)).toString('base64') }
         next = [...this.#held, held]
         this.#write(next)
@@ -320,14 +284,16 @@ export class Keystore {
     return { ok: true, account: this.list().find((account) => account.id === base.id) as KeystoreAccountInfo }
   }
 
-  /** Writes every sealed account of `next`, each as it is now held, whole and atomically. */
+  /** Writes every sealed account of `next`, each as it is now held, whole and atomically, among the accounts of the file that this build cannot read. */
   #write (next: readonly Held[]): void {
     if (this.#borrowed) throw new Error('a borrowed keystore is never written')
     const accounts = next.flatMap((account): StoredAccount[] => account.sealed === undefined
       ? []
       : [{ id: account.id, label: account.label, createdAt: account.createdAt, words: account.words, backedUp: account.backedUp, sealed: account.sealed }])
+    const composed = composeKeystore(accounts, this.#layout)
     mkdirSync(this.#options.dir, { recursive: true, mode: 0o700 })
-    writeFileAtomic(this.#path, JSON.stringify({ version: FILE_VERSION, accounts }), 0o600)
+    writeFileAtomic(this.#path, composed.text, 0o600)
+    this.#layout = composed.layout
   }
 
   async #serialized<T>(job: () => Promise<T>): Promise<T> {
@@ -349,10 +315,12 @@ export class Keystore {
       this.#log(`[wallet] the keystore could not be read and is left as it is: ${String(error)}`)
       return 'unreadable'
     }
-    const accounts = parseKeystore(text)
-    if (accounts === undefined) return this.#setAside()
-    this.#held = accounts
-    if (this.#borrowed) this.#lent = new Set(accounts.map((account) => account.id))
+    const read = readKeystore(text)
+    if (read === undefined) return this.#setAside()
+    this.#held = read.accounts
+    this.#layout = read.layout
+    if (this.#borrowed) this.#lent = new Set(read.accounts.map((account) => account.id))
+    if (read.layout.kept.length > 0) this.#log(`[wallet] ${String(read.layout.kept.length)} accounts in the keystore are not ones this build can use; they are kept as the file has them`)
     return 'existing'
   }
 
@@ -368,7 +336,7 @@ export class Keystore {
       const info = statSync(this.#path)
       const stamp = stampOf(info)
       if (stamp === this.#stamp) return
-      accounts = info.size > MAX_FILE_BYTES ? undefined : parseKeystore(readFileSync(this.#path, 'utf8'))
+      accounts = info.size > MAX_FILE_BYTES ? undefined : readKeystore(readFileSync(this.#path, 'utf8'))?.accounts
       this.#stamp = stamp
     } catch {
       accounts = undefined
