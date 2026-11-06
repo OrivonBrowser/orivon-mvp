@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fail } from '../../../broker/errors.js'
+import { providerCrashed, unreadableAnswer } from '../../standards/standard-router.js'
 import type { CompatReply } from '../../../broker/transport/compat-validation.js'
 import type { CompatTools } from '../../../broker/transport/control-ctx.js'
 import { createEthereumCompat, createEthereumEvents } from '../compat-ethereum.js'
@@ -525,6 +526,16 @@ describe('sending a transaction', () => {
       const world = worldOf({ held: CONNECTED, call: at('sendRawTransaction', () => { throw fail(code, 'no') }) })
       expect((await handle(ORIGIN, { method: 'eth_sendTransaction', params: [transaction] }, world.tools)).ok).toBe(false)
       expect(sent.map((entry) => entry.outcome)).toEqual([outcome])
+    })
+
+    it('tells an answer the router could not read, and a provider that crashed, as outcomes not known, because the bytes may be in a pool', async () => {
+      for (const make of [() => unreadableAnswer(fail('invalid', 'x')), () => providerCrashed(fail('unavailable', 'x'))]) {
+        const { sent, nonces } = told()
+        const { handle } = handlerOf({ nonces })
+        const world = worldOf({ held: CONNECTED, call: at('sendRawTransaction', () => { throw make() }) })
+        expect((await handle(ORIGIN, { method: 'eth_sendTransaction', params: [transaction] }, world.tools)).ok).toBe(false)
+        expect(sent.map((entry) => entry.outcome)).toEqual(['unknown'])
+      }
     })
 
     it('tells that the bytes may have been sent when the answer is not a transaction hash', async () => {

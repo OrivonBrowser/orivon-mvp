@@ -9,6 +9,7 @@ import {
 } from '../../wallet/compat/eip1193.js'
 import type { EthereumPlan } from '../../wallet/compat/eip1193.js'
 import type { CompatEvents } from './compat-events.js'
+import { isProviderCrash, isUnreadableAnswer } from '../standards/standard-router.js'
 import { siteNonces } from './site-nonces.js'
 import type { SendOutcome, SiteNonces } from './site-nonces.js'
 import type { WalletNotice, WalletUnavailable } from './wallet-notice.js'
@@ -63,7 +64,9 @@ const failure = (error: unknown): CompatReply => {
 /** Codes of a send that the network certainly did not take. A timeout or a closed call may have been taken, and keeps its nonce. */
 const NOT_TAKEN: ReadonlySet<string> = new Set(['invalid', 'unavailable', 'denied', 'revoked', 'limit'])
 
-const outcomeOf = (error: unknown): SendOutcome => isOrivonErrorLike(error) && NOT_TAKEN.has(error.code) ? 'not-sent' : 'unknown'
+/** An answer the router could not read and a provider that crashed wear a code of a refusal, but the bytes may be in a pool: only a refusal a provider chose to raise says they are not. */
+const outcomeOf = (error: unknown): SendOutcome =>
+  isOrivonErrorLike(error) && NOT_TAKEN.has(error.code) && !isUnreadableAnswer(error) && !isProviderCrash(error) ? 'not-sent' : 'unknown'
 
 const heldAll = (tools: CompatTools, rows: readonly Row[]): boolean => rows.every(([code, group]) => tools.holds(code, group))
 

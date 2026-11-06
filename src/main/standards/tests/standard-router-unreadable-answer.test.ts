@@ -4,7 +4,7 @@ import { topLevel } from '../../../standards/call-context.js'
 import type { StandardModule } from '../../../standards/module-format.js'
 import { createStandardRegistry } from '../../../standards/registry.js'
 import { moduleJson } from '../../../standards/tests/module-fixture.js'
-import { createStandardRouter, isUnreadableAnswer } from '../standard-router.js'
+import { createStandardRouter, isProviderCrash, isUnreadableAnswer } from '../standard-router.js'
 import type { CodeProvider } from '../standard-router.js'
 
 const NET = 'BTC_NET_0_1'
@@ -35,3 +35,22 @@ describe('an answer the router could not read', () => {
     expect(isUnreadableAnswer(refused)).toBe(false)
   })
 })
+
+describe('a provider that crashed', () => {
+  it('leaves the `unavailable` the router ends with marked, because what it was asked may have been done', async () => {
+    const crashed = await caught(() => { throw new Error('socket hang up') })
+    expect((crashed as { code?: string }).code).toBe('unavailable')
+    expect(isProviderCrash(crashed)).toBe(true)
+  })
+
+  it('is not the mark of an `unavailable` a provider raised itself, which says nothing was done', async () => {
+    const declined = await caught(() => { throw fail('unavailable', 'no node here') })
+    expect((declined as { code?: string }).code).toBe('unavailable')
+    expect(isProviderCrash(declined)).toBe(false)
+  })
+
+  it('marks nothing on an answer that was read', async () => {
+    expect(isProviderCrash(await caught(() => 'a string for a height'))).toBe(false)
+  })
+})
+
