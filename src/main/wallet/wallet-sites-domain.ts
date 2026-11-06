@@ -13,7 +13,7 @@ import { ROWS_IN_TOTAL, WALLET_CODES, addressRows, cryptoName, cryptoPanels } fr
 import type { CryptoPanel } from './address-table.js'
 import { connectedSites, connectionRows } from './connection-rows.js'
 import type { ConnectionsDeps } from './connection-rows.js'
-import type { Connections } from './connections.js'
+import type { Connections, UnreadReading } from './connections.js'
 import { readLog, callerWords } from './log-rows.js'
 import type { LogDeps } from './log-rows.js'
 import { groupLabel, applyChoices } from './site-choice.js'
@@ -22,14 +22,14 @@ import type { SigningLog } from './signing-log.js'
 import type { TriageStore } from './triage-store.js'
 import type { WalletService } from './wallet-service.js'
 
-export type SiteRefusal = 'unavailable' | 'invalid-request' | 'invalid-label' | 'not-connected' | 'unknown-list' | 'unknown-group' | 'cancelled' | 'busy' | 'not-saved' | 'not-ended' | 'failed'
+export type SiteRefusal = 'unavailable' | 'invalid-request' | 'invalid-label' | 'not-connected' | 'unknown-list' | 'unknown-group' | 'cancelled' | 'busy' | 'not-saved' | 'not-ended' | 'nothing-kept' | 'copy-failed' | 'failed'
 type Refusal = { readonly ok: false, readonly reason: SiteRefusal }
 
 export interface SiteHost {
   /** The wallet service, once the wallet codes are installed. */
   readonly service: () => WalletService | undefined
   readonly triage: Pick<TriageStore, 'state' | 'edit'>
-  readonly connections: Pick<Connections, 'get' | 'switchOff'>
+  readonly connections: Pick<Connections, 'get' | 'switchOff' | 'unread' | 'setAside'>
   readonly signingLog: Pick<SigningLog, 'page' | 'principals'>
   /** Who holds a grant of `code` (the broker's ledger). */
   readonly holders: (code: string) => readonly string[]
@@ -60,13 +60,32 @@ export interface SiteRequest {
 
 export const SITE_REQUESTS: ReadonlySet<string> = new Set([
   'addresses.list', 'addresses.more', 'lists.setDefault', 'groups.rename',
-  'connections.list', 'connections.turnOff', 'connections.setSeparate', 'connections.setList', 'log.read'
+  'connections.list', 'connections.turnOff', 'connections.setSeparate', 'connections.setList', 'connections.setAside', 'log.read'
 ])
 
 const MAX_NAME = 512
 const USE_IT = 1
+const SET_ASIDE = 1
 const refuse = (reason: SiteRefusal): Refusal => ({ ok: false, reason })
 const text = (value: unknown): value is string => typeof value === 'string' && value !== '' && value.length <= MAX_NAME
+
+/** The question before a copy of the connections file is made and what it holds that is not used leaves it. Says what the person gives up. */
+function setAsideQuestion (unread: UnreadReading): QuestionSpec {
+  const what = unread.kind === 'file'
+    ? 'Then it starts a new file from what you switched off since Orivon started. Everything the old file said about switch-offs is no longer used'
+    : `Then it takes ${String(unread.count)} ${unread.count === 1 ? 'record' : 'records'} out of the file. What ${unread.count === 1 ? 'it' : 'they'} said about switch-offs is no longer used`
+  return {
+    kind: 'confirm',
+    title: unread.kind === 'file' ? 'Set the connections file aside?' : 'Set these records aside?',
+    message: `Orivon copies the file first and keeps the copy beside it. ${what}, so a site you switched off before may be connected again without a question if its Web3 Score is Level 4.`,
+    warning: true,
+    buttons: ['Cancel', 'Set aside (press twice)'],
+    cancelId: 0,
+    guarded: [SET_ASIDE],
+    doublePress: [SET_ASIDE],
+    focus: 'dialog'
+  }
+}
 
 const RENAME_REFUSALS: Readonly<Record<string, SiteRefusal>> = { 'invalid-label': 'invalid-label', 'unknown-group': 'unknown-group', unwritable: 'not-saved' }
 
@@ -144,7 +163,21 @@ export function siteRequests (host: SiteHost): (request: SiteRequest, caller: In
 
   async function connectionsList (): Promise<unknown> {
     const held = wallet()
-    return held === undefined ? refuse('unavailable') : { ok: true, ...await connectionRows(connectionDeps(held.service)) }
+    if (held === undefined) return refuse('unavailable')
+    const unread = host.connections.unread()
+    return { ok: true, ...await connectionRows(connectionDeps(held.service)), ...(unread === undefined ? {} : { unread }) }
+  }
+
+  /** Copies the file and takes the kept items out of it, on the person's second press. Nothing changes on any refusal. */
+  async function setAside (caller: InternalCaller, ask: AskFn): Promise<unknown> {
+    const unread = host.connections.unread()
+    if (unread === undefined) return refuse('nothing-kept')
+    const answer = await ask(caller, setAsideQuestion(unread))
+    if ('ok' in answer) return refuse(answer.reason === 'busy' ? 'busy' : 'failed')
+    if (answer.clicked !== true || answer.response !== SET_ASIDE) return refuse('cancelled')
+    const done = host.connections.setAside()
+    if (done.ok) return { ok: true, copy: done.copy, records: done.records }
+    return refuse(done.reason === 'nothing' ? 'nothing-kept' : done.reason === 'copy-failed' ? 'copy-failed' : 'not-saved')
   }
 
   /** The codes the site holds, or undefined for a request that names no connected site. */
@@ -211,6 +244,7 @@ export function siteRequests (host: SiteHost): (request: SiteRequest, caller: In
       case 'groups.rename': return groupsRename(request)
       case 'connections.list': return await connectionsList()
       case 'connections.turnOff': return turnOff(request)
+      case 'connections.setAside': return await setAside(caller, ask)
       case 'connections.setSeparate': return await setSeparate(request)
       case 'connections.setList': return await setList(request)
       case 'log.read': return await logRead(request)

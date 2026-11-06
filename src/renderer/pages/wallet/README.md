@@ -31,6 +31,12 @@ only until main says something under the page changed or the view is left; a swi
 from what main answers. In a private window these views draw one notice and send nothing, because main refuses them there. An
 icon is the `data:` URL main sends or a letter, never an address the page fetches.
 
+**What the connections file keeps and does not use is drawn from main's words.** When the file that says which connections the person switched off holds
+items this version cannot use, or is not a file it reads at all, the Connections view draws a card above the list: main's sentence about whom it makes unknown, up to
+twenty items with the site each may stand for and why, and one button, "Set these records aside...". The button sends `connections.setAside`; main asks the question with a
+double press, copies the file first and answers with the copy's name, and the page says where it is until the person leaves the view. A refusal is said in words and nothing is
+drawn as done.
+
 **An address only shows.** Nothing in the query or the hash of an address is read, so a link can neither fill a form in
 nor start a flow: a recovery phrase is shown after the person pressed twice on a question main asks, and a new phrase is
 made by main.

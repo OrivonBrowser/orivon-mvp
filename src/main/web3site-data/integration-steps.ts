@@ -10,10 +10,24 @@ import { installedFrom, libraryIdsOf, providedBy } from '../integrations/install
 import type { IntegrationInstall } from '../integrations/integration-install.js'
 import type { IntegrationsService } from '../integrations/integrations-service.js'
 import type { LibraryStore } from '../libraries/library-store.js'
+import { ConnectionsNotRead } from '../wallet/connections.js'
 import type { Connections } from '../wallet/connections.js'
-import { dashboardHeldStep, integrationsStep, keptDashboardStep, keptFilesStep, releasedStep, removedConnectionsStep, removedFilesStep, walletConnectionsStep } from './delete-site-data.js'
+import { Told, dashboardHeldStep, integrationsStep, keptDashboardStep, keptFilesStep, releasedStep, removedConnectionsStep, removedFilesStep, walletConnectionsStep } from './delete-site-data.js'
 import type { DeleteStep, IntegrationRemoval } from './delete-site-data.js'
 import type { Release } from '../integrations/remove-integration.js'
+
+/** What a Delete says when the wallet could not read the file it forgets from: a second Delete cannot do better until the file is set aside, so it is not told to try again. */
+export const CONNECTIONS_NOT_READ_WORDS = 'Orivon could not read the file that says which wallet connections you switched off, so it did not forget the wallet connections and address choices of the site. Set the file aside under Wallet > Connections; deleting the site again while it is listed, or Clear data with site settings, then forgets them.'
+
+/** Runs a forget of the wallet's; a file it could not read is told as the sentence above. Anything else fails the step by its name, as before. */
+function untilSetAside (forget: () => void): void {
+  try {
+    forget()
+  } catch (error) {
+    if (error instanceof ConnectionsNotRead) throw new Told(CONNECTIONS_NOT_READ_WORDS)
+    throw error
+  }
+}
 
 export interface IntegrationStepsDeps {
   /** The ids of the integrations the person ticked to remove. */
@@ -150,8 +164,10 @@ export function integrationSteps (deps: IntegrationStepsDeps): IntegrationSteps 
     // Forgetting a choice while its grant stays would hand the integration the main address.
     walletConnections: walletConnectionsStep((origin) => {
       // The site's own choices go; the integrations' stay, since which of them are installed cannot be told. Not a failure: every Delete is the same.
-      if (unnamedRow(origin)) deps.connections()?.forgetPrincipals([origin])
-      else deps.connections()?.forget(origin, installedPrincipals(origin))
+      untilSetAside(() => {
+        if (unnamedRow(origin)) deps.connections()?.forgetPrincipals([origin])
+        else deps.connections()?.forget(origin, installedPrincipals(origin))
+      })
     }, deps.permissionsFailed),
     integrations: integrationsStep({
       providedBy: listed,
@@ -166,7 +182,7 @@ export function integrationSteps (deps: IntegrationStepsDeps): IntegrationSteps 
     removedConnections: removedConnectionsStep((origin) => {
       const principals = gone.get(origin) ?? []
       gone.delete(origin)
-      if (principals.length > 0) deps.connections()?.forgetPrincipals(principals)
+      if (principals.length > 0) untilSetAside(() => { deps.connections()?.forgetPrincipals(principals) })
     }),
     removedFiles: removedFilesStep(filesRemain),
     keptDashboard: keptDashboardStep((origin) => {

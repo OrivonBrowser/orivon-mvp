@@ -1,7 +1,8 @@
 // How a site is connected to the built-in wallet while the file that holds what the person switched off holds a record this build cannot
 // read. A site the person's Web3 Score provider rates Level 4 is not connected without a question then, the question has no Allow on this
 // site and says why, an answer holds for this time only, so the next connect is asked again, the record stays in the file as it was
-// written, and the report page lists how many records are kept. The score provider is a loopback server; the page is a loopback origin in
+// written, and the report page lists how many records are kept. A site whose own record carries a key this build does not know is
+// asked too, and a switch-off the person makes for a site while the file keeps an item for it is written beside the item. The score provider is a loopback server; the page is a loopback origin in
 // developer mode; the Account holds the published BIP-39 test phrase.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-wallet-connect-unread-marks.test.ts
@@ -19,7 +20,7 @@ import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
 import { closeSiteTab, visitInNewTab } from '../support/web3site-data-support.js'
 import { bucketFile, bucketOf, listen } from '../web3/score-provider-support.js'
-import { runCode } from './code-support.js'
+import { grantCode, runCode } from './code-support.js'
 import type { AppServer } from './code-support.js'
 import { registerBareSite, startAppServer } from './use-support.js'
 
@@ -28,6 +29,10 @@ const ETH = 'ETH_0_1'
 const ETH_ADDRESS_0 = '0x9858EfFD232B4033E47d90003D41EC34EcaEda94'
 /** A record of a form this build does not know: it names no site that can be told, so no site's switch-offs are known. */
 const UNREAD_RECORD = '{"principal":"future:somebody","code":"ETH_0_1","connectedAt":1,"how":"asked","switchedOff":["sign"],"since":"a later build"}'
+
+const SHOP = 'https://shop.example'
+/** An item of the file that names a non-local site and is in a form this build does not know. */
+const UNREAD_SHOP_ITEM = `{"principal":"${SHOP}","code":"ETH_0_1","connectedAt":1,"how":"trusted","switchedOff":[],"since":"a later build"}`
 
 let app: ElectronApplication
 let chrome: Page
@@ -85,7 +90,8 @@ it('[app:eth-0-1-connect-asks-while-switch-offs-are-unread] asks a Level 4 site 
   expect(first.settled(), 'a Level 4 site waits for the person while a switch-off cannot be read').toBe(false)
   const said = await readQuestion(panel)
   expect(said.buttons).toEqual(['Not now', 'Only this time'])
-  expect(said.detail).toContain('an answer holds for this time only')
+  expect(said.detail).toContain('cannot tell which connections you switched off for this site')
+  expect(said.detail).toContain('holds for this time only')
   expect(said.facts).toContain(`Address: ${shortAddress(ETH_ADDRESS_0)} (Main account)`)
   await answerQuestion(app, 'Only this time')
   expect((await first.address)?.toLowerCase()).toBe(ETH_ADDRESS_0.toLowerCase())
@@ -108,4 +114,81 @@ it('[app:eth-0-1-connect-asks-while-switch-offs-are-unread] asks a Level 4 site 
   await answerQuestion(app, 'Not now')
   expect(await again.address).toBeUndefined()
   expect(await noNativeDialogs(app)).toEqual([])
+}, QA_TEST_TIMEOUT_MS * 2)
+
+/** The wallet page, opened on `path`. */
+async function openWallet (shell: ElectronApplication, window: Page, path: string): Promise<Page> {
+  await window.evaluate((at) => { (globalThis as unknown as { orivonShell: { openInternal: (page: string, path?: string) => void } }).orivonShell.openInternal('wallet', at) }, path)
+  expect(await waitFor(() => shell.windows().some((w) => w.url().startsWith('orivon://wallet') && !w.isClosed()))).toBe(true)
+  const page = shell.windows().find((w) => w.url().startsWith('orivon://wallet') && !w.isClosed()) as Page
+  await page.waitForLoadState('load')
+  await page.locator('.view h2').waitFor()
+  return page
+}
+
+const walletAsk = async (page: Page, command: object): Promise<Record<string, unknown>> =>
+  await page.evaluate(async (sent) => await (globalThis as unknown as { orivonInternal: { request: (domain: string, command: unknown) => Promise<unknown> } }).orivonInternal.request('wallet', sent), command) as Record<string, unknown>
+
+it('[app:eth-0-1-connect-asks-for-a-site-whose-record-has-a-key-it-does-not-know] asks a Level 4 site whose own record carries a key this build does not know, offers only this time, and keeps the key in the file', async () => {
+  // The first launch has done its part; a second one holds a record for the page's own origin with a mark in a key of a later build.
+  await closeElectron(app).catch(() => {})
+  const record = `{"principal":"${server.origin}","code":"ETH_0_1","connectedAt":1,"how":"level-4","switchedOff":[],"paused":true}`
+  const second = await launchShell({
+    env: { ORIVON_DEV_ORIGINS: '1', ORIVON_TEST_WALLET_MNEMONIC: PHRASE },
+    seedProfile: async (dir: string) => {
+      await mkdir(join(dir, 'wallet'), { recursive: true })
+      await writeFile(join(dir, 'settings.json'), JSON.stringify({ version: 1, values: { 'web3.scoreProvider': `http://127.0.0.1:${String(provider.port)}/score` } }))
+      await writeFile(join(dir, 'wallet', 'connections.json'), `{"version":1,"records":[${record}]}`)
+    }
+  })
+  try {
+    await stubNativeDialogs(second.app)
+    await registerBareSite(second.app, server.origin, 'wallet-unknown-key')
+    const { view } = await visitInNewTab(second.app, second.chrome, `${server.origin}/`)
+    const asking = connect(view)
+    const panel = await waitQuestion(second.app)
+    await panel.waitForSelector('.q:not(.arming)')
+    expect(asking.settled(), 'a Level 4 site waits for the person while a key of its record may hold a switch-off').toBe(false)
+    const said = await readQuestion(panel)
+    expect(said.buttons).toEqual(['Not now', 'Only this time'])
+    expect(said.detail).toContain('cannot tell which connections you switched off for this site')
+    await answerQuestion(second.app, 'Not now')
+    expect(await asking.address).toBeUndefined()
+    expect(await noNativeDialogs(second.app)).toEqual([])
+  } finally {
+    await closeElectron(second.app)
+  }
+}, QA_TEST_TIMEOUT_MS * 2)
+
+it('[app:eth-0-1-switch-off-is-written-beside-a-record-it-cannot-read] writes the switch-off of a non-local site into the file beside the item the file keeps for it, so a version that reads the item finds a repeat', async () => {
+  const third = await launchShell({
+    env: { ORIVON_DEV_ORIGINS: '1', ORIVON_TEST_WALLET_MNEMONIC: PHRASE },
+    seedProfile: async (dir: string) => {
+      await mkdir(join(dir, 'wallet'), { recursive: true })
+      await writeFile(join(dir, 'wallet', 'connections.json'), `{"version":1,"records":[${UNREAD_SHOP_ITEM}]}`)
+    }
+  })
+  try {
+    const dir = await third.app.evaluate(({ app: electronApp }) => electronApp.getPath('userData'))
+    await registerBareSite(third.app, SHOP, 'wallet-switch-off-beside')
+    await grantCode(third.app, SHOP, ETH, ['addresses'])
+    const page = await openWallet(third.app, third.chrome, '/connections')
+    await page.waitForSelector('.unread')
+    expect(await page.locator('.unread-items li').allTextContents()).toEqual([`${SHOP} is in a form this version does not know`])
+
+    expect(await walletAsk(page, { type: 'connections.turnOff', origin: SHOP })).toEqual({ ok: true })
+
+    const text = await readFile(join(dir, 'wallet', 'connections.json'), 'utf8')
+    expect(text, 'the item this build cannot read is in the file as it was written').toContain(UNREAD_SHOP_ITEM)
+    const records = (JSON.parse(text) as { records: Array<Record<string, unknown>> }).records
+    const mine = records.filter((each) => each['principal'] === SHOP && each['code'] === ETH && each['how'] === 'asked')
+    expect(mine, 'the switch-off is a record of its own beside the item').toHaveLength(1)
+    expect(mine[0]?.['switchedOff']).toContain('addresses')
+    // The version that reads what this one could not: the item comes first, so the switch-off is a repeat of its caller and code and its marks are not taken as an answer.
+    const later = (JSON.parse(text.replace('"trusted"', '"asked"')) as { records: Array<Record<string, unknown>> }).records.filter((each) => each['principal'] === SHOP && each['code'] === ETH)
+    expect(later).toHaveLength(2)
+    expect(later[0]?.['switchedOff']).toEqual([])
+  } finally {
+    await closeElectron(third.app)
+  }
 }, QA_TEST_TIMEOUT_MS * 2)

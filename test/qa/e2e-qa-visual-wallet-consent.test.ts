@@ -109,12 +109,12 @@ for (const scheme of SCHEMES) {
         const panel = await waitQuestion(app)
         await panel.waitForSelector('.q:not(.arming)')
         const said = await readQuestion(panel)
-        check('the note says an answer holds for this time only', said.detail.includes('an answer holds for this time only'), said.detail)
+        check('the note says why, that the connection holds for this time only, that an address picked is kept, and where to look', ['cannot tell which connections you switched off for this site', 'holds for this time only', 'An address you pick here is kept all the same', 'Wallet > Connections'].every((words) => said.detail.includes(words)), said.detail)
         check('only Not now and Only this time are offered', said.buttons.join('|') === 'Not now|Only this time', said.buttons.join('|'))
         const fit = await panelFits(panel)
         check('the card sits inside its view, uncut and unscrolled', fit.fits, fit.detail)
         await state(check, app, `wallet-grant-prompt-this-time-only-${scheme}`, {
-          expected: 'A question panel floats under the address pill. Its heading reads "shop.example wants to use your Bitcoin account" with the grey sentence "Switch off anything you do not want it to use." Under it, one grey line "Address: bc1qcr8t…306fyu (Main account)". Then two rounded rows with a switch each, both on, a Low chip and a High chip. Under the rows a checkbox, not ticked, "Use a separate address for this site", and a dim note "Orivon could not read which connections you switched off, so an answer holds for this time only." A red line "Press Only this time twice: a high-risk row is on." sits above the buttons, and only two buttons sit at the bottom, Not now and Only this time; there is no Allow on this site. Nothing is cut or scrolled.',
+          expected: 'A question panel floats under the address pill. Its heading reads "shop.example wants to use your Bitcoin account" with the grey sentence "Switch off anything you do not want it to use." Under it, one grey line "Address: bc1qcr8t…306fyu (Main account)". Then two rounded rows with a switch each, both on, a Low chip and a High chip. Under the rows a checkbox, not ticked, "Use a separate address for this site", and a dim note "Orivon cannot tell which connections you switched off for this site, so the connection holds for this time only. An address you pick here is kept all the same. Wallet > Connections says why." A red line "Press Only this time twice: a high-risk row is on." sits above the buttons, and only two buttons sit at the bottom, Not now and Only this time; there is no Allow on this site. Nothing is cut or scrolled.',
           action: 'Asked the panel the question the wallet code prompt draws for one Bitcoin code while the wallet cannot tell which connections the person switched off for the site, through the test hook.',
           pointer: 'keep',
           ignore: [FIXTURE_ADDRESS]

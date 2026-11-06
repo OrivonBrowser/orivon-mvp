@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { allocateGroup, choiceFor, setSiteChoice } from '../../../wallet/address-groups.js'
 import type { TriageEdit } from '../../../wallet/address-groups.js'
-import { CONNECTIONS_FILE, createConnections } from '../connections.js'
+import { CONNECTIONS_BLOCKED_WORDS, CONNECTIONS_FILE, connectionsKeptWords, createConnections } from '../connections.js'
 import type { ConnectionsProblem } from '../connections.js'
 import { createTriageStore } from '../triage-store.js'
 
@@ -357,7 +357,7 @@ describe('a record this build cannot read', () => {
     expect(again.marksUnknown(OTHER)).toBe(true)
   })
 
-  it('does not take a switch-off it cannot read as not set: the site it names is not known to have it on, and a mark written meanwhile is not written beside it', () => {
+  it('writes a switch-off beside the item it cannot read, so the file keeps both and a build that can read the item finds a repeat and does not know the marks', () => {
     const dir = filed([record(SITE, 'BTC_0_1', { switchedOff: ['sign'] }), rejected(SITE)])
     const { connections } = made(dir)
     expect(connections.marksUnknown(SITE)).toBe(true)
@@ -367,9 +367,31 @@ describe('a record this build cannot read', () => {
     connections.switchOff(SITE, ETH, 'sign')
     connections.connected(SITE, [ETH], 'asked')
 
-    expect(fileRecords(dir).filter((each) => each['principal'] === SITE && each['code'] === ETH)).toEqual([rejected(SITE)])
-    expect(fileRecords(dir).some((each) => each['code'] === 'BTC_0_1')).toBe(true)
+    const rows = fileRecords(dir)
+    expect(rows).toContainEqual(rejected(SITE))
+    expect(rows.filter((each) => each['principal'] === SITE && each['code'] === ETH && each['how'] === 'asked')).toMatchObject([{ switchedOff: ['sign'] }])
+    expect(rows.some((each) => each['code'] === 'BTC_0_1')).toBe(true)
     expect(made(dir).connections.marksUnknown(SITE)).toBe(true)
+    expect(made(dir).connections.isSwitchedOff(SITE, ETH, 'sign')).toBe(true)
+
+    // The build that can read what this one could not: the item stands first, so the mark written now is the repeat and nothing is taken as set or not set.
+    const later = filed(JSON.parse(fileText(dir).replace('"trusted"', '"asked"')).records as unknown[])
+    const reader = made(later).connections
+    expect(reader.marksUnknown(SITE)).toBe(true)
+    expect(reader.isSwitchedOff(SITE, ETH, 'sign')).toBe(false)
+    expect(fileRecords(later).filter((each) => each['principal'] === SITE && each['code'] === ETH)).toHaveLength(2)
+  })
+
+  it('keeps a switch-off made for an item of the file it cannot read through a restart, a change of another site and a Delete of another site', () => {
+    const dir = filed([rejected(SITE)])
+    const first = made(dir).connections
+    first.switchOff(SITE, ETH, 'addresses')
+    first.connected(OTHER, [ETH], 'level-4')
+    first.forget(OTHER)
+    const again = made(dir).connections
+    expect(again.get(SITE, ETH)?.switchedOff).toEqual(['addresses'])
+    expect(again.marksUnknown(SITE)).toBe(true)
+    expect(fileRecords(dir)).toContainEqual(rejected(SITE))
   })
 
   it('makes the marks of a site\'s integrations unknown for a record that names one of them, and not the site\'s own', () => {
@@ -399,10 +421,12 @@ describe('a record this build cannot read', () => {
     expect(connections.marksUnknown(OTHER)).toBe(false)
   })
 
-  it('reads a record with a key it does not know, honours its marks, and writes the key back with every change to it and the file\'s own members with the file', () => {
+  it('reads a record with a key it does not know and writes the key back with every change to it and the file\'s own members with the file, but does not know that site\'s marks, since the key may hold one', () => {
     const dir = filed([record(SITE, ETH, { switchedOff: ['sign'], future: { a: [1, 2] } })], { note: 'kept' })
     const { connections } = made(dir)
-    expect(connections.marksUnknown(SITE)).toBe(false)
+    expect(connections.marksUnknown(SITE)).toBe(true)
+    expect(connections.marksUnknown(OTHER)).toBe(false)
+    expect(connections.marksUnknown(INTEGRATION)).toBe(false)
     expect(connections.isSwitchedOff(SITE, ETH, 'sign')).toBe(true)
 
     connections.switchOff(SITE, ETH, 'addresses')
@@ -411,6 +435,28 @@ describe('a record this build cannot read', () => {
     const written = JSON.parse(fileText(dir)) as { note: string, records: Array<Record<string, unknown>> }
     expect(written.note).toBe('kept')
     expect(written.records[0]).toMatchObject({ principal: SITE, switchedOff: ['sign', 'addresses'], future: { a: [1, 2] } })
+    expect(made(dir).connections.marksUnknown(SITE)).toBe(true)
+    expect(made(dir).connections.marksUnknown(OTHER)).toBe(false)
+  })
+
+  it.each([
+    ['a mark in a key of its own', { paused: true }],
+    ['a mark per account', { accounts: { main: { switchedOff: ['sign'] } } }],
+    ['a null', { later: null }]
+  ])('does not know the marks of the site whose record has %s, and knows them again once the site is forgotten', (_name, extra) => {
+    const dir = filed([record(SITE, ETH, extra), record(OTHER)])
+    const { connections } = made(dir)
+    expect(connections.marksUnknown(SITE)).toBe(true)
+    expect(connections.marksUnknown(OTHER)).toBe(false)
+    connections.forget(SITE)
+    expect(connections.marksUnknown(SITE)).toBe(false)
+    expect(made(dir).connections.marksUnknown(SITE)).toBe(false)
+  })
+
+  it('does not know the marks of an integration whose record has a key it does not know, and not those of its site', () => {
+    const { connections } = made(filed([record(INTEGRATION, ETH, { paused: true }), record(SITE)]))
+    expect(connections.marksUnknown(INTEGRATION)).toBe(true)
+    expect(connections.marksUnknown(SITE)).toBe(false)
   })
 
   it('reads the first of a caller and code the file repeats, keeps the repeat, and does not know the site\'s marks', () => {
@@ -472,6 +518,214 @@ describe('a file that is not one this build reads at all', () => {
     expect(readFileSync(join(dir, copies[0] ?? ''), 'utf8')).toBe(text)
     expect(problems.map((problem) => problem.code)).toEqual(['connections-blocked'])
     expect(made(dir).connections.marksUnknown(SITE)).toBe(true)
+  })
+})
+
+describe('a byte-order mark', () => {
+  it('is read, so the file an editor on Windows saved is the file: nothing is set aside, the marks are known and the next save writes it without the mark', () => {
+    const dir = folder()
+    writeFileSync(join(dir, CONNECTIONS_FILE), `\uFEFF${JSON.stringify({ version: 1, records: [record(SITE, ETH, { switchedOff: ['sign'] })] })}`)
+    const { connections, problems } = reported(dir)
+    expect(connections.isSwitchedOff(SITE, ETH, 'sign')).toBe(true)
+    expect(connections.marksUnknown(SITE)).toBe(false)
+    expect(problems).toEqual([])
+    expect(readdirSync(dir)).toEqual([CONNECTIONS_FILE])
+
+    connections.switchOff(SITE, ETH, 'addresses')
+
+    expect(fileRecords(dir)[0]).toMatchObject({ switchedOff: ['sign', 'addresses'] })
+    expect(readdirSync(dir)).toEqual([CONNECTIONS_FILE])
+  })
+})
+
+describe('what it keeps, shown to the person', () => {
+  it('has nothing to show when it keeps nothing, or has no file', () => {
+    expect(made(filed([record(SITE), record(OTHER)])).connections.unread()).toBeUndefined()
+    expect(made(folder()).connections.unread()).toBeUndefined()
+    expect(made().connections.unread()).toBeUndefined()
+  })
+
+  it('names the site each kept item may stand for and why the item is not used, and says every site is unknown only when an item names none that can be told', () => {
+    const named = made(filed([record(SITE), rejected(OTHER), record(THIRD), record(THIRD, ETH, { switchedOff: ['sign'] }), rejected(INTEGRATION)])).connections.unread()
+    expect(named).toMatchObject({ kind: 'records', count: 3, everySite: false })
+    expect(named?.items.map((item) => item.names)).toEqual([OTHER, THIRD, `an integration of ${SITE}`])
+    expect(named?.items.map((item) => item.why)).toEqual([expect.stringMatching(/does not know/), expect.stringMatching(/repeats an earlier record/), expect.stringMatching(/does not know/)])
+    expect(named?.words).toMatch(/\b3 records\b/)
+
+    const untold = made(filed([record(SITE), 7, rejected(OTHER)])).connections.unread()
+    expect(untold).toMatchObject({ kind: 'records', count: 2, everySite: true })
+    expect(untold?.items.map((item) => item.names)).toEqual([expect.stringMatching(/no site/), OTHER])
+    expect(untold?.words).toMatch(/every site/)
+    expect(named?.words).not.toMatch(/every site/)
+  })
+
+  it('lists the first twenty and counts the rest, and cuts a name that is not a short origin', () => {
+    const long = `https://${'a'.repeat(300)}.example`
+    const shown = made(filed([rejected(long), ...Array.from({ length: 24 }, (_, n) => rejected(`https://s${String(n)}.example`))])).connections.unread()
+    expect(shown?.count).toBe(25)
+    expect(shown?.items).toHaveLength(20)
+    expect(shown?.items.every((item) => item.names.length <= 100)).toBe(true)
+  })
+
+  it('says the file is not one it reads as a whole, with whether a copy was made beside it', () => {
+    const dir = folder()
+    writeFileSync(join(dir, CONNECTIONS_FILE), '{"version":2,"records":[]}')
+    expect(reported(dir).connections.unread()).toMatchObject({ kind: 'file', copied: true, everySite: true, count: 0, items: [] })
+    const apart = folder()
+    mkdirSync(join(apart, CONNECTIONS_FILE))
+    expect(reported(apart).connections.unread()).toMatchObject({ kind: 'file', copied: false, everySite: true })
+  })
+
+  it('tells a report in at most the words a report keeps, and says where the way out is', () => {
+    const blocked = reported(filed([]))
+    expect(blocked.problems).toEqual([])
+    const kept = reported(filed([rejected(SITE), 7])).problems[0]?.summary ?? ''
+    const named = reported(filed([rejected(SITE)])).problems[0]?.summary ?? ''
+    const whole = folder()
+    writeFileSync(join(whole, CONNECTIONS_FILE), '{')
+    const file = reported(whole).problems[0]?.summary ?? ''
+    for (const words of [kept, named, file, CONNECTIONS_BLOCKED_WORDS, connectionsKeptWords(1, false), connectionsKeptWords(12, true)]) {
+      expect(words.length).toBeLessThanOrEqual(200)
+      expect(words).toContain('Wallet > Connections')
+    }
+    expect(kept).toMatch(/every site/)
+    expect(named).not.toMatch(/every site/)
+    expect(file).toMatch(/until (Orivon|it) restarts/)
+    expect(connectionsKeptWords(1, false)).toMatch(/\b1 record\b/)
+    expect(connectionsKeptWords(2, false)).toMatch(/\b2 records\b/)
+  })
+})
+
+describe('setting aside what it cannot use, on the person\'s say', () => {
+  const copies = (dir: string): string[] => readdirSync(dir).filter((name) => name.startsWith('connections.set-aside-'))
+
+  it('copies the file first, then takes the kept items out of it and nothing else, and then every site whose marks they made unknown is known', () => {
+    const items = [rejected(SITE), 7, record(THIRD, ETH), record(THIRD, ETH, { switchedOff: ['sign'] })]
+    const dir = filed([record(OTHER, ETH, { switchedOff: ['sign'], future: 1 }), ...items], { note: 'kept' })
+    const before = fileText(dir)
+    const { connections } = made(dir)
+    let heard = 0
+    connections.onChange(() => { heard += 1 })
+    for (const principal of [SITE, OTHER, THIRD, INTEGRATION]) expect(connections.marksUnknown(principal)).toBe(true)
+
+    const done = connections.setAside()
+
+    expect(done).toEqual({ ok: true, copy: 'connections.set-aside-1000.json', records: 3 })
+    expect(copies(dir)).toEqual(['connections.set-aside-1000.json'])
+    expect(readFileSync(join(dir, 'connections.set-aside-1000.json'), 'utf8')).toBe(before)
+    const written = JSON.parse(fileText(dir)) as { note: string, records: Array<Record<string, unknown>> }
+    expect(written.note).toBe('kept')
+    expect(written.records).toMatchObject([{ principal: OTHER, switchedOff: ['sign'], future: 1 }, { principal: THIRD, code: ETH, switchedOff: [] }])
+    expect(connections.unread()).toBeUndefined()
+    expect(connections.marksUnknown(SITE)).toBe(false)
+    expect(connections.marksUnknown(INTEGRATION)).toBe(false)
+    expect(connections.marksUnknown(THIRD)).toBe(false)
+    expect(connections.marksUnknown(OTHER)).toBe(true)
+    expect(heard).toBe(1)
+    expect(made(dir).connections.marksUnknown(SITE)).toBe(false)
+    expect(made(dir).connections.unread()).toBeUndefined()
+  })
+
+  it('has nothing to set aside, and makes no copy, when it keeps nothing', () => {
+    const dir = filed([record(SITE)])
+    expect(made(dir).connections.setAside()).toEqual({ ok: false, reason: 'nothing' })
+    expect(made().connections.setAside()).toEqual({ ok: false, reason: 'nothing' })
+    expect(copies(dir)).toEqual([])
+  })
+
+  it('changes nothing when the copy cannot be made: a copy already stands under that name', () => {
+    const dir = filed([record(SITE), rejected(OTHER)])
+    const before = fileText(dir)
+    writeFileSync(join(dir, 'connections.set-aside-1000.json'), 'an earlier copy')
+    const { connections } = made(dir)
+
+    expect(connections.setAside()).toEqual({ ok: false, reason: 'copy-failed' })
+
+    expect(fileText(dir)).toBe(before)
+    expect(readFileSync(join(dir, 'connections.set-aside-1000.json'), 'utf8')).toBe('an earlier copy')
+    expect(connections.unread()).toMatchObject({ count: 1 })
+    expect(connections.marksUnknown(OTHER)).toBe(true)
+  })
+
+  it.each([
+    ['text that is no JSON', '{"version":1,"rec'],
+    ['a version it does not read', '{"version":2,"records":[]}'],
+    ['no list of records', '{"version":1}']
+  ])('starts a new file from what was switched off since it started when the file as a whole cannot be used: %s', (_name, text) => {
+    const dir = folder()
+    writeFileSync(join(dir, CONNECTIONS_FILE), text)
+    const { connections, problems } = reported(dir)
+    connections.connected(SITE, [ETH], 'asked')
+    connections.switchOff(SITE, ETH, 'sign')
+    expect(fileText(dir)).toBe(text)
+    expect(() => { connections.forget(THIRD) }).toThrow(/could not be read|not one this version reads/)
+
+    const done = connections.setAside()
+
+    expect(done).toEqual({ ok: true, copy: 'connections.set-aside-1000.json', records: 0 })
+    expect(readFileSync(join(dir, 'connections.set-aside-1000.json'), 'utf8')).toBe(text)
+    expect(fileRecords(dir)).toMatchObject([{ principal: SITE, code: ETH, switchedOff: ['sign'] }])
+    expect(connections.unread()).toBeUndefined()
+    expect(connections.marksUnknown(SITE)).toBe(false)
+    expect(() => { connections.forget(THIRD) }).not.toThrow()
+    expect(problems.map((problem) => problem.code)).toContain('connections-blocked')
+    const again = made(dir).connections
+    expect(again.isSwitchedOff(SITE, ETH, 'sign')).toBe(true)
+    expect(again.marksUnknown(SITE)).toBe(false)
+  })
+
+  it('is no way out when the file cannot be copied either: it stays as it is, blocked, and says it could not copy', () => {
+    const dir = folder()
+    mkdirSync(join(dir, CONNECTIONS_FILE))
+    const { connections } = made(dir)
+    connections.switchOff(SITE, ETH, 'sign')
+    expect(connections.setAside()).toEqual({ ok: false, reason: 'copy-failed' })
+    expect(statSync(join(dir, CONNECTIONS_FILE)).isDirectory()).toBe(true)
+    expect(connections.marksUnknown(SITE)).toBe(true)
+    expect(connections.isSwitchedOff(SITE, ETH, 'sign')).toBe(true)
+  })
+
+  it('sets aside a file that is too large to read, since a copy of it is all it needs', () => {
+    const dir = folder()
+    writeFileSync(join(dir, CONNECTIONS_FILE), Buffer.alloc(8 * 1024 * 1024 + 1, 0x20))
+    const { connections } = made(dir)
+    expect(connections.unread()).toMatchObject({ kind: 'file' })
+    expect(connections.setAside()).toMatchObject({ ok: true })
+    expect(statSync(join(dir, 'connections.set-aside-1000.json')).size).toBe(8 * 1024 * 1024 + 1)
+    expect(connections.marksUnknown(SITE)).toBe(false)
+  })
+
+})
+
+describe('the most a file may hold', () => {
+  const sized = (dir: string, maxFileBytes: number) => createConnections({ dir, triage: createTriageStore({ log: () => {} }), now: () => 1_000, log: () => {}, maxFileBytes })
+
+  it('never writes a file larger than a start reads: the oldest records that carry no switch-off go first, and a switch-off stays', () => {
+    const dir = folder()
+    const connections = sized(dir, 1_200)
+    connections.switchOff('https://marked.example', ETH, 'sign')
+    for (let n = 0; n < 30; n += 1) connections.connected(`https://s${String(n)}.example`, [ETH], 'asked')
+
+    expect(statSync(join(dir, CONNECTIONS_FILE)).size).toBeLessThanOrEqual(1_200)
+    const kept = fileRecords(dir).map((each) => each['principal'])
+    expect(kept).toContain('https://marked.example')
+    expect(kept).toContain('https://s29.example')
+    expect(kept).not.toContain('https://s0.example')
+    expect(connections.list().map((each) => each.principal)).toEqual(kept)
+    expect(sized(dir, 1_200).isSwitchedOff('https://marked.example', ETH, 'sign')).toBe(true)
+  })
+
+  it('writes nothing, and says so, when switch-offs and kept items alone would fill it: what is held stands for this run', () => {
+    const dir = filed([rejected(SITE), record(OTHER, ETH, { switchedOff: ['sign'] })])
+    const before = fileText(dir)
+    const logged: string[] = []
+    const connections = createConnections({ dir, triage: createTriageStore({ log: () => {} }), now: () => 1_000, log: (message) => { logged.push(message) }, maxFileBytes: before.length + 20 })
+
+    connections.switchOff(THIRD, ETH, 'sign')
+
+    expect(fileText(dir)).toBe(before)
+    expect(connections.isSwitchedOff(THIRD, ETH, 'sign')).toBe(true)
+    expect(logged.join('\n')).toMatch(/too large/)
   })
 })
 

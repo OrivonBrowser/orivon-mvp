@@ -27,6 +27,9 @@ export type StoredFile =
   /** `text` is the file as it was read, for a store that must write back what it could not understand byte for byte. */
   | { readonly kind: 'read', readonly file: Readonly<Record<string, unknown>>, readonly text: string }
 
+/** An editor on Windows can save a file with a byte-order mark in front; JSON.parse refuses it, and the file is the same file. */
+const withoutBom = (text: string): string => text.charCodeAt(0) === 0xfeff ? text.slice(1) : text
+
 export function isRecord (value: unknown): value is Readonly<Record<string, unknown>> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
@@ -43,7 +46,7 @@ export function readStoredFile (path: string, version: number, log: Log, options
       log(`[integrations] ${path} is too large to read`)
       return { kind: 'unreadable', kept: false }
     }
-    text = readFileSync(path, 'utf8')
+    text = withoutBom(readFileSync(path, 'utf8'))
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { kind: 'absent' }
     log(`[integrations] ${path} could not be read: ${String(error)}`)

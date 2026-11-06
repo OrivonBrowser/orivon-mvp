@@ -181,7 +181,7 @@ const LISTS_HEADING = 'Addresses from'
 const LISTS_NOTE = 'The address comes from the list picked above. It can be changed later in the site info.'
 const ACCOUNTS_HEADING = 'Answered by'
 const ACCOUNTS_NOTE = 'The address comes from the account picked above.'
-const THIS_TIME_ONLY_NOTE = 'Orivon could not read which connections you switched off, so an answer holds for this time only.'
+const THIS_TIME_ONLY_NOTE = 'Orivon cannot tell which connections you switched off for this site, so the connection holds for this time only. An address you pick here is kept all the same. Wallet > Connections says why.'
 
 /**
  * The question as the panel is asked it: the origin and the asker's score beside it, the rows, the lines under the message and the three

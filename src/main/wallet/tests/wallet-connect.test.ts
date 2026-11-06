@@ -52,6 +52,19 @@ describe('whether a question is answered without being drawn', () => {
     expect(connect.marksUnknown(OTHER_SITE)).toBe(false)
   })
 
+  it('is not for a site whose record has a key this build does not know, which may hold a switch-off, and is for another site', async () => {
+    const fixture = await walletFixture()
+    const dir = mkdtempSync(join(tmpdir(), 'wallet-connect-'))
+    blockedDirs.push(dir)
+    writeFileSync(join(dir, CONNECTIONS_FILE), JSON.stringify({ version: 1, records: [{ principal: SITE, code: 'ETH_0_1', connectedAt: 1, how: 'asked', switchedOff: [], paused: true }, { principal: OTHER_SITE, code: 'ETH_0_1', connectedAt: 1, how: 'asked', switchedOff: [] }] }))
+    const connections = createConnections({ dir, triage: fixture.triage, log: () => {} })
+    const connect = createWalletConnect({ service: fixture.service, triage: fixture.triage, connections })
+    expect((await connect.offer(SITE, 'shop.example', WALLET_ROWS, UNLOCKED))?.silent).toBe(false)
+    expect((await connect.offer(OTHER_SITE, 'other.example', WALLET_ROWS, UNLOCKED))?.silent).toBe(true)
+    expect(connect.marksUnknown(SITE)).toBe(true)
+    expect(connect.marksUnknown(OTHER_SITE)).toBe(false)
+  })
+
   it('is, for a Level 4 site that asks only for wallet codes, and not when one row is a network or a store of files (the whole plan is then asked)', async () => {
     const { connect } = await connected()
     expect((await connect.offer(SITE, 'shop.example', WALLET_ROWS, UNLOCKED))?.silent).toBe(true)
