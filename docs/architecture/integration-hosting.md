@@ -144,13 +144,23 @@ code is answered `'unavailable'`, and the router goes on to the next provider in
 checked against the module's shape:
 
 ```ts
-(context: { depth: number; deadlineAt: number; signal: AbortSignal; use: OrivonUse }, ...args) => result
+(context: { depth: number; deadlineAt: number; signal: AbortSignal; use: OrivonUse; progress: (detail: string, fraction?: number) => void }, ...args) => result
 ```
 
-`depth` is 1 for a call a site or the browser made and one more for each call made inside it. This is everything the router hands any provider (`ProviderContext`). The integration is told neither
+`depth` is 1 for a call a site or the browser made and one more for each call made inside it. Apart from `progress`, which carries words out and nothing in, this is everything the router hands any provider (`ProviderContext`). The integration is told neither
 the site, nor whom the chain serves, nor the code as the asker wrote it, so it learns what its own call
 carries and nothing of what the person browses. The browser checks the result against the shape the
 module defines before the asker sees it. A function that throws is answered `'unavailable'`, and so is a failure a component returns, of any kind: `'invalid'`, `'timeout'` and `'limit'` come only from the browser's own checks, so the router walks on to the next provider and a provider can never pass a `'denied'` off as the asker's revoked grant. The adapters that host a provider collapse its errors this way before they reach the router. Beneath the adapter the channel carries the code the function threw (the kind a component returned, for a component), as one of `OrivonError`'s spellings and `'unavailable'` for anything else, so the vectors the browser runs at install read a function's `'invalid'` or `'limit'` as it reported it, while an asker only ever reads `'unavailable'`.
+
+**Saying what a call is doing.** `progress(detail, fraction?)` tells the loading screen of the page load the call serves what the
+call is doing now, and what is taking the time. It is always present. A call that serves no page load (a site's own `orivon.use`, a
+background task, a check the person does not watch) gets one that does nothing, and the integration is never told which it has, so it
+cannot behave differently for a screen that is watched. It never throws and returns nothing: a line that breaks a rule below, a line
+after the call ended and a flood of lines are dropped without a word. The line is plain text, shown under the integration's own row or
+resolver name and never as the browser's own words; markup, control characters and direction overrides are removed, not rendered. It is
+cut to 100 characters with an ellipsis. Each line replaces the last, so only the latest is kept, and `fraction` is how far along the
+call is, between 0 and 1 (any other number is ignored). The screen takes the latest line a few times a second, so a line replaced
+before it was shown is never shown.
 
 **Using codes.** `use` has the rules of `orivon.use` (capability-api.md, section `orivon.use`) and one
 difference: the grants are the integration's own, the codes of its entry's `uses` as the person
@@ -252,10 +262,11 @@ is dropped and its ports are closed. The types and their validators are in
 
 A component exports the reactor `orivon:integration/provider`: `call(code, function, args, context)`
 returns a `value` or a `failure`, which the browser reads as `'unavailable'` whatever its kind. The context carries an `id` the component
-passes back as `serving` on `uses.call` to attribute a nested call. Values are the module's bounded type language as a table of nodes, because WIT has no
+passes back as `serving` on `uses.call` to attribute a nested call, and on `progress.report` to say what the call is doing, with the
+rules of `progress` above (the id of a call that has ended, or never was, is dropped without a word). Values are the module's bounded type language as a table of nodes, because WIT has no
 recursive types. Every node except `root` is listed exactly once, by a container at a lower index. Any other table is refused
-`'invalid'` before it is expanded. The one import is `orivon:integration/uses`, the component's `use`, on the integration's own
-grants. The world imports no `wasi:sockets`: a component of a logic type has no way out but codes. A component of
+`'invalid'` before it is expanded. The imports are `orivon:integration/uses`, the component's `use`, on the integration's own
+grants, and `orivon:integration/progress`, its `progress`, which returns at once and never fails. The world imports no `wasi:sockets`: a component of a logic type has no way out but codes. A component of
 an egress type that holds its grant is given sockets that run through the browser's socket path, as `net` does for a
 page, and never ones of its own.
 
