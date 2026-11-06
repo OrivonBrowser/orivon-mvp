@@ -14,7 +14,7 @@ lookup is [`../browsing/page-score-lookup.ts`](../browsing/page-score-lookup.ts)
 | `mark-card-overlay.ts` | the card as an overlay, anchored under the address pill where a page cannot draw |
 | `mark-pulse.ts` | what the Web3 Score card asks of the tab in front: whether it has marks, and to pulse them |
 
-The card's page is [`../../renderer/overlay/web3-mark/`](../../renderer/overlay/web3-mark/).
+The card's page is [`../../renderer/overlay/mark-card/`](../../renderer/overlay/mark-card/).
 
 **Tied to Electron.** `install-marks.ts` imports `ipcMain`, `mark-ipc.ts` and `mark-pulse.ts` need its types; the rest does not.
 The decisions in `mark-display.ts` and `mark-documents.ts` survive a change of shell.

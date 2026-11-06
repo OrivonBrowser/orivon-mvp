@@ -6,7 +6,7 @@ import { paintAddedMark, paintMark, web3Shield } from '../../web3-shield.js'
 import type { MarkCard } from '../../../trust/mark-card.js'
 import type { Overlay, OverlayPage } from '../kit.js'
 import { cardOf, verdictWords } from './view.js'
-import './web3-mark.css'
+import './mark-card.css'
 
 function markOf (card: MarkCard): HTMLElement {
   const mark = h('span', { className: 'web3-mark' })
@@ -34,7 +34,7 @@ function body (card: MarkCard): HTMLElement[] {
   return out
 }
 
-export const web3MarkPage: OverlayPage = {
+export const markCardPage: OverlayPage = {
   mount (content, overlay: Overlay) {
     const icon = web3Shield()
     const root = h('div', { className: 'wm', role: 'dialog', ariaLabel: 'Web3 mark' })

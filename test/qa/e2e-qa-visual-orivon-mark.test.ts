@@ -22,7 +22,7 @@ import { facesWhen } from '../web3/orivon-mark-support.js'
 const FIXTURE_ADDRESS: Rect = { x: 240, y: 44, width: 260, height: 24 }
 /** The card names the placing page, whose port changes on every run. */
 const CARD_ORIGIN: Rect = { x: 224, y: 140, width: 370, height: 60 }
-const CARD = 'overlay=web3-mark'
+const CARD = 'overlay=mark-card'
 
 const requested = (process.env['ORIVON_QA_SCHEMES'] ?? 'light,dark').split(',').map((s) => s.trim())
 const SCHEMES = requested.filter((s): s is 'light' | 'dark' => s === 'light' || s === 'dark')

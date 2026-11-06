@@ -6,7 +6,7 @@ import { CLOSE_LIKE_POPUP } from '../overlays/overlay-types.js'
 import type { OverlayDef } from '../overlays/overlay-types.js'
 import { openWeb3ScoreHelp } from '../web3-score/web3-score-help.js'
 
-export const MARK_CARD_OVERLAY = 'web3-mark'
+export const MARK_CARD_OVERLAY = 'mark-card'
 
 const WIDTH = 360
 

@@ -22,7 +22,7 @@ import type { FaceReading } from './orivon-mark-support.js'
 
 const PROVIDER_NAME = 'Mark e2e provider'
 const TEST_TIMEOUT_MS = 300_000
-const CARD = 'overlay=web3-mark'
+const CARD = 'overlay=mark-card'
 
 const id = (hex: string): string => `sha256:${hex.repeat(32)}`
 const L4 = id('a1')
