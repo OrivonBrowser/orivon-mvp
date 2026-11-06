@@ -6,6 +6,7 @@ import { USE_LIMITS } from '../contracts/index.js'
 import type { OrivonErrorCode } from '../contracts/index.js'
 import { isGroupId, parseStandardCode } from '../broker/policy/standard-code.js'
 import { isUsableName } from '../standards/type-spec.js'
+import { isProgressLine, progressFractionOf } from './progress-line.js'
 
 /** Most arguments one call carries, the bound `use.call` has. */
 const MAX_ARGS = 16
@@ -23,14 +24,14 @@ export const TUNNEL_STREAM = { windowBytes: 256 * 1024, frameBytes: 64 * 1024 } 
 
 /** The browser asks the integration to answer a call, to stop one, hands back an answer to a request of its own, or opens a tunnel stream. */
 export type ToIntegration =
-  | { readonly type: 'call', readonly id: number, readonly code: string, readonly fn: string, readonly args: readonly unknown[], readonly depth: number, readonly deadlineAt: number }
+  | { readonly type: 'call', readonly id: number, readonly code: string, readonly fn: string, readonly args: readonly unknown[], readonly depth: number, readonly deadlineAt: number, readonly progress?: true }
   | { readonly type: 'cancel', readonly id: number }
   | { readonly type: 'answer', readonly id: number, readonly ok: true, readonly value: unknown }
   | { readonly type: 'answer', readonly id: number, readonly ok: false, readonly code: OrivonErrorCode }
   | { readonly type: 'tunnel-open', readonly id: number, readonly host: string, readonly port: number, readonly isolation: string }
 
 /**
- * What the integration says. `id` of a `reply` is the id of the `call` it answers; the `id` of `use` and `call-code` is the
+ * What the integration says. `id` of a `reply` and of a `progress` is the id of the `call` it answers; the `id` of `use` and `call-code` is the
  * integration's own, and the `answer` that comes back carries it. `serving` is the id of a `call` the integration is still
  * answering, which this request is made inside.
  */
@@ -41,6 +42,8 @@ export type FromIntegration =
   | { readonly type: 'use', readonly id: number, readonly codes: readonly string[], readonly groups?: readonly string[] }
   | { readonly type: 'call-code', readonly id: number, readonly code: string, readonly fn: string, readonly args: readonly unknown[], readonly serving?: number }
   | { readonly type: 'tunnel-opened', readonly id: number, readonly ok: boolean }
+  /** What the call `id` is doing now, for the loading screen of the load it serves: sent only for a call whose `call` asked for it with `progress: true`. */
+  | { readonly type: 'progress', readonly id: number, readonly detail: string, readonly fraction?: number }
   /** A component's background instance ended by itself, in `failure` or by returning (none); the document starts it again on its own wait. */
   | { readonly type: 'background-ended', readonly failure?: OrivonErrorCode }
 
@@ -128,6 +131,15 @@ export function parseFromIntegration (data: unknown): Parsed<FromIntegration> {
       if (!isId(data.serving)) return refuse(id, 'serving is the id of a call')
       return { ok: true, message: { type, id, code: data.code, fn: data.fn, args: [...data.args], serving: data.serving } }
     }
+    case 'progress': {
+      const extra = keysOnly(data, ['type', 'id', 'detail', 'fraction'])
+      if (extra !== undefined) return refuse(id, extra)
+      if (!isId(id)) return refuse(undefined, 'a progress line names the call it is about')
+      if (!isProgressLine(data.detail)) return refuse(id, 'a progress line is plain text of at most 100 characters')
+      if (data.fraction === undefined) return { ok: true, message: { type, id, detail: data.detail } }
+      if (progressFractionOf(data.fraction) === undefined) return refuse(id, 'fraction is a number from 0 to 1')
+      return { ok: true, message: { type, id, detail: data.detail, fraction: data.fraction as number } }
+    }
     case 'tunnel-opened': {
       const extra = keysOnly(data, ['type', 'id', 'ok'])
       if (extra !== undefined) return refuse(id, extra)
@@ -153,12 +165,14 @@ export function parseToIntegration (data: unknown): Parsed<ToIntegration> {
   if (!isId(id)) return refuse(undefined, 'a message names its request')
   switch (type) {
     case 'call': {
-      const extra = keysOnly(data, ['type', 'id', 'code', 'fn', 'args', 'depth', 'deadlineAt'])
+      const extra = keysOnly(data, ['type', 'id', 'code', 'fn', 'args', 'depth', 'deadlineAt', 'progress'])
       if (extra !== undefined) return refuse(id, extra)
-      const { code, fn, args, depth, deadlineAt } = data
+      const { code, fn, args, depth, deadlineAt, progress } = data
       if (typeof code !== 'string' || parseStandardCode(code) === null || !isUsableName(fn) || !isArgs(args)) return refuse(id, 'call names a code, a function and a list of arguments')
       if (typeof depth !== 'number' || !Number.isSafeInteger(depth) || depth < 1 || typeof deadlineAt !== 'number' || !Number.isFinite(deadlineAt)) return refuse(id, 'call carries its depth and its deadline')
-      return { ok: true, message: { type, id, code, fn, args: [...args], depth, deadlineAt } }
+      if (progress === undefined) return { ok: true, message: { type, id, code, fn, args: [...args], depth, deadlineAt } }
+      if (progress !== true) return refuse(id, 'progress is true when the browser wants the lines of the call')
+      return { ok: true, message: { type, id, code, fn, args: [...args], depth, deadlineAt, progress } }
     }
     case 'cancel': {
       const extra = keysOnly(data, ['type', 'id'])
