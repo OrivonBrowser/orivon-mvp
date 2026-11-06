@@ -5219,90 +5219,6 @@ PT-FX-84-2  A bitcoin: link and window.webln.sendPayment on the same unprotected
   Evidence:  A screenshot of each sheet on each system
   Status:    open
 ````
-
-### FX-87 A direct payment whose send timed out is never reported unsent while the network may still carry it
-
-````
-PT-FX-87-1  A payment whose send the node took but never answered is paid once, reads as sent, and its nonce is not given to the next payment
-  Added:     2026-11-05, FX-87, branch wip/int-FX-87
-  Check:     That an Ether payment whose broadcast reaches the node and whose answer is held back past the node's time limit, while a lagging index does not list the transaction, is not reported as refused or unsent, is mined once, reads as paid, and leaves the Account's next payment on the next nonce
-  Why here:  The unit tests time out the send and the read of the node with fakes; only a running shell in front of a real node shows that a node holding the transaction in its pool answers the leg's second send with "already imported", which the light client's send reports as taken (`single-send.ts`), so the resend is stamped while the transaction list still lags, that the person is told nothing false meanwhile, and that the Account's second payment really signs the next nonce. The refusal path (a "nonce too low" answer with no receipt) is the unit tests' alone: this check does not reach it
-  Setup:     A test build of this branch (scripts/build-e2e.mjs) with ORIVON_DEVNETS=1 and the anvil devnet of test/support/devnets/anvil.ts on chain id 1, with the light client on and automine switched off (anvil_setAutomine false); a scratch JSON-RPC proxy in front of the node's address that forwards eth_sendRawTransaction and holds the answer of the first one only, for longer than the node's time limit for a send, so that every later send passes through and meets the node's "already known" refusal, and answers eth_getTransactionByHash with null for the first twelve minutes after the forward; a page of the tester's own that asks the browser to pay 0.01 Ether, twice
-  Steps:     1. Ask for the first payment and confirm it. 2. Read the payment in the wallet's popover for the next twelve minutes, without closing the browser. 3. Let the proxy answer normally, mine a block with evm_mine, and read the popover. 4. Ask for the second payment, confirm it, and read the nonce on the signature sheet and on the node
-  Expected:  Step 2: the card reads that the payment is being sent, never that the network did not accept it or that nothing was sent. Step 3: the card reads that the payment arrived, and the payee holds 0.01 Ether once. Step 4: the second payment is signed at the nonce after the first, and is mined
-  Failure:   'The network did not accept the payment' or 'Nothing was sent' in step 2 while the node holds the transaction: a send that timed out was counted from signing. The payee holding the Ether while the card reads failed: the same, with the payment paid. A second payment at the first one's nonce in step 4: the nonce was handed back while the first transaction could still be mined
-  Evidence:  A screenshot of the card at minutes 1, 10 and 12 of step 2 and at step 3, the proxy's log, and the node's transaction list
-  Status:    open
-````
-### FX-91 A leg that sent a step is never begun again, and every Ethereum leg holds its address until a block
-
-````
-PT-FX-91-1  A swap whose allowance was sent and whose router call then failed is never begun again by Ask again, and its panel says an allowance was sent and the payment was not
-  Added:     2026-11-06, FX-91, branch wip/int-FX-91
-  Check:     That a token swap through Uniswap, whose first transaction is an allowance the browser sends before the router call, ends when the router call cannot be built, is not begun a second time by the person's Ask again or by a relaunch, sends exactly one allowance, and tells the person in the wallet's popover that an allowance was sent and the payment itself was not
-  Why here:  The unit tests fail the router call's gas estimate with a fake and count the sends of a fake node. Only a running shell on a chain shows that the allowance is on the node once, that the in-progress file of a real profile holds the record before the allowance is sent, and that the popover's words and the Ask again button behave as the record says after a relaunch
-  Setup:     A test build of this branch (scripts/build-e2e.mjs) with ORIVON_DEVNETS=1 and the anvil devnet of test/support/devnets/anvil.ts on chain id 1, the light client on, the Account funded with the token and some Ether, and Uniswap's contracts deployed on the devnet; a page of the tester's own that asks the browser to pay 10 of the token to an address of the tester's in another token, so that the route is a swap; a scratch JSON-RPC proxy in front of the node that forwards everything but makes eth_estimateGas for the router address fail once the allowance is mined
-  Steps:     1. Ask for the payment and confirm the route and the signature of the allowance. 2. Read the payment in the wallet's popover once the router call has failed. 3. Press Ask again if the popover offers it, and read the node's transaction list. 4. Quit the browser, start it again on the same profile, open the popover and read the payment. 5. Read the node's transaction list and the payee's balance
-  Expected:  Step 2: the card reads that an allowance was sent, and the payment itself was not, and that the outcome is in the wallet's activity; it never reads that nothing was sent. Step 3: no further signature is asked; the node holds one allowance and no router call. Step 4: the card reads the same words. Step 5: the node holds the one allowance, the payee holds nothing, and no second allowance was signed
-  Failure:   'Nothing was sent' or a card with no mention of the allowance: the record was lost or the words ignore it. A second signature sheet for an allowance at step 3 or after the relaunch: the leg was begun again. A second allowance on the node: the same
-  Evidence:  A screenshot of the card at steps 2 and 4, the proxy's log, the node's transaction list and the in-progress file after step 1
-  Status:    open
-
-PT-FX-91-2  Two token payments from one address are signed one after the other, the second waits and says why, and a token the Account holds only once is never paid twice or mined as a revert
-  Added:     2026-11-06, FX-91, branch wip/int-FX-91
-  Check:     That a payment begun from an address with an Ethereum payment signed or sent and not in a block waits for that payment to go through and says so, that it checks the balance again once a block shows the first, and is refused there when the token is spent, or signs the nonce after the first when the balance covers both; for a direct transfer, a swap on Uniswap, a leg of an installed facilitator and a THORChain deposit as the first payment
-  Why here:  The unit tests give the ledger's readers a fake whose balance moves only when a test says. Only a running shell on a real chain with automine off shows that the readers give the balance and the transaction count of the latest block, which do not count the first payment, so that without the hold the second payment would be signed at the same nonce or would spend the token again and be mined as a revert, and that the popover and the sheet word the wait truly
-  Setup:     A test build of this branch (scripts/build-e2e.mjs) with ORIVON_DEVNETS=1 and the anvil devnet of test/support/devnets/anvil.ts on chain id 1, with the light client on and automine switched off (anvil_setAutomine false); the Account holds 150 of a token and some Ether; a page of the tester's own that asks the browser to pay 100 of the token to an address of the tester's, opened in two tabs
-  Steps:     1. Ask for the first payment in tab one and confirm it and its signature. 2. Ask for the second in tab two before mining a block, confirm the route, and read the sheet and the popover. 3. Mine a block with evm_mine, and read the popover, the second tab and the node. 4. Give the Account 100 more of the token and repeat steps 1 to 3, mining one more block at the end. 5. Repeat step 1 to 3 with the first payment a swap through Uniswap, then a leg of an installed facilitator, then a THORChain deposit, each sent from the same address
-  Expected:  Step 2: the sheet and the popover read that the second payment is waiting for an earlier payment from this address to go through; no signature sheet for it is open, and the node holds one transaction. Step 3: the first payment reads paid; the second payment, at its turn, checks the balance (50 of the token), stops, and its card says that it did not go on; nothing was signed for it, and the node holds one mined transaction and no revert. Step 4: with 150 of the token left, the second payment is signed at the nonce after the first and mined with the next block. Step 5: the same waiting words and the same outcome for each kind of first payment
-  Failure:   A signature sheet for the second payment at step 2: the address was not held. A second transaction at the first one's nonce, or one mined as a revert at step 3: the second payment read the balance or the count before the first was in a block. A wait that never ends after the block: the hold was not let go
-  Evidence:  A screenshot of the popover at steps 2 and 3 for each kind of first payment, and the node's transaction list and receipts after each step 3
-  Status:    open
-
-PT-FX-91-3  A payment sent and not yet mined at a quit keeps the address held after the relaunch, and a payment begun then waits for it
-  Added:     2026-11-06, FX-91, branch wip/int-FX-91
-  Check:     That an Ethereum payment signed or sent and not in a block when the browser quits holds its address again after the relaunch, that a payment begun in the new launch waits and says so, and that the wait ends at the block
-  Why here:  The unit tests restart the executors with a fresh ledger over a fake chain. Only a real quit and relaunch on one profile shows that the runner takes the saved leg up again (`adopt`) before a new payment can sign
-  Setup:     The setup of PT-FX-91-2 with one tab, automine off, and a payment of Ether (0.01) as the first payment
-  Steps:     1. Ask for the first payment, confirm it, and wait until the popover reads that it is being sent. 2. Quit the browser and start it again on the same profile with the node still not mining. 3. Before the popover reads anything about the first payment, ask for a second payment and read the popover. 4. Mine a block and read the popover and the node
-  Expected:  Step 3: the second payment waits and its card reads that it is waiting for an earlier payment from this address to go through. Step 4: the first payment reads paid and the second is signed at the next nonce
-  Failure:   A signature sheet for the second payment at step 3: the address was not held after the relaunch. A second payment signed at the first one's nonce: the same. A second payment still waiting at step 4 after the block: the hold was not let go
-  Evidence:  A screenshot of the popover at steps 3 and 4, and the node's transaction list
-  Status:    open
-
-PT-FX-91-4  An allowance sent and not mined holds its address after its payment ended and after a relaunch, and two presses of Dismiss let it go
-  Added:     2026-11-06, FX-91, branch wip/int-FX-91
-  Check:     That the allowance of a token payment, sent while the node mines nothing, keeps the Account's address held when the quote ends and the payment is shown as stopped and again after a relaunch, that a payment begun from the address waits and its line names the stopped payment, that the stopped payment says its transaction may not be in a block yet, and that the first press of Dismiss asks for a second while the second lets the address go and removes the record
-  Why here:  The unit tests give the ledger a fake chain and a clock they move. Only a running shell on a real chain shows that the chain's count and the node's list of transactions agree with what the hold asks, that the in-progress file of a real profile holds the transaction after the payment ended, and that the popover's words and the two presses read truly on each system
-  Setup:     The setup of PT-FX-91-2 on a Windows and a macOS computer, with one tab, automine off, a token payment that needs an allowance as the first payment, and a second page payment of Ether (0.01) ready
-  Steps:     1. Ask for the first payment and sign its allowance, and wait until the quote ends and the popover shows the payment as stopped. 2. Read the stopped payment's card. 3. Ask for the second payment and read its card. 4. Quit the browser and start it again on the same profile, with the node still not mining, then repeat step 3. 5. Press Dismiss on the stopped payment once and read its card, then press it again and read the second payment's card. 6. Mine a block and read the node
-  Expected:  Step 2: the card reads that the payment stopped and that a transaction it sent may not be in a block yet, so a payment from the address waits for it, and that Dismiss stops that wait and the transaction may still be mined. Steps 3 and 4: the second payment waits, with no signature sheet, and its card names the stopped payment by its amount and the site. Step 5: the first press changes the card to ask for a second press and removes nothing; the second press removes the card and the second payment is signed at once, at the nonce after the allowance. Step 6: the allowance is mined with the next block
-  Failure:   A signature sheet for the second payment in steps 3 or 4: the transaction no longer holds the address after the payment ended or after the relaunch. A second payment signed at the allowance's nonce: the nonce was not taken back. The card removed by the first press: the confirmation is missing. A second payment still waiting after step 5: the address was not let go
-  Evidence:  A screenshot of the cards at steps 2, 3, 4 and 5 on each system, and the in-progress file after step 1
-  Status:    open
-
-PT-FX-91-5  A payment waiting behind a missing transaction is said to be stuck after ten minutes, and two presses of Dismiss give it up and free the address
-  Added:     2026-11-06, FX-91, branch wip/int-FX-91
-  Check:     That a payment sent at a nonce above the chain's count, with no transaction known at the count, is not described as an ordinary wait but as stuck after ten minutes, naming the number it needs, that a payment begun from the address names the stuck one and says to dismiss it, that Dismiss asks for a second press, and that the second ends the payment as given up and lets the next payment sign the missing number
-  Why here:  The unit tests make the gap with a fake whose count they set. Only a real node in which a transaction of the address was dropped from the pool (anvil_dropTransaction) shows that the count reads as the unit tests assume and that the words and the two presses make sense to a person reading them
-  Setup:     The setup of PT-FX-91-2 with one tab and automine off; the first payment of Ether (0.01) signed and sent, a second payment of Ether (0.02) signed and sent behind it, then the first one dropped from the node's pool with anvil_dropTransaction
-  Steps:     1. Read the second payment's card for the first ten minutes. 2. Read it again once ten minutes have passed. 3. Ask for a third payment and read its card. 4. Press Dismiss on the second payment, read its card, then press it again. 5. Read the third payment's card and the node, then mine a block and read the node again
-  Expected:  Step 1: the card reads an ordinary wait for the network. Step 2: the card reads that the payment is stuck and cannot go on without a transaction numbered as the dropped one, from this address, and offers Dismiss. Step 3: the third payment waits and its card names the second payment as stuck and says to dismiss it. Step 4: the first press asks for a second press, the second ends the payment as given up, with words that say it may still be mined. Step 5: the third payment is signed at the dropped transaction's number and, once mined, the chain's count passes it
-  Failure:   The words of a stuck payment in step 1: the gap is noticed too soon. A card with no mention of a number or of Dismiss at step 2: the gap is not noticed. The third payment still waiting after step 4: the address was not let go. The third payment signed at a number past the dropped one: the floor was not put back
-  Evidence:  A screenshot of the cards at steps 1, 2, 3 and 4, and the node's pool and count after step 5
-  Status:    open
-
-PT-FX-91-6  A full list of payments says why a new payment is not accepted and how to make room, and a payment refused for its address leaves one record
-  Added:     2026-11-06, FX-91, branch wip/int-FX-91
-  Check:     That a new payment, asked while the list holds sixteen records that tell the person something, is refused on the sheet with words that say to open the payments in progress and dismiss the stopped ones, that four payments running at once are refused with words that say to wait, and that a payment refused again and again for its address leaves one record
-  Why here:  The unit tests fill the list with fakes. Only a running shell shows the sheet drawn again with the notice in place, the panel listing sixteen records readably, and that dismissing a few really makes room
-  Setup:     The setup of PT-FX-91-2 with automine off and a page that asks for a payment of Ether (0.01) at a button
-  Steps:     1. Ask for a first payment, sign it and let the network hold it, then ask for payments from the address until each ends with the address held, nine times, and read the panel. 2. Fill the list to sixteen by dismissing nothing and asking for payments from other sites or amounts, then ask for one more and read the sheet. 3. Dismiss two records, ask again and read the sheet
-  Expected:  Step 1: the panel lists one record for the repeated payment, not nine. Step 2: the sheet reads that Orivon has no room for the payment, that nothing was sent, and to open the payments in progress and dismiss the ones that stopped. Step 3: the payment is accepted
-  Failure:   Nine records in step 1: retries fill the list. Words that say only that Orivon could not start the payment in step 2: the way out is not told
-  Evidence:  A screenshot of the panel after step 1 and of the sheet in steps 2 and 3
-  Status:    open
-````
 ### FX-85 Deleting a Web3site offers each integration and extension installed from it, to remove or keep
 
 ````
@@ -5370,6 +5286,58 @@ PT-FX-83-2  After a refund went to an address of the person's own, the wallet's 
   Status:    open
 ````
 
+### FX-88 An integration row this build cannot read is kept, byte for byte, through every save of the registry
+
+````
+PT-FX-88-1  A row of an integration that this build cannot read is still in the file after the browser changed the registry, and its site is not released, on Windows and macOS
+  Added:     2026-11-06, FX-88, branch wip/int-FX-88
+  Check:     After a row of the profile's installed.json is made unreadable to this build, installing, switching off and removing other integrations leaves the row in the file exactly as it was, and deleting its site does not remove the site's files.
+  Why here:  The unit tests change the registry over a temporary folder; only a real profile on each system, written by two runs of the browser, shows the file still holds the row after the first run saved, and that the second run, which reads the file again, leaves the site's files where they are.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; a .eth name (or a test fixture name) whose manifest declares one integration (a Web3 Score provider or a search engine); the site opened once and given a permission, so that Settings > Web3sites lists it, and its integration added to the browser, then the browser quit. In the profile folder, open integrations/installed.json in a text editor and change the word "type" of the site's row to "teleport" (the row is then one this build cannot read), keeping a copy of that row's text.
+  Steps:     1. Start the browser and open the Integrations page. 2. Install a second integration from another site, switch it off and remove it. 3. Quit the browser and read installed.json. 4. Start the browser, open Settings > Web3sites, open the first site's row and press Delete, then again, with every box unticked. 5. Quit the browser and read installed.json and the folder integrations/bundles. 6. Put the word "type" back in the row and start the browser.
+  Expected:  Step 1: the first site's integration is not listed. Step 3: the file holds the row exactly as it was typed, with its spacing and the word "teleport", beside the rows of the integration that is installed. Step 4: the Delete finishes and says nothing about libraries or files. Step 5: the row is still in the file, and the first site's folder is still under integrations/bundles. Step 6: the first site's integration is listed again, on, with everything it had.
+  Failure:   The row missing from the file after step 3 or 5: a save wrote only the rows it could read. The site's folder gone after step 4: the release treated the site as one that holds nothing. The integration listed with other settings in step 6: the row was rewritten, not kept.
+  Evidence:  The row's text before step 1 and after steps 3 and 5 on each system, and a screenshot of the Integrations page in step 6
+  Status:    open
+````
+
+````
+PT-FX-88-2  A key the browser does not know on an integration's row stays through a switch, and the site cannot add the integration of a row the browser cannot read again, on Windows and macOS
+  Added:     2026-11-06, FX-88, branch wip/int-FX-88
+  Check:     After installed.json is edited by hand, a row that the browser can read keeps an added key through switching the integration off and on, a row the browser cannot read is refused when its site offers the same integration, and neither row is changed in the file.
+  Why here:  The unit tests write and read the file over a temporary folder; only the browser quit and started on each system, with a real site offering the integration again, shows the file as the person would find it and the words the refusal gives.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; a .eth name (or a test fixture name) whose manifest declares two integrations, a search engine and a Web3 Score provider, both added to the browser, then the browser quit. In integrations/installed.json add the member "futureKey": {"a": [1, 2]} to the search engine's row, and change the word "type" of the Web3 Score provider's row to "teleport"; keep a copy of both rows' text.
+  Steps:     1. Start the browser, open the Integrations page, switch the search engine off and on again, and quit the browser. 2. Read installed.json. 3. Start the browser and open the site again, so that it offers its integrations. 4. Quit the browser and read installed.json.
+  Expected:  Step 1: the search engine is listed and switches; the Web3 Score provider is not listed. Step 2: the search engine's row still holds "futureKey": {"a": [1, 2]} and the provider's row is exactly as typed. Step 3: the offer is refused with the words "This version of Orivon cannot read the entry it holds for" followed by the provider's name, and no question is asked. Step 4: the file is as it was after step 2.
+  Failure:   "futureKey" missing in step 2: the row was written from the keys the browser knows. A second row of the provider, or the original gone, in step 4: the browser added the integration over the row it could not read.
+  Evidence:  Both rows' text after steps 2 and 4 on each system, and a screenshot of the refusal in step 3
+  Status:    open
+````
+````
+PT-FX-88-3  A site that holds a row the browser cannot read keeps its libraries and its files through a Delete, and another site is still released, on Windows and macOS
+  Added:     2026-11-06, FX-88, branch wip/int-FX-88
+  Check:     After installed.json is edited by hand so that the library row of one site is one the browser cannot read, Delete of that site, with its integration ticked, leaves the site's library copies and files in place, and Delete of another site that left files behind still releases them.
+  Why here:  The unit tests use fakes of the library store and of the files folder; only the real folders of a profile on each system show the copies and the files still there after the Delete, and the Delete of the second site releasing its own.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; two .eth names (or test fixture names), the first whose manifest declares an integration and a library, the second an integration and a library, all added to the browser, then the browser quit. In integrations/installed.json change the word "type" of the first site's library row (its id ends with the library's id) to "teleport"; keep a copy of its text and of the folder of the library copies.
+  Steps:     1. Start the browser and open Settings, Web3sites. 2. Press Delete on the first site, read the question, tick the site's integration and confirm. 3. Quit the browser and read installed.json and the folder of library copies. 4. Start the browser and press Delete on the second site, tick its integration and confirm. 5. Quit the browser and look at the folder of the second site's files and of the library copies.
+  Expected:  Step 2: the question lists the integration and names no library; the Delete finishes and says nothing about libraries or files. Step 3: the library's row is in the file exactly as typed, the first site's integration is gone from the file, and every library copy is still in its folder. Step 5: the second site's files folder is gone, and so is the copy of its library.
+  Failure:   A library named in step 2, or a copy missing in step 3: the Delete let go of what a row it cannot read may need. The second site's folder still there in step 5: the rows of the other site were treated as unread.
+  Evidence:  The question in step 2 as a screenshot, the row's text and the list of copies after step 3 on each system
+  Status:    open
+````
+
+````
+PT-FX-88-4  A row the browser cannot read that names no site holds every site through a Delete, and the report says what the browser kept, on Windows and macOS
+  Added:     2026-11-06, FX-88, branch wip/int-FX-88
+  Check:     After installed.json is edited by hand to hold a row that names no site, Delete of any site with its integration ticked leaves the site's library copies and files in place, the row stays exactly as typed, and orivon://report lists a note that says the browser kept a row it cannot read.
+  Why here:  The unit tests use fakes of the library store and of the files folder; only the real folders of a profile on each system show the copies and the files still there, and only the report page shows the note a person would send.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; a .eth name (or a test fixture name) whose manifest declares an integration and a library, both added to the browser, then the browser quit. In integrations/installed.json add a last element to the list "entries": {"type": "teleport"}, and, as a second case, {"id": "x.eth#y", "origin": "x.eth", "type": "teleport"}; keep a copy of both texts and of the folder of the library copies.
+  Steps:     1. Start the browser and open orivon://report. 2. Open Settings, Web3sites, press Delete on the site, tick its integration and confirm. 3. Quit the browser and read installed.json and the folder of library copies and of the site's files. 4. Remove both elements from installed.json, start the browser and press Delete on the site again.
+  Expected:  Step 1: the report lists a note that the browser kept 2 installed integration entries it cannot read. Step 2: the question names no library and the Delete finishes. Step 3: both rows are in the file exactly as typed, and the library copy and the site's files are still in their folders. Step 4: the site is no longer listed, or the Delete finishes and says what it removed.
+  Failure:   The library copy or the files gone after step 2: a row that names no site was read as no one's. A note missing in step 1: the kept rows are only in the log.
+  Evidence:  The report in step 1 as a screenshot, and both rows' text and the list of copies after step 3 on each system
+  Status:    open
+````
 ### IX-01 The integration status chip sits before the Web3 mark in the address pill
 
 ````
@@ -5497,72 +5465,7 @@ PT-IX-09d-1  A provider's verdict on a Standard's built-in row shows in the list
   Evidence:  A screenshot of the row and the report preview's line, on each system
   Status:    open
 ````
-### IX-03 Every group of Integrations lists the rows that serve its code
 
-````
-PT-IX-03-1  A group lists the rows that serve its code as real rows, and one switch acts on both places, on Windows and macOS
-  Added:     2026-11-05, IX-03, branch wip/int-IX-03
-  Check:     That a row stored under one code and listed under another it serves is drawn as a row with its name, health, switch and menu, that its switch changes the one stored row from either place, that the keyboard reaches each drawn copy and stays on a control across a redraw, and that a code nobody serves still says so.
-  Why here:  The unit tests prove the rule and the keys; the end-to-end specs run one window at a fixed size with the pointer. Only a real run on each system shows the copy of a row in its group at the system's text size, the focus ring after a redraw by keyboard, and a screen reader reading two rows of one name.
-  Setup:     A real build of this branch on a Windows and a macOS computer, each with a fresh profile and Helios on. Open orivon://integrations and choose Network nodes.
-  Steps:     1. Read the group Ethereum network . ETH_NET_0_1_READONLY and the group Ethereum network . ETH_NET_0_1. 2. In the first group, press Tab until the switch of the Helios row has focus, then press Space. 3. Press Space again. 4. In the first group open the menu of the Helios row, then close it and open the menu of the Helios row in the second group. 5. Read the group Bitcoin network . BTC_NET_0_1_READONLY.
-  Expected:  Step 1: Helios is a row in both groups, with a grip and a number in the first and neither in the second. Step 2: Helios switches off, focus stays on its switch, and the second group reads Nobody provides this yet because a row that is off serves nothing. Step 3: the switch is on again, focus stays on it, and the second group lists Helios again. Step 4: both menus offer Details; only the first offers moves, and the second row has no Remove because Helios is built in. Step 5: the group reads Nobody provides this yet with a Find one button.
-  Failure:   A dashed box reading Answered by Helios, or no row in the second group in step 1: the old box is back. A second group that does not follow the first in step 2 or 3: the two places are not one stored row. Focus lost in step 2 or 3: the two copies are keyed alike. A grip on the second copy: a drag could place the row under a key it is not stored under.
-  Evidence:  A screenshot of the page after steps 1, 2 and 3 on each system, and the screen reader's reading of the two Helios rows
-  Status:    open
-````
-### FX-88 An integration row this build cannot read is kept, byte for byte, through every save of the registry
-
-````
-PT-FX-88-1  A row of an integration that this build cannot read is still in the file after the browser changed the registry, and its site is not released, on Windows and macOS
-  Added:     2026-11-06, FX-88, branch wip/int-FX-88
-  Check:     After a row of the profile's installed.json is made unreadable to this build, installing, switching off and removing other integrations leaves the row in the file exactly as it was, and deleting its site does not remove the site's files.
-  Why here:  The unit tests change the registry over a temporary folder; only a real profile on each system, written by two runs of the browser, shows the file still holds the row after the first run saved, and that the second run, which reads the file again, leaves the site's files where they are.
-  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; a .eth name (or a test fixture name) whose manifest declares one integration (a Web3 Score provider or a search engine); the site opened once and given a permission, so that Settings > Web3sites lists it, and its integration added to the browser, then the browser quit. In the profile folder, open integrations/installed.json in a text editor and change the word "type" of the site's row to "teleport" (the row is then one this build cannot read), keeping a copy of that row's text.
-  Steps:     1. Start the browser and open the Integrations page. 2. Install a second integration from another site, switch it off and remove it. 3. Quit the browser and read installed.json. 4. Start the browser, open Settings > Web3sites, open the first site's row and press Delete, then again, with every box unticked. 5. Quit the browser and read installed.json and the folder integrations/bundles. 6. Put the word "type" back in the row and start the browser.
-  Expected:  Step 1: the first site's integration is not listed. Step 3: the file holds the row exactly as it was typed, with its spacing and the word "teleport", beside the rows of the integration that is installed. Step 4: the Delete finishes and says nothing about libraries or files. Step 5: the row is still in the file, and the first site's folder is still under integrations/bundles. Step 6: the first site's integration is listed again, on, with everything it had.
-  Failure:   The row missing from the file after step 3 or 5: a save wrote only the rows it could read. The site's folder gone after step 4: the release treated the site as one that holds nothing. The integration listed with other settings in step 6: the row was rewritten, not kept.
-  Evidence:  The row's text before step 1 and after steps 3 and 5 on each system, and a screenshot of the Integrations page in step 6
-  Status:    open
-````
-
-````
-PT-FX-88-2  A key the browser does not know on an integration's row stays through a switch, and the site cannot add the integration of a row the browser cannot read again, on Windows and macOS
-  Added:     2026-11-06, FX-88, branch wip/int-FX-88
-  Check:     After installed.json is edited by hand, a row that the browser can read keeps an added key through switching the integration off and on, a row the browser cannot read is refused when its site offers the same integration, and neither row is changed in the file.
-  Why here:  The unit tests write and read the file over a temporary folder; only the browser quit and started on each system, with a real site offering the integration again, shows the file as the person would find it and the words the refusal gives.
-  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; a .eth name (or a test fixture name) whose manifest declares two integrations, a search engine and a Web3 Score provider, both added to the browser, then the browser quit. In integrations/installed.json add the member "futureKey": {"a": [1, 2]} to the search engine's row, and change the word "type" of the Web3 Score provider's row to "teleport"; keep a copy of both rows' text.
-  Steps:     1. Start the browser, open the Integrations page, switch the search engine off and on again, and quit the browser. 2. Read installed.json. 3. Start the browser and open the site again, so that it offers its integrations. 4. Quit the browser and read installed.json.
-  Expected:  Step 1: the search engine is listed and switches; the Web3 Score provider is not listed. Step 2: the search engine's row still holds "futureKey": {"a": [1, 2]} and the provider's row is exactly as typed. Step 3: the offer is refused with the words "This version of Orivon cannot read the entry it holds for" followed by the provider's name, and no question is asked. Step 4: the file is as it was after step 2.
-  Failure:   "futureKey" missing in step 2: the row was written from the keys the browser knows. A second row of the provider, or the original gone, in step 4: the browser added the integration over the row it could not read.
-  Evidence:  Both rows' text after steps 2 and 4 on each system, and a screenshot of the refusal in step 3
-  Status:    open
-````
-````
-PT-FX-88-3  A site that holds a row the browser cannot read keeps its libraries and its files through a Delete, and another site is still released, on Windows and macOS
-  Added:     2026-11-06, FX-88, branch wip/int-FX-88
-  Check:     After installed.json is edited by hand so that the library row of one site is one the browser cannot read, Delete of that site, with its integration ticked, leaves the site's library copies and files in place, and Delete of another site that left files behind still releases them.
-  Why here:  The unit tests use fakes of the library store and of the files folder; only the real folders of a profile on each system show the copies and the files still there after the Delete, and the Delete of the second site releasing its own.
-  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; two .eth names (or test fixture names), the first whose manifest declares an integration and a library, the second an integration and a library, all added to the browser, then the browser quit. In integrations/installed.json change the word "type" of the first site's library row (its id ends with the library's id) to "teleport"; keep a copy of its text and of the folder of the library copies.
-  Steps:     1. Start the browser and open Settings, Web3sites. 2. Press Delete on the first site, read the question, tick the site's integration and confirm. 3. Quit the browser and read installed.json and the folder of library copies. 4. Start the browser and press Delete on the second site, tick its integration and confirm. 5. Quit the browser and look at the folder of the second site's files and of the library copies.
-  Expected:  Step 2: the question lists the integration and names no library; the Delete finishes and says nothing about libraries or files. Step 3: the library's row is in the file exactly as typed, the first site's integration is gone from the file, and every library copy is still in its folder. Step 5: the second site's files folder is gone, and so is the copy of its library.
-  Failure:   A library named in step 2, or a copy missing in step 3: the Delete let go of what a row it cannot read may need. The second site's folder still there in step 5: the rows of the other site were treated as unread.
-  Evidence:  The question in step 2 as a screenshot, the row's text and the list of copies after step 3 on each system
-  Status:    open
-````
-
-````
-PT-FX-88-4  A row the browser cannot read that names no site holds every site through a Delete, and the report says what the browser kept, on Windows and macOS
-  Added:     2026-11-06, FX-88, branch wip/int-FX-88
-  Check:     After installed.json is edited by hand to hold a row that names no site, Delete of any site with its integration ticked leaves the site's library copies and files in place, the row stays exactly as typed, and orivon://report lists a note that says the browser kept a row it cannot read.
-  Why here:  The unit tests use fakes of the library store and of the files folder; only the real folders of a profile on each system show the copies and the files still there, and only the report page shows the note a person would send.
-  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; a .eth name (or a test fixture name) whose manifest declares an integration and a library, both added to the browser, then the browser quit. In integrations/installed.json add a last element to the list "entries": {"type": "teleport"}, and, as a second case, {"id": "x.eth#y", "origin": "x.eth", "type": "teleport"}; keep a copy of both texts and of the folder of the library copies.
-  Steps:     1. Start the browser and open orivon://report. 2. Open Settings, Web3sites, press Delete on the site, tick its integration and confirm. 3. Quit the browser and read installed.json and the folder of library copies and of the site's files. 4. Remove both elements from installed.json, start the browser and press Delete on the site again.
-  Expected:  Step 1: the report lists a note that the browser kept 2 installed integration entries it cannot read. Step 2: the question names no library and the Delete finishes. Step 3: both rows are in the file exactly as typed, and the library copy and the site's files are still in their folders. Step 4: the site is no longer listed, or the Delete finishes and says what it removed.
-  Failure:   The library copy or the files gone after step 2: a row that names no site was read as no one's. A note missing in step 1: the kept rows are only in the log.
-  Evidence:  The report in step 1 as a screenshot, and both rows' text and the list of copies after step 3 on each system
-  Status:    open
-````
 ### FX-90 A grant record this build cannot read is kept, byte for byte, through every save of grants.json, and holds its site and its principal
 
 ````
@@ -5640,6 +5543,59 @@ PT-FX-90-6  An update of a site whose integration the browser cannot read is hel
   Expected:  Step 1: no question is drawn. Step 2: the section says the update is held back because an integration this version cannot read runs the files now kept. Step 3: one entry for it, however many checks ran. Step 4: refused in the words of PT-FX-90-3. Step 5: the same files and the same grants.json.
   Failure:   A question on any check, accepted and then refused: the person is asked again every time. No line on the entry and no report entry: nobody can tell why the site did not update. The files moved in the second run: a hash in a form this version does not read was taken as naming no files.
   Evidence:  A screenshot of the entry and of the report on each system, and the listing of integrations/bundles before and after
+  Status:    open
+````
+### FX-97 The shared-library index never removes a file it cannot account for
+
+````
+PT-FX-97-1  The shared copies of libraries are still on disk, and the index is not changed, after the browser starts with an index it cannot read, on Windows and macOS
+  Added:     2026-11-06, FX-97, branch wip/int-FX-97
+  Check:     With the index of the shared libraries replaced by one of another version, starting the browser removes none of the copies beside it, writes nothing over the index, says on the Libraries page and in the report that the list cannot be read and what can be done, offers no removal, and a site that declares the library still loads from its own file.
+  Why here:  The unit tests start the store over a temporary folder; only a real profile on each system, started twice, shows the copies still in the folder after a start that used to sweep them, that a pinned site loads while the store holds nothing, and what the page and the report read.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; the library-a site of test/apps/integrations served from the fixture gateway of test/apps/ipfs-gateway/gateway.mjs, pinned once by visiting it and answering Grant all, then the browser quit. In the profile's libraries folder there is one .wasm file named by its hash and an index.json; change the number after "version" in index.json from 1 to 2 and keep a copy of the file.
+  Steps:     1. Start the browser and open orivon://integrations, Libraries. 2. Open ipfs://<library-a root>. 3. Open orivon://report and read the list of problems. 4. Quit the browser and list the libraries folder. 5. Compare index.json with the copy. 6. Put the number back to 1 and start the browser, open Libraries again.
+  Expected:  Step 1: the page says the list of libraries cannot be read, that the browser leaves the file and the copies beside it as they are and keeps no new library, and that closing the browser and mending the file or moving it out of the folder leaves the copies either way; it does not say "Nothing here yet" and has no Remove button. Step 2: the page title reads "library ok 42 <hash>". Step 3: a problem for libraries says the list could not be read and that one copy is left in place. Step 4: the .wasm file is there with its size, and beside the index there is an index.json.corrupt. Step 5: index.json is the same as the copy. Step 6: the list shows the library with the site that uses it.
+  Failure:   The .wasm file gone in step 4: the sweep took the copies of an index it could not read, and every integration that runs one would have to fetch it again. A new index.json in step 5: the browser wrote over a file it could not read. The title missing in step 2: a site could not load while the store held nothing. "Nothing here yet" in step 1, or no problem in step 3: the person and the report could not tell a store that cannot work from an empty one. No words on what to do in step 1: the person is left with a page that says there is a problem and no way out.
+  Evidence:  The listing of the libraries folder before step 1 and after step 4, the problem in step 3, and a screenshot of the Libraries list in steps 1 and 6, on each system
+  Status:    open
+````
+
+````
+PT-FX-97-2  The copies in the libraries folder stay after the index is moved away and the browser has kept a new copy, across two more starts, on Windows and macOS
+  Added:     2026-11-06, FX-97, branch wip/int-FX-97
+  Check:     When index.json is moved out of the shared libraries folder, no start removes a copy that lies there, the Libraries page shows the copies that lie there and the list does not show, the browser lists the copies it keeps afterwards, and the copies that lay in the folder are written into the new index as inherited.
+  Why here:  The unit tests start the store over a temporary folder; only a real profile on each system shows the files still in the folder after two more real starts, with the names the system gave them, and what the page reads of them.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; the library-a site of test/apps/integrations served from the fixture gateway of test/apps/ipfs-gateway/gateway.mjs, pinned once by visiting it and answering Grant all, then the browser quit. In the libraries folder copy the .wasm file to a file named by 64 times the letter a followed by .wasm. Move index.json to the desktop.
+  Steps:     1. Start the browser and open orivon://integrations, Libraries. 2. Open ipfs://<library-a root> and wait a minute. 3. Quit the browser and list the libraries folder. 4. Start the browser and quit it, twice, and list the folder again. 5. Open the new index.json. 6. Start the browser and open Libraries.
+  Expected:  Step 1: the list is empty, and the page says that 2 copies are in the folder and not in the list, with the space they take and a button to remove them; it does not say "Nothing here yet". Step 3: both .wasm files are there, and there is a new index.json. Step 4: both .wasm files are still there. Step 5: the list of copies names library-a, and a member "inherited" names the hash of 64 letters a and no other. Step 6: the list shows library-a, and the page says that one copy is in the folder and not in the list.
+  Failure:   The file named by 64 letters a gone in step 3 or 4: a start removed a copy that lay beside an index the browser did not read. "Nothing here yet" in step 1: the copies on disk are invisible to the person. No "inherited" member in step 5, or one naming the hash of library-a: the new index did not record the copies that lay beside it, or listed one it keeps.
+  Evidence:  The listing of the libraries folder in steps 3 and 4, the text of the new index.json, and a screenshot of the Libraries page in steps 1 and 6, on each system
+  Status:    open
+````
+
+````
+PT-FX-97-3  Copies in the libraries folder that the list does not show are removed only by the person, after a second press, on Windows and macOS
+  Added:     2026-11-06, FX-97, branch wip/int-FX-97
+  Check:     The Libraries page counts the copies in the folder that the list does not show and the space they take, removes none of them at the first press of Remove all, removes all of them and no copy the list shows at the second press, and says "Nothing here yet" only afterwards.
+  Why here:  The unit tests call the store and draw the view with a stand-in page; only the real page on each system shows the words, the button, the second press and the folder after it.
+  Setup:     The setup of PT-FX-97-2, with the browser quit.
+  Steps:     1. Start the browser and open Libraries. 2. Press Remove all once and read the button and the folder. 3. Press the button again. 4. Quit the browser and list the folder.
+  Expected:  Step 1: the page names the number of copies and their size. Step 2: the button reads "Press again to remove 2" and both .wasm files are still in the folder. Step 3: the page says "Removed 2 copies that the list did not show." above the list, and then "Nothing here yet". Step 4: no .wasm file is in the folder, and no index.json was made for it.
+  Failure:   A file gone after step 2: one press removed what the person did not confirm. "Nothing here yet" in step 1: the page hid copies that take disk. A file left after step 3, or the page unchanged: the removal did not run. No words after step 3, or words that give a count other than the files that went: the person cannot tell what the press did.
+  Evidence:  The page in steps 1 and 3 and the listing of the folder after steps 2 and 4, on each system
+  Status:    open
+````
+
+````
+PT-FX-97-4  A list of libraries nearly as large as the browser reads says so, says that removing a library frees little of it, and gives the way out that works, on Windows and macOS
+  Added:     2026-11-06, FX-97, branch wip/int-FX-97
+  Check:     With index.json grown to within a few bytes of 8 MB by a member the browser does not know, the Libraries page says the list is full and that nothing in the window empties the rest, the report names it at start, no new library is kept, and the one way the page gives (close the browser, move index.json out of the folder, start again) lets the next visit keep the library.
+  Why here:  The unit tests build the file in memory; only a real profile on each system shows the page words and the folder through the way out the page names.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile and the library-a site pinned as in PT-FX-97-1, then the browser quit. Delete the .wasm file, empty the list of libraries in index.json ("libraries":[]) and add after it a member "filler" holding letters, so that the file is 8388500 bytes long.
+  Steps:     1. Start the browser and open Libraries. 2. Open orivon://report. 3. Open ipfs://<library-a root>. 4. Quit the browser, move index.json to the desktop and start the browser. 5. Open ipfs://<library-a root> and wait a minute. 6. Open Libraries.
+  Expected:  Step 1: the page says the list of libraries is full, that removing a library from it frees little of it, and that closing the browser, moving index.json out of the folder and starting again is the way. Step 2: a problem for libraries says the file is nearly as large as this version reads. Step 3: the site loads, and the folder gets no .wasm file. Step 5: the site loads. Step 6: the list shows library-a.
+  Failure:   A page that says to remove a library to make room: it would not. No words on how to go on: the person cannot use the store again. A .wasm file in step 3: the copy was written with no entry to list it, because the full list was not asked before the file was written.
+  Evidence:  A screenshot of the page in step 1, the problem in step 2 and the listing of the folder after steps 3 and 5, on each system
   Status:    open
 ````
 ### FX-94 The wallet's keystore, key pins, Account (specific) grants and signing log keep every record this build cannot read through every save
@@ -5867,6 +5823,75 @@ PT-FX-87-1  A payment whose send the node took but never answered is paid once, 
   Evidence:  A screenshot of the card at minutes 1, 10 and 12 of step 2 and at step 3, the proxy's log, and the node's transaction list
   Status:    open
 ````
+### FX-91 A leg that sent a step is never begun again, and every Ethereum leg holds its address until a block
+
+````
+PT-FX-91-1  A swap whose allowance was sent and whose router call then failed is never begun again by Ask again, and its panel says an allowance was sent and the payment was not
+  Added:     2026-11-06, FX-91, branch wip/int-FX-91
+  Check:     That a token swap through Uniswap, whose first transaction is an allowance the browser sends before the router call, ends when the router call cannot be built, is not begun a second time by the person's Ask again or by a relaunch, sends exactly one allowance, and tells the person in the wallet's popover that an allowance was sent and the payment itself was not
+  Why here:  The unit tests fail the router call's gas estimate with a fake and count the sends of a fake node. Only a running shell on a chain shows that the allowance is on the node once, that the in-progress file of a real profile holds the record before the allowance is sent, and that the popover's words and the Ask again button behave as the record says after a relaunch
+  Setup:     A test build of this branch (scripts/build-e2e.mjs) with ORIVON_DEVNETS=1 and the anvil devnet of test/support/devnets/anvil.ts on chain id 1, the light client on, the Account funded with the token and some Ether, and Uniswap's contracts deployed on the devnet; a page of the tester's own that asks the browser to pay 10 of the token to an address of the tester's in another token, so that the route is a swap; a scratch JSON-RPC proxy in front of the node that forwards everything but makes eth_estimateGas for the router address fail once the allowance is mined
+  Steps:     1. Ask for the payment and confirm the route and the signature of the allowance. 2. Read the payment in the wallet's popover once the router call has failed. 3. Press Ask again if the popover offers it, and read the node's transaction list. 4. Quit the browser, start it again on the same profile, open the popover and read the payment. 5. Read the node's transaction list and the payee's balance
+  Expected:  Step 2: the card reads that an allowance was sent, and the payment itself was not, and that the outcome is in the wallet's activity; it never reads that nothing was sent. Step 3: no further signature is asked; the node holds one allowance and no router call. Step 4: the card reads the same words. Step 5: the node holds the one allowance, the payee holds nothing, and no second allowance was signed
+  Failure:   'Nothing was sent' or a card with no mention of the allowance: the record was lost or the words ignore it. A second signature sheet for an allowance at step 3 or after the relaunch: the leg was begun again. A second allowance on the node: the same
+  Evidence:  A screenshot of the card at steps 2 and 4, the proxy's log, the node's transaction list and the in-progress file after step 1
+  Status:    open
+
+PT-FX-91-2  Two token payments from one address are signed one after the other, the second waits and says why, and a token the Account holds only once is never paid twice or mined as a revert
+  Added:     2026-11-06, FX-91, branch wip/int-FX-91
+  Check:     That a payment begun from an address with an Ethereum payment signed or sent and not in a block waits for that payment to go through and says so, that it checks the balance again once a block shows the first, and is refused there when the token is spent, or signs the nonce after the first when the balance covers both; for a direct transfer, a swap on Uniswap, a leg of an installed facilitator and a THORChain deposit as the first payment
+  Why here:  The unit tests give the ledger's readers a fake whose balance moves only when a test says. Only a running shell on a real chain with automine off shows that the readers give the balance and the transaction count of the latest block, which do not count the first payment, so that without the hold the second payment would be signed at the same nonce or would spend the token again and be mined as a revert, and that the popover and the sheet word the wait truly
+  Setup:     A test build of this branch (scripts/build-e2e.mjs) with ORIVON_DEVNETS=1 and the anvil devnet of test/support/devnets/anvil.ts on chain id 1, with the light client on and automine switched off (anvil_setAutomine false); the Account holds 150 of a token and some Ether; a page of the tester's own that asks the browser to pay 100 of the token to an address of the tester's, opened in two tabs
+  Steps:     1. Ask for the first payment in tab one and confirm it and its signature. 2. Ask for the second in tab two before mining a block, confirm the route, and read the sheet and the popover. 3. Mine a block with evm_mine, and read the popover, the second tab and the node. 4. Give the Account 100 more of the token and repeat steps 1 to 3, mining one more block at the end. 5. Repeat step 1 to 3 with the first payment a swap through Uniswap, then a leg of an installed facilitator, then a THORChain deposit, each sent from the same address
+  Expected:  Step 2: the sheet and the popover read that the second payment is waiting for an earlier payment from this address to go through; no signature sheet for it is open, and the node holds one transaction. Step 3: the first payment reads paid; the second payment, at its turn, checks the balance (50 of the token), stops, and its card says that it did not go on; nothing was signed for it, and the node holds one mined transaction and no revert. Step 4: with 150 of the token left, the second payment is signed at the nonce after the first and mined with the next block. Step 5: the same waiting words and the same outcome for each kind of first payment
+  Failure:   A signature sheet for the second payment at step 2: the address was not held. A second transaction at the first one's nonce, or one mined as a revert at step 3: the second payment read the balance or the count before the first was in a block. A wait that never ends after the block: the hold was not let go
+  Evidence:  A screenshot of the popover at steps 2 and 3 for each kind of first payment, and the node's transaction list and receipts after each step 3
+  Status:    open
+
+PT-FX-91-3  A payment sent and not yet mined at a quit keeps the address held after the relaunch, and a payment begun then waits for it
+  Added:     2026-11-06, FX-91, branch wip/int-FX-91
+  Check:     That an Ethereum payment signed or sent and not in a block when the browser quits holds its address again after the relaunch, that a payment begun in the new launch waits and says so, and that the wait ends at the block
+  Why here:  The unit tests restart the executors with a fresh ledger over a fake chain. Only a real quit and relaunch on one profile shows that the runner takes the saved leg up again (`adopt`) before a new payment can sign
+  Setup:     The setup of PT-FX-91-2 with one tab, automine off, and a payment of Ether (0.01) as the first payment
+  Steps:     1. Ask for the first payment, confirm it, and wait until the popover reads that it is being sent. 2. Quit the browser and start it again on the same profile with the node still not mining. 3. Before the popover reads anything about the first payment, ask for a second payment and read the popover. 4. Mine a block and read the popover and the node
+  Expected:  Step 3: the second payment waits and its card reads that it is waiting for an earlier payment from this address to go through. Step 4: the first payment reads paid and the second is signed at the next nonce
+  Failure:   A signature sheet for the second payment at step 3: the address was not held after the relaunch. A second payment signed at the first one's nonce: the same. A second payment still waiting at step 4 after the block: the hold was not let go
+  Evidence:  A screenshot of the popover at steps 3 and 4, and the node's transaction list
+  Status:    open
+
+PT-FX-91-4  An allowance sent and not mined holds its address after its payment ended and after a relaunch, and two presses of Dismiss let it go
+  Added:     2026-11-06, FX-91, branch wip/int-FX-91
+  Check:     That the allowance of a token payment, sent while the node mines nothing, keeps the Account's address held when the quote ends and the payment is shown as stopped and again after a relaunch, that a payment begun from the address waits and its line names the stopped payment, that the stopped payment says its transaction may not be in a block yet, and that the first press of Dismiss asks for a second while the second lets the address go and removes the record
+  Why here:  The unit tests give the ledger a fake chain and a clock they move. Only a running shell on a real chain shows that the chain's count and the node's list of transactions agree with what the hold asks, that the in-progress file of a real profile holds the transaction after the payment ended, and that the popover's words and the two presses read truly on each system
+  Setup:     The setup of PT-FX-91-2 on a Windows and a macOS computer, with one tab, automine off, a token payment that needs an allowance as the first payment, and a second page payment of Ether (0.01) ready
+  Steps:     1. Ask for the first payment and sign its allowance, and wait until the quote ends and the popover shows the payment as stopped. 2. Read the stopped payment's card. 3. Ask for the second payment and read its card. 4. Quit the browser and start it again on the same profile, with the node still not mining, then repeat step 3. 5. Press Dismiss on the stopped payment once and read its card, then press it again and read the second payment's card. 6. Mine a block and read the node
+  Expected:  Step 2: the card reads that the payment stopped and that a transaction it sent may not be in a block yet, so a payment from the address waits for it, and that Dismiss stops that wait and the transaction may still be mined. Steps 3 and 4: the second payment waits, with no signature sheet, and its card names the stopped payment by its amount and the site. Step 5: the first press changes the card to ask for a second press and removes nothing; the second press removes the card and the second payment is signed at once, at the nonce after the allowance. Step 6: the allowance is mined with the next block
+  Failure:   A signature sheet for the second payment in steps 3 or 4: the transaction no longer holds the address after the payment ended or after the relaunch. A second payment signed at the allowance's nonce: the nonce was not taken back. The card removed by the first press: the confirmation is missing. A second payment still waiting after step 5: the address was not let go
+  Evidence:  A screenshot of the cards at steps 2, 3, 4 and 5 on each system, and the in-progress file after step 1
+  Status:    open
+
+PT-FX-91-5  A payment waiting behind a missing transaction is said to be stuck after ten minutes, and two presses of Dismiss give it up and free the address
+  Added:     2026-11-06, FX-91, branch wip/int-FX-91
+  Check:     That a payment sent at a nonce above the chain's count, with no transaction known at the count, is not described as an ordinary wait but as stuck after ten minutes, naming the number it needs, that a payment begun from the address names the stuck one and says to dismiss it, that Dismiss asks for a second press, and that the second ends the payment as given up and lets the next payment sign the missing number
+  Why here:  The unit tests make the gap with a fake whose count they set. Only a real node in which a transaction of the address was dropped from the pool (anvil_dropTransaction) shows that the count reads as the unit tests assume and that the words and the two presses make sense to a person reading them
+  Setup:     The setup of PT-FX-91-2 with one tab and automine off; the first payment of Ether (0.01) signed and sent, a second payment of Ether (0.02) signed and sent behind it, then the first one dropped from the node's pool with anvil_dropTransaction
+  Steps:     1. Read the second payment's card for the first ten minutes. 2. Read it again once ten minutes have passed. 3. Ask for a third payment and read its card. 4. Press Dismiss on the second payment, read its card, then press it again. 5. Read the third payment's card and the node, then mine a block and read the node again
+  Expected:  Step 1: the card reads an ordinary wait for the network. Step 2: the card reads that the payment is stuck and cannot go on without a transaction numbered as the dropped one, from this address, and offers Dismiss. Step 3: the third payment waits and its card names the second payment as stuck and says to dismiss it. Step 4: the first press asks for a second press, the second ends the payment as given up, with words that say it may still be mined. Step 5: the third payment is signed at the dropped transaction's number and, once mined, the chain's count passes it
+  Failure:   The words of a stuck payment in step 1: the gap is noticed too soon. A card with no mention of a number or of Dismiss at step 2: the gap is not noticed. The third payment still waiting after step 4: the address was not let go. The third payment signed at a number past the dropped one: the floor was not put back
+  Evidence:  A screenshot of the cards at steps 1, 2, 3 and 4, and the node's pool and count after step 5
+  Status:    open
+
+PT-FX-91-6  A full list of payments says why a new payment is not accepted and how to make room, and a payment refused for its address leaves one record
+  Added:     2026-11-06, FX-91, branch wip/int-FX-91
+  Check:     That a new payment, asked while the list holds sixteen records that tell the person something, is refused on the sheet with words that say to open the payments in progress and dismiss the stopped ones, that four payments running at once are refused with words that say to wait, and that a payment refused again and again for its address leaves one record
+  Why here:  The unit tests fill the list with fakes. Only a running shell shows the sheet drawn again with the notice in place, the panel listing sixteen records readably, and that dismissing a few really makes room
+  Setup:     The setup of PT-FX-91-2 with automine off and a page that asks for a payment of Ether (0.01) at a button
+  Steps:     1. Ask for a first payment, sign it and let the network hold it, then ask for payments from the address until each ends with the address held, nine times, and read the panel. 2. Fill the list to sixteen by dismissing nothing and asking for payments from other sites or amounts, then ask for one more and read the sheet. 3. Dismiss two records, ask again and read the sheet
+  Expected:  Step 1: the panel lists one record for the repeated payment, not nine. Step 2: the sheet reads that Orivon has no room for the payment, that nothing was sent, and to open the payments in progress and dismiss the ones that stopped. Step 3: the payment is accepted
+  Failure:   Nine records in step 1: retries fill the list. Words that say only that Orivon could not start the payment in step 2: the way out is not told
+  Evidence:  A screenshot of the panel after step 1 and of the sheet in steps 2 and 3
+  Status:    open
+````
 ### IX-03 Every group of Integrations lists the rows that serve its code
 
 ````
@@ -5915,59 +5940,6 @@ PT-FX-89-3  An Ether payment to a contract is offered only when the Account also
   Expected:  Step 1: the log holds the read of the going fee and one read of the code at the contract's address, and no gas estimate, no call carrying the paying address and no request naming the amount. Step 2: no way to pay, and the notice reads that what is held in ETH (Ethereum) covers the amount but not the network fee, paid in ETH (Ethereum). Step 3: the sheet offers the payment, the transfer is mined and the contract holds the 0.001 Ether, and the node's log shows the estimate of the payment only after the confirmation
   Failure:   A way offered at step 2 and refused after Pay (the sheet closes with the stop for a network fee not covered): the planner reserved less than the executor will sign. No way offered at step 3 although the Account holds the amount and 150,000 gas at the fee cap: the reserve is larger than the cap. An estimate, or a request carrying the paying address or the amount, in the log at step 1: something is asked of a node before consent. The sheet waiting more than a few seconds before it draws: the read of the code holds up the plan
   Evidence:  A screenshot of the sheet at steps 2 and 3 on each system, the node's log at steps 1 and 3, the gas used and the fee cap of the transaction on the explorer at step 3
-  Status:    open
-````
-### FX-97 The shared-library index never removes a file it cannot account for
-
-````
-PT-FX-97-1  The shared copies of libraries are still on disk, and the index is not changed, after the browser starts with an index it cannot read, on Windows and macOS
-  Added:     2026-11-06, FX-97, branch wip/int-FX-97
-  Check:     With the index of the shared libraries replaced by one of another version, starting the browser removes none of the copies beside it, writes nothing over the index, says on the Libraries page and in the report that the list cannot be read and what can be done, offers no removal, and a site that declares the library still loads from its own file.
-  Why here:  The unit tests start the store over a temporary folder; only a real profile on each system, started twice, shows the copies still in the folder after a start that used to sweep them, that a pinned site loads while the store holds nothing, and what the page and the report read.
-  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; the library-a site of test/apps/integrations served from the fixture gateway of test/apps/ipfs-gateway/gateway.mjs, pinned once by visiting it and answering Grant all, then the browser quit. In the profile's libraries folder there is one .wasm file named by its hash and an index.json; change the number after "version" in index.json from 1 to 2 and keep a copy of the file.
-  Steps:     1. Start the browser and open orivon://integrations, Libraries. 2. Open ipfs://<library-a root>. 3. Open orivon://report and read the list of problems. 4. Quit the browser and list the libraries folder. 5. Compare index.json with the copy. 6. Put the number back to 1 and start the browser, open Libraries again.
-  Expected:  Step 1: the page says the list of libraries cannot be read, that the browser leaves the file and the copies beside it as they are and keeps no new library, and that closing the browser and mending the file or moving it out of the folder leaves the copies either way; it does not say "Nothing here yet" and has no Remove button. Step 2: the page title reads "library ok 42 <hash>". Step 3: a problem for libraries says the list could not be read and that one copy is left in place. Step 4: the .wasm file is there with its size, and beside the index there is an index.json.corrupt. Step 5: index.json is the same as the copy. Step 6: the list shows the library with the site that uses it.
-  Failure:   The .wasm file gone in step 4: the sweep took the copies of an index it could not read, and every integration that runs one would have to fetch it again. A new index.json in step 5: the browser wrote over a file it could not read. The title missing in step 2: a site could not load while the store held nothing. "Nothing here yet" in step 1, or no problem in step 3: the person and the report could not tell a store that cannot work from an empty one. No words on what to do in step 1: the person is left with a page that says there is a problem and no way out.
-  Evidence:  The listing of the libraries folder before step 1 and after step 4, the problem in step 3, and a screenshot of the Libraries list in steps 1 and 6, on each system
-  Status:    open
-````
-
-````
-PT-FX-97-2  The copies in the libraries folder stay after the index is moved away and the browser has kept a new copy, across two more starts, on Windows and macOS
-  Added:     2026-11-06, FX-97, branch wip/int-FX-97
-  Check:     When index.json is moved out of the shared libraries folder, no start removes a copy that lies there, the Libraries page shows the copies that lie there and the list does not show, the browser lists the copies it keeps afterwards, and the copies that lay in the folder are written into the new index as inherited.
-  Why here:  The unit tests start the store over a temporary folder; only a real profile on each system shows the files still in the folder after two more real starts, with the names the system gave them, and what the page reads of them.
-  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; the library-a site of test/apps/integrations served from the fixture gateway of test/apps/ipfs-gateway/gateway.mjs, pinned once by visiting it and answering Grant all, then the browser quit. In the libraries folder copy the .wasm file to a file named by 64 times the letter a followed by .wasm. Move index.json to the desktop.
-  Steps:     1. Start the browser and open orivon://integrations, Libraries. 2. Open ipfs://<library-a root> and wait a minute. 3. Quit the browser and list the libraries folder. 4. Start the browser and quit it, twice, and list the folder again. 5. Open the new index.json. 6. Start the browser and open Libraries.
-  Expected:  Step 1: the list is empty, and the page says that 2 copies are in the folder and not in the list, with the space they take and a button to remove them; it does not say "Nothing here yet". Step 3: both .wasm files are there, and there is a new index.json. Step 4: both .wasm files are still there. Step 5: the list of copies names library-a, and a member "inherited" names the hash of 64 letters a and no other. Step 6: the list shows library-a, and the page says that one copy is in the folder and not in the list.
-  Failure:   The file named by 64 letters a gone in step 3 or 4: a start removed a copy that lay beside an index the browser did not read. "Nothing here yet" in step 1: the copies on disk are invisible to the person. No "inherited" member in step 5, or one naming the hash of library-a: the new index did not record the copies that lay beside it, or listed one it keeps.
-  Evidence:  The listing of the libraries folder in steps 3 and 4, the text of the new index.json, and a screenshot of the Libraries page in steps 1 and 6, on each system
-  Status:    open
-````
-
-````
-PT-FX-97-3  Copies in the libraries folder that the list does not show are removed only by the person, after a second press, on Windows and macOS
-  Added:     2026-11-06, FX-97, branch wip/int-FX-97
-  Check:     The Libraries page counts the copies in the folder that the list does not show and the space they take, removes none of them at the first press of Remove all, removes all of them and no copy the list shows at the second press, and says "Nothing here yet" only afterwards.
-  Why here:  The unit tests call the store and draw the view with a stand-in page; only the real page on each system shows the words, the button, the second press and the folder after it.
-  Setup:     The setup of PT-FX-97-2, with the browser quit.
-  Steps:     1. Start the browser and open Libraries. 2. Press Remove all once and read the button and the folder. 3. Press the button again. 4. Quit the browser and list the folder.
-  Expected:  Step 1: the page names the number of copies and their size. Step 2: the button reads "Press again to remove 2" and both .wasm files are still in the folder. Step 3: the page says "Removed 2 copies that the list did not show." above the list, and then "Nothing here yet". Step 4: no .wasm file is in the folder, and no index.json was made for it.
-  Failure:   A file gone after step 2: one press removed what the person did not confirm. "Nothing here yet" in step 1: the page hid copies that take disk. A file left after step 3, or the page unchanged: the removal did not run. No words after step 3, or words that give a count other than the files that went: the person cannot tell what the press did.
-  Evidence:  The page in steps 1 and 3 and the listing of the folder after steps 2 and 4, on each system
-  Status:    open
-````
-
-````
-PT-FX-97-4  A list of libraries nearly as large as the browser reads says so, says that removing a library frees little of it, and gives the way out that works, on Windows and macOS
-  Added:     2026-11-06, FX-97, branch wip/int-FX-97
-  Check:     With index.json grown to within a few bytes of 8 MB by a member the browser does not know, the Libraries page says the list is full and that nothing in the window empties the rest, the report names it at start, no new library is kept, and the one way the page gives (close the browser, move index.json out of the folder, start again) lets the next visit keep the library.
-  Why here:  The unit tests build the file in memory; only a real profile on each system shows the page words and the folder through the way out the page names.
-  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile and the library-a site pinned as in PT-FX-97-1, then the browser quit. Delete the .wasm file, empty the list of libraries in index.json ("libraries":[]) and add after it a member "filler" holding letters, so that the file is 8388500 bytes long.
-  Steps:     1. Start the browser and open Libraries. 2. Open orivon://report. 3. Open ipfs://<library-a root>. 4. Quit the browser, move index.json to the desktop and start the browser. 5. Open ipfs://<library-a root> and wait a minute. 6. Open Libraries.
-  Expected:  Step 1: the page says the list of libraries is full, that removing a library from it frees little of it, and that closing the browser, moving index.json out of the folder and starting again is the way. Step 2: a problem for libraries says the file is nearly as large as this version reads. Step 3: the site loads, and the folder gets no .wasm file. Step 5: the site loads. Step 6: the list shows library-a.
-  Failure:   A page that says to remove a library to make room: it would not. No words on how to go on: the person cannot use the store again. A .wasm file in step 3: the copy was written with no entry to list it, because the full list was not asked before the file was written.
-  Evidence:  A screenshot of the page in step 1, the problem in step 2 and the listing of the folder after steps 3 and 5, on each system
   Status:    open
 ````
 ### FX-104 A list of installed integrations or of grants that cannot be used is never written over: nothing starts empty
