@@ -54,7 +54,7 @@ export interface IntegrationStepsDeps {
    * What this run still owes the wallet, kept by the caller beyond one Delete and in memory only. An entry goes once the wallet forgot the principals or wrote the
    * forget down (`ConnectionsOwed`: the wallet owns the debt then, pays it at the first start that reads its file and drops it when the file is set aside, so a record
    * made since is never forgotten by it). A file it could neither read nor write the forget down for, a failure of any other kind and a wallet not started yet leave
-   * the entry to the next Delete of the site in this run.
+   * the entry to the next Delete of the site in this run, which forgets every principal of it but one installed again since: that one is the person's new integration.
    */
   readonly owed: OwedPrincipals
   /** Whether the person left the records of the site this version cannot read ticked: they are set aside, with a copy kept, before anything else is forgotten. */
@@ -259,10 +259,13 @@ export function integrationSteps (deps: IntegrationStepsDeps): IntegrationSteps 
       return released
     }),
     removedConnections: removedConnectionsStep((origin) => {
-      const principals = deps.owed.get(origin) ?? []
+      const owed = deps.owed.get(origin) ?? []
       const connections = deps.connections()
-      if (principals.length === 0 || connections === undefined) return
-      untilSetAside(() => { connections.forgetPrincipals(principals) }, () => { deps.owed.delete(origin) })
+      if (owed.length === 0 || connections === undefined) return
+      // An integration installed again since is the person's new one: what its connections hold is not what the removal before owed.
+      const installedNow = installedPrincipals(origin)
+      const principals = owed.filter((principal) => !installedNow.includes(principal))
+      if (principals.length > 0) untilSetAside(() => { connections.forgetPrincipals(principals) }, () => { deps.owed.delete(origin) })
       deps.owed.delete(origin)
     }),
     removedFiles: removedFilesStep(filesRemain),

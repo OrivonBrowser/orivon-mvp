@@ -7,7 +7,7 @@ import { CONNECTIONS_FILE, createConnections } from '../../wallet/connections.js
 import type { Connections } from '../../wallet/connections.js'
 import { createTriageStore } from '../../wallet/triage-store.js'
 import { deleteSiteData } from '../delete-site-data.js'
-import { CONNECTIONS_OWED_DELETE_WORDS, integrationSteps } from '../integration-steps.js'
+import { CONNECTIONS_NOT_READ_WORDS, CONNECTIONS_OWED_DELETE_WORDS, integrationSteps } from '../integration-steps.js'
 import type { OwedPrincipals } from '../integration-steps.js'
 
 // A Delete over the wallet's real store of connections, across the person's set-aside of the file it could not read: what the removed integration was owed
@@ -80,5 +80,37 @@ describe('a Delete made after the person set aside the file of wallet connection
     // The wallet's own debt went with the set-aside, so a start that reads the file forgets nothing of what the person made since.
     const restarted = walletOver(dir)
     expect(restarted.get(PRINCIPAL, ETH)).toMatchObject({ switchedOff: ['sign'] })
+  })
+})
+
+describe('a Delete made after the person set aside the file, when the wallet could not write what the one before owed it down', () => {
+  // Twelve integrations with long ids: the entry the wallet would write down for their principals is past the most its list of debts holds, so it refuses it
+  // and the Delete keeps the debt for itself, in memory.
+  const LONG = Array.from({ length: 12 }, (_, n) => `${SITE}#price-feed-widget-number-${String(n).padStart(2, '0')}`)
+  const LONG_X = LONG[0] ?? ''
+  const LONG_PRINCIPAL = `integration:${LONG_X}`
+
+  it('leaves the connections and switch-offs of an integration added again since, in this run and after a restart', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const { dir, connections } = blockedWallet()
+    const installed = LONG.map(row)
+    const owed: OwedPrincipals = new Map()
+    const run = deletes(connections, installed, owed)
+
+    expect(await run(LONG)).toEqual({ ok: false, failed: [], later: [CONNECTIONS_NOT_READ_WORDS] })
+    expect(installed).toEqual([])
+    expect(owed.get(SITE)).toHaveLength(LONG.length)
+
+    expect(connections.setAside().ok).toBe(true)
+    installed.push(row(LONG_X))
+    connections.connected(LONG_PRINCIPAL, [ETH], 'asked')
+    connections.switchOff(LONG_PRINCIPAL, ETH, 'sign')
+
+    expect(await run([])).toEqual({ ok: true, failed: [] })
+    expect(connections.get(LONG_PRINCIPAL, ETH)).toMatchObject({ switchedOff: ['sign'] })
+    expect(connections.isSwitchedOff(LONG_PRINCIPAL, ETH, 'sign')).toBe(true)
+    expect(owed.has(SITE)).toBe(false)
+    expect(walletOver(dir).get(LONG_PRINCIPAL, ETH)).toMatchObject({ switchedOff: ['sign'] })
   })
 })
