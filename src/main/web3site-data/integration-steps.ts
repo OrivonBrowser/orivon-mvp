@@ -15,6 +15,7 @@ import type { Connections } from '../wallet/connections.js'
 import { Told, dashboardHeldStep, integrationsStep, keptDashboardStep, keptFilesStep, releasedStep, removedConnectionsStep, removedFilesStep, walletConnectionsStep } from './delete-site-data.js'
 import type { DeleteStep, IntegrationRemoval } from './delete-site-data.js'
 import type { Release } from '../integrations/remove-integration.js'
+import { noteDeleteSpared } from '../integrations/unread-problems.js'
 
 /** What a Delete says when the wallet could not read the file it forgets from: a second Delete cannot do better until the file is set aside, so it is not told to try again. */
 export const CONNECTIONS_NOT_READ_WORDS = 'Orivon could not read the file that says which wallet connections you switched off, so it did not forget the wallet connections and address choices of the site. Set the file aside under Wallet > Connections; deleting the site again while it is listed, or Clear data with site settings, then forgets them.'
@@ -80,6 +81,11 @@ export function sparedCopies (integrations: Pick<IntegrationsService, 'entries' 
   return new Set(copies)
 }
 
+/** Notes for the report, once for the Delete of `origin` that calls it first, that the Delete spares what a row this build cannot read may be the site's own. */
+export function noteSparedByKeptRows (integrations: Pick<IntegrationsService, 'holdsUnreadable'> | undefined, origin: string): void {
+  if (integrations?.holdsUnreadable(origin) === true) noteDeleteSpared(origin)
+}
+
 export interface SharedLibrariesDeps {
   readonly integrations: () => Pick<IntegrationsService, 'entries' | 'privateSession' | 'holdsUnreadable'> | undefined
   readonly libraries: () => Pick<LibraryStore, 'forgetSite'> | undefined
@@ -135,11 +141,7 @@ export function integrationSteps (deps: IntegrationStepsDeps): IntegrationSteps 
   // principals of the site cannot be told apart, so no integration's are forgotten.
   const unread = (origin: string) => deps.integrations()?.unreadPrincipalsOf(origin) ?? { principals: [], unnamed: false }
   const installedPrincipals = (origin: string): string[] => [...installed(origin).flatMap(({ principal }) => principal === undefined ? [] : [principal]), ...unread(origin).principals]
-  const unnamedRow = (origin: string): boolean => {
-    const unnamed = unread(origin).unnamed
-    if (unnamed) console.warn(`[integrations] ${origin} has a row this version of Orivon cannot read that names no integration, so no integration of it is forgotten`)
-    return unnamed
-  }
+  const unnamedRow = (origin: string): boolean => unread(origin).unnamed
   const listed = (origin: string) => {
     const registry = deps.integrations()
     return registry === undefined ? [] : providedBy(registry, origin)

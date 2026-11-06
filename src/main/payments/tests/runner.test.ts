@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { NO_RULES } from '../../../payments/rules.js'
 import type { PaymentRules } from '../../../payments/rules.js'
-import { AddressHeldError, HELD_UNSENT_WORDS, LegError } from '../executors/executor.js'
+import { AddressHeldError, FEE_NOT_COVERED_WORDS, FeeNotCovered, HELD_UNSENT_WORDS, LegError } from '../executors/executor.js'
 import { IN_PROGRESS_FILE } from '../in-progress-store.js'
 import { createPaymentRunner } from '../runner.js'
 import type { RunnerDeps } from '../runner.js'
@@ -575,6 +575,40 @@ describe('what is allowed in', () => {
     expect(ctx.runner.begin({ ...planOf(TWO), legs: [], details: [] })).toEqual({ ok: false, reason: 'invalid' })
     expect(ctx.runner.begin(planOf(TWO, { payer: { origin: SITE } }))).toEqual({ ok: false, reason: 'invalid' })
     expect(ctx.runner.begin(planOf(TWO, { amount: 'twenty' }))).toEqual({ ok: false, reason: 'invalid' })
+  })
+})
+
+describe('a payment whose network fee the paying address cannot cover when its turn comes', () => {
+  it('ends a first leg with a reason of its own, logs the executor\'s words with the coin the fee is paid in, and keeps a record that tells the person', async () => {
+    const logs: string[] = []
+    const executor = fakeExecutor('fake', { start: () => { throw new FeeNotCovered() } })
+    const ctx = rig({ executors: [executor], logs })
+    const begun = ctx.runner.begin(planOf(TWO))
+    await ctx.runner.settled()
+    expect(begun.ok && await begun.outcome).toBe('failed')
+    expect(executor.started).toHaveLength(1)
+    expect(logs.join('\n')).toContain(FEE_NOT_COVERED_WORDS)
+    expect(logs.join('\n')).toContain('the network fee is paid in Ether')
+    expect(ctx.runner.view().items[0]).toMatchObject({ status: 'stopped', now: expect.stringMatching(/the paying address did not hold enough for a step and its network fee, which is paid in Ether, so nothing more was sent/), ifItStops: 'Nothing was sent.', actions: ['dismiss'] })
+    expect(ctx.runner.view().items[0]?.now).not.toMatch(/a check before a step failed/)
+    expect(JSON.parse(ctx.file()).payments[0].legs[0]).toMatchObject({ state: 'failed', stop: 'fee-not-covered' })
+    expect(ctx.runner.problems()).toMatchObject([{ reason: 'fee-not-covered' }])
+  })
+
+  it('ends a later leg the same way after the funds of the first moved, naming the coin of that leg, and a refusal of another kind still reads as a failed check', async () => {
+    const logs: string[] = []
+    const executor = fakeExecutor('fake', { start: (_input, call) => { if (call >= 2) throw new FeeNotCovered() } })
+    const ctx = rig({ executors: [executor], logs })
+    ctx.runner.begin(planOf(TWO))
+    await ctx.runner.settled()
+    expect(logs.join('\n')).toContain('the network fee is paid in Ether')
+    expect(JSON.parse(ctx.file()).payments[0].legs[1]).toMatchObject({ state: 'failed', stop: 'fee-not-covered' })
+    expect(ctx.runner.view().items[0]?.now).toMatch(/which is paid in Ether/)
+
+    const plain = rig({ executors: [fakeExecutor('fake', { start: (_input, call) => { if (call >= 2) throw new LegError('refused', 'the price moved') } })] })
+    plain.runner.begin(planOf(TWO))
+    await plain.runner.settled()
+    expect(JSON.parse(plain.file()).payments[0].legs[1]).toMatchObject({ state: 'failed', stop: 'check-failed' })
   })
 })
 
