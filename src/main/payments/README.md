@@ -175,7 +175,7 @@ taken up at a restart that is signed or sent and not in a block, and the hold th
 is sent and not yet mined is covered only by the hold of the leg it was sent for.
 
 **A leg whose record says it sent a step is never begun again** (`runner-attempts.ts`). A swap on Uniswap whose token needs an allowance, and a leg of an installed
-facilitator whose first steps are sent ahead of the last, send those transactions from `start`, before the leg returns its own. The runner is told of each before
+facilitator that takes a token in (the earlier steps of such a leg are allowances of that token), send those transactions from `start`, before the leg returns its own. The runner is told of each before
 it is sent (`ConfirmedLeg.sent`), keeps it in the leg's record in `in-progress.json`, and takes the record back to what went out before when the network refused the
 send; a record that cannot be kept sends nothing. A leg with such a record is not begun again by a retry, by the second attempt over the wallet's page, by the
 parking of a later leg or by the person's Ask again, since a second beginning signs and sends those transactions a second time: it ends, and the panel says what

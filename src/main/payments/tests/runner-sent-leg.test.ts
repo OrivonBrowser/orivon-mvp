@@ -1,5 +1,5 @@
-// A leg that sent a transaction of its own ahead of the one it returns (an allowance, or an earlier step of an installed facilitator) is never begun
-// again: a second beginning signs and sends those transactions a second time, and a step that pulls the input (a lock) pulls it twice.
+// A leg that sent a transaction of its own ahead of the one it returns (an allowance of a token) is never begun again: a second beginning
+// signs and sends those transactions a second time.
 import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -7,11 +7,10 @@ import { bytesToHex } from '@noble/hashes/utils.js'
 import { describe, expect, it } from 'vitest'
 import { NO_RULES } from '../../../payments/rules.js'
 import { readSignedTransaction } from '../../../wallet/eth/eth-signed.js'
-import { encodeApprove } from '../../../wallet/eth/thorchain-calls.js'
 import { LegError, reportSent } from '../executors/executor.js'
 import type { ConfirmedLeg } from '../executors/executor.js'
 import { CHANNEL_EXECUTOR_ID } from '../executors/facilitator-channel.js'
-import { channelRig, CONTRACT, DAI, DAI_INPUT, preparedFor, quoteFor, ROW } from '../executors/tests/channel-rig.js'
+import { channelRig, ROW } from '../executors/tests/channel-rig.js'
 import type { ChannelRig } from '../executors/tests/channel-rig.js'
 import { NOW, PAYEE, PAYER } from '../executors/tests/rig.js'
 import { fileText, MAX_PAYMENTS } from '../in-progress-model.js'
@@ -21,16 +20,13 @@ import type { PaymentRunner } from '../runner.js'
 import { fakeExecutor, fakeFacilitator, heldOf, legOf, paymentOf, planOf, SITE, storedLeg } from './payments-fixture.js'
 import type { Fake } from './payments-fixture.js'
 
-const LOCK = '0xaabbcc'
-const COMMIT = '0xddeeff'
-const sign = (to: string, data: string): Record<string, unknown> => ({ kind: 'sign', standard: 'ETH_0_1', request: { chainId: 1, to, value: '0', data } })
+const FINAL = '0xaabbcc'
+const APPROVE = '0x095ea7b3'
 
-/** A facilitator whose payment is three transactions: the allowance, a lock that pulls the input, and the commit that is held for the runner. */
-function threeSteps (): ChannelRig {
+/** A facilitator whose payment of a token is an allowance for the contract, sent ahead, and the call of the contract, held for the runner. */
+function allowanceThenCall (): ChannelRig {
   const r = channelRig()
   r.world.from = 'DAI'
-  r.world.quote = () => [quoteFor('DAI', { steps: 3 })]
-  r.world.prepare = () => preparedFor('DAI', { steps: [sign(DAI, `0x${bytesToHex(encodeApprove(CONTRACT, DAI_INPUT))}`), sign(CONTRACT, LOCK), sign(CONTRACT, COMMIT), { kind: 'wait' }] })
   return r
 }
 
@@ -59,20 +55,20 @@ async function channelPlan (r: ChannelRig) {
   return confirmedPayment({ payer: PAYER, legs: [confirmed.leg], details: [{ destination: PAYEE }], first: confirmed.prepared, unit: { symbol: 'USDC', decimals: 6 }, amount: '1500', waived: [] })
 }
 
-describe('a leg of an installed facilitator whose first steps were sent and whose last step could not be prepared', () => {
-  it('is never begun again: the lock goes to the network once, and the person is told what was sent', async () => {
-    const r = threeSteps()
+describe('a leg of an installed facilitator whose allowance was sent and whose last step could not be prepared', () => {
+  it('is never begun again: the allowance goes to the network once, and the person is told what was sent', async () => {
+    const r = allowanceThenCall()
     const estimate = r.eth.port.estimateGas
     r.eth.port.estimateGas = async (call, signal) => {
-      if (call.data !== undefined && `0x${bytesToHex(call.data)}` === COMMIT) throw new Error('the node did not answer')
+      if (call.data !== undefined && `0x${bytesToHex(call.data)}` === FINAL) throw new Error('the node did not answer')
       return await estimate(call, signal)
     }
     const runner = runnerOver(r)
     const begun = runner.begin(await channelPlan(r))
     await runner.settled()
     expect(begun.ok && await begun.outcome).toBe('failed')
-    expect(sentData(r).filter((data) => data === LOCK)).toHaveLength(1)
-    expect(sentData(r).filter((data) => data.startsWith('0x095ea7b3'))).toHaveLength(1)
+    expect(sentData(r).filter((data) => data.startsWith(APPROVE))).toHaveLength(1)
+    expect(sentData(r).filter((data) => data === FINAL)).toHaveLength(0)
     expect(runner.view().items[0]).toMatchObject({ status: 'stopped', ifItStops: expect.stringMatching(/An earlier transaction was sent, and the payment itself was not/) })
   })
 })

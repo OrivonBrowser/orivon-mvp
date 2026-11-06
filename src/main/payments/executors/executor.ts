@@ -19,7 +19,7 @@ export interface Payer {
 const CONFIRMED: unique symbol = Symbol('confirmed leg')
 
 /**
- * A transaction a leg sends before the one it hands back to the runner held: an allowance a swap needs, or an earlier step of an installed facilitator.
+ * A transaction a leg sends before the one it hands back to the runner held: an allowance a swap needs, or an earlier step of an installed facilitator, which is an allowance of the token it takes in.
  * It is on its way to the network when the leg is still unsigned, so a leg that ends after it is not one that sent nothing.
  */
 export const SENT_STEPS = ['allowance', 'step'] as const
