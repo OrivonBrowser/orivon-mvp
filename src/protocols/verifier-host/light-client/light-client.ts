@@ -11,7 +11,7 @@ import type { WebFetch } from '../egress.js'
 import { clockJump, heliosClockLead, installHeliosClock, measureClockLead, setHeliosClockLead } from './clock.js'
 import { checkMainnet, wrongChainText } from './chain-check.js'
 import { maskEndpoint } from './endpoint-mask.js'
-import { CLOCK_AHEAD_REASON, CLOCK_BEHIND_REASON, bootstrapFetchFailed, bootstrapMissing, clockBehind, heliosError, outOfSync, serverBehindReason } from './helios-errors.js'
+import { CLOCK_AHEAD_REASON, CLOCK_BEHIND_REASON, bootstrapFetchFailed, bootstrapMissing, clockBehind, heliosError, outOfSync, serverBehindReason, syncWords } from './helios-errors.js'
 import { laneNames, publicText } from './lane-names.js'
 import type { ClientLane } from './lane-names.js'
 import { DIRECT_LIGHT_CLIENT_PACE } from '../pace.js'
@@ -386,7 +386,10 @@ export function startHeliosLightClient (config: LightClientConfig, fetch: WebFet
       request: async (args) => {
         begin()
         // A failed client retries on its own schedule, so waiting here would only delay the answer.
-        if (state.state === 'starting' || state.state === 'syncing') await withTimeout(synced, pace.syncWaitMs, 'syncing').catch(() => {})
+        if (state.state === 'starting' || state.state === 'syncing') {
+          args.report?.(syncWords(state.state))
+          await withTimeout(synced, pace.syncWaitMs, 'syncing').catch(() => {})
+        }
         const client = helios
         const now = state
         if (client === undefined || now.state !== 'synced') throw new ResolutionError('not-synced', notSyncedReason(now))

@@ -12,13 +12,12 @@
 import { differenceNote } from '../trust/mix-words.js'
 import { judgeOf } from '../trust/provider-look.js'
 import type { ProviderLook } from '../trust/provider-look.js'
-import { markOfLevel, web3Mark } from '../trust/web3-mark.js'
+import { web3Mark } from '../trust/web3-mark.js'
 import type { Web3Mark } from '../trust/web3-mark.js'
 import { warningNote } from '../trust/warning-words.js'
 import type { ScoreLevel } from '../trust/website-level.js'
 import type { Web3Score } from '../main/browsing/site-trust.js'
 import { path, svg } from './icons.js'
-import { paintLook } from './pages/shared/mark-look.js'
 
 /** lucide's `shield` (ISC licence), the icon set `index.html`'s other toolbar buttons are drawn from. */
 const SHIELD_PATH = 'M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z'
@@ -26,6 +25,7 @@ const SHIELD_PATH = 'M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 1
 export { MARK_LABELS, markOfLevel, web3Mark } from '../trust/web3-mark.js'
 export type { MarkId, Web3Mark } from '../trust/web3-mark.js'
 export { paintAddedMark } from './pages/shared/mark-look.js'
+export { paintMark } from './pages/shared/mark-paint.js'
 
 /** Builds the shield element, in its "no level yet" state. */
 export function web3Shield (): SVGSVGElement {
@@ -39,29 +39,6 @@ export function web3Shield (): SVGSVGElement {
 export function paintShield (el: SVGSVGElement, level: ScoreLevel | null): void {
   if (level === null) delete el.dataset['level']
   else el.dataset['level'] = String(level)
-}
-
-/**
- * Hidden with no level, so a new tab carries no mark at all. `warned` puts the red "!" after the mark (`web3-marks.css`), whatever the level.
- * `look` is how the provider that judged the page draws a graded mark (Web2, Web2.5, Web3): Web?, Unprotected and the "!" are
- * Orivon's own and never take it.
- */
-export function paintMark (el: HTMLElement, level: ScoreLevel | null, unscored = false, unprotected = false, warned = false, look?: ProviderLook): void {
-  el.hidden = level === null
-  if (level === null) {
-    delete el.dataset['mark']
-    delete el.dataset['warned']
-    el.textContent = ''
-    paintLook(el, undefined)
-    return
-  }
-  const id = markOfLevel(level, unscored, unprotected)
-  const mark = web3Mark(level, unscored, unprotected)
-  el.dataset['mark'] = mark
-  if (warned) el.dataset['warned'] = 'true'
-  else delete el.dataset['warned']
-  el.textContent = mark
-  paintLook(el, id === 'web2' || id === 'web25' || id === 'web3' ? look?.graded : undefined, look?.by)
 }
 
 /** Why a Level 2 page reads "Web?": no provider, a provider that could not be asked, or a score not there yet. */
