@@ -49,6 +49,11 @@ function stepsOfEvent (event: unknown): LoadSteps | undefined {
   return type === 'steps' && isLoadSteps(steps) ? steps : undefined
 }
 
+/** Main sends this when the cover closes: the view stays, hidden, for the next load. */
+function isStopEvent (event: unknown): boolean {
+  return typeof event === 'object' && event !== null && (event as { type?: unknown }).type === 'stop'
+}
+
 /** Writes only what changed, so a node a reader or a tick does not concern is never touched. */
 function setText (node: HTMLElement, text: string): void {
   if (node.textContent !== text) node.textContent = text
@@ -90,6 +95,8 @@ export const loadingScreenPage: OverlayPage = {
     let timer: ReturnType<typeof setInterval> | undefined
     /** The load is still moving, so the time wants counting. */
     let counting = false
+    /** Main closed the cover: the time stands still until the next show. */
+    let stopped = false
     let stages: StageItem[] = []
     let stageKey = ''
     let announcedKey = ''
@@ -137,10 +144,10 @@ export const loadingScreenPage: OverlayPage = {
       fill.style.setProperty('width', shape.mode === 'fraction' || shape.mode === 'limit' ? `${String(shape.percent)}%` : '')
     }
 
-    /** Counts while the load moves and the view is seen: a warm cover is hidden between two loads and has nobody to tell the time to. */
+    /** Counts while the load moves and the cover is up: a warm cover is hidden between two loads and has nobody to tell the time to. */
     const keepTicking = (wanted?: boolean): void => {
       if (wanted !== undefined) counting = wanted
-      const run = counting && !document.hidden
+      const run = counting && !stopped
       if (run && timer === undefined) timer = setInterval(paintTime, TICK_MS)
       if (!run && timer !== undefined) {
         clearInterval(timer)
@@ -189,11 +196,12 @@ export const loadingScreenPage: OverlayPage = {
       keepTicking(isTicking(steps, current))
     }
 
-    document.addEventListener('visibilitychange', () => {
-      keepTicking()
-      if (!document.hidden) paintTime()
-    })
     overlay.onEvent((event) => {
+      if (isStopEvent(event)) {
+        stopped = true
+        keepTicking()
+        return
+      }
       const learned = viewOfEvent(event)
       if (learned !== undefined) {
         view = learned
@@ -209,6 +217,7 @@ export const loadingScreenPage: OverlayPage = {
       shown (payload) {
         const next = shownOf(payload)
         if (next === undefined) { overlay.close(); return }
+        stopped = false
         view = next.view
         steps = next.steps
         draw()

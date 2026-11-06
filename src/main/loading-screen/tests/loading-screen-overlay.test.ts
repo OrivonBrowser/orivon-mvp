@@ -139,7 +139,7 @@ describe('the loading-screen overlay', () => {
       expect(send).toHaveBeenLastCalledWith({ type: 'view', view: expect.objectContaining({ address: 'ipfs://two.eth/' }) })
       handler.closed?.('tab-switch')
       learn({ 'two.eth': 'bzz' })
-      expect(send).toHaveBeenCalledTimes(1)
+      expect(send.mock.calls.slice(1)).toEqual([[{ type: 'stop' }]])
     })
 
     it('says nothing when it was refused, or is disposed', () => {
@@ -169,6 +169,18 @@ describe('the loading-screen overlay', () => {
       startedAt,
       steps: [{ stage: 'name', by: 'Orivon', label: 'Reading the address', state: 'done', startedMs: 0, endedMs: 5 }, { stage: 'content', by: "Orivon's IPFS node", label: 'Loading the content', state: 'running', startedMs: 5 }],
       ...over
+    })
+
+    it('tells its page it stopped when the cover closes, so a view kept hidden does not go on counting, and tells it nothing once disposed', () => {
+      const { handler, send } = rig()
+      showing(handler, { url: urlOf(16) })
+      handler.closed?.('tab-switch')
+      expect(send).toHaveBeenLastCalledWith({ type: 'stop' })
+      expect(send).toHaveBeenCalledTimes(1)
+      const other = rig()
+      showing(other.handler, { url: urlOf(17) })
+      other.handler.disposed?.()
+      expect(other.send).not.toHaveBeenCalled()
     })
 
     it('shows nothing of the steps before the verifier host has said any, then sends each report of the load of the address it shows', () => {
@@ -233,7 +245,7 @@ describe('the loading-screen overlay', () => {
       recordLoadProgress(hostOf(9), `https://${hostOf(9)}`, steps(9000))
       showing(handler, { url: urlOf(10), text: { title: 'Setting up Ledger', detail: '', busy: true } })
       recordLoadProgress(hostOf(10), `https://${hostOf(10)}`, steps(10_000))
-      expect(send).not.toHaveBeenCalled()
+      expect(send.mock.calls).toEqual([[{ type: 'stop' }]])
     })
 
     it('ignores a load that started before the navigation it covers, and takes the first that started with it', async () => {

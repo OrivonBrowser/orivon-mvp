@@ -152,6 +152,8 @@ export const loadingScreenOverlay: OverlayDef = {
       },
       request: () => undefined,
       closed: (reason) => {
+        // The view is kept, hidden, for the next cover: its page must not go on counting for nobody.
+        send({ type: 'stop' })
         stop()
         slotClosed(window, LOADING_SCREEN_OVERLAY, reason)
       },

@@ -73,7 +73,7 @@ describe('the loading-screen overlay when the store tells what it keeps after th
     handler.closed?.('tab-switch')
     await Promise.resolve()
     vi.advanceTimersByTime(1000)
-    expect(send).not.toHaveBeenCalled()
+    expect(send.mock.calls).toEqual([[{ type: 'stop' }]])
     expect(store.unsubscribed).toBe(1)
   })
 })

@@ -103,6 +103,11 @@ it('covers the tab with the IPFS loading screen while the page loads, and takes 
       await delay(ABSENCE_SETTLE_MS)
       const stillGone = !await overlayShown(running, 'loading-screen')
       check('the screen is gone once the page is ready, and stays gone', gone && stillGone)
+      // The cover stays warm in its hidden view for the next load; main tells its page it stopped, so it does not go on counting for nobody.
+      const quiet = await screen.locator('.loading-screen-elapsed').textContent()
+      await delay(2_500)
+      const later = await screen.locator('.loading-screen-elapsed').textContent()
+      check(`the warm cover's clock stands still once it is hidden (${JSON.stringify({ quiet, later })})`, quiet === later)
       expect(title).toBe('Loading from IPFS')
       expect(address).toBe(`ipfs://${site}/`)
       expect(gone && stillGone).toBe(true)
