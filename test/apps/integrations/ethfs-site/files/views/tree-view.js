@@ -12,7 +12,7 @@ const STATUS = {
   unchecked: { text: 'Checking', tone: 'wait' },
   'on-chain': { text: 'On chain', tone: 'ok' },
   other: { text: 'The name holds another file', tone: 'warn' },
-  missing: { text: 'Not found on chain', tone: 'fail' },
+  missing: { text: 'Not found on the chain your node serves now', tone: 'fail' },
   unreadable: { text: 'Could not be read', tone: 'fail' }
 }
 

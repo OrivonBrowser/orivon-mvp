@@ -4,7 +4,7 @@
 
 import { chainOf } from '../chain.js'
 import { el, fill } from '../dom.js'
-import { plural, whenLabel } from '../format.js'
+import { chainLabel, plural, whenLabel } from '../format.js'
 import { describeError } from '../orivon.js'
 import { checkTree, loadTree } from '../tree.js'
 import { forget, readRecord } from '../uploads-record.js'
@@ -25,7 +25,7 @@ export function uploadsView (root, app) {
     const box = el('section', { class: 'panel upload', 'data-upload': entry.id },
       el('header', { class: 'upload-head' },
         el('h2', { class: 'mono', text: entry.mode === 'folder' ? `${entry.prefix}/` : entry.prefix }),
-        el('span', { class: 'muted', text: `${whenLabel(entry.at)} | ${plural(entry.files.length, 'file')}` }),
+        el('span', { class: 'muted', text: `${whenLabel(entry.at)} | ${chainLabel(entry.chainId)} | ${plural(entry.files.length, 'file')}` }),
         el('button', { class: 'btn', type: 'button', text: 'Forget', title: 'Take it off this list. What is on the chain stays.', on: { click: () => { forget(app.storage, entry.id); draw() } } })),
       body)
     if (app.inOrivon) void check(entry, body)

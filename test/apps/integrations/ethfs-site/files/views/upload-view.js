@@ -12,6 +12,8 @@ import { fileHash } from '../router.js'
 import { addressOf } from '../target.js'
 
 const POLL_MS = 2000
+const POLL_RETRIES = 4
+const STORING_UNAVAILABLE = "Storing did not start. Either no Ethereum node can be asked, or the EthFS answering here is this site's own copy, which only reads; storing needs the EthFS built into Orivon."
 
 /**
  * @param {HTMLElement} root
@@ -171,8 +173,9 @@ export function uploadView (root, app) {
       })
       await follow(handle, started)
     } catch (error) {
-      const denied = typeof error === 'object' && error !== null && /** @type {any} */ (error).code === 'denied'
-      fill(progress, el('p', { class: 'problem', role: 'alert', text: denied ? 'You did not confirm, so nothing was sent.' : describeError(error) }))
+      const code = typeof error === 'object' && error !== null ? /** @type {any} */ (error).code : undefined
+      const text = code === 'denied' ? 'You did not confirm, so nothing was sent.' : code === 'unavailable' ? STORING_UNAVAILABLE : describeError(error)
+      fill(progress, el('p', { class: 'problem', role: 'alert', text }))
     } finally {
       busy = false
       renderPlan()
@@ -182,12 +185,20 @@ export function uploadView (root, app) {
   /** @param {import('../orivon.js').Handle} handle @param {any} first */
   async function follow (handle, first) {
     let state = first
+    let failures = 0
     showProgress(state)
     while (state.state === 'sending' && !stopped) {
       await new Promise((resolve) => { setTimeout(resolve, app.pollMs ?? POLL_MS) })
       if (stopped) return
-      state = await handle.uploadStatus(state.id)
-      showProgress(state)
+      try {
+        state = await handle.uploadStatus(state.id)
+        failures = 0
+        showProgress(state)
+      } catch (error) {
+        if (++failures > POLL_RETRIES) throw error
+        showProgress(state)
+        progress.append(el('p', { class: 'muted', role: 'status', text: 'Could not read the progress, trying again.' }))
+      }
     }
   }
 

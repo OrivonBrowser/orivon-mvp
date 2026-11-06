@@ -1,5 +1,12 @@
 // How sizes, gas, addresses and times read. Pure.
 
+const CHAINS = { 1: 'Ethereum mainnet', 11155111: 'Sepolia', 17000: 'Holesky' }
+
+/** @param {number} id */
+export function chainLabel (id) {
+  return Object.hasOwn(CHAINS, id) ? CHAINS[/** @type {keyof typeof CHAINS} */ (id)] : `chain ${id}`
+}
+
 /** @param {number} count @returns {string} */
 export function bytesLabel (count) {
   if (count < 1024) return `${count} bytes`

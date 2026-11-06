@@ -9,7 +9,9 @@ declares the code it uses and a copy of the integration that answers it for this
 `ETHFS_0_1`, and drives the page: it opens an example by pointer, uploads a folder through the browser's single sheet, and reads the tree back
 from a chain that runs the FileStore's and the factory's calls. A spec that serves the site by a name uses `ethfsSiteFiles()`.
 
-**Refreshing the copy.** `files/` is `apps/ethfs/site/` of the ports repository at commit `c536dfc`. Copy that folder over it after a change there; the library
+**The chain a spec runs on.** The spec uses the modelled loopback chain (`startEthfsChain`), which runs the factory's and the FileStore's calls but not their bytecode; the same flow on a real chain (Sepolia) is practice test PT-IX-13d-1, and the devnet spec `e2e-ethfs-anvil.test.ts` covers the real contracts for the library.
+
+**Refreshing the copy.** `files/` is `apps/ethfs/site/` of the ports repository at commit `48f5707`. Copy that folder over it after a change there; the library
 inside (`files/library/ethfs-library.js`) is made from `src/protocols/ethfs/` by `apps/ethfs/build/bundle-library.mjs` in the ports repository.
 
 **What it depends on.** Nothing at runtime beyond its own files.

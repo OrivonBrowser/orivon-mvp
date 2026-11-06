@@ -19,10 +19,10 @@ function checked (value) {
   if (typeof v.id !== 'string' || v.id === '' || typeof v.at !== 'number' || !Number.isFinite(v.at)) return null
   if (typeof v.chainId !== 'number' || !Number.isSafeInteger(v.chainId)) return null
   if (v.mode !== 'file' && v.mode !== 'folder') return null
-  if (typeof v.prefix !== 'string' || v.prefix === '' || !Array.isArray(v.files) || v.files.length > MAX_FILES) return null
+  if (typeof v.prefix !== 'string' || v.prefix === '' || !Array.isArray(v.files)) return null
   /** @type {RecordedFile[]} */
   const files = []
-  for (const file of v.files) {
+  for (const file of v.files.slice(0, MAX_FILES)) {
     const f = /** @type {Record<string, unknown> | null} */ (file)
     if (typeof f !== 'object' || f === null || typeof f.filename !== 'string' || typeof f.pointer !== 'string' || !POINTER.test(f.pointer)) return null
     files.push({ filename: f.filename, pointer: f.pointer })

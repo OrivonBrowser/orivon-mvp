@@ -85,7 +85,7 @@ export function fileView (root, route, app) {
         el('dd', { text: asked.kind === 'pointer' ? 'Every byte against this address.' : 'Every byte against the address your Ethereum node says this name holds.' }),
         example !== undefined && example.license !== '' && [el('dt', { text: 'Licence' }), el('dd', { class: 'licence', text: example.license })]),
       el('div', { class: 'actions' },
-        address !== null && el('a', { class: 'btn primary', href: address, rel: 'noopener', text: 'Open eth:// address' }),
+        address !== null && el('a', { class: 'btn primary', href: address, target: '_blank', rel: 'noopener', text: 'Open eth:// address' }),
         address !== null && copyButton(address, 'Copy address'),
         el('button', { class: 'btn', type: 'button', text: 'Download', on: { click: () => { download(wrapped.bytes, mime, name ?? address ?? 'file') } } }),
         wrapped.base64 && el('a', { class: 'btn', href: fileHash(readArgument(asked), true), text: 'Show as stored' }),
