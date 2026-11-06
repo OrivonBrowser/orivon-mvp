@@ -11,7 +11,7 @@ import { KEPT_RECORDS_NOTE, numbered } from '../kept-words.js'
 import type { PageList } from '../page-rows.js'
 import { builtIn, profile } from './support.js'
 
-const caller = { page: 'integrations' as const, contents: {} as WebContents }
+const caller = { page: 'settings' as const, contents: {} as WebContents }
 const KEPT_ORIGIN = 'https://site.example'
 
 afterEach(() => { setProblemNoter(() => undefined) })

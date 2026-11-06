@@ -263,7 +263,7 @@ it('lists the site a record this version cannot read is kept for, with what it h
     const page = await openIntegrations(app, chrome, '/health')
     const kept = page.locator(`.kept-card[data-kept="${KEPT_SITE}"]`)
     await kept.waitFor()
-    expect(await page.locator('.side-item', { hasText: 'Health' }).locator('.dot.warn').count()).toBe(1)
+    expect(await page.locator('.nav-sub', { hasText: 'Health' }).locator('.dot.warn').count()).toBe(1)
     expect(await page.locator('.health-ok').count()).toBe(0)
     expect(await kept.locator('.card-name').textContent()).toBe(KEPT_SITE)
     const words = await kept.locator('.card-words').textContent() ?? ''
@@ -286,7 +286,7 @@ it('lists the site a record this version cannot read is kept for, with what it h
     // What else is not working is not the record's to say: the words of a clean page and the dot follow the cards that remain.
     const others = await page.locator('.health-card').count()
     expect(await page.locator('.health-ok').count()).toBe(others === 0 ? 1 : 0)
-    expect(await page.locator('.side-item', { hasText: 'Health' }).locator('.dot.warn').count()).toBe(others === 0 ? 0 : 1)
+    expect(await page.locator('.nav-sub', { hasText: 'Health' }).locator('.dot.warn').count()).toBe(others === 0 ? 0 : 1)
 
     const copy = readdirSync(join(dir, 'integrations')).find((name) => /^grants\.set-aside-\d+\.json$/.test(name))
     expect(copy).toBeDefined()
