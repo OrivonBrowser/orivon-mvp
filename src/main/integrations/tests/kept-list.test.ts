@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { NO_KEPT, composeKept, keepsName, scanKept, writtenList, writtenMembers } from '../kept-list.js'
+import { NO_KEPT, composeKept, countRepeats, dropKept, keepsName, keepsUnreadable, scanKept, writtenList, writtenMembers } from '../kept-list.js'
 import type { KeptShape } from '../kept-list.js'
 
 interface Item { readonly id: string, readonly n: number }
@@ -58,6 +58,29 @@ describe('a list that keeps what it cannot read', () => {
 
   it('writes a list that was never kept as the records alone', () => {
     expect(composeKept(shape, [{ id: 'a', n: 1 }], NO_KEPT).parts).toEqual(['{"id":"a","n":1}'])
+  })
+})
+
+describe('a kept item this build can read', () => {
+  it('is told from one it cannot: a repeat and an item past the limit carry their record, an unreadable item carries none', () => {
+    const { layout } = scan('{"items":[{"id":"a","n":1},{"id":"a","n":2},{"id":"b"},{"id":"c","n":3},{"id":"d","n":4}]}', { limit: { max: 2, keep: 'first' } })
+    expect(layout.kept.map((each) => each.name)).toEqual(['a', 'b', 'd'])
+    expect(layout.kept.map((each) => each.record)).toEqual([{ id: 'a', n: 2 }, undefined, { id: 'd', n: 4 }])
+    expect(layout.kept.map((each) => each.repeat)).toEqual([true, undefined, undefined])
+    expect(countRepeats(layout)).toBe(1)
+    expect(keepsName(layout, 'a')).toBe(true)
+    expect(keepsUnreadable(layout, 'a')).toBe(false)
+    expect(keepsUnreadable(layout, 'b')).toBe(true)
+  })
+
+  it('is taken back by dropKept, an unreadable item never is, and the text that is written no longer holds it', () => {
+    const { records, layout } = scan('{"items":[{"id":"a","n":1},{"id":"a","n":2},{"id":"b"},{"id":"a","n":3}]}')
+    const gone = dropKept<Item>(layout, (item) => item.id === 'a')
+    expect(gone.dropped).toBe(2)
+    expect(gone.layout.kept.map((each) => each.text)).toEqual(['{"id":"b"}'])
+    expect(composeKept(shape, records, gone.layout).parts).toEqual(['{"id":"a","n":1}', '{"id":"b"}'])
+    expect(dropKept<Item>(layout, () => false)).toEqual({ layout, dropped: 0 })
+    expect(dropKept<Item>(layout, () => true).layout.kept.map((each) => each.text)).toEqual(['{"id":"b"}'])
   })
 })
 

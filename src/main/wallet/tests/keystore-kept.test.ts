@@ -194,3 +194,60 @@ describe('a keystore file this build cannot read as a whole', () => {
     expect(walletFiles(made.walletDir)).toEqual([KEYSTORE_FILE])
   })
 })
+
+describe('an account whose id repeats an earlier one', () => {
+  /** A keystore that holds account `One` and, after it, `copies` more records of its id sealed with another phrase. */
+  async function repeated (copies = 1): Promise<{ readonly made: Made, readonly id: string, readonly repeats: readonly string[] }> {
+    const made = make()
+    await made.keystore.create({ label: 'One' })
+    const stored = JSON.parse(keystoreText(made.walletDir)) as { accounts: Array<Record<string, unknown>> }
+    const first = stored.accounts[0] ?? {}
+    const repeats = Array.from({ length: copies }, (_, at) => JSON.stringify({ ...first, label: `Repeat ${String(at)}`, sealed: sealedBytes(PHRASE_B, at + 7) }))
+    writeFileSync(join(made.walletDir, KEYSTORE_FILE), `{"version":1,"accounts":[${[JSON.stringify(first), ...repeats].join(',')}]}`)
+    return { made, id: String(first['id']), repeats }
+  }
+
+  it('goes with the account when it is removed: no second key takes the id over at the next start', async () => {
+    const { made, id } = await repeated(2)
+    const again = await reopen(made)
+    expect(again.keystore.list().map((account) => account.label)).toEqual(['One'])
+    expect((await again.keystore.remove(id)).ok).toBe(true)
+    expect(idsOf(made.walletDir)).toEqual([])
+    expect(keystoreText(made.walletDir)).not.toContain('Repeat')
+    expect((await reopen(again)).keystore.list()).toEqual([])
+  })
+
+  it('is never read by a private window that follows the file when the account is removed', async () => {
+    const { made, id } = await repeated()
+    const lent = make({ dir: made.dir, keyring: made.keyring, privateSession: true, borrowedFrom: join(made.walletDir, KEYSTORE_FILE) })
+    expect(await lent.keystore.open()).toBe('existing')
+    expect(await lent.keystore.phraseToSign(id)).toEqual(await made.keystore.phraseOf(id))
+    const normal = await reopen(made)
+    expect((await normal.keystore.remove(id)).ok).toBe(true)
+    expect(lent.keystore.list()).toEqual([])
+    expect(await lent.keystore.phraseToSign(id)).toEqual({ ok: false, reason: 'unknown-account' })
+  })
+
+  it('stays when another account is changed, and an unreadable record of the same id stays after the removal', async () => {
+    const { made, id, repeats } = await repeated()
+    const stored = (JSON.parse(keystoreText(made.walletDir)) as { accounts: unknown[] }).accounts.map((account) => JSON.stringify(account))
+    const named = `{"id":${JSON.stringify(id)},"label":"Newer","words":36,"sealed":"AAAA","kdf":"v2"}`
+    writeFileSync(join(made.walletDir, KEYSTORE_FILE), `{"version":1,"accounts":[${[...stored, named].join(',')}]}`)
+    const again = await reopen(made)
+    expect((await again.keystore.rename(id, 'Renamed')).ok).toBe(true)
+    expect(keystoreText(made.walletDir)).toContain(repeats[0] ?? '')
+    expect((await again.keystore.remove(id)).ok).toBe(true)
+    expect(keystoreText(made.walletDir)).toContain(named)
+    expect(keystoreText(made.walletDir)).not.toContain('Repeat')
+  })
+
+  it('is counted in the log, with no id and no key', async () => {
+    const { made, id } = await repeated(2)
+    const again = await reopen(made)
+    const lines = again.logged.filter((line) => line.includes('repeat'))
+    expect(lines).toHaveLength(1)
+    expect(lines[0]).toContain('2')
+    expect(lines.join('\n')).not.toContain(id)
+    expect(lines.join('\n')).not.toMatch(/sealed|AAAA/)
+  })
+})

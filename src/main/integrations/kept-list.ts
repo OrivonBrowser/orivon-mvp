@@ -12,11 +12,17 @@ export interface Written {
   readonly member?: true
 }
 
-/** An item kept as the file had it. `position` is how many readable items stood before it, and `name` the key it says it has, when it says one. */
+/**
+ * An item kept as the file had it. `position` is how many readable items stood before it, and `name` the key it says it has, when it says one.
+ * `record` is set on an item this build can read that is kept all the same, because an earlier item has its key (`repeat`) or the list is past its limit:
+ * it is the one kind of kept item a store may take back, with the record whose key it shares. An item with no `record` is never touched.
+ */
 export interface Kept {
   readonly text: string
   readonly name: string | undefined
   readonly position: number
+  readonly record?: unknown
+  readonly repeat?: true
 }
 
 /** The keys of a readable item that this build does not know, as written, and the item they belong to. */
@@ -82,12 +88,16 @@ export function writtenMembers (text: string, key: string): Written[] | undefine
 /** Reads `items` in file order: the records that hold, and the layout the kept items and the unknown keys are written back by. */
 export function scanKept<T> (shape: KeptShape<T>, items: readonly Written[], top: string): { readonly records: T[], readonly layout: KeptLayout } {
   const read = new Map<number, T>()
+  const repeats = new Map<number, T>()
   const seen = new Set<string>()
   items.forEach((item, at) => {
     const record = shape.read(item.value)
     if (record === undefined) return
     const key = shape.keyOf(record)
-    if (seen.has(key)) return
+    if (seen.has(key)) {
+      repeats.set(at, record)
+      return
+    }
     seen.add(key)
     read.set(at, record)
   })
@@ -105,7 +115,14 @@ export function scanKept<T> (shape: KeptShape<T>, items: readonly Written[], top
       indexes.push(at)
       return
     }
-    kept.push({ text: item.member === true && item.text !== undefined ? item.text : asWritten(item.text, item.value), name: shape.nameOf?.(item.value), position: records.length })
+    const readable = repeats.get(at) ?? read.get(at)
+    kept.push({
+      text: item.member === true && item.text !== undefined ? item.text : asWritten(item.text, item.value),
+      name: shape.nameOf?.(item.value),
+      position: records.length,
+      ...(readable === undefined ? {} : { record: readable }),
+      ...(repeats.has(at) ? { repeat: true as const } : {})
+    })
   })
   const carried = new Map<string, Carried>()
   if (shape.known !== undefined) {
@@ -150,5 +167,20 @@ export function composeKept<T> (shape: KeptShape<T>, records: readonly T[], layo
   return { parts, layout: { kept, order, carried, top: layout.top } }
 }
 
-/** Whether an item kept says it has `name`. */
+/** Whether an item kept says it has `name`, whether this build can read it or not: a record is never written beside it under that name. */
 export const keepsName = (layout: KeptLayout, name: string): boolean => layout.kept.some((each) => each.name === name)
+
+/** Whether an item this build cannot read says it has `name`: what it holds under that name cannot be told, so nothing is written there. */
+export const keepsUnreadable = (layout: KeptLayout, name: string): boolean => layout.kept.some((each) => each.name === name && each.record === undefined)
+
+/** How many of the items kept are readable records that an earlier item's key shadows. */
+export const countRepeats = (layout: KeptLayout): number => layout.kept.filter((each) => each.repeat === true).length
+
+/**
+ * The layout without the kept items this build can read whose record `matches`: a record taken back, or removed, must not come back from the file as a live one at
+ * the next start. An item this build cannot read is never dropped. `dropped` is how many went.
+ */
+export function dropKept<T> (layout: KeptLayout, matches: (record: T) => boolean): { readonly layout: KeptLayout, readonly dropped: number } {
+  const kept = layout.kept.filter((each) => each.record === undefined || !matches(each.record as T))
+  return kept.length === layout.kept.length ? { layout, dropped: 0 } : { layout: { ...layout, kept }, dropped: layout.kept.length - kept.length }
+}

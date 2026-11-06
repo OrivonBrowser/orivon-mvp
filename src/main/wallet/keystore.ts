@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
 import { canonicalPhrase, newPhrase } from '../../wallet/keys/mnemonic.js'
 import type { EntropyBits } from '../../wallet/keys/mnemonic.js'
-import { keepsName } from '../integrations/kept-list.js'
+import { countRepeats, dropKept, keepsName } from '../integrations/kept-list.js'
 import type { KeptLayout } from '../integrations/kept-list.js'
 import { hasRealKeyring } from '../keyring/seed-store.js'
 import type { SafeStorageLike } from '../keyring/seed-store.js'
@@ -171,7 +171,9 @@ export class Keystore {
       await this.open()
       const current = this.#held.find((each) => each.id === id)
       if (current === undefined) return refused('unknown-account')
-      if (!this.#keep(this.#held.filter((each) => each.id !== id), current.sealed !== undefined)) return refused('not-saved')
+      // The records of the file that repeat the id go with the account: left there, the next one would be read as the account of that id.
+      const layout = current.sealed === undefined ? this.#layout : dropKept<StoredAccount>(this.#layout, (account) => account.id === id).layout
+      if (!this.#keep(this.#held.filter((each) => each.id !== id), current.sealed !== undefined, layout)) return refused('not-saved')
       this.#locked.delete(id)
       return { ok: true }
     })
@@ -252,9 +254,9 @@ export class Keystore {
   }
 
   /** Holds `next` and tells the listeners, after writing the file when the change touches a sealed account. False, with nothing held, when the file could not be written. */
-  #keep (next: readonly Held[], writes: boolean): boolean {
+  #keep (next: readonly Held[], writes: boolean, layout: KeptLayout = this.#layout): boolean {
     try {
-      if (writes) this.#write(next)
+      if (writes) this.#write(next, layout)
     } catch (error) {
       this.#log(`[wallet] the keystore could not be written: ${String(error)}`)
       return false
@@ -285,12 +287,12 @@ export class Keystore {
   }
 
   /** Writes every sealed account of `next`, each as it is now held, whole and atomically, among the accounts of the file that this build cannot read. */
-  #write (next: readonly Held[]): void {
+  #write (next: readonly Held[], layout: KeptLayout = this.#layout): void {
     if (this.#borrowed) throw new Error('a borrowed keystore is never written')
     const accounts = next.flatMap((account): StoredAccount[] => account.sealed === undefined
       ? []
       : [{ id: account.id, label: account.label, createdAt: account.createdAt, words: account.words, backedUp: account.backedUp, sealed: account.sealed }])
-    const composed = composeKeystore(accounts, this.#layout)
+    const composed = composeKeystore(accounts, layout)
     mkdirSync(this.#options.dir, { recursive: true, mode: 0o700 })
     writeFileAtomic(this.#path, composed.text, 0o600)
     this.#layout = composed.layout
@@ -321,6 +323,8 @@ export class Keystore {
     this.#layout = read.layout
     if (this.#borrowed) this.#lent = new Set(read.accounts.map((account) => account.id))
     if (read.layout.kept.length > 0) this.#log(`[wallet] ${String(read.layout.kept.length)} accounts in the keystore are not ones this build can use; they are kept as the file has them`)
+    const repeats = countRepeats(read.layout)
+    if (repeats > 0) this.#log(`[wallet] ${String(repeats)} accounts in the keystore repeat the id of an earlier one; the first of each is the one used`)
     return 'existing'
   }
 
