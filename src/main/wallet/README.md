@@ -42,6 +42,8 @@ main addresses, what they hold and the last things it signed, built by `wallet-s
 | `sign-flow.ts` | `confirmAndSign`, `confirmAndCipher`: prepare, decode, screen, rate, ask, and on Confirm check the call is still wanted, then sign and log |
 | `wallet-session.ts` | `openSession`, `mustBeWanted`, `holdsSameKey`: the call's parties, its signal, and the checks made again after Confirm. It answers `internal:payments` as it answers a site, with the main address, only for a call main made through the router's internal door; the sheet is asked on the tab the call names, or over the wallet's page for a `background` call (`asking-place.ts`), and then names the site that is paid |
 | `asking-place.ts` | `placeOf`, `askingFor`: which tab a call asks on, from the sender, and when it is anchored instead (an integration's own chain, or the payments' background work) |
+| `site-nonces.ts` | the door a site's own Ethereum transaction takes its nonce through (`SiteNonces`: `claim`, and `sent` once the send ends), provided by the payments once they start; the wallet never imports the payments or their nonce ledger. Until then the nonce is the node's count |
+| `site-transaction.ts` | `placeTransaction`: before the Crypto prepares a site's `signTransaction`, takes the transaction's place after the payments of its address and puts the nonce into the transaction; the wait is logged without the address or the amount |
 | `payments-feed.ts` | the door the popover, the wallet button and the Health view read the payments in progress through, provided by the payments once they start; the wallet never imports the payments |
 | `account-specific-door.ts` | `createAccountSpecificDoor`: the one way a site's own integration (the Crypto it runs on the fly for that site alone) uses an Account. Answers `accountGetKey` and `accountOperate` only for a running on-the-fly principal, reads the site at the root of the chain, asks "Account (specific)" on the first use (or shows the notice when no Account answers) and records the grant under the load of the tab that made the call (`loadedUnder(origin, serves.sender)`), asks again about a grant it holds when that tab's page came over plain HTTP (`confirmUse`), refuses a payload type or a path an official coin uses, and has the person confirm every signature. No Electron |
 | `account-specific-grant.ts` | `createAccountSpecificGrants`: what the person let a site's own integration use of an Account, by (principal, scoped origin) with the declaration hash it was given for, in `integrations/account-specific.json` (only a remembered grant is written; memory only in a private session), and the visit's declines |
@@ -191,6 +193,20 @@ that asked, checked again after Confirm. A call nested under a site asks on that
 cancelled and the sheet is never moved. Only a chain with no site at its root, an integration's own, is anchored. An internal
 caller is refused, except the payments' runner: a call it makes for a payment's later leg carries `background` (the router sets it
 only when no tab caused the call), and that sheet is anchored, with the asker line "A payment in progress (the site)".
+
+**A site's transaction goes after the payments of its address.** The Crypto reads the node's count at the latest block, which does not count a payment that is signed or
+sent and not in a block, so a site's transaction left to it would sign at that payment's nonce and replace it. `code-providers.ts` therefore takes the nonce first
+(`site-transaction.ts`, through `site-nonces.ts`) and hands it to the Crypto and the Account as the transaction's own `nonce`; the ledger stays in the payments. The
+address of a payment in flight is waited for, for at most the ledger's longest wait and no longer than the call: a site whose address stays held by then is answered
+`unavailable` with no sheet drawn and nothing signed, and the wait is one line in the log that names neither the address nor an amount. The nonce is the node's count or
+the ledger's floor, whichever is higher, and `pending` is not read: the read profile has no such tag, and the ledger holds what the node would still be showing. When the
+floor is above the count, an earlier transaction of the address is not in a block yet and the sheet adds the row "Order: Goes after an earlier transaction from this
+address that is not in a block yet". The address stays held while the sheet is open and until the send ends (`compat-ethereum.ts` tells how it ended, and the hold otherwise
+runs out a moment after the signature), so a payment begun meanwhile does not sign behind a nonce that a Reject gives back. A nonce is given back when the Crypto refuses
+the transaction, the person rejects it or the sheet closes, and when the network certainly did not take the bytes (a refusal, no provider, the page gone before the
+send); a timeout or a closed call keeps it, because the bytes may be in a pool. A nonce is given back only while it is the last one taken, so a payment that was let in
+between leaves it used. A nonce the page names is waited for in the same way and taken for nothing. A payment's own signature names its nonce and holds the ledger's turn
+itself, so it never comes through here.
 
 **Nothing is signed for a call nobody waits for.** After Confirm `sign-flow.ts` checks the call's signal and the tab again, and
 that the Account still holds the key the sheet showed, before the key is used; a deadline, a cancel or a page that left signs

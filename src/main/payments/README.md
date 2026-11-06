@@ -57,6 +57,7 @@ executors of the direct transfer, of the Boltz swap, of THORChain and of Uniswap
 | `executors/boltz-ports.ts`, `executors/boltz-router-ports.ts` | the chain reads, the service's status and the refund signature the Boltz executor needs, and the ports over the router's internal door (`BTC_NET_0_1`, `BOLTZ_NET_0_1`, `BTC_0_1`) that fill them |
 | `executors/nonce-ledger.ts` | Ethereum nonces given out one at a time per paying address and chain, and the hold that keeps a payment from the same address waiting while one is signed or sent and not in a block |
 | `executors/ethereum-holds.ts` | the hold every Ethereum leg keeps on its paying address from its signature until a block shows it: how it is taken, renewed after every step, restored at a restart and let go |
+| `site-nonces.ts` | `createSiteNonces`: the nonce ledger as a site's own Ethereum transaction takes it (provided to the wallet's door, `../wallet/site-nonces.ts`): waits for the payments of the address, takes the nonce after the floor, holds the address while the person decides and for the send, and gives the nonce back |
 | `executors/uniswap.ts` | `createUniswapExecutor`: prices again, lets Permit2 take exactly the cap when the input is a token, and signs the router call |
 | `executors/uniswap-ports.ts` | `createCallPort`: `eth_call` through the light client's proven read for the paying site; an answer it did not prove is no answer |
 | `executors/ports.ts` | the ports an executor reaches the world through, so it runs under plain tests with fakes |
@@ -173,6 +174,13 @@ step that gave it; every step gives it again, so a leg that stays signed or sent
 or `done`), when the leg fails or is given up (`abandon`, or the runner letting go of it with `release`), or when it runs out. `adopt` holds the address again for a leg
 taken up at a restart that is signed or sent and not in a block, and the hold then runs out a grace and a margin after the launch if no step follows. An allowance that
 is sent and not yet mined is covered only by the hold of the leg it was sent for.
+
+**A site's own transaction takes its nonce from the same ledger** (`site-nonces.ts`). A site's `eth_sendTransaction` signs through the wallet, whose Crypto reads the count at the latest block, so left to
+itself it would sign at the nonce of a payment that is sent and not in a block and replace it. The wallet's door asks the ledger for the nonce instead: inside the ledger's turn, after
+the holds are let go or run out, the nonce is the higher of the node's count and the floor; it is taken, and held on the ledger's own clock until the person has answered. The wallet is
+given the number and nothing else, and a payment's own signature does not come through the door. A signed transaction keeps the address held for a moment, until the wallet tells how its send ended; a send
+the network certainly did not take gives the nonce back, as a leg the network refused does. The ledger only lowers its floor for the last nonce taken, so a nonce given back after a later one was taken
+stays used.
 
 **A leg whose record says it sent a step is never begun again** (`runner-attempts.ts`). A swap on Uniswap whose token needs an allowance, and a leg of an installed
 facilitator that takes a token in (the earlier steps of such a leg are allowances of that token), send those transactions from `start`, before the leg returns its own. The runner is told of each before

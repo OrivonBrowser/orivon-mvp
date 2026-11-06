@@ -14,6 +14,7 @@ import { runPhase } from '../support/e2e-helpers.js'
 import { captureState, checkState, prepareWindow, type Rect } from '../support/qa-visual.js'
 import { popoverShown, waitFor } from '../support/smoke-helpers.mjs'
 import { NO_ROUTE_WORDS, LINK_NOTICE_TITLE, noticeQuestion } from '../../src/main/wallet/bitcoin-link-plan.js'
+import { GOES_AFTER } from '../../src/main/wallet/site-transaction.js'
 import { answerQuestion, askDevQuestion, devQuestionResults, noNativeDialogs, panelFits, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { PANEL_SPEC, PANEL_URL, launchPanelSite, pageAt, windowViews } from '../integrations/panel-support.js'
 import { HID_PANEL_URL, askFromPanel, launchHidSite, openHidPanelSheet, plugKey } from '../integrations/hid-panel-support.js'
@@ -74,6 +75,21 @@ const SEVERE: ConfirmSpec = {
   body: { kind: 'shell' }
 }
 
+/** A site's transaction that goes behind an earlier transaction of its address: the wallet's rows, and the shell's own row about the order after them. */
+const QUEUED: ConfirmSpec = {
+  asker: { kind: 'site', origin: 'https://bisq.eth', scoreLevel: 4, provider: 'Attila' },
+  verb: 'sign a transaction',
+  code: 'ETH_0_1',
+  facts: {
+    headline: 'Send 0.50 ETH to 0x12ab...90ef',
+    rows: [{ label: 'Network', value: 'Ethereum' }, { label: 'Fee', value: 'about 0.0004 ETH' }, { label: 'Nonce', value: '8' }, GOES_AFTER],
+    chips: []
+  },
+  operationScore: 'not rated',
+  risk: 'high',
+  body: { kind: 'shell' }
+}
+
 /** What the built-in wallet puts to a person who clicked a bitcoin: link, as the wallet's own call builds it: the amount and the address the link states, what comes back, and the link's words in the request's own box. */
 const BITCOIN_LINK: ConfirmSpec = {
   asker: { kind: 'site', origin: 'https://shop.example', scoreLevel: 3, provider: 'Attila' },
@@ -116,6 +132,12 @@ for (const scheme of SCHEMES) {
             name: `confirm-sheet-severe-${scheme}`,
             spec: SEVERE,
             expected: 'The page dimmed the same way, with a sheet whose stripe is red and whose pill "Severe" carries a small circled mark. The header reads "https://claim-airdrop.example", a grey shield badge "Not rated", "asks you to let it spend all your USDC" and, at the right, "Operation L1". The bold headline reads "Let 0x9f..21 spend all your USDC, with no limit", then a plain row "Spender  0x9f4c...a321", a dashed box "From the request" with the monospace rows "Token  USDC" and "Allowance  Unlimited", then two red chips, "Unlimited allowance" and "Address never seen before", each with a small circled mark. The accepting button reads "Sign (press twice)". The whole sheet fits in the tab area without a scrollbar and nothing overlaps.'
+          },
+          {
+            name: `confirm-sheet-queued-${scheme}`,
+            spec: QUEUED,
+            action: 'Opened a page and put to it the confirmation of a site\'s transaction that goes after an earlier transaction of the same address (the rows the wallet adds), then waited out the sheet\'s guard.',
+            expected: 'The page "Bisq exchange" dimmed the same way, with a sheet whose facts strip has a red stripe on its left edge and a red pill "High risk" at the right of its bold headline "Send 0.50 ETH to 0x12ab...90ef". The header reads "https://bisq.eth", a green shield badge "L4 · Attila", "asks you to sign a transaction" and, at the right, "Operation not rated". Four plain rows in the shell\'s own labels, none of them in the dashed "From the request" box: "Network  Ethereum", "Fee  about 0.0004 ETH", "Nonce  8" and "Order  Goes after an earlier transaction from this address that is not in a block yet" (the last may wrap onto a second line inside the strip). No chip. The accepting button reads "Sign (press twice)" in the accent colour and "Reject" is outlined. Nothing overlaps or is cut off.'
           },
           {
             name: `bitcoin-link-sheet-${scheme}`,

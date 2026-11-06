@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { factsFromLine, UNREADABLE_FACTS, withNotes, withWarnings } from '../confirm-facts.js'
+import { factsFromLine, UNREADABLE_FACTS, withNotes, withRows, withWarnings } from '../confirm-facts.js'
 
 describe('the facts of a decoder line written as parts', () => {
   it('is a headline, the warnings as chips and the labelled rows', () => {
@@ -87,6 +87,20 @@ describe('notes that came with the request', () => {
   it('change nothing when there are none', () => {
     const facts = { headline: 'h', rows: [], chips: [] }
     expect(withNotes(facts, [])).toBe(facts)
+  })
+})
+
+describe('the rows the shell adds about a request', () => {
+  const order = { label: 'Order', value: 'Goes after an earlier transaction' }
+
+  it('follow the rows the decoder read and come before the request\'s own notes, drawn as the shell\'s and never marked as the payload\'s', () => {
+    const facts = withNotes(withRows({ headline: 'h', rows: [{ label: 'Fee', value: '1 sat' }], chips: [] }, [order]), [{ label: 'Note', value: 'x' }])
+    expect(facts.rows).toEqual([{ label: 'Fee', value: '1 sat' }, order, { label: 'Note', value: 'x', payload: true }])
+  })
+
+  it('change nothing when there are none', () => {
+    const facts = { headline: 'h', rows: [], chips: [] }
+    expect(withRows(facts, [])).toBe(facts)
   })
 })
 
