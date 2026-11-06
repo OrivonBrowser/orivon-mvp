@@ -52,10 +52,9 @@ function revertData (error: unknown): Uint8Array | undefined {
 }
 
 /**
- * `provider` as an `EthfsReader`. `emptied` collects the addresses a node answered with no code at all, which a File that does not
- * exist and a node that holds no state look alike by: the caller tells them apart by what it knows of the node.
+ * `provider` as an `EthfsReader`.
  */
-export function readerOver (provider: EthfsProvider, call: ReadCall, emptied: Set<string> = new Set()): EthfsReader {
+export function readerOver (provider: EthfsProvider, call: ReadCall): EthfsReader {
   const ask = async (method: string, params: readonly unknown[]): Promise<unknown> => await provider.request({ method, params, ...call })
   return {
     async call (transaction, block) {
@@ -68,9 +67,7 @@ export function readerOver (provider: EthfsProvider, call: ReadCall, emptied: Se
       }
     },
     async getCode (address, block) {
-      const code = bytesOf(await ask('eth_getCode', [address, block ?? 'latest']), `eth_getCode for ${address}`)
-      if (code.length === 0) emptied.add(address.toLowerCase())
-      return code
+      return bytesOf(await ask('eth_getCode', [address, block ?? 'latest']), `eth_getCode for ${address}`)
     },
     async getStorageAt (address, slot, block) {
       return bytesOf(await ask('eth_getStorageAt', [address, slot, block ?? 'latest']), `eth_getStorageAt for ${address}`)

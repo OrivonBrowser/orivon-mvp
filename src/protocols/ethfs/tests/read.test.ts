@@ -140,7 +140,7 @@ describe('a node that answers wrongly', () => {
     const notBytes = { ...reader, getCode: async () => '0x00' as unknown as Uint8Array }
     expect(await reasonOf(readEthfsFile(notBytes, { filename: 'snake.svg' }))).toBe('bad-answer')
     const huge = { ...reader, getCode: async () => new Uint8Array(0x6001 + 1) }
-    expect(await reasonOf(readEthfsFile(huge, { filename: 'snake.svg' }))).toBe('too-large')
+    expect(await reasonOf(readEthfsFile(huge, { filename: 'snake.svg' }))).toBe('bad-answer')
   })
 
   it('finds no file under a filename nothing was written to', async () => {

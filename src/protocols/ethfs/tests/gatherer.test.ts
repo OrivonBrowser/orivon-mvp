@@ -149,8 +149,18 @@ describe('a node that answers wrongly', () => {
     chain.codes.set(pointer, new Uint8Array([0, 9, 9]))
     const second = new FakeNode(chain)
     const failure = await failureOf(gathererOver(new FakeNode(chain).entry('Helios', true), second.entry('Second')).mount('n', [recordFor(pointer)]))
-    expect(failure.failure).toBe('unverifiable')
+    expect(failure).toMatchObject({ failure: 'unsupported', sourceFault: false })
     expect(second.asked).toHaveLength(0)
+  })
+
+  it('has the next node asked when an unproven one answers code longer than any contract can hold', async () => {
+    const { chain, pointer } = chainWith(encodeUpload(PAGE, 'page.html').content, 20)
+    const liar = new FakeNode(chain)
+    liar.lies.set(pointer, new Uint8Array(0x6002))
+    const honest = new FakeNode(chain)
+    const site = await gathererOver(liar.entry('Liar'), honest.entry('Honest')).mount('n', [recordFor(pointer)])
+    expect(await textOf(site)).toBe(new TextDecoder().decode(PAGE))
+    expect(honest.asked.length).toBeGreaterThan(0)
   })
 
   it('accepts a file that takes part of a contract when the node proves its answers, and asks the next node when it does not', async () => {

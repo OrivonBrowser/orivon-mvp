@@ -37,8 +37,11 @@ function ethfsRecord (records: readonly NameRecord[]): { readonly record: NameRe
 }
 
 /** What a refusal of the library means to the load. A node's bad answer is the node's fault; a file this build does not read is not. */
-function failureOfRefusal (refusal: EthfsRefused, fileMissing: boolean): ResolutionError {
-  if (refusal.reason === 'mismatch' && fileMissing) return new ResolutionError('not-found', 'no EthFS file is stored at that address')
+function failureOfRefusal (refusal: EthfsRefused, proven: boolean): ResolutionError {
+  // A node that proves its answers cannot have altered them, so bytes that fail the file's own check mean the file is not stored the way EthFS writes one.
+  if (proven && (refusal.reason === 'mismatch' || refusal.reason === 'out-of-bounds')) {
+    return new ResolutionError('unsupported', `this EthFS file is not stored the way EthFS writes one: ${refusal.message}`)
+  }
   switch (refusal.reason) {
     case 'mismatch': case 'bad-answer': case 'out-of-bounds':
       return new ResolutionError('unverifiable', `an Ethereum node sent bytes that are not the file's own (${refusal.message}), so none were used`, true)
@@ -53,9 +56,9 @@ function failureOfRefusal (refusal: EthfsRefused, fileMissing: boolean): Resolut
   }
 }
 
-function failureOf (error: unknown, emptied: ReadonlySet<string>, pointer: string): ResolutionError {
+function failureOf (error: unknown, proven: boolean): ResolutionError {
   if (error instanceof ResolutionError) return error
-  if (error instanceof EthfsRefused) return failureOfRefusal(error, emptied.has(pointer))
+  if (error instanceof EthfsRefused) return failureOfRefusal(error, proven)
   return new ResolutionError('unavailable', error instanceof Error ? error.message : String(error))
 }
 
@@ -77,10 +80,10 @@ export function createEthfsGatherer (options: EthfsGathererOptions): DataGathere
   const log = options.log ?? (() => {})
 
   /** One read through one node, at the one block it has: the file, decoded. */
-  async function readVia (entry: EthfsNode, pointer: string, signal: AbortSignal, deadlineAt: number, emptied: Set<string>): Promise<Uint8Array> {
+  async function readVia (entry: EthfsNode, pointer: string, signal: AbortSignal, deadlineAt: number): Promise<Uint8Array> {
     const call = { signal, deadlineAt }
     const block = await latestBlockTag(entry.provider, call)
-    const read = await readEthfsFile(readerOver(entry.provider, call, emptied), { pointer }, { block, signal, limits, allowUnverifiable: entry.proven })
+    const read = await readEthfsFile(readerOver(entry.provider, call), { pointer }, { block, signal, limits, allowUnverifiable: entry.proven })
     return fileOfStored(read.bytes, limits.maxDecodedBytes)
   }
 
@@ -102,15 +105,14 @@ export function createEthfsGatherer (options: EthfsGathererOptions): DataGathere
         const left = nodes.length - index
         const share = left <= 1 ? undefined : subDeadlineMs(deadlineAt - Date.now(), left)
         const limited = share === undefined ? undefined : deadlineSignal(signal, share)
-        const emptied = new Set<string>()
         try {
-          const work = readVia(entry, pointer, limited?.signal ?? signal, share === undefined ? deadlineAt : Date.now() + share, emptied)
+          const work = readVia(entry, pointer, limited?.signal ?? signal, share === undefined ? deadlineAt : Date.now() + share)
           file = await (limited === undefined ? work : unlessAborted(work, limited.timeout))
           break
         } catch (error) {
           signal.throwIfAborted()
           const timedOut = limited?.timeout.aborted === true && !signal.aborted
-          const failure = timedOut ? new ResolutionError('unavailable', `${entry.name} did not answer within ${String(Math.round((share ?? 0) / 100) / 10)} s`) : failureOf(error, emptied, pointer)
+          const failure = timedOut ? new ResolutionError('unavailable', `${entry.name} did not answer within ${String(Math.round((share ?? 0) / 100) / 10)} s`) : failureOf(error, entry.proven)
           if (isFinal(failure, entry)) throw failure
           log(`ethfs: ${entry.name} could not serve a file (${failure.failure}); asking the next Ethereum node`)
           failures.push(failure)
