@@ -209,14 +209,14 @@ for (const scheme of SCHEMES) {
           action: 'Started a profile with an installed Account, opened orivon://settings/integrations at its Accounts list and waited for the three rows.'
         })
 
-        await page.locator('.side-item', { hasText: 'Crypto' }).dispatchEvent('click')
+        await page.locator('.nav-sub', { hasText: 'Crypto' }).dispatchEvent('click')
         await page.waitForSelector('.type-title:text-is("Crypto")')
         await state(check, app, `integrations-crypto-${scheme}`, {
           expected: 'orivon://settings/integrations is open on "Crypto": "Crypto" selected among the types nested under Integrations in the Settings sidebar, the heading "Crypto" and the grey line "One integration answers each coin\'s rules. The others stay idle.". Under it a group for each coin, headed by small grey words such as "Bitcoin · BTC_0_1", each over a framed list. Under the Bitcoin heading two rows: "Orivon Bitcoin" with the grey line "Built in" and a green "Default" pill at its right, and "Other Bitcoin" with the grey line "site.example", the grey word "Idle" and a plain button "Make default". Every row has a status with a small dot and a round "more" button. Nothing overlaps or is cut.',
           action: 'Opened the Crypto list of the same profile, which holds a Bitcoin rival installed beside the built-in one.'
         })
 
-        await page.locator('.side-item', { hasText: 'Address lists' }).dispatchEvent('click')
+        await page.locator('.nav-sub', { hasText: 'Address lists' }).dispatchEvent('click')
         await page.waitForSelector('.type-title:text-is("Address lists")')
         await state(check, app, `integrations-address-lists-${scheme}`, {
           expected: 'orivon://settings/integrations is open on "Address lists": "Address lists" selected among the types nested under Integrations in the Settings sidebar, the heading "Address lists" and the grey line "Which addresses sites see for each coin.". Under it a group for each coin, headed by small grey words such as "Ethereum · ETH_0_1". Under that heading three rows without a grip: "Ethereum (MetaMask path)" over the grey line "m/44\'/60\'/0\'/0/i · Built in" with a green "Default" pill, then "Ledger Live path" over "m/44\'/60\'/i\'/0/0 · Built in" and "Legacy path" over "m/44\'/60\'/0\'/i · Built in", each of those with a plain button "Make default". Every row ends with a switch (on) and a round "more" button. Nothing overlaps or is cut.',

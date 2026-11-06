@@ -62,8 +62,8 @@ it('lists the types with their counts and the built-ins under their key, in thei
     expect(await page.locator('.nav-sub[aria-current="page"] .nav-label').textContent()).toBe('Network nodes')
     expect(await page.locator('.nav-sub', { hasText: 'Network nodes' }).locator('.nav-count').textContent()).toBe(String(await countHeld(app, 'network-node')))
     expect(await page.locator('.nav-sub', { hasText: 'Dashboard' }).locator('.nav-count').textContent()).toBe(String(await countHeld(app, 'dashboard')))
-    expect(await page.locator('h1').textContent()).toBe('Integrations')
-    expect(await page.locator('.subtitle').textContent()).toBe('What your browser uses for each job. Sites ask for these; you choose who answers.')
+    expect(await page.locator('.integrations-head h2').textContent()).toBe('Integrations')
+    expect(await page.locator('.integrations-head .intro').textContent()).toBe('What your browser uses for each job. Sites ask for these; you choose who answers.')
     expect(await page.locator('.type-title').textContent()).toBe('Network nodes')
     expect(await page.locator('.type-blurb').textContent()).toBe('Network nodes reach blockchains and storage networks for your sites. The first one that answers is used.')
 
@@ -197,7 +197,7 @@ it('switches a row off and on, goes back to the built-in on a second press, and 
 
     await page.locator('.nav-sub', { hasText: 'Dashboard' }).click()
     expect(await page.locator('.type-title').textContent()).toBe('Dashboard')
-    expect(new URL(page.url()).pathname).toBe('/type/dashboard')
+    expect(new URL(page.url()).pathname).toBe('/integrations/type/dashboard')
     expect(await row(page, 'Calm tab').getByRole('button', { name: 'Make Calm tab the default' }).count()).toBe(1)
     await row(page, 'Calm tab').getByRole('button', { name: 'Make Calm tab the default' }).click()
     expect(await waitFor(async () => (await row(page, 'Calm tab').locator('.default-badge').count()) === 1)).toBe(true)

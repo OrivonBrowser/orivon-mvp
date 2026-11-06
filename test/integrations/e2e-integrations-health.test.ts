@@ -75,7 +75,7 @@ it('makes a card for the IPFS node when its row is Off in Loading, with Details,
     expect(await buttons(page, IPFS_NODE)).toEqual(['Details'])
 
     await ipfs.getByRole('button', { name: /^Details/ }).click()
-    expect(await waitFor(() => new URL(page.url()).pathname === `/entry/${encodeURIComponent(IPFS_NODE)}`)).toBe(true)
+    expect(await waitFor(() => new URL(page.url()).pathname === `/integrations/entry/${encodeURIComponent(IPFS_NODE)}`)).toBe(true)
     expect(await page.locator('h2.type-title').textContent()).toBe("Orivon's IPFS node")
 
     await page.locator('.nav-sub', { hasText: 'Loading' }).click()
