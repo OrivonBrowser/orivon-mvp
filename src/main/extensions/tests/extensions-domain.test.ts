@@ -66,7 +66,7 @@ function buildDeps (overrides: Partial<ExtensionsDomainDeps> = {}): { deps: Exte
 }
 
 describe('extensionsDomain', () => {
-  it('is for the Integrations page and no other', () => {
+  it('is for the Settings page and no other', () => {
     expect(extensionsDomain(buildDeps().deps).pages).toEqual(['settings'])
   })
 

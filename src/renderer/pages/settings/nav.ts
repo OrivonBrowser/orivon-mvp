@@ -7,6 +7,11 @@ import { accessibilityIcon, appearanceIcon, appsIcon, bugIcon, compassIcon, deve
 import type { Section, SectionPlace } from './model.js'
 import { pathFor } from './router.js'
 
+/** What the sidebar last scrolled to is the shown place of the current section: a redraw of the same place leaves the scroll alone. */
+export function shownPlaceKey (sectionId: string, places: readonly SectionPlace[]): string {
+  return `${sectionId}:${places.find((place) => place.current)?.id ?? ''}`
+}
+
 export const NAV_ICON: Readonly<Record<string, () => SVGSVGElement>> = {
   appearance: appearanceIcon,
   search: searchGlassIcon,

@@ -63,6 +63,10 @@ describe('the integrations domain: what it lists', () => {
     expect(await equipped({ type: 'context' })).toEqual({ isPrivate: false, canAddFromSite: true, canFindOne: true, canFindSource: true, canReportProblem: true })
   })
 
+  it('answers the Settings page and no other', () => {
+    expect(domainOver(open()).pages).toEqual(['settings'])
+  })
+
   it('offers no add from a site in a private window, whatever the build has', async () => {
     const ask = domainOver(open(profile(), true), { installFrom: async () => ({ ok: true }) })
     expect(await ask({ type: 'context' })).toMatchObject({ isPrivate: true, canAddFromSite: false })

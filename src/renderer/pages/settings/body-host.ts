@@ -31,7 +31,7 @@ export class BodyHost {
   private rest = ''
 
   /** `onPlaces` runs when the body gives the sidebar a new list of its places. */
-  constructor (private readonly content: HTMLElement, private readonly address: BodyAddress, private readonly onPlaces: () => void = () => {}) {}
+  constructor (private readonly content: HTMLElement, private readonly address: BodyAddress, private readonly onPlaces: () => void = () => {}, private readonly onShowSection: (section: string, rest: string) => void = () => {}) {}
 
   /** The places the body of `section` has given the sidebar, none unless that body is the one on show. */
   placesOf (section: Section): readonly SectionPlace[] {
@@ -81,7 +81,13 @@ export class BodyHost {
       },
       go: (rest) => { move(rest, this.address.push) },
       replace: (rest) => { move(rest, this.address.replace) },
-      scrollToTop: () => { if (alive()) this.content.scrollTop = 0 },
+      scrollToTop: () => {
+        if (!alive()) return
+        this.content.scrollTop = 0
+        // Under 760px the document scrolls, not `.content`.
+        if (typeof document !== 'undefined') document.scrollingElement?.scrollTo(0, 0)
+      },
+      showSection: (target, rest = '') => { if (alive()) this.onShowSection(target, rest) },
       places: (places) => {
         if (!alive()) return
         visit.places = places

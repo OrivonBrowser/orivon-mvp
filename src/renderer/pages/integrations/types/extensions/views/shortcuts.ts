@@ -87,7 +87,7 @@ function noticeBox (group: ExtensionGroup, command: CommandRow, notice: Notice, 
       textContent: action.label,
       onclick: () => {
         if (action.kind === 'settings') {
-          void internalBridge().request('pages', { type: 'open', page: 'settings', path: '/shortcuts' })
+          ctx.showSection('shortcuts')
           return
         }
         const key = rowKey(group.id, command.name)

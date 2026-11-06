@@ -6,6 +6,8 @@ export interface PageContext {
   request: <T>(type: string, body?: object) => Promise<T>
   /** A path of this UI, such as `pathFor('details', id)`. */
   navigate: (path: string) => void
+  /** Another section of Settings shows `rest`, in place. */
+  showSection: (section: string, rest?: string) => void
   /** The address now: path, query and hash, as a link to it would read. */
   address: () => string
   /** Draws the view again with fresh data, keeping what it shows until the data arrives. */

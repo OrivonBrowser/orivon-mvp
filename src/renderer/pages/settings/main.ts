@@ -7,7 +7,7 @@ import { h, replaceChildren } from '../shared/dom.js'
 import { onArmEnded } from '../shared/armed.js'
 import { BodyHost, pageTitle } from './body-host.js'
 import type { Row, Section } from './model.js'
-import { groupLabelFor, NAV_ICON, placeLink } from './nav.js'
+import { groupLabelFor, NAV_ICON, placeLink, shownPlaceKey } from './nav.js'
 import { pathFor, placeFor, rowFromHash } from './router.js'
 import { renderRow } from './rows.js'
 import { searchRows } from './search.js'
@@ -20,12 +20,14 @@ const isShown = (row: Row): boolean => row.visible?.(state) ?? true
 
 const nav = h('ul', { className: 'nav-list' })
 const content = h('main', { className: 'content', tabIndex: -1 })
+// The place the sidebar last scrolled to, so a redraw of the same place leaves the scroll alone.
+let lastShownKey = ''
 const search = h('input', { className: 'text search', type: 'search', placeholder: 'Search settings', autocomplete: 'off', spellcheck: false })
 search.setAttribute('aria-label', 'Search settings')
 const bodies = new BodyHost(content, {
   push: (path) => { history.pushState(null, '', path) },
   replace: (path) => { history.replaceState(null, '', path) }
-}, () => { renderNav() })
+}, () => { renderNav() }, (id, rest) => { state.showSection(id, rest) })
 
 // Set once the state has loaded: some sections are built from what main reports.
 let sections: readonly Section[] = []
@@ -109,7 +111,11 @@ function renderNav (): void {
   replaceChildren(nav, ...items)
   if (focused !== undefined) nav.querySelector<HTMLElement>(`[data-nav="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true })
   // A strip that scrolls sideways keeps the current section in view.
-  nav.querySelector('.nav-item.current')?.scrollIntoView({ block: 'nearest', inline: 'center' })
+  const shownKey = shownPlaceKey(current.id, bodies.placesOf(current))
+  if (shownKey !== lastShownKey) {
+    lastShownKey = shownKey
+    ;(nav.querySelector('.nav-sub[aria-current="page"]') ?? nav.querySelector('.nav-item.current'))?.scrollIntoView({ block: 'nearest', inline: 'center' })
+  }
 }
 
 function render (): void {
@@ -159,7 +165,7 @@ function go (section: Section, rowId?: string, rest = ''): void {
   bodies.arrive(section, rest)
   highlight = rowId ?? null
   render()
-  if (rowId === undefined) content.scrollTop = 0
+  if (rowId === undefined || section.body !== undefined) content.scrollTop = 0
 }
 
 /** An address ending `#<row id>` (Clear browsing data's shortcut) shows that row, marks it and gives it the keyboard. The hash is then dropped, so asking for the same row again is a new navigation. */

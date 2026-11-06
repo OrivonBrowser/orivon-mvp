@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { BodyHost, pageTitle } from '../settings/body-host.js'
 import type { Section, SectionBody, SectionNav, SectionPlace } from '../settings/model.js'
+import { shownPlaceKey } from '../settings/nav.js'
 import { listedSections } from '../settings/sections/index.js'
 
 class FakeContent {
@@ -189,6 +190,28 @@ describe('the places of a section body', () => {
     expect(content.scrollTop).toBe(0)
     expect(scrollTo).not.toHaveBeenCalled()
   })
+
+  it('scrolls the document too, which is what scrolls under 760px', () => {
+    const scrollTo = vi.fn()
+    const { host, bodyOf, navs } = setup()
+    vi.stubGlobal('document', { createElement: () => ({}), scrollingElement: { scrollTo } })
+    host.show(bodyOf('places'))
+    navs['places']?.scrollToTop()
+    expect(scrollTo).toHaveBeenCalledExactlyOnceWith(0, 0)
+  })
+
+  it('shows another section of Settings through the page, and not once its own section is left', () => {
+    const shown: Array<[string, string]> = []
+    const { content, bodyOf, navs } = setup()
+    const host = new BodyHost(content as unknown as HTMLElement, { push: () => {}, replace: () => {} }, () => {}, (id, rest) => { shown.push([id, rest]) })
+    host.show(bodyOf('places'))
+    const nav = navs['places']
+    nav?.showSection('shortcuts')
+    nav?.showSection('web3', '/loading')
+    host.show(PLAIN)
+    nav?.showSection('late')
+    expect(shown).toEqual([['shortcuts', ''], ['web3', '/loading']])
+  })
 })
 
 describe('the sidebar places of a section body', () => {
@@ -245,5 +268,16 @@ describe('the sections listed', () => {
     const body: Section = { id: 'places', title: 'Places', rows: [], body: () => () => {} }
     const withRows: Section = { id: 'rows', title: 'Rows', rows: [{ id: 'r', label: 'R', control: { type: 'info', text: () => '' } }] }
     expect(listedSections([PLAIN, body, withRows])).toEqual([body, withRows])
+  })
+})
+
+describe('the place the sidebar scrolls to', () => {
+  const link = (id: string, current: boolean): SectionPlace => ({ id, label: id, rest: `/${id}`, current })
+
+  it('is the same key for a redraw of the same place, and another when the shown place changes', () => {
+    const health = [link('type/node', false), link('health', true)]
+    expect(shownPlaceKey('integrations', health)).toBe(shownPlaceKey('integrations', [...health]))
+    expect(shownPlaceKey('integrations', [link('type/node', true), link('health', false)])).not.toBe(shownPlaceKey('integrations', health))
+    expect(shownPlaceKey('integrations', [])).not.toBe(shownPlaceKey('web3', []))
   })
 })

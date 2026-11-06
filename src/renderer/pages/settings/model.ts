@@ -67,6 +67,8 @@ export interface SectionNav {
   readonly replace: (rest: string) => void
   /** The page scrolls inside `.content`, so the window never does. */
   readonly scrollToTop: () => void
+  /** Another section of Settings shows `rest`, in this page, without loading it again. */
+  readonly showSection: (section: string, rest?: string) => void
   /** The places of this section the sidebar lists under its name, replacing the last list. An empty list draws none. */
   readonly places: (places: readonly SectionPlace[]) => void
 }

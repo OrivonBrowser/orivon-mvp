@@ -61,6 +61,7 @@ export function mountIntegrations (root: HTMLElement, host: Host): () => void {
       navigate,
       address: () => addressOfRest(host.rest()),
       openPage: (page, path) => { void state.openPage(page, path) },
+      showSection: (section, rest) => { host.showSection(section, rest) },
       refresh: () => { void reload() },
       repaint: () => { gate.request(() => { redrawKeepingFocus(root, draw) }) },
       holdRedraws: () => gate.hold(),

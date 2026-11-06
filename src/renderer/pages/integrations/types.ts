@@ -102,6 +102,8 @@ export interface PageContext {
   address: () => string
   /** Takes the person to another of the browser's pages, through main. */
   openPage: (page: string, path: string) => void
+  /** Another section of the page that holds this UI shows `rest`, without loading the page again. */
+  showSection: (section: string, rest?: string) => void
   /** Fetches the registry again and draws; a view calls it once main has changed something. */
   refresh: () => void
   /** Draws again from what the page holds, for a change that is only the page's own (an armed button). */
@@ -164,6 +166,7 @@ export interface Host {
   readonly go: (rest: string) => void
   readonly replace: (rest: string) => void
   readonly scrollToTop: () => void
+  readonly showSection: (section: string, rest?: string) => void
   readonly places: (places: readonly PlaceLink[]) => void
 }
 
