@@ -3,7 +3,7 @@
 
 import { parseStandardCode } from '../../broker/policy/standard-code.js'
 import type { ProviderOutcomes } from '../../integrations/strikes.js'
-import type { UseRouter } from '../../broker/use-contracts.js'
+import type { UseBudgets, UseRouter } from '../../broker/use-contracts.js'
 import type { StandardRegistryView } from '../../standards/registry.js'
 import { createCallTracker, type CallTracker } from './call-tracker.js'
 import { createConnectionLevels, type ConnectionLevels } from './connection-levels.js'
@@ -65,6 +65,8 @@ export interface StandardsService {
   readonly served: ServedNotes
   /** Tells `outcomes` which provider answered each call and which missed its deadline. The router asks at each call; none until this is called. */
   observe (outcomes: ProviderOutcomes | undefined): void
+  /** Where the router finds the daily budgets of metered groups, asked at each call; a metered call is `unavailable` until it answers. */
+  budgetsFrom (source: (() => UseBudgets | undefined) | undefined): void
 }
 
 export interface StandardsServiceOptions {
@@ -127,7 +129,8 @@ export function createStandardsService ({ registry = liveRegistry(), now = Date.
   const tracker = createCallTracker({ now })
   const providers = createProviderBook(registry.view)
   let watching: ProviderOutcomes | undefined
-  const router = createStandardRouter({ registry: registry.view, providers, now, tracker, outcomes: () => watching })
+  let budgets: (() => UseBudgets | undefined) | undefined
+  const router = createStandardRouter({ registry: registry.view, providers, now, tracker, outcomes: () => watching, budgets: () => budgets?.() })
   return {
     registry,
     view: registry.view,
@@ -137,6 +140,7 @@ export function createStandardsService ({ registry = liveRegistry(), now = Date.
     connectionLevels: createConnectionLevels(),
     providers,
     served: createServedNotes(),
-    observe: (outcomes) => { watching = outcomes }
+    observe: (outcomes) => { watching = outcomes },
+    budgetsFrom: (source) => { budgets = source }
   }
 }

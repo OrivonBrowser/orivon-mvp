@@ -12,10 +12,12 @@ import type { ProviderOutcomes } from '../../integrations/strikes.js'
 import { streamChecker } from '../../standards/call-shape.js'
 import { isStreamResult, type FunctionSpec, type StandardModule } from '../../standards/module-format.js'
 import type { StandardRegistryView } from '../../standards/registry.js'
-import type { RoutedStream, UseCall, UseRouter } from '../../broker/use-contracts.js'
+import type { RoutedStream, UseBudgets, UseCall, UseRouter } from '../../broker/use-contracts.js'
 import type { CallTracker } from './call-tracker.js'
 import { BUCKET_CAPACITY, REFILL_PER_SECOND, createRateBuckets } from './rate-buckets.js'
+import { createInFlight } from './in-flight.js'
 import { openStream, replayFirst } from './stream-session.js'
+import { startMetering, type MeteredCall } from './use-metering.js'
 
 export { BUCKET_CAPACITY, REFILL_PER_SECOND }
 
@@ -125,6 +127,8 @@ export interface StandardRouterOptions {
   readonly tracker?: CallTracker | undefined
   /** Who hears which provider answered and which missed its deadline. Read at each call, because what keeps the record starts after the router. */
   readonly outcomes?: (() => ProviderOutcomes | undefined) | undefined
+  /** The daily budgets of metered groups, read at each call because the broker that holds them starts after the router. */
+  readonly budgets?: (() => UseBudgets | undefined) | undefined
 }
 
 /** A deadline shorter than this says nothing against the provider that missed it: a nested call near the end of its chain has little time left. */
@@ -173,6 +177,8 @@ interface Admitted {
   readonly found: Declared
   readonly list: readonly CodeProvider[]
   readonly heldKey: string
+  /** Set for a call of a metered function by a holder of a grant: what it used is counted against that grant's budget. */
+  readonly metered: MeteredCall | null
 }
 
 /** The last label of a name in lower case with a dot before it, or null when the name has none (empty, only dots) or the label cannot be one. */
@@ -182,31 +188,14 @@ function namespaceOf (name: string): string | null {
   return /^[a-z0-9-]+$/.test(label) ? `.${label}` : null
 }
 
-export function createStandardRouter ({ registry, providers, now, tracker, outcomes }: StandardRouterOptions): StandardRouter {
+export function createStandardRouter ({ registry, providers, now, tracker, outcomes, budgets }: StandardRouterOptions): StandardRouter {
   const { take } = createRateBuckets(now)
   /** The full context of each one handed to a provider, so a nested call finds the caller and the party the provider never saw. */
   const parents = new WeakMap<ProviderContext, CallContext>()
   /** The contexts handed out for a call that came through `callInternal`. */
   const internals = new WeakSet<ProviderContext>()
-  /** Provider calls whose work has not ended, per principal and code: a caller that stops waiting does not always stop the work. */
-  const running = new Map<string, number>()
-
-  /** Counts `work` against `key` until it ends, whoever has stopped waiting for it; a provider that never ends frees the slot one `maxCallMs` after the deadline. */
-  function hold (key: string, work: Promise<unknown>, deadlineAt: number): void {
-    running.set(key, (running.get(key) ?? 0) + 1)
-    let released = false
-    const release = (): void => {
-      if (released) return
-      released = true
-      clearTimeout(backstop)
-      const left = (running.get(key) ?? 1) - 1
-      if (left <= 0) running.delete(key)
-      else running.set(key, left)
-    }
-    const backstop = setTimeout(release, Math.max(0, deadlineAt + USE_LIMITS.maxCallMs - now()))
-    backstop.unref?.()
-    void work.then(release, release)
-  }
+  /** Provider calls whose work has not ended, per principal and code. */
+  const { hold, count: running } = createInFlight(now)
 
   function declared (code: string, fn: string): Declared | null {
     const module = registry.lookup(code)
@@ -280,6 +269,9 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
     const rooted = !internal && context.onBehalfOf !== undefined && parsePrincipal(principal)?.kind === 'integration' ? `${context.onBehalfOf}\n` : ''
     const meter = internal ? (context.onBehalfOf === undefined ? null : `internal\n${principal}\n${context.onBehalfOf}\n${found.moduleCode}`) : `page\n${principal}\n${rooted}${found.moduleCode}`
     if (meter !== null && !take(meter, found.moduleCode, internal)) throw fail('limit', wordsFor('limit'))
+    // Before any provider is asked, and before the lack of one is known: a page whose budget is spent is told so whoever could have answered.
+    const counting = internal ? null : registry.meterFor(code, fn)
+    const metered = counting === null ? null : startMetering({ source: budgets?.(), meter: counting, principal, code, group: found.group, spec: found.spec, args, unavailable: () => fail('unavailable', wordsFor('unavailable')) })
     const list = candidates(principal, code, fn, args, found.moduleCode, found.group, found.keyed, only)
     if (list.length === 0) throw fail('unavailable', wordsFor('unavailable'))
     // A cancel and a timeout end the wait, not necessarily the provider's work, so the work is counted until it ends: the limit on
@@ -287,7 +279,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
     // counted by principal and code, whatever request each serves, because a page can drive an internal caller (a payment or a
     // signing sheet) and the requests are as many as the page makes them.
     const heldKey = internal ? `internal\n${principal}\n${only ?? ''}\n${found.moduleCode}` : `page\n${principal}\n${rooted}${found.moduleCode}`
-    return { module, found, list, heldKey }
+    return { module, found, list, heldKey, metered }
   }
 
   /**
@@ -315,7 +307,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
   }
 
   async function route (principal: Principal, code: string, fn: string, args: readonly unknown[], context: CallContext, abandoned: AbortSignal, internal: boolean, only?: string): Promise<unknown> {
-    const { module, found, list, heldKey } = admit(principal, code, fn, args, context, abandoned, internal, false, only)
+    const { module, found, list, heldKey, metered } = admit(principal, code, fn, args, context, abandoned, internal, false, only)
     const ticket = tracker?.start({
       caller: context.caller,
       ...(context.onBehalfOf === undefined ? {} : { onBehalfOf: context.onBehalfOf }),
@@ -325,9 +317,10 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
     try {
       for (const provider of list) {
         if (context.deadlineAt <= now()) throw fail('timeout', wordsFor('timeout'))
-        if ((running.get(heldKey) ?? 0) >= USE_LIMITS.inFlightPerCode) throw fail('limit', wordsFor('limit'))
+        if (running(heldKey) >= USE_LIMITS.inFlightPerCode) throw fail('limit', wordsFor('limit'))
         if (outcomes?.()?.asked(provider.id) === false) continue
         const asked = now()
+        metered?.begin()
         const { handed, controller } = handOut(context, context.deadlineAt, internal)
         const work = new Promise<unknown>((resolve) => {
           resolve(provider.call(found.moduleCode, fn, args, handed))
@@ -338,13 +331,18 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
           value = await settle(work, context, controller, abandoned)
         } catch (error) {
           afterMiss(error, provider, asked, context.deadlineAt, abandoned, false)
+          metered?.unspent()
           continue
         }
         if (!answered(code, found.moduleCode, fn, value)) throw fail('invalid', wordsFor('invalid'))
         outcomes?.()?.answered(provider.id)
+        metered?.value(value)
         return value
       }
       throw fail('unavailable', wordsFor('unavailable'))
+    } catch (error) {
+      metered?.failed()
+      throw error
     } finally {
       ticket?.end()
     }
@@ -356,7 +354,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
    * the function's own deadline, which is the wait for an item, and one made inside another call ends with it.
    */
   async function routeStream (principal: Principal, code: string, fn: string, args: readonly unknown[], context: CallContext, abandoned: AbortSignal, internal: boolean, only?: string): Promise<RoutedStream> {
-    const { module, found, list, heldKey } = admit(principal, code, fn, args, context, abandoned, internal, true, only)
+    const { module, found, list, heldKey, metered } = admit(principal, code, fn, args, context, abandoned, internal, true, only)
     const started = now()
     const endAt = context.depth === 1 ? started + USE_LIMITS.maxStreamMs : Math.min(context.deadlineAt, started + USE_LIMITS.maxStreamMs)
     const idleMs = Math.min(found.deadlineMs, USE_LIMITS.streamIdleMs)
@@ -370,9 +368,10 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
     try {
       for (const provider of list) {
         if (endAt <= now()) throw fail('timeout', wordsFor('timeout'))
-        if ((running.get(heldKey) ?? 0) >= USE_LIMITS.inFlightPerCode) throw fail('limit', wordsFor('limit'))
+        if (running(heldKey) >= USE_LIMITS.inFlightPerCode) throw fail('limit', wordsFor('limit'))
         if (outcomes?.()?.asked(provider.id) === false) continue
         const asked = now()
+        metered?.begin()
         const { handed, controller } = handOut(context, endAt, internal)
         const session = openStream({
           open: () => provider.call(found.moduleCode, fn, args, handed),
@@ -392,15 +391,20 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
           head = await session.stream.next()
         } catch (error) {
           afterMiss(error, provider, asked, Math.min(endAt, asked + idleMs), abandoned, true)
+          metered?.unspent()
           continue
         }
         outcomes?.()?.answered(provider.id)
         handedOver = true
         const endTicket = (): void => { ticket?.end() }
         session.ended.then(endTicket, endTicket)
-        return replayFirst(session.stream, head)
+        const stream = replayFirst(session.stream, head)
+        return metered === null ? stream : metered.stream(stream, head)
       }
       throw fail('unavailable', wordsFor('unavailable'))
+    } catch (error) {
+      metered?.failed()
+      throw error
     } finally {
       if (!handedOver) ticket?.end()
     }
