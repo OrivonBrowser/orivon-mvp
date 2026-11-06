@@ -11,7 +11,7 @@ import { LegError, REFUSAL_GRACE_MS } from '../executor.js'
 import { createNonceLedger } from '../nonce-ledger.js'
 import type { NonceLedger } from '../nonce-ledger.js'
 import { PortError } from '../ports.js'
-import { settleHold } from '../thorchain-ethereum.js'
+import { HOLD_STEP_MARGIN_MS, settleHold } from '../thorchain-ethereum.js'
 import { DEPOSIT_VALID_MS } from '../thorchain-state.js'
 import type { ThorchainState } from '../thorchain-state.js'
 import { ask, ETH_ADDRESS, PAYEE, rig } from './rig.js'
@@ -513,14 +513,83 @@ describe('the address an Ethereum deposit holds while it is signed and not sent'
     expect((await second).nonce).toBe((state.nonce ?? 0) + 1)
   })
 
-  it('is let go by the executor when the runner ends the leg without a step of its own', async () => {
+  it('is let go by the executor when the runner ends the leg without a step of its own, and its nonces go back, the deposit\'s first', async () => {
     const r = thorRig()
     const nonces = createNonceLedger(() => r.clock.now)
     const executor = r.executor(nonces)
-    const state = await executor.start(await r.confirm(request, BTC_DESTINATION), r.signal)
+    const state = await executor.start(await r.confirm({ ...request, from: USDC }, BTC_DESTINATION), r.signal) as ThorchainState
     expect(await isHeld(nonces)).toBe(true)
     executor.release?.(state)
     expect(await isHeld(nonces)).toBe(false)
+    // Nothing of the leg reached the network: the next payment signs at the allowance's nonce, behind no gap.
+    expect(await nonces.exclusive(KEY, async (floor) => floor)).toBe(state.swap.approval?.nonce)
+  })
+
+  it('is let go, with its nonces kept, when a step already tried to send the leg', async () => {
+    const r = thorRig()
+    const nonces = createNonceLedger(() => r.clock.now)
+    const executor = r.executor(nonces)
+    const state = await executor.start(await r.confirm(request, BTC_DESTINATION), r.signal) as ThorchainState
+    executor.release?.({ ...state, broadcastAt: NOW + 1_000 })
+    expect(await isHeld(nonces)).toBe(false)
+    expect(await nonces.exclusive(KEY, async (floor) => floor)).toBe((state.nonce ?? 0) + 1)
+  })
+
+  it('is given again after a step that leaves the leg signed past its validity, so it is held a grace past that step', async () => {
+    const r = thorRig()
+    const nonces = createNonceLedger(() => r.clock.now)
+    const executor = r.executor(nonces)
+    const state = await executor.start(await r.confirm(request, BTC_DESTINATION), r.signal) as ThorchainState
+    // A send was tried after the validity, as a leg restored from the file may show, and the node still does not show the bytes.
+    const tried = { ...state, broadcastAt: NOW + 12 * 60_000 }
+    r.clock.now = NOW + 12 * 60_000
+    expect(await executor.advance(tried, r.signal)).toEqual(tried)
+    r.clock.now = NOW + 12 * 60_000 + REFUSAL_GRACE_MS + HOLD_STEP_MARGIN_MS - 1
+    expect(await isHeld(nonces)).toBe(true)
+    r.clock.now = NOW + 12 * 60_000 + REFUSAL_GRACE_MS + HOLD_STEP_MARGIN_MS
+    expect(await isHeld(nonces)).toBe(false)
+  })
+
+  it('is kept while the leg stays signed because the reads fail, and let go once it ends', async () => {
+    const r = thorRig()
+    const nonces = createNonceLedger(() => r.clock.now)
+    const executor = r.executor(nonces)
+    const state = await executor.start(await r.confirm(request, BTC_DESTINATION), r.signal) as ThorchainState
+    r.eth.port.isKnown = async () => { throw new PortError('unavailable') }
+    for (const minutes of [11, 25, 40]) {
+      r.clock.now = NOW + minutes * 60_000
+      expect(await executor.advance(state, r.signal)).toEqual(state)
+      r.clock.now = NOW + minutes * 60_000 + REFUSAL_GRACE_MS - 1
+      expect(await isHeld(nonces), `at ${String(minutes)} minutes`).toBe(true)
+    }
+    r.eth.port.isKnown = async () => false
+    r.clock.now = NOW + 50 * 60_000
+    expect(await executor.advance(state, r.signal)).toMatchObject({ phase: 'failed' })
+    expect(await isHeld(nonces)).toBe(false)
+  })
+
+  it('checks the margin of the quote and the balance again at its turn, after a wait for another deposit\'s hold', async () => {
+    const r = thorRig()
+    const nonces = createNonceLedger(() => r.clock.now)
+    nonces.hold(KEY, 4, NOW + 600_000)
+    const leg = await r.confirm(request, BTC_DESTINATION)
+    const executor = r.executor(nonces)
+    const spent = executor.start(leg, r.signal).then(() => 'signed', (caught: unknown) => caught)
+    await later(30)
+    r.eth.world.coin = 0n
+    nonces.unhold(KEY, 4)
+    expect(await spent).toMatchObject({ kind: 'refused', reason: expect.stringMatching(/does not hold enough/) })
+    expect(r.eth.world.signs).toBe(0)
+
+    const late = thorRig()
+    const lateNonces = createNonceLedger(() => late.clock.now)
+    lateNonces.hold(KEY, 4, NOW + 600_000)
+    const lapsing = late.executor(lateNonces).start(await late.confirm(request, BTC_DESTINATION), late.signal).then(() => 'signed', (caught: unknown) => caught)
+    await later(30)
+    late.clock.now = NOW + 9 * 60_000
+    lateNonces.unhold(KEY, 4)
+    expect(await lapsing).toMatchObject({ kind: 'refused', reason: expect.stringMatching(/lapses/) })
+    expect(late.eth.world.signs).toBe(0)
   })
 
   it('is held until the grace after the last send tried has run out, when that is later than the grace after the validity', async () => {
@@ -528,10 +597,23 @@ describe('the address an Ethereum deposit holds while it is signed and not sent'
     const nonces = createNonceLedger(() => r.clock.now)
     const state = await r.executor(nonces).start(await r.confirm(request, BTC_DESTINATION), r.signal) as ThorchainState
     const tried = NOW + DEPOSIT_VALID_MS + 2 * 60_000
-    settleHold(nonces, { ...state, broadcastAt: tried })
+    settleHold(nonces, { ...state, broadcastAt: tried }, NOW)
     r.clock.now = NOW + DEPOSIT_VALID_MS + REFUSAL_GRACE_MS + 1
     expect(await isHeld(nonces)).toBe(true)
-    r.clock.now = tried + REFUSAL_GRACE_MS
+    r.clock.now = tried + REFUSAL_GRACE_MS + HOLD_STEP_MARGIN_MS
+    expect(await isHeld(nonces)).toBe(false)
+  })
+
+  it('is still held when the leg\'s grace has run out, until the step that ends it has had its turn', async () => {
+    const r = thorRig()
+    const nonces = createNonceLedger(() => r.clock.now)
+    const state = await r.executor(nonces).start(await r.confirm(request, BTC_DESTINATION), r.signal) as ThorchainState
+    // The last send was tried when the validity ended: the leg ends at the first step after the grace that follows, and the address is held until then.
+    const tried = NOW + DEPOSIT_VALID_MS
+    settleHold(nonces, { ...state, broadcastAt: tried }, tried)
+    r.clock.now = tried + REFUSAL_GRACE_MS + 1
+    expect(await isHeld(nonces)).toBe(true)
+    r.clock.now = tried + REFUSAL_GRACE_MS + HOLD_STEP_MARGIN_MS
     expect(await isHeld(nonces)).toBe(false)
   })
 
@@ -539,10 +621,10 @@ describe('the address an Ethereum deposit holds while it is signed and not sent'
     const r = thorRig()
     const nonces = createNonceLedger(() => r.clock.now)
     const state = await r.executor(nonces).start(await r.confirm(request, BTC_DESTINATION), r.signal) as ThorchainState
-    settleHold(nonces, { ...state, broadcastAt: NOW + 60_000 })
-    r.clock.now = NOW + DEPOSIT_VALID_MS + REFUSAL_GRACE_MS - 1
+    settleHold(nonces, { ...state, broadcastAt: NOW + 60_000 }, NOW)
+    r.clock.now = NOW + DEPOSIT_VALID_MS + REFUSAL_GRACE_MS + HOLD_STEP_MARGIN_MS - 1
     expect(await isHeld(nonces)).toBe(true)
-    r.clock.now = NOW + DEPOSIT_VALID_MS + REFUSAL_GRACE_MS
+    r.clock.now = NOW + DEPOSIT_VALID_MS + REFUSAL_GRACE_MS + HOLD_STEP_MARGIN_MS
     expect(await isHeld(nonces)).toBe(false)
   })
 

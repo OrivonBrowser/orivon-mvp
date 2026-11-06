@@ -4,7 +4,7 @@
 // so it holds its choices in memory. Disposable: no state of its own beyond that map.
 import { originFromUrl } from '../../broker/policy/origin.js'
 import type { IntegrationsService } from '../integrations/integrations-service.js'
-import { chooseHandler, choicesSignature, chosenOrigin, forgetHandler, schemesChosenFor } from '../integrations/link-scheme-rows.js'
+import { choiceSchemesFor, chooseHandler, choicesSignature, chosenOrigin, forgetHandler, schemesChosenFor } from '../integrations/link-scheme-rows.js'
 import { isHandableScheme } from '../sessions/external-links.js'
 
 /** The part of the registry the choices go through. */
@@ -68,6 +68,11 @@ export class SchemeChoices {
   schemesOf (origin: string): string[] {
     if (this.#registry !== null) return schemesChosenFor(this.#registry.entries(), origin)
     return [...this.#memory].filter(([, chosen]) => chosen === origin).map(([scheme]) => scheme)
+  }
+
+  /** The schemes `origin` was chosen for by a choice the browser remembers, as opposed to those an integration the person installed takes: only these end with the site. */
+  choicesOf (origin: string): string[] {
+    return this.#registry === null ? this.schemesOf(origin) : choiceSchemesFor(this.#registry.entries(), origin)
   }
 
   /** Called when a choice changes, not when the registry changes for another reason. Returns the removal. */

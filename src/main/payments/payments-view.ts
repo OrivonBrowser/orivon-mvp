@@ -30,6 +30,9 @@ const REASON_WORDS: Readonly<Record<ProblemReason, string>> = {
 
 export const reasonWords = (reason: ProblemReason): string => REASON_WORDS[reason]
 
+/** What a leg reads while it waits for an earlier payment from its address to be sent: nothing is asked of the person. */
+export const ADDRESS_WAIT_NOW = 'Now: waiting for an earlier payment from this address to be sent'
+
 const MECHANISM_WORDS: Readonly<Record<Leg['mechanism'], string>> = {
   transfer: 'Send',
   swap: 'Swap',
@@ -121,6 +124,8 @@ function refundAccountWords (name: string | undefined): string {
 export interface ViewContext {
   /** Payments whose leg waits for the person, by the reason it was parked: asked once this launch and answered with no decision. */
   readonly parked: ReadonlyMap<string, StopReason>
+  /** Payments whose current leg waits for an earlier payment from its address to be sent. */
+  readonly waiting?: ReadonlySet<string>
   /** The Account a parked refund waits for, by payment id, for a swap that kept its name. */
   readonly accounts?: ReadonlyMap<string, string>
   /** Records that could not be read, by the id the panel names them with. */
@@ -132,13 +137,14 @@ const isActive = (payment: StoredPayment): boolean => payment.legs.some((stored)
 function itemOf (payment: StoredPayment, context: ViewContext): PaymentItemView {
   const reason = context.parked.get(payment.id)
   const parked = reason !== undefined
-  const legs = payment.legs.map((stored) => ({ icon: icon(stored, parked), text: legText(stored.leg) }))
   const title = `${payment.amount} ${payment.unit.symbol} to ${siteWords(payment.payer)}`
   const failedAt = payment.legs.findIndex((stored) => stored.state === 'failed')
   const refundAt = payment.legs.findIndex((stored) => stored.state === 'refund-pending')
   const currentAt = failedAt !== -1 ? failedAt : refundAt !== -1 ? refundAt : payment.legs.findIndex((stored) => !isFinishedState(stored.state))
   const at = currentAt === -1 ? payment.legs.length - 1 : currentAt
   const current = payment.legs[at] as StoredLeg
+  const waitsForAddress = context.waiting?.has(payment.id) === true && current.state === 'awaiting-signature'
+  const legs = payment.legs.map((stored, index) => ({ icon: waitsForAddress && index === at ? 'waiting' as const : icon(stored, parked), text: legText(stored.leg) }))
   if (failedAt !== -1) {
     return { id: payment.id, title, status: 'stopped', legs, now: `It stopped: ${reasonWords(current.stop ?? 'check-failed')}.`, ifItStops: fundsWords(payment), actions: ['dismiss'] }
   }
@@ -149,7 +155,7 @@ function itemOf (payment: StoredPayment, context: ViewContext): PaymentItemView 
     title,
     status: finished ? (refunded ? 'stopped' : 'done') : parked ? 'waiting' : 'active',
     legs,
-    now: finished ? nowWords(current, at) : reason === 'waiting-refund-account' ? refundAccountWords(context.accounts?.get(payment.id)) : reason === 'waiting-signature' && refundAt === -1 ? 'Now: waiting for your signature' : parked && refundAt === -1 ? `It is waiting: ${reasonWords(reason)}.` : nowWords(current, at),
+    now: finished ? nowWords(current, at) : reason === 'waiting-refund-account' ? refundAccountWords(context.accounts?.get(payment.id)) : reason === 'waiting-signature' && refundAt === -1 ? 'Now: waiting for your signature' : waitsForAddress ? ADDRESS_WAIT_NOW : parked && refundAt === -1 ? `It is waiting: ${reasonWords(reason)}.` : nowWords(current, at),
     ifItStops: ifItStopsWords(current),
     actions: parked ? ['ask-again'] : finished && refunded ? ['dismiss'] : []
   }

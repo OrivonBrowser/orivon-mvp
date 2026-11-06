@@ -51,24 +51,40 @@ const hexOf = (value: bigint): string => `0x${value.toString(16)}`
 const sameAddress = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase()
 const keyOf = (from: string): string => `${String(MAINNET_CHAIN_ID)}:${from.toLowerCase()}`
 
+/** What a hold lasts past the grace: the leg ends at the first step after its grace, and the address stays held until that step has had its turn. */
+export const HOLD_STEP_MARGIN_MS = 60_000
+
 /**
- * A deposit signed and not sent holds its address for as long as it can still be sent or waited on: its validity, or the last send tried when that is
- * later, and the grace after. Each step that tries a send moves the stamp, and the hold is given again with it.
+ * A deposit signed and not sent holds its address for as long as it can still be sent or waited on: a grace and a step's margin past the latest of its
+ * validity, the last send tried and the time of this step, so a leg that stays signed because its reads fail keeps the address, and the hold is given again
+ * after every step.
  */
-const holdUnsent = (nonces: NonceLedger, key: string, nonce: number, leg: Pick<LegState, 'signedAt' | 'broadcastAt'>): void => {
-  nonces.hold(key, nonce, Math.max(leg.signedAt + DEPOSIT_VALID_MS, leg.broadcastAt ?? 0) + REFUSAL_GRACE_MS)
+const holdUnsent = (nonces: NonceLedger, key: string, nonce: number, leg: Pick<LegState, 'signedAt' | 'broadcastAt'>, now: number): void => {
+  nonces.hold(key, nonce, Math.max(leg.signedAt + DEPOSIT_VALID_MS, leg.broadcastAt ?? 0, now) + REFUSAL_GRACE_MS + HOLD_STEP_MARGIN_MS)
 }
 
 /** Holds the address of a deposit that is signed and not yet sent, and lets it go once the deposit is sent or has ended. */
-export function settleHold (nonces: NonceLedger, state: ThorchainState): void {
+export function settleHold (nonces: NonceLedger, state: ThorchainState, now: number): void {
   if (state.network !== 'ethereum' || state.nonce === undefined) return
-  if (state.phase === 'signed') holdUnsent(nonces, keyOf(state.from), state.nonce, state)
+  if (state.phase === 'signed') holdUnsent(nonces, keyOf(state.from), state.nonce, state, now)
   else nonces.unhold(keyOf(state.from), state.nonce)
 }
 
-/** Lets go of the hold of a deposit that the runner ended with no step of this executor's, so the address is not held for a leg that will never be sent. */
+/** Gives the nonces of a leg back to the ledger, the deposit's first so that each is the last one taken when it goes; an allowance the network holds keeps its own. */
+function giveBack (nonces: NonceLedger, state: ThorchainState, approvalHeld = false): void {
+  const key = keyOf(state.from)
+  if (state.nonce !== undefined) nonces.release(key, state.nonce)
+  if (state.swap.approval !== undefined && !approvalHeld) nonces.release(key, state.swap.approval.nonce)
+}
+
+/**
+ * Lets go of a deposit the runner ended with no step of this executor's, so the address is not held for a leg that will never be sent. A leg that no step
+ * tried to send has no stamp and nothing of it reached the network, so its nonces go back as well, or the next payment would sign behind a gap.
+ */
 export function releaseHold (nonces: NonceLedger, state: ThorchainState): void {
-  if (state.network === 'ethereum' && state.nonce !== undefined) nonces.unhold(keyOf(state.from), state.nonce)
+  if (state.network !== 'ethereum' || state.nonce === undefined) return
+  nonces.unhold(keyOf(state.from), state.nonce)
+  if (state.broadcastAt === undefined) giveBack(nonces, state)
 }
 
 export async function startEthereumDeposit (deps: EthereumDepositDeps, input: ConfirmedLeg, plan: EthereumDepositPlan, payout: SwapPayout, signal: AbortSignal): Promise<ThorchainState> {
@@ -76,7 +92,10 @@ export async function startEthereumDeposit (deps: EthereumDepositDeps, input: Co
   const { payer } = input
   const { eth } = ports
   const token = plan.asset.token?.contract ?? null
-  if (Number(plan.expiration) * 1000 - deps.now() < 2 * SHEET_DEADLINE_MS) return refuse('the quote lapses before the signatures could be made')
+  const margin = (): void => {
+    if (Number(plan.expiration) * 1000 - deps.now() < 2 * SHEET_DEADLINE_MS) refuse('the quote lapses before the signatures could be made')
+  }
+  margin()
   if (await eth.chainId(signal) !== MAINNET_CHAIN_ID) return refuse('the wallet is not on the network of this payment')
   const from = await eth.address(payer, signal)
   const fees = await eth.fees(signal)
@@ -86,11 +105,16 @@ export async function startEthereumDeposit (deps: EthereumDepositDeps, input: Co
 
   const depositGas = token === null ? await gasFor(deps, { from, to: plan.router, data, value }, signal) : TOKEN_DEPOSIT_GAS
   const total = depositGas + (token === null ? 0n : APPROVAL_GAS)
-  const [coin, held] = await Promise.all([eth.balance(from, signal), token === null ? Promise.resolve(0n) : eth.tokenBalance(token, from, signal)])
-  if (token === null ? coin < plan.amount + total * fees.maxFeePerGas : held < plan.amount || coin < total * fees.maxFeePerGas) return refuse('the paying address does not hold enough for this payment')
+  // Read at the payment's turn on the ledger, with the quote's margin: a payment that held the address meanwhile may have spent what was there, and the wait took time.
+  const enough = async (): Promise<void> => {
+    margin()
+    const [coin, held] = await Promise.all([eth.balance(from, signal), token === null ? Promise.resolve(0n) : eth.tokenBalance(token, from, signal)])
+    if (token === null ? coin < plan.amount + total * fees.maxFeePerGas : held < plan.amount || coin < total * fees.maxFeePerGas) refuse('the paying address does not hold enough for this payment')
+  }
 
   return await deps.nonces.exclusive(keyOf(from), async (floor) => {
     if (signal.aborted) throw new LegError('unavailable', 'the payment was cancelled before it was signed')
+    await enough()
     const first = Math.max(await eth.transactionCount(from, signal), floor)
     const sign = async (to: string, nonce: number, gas: bigint, body: Uint8Array | undefined, sent: bigint): Promise<{ raw: Uint8Array, txid: string }> => {
       const transaction: EthTransaction = { from, to, ...(sent > 0n ? { value: hexOf(sent) } : {}), ...(body === undefined ? {} : { data: body }), nonce, gas: Number(gas), maxFeePerGas: hexOf(fees.maxFeePerGas), maxPriorityFeePerGas: hexOf(fees.maxPriorityFeePerGas), chainId: MAINNET_CHAIN_ID }
@@ -117,7 +141,7 @@ export async function startEthereumDeposit (deps: EthereumDepositDeps, input: Co
     if (deps.now() >= Number(plan.expiration) * 1000) throw new LegError('refused', 'the quote lapsed while the signatures were made')
     deps.nonces.take(keyOf(from), nonce)
     const signedAt = deps.now()
-    holdUnsent(deps.nonces, keyOf(from), nonce, { signedAt })
+    holdUnsent(deps.nonces, keyOf(from), nonce, { signedAt }, signedAt)
     return {
       executor: THORCHAIN_EXECUTOR_ID,
       phase: 'signed',
@@ -139,7 +163,7 @@ export async function startEthereumDeposit (deps: EthereumDepositDeps, input: Co
         ...(approval === undefined ? {} : { approval: { signedHex: bytesToHex(approval.raw), txid: approval.txid, nonce: first } })
       }
     }
-  }, signal)
+  }, signal, input.waiting)
 }
 
 /** The node's estimate with a quarter more, between a plain transfer's cost and the limit: a router that does more than expected is refused, not paid for. */
@@ -176,9 +200,7 @@ async function approvalSent (deps: EthereumDepositDeps, state: ThorchainState, s
 
 /** The leg ends with nothing sent that the network keeps: both nonces go back to the ledger, the deposit's first, so the next leg does not sign behind a gap. An allowance the network holds keeps its nonce. */
 function giveUp (deps: EthereumDepositDeps, state: ThorchainState, why: string, options: { readonly approvalHeld?: boolean } = {}): ThorchainState {
-  const key = keyOf(state.from)
-  if (state.nonce !== undefined) deps.nonces.release(key, state.nonce)
-  if (state.swap.approval !== undefined && options.approvalHeld !== true) deps.nonces.release(key, state.swap.approval.nonce)
+  giveBack(deps.nonces, state, options.approvalHeld === true)
   return { ...failed(state, why), swap: state.swap }
 }
 

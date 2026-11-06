@@ -28,6 +28,8 @@ export interface ConfirmedLeg {
   readonly prepared: PreparedLeg
   readonly destination: string
   readonly payer: Payer
+  /** Told `true` while the leg waits for an earlier payment from its address to be sent and `false` when it stops, so the runner words the leg's state meanwhile. */
+  readonly waiting?: (waiting: boolean) => void
   readonly [CONFIRMED]: true
 }
 
@@ -134,8 +136,9 @@ export class LegError extends Error {
 export const HELD_UNSENT_WORDS = 'an earlier payment from this address is signed and not sent yet'
 
 /**
- * A payment could not begin because an earlier one from its address was still signed and unsent after the longest the ledger waits for it: nothing was
- * signed. The runner ends a first leg with its own reason and parks a later one, so the person is told why and not that the network failed.
+ * A payment could not begin because an earlier one from its address was still signed and unsent after the longest the ledger waits for it: nothing of
+ * this leg was signed. The runner ends a first leg with its own reason, keeps its record and logs why, and parks a later one, so the person is told why and
+ * not that the network failed.
  */
 export class AddressHeldError extends LegError {
   constructor () { super('unavailable', HELD_UNSENT_WORDS) }

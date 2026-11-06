@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { AddressHeldError, HELD_UNSENT_WORDS } from '../executor.js'
+import type { LegError } from '../executor.js'
 import { createNonceLedger, HOLD_WAIT_MS } from '../nonce-ledger.js'
 
 const later = async (ms: number): Promise<void> => { await new Promise((resolve) => setTimeout(resolve, ms)) }
@@ -158,13 +159,89 @@ describe('the nonce ledger', () => {
   })
 
   it('reads the hold against the clock it was given, so a hold on the executor\'s time is not seen as run out on another', async () => {
-    const ledger = createNonceLedger(() => 1_800_000_000_000)
-    ledger.hold('k', 5, 1_800_000_000_000 + 600_000)
+    // A clock far behind the machine's: a ledger that read the machine's would see this hold as run out at once.
+    const ledger = createNonceLedger(() => 1_000_000_000_000)
+    ledger.hold('k', 5, 1_000_000_000_000 + 600_000)
     const cancel = new AbortController()
     const run = ledger.exclusive('k', async () => 'began', cancel.signal)
     const outcome = run.then(() => 'began', () => 'waited')
     await later(10)
     cancel.abort()
     expect(await outcome).toBe('waited')
+  })
+
+  describe('payments queued behind a hold', () => {
+    function held () {
+      const time = fakeTime()
+      const ledger = createNonceLedger(time.now, time.after)
+      ledger.take('k', 5)
+      ledger.hold('k', 5, 1_000 + 600_000)
+      return { time, ledger }
+    }
+
+    it('all stop waiting by the longest one waits, counted from when each was asked and not from its turn', async () => {
+      const { time, ledger } = held()
+      const ran: string[] = []
+      const ask = (name: string) => ledger.exclusive('k', async () => { ran.push(name) }).then(() => 'began', (caught: unknown) => caught instanceof AddressHeldError ? 'held' : 'other')
+      const all = Promise.all([ask('a'), ask('b'), ask('c')])
+      await later(5)
+      time.advance(HOLD_WAIT_MS)
+      expect(await all).toEqual(['held', 'held', 'held'])
+      expect(ran).toEqual([])
+    })
+
+    it('leave the queue at once when their payment is cancelled, without waiting for their turn', async () => {
+      const { ledger } = held()
+      const first = ledger.exclusive('k', async () => 'first')
+      const cancel = new AbortController()
+      const second = ledger.exclusive('k', async () => 'second', cancel.signal)
+      const outcome = second.then(() => 'began', (caught: unknown) => (caught as LegError).kind)
+      await later(5)
+      cancel.abort()
+      expect(await outcome).toBe('unavailable')
+      ledger.unhold('k', 5)
+      expect(await first).toBe('first')
+    })
+
+    it('never let the next one begin beside work still in progress when one leaves early', async () => {
+      const ledger = createNonceLedger()
+      let finish: () => void = () => {}
+      const log: string[] = []
+      const running = ledger.exclusive('k', async () => { log.push('a begins'); await new Promise<void>((resolve) => { finish = resolve }); log.push('a ends') })
+      const cancel = new AbortController()
+      const leaving = ledger.exclusive('k', async () => { log.push('b') }, cancel.signal)
+      const outcome = leaving.then(() => 'began', () => 'left')
+      const third = ledger.exclusive('k', async () => { log.push('c begins') })
+      await later(5)
+      cancel.abort()
+      expect(await outcome).toBe('left')
+      await later(5)
+      expect(log).toEqual(['a begins'])
+      finish()
+      await running
+      await third
+      expect(log).toEqual(['a begins', 'a ends', 'c begins'])
+    })
+  })
+
+  it('tells when it starts and stops waiting, whichever way the wait ends', async () => {
+    const time = fakeTime()
+    const ledger = createNonceLedger(time.now, time.after)
+    ledger.hold('k', 5, 1_000 + 600_000)
+    const calls: boolean[] = []
+    const run = ledger.exclusive('k', async () => 'began', undefined, (waiting) => { calls.push(waiting) })
+    await later(5)
+    expect(calls).toEqual([true])
+    ledger.unhold('k', 5)
+    expect(await run).toBe('began')
+    expect(calls).toEqual([true, false])
+    ledger.hold('k', 6, 1_000 + 600_000)
+    const capped = ledger.exclusive('k', async () => 'began', undefined, (waiting) => { calls.push(waiting) }).catch(() => 'held')
+    await later(5)
+    time.advance(HOLD_WAIT_MS)
+    expect(await capped).toBe('held')
+    expect(calls).toEqual([true, false, true, false])
+    expect(await ledger.exclusive('free', async () => 'free', undefined, (waiting) => { calls.push(waiting) })).toBe('free')
+    expect(calls).toEqual([true, false, true, false])
   })
 })

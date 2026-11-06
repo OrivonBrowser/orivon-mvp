@@ -115,11 +115,12 @@ export function createThorchainExecutor (deps: ThorchainExecutorDeps): LegExecut
     async advance (state, signal) {
       try {
         const next = await step(state, signal)
-        if (isThorchainState(next)) settleHold(nonces, next)
+        if (isThorchainState(next)) settleHold(nonces, next, deps.now())
         return next
       } catch (error) {
         // A step that could not read leaves the state as it was: the runner asks again, and the bytes held are the same.
         if (error instanceof LegError && error.kind === 'refused') throw error
+        if (isThorchainState(state)) settleHold(nonces, state, deps.now())
         return state
       }
     },
@@ -129,7 +130,7 @@ export function createThorchainExecutor (deps: ThorchainExecutorDeps): LegExecut
       const ports = deps.portsFor(state.payer)
       if (state.network === 'ethereum') {
         const ended = await abandonEthereumDeposit(ethereumFor(ports), state, signal)
-        if (ended !== undefined) settleHold(nonces, ended)
+        settleHold(nonces, ended ?? state, deps.now())
         return ended
       }
       const gone = await abandonBitcoin({ now: deps.now, startedAt, btc: ports.btc, sign: ports.sign }, state, signal)
@@ -137,7 +138,7 @@ export function createThorchainExecutor (deps: ThorchainExecutorDeps): LegExecut
     },
     adopt: (state) => {
       adoptEthereum(nonces, state)
-      if (isThorchainState(state)) settleHold(nonces, state)
+      if (isThorchainState(state)) settleHold(nonces, state, deps.now())
     },
     release: (state) => {
       if (isThorchainState(state)) releaseHold(nonces, state)

@@ -53,14 +53,31 @@ export type IdentityStorage = 'keychain' | 'session-only' | 'not-started'
 
 export type SiteList = 'kept' | 'permissions'
 
+/** An integration or an extension the site added to the browser, as main words it. */
+export interface ProvidedItem {
+  readonly id: string
+  readonly name: string
+  /** The kind in the words a person reads: "Web3 Score", "extension". */
+  readonly typeWords: string
+}
+
 /** What main says of a site's data when its panel opens. */
 export interface SiteDataStatus {
   /** What keeps the site in use: a page of it, a copy of its storage, or only a worker; null when nothing does. */
   readonly busy: 'open' | 'copying' | 'background' | null
   readonly filesFolder: 'exists' | 'none'
   readonly private: boolean
-  /** What the site added to the browser, by name: its Delete takes these away with it. Absent from an older answer. */
-  readonly providedIntegrations?: ReadonlyArray<{ readonly id: string, readonly name: string, readonly typeWords: string }>
+  /** The integrations the site added to the browser: Delete lists each, and takes away the ones the person ticks. Absent from an older answer. */
+  readonly providedIntegrations?: readonly ProvidedItem[]
+  /** The extensions the site carried and the person added: listed and ticked the same way. Absent from an older answer. */
+  readonly providedExtensions?: readonly ProvidedItem[]
+  /** The names of the libraries the site added: no item of their own, they go with the last of its integrations. */
+  readonly libraries?: readonly string[]
+}
+
+/** One row of the Delete question: an item the site added to the browser, which stays unless the person ticks it. */
+export interface DeleteItem extends ProvidedItem {
+  readonly kind: 'integration' | 'extension'
 }
 
 /** What main answers to an export. */
@@ -232,21 +249,58 @@ export function dataBusyWords (busy: SiteDataStatus['busy']): string | undefined
   return busy === 'copying' ? 'Orivon is copying this site\'s data. Try again when it has finished.' : undefined
 }
 
-/** The line under an armed Delete of a site that added integrations to the browser, or undefined when it added none. */
+/** The integrations and extensions the site added to the browser, in the order the Delete question lists them. */
+export function deleteItems (status: SiteDataStatus | undefined): readonly DeleteItem[] {
+  return [
+    ...(status?.providedIntegrations ?? []).map((item): DeleteItem => ({ ...item, kind: 'integration' })),
+    ...(status?.providedExtensions ?? []).map((item): DeleteItem => ({ ...item, kind: 'extension' }))
+  ]
+}
+
+/** The line over the rows of an armed Delete of a site that added something to the browser, or undefined when it added nothing. */
 export function armedDeleteWords (site: Pick<SiteRow, 'display'>, status: SiteDataStatus | undefined): string | undefined {
-  const provided = status?.providedIntegrations ?? []
-  if (provided.length === 0) return undefined
-  return `Press again to delete. This also removes what ${domainOf(site)} added to your browser: ${provided.map((entry) => entry.name).join(', ')}.`
+  if (deleteItems(status).length === 0) return undefined
+  return `Press again to delete. What ${domainOf(site)} added to your browser stays there unless you tick it:`
 }
 
-/** The line at the top of a list after a site's data was deleted. */
-export function deletedWords (site: Pick<SiteRow, 'display'>): string {
-  return `Deleted ${domainOf(site)}: its files, browser storage, permissions and offline copy.`
+/**
+ * The ids of `ticked` that are still items of the site, split by kind as main's request takes them, and the names of what goes: the items, and the
+ * libraries of the site when no integration of it stays (every one listed was ticked, or it listed none), since a library goes with the last integration of its site.
+ */
+export function removalOf (status: SiteDataStatus | undefined, ticked: ReadonlySet<string> | undefined): { readonly integrations: string[], readonly extensions: string[], readonly names: string[] } {
+  const items = deleteItems(status)
+  const chosen = items.filter((item) => ticked?.has(item.id) === true)
+  const integrations = chosen.filter((item) => item.kind === 'integration')
+  const extensions = chosen.filter((item) => item.kind === 'extension')
+  const listed = items.filter((item) => item.kind === 'integration').length
+  const libraries = integrations.length === listed ? status?.libraries ?? [] : []
+  return {
+    integrations: integrations.map((item) => item.id),
+    extensions: extensions.map((item) => item.id),
+    names: [...integrations.map((item) => item.name), ...libraries, ...extensions.map((item) => item.name)]
+  }
 }
 
-/** What a delete that did not finish says, with the parts it could not remove. */
-export function deleteFailureWords (failed: readonly string[]): string {
-  return `Orivon could not delete everything: ${failed.length === 0 ? 'Orivon did not answer' : failed.join(', ')}. Try again.`
+/** The line at the top of a list after a site's data was deleted, and the names of what was removed from the browser with it. */
+export function deletedWords (site: Pick<SiteRow, 'display'>, removed: readonly string[] = []): string {
+  const base = `Deleted ${domainOf(site)}: its files, browser storage, permissions and offline copy.`
+  return removed.length === 0 ? base : `${base} Removed from your browser too: ${removed.join(', ')}.`
+}
+
+/**
+ * What a delete that did not finish says. `failed` names the parts a second delete can retry, `later` is what main says of the ones it does not
+ * (each a whole sentence: what stayed and what can be done), so the words of the latter are never copied here.
+ */
+export function deleteFailureWords (failed: readonly string[], later: readonly string[] = []): string {
+  if (failed.length === 0 && later.length === 0) return 'Orivon could not delete everything: Orivon did not answer. Try again.'
+  if (failed.length === 0) return `Orivon deleted the site. ${later.join(' ')}`
+  return [`Orivon could not delete everything: ${failed.join(', ')}. Try again.`, ...later].join(' ')
+}
+
+/** The line at the top of a list for a site whose delete did not finish and which has left the list all the same: it cannot be tried again from there. */
+export function deletedWithFailuresWords (site: Pick<SiteRow, 'display'>, failed: readonly string[], later: readonly string[] = []): string {
+  const rest = failed.length === 0 ? [] : [`Orivon could not remove: ${failed.join(', ')}.`]
+  return [`Deleted ${domainOf(site)}, but not everything.`, ...rest, ...later].join(' ')
 }
 
 /** What a delete that main refused before it removed anything says, with the reason main gave. */

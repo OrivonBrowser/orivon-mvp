@@ -579,7 +579,7 @@ describe('what is allowed in', () => {
 })
 
 describe('a payment whose address another payment holds unsent', () => {
-  it('ends a first leg with a reason of its own, says why in the log, and does not try it again', async () => {
+  it('ends a first leg with a reason of its own, says why in the log, does not try it again, and keeps the record that tells the person', async () => {
     const logs: string[] = []
     const executor = fakeExecutor('fake', { start: () => { throw new AddressHeldError() } })
     const ctx = rig({ executors: [executor], logs })
@@ -588,6 +588,32 @@ describe('a payment whose address another payment holds unsent', () => {
     expect(begun.ok && await begun.outcome).toBe('failed')
     expect(executor.started).toHaveLength(1)
     expect(logs.join('\n')).toContain(HELD_UNSENT_WORDS)
+    expect(ctx.runner.problems()).toMatchObject([{ facilitator: 'fake', reason: 'address-held' }])
+    expect(ctx.runner.view().items[0]).toMatchObject({ status: 'stopped', now: expect.stringContaining('another payment from the same address'), ifItStops: 'Nothing was sent.', actions: ['dismiss'] })
+    expect(JSON.parse(ctx.file()).payments[0].legs[0]).toMatchObject({ state: 'failed', stop: 'address-held' })
+    expect(ctx.runner.dismiss(ctx.runner.view().items[0]?.id as string)).toBe(true)
+    expect(ctx.runner.view().items).toEqual([])
+  })
+
+  it('words a leg that waits for the address as a wait for an earlier payment, not as a request for a signature', async () => {
+    let finish: () => void = () => {}
+    let words: string | undefined
+    const executor = fakeExecutor('fake', {
+      start: async (input) => {
+        input.waiting?.(true)
+        words = ctx.runner.view().items[0]?.now
+        await new Promise<void>((resolve) => { finish = resolve })
+        input.waiting?.(false)
+      }
+    })
+    const ctx = rig({ executors: [executor] })
+    ctx.runner.begin(planOf([legOf(true)]))
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(words).toBe('Now: waiting for an earlier payment from this address to be sent')
+    expect(ctx.runner.view().items[0]?.legs[0]?.icon).toBe('waiting')
+    finish()
+    await ctx.runner.settled()
     expect(ctx.runner.view().items).toEqual([])
   })
 
