@@ -67,7 +67,12 @@ export function swarmNodeEndpoint (): string {
   return swarmNode.endpoint()
 }
 
-/** What a bug report says of the node's chain and key: whether a chain is configured, where the key stands, and how the node's calls for the chain ended. */
+/** What a bug report says of the node's chain and key: whether a chain is configured, where the key stands, whether a plain key of an earlier version is still kept, and how the node's calls for the chain ended. */
 export function swarmNodeReading (): SwarmNodeReading {
-  return { chainConfigured: chainConfigured(), key: keySeal?.storage() ?? 'unused', chainCalls: chain.counts() }
+  return { chainConfigured: chainConfigured(), key: keySeal?.storage() ?? 'unused', plainLeft: swarmPlainKeyLeft(), chainCalls: chain.counts() }
+}
+
+/** Whether a key an earlier version left in plain hex is still on this computer, unprotected until Orivon can seal it. */
+export function swarmPlainKeyLeft (): boolean {
+  return keySeal?.plainLeft() ?? false
 }

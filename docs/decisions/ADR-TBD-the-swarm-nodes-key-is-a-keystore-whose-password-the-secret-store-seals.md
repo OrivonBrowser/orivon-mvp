@@ -3,7 +3,7 @@
 - **Status:** proposed
 - **Date:** 2026-11-06
 - **Type:** security
-- **Decided by:** AI recommendation for the shape below; the owner's call is that the node's key never lies in plain text
+- **Decided by:** AI recommendation for the shape below; the owner's call is that this version never writes the node's key in plain text, and the review's rule is that a key that cannot be made again is never deleted unless an encrypted copy of it has read back
 - **Relates to:** [ADR-TBD](ADR-TBD-the-swarm-node-reaches-the-chain-through-one-import-of-the-browser.md) (the node reaches the chain through the browser), and ADR-0033 (a secret with no keyring is kept for the run, never written in plain text)
 
 ## Decision
@@ -16,14 +16,19 @@ argument and is written nowhere. Before each start the host makes the keystore, 
 - **A plain key of an earlier layout moves once.** `identity.json` or `signing.key` becomes the keystore (the same key, so the node's address
   stays), and the plain files are deleted only after the keystore reads back as that key. A plain password file is moved into the vault and deleted
   after the vault gives the same value back. A keystore that the password does not open is set aside, never overwritten or deleted.
-- **With no secret store the key does not outlive the run.** A Linux session without a keyring, a private session and a locked keyring give a password that
-  lives in memory; the key is a new one made at each start in `<data-dir>/session/`, which every start removes first, and the plain files of the earlier
-  layout are deleted. Plain text on disk is not an option.
+- **With no secret store the run's key does not outlive the run, and a plain key of an earlier layout is left alone.** A Linux session without a keyring,
+  a private session and a locked keyring give a password that lives in memory; the key is a new one made at each start in `<data-dir>/session/`,
+  which every start removes first. The node reads only that folder in such a run, so it never touches the plain `identity.json` and `signing.key`
+  of the layout before, and the host does not delete them: they may be the only copy of the node's wallet, and a start that lacks a secret store
+  for a while (a keyring that is still locked after an update is the usual case) must lose nothing. The first start with a secret store moves them
+  into the keystore. Until then the report states `plainLeft: true` and the Swarm node's card says in plain words that a key from an earlier
+  version is still kept unprotected on this computer. A key that cannot be made again is deleted only when an encrypted copy of it has read back.
+  A plain password file is deleted at once: it protects nothing.
 - **The node cannot sign or send by itself.** The host sets `swap-enable: false`, passes `--no-auto-chequebook`, an empty `--gnosis-logs-rpc-url`,
   `--no-resume-uploads` and `--no-disk-cache`, and passes none of the options that name a key, a chequebook or a postage batch. The chain-spending routes
   of the node's API refuse a web page, and the browser's port gate refuses every page its port.
-- **A report states** whether a chain is configured, whether the key is sealed (`kept`) or lives for the run (`session`), and the node's calls for the
-  chain counted by function and outcome: never an address, a key or a password.
+- **A report states** whether a chain is configured, whether the key is sealed (`kept`) or lives for the run (`session`), whether a plain key of an earlier
+  layout is still kept (`plainLeft`), and the node's calls for the chain counted by function and outcome: never an address, a key or a password.
 
 ## Context
 
@@ -51,7 +56,7 @@ to protect it. The wallet starts empty, and the options that would let the node 
 
 - A start waits for two key derivations of 262144 rounds each: one in the host's process that opens or makes the keystore (about 80 ms on a development computer) and one in the node that opens it (its time is in the practice test).
 - A node that ran with the earlier layout keeps its wallet address but meets its peers as a new node once: from a keystore the node derives its overlay address (nonce zero) and network identity from the key, where `identity.json` held a random nonce and keypair.
-- Where no secret store is behind the vault, the node's wallet address is a new one in each run, and a person who funds it loses it with the run.
+- Where no secret store is behind the vault, the node's wallet address is a new one in each run, and a person who funds it loses it with the run. A plain key of an earlier layout stays unprotected on the computer for as long as the start has no secret store; the card and the report say so.
 - A node build that reads its identity another way, or stops accepting a v3 keystore, makes the host's file useless until the host follows.
 
 ## Reversibility

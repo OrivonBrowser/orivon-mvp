@@ -111,14 +111,17 @@ store through its password. The password is generated (24 random bytes) the firs
 A plain key in the data directory moves into the keystore once: a key in `identity.json` or `signing.key` (the node writes them when it finds no keystore) becomes the keystore (the same
 key, so the node's wallet address stays; the node derives its overlay address and network identity from the key, as it does
 for any keystore, so its peers meet it as a new node once), and the plain files are deleted only after the keystore reads back as that key. A keystore
-the password does not open is renamed `swarm.key.unopened` (never deleted, never overwritten) and a new key is made.
+the password does not open is renamed `swarm.key.unopened` (never deleted, never overwritten) and the plain key, or a new key, is sealed.
 
 With no secret store (a Linux session without a keyring, a private session, a keyring that is locked) nothing can seal the
 password, so the key does not outlive the run: the password lives in memory, the key is a new one made at each start in
 `<data-dir>/session/`, which every start removes first, and the node keeps its peer list in the data directory beside it.
-The plain files are deleted at once, since no key of a run that ends is worth keeping in plain text.
-The node's wallet address is then a new one in each run; it holds nothing the person has not put there, and the person is
-told nothing about it that a report states except that the key is `session`.
+A key an earlier version left in plain hex is not touched: it may be the only copy of the node's wallet, and a start that only
+lacks a secret store for a while (a keyring that is locked) must lose nothing. The node never reads it, because its data directory
+for the run is `session/`; the first start that has a secret store moves it into the keystore. Until then it is kept without
+protection, and the report says `plainLeft: true` and the Swarm node's card in Available networks says so in words. The node's
+wallet address is a new one in each run that has no secret store; it holds nothing the person has not put there. The old plain
+password file is deleted at once, because it protects nothing.
 
 **Ready means eight peers.** The node reports `listening` once its API answers and `ready` once `/peers`
 (or `/topology`, or the `peer_set_size` its log prints when the API has no count) shows `READY_PEERS`
@@ -133,8 +136,8 @@ the WASI host serves on IPv4 only, so the node's resolver is refused its IPv6 se
 after the start.
 
 **What a report says of the node.** `orivon://report` carries `swarmNode` ([`../../main/diagnostics/swarm-node-hook.ts`](../../main/diagnostics/swarm-node-hook.ts)):
-whether a chain is configured (read from the YAML text the node is given), where the key stands (`kept`, `session` or `unused`)
-and the node's calls for the chain in this run, counted by function and by how each ended. Never an address, a key, a password
+whether a chain is configured (read from the YAML text the node is given), where the key stands (`kept`, `session` or `unused`),
+whether a plain key of an earlier version is still kept (`plainLeft`) and the node's calls for the chain in this run, counted by function and by how each ended. Never an address, a key, a password
 or an argument of a call.
 
 **Test seams.** `ORIVON_SWARM_NODE_LIVE=1` runs the real node

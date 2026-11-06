@@ -95,14 +95,14 @@ export async function openKey (text: string, password: string): Promise<Uint8Arr
 }
 
 /** The key the node left in plain hex, or undefined when there is none. `identity.json` is read first, then `signing.key`. */
-async function plainKeyOf (directory: string): Promise<Uint8Array | undefined> {
+function plainKeyOf (directory: string): Uint8Array | undefined {
   const candidates: string[] = []
   try {
-    const identity = JSON.parse(await readFile(join(directory, 'identity.json'), 'utf8')) as { signing_key?: unknown }
+    const identity = JSON.parse(readFileSync(join(directory, 'identity.json'), 'utf8')) as { signing_key?: unknown }
     if (typeof identity.signing_key === 'string') candidates.push(identity.signing_key)
   } catch { /* absent or not JSON: the other file is tried */ }
   try {
-    candidates.push((await readFile(join(directory, 'signing.key'), 'utf8')).trim())
+    candidates.push(readFileSync(join(directory, 'signing.key'), 'utf8').trim())
   } catch { /* absent */ }
   for (const candidate of candidates) {
     if (!/^[0-9a-fA-F]{64}$/.test(candidate)) continue
@@ -110,6 +110,11 @@ async function plainKeyOf (directory: string): Promise<Uint8Array | undefined> {
     if (isSecretKey(key)) return key
   }
   return undefined
+}
+
+/** Whether a key the node wrote in plain hex is still in `directory`: unprotected until a start with a secret store moves it into the keystore. */
+export function plainKeyLeft (directory: string): boolean {
+  return plainKeyOf(directory) !== undefined
 }
 
 async function removePlainKeys (directory: string): Promise<void> {
@@ -125,7 +130,7 @@ async function writeKeystore (file: string, key: Uint8Array, password: string): 
   if (back === undefined || !Buffer.from(back).equals(key)) throw new Error('the node\'s keystore did not read back as written')
 }
 
-/** What the start did with the key. `unopened`: a keystore the password did not open was set aside, with its name unchanged but for a suffix, and never deleted. `plainLeft`: a plain key differs from the keystore's, and is left in place. */
+/** What the start did with the key. `unopened`: a keystore the password did not open was set aside, with its name unchanged but for a suffix, and never deleted. `plainLeft`: a plain key is still in the data directory, because it differs from the keystore's or because this run has no secret store to move it into. */
 export interface KeyPrepared {
   readonly outcome: 'opened' | 'made' | 'moved' | 'session'
   readonly unopened: boolean
@@ -139,17 +144,18 @@ export interface KeyPrepared {
  * plain key becomes the keystore (so the node's wallet address stays), or a new key is made. The plain files go only once the
  * keystore reads back as that key.
  *
- * A secret that dies with the run: nothing that is kept is touched. The node's identity of this run is a new key in `<dataDir>/session/`, which
- * every start removes first, and the plain files are deleted, since no keystore of this run will outlive it.
+ * A secret that dies with the run: nothing that is kept is touched, the plain files included. The node's identity of this run is a new key in
+ * `<dataDir>/session/`, which every start removes first, and the node never reads the plain files of the folder above it. A start that only lacks a
+ * secret store for a while (a locked keyring) must lose nothing: the plain key may be the only copy of the node's wallet, so it goes only once a
+ * keystore that has read back holds it, at the first start that has a secret store.
  */
 export async function prepareKey (dataDir: string, secret: NodeSecret): Promise<KeyPrepared> {
   await rm(join(dataDir, SESSION_DIR), { recursive: true, force: true })
   if (!secret.kept) {
     await writeKeystore(join(dataDir, SESSION_DIR, KEYS_DIR, KEYSTORE_FILE), newSecretKey(), secret.value)
-    await removePlainKeys(dataDir)
-    return { outcome: 'session', unopened: false, plainLeft: false }
+    return { outcome: 'session', unopened: false, plainLeft: plainKeyLeft(dataDir) }
   }
-  const plain = await plainKeyOf(dataDir)
+  const plain = plainKeyOf(dataDir)
   const file = join(dataDir, KEYS_DIR, KEYSTORE_FILE)
   let existing: string | undefined
   try {
@@ -169,9 +175,8 @@ export async function prepareKey (dataDir: string, secret: NodeSecret): Promise<
     outcome = plain === undefined ? 'made' : 'moved'
     await writeKeystore(file, key, secret.value)
   }
-  const same = plain !== undefined && Buffer.from(plain).equals(key)
-  if (same) await removePlainKeys(dataDir)
-  return { outcome, unopened, plainLeft: plain !== undefined && !same }
+  if (plain !== undefined && Buffer.from(plain).equals(key)) await removePlainKeys(dataDir)
+  return { outcome, unopened, plainLeft: plainKeyLeft(dataDir) }
 }
 
 /** `swarm.key.unopened`, or the first of `swarm.key.unopened-2`, `-3` and so on that is free: a set-aside keystore is never overwritten. */

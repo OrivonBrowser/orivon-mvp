@@ -2,7 +2,7 @@ import { mkdtemp, readFile, readdir, rm, writeFile, mkdir } from 'node:fs/promis
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { KEYS_DIR, KEYSTORE_FILE, SESSION_DIR, newSecretKey, openKey, prepareKey, sealKey } from '../node-key.js'
+import { KEYS_DIR, KEYSTORE_FILE, SESSION_DIR, newSecretKey, openKey, plainKeyLeft, prepareKey, sealKey } from '../node-key.js'
 
 let directory: string
 
@@ -141,10 +141,35 @@ describe('prepareKey, with a secret that dies with the run', () => {
     expect(await readFile(keystorePath(), 'utf8')).toBe(kept)
   })
 
-  it('deletes a plain key, which no key of this run replaces', async () => {
-    await writeFile(join(directory, 'signing.key'), Buffer.from(newSecretKey()).toString('hex'))
+  it('leaves a plain key byte for byte where it is, since it may be the only copy of the node\'s wallet, and says so', async () => {
+    const identity = JSON.stringify({ signing_key: Buffer.from(newSecretKey()).toString('hex'), overlay_nonce: '00', libp2p_keypair: '00' })
+    const signing = `${Buffer.from(newSecretKey()).toString('hex')}\n`
+    await writeFile(join(directory, 'identity.json'), identity)
+    await writeFile(join(directory, 'signing.key'), signing)
+    expect(await prepareKey(directory, RUN)).toEqual({ outcome: 'session', unopened: false, plainLeft: true })
+    expect(await readFile(join(directory, 'identity.json'), 'utf8')).toBe(identity)
+    expect(await readFile(join(directory, 'signing.key'), 'utf8')).toBe(signing)
+    expect(plainKeyLeft(directory)).toBe(true)
+    expect((await readdir(directory)).sort()).toEqual(['identity.json', SESSION_DIR, 'signing.key'])
+  })
+
+  it('leaves the plain key through any number of starts without a secret store, and the first start with one moves it', async () => {
+    const key = newSecretKey()
+    const hex = Buffer.from(key).toString('hex')
+    await writeFile(join(directory, 'signing.key'), hex)
+    for (let start = 0; start < 3; start++) expect(await prepareKey(directory, RUN)).toMatchObject({ plainLeft: true })
+    expect(await readFile(join(directory, 'signing.key'), 'utf8')).toBe(hex)
+    expect(await prepareKey(directory, KEPT)).toEqual({ outcome: 'moved', unopened: false, plainLeft: false })
+    expect(await openKey(await readFile(keystorePath(), 'utf8'), PASSWORD)).toEqual(Buffer.from(key))
+    expect(await readdir(directory)).not.toContain('signing.key')
+    expect(plainKeyLeft(directory)).toBe(false)
+  })
+
+  it('reports no plain key when there is none, or when the files hold none', async () => {
+    expect(await prepareKey(directory, RUN)).toMatchObject({ plainLeft: false })
     await writeFile(join(directory, 'identity.json'), '{}')
-    await prepareKey(directory, RUN)
-    expect((await readdir(directory)).sort()).toEqual([SESSION_DIR])
+    await writeFile(join(directory, 'signing.key'), 'not a key')
+    expect(await prepareKey(directory, RUN)).toMatchObject({ plainLeft: false })
+    expect(plainKeyLeft(directory)).toBe(false)
   })
 })

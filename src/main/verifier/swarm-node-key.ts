@@ -8,6 +8,7 @@ import { randomBytes } from 'node:crypto'
 import { join } from 'node:path'
 import type { CredentialVault } from '../standards/model-providers/credential-vault.js'
 import type { NodeSecret } from '../../protocols/local-node/protocol.js'
+import { plainKeyLeft } from '../../protocols/swarm-node/node-key.js'
 
 /** The vault's name for this password. */
 export const KEY_PASSWORD_ID = 'swarm-node-key'
@@ -23,6 +24,8 @@ export interface NodeKeySeal {
   secret: () => Promise<NodeSecret>
   /** Where the key stood at the last start. */
   storage: () => KeyStorage
+  /** Whether a key an earlier version left in plain hex is still in the data directory: it stays until a start with a secret store seals it. */
+  plainLeft: () => boolean
 }
 
 export interface NodeKeySealDeps {
@@ -91,6 +94,13 @@ export function createNodeKeySeal (deps: NodeKeySealDeps): NodeKeySeal {
 
   return {
     storage: () => storage,
+    plainLeft: () => {
+      try {
+        return plainKeyLeft(deps.dataDir())
+      } catch {
+        return false
+      }
+    },
     async secret () {
       const given = await chosen()
       deps.note?.(given.value)

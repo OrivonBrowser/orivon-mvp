@@ -148,11 +148,11 @@ describe('prepareDataDir', () => {
     expect(left).not.toContain('signing.key')
   })
 
-  it('deletes a plain key when the key cannot be kept, and makes a new one for the run', async () => {
+  it('keeps a plain key when the key cannot be kept, and makes a new one for the run', async () => {
     const hex = Buffer.from(newSecretKey()).toString('hex')
     await writeFile(join(directory, 'signing.key'), hex)
     await prepareDataDir(directory, 24_242, RUN_ONLY)
-    expect(await readdir(directory)).not.toContain('signing.key')
+    expect(await readFile(join(directory, 'signing.key'), 'utf8')).toBe(hex)
     const made = await openKey(await readFile(join(directory, SESSION_DIR, KEYS_DIR, KEYSTORE_FILE), 'utf8'), RUN_ONLY.value)
     expect(Buffer.from(made ?? []).toString('hex')).not.toBe(hex)
   })
