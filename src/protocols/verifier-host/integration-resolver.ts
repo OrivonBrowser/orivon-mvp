@@ -101,6 +101,8 @@ export function createIntegrationResolver (options: IntegrationResolverOptions):
   const mine = (): NameResolverEntry[] => options.entries().filter((entry) => entry.namespace === namespace)
   return {
     id: 'name-resolver',
+    // Read at each resolution: the one resolver on for the namespace goes by its own name, and several go by the kind.
+    get title () { const only = mine(); return only.length === 1 ? only[0]?.name ?? 'Name resolver' : 'Name resolver' },
     namespaces: [namespace],
     available: () => mine().length > 0,
     async resolve (host, signal = new AbortController().signal) {

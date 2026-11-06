@@ -20,6 +20,9 @@ import { RECORD_KEYS, TEXT_RECORD_TYPES } from './record-keys.js'
 import type { TextRecordType } from './record-keys.js'
 import { parseTextRecord } from './text-records.js'
 
+/** The name an ENS resolver's step goes by on the loading screen. */
+export const ENS_TITLE = 'ENS'
+
 /** ENS's Universal Resolver on mainnet, the address viem's chain definition ships. */
 export const UNIVERSAL_RESOLVER: Address = '0xeeeeeeee14d718c2b47d9923deab1335e144eeee'
 
@@ -364,6 +367,7 @@ export function createEnsResolver (options: EnsResolverOptions): NameResolver {
 
   return {
     id: 'ens',
+    title: ENS_TITLE,
     namespaces: ['.eth'],
     unprovenAnswerBy: (outcome) => unprovenWord.get(outcome),
     async resolve (host, signal = new AbortController().signal) {

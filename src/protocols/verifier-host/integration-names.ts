@@ -68,6 +68,12 @@ function afterBuiltIn (builtIn: readonly NameResolver[], installed: NameResolver
   const canonicalName = builtIn.find((resolver) => resolver.canonicalName !== undefined)?.canonicalName
   return {
     id: installed.id,
+    // The built-in resolvers asked first and the installed one after them, as the person reads the order they are asked in.
+    get title () {
+      const asked = builtIn.filter((resolver) => resolver.available?.() !== false).map((resolver) => resolver.title ?? resolver.id)
+      if (installed.available?.() !== false) asked.push(installed.title ?? installed.id)
+      return asked.join(', then ')
+    },
     namespaces: installed.namespaces,
     ...(canonicalName !== undefined && { canonicalName }),
     answeredBy: (records) => answered.get(records) ?? installed.id,

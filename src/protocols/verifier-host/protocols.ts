@@ -7,7 +7,7 @@ import type { LoadSource, Protocol } from '../protocol.js'
 import { ResolutionError } from '../resolution/records.js'
 import type { NameResolver } from '../resolution/providers.js'
 import { ENS } from '../ens/descriptor.js'
-import { createEnsResolver } from '../ens/resolver.js'
+import { ENS_TITLE, createEnsResolver } from '../ens/resolver.js'
 import { reportingEthWait } from './eth-wait.js'
 import { createEthNodes } from './eth-nodes.js'
 import type { EthNodes } from './eth-nodes.js'
@@ -113,6 +113,7 @@ export function feedIndexStore (initial: Readonly<Record<string, string>>, post:
 export function offResolver (reason: string): NameResolver {
   return {
     id: 'ens',
+    title: ENS_TITLE,
     namespaces: ['.eth'],
     resolve: async () => { throw new ResolutionError('unavailable', reason) }
   }
@@ -279,7 +280,7 @@ function startEns (config: HostConfig, deps: HostDeps, tunnel: RoutePace, nodes:
   const withoutLightClient = (why: string): { protocol: Protocol, lightClient: undefined, eth: EthSource } => {
     const off = offResolver(why)
     const over = resolverOver(undefined)
-    resolvers.push({ id: 'ens', namespaces: ['.eth'], unprovenAnswerBy: (outcome) => over.unprovenAnswerBy?.(outcome), resolve: async (host, signal) => await (nodes.hasNodes() ? over : off).resolve(host, signal) })
+    resolvers.push({ id: 'ens', title: ENS_TITLE, namespaces: ['.eth'], unprovenAnswerBy: (outcome) => over.unprovenAnswerBy?.(outcome), resolve: async (host, signal) => await (nodes.hasNodes() ? over : off).resolve(host, signal) })
     return { protocol: defineProtocol(ENS, { resolvers }), lightClient: undefined, eth: offEthSource(why) }
   }
   if (config.lightClient === undefined) return withoutLightClient(config.lightClientOff ?? 'Helios, the Ethereum light client, is not running, so no .eth name can be verified')

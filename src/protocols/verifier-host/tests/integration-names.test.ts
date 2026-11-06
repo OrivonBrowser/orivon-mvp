@@ -165,6 +165,16 @@ describe('an installed resolver of a namespace a built-in resolver serves, in th
     }
   })
 
+  it('goes by the built-in resolver, then by the installed one while one is on for the namespace', () => {
+    const names = createIntegrationNames([ETH_ENTRY], createNodeAsker((message) => { POSTED.push(message) }))
+    const builtIn: NameResolver = { ...resolverOf(async () => []), title: 'ENS' }
+    const [protocol] = withIntegrationNames([defineProtocol(ETH, { resolvers: [builtIn] })], names, { tunnelled: false, allowLoopback: false, budgetMs: () => 5000 })
+    const composite = protocol?.resolvers[0] as NameResolver
+    expect(composite.title).toBe('ENS, then Other eth names')
+    names.set([])
+    expect(composite.title).toBe('ENS')
+  })
+
   it('reports the built-in resolver that answered, and the installed one only when it did', async () => {
     const built = await resolveWith(resolverOf(async () => [{ type: 'ipfs', key: 'contenthash', pointer: { kind: 'ipfs', cid: CID }, provenance: { via: 'fixture' } } as unknown as NameRecord]))
     expect(built).toMatchObject({ asked: 0, resolver: 'built-in' })

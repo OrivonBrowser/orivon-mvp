@@ -75,6 +75,7 @@ async function dnslinkRecords (domain: string, resolveTxt: ResolveTxt, signal: A
 function addressResolver (scheme: AddressScheme, resolveTxt: ResolveTxt): NameResolver {
   return {
     id: `${scheme}-address`,
+    title: scheme === 'ipfs' ? 'IPFS' : 'IPNS',
     namespaces: [`${scheme}:`],
     canonicalName: (name) => spelling(targetOf(scheme, name)),
     async resolve (name, signal = new AbortController().signal): Promise<NameRecord[]> {

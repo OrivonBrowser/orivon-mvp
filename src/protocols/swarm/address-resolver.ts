@@ -19,6 +19,7 @@ function canonical (name: string): string {
 export function createSwarmAddressResolvers (): NameResolver[] {
   return [{
     id: 'bzz-address',
+    title: 'Swarm',
     namespaces: ['bzz:'],
     canonicalName: canonical,
     async resolve (name): Promise<NameRecord[]> {
