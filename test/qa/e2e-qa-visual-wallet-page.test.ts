@@ -124,12 +124,12 @@ for (const scheme of SCHEMES) {
     try {
       await runPhase('visual state of the wallet page over a file of another version', async (check) => {
         const page = await openWallet(app, chrome)
-        await page.locator('.banner.error').waitFor()
+        await page.locator('.view .banner.error').waitFor()
         check('the buttons that make an account are not on the page', (await page.getByRole('button', { name: 'Create account' }).count()) === 0 && (await page.getByRole('link', { name: 'Import recovery phrase' }).count()) === 0)
-        check('the page says where the copy is and offers the one way out', /a copy was kept in the wallet folder of your profile as keystore\.json\.unreadable-\d+-[0-9a-f]+\./.test((await page.locator('.banner.error p').textContent()) ?? '') && (await page.getByRole('button', { name: 'Set the saved accounts aside and start again...' }).count()) === 1)
+        check('the page says where the copy is and offers the one way out', /a copy was kept in the wallet folder of your profile as keystore\.json\.unreadable-\d+-[0-9a-f]+\./.test((await page.locator('.view .banner.error p').textContent()) ?? '') && (await page.getByRole('button', { name: 'Set the saved accounts aside and start again...' }).count()) === 1)
         // The copy is named by the time it was made and eight random digits, which differ on every run: the picture holds a name of the same length.
         await page.evaluate(() => {
-          const words = document.querySelector('.banner.error p') as HTMLElement
+          const words = document.querySelector('.view .banner.error p') as HTMLElement
           words.textContent = (words.textContent ?? '').replace(/keystore\.json\.unreadable-\d+-[0-9a-f]+/, 'keystore.json.unreadable-1700000000000-0a1b2c3d')
         })
         await page.mouse.move(1270, 20)

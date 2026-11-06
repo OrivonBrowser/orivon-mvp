@@ -343,7 +343,7 @@ it('leaves a keystore of another version as it is, names the copy it kept, and m
   try {
     expect(await waitFor(async () => (await outcomeOf(second.app))?.kind === 'existing')).toBe(true)
     const page = await openWallet(second.app, second.chrome)
-    const banner = page.locator('.banner.error')
+    const banner = page.locator('.view .banner.error')
     await banner.waitFor()
     // One copy was kept at the first look, and the file stands as the other version wrote it.
     expect(copies()).toHaveLength(1)
