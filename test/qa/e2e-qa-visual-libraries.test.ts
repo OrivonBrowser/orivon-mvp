@@ -196,7 +196,7 @@ for (const scheme of SCHEMES) {
         await page.getByRole('button', { name: 'Remove sqlite3' }).click()
         check('the first press arms the button', await waitFor(async () => (await page.getByRole('button', { name: 'Confirm removing sqlite3' }).count()) === 1))
         await page.getByRole('button', { name: 'Confirm removing sqlite3' }).click()
-        const banner = page.locator('.banner.error')
+        const banner = page.getByRole('alert').filter({ hasText: 'Nothing was removed' })
         check('the page says nothing was removed and that the list has no room', await waitFor(async () => (await banner.isVisible()) && (await banner.innerText()).includes('Nothing was removed: the list of libraries has no room left to keep safe the copies beside this one')), await banner.innerText())
         const words = await banner.innerText()
         check('the page says how to make room', words.includes('not in the list may make room') && words.includes('move index.json out of the libraries folder and start it again'), words)
