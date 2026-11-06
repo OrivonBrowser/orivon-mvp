@@ -86,3 +86,84 @@ export async function readMarkCard (app: ElectronApplication): Promise<{ marked:
   await chrome.waitForTimeout(400)
   return { ...read, label, closed }
 }
+
+/** A provider's `marks.json` that restyles the Web3 mark (its own tone, an icon and a note) and offers one more, `audited`, for an evaluation to name. */
+export const MARKS_FILE = JSON.stringify({
+  standard: 'orivon-web3-score/1',
+  subject: 'marks',
+  updated: '2026-11-05',
+  marks: [
+    { id: 'web3', label: 'Web3', tone: '#7c3aed', ink: { light: '#4c1d95', dark: '#ddd6fe' }, restyles: 'web3', icon: { path: 'M 12 2 L 22 22 L 2 22 Z' }, note: 'Checked against its source.' },
+    { id: 'audited', label: 'Audited', tone: '#0369a1', ink: { light: '#0c4a6e', dark: '#bae6fd' }, note: 'A third party read the code.' }
+  ]
+})
+
+/** What a mark on screen was drawn as: the custom properties the provider's look set, its words and whether it is shown. */
+export interface DrawnMark {
+  readonly look: string | null
+  readonly tone: string
+  readonly inkLight: string
+  readonly inkDark: string
+  readonly text: string
+  readonly title: string
+  readonly name: string
+  readonly shown: boolean
+  readonly iconDrawn: boolean
+}
+
+/** Reads a mark the way a person meets it: what it says, what it is named, and whether anything of the provider's was applied. Run in the page that holds `selector`. */
+const READ_MARKS = `(selector) => Array.from(document.querySelectorAll(selector), (el) => ({
+  look: el.getAttribute('data-look'),
+  tone: el.style.getPropertyValue('--tone'),
+  inkLight: el.style.getPropertyValue('--ink-light'),
+  inkDark: el.style.getPropertyValue('--ink-dark'),
+  text: el.textContent ?? '',
+  title: el.getAttribute('title') ?? '',
+  name: el.getAttribute('aria-label') ?? '',
+  shown: !el.hidden && getComputedStyle(el).display !== 'none',
+  iconDrawn: el.querySelector('svg.web3-mark-icon path') !== null && getComputedStyle(el, '::before').display === 'none'
+}))`
+
+async function marksIn (page: Page, selector: string): Promise<DrawnMark[]> {
+  return await page.evaluate(`(${READ_MARKS})(${JSON.stringify(selector)})`) as DrawnMark[]
+}
+
+/** The graded mark and the added chip of the address bar. With `expectLook`, waits for the provider's look to be painted: it arrives with the verdict, or just after when the provider's marks were still being asked for. */
+export async function readBarMarks (app: ElectronApplication, expectLook = false): Promise<{ graded: DrawnMark, added: DrawnMark }> {
+  const chrome = findChrome(app)
+  if (expectLook) await waitFor(async () => (await marksIn(chrome, '#web3-mark'))[0]?.look !== null, 8_000)
+  const [graded] = await marksIn(chrome, '#web3-mark')
+  const [added] = await marksIn(chrome, '#web3-mark-added')
+  if (graded === undefined || added === undefined) throw new Error('the address bar has no Web mark')
+  return { graded, added }
+}
+
+/** The graded mark and the added chip of the row the Web3 Score card marks as this site, read after a real click on the address bar's mark; it is clicked again to close the card. */
+export async function readCardMarks (app: ElectronApplication): Promise<{ graded: DrawnMark | undefined, added: DrawnMark | undefined, row: string, closed: boolean }> {
+  const chrome = findChrome(app)
+  await chrome.click('#web3-mark')
+  if (!await waitFor(async () => await popoverShown(app, 'overlay=web3-score'), 5_000)) throw new Error('the Web3 Score card did not open from the mark')
+  const card = cardPage(app)!
+  await card.waitForSelector('.ws-level.ws-here')
+  const [graded] = await marksIn(card, '.ws-level.ws-here .web3-mark:not(.ws-added)')
+  const [added] = await marksIn(card, '.ws-level.ws-here .ws-added')
+  const row = await card.evaluate(() => document.querySelector('.ws-level.ws-here .ws-level-name')?.textContent ?? '')
+  await chrome.click('#web3-mark')
+  const closed = await waitFor(async () => !(await popoverShown(app, 'overlay=web3-score')), 5_000)
+  await chrome.waitForTimeout(400)
+  return { graded, added, row, closed }
+}
+
+/** The marks the site info popover draws for the page (the Web3 Score page the shield opens), read after a real click on the shield. */
+export async function readInfoMarks (app: ElectronApplication): Promise<DrawnMark[]> {
+  const chrome = findChrome(app)
+  await chrome.click('#web3-score-btn')
+  if (!await waitFor(() => findPopup(app) !== undefined, 5_000)) throw new Error('the site popover did not open')
+  const popup = findPopup(app)!
+  await waitFor(async () => (await popup.$$('.level-list')).length > 0, 5_000)
+  const marks = await marksIn(popup, '.provider-marks .web3-mark')
+  await chrome.click('#web3-score-btn')
+  await waitFor(() => findPopup(app) === undefined, 5_000)
+  await chrome.waitForTimeout(400)
+  return marks
+}
