@@ -5,6 +5,7 @@ import { USE_LIMITS } from '../contracts/index.js'
 import type { OrivonErrorCode } from '../contracts/errors.js'
 import { isStandardCode, parseToIntegration, replyCodeOf } from '../integrations/host-protocol.js'
 import type { FromIntegration, ToIntegration } from '../integrations/host-protocol.js'
+import { PROGRESS_LINES_PER_SECOND, progressFractionOf, progressLineOf } from '../integrations/progress-line.js'
 import { toOrivonError } from './orivon-error.js'
 import type { HostTunnel, HostTunnelBridge } from './integration-host-tunnel.js'
 
@@ -76,6 +77,12 @@ export interface HostBridge {
   readonly provide: (code: string, names: readonly string[], dispatch: HostDispatch, abort: (id: number) => void) => void
   readonly use: (codes: readonly string[], groups: readonly string[] | undefined) => Promise<ReadonlyArray<HostCodeSpec | null>>
   readonly callCode: (code: string, fn: string, args: readonly unknown[], serving: number | undefined) => Promise<unknown>
+  /**
+   * Says what the call `id`, which this document is answering, is doing now. Whatever it is given: it never throws, and sends nothing for a call the browser did
+   * not ask the lines of, a call that ended and text that is empty once cleaned. The text is cut to a hundred characters and cleaned; a fraction that is not
+   * a number from 0 to 1 is left out; at most `PROGRESS_LINES_PER_SECOND` lines go in a second, and a line held back for that is replaced by the next.
+   */
+  readonly progress: (id: number, detail: unknown, fraction?: unknown) => void
 }
 
 export interface HostRuntime {
@@ -96,6 +103,13 @@ interface Provided {
   readonly abort: (id: number) => void
 }
 
+/** The lines of one call the browser asked the lines of: when the ones sent in the last second were, and the latest one not sent yet. */
+interface Lines {
+  readonly sentAt: number[]
+  latest: { readonly detail: string, readonly fraction?: number } | undefined
+  timer: ReturnType<typeof setTimeout> | undefined
+}
+
 interface Waiting {
   readonly resolve: (value: unknown) => void
   readonly reject: (error: unknown) => void
@@ -111,6 +125,8 @@ interface Waiting {
 export function createHostRuntime (allowed: HostProvides = {}, makeTunnel?: (post: (message: FromIntegration) => void) => HostTunnel): HostRuntime {
   const provided = new Map<string, Provided>()
   const waiting = new Map<number, Waiting>()
+  /** The calls this document is answering that the browser asked the lines of. */
+  const watched = new Map<number, Lines>()
   const queued: FromIntegration[] = []
   let held: ChannelEnd | undefined
   let nextId = 1
@@ -155,7 +171,33 @@ export function createHostRuntime (allowed: HostProvides = {}, makeTunnel?: (pos
     else pending.reject(refusal(message.code, 'the browser refused the request'))
   }
 
+  const sendLatest = (id: number, lines: Lines): void => {
+    clearTimeout(lines.timer)
+    lines.timer = undefined
+    const time = Date.now()
+    while (lines.sentAt.length > 0 && time - (lines.sentAt[0] ?? time) >= 1000) lines.sentAt.shift()
+    const line = lines.latest
+    if (line === undefined) return
+    if (lines.sentAt.length >= PROGRESS_LINES_PER_SECOND) {
+      lines.timer = setTimeout(() => { sendLatest(id, lines) }, Math.max(0, (lines.sentAt[0] ?? time) + 1000 - time))
+      return
+    }
+    lines.latest = undefined
+    lines.sentAt.push(time)
+    try {
+      post({ type: 'progress', id, detail: line.detail, ...(line.fraction === undefined ? {} : { fraction: line.fraction }) })
+    } catch {
+      // The queue is full or the port is gone: a line is not worth a failure.
+    }
+  }
+
+  const endLines = (id: number): void => {
+    clearTimeout(watched.get(id)?.timer)
+    watched.delete(id)
+  }
+
   const answerCall = async (message: Extract<ToIntegration, { type: 'call' }>): Promise<void> => {
+    if (message.progress === true) watched.set(message.id, { sentAt: [], latest: undefined, timer: undefined })
     const target = provided.get(message.code)
     let outcome: FromIntegration
     if (target === undefined || !target.names.includes(message.fn)) {
@@ -170,6 +212,7 @@ export function createHostRuntime (allowed: HostProvides = {}, makeTunnel?: (pos
         outcome = { type: 'reply', id: message.id, ok: false, code: 'unavailable' }
       }
     }
+    endLines(message.id)
     try {
       post(outcome)
     } catch {
@@ -191,7 +234,7 @@ export function createHostRuntime (allowed: HostProvides = {}, makeTunnel?: (pos
     const { message } = parsed
     switch (message.type) {
       case 'call': void answerCall(message); return
-      case 'cancel': for (const target of provided.values()) target.abort(message.id); return
+      case 'cancel': endLines(message.id); for (const target of provided.values()) target.abort(message.id); return
       case 'answer': reply(message); return
       case 'tunnel-open':
         if (tunnel !== undefined) { tunnel.open(message); return }
@@ -217,7 +260,20 @@ export function createHostRuntime (allowed: HostProvides = {}, makeTunnel?: (pos
       post({ type: 'ready', provides: [...provided.keys()] })
     },
     use: async (codes, groups) => await request((id) => groups === undefined ? { type: 'use', id, codes: [...codes] } : { type: 'use', id, codes: [...codes], groups: [...groups] }) as ReadonlyArray<HostCodeSpec | null>,
-    callCode: async (code, fn, args, serving) => await request((id) => serving === undefined ? { type: 'call-code', id, code, fn, args: [...args] } : { type: 'call-code', id, code, fn, args: [...args], serving })
+    callCode: async (code, fn, args, serving) => await request((id) => serving === undefined ? { type: 'call-code', id, code, fn, args: [...args] } : { type: 'call-code', id, code, fn, args: [...args], serving }),
+    progress: (id, detail, fraction) => {
+      try {
+        const lines = watched.get(id)
+        if (lines === undefined) return
+        const line = progressLineOf(detail)
+        if (line === undefined) return
+        const fractionKept = progressFractionOf(fraction)
+        lines.latest = { detail: line, ...(fractionKept === undefined ? {} : { fraction: fractionKept }) }
+        sendLatest(id, lines)
+      } catch {
+        // Whatever the page handed over, a line never fails the call.
+      }
+    }
   }
 
   return {

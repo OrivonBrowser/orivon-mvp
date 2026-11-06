@@ -49,6 +49,45 @@ async function started (): Promise<ReturnType<typeof rig>> {
   return far
 }
 
+/** The imports the Worker hands the glue's `instantiate`, taken before the component is instantiated. */
+async function importsOf (far: ReturnType<typeof rig>): Promise<Record<string, Record<string, (...args: unknown[]) => unknown>>> {
+  let taken: Record<string, Record<string, (...args: unknown[]) => unknown>> | undefined
+  const deps = { ...componentDeps(), loadGlue: async () => async (_modules: unknown, imports: Record<string, unknown>) => { taken = imports as typeof taken; throw new Error('taken') } }
+  void runIntegrationComponent(START, far.parent, deps as never)
+  await far.next('component-failed')
+  return taken as NonNullable<typeof taken>
+}
+
+describe('the progress import of the component\'s world', () => {
+  it('is handed to the component, so a component built against the world instantiates', async () => {
+    const far = rig()
+    const imports = await importsOf(far)
+    expect(typeof imports['orivon:integration/progress']?.['report']).toBe('function')
+  })
+
+  it('posts the line with the id of the call the component names, and the fraction when it gave one', async () => {
+    const far = rig()
+    const report = (await importsOf(far))['orivon:integration/progress']!['report']!
+    report(105n, '3 of 5 chunks', 0.6)
+    report(105n, 'no fraction', undefined)
+    expect(far.posted.filter((message) => message.type === 'component-progress')).toEqual([
+      { type: 'component-progress', serving: 105, detail: '3 of 5 chunks', fraction: 0.6 },
+      { type: 'component-progress', serving: 105, detail: 'no fraction' }
+    ])
+  })
+
+  it('cuts a huge line before it crosses, and never throws, whatever the component hands over or whatever the far end does', async () => {
+    const far = rig()
+    const report = (await importsOf(far))['orivon:integration/progress']!['report']!
+    report(1n, 'x'.repeat(100_000), 0.5)
+    expect((far.posted.find((message) => message.type === 'component-progress') as { detail: string }).detail).toHaveLength(1024)
+    for (const args of [[], [undefined, undefined, undefined], ['x', 5, {}], [1n, 7, 'y'], [Symbol('x'), Symbol('y'), 3n]]) expect(() => report(...args), JSON.stringify(args, (_key, value) => typeof value === 'bigint' ? Number(value) : typeof value === 'symbol' ? 'symbol' : value)).not.toThrow()
+    const broken = rig()
+    const reportBroken = (await importsOf({ ...broken, parent: { ...broken.parent, post: (message) => { if (message.type === 'component-progress') throw new Error('the port is gone'); broken.parent.post(message) } } }))['orivon:integration/progress']!['report']!
+    expect(() => reportBroken(1n, 'a line')).not.toThrow()
+  })
+})
+
 describe.skipIf(!hasJspi)('the committed logic component, in the Worker', () => {
   it('instantiates and answers one call of its code', async () => {
     const far = await started()
