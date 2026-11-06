@@ -93,13 +93,16 @@ describe('the keys an installed Account first answered', () => {
     'not json',
     '{"version":2,"pins":{}}',
     '{"version":1,"pins":[]}'
-  ])('sets aside a file it cannot trust and starts with none: %s', (text) => {
+  ])('keeps a copy of a file it cannot trust, leaves it as it is and holds every Account to no key: %s', (text) => {
     const dir = folder()
     writeFileSync(join(dir, ACCOUNT_KEYS_FILE), text)
     const log = vi.fn()
     const pins = createAccountKeyPins({ dir, log, now: () => 7 })
     expect(pins.get(A, NAME)).toBeUndefined()
-    expect(readdirSync(dir)).toEqual([`${ACCOUNT_KEYS_FILE}.unreadable-7`])
+    expect(pins.put(A, NAME, K1)).toBe(false)
+    expect(readdirSync(dir).sort()).toEqual([ACCOUNT_KEYS_FILE, `${ACCOUNT_KEYS_FILE}.unreadable-7`])
+    expect(readFileSync(join(dir, ACCOUNT_KEYS_FILE), 'utf8')).toBe(text)
+    expect(readFileSync(join(dir, `${ACCOUNT_KEYS_FILE}.unreadable-7`), 'utf8')).toBe(text)
     expect(log).toHaveBeenCalled()
   })
 
@@ -122,7 +125,7 @@ describe('the keys an installed Account first answered', () => {
 describe('the store of a process', () => {
   function context (userData: string, entries: () => Array<{ principal?: string }>, privateSession = false) {
     const listeners = new Set<() => void>()
-    const ctx = { app: { getPath: () => userData }, privateSession, integrations: { entries, onChange: (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener) } } } } as unknown as SubsystemContext
+    const ctx = { app: { getPath: () => userData }, privateSession, integrations: { entries, loadedWholeFor: () => true, unreadPrincipalsOf: () => ({ principals: [], unnamed: false }), onChange: (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener) } } } } as unknown as SubsystemContext
     return { ctx, changed: () => { for (const listener of listeners) listener() } }
   }
 

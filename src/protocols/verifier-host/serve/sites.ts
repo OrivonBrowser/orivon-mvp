@@ -50,12 +50,8 @@ export const MAX_CONCURRENT_MOUNTS = 4
 /** How many names one principal's reads may have being proven at once, in a table that gives each partition a share: a principal that asks for many names nobody serves fills its own queue, not the slots every other principal's reads wait for. */
 export const MAX_MOUNTS_PER_PRINCIPAL = 1
 
-/**
- * Whether a mounted site must be mounted again for a page load the person starts: one a yes loaded (`ServedFrom.reason`: no other
- * mount gives one, and the next load asks again), and one served while the person has just said yes to another row for this site.
- */
-export const mustRemount = (site: MountedSite, consented: string | undefined): boolean =>
-  site.servedFrom?.reason !== undefined || (consented !== undefined && consented !== site.servedFrom?.source)
+/** What a mount was doing when its time ran out: the log says it, so a name that never loads says where it stopped. */
+type MountStage = 'waiting for a free slot' | 'proving the name' | 'loading its content'
 
 export interface SiteRecord {
   readonly site: MountedSite
@@ -404,9 +400,12 @@ export class Sites {
     const deadlineAt = Date.now() + timeoutMs + ABORT_GRACE_MS
     const order = this.order
     let timer: ReturnType<typeof setTimeout> | undefined
+    let stage: MountStage = 'waiting for a free slot'
     const work = this.inTurn(partition, async () => await this.mounting.run(async () => {
       controller.signal.throwIfAborted()
+      stage = 'proving the name'
       const resolved = fixed?.names ?? await this.registry.resolve(host, controller.signal, progress)
+      stage = 'loading its content'
       const { site, candidates } = await this.registry.walk(resolved.name, resolved.records, {
         order,
         signal: controller.signal,
@@ -428,6 +427,7 @@ export class Sites {
     }))
     const deadline = new Promise<never>((_resolve, reject) => {
       timer = setTimeout(() => {
+        console.error(`[verifier] a name was not verified within ${String(timeoutMs / 1000)} s while ${stage}`)
         controller.abort()
         // A walk that gives the person a way on when its time runs out (an offer of a source) says so in the instant the abort reaches it.
         work.then(() => {}, (error: unknown) => { if (error instanceof SourceOffered) reject(error) })

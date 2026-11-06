@@ -20,6 +20,8 @@ import type { UpdateOffer } from '../install/app-updates.js'
 import { createBrowserUpdate } from '../self-update/update-check-runner.js'
 import type { UpdateNotice } from '../self-update/update-notice.js'
 import { createMixedScoreClient } from '../browsing/mixed-score-client.js'
+import { createProviderMarksLists } from '../browsing/provider-marks-lists.js'
+import type { ProviderMarksLists } from '../browsing/provider-marks-lists.js'
 import { createScoreFilterLists } from '../browsing/score-filter-lists.js'
 import type { ScoreFilterLists } from '../browsing/score-filter-lists.js'
 import { FILTER_OFF_SETTING, filterOffIds } from '../browsing/score-filter-switch.js'
@@ -124,6 +126,8 @@ export interface ShellServices {
   readonly scoreSources: ScoreSources
   /** The block lists of the Web3 Score providers that are on, kept for every window and every session. */
   readonly scoreFilters: ScoreFilterLists
+  /** The marks the Web3 Score providers publish: how a verdict a provider gave is drawn. */
+  readonly scoreMarks: ProviderMarksLists
   /** The updates offered to installed apps at a name, for the key icon; empty until the app-update subsystem has published. */
   readonly updateOffers: {
     readonly pending: (origin: string) => UpdateOffer | undefined
@@ -228,6 +232,7 @@ export function createShellServices (userDataPath: string, runtime: Runtime, ctx
     settings,
     scoreSources,
     scoreFilters: createScoreFilterLists({ sources: scoreSources.list, off: () => filterOffIds(settings.get(FILTER_OFF_SETTING)), isDevEthName, fetchJson: async (url) => await netFetchJson(url) }),
+    scoreMarks: createProviderMarksLists({ sources: scoreSources.list, isDevEthName, fetchJson: async (url) => await netFetchJson(url) }),
     scoreProvider: createMixedScoreClient({ sources: scoreSources.list, mixOn: () => settings.get('web3.scoreMix'), isDevEthName, fetchJson: netFetchJson, answerKeptMs: scoreAnswerKeptMs() }),
     updateOffers: {
       pending: (origin) => ctx.appUpdates?.pending(origin),

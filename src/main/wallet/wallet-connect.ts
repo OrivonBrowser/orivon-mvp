@@ -50,6 +50,8 @@ export interface ConnectAnswer {
 export interface ConnectOffer {
   /** The question is answered without being drawn: the site rates Level 4 and every row is a wallet code. */
   readonly silent: boolean
+  /** What the person switched off could not be read: the question has no answer that remembers, and an answer holds for this time only. */
+  readonly thisTimeOnly?: boolean
   /** The lines under the message: the address the site would be given, and whose Account holds it. */
   readonly lines: readonly string[]
   /** The words of the switch that gives the site an address of its own. */
@@ -103,7 +105,8 @@ export function createWalletConnect (deps: WalletConnectDeps): WalletConnect {
         views.push(view)
       }
       const switchedOff = rows.some((row) => row.group !== undefined && deps.connections.isSwitchedOff(principal, row.code, row.group))
-      const silent = onlyWalletRows(rows) && connectDecision({ ...facts, existing: { switchedOff } }) === 'silent'
+      const unknown = deps.connections.marksUnknown()
+      const silent = onlyWalletRows(rows) && connectDecision({ ...facts, existing: { switchedOff, unknown } }) === 'silent'
       const [only] = views
       const accountViews = views.length === 1 && only !== undefined ? await accountViewsFor(deps, principal, only.code) : []
       const accounts = only !== undefined && accountViews.length > 1
@@ -123,6 +126,7 @@ export function createWalletConnect (deps: WalletConnectDeps): WalletConnect {
       }
       return {
         silent,
+        ...(unknown ? { thisTimeOnly: true } : {}),
         lines: accounts === undefined ? views.flatMap((view) => bitcoin.get(view) ?? [lineOf(view, views.length === 1)]) : [],
         separateLabel: SEPARATE_LABEL,
         ...(lists === undefined ? {} : { lists }),

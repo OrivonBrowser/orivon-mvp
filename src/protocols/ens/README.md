@@ -4,7 +4,8 @@
 domain), and the `NameResolver` ([`../resolution/`](../resolution/)) for it: a host checked
 against ENSIP-15 normalisation, the name's contenthash read through ENS's Universal Resolver with
 CCIP-Read on, and the contenthash decoded (ENSIP-7) into an IPFS CID, a Swarm reference, an IPNS key, a DNSLink
-domain, an Arweave id, or a kind this build does not load. The name's text records are read with it: the
+domain, an Arweave id, an EthFS file (a contenthash that starts with the bytes of `eth://`, followed by the text of the
+address; any other `eth://` prefix is refused as malformed), or a kind this build does not load. The name's text records are read with it: the
 `content.*` keys and ENSIP-5's `url`, spelled in one place ([`record-keys.ts`](record-keys.ts)) and parsed by
 [`text-records.ts`](text-records.ts).
 
@@ -57,7 +58,7 @@ leaves the others; and a name from which nothing could be read because items fai
 revert about the whole name keeps its meaning (`not-found`, `invalid-name`). Any other revert of the multicall itself, or an
 answer that is not one entry per item, makes the resolver read each record in a call of its own on the same pinned client and
 tells `options.log` why. All of a resolution's offchain queries share one budget (`MAX_CCIP_QUERIES`, two for each record
-read, 18 in all), so a name's resolver can make this browser send at most 18 offchain queries per resolution, however many its
+read, 20 in all), so a name's resolver can make this browser send at most 20 offchain queries per resolution, however many its
 batch gateway names.
 
 **`url` is a link, and never loads under the name.** ENSIP-5's `url` is a page about the name, usually a homepage. It is

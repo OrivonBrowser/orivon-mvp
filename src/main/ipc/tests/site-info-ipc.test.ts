@@ -479,8 +479,8 @@ describe('registerSiteInfoIpc -- revokePickedPath / reload / openSiteSettings', 
       registerSiteInfoIpc(siteInfoWebContents, POPUP_URL, fakeController(), ORIGIN, '/tmp/orivon-test-userdata', () => undefined, () => undefined, () => undefined, () => undefined,
         undefined, undefined, undefined, undefined, undefined, undefined, undefined, openInternal)
       await dispatch({ type: 'openLoadOrder', page: 'settings', path: '/evil' })
-      expect(openInternal.mock.calls).toEqual([['integrations', '/loading']])
-      expect(LOAD_ORDER_PLACE.url).toBe('orivon://integrations/loading')
+      expect(openInternal.mock.calls).toEqual([['settings', '/integrations/loading']])
+      expect(LOAD_ORDER_PLACE.url).toBe('orivon://settings/integrations/loading')
     })
   })
 

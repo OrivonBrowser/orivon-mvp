@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { dayWords, defaultChoice, scoreWords, shortHash, sinceWords, updateWords, useLine } from '../entry-words.js'
+import { dayWords, defaultChoice, heldBackWords, notAnsweringLine, scoreWords, shortHash, sinceWords, updateWords, useLine } from '../entry-words.js'
 import type { DetailUse } from '../types.js'
 
 const NOON = new Date(2026, 9, 21, 12, 0).getTime()
@@ -20,10 +20,21 @@ describe('the words around the detail of an integration', () => {
     expect(updateWords({ installedAt: 1 })).toBe('Ships with Orivon')
   })
 
+  it('says a newer version of the site is not applied, with the reason, only when one is held back', () => {
+    expect(heldBackWords({ hash: 'abcd', installedAt: 1 })).toBeUndefined()
+    expect(heldBackWords({ hash: 'abcd', installedAt: 1, heldBack: 'A record is kept.' })).toBe('A newer version of the site is not applied. A record is kept.')
+  })
+
+  it('says which row is chosen but not answering, and nothing for a use that has none', () => {
+    expect(notAnsweringLine(use())).toBeUndefined()
+    expect(notAnsweringLine(use({ notAnswering: 'Spare node' }))).toBe("Spare node is chosen for ETH_NET_0_1_READONLY but is not answering. The browser's order answers it instead.")
+  })
+
   it('words the score, who answers a code, and the first choice of the list', () => {
     expect(scoreWords({ level: 3, by: 'Attila' })).toBe('Web3 Score L3 · Attila')
     expect(useLine(use({ answeredBy: 'Helios' }))).toBe('Ethereum network (read) · answered by Helios')
     expect(useLine(use())).toBe('Ethereum network (read) · no provider yet')
+    expect(useLine(use({ byBrowser: true }))).toBe('Ethereum network (read) · answered by Orivon')
     expect(defaultChoice(use({ browserDefault: 'Helios' }))).toBe('Browser default (Helios)')
     expect(defaultChoice(use())).toBe('Browser default')
   })

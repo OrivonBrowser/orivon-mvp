@@ -24,6 +24,7 @@ export function checkFileShape (file: EthfsFile, limits: EthfsLimits): void {
 
 /** The File's own data contract: its code must recompute the pointer the filename (or the person) named. */
 export function verifyFileCode (pointer: string, code: Uint8Array, deployer: string): Uint8Array {
+  if (code.length < DATA_OFFSET || code[0] !== 0) throw new EthfsRefused('not-a-file', `nothing at ${pointer} is an EthFS File: its code is not a data contract`)
   const content = contentOfCode(code, `the File at ${pointer}`)
   if (!codeHasPointer(code, pointer, deployer)) throw new EthfsRefused('mismatch', `the code answered for the File at ${pointer} does not recompute that address`)
   return content

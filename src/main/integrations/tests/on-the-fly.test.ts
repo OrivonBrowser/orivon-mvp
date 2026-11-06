@@ -1,3 +1,5 @@
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import type { Principal } from '../../../broker/policy/principal.js'
@@ -11,12 +13,14 @@ import { createStandardRegistry } from '../../../standards/registry.js'
 import { createPageTracker } from '../../children/page-tracker.js'
 import type { HostSpec } from '../../integration-host/host-pool.js'
 import type { CodeProvider } from '../../standards/standard-router.js'
+import { holdsPrincipal } from '../held-principal.js'
 import type { IntegrationBundles } from '../integration-bundles.js'
+import { createIntegrationsService } from '../integrations-service.js'
 import { createOnTheFlyChoices } from '../on-the-fly-choices.js'
-import type { OnTheFlyChoice } from '../on-the-fly-choices.js'
+import type { OnTheFlyChoice, OnTheFlyChoices } from '../on-the-fly-choices.js'
 import { SCORE_WAIT_MS, createOnTheFly, declarationCheck } from '../on-the-fly.js'
-import type { OnTheFlyDeps } from '../on-the-fly.js'
-import { OTHER_ORIGIN, ORIGIN } from './support.js'
+import type { OnTheFlyDeps, OnTheFlyOffer } from '../on-the-fly.js'
+import { OTHER_ORIGIN, ORIGIN, profile } from './support.js'
 
 const PRICE: Integration = { type: 'network-node', id: 'price', name: 'Price node', codes: ['BTC_PRICE_0_1'], entry: 'node.html', onTheFly: true }
 const NOT_FLY: Integration = { type: 'network-node', id: 'plain', name: 'Plain node', codes: ['BTC_NET_0_1'], entry: 'node.html' }
@@ -79,6 +83,17 @@ async function chosen (r: Rig, integration: Integration = PRICE): Promise<void> 
   if (offer === undefined) throw new Error('no offer')
   r.otf.choose(ORIGIN, offer)
 }
+
+describe('the choice of a site\'s own integration', () => {
+  it('says whether the store kept it, since one it refused does not stand and the person must be told', async () => {
+    const kept = rig()
+    const [offer] = await kept.otf.offersFor(ORIGIN, 'BTC_PRICE_0_1')
+    expect(kept.otf.choose(ORIGIN, offer as OnTheFlyOffer)).toBe(true)
+    const refused = rig({ choices: { ...createOnTheFlyChoices(null), put: () => false } })
+    expect(refused.otf.choose(ORIGIN, offer as OnTheFlyOffer)).toBe(false)
+    expect(refused.otf.providersFor('BTC_PRICE_0_1', SITE, none)).toEqual([])
+  })
+})
 
 describe('what a site offers to run on the fly', () => {
   it('offers the declarations marked onTheFly that answer the code, with the site\'s score', async () => {
@@ -448,6 +463,62 @@ describe('forgetting', () => {
     await chosen(r)
     await r.otf.forget(ORIGIN)
     expect(r.calls.filter((call) => call.startsWith('forget'))).toEqual([`forget ${NODE}`])
+  })
+
+  it('forget leaves the grants of a chosen integration that a record this build cannot read holds, and the site no longer runs it', async () => {
+    const userData = profile()
+    mkdirSync(join(userData, 'integrations'), { recursive: true })
+    writeFileSync(join(userData, 'integrations', 'grants.json'), `{"version":1,"grants":[{ "principal": "${NODE}", "origin": "${ORIGIN}", "declarationId": "price", "type": "teleport", "big": 12345678901234567890 }]}`)
+    const service = createIntegrationsService({ userData, privateSession: false, log: () => {} })
+    let held = false
+    const r = rig({ isInstalled: (principal) => held && holdsPrincipal(service, principal) })
+    await chosen(r)
+    held = true
+    expect(r.otf.providersFor('BTC_PRICE_0_1', SITE, none)).toEqual([])
+    expect(r.otf.providersFor('BTC_PRICE_0_1', NODE, none)).toEqual([])
+    await r.otf.forget(ORIGIN)
+    expect(r.calls.filter((call) => call.startsWith('forget'))).toEqual([])
+  })
+
+  describe('when the file of the choices is left as it is', () => {
+    /** The store as it answers then: it knows no choice, and refuses a forget. */
+    function stuck (): { readonly choices: OnTheFlyChoices, readonly block: () => void } {
+      const real = createOnTheFlyChoices(null)
+      let blocked = false
+      const refuse = (): never => { throw new Error('the file is left as it is') }
+      return {
+        block: () => { blocked = true },
+        choices: {
+          ...real,
+          ofSite: (origin) => blocked ? [] : real.ofSite(origin),
+          sites: () => blocked ? [] : real.sites(),
+          forget: (origin, declarationId) => { if (blocked) refuse(); real.forget(origin, declarationId) },
+          forgetAll: () => { if (blocked) refuse(); real.forgetAll() }
+        }
+      }
+    }
+
+    it('forget still ends the hosts that run and takes back their grants, and reports the forget of the choices unfinished', async () => {
+      const { choices, block } = stuck()
+      const r = rig({ choices })
+      await chosen(r)
+      await r.otf.prepare(NODE)
+      block()
+      await expect(r.otf.forget(ORIGIN)).rejects.toThrow('left as it is')
+      expect(r.calls).toContain(`end ${NODE}`)
+      expect(r.calls).toContain(`forget ${NODE}`)
+    })
+
+    it('forgetAll ends the hosts that run, takes back their grants, and reports the forget unfinished', async () => {
+      const { choices, block } = stuck()
+      const r = rig({ choices })
+      await chosen(r)
+      await r.otf.prepare(NODE)
+      block()
+      await expect(r.otf.forgetAll()).rejects.toThrow('left as it is')
+      expect(r.calls).toContain(`end ${NODE}`)
+      expect(r.calls).toContain(`forget ${NODE}`)
+    })
   })
 
   it('forgetAll takes every site\'s choices and endAll keeps them', async () => {

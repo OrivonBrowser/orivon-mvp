@@ -85,6 +85,15 @@ describe('a personal message', () => {
     expect(fixture.sheets[0]?.failures).toEqual(['The account could not complete this request (failed).'])
     expect(fixture.log.recent().map((line) => line.outcome)).toEqual(['failed'])
   })
+
+  it('tells the person on the sheet that the Account needs setup, and where to read why, when it answers that', async () => {
+    const fixture = await walletFixture()
+    const tab = fixture.newTab(1)
+    fixture.auto.answer = 'confirm'
+    fixture.operate.mockResolvedValueOnce({ ok: false, reason: 'needs-setup' })
+    expect(await codeOf(fixture.call('ETH_0_1', 'signMessage', [message], { tab }))).toBe('unavailable')
+    expect(fixture.sheets[0]?.failures).toEqual(['This Account needs setup before it can sign. Open the Integrations page and read the row of the Account to see why.'])
+  })
 })
 
 describe('typed data and transactions', () => {

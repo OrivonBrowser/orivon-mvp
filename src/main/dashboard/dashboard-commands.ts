@@ -21,7 +21,7 @@ const NOT_NOW = 0
 const USE_IT = 1
 
 export interface DashboardCommandDeps {
-  readonly service: Pick<IntegrationsService, 'entries' | 'change' | 'privateSession'>
+  readonly service: Pick<IntegrationsService, 'entries' | 'change' | 'privateSession' | 'wouldRefuse'>
   /** Read at each call: the dashboard is published after the pages start. */
   readonly dashboard: () => Pick<DashboardService, 'settled' | 'tryAgain'> | undefined
   readonly broker: () => Pick<Broker, 'use'> | undefined
@@ -82,6 +82,9 @@ export function dashboardCommands (deps: DashboardCommandDeps): { use: (ref: Ent
       if (deps.service.privateSession) return { ok: false, reason: 'private-session' }
       const dry = replaceActive(deps.service.entries(), ref)
       if (!dry.ok) return { ok: false, reason: dry.reason }
+      // Also before the question and the grant: the registry may refuse the change for a file it cannot write (`list-unreadable`).
+      const refusal = deps.service.wouldRefuse((entries) => replaceActive(entries, ref))
+      if (refusal !== undefined) return { ok: false, reason: refusal }
       if (!row.builtIn) {
         const broker = deps.broker()
         if (row.origin === undefined || broker === undefined) return { ok: false, reason: 'unavailable' }

@@ -75,7 +75,7 @@ it would from its own page, with nothing of its own running or granted.
   when the first list read after the answer no longer shows the site, since its panel goes with it, and are dropped when it still does.
 - A row of `installed.json` this build cannot read (a newer build wrote it, or a hand edit left it) is kept as the file has it and written
   back in its place by every save, however many there are and however large; it does not count against the 1024 rows the file holds of the rows
-  this build reads and writes (an install that would write a 1025th row of its own is refused, since it would come back as a row nobody can read).
+  this build reads and writes (an install that would write a 1025th row of its own is refused, since the next start would read the newest 1024 and keep the oldest as a row that does not act).
   A row this build can read keeps the keys it does not know until it is written anew, and gets them back if the row it replaced is put back.
   Dropping a row would let the first save of a session that could not read it erase the person's integration for good, and a later start that
   reads whole would judge the releases owed against rows that were gone. The rows are read whole for every site but the ones a kept row names, as
@@ -85,6 +85,22 @@ it would from its own page, with nothing of its own running or granted.
   cannot tell from the row's: the wallet step forgets the site's own choices and leaves its integrations', the Delete is not reported as failed for
   it, and it does not write the site down as owed a release, since no start would make it. The Delete says so in the report (`orivon://report`)
   as one note, and nowhere in its question: the person is not offered a way to remove the kept row in this build.
+- A record of `grants.json` this build cannot read is kept the same way, and only holds: nothing is granted by it, so the broker reads no record for
+  its principal, but its site is never released, the files and wallet choices of the principal it names are never forgotten by a Delete, an
+  install refuses the id it holds, and no second record is written for its principal. It counts against the 1024 records the file holds, the
+  keys of a record this build can read come back with it if it is put back, and its site is read whole under the same rule as a site with a kept
+  row. The bundle it says it runs from stays among the bundles records name, and an install or update that would pin other files for its site is
+  refused. A site never runs on the fly an integration it names, and a Delete does not forget that integration's code grants.
+- A record of the Account (specific) grants file this build cannot read is kept in place and grants nothing: it is never listed or found. A record that names a
+  principal and a site goes with the grant it stands for: revoking it, a Delete of the site, Clear data, taking back the principal's grants and a changed
+  declaration drop it with every readable record of that principal and site (a repeat, one past the limit), so none comes back at the next start, and a new
+  grant for that principal and site replaces it. A record that names no principal or site is not dropped by any of them, since nothing says whose it is, and the
+  log says how many are kept. The wallet's other files keep what they cannot read in place as well: an account of the keystore (its seal is copied, never
+  opened or sealed again; a record of an account the person removes that this build cannot read stays, and the confirmation says so), the pins and flags of
+  the keys held for installed Accounts, and the lines of the signing log. The pins and flag of an Account are forgotten when the person removes the Account,
+  and otherwise only while nothing may be that Account: the origin is read whole, no row without a name stands at it, no record names it, and no copy of an
+  unusable list of installed integrations or grants stands beside the file. The Account whose pins cannot be read is held to no key and is answered by none, so
+  it fails closed, and the Integrations page says why.
 - A kept widget starts over like the site's next visit, since it runs as the site and the site's data is what the Delete removes.
 - The wait for the second press is longer for a site that has rows, and each tick starts it over.
 - A kept extension keeps looking at the site it came from for new versions, as it did before; the site's data being gone does not

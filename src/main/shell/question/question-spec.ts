@@ -2,6 +2,7 @@
 // `askQuestion`, the view the panel is drawn from, and the cleaning every
 // string passes through on the way. No `electron` import, so it is unit
 // tested without a window and survives an engine change.
+import { readLook } from '../../../trust/provider-look.js'
 import type { RiskLevel } from '../../consent/risk-scale.js'
 import { doublePressNote, type QuestionBadge, type QuestionChoice, type QuestionOption } from './question-rows.js'
 
@@ -52,6 +53,8 @@ export interface QuestionSpec {
   readonly risk?: RiskLevel
   /** The asker's Web3 Score, drawn beside the origin. Left out while the score is pending or could not be read. */
   readonly badge?: QuestionBadge
+  /** An image drawn beside the title, as a `data:` URL main built from bytes it has vetted (`ICON_URL`); any other value is dropped. For a question about one thing, such as an integration offered by a site. */
+  readonly icon?: string
   /** At most MAX_FACTS short lines under the message, each written `Label: value`. */
   readonly facts?: readonly string[]
   /** A list of which exactly one is picked, drawn as radio rows; the answer names the pick. At most MAX_OPTIONS. */
@@ -99,6 +102,7 @@ export interface QuestionView {
   readonly choicesNote: string | undefined
   readonly risk: RiskLevel | undefined
   readonly badge: QuestionBadge | undefined
+  readonly icon?: string
   readonly facts: readonly string[]
   readonly options: readonly QuestionOption[] | undefined
   readonly optionsLabel?: string
@@ -130,6 +134,10 @@ const MAX_TITLE = 120
 const MAX_ORIGIN = 300
 const MAX_MESSAGE = 2000
 const MAX_DETAIL = 4000
+
+/** The `data:` URLs an icon may be: the types the contract names, in base64, no longer than 64 KiB of bytes makes. */
+export const ICON_URL = /^data:image\/(?:png|webp|x-icon|svg\+xml);base64,[A-Za-z0-9+/]+={0,2}$/
+const MAX_ICON = 87_500
 const MAX_PAGE_MESSAGE = 1000
 const MAX_PAGE_LINES = 12
 
@@ -217,11 +225,12 @@ function cleanOptions (options: readonly QuestionOption[]): readonly QuestionOpt
   return kept.map(({ marked: _marked, ...option }, index) => index === picked ? { ...option, selected: true } : option)
 }
 
-/** A score badge main computed: a level from 1 to 4 or none (`Not rated`), and the provider's name when one judged. Anything else is no badge. */
+/** A score badge main computed: a level from 1 to 4 or none (`Not rated`), the provider's name when one judged and how it draws its verdict, read again here. Anything else is no badge. */
 function cleanBadge (badge: QuestionBadge): QuestionBadge | undefined {
   if (badge.level !== null && !LEVELS.includes(badge.level)) return undefined
   const by = badge.by === undefined ? '' : cleanText(badge.by, MAX_PROVIDER).trim()
-  return { level: badge.level, ...(by === '' || badge.level === null ? {} : { by }) }
+  const look = badge.level === null ? undefined : readLook(badge.look)
+  return { level: badge.level, ...(by === '' || badge.level === null ? {} : { by }), ...(look === undefined ? {} : { look }) }
 }
 
 /** At most MAX_FACTS lines, cleaned and none empty. */
@@ -262,6 +271,7 @@ export function normaliseSpec (spec: QuestionSpec): QuestionSpec {
     ...(spec.choicesNote === undefined ? {} : { choicesNote: cleanText(spec.choicesNote, MAX_MESSAGE) }),
     ...(risk === undefined ? {} : { risk }),
     ...(badge === undefined ? {} : { badge }),
+    ...(spec.icon !== undefined && !page && spec.icon.length <= MAX_ICON && ICON_URL.test(spec.icon) ? { icon: spec.icon } : {}),
     ...(facts.length === 0 ? {} : { facts }),
     ...(options === undefined ? {} : { options }),
     ...(options === undefined || spec.optionsLabel === undefined ? {} : { optionsLabel: cleanText(spec.optionsLabel, MAX_LABEL) })
@@ -309,6 +319,7 @@ export function viewOf (id: string, spec: QuestionSpec): QuestionView {
     choicesNote: spec.choicesNote,
     risk: spec.risk,
     badge: spec.badge,
+    ...(spec.icon === undefined ? {} : { icon: spec.icon }),
     facts: spec.facts ?? [],
     options: spec.options,
     ...(spec.optionsLabel === undefined ? {} : { optionsLabel: spec.optionsLabel }),

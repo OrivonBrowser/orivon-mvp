@@ -109,7 +109,10 @@ export interface DeleteChoice {
 export const KEEP_ALL: DeleteChoice = { integrations: [], extensions: [], libraries: [] }
 
 /** What the removal of one integration answers: it went, with a note when the IPFS node did not let go of what it kept; or it stayed, and why. */
-export type IntegrationRemoval = { readonly ok: true, readonly keptFilesRemain?: boolean } | { readonly ok: false, readonly reason: string }
+export type IntegrationRemoval = { readonly ok: true, readonly keptFilesRemain?: boolean } | { readonly ok: false, readonly reason: string, readonly words?: string }
+
+/** The reason of a removal that a file of the registry that cannot be used refused: a second Delete refuses it again until Orivon starts with a usable file. */
+const LIST_UNREADABLE = 'list-unreadable'
 
 export interface ProvidedIntegrationsDeps {
   /** The integrations the origin added to the browser, each by the id the removal takes and the principal it runs as (a widget has none). */
@@ -136,16 +139,20 @@ export function integrationsStep (deps: ProvidedIntegrationsDeps): DeleteStep {
       const provided = deps.providedBy(origin)
       const going = provided.filter(({ id }) => deps.chosen.includes(id))
       const failures: string[] = []
+      const unusable: string[] = []
       for (const each of going) {
         try {
           const removed = await deps.remove(each.id)
           if (removed.ok) deps.removed?.(origin, each, removed)
+          else if (removed.reason === LIST_UNREADABLE && removed.words !== undefined) unusable.push(removed.words)
           else failures.push(`${each.id} (${removed.reason})`)
         } catch (error) {
           failures.push(`${each.id} (${String(error)})`)
         }
       }
-      if (failures.length > 0) throw new Error(`could not remove ${failures.join(', ')}`)
+      // Told in its own words, not as a part to try again: no second Delete can remove them in this run.
+      if (failures.length === 0 && unusable.length > 0) throw new Told(`Orivon could not remove the integrations you chose, so they are still installed. ${unusable[0] ?? ''}`)
+      if (failures.length + unusable.length > 0) throw new Error(`could not remove ${[...failures, ...unusable.map(() => LIST_UNREADABLE)].join(', ')}`)
     }
   }
 }

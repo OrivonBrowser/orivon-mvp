@@ -196,7 +196,7 @@ for (const scheme of SCHEMES) {
         await settingsPage.waitForSelector('#row-new-tab-background select')
         await settingsPage.locator('#row-new-tab-background').scrollIntoViewIfNeeded()
         await state(check, app, `settings-appearance-${scheme}`, {
-          expected: 'The Appearance section of orivon://settings, the first one, scrolled to show, under a "New tab" heading, a row "New tab background" with a drop-down that reads "The Orivon picture", and no "Your picture" row, since no picture of the person\'s own is in use. Nothing is cut or overlapping.',
+          expected: 'The Appearance section of orivon://settings, the first one, scrolled to show, under a "New tab" heading, a row "New tab background" with a drop-down that reads "The Orivon picture", no "Your picture" row, since no picture of the person\'s own is in use, and below them a row "Background brightness" with the line "Make the picture behind a new tab darker or brighter.", a slider whose round thumb sits in the middle of its track, filled with the accent colour up to it and plain beyond, and "100%" beside it. The slider reads clearly against the card in this colour scheme. Nothing is cut or overlapping.',
           action: 'Scrolled the Appearance section to the New tab background row.'
         })
         await openInternal(app, chrome, 'history')
@@ -207,8 +207,8 @@ for (const scheme of SCHEMES) {
         const extensionsPage = await openInternal(app, chrome, 'integrations', '/type/extension')
         await extensionsPage.waitForSelector('.ext-view .ext-list')
         await state(check, app, `extensions-page-empty-${scheme}`, {
-          expected: 'The Extensions type of orivon://integrations is open: the sidebar of types with Extensions marked, the title "Extensions" and its line, the tabs "My extensions" and "Keyboard shortcuts", the "Developer mode" switch and the "Install from file" button, and one card for uBlock Origin with the chip "Built in", the line "Off." and a "Turn on" button, since no extension is installed on a fresh profile that has not been given the one Orivon ships.',
-          action: 'Opened the Extensions type of orivon://integrations on a fresh profile.'
+          expected: 'The Extensions type of orivon://settings/integrations is open: the Settings sidebar with Extensions marked under Integrations, the title "Extensions" and its line, the tabs "My extensions" and "Keyboard shortcuts", the "Developer mode" switch and the "Install from file" button, and one card for uBlock Origin with the chip "Built in", the line "Off." and a "Turn on" button, since no extension is installed on a fresh profile that has not been given the one Orivon ships.',
+          action: 'Opened the Extensions type of orivon://settings/integrations on a fresh profile.'
         })
 
         const view = await visit(app, chrome, `${server.origin}/`)

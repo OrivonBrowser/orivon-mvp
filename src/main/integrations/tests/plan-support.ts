@@ -61,7 +61,7 @@ export function planDeps (read: FirstManifest, over: Partial<InstallPlanDeps> = 
   const reads: string[] = []
   const deps: InstallPlanDeps = {
     loader: { readManifest: async (url) => { reads.push(url); return read } },
-    integrations: { entries: () => [], privateSession: false, holdsUnreadableId: () => false, roomForRows: () => 1024, revocationFor: () => undefined },
+    integrations: { entries: () => [], privateSession: false, holdsUnreadableId: () => false, holdsPastCapId: () => false, roomForRows: () => 1024, roomForRecords: () => 1024, blockedFiles: () => [], noteBlocked: () => undefined, revocationFor: () => undefined },
     standards: standardsWith(),
     softeningFor: async () => ({ level: undefined, badge: { level: 3 } }),
     now: () => 77,
