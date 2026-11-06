@@ -51,6 +51,8 @@ export interface ScoreProviderClient {
   readonly integrationVerdictFor: (identity: IntegrationIdentity | undefined, waitMs?: number, origin?: string) => Promise<ProviderVerdict>
   /** What the provider last settled for that integration, without asking; undefined before it did, and after `forget`. */
   readonly integrationSettled: (identity: IntegrationIdentity, origin?: string) => ProviderVerdict | undefined
+  /** Whether the provider has yet to answer for that integration for the first time: its first lookup is under way and has settled nothing, so a later provider's word may be overturned by what it is about to say. False once it answered, settled or not, and after `forget`; a settled verdict asked for again, or a failure asked for again, is not pending. */
+  readonly integrationPending: (identity: IntegrationIdentity, origin?: string) => boolean
   /** The verdict on the contract an operation calls, by its CAIP-10 account (`caip10For`), from the provider's `operation/` buckets; a value that is not a CAIP-10 account is `not-assessable`, never asked about. Asked and kept as `verdictFor` is, except that no earlier rating is carried over an ask that does not answer. */
   readonly operationVerdictFor: (id: string | undefined, waitMs?: number, origin?: string) => Promise<ProviderVerdict>
   /** The chosen provider's own name; its address when its description cannot be read; undefined with none chosen. Never throws. */
@@ -63,8 +65,12 @@ const ANSWER_KEPT_MS = 10 * 60_000
 const FAILURE_KEPT_MS = 60_000
 /** What a failure that came for want of an answer on a slow route is kept for: long enough that the shield's asks, which come every few seconds while it waits, get the answer the lookup ended with. */
 const SLOW_FAILURE_KEPT_MS = 10_000
-/** How many of each subject's last settled verdicts are remembered, each kept apart from the others' so that browsing never evicts a rating. */
-const SETTLED_KEPT: Readonly<Record<ScoreSubject, number>> = { website: 256, operation: 256, connection: 64, integration: 256 }
+/**
+ * How many of each subject's last settled verdicts are remembered, each kept apart from the others' so that browsing never evicts a rating.
+ * A list of integrations asks for every row on each redraw, so its map must hold more than the rows a profile stores (1024) and the
+ * built-ins together: one with fewer places evicts a row the list is about to ask for again.
+ */
+export const SETTLED_KEPT: Readonly<Record<ScoreSubject, number>> = { website: 256, operation: 256, connection: 64, integration: 2048 }
 /**
  * The waits below are written for a direct connection and stretched by the route the lookup travels (../../protocols/route-pace.ts).
  * A fetch of a provider's file waits this long for a first byte.
@@ -90,6 +96,13 @@ export function providerBase (address: string, isDevEthName: (host: string) => b
   const url = new URL(parsed.url)
   if (url.protocol !== 'https:' && url.protocol !== 'http:') return undefined
   return `${url.origin}${url.pathname.replace(/\/+$/, '')}`
+}
+
+/** Puts `value` last in `map`, the newest, and drops the oldest past `cap`. */
+function keepNewest<V> (map: Map<string, V>, key: string, value: V, cap: number): void {
+  map.delete(key)
+  map.set(key, value)
+  if (map.size > cap) map.delete(map.keys().next().value as string)
 }
 
 export function bucketOf (id: string, hexChars: number): string {
@@ -141,15 +154,14 @@ export function createScoreProviderClient (deps: ScoreProviderDeps): ScoreProvid
   const connectionSettled = new Map<string, ProviderVerdict>()
   const integrationSettled = new Map<string, ProviderVerdict>()
   const settledOf = (subject: ScoreSubject): Map<string, ProviderVerdict> => subject === 'connection' ? connectionSettled : subject === 'integration' ? integrationSettled : settled
+  // Whether the provider has answered for an integration at all: `asking` from its first lookup until that ends, whatever it came to, `answered` after.
+  const integrationAsked = new Map<string, 'asking' | 'answered'>()
   // A lookup begun before `forget` must not write its verdict back afterwards.
   let generation = 0
 
   function remember (subject: ScoreSubject, key: string, verdict: ProviderVerdict, askedIn: number): ProviderVerdict {
     if (!isSettled(verdict) || askedIn !== generation) return verdict
-    const map = settledOf(subject)
-    map.delete(key)
-    map.set(key, verdict)
-    if (map.size > SETTLED_KEPT[subject]) map.delete(map.keys().next().value as string)
+    keepNewest(settledOf(subject), key, verdict, SETTLED_KEPT[subject])
     return verdict
   }
 
@@ -220,9 +232,11 @@ export function createScoreProviderClient (deps: ScoreProviderDeps): ScoreProvid
     if (id === undefined) return { status: 'not-assessable', address }
     const key = keyOf(subject, origin, address, id)
     const askedIn = generation
+    const firstAsk = subject === 'integration' && !integrationAsked.has(key)
+    if (firstAsk) keepNewest(integrationAsked, key, 'asking', SETTLED_KEPT.integration)
     // An operation is shown as the provider rates it now or as not rated: a level the provider has since lowered must not be read from memory over a signature.
     const carriesLast = subject !== 'operation'
-    const answer = lookup(subject, address, id, origin).then((verdict) => carriesLast ? remember(subject, key, verdict, askedIn) : verdict)
+    const answer = lookup(subject, address, id, origin).then((verdict) => carriesLast ? remember(subject, key, verdict, askedIn) : verdict).finally(() => { if (firstAsk && askedIn === generation) keepNewest(integrationAsked, key, 'answered', SETTLED_KEPT.integration) })
     const toShow = (verdict: ProviderVerdict): ProviderVerdict => carriesLast ? verdictToShow(verdict, settledOf(subject).get(key)) : verdict
     if (waitMs === undefined) return toShow(await answer)
     let timer: ReturnType<typeof setTimeout> | undefined
@@ -235,7 +249,7 @@ export function createScoreProviderClient (deps: ScoreProviderDeps): ScoreProvid
   }
 
   return {
-    forget: () => { generation += 1; settled.clear(); connectionSettled.clear(); integrationSettled.clear() },
+    forget: () => { generation += 1; settled.clear(); connectionSettled.clear(); integrationSettled.clear(); integrationAsked.clear() },
     async providerName (origin) {
       const address = deps.providerAddress().trim()
       if (address === '') return undefined
@@ -254,6 +268,12 @@ export function createScoreProviderClient (deps: ScoreProviderDeps): ScoreProvid
     integrationSettled: (identity, origin) => {
       const id = integrationIdOf(identity)
       return id === undefined ? undefined : integrationSettled.get(keyOf('integration', origin, deps.providerAddress().trim(), id))
+    },
+    integrationPending: (identity, origin) => {
+      const id = integrationIdOf(identity)
+      if (id === undefined) return false
+      const key = keyOf('integration', origin, deps.providerAddress().trim(), id)
+      return integrationAsked.get(key) === 'asking' && !integrationSettled.has(key)
     }
   }
 }

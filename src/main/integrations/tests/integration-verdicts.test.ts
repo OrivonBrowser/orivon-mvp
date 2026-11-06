@@ -7,6 +7,7 @@ import type { IntegrationIdentity } from '../../../trust/integration-subject.js'
 import { integrationKnownOf, mixedVerdict } from '../../../trust/score-mix.js'
 import type { IntegrationKnown, MixedVerdict } from '../../../trust/score-mix.js'
 import type { Evaluation, ProviderVerdict } from '../../../trust/score-provider.js'
+import { MAX_ROWS } from '../entry-codec.js'
 import { createIntegrationVerdicts, identityOfEntry, REPORTED_VERDICTS } from '../integration-verdicts.js'
 import type { IntegrationVerdictsDeps } from '../integration-verdicts.js'
 import { ORIGIN, builtIn, cryptoDeclaration, grantFor, installed, nodeDeclaration, seeded } from './support.js'
@@ -67,15 +68,18 @@ describe('identityOfEntry', () => {
 })
 
 /** The providers, as a test steers them: each ask waits to be answered, and an answer settles what `integrationKnown` says. */
-function rig (entries: readonly IntegrationEntry[], grantList: readonly IntegrationGrant[] = []) {
+function rig (entries: readonly IntegrationEntry[], grantList: readonly IntegrationGrant[] = [], holdsBack = false) {
   const known = new Map<string, IntegrationKnown>()
+  // With `holdsBack`, a lookup hides what is known of its integration until it answers, as the client does while the first provider has yet to answer.
+  const pending = new Set<string>()
   const asks: Array<{ identity: IntegrationIdentity, answer: (verdict: MixedVerdict | Error) => Promise<void> }> = []
   const changes: number[] = []
   let now = 1_000_000
   const scores: IntegrationVerdictsDeps['scores'] = {
-    integrationKnown: (identity) => known.get(integrationIdOf(identity) ?? ''),
+    integrationKnown: (identity) => pending.has(integrationIdOf(identity) ?? '') ? undefined : known.get(integrationIdOf(identity) ?? ''),
     integrationFor: async (identity) => await new Promise<MixedVerdict>((resolve, reject) => {
       if (identity === undefined) throw new Error('asked about no identity')
+      if (holdsBack) pending.add(integrationIdOf(identity) ?? '')
       asks.push({
         identity,
         answer: async (verdict) => {
@@ -83,6 +87,7 @@ function rig (entries: readonly IntegrationEntry[], grantList: readonly Integrat
           else {
             const settled = integrationKnownOf([verdict.verdict])
             const id = integrationIdOf(identity) ?? ''
+            pending.delete(id)
             if (settled === undefined) known.delete(id)
             else known.set(id, settled)
             resolve(verdict)
@@ -225,6 +230,43 @@ describe('reading a verdict', () => {
     for (const ask of asks.slice(2)) await ask.answer(mixed(noScore('Attila')))
     for (const ask of asks.slice(6)) await ask.answer(mixed(noScore('Attila')))
     expect(asks).toHaveLength(9)
+  })
+})
+
+describe('a first provider that has yet to answer', () => {
+  const [row] = seeded(builtIn('ethfs', 'data-gathering', 'ethfs'))
+  const entry = row as IntegrationEntry
+  const second = { level: 4, by: 'Kann', warnings: [], security: null } satisfies IntegrationKnown
+
+  it('announces the answer that brings back what a redraw in the meantime hid', async () => {
+    const { verdicts, asks, known, changes } = rig([entry], [], true)
+    known.set(integrationIdOf({ kind: 'builtin', rowId: 'builtin:ethfs' }) ?? '', second)
+    expect(verdicts.judgementOf(entry)).toMatchObject({ kind: 'judged', by: 'Kann' })
+    expect(verdicts.judgementOf(entry)).toEqual({ kind: 'none', why: 'asking' })
+    await asks[0]?.answer(mixed(unreachable('Attila'), judged('Kann', 4)))
+    await vi.advanceTimersByTimeAsync(150)
+    expect(changes).toHaveLength(1)
+    expect(verdicts.judgementOf(entry)).toMatchObject({ kind: 'judged', level: 4, by: 'Kann' })
+  })
+})
+
+describe('a list as long as a profile can hold', () => {
+  it('finds the outcome of every row when the list is read again, so a redraw announces nothing new', async () => {
+    const rows = seeded(...Array.from({ length: MAX_ROWS + 100 }, (_, index) => builtIn(`row-${index}`, 'data-gathering', `k${index}`))) as IntegrationEntry[]
+    const { verdicts, asks, changes } = rig(rows)
+    let answered = 0
+    const settleAll = async (): Promise<void> => {
+      for (const each of rows) verdicts.judgementOf(each)
+      while (answered < asks.length) await asks[answered++]?.answer(mixed(noScore('Attila')))
+      await vi.advanceTimersByTimeAsync(150)
+    }
+    await settleAll()
+    const announced = changes.length
+    expect(announced).toBeGreaterThan(0)
+    await settleAll()
+    await settleAll()
+    expect(changes).toHaveLength(announced)
+    expect(rows.every((each) => (verdicts.judgementOf(each) as { why?: string }).why === 'no-score')).toBe(true)
   })
 })
 

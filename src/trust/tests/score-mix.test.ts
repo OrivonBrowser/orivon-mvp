@@ -267,4 +267,11 @@ describe('integrationKnownOf: what the providers last settled about one integrat
     expect(known).toMatchObject({ level: 4, by: 'Attila' })
     expect(known?.warnings).toEqual([{ by: 'Kann', kind: 'phishing' }])
   })
+
+  it('knows nothing while the first provider in the order is still being asked, whatever a later one judged', () => {
+    expect(integrationKnownOf([judged('Kann', 4)], true)).toBeUndefined()
+    expect(integrationKnownOf([judged('Kann', 4, warns('phishing')), judged('Third', 1)], true)).toBeUndefined()
+    expect(integrationKnownOf([judged('Kann', 4)], false)).toMatchObject({ level: 4, by: 'Kann' })
+    expect(integrationKnownOf([judged('Kann', 4)])).toMatchObject({ level: 4, by: 'Kann' })
+  })
 })
