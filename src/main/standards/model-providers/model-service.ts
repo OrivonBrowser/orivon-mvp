@@ -18,6 +18,10 @@ import { listModels } from './model-lists.js'
 import { createModelProvider, MODEL_CODE } from './model-provider.js'
 import type { Billing, ModelEntry } from './model-types.js'
 import type { PiRunner } from './pi-bridge.js'
+import { PLAN_ADDRESS, PLAN_KIND, PLAN_MODELS, PLAN_NAME } from './plan-connection.js'
+import type { PlanFlow } from './plan-flow.js'
+import type { PlanSessions } from './plan-sessions.js'
+import type { SignInFailure } from './plan-sign-in.js'
 
 /** Where the service puts the providers and the rows it makes; the browser's wiring fills it. */
 export interface ModelPlaces {
@@ -40,6 +44,8 @@ export interface ModelServiceDeps {
   readonly fetchFor: (connection: ModelConnection) => Fetch
   readonly partiesOf: (context: ProviderContext) => ServedParties | undefined
   readonly now: () => number
+  /** The ChatGPT plan's sign-in. Absent where the browser has no tab to sign in on: a plan connection then cannot be made, and one kept cannot be asked. */
+  readonly plan?: { readonly sessions: PlanSessions, readonly flow: PlanFlow }
 }
 
 /** What the person gives to make a connection. */
@@ -87,6 +93,8 @@ export interface ModelStatus {
   readonly outcomes: Readonly<Record<string, number>>
   readonly inputTokens: number
   readonly outputTokens: number
+  /** For a connection that signs in: whether the sign-in holds tokens that may still be used. Absent for one that holds a key. */
+  readonly signIn?: 'signed-in' | 'signed-out' | 'unknown'
 }
 
 /** Why the row of a connection is not simply working, as the registry's health reads it. */
@@ -102,15 +110,26 @@ export type AddResult =
   | { readonly ok: true, readonly connection: ConnectionView }
   | { readonly ok: false, readonly reason: AddRefusal, readonly words?: string, readonly failure?: FailureKind }
 
+/** Why connecting the ChatGPT plan did not give a connection. `sign-in` says in `failure` how the sign-in ended. */
+export type ConnectRefusal = AddRefusal | 'unavailable' | 'already' | 'sign-in'
+
+export type ConnectResult = { readonly ok: true, readonly connection: ConnectionView } | { readonly ok: false, readonly reason: ConnectRefusal, readonly failure?: SignInFailure }
+
 export interface ModelService {
   /** Makes the provider and the row of every connection kept. Once, after the places exist. */
   start (): void
   connections (): readonly ConnectionView[]
   /**
    * Checks the service with its model list, and only if that works keeps the connection, the models it listed and the key. A hosted service needs a key;
-   * a server of this computer does not.
+   * a server of this computer does not. The ChatGPT plan has no key: it is connected by `connectChatGpt`.
    */
   add (input: ConnectionRequest, key: string | undefined): Promise<AddResult>
+  /** Signs in with ChatGPT in a tab, and keeps the plan as a connection when the sign-in completes. One account is one connection. */
+  connectChatGpt (): Promise<ConnectResult>
+  /** Signs the plan connection in again, as the client the service issued, and only as the account it was: the old sign-in is replaced. */
+  signInAgain (id: string): Promise<ConnectResult>
+  /** Lets calls through a connection whose plan was spent before the next probe is due (the person asked to try again). */
+  resume (id: string): void
   /** Asks the service for its models again. True when the list was kept; false when it could not be asked or answered otherwise (the old list stays). */
   refresh (id: string): Promise<boolean>
   /** Asks again for each connection whose list is older than `REFRESH_MS` and was not tried within `RETRY_MS`. One at a time. */
@@ -144,7 +163,7 @@ export function createModelService (deps: ModelServiceDeps): ModelService {
   function attach (connections: readonly ModelConnection[]): void {
     for (const connection of connections) {
       if (unbind.has(connection.id)) continue
-      places.addProvider(createModelProvider({ connection, models: () => store.get(connection.id)?.models ?? connection.models, vault, ledger, health, runner, fetchFor: deps.fetchFor, partiesOf: deps.partiesOf, now: deps.now }))
+      places.addProvider(createModelProvider({ connection, models: () => store.get(connection.id)?.models ?? connection.models, vault, ledger, health, runner, ...(deps.plan === undefined ? {} : { plan: deps.plan.sessions }), fetchFor: deps.fetchFor, partiesOf: deps.partiesOf, now: deps.now }))
       unbind.set(connection.id, places.bind(rowIdOf(connection.id), connection.id))
     }
     places.seedRows(connections.map(rowOf))
@@ -158,11 +177,15 @@ export function createModelService (deps: ModelServiceDeps): ModelService {
     runner.forget(id)
     health.forget(id)
     ledger.forget(id)
+    deps.plan?.sessions.forget(id)
     tried.delete(id)
   }
 
+  const planConnections = (): readonly ModelConnection[] => store.list().filter((connection) => connection.kind === PLAN_KIND)
+
   function stateOf (connection: ModelConnection): { readonly state: ConnectionState, readonly reason: string } {
     if (!isLocalConnection(connection) && !vault.has(connection.id)) return { state: 'needs-sign-in', reason: 'auth' }
+    if (connection.kind === PLAN_KIND && deps.plan === undefined) return { state: 'needs-sign-in', reason: 'auth' }
     const condition = health.conditionOf(connection.id)
     return condition === undefined ? { state: 'connected', reason: '' } : { state: condition.state, reason: condition.reason }
   }
@@ -178,7 +201,7 @@ export function createModelService (deps: ModelServiceDeps): ModelService {
 
   async function refresh (id: string): Promise<boolean> {
     const connection = store.get(id)
-    if (connection === undefined) return false
+    if (connection === undefined || connection.kind === PLAN_KIND) return false
     tried.set(id, deps.now())
     const key = await vault.get(id)
     if (key === undefined && !isLocalConnection(connection)) return false
@@ -191,10 +214,77 @@ export function createModelService (deps: ModelServiceDeps): ModelService {
     return store.setModels(id, outcome.models) !== undefined
   }
 
+  /** The connections that sign in, once their records are read: one whose sign-in is gone says so before it is first asked. */
+  function warmPlans (): void {
+    const sessions = deps.plan?.sessions
+    const ids = planConnections().map((connection) => connection.id)
+    if (sessions === undefined || ids.length === 0) return
+    void sessions.warm(ids).then(() => { for (const id of ids) if (sessions.signInState(id) === 'signed-out' && health.stateOf(id) === 'connected') health.failed(id, 'auth') }, () => undefined)
+  }
+
+  /** Revokes a sign-in the service issued that no connection is going to keep. Best effort: the person may also disconnect it in their ChatGPT settings. */
+  async function discard (tokens: { readonly clientId: string, readonly refresh: string }): Promise<void> {
+    await deps.plan?.sessions.revokeTokens(tokens).catch(() => undefined)
+  }
+
+  /** A sign-in that completed, as the connection it is the sign-in of. */
+  async function connectionFrom (signed: Extract<Awaited<ReturnType<PlanFlow['signIn']>>, { ok: true }>): Promise<ConnectResult> {
+    const sessions = deps.plan?.sessions
+    if (sessions === undefined) return { ok: false, reason: 'unavailable' }
+    for (const existing of planConnections()) {
+      if (await sessions.subjectOf(existing.id) === signed.tokens.subject) {
+        await discard(signed.tokens)
+        return { ok: false, reason: 'already' }
+      }
+    }
+    const made = store.add({ kind: PLAN_KIND, name: PLAN_NAME, baseUrl: PLAN_ADDRESS, billing: 'subscription', models: PLAN_MODELS.map((model) => ({ ...model })) })
+    if (!made.ok) {
+      await discard(signed.tokens)
+      return made
+    }
+    const { connection } = made
+    if (!await sessions.keep(connection.id, signed.tokens)) {
+      await vault.remove(connection.id).catch(() => undefined)
+      store.remove(connection.id)
+      sessions.forget(connection.id)
+      await discard(signed.tokens)
+      return { ok: false, reason: 'not-kept' }
+    }
+    attach([connection])
+    return { ok: true, connection: viewOf(connection) }
+  }
+
   return {
-    start: () => { attach(store.list()) },
+    start: () => {
+      attach(store.list())
+      warmPlans()
+    },
+    async connectChatGpt () {
+      if (deps.plan === undefined) return { ok: false, reason: 'unavailable' }
+      if (store.list().length >= MAX_CONNECTIONS) return { ok: false, reason: 'too-many' }
+      const signed = await deps.plan.flow.signIn()
+      return signed.ok ? await connectionFrom(signed) : { ok: false, reason: 'sign-in', failure: signed.failure }
+    },
+    async signInAgain (id) {
+      const connection = store.get(id)
+      const plan = deps.plan
+      if (connection?.kind !== PLAN_KIND || plan === undefined) return { ok: false, reason: 'invalid' }
+      const clientId = await plan.sessions.clientIdOf(id)
+      const signed = await plan.flow.signIn(clientId)
+      if (!signed.ok) return { ok: false, reason: 'sign-in', failure: signed.failure }
+      // Another account's sign-in never replaces this one's: the connection, its record of calls and its place in the order are the first account's.
+      if (signed.tokens.subject !== await plan.sessions.subjectOf(id)) {
+        await discard(signed.tokens)
+        return { ok: false, reason: 'sign-in', failure: 'identity' }
+      }
+      if (!await plan.sessions.keep(id, signed.tokens)) return { ok: false, reason: 'not-kept' }
+      health.forget(id)
+      return { ok: true, connection: viewOf(connection) }
+    },
+    resume: (id) => { health.resume(id) },
     connections: () => store.list().map(viewOf),
     async add (input, key) {
+      if (input.kind === PLAN_KIND) return { ok: false, reason: 'invalid' }
       if (!(CONNECTION_KINDS as readonly unknown[]).includes(input.kind) || typeof input.name !== 'string' || input.name.trim() === '' || input.name.length > MAX_NAME) return { ok: false, reason: 'invalid' }
       const address = addressFor(input.kind, input.baseUrl)
       if (!address.ok) return { ok: false, reason: 'invalid' }
@@ -229,11 +319,14 @@ export function createModelService (deps: ModelServiceDeps): ModelService {
     async refreshDue () {
       const now = deps.now()
       for (const connection of store.list()) {
-        if (now - connection.refreshedAt >= REFRESH_MS && now - (tried.get(connection.id) ?? 0) >= RETRY_MS) await refresh(connection.id)
+        if (connection.kind !== PLAN_KIND && now - connection.refreshedAt >= REFRESH_MS && now - (tried.get(connection.id) ?? 0) >= RETRY_MS) await refresh(connection.id)
       }
     },
     async remove (id) {
-      if (store.get(id) === undefined) return false
+      const connection = store.get(id)
+      if (connection === undefined) return false
+      // The refresh token is revoked at the service first, then deleted. A service that cannot be reached does not keep the connection listed.
+      if (connection.kind === PLAN_KIND && deps.plan !== undefined && !await deps.plan.sessions.revoke(id)) console.error('[models] the sign-in of a removed ChatGPT plan could not be revoked at the service')
       try {
         await vault.remove(id)
       } catch {
@@ -274,7 +367,8 @@ export function createModelService (deps: ModelServiceDeps): ModelService {
           calls: mine.length,
           outcomes,
           inputTokens: mine.reduce((sum, entry) => sum + entry.inputTokens, 0),
-          outputTokens: mine.reduce((sum, entry) => sum + entry.outputTokens, 0)
+          outputTokens: mine.reduce((sum, entry) => sum + entry.outputTokens, 0),
+          ...(connection.kind === PLAN_KIND ? { signIn: deps.plan?.sessions.signInState(connection.id) ?? 'signed-out' } : {})
         }
       })
     }

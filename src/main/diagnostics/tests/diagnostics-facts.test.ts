@@ -11,7 +11,7 @@ describe('buildDiagnostics', () => {
     expect(Object.keys(diagnostics)).toEqual(['app', 'system', 'gpu', 'displays', 'processes', 'browser', 'networks', 'integrationScores', 'models', 'webFetch', 'publishScan', 'publishing', 'recentCrashes', 'problems'])
     expect(Object.keys(diagnostics.app)).toEqual(['commit', 'channel', 'electron', 'chromium', 'node', 'v8', 'packaged', 'uptimeSec'])
     expect(Object.keys(diagnostics.system)).toEqual(['platform', 'release', 'arch', 'cpus', 'cpuModel', 'memoryMb', 'freeMemoryMb', 'locale', 'session', 'desktop', 'ozone'])
-    expect(Object.keys(diagnostics.browser)).toEqual(['windows', 'tabs', 'privateSession', 'tunnels', 'extensions', 'appSockets', 'metered', 'settings'])
+    expect(Object.keys(diagnostics.browser)).toEqual(['windows', 'tabs', 'privateSession', 'tunnels', 'extensions', 'appSockets', 'metered', 'aiAgent', 'settings'])
   })
 
   it('lists the problems noted in the run as they were noted: the words shown, the code, the times and the count, and nothing else', () => {
@@ -40,6 +40,18 @@ describe('buildDiagnostics', () => {
     expect(buildDiagnostics({ ...FACTS, networks: [wider] }).networks).toEqual([{ id: 'ipfs', status: 'Not running', tone: 'bad', on: true }])
   })
 
+  it('states the AI agent as the switch, the declaration id in use, whether its panel is open and how its work last ended, and nothing else', () => {
+    expect(diagnostics.browser.aiAgent).toEqual({ switchOn: true, inUse: 'helper', panelOpen: true, lastEnd: { by: 'stop', calls: 2, secondsAgo: 30 } })
+    expect(Object.keys(diagnostics.browser.aiAgent)).toEqual(['switchOn', 'inUse', 'panelOpen', 'lastEnd'])
+    expect(Object.keys(diagnostics.browser.aiAgent.lastEnd ?? {})).toEqual(['by', 'calls', 'secondsAgo'])
+  })
+
+  it('copies only those fields of the agent, so a reader that knows more cannot put it in a report', () => {
+    const wider = { switchOn: false, inUse: null, panelOpen: false, lastEnd: { by: 'switch-off' as const, calls: 0, secondsAgo: 5, asked: 'what is my balance?' }, conversation: ['hello'] }
+    const report = buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, aiAgent: wider } })
+    expect(report.browser.aiAgent).toEqual({ switchOn: false, inUse: null, panelOpen: false, lastEnd: { by: 'switch-off', calls: 0, secondsAgo: 5 } })
+  })
+
   it('states each model connection by its kind, how it is paid, its state and the counts of its calls, and nothing that names it', () => {
     const reading = { kind: 'anthropic', billing: 'subscription', local: false, models: 7, state: 'usage-limit', reason: 'usage-limit', calls: 4, outcomes: { end: 3, 'usage-limit': 1 }, inputTokens: 120, outputTokens: 40 }
     const wider = { ...reading, name: 'My plan', baseUrl: 'https://api.example.test/v1', key: 'sk-secret' }
@@ -47,6 +59,14 @@ describe('buildDiagnostics', () => {
     expect(stated).toEqual([reading])
     expect(Object.keys(stated[0] ?? {})).toEqual(['kind', 'billing', 'local', 'models', 'state', 'reason', 'calls', 'outcomes', 'inputTokens', 'outputTokens'])
     expect(JSON.stringify(stated)).not.toMatch(/My plan|example\.test|sk-secret/)
+  })
+
+  it('states whether a connection that signs in holds a sign-in, and never what the sign-in holds', () => {
+    const reading = { kind: 'chatgpt-plan', billing: 'subscription', local: false, models: 3, state: 'needs-sign-in', reason: 'auth', calls: 2, outcomes: { end: 1, auth: 1 }, inputTokens: 20, outputTokens: 8, signIn: 'signed-out' }
+    const wider = { ...reading, access: 'access-token-value', refresh: 'refresh-token-value', clientId: 'oaiapp_x', hostId: 'urn:host', code: 'code-value' }
+    const stated = buildDiagnostics({ ...FACTS, models: [wider] }).models
+    expect(stated).toEqual([reading])
+    expect(JSON.stringify(stated)).not.toMatch(/token-value|oaiapp_x|urn:host|code-value/)
   })
 
   it('states the pages read for integrations by the website, who asked, how each read ended and the bytes, and nothing past the website', () => {

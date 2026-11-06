@@ -92,6 +92,8 @@ const SPECS = {
   'sites.javascript': { kind: 'enum', options: ['allow', 'block'], default: 'allow' },
   'sites.images': { kind: 'enum', options: ['allow', 'block'], default: 'allow' },
   'sites.sound': { kind: 'enum', options: ['allow', 'block'], default: 'allow' },
+  // Whether an AI agent may run at all. Off until the person turns it on, or adds an agent from a site and answers that this turns agents on; turning it off ends what the agent is doing. Applied at once.
+  'ai.agent': { kind: 'bool', default: false },
   // Whether Orivon offers to keep a login a person types, and to fill one they saved.
   'passwords.offerToSave': { kind: 'bool', default: true },
   'passwords.autofill': { kind: 'bool', default: true },

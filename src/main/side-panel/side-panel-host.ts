@@ -13,7 +13,7 @@ import type { WindowContext } from '../shell/window-context.js'
 import type { ShellWindow } from '../shell/window-registry.js'
 import { viewById } from './panel-views.js'
 import { announceChosen, guestEntries, isGuestEntry, watchGuestEntries } from './side-panel-guests.js'
-import { clampWidth, EDGE_WIDTH, fits, HEADER_HEIGHT, insetsFor, PANEL_DEFAULT, PANEL_MAX, PANEL_MIN } from './side-panel-model.js'
+import { clampWidth, EDGE_WIDTH, FRAME_HEIGHT, fits, HEADER_HEIGHT, insetsFor, PANEL_DEFAULT, PANEL_MAX, PANEL_MIN } from './side-panel-model.js'
 import type { PanelSide } from './side-panel-model.js'
 import { storeFor } from './side-panel-stores.js'
 
@@ -22,14 +22,31 @@ export type { PanelGuestEntry } from './side-panel-guests.js'
 
 export const SIDE_PANEL_OVERLAY = 'side-panel'
 
+/** What the browser draws around a guest that shows a page of its own: who it is and where it comes from, and a Stop that ends its work. */
+export interface GuestFrame { name: string, site: string }
+
+/** Words that stand in the body of a guest that has no page to show, and the label of the one link under them. */
+export interface GuestNotice { text: string, link?: string }
+
 export interface PanelGuest {
   id: string
   title: string
   icon?: string
-  view: WebContentsView
+  /** The page shown over the body; none while the guest has only a `notice`. */
+  view?: WebContentsView
+  /** When given, a strip under the header names the guest and carries Stop and the full view. */
+  frame?: GuestFrame
+  notice?: GuestNotice
+  /** Runs when the person presses Stop in the frame. */
+  stop?: () => void
+  /** Runs when the person follows the notice's link. */
+  link?: () => void
   /** Runs once when the view leaves the panel: the panel closes, another view is chosen, or `setGuest(null)`. */
   closed?: () => void
 }
+
+/** The guest as the panel's page draws it. */
+export interface GuestSummary { id: string, title: string, icon?: string, frame?: GuestFrame, notice?: GuestNotice, full?: boolean }
 
 export interface SidePanelHost {
   isOpen: () => boolean
@@ -115,6 +132,8 @@ export class PanelHost implements SidePanelHost {
   private pendingWidth: number | null = null
   private stopped = false
   private pickerOpen = false
+  /** The guest's page is shown across the page area instead of beside it. */
+  private full = false
 
   constructor (private readonly ctx: WindowContext, private readonly wiring: PanelWiring | undefined) {
     this.current = this.storedView()
@@ -142,13 +161,13 @@ export class PanelHost implements SidePanelHost {
   isOpen = (): boolean => this.wanted && this.room()
   canShow = (): boolean => !this.stopped && this.room()
   view = (): string => this.current
-  width = (): number => clampWidth(this.shownWidth, this.contentWidth())
+  width = (): number => clampWidth(this.shownWidth, this.contentWidth(), this.full)
   side = (): PanelSide => this.ctx.services.settings.get('sidePanel.side') === 'left' ? 'left' : 'right'
 
   insets (): PageInsets {
     return insetsFor({
       open: this.wanted, side: this.side(), width: this.shownWidth, windowWidth: this.contentWidth(),
-      fullscreen: this.window.shortcutsSuspended(), kiosk: this.ctx.services.kiosk
+      fullscreen: this.window.shortcutsSuspended(), kiosk: this.ctx.services.kiosk, full: this.full
     })
   }
 
@@ -158,11 +177,13 @@ export class PanelHost implements SidePanelHost {
     const dock = dockBounds({ width, height, area: this.wiring.area() })
     // Clear of the resize edge on the page side, so the edge can still be grabbed under a guest.
     const left = this.side() === 'left' ? 0 : EDGE_WIDTH
-    return { x: dock.x + left, y: dock.y + HEADER_HEIGHT, width: Math.max(0, dock.width - EDGE_WIDTH), height: Math.max(0, dock.height - HEADER_HEIGHT) }
+    const top = HEADER_HEIGHT + (this.guest?.frame === undefined ? 0 : FRAME_HEIGHT)
+    return { x: dock.x + left, y: dock.y + top, width: Math.max(0, dock.width - EDGE_WIDTH), height: Math.max(0, dock.height - top) }
   }
 
   /** What the resize edge reports: the range this window allows, and the width a double click returns to. */
   limits (): { min: number, max: number, reset: number } {
+    if (this.full) return { min: this.width(), max: this.width(), reset: this.width() }
     const max = clampWidth(PANEL_MAX, this.contentWidth())
     return { min: PANEL_MIN, max, reset: Math.min(PANEL_DEFAULT, max) }
   }
@@ -220,7 +241,7 @@ export class PanelHost implements SidePanelHost {
 
   /** The person dragged the edge or pressed a key on it. Applied at most once per turn of the event loop. */
   resize (width: number): void {
-    if (!Number.isFinite(width)) return
+    if (!Number.isFinite(width) || this.full) return
     const first = this.pendingWidth === null
     this.pendingWidth = width
     if (!first) return
@@ -264,8 +285,34 @@ export class PanelHost implements SidePanelHost {
   }
 
   /** The guest, as the page draws its header. */
-  guestSummary (): { id: string, title: string, icon?: string } | null {
-    return this.guest === null ? null : { id: this.guest.id, title: this.guest.title, ...(this.guest.icon === undefined ? {} : { icon: this.guest.icon }) }
+  guestSummary (): GuestSummary | null {
+    const { guest } = this
+    if (guest === null) return null
+    return {
+      id: guest.id, title: guest.title,
+      ...(guest.icon === undefined ? {} : { icon: guest.icon }),
+      ...(guest.frame === undefined ? {} : { frame: guest.frame, full: this.full }),
+      ...(guest.notice === undefined ? {} : { notice: guest.notice })
+    }
+  }
+
+  /** The person pressed a control the panel's page draws for the guest: Stop, the notice's link, or the full view. */
+  guestAction (action: 'stop' | 'link' | 'full'): void {
+    const { guest } = this
+    if (guest === null) return
+    if (action === 'full') { if (guest.frame !== undefined) this.setFull(!this.full); return }
+    contain('side panel guest control', undefined, () => { (action === 'stop' ? guest.stop : guest.link)?.() })
+  }
+
+  /** Shows the guest across the page area, or beside the page again. */
+  private setFull (on: boolean): void {
+    if (this.full === on || !this.wanted) return
+    this.full = on
+    this.window.relayout()
+    this.window.overlays.send(SIDE_PANEL_OVERLAY, { type: 'view', view: this.current, guest: this.guestSummary() })
+    this.window.overlays.send(SIDE_PANEL_OVERLAY, { type: 'width', width: this.width(), limits: this.limits() })
+    this.syncGuest()
+    this.notify()
   }
 
   /** The overlay closed without `close()` asking: its renderer died, or the window is going. */
@@ -317,13 +364,13 @@ export class PanelHost implements SidePanelHost {
 
   /** Keyboard focus is inside the panel: its page, or the view standing in for a guest. */
   holdsFocus (): boolean {
-    const guest = this.guest?.view.webContents
+    const guest = this.guest?.view?.webContents
     return (guest !== undefined && !guest.isDestroyed() && guest.isFocused()) || this.ownPage()?.isFocused() === true
   }
 
   /** Hands the keyboard to the guest's view when one is shown, else to the panel's page. */
   focusIn (): void {
-    const guest = this.guest?.view.webContents
+    const guest = this.guest?.view?.webContents
     const target = guest !== undefined && !guest.isDestroyed() ? guest : this.ownPage()
     target?.focus()
   }
@@ -356,15 +403,17 @@ export class PanelHost implements SidePanelHost {
   private attachGuest (guest: PanelGuest): void {
     const bounds = this.bodyBounds()
     const { window } = this.window
-    if (bounds === null || window.isDestroyed() || guest.view.webContents.isDestroyed()) return
-    guest.view.setBounds(bounds)
-    attachShown(window.contentView, guest.view)
+    const { view } = guest
+    if (view === undefined || bounds === null || window.isDestroyed() || view.webContents.isDestroyed()) return
+    view.setBounds(bounds)
+    attachShown(window.contentView, view)
   }
 
   private detachGuest (guest: PanelGuest): void {
     const { window } = this.window
-    if (window.isDestroyed() || !window.contentView.children.includes(guest.view)) return
-    window.contentView.removeChildView(guest.view)
+    const { view } = guest
+    if (view === undefined || window.isDestroyed() || !window.contentView.children.includes(view)) return
+    window.contentView.removeChildView(view)
   }
 
   /** Shows the guest while the panel shows, hides it while the panel does not. */
@@ -379,6 +428,7 @@ export class PanelHost implements SidePanelHost {
     const { guest } = this
     if (guest === null) return
     this.guest = null
+    this.full = false
     // The view that was showing it falls back to the last of Orivon's own, so choosing the entry again announces it again.
     if (this.current === guest.id) this.current = this.storedView()
     this.detachGuest(guest)

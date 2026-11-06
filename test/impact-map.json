@@ -87,6 +87,7 @@
     { "prefix": "src/main/diagnostics", "run": ["shell-pages", "tabs", "window"] },
     { "prefix": "src/main/info", "run": ["shell-pages"] },
     { "prefix": "src/main/dashboard", "run": ["integrations", "shell-pages"] },
+    { "prefix": "src/main/agent-panel", "run": ["integrations", "library", "qa"] },
     { "prefix": "src/main/integration-host", "run": ["@core", "integrations"] },
     { "prefix": "src/main/integrations", "run": ["@core", "integrations", "shell-pages"] },
     { "prefix": "src/main/libraries", "run": ["integrations", "@core"] },

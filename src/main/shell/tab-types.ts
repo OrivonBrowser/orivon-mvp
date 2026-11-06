@@ -156,11 +156,13 @@ export interface ShellState extends TabsSnapshot {
   searchWeb3Name: string
   searchWeb2Name: string
   /** The key caps bound to the commands the chrome names in a tooltip, or null when one is cleared. */
-  shortcutKeys: { readonly 'nav.home': readonly string[] | null, readonly 'page.reader': readonly string[] | null, readonly 'sidePanel.toggle': readonly string[] | null, readonly 'tab.search': readonly string[] | null }
+  shortcutKeys: { readonly 'aiAgent.toggle': readonly string[] | null, readonly 'nav.home': readonly string[] | null, readonly 'page.reader': readonly string[] | null, readonly 'sidePanel.toggle': readonly string[] | null, readonly 'tab.search': readonly string[] | null }
   /** What the active tab's sign-in form can use, for the address bar's password button (src/main/passwords/). */
   logins: { readonly count: number, readonly offer: boolean, readonly signUp: boolean }
   /** The tab groups of this window, in strip order. Absent reads as none. */
   groups?: TabGroupState[]
+  /** Whether the toolbar offers the AI agent's panel (an agent is chosen) and whether the side panel shows it. Absent reads as not offered. */
+  aiAgent?: { offered: boolean, open: boolean }
   /** Whether the side panel is open, and on which side. Absent reads as closed. */
   sidePanel?: { open: boolean, side: 'left' | 'right', minWindow: number }
   /** Which toolbar buttons are shown, by button id. Absent reads as every button. */
