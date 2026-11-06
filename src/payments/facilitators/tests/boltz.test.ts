@@ -3,7 +3,9 @@ import { describe, expect, it, vi } from 'vitest'
 import { BoltzError } from '../../clients/boltz.js'
 import type { BoltzClient, SubmarinePair, SubmarineRequest, SubmarineSwap } from '../../clients/boltz.js'
 import { checkQuotedLeg } from '../../check-quote.js'
+import { composeRoutes } from '../../compose.js'
 import { changesOnPrepare } from '../../facilitator.js'
+import { MAX_BTC_FEE_RATE } from '../../fees.js'
 import type { Facilitator } from '../../facilitator.js'
 import { validInvoice } from '../../lightning/tests/invoice-builder.js'
 import type { Leg, LegRequest } from '../../types.js'
@@ -34,6 +36,8 @@ interface Options {
   readonly save?: (record: BoltzSwapRecord) => Promise<void>
   /** The Account the key source names for the key it reserves. */
   readonly account?: string
+  /** The rate the lockup is built at; left out, the facilitator is given no rate to read. */
+  readonly rate?: number | null
 }
 
 function rig (options: Options = {}) {
@@ -65,7 +69,8 @@ function rig (options: Options = {}) {
     now: () => NOW,
     tipHeight: async () => options.tip ?? TIP,
     refundKeys: { reserve },
-    swaps: { save }
+    swaps: { save },
+    ...(options.rate === undefined ? {} : { bitcoinFeeRate: async () => options.rate ?? null })
   })
   return { facilitator, service, reserve, save, saved }
 }
@@ -89,6 +94,32 @@ describe('the fee Boltz takes', () => {
     expect(serviceFee(1n, 100)).toBe(1n)
     expect(serviceFee(100_000n, 0)).toBe(0n)
     expect(serviceFee(10_000_000n, 25)).toBe(2_500n)
+  })
+})
+
+describe('the network fee of the lockup', () => {
+  // The lockup pays the swap address, a Taproot output of 43 virtual bytes, from one input of 68, in a frame of 11: at 10 satoshis per byte, 1,220.
+  const LOCKUP_FEE = 1_220n
+  const ask = { unit: { symbol: 'BTC', decimals: 8 }, accepts: [{ asset: LIGHTNING, amount: '0.001' }] }
+  const supported = [{ asset: BITCOIN, decimals: 8 }, { asset: LIGHTNING, decimals: 8 }]
+  const plan = async (facilitator: Facilitator, balance: bigint) => await composeRoutes({ ask, holdings: [{ asset: BITCOIN, balance }], quoters: [facilitator], supported, now: NOW })
+
+  it('is stated beside the input when the facilitator reads the rate, rounded up, and not otherwise', async () => {
+    expect((await rig({ rate: 10.2 }).facilitator.quote(REQUEST))[0]?.network).toEqual({ kind: 'bitcoin', rate: 11 })
+    expect(Object.keys((await rig().facilitator.quote(REQUEST))[0] ?? {})).not.toContain('network')
+  })
+
+  it('quotes nothing at a rate a payment is not built under, or while the rate cannot be read', async () => {
+    for (const rate of [MAX_BTC_FEE_RATE + 1, 0, Number.NaN, null]) expect(await rig({ rate }).facilitator.quote(REQUEST), String(rate)).toEqual([])
+  })
+
+  it('is offered at the input and the fee of the lockup, and not a satoshi under it', async () => {
+    const { facilitator } = rig({ rate: 10 })
+    const input = AMOUNT + FEE
+    expect((await plan(facilitator, input + LOCKUP_FEE)).routes).toHaveLength(1)
+    const short = await plan(facilitator, input + LOCKUP_FEE - 1n)
+    expect(short.routes).toEqual([])
+    expect(short.feeShort).toEqual([BITCOIN])
   })
 })
 

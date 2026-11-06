@@ -113,13 +113,16 @@ export function createUniswapFacilitator (deps: UniswapDeps): Facilitator {
         if (!isUnits(input)) return []
         const token = pair.input.kind === 'token'
         const gas = SWAP_GAS_ESTIMATE + (token ? 2n * APPROVAL_GAS_ESTIMATE : 0n)
+        const cost = gas * fees.maxFeePerGas
         return [{
           from: request.from,
           to: request.to,
           mechanism: 'swap',
           input,
           output: request.amount,
-          fee: { asset: ethereumAsset('mainnet', NATIVE_SYMBOL), amount: gas * fees.maxFeePerGas },
+          fee: { asset: ethereumAsset('mainnet', NATIVE_SYMBOL), amount: cost },
+          // The executor needs the swap's gas and each allowance it still lacks, at these estimates, on the Ether balance beside what the swap takes in.
+          network: { kind: 'gas', asset: ethereumAsset('mainnet', NATIVE_SYMBOL), amount: cost },
           rate: 'up to 0.5% above the quote',
           expiresAt: deps.now() + (token ? TOKEN_QUOTE_LIFETIME_MS : QUOTE_LIFETIME_MS),
           duration: token ? TOKEN_DURATION : COIN_DURATION,
