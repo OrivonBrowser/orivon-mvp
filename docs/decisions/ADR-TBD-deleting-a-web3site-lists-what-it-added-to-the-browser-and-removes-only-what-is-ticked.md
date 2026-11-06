@@ -79,6 +79,9 @@ it would from its own page, with nothing of its own running or granted.
   could not read it erase the person's integration for good, and a later start that reads whole would judge the releases owed against rows
   that were gone. A site with such a row is never released, an install refuses the id such a row holds, and a Delete forgets no
   integration principal of the site that it cannot tell from the row's.
+- A record of `grants.json` this build cannot read is kept the same way, and only holds: nothing is granted by it, so the broker reads no record for
+  its principal, but its site is never released, the files and wallet choices of the principal it names are never forgotten by a Delete, an
+  install refuses the id it holds, and no second record is written for its principal. The bundle it says it runs from stays among the bundles records name.
 - A kept widget starts over like the site's next visit, since it runs as the site and the site's data is what the Delete removes.
 - The wait for the second press is longer for a site that has rows, and each tick starts it over.
 - A kept extension keeps looking at the site it came from for new versions, as it did before; the site's data being gone does not
