@@ -8,6 +8,7 @@ import { FILE_STORE_ADDRESS, SINGLETON_FACTORY } from '../../../protocols/ethfs/
 import { FakeChain } from '../../../protocols/ethfs/tests/chain.test-helpers.js'
 import type { PlannedTransaction } from '../../../protocols/ethfs/write.js'
 import type { ProviderContext, ServedParties, StandardRouter } from '../../standards/standard-router.js'
+import { ETHFS_NODE_ID, networkNodeRows } from '../builtins.js'
 import { ETHFS_PROVIDER_ID, createEthfsProvider } from '../ethfs-node.js'
 import type { EthfsNodeDeps } from '../ethfs-node.js'
 
@@ -394,5 +395,13 @@ describe('ETHFS_0_1 uploads', () => {
     const fourth = await call('uploadFile', 'd.txt', new TextEncoder().encode('d'))
     ids.push(fourth.id)
     for (const id of ids) await call('uploadCancel', id)
+  })
+})
+
+describe('the EthFS row of the Network nodes list', () => {
+  it('says what it uses on the line every row has, and carries no hand-written note beside it', () => {
+    expect(networkNodeRows().filter((row) => row.id === ETHFS_NODE_ID)).toEqual([
+      { builtIn: true, id: ETHFS_NODE_ID, type: 'network-node', key: 'ETHFS_0_1', name: 'EthFS', provides: ['ETHFS_0_1'], uses: [{ code: 'ETH_NET_0_1' }, { code: 'ETH_0_1' }], installedAt: 0 }
+    ])
   })
 })
