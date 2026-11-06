@@ -1,14 +1,22 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { LOAD_PROGRESS_INTERVAL_MS } from '../../protocol.js'
 import type { FromHost, LoadProgressNotice } from '../../protocol.js'
-import { postedProgress } from '../load-progress-post.js'
+import { LoadProgress } from '../../../resolution/progress.js'
+import { postProgress } from '../load-progress-post.js'
 
 const sent = (post: ReturnType<typeof vi.fn>): LoadProgressNotice[] => post.mock.calls.map(([message]) => message as LoadProgressNotice)
 
 beforeEach(() => { vi.useFakeTimers({ now: 1_700_000_000_000 }) })
 afterEach(() => { vi.useRealTimers() })
 
-describe('postedProgress', () => {
+/** A load whose steps are told to `post` from now on. */
+function postedProgress (host: string, partition: string, post: (message: FromHost) => void): LoadProgress {
+  const progress = new LoadProgress()
+  postProgress(progress, host, partition, post)
+  return progress
+}
+
+describe('postProgress', () => {
   it('posts the first change at once, as the host, partition and steps of the load', () => {
     const post = vi.fn<(message: FromHost) => void>()
     const progress = postedProgress('vitalik.eth', 'https://vitalik.eth', post)
@@ -97,5 +105,38 @@ describe('postedProgress', () => {
     expect(vi.getTimerCount()).toBe(1)
     progress.end('loaded')
     expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('posts the steps so far at once when it is attached to a load that already has some, then follows it', () => {
+    const post = vi.fn<(message: FromHost) => void>()
+    const progress = new LoadProgress()
+    progress.open({ stage: 'name', by: 'ENS', label: 'Finding' }).done('Found 1 record')
+    progress.open({ stage: 'content', by: 'IPFS', label: 'Loading' })
+    postProgress(progress, 'vitalik.eth', 'https://vitalik.eth', post)
+    expect(post).toHaveBeenCalledTimes(1)
+    expect(sent(post)[0]?.steps.steps.map((step) => [step.stage, step.state])).toEqual([['name', 'done'], ['content', 'running']])
+    progress.end('failed')
+    expect(post).toHaveBeenCalledTimes(2)
+  })
+
+  it('posts nothing when it is attached to a load that has no step yet, until the first one is listed', () => {
+    const post = vi.fn<(message: FromHost) => void>()
+    const progress = new LoadProgress()
+    postProgress(progress, 'vitalik.eth', 'https://vitalik.eth', post)
+    expect(post).not.toHaveBeenCalled()
+    progress.open({ stage: 'name', by: 'ENS', label: 'Finding' })
+    expect(post).toHaveBeenCalledTimes(1)
+  })
+
+  it('posts a load that ended before it was attached once, with its end', () => {
+    const post = vi.fn<(message: FromHost) => void>()
+    const progress = new LoadProgress()
+    progress.open({ stage: 'name', by: 'ENS', label: 'Finding' }).failed('no answer')
+    progress.end('failed')
+    postProgress(progress, 'vitalik.eth', 'https://vitalik.eth', post)
+    expect(post).toHaveBeenCalledTimes(1)
+    expect(sent(post)[0]?.steps.ended).toBe('failed')
+    vi.advanceTimersByTime(10 * LOAD_PROGRESS_INTERVAL_MS)
+    expect(post).toHaveBeenCalledTimes(1)
   })
 })

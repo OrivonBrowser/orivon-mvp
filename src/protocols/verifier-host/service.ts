@@ -32,7 +32,7 @@ import { choiceOfRequest } from './serve/load-choice-of.js'
 import { MAX_MOUNTS_PER_PRINCIPAL, Sites } from './serve/sites.js'
 import { RoutedSites } from './serve/routed-sites.js'
 import { mustRemount } from './serve/site-facts.js'
-import { postedProgress } from './serve/load-progress-post.js'
+import { postProgress } from './serve/load-progress-post.js'
 import { BUILTIN_ROWS, DEFAULT_LOAD_ORDER, withIpfsSource } from '../resolution/load-order.js'
 import type { LoadRow } from '../resolution/load-order.js'
 import { recordTypeOf } from '../resolution/walk.js'
@@ -171,7 +171,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
       if (served?.namespace.startsWith('.') === true && scheme !== undefined) deps.post({ type: 'name-scheme', host: served.name, scheme })
     }, (site, partition) => mustRemount(site, consent.pending(partition)), (partition, row) => consent.take(partition, row), code ? codeOrderOf(order, of.installedRows()) : order, code ? MAX_MOUNTS_PER_PRINCIPAL : undefined,
     // The reads of a principal's code are no page load: only a website's load is listed on the loading screen.
-    code ? undefined : (host, partition) => postedProgress(host, partition, deps.post),
+    code ? undefined : (progress, host, partition) => { postProgress(progress, host, partition, deps.post) },
     code ? undefined : tunnel)
     everySites.push({ sites: made, code, registry: of })
     return made
@@ -245,9 +245,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
       case 'ipfs-pins': return await ipfsPins(request, keep, cancelled)
       case 'mount': {
         const choice = choiceIn(request)
-        // The ask a tab makes for the page it opens can reach the host before the page's document does, and the document joins that mount: only that ask lists its steps, never another caller's or a host that is no name.
-        const forTab = request.partition === `https://${request.host}` && registryOf(request.route).addresses.servedName(request.host) !== undefined
-        return provenanceOf(request.host, await (request.latest === true ? sites.proveNow(request.host, request.partition, request.route, choice) : sites.latest(request.host, request.partition, request.route, false, choice, forTab)), registryOf(request.route))
+        return provenanceOf(request.host, await (request.latest === true ? sites.proveNow(request.host, request.partition, request.route, choice) : sites.latest(request.host, request.partition, request.route, false, choice)), registryOf(request.route))
       }
       case 'provenance': {
         const current = await sites.current(request.host, request.partition, request.route, choiceIn(request))

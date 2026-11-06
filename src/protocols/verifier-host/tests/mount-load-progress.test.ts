@@ -1,7 +1,8 @@
-// The mount the shell asks for when a tab opens a page lists its steps for the loading screen, because the page's own document request can
-// reach the host after it and joins that mount. No other mount does: not another caller's, and not a host that is no served name.
+// The mount the shell asks for when a tab opens a page records its steps and tells no one; the page's own document request, which can reach the
+// host after it and joins that mount, claims them. A mount nobody claims posts nothing, and a document served from a kept mount lists its page only.
 
 import { afterEach, describe, expect, it } from 'vitest'
+import { request } from 'node:https'
 import { buildDag, fakeGateways } from '../../ipfs/tests/dag.test-helpers.js'
 import type { FromHost, HostConfig } from '../protocol.js'
 import { startHost } from '../service.js'
@@ -32,31 +33,77 @@ function deps (posted: FromHost[]): HostDeps {
   }
 }
 
-/** The loads the host listed, each once: it posts again at every change of a load. */
-const progressOf = (posted: FromHost[]): string[] => [...new Set(posted.flatMap((message) => message.type === 'load-progress' ? [`${message.host} ${message.partition}`] : []))]
+const TAB = 'https://tab.eth'
+const DOCUMENT = { 'sec-fetch-site': 'none', 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document' }
 
-describe('the steps a mount asked for by the shell lists', () => {
-  it('lists the steps of the mount a tab asks for in the page\'s own partition', async () => {
-    const posted: FromHost[] = []
-    const host = await startHost(config(), deps(posted))
-    running.push(host)
-    expect(await host.answer({ kind: 'mount', host: 'tab.eth', partition: 'https://tab.eth' })).toMatchObject({ host: 'tab.eth' })
-    expect(progressOf(posted)).toEqual(['tab.eth https://tab.eth'])
+/** The stages of the steps the host last posted for the load of `host` in `partition`, and how many messages it posted for it. */
+function told (posted: FromHost[], host: string, partition: string): { stages: string[], messages: number } {
+  const messages = posted.flatMap((message) => message.type === 'load-progress' && message.host === host && message.partition === partition ? [message] : [])
+  return { stages: (messages.at(-1)?.steps.steps ?? []).map((step) => step.stage), messages: messages.length }
+}
+
+/** The tab's own document request: it answers once the page is sent. */
+async function documentOf (running: RunningHost, host: string): Promise<number> {
+  return await new Promise((resolve, reject) => {
+    const req = request({ host: '127.0.0.1', port: running.port, path: '/', method: 'GET', servername: host, rejectUnauthorized: false, headers: { host, ...DOCUMENT } }, (res) => {
+      res.resume()
+      res.on('end', () => { resolve(res.statusCode ?? 0) })
+      res.on('error', reject)
+    })
+    req.on('error', reject)
+    req.end()
   })
+}
 
-  it('lists nothing for a caller that mounts the name in a partition of its own', async () => {
+/** Resolves once the host has posted the end of the load of `host`, which it does just after the answer. */
+async function endedFor (posted: FromHost[], host: string, partition: string): Promise<void> {
+  const until = Date.now() + 5_000
+  while (!posted.some((message) => message.type === 'load-progress' && message.host === host && message.partition === partition && message.steps.ended !== undefined)) {
+    if (Date.now() > until) throw new Error('the load never ended')
+    await new Promise((resolve) => setTimeout(resolve, 10))
+  }
+}
+
+describe('the steps a mount asked for by the shell records', () => {
+  it('posts nothing for a mount nobody claims, whichever partition it is in', async () => {
     const posted: FromHost[] = []
     const host = await startHost(config(), deps(posted))
     running.push(host)
+    expect(await host.answer({ kind: 'mount', host: 'tab.eth', partition: TAB })).toMatchObject({ host: 'tab.eth' })
     expect(await host.answer({ kind: 'mount', host: 'tab.eth', partition: 'https://caller.example' })).toMatchObject({ host: 'tab.eth' })
-    expect(progressOf(posted)).toEqual([])
+    expect(posted.filter((message) => message.type === 'load-progress')).toEqual([])
   })
 
-  it('lists nothing for a host that is no served name, such as the address the shell first loads', async () => {
+  it('posts nothing for a host that is no served name, such as the address the shell first loads', async () => {
     const posted: FromHost[] = []
     const host = await startHost(config(), deps(posted))
     running.push(host)
     await expect(host.answer({ kind: 'mount', host: 'ipfs.orivon', partition: 'https://ipfs.orivon' })).rejects.toThrow()
-    expect(progressOf(posted)).toEqual([])
+    expect(posted.filter((message) => message.type === 'load-progress')).toEqual([])
+  })
+
+  it('lists the name, the content and then the page, when the tab\'s document joins the mount the shell asked for', async () => {
+    const posted: FromHost[] = []
+    const host = await startHost(config(), deps(posted))
+    running.push(host)
+    const asked = host.answer({ kind: 'mount', host: 'tab.eth', partition: TAB })
+    expect(await documentOf(host, 'tab.eth')).toBe(200)
+    await asked
+    await endedFor(posted, 'tab.eth', TAB)
+    expect(told(posted, 'tab.eth', TAB).stages).toEqual(['name', 'content', 'page'])
+  })
+
+  it('lists the page only when the tab\'s document is served from a mount that was kept', async () => {
+    const posted: FromHost[] = []
+    const host = await startHost(config(), deps(posted))
+    running.push(host)
+    expect(await documentOf(host, 'tab.eth')).toBe(200)
+    await endedFor(posted, 'tab.eth', TAB)
+    const before = posted.length
+    expect(await documentOf(host, 'tab.eth')).toBe(200)
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    const again = told(posted.slice(before), 'tab.eth', TAB)
+    expect(again.messages).toBeGreaterThan(0)
+    expect(again.stages).toEqual(['page'])
   })
 })
