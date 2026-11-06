@@ -1,10 +1,11 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Manifest } from '../../../contracts/index.js'
 import { activeFor } from '../../../integrations/registry-model.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import type { FirstManifest } from '../../../loader/first-visit.js'
 import type { RegistryChange } from '../../integrations/integrations-service.js'
 import { addedWidgets, createWidgetAdder, widgetQuestion, widgetUrl } from '../widget-entries.js'
+import { setProblemNoter } from '../../diagnostics/problem-hook.js'
 import { builtinRow, installedRow } from './dashboard-fixtures.js'
 import { CLOCK, WEATHER, WIDGET_SITE, widgetRow } from './widget-fixtures.js'
 
@@ -16,15 +17,18 @@ const manifest = (widgets: Manifest['widgets']): FirstManifest => ({
   content: undefined
 })
 
-function rig (read: FirstManifest, answer = 1, privateSession = false) {
+function rig (read: FirstManifest, answer = 1, privateSession = false, unreadable: (id: string) => boolean = () => false, room = 1024, filledWhenAsked = false) {
   let rows: readonly IntegrationEntry[] = [builtinRow(), installedRow({ state: 'idle' })]
   const asked: unknown[] = []
   const adder = createWidgetAdder({
     loader: { readManifest: async () => read },
     integrations: {
       privateSession,
+      holdsUnreadableId: unreadable,
+      roomForRows: () => room,
       entries: () => rows,
       change: (edit: RegistryChange) => {
+        if (filledWhenAsked) return { ok: false, reason: 'full' }
         const result = edit(rows)
         if (!result.ok) return { ok: false, reason: result.reason }
         rows = result.entries
@@ -37,6 +41,8 @@ function rig (read: FirstManifest, answer = 1, privateSession = false) {
   return { adder, asked, rows: () => rows }
 }
 
+afterEach(() => { setProblemNoter(() => undefined) })
+
 describe('the widgets of a site, read from its manifest', () => {
   it('are added as rows of the dashboard type after one low-risk question that names the widget and the site', async () => {
     const { adder, asked, rows } = rig(manifest([WEATHER, CLOCK]))
@@ -44,6 +50,36 @@ describe('the widgets of a site, read from its manifest', () => {
     expect(asked).toHaveLength(1)
     expect(asked[0]).toMatchObject({ title: 'Show Weather from https://weather.eth on your new tab?', risk: 'low', buttons: ['Not now', 'Add'], origin: WIDGET_SITE })
     expect(rows().find((entry) => entry.key === 'widget:weather')).toMatchObject({ id: `${WIDGET_SITE}#widget:weather`, type: 'dashboard', state: 'on', widget: WEATHER, installedAt: 42 })
+  })
+
+  it('are refused before anything is asked when a row this build cannot read holds the id, and are not added', async () => {
+    const { adder, asked, rows } = rig(manifest([WEATHER]), 1, false, (id) => id === `${WIDGET_SITE}#widget:weather`)
+    expect(await adder.add(WIDGET_SITE, 'widget:weather')).toEqual({ outcome: 'refused', words: expect.stringContaining('This version of Orivon cannot read the entry it holds for Weather') })
+    expect(asked).toEqual([])
+    expect(rows().some((entry) => entry.widget !== undefined)).toBe(false)
+    expect(await adder.add(WIDGET_SITE, 'widget:weather')).toMatchObject({ outcome: 'refused' })
+  })
+
+  it('are refused before anything is asked when the registry holds as many rows as Orivon keeps, with words that say so', async () => {
+    const { adder, asked, rows } = rig(manifest([WEATHER]), 1, false, () => false, 0)
+    expect(await adder.add(WIDGET_SITE, 'widget:weather')).toEqual({ outcome: 'refused', words: 'This browser holds as many integrations as Orivon keeps, so it does not add Weather.' })
+    expect(asked).toEqual([])
+    expect(rows().some((entry) => entry.widget !== undefined)).toBe(false)
+  })
+
+  it('note a refusal for a row this build cannot read, and one for a registry that is full, for the report', async () => {
+    const codes: Array<string | undefined> = []
+    setProblemNoter((problem) => { codes.push(problem.code); return 'note' })
+    await rig(manifest([WEATHER]), 1, false, () => true).adder.add(WIDGET_SITE, 'widget:weather')
+    await rig(manifest([WEATHER]), 1, false, () => false, 0).adder.add(WIDGET_SITE, 'widget:weather')
+    await rig(manifest([WEATHER]), 1, false, () => false, 1, true).adder.add(WIDGET_SITE, 'widget:weather')
+    expect(codes).toEqual(['unreadable-entry', 'too-many-rows', 'too-many-rows'])
+  })
+
+  it('are refused with the same words when the registry fills up while the question waits for its answer', async () => {
+    const { adder, asked } = rig(manifest([WEATHER]), 1, false, () => false, 1, true)
+    expect(await adder.add(WIDGET_SITE, 'widget:weather')).toEqual({ outcome: 'refused', words: 'This browser holds as many integrations as Orivon keeps, so it does not add Weather.' })
+    expect(asked).toHaveLength(1)
   })
 
   it('never become the active dashboard: the one that was active still is', async () => {
@@ -74,7 +110,7 @@ describe('the widgets of a site, read from its manifest', () => {
 
   it('are not added in a private window, and the site is not even read', async () => {
     const read = vi.fn()
-    const adder = createWidgetAdder({ loader: { readManifest: read }, integrations: { privateSession: true, entries: () => [], change: vi.fn() as never }, ask: vi.fn() as never, now: () => 1 })
+    const adder = createWidgetAdder({ loader: { readManifest: read }, integrations: { privateSession: true, entries: () => [], holdsUnreadableId: () => false, roomForRows: () => 1024, change: vi.fn() as never }, ask: vi.fn() as never, now: () => 1 })
     expect(await adder.add(WIDGET_SITE, 'widget:weather')).toMatchObject({ outcome: 'refused' })
     expect(read).not.toHaveBeenCalled()
   })
