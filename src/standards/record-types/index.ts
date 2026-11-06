@@ -5,6 +5,7 @@
 import { validateRecordType, type RecordTypeDefinition } from '../record-type.js'
 import arw from './arw.json'
 import bzz from './bzz.json'
+import ethfs from './ethfs.json'
 import http from './http.json'
 import https from './https.json'
 import ipfs from './ipfs.json'
@@ -17,7 +18,7 @@ function defined (input: unknown): RecordTypeDefinition {
 }
 
 /** The record types a site can be loaded from, validated when this module loads. */
-export const RECORD_TYPES: readonly RecordTypeDefinition[] = [ipfs, bzz, arw, magnet, https, http].map(defined)
+export const RECORD_TYPES: readonly RecordTypeDefinition[] = [ipfs, bzz, arw, magnet, ethfs, https, http].map(defined)
 
 /** The definition of `recordType`, or undefined. */
 export function recordTypeDefinition (recordType: string): RecordTypeDefinition | undefined {

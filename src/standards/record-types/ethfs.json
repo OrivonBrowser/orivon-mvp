@@ -1,0 +1,11 @@
+{
+  "format": "orivon-record-type/1",
+  "recordType": "ethfs",
+  "identifierForms": [
+    {
+      "prefix": "ethfs",
+      "pattern": "^[0-9a-f]{40}$",
+      "fixedByRecord": true
+    }
+  ]
+}

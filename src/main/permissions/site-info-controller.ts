@@ -156,6 +156,14 @@ export interface SiteInfoController {
 }
 
 export function createSiteInfoController (ctx: SubsystemContext, trustSources: SiteTrustSources, deleteLocalFile: (key: string) => Promise<boolean> = async () => false, entry: AppEntry = NO_ENTRY, proxySetup: ProxySetup = NO_PROXY_SETUP, tabTunnels: TabTunnels = NO_TABS, browser: BrowserTunnels = NO_BROWSER): SiteInfoController {
+  /** `stored`, after telling the person why the store did not keep a choice it refused for a reason of its own: the switch goes back, and without words it would look like nothing happened. */
+  function keptOrTold (origin: string, stored: boolean): boolean {
+    if (stored) return true
+    const why = trustSources.loadChoices?.refusalOf?.(origin)
+    if (why !== undefined) ctx.showNotice?.({ title: 'Choice not kept', message: why })
+    return false
+  }
+
   // The extensions disclosure (docs/planning/extensions-exploration.md) -- see
   // README.md's Design notes for why this is computed once, ahead of the
   // registered/unregistered branch `siteInfoFor` makes below.
@@ -428,11 +436,11 @@ export function createSiteInfoController (ctx: SubsystemContext, trustSources: S
     },
 
     setLoadFrom (origin, row) {
-      return servedByVerifier(origin) && trustSources.loadChoices?.setFrom(origin, row ?? undefined) === true
+      return servedByVerifier(origin) && keptOrTold(origin, trustSources.loadChoices?.setFrom(origin, row ?? undefined) === true)
     },
 
     setCrossCheck (origin, on) {
-      return servedByVerifier(origin) && trustSources.loadChoices?.setCrossCheck(origin, on) === true
+      return servedByVerifier(origin) && keptOrTold(origin, trustSources.loadChoices?.setCrossCheck(origin, on) === true)
     },
 
     async afterLoadChoice (origin, front) {

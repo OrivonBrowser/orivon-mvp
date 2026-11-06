@@ -69,8 +69,8 @@ export interface OnTheFlyDeps {
 export interface OnTheFly {
   /** The integrations of `origin` the person could run on the fly for `code`, in the order the manifest lists them. Empty while the site has no page open. */
   offersFor: (origin: string, code: string) => Promise<readonly OnTheFlyOffer[]>
-  /** Remembers the choice of `offer` for `origin`. */
-  choose: (origin: string, offer: OnTheFlyOffer) => void
+  /** Remembers the choice of `offer` for `origin`. False when the store did not keep it (the file is left as it is, or holds an entry for the site that this build cannot read): the choice then does not stand, and whoever asked must say so. */
+  choose: (origin: string, offer: OnTheFlyOffer) => boolean
   /**
    * The providers `caller` is given for the module code `moduleCode`: only a caller in the scope of a choice (the site, and its own
    * on-the-fly integrations) is given one, and only for what no browser-wide provider answers. `wide` says whether one does, for the
@@ -291,17 +291,33 @@ export function createOnTheFly (deps: OnTheFlyDeps): OnTheFly {
     if (failures.length > 0) throw failures[0]
   }
 
+  /** Whether the integration a choice stands for is held by a record this build cannot read, so the choice is not the site's own copy to forget. */
+  const keptChoice = (origin: string, choice: { readonly declarationId: string }): boolean => {
+    const principal = integrationPrincipal(origin, choice.declarationId)
+    return principal !== null && deps.isKept?.(principal) === true
+  }
+
   /**
-   * Forgets the site's choices, ends its hosts and takes back every grant its integrations were given, whatever fails first being reported once the rest was
-   * tried. What a record this build cannot read names stays as the record has it: its choice and its grants are not the site's own copy to forget.
+   * Forgets the site's choices, ends its hosts and takes back every grant its integrations were given, whatever fails first being reported once the rest was tried.
+   * What a record this build cannot read names stays as the record has it: its choice and its grants are not the site's own copy to forget. While the file of the
+   * choices is left as it is, the integrations it holds for the site are not known, so the grants of those that run are taken back and the store owes the rest
+   * (`released`); the forget of the choices is then reported as unfinished.
    */
   async function forget (origin: string): Promise<void> {
     const choices = deps.choices.ofSite(origin)
-    const principals = choices.flatMap((choice) => integrationPrincipal(origin, choice.declarationId) ?? [])
+    const principals = new Set<Principal>([
+      ...choices.flatMap((choice) => integrationPrincipal(origin, choice.declarationId) ?? []),
+      ...[...running].flatMap(([principal, held]) => held.origin === origin ? [principal] : [])
+    ])
     const failures: unknown[] = []
-    for (const choice of choices) {
-      const principal = integrationPrincipal(origin, choice.declarationId)
-      if (principal === null || deps.isKept?.(principal) !== true) deps.choices.forget(origin, choice.declarationId)
+    try {
+      if (choices.some((choice) => keptChoice(origin, choice))) {
+        for (const choice of choices) if (!keptChoice(origin, choice)) deps.choices.forget(origin, choice.declarationId)
+      } else {
+        deps.choices.forget(origin)
+      }
+    } catch (error) {
+      failures.push(error)
     }
     try {
       // A start in flight finishes first, so the end below sees it.
@@ -349,7 +365,7 @@ export function createOnTheFly (deps: OnTheFlyDeps): OnTheFly {
     },
 
     choose (origin, offer) {
-      deps.choices.put({ origin, declarationId: offer.declarationId, declarationHash: offer.declarationHash, name: offer.name, codes: offer.codes, ...(offer.keys === undefined ? {} : { keys: offer.keys }) })
+      return deps.choices.put({ origin, declarationId: offer.declarationId, declarationHash: offer.declarationHash, name: offer.name, codes: offer.codes, ...(offer.keys === undefined ? {} : { keys: offer.keys }) })
     },
 
     providersFor (moduleCode, caller, wide) {
@@ -434,6 +450,13 @@ export function createOnTheFly (deps: OnTheFlyDeps): OnTheFly {
         } catch (error) {
           failures.push(error)
         }
+      }
+      try {
+        // A choice that a record this build cannot read holds stays, as in each site above.
+        const keptLeft = deps.choices.sites().some((origin) => deps.choices.ofSite(origin).some((choice) => keptChoice(origin, choice)))
+        if (!keptLeft) deps.choices.forgetAll()
+      } catch (error) {
+        failures.push(error)
       }
       if (failures.length > 0) throw failures[0]
     },
