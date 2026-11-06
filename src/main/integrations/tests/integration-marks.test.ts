@@ -96,7 +96,7 @@ describe('withMarks: the mark on each row of the list', () => {
   })
 
   it('keeps the groups and gaps of the list', () => {
-    const before: PageList = { rows: [row('a')], groups: [{ type: 'data-gathering', key: 'k', kind: 'ordered', keepsDefault: false, heading: null, empty: false, canGoBack: false, backWords: 'Back to built-in' }], gaps: [{ id: 'g', key: 'k', order: 1 }], scoreMix: true }
+    const before: PageList = { rows: [row('a')], groups: [{ type: 'data-gathering', key: 'k', kind: 'ordered', keepsDefault: false, heading: null, empty: false, canGoBack: false, backWords: 'Back to built-in', servedBy: [] }], gaps: [{ id: 'g', key: 'k', order: 1 }], scoreMix: true }
     const marked = withMarks(before, [entry('a')], { markOf: () => ({ level: 2, by: 'Attila' }) })
     expect({ ...marked, rows: [] }).toEqual({ ...before, rows: [] })
   })
