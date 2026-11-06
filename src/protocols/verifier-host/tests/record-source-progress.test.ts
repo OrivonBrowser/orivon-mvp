@@ -59,6 +59,17 @@ describe('what a web server source reports of a load', () => {
     expect(lines.at(-1)).toBe('site.example: 5 B read')
   })
 
+  it('says the bytes of the document it read on the report that read is handed, and not on the mount\'s', async () => {
+    const mountLines: string[] = []
+    const onPage: string[] = []
+    const source = createRecordSource({ row: 'https', transport: transport(server({ 'https://site.example/app.js': () => new Response('x'.repeat(2048)) })) })
+    const site = await source.mount('site.eth', [urlRecord('https://site.example')], undefined, undefined, { report: (line) => { mountLines.push(line) } })
+    const file = await site.open('/app.js', undefined, undefined, (line) => { onPage.push(line) })
+    for await (const _ of file.body) { /* drained */ }
+    expect(onPage).toEqual(['site.example: 2 KB read'])
+    expect(mountLines).toEqual(['Looking up site.example'])
+  })
+
   it('reports nothing, and serves the same, when nobody watches the load', async () => {
     const source = createRecordSource({ row: 'https', transport: transport(server({ 'https://site.example/a': () => new Response('abc') })) })
     const site = await source.mount('site.eth', [urlRecord('https://site.example')])

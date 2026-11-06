@@ -16,6 +16,7 @@ import { ResolutionError } from '../resolution/records.js'
 import type { NameRecord, PointerStep } from '../resolution/records.js'
 import type { DataGatherer, DdocReport, GatherRange, GatheredFile, MountHints, MountedSite, Refusal } from '../resolution/providers.js'
 import { bytesText } from '../resolution/progress-words.js'
+import type { StepReport } from '../resolution/progress.js'
 import type { CcipDeps } from './egress.js'
 import { declaredLength, joinChunks } from './record-body.js'
 import { clipMessage } from './protocol.js'
@@ -281,8 +282,8 @@ export function createRecordSource (options: RecordSourceOptions): DataGatherer 
       // Only the server's host is ever said: the record's address may carry a path, and a line is shown to the person.
       const server = parsed.host
       const report = hints?.report
-      /** What a file read whole came to, said once the server has sent it. */
-      const received = (bytes: number): void => { report?.(`${server}: ${bytesText(bytes)} read`) }
+      /** What a file read whole came to, said once the server has sent it: on the step of the page's document when its read has one, else on the mount's. */
+      const received = (bytes: number, onPage?: StepReport): void => { (onPage ?? report)?.(`${server}: ${bytesText(bytes)} read`) }
       report?.(`Looking up ${server}`)
       try {
         await fenced(`${base}/`)
@@ -369,7 +370,7 @@ export function createRecordSource (options: RecordSourceOptions): DataGatherer 
       }
 
       /** The file at `asked`, read whole from the server and checked against its leaf; a file that is not the one the tree names is refused and DDOC reports `failed`. */
-      const download = async (found: { served: string, canonical: string, asked: string }, openSignal: AbortSignal | undefined): Promise<Checked> => {
+      const download = async (found: { served: string, canonical: string, asked: string }, openSignal: AbortSignal | undefined, onPage?: StepReport): Promise<Checked> => {
         const { served, canonical, asked } = found
         const { signal: limited, release } = deadline(openSignal)
         let held: Awaited<ReturnType<typeof readHeld>>
@@ -383,7 +384,7 @@ export function createRecordSource (options: RecordSourceOptions): DataGatherer 
           }
           contentType = answer.response.headers.get('content-type')
           held = await readHeld(answer, served, partition)
-          received(held.bytes.length)
+          received(held.bytes.length, onPage)
         } finally {
           release()
         }
@@ -398,7 +399,7 @@ export function createRecordSource (options: RecordSourceOptions): DataGatherer 
         return checked
       }
 
-      const openChecked = async (path: string, range: GatherRange | undefined, openSignal: AbortSignal | undefined): Promise<GatheredFile> => {
+      const openChecked = async (path: string, range: GatherRange | undefined, openSignal: AbortSignal | undefined, onPage?: StepReport): Promise<GatheredFile> => {
         if (path === DDOC_PATH && declarationBytes !== undefined) {
           const whole = declarationBytes
           const part = range === undefined ? whole : whole.subarray(Math.min(range.start, whole.length), Math.min(range.end + 1, whole.length))
@@ -406,14 +407,14 @@ export function createRecordSource (options: RecordSourceOptions): DataGatherer 
         }
         const found = leafPath(path)
         if (found === undefined) throw new ResolutionError('not-found', clipMessage(`${path} is not in the site's hash tree`))
-        const { bytes, contentType } = takeKept(found.canonical) ?? await download(found, openSignal)
+        const { bytes, contentType } = takeKept(found.canonical) ?? await download(found, openSignal, onPage)
         const end = range === undefined ? bytes.length : Math.min(range.end + 1, bytes.length)
         const part = range === undefined ? bytes : bytes.subarray(Math.min(range.start, bytes.length), end)
         const typed = hasExtension(found.served) ? {} : { contentType: inertContentType(contentType) }
         return { servedPath: found.served, size: bytes.length, ...typed, body: (async function * () { if (part.length > 0) yield part })() }
       }
 
-      const openUnchecked = async (path: string, range: GatherRange | undefined, openSignal: AbortSignal | undefined): Promise<GatheredFile> => {
+      const openUnchecked = async (path: string, range: GatherRange | undefined, openSignal: AbortSignal | undefined, onPage?: StepReport): Promise<GatheredFile> => {
         // A folder is asked for by its own address, not by its index file: a server that redirects /index.html to / would otherwise never answer.
         const requested = path.endsWith('/') ? `${path}${INDEX}` : path
         if (canonicalAssetPath(`https://site.invalid${requested}`) === null) throw new ResolutionError('not-found', clipMessage(`${path} is not a path this site can hold`))
@@ -455,7 +456,7 @@ export function createRecordSource (options: RecordSourceOptions): DataGatherer 
             return { servedPath: served, size: declaredLength, ...typed, body: sliceOf(response.body, range?.start ?? 0, range?.end ?? declaredLength - 1, declaredLength, served) }
           }
           const { bytes, release: giveBack } = await readHeld(answer, served, partition)
-          received(bytes.length)
+          received(bytes.length, onPage)
           // Nothing keeps these bytes but the open they are given to, which takes them straight away.
           setTimeout(giveBack, HANDOFF_MS).unref()
           const part = range === undefined ? bytes : bytes.subarray(Math.min(range.start, bytes.length), Math.min(range.end + 1, bytes.length))
@@ -469,8 +470,8 @@ export function createRecordSource (options: RecordSourceOptions): DataGatherer 
         gatherer: row,
         root,
         pointers,
-        async open (path, range, openSignal) {
-          return declared === undefined ? await openUnchecked(path, range, openSignal ?? signal) : await openChecked(path, range, openSignal ?? signal)
+        async open (path, range, openSignal, onPage) {
+          return declared === undefined ? await openUnchecked(path, range, openSignal ?? signal, onPage) : await openChecked(path, range, openSignal ?? signal, onPage)
         },
         ddoc (): DdocReport {
           if (declared === undefined) return { status: 'unchecked', refusals: [] }

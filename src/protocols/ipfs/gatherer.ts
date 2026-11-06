@@ -180,14 +180,17 @@ export function createIpfsGatherer (options: IpfsGathererOptions): DataGatherer 
         gatherer: 'ipfs',
         root: { kind: 'ipfs', cid: root.toV1().toString() },
         pointers,
-        async open (path, range, openSignal = signal) {
+        async open (path, range, openSignal = signal, openReport) {
+          // The read a page step lists is counted on its own, so what the page's other files check is never said as the document's.
+          const own = openReport === undefined ? undefined : new PieceTally(openReport, BLOCKS, sourceNamed, options.now)
+          const counted = own ?? tally
           let file
           try {
-            file = await openPath(source, root, path, range, openSignal, onRefusal)
+            file = await openPath(own === undefined ? source : source.counting(own), root, path, range, openSignal, onRefusal)
           } catch (error) {
             return noteFailure(error, path)
           } finally {
-            tally?.flush()
+            counted?.flush()
           }
           const body = file.body
           return {
@@ -201,7 +204,7 @@ export function createIpfsGatherer (options: IpfsGathererOptions): DataGatherer 
               } catch (error) {
                 noteFailure(error, path)
               } finally {
-                tally?.flush()
+                counted?.flush()
               }
             })()
           }

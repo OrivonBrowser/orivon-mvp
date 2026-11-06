@@ -83,3 +83,32 @@ describe('what the Swarm gatherer reports of a load', () => {
     expect(site.ddoc()).toEqual({ status: 'met', refusals: [] })
   })
 })
+
+describe('what the Swarm gatherer reports of the read of a page\'s document', () => {
+  async function drained (site: MountedSite, path: string, onPage?: (line: string) => void): Promise<void> {
+    const file = await site.open(path, undefined, undefined, onPage)
+    for await (const _ of file.body) { /* drained */ }
+  }
+
+  it('says the chunks of a read it is handed a report for to that report, and to the mount\'s none', async () => {
+    const { gatherer, root, lines, report } = stage()
+    const site = await gatherer.mount('site.eth', [recordFor(root)], undefined, 'site', { report })
+    const mounted = [...lines]
+    const onPage: string[] = []
+    await drained(site, '/index.html', (line) => { onPage.push(line) })
+    expect(onPage.at(-1)).toMatch(/^Orivon's Swarm node: .+, \d+ chunks? checked$/)
+    expect(onPage.join('\n')).not.toMatch(/https:|\?/)
+    expect(lines).toEqual(mounted)
+  })
+
+  it('does not count into a read\'s report the chunks that the page\'s other files check', async () => {
+    const { gatherer, root } = stage()
+    const site = await gatherer.mount('site.eth', [recordFor(root)], undefined, 'site')
+    const onPage: string[] = []
+    await drained(site, '/index.html', (line) => { onPage.push(line) })
+    const said = [...onPage]
+    await drained(site, '/style.css')
+    await drained(site, '/app.js')
+    expect(onPage).toEqual(said)
+  })
+})

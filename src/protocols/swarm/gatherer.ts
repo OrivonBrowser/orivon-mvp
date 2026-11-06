@@ -172,13 +172,13 @@ export function createSwarmGatherer (options: SwarmGathererOptions): DataGathere
         sayWaiting(node)
         await node.ready(signal, fromDisk)
       }
-      const sourceOf = (tally: Tally, waitingOn: NodeStart): ChunkSource => {
+      const sourceOf = (tally: Tally, waitingOn: NodeStart, counting = pieces): ChunkSource => {
         const ready = async (reader: AbortSignal): Promise<void> => {
           sayWaiting(waitingOn)
           await waitingOn.ready(reader, tally)
         }
         const checking: ChunkDeps = { ...deps, checker: tallied(options.checker ?? CHECK_HERE, tally.checks) }
-        return partition === undefined ? new ChunkSource(checking, NO_BLOCK_MEMORY, '', ready, pieces) : new ChunkSource(checking, counted(memory, tally), partition, ready, pieces)
+        return partition === undefined ? new ChunkSource(checking, NO_BLOCK_MEMORY, '', ready, counting) : new ChunkSource(checking, counted(memory, tally), partition, ready, counting)
       }
       const source = sourceOf(fromDisk, node)
       const refusals: Refusal[] = []
@@ -272,17 +272,20 @@ export function createSwarmGatherer (options: SwarmGathererOptions): DataGathere
         root: { kind: 'swarm', cid: referenceCid(root) },
         pointers,
         hasNewer: () => newerKept,
-        async open (path, range, openSignal = signal) {
+        async open (path, range, openSignal = signal, openReport) {
           let file: GatheredFile
           const fileDisk = newTally()
+          // The read a page step lists is counted on its own, so what the page's other files check is never said as the document's.
+          const own = openReport === undefined ? undefined : new PieceTally(openReport, CHUNKS, () => sourceNamed, options.now)
+          const reading = own ?? pieces
           // The node's answer to the mount's ask is not its answer now, and every read of this file waits on one ask.
           const waitingOn = node.again()
           try {
-            file = await openUnchecked(path, range, openSignal, sourceOf(fileDisk, waitingOn), sourceOf(fromDisk, waitingOn))
+            file = await openUnchecked(path, range, openSignal, sourceOf(fileDisk, waitingOn, reading), sourceOf(fromDisk, waitingOn, reading))
           } catch (error) {
             return noteFailure(error, path)
           } finally {
-            pieces?.flush()
+            reading?.flush()
           }
           const body = file.body
           const openedAt = Date.now()
@@ -299,7 +302,7 @@ export function createSwarmGatherer (options: SwarmGathererOptions): DataGathere
               } catch (error) {
                 noteFailure(error, path)
               } finally {
-                pieces?.flush()
+                reading?.flush()
               }
             })()
           }

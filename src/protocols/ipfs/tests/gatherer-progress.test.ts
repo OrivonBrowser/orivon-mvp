@@ -91,3 +91,42 @@ describe('what the IPFS gatherer reports of a load', () => {
     expect(site.ddoc()).toEqual({ status: 'met', refusals: [] })
   })
 })
+
+describe('what the IPFS gatherer reports of the read of a page\'s document', () => {
+  async function drained (site: MountedSite, path: string, onPage?: (line: string) => void): Promise<void> {
+    const file = await site.open(path, undefined, undefined, onPage)
+    for await (const _ of file.body) { /* drained */ }
+  }
+
+  it('says the blocks of a read it is handed a report for to that report, and to the mount\'s none', async () => {
+    const { gatherer, lines, report } = stage({ gateways: [A] })
+    const site = await gatherer.mount('vitalik.eth', [record()], undefined, 'site', { report })
+    const onPage: string[] = []
+    await drained(site, '/index.html', (line) => { onPage.push(line) })
+    // The directory's block and the file's: the two this read had to check.
+    expect(onPage.at(-1)).toMatch(/^a\.gateway: .+, 2 blocks checked$/)
+    expect(onPage.join('\n')).not.toMatch(/https:|\?|\/ipfs\//)
+    expect(lines).toEqual([])
+  })
+
+  it('counts each read it is handed a report for from nothing, and not the blocks a read before it kept', async () => {
+    const { gatherer, report } = stage({ gateways: [A] })
+    const site = await gatherer.mount('vitalik.eth', [record()], undefined, 'site', { report })
+    await drained(site, '/index.html', () => {})
+    const second: string[] = []
+    await drained(site, '/app.js', (line) => { second.push(line) })
+    // The directory's block is kept for this site now, so only the file's own block is checked.
+    expect(second.at(-1)).toMatch(/, 1 block checked$/)
+  })
+
+  it('does not count into a read\'s report the blocks that the page\'s other files check', async () => {
+    const { gatherer } = stage({ gateways: [A] })
+    const site = await gatherer.mount('vitalik.eth', [record()], undefined, 'site')
+    const onPage: string[] = []
+    await drained(site, '/index.html', (line) => { onPage.push(line) })
+    const said = [...onPage]
+    await drained(site, '/style.css')
+    await drained(site, '/logo.svg')
+    expect(onPage).toEqual(said)
+  })
+})

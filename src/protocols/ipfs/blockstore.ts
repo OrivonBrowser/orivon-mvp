@@ -31,6 +31,11 @@ export class BlockSource {
     this.served = tally === undefined ? undefined : (gateway) => { tally.answeredBy(gateway) }
   }
 
+  /** The same source counting into `tally`: a document's read is counted apart from the files its page reads after it. */
+  counting (tally: PieceTally): BlockSource {
+    return new BlockSource(this.fetch, this.pool, this.limits, this.cache, this.partition, tally)
+  }
+
   /** Throws a ResolutionError: `unsupported` for a CID this build cannot
    * verify at all, `unverifiable` once a gateway has lied or a block
    * breaks a limit, `unavailable` when none answered. */
