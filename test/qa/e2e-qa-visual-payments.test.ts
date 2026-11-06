@@ -121,6 +121,9 @@ for (const scheme of SCHEMES) {
         expect(await popupSized(app, PART)).toBe(true)
         expect(await dismiss.textContent()).toBe('Dismiss')
         expect(await popover.locator('.payment-risk').isHidden()).toBe(true)
+        /** The popover is as tall as its content: the button is inside it, with no scrolling to reach it. */
+        const buttonFits = async (): Promise<boolean> => await dismiss.evaluate((node) => node.getBoundingClientRect().bottom <= window.innerHeight)
+        expect(await buttonFits()).toBe(true)
         await state(check, app, `payments-popover-send-${scheme}`, {
           expected: 'The wallet popover shows the page "Payments in progress" with one framed payment: a title "25.00 USD to 127.0.0.1:" followed by a port number, one step line, the line that says where the payment is now, the line "If it stops:" and one button, "Dismiss". Between the "If it stops" line and the button there is no other text. The words are whole and nothing overlaps or is cut off.',
           action: 'Started a payment whose one step is a Bitcoin send that was tried and that no node shows, confirmed its signature, and opened the "Payments in progress" page of the wallet popover.',
@@ -129,6 +132,7 @@ for (const scheme of SCHEMES) {
         await dismiss.click()
         expect(await dismiss.textContent()).toBe('Press again to dismiss')
         expect(await popover.locator('.payment-risk').textContent()).toMatch(/you will have paid twice/)
+        expect(await waitFor(buttonFits, 10_000)).toBe(true)
         expect(await popupSized(app, PART)).toBe(true)
         expect((await view(app)).items).toHaveLength(1)
         await state(check, app, `payments-popover-send-armed-${scheme}`, {

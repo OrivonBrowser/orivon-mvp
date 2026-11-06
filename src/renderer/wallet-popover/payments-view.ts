@@ -7,6 +7,7 @@ export interface PaymentsHandlers {
   readonly back: () => void
   readonly askAgain: (payment: string) => void
   readonly dismiss: (payment: string) => void
+  readonly resized: () => void
 }
 
 type PaymentsPage = Extract<PopoverView, { state: 'payments' }>
@@ -63,8 +64,9 @@ function itemNode (item: PaymentItemView, handlers: PaymentsHandlers): HTMLEleme
     if (item.actions.includes('dismiss')) {
       const risk = element('p', 'payment-risk')
       const dismiss = button('action', 'Dismiss', `dismiss-${item.id}`, () => {
-        if (pressDismiss(armed, item) === 'dismiss') handlers.dismiss(item.id)
-        else draw()
+        if (pressDismiss(armed, item) === 'dismiss') { handlers.dismiss(item.id); return }
+        draw()
+        handlers.resized()
       })
       const draw = (): void => {
         const asked = armed.has(item.id)

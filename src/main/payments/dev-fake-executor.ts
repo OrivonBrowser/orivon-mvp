@@ -103,7 +103,7 @@ function legOf (at: number, last: boolean, facilitator: string): Leg {
     facilitator,
     provider: 'https://dev-fake.invalid',
     score: 'not-rated',
-    inputs: { custody: 'none', timelockBlocks: at === 0 && last ? 24 : null, whoCanStop: ['you'] }
+    inputs: { custody: 'none', timelockBlocks: at === 0 && last && facilitator !== FAKE_STUCK_ID ? 24 : null, whoCanStop: ['you'] }
   }
 }
 
