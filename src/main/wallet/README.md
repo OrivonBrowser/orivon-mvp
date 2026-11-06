@@ -196,17 +196,19 @@ only when no tab caused the call), and that sheet is anchored, with the asker li
 
 **A site's transaction goes after the payments of its address.** The Crypto reads the node's count at the latest block, which does not count a payment that is signed or
 sent and not in a block, so a site's transaction left to it would sign at that payment's nonce and replace it. `code-providers.ts` therefore takes the nonce first
-(`site-transaction.ts`, through `site-nonces.ts`) and hands it to the Crypto and the Account as the transaction's own `nonce`; the ledger stays in the payments. The
-address of a payment in flight is waited for, for at most the ledger's longest wait and no longer than the call: a site whose address stays held by then is answered
-`unavailable` with no sheet drawn and nothing signed, and the wait is one line in the log that names neither the address nor an amount. The nonce is the node's count or
+(`site-transaction.ts`, through `site-nonces.ts`) and hands it to the Crypto and the Account as the transaction's own `nonce`; the ledger stays in the payments. The address is
+waited for at most `WAIT_FOR_ADDRESS_MS` (20 seconds) and never more than half of what is left of the call, which has a minute: a site whose address is still held then is answered `limit`
+("too many requests" to a page that speaks EIP-1193) with no sheet drawn and nothing signed, well before the router's `timeout` could land. The wait is logged when it begins and when it ends, with
+its length and what held the address (a site's transaction not yet told over, or a payment or a turn ahead of it), and never the address, an amount or a site. The nonce is the node's count or
 the ledger's floor, whichever is higher, and `pending` is not read: the read profile has no such tag, and the ledger holds what the node would still be showing. When the
 floor is above the count, an earlier transaction of the address is not in a block yet and the sheet adds the row "Order: Goes after an earlier transaction from this
-address that is not in a block yet", drawn among the sheet's facts beside Network and Fee and never in the box of what the request said (`SignJob.rows`, `withRows`). The address stays held while the sheet is open and until the send ends (`compat-ethereum.ts` tells how it ended, and the hold otherwise
-runs out a moment after the signature), so a payment begun meanwhile does not sign behind a nonce that a Reject gives back. A nonce is given back when the Crypto refuses
-the transaction, the person rejects it or the sheet closes, and when the network certainly did not take the bytes (a refusal, no provider, the page gone before the
-send); a timeout or a closed call keeps it, because the bytes may be in a pool. A nonce is given back only while it is the last one taken, so a payment that was let in
-between leaves it used. A nonce the page names is waited for in the same way and taken for nothing. A payment's own signature names its nonce and holds the ledger's turn
-itself, so it never comes through here.
+address that is not in a block yet"; a nonce the page names that is below the floor and not below the count adds "Order: Replaces an earlier transaction from this address that is not in a block
+yet". Both are drawn among the sheet's facts beside Network and Fee and never in the box of what the request said (`SignJob.rows`, `withRows`), and they are the last rows the strip drops. The address
+stays held while the sheet is open and while the bytes are sent. The floor rises only for bytes the network took (`compat-ethereum.ts` tells how each send ended): a send that was refused or never made
+(a refusal a provider chose to raise, no provider, the page gone before the send) lets the address go and takes nothing; a send that ended with no answer, an answer the router could not read, a provider
+that crashed, and a signature whose send is never told (a native app that sends the bytes itself) hold the address for a bounded time and take nothing, because the bytes may be in a pool but may never have
+reached one (`UNCONFIRMED_HOLD_MS` in the payments). Nothing is taken for a call that ends before its signature, or for a page that left while the key signed. A nonce the page names is waited for and held in the same
+way; it raises the floor only when it is the next free nonce, and never lowers it. A payment's own signature names its nonce and holds the ledger's turn itself, so it never comes through here.
 
 **Nothing is signed for a call nobody waits for.** After Confirm `sign-flow.ts` checks the call's signal and the tab again, and
 that the Account still holds the key the sheet showed, before the key is used; a deadline, a cancel or a page that left signs

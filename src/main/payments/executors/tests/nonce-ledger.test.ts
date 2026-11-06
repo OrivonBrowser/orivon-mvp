@@ -325,3 +325,35 @@ describe('the nonce ledger', () => {
     expect(calls).toEqual([true, false, true, false])
   })
 })
+
+describe('a hold given by its length', () => {
+  it('lasts that long on the ledger\'s own clock, whatever scale the caller reads time on', async () => {
+    const time = fakeTime(5)
+    const ledger = createNonceLedger(time.now, time.after)
+    ledger.holdFor('k', 3, 90_000)
+    expect(ledger.heldAt('k', 3)).toBe(true)
+    let began = false
+    const run = ledger.exclusive('k', async () => { began = true })
+    await later(5)
+    expect(began).toBe(false)
+    time.advance(89_999)
+    expect(ledger.heldAt('k', 3)).toBe(true)
+    time.advance(1)
+    await run
+    expect(began).toBe(true)
+    expect(ledger.heldAt('k', 3)).toBe(false)
+  })
+
+  it('is let go by unhold, and sets a hold of the same nonce again from now', () => {
+    const time = fakeTime(0)
+    const ledger = createNonceLedger(time.now, time.after)
+    ledger.holdFor('k', 3, 10)
+    time.advance(8)
+    ledger.holdFor('k', 3, 10)
+    time.advance(8)
+    expect(ledger.heldAt('k', 3)).toBe(true)
+    ledger.unhold('k', 3)
+    expect(ledger.heldAt('k', 3)).toBe(false)
+  })
+})
+

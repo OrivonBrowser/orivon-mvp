@@ -21,6 +21,7 @@ import { PINNED_TOKENS } from '../../../wallet/eth/tokens.js'
 import { describeBuiltins } from '../../integrations/builtins/index.js'
 import { PAYMENT_KEY } from '../facilitator-registry.js'
 import { createPaymentsServices, refundAddressOf, storedRules } from '../payments-subsystem.js'
+import { UNCONFIRMED_HOLD_MS } from '../site-nonces.js'
 import type { PaymentsOptions, PaymentsServices } from '../payments-subsystem.js'
 import type { BoltzExecutorDeps } from '../executors/boltz.js'
 
@@ -444,7 +445,8 @@ describe('what the person holds for a payment, after a refund went to an address
 })
 
 describe('the nonces a site\'s transaction takes from the payments', () => {
-  const request = (signal: AbortSignal) => ({ chainId: 1, address: '0x9858EfFD232B4033E47d90003D41EC34EcaEda94', latest: async () => 4, holdMs: 60_000, signal, waiting: () => {} })
+  const request = (signal: AbortSignal) => ({ chainId: 1, address: '0x9858EfFD232B4033E47d90003D41EC34EcaEda94', latest: async () => 4, holdMs: () => 60_000, signal, waiting: () => {} })
+  const waits = async (work: Promise<unknown>): Promise<boolean> => await Promise.race([work.then(() => false, () => false), new Promise<boolean>((resolve) => { setTimeout(() => { resolve(true) }, 30) })])
 
   it('are held on the clock of the ledger they are taken from, so a second transaction waits for the first\'s sheet', async () => {
     const { services: made } = services({ now: () => 1_800_000_000_000, monotonic: () => 5 })
@@ -458,5 +460,26 @@ describe('the nonces a site\'s transaction takes from the payments', () => {
     first.unsigned()
     await second
     expect(settled).toBe(true)
+  })
+
+  it('last as long as they were asked to on the ledger\'s clock, however far apart the wall clock and the monotonic one read', async () => {
+    const clocks = { wall: 1_800_000_000_000, mono: 5 }
+    const { services: made } = services({ now: () => clocks.wall, monotonic: () => clocks.mono })
+    const first = await made.siteNonces.claim(request(new AbortController().signal))
+    first.signed()
+    const leaving = new AbortController()
+    const second = made.siteNonces.claim(request(leaving.signal))
+    expect(await waits(second)).toBe(true)
+    leaving.abort()
+    await second.catch(() => undefined)
+    const early = new AbortController()
+    const inside = made.siteNonces.claim(request(early.signal))
+    expect(await waits(inside)).toBe(true)
+    early.abort()
+    await inside.catch(() => undefined)
+    clocks.wall += UNCONFIRMED_HOLD_MS
+    clocks.mono += UNCONFIRMED_HOLD_MS
+    const third = await made.siteNonces.claim(request(new AbortController().signal))
+    expect(third.nonce).toBe(4)
   })
 })

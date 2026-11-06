@@ -151,9 +151,7 @@ export function createPaymentsServices (options: PaymentsOptions): PaymentsServi
     }
   }
   const refundAddress = refundAddressOf(options.readers)
-  // One clock for the ledger and for the holds a site's transaction sets on it.
-  const ledgerClock = options.now
-  const nonces = createNonceLedger(ledgerClock)
+  const nonces = createNonceLedger(options.now)
   const direct = { now: options.now, monotonic: options.monotonic, testNetworks: options.testNetworks, receiptsProvable: options.receiptsProvable, portsFor, nonces }
   const swaps = {
     now: options.now,
@@ -218,7 +216,7 @@ export function createPaymentsServices (options: PaymentsOptions): PaymentsServi
     rules: rules.rules,
     priority: registry.priority,
     ruleSettings,
-    siteNonces: createSiteNonces(nonces, ledgerClock)
+    siteNonces: createSiteNonces(nonces)
   }
 }
 

@@ -24,8 +24,12 @@ export interface NonceLedger {
   release: (key: string, nonce: number) => void
   /** Marks `nonce` as signed and not yet in a block, unsent or sent, until `until` (milliseconds on the clock the ledger was made with): no other payment is begun for `key` while any nonce of it is held. */
   hold: (key: string, nonce: number, until: number) => void
+  /** Marks `nonce` held as `hold` does, for `ms` milliseconds from now on the ledger's own clock, so that a caller never names a time of its own. */
+  holdFor: (key: string, nonce: number, ms: number) => void
   /** Lets a hold go: a block shows the payment, or it ended. */
   unhold: (key: string, nonce: number) => void
+  /** Whether a hold is in force on `nonce` of `key`. */
+  heldAt: (key: string, nonce: number) => boolean
 }
 
 /** The longest a payment waits, queued behind another's place and for a hold on its address to be let go together, before it is told why it did not begin. */
@@ -150,12 +154,19 @@ export function createNonceLedger (now: () => number = Date.now, after: After = 
       if (holds.size >= MAX_KEYS && !holds.has(key)) holds.delete(holds.keys().next().value as string)
       holds.set(key, (holds.get(key) ?? new Map<number, number>()).set(nonce, until))
     },
+    holdFor (key, nonce, ms) {
+      this.hold(key, nonce, now() + ms)
+    },
     unhold (key, nonce) {
       const nonces = holds.get(key)
       if (nonces === undefined) return
       nonces.delete(nonce)
       if (nonces.size === 0) holds.delete(key)
       wake(key)
+    },
+    heldAt (key, nonce) {
+      soonest(key)
+      return holds.get(key)?.has(nonce) === true
     }
   }
 }

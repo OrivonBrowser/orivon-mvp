@@ -87,7 +87,9 @@ function ethProvider (deps: WalletProvidersDeps): CodeProvider {
         const ready = await prepared(crypto, fn, asked, session)
         const signature = await confirmAndSign(deps.flow, { session, context, code, verb, request: ready.request, style: 'parts', ...(placed === undefined || placed.rows.length === 0 ? {} : { rows: placed.rows }) })
         const answer = await finished(crypto, fn, asked, ready.carry, signature)
-        placed?.signed()
+        // A page that left, or a deadline that landed, while the key was used never reads the answer, so nobody will send what was signed.
+        if (context.signal.aborted) placed?.unsigned()
+        else placed?.signed()
         return answer
       } catch (error) {
         placed?.unsigned()
