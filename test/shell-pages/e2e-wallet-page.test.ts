@@ -5,7 +5,7 @@
 // only when the person allowed it there. No word of a phrase reaches the log or the report.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/shell-pages/e2e-wallet-page.test.ts
-import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
@@ -387,6 +387,32 @@ it('leaves a keystore of another version as it is, names the copy it kept, and m
     await closeElectron(second.app)
   }
 }, QA_TEST_TIMEOUT_MS * 3)
+
+it('says how many saved keys of Accounts that are not installed are kept for now, while a copy of a file of the installed integrations stands set aside', async () => {
+  const key = Array.from({ length: 33 }, (_unused, at) => (at + 1).toString(16).padStart(2, '0')).join('')
+  const { app, chrome } = await launchShell({
+    env: { ...FAKE_KEYRING, ...NO_TEST_PHRASE },
+    seedProfile: (dir) => {
+      mkdirSync(join(dir, 'wallet'), { recursive: true })
+      mkdirSync(join(dir, 'integrations'), { recursive: true })
+      writeFileSync(join(dir, 'wallet', 'account-keys.json'), JSON.stringify({ version: 1, pins: { 'integration:https://gone.example#keys': { 'one\nsecp256k1-ecdsa\nm/9\'/0\'/0\'/0/0': key } }, changed: [] }))
+      writeFileSync(join(dir, 'integrations', 'installed.json.corrupt'), '{ cut')
+    }
+  })
+  try {
+    const page = await openWallet(app, chrome)
+    await page.waitForSelector('.acard')
+    const notes = await page.locator('.banner.info').allTextContents()
+    expect(notes).toHaveLength(1)
+    expect(notes[0]).toContain('The saved keys of one Account that is no longer installed are kept for now')
+    expect(notes[0]).toContain('a copy of such a file was set aside')
+    // Nothing is taken from the file: the Account stays pinned to the key it answered.
+    const kept = JSON.parse(readFileSync(join(await userDataOf(app), 'wallet', 'account-keys.json'), 'utf8')) as { pins: Record<string, unknown> }
+    expect(Object.keys(kept.pins)).toEqual(['integration:https://gone.example#keys'])
+  } finally {
+    await closeElectron(app)
+  }
+}, QA_TEST_TIMEOUT_MS * 2)
 
 /** The profile of a person whose builtins.json lists the built-in Account, with its private-windows answer as given. */
 const seedAccountRow = (privateWindows: boolean) => (dir: string): void => { seedInstalled(dir, [], privateWindows ? ['builtin:orivon-mnemonic'] : [], accountSource()) }

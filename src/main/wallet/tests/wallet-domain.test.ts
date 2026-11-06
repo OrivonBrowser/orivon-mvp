@@ -30,7 +30,7 @@ interface Rig {
   send: (command: unknown, from?: InternalCaller) => Promise<any>
 }
 
-async function rig (options: { privateSession?: boolean, allowed?: boolean, vault?: boolean, made?: Made, serving?: readonly Served[] } = {}): Promise<Rig> {
+async function rig (options: { privateSession?: boolean, allowed?: boolean, vault?: boolean, made?: Made, serving?: readonly Served[], sparedKeys?: number } = {}): Promise<Rig> {
   const made = options.made ?? make({ privateSession: options.privateSession === true })
   const asked: QuestionSpec[] = []
   const copied: string[] = []
@@ -49,7 +49,8 @@ async function rig (options: { privateSession?: boolean, allowed?: boolean, vaul
     forget: (served) => { forgotten.push([...served]) },
     lockSigner: () => { locks.count += 1 },
     now: () => state.clock,
-    newId: () => `create-${String(++ids)}`
+    newId: () => `create-${String(++ids)}`,
+    ...(options.sparedKeys === undefined ? {} : { sparedKeys: () => options.sparedKeys ?? 0 })
   }
   const domain = walletDomain(host)
   const tab = caller()
@@ -107,6 +108,12 @@ describe('what the page learns of the accounts', () => {
     const list = await rigged.send({ type: 'list' })
     expect(list.accounts.map((row: { name: string }) => row.name)).toEqual(['Main account'])
     expect(list.unreadable).toBe(1)
+    expect(await (await rig({ vault: false })).send({ type: 'list' })).toEqual({ accounts: [], unreadable: 0 })
+  })
+
+  it('says how many keys of Accounts that are not installed are kept for now, and nothing when none are', async () => {
+    expect((await (await rig({ vault: false, sparedKeys: 2 })).send({ type: 'list' })).sparedKeys).toBe(2)
+    expect(await (await rig({ vault: false, sparedKeys: 0 })).send({ type: 'list' })).toEqual({ accounts: [], unreadable: 0 })
     expect(await (await rig({ vault: false })).send({ type: 'list' })).toEqual({ accounts: [], unreadable: 0 })
   })
 
