@@ -68,15 +68,15 @@ function send (res: ServerResponse, status: number, body?: unknown): void {
 const rpcResult = (id: unknown, result: unknown): Json => ({ jsonrpc: '2.0', id, result })
 const rpcError = (id: unknown, code: number, message: string): Json => ({ jsonrpc: '2.0', id, error: { code, message } })
 
+/** The body as text, or undefined when it is over the bound. A body over the bound is read to its end and kept in no part, so the refusal reaches a sender that is still sending. */
 async function readBody (req: IncomingMessage): Promise<string | undefined> {
   const chunks: Buffer[] = []
   let size = 0
   for await (const chunk of req) {
     size += (chunk as Buffer).length
-    if (size > MAX_BRIDGE_BODY_BYTES) return undefined
-    chunks.push(chunk as Buffer)
+    if (size <= MAX_BRIDGE_BODY_BYTES) chunks.push(chunk as Buffer)
   }
-  return Buffer.concat(chunks).toString('utf8')
+  return size > MAX_BRIDGE_BODY_BYTES ? undefined : Buffer.concat(chunks).toString('utf8')
 }
 
 export async function startBridge (options: BridgeOptions): Promise<Bridge> {
