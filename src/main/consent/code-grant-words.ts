@@ -170,6 +170,8 @@ export const ALLOW_ON_THIS_SITE = 2
 
 /** What the wallet adds to the question of a wallet code (`../wallet/wallet-connect.ts`): the address the site would be given, the switch for an address of its own and the lists the address may come from. */
 export interface WalletAdditions {
+  /** An answer cannot be remembered, because what the person switched off could not be read: the question offers this time only. */
+  readonly thisTimeOnly?: boolean
   readonly lines: readonly string[]
   readonly separateLabel: string
   readonly lists?: { readonly offers: ReadonlyArray<{ readonly id: string, readonly label: string, readonly address: string | null }>, readonly selected: string }
@@ -181,6 +183,7 @@ const LISTS_HEADING = 'Addresses from'
 const LISTS_NOTE = 'The address comes from the list picked above. It can be changed later in the site info.'
 const ACCOUNTS_HEADING = 'Answered by'
 const ACCOUNTS_NOTE = 'The address comes from the account picked above.'
+const THIS_TIME_ONLY_NOTE = 'Orivon could not read which connections you switched off, so an answer holds for this time only.'
 
 /**
  * The question as the panel is asked it: the origin and the asker's score beside it, the rows, the lines under the message and the three
@@ -189,7 +192,8 @@ const ACCOUNTS_NOTE = 'The address comes from the account picked above.'
  */
 export function codeGrantQuestion (display: string, content: CodeGrantContent, softening: SofteningAnswer, extensions: readonly string[], wallet?: WalletAdditions): QuestionSpec {
   const picked = wallet?.accounts
-  const note = [extensionsOnSiteLine(extensions), picked !== undefined ? ACCOUNTS_NOTE : wallet?.lists === undefined ? undefined : LISTS_NOTE].filter((line): line is string => line !== undefined)
+  const thisTimeOnly = wallet?.thisTimeOnly === true
+  const note = [extensionsOnSiteLine(extensions), picked !== undefined ? ACCOUNTS_NOTE : wallet?.lists === undefined ? undefined : LISTS_NOTE, thisTimeOnly ? THIS_TIME_ONLY_NOTE : undefined].filter((line): line is string => line !== undefined)
   const detail = note.length === 0 ? undefined : note.join('\n')
   const facts = [...warningFacts(softening.warnings ?? []), ...(wallet?.lines ?? []), ...(content.softened ? [softenedLine(display, softening.badge)] : [])]
   return {
@@ -205,11 +209,11 @@ export function codeGrantQuestion (display: string, content: CodeGrantContent, s
     ...(picked !== undefined
       ? { optionsLabel: ACCOUNTS_HEADING, options: picked.offers.map((offer, index) => ({ id: offer.id, message: index === 0 ? `${offer.label} (default)` : offer.label, detail: offer.address === null ? offer.where : `${offer.where} · ${offer.address}`, selected: offer.id === picked.selected })) }
       : wallet?.lists === undefined ? {} : { optionsLabel: LISTS_HEADING, options: wallet.lists.offers.map((offer, index) => ({ id: offer.id, message: index === 0 ? `${offer.label} (default)` : offer.label, ...(offer.address === null ? {} : { detail: offer.address }), selected: offer.id === wallet.lists?.selected })) }),
-    buttons: ['Not now', 'Only this time', 'Allow on this site'],
+    buttons: thisTimeOnly ? ['Not now', 'Only this time'] : ['Not now', 'Only this time', 'Allow on this site'],
     cancelId: NOT_NOW,
-    guarded: [ONLY_THIS_TIME, ALLOW_ON_THIS_SITE],
-    // Both granting buttons need a second press while a High or Severe row is on.
-    doublePressWhenRisky: [ONLY_THIS_TIME, ALLOW_ON_THIS_SITE],
+    guarded: thisTimeOnly ? [ONLY_THIS_TIME] : [ONLY_THIS_TIME, ALLOW_ON_THIS_SITE],
+    // Every granting button needs a second press while a High or Severe row is on.
+    doublePressWhenRisky: thisTimeOnly ? [ONLY_THIS_TIME] : [ONLY_THIS_TIME, ALLOW_ON_THIS_SITE],
     focus: 'dialog'
   }
 }

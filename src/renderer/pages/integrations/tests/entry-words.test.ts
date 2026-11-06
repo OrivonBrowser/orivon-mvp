@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { dayWords, defaultChoice, scoreWords, shortHash, sinceWords, updateWords, useLine } from '../entry-words.js'
+import { dayWords, defaultChoice, heldBackWords, scoreWords, shortHash, sinceWords, updateWords, useLine } from '../entry-words.js'
 import type { DetailUse } from '../types.js'
 
 const NOON = new Date(2026, 9, 21, 12, 0).getTime()
@@ -18,6 +18,11 @@ describe('the words around the detail of an integration', () => {
     expect(dayWords(new Date(2026, 9, 3).getTime())).toBe('3 Oct 2026')
     expect(updateWords({ hash: '3fa9c01d77aa51b0c2', installedAt: new Date(2026, 9, 3).getTime() })).toBe('Version 3fa9c01d · added 3 Oct 2026')
     expect(updateWords({ installedAt: 1 })).toBe('Ships with Orivon')
+  })
+
+  it('says a newer version of the site is not applied, with the reason, only when one is held back', () => {
+    expect(heldBackWords({ hash: 'abcd', installedAt: 1 })).toBeUndefined()
+    expect(heldBackWords({ hash: 'abcd', installedAt: 1, heldBack: 'A record is kept.' })).toBe('A newer version of the site is not applied. A record is kept.')
   })
 
   it('words the score, who answers a code, and the first choice of the list', () => {

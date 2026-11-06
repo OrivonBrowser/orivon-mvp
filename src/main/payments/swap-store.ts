@@ -35,6 +35,8 @@ export interface BoltzSwapStore extends SwapStore {
   find: (address: string) => KeptSwap | undefined
   /** The next unused refund index; the index after it is on disk when this returns. Throws when it could not be written. */
   takeIndex: () => number
+  /** Why the file is left as it is, when it could be neither read nor set aside: no swap is known then, and nothing is written over the file. It is read again from time to time, and this is undefined once it can be. */
+  blocked: () => string | undefined
   /** Marks swap `id` as over (paid, or refunded), so its record may be dropped when the file is full. */
   settle: (id: string) => void
   /**
@@ -50,12 +52,28 @@ export interface RefundAddressChange {
   readonly refundAddressPath: string
 }
 
+/** A problem the store notes for a report: fixed words that name no path, a code, and what else is known, which reaches the log only. */
+export interface SwapStoreProblem {
+  readonly summary: string
+  readonly code: string
+  readonly detail: string
+}
+
 export interface SwapStoreOptions {
   /** `<userData>/payments`. Left out, nothing is read or written. */
   readonly dir?: string
   readonly now: () => number
   readonly log?: (message: string) => void
+  /** Told when the file could be neither read nor set aside, and again each time something is refused for it. */
+  readonly noteProblem?: (problem: SwapStoreProblem) => void
+  /** How long a file that could not be read waits before it is read again, in milliseconds; `SWAP_READ_AGAIN_MS` when left out. */
+  readonly readAgainMs?: number
 }
+
+/** The words of a report when the swaps file is left as it is. */
+export const SWAPS_BLOCKED_WORDS = 'Orivon could not read or set aside its file of Lightning swaps, so it writes nothing over it; Lightning payments and refunds wait until it can.'
+/** How long a file that could not be read waits before it is read again. */
+export const SWAP_READ_AGAIN_MS = 60_000
 
 type Json = Record<string, unknown>
 
@@ -130,53 +148,93 @@ function readFile (text: string): Loaded {
 export function openSwapStore (options: SwapStoreOptions): BoltzSwapStore {
   const log = options.log ?? ((message: string) => { console.warn(message) })
   const { dir } = options
+  const readAgainMs = options.readAgainMs ?? SWAP_READ_AGAIN_MS
   let swaps: KeptSwap[] = []
   let nextIndex = 0
   let unreadable: readonly string[] = []
   // Set when a file is there that could be neither read nor set aside: the store does not know what it holds, and a write would replace it.
-  let blocked: string | undefined
-  if (dir !== undefined) {
+  let blocked: { readonly why: string, readonly code: string } | undefined
+  let triedAt = options.now()
+
+  const note = (): void => {
+    if (blocked !== undefined) options.noteProblem?.({ summary: SWAPS_BLOCKED_WORDS, code: blocked.code, detail: blocked.why })
+  }
+
+  const block = (why: string, code: string): void => {
+    blocked = { why, code }
+    log(`[payments] ${why}`)
+    note()
+  }
+
+  /** Reads the file and takes up what it holds; leaves `blocked` set, and the store as it was, when it can be neither read nor set aside. */
+  function load (): void {
+    if (dir === undefined) return
     const path = join(dir, SWAP_FILE)
     let text: string | undefined
     try {
       text = readFileSync(path, 'utf8')
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
-        blocked = `the swaps file could not be read: ${(error as Error).message}`
-        log(`[payments] ${blocked}`)
+        block(`the swaps file could not be read: ${(error as Error).message}`, 'swaps-unreadable')
+        return
       }
     }
     if (text !== undefined) {
       const loaded = readFile(text)
       if (loaded.whole) {
-        nextIndex = loaded.nextIndex
+        // A key handed out while the file was out of reach is spent too.
+        nextIndex = Math.max(loaded.nextIndex, nextIndex)
         const aside = `${SWAP_ASIDE_PREFIX}${String(options.now())}`
         try {
           renameSync(path, join(dir, aside))
           log(`[payments] the swaps file was not one this version wrote, and was kept as ${aside}`)
         } catch (error) {
-          blocked = `the swaps file could not be set aside: ${(error as Error).message}`
-          log(`[payments] ${blocked}`)
+          block(`the swaps file could not be set aside: ${(error as Error).message}`, 'swaps-not-set-aside')
+          return
         }
       } else {
         swaps = [...loaded.swaps]
-        nextIndex = loaded.nextIndex
+        nextIndex = Math.max(loaded.nextIndex, nextIndex)
         unreadable = loaded.unreadable
       }
     }
+    if (blocked !== undefined) log('[payments] the swaps file can be read again')
+    blocked = undefined
   }
+
+  /** A file that could not be read is read again, no sooner than the wait: a start-up lock (an antivirus scan, a sync client) passes, and Lightning is usable without a restart. */
+  function readAgain (): void {
+    if (blocked === undefined) return
+    const at = options.now()
+    if (at - triedAt < readAgainMs) return
+    triedAt = at
+    load()
+  }
+
+  load()
 
   /** Writes the file whole; throws when the disk refuses, or when the file there could be neither read nor set aside. */
   function write (): void {
     if (dir === undefined) return
-    if (blocked !== undefined) throw new Error(`${blocked}, so nothing is written over it`)
+    if (blocked !== undefined) {
+      note()
+      throw new Error(`${blocked.why}, so nothing is written over it`)
+    }
     mkdirSync(dir, { recursive: true, mode: 0o700 })
     writeFileAtomic(join(dir, SWAP_FILE), `${JSON.stringify({ version: SWAP_FILE_VERSION, nextIndex, swaps, unreadable })}\n`, 0o600)
   }
 
   return {
-    find: (address) => swaps.find((swap) => swap.address === address),
+    find: (address) => {
+      readAgain()
+      return swaps.find((swap) => swap.address === address)
+    },
+    blocked: () => {
+      readAgain()
+      return blocked?.why
+    },
     takeIndex () {
+      readAgain()
       if (nextIndex > MAX_INDEX) throw new RangeError('the refund keys are used up')
       const index = nextIndex
       // The counter moves before the write is tried, so an index whose write failed is lost, never given out twice.
@@ -185,6 +243,7 @@ export function openSwapStore (options: SwapStoreOptions): BoltzSwapStore {
       return index
     },
     save: async (record) => {
+      readAgain()
       if (swaps.some((swap) => swap.id === record.id || swap.address === record.address)) throw new Error('a swap with this id or address is already kept')
       let next = [...swaps]
       if (next.length >= MAX_SWAPS) {
@@ -202,6 +261,7 @@ export function openSwapStore (options: SwapStoreOptions): BoltzSwapStore {
       }
     },
     update (id, change) {
+      readAgain()
       const kept = swaps.find((swap) => swap.id === id)
       if (kept === undefined) throw new Error('the swap is not kept')
       if (kept.refundAddress !== undefined) throw new Error('the swap already holds the address its refund pays')
@@ -216,6 +276,7 @@ export function openSwapStore (options: SwapStoreOptions): BoltzSwapStore {
       }
     },
     settle (id) {
+      readAgain()
       const kept = swaps.find((swap) => swap.id === id)
       if (kept === undefined || kept.settledAt !== undefined) return
       const before = swaps
