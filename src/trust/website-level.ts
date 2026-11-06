@@ -107,9 +107,9 @@ export function isContentAddressed (content: ContentEvidence | undefined): boole
 /**
  * What a provider files a page under: a CID or a bundle hash, or the identity a data source reports for
  * content that is neither (an Arweave transaction `arw`, a torrent's SHA-256 multihash `btmh` or its older
- * SHA-1 info-hash `btih`).
+ * SHA-1 info-hash `btih`, or the pointer of an EthFS file `ethfs`).
  */
-export type AssessableKind = 'cid' | 'bundle-hash' | 'arw' | 'btmh' | 'btih'
+export type AssessableKind = 'cid' | 'bundle-hash' | 'arw' | 'btmh' | 'btih' | 'ethfs'
 
 export interface Assessable {
   readonly kind: AssessableKind
@@ -177,7 +177,7 @@ export function websiteLevel (content: ContentEvidence | undefined, ddoc: DdocVe
   return { ...contentLevel(content), assessable: 'tree' in content ? { kind: 'bundle-hash', value: content.tree } : { kind: 'cid', value: content.cid } }
 }
 
-const IDENTITY_KINDS: ReadonlySet<string> = new Set<AssessableKind>(['arw', 'btmh', 'btih'])
+const IDENTITY_KINDS: ReadonlySet<string> = new Set<AssessableKind>(['arw', 'btmh', 'btih', 'ethfs'])
 
 /** What a provider files an identity a source reported under: its prefix and the rest; none for a prefix no provider takes, whatever a source says. */
 function assessableOf (identity: string): Assessable | undefined {

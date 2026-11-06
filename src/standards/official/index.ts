@@ -16,6 +16,7 @@ import cryptoRules from './crypto-rules-0-1.json'
 import dataGathering from './data-gathering-0-1.json'
 import eth from './eth-0-1.json'
 import ethNet from './eth-net-0-1.json'
+import ethfs from './ethfs-0-1.json'
 import ethPrice from './eth-price-0-1.json'
 import facilitator from './facilitator-0-1.json'
 import integrationList from './integration-list-0-1.json'
@@ -32,7 +33,7 @@ import widgets from './widgets-0-1.json'
 /** The official modules as parsed JSON; the registry validates them when it takes them. */
 export const OFFICIAL_MODULES: readonly StandardModule[] = [
   web3Score, ipfs, swarm, ethNet, btcNet, btcPrice, ethPrice, names, cryptoAccess, dataGathering, nostr,
-  eth, btc, password, thornodeNet, boltzNet, integrationList, widgets, account, pay, cryptoRules, addressList, facilitator
+  eth, btc, password, thornodeNet, boltzNet, integrationList, widgets, account, pay, cryptoRules, addressList, facilitator, ethfs
 ] as unknown as readonly StandardModule[]
 
 /** SHA-256 of each module's canonical JSON (`canonicalJson`), by code. A test recomputes them; an edit to a file re-pins its line. */
@@ -46,9 +47,10 @@ export const OFFICIAL_MODULE_SHA256: Readonly<Record<string, string>> = {
   CRYPTO_ACCESS_0_1: 'e816705bc4253bdf8b443ead3dde5efbe1d12bc7e329bffab865eecf791336ae',
   CRYPTO_RULES_0_1: '50572a143565deae21903cc5b0dbf1b83dfad36ffc85f1e9fd533deb94198982',
   DATA_GATHERING_0_1: '5e15dd8a77a39b7dde3182a1498011da0186aa802a6c22d5cd28a61f01a5c48d',
-  ETH_0_1: '73ddd72bed6051695fd5c548ee9a1490ebb081c9ab21c52e879a9a9cc28ad5b5',
+  ETH_0_1: '83602d645a315f95e209cb24ad0a55040e8c11135536bc0b893d228513abc669',
   ETH_NET_0_1: 'b66fd4d4274291ccee57a67462a8a60fec9f67cb441a099610e1a2cfc06fc90a',
   ETH_PRICE_0_1: '5156c857229af237b8a91fa124420c47fc01cc1219f9e8a970f777265586614d',
+  ETHFS_0_1: '42d123299236eb72affab7f751a564bf119c86ea5266d8ec1996ebaf832b4563',
   FACILITATOR_0_1: '76241ec10abb08e438e0cd58b977175b87ede446eb20a65a7da45f2ae3870809',
   INTEGRATION_LIST_0_1: 'e32ac8fdd86aa2006595e50e65c84e9f162245c51c429d58b77c69898fb2d036',
   IPFS_0_1: '1d59aa7bb074f406e3419157e58db5be6fa5d9181fe8bd7703554ab1b5ca12d5',

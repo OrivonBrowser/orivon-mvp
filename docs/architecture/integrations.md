@@ -170,7 +170,7 @@ asks a server provide none.
 The order a name's content is loaded in is the data-gathering rows of the registry, and nothing else holds it. The rows
 are one list across every record type: a data-gathering row's key is the record type it loads (`contenthash`, `ipfs`,
 `bzz`, `https`, `http`, or the type an installed source declares), but its order counts over all the rows of the type, so the
-table the person edits (owner record, IPFS node, Swarm node, gateways, HTTPS, HTTP, and any installed source among them)
+table the person edits (owner record, IPFS node, Swarm node, EthFS, gateways, HTTPS, HTTP, and any installed source among them)
 is the registry's order. The order inside one record type is the relative order of its rows.
 
 | Edit | What it does to the list |
@@ -180,7 +180,7 @@ is the registry's order. The order inside one record type is the relative order 
 | Arrange (`arrangeLoading`) | Puts the rows it names in the modes and the order it gives, in the places those rows held; a row it does not name keeps its place |
 | A move inside one key, or a new row | A key's rows refill the places the key held; a new installed row lands below the last |
 
-The built-in rows start in the recommended order and modes. The text form of the table (`id:mode`, space separated)
+The EthFS row loads an `ethfs` record (an `eth://` address, an `eth://` contenthash or `content.ethfs`) through the Ethereum nodes the person chose, so it uses `ETH_NET_0_1_READONLY`, as the `.eth` resolver does, and reads as needing setup while no Ethereum node is on. The built-in rows start in the recommended order and modes. The text form of the table (`id:mode`, space separated)
 accepts a built-in id once, and an installed row as `<origin>#<declarationId>`. The words of a built-in row come from the
 browser; the words of an installed row come from the registry. A row the walk does not know is not walked.
 
@@ -247,13 +247,14 @@ person gave it, and a row can be switched off but never removed.
 | `builtin:ipfs-node` | Network node (ordered), `IPFS_0_1` | provides `IPFS_0_1` | its row in the registry |
 | `builtin:swarm-node` | Network node (ordered), `SWARM_0_1` | provides `SWARM_0_1` | its row in the registry |
 | `builtin:helios` (Helios, the Ethereum light client) | Network node (ordered), `ETH_NET_0_1_READONLY` | provides `ETH_NET_0_1_READONLY` and `ETH_NET_0_1` | its row in the registry |
+| `builtin:ethfs` | Network node (ordered), `ETHFS_0_1` | provides `ETHFS_0_1`, uses `ETH_NET_0_1` and `ETH_0_1` | its row in the registry |
 | `builtin:esplora` | Network node (ordered), `BTC_NET_0_1` | provides `BTC_NET_0_1` | its row in the registry |
 | `builtin:chainlink-prices` | Network node (ordered), `ETH_PRICE_0_1` | provides `ETH_PRICE_0_1` and `BTC_PRICE_0_1`, uses `ETH_NET_0_1_READONLY` | its row in the registry |
 | `builtin:thornode` | Network node (ordered), `THORNODE_NET_0_1` | provides `THORNODE_NET_0_1` | its row in the registry |
 | `builtin:boltz` | Network node (ordered), `BOLTZ_NET_0_1` | provides `BOLTZ_NET_0_1` | its row in the registry |
 | `builtin:ens` | Name resolution (ordered), `.eth` | provides `NAMES_0_1`, uses `ETH_NET_0_1_READONLY` | its row in the registry |
 | `builtin:nym`, `builtin:socks5` | Tunnel (exclusive), `browser` | none | `network.route.kind`, which Settings under Tunnels alone writes |
-| `builtin:load-<source>`, one for each source of 'Load sites from' | Data gathering (ordered), the record type the source loads | none | its row in the registry, written by the Loading view, the IPFS switch of Available networks and the migration of `web3.loadOrder` |
+| `builtin:load-<source>`, one for each source of 'Load sites from' | Data gathering (ordered), the record type the source loads | none, except `builtin:load-ethfs`, which uses `ETH_NET_0_1_READONLY` | its row in the registry, written by the Loading view, the IPFS switch of Available networks and the migration of `web3.loadOrder` |
 | `builtin:newtab` | Dashboard (exclusive), `dashboard` | none | its row in the registry |
 | `builtin:ublock` | Extension (additive), `extension` | none | the extension: on while it is installed and enabled, off otherwise. Its switch in Integrations is the extension's own, and turning it on after the person removed the extension installs it again from the copy a new profile gets |
 | `builtin:std-<CODE>`, one for each official module | Standard (additive), `standard` | none: a standard defines a code | its row in the registry |
@@ -266,12 +267,23 @@ for a row that names none. An installed row has no mark: the icon its declaratio
 the site's own files, and never takes a built-in's mark (section The icon), so a site cannot show the mark of a built-in
 beside its own name.
 
+**The Web3 mark.** Between its name and how it is doing, every row, built-in or installed, wears the Web3 mark the Web3 Score providers earned the
+integration (`src/main/integrations/integration-marks.ts`): the graded mark of the level the first provider that judged it gave,
+in that provider's look of it, with the mark the evaluation names beside it and the red "!" when a provider warns; Web? while the
+providers are being asked and when none judged it. A placeholder row and a widget wear none, for neither is an integration's
+code; nor does a card of the Extensions type or a shared copy under Libraries, whose lists the extensions domain draws, in this build. The mark rides on each row `list` answers and the page draws it again when an answer lands, so opening the section never
+waits on a provider. The page of an integration shows the same mark beside its name, with the offering site's own score
+below it, worded as the site's. The rule is that of [the Web3 Score provider](web3-score-provider.md): no built-in is
+exempt.
+
 A built-in row and the provider that answers for it carry one name, so the row in Integrations and the name in a question are the same: "Helios" for the Ethereum light client, "Orivon's ENS resolver" for ENS.
 
 A call of a code goes to the rows that provide it and are on, in the person's order. A row that asks answers no call
 (asking belongs to loading), and a provider the browser ships with no row of its own, such as the Web3 Score
-provider, answers after the rows. An integration that named a row for a code in its own record is answered by that row
-alone while it is on.
+provider, answers after the rows. An integration that named a row for a code in its own record (found by the code's
+module) is answered by that row alone while the router would ask it: the row is on, Orivon has not turned it off, its host
+is not being passed over for failing, and the browser itself does not answer the group. When any of those stops being true
+the person's order answers, as it always does for a built-in, which has no record of its own to name a row in.
 
 **Health.** Each row reports `working`, `starting`, `needs setup` or `failing`. A node, Helios and a tunnel
 read their switch first ('Turned off in Settings'; the IPFS node's is its row in Integrations, under Loading), then what the node says ('still syncing' for Helios
@@ -445,11 +457,11 @@ start, and a name under it answers 'Nothing here'.
 ## The page
 
 The Integrations section of Settings, `orivon://settings/integrations`, is where the registry is read and changed. Settings' own
-sidebar lists the types under the section's name, each with how many integrations it holds, and Health last; the content shows the
+sidebar lists the types under the section's name, each with an icon of its own and how many integrations it holds, and Health last; the content shows the
 chosen type with its rows under a heading for each key, in the person's order, across the full width. Every place is below the
 section (`/integrations/type/<type>`, `/entry/<id>`, `/health`, `/loading`), and `orivon://integrations/...` and
 `orivon://extensions/...` open the matching place there. The `integrations` and `extensions` domains answer the Settings page, so
-the Settings document can call them; main checks every field of each call again. A row shows its place, the mark of the service it is (a letter tile for a row with none), name, who offered it (or 'Built in'), how it is doing, and the control its group asks for: a
+the Settings document can call them; main checks every field of each call again. A row shows its place, the mark of the service it is (a letter tile for a row with none), name, the Web3 mark the providers gave it, who offered it (or 'Built in'), how it is doing, and the control its group asks for: a
 switch, or Default and Make default. Rows of an ordered group are moved by their grip or by Alt+Up and Alt+Down, and each
 exclusive or ordered key can go back to its built-in. A built-in can be switched off and never removed.
 
@@ -459,8 +471,18 @@ its module, so mempool.space, stored under `BTC_NET_0_1`, is also listed under `
 it provides, so Helios, stored under `ETH_NET_0_1_READONLY`, is also listed under `ETH_NET_0_1`; and a row Orivon
 turned off serves nothing. A row listed under a key it is not stored under is the same row: its name, health, switch and menu act on
 the one stored row, and it has no grip or number, because its place is under its own key. A group no row serves says 'Nobody
-provides this yet'. The detail page of an integration names who answers each of its uses by the same rule, and none when the
-browser answers every group it was granted.
+provides this yet'. The detail page of an integration names who answers each of its uses by the same rule, and reads
+'answered by Orivon' when the browser answers every group it was granted.
+
+Every integration row says what it uses, on a line of its own that is the same under every type that lists integrations; the Extensions cards and the Libraries copies draw their own rows and carry no such line. 'Uses ETH_NET_0_1_READONLY' names the
+code as the row declares it, profile included, when the browser-wide order answers it; 'Uses Spare node' names the
+integration instead when the person chose one for that integration alone and the router honours the choice now. Several uses
+are joined with commas, an optional one ends 'when there is one', and a code the row needs and no row answers reads
+'ETH_NET_0_1_READONLY: nothing answers it' in the warning colour. A chosen integration the router passes over (off, failing,
+turned off by Orivon) leaves the row reading the code, with a warning line that names the integration. A built-in always
+reads the code, because it runs as the browser and has no record of grants to name another in. Main works the facts out once
+(`src/main/integrations/uses-facts.ts`) for the list and for the 'Uses from your browser' section of the integration's page,
+so the two cannot say different things; the page only words them (`uses-words.ts`).
 
 Main answers `list`, `move`, `setState`, `makeDefault`, `backToBuiltIn`, `remove`, `installFrom`, `findOne` and `findSource` from the page
 (`src/main/integrations/integrations-domain.ts`) and checks every field again; the page decides nothing. A private window
@@ -561,15 +583,23 @@ names a file it does not serve is refused as it is for `panel`.
   their kin), an event attribute, a link or `url()` that is not a `#fragment` of the file, an
   `@import`, an entity or a DOCTYPE that names a file, a processing instruction, a backslash or a
   character reference (either could spell the rest past the checks), or text that is not UTF-8. The browser refuses such an SVG rather
-  than rasterising it. A refused icon is not an error for the integration: it is added, the question
+  than rasterising it. An SVG is also bound in the work it takes to draw. It may name at most 16 things in its own file
+  (`href="#a"`, `url(#a)`), because a chain of such names repeats a drawing inside a drawing and the work grows as the product
+  of the repeats: ten groups of ten `<use>` make ten billion shapes in two KiB. It may hold no `<pattern>`, `<filter>`, `<mask>`,
+  `<marker>` or `<image>`, which draw their content again for each element that names them (an image can name the file it is in), and no style sheet that names a shape of the
+  file, because one rule names it for every element it matches. A picture over any of these is refused as one with anything active in it is. A refused icon is not an error for the integration: it is added, the question
   draws nothing beside its title and the Integrations page draws the letter tile. A value that is not a path inside the bundle refuses the manifest, as any
   other path does.
 - **It never takes a built-in's place.** An icon whose bytes equal a mark the browser bundles (an
-  SVG is compared without its whitespace), and any icon beside a name that equals a built-in's
-  name, the name of a service a mark stands for or a name the browser reads records from, is not
-  drawn: the page draws the letter tile and the question nothing. Names are compared by their letters and digits, so capitals,
-  spacing and punctuation do not change the result. A picture that only looks like a built-in's
-  mark, with other bytes, is not caught: the check is on content, not on appearance.
+  SVG is compared without its whitespace), and any icon beside a name that draws as a built-in's
+  name, the name of a service a mark stands for or a name the browser reads records from, or that holds
+  the name of a service or a source as a word or a run of words ("Ledger Connect" holds "Ledger"), is not
+  drawn: the page draws the letter tile and the question nothing. Names are read as Unicode's table of
+  lookalikes reads them (`src/trust/confusables.ts`), in lower case and as typed, and compared by their letters and digits, so capitals,
+  accents, spacing, punctuation, another alphabet's letter that draws the same (a Cyrillic "e" in "Helios") and a width of letter
+  do not change the result; "Lens" holds no "ENS", for a word is cut at anything that is not a letter or a digit. A picture that only looks like a built-in's
+  mark, with other bytes, is not caught under a name of its own: the check on the picture is on content, not on appearance, and
+  it is the name that stands in the way.
   `src/main/integrations/builtins/mark-digests.ts` holds the digests of the bundled marks, and a
   unit test fails when a file of the marks' folders is missing from it.
 - **The question shows it for one integration.** A question that adds several integrations at once

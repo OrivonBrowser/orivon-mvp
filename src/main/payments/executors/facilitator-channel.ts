@@ -22,7 +22,7 @@ import type { PaymentPorts } from './direct-transfer.js'
 import { abandonEthereum, adoptEthereum, advanceEthereum } from './ethereum-transfer.js'
 import type { EthereumDeps } from './ethereum-transfer.js'
 import type { ConfirmedLeg, Graces, LegExecutor, LegState, Payer, PendingStep, SentReport } from './executor.js'
-import { createGraces, failed, isAbsorbing, isConfirmedLeg, LegError, refuse, refuseFee, reportSent } from './executor.js'
+import { createGraces, failed, isAbsorbing, isConfirmedLeg, LegError, refuse, refuseFee, refuseFeeBounds, reportSent } from './executor.js'
 import { adoptStep, holdLeg, holdStep, releaseHold, settleHold, stepHeld, unholdStep } from './ethereum-holds.js'
 import type { NonceLedger } from './nonce-ledger.js'
 import { createNonceLedger } from './nonce-ledger.js'
@@ -194,7 +194,7 @@ async function begin (deps: ChannelExecutorDeps, nonces: NonceLedger, graces: Gr
   if (await ports.eth.chainId(signal) !== asset.chainId) return refuse('the wallet is not on the network of this payment')
   const from = await ports.eth.address(payer, signal)
   const fees = await ports.eth.fees(signal)
-  if (!ethFeesInBounds(fees)) return refuse('the network asks a fee above what Orivon pays')
+  if (!ethFeesInBounds(fees)) return refuseFeeBounds(fees)
   const run: Run = { deps, nonces, graces, ports, payer, chainId: asset.chainId, from, fees, leg, signal, report: reportSent(input.sent) }
   checkTime(run)
 
@@ -207,7 +207,8 @@ async function begin (deps: ChannelExecutorDeps, nonces: NonceLedger, graces: Gr
   const signed = await nonces.exclusive(keyOf(run), async (floor) => {
     checkTime(run)
     const [coin, held] = await Promise.all([ports.eth.balance(from, signal), asset.kind === 'token' ? ports.eth.tokenBalance(asset.token.contract, from, signal) : Promise.resolve(0n)])
-    if (asset.kind === 'token' ? held < leg.input || coin < feeCap : coin < moved + feeCap) return refuseFee()
+    if (asset.kind === 'token' && held < leg.input) return refuseFee('input')
+    if (asset.kind === 'token' ? coin < feeCap : coin < moved + feeCap) return refuseFee()
     const turn: Turn = { floor }
     for (const step of read.steps.slice(0, -1)) await sendAndWait(run, turn, step)
     checkTime(run)

@@ -10,7 +10,7 @@ import { readSignedTransaction } from '../../../wallet/eth/eth-signed.js'
 import { isPinnedContract } from '../../../wallet/eth/tokens.js'
 import { parseAddress, toChecksumAddress } from '../../../wallet/sign-payloads/eth-address.js'
 import type { ConfirmedLeg, Graces, LegState } from './executor.js'
-import { failed, isAbsorbing, LegError, NOT_SENT_FAILURE, refuse, refuseFee, sentLately, stampSend } from './executor.js'
+import { failed, isAbsorbing, LegError, NOT_SENT_FAILURE, refuse, refuseFee, refuseFeeBounds, sentLately, stampSend } from './executor.js'
 import { holdLeg } from './ethereum-holds.js'
 import type { NonceLedger } from './nonce-ledger.js'
 import type { EthPort, EthReceipt, SignPort, EthTransaction } from './ports.js'
@@ -56,7 +56,7 @@ export async function startEthereum (deps: EthereumDeps, input: ConfirmedLeg, as
   if (await deps.eth.chainId(signal) !== asset.chainId) return refuse('the wallet is not on the network of this payment')
   const from = await deps.eth.address(payer, signal)
   const fees = await deps.eth.fees(signal)
-  if (!ethFeesInBounds(fees)) return refuse('the network asks a fee above what Orivon pays')
+  if (!ethFeesInBounds(fees)) return refuseFeeBounds(fees)
   const data = asset.kind === 'token' ? encodeTransfer(payee, amount) : undefined
 
   // The gas is the node's estimate with a quarter more, bounded: a payee that is a contract can need more than a plain transfer's 21,000. The quote reserves the same limit for a plain transfer.
@@ -68,7 +68,8 @@ export async function startEthereum (deps: EthereumDeps, input: ConfirmedLeg, as
   // Read at the payment's turn on the ledger: a payment that held the address meanwhile may have spent what was there.
   const enough = async (): Promise<void> => {
     const [coin, held] = await Promise.all([deps.eth.balance(from, signal), asset.kind === 'token' ? deps.eth.tokenBalance(asset.token.contract, from, signal) : Promise.resolve(0n)])
-    if (asset.kind === 'token' ? held < amount || coin < feeCap : coin < amount + feeCap) refuseFee()
+    if (asset.kind === 'token' && held < amount) refuseFee('input')
+    if (asset.kind === 'token' ? coin < feeCap : coin < amount + feeCap) refuseFee()
   }
 
   // Decoded before it is signed: the recipient and the amount of what the Account will be asked to sign are the leg's.

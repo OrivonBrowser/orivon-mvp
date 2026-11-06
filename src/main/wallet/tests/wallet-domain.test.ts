@@ -1,4 +1,5 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { KEYSTORE_FILE } from '../keystore.js'
@@ -6,6 +7,7 @@ import type { InternalCaller, InternalDomain } from '../../pages/internal-ipc.js
 import type { QuestionResult, QuestionSpec } from '../../shell/question/question-spec.js'
 import { PHRASE_A, PHRASE_B, fakeKeyring, make } from './keystore-support.js'
 import type { Made } from './keystore-support.js'
+import { createAccountKeyPins } from '../account-key-pins.js'
 import { PHRASE_CLEAR_MS, REVEAL_WINDOW_MS, phraseClipboard, walletDomain } from '../wallet-domain.js'
 import type { WalletHost } from '../wallet-domain.js'
 import type { Served } from '../account-connections.js'
@@ -30,7 +32,7 @@ interface Rig {
   send: (command: unknown, from?: InternalCaller) => Promise<any>
 }
 
-async function rig (options: { privateSession?: boolean, allowed?: boolean, vault?: boolean, made?: Made, serving?: readonly Served[], sparedKeys?: number } = {}): Promise<Rig> {
+async function rig (options: { privateSession?: boolean, allowed?: boolean, vault?: boolean, made?: Made, serving?: readonly Served[], sparedKeys?: number, keys?: WalletHost['keys'] } = {}): Promise<Rig> {
   const made = options.made ?? make({ privateSession: options.privateSession === true })
   const asked: QuestionSpec[] = []
   const copied: string[] = []
@@ -50,7 +52,8 @@ async function rig (options: { privateSession?: boolean, allowed?: boolean, vaul
     lockSigner: () => { locks.count += 1 },
     now: () => state.clock,
     newId: () => `create-${String(++ids)}`,
-    ...(options.sparedKeys === undefined ? {} : { sparedKeys: () => options.sparedKeys ?? 0 })
+    ...(options.sparedKeys === undefined ? {} : { sparedKeys: () => options.sparedKeys ?? 0 }),
+    ...(options.keys === undefined ? {} : { keys: options.keys })
   }
   const domain = walletDomain(host)
   const tab = caller()
@@ -432,7 +435,7 @@ describe('no recovery word reaches a log', () => {
 describe('a private window', () => {
   const mutating: Array<[string, Record<string, unknown>]> = [
     ['createStart', {}], ['createConfirm', { createId: 'create-1' }], ['import', { words: PHRASE_A }], ['reveal', { id: 'a1' }],
-    ['copy', { id: 'a1' }], ['backedUp', { id: 'a1' }], ['rename', { id: 'a1', label: 'New' }], ['remove', { id: 'a1' }], ['startAgain', {}]
+    ['copy', { id: 'a1' }], ['backedUp', { id: 'a1' }], ['rename', { id: 'a1', label: 'New' }], ['remove', { id: 'a1' }], ['startAgain', {}], ['startKeysAgain', {}]
   ]
 
   it.each(mutating)('refuses %s, whatever the switch says', async (type, rest) => {
@@ -605,5 +608,58 @@ describe('a keystore file this version cannot use', () => {
     rigged.answer = PRESSED
     expect(await rigged.send({ type: 'startAgain' })).toEqual({ ok: false, reason: 'nothing-to-set-aside' })
     expect(rigged.asked).toEqual([])
+  })
+})
+
+describe('a file of saved Account keys this version cannot use', () => {
+  const NEWER = '{"version":2,"pins":{}}'
+  const folders: string[] = []
+  afterEach(() => { for (const dir of folders.splice(0)) rmSync(dir, { recursive: true, force: true }) })
+
+  async function blockedKeys (options: { privateSession?: boolean } = {}): Promise<Rig & { readonly dir: string }> {
+    const dir = mkdtempSync(join(tmpdir(), 'orivon-wallet-keys-'))
+    folders.push(dir)
+    writeFileSync(join(dir, 'account-keys.json'), NEWER)
+    const pins = createAccountKeyPins({ dir, writable: options.privateSession !== true, log: () => {} })
+    return Object.assign(await rig({ vault: false, keys: pins, ...(options.privateSession === true ? { privateSession: true, allowed: true } : {}) }), { dir })
+  }
+
+  it('is told to the page with the copy that was kept', async () => {
+    const rigged = await blockedKeys()
+    expect(await rigged.send({ type: 'list' })).toEqual({ accounts: [], unreadable: 0, keysBlocked: { cause: 'form', copy: expect.stringMatching(/^account-keys\.json\.unreadable-/) } })
+  })
+
+  it('is set aside only after a question with a double press says what follows and where it will be kept, and nothing moves when the person cancels', async () => {
+    const rigged = await blockedKeys()
+    expect(await rigged.send({ type: 'startKeysAgain' })).toEqual({ ok: false, reason: 'cancelled' })
+    expect(rigged.asked[0]).toMatchObject({ title: 'Set the saved Account keys aside and start again?', buttons: ['Cancel', 'Set aside and start again (press twice)'], cancelId: 0, doublePress: [1], warning: true })
+    expect(rigged.asked[0]?.message).toMatch(/account-keys\.json\.unreadable-.*first key it answers.*nothing warns you/)
+    expect(readFileSync(join(rigged.dir, 'account-keys.json'), 'utf8')).toBe(NEWER)
+    rigged.answer = PRESSED
+    const moved = await rigged.send({ type: 'startKeysAgain' }) as { ok: true, copy: string }
+    expect(moved).toEqual({ ok: true, copy: expect.stringMatching(/^account-keys\.json\.unreadable-/) })
+    expect(existsSync(join(rigged.dir, 'account-keys.json'))).toBe(false)
+    expect(readFileSync(join(rigged.dir, moved.copy), 'utf8')).toBe(NEWER)
+    expect(await rigged.send({ type: 'list' })).toEqual({ accounts: [], unreadable: 0, keyAsides: [moved.copy] })
+  })
+
+  it('has nothing to set aside when nothing blocks or no keys are kept, and is not asked about then', async () => {
+    const plain = await rig({ vault: false, keys: createAccountKeyPins({ log: () => {} }) })
+    plain.answer = PRESSED
+    expect(await plain.send({ type: 'startKeysAgain' })).toEqual({ ok: false, reason: 'nothing-to-set-aside' })
+    const none = await rig({ vault: false })
+    none.answer = PRESSED
+    expect(await none.send({ type: 'startKeysAgain' })).toEqual({ ok: false, reason: 'nothing-to-set-aside' })
+    expect(plain.asked).toEqual([])
+    expect(none.asked).toEqual([])
+  })
+
+  it('is told in a private window, which cannot set it aside, and moves nothing', async () => {
+    const rigged = await blockedKeys({ privateSession: true })
+    rigged.answer = PRESSED
+    expect(await rigged.send({ type: 'list' })).toMatchObject({ keysBlocked: { cause: 'form' } })
+    expect(await rigged.send({ type: 'startKeysAgain' })).toEqual({ ok: false, reason: 'private' })
+    expect(rigged.asked).toEqual([])
+    expect(readFileSync(join(rigged.dir, 'account-keys.json'), 'utf8')).toBe(NEWER)
   })
 })

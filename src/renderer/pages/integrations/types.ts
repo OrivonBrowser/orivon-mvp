@@ -2,6 +2,7 @@
 // types are a copy of the ones main sends (`src/main/integrations/page-rows.ts`): a page imports types, never values,
 // from main, so a change to one is made in both.
 import type { IntegrationType } from '../../../contracts/integrations.js'
+import type { IntegrationMark } from '../../../trust/integration-mark.js'
 import type { Place } from './router.js'
 
 export type { IntegrationType }
@@ -19,6 +20,21 @@ export interface RowHealth {
   readonly since?: number
   /** Set on a row that needs setup because Orivon could not start it. */
   readonly startFailed?: true
+}
+
+/** Who a use is answered through: the browser-wide order, or the one integration named for the row alone. */
+export type UseVia =
+  | { readonly kind: 'browser' }
+  | { readonly kind: 'integration', readonly id: string, readonly name: string }
+
+/** One code a row uses, and whether anything answers it for the row. */
+export interface RowUse {
+  readonly code: string
+  readonly optional: boolean
+  readonly via: UseVia
+  readonly answered: boolean
+  /** The name of a row chosen for this one alone that the router passes over now, so the browser-wide order answers. */
+  readonly notAnswering?: string
 }
 
 export interface IntegrationRow {
@@ -42,12 +58,16 @@ export interface IntegrationRow {
   readonly note?: string
   /** The id of the bundled mark a built-in shows beside its name (`pages/shared/service-icon.ts`); never set on an installed row. */
   readonly icon?: string
+  /** The codes the row uses, each with who answers it for the row. Absent for a row that uses none. */
+  readonly uses?: readonly RowUse[]
   /** The `data:` URL of the icon an installed integration names, vetted by main (`Snapshot.icons`, set on the row by `withIcons`); never set on a built-in. */
   readonly iconUrl?: string
   /** A Web3 Score provider's block list: whether it is used, and what the browser holds of it. Absent in a build without the switch. */
   readonly blockList?: { readonly on: boolean, readonly note?: string }
   /** An installed Crypto or Address list whose tests at install all passed. */
   readonly verified?: true
+  /** What the Web3 Score providers say of the integration, as the mark its row wears (`src/trust/integration-mark.ts`); absent for a row that is no integration's code to judge. */
+  readonly mark?: IntegrationMark
 }
 
 /** A stored row of the page, by what addresses it. */
@@ -218,6 +238,8 @@ export interface SidebarItem {
   readonly id: string
   readonly label: string
   readonly place: Place
+  /** Draws the line's glyph, a new element at each call; the sidebar sizes it. */
+  readonly icon: () => SVGSVGElement
   /** A number shown beside the label; null shows none. */
   count?: (snapshot: Snapshot) => number | null
   /** True draws the amber dot. */
@@ -240,6 +262,10 @@ export interface DetailUse {
   readonly browserDefault?: string
   readonly options: ReadonlyArray<{ readonly id: string, readonly name: string }>
   readonly changeable: boolean
+  /** The browser itself answers every group the integration was granted of the code. */
+  readonly byBrowser?: true
+  /** The name of a row chosen for this integration alone that the router passes over now. */
+  readonly notAnswering?: string
 }
 
 export interface DetailGrant {

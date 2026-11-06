@@ -1,43 +1,11 @@
-import { chmodSync, mkdtempSync, readFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { chmodSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { NO_RULES } from '../../../payments/rules.js'
 import type { PaymentRules } from '../../../payments/rules.js'
-import { AddressHeldError, FEE_NOT_COVERED_WORDS, FeeNotCovered, HELD_UNSENT_WORDS, LegError } from '../executors/executor.js'
-import { IN_PROGRESS_FILE } from '../in-progress-store.js'
-import { createPaymentRunner } from '../runner.js'
-import type { RunnerDeps } from '../runner.js'
+import { AddressHeldError, HELD_UNSENT_WORDS, LegError } from '../executors/executor.js'
 import { closes, fakeExecutor, fakeFacilitator, legOf, NOW, planOf, rejects, SITE } from './payments-fixture.js'
-import type { Fake } from './payments-fixture.js'
-
-function rig (options: { dir?: string, executors?: Fake[], rules?: PaymentRules, live?: () => boolean, privateSession?: boolean, facilitator?: ReturnType<typeof fakeFacilitator>, facilitatorOff?: boolean, after?: RunnerDeps['after'], logs?: string[] } = {}) {
-  const dir = options.dir ?? mkdtempSync(join(tmpdir(), 'orivon-payments-'))
-  const executors = options.executors ?? [fakeExecutor()]
-  const facilitator = options.facilitator ?? fakeFacilitator()
-  let live = options.live ?? ((): boolean => true)
-  let rules = options.rules ?? NO_RULES
-  let facilitatorOn = options.facilitatorOff !== true
-  const clock = { at: NOW }
-  const deps: RunnerDeps = {
-    dir,
-    privateSession: options.privateSession ?? false,
-    executorFor: (id) => executors.find((executor) => executor.id === id),
-    knownExecutors: new Set(executors.map((executor) => executor.id)),
-    facilitatorFor: (id) => facilitatorOn && id === facilitator.id ? facilitator : undefined,
-    rules: () => rules,
-    ruleContext: (unit) => ({ unit, priceFee: (fee) => fee.amount }),
-    tabIsLive: () => live(),
-    now: () => clock.at,
-    delay: async () => { await Promise.resolve() },
-    ...(options.after === undefined ? {} : { after: options.after }),
-    log: (message) => { options.logs?.push(message) }
-  }
-  const runner = createPaymentRunner(deps)
-  return { runner, dir, executors, facilitator, deps, clock, setLive: (next: () => boolean) => { live = next }, setRules: (next: PaymentRules) => { rules = next }, setFacilitatorOn: (on: boolean) => { facilitatorOn = on }, file: (): string => readFileSync(join(dir, IN_PROGRESS_FILE), 'utf8') }
-}
-
-const TWO = [legOf(false), legOf(true)]
+import { rig, TWO } from './runner-rig.js'
 
 describe('a payment that runs while the browser does', () => {
   it('asks leg 1 on the paying tab and leg 2 over the wallet\'s page once that tab is gone, and is paid', async () => {
@@ -575,40 +543,6 @@ describe('what is allowed in', () => {
     expect(ctx.runner.begin({ ...planOf(TWO), legs: [], details: [] })).toEqual({ ok: false, reason: 'invalid' })
     expect(ctx.runner.begin(planOf(TWO, { payer: { origin: SITE } }))).toEqual({ ok: false, reason: 'invalid' })
     expect(ctx.runner.begin(planOf(TWO, { amount: 'twenty' }))).toEqual({ ok: false, reason: 'invalid' })
-  })
-})
-
-describe('a payment whose network fee the paying address cannot cover when its turn comes', () => {
-  it('ends a first leg with a reason of its own, logs the executor\'s words with the coin the fee is paid in, and keeps a record that tells the person', async () => {
-    const logs: string[] = []
-    const executor = fakeExecutor('fake', { start: () => { throw new FeeNotCovered() } })
-    const ctx = rig({ executors: [executor], logs })
-    const begun = ctx.runner.begin(planOf(TWO))
-    await ctx.runner.settled()
-    expect(begun.ok && await begun.outcome).toBe('failed')
-    expect(executor.started).toHaveLength(1)
-    expect(logs.join('\n')).toContain(FEE_NOT_COVERED_WORDS)
-    expect(logs.join('\n')).toContain('the network fee is paid in Ether')
-    expect(ctx.runner.view().items[0]).toMatchObject({ status: 'stopped', now: expect.stringMatching(/the paying address did not hold enough for a step and its network fee, which is paid in Ether, so nothing more was sent/), ifItStops: 'Nothing was sent.', actions: ['dismiss'] })
-    expect(ctx.runner.view().items[0]?.now).not.toMatch(/a check before a step failed/)
-    expect(JSON.parse(ctx.file()).payments[0].legs[0]).toMatchObject({ state: 'failed', stop: 'fee-not-covered' })
-    expect(ctx.runner.problems()).toMatchObject([{ reason: 'fee-not-covered' }])
-  })
-
-  it('ends a later leg the same way after the funds of the first moved, naming the coin of that leg, and a refusal of another kind still reads as a failed check', async () => {
-    const logs: string[] = []
-    const executor = fakeExecutor('fake', { start: (_input, call) => { if (call >= 2) throw new FeeNotCovered() } })
-    const ctx = rig({ executors: [executor], logs })
-    ctx.runner.begin(planOf(TWO))
-    await ctx.runner.settled()
-    expect(logs.join('\n')).toContain('the network fee is paid in Ether')
-    expect(JSON.parse(ctx.file()).payments[0].legs[1]).toMatchObject({ state: 'failed', stop: 'fee-not-covered' })
-    expect(ctx.runner.view().items[0]?.now).toMatch(/which is paid in Ether/)
-
-    const plain = rig({ executors: [fakeExecutor('fake', { start: (_input, call) => { if (call >= 2) throw new LegError('refused', 'the price moved') } })] })
-    plain.runner.begin(planOf(TWO))
-    await plain.runner.settled()
-    expect(JSON.parse(plain.file()).payments[0].legs[1]).toMatchObject({ state: 'failed', stop: 'check-failed' })
   })
 })
 

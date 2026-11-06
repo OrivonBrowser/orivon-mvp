@@ -144,6 +144,39 @@ for (const scheme of SCHEMES) {
   }, QA_TEST_TIMEOUT_MS * 2)
 }
 
+for (const scheme of SCHEMES) {
+  it(`orivon://wallet leaves a file of Account keys that another version wrote as it is, and offers the one way out (${scheme})`, async () => {
+    const { app, chrome } = await launchShell({
+      scheme,
+      env: { ORIVON_TEST_PASSWORD_KEYRING: '1', ORIVON_TEST_WALLET_MNEMONIC: '' },
+      seedProfile: async (dir) => {
+        await mkdir(join(dir, 'wallet'), { recursive: true })
+        await writeFile(join(dir, 'wallet', 'account-keys.json'), JSON.stringify({ version: 2, pins: {} }))
+      }
+    })
+    try {
+      await runPhase('visual state of the wallet page over a file of Account keys of another version', async (check) => {
+        const page = await openWallet(app, chrome)
+        await page.locator('.view .banner.error').waitFor()
+        check('the account made at the first start has a card', await waitFor(async () => (await page.locator('.acard').count()) === 2))
+        check('the page says where the copy is and offers the one way out', /a copy was kept in the wallet folder of your profile as account-keys\.json\.unreadable-\d+\./.test((await page.locator('.view .banner.error p').textContent()) ?? '') && (await page.getByRole('button', { name: 'Set the saved Account keys aside and start again...' }).count()) === 1)
+        // The copy is named by the time it was made, which differs on every run: the picture holds a name of the same length.
+        await page.evaluate(() => {
+          const words = document.querySelector('.view .banner.error p') as HTMLElement
+          words.textContent = (words.textContent ?? '').replace(/account-keys\.json\.unreadable-\d+/, 'account-keys.json.unreadable-1700000000000')
+        })
+        await page.mouse.move(1270, 20)
+        await state(check, app, `wallet-keys-blocked-${scheme}`, {
+          expected: 'orivon://wallet is open: the heading "Wallet" with a grey line under it, a left column with four lines "Accounts" (selected), "Addresses", "Connections" and "Activity", and on the right the heading "Accounts" with the buttons "Create account" and "Import recovery phrase" at its right. Under it a framed red banner holds one paragraph that says the file of keys saved for installed Accounts is not one this version of Orivon can read, that it was left as it is, that a copy was kept in the wallet folder of the profile as account-keys.json.unreadable-1700000000000, that no Account is held to a key until this is settled, and what setting it aside means; under the paragraph, inside the banner, a plain button "Set the saved Account keys aside and start again...". Under the banner two framed cards one under another with the same width: "Main account", with the grey line "Recovery phrase on this computer · created" and a date (the day it ran, left out of the comparison) and the buttons "Rename" and "Remove...", and "Saved passwords (this computer)" with its sentence and the button "Open Saved passwords". The words are whole, the button sits inside the banner with space around it, the banner and the cards share the same left and right edges and nothing overlaps or is cut.',
+          action: 'Opened orivon://wallet in a profile whose wallet/account-keys.json is a file of version 2, which this version cannot read, and waited for the banner and the first account.'
+        }, page)
+      })
+    } finally {
+      await closeElectron(app)
+    }
+  }, QA_TEST_TIMEOUT_MS * 2)
+}
+
 // The fixture sites are named by their origin, whose port is different on every run: each rectangle covers the text that holds one.
 const LABEL_OF_THE_SEPARATE_SITE: Rect = { x: 930, y: 408, width: 190, height: 44 }
 const GROUP_OF_THE_SEPARATE_SITE: Rect[] = [{ x: 392, y: 656, width: 260, height: 26 }, { x: 392, y: 688, width: 240, height: 24 }]
@@ -229,6 +262,43 @@ for (const scheme of SCHEMES) {
   }, QA_TEST_TIMEOUT_MS * 3)
 }
 
+// Items of the connections file that this build does not use: one in a form it does not know, the second of a caller and code the file repeats, a record with a key it does not know, and a member of the file itself.
+const UNREAD_ITEMS = [
+  '{"principal":"https://shop.example","code":"ETH_0_1","connectedAt":1,"how":"trusted","switchedOff":["sign"]}',
+  '{"principal":"https://other.example","code":"ETH_0_1","connectedAt":1,"how":"asked","switchedOff":[]}',
+  '{"principal":"https://other.example","code":"ETH_0_1","connectedAt":2,"how":"asked","switchedOff":["sign"]}',
+  '{"principal":"https://third.example","code":"ETH_0_1","connectedAt":1,"how":"asked","switchedOff":[],"future":1}'
+]
+
+for (const scheme of SCHEMES) {
+  it(`orivon://wallet lists what the connections file keeps and does not use, and offers to set it aside (${scheme})`, async () => {
+    const { app, chrome } = await launchShell({
+      scheme,
+      env: { ORIVON_TEST_PASSWORD_KEYRING: '1' },
+      seedProfile: async (dir: string) => {
+        await mkdir(join(dir, 'wallet'), { recursive: true })
+        await writeFile(join(dir, 'wallet', 'connections.json'), `{"version":1,"paused":true,"records":[${UNREAD_ITEMS.join(',')}]}`)
+      }
+    })
+    try {
+      await runPhase('visual state of the connections view with records it does not use', async (check) => {
+        const page = await openWallet(app, chrome, '/connections')
+        await page.waitForSelector('.unread')
+        await page.evaluate(() => { window.scrollTo(0, 0) })
+        await page.mouse.move(1270, 20)
+        check('the card lists the four items kept, each with its site and why', (await page.locator('.unread-items li').count()) === 4)
+        check('the card fits the pane: no sideways scroll', await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth))
+        await state(check, app, `wallet-connections-unread-${scheme}`, {
+          expected: 'orivon://wallet at /connections: the left column with "Connections" selected and, on the right, the heading "Connections". Under it a framed card with an orange border and a faint orange wash. Its heading "Items Orivon does not use" is in dark orange. Under it a paragraph that starts "The file holds 4 items that this version of Orivon does not use" and ends "A connection already remembered stays.", then four lines: "https://shop.example" in bold followed by "is in a form this version does not know", "https://other.example" in bold followed by "repeats an earlier record of the same site and code", "https://third.example" in bold followed by "has a key this version does not know", and "the file itself" in bold followed by "has a member this version does not know". At the bottom of the card a small red-outlined button "Set these items aside...". Below the card the grey words "No site is connected to your wallet." The words are whole, nothing is cut or overlaps, and the card ends inside the pane.',
+          action: 'Opened orivon://wallet/connections in a profile whose connections file holds a record in a form this build does not know, a repeated record, a record with a key it does not know and a member of the file it does not know.'
+        })
+      })
+    } finally {
+      await closeElectron(app)
+    }
+  }, QA_TEST_TIMEOUT_MS * 2)
+}
+
 for (const scheme of SCHEMES) {
   it(`orivon://settings/integrations lists the Accounts, the Crypto and the Address lists of the wallet (${scheme})`, async () => {
     const { app, chrome } = await launchShell({ scheme, env: { ORIVON_TEST_PASSWORD_KEYRING: '1' }, seedProfile: seedRivals })
@@ -245,7 +315,7 @@ for (const scheme of SCHEMES) {
         await page.locator('.nav-sub', { hasText: 'Crypto' }).dispatchEvent('click')
         await page.waitForSelector('.type-title:text-is("Crypto")')
         await state(check, app, `integrations-crypto-${scheme}`, {
-          expected: 'orivon://settings/integrations is open on "Crypto": "Crypto" selected among the types nested under Integrations in the Settings sidebar, the heading "Crypto" and the grey line "One integration answers each coin\'s rules. The others stay idle.". Under it a group for each coin, headed by small grey words such as "Bitcoin · BTC_0_1", each over a framed list. Under the Bitcoin heading two rows: "Orivon Bitcoin" with the grey line "Built in" and a green "Default" pill at its right, and "Other Bitcoin" with the grey line "site.example", the grey word "Idle" and a plain button "Make default". Every row has a status with a small dot and a round "more" button. Nothing overlaps or is cut.',
+          expected: 'orivon://settings/integrations is open on "Crypto": "Crypto" selected among the types nested under Integrations in the Settings sidebar, the heading "Crypto" and the grey line "One integration answers each coin\'s rules. The others stay idle.". Under it a group for each coin, headed by small grey words such as "Bitcoin · BTC_0_1", each over a framed list. Under the Bitcoin heading two rows: "Orivon Bitcoin" with the grey line "Built in" over a second grey line "Uses BTC_NET_0_1_READONLY when there is one" and a green "Default" pill at its right, and "Other Bitcoin" with the grey line "site.example", the grey word "Idle" and a plain button "Make default". Every row has a status with a small dot and a round "more" button. Nothing overlaps or is cut.',
           action: 'Opened the Crypto list of the same profile, which holds a Bitcoin rival installed beside the built-in one.'
         })
 

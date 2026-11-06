@@ -1,3 +1,6 @@
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { PinRecord } from '../../../broker/policy/pin.js'
 import type { Integration } from '../../../contracts/index.js'
@@ -196,6 +199,24 @@ describe('the rows of an install that adds to a site that is owed a release', ()
     expect(owed.list()).toEqual([])
   })
 
+  it('take out an entry of the list that names the site and that this build cannot read too, so a build that can read it is left nothing to release the kept library by', async () => {
+    const userData = mkdtempSync(join(tmpdir(), 'orivon-owed-install-'))
+    try {
+      mkdirSync(join(userData, 'integrations'))
+      const path = join(userData, 'integrations', 'releases-owed.json')
+      writeFileSync(path, `{"version":1,"origins":[{ "origin": "${ORIGIN}",  "since": 1.0 },"https://other.example"]}`)
+      const made = rigOf([library2])
+      const owed = createReleasesOwed({ userData, log: () => {} })
+      expect(owed.list()).toEqual(['https://other.example'])
+      expect((await serviceOf(made, owed, { loader: keptLoader(made) }).install({ hintedUrl: ORIGIN })).outcome).toBe('installed')
+      expect(libraryRows(made)).toEqual([`${ORIGIN}#adder2`])
+      expect(readFileSync(path, 'utf8')).toBe('{"version":1,"origins":["https://other.example"]}')
+      expect(owed.holds(ORIGIN)).toBe(false)
+    } finally {
+      rmSync(userData, { recursive: true, force: true })
+    }
+  })
+
   it('put the site back on the list when the write is refused, since nothing was kept', async () => {
     const { made, owed } = owedSite()
     made.integrations.change = () => ({ ok: false, reason: 'not-saved' })
@@ -214,7 +235,7 @@ describe('the rows of an install that adds to a site that is owed a release', ()
   it('are not written when the list could not be saved without the site, which stays on it as it was, so a restart cannot find it owed beside them', async () => {
     const { made } = owedSite()
     const list = [ORIGIN]
-    const owed = { list: () => [...list], add: vi.fn(() => true), drop: vi.fn(() => false) }
+    const owed = { list: () => [...list], add: vi.fn(() => true), drop: vi.fn(() => false), holds: (origin: string) => list.includes(origin) }
     const result = await serviceOf(made, owed, { loader: keptLoader(made) }).install({ hintedUrl: ORIGIN })
     expect(result.outcome).toBe('refused')
     expect(made.integrations.entries().filter((entry) => entry.type === 'library')).toEqual([])
@@ -350,5 +371,40 @@ describe('a Remove that waits behind an install of a library of the same site', 
     expect((await installing).outcome).toBe('installed')
     expect((await removing).ok).toBe(true)
     expect(libraryRows(made)).toEqual([`${ORIGIN}#adder2`])
+  })
+})
+
+describe('a list of releases owed whose file cannot be used as a whole', () => {
+  const listFile = (made: Rig): string => join(made.userData, 'integrations', 'releases-owed.json')
+  const seedList = (made: Rig, text: string): void => {
+    mkdirSync(join(made.userData, 'integrations'), { recursive: true })
+    writeFileSync(listFile(made), text)
+  }
+
+  it('refuses an install of a library alone, since the file may list the site and a start that reads it whole would release what the person installed', async () => {
+    const made = rigOf([library2])
+    const newer = JSON.stringify({ version: 2, origins: [ORIGIN] })
+    seedList(made, newer)
+    const owed = createReleasesOwed({ userData: made.userData, log: () => {} })
+    expect(owed.holds(ORIGIN)).toBe(true)
+    expect((await serviceOf(made, owed, { loader: keptLoader(made) }).install({ hintedUrl: ORIGIN })).outcome).toBe('refused')
+    expect(libraryRows(made)).toEqual([])
+    expect(readFileSync(listFile(made), 'utf8')).toBe(newer)
+    seedList(made, JSON.stringify({ version: 1, origins: [ORIGIN] }))
+    const restarted = createReleasesOwed({ userData: made.userData, log: () => {} })
+    expect(restarted.list()).toEqual([ORIGIN])
+    expect(await serviceOf(made, restarted).releaseLeftovers()).toEqual([ORIGIN])
+    expect(libraryRows(made)).toEqual([])
+  })
+
+  it('leaves the entry it keeps for a site as it is when an install of the site pins files and the pin fails, since nothing was owed by the install', async () => {
+    const made = rigOf([standardDeclaration(trade)])
+    const text = `{"version":1,"origins":[{ "origin": "${ORIGIN}",  "since": 1.0 }]}`
+    seedList(made, text)
+    const owed = createReleasesOwed({ userData: made.userData, log: () => {} })
+    const bundles = { ...made.bundles, pin: async () => ({ ok: false as const, reason: 'no room' }) }
+    expect((await serviceOf(made, owed, { bundles }).install({ hintedUrl: ORIGIN })).outcome).toBe('refused')
+    expect(readFileSync(listFile(made), 'utf8')).toBe(text)
+    expect(owed.holds(ORIGIN)).toBe(true)
   })
 })

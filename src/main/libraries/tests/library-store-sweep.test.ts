@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { A, B, NOTHING_NAMED, cleanRigs, bytesOf, entryOf, filesOf, hashOf, indexOf, namedAs, refOf, rig, sourceOf } from './store-rig.js'
 import { base58, cidV1 } from './hash-encodings.js'
+import { codeOf } from '../library-sweep.js'
 
 afterEach(cleanRigs)
 
@@ -297,7 +298,8 @@ describe('a folder where a file is expected', () => {
     expect(() => start({ named: NOTHING_NAMED })).not.toThrow()
     expect(existsSync(join(root, `${'ab'.repeat(32)}.wasm`))).toBe(true)
     expect(existsSync(join(root, `${'cd'.repeat(32)}.wasm.1.1.tmp`))).toBe(true)
-    expect(logged.join('\n')).toContain(`[libraries] ${'ab'.repeat(32)}.wasm is a folder and is left alone`)
+    expect(logged.join('\n')).toContain('[libraries] a copy is a folder and is left alone')
+    for (const word of ['ab'.repeat(32), 'cd'.repeat(32), root]) expect(logged.join('\n')).not.toContain(word)
     expect(wasm()).toContain(`${hashOf('listed')}.wasm`)
   })
 })
@@ -371,5 +373,14 @@ describe('what the store tells diagnostics at start', () => {
     size.start({ named: NOTHING_NAMED })
     expect(size.noted.map((problem) => problem.code)).toContain('full-at-start')
     expect(size.noted.find((problem) => problem.code === 'full-at-start')?.summary).toContain('nearly as large as this version of Orivon reads')
+  })
+})
+
+describe('the reason a failure is logged with', () => {
+  it('is the system code when it has one and otherwise the kind of error, and never what the error says, which may name a file', () => {
+    class IndexFull extends Error {}
+    expect(codeOf(Object.assign(new Error("EBUSY: the file is in use, unlink '/profile/libraries/x.wasm'"), { code: 'EBUSY' }))).toBe('EBUSY')
+    expect(codeOf(new IndexFull('/profile/libraries/index.json would pass the size'))).toBe('IndexFull')
+    expect(codeOf('a thrown string')).toBe('unknown')
   })
 })

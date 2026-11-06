@@ -4,6 +4,7 @@
 // other coins and pays twice.
 
 import type { PreparedLeg } from '../../../payments/facilitator.js'
+import { MAX_BTC_FEE_RATE, MAX_ETH_FEE_PER_GAS } from '../../../payments/fees.js'
 import type { Leg } from '../../../payments/types.js'
 
 /** The paying site: where the person asked, and the tab that asked, so a signature is asked on that tab and in that site's name. */
@@ -219,15 +220,41 @@ export const refuse = (reason: string): never => { throw new LegError('refused',
 /** The words of the refusal for an address that holds less than a leg and its network fee need. */
 export const FEE_NOT_COVERED_WORDS = 'the paying address does not hold enough for this payment and its network fee'
 
+/** The words of the refusal for an address that holds less of the asset a leg pays than the leg needs. */
+export const INPUT_SHORT_WORDS = 'the paying address does not hold enough of what this payment pays'
+
+/** What a paying address lacks: `fee`, the coin the network fee is paid in (or the coins of a Bitcoin leg, which pay their own fee); `input`, the asset the leg itself pays. */
+export type FeeShort = 'fee' | 'input'
+
 /**
  * The refusal, before any transaction of the leg, for what the paying address holds being less than the leg and its network fee need at what will be signed. The runner
- * ends the leg with its own stop reason for it and logs these words, so the person is told that, and not that "a check failed".
+ * ends the leg with its own stop reason for it and logs these words, so the person is told that, and not that "a check failed"; for a leg after the first it waits, and
+ * `short` says whether the person must add the coin of the fee or the asset the leg pays.
  */
 export class FeeNotCovered extends LegError {
-  constructor () { super('refused', FEE_NOT_COVERED_WORDS) }
+  constructor (readonly short: FeeShort = 'fee') { super('refused', short === 'input' ? INPUT_SHORT_WORDS : FEE_NOT_COVERED_WORDS) }
 }
 
-export const refuseFee = (): never => { throw new FeeNotCovered() }
+export const refuseFee = (short: FeeShort = 'fee'): never => { throw new FeeNotCovered(short) }
+
+/** The words of the refusal for a network fee the executor could not read. */
+export const FEE_UNREADABLE_WORDS = 'the network fee could not be read'
+/** The words of the refusal for a network fee above the most Orivon pays. */
+export const FEE_TOO_HIGH_WORDS = 'the network asks a fee above what Orivon pays'
+
+/**
+ * The refusal, before any transaction of the leg, for a network fee that could not be read (`unreadable`) or that is above the bound Orivon pays (`too-high`). The runner
+ * ends a first leg for it as for any check that failed, and waits with a later leg, whose earlier legs have moved the funds, so the person can try again or wait for the fee to fall.
+ */
+export class FeeOutOfBounds extends LegError {
+  constructor (readonly problem: 'unreadable' | 'too-high', words?: string) { super('refused', words ?? (problem === 'unreadable' ? FEE_UNREADABLE_WORDS : FEE_TOO_HIGH_WORDS)) }
+}
+
+/** Refuses a fee read that `ethFeesInBounds` or `btcRateInBounds` did not pass: above the bound it was read and is too high, in any other case it could not be read. */
+export function refuseFeeBounds (read: { readonly maxFeePerGas?: unknown } | number | null | undefined, words?: string): never {
+  const high = typeof read === 'number' ? read > MAX_BTC_FEE_RATE : typeof read === 'object' && read !== null && typeof read.maxFeePerGas === 'bigint' && read.maxFeePerGas > MAX_ETH_FEE_PER_GAS
+  throw new FeeOutOfBounds(high ? 'too-high' : 'unreadable', words)
+}
 
 export const failed = (state: LegState, failure: string): LegState => ({ ...state, phase: 'failed', failure })
 

@@ -1,5 +1,6 @@
 // The files of a site that offers search engines, each with an icon of its own kind: a picture the browser may draw, a picture with a
-// script in it, a copy of one of the browser's own marks, and a plain name that is the name of one of the browser's built-ins.
+// script in it, a copy of one of the browser's own marks, a plain name that is the name of one of the browser's built-ins, a changed copy
+// of a mark beside a name that only looks like a built-in's, and a picture that nests its own shapes into billions.
 import { crc32, deflateSync } from 'node:zlib'
 
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
@@ -36,13 +37,20 @@ export function pngOf (side, colour) {
 /** An SVG that draws a square and runs a script when it is loaded as a document. */
 export const SCRIPTED_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><script>document.title = "ran"</script><rect width="16" height="16" fill="#c33"/></svg>'
 
-/** The ids of the integrations the site declares, with the name each is declared under. */
+/** An SVG of ten groups that each hold ten `<use>` of the one before: about ten billion shapes in under two KiB. */
+export const FAN_OUT_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><defs><g id="g0"><rect width="1" height="1"/></g>${
+  Array.from({ length: 10 }, (_, level) => `<g id="g${level + 1}">${`<use href="#g${level}"/>`.repeat(10)}</g>`).join('')
+}</defs><use href="#g10"/></svg>`
+
+/** The ids of the integrations the site declares, with the name each is declared under. `lookalike` spells its name with a Cyrillic \u0435. */
 export const ICON_SITE_NAMES = {
   good: 'Pictured engine',
   scripted: 'Scripted engine',
   copied: 'Copied mark engine',
   named: 'Helios',
-  plain: 'Plain engine'
+  plain: 'Plain engine',
+  lookalike: 'H\u0435lios',
+  fanout: 'Nested engine'
 }
 
 /**
@@ -56,7 +64,9 @@ export function iconSiteFiles (options) {
   const icons = {
     'icons/good.png': pngOf(32, [30, 120, 220]),
     'icons/scripted.svg': SCRIPTED_SVG,
-    'icons/copied.svg': builtInMark
+    'icons/copied.svg': builtInMark,
+    'icons/lookalike.svg': `${builtInMark}<!-- one more comment than the mark -->`,
+    'icons/fanout.svg': FAN_OUT_SVG
   }
   return {
     'index.html': `<!doctype html><meta charset="utf-8"><title>Icon site</title><body>Icon site ${version}</body>`,
@@ -68,7 +78,7 @@ export function iconSiteFiles (options) {
       entry: 'index.html',
       assets: Object.keys(icons),
       capabilities: {},
-      integrations: [search('good', 'icons/good.png'), search('scripted', 'icons/scripted.svg'), search('copied', 'icons/copied.svg'), search('named', 'icons/good.png'), search('plain')]
+      integrations: [search('good', 'icons/good.png'), search('scripted', 'icons/scripted.svg'), search('copied', 'icons/copied.svg'), search('named', 'icons/good.png'), search('plain'), search('lookalike', 'icons/lookalike.svg'), search('fanout', 'icons/fanout.svg')]
     }),
     ...icons
   }

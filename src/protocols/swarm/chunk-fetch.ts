@@ -17,6 +17,7 @@ import { CHECK_HERE } from './chunk-check.js'
 import type { ChunkChecker } from './chunk-check.js'
 import type { SwarmLimits } from './limits.js'
 import type { NodeWait } from './node-wait.js'
+import type { PieceTally } from '../resolution/piece-tally.js'
 
 export interface ChunkDeps {
   readonly fetch: Fetch
@@ -141,7 +142,9 @@ export class ChunkSource {
     private readonly deps: ChunkDeps,
     private readonly memory: BlockMemory = new BlockCache(),
     private readonly partition = '',
-    private readonly ready?: NodeWait
+    private readonly ready?: NodeWait,
+    /** Counts each chunk this source takes from an endpoint or the disk, for a load whose steps are listed; absent for one nobody watches. */
+    private readonly tally?: PieceTally
   ) {}
 
   /** Throws a ResolutionError: `unverifiable` once an endpoint has lied, `unavailable` when none answered or `ready` says the node will not serve. */
@@ -151,7 +154,10 @@ export class ChunkSource {
     if (cached !== undefined) return cached
     if (this.memory.recallKept !== undefined && !signal.aborted) {
       const kept = await this.memory.recallKept(this.partition, address)
-      if (kept !== undefined) return kept
+      if (kept !== undefined) {
+        this.tally?.add(kept.length)
+        return kept
+      }
     }
     // A shared fetch starts as it is made, and a caller already gone never joins it to stop it again.
     if (signal.aborted) throw signal.reason
@@ -162,7 +168,9 @@ export class ChunkSource {
       this.memory.remember(this.partition, address, bytes)
       return bytes
     })
-    return await shared.join(signal, onRefusal)
+    const bytes = await shared.join(signal, onRefusal)
+    this.tally?.add(bytes.length)
+    return bytes
   }
 
   /**
@@ -175,7 +183,11 @@ export class ChunkSource {
     if (this.memory.recallKept === undefined || signal.aborted || !ADDRESS.test(parent)) return this.fetchLeaves(parent, leaves, signal, onRefusal)
     const kept = leaves.map(async (leaf) => {
       if (!ADDRESS.test(leaf.address)) return undefined
-      return this.memory.recall(this.partition, leaf.address) ?? await this.memory.recallKept?.(this.partition, leaf.address)
+      const held = this.memory.recall(this.partition, leaf.address)
+      if (held !== undefined) return held
+      const onDisk = await this.memory.recallKept?.(this.partition, leaf.address)
+      if (onDisk !== undefined) this.tally?.add(onDisk.length)
+      return onDisk
     })
     const rest = Promise.all(kept).then((found) => {
       const missing: SubtreeLeaf[] = []
@@ -226,7 +238,9 @@ export class ChunkSource {
         this.memory.remember(this.partition, leaf.address, bytes)
         return bytes
       })
-      return await shared.join(signal, onRefusal)
+      const bytes = await shared.join(signal, onRefusal)
+      this.tally?.add(bytes.length)
+      return bytes
     })
     let next = 0
     let stopped: string | undefined

@@ -35,6 +35,7 @@ export function recordIdentity (pointer: ContentPointer, followed: readonly Poin
     case 'ipfs': case 'swarm': return `cid:${pointer.cid}`
     case 'arweave': return `arw:${pointer.id}`
     case 'magnet': return pointer.version === 2 ? `btmh:1220${pointer.infohash}` : `btih:${pointer.infohash}`
+    case 'ethfs': return `ethfs:${pointer.pointer.slice(2)}`
     case 'ipns-key': case 'dnslink': case 'url': case 'ddoc-root': case 'link': case 'unsupported': return undefined
   }
 }
