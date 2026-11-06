@@ -1,0 +1,9 @@
+{
+  "cid": "PLACEHOLDER-NOT-PUBLISHED",
+  "name": "gnosis-light-client",
+  "files": [
+    { "name": "index.js", "bytes": 71741, "sha256": "0372f958c5478eb3573c9693af90ab3435680ff6293af336d6700dc22ee4708b" },
+    { "name": "index_bg.wasm", "bytes": 3191523, "sha256": "5209ba2ffacea2223bcf4c7cc48f2d1222b2e6fa8d22f1f245808f6ca7900420" },
+    { "name": "LICENSE", "bytes": 1066, "sha256": "a6dcee4c8f9d8c83ddb9226e7ab201e7263404c2870f299db46ed7b8767aafb9" }
+  ]
+}
