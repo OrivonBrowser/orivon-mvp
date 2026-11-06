@@ -411,10 +411,8 @@ export const verifierSubsystem: Subsystem = {
           hostDown = undefined
           hostAsleep = false
           noteVerifierListening(true)
-          listeningGate.listening()
-          // orivon:floating-ok -- `createChunkDelivery` catches everything its sends can throw and logs it
-          void kept.deliverChunks()
-          void kept.payOwed() // orivon:floating-ok -- `createForgetsPayer` catches what it throws and logs it
+          // The forgets a Delete owed are made before a request goes through, so none races the first keep of a site; a request waits for them at most as long as it waits for a host.
+          kept.afterOwed(() => { if (fingerprint !== undefined) listeningGate.listening() })
           changed()
         },
         down: (reason) => {

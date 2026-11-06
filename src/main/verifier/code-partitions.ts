@@ -8,7 +8,8 @@
 // code storage for that principal fails, and a Delete never writes a lower generation over it. A file that cannot be used as a whole, or is of another
 // version, stops code storage for every principal until the clear, for the same reason, whatever the copy beside it and whatever it holds: no zero is made of
 // a generation. While it is stopped, what the principals kept cannot be told, so `hasKept`, `hasRead` and `principalsOf` answer from doubt and a Delete
-// or the removal of a profile's storage reports that it could not finish; the Delete's debt is written down in a file of its own (`code-forgets-owed.ts`), which is paid at the host's next start.
+// or the removal of a profile's storage reports that it could not finish; the Delete's debt is written down in a file of its own (`code-forgets-owed.json`), which is paid at the host's next start. Only a stopped store owes: a
+// generation this build cannot read for one principal's key fails that principal's Delete with `PartitionUnnamed` and writes no debt, since a later start cannot name that partition either.
 
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, rmSync } from 'node:fs'
@@ -118,8 +119,11 @@ function originOfKeeper (principal: string): string | undefined {
   return parsed === null || parsed.kind === 'internal' || parsed.kind === 'extension' ? undefined : parsed.origin
 }
 
-/** Thrown when the file cannot name a partition: a Delete whose forget ends with it has not made the partition unreachable, and is owed. */
+/** Thrown when the file as a whole cannot name a partition: a Delete whose forget ends with it has not made the partition unreachable, and is owed. */
 export class CodeStorageStopped extends Error {}
+
+/** Thrown when the file holds a generation for one partition that this build cannot read: that partition cannot be named, and a Delete that reaches it says so and owes nothing, since no later start can name it either. */
+export class PartitionUnnamed extends Error {}
 
 export class CodePartitions {
   private state: State | undefined
@@ -298,7 +302,7 @@ export class CodePartitions {
     // Only a generation this build cannot read leaves a partition unnamed; a readable one past the room is dropped here as it is when a Delete writes one.
     if (!keepsUnreadable(this.unread.layouts.generations, key)) return
     noteProblem({ area: STORE, summary: 'Code storage is stopped for a site or an integration: the file holds a generation for its partition that this build cannot read.', code: 'generation-unread', detail: CODE_PARTITIONS_FILE })
-    throw new CodeStorageStopped('code storage is stopped for this principal: the file holds a generation for its partition that this build cannot read')
+    throw new PartitionUnnamed('code storage is stopped for this principal: the file holds a generation for its partition that this build cannot read')
   }
 
   /** Stops code storage until the clear, and tells a report, a read error first as something a restart may mend and then, like the rest, as something clearing the cached data (which deletes the node's database) ends. */

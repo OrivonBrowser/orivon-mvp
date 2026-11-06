@@ -1,12 +1,12 @@
 // What Delete and the removal of a profile's storage let go of in the IPFS node for a principal whose code kept something there (`CodePartitions` says which
 // principals did): the pins in every partition the principal can keep in, and then the partitions named anew. A forget that could not name a partition because
-// code storage is stopped is written down (`CodePartitions.owed`) and made at the host's next start, by `createForgetsPayer`.
+// code storage is stopped as a whole is written down (`CodePartitions.owed`) and made at the host's next start, by `createForgetsPayer`; one that reached a partition whose
+// generation this build cannot read says so and owes nothing, since no later start can name that partition.
 
 import { parsePrincipal } from '../../broker/policy/principal.js'
 import type { HostReplies } from '../../protocols/verifier-host/protocol.js'
 import { PROFILES } from '../route/site-partition.js'
 import type { Profile } from '../route/site-partition.js'
-import { CodeStorageStopped } from './code-partitions.js'
 import type { CodePartitions } from './code-partitions.js'
 
 /** The most a round of the node's list is waited for, and each let-go of a pin. Both stay on this computer. */
@@ -17,8 +17,8 @@ const MAX_ROUNDS = 20
 export interface CodeFilesDeps {
   readonly partitions: () => CodePartitions
   /** Both calls name the principal's partition in `profile` (undefined: the shared one) at the generation it holds now; the pins kept in one profile are listed under that profile's name and no other. */
-  readonly pins: (principal: string, profile: Profile | undefined, deadlineMs: number) => Promise<HostReplies['ipfs-pins']>
-  readonly unpin: (principal: string, profile: Profile | undefined, cid: string, deadlineMs: number) => Promise<HostReplies['ipfs-pin']>
+  readonly pins: (principal: string, profile: Profile | undefined, deadlineMs: number, beforeSettled?: boolean) => Promise<HostReplies['ipfs-pins']>
+  readonly unpin: (principal: string, profile: Profile | undefined, cid: string, deadlineMs: number, beforeSettled?: boolean) => Promise<HostReplies['ipfs-pin']>
   /** Has the verifier host delete the Swarm chunk rows a retirement queued: now when it listens, at its next start otherwise. Never rejects, since the queue keeps what could not be sent. */
   readonly deliverChunks?: () => Promise<void>
 }
@@ -99,8 +99,8 @@ export function createCodeFilesForgetter (deps: CodeFilesForgetDeps): (principal
       } catch (error) {
         unnamed.push(error)
       }
-      // A forget that could not name a partition is written down to be made at a start that can, since nothing is made unreachable until then.
-      if (unnamed.some((error) => error instanceof CodeStorageStopped) && !partitions.owed().add(principal)) console.error('[code-partitions] a forget the node is owed could not be written down')
+      // A forget that could not name a partition because the whole store is stopped is written down to be made at a start that can, since nothing is made unreachable until then.
+      if (unnamed.length > 0 && partitions.stopped() && !partitions.owed().add(principal)) console.error('[code-partitions] a forget the node is owed could not be written down')
       if (unnamed.length > 0) throw unnamed[0]
     }
     await deps.deliverChunks?.()
@@ -147,27 +147,45 @@ export function createOriginProfileForgetter (deps: CodeFilesDeps): (origin: str
   }
 }
 
+export interface ForgetsPayer {
+  /** Whether a forget is owed that can be made now: the store can name partitions again. */
+  readonly owes: () => boolean
+  /** Makes the forgets owed, once the host answers before any request is let through (`beforeSettled`); never rejects. */
+  readonly pay: () => Promise<void>
+}
+
 /**
- * Pays the forgets Delete owed while code storage was stopped (`CodePartitions.owed`), at the host's next start: each owed principal is forgotten as a Delete forgets it, and
- * leaves the list when that was not stopped again. A forget that ended otherwise (the node did not let go of a pin) has named the partitions anew, which is all a second try could do,
- * so it leaves the list too. Never rejects.
+ * Pays the forgets Delete owed while code storage was stopped (`CodePartitions.owed`), once at a start that can name partitions again: every principal of each owed site that
+ * kept something, the site's integrations included, is forgotten as a Delete forgets it, and the site leaves the list. While the store is stopped nothing is made and the list stays.
+ * A forget that ended otherwise (the node did not let go of a pin) has named the partitions anew, which is all a second try could do, so the site leaves the list too. The list is read
+ * afresh after each wait, since the clear of cached data replaces it; a site it removed is not forgotten, and the file is not written again.
  */
-export function createForgetsPayer (deps: CodeFilesForgetDeps & { readonly log?: (line: string) => void }): () => Promise<void> {
-  const forget = createCodeFilesForgetter(deps)
-  return async () => {
-    try {
-      const owed = deps.partitions().owed()
-      for (const principal of owed.list()) {
-        try {
-          await forget(principal)
-        } catch (error) {
-          if (error instanceof CodeStorageStopped) continue
-          deps.log?.(`the IPFS node may still hold files a deleted site kept: ${error instanceof Error ? error.message : String(error)}`)
+export function createForgetsPayer (deps: CodeFilesForgetDeps & { readonly log?: (line: string) => void }): ForgetsPayer {
+  const forget = createCodeFilesForgetter({
+    ...deps,
+    pins: async (principal, profile, deadlineMs) => await deps.pins(principal, profile, deadlineMs, true),
+    unpin: async (principal, profile, cid, deadlineMs) => await deps.unpin(principal, profile, cid, deadlineMs, true)
+  })
+  const owed = () => deps.partitions().owed()
+  return {
+    owes: () => !deps.partitions().stopped() && owed().list().length > 0,
+    pay: async () => {
+      try {
+        if (deps.partitions().stopped()) return
+        for (const entry of owed().list()) {
+          if (!owed().list().includes(entry)) continue
+          for (const principal of deps.partitions().principalsOf(entry)) {
+            try {
+              await forget(principal)
+            } catch (error) {
+              deps.log?.(`the IPFS node may still hold files a deleted site kept: ${error instanceof Error ? error.message : String(error)}`)
+            }
+          }
+          owed().drop(entry)
         }
-        owed.drop(principal)
+      } catch (error) {
+        deps.log?.(`the forgets owed to the IPFS node could not be made: ${error instanceof Error ? error.message : String(error)}`)
       }
-    } catch (error) {
-      deps.log?.(`the forgets owed to the IPFS node could not be made: ${error instanceof Error ? error.message : String(error)}`)
     }
   }
 }
