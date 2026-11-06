@@ -83,13 +83,14 @@ export interface SharedLibrariesDeps {
   readonly named: ReadonlySet<string>
 }
 
-/** What the person is told when the list of shared libraries had no room to record a Delete: what stayed, and the way to make room. */
-const NO_ROOM_TO_FORGET = 'The list of shared libraries had no room to record this, so the site is still named there and its copies stay. Removing copies that Libraries, under Integrations, shows as not in the list may make room; deleting the site again then tries once more, but only while the site is still listed in Settings > Web3sites.'
+/** What the person is told when the list of shared libraries could not record a Delete at all: what stayed, and where the copies are listed. */
+const NO_ROOM_TO_FORGET = 'The list of shared libraries had no room to record this, so it still names the site and keeps its copies. Libraries, under Integrations in Settings, lists them: Remove there takes a copy away, and says what to do if the list still has no room.'
 
 /**
  * The step that takes the site out of the users of the shared copies it was served, sparing those of the libraries that stay installed. A site that
  * holds a row this build cannot read is left as it is: that row may be one of its libraries, or an integration that uses one, and its copy is not
- * told from the others. A list with no room to record the change is not changed, and the person is told so, never that the Delete finished.
+ * told from the others. A list with no room to protect what dropping the site takes out keeps those entries with no site (`forgetSite`); one that cannot be written at
+ * all is not changed, and the person is told so and where the copies are listed, never that the Delete finished.
  */
 export function sharedLibrariesStep (deps: SharedLibrariesDeps): DeleteStep {
   return {

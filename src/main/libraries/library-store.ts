@@ -20,7 +20,7 @@ import { namesIn } from './hash-names.js'
 import type { Names } from './hash-names.js'
 import { planForget } from './library-forget.js'
 import { INDEX_FILE, MAX_LIBRARIES, MAX_LIBRARY_BYTES, MAX_USED_BY, composeIndex, hasUnknownKeys, listedHashes, readIndex, readableKept, withoutRepeats } from './library-index.js'
-import { fullProblem, protectProblem, refusalProblem, sparedProblem, startProblems, unlistedRemovedProblem, unusableProblem, useProblem } from './library-problems.js'
+import { fullProblem, keptWithoutSiteProblem, protectProblem, refusalProblem, sparedProblem, startProblems, unlistedRemovedProblem, unusableProblem, useProblem } from './library-problems.js'
 import { COPY_FILE, codeOf, doubtWords, hasCopyOfIndex, indexDoubts, plainRepeatOf, recordsDoubt, removeFile, sweep } from './library-sweep.js'
 import type { Doubt, Swept } from './library-sweep.js'
 
@@ -110,7 +110,8 @@ export interface LibraryStore {
   /**
    * Takes a deleted site out of every entry's users; a copy no other entry's site uses is removed with it only when nothing is in doubt and the list did not inherit it
    * (`library-sweep.ts`), and otherwise stays in the folder, unlisted. The copies in `spare` (by hash) stay in use by the site: a library of it is still installed.
-   * Rejects with `NoRoomToProtect`, having changed nothing and said so, when the index has no room for the protection the change needs.
+   * When the index has no room for the protection the change needs, the site still leaves every entry and the entries only it used stay, with no site, their copies
+   * listed; it rejects with `NoRoomToProtect`, having changed nothing and said so, only when that cannot be written either.
    */
   forgetSite: (origin: string, spare?: ReadonlySet<string>) => Promise<void>
   status: () => LibraryStatus
@@ -209,11 +210,7 @@ export function createLibraryStore (options: LibraryStoreOptions): LibraryStore 
     const compose = (list: readonly string[]): ReturnType<typeof composeIndex> => composeIndex([...next.records.values()], next.layout, list, next.inheritedLayout)
     const composed = compose(inherited)
     if (Buffer.byteLength(composed.text) > MAX_FILE_BYTES) {
-      if (protect && !fresh && Buffer.byteLength(compose(next.inherited).text) <= MAX_FILE_BYTES) {
-        log('[libraries] a change was not made: the list has no room to keep safe the copies beside what it would drop')
-        note(protectProblem())
-        throw new NoRoomToProtect('the index has no room for the copies the change has to protect')
-      }
+      if (protect && !fresh && Buffer.byteLength(compose(next.inherited).text) <= MAX_FILE_BYTES) throw new NoRoomToProtect('the index has no room for the copies the change has to protect')
       indexFull = true
       throw new IndexFull('the index would pass the size this build reads')
     }
@@ -225,6 +222,31 @@ export function createLibraryStore (options: LibraryStoreOptions): LibraryStore 
     const after = fullBy()
     if (was === null && after !== null) note(fullProblem(after, 'full-now'))
     return composed.text
+  }
+  /** Says, in the log and the report, that a change was refused for want of room to protect the copies beside what it would drop, and lets the refusal go on. */
+  const refusedForRoom = (error: unknown): never => {
+    if (error instanceof NoRoomToProtect) {
+      log('[libraries] a change was not made: the list has no room to keep safe the copies beside what it would drop')
+      note(protectProblem())
+    }
+    throw error
+  }
+  /**
+   * A site's Delete when the list has no room to write down the copies beside what dropping its entries would take out: the site leaves every entry, and the
+   * entries only it used stay with no site, so the index only shrinks, nothing is dropped and no file is removed. Their copies stay listed for the person to remove.
+   * When even that cannot be written, the refusal goes on, said, and nothing was changed.
+   */
+  const keepWithoutSite = (origin: string, spare: ReadonlySet<string> | undefined, refused: NoRoomToProtect): void => {
+    const plan = planForget(held.records, held.layout, origin, spare, true)
+    if (plan === undefined) return
+    try {
+      commit({ records: plan.records, layout: plan.layout, inherited: held.inherited, inheritedLayout: held.inheritedLayout })
+    } catch (cause) {
+      log(`[libraries] the entries of a deleted site could not be kept with no site either (${codeOf(cause)})`)
+      refusedForRoom(refused)
+    }
+    log(`[libraries] a deleted site left the list, but the list had no room to drop the entries only it used: they stay with no site (copies: ${String(plan.gone.size)})`)
+    if (plan.gone.size > 0) note(keptWithoutSiteProblem(plan.gone.size))
   }
   /**
    * Removes the file of a copy the person asked to remove, once the index without it is written. It stays while the index just written still names it in any form
@@ -334,7 +356,12 @@ export function createLibraryStore (options: LibraryStoreOptions): LibraryStore 
       const records = new Map(held.records)
       records.delete(sha256)
       const lost = held.layout.carried.has(sha256) || (readableKept(held.layout).get(sha256) ?? []).some(hasUnknownKeys)
-      const text = commit({ records, layout: withoutRepeats(held.layout, sha256), inherited: held.inherited.filter((each) => each !== sha256), inheritedLayout: dropKept<string>(held.inheritedLayout, (each) => each === sha256).layout }, lost, sha256)
+      let text: string
+      try {
+        text = commit({ records, layout: withoutRepeats(held.layout, sha256), inherited: held.inherited.filter((each) => each !== sha256), inheritedLayout: dropKept<string>(held.inheritedLayout, (each) => each === sha256).layout }, lost, sha256)
+      } catch (error) {
+        return refusedForRoom(error)
+      }
       dropAsked(sha256, text)
       return true
     }),
@@ -375,7 +402,13 @@ export function createLibraryStore (options: LibraryStoreOptions): LibraryStore 
         named = found.hashes
       }
       const inherited = new Set(held.inherited)
-      commit({ records: plan.records, layout: plan.layout, inherited: held.inherited, inheritedLayout: held.inheritedLayout }, plan.lost)
+      try {
+        commit({ records: plan.records, layout: plan.layout, inherited: held.inherited, inheritedLayout: held.inheritedLayout }, plan.lost)
+      } catch (error) {
+        if (!(error instanceof NoRoomToProtect)) throw error
+        keepWithoutSite(origin, spare, error)
+        return
+      }
       let byInheritance = 0
       let byRecord = 0
       for (const sha256 of gone) {

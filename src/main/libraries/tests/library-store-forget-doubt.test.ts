@@ -1,11 +1,10 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { MAX_USED_BY } from '../library-index.js'
-import { NoRoomToProtect } from '../library-store.js'
 import { A, B, NOTHING_NAMED, asBytes, bytesOf, cleanRigs, entryOf, filesOf, hashOf, indexOf, indexWithRoom, refOf, rig, sourceOf } from './store-rig.js'
 
 afterEach(cleanRigs)
 
-const entriesOf = (text: string): Array<Record<string, unknown>> => (JSON.parse(text) as { libraries: Array<Record<string, unknown>> }).libraries
+const entriesOf = (text: string): Array<Record<string, unknown>> => (JSON.parse(text) as { libraries: unknown[] }).libraries.filter((each): each is Record<string, unknown> => typeof each === 'object' && each !== null)
 describe('a copy the store inherited when a site is forgotten', () => {
   it('is never removed by a deletion, though a site came to use it after the index was moved away, and a restart does not take it', async () => {
     const { start, put, wasm, indexText } = rig()
@@ -57,20 +56,23 @@ describe('what an entry names when it goes with a forgotten site', () => {
     expect(wasm()).toEqual(filesOf('main', 'third'))
   })
 
-  it('is not left unprotected when the index could not hold the protection: the change is refused, nothing is dropped, and it is said', async () => {
+  it('is not left unprotected when the index could not hold the protection: the site still leaves, no entry is dropped, and it is said', async () => {
     const { start, put, index, wasm, indexText, logged, noted } = rig()
     put('main')
     for (let n = 0; n < 40; n += 1) put(`beside ${String(n)}`)
     const text = indexWithRoom([entryOf('main', { usedBy: [A, B] }), entryOf('main', { id: 'lib.other', usedBy: [A], needs: asBytes(hashOf('beside 0')) })], 200)
     index(text)
     const store = start({ named: NOTHING_NAMED })
-    await expect(store.forgetSite(A)).rejects.toBeInstanceOf(NoRoomToProtect)
-    expect(indexText()).toBe(text)
-    expect(store.list().map((row) => row.usedBy)).toEqual([[A, B]])
+    await store.forgetSite(A)
+    expect(entriesOf(indexText()).map((entry) => entry['usedBy'])).toEqual([[B], []])
+    expect(entriesOf(indexText())[1]).toMatchObject({ id: 'lib.other', needs: asBytes(hashOf('beside 0')) })
+    expect(indexText()).not.toContain(A)
     expect(wasm()).toHaveLength(41)
     expect(logged.join('\n')).toContain('no room')
-    expect(noted.map((problem) => problem.code)).toContain('no-room-to-protect')
-    expect(start({ named: NOTHING_NAMED }).list().map((row) => row.usedBy)).toEqual([[A, B]])
+    expect(noted.map((problem) => problem.code)).not.toContain('no-room-to-protect')
+    expect(store.list().map((row) => row.usedBy)).toEqual([[B]])
+    expect(start({ named: NOTHING_NAMED }).list().map((row) => row.usedBy)).toEqual([[B]])
+    expect(wasm()).toHaveLength(41)
   })
 
   it('makes a removal by the person refuse in the same case, so that the entry and the keys it holds stay', async () => {
