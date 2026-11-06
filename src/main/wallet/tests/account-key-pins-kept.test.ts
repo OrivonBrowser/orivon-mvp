@@ -33,6 +33,9 @@ afterEach(() => {
 const textOf = (dir: string): string => readFileSync(join(dir, ACCOUNT_KEYS_FILE), 'utf8')
 const hex = (bytes: Uint8Array): string => Buffer.from(bytes).toString('hex')
 
+/** The text of a file as this build writes it, holding the pins of A and B. */
+const profileText = (): string => `{"version":1,"pins":{${JSON.stringify(A)}:{${JSON.stringify(NAME)}:"${hex(K1)}"},${JSON.stringify(B)}:{${JSON.stringify(NAME)}:"${hex(K2)}"}},"changed":[]}\n`
+
 /** A folder whose file holds the pins of A and B, written as this build writes them, with the given members and flags put into it as the file has them. */
 function profileWith (options: { readonly pins?: readonly string[], readonly flags?: readonly string[], readonly top?: string } = {}): string {
   const dir = folder()
@@ -133,13 +136,67 @@ describe('a flag this build cannot read', () => {
 })
 
 describe('a file of keys this build cannot read as a whole', () => {
-  it('is set aside byte for byte, and written over by nothing', () => {
+  const NEWER = `{"version":2,"pins":{${JSON.stringify(A)}:{${JSON.stringify(NAME)}:"${hex(K1)}"}},"changed":[]}`
+
+  it('is copied beside itself, byte for byte, and held to no key: an Account that answers another key is not believed, and nothing is written over the file', () => {
     const dir = folder()
-    writeFileSync(join(dir, ACCOUNT_KEYS_FILE), '{"version":2,"pins":{"x":1}}')
-    const pins = createAccountKeyPins({ dir, log: () => {}, now: () => 9 })
-    expect(readdirSync(dir)).toEqual([`${ACCOUNT_KEYS_FILE}.unreadable-9`])
-    expect(readFileSync(join(dir, `${ACCOUNT_KEYS_FILE}.unreadable-9`), 'utf8')).toBe('{"version":2,"pins":{"x":1}}')
-    expect(pins.put(A, NAME, K1)).toBe(true)
+    writeFileSync(join(dir, ACCOUNT_KEYS_FILE), NEWER)
+    const notes: Array<{ code: string }> = []
+    const pins = createAccountKeyPins({ dir, log: () => {}, now: () => 9, noteProblem: (problem) => { notes.push(problem) } })
+    expect(pins.get(A, NAME)).toBeUndefined()
+    expect(pins.put(A, NAME, K2)).toBe(false)
+    expect(pins.put(B, NAME, K2)).toBe(false)
+    pins.markChanged(A)
+    pins.keepOnly(new Set([B]))
+    pins.forget(A)
+    expect(pins.heldBack(A)).toMatch(/left as it is/)
+    expect(pins.heldBack(B)).toMatch(/left as it is/)
+    expect(textOf(dir)).toBe(NEWER)
+    expect(readdirSync(dir).sort()).toEqual([ACCOUNT_KEYS_FILE, `${ACCOUNT_KEYS_FILE}.unreadable-9`])
+    expect(readFileSync(join(dir, `${ACCOUNT_KEYS_FILE}.unreadable-9`), 'utf8')).toBe(NEWER)
+    expect(notes.map((note) => note.code)).toEqual(['account-keys-blocked'])
+  })
+
+  it('is the same for a file past the size it is read up to', () => {
+    const dir = folder()
+    const text = profileText()
+    writeFileSync(join(dir, ACCOUNT_KEYS_FILE), text)
+    const pins = createAccountKeyPins({ dir, log: () => {}, now: () => 9, maxFileChars: text.length - 1 })
+    expect(pins.get(A, NAME)).toBeUndefined()
+    expect(pins.put(A, NAME2, K2)).toBe(false)
+    expect(pins.heldBack(A)).toMatch(/left as it is/)
+    expect(textOf(dir)).toBe(text)
+    expect(readdirSync(dir)).toHaveLength(2)
+  })
+
+  it('is copied once, however many starts find it, and a different file gets a copy of its own', () => {
+    const dir = folder()
+    writeFileSync(join(dir, ACCOUNT_KEYS_FILE), NEWER)
+    for (let start = 0; start < 3; start += 1) createAccountKeyPins({ dir, log: () => {}, now: () => 10 + start })
+    expect(readdirSync(dir)).toHaveLength(2)
+    writeFileSync(join(dir, ACCOUNT_KEYS_FILE), 'not json')
+    createAccountKeyPins({ dir, log: () => {}, now: () => 20 })
+    expect(readdirSync(dir)).toHaveLength(3)
+    expect(textOf(dir)).toBe('not json')
+  })
+
+  it('is held to no key in a private session too, which copies and writes nothing', () => {
+    const dir = folder()
+    writeFileSync(join(dir, ACCOUNT_KEYS_FILE), NEWER)
+    const pins = createAccountKeyPins({ dir, writable: false, log: () => {} })
+    expect(pins.put(A, NAME, K2)).toBe(false)
+    expect(pins.get(A, NAME)).toBeUndefined()
+    expect(readdirSync(dir)).toEqual([ACCOUNT_KEYS_FILE])
+  })
+
+  it('is not used again once it is a file this version reads: the Account is held to the key it answers first', () => {
+    const dir = folder()
+    writeFileSync(join(dir, ACCOUNT_KEYS_FILE), NEWER)
+    expect(createAccountKeyPins({ dir, log: () => {} }).put(A, NAME, K2)).toBe(false)
+    rmSync(join(dir, ACCOUNT_KEYS_FILE))
+    const pins = createAccountKeyPins({ dir, log: () => {} })
+    expect(pins.put(A, NAME, K2)).toBe(true)
+    expect(pins.get(A, NAME)).toEqual(K2)
   })
 
   it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)('is not written over when it cannot be read: no key is believed until it can be, though a write would succeed', () => {
@@ -292,6 +349,31 @@ describe('the keys of one Account that is removed', () => {
   })
 })
 
+describe('a flag of an Account that another version wrote in a form this build cannot read', () => {
+  const NEWER_FLAG = `{ "principal": ${JSON.stringify(A)}, "at": 5 }`
+
+  it('goes with the Account when the person removes it, and stays when another is removed', () => {
+    const dir = profileWith({ flags: [NEWER_FLAG, JSON.stringify(B)] })
+    const pins = createAccountKeyPins({ dir, log: () => {} })
+    pins.forget(C)
+    expect(textOf(dir)).toContain(NEWER_FLAG)
+    pins.forget(A)
+    const text = textOf(dir)
+    expect(text).not.toContain(NEWER_FLAG)
+    expect(text).not.toContain(`"principal"`)
+    expect(text).toContain(`"changed":[${JSON.stringify(B)}]`)
+    expect(createAccountKeyPins({ dir, log: () => {} }).changed(B)).toBe(true)
+  })
+
+  it('goes when the Accounts that are installed are listed and it names one that is not', () => {
+    const dir = profileWith({ flags: [NEWER_FLAG] })
+    const pins = createAccountKeyPins({ dir, log: () => {} })
+    expect(pins.pinned()).toContain(A)
+    pins.keepOnly(new Set([B]))
+    expect(textOf(dir)).not.toContain(NEWER_FLAG)
+  })
+})
+
 describe('the keys of the Accounts that are not installed', () => {
   /** The pins of A, B and an entry for C this build cannot read, over a registry that lists `installed` and `unread` rows. */
   function over (options: {
@@ -348,6 +430,22 @@ describe('the keys of the Accounts that are not installed', () => {
     expect(rig.lines).toHaveLength(1)
     expect(settle(rig, () => false)()).toBe(true)
     expect(textOf(rig.dir)).not.toContain(JSON.stringify(A))
+  })
+
+  it('are told to the person when they are spared: how many, once to the report, and none again once nothing is in doubt', () => {
+    const rig = over({ installed: [B] })
+    const notes: Array<{ code: string, summary: string, detail: string }> = []
+    const pins = createAccountKeyPins({ dir: rig.dir, log: () => {}, noteProblem: (problem) => { notes.push(problem) } })
+    const settled = createPinSettler(pins, rig.registry, () => {}, () => true)
+    expect(settled()).toBe(false)
+    expect(pins.sparedCount()).toBe(2)
+    settled()
+    const told = notes.filter((note) => note.code === 'account-keys-spared')
+    expect(told).toHaveLength(1)
+    expect(`${told[0]?.summary ?? ''}${told[0]?.detail ?? ''}`).not.toMatch(/example|#keys/)
+    const clear = createPinSettler(pins, rig.registry, () => {}, () => false)
+    expect(clear()).toBe(true)
+    expect(pins.sparedCount()).toBe(0)
   })
 
   it('are not asked about the copies of files when no Account is left to forget', () => {
