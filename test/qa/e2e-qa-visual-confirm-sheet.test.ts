@@ -14,6 +14,7 @@ import { runPhase } from '../support/e2e-helpers.js'
 import { captureState, checkState, prepareWindow, type Rect } from '../support/qa-visual.js'
 import { popoverShown, waitFor } from '../support/smoke-helpers.mjs'
 import { NO_ROUTE_WORDS, LINK_NOTICE_TITLE, noticeQuestion } from '../../src/main/wallet/bitcoin-link-plan.js'
+import { withRows } from '../../src/main/wallet/confirm-facts.js'
 import { GOES_AFTER } from '../../src/main/wallet/site-transaction.js'
 import { answerQuestion, askDevQuestion, devQuestionResults, noNativeDialogs, panelFits, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { PANEL_SPEC, PANEL_URL, launchPanelSite, pageAt, windowViews } from '../integrations/panel-support.js'
@@ -75,16 +76,19 @@ const SEVERE: ConfirmSpec = {
   body: { kind: 'shell' }
 }
 
-/** A site's transaction that goes behind an earlier transaction of its address: the wallet's rows, and the shell's own row about the order after them. */
+/**
+ * A site's transaction that goes behind an earlier transaction of its address, as the wallet puts it: the rows its decoder read from the bytes (the nonce is
+ * the request's own, so it sits in the dashed box) and the shell's own row about the order, which the sheet draws among its facts.
+ */
 const QUEUED: ConfirmSpec = {
   asker: { kind: 'site', origin: 'https://bisq.eth', scoreLevel: 4, provider: 'Attila' },
   verb: 'sign a transaction',
   code: 'ETH_0_1',
-  facts: {
+  facts: withRows({
     headline: 'Send 0.50 ETH to 0x12ab...90ef',
-    rows: [{ label: 'Network', value: 'Ethereum' }, { label: 'Fee', value: 'about 0.0004 ETH' }, { label: 'Nonce', value: '8' }, GOES_AFTER],
+    rows: [{ label: 'Network', value: 'Ethereum' }, { label: 'Fee', value: 'about 0.0004 ETH' }, { label: 'Nonce', value: '8' }],
     chips: []
-  },
+  }, [GOES_AFTER]),
   operationScore: 'not rated',
   risk: 'high',
   body: { kind: 'shell' }
@@ -137,7 +141,7 @@ for (const scheme of SCHEMES) {
             name: `confirm-sheet-queued-${scheme}`,
             spec: QUEUED,
             action: 'Opened a page and put to it the confirmation of a site\'s transaction that goes after an earlier transaction of the same address (the rows the wallet adds), then waited out the sheet\'s guard.',
-            expected: 'The page "Bisq exchange" dimmed the same way, with a sheet whose facts strip has a red stripe on its left edge and a red pill "High risk" at the right of its bold headline "Send 0.50 ETH to 0x12ab...90ef". The header reads "https://bisq.eth", a green shield badge "L4 · Attila", "asks you to sign a transaction" and, at the right, "Operation not rated". Four plain rows in the shell\'s own labels, none of them in the dashed "From the request" box: "Network  Ethereum", "Fee  about 0.0004 ETH", "Nonce  8" and "Order  Goes after an earlier transaction from this address that is not in a block yet" (the last may wrap onto a second line inside the strip). No chip. The accepting button reads "Sign (press twice)" in the accent colour and "Reject" is outlined. Nothing overlaps or is cut off.'
+            expected: 'The page "Bisq exchange" dimmed the same way, with a sheet whose facts strip has a red stripe on its left edge and a red pill "High risk" at the right of its bold headline "Send 0.50 ETH to 0x12ab...90ef". The header reads "https://bisq.eth", a green shield badge "L4 · Attila", "asks you to sign a transaction" and, at the right, "Operation not rated". Three plain rows in the shell\'s own labels: "Network  Ethereum", "Fee  about 0.0004 ETH" and "Order  Goes after an earlier transaction from this address that is not in a block yet" (the last may wrap onto a second line inside the strip). Below them the dashed box "From the request" holds only the monospace row "Nonce  8"; "Order" is not in it. No chip. The accepting button reads "Sign (press twice)" in the accent colour and "Reject" is outlined. Nothing overlaps or is cut off.'
           },
           {
             name: `bitcoin-link-sheet-${scheme}`,
