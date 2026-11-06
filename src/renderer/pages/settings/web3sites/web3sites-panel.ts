@@ -9,7 +9,7 @@ import { globeIcon } from '../../shared/globe-icon.js'
 import { grantIcon } from '../../shared/grant-icons.js'
 import { downloadIcon, folderOpenIcon, importIcon, trashIcon } from '../../shared/icons.js'
 import type { GrantIconKind } from '../../shared/grant-icons.js'
-import { armedDeleteWords, capabilityFailure, dataBusyWords, deleteItems, domainOf, libraryWords, keptWords, noExportWords, noFolderWords, noImportWords, OPEN_SITE_FIRST, routeOptions, routeWords, storedWords } from './web3sites-model.js'
+import { armedDeleteWords, capabilityFailure, dataBusyWords, deleteItems, domainOf, keptRecordsWords, libraryWords, keptWords, noExportWords, noFolderWords, noImportWords, OPEN_SITE_FIRST, routeOptions, routeWords, storedWords } from './web3sites-model.js'
 import type { CapabilityRow, SiteRow } from './web3sites-model.js'
 import type { Web3sitesPart } from './web3sites-part.js'
 
@@ -138,9 +138,11 @@ function actionStatus (site: SiteRow, part: Web3sitesPart): HTMLElement | null {
   if (armed !== undefined) {
     const status = part.dataStatus.get(site.origin)
     const libraries = libraryWords(site, status, part.ticked.get(site.origin))
+    const kept = keptRecordsWords(site, status, part.ticked.get(site.origin))
     return h('div', { className: 'w3s-status-block' },
       h('p', { className: 'w3s-status problem', role: 'status', id: 'w3s-armed-integrations', textContent: armed }),
       deleteItems(status).length === 0 ? null : deleteChoices(site, part),
+      kept === undefined ? null : h('p', { className: 'w3s-status muted', role: 'status', id: 'w3s-armed-kept', textContent: kept }),
       libraries === undefined ? null : h('p', { className: 'w3s-status muted', role: 'status', id: 'w3s-armed-libraries', textContent: libraries }))
   }
   const problem = part.dataProblem.get(site.origin)

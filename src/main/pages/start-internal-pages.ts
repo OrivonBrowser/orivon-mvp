@@ -10,6 +10,8 @@ import { extensionHost } from '../extensions/extension-host.js'
 import { devTurnedOffOf } from '../dev/dev-integrations.js'
 import { detailDeps } from '../integrations/detail-deps.js'
 import { keptPrincipal } from '../integrations/held-principal.js'
+import { setAsideKept } from '../integrations/kept-set-aside.js'
+import { keptSetAsideDeps } from '../integrations/kept-set-aside-deps.js'
 import type { Principal } from '../../broker/policy/principal.js'
 import { loadOrderFacts, watchLoadOrder } from '../integrations/builtins/loading.js'
 import { dialogCallerFor } from '../install/dialog-caller.js'
@@ -269,6 +271,7 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
       },
       accountSetup: { accounts: async (id) => await setupAccounts(accountSetup, id), open: (id, caller) => openAccountSetup(accountSetup, caller.contents, id) },
       revocationOf: (entry) => integrations.revocationOf(entry) ?? devTurnedOffOf(entry),
+      setAside: async (origin) => await setAsideKept(keptSetAsideDeps(ctx), origin, { release: true }),
       paymentRules: livePaymentRules,
       scoreMix: { get: () => services.settings.get('web3.scoreMix'), set: (on) => services.settings.set('web3.scoreMix', on).ok },
       scoreFilters: {

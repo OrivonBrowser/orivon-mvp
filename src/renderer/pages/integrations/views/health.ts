@@ -5,10 +5,10 @@
 import { h, replaceChildren } from '../../shared/dom.js'
 import { serviceIcon } from '../../shared/service-icon.js'
 import { sinceWords } from '../entry-words.js'
-import { healthCard, problemRows, setAsideRefusalWords, setAsideWords } from '../model.js'
+import { copyWords, healthCard, problemRows, setAsideRefusalWords, setAsideWords } from '../model.js'
 import type { HealthCard } from '../model.js'
 import { pathFor } from '../router.js'
-import type { KeptSite, PageContext, PageView } from '../types.js'
+import type { KeptSite, PageContext, PageView, Snapshot } from '../types.js'
 import { command } from './command.js'
 import { removeKey } from './row.js'
 import { isArmed, press } from './two-press.js'
@@ -95,8 +95,8 @@ function setAside (site: KeptSite, ctx: PageContext): HTMLElement {
       press(asideKey(site.origin), () => {
         command(ctx, 'setAsideKept', { origin: site.origin }, (reply) => {
           if (reply.ok) {
-            const { copy, records } = reply as { copy?: string, records?: number }
-            asideDone = setAsideWords(site.origin, records ?? site.records, copy ?? 'a file beside grants.json')
+            const { copy, records, release, leftover } = reply as { copy?: string, records?: number, release?: string, leftover?: string }
+            asideDone = setAsideWords(site.origin, records ?? site.records, copy ?? 'a file beside grants.json', { ...(release === undefined ? {} : { release }), ...(leftover === undefined ? {} : { leftover }) })
             ctx.announce(asideDone)
           } else {
             asideDone = undefined
@@ -121,12 +121,25 @@ function keptItem (site: KeptSite, ctx: PageContext): HTMLElement {
       h('p', { className: 'card-state' },
         h('span', { className: 'dot warn' }),
         h('span', { className: 'card-words', textContent: site.words })),
+      isArmed(asideKey(site.origin)) ? h('p', { className: 'card-confirm', textContent: site.confirm }) : null,
       h('div', { className: 'card-actions' },
         ctx.isPrivate
           ? h('span', { className: 'muted', textContent: 'Records are set aside in a normal window.' })
           : setAside(site, ctx))))
   item.dataset['kept'] = site.origin
   return item
+}
+
+/** The copies of grants.json that set-asides kept, so the person can find them and delete them by hand when they no longer want them. */
+function copiesSection (snapshot: Snapshot): HTMLElement | null {
+  const copies = snapshot.copies ?? []
+  if (copies.length === 0) return null
+  const more = snapshot.copiesMore ?? 0
+  return h('section', { className: 'health-copies' },
+    h('h3', { className: 'health-copies-title', textContent: 'Copies kept' }),
+    h('p', { className: 'muted', textContent: 'Setting records aside keeps a copy of grants.json in the integrations folder of your profile. Delete a copy there when you no longer want it.' }),
+    h('ul', { className: 'health-copies-list', role: 'list' }, ...copies.map((copy) => h('li', { textContent: copyWords(copy) }))),
+    more === 0 ? null : h('p', { className: 'muted', textContent: `${String(more)} older ${more === 1 ? 'copy' : 'copies'} are kept there too.` }))
 }
 
 export const healthView: PageView = {
@@ -141,7 +154,8 @@ export const healthView: PageView = {
         ? h('p', { className: 'health-ok', textContent: 'Everything is working.' })
         : null,
       kept.length === 0 ? null : h('ul', { className: 'health-cards health-kept', role: 'list' }, ...kept.map((site) => keptItem(site, ctx))),
-      cards.length === 0 ? null : h('ul', { className: 'health-cards', role: 'list' }, ...cards.map((card) => cardItem(card, ctx))))
+      cards.length === 0 ? null : h('ul', { className: 'health-cards', role: 'list' }, ...cards.map((card) => cardItem(card, ctx))),
+      copiesSection(ctx.snapshot))
   },
   leave: () => { asideDone = undefined }
 }

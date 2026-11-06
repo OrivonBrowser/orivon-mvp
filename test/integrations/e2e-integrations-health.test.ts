@@ -272,12 +272,15 @@ it('lists the site a record this version cannot read is kept for, with what it h
 
     await kept.getByRole('button', { name: /^Set aside the records kept for/ }).click()
     expect(await kept.locator('.btn.armed').textContent()).toBe('Press again to set aside')
+    const confirm = await kept.locator('.card-confirm').textContent() ?? ''
+    expect(confirm).toContain('It ends what the integrations it held were given')
+    expect(confirm).toContain('a newer version of Orivon will no longer find it in grants.json')
     expect(readFileSync(grants, 'utf8')).toBe(before)
     await kept.locator('.btn.armed').click()
 
     await page.locator('.health-done').waitFor()
     const said = await page.locator('.health-done').textContent() ?? ''
-    expect(said).toMatch(/^Set aside 1 record kept for https:\/\/kept\.example\. A copy of the file that held it is kept as grants\.set-aside-\d+\.json in the integrations folder of your profile\.$/)
+    expect(said).toMatch(/^Set aside 1 record kept for https:\/\/kept\.example, and took back what the integrations it held were given\. A copy of the file that held it is kept as grants\.set-aside-\d+\.json in the integrations folder of your profile\.$/)
     expect(await waitFor(async () => (await page.locator('.kept-card').count()) === 0)).toBe(true)
     // What else is not working is not the record's to say: the words of a clean page and the dot follow the cards that remain.
     const others = await page.locator('.health-card').count()
@@ -287,6 +290,8 @@ it('lists the site a record this version cannot read is kept for, with what it h
     const copy = readdirSync(join(dir, 'integrations')).find((name) => /^grants\.set-aside-\d+\.json$/.test(name))
     expect(copy).toBeDefined()
     expect(said).toContain(copy as string)
+    // The copy is listed afterwards, so the person can find it later and delete it by hand.
+    expect(await page.locator('.health-copies-list li').allTextContents()).toEqual([expect.stringContaining(copy as string)])
     expect(readFileSync(join(dir, 'integrations', copy as string), 'utf8')).toBe(before)
     expect(readFileSync(grants, 'utf8')).not.toContain('future')
     expect(mainOutput(app)).not.toContain('uncaught exception')

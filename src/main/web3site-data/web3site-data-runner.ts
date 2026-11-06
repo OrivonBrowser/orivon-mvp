@@ -15,7 +15,10 @@ import { forgetServingFor, holdsFsGrant, isOriginServedFromCacheSync } from '../
 import { codeFactsOf, connectionsRefresherOf } from '../consent/code-grant-facts.js'
 import { isIntegrationHost } from '../integration-host/host-view.js'
 import { extensionsCarriedFrom } from '../integrations/carried-extensions.js'
+import { createConnectionsOwed } from '../integrations/connections-owed.js'
 import { keptPrincipal } from '../integrations/held-principal.js'
+import { setAsideKept } from '../integrations/kept-set-aside.js'
+import { keptSetAsideDeps } from '../integrations/kept-set-aside-deps.js'
 import { librariesOf, providedBy } from '../integrations/install-entry-points.js'
 import { siteExtensionsOf } from '../install/site-extensions.js'
 import { formatOriginForDisplay } from '../consent/grant-prompt-origin.js'
@@ -93,8 +96,8 @@ export function web3siteDataDomainFor (services: ShellServices, ctx: SubsystemCo
   // The origins whose permissions step failed in this delete: their address choices stay with the grants.
   const permissionsFailed = new Set<string>()
 
-  // The integrations a Delete removed whose wallet connections it could not forget yet, by site: the next Delete of the site still forgets them.
-  const connectionsOwed = new Map<string, string[]>()
+  // The integrations a Delete removed whose wallet connections it could not forget yet, by site: the next Delete of the site still forgets them, after a restart too.
+  const connectionsOwed = createConnectionsOwed({ userData: services.isPrivate ? undefined : userDataPath })
 
   // The steps of one Delete, built for what the person ticked: an integration or an extension that was not ticked stays in the browser.
   // The libraries the question named are the only ones the Delete releases: one an install adds while it waits its turn, or after the question was shown, is not the Delete's.
@@ -108,6 +111,8 @@ export function web3siteDataDomainFor (services: ShellServices, ctx: SubsystemCo
       forgetCodeFiles,
       connections: () => walletServices()?.connections,
       owed: connectionsOwed,
+      setAsideChosen: choice.keptRecords,
+      setAside: async (origin) => await setAsideKept(keptSetAsideDeps(ctx), origin, { release: false }),
       permissionsFailed,
       broker: () => ctx.broker,
       ...installBackedDeps(() => ctx.integrationInstall, libraries)
@@ -222,7 +227,8 @@ export function web3siteDataDomainFor (services: ShellServices, ctx: SubsystemCo
       private: services.isPrivate,
       providedIntegrations: addedBy(origin).map(({ id, name, typeWords }) => ({ id, name, typeWords })),
       providedExtensions: carriedBy(origin).map(({ id, name }) => ({ id, name, typeWords: 'extension' })),
-      libraries: ctx.integrations === undefined ? [] : librariesOf(ctx.integrations, origin)
+      libraries: ctx.integrations === undefined ? [] : librariesOf(ctx.integrations, origin),
+      keptRecords: ctx.integrations === undefined || services.isPrivate ? 0 : ctx.integrations.keptHoldOf(origin).records
     }),
     openFolder: async (origin) => {
       if (services.isPrivate) return { ok: false, reason: 'A private window deletes its files when it closes' }

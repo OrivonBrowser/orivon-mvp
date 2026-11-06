@@ -1,7 +1,7 @@
 // What a person is told when a record this version of Orivon cannot read holds a site's integrations, and the way out of it. A record of
 // grants.json can be set aside from the Health view of the Integrations page, which copies the file first; a row of installed.json cannot be,
 // so no words here promise that for one.
-import type { KeptSite } from './grant-store.js'
+import type { KeptSite } from './kept-grants.js'
 import type { KeptHold } from './integrations-service.js'
 
 /** The summary of the report note for records this version cannot read that are kept for a site: fixed words that name no site. */
@@ -24,26 +24,60 @@ export function keptBundleWords (origin: string, kind: KeptBundleKind): string {
   return `${holds} ${BUNDLE_WAY}`
 }
 
-/** What a person is told before removing an integration of a site whose files a kept record holds: the files stay, and the integration is not added back while the site serves other files. */
-export const KEPT_REMOVE_WARNING = 'A record this version of Orivon cannot read runs from the files of this site. Removing this integration leaves those files as they are, and adding it back is refused while the site serves other files.'
+/** What a person is told before removing an integration that runs from the files of a site whose files a kept record holds: the files stay, the integration is not added back while the site serves other files, and the way out. */
+export const KEPT_REMOVE_WARNING = `A record this version of Orivon cannot read runs from the files of this site. Removing this integration leaves those files as they are, and adding it back is refused while the site serves other files. To free the files, ${SET_ASIDE_WAY}.`
 
 /**
  * Why a site's own integration does not run for it: a record this version cannot read holds it. `named` says the record names this integration, which
  * an install of it is refused for; a record that names the site alone leaves an install open unless it holds the site's files or a row of installed.json holds it too.
+ * Setting the record aside ends what the integration was given, so the site asks again.
  */
 export function onTheFlyHeldWords (hold: KeptHold, named: boolean): string {
   const base = 'A record this version of Orivon cannot read holds this integration, so it does not run for this site.'
   if (hold.records === 0 || hold.rows) return `${base} The record stays until a version of Orivon that can read it changes it.`
   const install = !named && !hold.bundle ? ' Adding it to the browser runs it for every site instead.' : ''
-  return `${base} To run it for this site, ${SET_ASIDE_WAY}.${install}`
+  return `${base} To let the site offer it again, ${SET_ASIDE_WAY}.${install}`
+}
+
+const THEY = (many: boolean): string => many ? 'they' : 'it'
+const THEM = (many: boolean): string => many ? 'them' : 'it'
+
+/** The other sites a record kept for this one names, as a clause that says setting it aside takes it from their cards too; empty when it names none. */
+function alsoWords (site: KeptSite): string {
+  if (site.alsoFor.length === 0) return ''
+  const others = site.alsoFor.join(', ')
+  return ` A record kept for this site also names ${others}: setting it aside takes it from ${site.alsoFor.length === 1 ? 'that site\'s card' : 'their cards'} too.`
 }
 
 /** What the Health view tells a person about a site that records this version cannot read are kept for: what they hold, and the way out. */
 export function keptSiteWords (site: KeptSite, rows: boolean): string {
   const many = site.records !== 1
-  const them = many ? 'them' : 'it'
   const count = `${String(site.records)} ${many ? 'records' : 'record'}`
-  const holds = `${count} that this version of Orivon cannot read ${many ? 'are' : 'is'} kept for this site. This version leaves ${them} as written and acts on nothing ${many ? 'they name' : 'it names'}: an integration of the site ${many ? 'they hold' : 'it holds'} does not run for the site${site.bundle ? ', and the files the site runs from stay as they are' : ''}.`
+  const holds = `${count} that this version of Orivon cannot read ${many ? 'are' : 'is'} kept for this site. This version leaves ${THEM(many)} as written and acts on nothing ${THEY(many)} name${many ? '' : 's'}: an integration of the site ${THEY(many)} hold${many ? '' : 's'} does not run for the site${site.bundle ? ', and the files the site runs from stay as they are' : ''}.`
   const installed = rows ? ' An installed integration of this site that this version cannot read stays too, and cannot be set aside here.' : ''
-  return `${holds}${installed} If a newer version of Orivon wrote ${them}, that version may read ${them}. Otherwise set ${them} aside: a copy of grants.json is kept first.`
+  return `${holds}${installed}${alsoWords(site)} If a newer version of Orivon wrote ${THEM(many)}, that version may read ${THEM(many)}. Otherwise set ${THEM(many)} aside: a copy of grants.json is kept first.`
 }
+
+/** What the person is told once they press 'Set aside' and before the press that does it: what it ends, and that a newer version of Orivon will not find the records either. */
+export function keptSiteConfirm (site: KeptSite): string {
+  const many = site.records !== 1
+  return `Press again to set ${THEM(many)} aside. A copy of grants.json is kept first. It ends what the integrations ${THEY(many)} held were given (their grants, their use of an Account and the choice to run them for the site), and a newer version of Orivon will no longer find ${THEM(many)} in grants.json.${alsoWords(site)}`
+}
+
+/** The summary of a report note with a number after it, so that two sites, or two integrations, have a note each though a report names neither. */
+export const numbered = (summary: string, nth: number): string => `${summary} (${String(nth)})`
+
+/** The numbers sites or integrations are given in the order they are first noted in a run; the same key keeps its number. Beyond the bound they share the last. */
+export class Ordinals {
+  private readonly seen = new Map<string, number>()
+
+  of (key: string): number {
+    const earlier = this.seen.get(key)
+    if (earlier !== undefined) return earlier
+    const next = Math.min(this.seen.size + 1, MAX_NUMBERED)
+    if (this.seen.size < MAX_NUMBERED) this.seen.set(key, next)
+    return next
+  }
+}
+
+const MAX_NUMBERED = 99

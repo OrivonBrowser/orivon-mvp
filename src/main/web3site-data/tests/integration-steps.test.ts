@@ -1,9 +1,14 @@
+import { mkdirSync, mkdtempSync, readFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import type { CodeGrantPlan } from '../../../broker/use-contracts.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { INTEGRATION_LIST_CODE } from '../../dashboard/dashboard-commands.js'
+import { CONNECTIONS_OWED_FILE, createConnectionsOwed } from '../../integrations/connections-owed.js'
+import type { ConnectionsOwed } from '../../integrations/connections-owed.js'
 import { deleteSiteData, permissionsStep } from '../delete-site-data.js'
-import type { DeletePlan, IntegrationRemoval } from '../delete-site-data.js'
+import type { DeletePlan, IntegrationRemoval, SetAsideDone } from '../delete-site-data.js'
 import { deleteStepsOf } from '../delete-plan.js'
 import { installBackedDeps, integrationSteps, namedLibraries, sharedLibrariesStep, sparedCopies } from '../integration-steps.js'
 
@@ -47,7 +52,11 @@ interface Options {
   /** The file of wallet connections could not be read: the wallet refuses to forget anything. */
   readonly connectionsUnread?: boolean
   /** The principals of removed integrations whose records are still owed, shared by the Deletes of one run. */
-  readonly owed?: Map<string, string[]>
+  readonly owed?: ConnectionsOwed
+  /** The Delete question left the records of the site this version cannot read ticked, and this is how setting them aside ends. */
+  readonly setAside?: SetAsideDone
+  /** Called when the plan sets the records aside, with the steps done before it. */
+  readonly onSetAside?: () => void
 }
 
 function rig (options: Options = {}) {
@@ -81,7 +90,9 @@ function rig (options: Options = {}) {
     principalsKeepingFor: () => [ORIGIN, principalOf(SCORE), principalOf(DASH), principalOf(FEED), ...options.keeping ?? []],
     forgetCodeFiles,
     connections: () => connections,
-    owed: options.owed ?? new Map(),
+    owed: options.owed ?? createConnectionsOwed({ userData: undefined }),
+    setAsideChosen: options.setAside !== undefined,
+    setAside: async () => { calls.push('set aside'); options.onSetAside?.(); return options.setAside ?? { ok: true } },
     permissionsFailed,
     broker: () => broker as never,
     remove,
@@ -172,36 +183,45 @@ describe('what a Delete forgets of the wallet connections and address choices', 
 
 describe('what a Delete does while the file of wallet connections could not be read', () => {
   const RESTART = /restart Orivon/
+  const profileDir = (): string => mkdtempSync(join(tmpdir(), 'orivon-owed-'))
   const first = async (options: Options = {}) => {
     const error = quiet()
-    const owed = options.owed ?? new Map<string, string[]>()
+    const owed = options.owed ?? createConnectionsOwed({ userData: undefined })
     const made = rig({ chosen: [SCORE, FEED], connectionsUnread: true, ...options, owed })
     const report = await deleteSiteData(made.plan, ORIGIN)
     error.mockRestore()
     return { ...made, owed, report }
   }
 
-  it('tells the person to restart and offers no Try again: a second Delete in the same run cannot read the file either', async () => {
+  it('tells the person to restart and open the site again, and offers no Try again: a second Delete in the same run cannot read the file either', async () => {
     const { report, remove } = await first()
     expect(report).toMatchObject({ ok: false, failed: [], later: [expect.stringMatching(RESTART)] })
     expect(report.ok ? '' : report.later?.join(' ')).not.toMatch(/Try again/i)
+    expect(report.ok ? '' : report.later?.join(' ')).toMatch(/open the site once/)
     expect(remove).toHaveBeenCalledTimes(2)
   })
 
-  it('does not lose the connections of the integrations it removed: a later Delete forgets them once the file is read', async () => {
-    const { owed } = await first()
-    expect(owed.get(ORIGIN)).toEqual([principalOf(SCORE), principalOf(FEED)])
-    const later = rig({ owed, entries: [] })
+  it('does not lose the connections of the integrations it removed across a restart: the Delete after it forgets them, though a record leaves the site\'s integrations unclear', async () => {
+    const userData = profileDir()
+    mkdirSync(join(userData, 'integrations'), { recursive: true })
+    await first({ owed: createConnectionsOwed({ userData }), unread: { principals: [], unnamed: true } })
+    expect(JSON.parse(readFileSync(join(userData, 'integrations', CONNECTIONS_OWED_FILE), 'utf8'))).toEqual({ version: 1, sites: { [ORIGIN]: [principalOf(SCORE), principalOf(FEED)] } })
+    // The restart: nothing is held in memory, the wallet reads its file now, the site is opened and deleted again, and the record still names no integration.
+    const owed = createConnectionsOwed({ userData })
+    const later = rig({ owed, entries: [], unread: { principals: [], unnamed: true } })
     expect(await deleteSiteData(later.plan, ORIGIN)).toEqual({ ok: true, failed: [] })
-    expect(later.connections.forgetPrincipals).toHaveBeenCalledExactlyOnceWith([principalOf(SCORE), principalOf(FEED)])
-    expect(owed.has(ORIGIN)).toBe(false)
+    expect(later.connections.forgetPrincipals).toHaveBeenCalledWith([principalOf(SCORE), principalOf(FEED)])
+    expect(owed.of(ORIGIN)).toEqual([])
+    expect(createConnectionsOwed({ userData }).of(ORIGIN)).toEqual([])
   })
 
-  it('keeps owing them while the file still cannot be read', async () => {
-    const { owed } = await first()
-    const again = await first({ owed, entries: [] })
+  it('keeps owing them, on disk too, while the file still cannot be read', async () => {
+    const userData = profileDir()
+    mkdirSync(join(userData, 'integrations'), { recursive: true })
+    await first({ owed: createConnectionsOwed({ userData }) })
+    const again = await first({ owed: createConnectionsOwed({ userData }), entries: [] })
     expect(again.report).toMatchObject({ ok: false, failed: [], later: [expect.stringMatching(RESTART)] })
-    expect(owed.get(ORIGIN)).toEqual([principalOf(SCORE), principalOf(FEED)])
+    expect(createConnectionsOwed({ userData }).of(ORIGIN)).toEqual([principalOf(SCORE), principalOf(FEED)])
   })
 
   it('still names the step when the wallet fails for another reason', async () => {
@@ -210,6 +230,50 @@ describe('what a Delete does while the file of wallet connections could not be r
     made.connections.forgetPrincipals.mockImplementation(() => { throw new Error('the address choices could not be forgotten') })
     expect(await deleteSiteData(made.plan, ORIGIN)).toEqual({ ok: false, failed: ['wallet connections of the integrations removed'] })
     error.mockRestore()
+  })
+})
+
+describe('what a Delete does with the records of the site this version cannot read', () => {
+  it('sets them aside first, before any other step, when the question left them ticked', async () => {
+    const { plan, calls } = rig({ setAside: { ok: true }, chosen: [SCORE] })
+    expect(await deleteSiteData(plan, ORIGIN)).toEqual({ ok: true, failed: [] })
+    expect(calls[0]).toBe('set aside')
+    expect(calls.filter((call) => call === 'set aside')).toHaveLength(1)
+  })
+
+  it('leaves them alone when the person unticked them', async () => {
+    const { plan, calls } = rig()
+    await deleteSiteData(plan, ORIGIN)
+    expect(calls).not.toContain('set aside')
+  })
+
+  it('names the step when they could not be set aside, and goes on with the rest as an unticked Delete would', async () => {
+    const error = quiet()
+    const { plan, calls } = rig({ setAside: { ok: false, reason: 'not-saved', detail: 'the disk refused' } })
+    const report = await deleteSiteData(plan, ORIGIN)
+    error.mockRestore()
+    expect(report).toEqual({ ok: false, failed: ['the records this version of Orivon cannot read, set aside'] })
+    expect(calls.some((call) => call.startsWith('forget '))).toBe(true)
+  })
+
+  it('names the step when they were set aside and not everything they held was forgotten', async () => {
+    const error = quiet()
+    const { plan } = rig({ setAside: { ok: true, leftover: 'the choice' } })
+    expect(await deleteSiteData(plan, ORIGIN)).toEqual({ ok: false, failed: ['the records this version of Orivon cannot read, set aside'] })
+    error.mockRestore()
+  })
+
+  it('takes none of it as a failure when the site had none by then, or in a private window', async () => {
+    expect(await deleteSiteData(rig({ setAside: { ok: false, reason: 'unknown-entry' } }).plan, ORIGIN)).toEqual({ ok: true, failed: [] })
+    expect(await deleteSiteData(rig({ setAside: { ok: false, reason: 'private-session' } }).plan, ORIGIN)).toEqual({ ok: true, failed: [] })
+  })
+
+  it('forgets the connections of what the records held once they are gone: the step that spares the principals of installed things no longer spares theirs', async () => {
+    const GHOST = `integration:${ORIGIN}#ghost`
+    let unread = { principals: [GHOST] as readonly string[], unnamed: false }
+    const { plan, connections } = rig({ setAside: { ok: true }, onSetAside: () => { unread = { principals: [], unnamed: false } }, get unread () { return unread } })
+    await deleteSiteData(plan, ORIGIN)
+    expect(connections.forget).toHaveBeenCalledExactlyOnceWith(ORIGIN, [principalOf(SCORE), principalOf(DASH), principalOf(FEED)])
   })
 })
 

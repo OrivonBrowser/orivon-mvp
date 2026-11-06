@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { countOf, dropIndex, groupsOf, healthCard, healthWords, loadSources, mixDetail, movedWords, needsAttention, nudgedIndex, offersControls, placeKey, problemRows, refusalWords, rowKey, rowsOf, servedRowsOf, setAsideRefusalWords, setAsideWords, showsRemove, turnedOffWords, typeNoun } from '../model.js'
+import { copyWords, countOf, dropIndex, groupsOf, healthCard, healthWords, loadSources, mixDetail, movedWords, needsAttention, nudgedIndex, offersControls, placeKey, problemRows, refusalWords, rowKey, rowsOf, servedRowsOf, setAsideRefusalWords, setAsideWords, showsRemove, turnedOffWords, typeNoun } from '../model.js'
 import type { IntegrationGroup, IntegrationRow, Snapshot } from '../types.js'
 
 function row (id: string, key: string, order: number, extra: Partial<IntegrationRow> = {}): IntegrationRow {
@@ -110,7 +110,7 @@ describe('needsAttention', () => {
 })
 
 describe('records this version cannot read, in the Health view', () => {
-  const kept = { origin: 'https://site.example', records: 2, words: 'two records are kept' }
+  const kept = { origin: 'https://site.example', records: 2, words: 'two records are kept', confirm: 'Press again.' }
 
   it('need the person like a failing row does, though no row is listed for them', () => {
     expect(needsAttention({ rows: [], groups: [], gaps: [], kept: [kept] })).toBe(true)
@@ -118,10 +118,21 @@ describe('records this version cannot read, in the Health view', () => {
     expect(needsAttention({ rows: [], groups: [], gaps: [] })).toBe(false)
   })
 
-  it('say after a set-aside how many records went, for which site, and where the copy of the file is', () => {
-    expect(setAsideWords('https://site.example', 2, 'grants.set-aside-7.json')).toBe('Set aside 2 records kept for https://site.example. A copy of the file that held them is kept as grants.set-aside-7.json in the integrations folder of your profile.')
+  it('say after a set-aside how many records went, for which site, what was taken back, and where the copy of the file is', () => {
+    expect(setAsideWords('https://site.example', 2, 'grants.set-aside-7.json')).toBe('Set aside 2 records kept for https://site.example, and took back what the integrations they held were given. A copy of the file that held them is kept as grants.set-aside-7.json in the integrations folder of your profile.')
     expect(setAsideWords('https://site.example', 1, 'grants.set-aside-7.json')).toContain('Set aside 1 record kept for')
     expect(setAsideWords('https://site.example', 1, 'grants.set-aside-7.json')).toContain('held it')
+  })
+
+  it('say when what the site left behind could not be removed, and when not everything the records held could be taken back', () => {
+    expect(setAsideWords('https://site.example', 1, 'c.json', { release: 'stuck' })).toContain('tries again when it starts')
+    expect(setAsideWords('https://site.example', 1, 'c.json', { release: 'unfinished' })).toContain('does not try again when it starts')
+    expect(setAsideWords('https://site.example', 1, 'c.json', { release: 'released' })).not.toContain('left behind')
+    expect(setAsideWords('https://site.example', 1, 'c.json', { leftover: 'the choice' })).toContain('Not everything those integrations were given could be taken back')
+  })
+
+  it('list a copy by its file name and the time it was made', () => {
+    expect(copyWords({ name: 'grants.set-aside-1700000000000.json', at: 1700000000000 })).toBe('grants.set-aside-1700000000000.json (2023-11-14 22:13 UTC)')
   })
 
   it('say in their own words why nothing was set aside, never of an integration', () => {

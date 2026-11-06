@@ -7,7 +7,7 @@ import { setProblemNoter } from '../../diagnostics/problem-hook.js'
 import type { NewProblem } from '../../diagnostics/problem-notes.js'
 import { createIntegrationsService } from '../integrations-service.js'
 import type { IntegrationsService } from '../integrations-service.js'
-import { KEPT_RECORDS_NOTE } from '../kept-words.js'
+import { KEPT_RECORDS_NOTE, numbered } from '../kept-words.js'
 import type { PageList } from '../page-rows.js'
 import { builtIn, profile } from './support.js'
 
@@ -45,6 +45,50 @@ describe('the integrations domain: records this version cannot read', () => {
     expect(list.kept?.[0]).toMatchObject({ origin: KEPT_ORIGIN, records: 1 })
     expect(list.kept?.[0]?.words).toContain('set it aside')
     expect(list.kept?.[0]?.words).toContain('a copy of grants.json is kept first')
+    expect(list.kept?.[0]?.confirm).toContain('a newer version of Orivon will no longer find it in grants.json')
+    expect(list.kept?.[0]?.confirm).toContain('their grants, their use of an Account and the choice to run them for the site')
+  })
+
+  it('gives each kept site a note of its own in the report, which the other sites\' notes do not share', async () => {
+    const userData = profile()
+    mkdirSync(join(userData, 'integrations'), { recursive: true })
+    writeFileSync(join(userData, 'integrations', 'grants.json'), `{"version":1,"grants":[${kept('one')},${kept('two').replaceAll(KEPT_ORIGIN, 'https://other.example')}]}`)
+    const noted: NewProblem[] = []
+    setProblemNoter((problem) => { noted.push(problem); return String(noted.length) })
+    await listOf(domainOver(open(userData)))
+    expect(noted.map((problem) => problem.summary)).toEqual([numbered(KEPT_RECORDS_NOTE, 1), numbered(KEPT_RECORDS_NOTE, 2)])
+    expect(new Set(noted.map((problem) => problem.summary)).size).toBe(2)
+  })
+
+  it('says on the card of a site that a record it shares with another site goes from that site\'s card too', async () => {
+    const userData = profile()
+    mkdirSync(join(userData, 'integrations'), { recursive: true })
+    writeFileSync(join(userData, 'integrations', 'grants.json'), `{"version":1,"grants":[{"principal":"integration:https://other.example#two","origin":"${KEPT_ORIGIN}","declarationId":"zzz","type":"teleport"}]}`)
+    const list = await listOf(domainOver(open(userData)))
+    const card = list.kept?.find((site) => site.origin === KEPT_ORIGIN)
+    expect(card?.words).toContain('also names https://other.example')
+    expect(card?.confirm).toContain('also names https://other.example')
+    expect(list.kept?.find((site) => site.origin === 'https://other.example')?.words).toContain(`also names ${KEPT_ORIGIN}`)
+  })
+
+  it('lists the copies the set-asides kept, newest first, once there are some', async () => {
+    const { userData, service } = withKept()
+    mkdirSync(join(userData, 'integrations'), { recursive: true })
+    writeFileSync(join(userData, 'integrations', 'grants.set-aside-5.json'), '{}')
+    const ask = domainOver(service)
+    expect((await listOf(ask)).copies).toEqual([{ name: 'grants.set-aside-5.json', at: 5 }])
+    const reply = await ask({ type: 'setAsideKept', origin: KEPT_ORIGIN }) as { copy: string }
+    expect((await listOf(ask)).copies?.map((copy) => copy.name)).toEqual([reply.copy, 'grants.set-aside-5.json'])
+  })
+
+  it('answers what the set-aside of the shell did beyond the file: the release of the site, and what could not be taken back', async () => {
+    const { service } = withKept()
+    const domain = integrationsDomain({ service, modules: [], setAside: async () => ({ ok: true, records: 1, copy: 'grants.set-aside-9.json', freed: 2, release: 'stuck', leftover: 'the choice' }) })
+    expect(await domain.handle({ type: 'setAsideKept', origin: KEPT_ORIGIN }, caller)).toEqual({ ok: true, copy: 'grants.set-aside-9.json', records: 1, release: 'stuck', leftover: 'the choice' })
+    const refused = integrationsDomain({ service, modules: [], setAside: async () => ({ ok: false, reason: 'unavailable' }) })
+    expect(await refused.handle({ type: 'setAsideKept', origin: KEPT_ORIGIN }, caller)).toEqual({ ok: false, reason: 'unavailable' })
+    const notSaved = integrationsDomain({ service, modules: [], setAside: async () => ({ ok: false, reason: 'not-saved' }) })
+    expect(await notSaved.handle({ type: 'setAsideKept', origin: KEPT_ORIGIN }, caller)).toEqual({ ok: false, reason: 'not-saved' })
   })
 
   it('notes them once in the report for each site, in words that name no site', async () => {
@@ -55,7 +99,7 @@ describe('the integrations domain: records this version cannot read', () => {
       await listOf(ask)
       await listOf(ask)
       expect(noted).toHaveLength(1)
-      expect(noted[0]).toMatchObject({ area: 'integration', code: 'grants-kept', summary: KEPT_RECORDS_NOTE })
+      expect(noted[0]).toMatchObject({ area: 'integration', code: 'grants-kept', summary: numbered(KEPT_RECORDS_NOTE, 1) })
       expect(noted[0]?.summary).not.toContain('site.example')
       await listOf(domainOver(open()))
       expect(noted).toHaveLength(1)

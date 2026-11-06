@@ -80,6 +80,14 @@ export interface KeptSite {
   readonly origin: string
   readonly records: number
   readonly words: string
+  /** What the second press of 'Set aside' says it does. */
+  readonly confirm: string
+}
+
+/** A copy of grants.json that an earlier set-aside kept, by its file name and when it was made (milliseconds since the epoch). */
+export interface SetAsideCopy {
+  readonly name: string
+  readonly at: number
 }
 
 export interface Snapshot {
@@ -88,6 +96,10 @@ export interface Snapshot {
   readonly gaps: readonly IntegrationGap[]
   /** The sites records this version cannot read are kept for; absent when none is. */
   readonly kept?: readonly KeptSite[]
+  /** The copies of grants.json that set-asides kept, the newest first; absent when there are none. */
+  readonly copies?: readonly SetAsideCopy[]
+  /** How many older copies `copies` leaves out. */
+  readonly copiesMore?: number
   /** Whether every Web3 Score provider that is on is asked; absent when this build has no switch for it. */
   readonly scoreMix?: boolean
 }

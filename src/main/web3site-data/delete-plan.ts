@@ -25,6 +25,8 @@ export interface DeleteParts {
 export function deleteStepsOf (parts: DeleteParts): DeleteStep[] {
   const { integration } = parts
   return [
+    // First: the steps after it read what the records this version cannot read hold, and spare it, so the ones the person set aside are not spared.
+    integration.keptRecords,
     // Before the permissions step takes the site's grants: only a list the site held is given back to its dashboard.
     integration.dashboardHeld,
     // An allowed app's download goes on after its tab closes and would pin the site again once the rest was deleted.

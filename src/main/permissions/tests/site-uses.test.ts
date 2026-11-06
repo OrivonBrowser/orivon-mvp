@@ -150,6 +150,11 @@ describe('bringsRows', () => {
     ])
   })
 
+  it('does not carry them on a row the site does not run on the fly, whatever the receiver says: the words are about the site running it', () => {
+    const everything = (): string => 'A record holds it.'
+    expect(bringsRows(ORIGIN, [score, search], new Set(), true, undefined, undefined, everything).some((row) => row.held !== undefined)).toBe(false)
+  })
+
   it('leaves out what is installed from this site already, and not what another site installed under the same id', () => {
     expect(bringsRows(ORIGIN, [score, search], new Set([`${ORIGIN}#score`]), true).map((row) => row.id)).toEqual(['search'])
     expect(bringsRows(ORIGIN, [score], new Set(['https://other.example#score']), true).map((row) => row.id)).toEqual(['score'])

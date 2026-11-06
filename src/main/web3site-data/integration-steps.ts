@@ -7,12 +7,13 @@ import { principalKind } from '../../broker/policy/principal.js'
 import { restoreListGrant } from '../dashboard/dashboard-commands.js'
 import { holdsListGrant } from '../dashboard/list-grant.js'
 import { installedFrom, libraryIdsOf, providedBy } from '../integrations/install-entry-points.js'
+import type { ConnectionsOwed } from '../integrations/connections-owed.js'
 import type { IntegrationInstall } from '../integrations/integration-install.js'
 import type { IntegrationsService } from '../integrations/integrations-service.js'
 import type { LibraryStore } from '../libraries/library-store.js'
 import type { Connections } from '../wallet/connections.js'
-import { dashboardHeldStep, integrationsStep, keptDashboardStep, keptFilesStep, releasedStep, removedConnectionsStep, removedFilesStep, walletConnectionsStep } from './delete-site-data.js'
-import type { DeleteStep, IntegrationRemoval } from './delete-site-data.js'
+import { dashboardHeldStep, integrationsStep, keptDashboardStep, keptFilesStep, keptRecordsStep, releasedStep, removedConnectionsStep, removedFilesStep, walletConnectionsStep } from './delete-site-data.js'
+import type { DeleteStep, IntegrationRemoval, SetAsideDone } from './delete-site-data.js'
 import type { Release } from '../integrations/remove-integration.js'
 
 export interface IntegrationStepsDeps {
@@ -25,10 +26,15 @@ export interface IntegrationStepsDeps {
   readonly forgetCodeFiles: (principal: string) => Promise<void>
   readonly connections: () => Pick<Connections, 'forget' | 'forgetPrincipals' | 'marksUnknown'> | undefined
   /**
-   * The principals of removed integrations whose connections and address choices are not forgotten yet, by site. Kept by the caller beyond one Delete: an
-   * entry goes only once the wallet forgot them, so a later Delete of the site still reaches the records of integrations an earlier one removed.
+   * The principals of removed integrations whose connections and address choices are not forgotten yet, by site. Kept by the caller beyond one Delete, and on
+   * disk beyond one run: an entry goes only once the wallet forgot them, so a later Delete of the site still reaches the records of integrations an earlier one
+   * removed, after a restart and whether or not a record this version cannot read leaves the site's other integrations unclear.
    */
-  readonly owed: Map<string, string[]>
+  readonly owed: ConnectionsOwed
+  /** Whether the person left the records of the site this version cannot read ticked: they are set aside, with a copy kept, before anything else is forgotten. */
+  readonly setAsideChosen: boolean
+  /** Sets the records kept for a site aside, taking back what they held. Without the release: the steps of the Delete do that. */
+  readonly setAside: (origin: string) => Promise<SetAsideDone>
   /** The origins whose permissions step failed in this delete: their address choices stay with the grants. */
   readonly permissionsFailed: Set<string>
   readonly broker: () => Pick<Broker, 'use'> | undefined
@@ -97,6 +103,8 @@ export function sharedLibrariesStep (deps: SharedLibrariesDeps): DeleteStep {
 }
 
 export interface IntegrationSteps {
+  /** Sets aside the records of the site this version cannot read, when the question left them ticked. Runs first: every step after it reads what the records hold. */
+  readonly keptRecords: DeleteStep
   /** Notes whether the site held the list its dashboard reads, before the permissions step takes the site's grants: only what it held is given back. Runs first. */
   readonly dashboardHeld: DeleteStep
   /** Forgets what the site's own code kept in the IPFS node, never what an installed integration kept: its removal lets go of that. */
@@ -139,6 +147,7 @@ export function integrationSteps (deps: IntegrationStepsDeps): IntegrationSteps 
   const filesRemain = new Set<string>()
   const listHeld = new Set<string>()
   return {
+    keptRecords: keptRecordsStep(deps.setAsideChosen, deps.setAside),
     dashboardHeld: dashboardHeldStep((origin) => {
       const broker = deps.broker()
       if (broker !== undefined && holdsListGrant(broker.use.granted(origin))) listHeld.add(origin)
@@ -163,17 +172,17 @@ export function integrationSteps (deps: IntegrationStepsDeps): IntegrationSteps 
       chosen: deps.chosen,
       remove: deps.remove,
       removed: (origin, { principal }, result) => {
-        if (principal !== undefined) deps.owed.set(origin, [...new Set([...deps.owed.get(origin) ?? [], principal])])
+        if (principal !== undefined && !deps.owed.add(origin, [principal])) console.warn(`[integrations] the connections owed for ${principal} could not be written down, so a restart forgets them`)
         if (result.keptFilesRemain === true) filesRemain.add(origin)
       }
     }),
     released: releasedStep(deps.releaseIfLast),
     removedConnections: removedConnectionsStep((origin) => {
-      const principals = deps.owed.get(origin) ?? []
+      const principals = deps.owed.of(origin)
       if (principals.length === 0) return
       deps.connections()?.forgetPrincipals(principals)
-      // Only once the wallet forgot them: a failure leaves them owed to the next Delete of the site.
-      deps.owed.delete(origin)
+      // Only once the wallet forgot them: a failure leaves them owed to the next Delete of the site, in this run and after a restart.
+      deps.owed.drop(origin)
     }, connectionsUnread),
     removedFiles: removedFilesStep(filesRemain),
     keptDashboard: keptDashboardStep((origin) => {

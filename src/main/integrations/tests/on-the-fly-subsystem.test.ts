@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { App } from 'electron'
 import { describe, expect, it, vi } from 'vitest'
@@ -10,7 +10,10 @@ import { createSubsystemContext, publishBroker, publishIntegrations, publishLoad
 import type { SubsystemContext } from '../../registry.js'
 import { createAccountSpecificGrants } from '../../wallet/account-specific-grant.js'
 import type { AccountSpecificGrants } from '../../wallet/account-specific-grant.js'
+import { keptPrincipal } from '../held-principal.js'
 import { createIntegrationsService } from '../integrations-service.js'
+import { setAsideKept } from '../kept-set-aside.js'
+import type { KeptSetAsideDeps } from '../kept-set-aside.js'
 import { ORIGIN, installed, nodeDeclaration, profile } from './support.js'
 
 // The wiring of the subsystem, not a stub built around the check it makes: the registry is the real service over a real profile, the choices are read from
@@ -39,10 +42,12 @@ interface Started {
 async function started (records: readonly string[], chosen: readonly string[], withInstalled: readonly string[] = [], declared: readonly Integration[] = []): Promise<Started> {
   const userData = profile()
   mkdirSync(join(userData, 'integrations'), { recursive: true })
-  writeFileSync(join(userData, 'integrations', 'grants.json'), `{"version":1,"grants":[${records.join(',')}]}`)
   writeFileSync(join(userData, 'integrations', 'on-the-fly.json'), JSON.stringify({ version: 1, sites: { [ORIGIN]: chosen.map(choice) } }))
+  const before = createIntegrationsService({ userData, privateSession: false, log: quiet })
+  for (const id of withInstalled) expect(before.install(installed(nodeDeclaration(id, ['BTC_PRICE_0_1']), 'BTC_PRICE_0_1')).ok).toBe(true)
+  const accepted = existsSync(join(userData, 'integrations', 'grants.json')) ? (JSON.parse(readFileSync(join(userData, 'integrations', 'grants.json'), 'utf8')) as { grants: unknown[] }).grants.map((record) => JSON.stringify(record)) : []
+  writeFileSync(join(userData, 'integrations', 'grants.json'), `{"version":1,"grants":[${[...accepted, ...records].join(',')}]}`)
   const integrations = createIntegrationsService({ userData, privateSession: false, log: quiet })
-  for (const id of withInstalled) expect(integrations.install(installed(nodeDeclaration(id, ['BTC_PRICE_0_1']), 'BTC_PRICE_0_1')).ok).toBe(true)
   const forgotten: string[] = []
   const accounts = createAccountSpecificGrants(null)
   wallet.services = { accountSpecific: accounts }
@@ -136,5 +141,67 @@ describe('the sites\' own integrations a grant record this build cannot read hol
     expect(offered).toEqual([])
     expect(noted).toHaveLength(1)
     expect(warned).toHaveLength(1)
+  })
+})
+
+describe('setting aside the records kept for a site after a Delete spared what they hold', () => {
+  const NONE = (): boolean => false
+
+  /** The deps of a set-aside as the shell wires them: the stores of the context, nothing stubbed around the checks. */
+  function depsOf (ctx: SubsystemContext, forgotten: string[], accounts: AccountSpecificGrants): KeptSetAsideDeps {
+    return {
+      integrations: () => ctx.integrations,
+      forgetGrants: (principal) => { forgotten.push(principal) },
+      dropAccountUse: (principal) => { accounts.dropPrincipal(principal) },
+      forgetChoice: (principal) => { ctx.onTheFly?.forgetChoice(principal) },
+      principalsOf: (site) => [...new Set([...ctx.onTheFly?.principalsOf(site) ?? [], ...accounts.ofOrigin(site).map((grant) => grant.principal as never)])]
+    }
+  }
+
+  async function afterTheDelete (record: string): Promise<{ ctx: SubsystemContext, forgotten: string[], accounts: AccountSpecificGrants, deps: KeptSetAsideDeps }> {
+    const made = await started([record], ['price'])
+    expect(made.accounts.grant(accountGrant(PRICE))).toBe(true)
+    // A Delete of the site: its own integrations are forgotten, and what a kept record holds is spared.
+    await made.ctx.onTheFly?.forget(ORIGIN)
+    made.accounts.forgetOrigin(ORIGIN, (principal) => made.ctx.integrations !== undefined && keptPrincipal(made.ctx.integrations, principal as never))
+    expect(made.forgotten).toEqual([])
+    expect(made.accounts.all()).toHaveLength(1)
+    return { ...made, deps: depsOf(made.ctx, made.forgotten, made.accounts) }
+  }
+
+  it('takes back the grants, the Account use and the choice of the integration the record named, so it does not run for the site on what the Delete spared', async () => {
+    const { ctx, forgotten, accounts, deps } = await afterTheDelete(keptNaming('price'))
+    const done = await setAsideKept(deps, ORIGIN, { release: false })
+    expect(done).toMatchObject({ ok: true, records: 1, freed: 1 })
+    expect(forgotten).toEqual([PRICE])
+    expect(accounts.all()).toEqual([])
+    pageTracker.recordPageOpened(ORIGIN)
+    try {
+      expect(ctx.onTheFly?.principalsOf(ORIGIN)).toEqual([])
+      expect(ctx.onTheFly?.providersFor('BTC_PRICE_0_1', ORIGIN, NONE)).toEqual([])
+    } finally {
+      pageTracker.recordPageClosed(ORIGIN)
+    }
+  })
+
+  it('does the same for every integration of the site that nothing holds when the record names a site and no integration', async () => {
+    const { ctx, forgotten, accounts, deps } = await afterTheDelete(keptNamingTheSite)
+    expect(await setAsideKept(deps, ORIGIN, { release: false })).toMatchObject({ ok: true, freed: 1 })
+    expect(forgotten).toEqual([PRICE])
+    expect(accounts.all()).toEqual([])
+    expect(ctx.onTheFly?.principalsOf(ORIGIN)).toEqual([])
+  })
+
+  it('ends the Account use and the grants of the one integration the record held, and touches none of an installed integration of the site', async () => {
+    const made = await started([keptNamingTheSite], ['price'], ['node'])
+    const node = `integration:${ORIGIN}#node`
+    expect(made.accounts.grant(accountGrant(PRICE))).toBe(true)
+    expect(made.accounts.grant(accountGrant(node))).toBe(true)
+    const dropped: string[] = []
+    const deps = depsOf(made.ctx, made.forgotten, made.accounts)
+    const done = await setAsideKept({ ...deps, dropAccountUse: (principal) => { dropped.push(principal); deps.dropAccountUse(principal) } }, ORIGIN, { release: false })
+    expect(done).toMatchObject({ ok: true, freed: 1 })
+    expect(made.forgotten).toEqual([PRICE])
+    expect(dropped).toEqual([PRICE])
   })
 })

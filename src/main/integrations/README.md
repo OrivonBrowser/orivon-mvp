@@ -37,6 +37,7 @@ checks, keeps and announces every change. The model, the changes and the record'
 | `payment-checks.ts` | the install rules of a payment integration: the routes it declares are routes the browser can carry out, no code that reaches the person's keys or payments, and every code it uses is one its sibling defines |
 | `install-refusals.ts` | the words and the code of every refusal an install makes |
 | `kept-words.ts`, `kept-bundle.ts` | what a person is told when a record this build cannot read holds a site's integrations or its files, and the way out; `keptBundleOf` and `movesKeptBundle` say whether a kept record holds the files of a site and whether a change would move them |
+| `kept-grants.ts`, `kept-set-aside.ts`, `kept-set-aside-deps.ts`, `kept-files.ts`, `connections-owed.ts` | the sites the records of `grants.json` this build cannot read are kept for, what each names, and the copies of the file a set-aside made (`kept-grants.ts`); the set-aside that also takes back what the records held, over injected stores (`kept-set-aside.ts`, wired to the shell in `kept-set-aside-deps.ts`); which entries a kept record's files bear on (`kept-files.ts`); and the Delete debt of wallet connections, kept beside the registry (`connections-owed.ts`) |
 | `account-checks.ts` | the install rules of an Account: keys held here or on a device mean no uses, keys held elsewhere mean exactly one network transport, the same for every descriptor, and nothing else; an Account that lists USB devices holds every key on the device and has no uses |
 | `planned-uses.ts`, `reach-checks.ts`, `reach-tables.ts` | the rows of the codes a declaration uses, the reach-class refusals, and the tables they read (the reach class of each type, the verdict on each official function) |
 | `wallet-code-checks.ts` | what an install holds a Crypto and an Address list to: the coins it can test (`walletCodeRefusals`), and `checkWalletCode`, which runs the vectors of `CRYPTO_RULES_0_1` and of the coin through the proxy the wallet uses over a test Account, and holds a list to the coin's keys and to the lists the build offers; one for any other coin is refused, and only a test build's install seam lets it in |
@@ -76,7 +77,7 @@ checks, keeps and announces every change. The model, the changes and the record'
 | `on-the-fly-subsystem.ts` | Publishes `ctx.onTheFly` over the loader, the broker, the standards, the host pool and the page tracker, holds the site's files in `integrations/on-the-fly-bundles/` (emptied at each start and quit), and hands the pool the source of an on-the-fly host |
 | `wallet-code-checks.ts` (`onTheFlyWalletRefusals`), `on-the-fly.ts` (`runningOf`) | A Crypto may be marked `onTheFly` only for a coin its own standard defines and only if it uses the Account and nothing that reaches out; `runningOf` says which integration a site runs now and for which declaration, which the Account's door reads at every call |
 
-**Tied to Electron?** Only `integrations-subsystem.ts`, `catalogue-subsystem.ts` and `on-the-fly-subsystem.ts`, which publish into the subsystem context (the second also hands `net.fetch` to the feeds), and
+**Tied to Electron?** Only `integrations-subsystem.ts`, `catalogue-subsystem.ts`, `on-the-fly-subsystem.ts` and `kept-set-aside-deps.ts`, which publish into or read off the subsystem context (the second also hands `net.fetch` to the feeds), and
 `revocation-subsystem.ts`, which starts the fetch and reads the list through `netFetchJson`, the route Orivon's own requests take.
 The rest is plain TypeScript over `node:fs` and runs under plain vitest; `integrations-domain.ts` takes the page bridge's types from
 [`../pages/internal-ipc.ts`](../pages/internal-ipc.ts) and nothing else of Electron.
@@ -325,12 +326,25 @@ library that would move the pin is refused. An update that needs the site's file
 The person is told what holds a site and has a way out that works. The report hears of the kept records at the start, and of each site when the Health view lists it (`grants-kept`, one note however often). The Health view lists each site a kept record names (`GrantStore.keptSites`, the
 words of `kept-words.ts`) with a button that sets its records aside after two presses; the site's Uses page says on each integration it brings that a
 kept record holds it, which a site run on the fly logs once and notes once in the report (`on-the-fly-held`); the entry's Actions section warns before
-Remove while a kept record holds the site's files (the files stay, and adding the integration back is refused while the site serves other files). Setting
-aside is `IntegrationsService.setAsideKept(origin)`: `GrantStore.setAsideKept` copies `grants.json` whole to `grants.set-aside-<time>.json` beside it,
-writes the file without the records kept for that site (a record that names two sites is set aside for both), and the listeners hear of it only then; a
-copy or a write that fails changes nothing, and a private window sets nothing aside. This is the only way a kept record leaves the file. Only records of
-`grants.json` that name a canonical site can be set aside: a kept row of `installed.json` cannot, and its words promise only a version of Orivon that can
-read it. A Delete and Clear data spare a kept principal's Account use and its remembered choice as they spare its code grants. The words of a held-back
+Remove while a kept record holds the site's files and the entry runs from files of the site (`needsKeptFiles`: the files stay, adding the integration back is
+refused while the site serves other files, and the warning names the way out; a library, a search or an address needs no files and gets no warning).
+Setting aside is `IntegrationsService.setAsideKept(origin, around)`, run through `kept-set-aside.ts` (`setAsideKept(deps, origin, { release })`), and it takes back what
+the records held as a removal does for an integration that goes. `GrantStore.setAsideKept` copies `grants.json` whole to `grants.set-aside-<time>.json` beside it
+(written new, fsynced and read back), then writes the file without the records kept for that site; a record that names two sites is set aside for both, and each
+card says so (`KeptSite.alsoFor`). The service works out `Freed` before the write: the principals the records name that no installed row and no other kept record
+still holds, and for a record that names a site and no principal every integration of the site that something else has a trace of (an on-the-fly choice, an
+Account-specific grant) and that nothing holds. `around.freeing` runs before the write and forgets their code grants and what their code stored; a throw there
+removes the copy and sets nothing aside, so a disk that refuses leaves everything as it was. `around.freed` runs in the same turn after the write and drops their
+Account use and their on-the-fly choice, so an integration does not run for the site on the old grants and a reinstall inherits nothing. A copy or a write that
+fails changes nothing and leaves no stray copy; a private window sets nothing aside. With `release`, the site is then let go of as after a removal; a Delete passes
+none, since its own steps do that. The report hears of each set-aside (`grants-set-aside`, a note for each site, numbered because a report names none) and of a
+refusal (`grants-set-aside-failed`), and the Health view lists the copies afterwards (`setAsideCopies`, newest first, bounded), so a person can find and delete them. This is the only way a
+kept record leaves the file. Only records of `grants.json` that name a canonical site can be set aside: a kept row of `installed.json` cannot, and its words promise
+only a version of Orivon that can read it; the service API takes the principals and sites a store frees, so a store of rows can plug in beside it. A Delete lists
+the records its site holds as one more row that starts ticked, and a ticked Delete sets them aside first (its step is the first of the plan); unticked, and Clear
+data, spare a kept principal's Account use and its remembered choice as they spare its code grants. A Delete that cannot forget the wallet connections of an
+integration it removed (the wallet could not read its file) writes the site down in `connections-owed.json` (`ConnectionsOwed`, beside the registry), and the next
+Delete of the site pays it, whether or not a record still makes the site's other integrations unclear. The words of a held-back
 update stay while the plan for it cannot be made (the site did not answer), and show only while a kept record still holds the files.
 Known limit: only the keys of the record itself are kept. A record's nested objects (a grant item, a use, the conformance run) are rebuilt from the fields
 this build knows, so a key a newer build added inside one is lost at the first change of that record that is written.

@@ -169,7 +169,8 @@ export function bringsRows (origin: string, declared: readonly Integration[] | u
     seen.add(declaration.id)
     const code = declaration.onTheFly === true ? providesOf(declaration)[0] : undefined
     const account = code === undefined ? undefined : accountOf(declaration.id)
-    const held = heldOf(declaration.id)
+    // Only what the site runs on the fly is held back by a record: any other row is added to the browser, and the install says what holds it.
+    const held = code === undefined ? undefined : heldOf(declaration.id)
     rows.push({ id: declaration.id, name: declaration.name, typeWords: typeWords(declaration.type), addable, ...(held === undefined ? {} : { held }), ...(code === undefined ? {} : { onTheFly: { code, ...(account === undefined ? {} : { account }) } }) })
   }
   for (const widget of widgets ?? []) {

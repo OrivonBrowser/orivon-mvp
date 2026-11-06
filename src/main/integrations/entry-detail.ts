@@ -4,7 +4,7 @@
 // browser's facts (code titles, connection levels, score, sites' code grants, health) are handed in.
 import type { Principal } from '../../broker/policy/principal.js'
 import { satisfiesCode } from '../../broker/policy/standard-code.js'
-import type { IntegrationType, StandardCode } from '../../contracts/index.js'
+import type { Integration, IntegrationType, StandardCode } from '../../contracts/index.js'
 import { entryProvides, entryUses } from '../../integrations/dependency-graph.js'
 import { isVerifiedImplementation } from '../../integrations/grant-record.js'
 import type { IntegrationGrant } from '../../integrations/grant-record.js'
@@ -58,8 +58,8 @@ export interface DetailFacts {
   readonly keyChanged?: (principal: Principal) => boolean
   /** Why the newer version of a site is not applied, when a record this version of Orivon cannot read holds its integrations back. */
   readonly updateHeldBack?: (origin: string) => string | undefined
-  /** Whether a record this version of Orivon cannot read says it runs from the files of the site `origin`, which removing an integration of the site does not free. */
-  readonly keptFiles?: (origin: string) => boolean
+  /** Whether a record this version of Orivon cannot read says it runs from the files of the site `origin`, which removing an integration of the site does not free, and adding `declaration` again needs files of the site. */
+  readonly keptFiles?: (origin: string, declaration: Integration) => boolean
 }
 
 export interface DetailProvides {
@@ -353,7 +353,7 @@ export function entryDetail (request: DetailRequest): EntryDetail | undefined {
     privateWindows: { settable: first.type !== 'payment' && first.type !== 'extension', allowed: allowedInPrivateWindows(first), words: first.widget === undefined ? privateWindowsWords(first) : WIDGET_PRIVATE },
     ...(revoked === undefined ? {} : { turnedOffByOrivon: revoked }),
     removable: !first.builtIn,
-    ...(!first.builtIn && first.origin !== undefined && facts.keptFiles?.(first.origin) === true ? { removeWarning: KEPT_REMOVE_WARNING } : {})
+    ...(!first.builtIn && first.origin !== undefined && first.declaration !== undefined && facts.keptFiles?.(first.origin, first.declaration) === true ? { removeWarning: KEPT_REMOVE_WARNING } : {})
   }
 }
 

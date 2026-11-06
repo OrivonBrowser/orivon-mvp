@@ -3,10 +3,11 @@
 // session reads the records it was copied, keeps every change in memory and writes nothing. A record of an integration
 // offered from a loopback or plain-http origin is never written (T13c). What the file holds that this build does not
 // understand is kept as the file has it and written back in its place (`unread-grants.ts`).
-import { constants, copyFileSync, mkdirSync } from 'node:fs'
+import { mkdirSync, readFileSync, unlinkSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
 import { isPersistableOrigin, isolationKeyFromUrl } from '../../broker/policy/origin.js'
+import { parsePrincipal } from '../../broker/policy/principal.js'
 import type { Principal } from '../../broker/policy/principal.js'
 import { isGroupId, parseStandardCode } from '../../broker/policy/standard-code.js'
 import { INTEGRATION_TYPES } from '../../contracts/index.js'
@@ -22,6 +23,8 @@ import { MAX_ROWS } from './entry-codec.js'
 import type { UnreadItem } from './entry-codec.js'
 import { GRANTS_FILE, INTEGRATIONS_DIR, isRecord, readStoredFile } from './stored-file.js'
 import type { Log } from './stored-file.js'
+import type { KeptNaming, KeptSite, SetAsideCopy } from './kept-grants.js'
+import { keptSitesOf, setAsideCopiesIn, setAsideCopyName, writeNewFileDurably } from './kept-grants.js'
 import { NO_GRANT_LAYOUT, composeGrants, keepGrantExtras, keepUnreadGrants } from './unread-grants.js'
 import type { GrantLayout } from './unread-grants.js'
 
@@ -192,13 +195,6 @@ export function readStoredGrantsIfPresent (userData: string, log: Log = () => {}
   return read.kind === 'read' ? parseGrants(read.file.grants).grants : undefined
 }
 
-/** A site that records this build cannot read are kept for: how many, and whether one of them says it runs from a bundle of the site's files. */
-export interface KeptSite {
-  readonly origin: string
-  readonly records: number
-  readonly bundle: boolean
-}
-
 export const serializeGrants = (grants: readonly IntegrationGrant[]): string => JSON.stringify({ version: FILE_VERSION, grants })
 
 /** The change could not be kept. */
@@ -311,46 +307,68 @@ export class GrantStore {
     return this.#layout.unread.filter((kept) => kept.origins.includes(origin)).length
   }
 
-  /** The sites records this build could not read are kept for, by the origin the registry spells, in that order. A record that names two sites is counted for each. */
+  /** The sites records this build could not read are kept for, by the origin the registry spells, in that order. A record that names two sites is counted for each, and each lists the other. */
   keptSites (): readonly KeptSite[] {
     this.#loaded()
-    const sites = new Map<string, { records: number, bundle: boolean }>()
-    for (const kept of this.#layout.unread) {
-      for (const origin of kept.origins.filter((each) => isolationKeyFromUrl(each) === each)) {
-        const held = sites.get(origin) ?? { records: 0, bundle: false }
-        sites.set(origin, { records: held.records + 1, bundle: held.bundle || kept.bundleHash !== undefined || kept.bundleUnreadable })
-      }
-    }
-    return [...sites].map(([origin, held]) => ({ origin, ...held })).sort((a, b) => a.origin < b.origin ? -1 : a.origin > b.origin ? 1 : 0)
+    return keptSitesOf(this.#layout.unread)
+  }
+
+  /** What each record kept for the site `origin` names: the records a set-aside for it takes. */
+  keptNamingFor (origin: string): readonly KeptNaming[] {
+    this.#loaded()
+    return this.#layout.unread.filter((kept) => kept.origins.includes(origin)).map(({ origins, principals, unnamed }) => ({ origins, principals, unnamed }))
   }
 
   /**
-   * Sets aside the records kept for the site `origin`: the file is copied as it is to `grants.set-aside-<at>.json` beside it, and then written without them,
-   * so the site holds nothing here any more. The only way a kept record leaves the file, and only on the person's say. Throws `GrantStoreError`, having
-   * changed nothing, when the site has none, in a private session, when the file was not read, and when the copy or the write fails.
+   * Whether a record that does not name the site `besides` still holds `principal` (it names it, or names its site and no principal): what would stay held
+   * once the records of `besides` are set aside.
    */
-  setAsideKept (origin: string, at: number): { readonly records: number, readonly copy: string } {
+  heldBesides (besides: string, principal: Principal): boolean {
+    this.#loaded()
+    const parsed = parsePrincipal(principal)
+    const site = parsed?.kind === 'integration' ? parsed.origin : undefined
+    return site !== undefined && this.#layout.unread.some((kept) => !kept.origins.includes(besides) && kept.origins.includes(site) && (kept.unnamed || kept.principals.includes(principal)))
+  }
+
+  /**
+   * Sets aside the records kept for the site `origin`: the file is copied as it is to `grants.set-aside-<at>.json` beside it (forced to disk and read back), then
+   * `beforeWrite` runs, then the file is written without them, so the site holds nothing here any more. The only way a kept record leaves the file, and only
+   * on the person's say. Throws `GrantStoreError`, having changed nothing and left no copy, when the site has none, in a private session, when the copy
+   * fails, when `beforeWrite` throws, and when the write fails.
+   */
+  setAsideKept (origin: string, at: number, beforeWrite?: () => void): { readonly records: number, readonly copy: string } {
     const held = this.#loaded()
     const going = this.#layout.unread.filter((kept) => kept.origins.includes(origin))
     if (going.length === 0) throw new GrantStoreError('no record this build cannot read is kept for that site')
     if (!this.#writable) throw new GrantStoreError('a private window writes nothing')
-    if (this.#blocked) throw new GrantStoreError('grants.json could not be read and is not written over')
-    const copy = `grants.set-aside-${String(at)}.json`
+    const copy = setAsideCopyName(at)
+    const copyPath = join(dirname(this.#path), copy)
     try {
-      copyFileSync(this.#path, join(dirname(this.#path), copy), constants.COPYFILE_EXCL)
+      writeNewFileDurably(copyPath, readFileSync(this.#path))
     } catch (error) {
       throw new GrantStoreError(`grants.json could not be copied, so nothing was set aside: ${String(error)}`)
     }
     const before = this.#layout
-    this.#layout = { ...before, unread: before.unread.filter((kept) => !going.includes(kept)) }
     try {
+      beforeWrite?.()
+      this.#layout = { ...before, unread: before.unread.filter((kept) => !going.includes(kept)) }
       this.#write(held)
     } catch (error) {
       this.#layout = before
-      throw error
+      try {
+        unlinkSync(copyPath)
+      } catch {
+        // The copy stays beside the file, listed with the others.
+      }
+      throw error instanceof GrantStoreError ? error : new GrantStoreError(`nothing was set aside: ${String(error)}`)
     }
     this.#whole = this.#whole || (this.#wholeBesidesKept && this.#layout.unread.length === 0)
     return { records: going.length, copy }
+  }
+
+  /** The copies of grants.json that `setAsideKept` kept in the folder of the file, the newest first. */
+  setAsideCopies (): readonly SetAsideCopy[] {
+    return setAsideCopiesIn(dirname(this.#path))
   }
 
   /** Whether a record this build could not read is kept for the integration `id` (`<origin>#<declarationId>`), which is the principal it runs as. */

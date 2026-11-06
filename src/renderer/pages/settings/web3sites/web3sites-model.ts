@@ -73,6 +73,8 @@ export interface SiteDataStatus {
   readonly providedExtensions?: readonly ProvidedItem[]
   /** The libraries the site added: no item of their own, they go with the last of its integrations. The question names them, and the Delete releases only the ones it named. Absent from an older answer. */
   readonly libraries?: readonly LibraryItem[]
+  /** How many records of grants.json this version of Orivon cannot read are kept for the site: the question lists them, ticked, and a Delete that leaves them ticked sets them aside with a copy. Absent from an older answer. */
+  readonly keptRecords?: number
 }
 
 /** A library the site added to the browser, as the Delete question names it. */
@@ -83,8 +85,11 @@ export interface LibraryItem {
 
 /** One row of the Delete question: an item the site added to the browser, which stays unless the person ticks it. */
 export interface DeleteItem extends ProvidedItem {
-  readonly kind: 'integration' | 'extension'
+  readonly kind: 'integration' | 'extension' | 'kept'
 }
+
+/** The id of the row of the Delete question that stands for the records of the site this version cannot read. */
+export const KEPT_RECORDS_ID = 'kept-records'
 
 /** What main answers to an export. */
 export type ExportReply =
@@ -255,24 +260,45 @@ export function dataBusyWords (busy: SiteDataStatus['busy']): string | undefined
   return busy === 'copying' ? 'Orivon is copying this site\'s data. Try again when it has finished.' : undefined
 }
 
-/** The integrations and extensions the site added to the browser, in the order the Delete question lists them. */
+const keptCount = (status: SiteDataStatus | undefined): number => status?.keptRecords ?? 0
+
+/** The integrations and extensions the site added to the browser, in the order the Delete question lists them, and the records of the site this version cannot read after them. */
 export function deleteItems (status: SiteDataStatus | undefined): readonly DeleteItem[] {
+  const records = keptCount(status)
   return [
     ...(status?.providedIntegrations ?? []).map((item): DeleteItem => ({ ...item, kind: 'integration' })),
-    ...(status?.providedExtensions ?? []).map((item): DeleteItem => ({ ...item, kind: 'extension' }))
+    ...(status?.providedExtensions ?? []).map((item): DeleteItem => ({ ...item, kind: 'extension' })),
+    ...(records === 0 ? [] : [{ id: KEPT_RECORDS_ID, name: `${String(records)} ${records === 1 ? 'record' : 'records'} this version of Orivon cannot read`, typeWords: 'set aside, a copy kept', kind: 'kept' as const }])
   ]
 }
 
-/** Whether an armed Delete has something to read: an integration or an extension to tick, or a library that goes with the site. */
+/** What an armed Delete has ticked at first: the records this version cannot read, which go unless the person unticks them, since a kept record counts as an integration of its site. */
+export function firstTicked (status: SiteDataStatus | undefined): ReadonlySet<string> {
+  return new Set(keptCount(status) === 0 ? [] : [KEPT_RECORDS_ID])
+}
+
+/** Whether an armed Delete has something to read: an integration, an extension or a kept record to tick, or a library that goes with the site. */
 export function hasDeleteQuestion (status: SiteDataStatus | undefined): boolean {
   return deleteItems(status).length > 0 || (status?.libraries ?? []).length > 0
 }
 
 /** The line over the rows of an armed Delete of a site that added something to the browser, or undefined when it added nothing. */
 export function armedDeleteWords (site: Pick<SiteRow, 'display'>, status: SiteDataStatus | undefined): string | undefined {
-  if (deleteItems(status).length > 0) return `Press again to delete. The integrations and extensions ${domainOf(site)} added to your browser stay there unless you tick them:`
+  const added = deleteItems(status).some((item) => item.kind !== 'kept')
+  if (added) return `Press again to delete. The integrations and extensions ${domainOf(site)} added to your browser stay there unless you tick them:`
+  if (keptCount(status) > 0) return `Press again to delete. ${domainOf(site)} has records this version of Orivon cannot read, which hold integrations of it:`
   const libraries = status?.libraries ?? []
   return libraries.length === 0 ? undefined : `Press again to delete. The libraries ${domainOf(site)} added to your browser go with it: ${libraries.map((library) => library.name).join(', ')}.`
+}
+
+/** The line under the rows of an armed Delete that says what happens to the records of the site this version cannot read, or undefined when it has none. */
+export function keptRecordsWords (site: Pick<SiteRow, 'display'>, status: SiteDataStatus | undefined, ticked: ReadonlySet<string> | undefined): string | undefined {
+  const records = keptCount(status)
+  if (records === 0) return undefined
+  const them = records === 1 ? 'it' : 'them'
+  return ticked?.has(KEPT_RECORDS_ID) === true
+    ? `Orivon copies grants.json first, then sets ${them} aside and takes back what the integrations ${records === 1 ? 'it holds were' : 'they hold were'} given (their grants, their use of an Account and the choice to run them for ${domainOf(site)}).`
+    : `${records === 1 ? 'It stays' : 'They stay'} as written, and so do the integrations ${records === 1 ? 'it holds' : 'they hold'} and what they were given.`
 }
 
 /** Whether the libraries of the site go with this Delete: no integration of it stays, which is so once every integration listed is ticked, or when it listed none. */
@@ -294,17 +320,19 @@ export function libraryWords (site: Pick<SiteRow, 'display'>, status: SiteDataSt
  * and the names of what goes: the items, and the libraries of the site when no integration of it stays (every one listed was ticked, or it listed
  * none), since a library goes with the last integration of its site.
  */
-export function removalOf (status: SiteDataStatus | undefined, ticked: ReadonlySet<string> | undefined): { readonly integrations: string[], readonly extensions: string[], readonly libraries: string[], readonly names: string[] } {
+export function removalOf (status: SiteDataStatus | undefined, ticked: ReadonlySet<string> | undefined): { readonly integrations: string[], readonly extensions: string[], readonly libraries: string[], readonly keptRecords: boolean, readonly names: string[] } {
   const items = deleteItems(status)
   const chosen = items.filter((item) => ticked?.has(item.id) === true)
   const integrations = chosen.filter((item) => item.kind === 'integration')
   const extensions = chosen.filter((item) => item.kind === 'extension')
+  const kept = chosen.filter((item) => item.kind === 'kept')
   const libraries = librariesGo(status, ticked) ? status?.libraries ?? [] : []
   return {
     integrations: integrations.map((item) => item.id),
     extensions: extensions.map((item) => item.id),
     libraries: libraries.map((library) => library.id),
-    names: [...integrations.map((item) => item.name), ...libraries.map((library) => library.name), ...extensions.map((item) => item.name)]
+    keptRecords: kept.length > 0,
+    names: [...integrations.map((item) => item.name), ...libraries.map((library) => library.name), ...extensions.map((item) => item.name), ...kept.map((item) => `${item.name}, set aside`)]
   }
 }
 

@@ -27,6 +27,26 @@ export class Told extends Error {
 const FILES_KEPT = 'files kept through IPFS'
 const FILES_KEPT_LATER = 'Orivon\'s IPFS node did not let go of files the site or an integration it added kept, and deleting again does not retry them. Clearing Cached files under Privacy removes them, along with everything else the node keeps for other sites and integrations.'
 
+/** What a Delete asks of the set-aside of the records of a site this version cannot read: it went, or it did not, and why. */
+export type SetAsideDone = { readonly ok: true, readonly leftover?: string } | { readonly ok: false, readonly reason: string, readonly detail?: string }
+
+/**
+ * The step that sets aside the records this version cannot read that are kept for the site, when the person left them ticked on the Delete question: the
+ * file that holds them is copied first, and what they held is taken back as a removal does, so the steps after it treat those integrations as any the
+ * site brought. First of the Delete: every step after reads what the records hold. A site that holds none by then, or a private window, has nothing to set aside.
+ */
+export function keptRecordsStep (chosen: boolean, setAside: (origin: string) => Promise<SetAsideDone>): DeleteStep {
+  return {
+    name: 'the records this version of Orivon cannot read, set aside',
+    run: async (origin) => {
+      if (!chosen) return
+      const done = await setAside(origin)
+      if (!done.ok && done.reason !== 'unknown-entry' && done.reason !== 'private-session') throw new Error(`the records were not set aside (${done.reason}${done.detail === undefined ? '' : `: ${done.detail}`})`)
+      if (done.ok && done.leftover !== undefined) throw new Error(`the records were set aside, but not everything they held was forgotten: ${done.leftover}`)
+    }
+  }
+}
+
 /** The step that forgets where the person chose the site loads from; `forget` is the store's own. */
 export function loadChoicesStep (forget: (origin: string) => void): DeleteStep {
   return { name: 'choice of where it loads from', run: forget }
@@ -39,10 +59,10 @@ export function confirmedGrantsStep (forget: (origin: string) => void): DeleteSt
 
 /**
  * What a Delete tells when the wallet could not read its file of connections: nothing was forgotten, and the file is read again only when Orivon starts,
- * so a second Delete in the same run cannot succeed. After a start, the Delete of a site that is still listed forgets the connections and address
- * choices of every integration of it that is not installed, those of the integrations this Delete removed included.
+ * so a second Delete in the same run cannot succeed. The integrations this Delete removed are written down, so the Delete after a start forgets their
+ * connections and address choices too, whatever else the site holds. The site is no longer listed once its permissions are gone: opening it again lists it.
  */
-export const CONNECTIONS_UNREAD_LATER = 'Orivon could not read the file that holds how sites are connected to your wallet, so it forgot none of this site\'s connections or address choices, nor those of integrations removed with it. It reads the file again only when it starts: restart Orivon, then delete the site again while it is still listed in Settings > Web3sites.'
+export const CONNECTIONS_UNREAD_LATER = 'Orivon could not read the file that holds how sites are connected to your wallet, so it forgot none of this site\'s connections or address choices, nor those of integrations removed with it. It reads the file again only when it starts: restart Orivon, open the site once and close its tabs so it is listed in Settings > Web3sites again, then delete it again. Orivon keeps a note of the integrations that were removed, so that Delete forgets their connections too.'
 
 /** Runs the wallet's own `forget`, and tells a failure that is the unread file of connections as `CONNECTIONS_UNREAD_LATER` and not as a step a second Delete retries. */
 function forgetConnections (forget: (origin: string) => void, unread: (() => boolean) | undefined, origin: string): void {
@@ -121,10 +141,12 @@ export interface DeleteChoice {
   readonly integrations: readonly string[]
   readonly extensions: readonly string[]
   readonly libraries: readonly string[]
+  /** Whether the records of the site this version of Orivon cannot read are set aside with it, which the question ticks unless the person unticks it. */
+  readonly keptRecords: boolean
 }
 
-/** Nothing ticked: the Delete of a site takes none of what it added to the browser. */
-export const KEEP_ALL: DeleteChoice = { integrations: [], extensions: [], libraries: [] }
+/** Nothing ticked: the Delete of a site takes none of what it added to the browser, and leaves the records this version cannot read. */
+export const KEEP_ALL: DeleteChoice = { integrations: [], extensions: [], libraries: [], keptRecords: false }
 
 /** What the removal of one integration answers: it went, with a note when the IPFS node did not let go of what it kept; or it stayed, and why. */
 export type IntegrationRemoval = { readonly ok: true, readonly keptFilesRemain?: boolean } | { readonly ok: false, readonly reason: string }

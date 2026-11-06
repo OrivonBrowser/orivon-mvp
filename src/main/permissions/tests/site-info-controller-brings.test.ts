@@ -20,6 +20,7 @@ const NO_TRUST: SiteTrustSources = {
 }
 const SCORE: Integration = { type: 'web3-score', id: 'score', name: 'Site score', address: 'scoreprov.eth' }
 const SEARCH: Integration = { type: 'search', id: 'search', name: 'Site search', url: 'https://search.example/?q=%s' }
+const PRICE: Integration = { type: 'network-node', id: 'price', name: 'Price node', codes: ['BTC_PRICE_0_1'], entry: 'node.html', onTheFly: true }
 const manifest = (integrations?: readonly Integration[]): Manifest => ({ id: 'app.bisq', name: 'Bisq', version: '1.0.0', capabilities: {}, ...(integrations === undefined ? {} : { integrations }) }) as unknown as Manifest
 
 function world (options: { manifest?: Manifest, installed?: readonly string[], privateSession?: boolean, registered?: boolean, install?: unknown, kept?: { principals: readonly string[], unnamed?: boolean } } = {}) {
@@ -53,13 +54,21 @@ describe('createSiteInfoController -- what the site brings', () => {
     expect(info.brings).toEqual([{ id: 'search', name: 'Site search', typeWords: 'search', addable: true }])
   })
 
-  it('says on the row a record this version cannot read holds, and on no other', async () => {
-    const named = await world({ kept: { principals: [`integration:${SITE}#score`] } }).controller.siteInfoFor(SITE)
-    expect(named.brings?.map((row) => [row.id, row.held !== undefined])).toEqual([['score', true], ['search', false]])
-    expect(named.brings?.[0]?.held).toContain('Health in the Integrations page')
+  it('says on the row of an integration the site runs on the fly that a record this version cannot read holds it, and on no other row', async () => {
+    const both = manifest([SCORE, SEARCH, PRICE])
+    const named = await world({ manifest: both, kept: { principals: [`integration:${SITE}#price`] } }).controller.siteInfoFor(SITE)
+    expect(named.brings?.map((row) => [row.id, row.held !== undefined])).toEqual([['score', false], ['search', false], ['price', true]])
+    expect(named.brings?.[2]?.held).toContain('Health in the Integrations page')
+    const unnamed = await world({ manifest: both, kept: { principals: [], unnamed: true } }).controller.siteInfoFor(SITE)
+    expect(unnamed.brings?.map((row) => row.held !== undefined)).toEqual([false, false, true])
+    expect((await world({ manifest: both }).controller.siteInfoFor(SITE)).brings?.some((row) => row.held !== undefined)).toBe(false)
+  })
+
+  it('says nothing of a record on the rows a person adds to the browser: the add says what holds them', async () => {
+    const info = await world({ kept: { principals: [`integration:${SITE}#score`] } }).controller.siteInfoFor(SITE)
+    expect(info.brings?.some((row) => row.held !== undefined)).toBe(false)
     const unnamed = await world({ kept: { principals: [], unnamed: true } }).controller.siteInfoFor(SITE)
-    expect(unnamed.brings?.map((row) => row.held !== undefined)).toEqual([true, true])
-    expect((await world().controller.siteInfoFor(SITE)).brings?.some((row) => row.held !== undefined)).toBe(false)
+    expect(unnamed.brings?.some((row) => row.held !== undefined)).toBe(false)
   })
 
   it('lists them as not addable in a private window', async () => {

@@ -140,12 +140,23 @@ export interface PageList {
   readonly scoreMix?: boolean
   /** The sites records this version cannot read are kept for, with the words that say what they hold and the way out. Set by the domain; absent when none is kept. */
   readonly kept?: readonly KeptSiteFacts[]
+  /** The copies of grants.json that set-asides kept, the newest first, up to the most the view lists; absent when there are none. */
+  readonly copies?: readonly SetAsideCopyFacts[]
+  /** How many older copies the list leaves out. */
+  readonly copiesMore?: number
 }
 
 export interface KeptSiteFacts {
   readonly origin: string
   readonly records: number
   readonly words: string
+  /** What the second press says it does. */
+  readonly confirm: string
+}
+
+export interface SetAsideCopyFacts {
+  readonly name: string
+  readonly at: number
 }
 
 /** The words for a row's health when nothing reports it: a switched-off row is off, any other works. */

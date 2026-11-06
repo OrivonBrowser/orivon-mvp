@@ -27,7 +27,8 @@ import type { ChangeRefusal, IntegrationsService } from './integrations-service.
 import type { RemoveRefusal, RemoveResult } from './remove-integration.js'
 import { typeWords } from './install-refusals.js'
 import { integrationNotes, integrationProblem } from './integration-problems.js'
-import { KEPT_RECORDS_NOTE, keptSiteWords } from './kept-words.js'
+import { KEPT_RECORDS_NOTE, Ordinals, keptSiteConfirm, keptSiteWords, numbered } from './kept-words.js'
+import type { SetAsideOutcome } from './kept-set-aside.js'
 import { forgetHandler, sweepIdleChoices } from './link-scheme-rows.js'
 import { isVerifiedImplementation } from '../../integrations/grant-record.js'
 import { defaultHealth, pageList, withBlockLists, withVerified } from './page-rows.js'
@@ -37,6 +38,8 @@ import type { BlockListFacts, ModuleFacts } from './page-rows.js'
 const MAX_ID_LENGTH = 1024
 const MAX_KEY_LENGTH = 128
 const MAX_ADDRESS_LENGTH = 2048
+/** How many copies of grants.json that set-asides kept the Health view lists. */
+const MAX_COPIES_SHOWN = 10
 
 /**
  * Why a request did not change anything. `unavailable` is a control whose feature this build does not have, and
@@ -45,7 +48,7 @@ const MAX_ADDRESS_LENGTH = 2048
 export type DomainRefusal = ChangeRefusal | RemoveRefusal | 'invalid-request' | 'unavailable' | 'turned-off' | 'failed' | 'declined'
 
 export type DomainReply =
-  | { readonly ok: true, readonly copy?: string, readonly records?: number }
+  | { readonly ok: true, readonly copy?: string, readonly records?: number, readonly release?: string, readonly leftover?: string }
   | { readonly ok: false, readonly reason: DomainRefusal, readonly detail?: string }
 
 export interface IntegrationsDomainDeps {
@@ -56,6 +59,8 @@ export interface IntegrationsDomainDeps {
   readonly healthOf?: (entry: Parameters<typeof defaultHealth>[0]) => IntegrationHealth
   /** Why Orivon turned a row off, if it did. Without it no row is. */
   readonly revocationOf?: (entry: Parameters<typeof defaultHealth>[0]) => string | undefined
+  /** Sets aside the records of grants.json kept for a site and takes back what they held (`kept-set-aside.ts`). Without it the file is written without them and nothing else is forgotten. */
+  readonly setAside?: (origin: string) => Promise<SetAsideOutcome>
   /** Removes an installed integration with everything its install put in the browser (grants, host, standards, bundle), in line with the installs. Without it a removal is unavailable. */
   readonly remove?: (id: string) => Promise<RemoveResult | { readonly ok: false, readonly reason: 'unavailable' }>
   /**
@@ -141,6 +146,7 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
   const { service } = deps
   // The Health view shows a kept site; the report hears of it once for each, however often the page asks.
   const reported = new BoundedNotes()
+  const siteNumbers = new Ordinals()
   // The reason Orivon turned a row off is the one the list reads, so the page of the row and its line in the list agree.
   const entry = entryCommands(service, deps.detail === undefined ? undefined : { ...deps.detail, ...(deps.revocationOf === undefined ? {} : { revocationOf: deps.revocationOf }) })
 
@@ -192,19 +198,22 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
           const entries = service.entries()
           const verified = new Set(entries.filter((row) => row.principal !== undefined && isVerifiedImplementation(service.grants.get(row.principal)?.conformance)).map((row) => row.id))
           const listed = withVerified(pageList(entries, deps.modules, deps.healthOf ?? defaultHealth, deps.revocationOf), (id) => verified.has(id))
-          const kept = service.keptSites().map((site) => ({ origin: site.origin, records: site.records, words: keptSiteWords(site, service.keptHoldOf(site.origin).rows) }))
-          for (const site of kept) reported.once(site.origin, () => noteProblem({ area: 'integration', summary: KEPT_RECORDS_NOTE, code: 'grants-kept', detail: `${String(site.records)} record(s) of grants.json that this version cannot read are kept for ${site.origin}` }))
+          const kept = service.keptSites().map((site) => ({ origin: site.origin, records: site.records, words: keptSiteWords(site, service.keptHoldOf(site.origin).rows), confirm: keptSiteConfirm(site) }))
+          for (const site of kept) reported.once(site.origin, () => noteProblem({ area: 'integration', summary: numbered(KEPT_RECORDS_NOTE, siteNumbers.of(site.origin)), code: 'grants-kept', detail: `${String(site.records)} record(s) of grants.json that this version cannot read are kept for ${site.origin}` }))
+          const copies = service.setAsideCopies()
           return {
             ...(deps.scoreFilters === undefined ? listed : withBlockLists(listed, deps.scoreFilters)),
             ...(deps.scoreMix === undefined ? {} : { scoreMix: deps.scoreMix.get() }),
-            ...(kept.length === 0 ? {} : { kept })
+            ...(kept.length === 0 ? {} : { kept }),
+            ...(copies.length === 0 ? {} : { copies: copies.slice(0, MAX_COPIES_SHOWN), ...(copies.length > MAX_COPIES_SHOWN ? { copiesMore: copies.length - MAX_COPIES_SHOWN } : {}) })
           }
         }
         case 'setAsideKept': {
           // The records are copied away first and the person chose it on the page, so the request names the site and nothing else.
           if (!isText(request.origin, MAX_ADDRESS_LENGTH)) return INVALID
-          const done = service.setAsideKept(request.origin)
-          return done.ok ? { ok: true, copy: done.copy, records: done.records } : reply(done.reason)
+          const done = deps.setAside === undefined ? service.setAsideKept(request.origin) : await deps.setAside(request.origin)
+          if (!done.ok) return done.reason === 'unavailable' ? { ok: false, reason: 'unavailable' } : reply(done.reason)
+          return { ok: true, copy: done.copy, records: done.records, ...('release' in done && done.release !== undefined ? { release: done.release } : {}), ...(done.leftover === undefined ? {} : { leftover: done.leftover }) }
         }
         case 'setScoreMix': {
           if (typeof request.on !== 'boolean') return INVALID

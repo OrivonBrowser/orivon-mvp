@@ -196,7 +196,7 @@ export type InstallPlanResult =
 
 export interface InstallPlanDeps {
   readonly loader: Pick<Loader, 'readManifest'> & Partial<Pick<Loader, 'pinFor'>>
-  readonly integrations: Pick<IntegrationsService, 'entries' | 'privateSession' | 'revocationFor' | 'holdsUnreadableId' | 'roomForRows'> & Partial<Pick<IntegrationsService, 'keptHoldOf'>>
+  readonly integrations: Pick<IntegrationsService, 'entries' | 'privateSession' | 'revocationFor' | 'holdsUnreadableId' | 'roomForRows'> & Partial<Pick<IntegrationsService, 'keptHoldsAlone'>>
   readonly standards: StandardsRead
   readonly softeningFor: SofteningLookup
   readonly now: () => number
@@ -285,7 +285,7 @@ function itemOf (declaration: Integration, others: readonly Integration[], read:
   const refusals = [
     ...checksOf(declaration, { origin, entries, standards: deps.standards, alongside: others, revocationFor: deps.integrations.revocationFor, ...(deps.skipRunnableGate === true ? { skipRunnableGate: true } : {}) }, uses),
     ...libraryRefusals(declaration, others, origin, kept, entries),
-    ...(deps.integrations.holdsUnreadableId(id) && !entries.some((entry) => entry.id === id) ? [unreadableEntry(declaration.name, setAsideFrees(deps.integrations, origin))] : [])
+    ...(deps.integrations.holdsUnreadableId(id) && !entries.some((entry) => entry.id === id) ? [unreadableEntry(declaration.name, setAsideFrees(deps.integrations, id))] : [])
   ]
   const grants = grantsOf(declaration, deps.standards)
   return {

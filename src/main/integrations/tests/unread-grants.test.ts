@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { add } from '../../../integrations/registry-edit.js'
@@ -430,8 +430,8 @@ describe('the sites a kept record is kept for', () => {
   it('are listed once each, by the origin the registry spells, with how many records and whether one says it runs from a bundle', () => {
     const userData = profileWith([monero], [0, UNREAD], [1, SECOND], [2, OTHER])
     expect(openStore(userData).keptSites()).toEqual([
-      { origin: OTHER_ORIGIN, records: 1, bundle: false },
-      { origin: ORIGIN, records: 2, bundle: true }
+      { origin: OTHER_ORIGIN, records: 1, bundle: false, alsoFor: [] },
+      { origin: ORIGIN, records: 2, bundle: true, alsoFor: [] }
     ].sort((a, b) => a.origin < b.origin ? -1 : 1))
     expect(openStore(userData).unreadCountOf(ORIGIN)).toBe(2)
     expect(openStore(userData).unreadCountOf('https://none.example')).toBe(0)
@@ -506,5 +506,82 @@ describe('setting aside the records kept for a site', () => {
     expect(() => store.setAsideKept(ORIGIN, 5)).toThrow(GrantStoreError)
     expect(textOf(userData)).toBe(before)
     expect(store.holdsUnreadable(ORIGIN)).toBe(true)
+  })
+})
+
+describe('a kept record that names two sites', () => {
+  const TWO = `{"principal":"integration:${OTHER_ORIGIN}#two","origin":"${ORIGIN}","declarationId":"zzz","type":"teleport"}`
+
+  it('counts for each site and tells each the other, so the card of one can say what setting aside does to the other', () => {
+    const userData = profileWith([monero], [0, TWO])
+    expect(openStore(userData).keptSites()).toEqual([
+      { origin: OTHER_ORIGIN, records: 1, bundle: false, alsoFor: [ORIGIN] },
+      { origin: ORIGIN, records: 1, bundle: false, alsoFor: [OTHER_ORIGIN] }
+    ].sort((a, b) => a.origin < b.origin ? -1 : 1))
+  })
+
+  it('is set aside for both sites by setting it aside for one, and the principal it names is held by no record afterwards', () => {
+    const userData = profileWith([monero], [0, TWO])
+    const store = openStore(userData)
+    expect(store.keptNamingFor(ORIGIN)).toEqual([{ origins: expect.arrayContaining([ORIGIN, OTHER_ORIGIN]) as string[], principals: [`integration:${OTHER_ORIGIN}#two`, `integration:${ORIGIN}#zzz`], unnamed: false }])
+    store.setAsideKept(ORIGIN, 9)
+    expect(store.holdsUnreadable(OTHER_ORIGIN)).toBe(false)
+    expect(store.keptSites()).toEqual([])
+  })
+})
+
+describe('which kept records would still hold a principal once the records of one site are set aside', () => {
+  const NAMING_SAME = `{"principal":"integration:${OTHER_ORIGIN}#two","origin":"${OTHER_ORIGIN}","declarationId":"two","type":"teleport"}`
+  const TWO = `{"principal":"integration:${OTHER_ORIGIN}#two","origin":"${ORIGIN}","declarationId":"zzz","type":"teleport"}`
+  const UNNAMED_OTHER = `{"origin":"${OTHER_ORIGIN}","type":"teleport"}`
+
+  it('counts a record that names the principal and not the site being set aside, and a record of its site that names none', () => {
+    const named = openStore(profileWith([monero], [0, TWO], [1, NAMING_SAME]))
+    expect(named.heldBesides(ORIGIN, `integration:${OTHER_ORIGIN}#two`)).toBe(true)
+    expect(named.heldBesides(ORIGIN, `integration:${OTHER_ORIGIN}#three`)).toBe(false)
+    const unnamed = openStore(profileWith([monero], [0, TWO], [1, UNNAMED_OTHER]))
+    expect(unnamed.heldBesides(ORIGIN, `integration:${OTHER_ORIGIN}#three`)).toBe(true)
+    expect(openStore(profileWith([monero], [0, TWO])).heldBesides(ORIGIN, `integration:${OTHER_ORIGIN}#two`)).toBe(false)
+  })
+})
+
+describe('the copy and the write of a set-aside', () => {
+  const copiesIn = (userData: string): string[] => readdirSync(join(userData, 'integrations')).filter((name) => name.startsWith('grants.set-aside-'))
+
+  it('runs what the caller asked between the copy and the write, with the copy there and the file unchanged', () => {
+    const userData = profileWith([monero], [1, UNREAD])
+    const before = textOf(userData)
+    const seen: Array<{ copies: string[], text: string }> = []
+    openStore(userData).setAsideKept(ORIGIN, 11, () => { seen.push({ copies: copiesIn(userData), text: textOf(userData) }) })
+    expect(seen).toEqual([{ copies: ['grants.set-aside-11.json'], text: before }])
+  })
+
+  it('takes the copy away and keeps the records when what the caller asked for fails: nothing was set aside', () => {
+    const userData = profileWith([monero], [1, UNREAD])
+    const before = textOf(userData)
+    const store = openStore(userData)
+    expect(() => store.setAsideKept(ORIGIN, 12, () => { throw new Error('the grants of the principal could not be removed') })).toThrow(GrantStoreError)
+    expect(copiesIn(userData)).toEqual([])
+    expect(textOf(userData)).toBe(before)
+    expect(store.holdsUnreadable(ORIGIN)).toBe(true)
+  })
+
+  it('takes the stray copy away and keeps the records when the write fails after the copy was made', () => {
+    const userData = profileWith([monero], [1, UNREAD])
+    const store = openStore(userData)
+    expect(() => store.setAsideKept(ORIGIN, 13, () => { rmSync(pathOf(userData)); mkdirSync(pathOf(userData)) })).toThrow()
+    expect(copiesIn(userData)).toEqual([])
+    expect(store.holdsUnreadable(ORIGIN)).toBe(true)
+    expect(store.keptSites().map((site) => site.origin)).toEqual([ORIGIN])
+  })
+
+  it('lists the copies it kept, the newest first, and not the other files of the folder', () => {
+    const userData = profileWith([monero], [1, UNREAD], [2, LAST])
+    const store = openStore(userData)
+    expect(store.setAsideCopies()).toEqual([])
+    store.setAsideKept(ORIGIN, 1000)
+    store.setAsideKept(OTHER_ORIGIN, 2000)
+    writeFileSync(join(userData, 'integrations', 'grants.set-aside-notes.json'), '{}')
+    expect(store.setAsideCopies()).toEqual([{ name: 'grants.set-aside-2000.json', at: 2000 }, { name: 'grants.set-aside-1000.json', at: 1000 }])
   })
 })

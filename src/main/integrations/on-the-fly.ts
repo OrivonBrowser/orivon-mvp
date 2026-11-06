@@ -91,6 +91,10 @@ export interface OnTheFly {
   recheck: () => Promise<void>
   /** Forgets the site's choices and ends its hosts. */
   forget: (origin: string) => Promise<void>
+  /** Forgets the choice of one integration of a site, at once: no host is ended, since a record this build cannot read held it and nothing of it ever ran. */
+  forgetChoice: (principal: Principal) => void
+  /** The integrations of a site the person chose to run on the fly, as the principals they run as. */
+  principalsOf: (origin: string) => readonly Principal[]
   /** Forgets every choice and ends every host. */
   forgetAll: () => Promise<void>
   /** Ends every host and keeps the choices. */
@@ -412,6 +416,15 @@ export function createOnTheFly (deps: OnTheFlyDeps): OnTheFly {
     },
 
     forget,
+
+    forgetChoice (principal) {
+      const parsed = parsePrincipal(principal)
+      if (parsed?.kind !== 'integration') return
+      deps.choices.forget(parsed.origin, parsed.declarationId)
+      providers.delete(principal)
+    },
+
+    principalsOf: (origin) => deps.choices.ofSite(origin).flatMap((each) => integrationPrincipal(origin, each.declarationId) ?? []),
 
     async forgetAll () {
       const failures: unknown[] = []

@@ -22,6 +22,7 @@ import type { Subsystem } from '../registry.js'
 import { groupsProvided, hostedChannelsOf } from '../standards/hosted-providers.js'
 import { createIntegrationProvider } from '../standards/integration-provider.js'
 import { holdsPrincipal, keptPrincipal } from './held-principal.js'
+import { Ordinals, numbered } from './kept-words.js'
 import { createIntegrationBundles } from './integration-bundles.js'
 import { createOnTheFly, declarationCheck } from './on-the-fly.js'
 import { createOnTheFlyChoices } from './on-the-fly-choices.js'
@@ -61,12 +62,13 @@ export const onTheFlySubsystem: Subsystem = {
     // The log and the report hear of a held integration once each, however many calls of the site it keeps from running.
     const logged = new BoundedNotes()
     const reported = new BoundedNotes()
+    const numbers = new Ordinals()
     const held = (origin: string, principal: Principal): void => {
       logged.once(principal, () => {
-        console.warn(`[integrations] ${principal} does not run on the fly for ${origin}: a record of integrations.json or grants.json that this version cannot read holds it`)
+        console.warn(`[integrations] ${principal} does not run on the fly for ${origin}: a record of installed.json or grants.json that this version cannot read holds it`)
         return 'logged'
       })
-      reported.once(principal, () => noteProblem({ area: 'integration', summary: ON_THE_FLY_HELD, code: 'on-the-fly-held', detail: `${principal} is held by a record this version cannot read` }))
+      reported.once(principal, () => noteProblem({ area: 'integration', summary: numbered(ON_THE_FLY_HELD, numbers.of(principal)), code: 'on-the-fly-held', detail: `${principal} is held by a record this version cannot read` }))
     }
 
     const onTheFly = createOnTheFly({
