@@ -43,7 +43,7 @@ beforeAll(async () => {
 }, 600_000)
 
 afterAll(async () => {
-  await closeElectron(app).catch(() => {})
+  if (app !== undefined) await closeElectron(app).catch(() => {})
   await Promise.all(servers.map(async (server) => { await server.close() }))
   await anvil?.close()
   if (SKIP === undefined) expect(await assertNoElectronSurvivors()).toEqual([])
