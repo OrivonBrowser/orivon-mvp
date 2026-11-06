@@ -31,9 +31,10 @@ import { keepLibraries } from './library-items.js'
 import type { NodeHosting } from './node-hosting.js'
 import type { ProviderCheckDeps } from './provider-checks.js'
 import type { PublisherReader } from './publisher-reader.js'
-import { alreadyAdded, bundleUnavailable, declaredDifferently, fileMissing, moduleInvalid, notSaved, otherBundle, tooLarge, tooMany, tooManyRows } from './run-refusals.js'
+import { alreadyAdded, bundleUnavailable, declaredDifferently, fileMissing, moduleInvalid, notSaved, keptOtherBundle, otherBundle, tooLarge, tooMany, tooManyRows } from './run-refusals.js'
 import type { RunRefusal } from './run-refusals.js'
 import { offerRestart } from './restart-offer.js'
+import { movesKeptBundle } from './kept-bundle.js'
 import { noteRefusedForKeptRows } from './unread-problems.js'
 import { oweBeforePin } from './remove-integration.js'
 import type { ReleasesOwed } from './releases-owed.js'
@@ -117,7 +118,9 @@ async function fetchFiles (deps: InstallRunDeps, plan: InstallPlan, items: reado
   if (!result.ok) return { refusal: bundleUnavailable(plan.origin, result.reason) }
   const missing = items.flatMap((item) => item.files).find((path) => !deps.bundles.hasFetched(result, path))
   const running = deps.integrations.grants.list().some((grant) => grant.origin === plan.origin && grant.bundleHash !== undefined && grant.bundleHash !== result.tree.root)
-  const refusal = missing !== undefined ? fileMissing(plan.origin, missing) : running ? otherBundle(plan.origin) : undefined
+  // A library is kept by its hash among the shared copies and pins no files of the site, so a record that runs from the files pinned now is not moved by it.
+  const kept = items.some((item) => item.declaration.type !== 'library') && await movesKeptBundle(deps, plan.origin, result.tree.root)
+  const refusal = missing !== undefined ? fileMissing(plan.origin, missing) : running ? otherBundle(plan.origin) : kept ? keptOtherBundle(plan.origin) : undefined
   if (refusal === undefined) return { bundle: result }
   await result.discard()
   return { refusal }

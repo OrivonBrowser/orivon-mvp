@@ -9,6 +9,7 @@ describe('connectDecision', () => {
     ['a site the mix does not unlock (below Level 4, warned, pending or unreachable)', { unlock: false, autoConnectOn: true }, 'prompt'],
     ['an unlocked site while the person has the rule off', { unlock: true, autoConnectOn: false }, 'prompt'],
     ['an unlocked site the person switched off', { unlock: true, autoConnectOn: true, existing: { switchedOff: true } }, 'prompt'],
+    ['an unlocked site while what the person switched off could not be read', { unlock: true, autoConnectOn: true, existing: { switchedOff: false, unknown: true } }, 'prompt'],
     ['nothing allows it', { unlock: false, autoConnectOn: false, existing: { switchedOff: true } }, 'prompt'],
     ['a site that is not unlocked and has a clean record', { unlock: false, autoConnectOn: true, existing: { switchedOff: false } }, 'prompt']
   ]

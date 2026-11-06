@@ -85,6 +85,12 @@ it would from its own page, with nothing of its own running or granted.
   cannot tell from the row's: the wallet step forgets the site's own choices and leaves its integrations', the Delete is not reported as failed for
   it, and it does not write the site down as owed a release, since no start would make it. The Delete says so in the report (`orivon://report`)
   as one note, and nowhere in its question: the person is not offered a way to remove the kept row in this build.
+- A record of `grants.json` this build cannot read is kept the same way, and only holds: nothing is granted by it, so the broker reads no record for
+  its principal, but its site is never released, the files and wallet choices of the principal it names are never forgotten by a Delete, an
+  install refuses the id it holds, and no second record is written for its principal. It counts against the 1024 records the file holds, the
+  keys of a record this build can read come back with it if it is put back, and its site is read whole under the same rule as a site with a kept
+  row. The bundle it says it runs from stays among the bundles records name, and an install or update that would pin other files for its site is
+  refused. A site never runs on the fly an integration it names, and a Delete does not forget that integration's code grants.
 - A kept widget starts over like the site's next visit, since it runs as the site and the site's data is what the Delete removes.
 - The wait for the second press is longer for a site that has rows, and each tick starts it over.
 - A kept extension keeps looking at the site it came from for new versions, as it did before; the site's data being gone does not
