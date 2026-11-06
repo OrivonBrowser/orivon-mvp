@@ -115,6 +115,24 @@ describe('a fetch made with net.request', () => {
     await expect(reading).rejects.toThrow()
   })
 
+  it('aborts the request when its answer is let go before the end, and only then', async () => {
+    const aborted = vi.fn()
+    const { net } = fakeNet((request) => {
+      request.abort = aborted
+      request.emit('response', answer(200, 'a long page'))
+    })
+    const fetch = createRequestFetch({ net, answer: () => {} })
+
+    await (await fetch('https://a.example/x')).body?.cancel()
+    await new Promise((resolve) => { setImmediate(resolve) })
+    expect(aborted).toHaveBeenCalledTimes(1)
+
+    aborted.mockClear()
+    expect(await (await fetch('https://a.example/y')).text()).toBe('a long page')
+    await new Promise((resolve) => { setImmediate(resolve) })
+    expect(aborted).not.toHaveBeenCalled()
+  })
+
   it('rejects with the request\'s own error', async () => {
     const { net } = fakeNet((request) => { request.emit('error', new Error('net::ERR_PROXY_CONNECTION_FAILED')) })
     await expect(createRequestFetch({ net, answer: () => {} })('https://a.example/x')).rejects.toThrow(/ERR_PROXY_CONNECTION_FAILED/)
