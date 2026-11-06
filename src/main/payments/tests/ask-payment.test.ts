@@ -1,139 +1,11 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { Facilitator } from '../../../payments/facilitator.js'
-import { NO_RULES } from '../../../payments/rules.js'
-import type { PaymentRules } from '../../../payments/rules.js'
-import type { Leg, QuotedLeg } from '../../../payments/types.js'
-import type { Confirmation, PaymentHold } from '../../shell/confirm-sheet/ask-confirmation.js'
-import type { ConfirmAnswer, ConfirmSpec } from '../../shell/confirm-sheet/confirm-spec.js'
-import type { PaymentBody, PaymentControl } from '../../shell/confirm-sheet/payment-body.js'
-import { AMOUNTS_CHANGED_WORDS, BUSY_WORDS, DEADLINE_PASSED_WORDS, FULL_WORDS, NO_ROUTE_WORDS, NOT_PREPARED_WORDS, NOT_READY_WORDS, NOT_STARTED_WORDS, PRICE_CHANGED_WORDS, REFRESH_MARGIN_MS, TOO_LATE_WORDS, createPaymentSheet } from '../ask-payment.js'
-import type { AskPaymentDeps } from '../ask-payment.js'
-import { readOffer } from '../pay-offer.js'
-import type { PaymentSheetInput, PaymentSheetResult } from '../pay-sheet.js'
-import type { PlanServices } from '../payment-plan.js'
+import type { Leg } from '../../../payments/types.js'
+import { AMOUNTS_CHANGED_WORDS, BUSY_WORDS, DEADLINE_PASSED_WORDS, FULL_WORDS, NO_ROUTE_WORDS, NOT_PREPARED_WORDS, NOT_READY_WORDS, NOT_STARTED_WORDS, PRICE_CHANGED_WORDS, REFRESH_MARGIN_MS, TOO_LATE_WORDS } from '../ask-payment.js'
 import { ADDRESS_WAIT_NOW } from '../payments-view.js'
-import type { BeginResult, ConfirmedPayment, PaymentRunner } from '../runner.js'
-
-const NOW = 1_800_000_000_000
-const SITE = 'https://shop.eth'
-const PAYEE = '0x2222222222222222222222222222222222222222'
-const OWN = '0x9858EfFD232B4033E47d90003D41EC34EcaEda94'
-const ETH = { code: 'ETH_0_1', asset: 'ETH' }
-const USDC = { code: 'ETH_0_1', asset: 'USDC' }
-const DAI = { code: 'ETH_0_1', asset: 'DAI' }
-const TAB = { id: 7 }
-
-interface Pair { readonly id: string, readonly custodial: boolean, fee: bigint, output?: bigint }
-
-/** A facilitator that swaps ETH to USDC at a fee, custodial or not, and prepares what it quoted unless told otherwise. */
-function swapper (pair: Pair, prepared: { current: ((leg: Leg) => { output?: bigint, fee?: bigint }) | undefined }): Facilitator {
-  return {
-    id: pair.id,
-    origin: `https://${pair.id}.example`,
-    mechanisms: ['swap'],
-    serves: (from, to) => from.asset === 'ETH' && to.asset === 'USDC',
-    quote: async (request) => [{
-      from: request.from, to: request.to, mechanism: 'swap', input: 1_000_000_000_000_000n, output: pair.output ?? 25_000_000n, fee: { asset: ETH, amount: pair.fee },
-      expiresAt: NOW + 3_600_000, duration: { expected: 60, worst: 600 }, custody: pair.custodial ? 'custodial' : 'none', whoCanStop: pair.custodial ? ['provider'] : ['you'], ifItFails: 'the provider returns your funds'
-    } satisfies QuotedLeg],
-    prepare: async (leg) => {
-      const change = prepared.current?.(leg) ?? {}
-      return { input: leg.input, output: change.output ?? leg.output, fee: { asset: leg.fee.asset, amount: change.fee ?? leg.fee.amount }, target: leg.target ?? '0xvault' }
-    }
-  }
-}
-
-/** A facilitator that swaps one named asset for another and quotes the durations it is given: two of them make a route of two legs. */
-function hop (id: string, from: string, to: string, duration: { expected: number, worst: number }): Facilitator {
-  return {
-    id,
-    origin: `https://${id}.example`,
-    mechanisms: ['swap'],
-    serves: (a, b) => a.asset === from && b.asset === to,
-    quote: async (request) => [{
-      from: request.from, to: request.to, mechanism: 'swap', input: request.amount, output: request.amount, fee: { asset: ETH, amount: 1_000_000_000_000n },
-      expiresAt: NOW + 3_600_000, duration, custody: 'none', whoCanStop: ['you'], ifItFails: 'the provider returns your funds'
-    } satisfies QuotedLeg],
-    prepare: async (leg) => ({ input: leg.input, output: leg.output, fee: leg.fee, target: leg.target ?? '0xvault' })
-  }
-}
-
-type PreparedRef = { current: ((leg: Leg) => { output?: bigint, fee?: bigint }) | undefined }
-
-interface Opened { readonly spec: ConfirmSpec, readonly payment: PaymentControl, readonly answer: (answer: ConfirmAnswer) => void, finished: boolean }
-
-function setup (options: { rules?: Partial<PaymentRules>, now?: { at: number }, holdings?: bigint, gone?: boolean, noRunner?: boolean, deadlineIn?: number, noLog?: boolean, unprotected?: boolean, only?: (prepared: PreparedRef) => Facilitator[] } = {}) {
-  const prepared: PreparedRef = { current: undefined }
-  const pairs: Pair[] = [{ id: 'dex-a', custodial: false, fee: 400_000_000_000_000n }, { id: 'dex-b', custodial: true, fee: 100_000_000_000_000n }]
-  const clock = options.now ?? { at: NOW }
-  const rules: PaymentRules = { ...NO_RULES, ...options.rules }
-  const logs: string[] = []
-  const plan: PlanServices = {
-    facilitators: () => { if (state.facilitatorsDown) throw new Error('facilitator down'); return options.only !== undefined ? options.only(prepared) : pairs.map((pair) => swapper(pair, prepared)) },
-    supportedAssets: () => [{ asset: ETH, decimals: 18 }, { asset: USDC, decimals: 6 }, { asset: DAI, decimals: 18 }],
-    holdings: async () => [{ asset: ETH, balance: options.holdings ?? 10n ** 18n }],
-    rules: () => ({ rules: () => rules, ruleContext: (unit) => ({ unit, priceFee: (fee) => fee.amount === 0n ? 0n : fee.amount / 10n ** 14n }) }),
-    scores: { rate: async (routes) => routes },
-    now: () => clock.at
-  }
-  const opens: Opened[] = []
-  const holds: Array<{ released: number, navigated: boolean, stepWords: () => string | undefined }> = []
-  const begun: ConfirmedPayment[] = []
-  const changes: Array<() => void> = []
-  const state = { icon: 'asking' as string, status: 'running' as string, beginFails: false, beginReason: 'busy' as 'busy' | 'full' | 'private', facilitatorsDown: false, txid: '0xabc' as string | undefined, preimage: undefined as string | undefined, outcome: 'paid' as 'paid' | 'failed', ends: false, end: () => {}, stillOn: true, now: undefined as string | undefined }
-  const ending = new Promise<void>((resolve) => { state.end = resolve })
-  const runner = {
-    begin: (payment: ConfirmedPayment): BeginResult => {
-      begun.push(payment)
-      return state.beginFails ? { ok: false, reason: state.beginReason } : { ok: true, id: 'pay-1', outcome: state.ends ? ending.then(() => state.outcome) : Promise.resolve(state.outcome), txid: Promise.resolve(state.txid), preimage: Promise.resolve(state.preimage) }
-    },
-    view: () => ({ items: [{ id: 'pay-1', status: state.status, legs: [{ icon: state.icon }], ...(state.now === undefined ? {} : { now: state.now }) }] }),
-    onChange: (listener: () => void) => { changes.push(listener); return () => { changes.splice(changes.indexOf(listener), 1) } }
-  } as unknown as PaymentRunner
-  const deps: AskPaymentDeps = {
-    plan: () => plan,
-    runner: () => options.noRunner === true ? undefined : runner,
-    shell: {
-      findTab: () => options.gone === true ? null : ({ window: {} as never, tabId: 'a', sender: 7 }),
-      open: (_window, _tab, spec, opened) => {
-        let resolve: (answer: ConfirmAnswer) => void = () => {}
-        const answer = new Promise<ConfirmAnswer>((done) => { resolve = done })
-        const entry: Opened = { spec, payment: opened.payment as PaymentControl, answer: (value) => { resolve(value) }, finished: false }
-        opens.push(entry)
-        const confirmation: Confirmation = { answer, failed: async () => {}, finish: () => { entry.finished = true } }
-        return confirmation
-      },
-      hold: (_window, _tab, options) => { const hold = { released: 0, navigated: false, stepWords: options.stepWords }; holds.push(hold); return { release: () => { hold.released += 1 }, navigated: () => hold.navigated } satisfies PaymentHold },
-      stillOn: () => state.stillOn
-    },
-    ownAddress: async () => OWN,
-    siteScore: async () => ({ level: 4 }),
-    facilitatorName: (id) => id,
-    account: async () => 'Main account',
-    ...(options.noLog === true ? {} : { log: (message: string) => { logs.push(message) } })
-  }
-  const sheet = createPaymentSheet(deps)
-  const read = readOffer({ amount: { value: '25.00', unit: 'USD' }, accepts: [{ code: 'ETH_0_1', asset: 'USDC', to: PAYEE }], ...(options.deadlineIn === undefined ? {} : { deadline: new Date(NOW + options.deadlineIn).toISOString() }) }, NOW)
-  if (!read.ok) throw new Error(read.message)
-  const controller = new AbortController()
-  const input: PaymentSheetInput = { origin: SITE, tab: TAB, offer: read.offer, ask: read.ask, unprotected: options.unprotected === true, signal: controller.signal }
-  const shown = (): Promise<PaymentSheetResult> => sheet.show(input)
-  const until = async (done: () => boolean): Promise<void> => { for (let turn = 0; turn < 200 && !done(); turn += 1) await new Promise((resolve) => setTimeout(resolve, 2)) }
-  const bodyOf = (at = opens.length - 1): PaymentBody => (opens[at] as Opened).payment.frame().body
-  return { shown, until, opens, holds, begun, changes, state, prepared, pairs, logs, controller, bodyOf, clock, plan }
-}
-
-type Ready = ReturnType<typeof setup>
-
-const NEVER_CUSTODIAL: Partial<PaymentRules> = { ethereum: [{ kind: 'never-custodial' }] }
-
-/** The sheet is asked, and which row is which. */
-async function asked (made: Ready): Promise<{ result: Promise<PaymentSheetResult>, pay: string, dimmed: string | undefined }> {
-  const result = made.shown()
-  await made.until(() => made.opens.length > 0)
-  const rows = made.bodyOf().routes
-  return { result, pay: rows.find((row) => row.broken === undefined)?.id ?? '', dimmed: rows.find((row) => row.broken !== undefined)?.id }
-}
+import type { ConfirmedPayment } from '../runner.js'
+import { NOW, SITE, PAYEE, OWN, ETH, USDC, DAI, hop, setup, NEVER_CUSTODIAL, asked } from './ask-payment-rig.js'
+import type { Opened, Ready } from './ask-payment-rig.js'
 
 describe('the rows of the sheet', () => {
   it('lists the routes ranked, the first selected, with the rule line and the amount, and asks on the tab that held the page', async () => {
@@ -206,6 +78,7 @@ describe('the rows of the sheet', () => {
     await result
   })
 })
+
 
 describe('what an answer may name', () => {
   it('pays only the row main selected: an id main never sent, and a row that is not selected, name nothing', async () => {

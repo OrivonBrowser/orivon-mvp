@@ -24,6 +24,7 @@ import type { BuiltinVerifier } from '../standards/builtin-providers/environment
 import { createEthProvenRead } from '../standards/builtin-providers/eth-net.js'
 import type { StandardRouter } from '../standards/standard-router.js'
 import { paymentsBitcoinAddresses, paymentsFreshBitcoin, paymentsSpendableBitcoin } from '../wallet/bitcoin-own-coins.js'
+import { noteProblem } from '../diagnostics/problem-hook.js'
 import { boltzTestUrl } from '../verifier/test-seam.js'
 import { providePaymentsFeed } from '../wallet/payments-feed.js'
 import { walletReaders } from '../wallet/wallet-readers.js'
@@ -76,6 +77,8 @@ export interface PaymentsServices {
   readonly executorIds: () => ReadonlySet<string>
   /** The ports of the executors for the site at `origin`. */
   readonly portsFor: (origin: string) => PaymentPorts
+  /** Whether `address` holds code on the chain the Ethereum reads of the site at `origin` answer on, proven by the light client; null when it cannot be read. Carries the address alone. */
+  readonly codeAt: (origin: string, address: string, signal: AbortSignal) => Promise<boolean | null>
   /** The rules the person set per payment type: what a ranking judges a route by. */
   readonly rules: () => PaymentRules
   /** The person's order of facilitators, most preferred first: what a ranking prefers a route by. */
@@ -136,7 +139,7 @@ export function createPaymentsServices (options: PaymentsOptions): PaymentsServi
   }
   const portsFor = (origin: string): ThorchainPorts => createThorchainPorts(routerDeps())(origin)
   const boltzPortsFor = (origin: string): BoltzPorts => createBoltzPorts(routerDeps())(origin)
-  const boltzSwaps = openSwapStore({ ...(options.dir === undefined ? {} : { dir: options.dir }), now: options.now })
+  const boltzSwaps = openSwapStore({ ...(options.dir === undefined ? {} : { dir: options.dir }), now: options.now, noteProblem: (problem) => { noteProblem({ area: 'payments', ...problem }) } })
   const boltz = {
     now: options.now,
     network: options.boltzNetwork ?? 'mainnet',
@@ -158,7 +161,7 @@ export function createPaymentsServices (options: PaymentsOptions): PaymentsServi
     receiptsProvable: options.receiptsProvable,
     portsFor: (origin: string): UniswapPorts => ({ ...portsFor(origin), call: createCallPort(options.provenRead() ?? noProvenRead, origin) })
   }
-  const channel = createChannelFacilitators({ entries: options.entries, callInternal: options.callInternal, strike: options.strike ?? (() => undefined), now: options.now, receiptsProvable: options.receiptsProvable })
+  const channel = createChannelFacilitators({ entries: options.entries, callInternal: options.callInternal, strike: options.strike ?? (() => undefined), now: options.now, receiptsProvable: options.receiptsProvable, ethereumFees: async (origin, signal) => await portsFor(origin).eth.fees(signal ?? new AbortController().signal).catch((): null => null) })
   const registry = createFacilitatorRegistry({
     entries: options.entries,
     installed: channel,
@@ -211,6 +214,13 @@ export function createPaymentsServices (options: PaymentsOptions): PaymentsServi
     executorFor: (facilitatorId) => options.privateSession ? undefined : executors.get(facilitatorId) ?? channelExecutorFor(facilitatorId),
     executorIds: () => new Set([...executors.values()].map((executor) => executor.id).concat(CHANNEL_EXECUTOR_ID)),
     portsFor,
+    codeAt: async (origin, address, signal) => {
+      try {
+        return (await portsFor(origin).code(address, signal)).length > 0
+      } catch {
+        return null
+      }
+    },
     rules: rules.rules,
     priority: registry.priority,
     ruleSettings,

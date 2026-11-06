@@ -16,6 +16,15 @@ describe('the file of payments in progress', () => {
     expect(read).toEqual({ payments: [broadcast], unreadable: [], whole: false })
   })
 
+  it('writes a leg that states a network fee, and reads it back without the statement', () => {
+    const priced = legOf(true, 'fake', { network: { kind: 'gas', asset: { code: 'ETH_0_1', asset: 'ETH' }, amount: 1_000_000_000n } })
+    const stated = paymentOf({ legs: [storedLeg({ leg: priced })] })
+    expect(fileText([stated], [])).not.toContain('network')
+    const read = readFile(fileText([stated], []), KNOWN)
+    expect(read.unreadable).toEqual([])
+    expect(read.payments[0]?.legs[0]?.leg).toEqual(legOf(true))
+  })
+
   it('reads back the deadline of a payment, and a payment with none', () => {
     const late = paymentOf({ id: '0123456789abcdef', deadlineAt: NOW + 600_000, legs: broadcast.legs })
     expect(readFile(fileText([late, broadcast], []), KNOWN).payments).toEqual([late, broadcast])
@@ -45,6 +54,11 @@ describe('the file of payments in progress', () => {
     expect(damaged((leg) => { leg.pending.from = 'a service said this' })).toMatchObject({ payments: [], unreadable: [expect.any(String)] })
     expect(damaged((leg) => { leg.pending.nonce = -1 })).toMatchObject({ payments: [], unreadable: [expect.any(String)] })
     expect(damaged((leg) => { leg.pending.chainId = 0.5 })).toMatchObject({ payments: [], unreadable: [expect.any(String)] })
+  })
+
+  it('reads back a leg that stopped for a network fee its address could not cover', () => {
+    const stopped = paymentOf({ legs: [storedLeg({ state: 'failed', stop: 'fee-not-covered' }), storedLeg({ leg: legOf(true) })] })
+    expect(readFile(fileText([stopped], []), KNOWN).payments).toEqual([stopped])
   })
 
   it('keeps a record it cannot read as text, with the rest of the file intact', () => {

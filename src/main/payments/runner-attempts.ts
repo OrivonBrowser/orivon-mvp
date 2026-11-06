@@ -1,5 +1,5 @@
 // What the runner does with a leg whose beginning failed, and which records it keeps. Pure.
-import { AddressHeldError, LegError } from './executors/executor.js'
+import { AddressHeldError, FeeNotCovered, LegError } from './executors/executor.js'
 import type { SentStep } from './executors/executor.js'
 import type { StopReason, StoredPayment } from './in-progress-model.js'
 
@@ -19,7 +19,7 @@ export function afterFailedStart (error: unknown, now: { readonly first: boolean
   if (error instanceof AddressHeldError) return final ? { kind: 'end', reason: 'address-held', event: 'broke' } : { kind: 'park', reason: 'address-held' }
   switch (error instanceof LegError ? error.kind : 'unavailable') {
     case 'declined': return { kind: 'end', reason: 'rejected', event: 'rejected' }
-    case 'refused': return { kind: 'end', reason: 'check-failed', event: 'broke' }
+    case 'refused': return { kind: 'end', reason: error instanceof FeeNotCovered ? 'fee-not-covered' : 'check-failed', event: 'broke' }
     case 'cancelled': return final ? { kind: 'end', reason: 'interrupted', event: 'broke' } : { kind: 'park', reason: 'waiting-signature' }
     case 'unavailable':
       if (now.sent === undefined && now.tries < now.maxTries) return { kind: 'retry' }
@@ -29,6 +29,6 @@ export function afterFailedStart (error: unknown, now: { readonly first: boolean
 
 /**
  * Whether the record of a payment that ended tells the person something nobody else does: funds moved, a transaction was sent or held, or it ended for want of
- * its address. Such a record stays until the person dismisses it.
+ * its address or of a network fee it cannot cover. Such a record stays until the person dismisses it.
  */
-export const tellsThePerson = (payment: StoredPayment): boolean => payment.legs.some((leg) => leg.held !== undefined || leg.state === 'done' || leg.sent !== undefined || leg.stop === 'address-held')
+export const tellsThePerson = (payment: StoredPayment): boolean => payment.legs.some((leg) => leg.held !== undefined || leg.state === 'done' || leg.sent !== undefined || leg.stop === 'address-held' || leg.stop === 'fee-not-covered')

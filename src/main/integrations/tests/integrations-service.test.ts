@@ -33,14 +33,14 @@ function profileWithNode (): { userData: string, service: IntegrationsService } 
 describe('whether the rows were read whole', () => {
   it('is true for a profile that has no file and for one whose file holds, and false when the file cannot be read or a row was left out', () => {
     const { userData } = profileWithNode()
-    expect(open(profile()).loadedWhole).toBe(true)
-    expect(open(userData).loadedWhole).toBe(true)
+    expect(open(profile()).loadedWholeFor('https://site.example')).toBe(true)
+    expect(open(userData).loadedWholeFor('https://site.example')).toBe(true)
     const path = join(userData, 'integrations', 'installed.json')
     const file = JSON.parse(readFileSync(path, 'utf8')) as { entries: unknown[] }
     writeFileSync(path, JSON.stringify({ ...file, entries: [...file.entries, { id: 'nonsense' }] }))
-    expect(open(userData).loadedWhole).toBe(false)
+    expect(open(userData).loadedWholeFor('https://site.example')).toBe(false)
     writeFileSync(path, '{ not json')
-    expect(open(userData).loadedWhole).toBe(false)
+    expect(open(userData).loadedWholeFor('https://site.example')).toBe(false)
   })
 })
 
