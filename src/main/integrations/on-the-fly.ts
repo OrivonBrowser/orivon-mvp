@@ -43,6 +43,8 @@ export interface OnTheFlyDeps {
   readonly isInstalled: (principal: Principal) => boolean
   /** Whether `isInstalled` holds the principal for a record this build cannot read alone, not an installed row: the site's own copy ends, and nothing the record names is forgotten. */
   readonly isKept?: (principal: Principal) => boolean
+  /** Told each time a record this build cannot read is what keeps an integration of `origin` from running on the fly (`isKept` holds `principal` and the site declares it): the receiver says so to the log and the report, once. */
+  readonly held?: (origin: string, principal: Principal) => void
   readonly pages: Pick<PageTracker, 'countAt' | 'onceEmpty'>
   /** The store the site's files are held in while its integration runs: the loader's own fetch, verify and pin, apart from the bundles of installed integrations. */
   readonly bundles: Pick<IntegrationBundles, 'stage' | 'hasFetched' | 'pin' | 'bundleStorageFor' | 'release'>
@@ -159,6 +161,13 @@ export function createOnTheFly (deps: OnTheFlyDeps): OnTheFly {
     return deps.choices.get(parsed.origin, parsed.declarationId) !== undefined && !deps.isInstalled(caller) ? parsed.origin : undefined
   }
 
+  /** `deps.isInstalled`, telling `deps.held` when what holds the principal is a record this build cannot read: the site's own copy does not run then, and the person is told why. */
+  function installedFor (origin: string, principal: Principal): boolean {
+    if (!deps.isInstalled(principal)) return false
+    if (deps.isKept?.(principal) === true) deps.held?.(origin, principal)
+    return true
+  }
+
   function providerOf (choice: OnTheFlyChoice, principal: Principal): CodeProvider {
     const kept = providers.get(principal)
     if (kept?.hash === choice.declarationHash) return kept.provider
@@ -194,7 +203,8 @@ export function createOnTheFly (deps: OnTheFlyDeps): OnTheFly {
 
   async function startFor (principal: Principal, origin: string, declarationId: string): Promise<void> {
     const choice = deps.choices.get(origin, declarationId)
-    if (choice === undefined || deps.isInstalled(principal)) throw unavailable('it was not chosen')
+    if (choice === undefined) throw unavailable('it was not chosen')
+    if (installedFor(origin, principal)) throw unavailable(deps.isKept?.(principal) === true ? 'a record this version of Orivon cannot read holds it' : 'it was not chosen')
     // A call still in flight when the last page closes would start a host nothing ends: nothing starts for a site with no page.
     if (deps.pages.countAt(origin) === 0) throw unavailable('its site has no page open')
     const held = running.get(principal)
@@ -277,11 +287,18 @@ export function createOnTheFly (deps: OnTheFlyDeps): OnTheFly {
     if (failures.length > 0) throw failures[0]
   }
 
-  /** Forgets the site's choices, ends its hosts and takes back every grant its integrations were given, whatever fails first being reported once the rest was tried. */
+  /**
+   * Forgets the site's choices, ends its hosts and takes back every grant its integrations were given, whatever fails first being reported once the rest was
+   * tried. What a record this build cannot read names stays as the record has it: its choice and its grants are not the site's own copy to forget.
+   */
   async function forget (origin: string): Promise<void> {
-    const principals = deps.choices.ofSite(origin).flatMap((choice) => integrationPrincipal(origin, choice.declarationId) ?? [])
+    const choices = deps.choices.ofSite(origin)
+    const principals = choices.flatMap((choice) => integrationPrincipal(origin, choice.declarationId) ?? [])
     const failures: unknown[] = []
-    deps.choices.forget(origin)
+    for (const choice of choices) {
+      const principal = integrationPrincipal(origin, choice.declarationId)
+      if (principal === null || deps.isKept?.(principal) !== true) deps.choices.forget(origin, choice.declarationId)
+    }
     try {
       // A start in flight finishes first, so the end below sees it.
       await inTurn(origin, async () => {})
@@ -312,7 +329,7 @@ export function createOnTheFly (deps: OnTheFlyDeps): OnTheFly {
       for (const declaration of read.manifest.integrations ?? []) {
         const principal = integrationPrincipal(origin, declaration.id)
         const codes = providesOf(declaration).filter((provided) => moduleCodeOf(provided) === wanted)
-        if (principal === null || declaration.onTheFly !== true || effectiveHosting(declaration) !== 'page' || codes.length === 0 || deps.isInstalled(principal)) continue
+        if (principal === null || declaration.onTheFly !== true || effectiveHosting(declaration) !== 'page' || codes.length === 0 || installedFor(origin, principal)) continue
         if (deps.check(declaration, origin).length > 0) continue
         level ??= await scoreWithin(deps.levelOf(origin))
         offers.push({
@@ -336,7 +353,7 @@ export function createOnTheFly (deps: OnTheFlyDeps): OnTheFly {
       if (origin === undefined || deps.pages.countAt(origin) === 0) return []
       return deps.choices.ofSite(origin).flatMap((choice) => {
         const principal = integrationPrincipal(origin, choice.declarationId)
-        if (principal === null || deps.isInstalled(principal) || !choice.codes.some((code) => moduleCodeOf(code) === moduleCode)) return []
+        if (principal === null || installedFor(origin, principal) || !choice.codes.some((code) => moduleCodeOf(code) === moduleCode)) return []
         const provider = providerOf(choice, principal)
         if (choice.keys === undefined) return wide(undefined) ? [] : [provider]
         // Per (code, key): a key the browser has a provider for stays with it, even while that provider is failing.
@@ -405,7 +422,6 @@ export function createOnTheFly (deps: OnTheFlyDeps): OnTheFly {
           failures.push(error)
         }
       }
-      deps.choices.forgetAll()
       if (failures.length > 0) throw failures[0]
     },
 

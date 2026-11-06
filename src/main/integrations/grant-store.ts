@@ -3,7 +3,7 @@
 // session reads the records it was copied, keeps every change in memory and writes nothing. A record of an integration
 // offered from a loopback or plain-http origin is never written (T13c). What the file holds that this build does not
 // understand is kept as the file has it and written back in its place (`unread-grants.ts`).
-import { mkdirSync } from 'node:fs'
+import { constants, copyFileSync, mkdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
 import { isPersistableOrigin, isolationKeyFromUrl } from '../../broker/policy/origin.js'
@@ -192,6 +192,13 @@ export function readStoredGrantsIfPresent (userData: string, log: Log = () => {}
   return read.kind === 'read' ? parseGrants(read.file.grants).grants : undefined
 }
 
+/** A site that records this build cannot read are kept for: how many, and whether one of them says it runs from a bundle of the site's files. */
+export interface KeptSite {
+  readonly origin: string
+  readonly records: number
+  readonly bundle: boolean
+}
+
 export const serializeGrants = (grants: readonly IntegrationGrant[]): string => JSON.stringify({ version: FILE_VERSION, grants })
 
 /** The change could not be kept. */
@@ -296,6 +303,54 @@ export class GrantStore {
   holdsUnreadable (origin: string): boolean {
     this.#loaded()
     return this.#layout.unread.some((kept) => kept.origins.includes(origin))
+  }
+
+  /** How many records this build could not read are kept for the site `origin`. */
+  unreadCountOf (origin: string): number {
+    this.#loaded()
+    return this.#layout.unread.filter((kept) => kept.origins.includes(origin)).length
+  }
+
+  /** The sites records this build could not read are kept for, by the origin the registry spells, in that order. A record that names two sites is counted for each. */
+  keptSites (): readonly KeptSite[] {
+    this.#loaded()
+    const sites = new Map<string, { records: number, bundle: boolean }>()
+    for (const kept of this.#layout.unread) {
+      for (const origin of kept.origins.filter((each) => isolationKeyFromUrl(each) === each)) {
+        const held = sites.get(origin) ?? { records: 0, bundle: false }
+        sites.set(origin, { records: held.records + 1, bundle: held.bundle || kept.bundleHash !== undefined || kept.bundleUnreadable })
+      }
+    }
+    return [...sites].map(([origin, held]) => ({ origin, ...held })).sort((a, b) => a.origin < b.origin ? -1 : a.origin > b.origin ? 1 : 0)
+  }
+
+  /**
+   * Sets aside the records kept for the site `origin`: the file is copied as it is to `grants.set-aside-<at>.json` beside it, and then written without them,
+   * so the site holds nothing here any more. The only way a kept record leaves the file, and only on the person's say. Throws `GrantStoreError`, having
+   * changed nothing, when the site has none, in a private session, when the file was not read, and when the copy or the write fails.
+   */
+  setAsideKept (origin: string, at: number): { readonly records: number, readonly copy: string } {
+    const held = this.#loaded()
+    const going = this.#layout.unread.filter((kept) => kept.origins.includes(origin))
+    if (going.length === 0) throw new GrantStoreError('no record this build cannot read is kept for that site')
+    if (!this.#writable) throw new GrantStoreError('a private window writes nothing')
+    if (this.#blocked) throw new GrantStoreError('grants.json could not be read and is not written over')
+    const copy = `grants.set-aside-${String(at)}.json`
+    try {
+      copyFileSync(this.#path, join(dirname(this.#path), copy), constants.COPYFILE_EXCL)
+    } catch (error) {
+      throw new GrantStoreError(`grants.json could not be copied, so nothing was set aside: ${String(error)}`)
+    }
+    const before = this.#layout
+    this.#layout = { ...before, unread: before.unread.filter((kept) => !going.includes(kept)) }
+    try {
+      this.#write(held)
+    } catch (error) {
+      this.#layout = before
+      throw error
+    }
+    this.#whole = this.#whole || (this.#wholeBesidesKept && this.#layout.unread.length === 0)
+    return { records: going.length, copy }
   }
 
   /** Whether a record this build could not read is kept for the integration `id` (`<origin>#<declarationId>`), which is the principal it runs as. */

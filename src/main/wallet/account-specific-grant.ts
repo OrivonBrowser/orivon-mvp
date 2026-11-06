@@ -55,10 +55,10 @@ export interface AccountSpecificGrants {
   endVisit: (principal: string) => void
   /** The integration is no longer one the site runs for itself (it was added to the browser): every grant of it ends, whatever its duration. */
   dropPrincipal: (principal: string) => void
-  /** Delete: every grant of an integration of this origin, whatever its duration. How many. */
-  forgetOrigin: (origin: string) => number
-  /** Clear data: every grant. How many. */
-  forgetAll: () => number
+  /** Delete: every grant of an integration of this origin, whatever its duration, except those of the principals `keeps` names (held by a record this build cannot read). How many. */
+  forgetOrigin: (origin: string, keeps?: (principal: string) => boolean) => number
+  /** Clear data: every grant, except those of the principals `keeps` names. How many. */
+  forgetAll: (keeps?: (principal: string) => boolean) => number
   /** The person closed the notice that no Account is there to answer: later uses of the same visit fail at once. */
   decline: (principal: string, origin: string) => void
   declined: (principal: string, origin: string) => boolean
@@ -215,14 +215,14 @@ export function createAccountSpecificGrants (filePath: string | null): AccountSp
       remove((grant) => grant.principal === principal)
     },
 
-    forgetOrigin (origin) {
-      for (const key of [...declines]) if (key.endsWith(`\n${origin}`)) declines.delete(key)
-      return remove((grant) => grant.origin === origin)
+    forgetOrigin (origin, keeps) {
+      for (const key of [...declines]) if (key.endsWith(`\n${origin}`) && keeps?.(key.slice(0, key.lastIndexOf('\n'))) !== true) declines.delete(key)
+      return remove((grant) => grant.origin === origin && keeps?.(grant.principal) !== true)
     },
 
-    forgetAll () {
-      declines.clear()
-      return remove(() => true)
+    forgetAll (keeps) {
+      for (const key of [...declines]) if (keeps?.(key.slice(0, key.lastIndexOf('\n'))) !== true) declines.delete(key)
+      return remove((grant) => keeps?.(grant.principal) !== true)
     },
 
     decline (principal, origin) {

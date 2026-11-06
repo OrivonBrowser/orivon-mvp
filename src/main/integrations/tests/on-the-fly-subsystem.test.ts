@@ -2,6 +2,10 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { App } from 'electron'
 import { describe, expect, it, vi } from 'vitest'
+import type { Integration } from '../../../contracts/index.js'
+import { pageTracker } from '../../children/children-subsystem.js'
+import { setProblemNoter } from '../../diagnostics/problem-hook.js'
+import type { NewProblem } from '../../diagnostics/problem-notes.js'
 import { createSubsystemContext, publishBroker, publishIntegrations, publishLoader, publishStandards } from '../../registry.js'
 import type { SubsystemContext } from '../../registry.js'
 import { createAccountSpecificGrants } from '../../wallet/account-specific-grant.js'
@@ -32,7 +36,7 @@ interface Started {
   readonly accounts: AccountSpecificGrants
 }
 
-async function started (records: readonly string[], chosen: readonly string[], withInstalled: readonly string[] = []): Promise<Started> {
+async function started (records: readonly string[], chosen: readonly string[], withInstalled: readonly string[] = [], declared: readonly Integration[] = []): Promise<Started> {
   const userData = profile()
   mkdirSync(join(userData, 'integrations'), { recursive: true })
   writeFileSync(join(userData, 'integrations', 'grants.json'), `{"version":1,"grants":[${records.join(',')}]}`)
@@ -44,7 +48,7 @@ async function started (records: readonly string[], chosen: readonly string[], w
   wallet.services = { accountSpecific: accounts }
   const ctx = createSubsystemContext({ getPath: () => userData } as unknown as App)
   publishIntegrations(ctx, integrations)
-  publishLoader(ctx, { pinFor: async () => undefined, readManifest: async () => ({ kind: 'none' }) } as never)
+  publishLoader(ctx, { pinFor: async () => undefined, readManifest: async () => declared.length === 0 ? { kind: 'none' } : { kind: 'app', canonicalOrigin: ORIGIN, manifest: { integrations: declared }, bytes: new Uint8Array([1]), content: { cid: 'bafyroot', via: 'ipfs', pointersVerified: true } } } as never)
   publishStandards(ctx, {} as never)
   publishBroker(ctx, { use: { forgetPrincipal: (principal: string) => { forgotten.push(principal) }, endIntegrationVisit: quiet } } as never)
   await onTheFlySubsystem.afterReady?.(ctx)
@@ -66,11 +70,16 @@ describe('the sites\' own integrations, over a grants.json with a record this bu
     expect(forgotten).toEqual([])
   })
 
-  it('forget takes back the grants of a site no kept record names', async () => {
-    const { ctx, forgotten } = await started([keptNaming('future')], ['price'])
+  it('forget takes back the grants of a chosen integration of a site that only another site\'s kept record names', async () => {
+    const { ctx, forgotten } = await started([keptNaming('price').replaceAll(ORIGIN, 'https://other.example')], ['price'])
     await ctx.onTheFly?.forget(ORIGIN)
     expect(forgotten).toEqual([PRICE])
-    expect(FUTURE).not.toBe(PRICE)
+  })
+
+  it('forget leaves the grants of the integration a kept record names and takes back those of the other chosen one', async () => {
+    const { ctx, forgotten } = await started([keptNaming('future')], ['price', 'future'])
+    await ctx.onTheFly?.forget(ORIGIN)
+    expect(forgotten).toEqual([PRICE])
   })
 
   it('reconcile drops the Account grant of an installed integration and leaves that of one a kept record names', async () => {
@@ -87,5 +96,45 @@ describe('the sites\' own integrations, over a grants.json with a record this bu
     expect(accounts.grant(accountGrant(PRICE))).toBe(true)
     await ctx.onTheFly?.reconcile()
     expect(accounts.all().map((grant) => grant.principal)).toEqual([PRICE])
+  })
+})
+
+describe('the sites\' own integrations a grant record this build cannot read holds', () => {
+  const PRICE_NODE: Integration = { type: 'network-node', id: 'price', name: 'Price node', codes: ['BTC_PRICE_0_1'], entry: 'node.html', onTheFly: true }
+
+  async function offeredWhile (records: readonly string[]): Promise<{ readonly noted: NewProblem[], readonly warned: string[], readonly offered: readonly unknown[] }> {
+    const noted: NewProblem[] = []
+    const warned: string[] = []
+    setProblemNoter((problem) => { noted.push(problem); return `note-${String(noted.length)}` })
+    const warn = vi.spyOn(console, 'warn').mockImplementation((line: unknown) => { warned.push(String(line)) })
+    try {
+      const { ctx } = await started(records, [], [], [PRICE_NODE])
+      pageTracker.recordPageOpened(ORIGIN)
+      const offered = await ctx.onTheFly?.offersFor(ORIGIN, 'BTC_PRICE_0_1') ?? []
+      await ctx.onTheFly?.offersFor(ORIGIN, 'BTC_PRICE_0_1')
+      await ctx.onTheFly?.offersFor(ORIGIN, 'BTC_PRICE_0_1')
+      return { noted, warned: warned.filter((line) => line.includes('on the fly')), offered }
+    } finally {
+      warn.mockRestore()
+      setProblemNoter(() => undefined)
+      pageTracker.recordPageClosed(ORIGIN)
+    }
+  }
+
+  it('offer nothing for a record that names the site and no integration, and the report and the log are told once', async () => {
+    const { noted, warned, offered } = await offeredWhile([keptNamingTheSite])
+    expect(offered).toEqual([])
+    expect(noted).toHaveLength(1)
+    expect(noted[0]).toMatchObject({ area: 'integration', code: 'on-the-fly-held' })
+    expect(noted[0]?.summary).not.toContain('site.example')
+    expect(warned).toHaveLength(1)
+    expect(warned[0]).toContain(PRICE)
+  })
+
+  it('offer nothing for a record that names the integration, and say so the same way', async () => {
+    const { noted, warned, offered } = await offeredWhile([keptNaming('price')])
+    expect(offered).toEqual([])
+    expect(noted).toHaveLength(1)
+    expect(warned).toHaveLength(1)
   })
 })

@@ -13,6 +13,7 @@ import type { RevocationList, RevocationSubject } from '../../integrations/revoc
 import { leavesRevokedRowRunning, revocationReasonOf, turnOffRevoked } from '../../integrations/revoked-rows.js'
 import type { BuiltInChoice } from './entry-codec.js'
 import { GrantStore } from './grant-store.js'
+import type { KeptSite } from './grant-store.js'
 import { choiceKey, choicesToKeep, privateView, repaired, withBuiltIns } from './registry-assembly.js'
 import { RegistryStore, isKept } from './registry-store.js'
 import type { Log } from './stored-file.js'
@@ -23,6 +24,17 @@ export type ChangeRefusal = RegistryRefusal | 'private-session' | 'not-saved' | 
 export type ChangeResult =
   | { readonly ok: true, readonly entries: readonly IntegrationEntry[], readonly replaced?: IntegrationEntry | undefined }
   | { readonly ok: false, readonly reason: ChangeRefusal }
+
+/** What records this build cannot read hold of a site: the records of grants.json (which can be set aside), whether a row of installed.json is kept for it (which cannot), and whether a record says it runs from a bundle of the site's files. */
+export interface KeptHold {
+  readonly records: number
+  readonly rows: boolean
+  readonly bundle: boolean
+}
+
+export type SetAsideResult =
+  | { readonly ok: true, readonly records: number, readonly copy: string }
+  | { readonly ok: false, readonly reason: 'private-session' | 'not-saved' | 'unknown-entry' }
 
 export type RegistryChange = (entries: readonly IntegrationEntry[]) => RegistryEdit | RegistryReplacement
 
@@ -42,6 +54,15 @@ export interface IntegrationsService {
   holdsUnreadableId: (id: string) => boolean
   /** The principals the rows and grant records kept for the site `origin` name, and whether one of them names none although it should: then which principals of the site are not installed cannot be told. */
   unreadPrincipalsOf: (origin: string) => { readonly principals: readonly string[], readonly unnamed: boolean }
+  /** What records this build cannot read hold of the site `origin`. */
+  keptHoldOf: (origin: string) => KeptHold
+  /** The sites records of grants.json this build cannot read are kept for. */
+  keptSites: () => readonly KeptSite[]
+  /**
+   * Sets aside the records of grants.json kept for the site `origin`, on the person's say: the file is copied first and written without them, the listeners hear of it,
+   * and the site holds nothing here any more. Refused in a private session, which writes nothing.
+   */
+  setAsideKept: (origin: string) => SetAsideResult
   /** What the person accepted for each installed integration. In a private session it changes in memory only. */
   readonly grants: GrantStore
   /** The rows as everything else reads them: a row of an integration that waits for the person to accept its publisher is off whatever state the person left it in, and is back in that state once they accept. */
@@ -169,6 +190,20 @@ export function createIntegrationsService (options: IntegrationsOptions): Integr
       const rows = store.unreadPrincipalsOf(origin)
       const records = grants.unreadPrincipalsOf(origin)
       return { principals: [...rows.principals, ...records.principals], unnamed: rows.unnamed || records.unnamed }
+    },
+    keptHoldOf: (origin) => ({ records: grants.unreadCountOf(origin), rows: store.unreadOrigins.has(origin), bundle: grants.keepsBundleOf(origin) }),
+    keptSites: () => grants.keptSites(),
+    setAsideKept: (origin) => {
+      if (privateSession) return { ok: false, reason: 'private-session' }
+      try {
+        const done = grants.setAsideKept(origin, Date.now())
+        log(`[integrations] set aside ${String(done.records)} records of grants.json that this build cannot read, kept for ${origin}; the file was copied to ${done.copy} first`)
+        announce()
+        return { ok: true, ...done }
+      } catch (error) {
+        log(`[integrations] the records kept for ${origin} were not set aside: ${String(error)}`)
+        return { ok: false, reason: grants.unreadCountOf(origin) === 0 ? 'unknown-entry' : 'not-saved' }
+      }
     },
     grants,
     entries: visible,

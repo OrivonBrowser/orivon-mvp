@@ -118,8 +118,8 @@ async function fetchFiles (deps: InstallRunDeps, plan: InstallPlan, items: reado
   const missing = items.flatMap((item) => item.files).find((path) => !deps.bundles.hasFetched(result, path))
   const running = deps.integrations.grants.list().some((grant) => grant.origin === plan.origin && grant.bundleHash !== undefined && grant.bundleHash !== result.tree.root)
   // A library is kept by its hash among the shared copies and pins no files of the site, so a record that runs from the files pinned now is not moved by it.
-  const kept = items.some((item) => item.declaration.type !== 'library') && await movesKeptBundle(deps, plan.origin, result.tree.root)
-  const refusal = missing !== undefined ? fileMissing(plan.origin, missing) : running ? otherBundle(plan.origin) : kept ? keptOtherBundle(plan.origin) : undefined
+  const kept = items.some((item) => item.declaration.type !== 'library') ? await movesKeptBundle(deps, plan.origin, result.tree.root) : undefined
+  const refusal = missing !== undefined ? fileMissing(plan.origin, missing) : running ? otherBundle(plan.origin) : kept !== undefined ? keptOtherBundle(plan.origin, kept) : undefined
   if (refusal === undefined) return { bundle: result }
   await result.discard()
   return { refusal }

@@ -7,6 +7,7 @@ import { app, session, shell, webContents } from 'electron'
 import type { WebContents } from 'electron'
 import type { Manifest } from '../../contracts/manifest.js'
 import { nodeFs } from '../../broker/adapters/node-fs-adapter.js'
+import type { Principal } from '../../broker/policy/principal.js'
 import { appDataRoot, partitionFor } from '../../broker/grants/origin-hash.js'
 import { appRootDirectoryName } from '../../loader/index.js'
 import { nodeLoaderStorage } from '../../loader/cache/node-storage.js'
@@ -14,6 +15,7 @@ import { forgetServingFor, holdsFsGrant, isOriginServedFromCacheSync } from '../
 import { codeFactsOf, connectionsRefresherOf } from '../consent/code-grant-facts.js'
 import { isIntegrationHost } from '../integration-host/host-view.js'
 import { extensionsCarriedFrom } from '../integrations/carried-extensions.js'
+import { keptPrincipal } from '../integrations/held-principal.js'
 import { librariesOf, providedBy } from '../integrations/install-entry-points.js'
 import { siteExtensionsOf } from '../install/site-extensions.js'
 import { formatOriginForDisplay } from '../consent/grant-prompt-origin.js'
@@ -85,6 +87,9 @@ export function web3siteDataDomainFor (services: ShellServices, ctx: SubsystemCo
   // Whether a handler was serving the origin before the first step ended it: its partition then holds data the origin's pin does not name.
   const servedBefore = new Set<string>()
 
+  // Nothing a record this build cannot read names is forgotten with the site: its Account use stays with its grants.
+  const keptByRecord = (principal: string): boolean => ctx.integrations !== undefined && keptPrincipal(ctx.integrations, principal as Principal)
+
   // The origins whose permissions step failed in this delete: their address choices stay with the grants.
   const permissionsFailed = new Set<string>()
 
@@ -121,7 +126,7 @@ export function web3siteDataDomainFor (services: ShellServices, ctx: SubsystemCo
       }),
       loadChoices: loadChoicesStep((origin) => { loadChoices().forget(origin) }),
       confirmedGrants: confirmedGrantsStep((origin) => { loadChoices().forgetConfirmedGrants(origin); siteDataForgotten() }),
-      accountSpecific: accountSpecificGrantsStep((origin) => { walletServices()?.accountSpecific.forgetOrigin(origin) }),
+      accountSpecific: accountSpecificGrantsStep((origin) => { walletServices()?.accountSpecific.forgetOrigin(origin, keptByRecord) }),
       onTheFly: onTheFlyStep(async (origin) => { await ctx.onTheFly?.forget(origin) }),
       extensions: extensionsStep({ carriedBy, chosen: choice.extensions, remove: async (id) => { await ctx.extensions?.uninstall(id); services.internalPages.publish('extensions.changed', undefined, ['integrations']) } }),
       browserStorage: browserStorageStep({

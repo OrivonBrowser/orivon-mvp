@@ -2,6 +2,8 @@
 import type { IntegrationType, StandardCode } from '../../contracts/index.js'
 import type { LegRefusal } from '../../payments/declared-legs.js'
 import type { ModuleKind } from '../../standards/module-format.js'
+import { keptBundleWords } from './kept-words.js'
+import type { KeptBundleKind } from './kept-words.js'
 
 export type RefusalCode =
   | 'private-window'
@@ -86,8 +88,8 @@ export const unreadableEntry = (name: string): Refusal =>
 export const tooManyRows = (name: string): Refusal =>
   refusal('too-many-rows', `This browser holds as many integrations as Orivon keeps, counting the ones this version cannot read, so it does not add ${name}.`)
 
-export const keptBundle = (origin: string): Refusal =>
-  refusal('kept-bundle', `An integration of ${origin} that this version of Orivon cannot read runs another version of the site's files, so this version leaves the files as they are. They change once a version of Orivon that can read it is installed.`)
+export const keptBundle = (origin: string, kind: KeptBundleKind): Refusal =>
+  refusal('kept-bundle', keptBundleWords(origin, kind))
 
 export const noIntegrations = (origin: string): Refusal =>
   refusal('no-integrations', `${origin} does not offer any integrations.`)

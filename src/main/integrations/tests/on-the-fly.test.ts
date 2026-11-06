@@ -469,6 +469,24 @@ describe('forgetting', () => {
     expect(r.calls.filter((call) => call.startsWith('forget'))).toEqual([])
   })
 
+  it('forget and forgetAll leave the choice of an integration that a record this build cannot read holds, as they leave its grants, and take the others', async () => {
+    const kept = new Set<string>([NODE])
+    const r = rig({ isKept: (principal) => kept.has(principal) })
+    const other = integrationPrincipal(ORIGIN, 'price2') ?? ''
+    r.site.integrations = [PRICE, { ...PRICE, id: 'price2' }]
+    for (const offer of await r.otf.offersFor(ORIGIN, 'BTC_PRICE_0_1')) r.otf.choose(ORIGIN, offer)
+    r.site.installed.add(NODE)
+    await r.otf.forget(ORIGIN)
+    expect(r.choices.ofSite(ORIGIN).map((choice) => choice.declarationId)).toEqual(['price'])
+    expect(r.calls.filter((call) => call.startsWith('forget'))).toEqual([`forget ${other}`])
+    await r.otf.forgetAll()
+    expect(r.choices.ofSite(ORIGIN).map((choice) => choice.declarationId)).toEqual(['price'])
+    kept.clear()
+    r.site.installed.delete(NODE)
+    await r.otf.forgetAll()
+    expect(r.choices.ofSite(ORIGIN)).toEqual([])
+  })
+
   it('forgetAll takes every site\'s choices and endAll keeps them', async () => {
     const r = rig()
     await chosen(r)
@@ -548,6 +566,48 @@ describe('a running host whose declaration the checks refuse after it started', 
     await r.otf.recheck()
     expect(r.otf.hostSpecOf(NODE)).toBeNull()
     expect(r.otf.hostSpecOf(other)).not.toBeNull()
+  })
+})
+
+describe('an integration a record this build cannot read holds', () => {
+  const heldRig = (): { r: Rig, held: Array<[string, string]> } => {
+    const held: Array<[string, string]> = []
+    const r = rig({ isKept: () => true, held: (origin, principal) => { held.push([origin, principal]) } })
+    r.site.installed.add(NODE)
+    return { r, held }
+  }
+
+  it('is not offered, and the hook that logs and notes it is told which site and which integration', async () => {
+    const { r, held } = heldRig()
+    expect(await r.otf.offersFor(ORIGIN, 'BTC_PRICE_0_1')).toEqual([])
+    expect(held).toEqual([[ORIGIN, NODE]])
+  })
+
+  it('does not start for a choice made before, and says a record holds it instead of that it was not chosen', async () => {
+    const { r, held } = heldRig()
+    r.site.installed.delete(NODE)
+    await chosen(r)
+    r.site.installed.add(NODE)
+    await expect(r.otf.prepare(NODE)).rejects.toThrow('a record this version of Orivon cannot read holds it')
+    expect(held).toEqual([[ORIGIN, NODE]])
+    expect(r.calls).not.toContain('stage')
+  })
+
+  it('answers nobody with a choice made before: the provider is not handed out and the hook is told', async () => {
+    const { r, held } = heldRig()
+    r.site.installed.delete(NODE)
+    await chosen(r)
+    r.site.installed.add(NODE)
+    expect(r.otf.providersFor('BTC_PRICE_0_1', SITE, none)).toEqual([])
+    expect(held).toEqual([[ORIGIN, NODE]])
+  })
+
+  it('is not reported as held when an installed row is what holds it', async () => {
+    const held: Array<[string, string]> = []
+    const r = rig({ isKept: () => false, held: (origin, principal) => { held.push([origin, principal]) } })
+    r.site.installed.add(NODE)
+    expect(await r.otf.offersFor(ORIGIN, 'BTC_PRICE_0_1')).toEqual([])
+    expect(held).toEqual([])
   })
 })
 
