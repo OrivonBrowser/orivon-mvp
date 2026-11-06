@@ -9,7 +9,7 @@ import type { Facilitator } from '../../payments/facilitator.js'
 import type { PaymentRules, RuleContext } from '../../payments/rules.js'
 import { isConfirmedPayment } from './confirmed-payment.js'
 import type { ConfirmedPayment } from './confirmed-payment.js'
-import { AddressHeldError, confirmedLeg, FeeNotCovered, LegError, RefundAccountError, UnresolvedSendError } from './executors/executor.js'
+import { AddressHeldError, confirmedLeg, LegError, RefundAccountError, UnresolvedSendError } from './executors/executor.js'
 import { forPayment } from './executors/payment-scope.js'
 import type { LegExecutor, LegState, Payer, SentStep } from './executors/executor.js'
 import { MAX_ACTIVE, MAX_PAYMENTS, readFile, fileText } from './in-progress-model.js'
@@ -18,10 +18,10 @@ import { openInProgressStore } from './in-progress-store.js'
 import { eventForPhase, isFinishedState, step } from './leg-states.js'
 import type { RunEvent, RunState } from './leg-states.js'
 import { prepareLater, stopOfWaitingLeg } from './prepare-later.js'
-import { feeAssetWords, isTriedSend, paymentsViewOf } from './payments-view.js'
+import { isTriedSend, paymentsViewOf } from './payments-view.js'
 import { problemsOf } from './runner-problems.js'
 import { fireAt, afterMs } from './runner-timers.js'
-import { adoptEnded, createSwapWatch, isEnded, letGo, recordAfterEnd, refusalLine, roomFor } from './runner-watch.js'
+import { adoptEnded, createSwapWatch, isEnded, letGo, recordAfterEnd, refusedAs, roomFor } from './runner-watch.js'
 import type { Problem } from './runner-problems.js'
 import { storedPaymentOf } from './stored-payment.js'
 import type { PaymentsView } from '../wallet/wallet-popover-view.js'
@@ -262,18 +262,8 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
         case 'declined': return end(payment, at, 'rejected', 'rejected')
         case 'refused':
           // An earlier send from the address that may still be mined stopped this payment: the kept legs are read at once, so that a send the network now shows goes on.
-          if (error instanceof UnresolvedSendError) {
-            log(`[payments] payment ${payment.id}: ${error.reason}`)
-            watching.nudge()
-            return end(payment, at, error.arrived ? 'send-arrived' : 'send-unresolved')
-          }
-          // A fee the address cannot cover is told as that, and the words an executor gave reach the log (and orivon://report) with the coin the fee is paid in.
-          if (error instanceof FeeNotCovered) {
-            log(`[payments] payment ${payment.id}: stopped before anything was sent: ${error.reason}; the network fee is paid in ${feeAssetWords(stored.leg)}`)
-            return end(payment, at, 'fee-not-covered')
-          }
-          log(refusalLine(payment.id, error))
-          return end(payment, at, 'check-failed')
+          if (error instanceof UnresolvedSendError) watching.nudge()
+          return end(payment, at, refusedAs(error, payment, at, log))
         case 'cancelled': return at === 0 ? end(payment, at, 'interrupted') : park(payment.id, 'waiting-signature')
         case 'unavailable': return tries < MAX_TRIES ? 'retry' : at === 0 ? end(payment, at, 'network-failed') : park(payment.id, 'waiting-signature')
       }

@@ -1,11 +1,11 @@
 // What the runner keeps reading for after a leg failed: a Bitcoin lockup whose swap is kept and watched, and a Bitcoin send that may still be mined, which holds back the
 // coins of a new payment until the person dismisses it. Each is read at the start of the launch and every `WATCH_INTERVAL_MS` with no time limit, and a payment that was refused
 // for one of them reads them at once. A payment that keeps one is never dropped to make room for another.
-import { isUnresolvedSend, isWatchedLockup, WATCH_INTERVAL_MS } from './executors/executor.js'
+import { FeeNotCovered, isUnresolvedSend, isWatchedLockup, UnresolvedSendError, WATCH_INTERVAL_MS } from './executors/executor.js'
 import type { LegExecutor, LegState } from './executors/executor.js'
 import type { StopReason, StoredLeg, StoredPayment } from './in-progress-model.js'
 import { eventForWatchedPhase, isFinishedState, stepWatched } from './leg-states.js'
-import { isLatePaid, isTriedSend } from './payments-view.js'
+import { feeAssetWords, isLatePaid, isTriedSend } from './payments-view.js'
 
 /** Whether a leg of the payment failed, or every leg is over: nothing more is done for it, and it stays only as a record. */
 export const isEnded = (payment: StoredPayment): boolean => payment.legs.some((leg) => leg.state === 'failed') || payment.legs.every((leg) => isFinishedState(leg.state))
@@ -28,6 +28,20 @@ const TOLD_BY_RECORD: ReadonlySet<StopReason> = new Set(['address-held', 'check-
 /** The reason a check refused a payment, for the log, with anything in it that looks like an id or an address left out: the report is sent to people who must not be able to trace a payment. */
 export const refusalLine = (paymentId: string, error: unknown): string =>
   `[payments] payment ${paymentId}: a check refused it: ${(error instanceof Error ? error.message : 'no reason was given').replace(/\b(?:0x)?[0-9a-fA-F]{16,}\b|\b(?:bc1|tb1|bcrt1)[0-9a-z]{8,}\b/g, '(left out)')}`
+
+/** What a refused leg ends as, with the reason in the log: an earlier send that may still be mined, a fee the address cannot cover (named with the coin it is paid in), or a check that failed. */
+export function refusedAs (error: unknown, payment: StoredPayment, at: number, log: (message: string) => void): StopReason {
+  if (error instanceof UnresolvedSendError) {
+    log(`[payments] payment ${payment.id}: ${error.reason}`)
+    return error.arrived ? 'send-arrived' : 'send-unresolved'
+  }
+  if (error instanceof FeeNotCovered) {
+    log(`[payments] payment ${payment.id}: stopped before anything was sent: ${error.reason}; the network fee is paid in ${feeAssetWords((payment.legs[at] as StoredLeg).leg)}`)
+    return 'fee-not-covered'
+  }
+  log(refusalLine(payment.id, error))
+  return 'check-failed'
+}
 
 /** The payment to drop from a full file to make room for a new one, or undefined (and a line in the log) when every payment in it keeps a send or a swap that is still read: its coins may still be mined or come back. */
 export function roomFor (payments: readonly StoredPayment[], log: (message: string) => void): StoredPayment | undefined {
