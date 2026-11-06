@@ -6090,3 +6090,44 @@ PT-S11-19a-4  A computer behind a home router that forwards nothing publishes a 
   Evidence:  The system's listening-socket list after step 1, the seconds of steps 4 to 6, and the node's log lines about the relay
   Status:    open
 ````
+
+### S11-31e The person's own Gnosis Chain servers in Settings: chosen, listed with the key hidden, asked by the light client in place of Orivon's, named when they fail
+
+````
+PT-S11-31e-1  Gnosis Chain servers of the person's own are chosen in Settings, and the light client asks them and none of Orivon's, on Windows and macOS
+  Added:     2026-11-06, S11-31e, branch wip/int-S11-31e
+  Check:     That after choosing Your own servers under Gnosis Chain servers and adding an execution address and a beacon address of a node the person runs, a page's read of the chain makes the light client ask those two servers and no Gnosis server of Orivon's, the Settings row says whose servers it follows the chain through, and the main log holds one line naming the two addresses with their keys hidden
+  Why here:  The end-to-end test answers from fixtures on loopback and counts the connections to Orivon's names; only a real Gnosis node on a home network, reached from a Windows or a macOS computer with its own resolver and firewall, shows the address typed in the row being the address the system connects to, and a checkpoint taken from the person's own beacon server
+  Setup:     A test build of this branch on a Windows and a macOS computer with a fresh profile and the files of the Gnosis light client in place (node scripts/fetch-local-nodes.mjs, or ORIVON_GNOSIS_LIGHT_CLIENT_DIR), a Gnosis execution node and a Gnosis beacon node on another computer of the home network (or a proxy in front of them that lists each request with its path), and a local page that grants itself GNOSIS_NET_0_1 and shows what blockNumber answers
+  Steps:     1. Open orivon://settings, the Web3 section, find Gnosis Chain servers under the light client's state and read it. 2. Choose Your own servers and read what appears. 3. Add the execution node's address with a key in its path, then the beacon node's. 4. Open the page and press the button. 5. Read the light client's row and the node's or proxy's request list. 6. Open orivon://report, type a description and read the preview
+  Expected:  Step 1: the row reads Orivon's servers, with help that says what a Gnosis server learns and that every answer is still checked on this computer. Step 2: a list of up to four addresses and a field for one beacon address. Step 3: each address is listed with its key replaced by four dots. Step 5: the row says it follows Gnosis Chain through your own servers with a block produced seconds ago; the lists hold both servers' requests (the beacon node the finalized header, a block root and a bootstrap; the execution node the chain id and the proofs) with the key in the path, and the main log (in the preview) has "Gnosis light client asks your own servers:" with both addresses masked. Step 6: the preview holds web3.gnosisServers "custom" and one execution and one beacon server under ownServers, and no address
+  Failure:   A request to a gnosischain.com, publicnode.com or gateway.fm name: Orivon's servers are asked beside the person's. A key in the row, the log or the preview: a place the masking misses. A row that still says Orivon's servers: it reads the wrong setting
+  Evidence:  The row's screenshot before and after step 2, the request list with times, and the preview's text with the two lines searched for the key
+  Status:    open
+````
+
+````
+PT-S11-31e-2  A Gnosis server of the person's that cannot answer is named by the row, Orivon's servers are not asked in its place, and choosing Orivon's servers brings the reading back without a restart
+  Added:     2026-11-06, S11-31e, branch wip/int-S11-31e
+  Check:     That with the person's beacon server stopped, a read of the chain fails in the row with the server named and the sentence that Orivon's servers are not asked instead and how to go back, no request goes to Orivon's servers, and choosing Orivon's servers makes the next read answer, on Windows and macOS
+  Why here:  The end-to-end test uses a server that answers 401; only a node that is down, one that is behind and one that is of another chain show the words the person reads on each system and that the client does not fall back
+  Setup:     The setup of PT-S11-31e-1, finished through step 5, then the beacon node stopped
+  Steps:     1. Wait until the light client stops (five minutes without a read) or restart the browser. 2. Press the button on the page again and read the row for a minute. 3. Choose Orivon's servers in the row and press the button again. 4. Add the execution address of an Ethereum mainnet node instead of the Gnosis one, press the button and read the row
+  Expected:  Step 2: the row reads Failed with a reason that names the beacon server (its key hidden), when it tries again, and "Orivon's servers are not asked instead, so Gnosis Chain cannot be read. Check the servers you set in Settings > Web3, or choose Orivon's servers there."; the page's call answers unavailable; no connection to an Orivon Gnosis server. Step 3: the call answers with a block number within a few blocks of gnosisscan.io's, and the row follows the chain through Orivon's servers. Step 4: the row says the server is not of Gnosis Chain, in words
+  Failure:   A call that answers in step 2: Orivon's servers stood in for the person's. A row that does not name a server or does not say how to go back: the words did not reach Settings. A call still unavailable after step 3 without a restart: the choice did not restart the client's servers
+  Evidence:  The row's screenshots for steps 2 to 4, the page's answers and the connection list
+  Status:    open
+````
+
+````
+PT-S11-31e-3  A private window held to Nym shows the Gnosis Chain choice locked at Orivon's servers, and a bug report counts the servers without an address
+  Added:     2026-11-06, S11-31e, branch wip/int-S11-31e
+  Check:     That in a private window held to Nym the choice under Gnosis Chain servers reads Orivon's servers and cannot be changed whatever the profile holds, that the person's own list does not show, and that a report made from an ordinary window with two Gnosis addresses names only how many there are, on Windows and macOS
+  Why here:  The unit tests give the rows a held key; only a real private window started through the tunnel on each system shows the locked control drawn and the window not asking the person's servers, and only a saved report shows what leaves the computer
+  Setup:     A test build of this branch on a Windows and a macOS computer, a profile with Your own servers chosen for Gnosis Chain and two addresses saved, and Nym installed and allowed
+  Steps:     1. Open a private window held to Nym and open Settings, Web3. 2. Read the choice under Gnosis Chain servers and try to change it. 3. In an ordinary window open orivon://report, save the report and search the file for the two addresses and their keys, and for ownServers
+  Expected:  Step 2: the choice reads Orivon's servers, is greyed and does not change; no list shows. Step 3: ownServers holds gnosis execution 2 and beacon 0, ethereum 0 and 0, web3.gnosisServers is "custom", and neither address nor key appears
+  Failure:   A control that changes in step 2: the held setting is not locked in this window. An address or key in the file: the report carries a setting it should only count
+  Evidence:  A screenshot of the locked choice on each system and the search's output
+  Status:    open
+````
