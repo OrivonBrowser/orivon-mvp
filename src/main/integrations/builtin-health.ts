@@ -46,6 +46,8 @@ export interface HealthSources {
   readonly hosted?: (principal: Principal) => HostedCondition | undefined
   /** The codes the installed integration's document refused for want of functions the standard has since gained, with the functions (`IntegrationLifetime.lacksOf`). */
   readonly lacksOf?: (principal: Principal) => ReadonlyArray<{ readonly code: string, readonly missing: readonly string[] }>
+  /** Why an installed Account is answered by no new key, in words that give the way out, when it is (`AccountKeyPins.heldBack`). */
+  readonly keysHeldBack?: (principal: Principal) => string | undefined
   /** Why a node of the main process is failing, when it is (`nodeConditions.failingOf`). */
   readonly nodeCondition?: (rowId: string) => { readonly reason: string, readonly since: number, readonly strikes: number } | undefined
   /** A payment that cannot go on, told by the facilitator whose leg it is stuck at (`paymentsFeed.stuckOf`). */
@@ -187,6 +189,8 @@ function lackingHealth (entry: IntegrationEntry, sources: HealthSources): Own | 
 
 /** An installed integration's host: failing after strikes, being made, or waiting for the person; otherwise it works, unless it lacks a function of a code it declares. */
 function hostedHealth (entry: IntegrationEntry, sources: HealthSources): Own {
+  const heldBack = entry.builtIn || entry.principal === undefined || entry.type !== 'account' ? undefined : sources.keysHeldBack?.(entry.principal)
+  if (heldBack !== undefined) return needsSetup(heldBack)
   const condition = entry.builtIn || entry.principal === undefined ? undefined : sources.hosted?.(entry.principal)
   if (condition === undefined) return lackingHealth(entry, sources) ?? WORKING
   if (condition.status === 'starting') return STARTING
