@@ -53,7 +53,7 @@ import { createHoldings, firstHoldingsAccount, mainAccountName } from './holding
 import { devPaymentsSeam, devReceiptsProvable, withDevQuoters } from './dev-fake-executor.js'
 import type { StoredPayment } from './in-progress-model.js'
 import { createPaymentRunner } from './runner.js'
-import type { PaymentRunner } from './runner.js'
+import type { PaymentRunner, SwapsFile } from './runner.js'
 import { reasonWords } from './payments-view.js'
 import { openSwapStore } from './swap-store.js'
 import { createPaymentRulesSettings } from './payment-rules-settings.js'
@@ -82,8 +82,8 @@ export interface PaymentsServices {
   readonly priority: () => readonly string[]
   /** What the Integrations page reads and changes of the rules. */
   readonly ruleSettings: PaymentRulesSettings
-  /** The file of Lightning swaps: why it cannot be read now, and how many of its records are kept unread. */
-  readonly swapsFile: { readonly blocked: () => string | undefined, readonly kept: () => number }
+  /** The file of Lightning swaps: why it cannot be read now, how many of its records are kept unread, and the copies of it that were set aside. */
+  readonly swapsFile: SwapsFile
 }
 
 export interface PaymentsOptions {
@@ -211,7 +211,7 @@ export function createPaymentsServices (options: PaymentsOptions): PaymentsServi
     rules: rules.rules,
     priority: registry.priority,
     ruleSettings,
-    swapsFile: { blocked: boltzSwaps.blocked, kept: boltzSwaps.kept }
+    swapsFile: { blocked: boltzSwaps.blocked, kept: boltzSwaps.kept, aside: boltzSwaps.aside }
   }
 }
 

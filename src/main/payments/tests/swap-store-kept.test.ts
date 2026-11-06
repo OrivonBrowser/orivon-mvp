@@ -105,21 +105,6 @@ describe('the swaps a build cannot read', () => {
     expect(swapsOf(dir)).toHaveLength(2)
   })
 
-  it('takes a repeat of a swap with the swap when the room needed drops it, so a restart does not bring it back', async () => {
-    const dir = dirOf()
-    const swaps = Array.from({ length: MAX_SWAPS }, (_, n) => n === 0 ? record(n, { settledAt: 5 } as never) : record(n))
-    const repeat = record(0, { address: 'bc1prepeatsqqqqqqqqqqqq' })
-    writeFileSync(join(dir, SWAP_FILE), JSON.stringify({ version: 2, nextIndex: MAX_SWAPS, swaps: [...swaps, repeat] }))
-    const store = open(dir)
-    expect(store.kept()).toBe(1)
-    await store.save(record(MAX_SWAPS))
-    expect(store.find(record(0).address)).toBeUndefined()
-    const again = open(dir)
-    expect(again.kept()).toBe(0)
-    expect(again.find('bc1prepeatsqqqqqqqqqqqq')).toBeUndefined()
-    expect(again.find(record(MAX_SWAPS).address)?.id).toBe(record(MAX_SWAPS).id)
-  }, 30_000)
-
   it('refuses a write that would pass the size the file is read at, says so, and drops nothing', async () => {
     const dir = dirOf()
     const head = '{"version":2,"nextIndex":9,"swaps":[{"id":"future","pad":"'

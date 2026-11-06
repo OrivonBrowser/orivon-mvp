@@ -22,6 +22,7 @@ import { prepareLater, stopOfWaitingLeg } from './prepare-later.js'
 import { problemsOf } from './runner-problems.js'
 import type { Problem } from './runner-problems.js'
 import { paymentsViewOf } from './payments-view.js'
+import type { ParkReason } from './payments-view.js'
 import type { PaymentsView } from '../wallet/wallet-popover-view.js'
 
 export { confirmedPayment, isConfirmedPayment } from './confirmed-payment.js'
@@ -52,7 +53,15 @@ export interface RunnerDeps {
   /** Told what a report is to say about the files the runner keeps: that one is left as it is, is full, or holds records this version does not read. */
   readonly noteProblem?: (problem: StoreProblem) => void
   /** The file of Lightning swaps, which a Boltz leg needs to go on or to be refunded: why it cannot be read now (undefined when it can), and how many records it keeps unread. */
-  readonly swapsFile?: { readonly blocked: () => string | undefined, readonly kept: () => number }
+  readonly swapsFile?: SwapsFile
+}
+
+/** What the runner asks of the file of Lightning swaps. */
+export interface SwapsFile {
+  readonly blocked: () => string | undefined
+  readonly kept: () => number
+  /** The copies of the file that were set aside because it could not be read as a whole, oldest first. */
+  readonly aside: () => readonly string[]
 }
 
 export interface PaymentRunner {
@@ -95,7 +104,9 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
   let setAside = !inert && store.loaded.whole
   const unreadableCount = (): number => store.kept() + (setAside ? 1 : 0)
   const unreadableSince = deps.now()
-  const parked = new Map<string, StopReason>()
+  const parked = new Map<string, ParkReason>()
+  /** The refunds that wait for a swap that is not in the file while a copy of the file that could not be read is kept, by payment id. */
+  const swapInCopy = new Set<string>()
   /** The Account a parked refund waits for, by payment id, when the swap kept its name. */
   const refundAccounts = new Map<string, string>()
   const slow = new Set<string>()
@@ -136,7 +147,7 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
     return 'next'
   }
 
-  function park (id: string, reason: StopReason): Move {
+  function park (id: string, reason: ParkReason): Move {
     parked.set(id, reason)
     changed()
     return 'parked'
@@ -146,6 +157,7 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
     payments = payments.filter((payment) => payment.id !== id)
     parked.delete(id)
     refundAccounts.delete(id)
+    swapInCopy.delete(id)
     slow.delete(id)
     tabs.delete(id)
     store.write(payments)
@@ -162,6 +174,7 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
     tabs.delete(payment.id)
     parked.delete(payment.id)
     refundAccounts.delete(payment.id)
+    swapInCopy.delete(payment.id)
     slow.delete(payment.id)
     // A payment that moved nothing and a payment that was paid leave no record; one that stopped after funds moved stays until the person dismisses it.
     const moved = payment.legs.some((leg) => leg.held !== undefined || leg.state === 'done')
@@ -340,13 +353,23 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
       }
       // Signed bytes are held: what is left is sending them again, which is no question to the person and goes on being tried.
       if ((stored.held as LegState).refundHex !== undefined && error instanceof LegError && error.kind === 'unavailable') return 'poll'
-      // The file of swaps cannot be read now, and with it the swap this refund is of: the refund waits and is tried every poll, the file being read again once a minute, and the panel says why.
-      if (error instanceof LegError && error.kind === 'refused' && waitsOnSwaps(stored)) return 'poll'
+      // The executor says why it could not find the swap, so the answer is not decided by asking the file again, which may have been read since.
+      // The file cannot be read now: the refund waits and is tried every poll, the file being read again once a minute, and the panel says why.
+      if (error instanceof LegError && error.code === 'swaps-file-blocked') return 'poll'
+      // The file is read and holds no such swap. It may be in a copy of the file that was set aside, which a version that reads the copy can refund from: the refund waits, says so,
+      // and is never taken for a refund that is due and only unanswered. With no copy it is parked, and the panel asks nothing again, for another ask finds no swap either.
+      if (error instanceof LegError && error.code === 'swap-not-found') {
+        if ((deps.swapsFile?.aside().length ?? 0) === 0) { swapInCopy.delete(payment.id); return park(payment.id, 'swap-not-found') }
+        if (!swapInCopy.has(payment.id)) { swapInCopy.add(payment.id); changed() }
+        return 'poll'
+      }
+      swapInCopy.delete(payment.id)
       // A refund the executor refused is due still: what it said reaches the log, for a report to read, since the panel names only that a check failed.
       if (error instanceof LegError && error.kind === 'refused') log(`[payments] a refund that is due was not signed: ${error.reason}`)
       // A refund the person answered no, or closed, stays due: it is asked again at the next launch or from the panel, never in a loop here.
       return park(payment.id, error instanceof LegError && error.kind === 'refused' ? 'check-failed' : 'waiting-refund')
     }
+    swapInCopy.delete(payment.id)
     const event = eventForPhase(stored.state, next.phase)
     if (event === undefined && next.phase === 'refund-pending' && next.refundHex !== undefined) {
       // Signed and sent, not yet in a block: kept as it is, so that a restart sends the same bytes and asks nothing.
@@ -388,6 +411,7 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
     if (drivers.has(id) || aborter.signal.aborted) return
     parked.delete(id)
     refundAccounts.delete(id)
+    swapInCopy.delete(id)
     const running = drive(id).catch((error: unknown) => { log(`[payments] a payment could not go on: ${String(error)}`) }).finally(() => { drivers.delete(id); changed() })
     drivers.set(id, running)
   }
@@ -447,12 +471,27 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
     changed()
   }
 
-  const problems = (): readonly Problem[] => problemsOf(payments, { parked, slow, swapsWait: waitingOnSwaps(), unreadable: unreadableCount(), unreadableSince })
+  const problems = (): readonly Problem[] => problemsOf(payments, { parked, slow, swapsWait: waitingOnSwaps(), swapInCopy, unreadable: unreadableCount(), unreadableSince })
 
   return {
     begin,
     resume,
-    view: () => paymentsViewOf(payments, { parked, unreadable: unreadableCount(), accounts: refundAccounts, swapsWait: waitingOnSwaps(), keptSwaps: deps.swapsFile?.kept() ?? 0, fileBlocked: store.blocked() !== undefined }),
+    view: () => {
+      const copies = deps.swapsFile?.aside() ?? []
+      const latest = copies[copies.length - 1]
+      return paymentsViewOf(payments, {
+        parked,
+        unreadable: unreadableCount(),
+        unreadableNames: store.keptNames(),
+        ...(setAside ? { setAside: store.asideName() ?? 'a copy' } : {}),
+        accounts: refundAccounts,
+        swapsWait: waitingOnSwaps(),
+        swapInCopy: new Map([...swapInCopy].map((id) => [id, latest ?? 'a copy'])),
+        keptSwaps: deps.swapsFile?.kept() ?? 0,
+        asideSwaps: copies,
+        fileBlocked: store.blocked() !== undefined
+      })
+    },
     askAgain (id) {
       if (inert || !parked.has(id) || drivers.has(id) || find(id) === undefined) return false
       start(id)

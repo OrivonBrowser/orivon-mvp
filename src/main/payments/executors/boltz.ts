@@ -92,9 +92,10 @@ export function createBoltzExecutor (deps: BoltzExecutorDeps): LegExecutor {
 
   const bitcoinOf = (ports: BoltzPorts): BitcoinDeps => ({ now: deps.now, btc: ports.btc, sign: ports.sign })
 
-  /** Why a swap is not there to act on: the file of swaps could not be read or set aside, which is no reason to say the swap is not consistent, or else it is not kept or not consistent. */
-  function notKept (): string {
-    return deps.swaps.blocked?.() === undefined ? 'the swap for this payment is not kept, or is not consistent' : 'the file of swaps could not be read or set aside, so this swap cannot be found and nothing is written over the file'
+  /** Refuses a leg whose swap is not there to act on, with the cause as a code: the file of swaps could not be read or set aside, no swap in it locks to `address`, or the one that does is not consistent. */
+  function notKept (address: string): never {
+    if (deps.swaps.blocked?.() !== undefined) return refuse('the file of swaps could not be read or set aside, so this swap cannot be found and nothing is written over the file', 'swaps-file-blocked')
+    return deps.swaps.find(address) === undefined ? refuse('the swap for this payment is not kept', 'swap-not-found') : refuse('the swap for this payment is not consistent')
   }
 
   function keptAt (address: string): Kept | null {
@@ -154,7 +155,7 @@ export function createBoltzExecutor (deps: BoltzExecutorDeps): LegExecutor {
     const { leg, prepared, payer, destination } = input
     if (leg.facilitator !== BOLTZ_FACILITATOR_ID || leg.mechanism !== 'lightning' || !sameAsset(leg.from, BITCOIN) || !sameAsset(leg.to, LIGHTNING)) return refuse('not a leg of the Boltz swap')
     const kept = keptAt(prepared.target)
-    if (kept === null) return refuse(notKept())
+    if (kept === null) return notKept(prepared.target)
     const { record } = kept
     const expected = BigInt(record.expectedAmount)
     const sats = BigInt(record.invoiceSats)
@@ -306,7 +307,7 @@ export function createBoltzExecutor (deps: BoltzExecutorDeps): LegExecutor {
   async function refund (state: LegState, payer: Payer, signal: AbortSignal): Promise<LegState> {
     if (state.phase !== 'refund-pending') return refuse('this leg has no refund due')
     const kept = keptAt(state.expected.to)
-    if (kept === null) return refuse(notKept())
+    if (kept === null) return notKept(state.expected.to)
     const lockup = lockupOf(state, kept)
     if (lockup === null) return refuse('the signed lockup is not the kept swap\'s')
     const ports = deps.portsFor(state.payer)

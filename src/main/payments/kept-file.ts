@@ -4,12 +4,22 @@
 import { existsSync, renameSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Written } from '../integrations/kept-list.js'
+import { rawMembers } from '../integrations/unread-rows.js'
 
 /** A problem a store notes for a report: fixed words that name no path, a code, and what else is known, which reaches the log only. */
 export interface StoreProblem {
   readonly summary: string
   readonly code: string
   readonly detail: string
+}
+
+/** The text of a file without the byte order mark an editor on Windows puts first: `JSON.parse` refuses it, and a file it starts is a file of this build all the same. */
+export const withoutBom = (text: string): string => text.charCodeAt(0) === 0xfeff ? text.slice(1) : text
+
+/** Whether the JSON object `text` writes a member's key more than once: parsing keeps the last, so a save would erase the earlier ones. */
+export function repeatsMember (text: string): boolean {
+  const members = rawMembers(text)
+  return members !== undefined && new Set(members.map((member) => member.key)).size !== members.length
 }
 
 /** The value of an object member as written, `member` being its key as written, a colon and the value (`rawMembers` in `../integrations/unread-rows.ts` gives it so). */

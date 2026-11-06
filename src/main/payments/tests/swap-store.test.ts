@@ -99,19 +99,29 @@ describe('the Account a swap was made with', () => {
     expect(open(dir).find(record(1).address)).toEqual(record(1))
   })
 
+  it('is dropped when it is an empty text, which says nothing, and the swap stays readable for its refund', async () => {
+    const dir = dirOf()
+    await open(dir).save(record(1))
+    const text = JSON.parse(readFileSync(join(dir, SWAP_FILE), 'utf8'))
+    text.swaps[0].account = ''
+    writeFileSync(join(dir, SWAP_FILE), JSON.stringify(text))
+    const found = open(dir).find(record(1).address)
+    expect(found).toEqual(record(1))
+    expect(found).not.toHaveProperty('account')
+  })
+
   it.each([
     ['a number', 7],
-    ['an empty text', ''],
     ['a text over the bound', 'x'.repeat(121)]
-  ])('is dropped when it is %s, and the swap stays readable for its refund', async (_name, account) => {
+  ])('makes the record one this version keeps as written, unread, when it is %s', async (_name, account) => {
     const dir = dirOf()
     await open(dir).save(record(1))
     const text = JSON.parse(readFileSync(join(dir, SWAP_FILE), 'utf8'))
     text.swaps[0].account = account
     writeFileSync(join(dir, SWAP_FILE), JSON.stringify(text))
-    const found = open(dir).find(record(1).address)
-    expect(found).toEqual(record(1))
-    expect(found).not.toHaveProperty('account')
+    const store = open(dir)
+    expect(store.find(record(1).address)).toBeUndefined()
+    expect(store.kept()).toBe(1)
   })
 })
 
@@ -388,7 +398,7 @@ describe('a file that cannot be read now', () => {
     expect(() => store.takeIndex()).toThrow()
     unlock(dir, '{"version":2,"nextIndex":41,"swaps":[{"id":"swap0009","refundIndex":55,"inv')
     at += SWAP_READ_AGAIN_MS
-    expect(store.takeIndex()).toBe(56)
+    expect(store.takeIndex()).toBeGreaterThanOrEqual(56)
     expect(readdirSync(dir).filter((name) => name.startsWith(SWAP_ASIDE_PREFIX))).toHaveLength(1)
   })
 

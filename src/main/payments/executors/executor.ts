@@ -117,9 +117,15 @@ export interface LegExecutor {
  */
 export type LegErrorKind = 'refused' | 'declined' | 'cancelled' | 'unavailable'
 
+/**
+ * Why a refusal was made, for a refusal the runner answers otherwise than by parking the leg. `swaps-file-blocked`: the file of Lightning swaps can be neither read nor
+ * set aside, so the swap cannot be found now. `swap-not-found`: the file is read and holds no swap that locks to this address.
+ */
+export type RefusalCode = 'swaps-file-blocked' | 'swap-not-found'
+
 export class LegError extends Error {
   override readonly name = 'LegError'
-  constructor (readonly kind: LegErrorKind, readonly reason: string) { super(reason) }
+  constructor (readonly kind: LegErrorKind, readonly reason: string, readonly code?: RefusalCode) { super(reason) }
 }
 
 /**
@@ -130,7 +136,7 @@ export class RefundAccountError extends LegError {
   constructor (readonly account?: string) { super('unavailable', 'the Account this swap was made with is not the main Bitcoin Account') }
 }
 
-export const refuse = (reason: string): never => { throw new LegError('refused', reason) }
+export const refuse = (reason: string, code?: RefusalCode): never => { throw new LegError('refused', reason, code) }
 
 export const failed = (state: LegState, failure: string): LegState => ({ ...state, phase: 'failed', failure })
 
