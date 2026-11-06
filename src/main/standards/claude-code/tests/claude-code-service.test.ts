@@ -192,3 +192,40 @@ describe('the row\'s condition and the report', () => {
     expect(JSON.stringify(status)).not.toMatch(/script:plan-limit|resets at|person@|org-1|orivon-claude-fixture/)
   })
 })
+
+describe('what the Models page is told of the connection', () => {
+  async function atItsLimit (): Promise<void> {
+    await service.connect()
+    const stream = await providers[0]?.call('LLM_0_1', 'respond', [request([user('script:plan-limit')])], context())
+    await read(stream)
+  }
+
+  it('says since when a usage limit was reached and when the program is asked again, never when the limit lifts', async () => {
+    await service.connect()
+    expect(service.view()).not.toHaveProperty('since')
+    await atItsLimit()
+    const view = service.view()
+    expect(view).toMatchObject({ state: 'usage-limit', reason: 'usage-limit' })
+    expect(view.since).toBeTypeOf('number')
+    expect(view.retryAt).toBeGreaterThan(view.since ?? 0)
+    expect(JSON.stringify(view)).not.toMatch(/resets at|person@|org-1/)
+  })
+
+  it('lets a call through again at once when the person asks to try again, and only while it is connected', async () => {
+    await service.disconnect()
+    expect(() => { service.resume() }).not.toThrow()
+    await atItsLimit()
+    const before = service.view().retryAt ?? 0
+    service.resume()
+    expect(service.view().retryAt).toBeLessThanOrEqual(before)
+    expect(service.view().state).toBe('usage-limit')
+  })
+
+  it('counts the calls of the program from a time on, and none when it was asked nothing', async () => {
+    await service.connect()
+    expect(service.usageSince(0)).toBeUndefined()
+    await atItsLimit()
+    expect(service.usageSince(0)).toMatchObject({ calls: 1 })
+    expect(service.usageSince(Date.now() + 60_000)).toBeUndefined()
+  })
+})

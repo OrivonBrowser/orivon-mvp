@@ -3,7 +3,8 @@
 // removing one takes all of it away, the secret first. Plain TypeScript: where providers, rows and the route come from is handed in.
 import type { NewBuiltIn } from '../../../integrations/registry-edit.js'
 import type { CodeProvider, ProviderContext, ServedParties } from '../standard-router.js'
-import type { CallLedger } from './call-ledger.js'
+import { usageSince } from './call-ledger.js'
+import type { CallLedger, CallUsage } from './call-ledger.js'
 import { MAX_CONNECTIONS, MAX_NAME, addressFor, billingFor, isLocalConnection, rowIdOf } from './connection.js'
 import type { ConnectionKind, ModelConnection } from './connection.js'
 import type { ConnectionStore } from './connection-store.js'
@@ -77,6 +78,10 @@ export interface ConnectionView {
   readonly state: ConnectionState
   /** The failure kind behind a state that is not `connected`, or an empty string. */
   readonly reason: string
+  /** When the run of failures behind a state that is not `connected` began (milliseconds since the epoch). */
+  readonly since?: number
+  /** For a usage limit: when the next call is let through. No time is read from the service, so this is when it is asked again, not when the limit lifts. */
+  readonly retryAt?: number
 }
 
 /** What a bug report says of a connection: kinds, counts and fixed words, never a name, an address, a key or content. */
@@ -116,6 +121,8 @@ export type ConnectRefusal = AddRefusal | 'unavailable' | 'already' | 'sign-in'
 export type ConnectResult = { readonly ok: true, readonly connection: ConnectionView } | { readonly ok: false, readonly reason: ConnectRefusal, readonly failure?: SignInFailure }
 
 export interface ModelService {
+  /** Whether a plan can be signed in to here: false where the browser has no tab to sign in on. */
+  readonly canSignIn: boolean
   /** Makes the provider and the row of every connection kept. Once, after the places exist. */
   start (): void
   connections (): readonly ConnectionView[]
@@ -140,6 +147,12 @@ export interface ModelService {
   conditionOf (rowId: string): RowCondition | undefined
   /** One entry for each connection, for a bug report. */
   statuses (): readonly ModelStatus[]
+  /** What each connection's calls from `since` on used, by connection id; a connection with none has no entry. */
+  usageSince (since: number): ReadonlyMap<string, CallUsage>
+  /** Whether a key outlives this run: a real keyring is behind the vault. */
+  keysPersist (): Promise<boolean>
+  /** Told whenever a call is recorded or the record is cut. Returns the removal. */
+  onActivity (listener: () => void): () => void
   /** Forgets the calls that began from `from` to `to`: the span the person's history forgot (infinities for all of it). */
   forgetCalls (from: number, to: number): void
   /** Forgets the calls of the site at `origin`, and of the integrations it offers: the person cleared that site's data. */
@@ -183,11 +196,12 @@ export function createModelService (deps: ModelServiceDeps): ModelService {
 
   const planConnections = (): readonly ModelConnection[] => store.list().filter((connection) => connection.kind === PLAN_KIND)
 
-  function stateOf (connection: ModelConnection): { readonly state: ConnectionState, readonly reason: string } {
+  function stateOf (connection: ModelConnection): Pick<ConnectionView, 'state' | 'reason' | 'since' | 'retryAt'> {
     if (!isLocalConnection(connection) && !vault.has(connection.id)) return { state: 'needs-sign-in', reason: 'auth' }
     if (connection.kind === PLAN_KIND && deps.plan === undefined) return { state: 'needs-sign-in', reason: 'auth' }
     const condition = health.conditionOf(connection.id)
-    return condition === undefined ? { state: 'connected', reason: '' } : { state: condition.state, reason: condition.reason }
+    if (condition === undefined) return { state: 'connected', reason: '' }
+    return { state: condition.state, reason: condition.reason, since: condition.since, ...(condition.probeAt === undefined ? {} : { retryAt: condition.probeAt }) }
   }
 
   function viewOf (connection: ModelConnection): ConnectionView {
@@ -211,7 +225,11 @@ export function createModelService (deps: ModelServiceDeps): ModelService {
       if ((outcome.failure === 'auth' || outcome.failure === 'usage-limit') && store.get(id) !== undefined) health.failed(id, outcome.failure)
       return false
     }
-    return store.setModels(id, outcome.models) !== undefined
+    if (store.setModels(id, outcome.models) === undefined) return false
+    // A list the service gave with this key proves the key is accepted and the service reached; a spent plan or a busy service it does not prove.
+    const held = health.conditionOf(id)
+    if (held !== undefined && (held.reason === 'auth' || held.reason === 'connection' || held.reason === 'timeout')) health.answered(id)
+    return true
   }
 
   /** The connections that sign in, once their records are read: one whose sign-in is gone says so before it is first asked. */
@@ -255,6 +273,7 @@ export function createModelService (deps: ModelServiceDeps): ModelService {
   }
 
   return {
+    canSignIn: deps.plan !== undefined,
     start: () => {
       attach(store.list())
       warmPlans()
@@ -346,6 +365,9 @@ export function createModelService (deps: ModelServiceDeps): ModelService {
       if (!isLocalConnection(connection) && !vault.has(connection.id)) return { state: 'needs-sign-in', words: FAILURE_WORDS.auth, since: connection.addedAt, strikes: 0 }
       return health.conditionOf(connection.id)
     },
+    usageSince: (since) => usageSince(ledger.entries(), since),
+    keysPersist: async () => await vault.persistent(),
+    onActivity: (listener) => ledger.onChange(listener),
     forgetCalls: (from, to) => { ledger.forgetBetween(from, to) },
     forgetCallsOf: (origin) => { ledger.forgetSite(origin) },
     onChange: (listener) => {
@@ -358,12 +380,14 @@ export function createModelService (deps: ModelServiceDeps): ModelService {
         const mine = calls.filter((entry) => entry.provider === connection.id)
         const outcomes: Record<string, number> = {}
         for (const entry of mine) outcomes[entry.outcome] = (outcomes[entry.outcome] ?? 0) + 1
+        const { state, reason } = stateOf(connection)
         return {
           kind: connection.kind,
           billing: connection.billing,
           local: isLocalConnection(connection),
           models: connection.models.length,
-          ...stateOf(connection),
+          state,
+          reason,
           calls: mine.length,
           outcomes,
           inputTokens: mine.reduce((sum, entry) => sum + entry.inputTokens, 0),

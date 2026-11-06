@@ -424,3 +424,72 @@ describe('what clearing history and a site\'s data does to the call record', () 
     expect(r.ledger.entries()).toEqual([])
   })
 })
+
+describe('what the Models page is told of a connection', () => {
+  const entry = (provider: string, at: number, over: Record<string, unknown> = {}) => ({ at, caller: 'https://bisq.eth', provider, model: 'small', destination: 'https://api.example.test', inputTokens: 10, outputTokens: 2, outcome: 'end' as const, ...over })
+
+  it('says since when a connection has been failing, and for a spent plan when it is asked again, which is not when the limit lifts', async () => {
+    const r = rig()
+    const added = await r.service.add(HOSTED, KEY)
+    if (!added.ok) throw new Error('refused')
+    expect(r.service.connections()[0]).not.toHaveProperty('since')
+    r.health.failed(added.connection.id, 'connection')
+    expect(r.service.connections()[0]).toMatchObject({ state: 'failing', reason: 'connection', since: NOW })
+    expect(r.service.connections()[0]).not.toHaveProperty('retryAt')
+    r.health.answered(added.connection.id)
+    r.health.failed(added.connection.id, 'usage-limit')
+    expect(r.service.connections()[0]).toMatchObject({ state: 'usage-limit', since: NOW, retryAt: NOW + 10 * 60_000 })
+  })
+
+  it('counts what each connection answered from a time on', async () => {
+    const r = rig()
+    r.ledger.record(entry('a', NOW - 5000))
+    r.ledger.record(entry('a', NOW))
+    r.ledger.record(entry('b', NOW, { inputTokens: 7, outputTokens: 1 }))
+    const usage = r.service.usageSince(NOW - 1000)
+    expect(usage.get('a')).toEqual({ calls: 1, inputTokens: 10, outputTokens: 2 })
+    expect(usage.get('b')).toEqual({ calls: 1, inputTokens: 7, outputTokens: 1 })
+    expect(usage.get('c')).toBeUndefined()
+  })
+
+  it('tells a listener when a call is recorded or forgotten, until it is removed', async () => {
+    const r = rig()
+    let heard = 0
+    const remove = r.service.onActivity(() => { heard += 1 })
+    r.ledger.record(entry('a', NOW))
+    r.service.forgetCalls(0, NOW)
+    expect(heard).toBe(2)
+    remove()
+    r.ledger.record(entry('a', NOW))
+    expect(heard).toBe(2)
+  })
+
+  it('says whether a key outlives this run, as the vault knows it', async () => {
+    expect(await rig().service.keysPersist()).toBe(true)
+    const memoryOnly = rig({ vault: (real) => ({ ...real, persistent: async () => false }) })
+    expect(await memoryOnly.service.keysPersist()).toBe(false)
+  })
+
+  it('says a plan can be signed in to only where a tab for the sign-in exists', () => {
+    expect(rig().service.canSignIn).toBe(false)
+  })
+
+  it('answers again a connection that failed to be reached once its list is read', async () => {
+    const r = rig()
+    const added = await r.service.add(HOSTED, KEY)
+    if (!added.ok) throw new Error('refused')
+    r.health.failed(added.connection.id, 'connection')
+    expect(r.service.connections()[0]).toMatchObject({ state: 'failing' })
+    expect(await r.service.refresh(added.connection.id)).toBe(true)
+    expect(r.service.connections()[0]).toMatchObject({ state: 'connected', reason: '' })
+  })
+
+  it('does not call a spent plan answered because its list was read', async () => {
+    const r = rig()
+    const added = await r.service.add(HOSTED, KEY)
+    if (!added.ok) throw new Error('refused')
+    r.health.failed(added.connection.id, 'usage-limit')
+    await r.service.refresh(added.connection.id)
+    expect(r.service.connections()[0]).toMatchObject({ state: 'usage-limit' })
+  })
+})
