@@ -20,8 +20,8 @@ import { namesIn } from './hash-names.js'
 import type { Names } from './hash-names.js'
 import { planForget } from './library-forget.js'
 import { INDEX_FILE, MAX_LIBRARIES, MAX_LIBRARY_BYTES, MAX_USED_BY, composeIndex, hasUnknownKeys, listedHashes, readIndex, readableKept, withoutRepeats } from './library-index.js'
-import { fullProblem, protectProblem, refusalProblem, sparedProblem, startProblems, unlistedRemovedProblem, unusableProblem, useProblem } from './library-problems.js'
-import { COPY_FILE, doubtWords, hasCopyOfIndex, indexDoubts, plainRepeatOf, recordsDoubt, removeFile, sweep } from './library-sweep.js'
+import { fullProblem, keptWithoutSiteProblem, protectProblem, refusalProblem, sparedProblem, startProblems, unlistedRemovedProblem, unusableProblem, useProblem } from './library-problems.js'
+import { COPY_FILE, codeOf, doubtWords, hasCopyOfIndex, indexDoubts, plainRepeatOf, recordsDoubt, removeFile, sweep } from './library-sweep.js'
 import type { Doubt, Swept } from './library-sweep.js'
 
 export { MAX_LIBRARIES, MAX_LIBRARY_BYTES }
@@ -89,9 +89,12 @@ export interface LibraryStore {
   noteUse: (sha256: string, origin: string) => Promise<void>
   /**
    * Says a held copy was read to its end and does not hash to its name: it is served and linked no more until bytes that do replace it. The entry, its repeats and the keys
-   * it holds, and the file, stay as they are: only the person removes a copy. Nothing is held about it past this run, so the next start checks it again.
+   * it holds, and the file, stay as they are: only the person removes a copy. Nothing is held about it past this run, so the next start checks it again. `identity` is the
+   * one `open` gave for the file that was hashed; when the file is another now, because bytes that hash replaced it meanwhile, nothing is marked.
    */
-  markUnusable: (sha256: string) => Promise<void>
+  markUnusable: (sha256: string, identity: string) => Promise<void>
+  /** Whether the copy held for this hash cannot be used now: found not to hash to its name, its file gone, or its file not the size recorded. False when none is held. */
+  isUnusable: (sha256: string) => boolean
   /** Every copy, oldest first. */
   list: () => readonly LibraryRecord[]
   /**
@@ -107,7 +110,8 @@ export interface LibraryStore {
   /**
    * Takes a deleted site out of every entry's users; a copy no other entry's site uses is removed with it only when nothing is in doubt and the list did not inherit it
    * (`library-sweep.ts`), and otherwise stays in the folder, unlisted. The copies in `spare` (by hash) stay in use by the site: a library of it is still installed.
-   * Changes nothing, and says so, when the index has no room for the protection the change needs.
+   * When the index has no room for the protection the change needs, the site still leaves every entry and the entries only it used stay, with no site, their copies
+   * listed; it rejects with `NoRoomToProtect`, having changed nothing and said so, only when that cannot be written either.
    */
   forgetSite: (origin: string, spare?: ReadonlySet<string>) => Promise<void>
   status: () => LibraryStatus
@@ -131,7 +135,7 @@ export interface LibraryStoreOptions {
 class IndexFull extends Error {}
 
 /** The index would fit a change, but not the copies that change has to write into it to keep them safe. */
-class NoRoomToProtect extends Error {}
+export class NoRoomToProtect extends Error {}
 
 /** The room an index keeps free for one more entry before the list is called full: with less to spare, no copy is written for an entry that then would not fit. */
 const ROOM_FOR_ONE = 4096
@@ -156,7 +160,7 @@ export function createLibraryStore (options: LibraryStoreOptions): LibraryStore 
   try {
     swept = sweep(root, index, options.named, log)
   } catch (error) {
-    log(`[libraries] the folder could not be swept: ${String(error)}`)
+    log(`[libraries] the folder could not be swept (${codeOf(error)})`)
   }
   let held: Held = { records: new Map(index.records.map((record) => [record.sha256, record])), layout: index.layout, inherited: index.inherited, inheritedLayout: index.inheritedLayout }
   /** Whether the next write makes an index where none was read: the copies beside it then become the ones it inherits. */
@@ -206,11 +210,7 @@ export function createLibraryStore (options: LibraryStoreOptions): LibraryStore 
     const compose = (list: readonly string[]): ReturnType<typeof composeIndex> => composeIndex([...next.records.values()], next.layout, list, next.inheritedLayout)
     const composed = compose(inherited)
     if (Buffer.byteLength(composed.text) > MAX_FILE_BYTES) {
-      if (protect && !fresh && Buffer.byteLength(compose(next.inherited).text) <= MAX_FILE_BYTES) {
-        log('[libraries] a change was not made: the list has no room to keep safe the copies beside what it would drop')
-        note(protectProblem())
-        throw new NoRoomToProtect('the index has no room for the copies the change has to protect')
-      }
+      if (protect && !fresh && Buffer.byteLength(compose(next.inherited).text) <= MAX_FILE_BYTES) throw new NoRoomToProtect('the index has no room for the copies the change has to protect')
       indexFull = true
       throw new IndexFull('the index would pass the size this build reads')
     }
@@ -222,6 +222,31 @@ export function createLibraryStore (options: LibraryStoreOptions): LibraryStore 
     const after = fullBy()
     if (was === null && after !== null) note(fullProblem(after, 'full-now'))
     return composed.text
+  }
+  /** Says, in the log and the report, that a change was refused for want of room to protect the copies beside what it would drop, and lets the refusal go on. */
+  const refusedForRoom = (error: unknown): never => {
+    if (error instanceof NoRoomToProtect) {
+      log('[libraries] a change was not made: the list has no room to keep safe the copies beside what it would drop')
+      note(protectProblem())
+    }
+    throw error
+  }
+  /**
+   * A site's Delete when the list has no room to write down the copies beside what dropping its entries would take out: the site leaves every entry, and the
+   * entries only it used stay with no site, so the index only shrinks, nothing is dropped and no file is removed. Their copies stay listed for the person to remove.
+   * When even that cannot be written, the refusal goes on, said, and nothing was changed.
+   */
+  const keepWithoutSite = (origin: string, spare: ReadonlySet<string> | undefined, refused: NoRoomToProtect): void => {
+    const plan = planForget(held.records, held.layout, origin, spare, true)
+    if (plan === undefined) return
+    try {
+      commit({ records: plan.records, layout: plan.layout, inherited: held.inherited, inheritedLayout: held.inheritedLayout })
+    } catch (cause) {
+      log(`[libraries] the entries of a deleted site could not be kept with no site either (${codeOf(cause)})`)
+      refusedForRoom(refused)
+    }
+    log(`[libraries] a deleted site left the list, but the list had no room to drop the entries only it used: they stay with no site (copies: ${String(plan.gone.size)})`)
+    if (plan.gone.size > 0) note(keptWithoutSiteProblem(plan.gone.size))
   }
   /**
    * Removes the file of a copy the person asked to remove, once the index without it is written. It stays while the index just written still names it in any form
@@ -292,8 +317,14 @@ export function createLibraryStore (options: LibraryStoreOptions): LibraryStore 
       const written = await writeVerified(fileOf(ref.sha256), ref.sha256, source)
       if (!written.ok) return written
       unusable.delete(ref.sha256)
+      const record = withUse({ id: ref.id, version: ref.version, sha256: ref.sha256, bytes: source.byteLength, firstFetchMs: earlier?.firstFetchMs ?? now(), usedBy: earlier?.usedBy ?? [] }, origin)
+      // A copy the list already has is replaced whatever the list can take: only the use may not be recorded.
+      if (earlier !== undefined) {
+        recordUse(record)
+        return { ok: true, stored: true }
+      }
       try {
-        commit(setRecord(withUse({ id: ref.id, version: ref.version, sha256: ref.sha256, bytes: source.byteLength, firstFetchMs: earlier?.firstFetchMs ?? now(), usedBy: earlier?.usedBy ?? [] }, origin)))
+        commit(setRecord(record))
       } catch (error) {
         if (!(error instanceof IndexFull)) throw error
         return refuse(ref, 'store-full')
@@ -306,19 +337,31 @@ export function createLibraryStore (options: LibraryStoreOptions): LibraryStore 
       const used = withUse(earlier, origin)
       if (used !== earlier) recordUse(used)
     }) },
-    markUnusable: async (sha256) => { await turn(async () => {
+    markUnusable: async (sha256, identity) => { await turn(async () => {
       if (!held.records.has(sha256) || unusable.has(sha256)) return
+      const current = await openFile(fileOf(sha256))
+      await current?.close()
+      if (current?.identity !== identity) return
       unusable.add(sha256)
       log('[libraries] a held copy no longer hashes to its name: it is not used until a site brings the bytes again, and nothing was removed')
       note(unusableProblem())
     }) },
+    isUnusable: (sha256) => {
+      const record = held.records.get(sha256)
+      return record !== undefined && !intact(record)
+    },
     list: () => [...held.records.values()].sort((a, b) => a.firstFetchMs - b.firstFetchMs || (a.id < b.id ? -1 : 1)),
     remove: async (sha256) => await turn(async () => {
       if (!held.records.has(sha256) && !held.inherited.includes(sha256)) return false
       const records = new Map(held.records)
       records.delete(sha256)
       const lost = held.layout.carried.has(sha256) || (readableKept(held.layout).get(sha256) ?? []).some(hasUnknownKeys)
-      const text = commit({ records, layout: withoutRepeats(held.layout, sha256), inherited: held.inherited.filter((each) => each !== sha256), inheritedLayout: dropKept<string>(held.inheritedLayout, (each) => each === sha256).layout }, lost, sha256)
+      let text: string
+      try {
+        text = commit({ records, layout: withoutRepeats(held.layout, sha256), inherited: held.inherited.filter((each) => each !== sha256), inheritedLayout: dropKept<string>(held.inheritedLayout, (each) => each === sha256).layout }, lost, sha256)
+      } catch (error) {
+        return refusedForRoom(error)
+      }
       dropAsked(sha256, text)
       return true
     }),
@@ -330,9 +373,9 @@ export function createLibraryStore (options: LibraryStoreOptions): LibraryStore 
       // With no index there is nothing to write: the folder is all there is, and what it inherited is empty.
       if (kept.length !== held.inherited.length) {
         try {
-          commit({ ...held, inherited: kept, inheritedLayout: dropKept<string>(held.inheritedLayout, (each) => gone.has(each)).layout })
+          commit({ ...held, inherited: kept, inheritedLayout: dropKept<string>(held.inheritedLayout, (each) => gone.has(each) || !present.has(each)).layout })
         } catch (error) {
-          log(`[libraries] copies the list does not show were not removed: the index could not be written without them (${String(error)})`)
+          log(`[libraries] copies the list does not show were not removed: the index could not be written without them (${codeOf(error)})`)
           note(unlistedRemovedProblem(0, 0, false))
           return { ok: false, reason: 'not-written' } as const
         }
@@ -362,8 +405,9 @@ export function createLibraryStore (options: LibraryStoreOptions): LibraryStore 
       try {
         commit({ records: plan.records, layout: plan.layout, inherited: held.inherited, inheritedLayout: held.inheritedLayout }, plan.lost)
       } catch (error) {
-        if (error instanceof NoRoomToProtect) return
-        throw error
+        if (!(error instanceof NoRoomToProtect)) throw error
+        keepWithoutSite(origin, spare, error)
+        return
       }
       let byInheritance = 0
       let byRecord = 0

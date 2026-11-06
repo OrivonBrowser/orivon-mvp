@@ -8,6 +8,7 @@ import type { IntegrationType } from '../../contracts/index.js'
 import { SHA256_PATTERN } from '../../libraries/library-ref.js'
 import { NO_LIBRARIES_STATUS } from '../libraries/library-rows.js'
 import type { LibrariesFacts } from '../libraries/library-rows.js'
+import { NoRoomToProtect } from '../libraries/library-store.js'
 import { backToBuiltIn, makeDefault, move, moveInList, replaceActive, setState } from '../../integrations/registry-edit.js'
 import type { RegistryEdit, RegistryReplacement } from '../../integrations/registry-edit.js'
 import { DEFAULTED_TYPES, ENTRY_STATES, findEntry, groupOf, isWidgetKey } from '../../integrations/registry-model.js'
@@ -33,6 +34,7 @@ import { forgetHandler, sweepIdleChoices } from './link-scheme-rows.js'
 import { isVerifiedImplementation } from '../../integrations/grant-record.js'
 import { defaultHealth, pageList, withBlockLists, withVerified } from './page-rows.js'
 import type { BlockListFacts, ModuleFacts } from './page-rows.js'
+import type { UsesBrowser, UsesSource } from './uses-facts.js'
 
 /** The longest id and key the registry takes (`registry-edit.ts` and `entry-codec.ts` bound them the same). */
 const MAX_ID_LENGTH = 1024
@@ -169,6 +171,14 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
 
   const turnedOff = (row: IntegrationEntry): boolean => deps.revocationOf?.(row) !== undefined
 
+  /** What the list reads to say who answers each row's uses: the same record and facts the page of one integration reads. */
+  const browser: UsesBrowser = {
+    ...(deps.detail?.skipped === undefined ? {} : { skipped: deps.detail.skipped }),
+    ...(deps.detail?.isCoreAnswered === undefined ? {} : { isCoreAnswered: deps.detail.isCoreAnswered }),
+    ...(deps.revocationOf === undefined ? {} : { revocationOf: deps.revocationOf })
+  }
+  const usesSource: UsesSource = { grantOf: (row) => row.principal === undefined ? undefined : service.grants.get(row.principal), browser }
+
   function makeDefaultOf (request: Request): DomainReply {
     const ref = refOf(request)
     if (ref === undefined) return INVALID
@@ -211,7 +221,7 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
         case 'list': {
           const entries = service.entries()
           const verified = new Set(entries.filter((row) => row.principal !== undefined && isVerifiedImplementation(service.grants.get(row.principal)?.conformance)).map((row) => row.id))
-          const listed = withVerified(pageList(entries, deps.modules, deps.healthOf ?? defaultHealth, deps.revocationOf), (id) => verified.has(id))
+          const listed = withVerified(pageList(entries, deps.modules, deps.healthOf ?? defaultHealth, deps.revocationOf, usesSource), (id) => verified.has(id))
           const blocked = service.blockedFiles()
           const aside = service.setAsideFiles()
           const icons = await iconsOf(entries)
@@ -380,8 +390,9 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
           if (typeof request.sha256 !== 'string' || !SHA256_PATTERN.test(request.sha256)) return INVALID
           if (service.privateSession) return reply('private-session')
           if (deps.libraries === undefined) return { ok: false, reason: 'unavailable' }
-          // The store rejects, having changed nothing, when it cannot write the list that keeps the copies beside it safe.
-          const removed = await deps.libraries.remove(request.sha256).catch(() => undefined)
+          // The store rejects, having changed nothing, when it cannot write the list that keeps the copies beside it safe; for want of room, the page says how to make some.
+          const removed = await deps.libraries.remove(request.sha256).catch((error: unknown) => error instanceof NoRoomToProtect ? 'no-room' as const : undefined)
+          if (removed === 'no-room') return { ok: false, reason: 'no-room' }
           return removed === undefined ? reply('not-saved') : removed ? { ok: true } : reply('unknown-entry')
         }
         case 'removeUnlistedLibraries': {

@@ -88,6 +88,7 @@ export function newListConfirmation (file: BlockedFile): string {
 
 /** Why Orivon will not move a file it has no copy of, after "Orivon cannot copy <the file>:". */
 const NO_COPY_WORDS: Readonly<Record<NoCopyCause, string>> = {
+  gone: 'it is not there any more.',
   'too-large': `the file is larger than ${String(MAX_FILE_BYTES / (1024 * 1024))} MB.`,
   unreadable: 'it is not a file Orivon can read.',
   'copies-used-up': 'the copies of damaged files beside it are used up.',

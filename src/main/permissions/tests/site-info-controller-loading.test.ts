@@ -1,3 +1,6 @@
+import { mkdtempSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { createBroker } from '../../../broker/index.js'
 import { baseDeps } from '../../../broker/tests/index.test-helpers.js'
@@ -37,6 +40,31 @@ const TWO_RECORDS: NameEvidence = {
   line: 'n',
   rows: []
 }
+
+describe('the site-info controller and a choice the store refused', () => {
+  const blockedStore = (): LoadChoicesStore => {
+    const dir = mkdtempSync(join(tmpdir(), 'orivon-site-info-'))
+    const file = join(dir, 'load-choices.json')
+    writeFileSync(file, '{"version":7}')
+    return new LoadChoicesStore(file, undefined, () => {})
+  }
+
+  it('tells the person why a switch went back, and tells nothing when the choice is merely not one the store takes', () => {
+    const store = blockedStore()
+    const notices: Array<{ title: string, message: string }> = []
+    const told = { ...ctx, showNotice: (notice: { title: string, message: string }) => { notices.push(notice) } } as unknown as SubsystemContext
+    const controller = createSiteInfoController(told, { ...sources(store, TWO_RECORDS), loadChoices: { ...sources(store, TWO_RECORDS).loadChoices!, refusalOf: (origin) => store.refusalOf(origin) } })
+    expect(controller.setCrossCheck(SITE, true)).toBe(false)
+    expect(controller.setLoadFrom(SITE, 'swarm-node')).toBe(false)
+    expect(notices.map((each) => each.title)).toEqual(['Choice not kept', 'Choice not kept'])
+    expect(notices[0]?.message).toContain('cannot be changed safely')
+    expect(controller.setLoadFrom('https://example.com', 'https')).toBe(false)
+    expect(notices).toHaveLength(2)
+    const open = createSiteInfoController(told, sources(new LoadChoicesStore(null), TWO_RECORDS))
+    expect(open.setLoadFrom(SITE, 'my-own-server')).toBe(false)
+    expect(notices).toHaveLength(2)
+  })
+})
 
 describe('the site-info controller and where a site loads from', () => {
   it("stores the choice and the cross-check for a site the verifier serves, and the page's trust then carries them with the candidates", async () => {

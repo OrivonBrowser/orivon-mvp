@@ -15,6 +15,8 @@ export interface LibraryRow {
   readonly sites: number
   /** The bundled mark of the library this build ships, when this copy is that one by its hash; a library a site brought shows none. */
   readonly icon?: string
+  /** True when the copy cannot be used now: it does not hash to its name, its file is gone, or its file is not the size recorded. Absent otherwise. */
+  readonly unusable?: true
 }
 
 /** How the store stands, for the page to say instead of an empty list. A copy of `LibrariesStatus` is in `src/renderer/pages/integrations/library-words.ts`; a change to one is made in both. */
@@ -42,16 +44,24 @@ export interface LibrariesFacts {
 /** The mark belongs to the copy the build ships, found by its hash: a site can name any library `lib.sqlite3`. */
 const markOfCopy = (record: LibraryRecord): string | undefined => record.sha256 === SQLITE_LIBRARY.sha256 ? SQLITE_LIBRARY_MARK : undefined
 
-export const libraryRows = (records: readonly LibraryRecord[]): readonly LibraryRow[] =>
+export const libraryRows = (records: readonly LibraryRecord[], isUnusable: (sha256: string) => boolean = () => false): readonly LibraryRow[] =>
   records.map((record) => {
     const icon = markOfCopy(record)
-    return { name: record.id.replace(/^lib\./, ''), version: record.version, sha256: record.sha256, bytes: record.bytes, sites: record.usedBy.length, ...(icon === undefined ? {} : { icon }) }
+    return {
+      name: record.id.replace(/^lib\./, ''),
+      version: record.version,
+      sha256: record.sha256,
+      bytes: record.bytes,
+      sites: record.usedBy.length,
+      ...icon === undefined ? {} : { icon },
+      ...isUnusable(record.sha256) ? { unusable: true as const } : {}
+    }
   })
 
 /** What the page may do, read from the store at each call: it is published once the loader's start-up has begun, and a private session has none. */
 export const librariesFacts = (ctx: Pick<SubsystemContext, 'libraries'>): { readonly libraries: LibrariesFacts } => ({
   libraries: {
-    list: () => libraryRows(ctx.libraries?.list() ?? []),
+    list: () => libraryRows(ctx.libraries?.list() ?? [], (sha256) => ctx.libraries?.isUnusable(sha256) === true),
     status: () => {
       const status = ctx.libraries?.status()
       return status === undefined ? NO_LIBRARIES_STATUS : { blocked: status.blocked, full: status.full, unlisted: status.unlisted }

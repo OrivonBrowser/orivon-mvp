@@ -8,6 +8,7 @@ export const RECORD_KEYS = {
   bzz: 'content.bzz',
   arw: 'content.arw',
   magnet: 'content.magnet',
+  ethfs: 'content.ethfs',
   https: 'content.https',
   http: 'content.http',
   ddoc: 'content.ddoc',
@@ -17,4 +18,4 @@ export const RECORD_KEYS = {
 export type TextRecordType = keyof typeof RECORD_KEYS
 
 /** The order the keys are read in, and the order their records are returned in. */
-export const TEXT_RECORD_TYPES: readonly TextRecordType[] = ['ipfs', 'bzz', 'arw', 'magnet', 'https', 'http', 'ddoc', 'link']
+export const TEXT_RECORD_TYPES: readonly TextRecordType[] = ['ipfs', 'bzz', 'arw', 'magnet', 'ethfs', 'https', 'http', 'ddoc', 'link']

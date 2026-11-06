@@ -34,20 +34,16 @@ beforeEach(() => { seen.events.length = 0; seen.reads.length = 0 })
 afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }) })
 
 describe('moving a file aside', () => {
-  it('writes the new copy to disk before the rename, and the folder after it', () => {
+  it('writes the new copy and its folder to disk before the rename, and the folder after it', () => {
     const { userData } = profile()
     const done = setAsideList(userData, 'installed.json', AT)
     expect(done).toEqual({ ok: true, movedTo: 'installed.json.set-aside-20261106T170000Z' })
-    const at = (name: string): number => seen.events.findIndex((event) => event.startsWith(name))
-    expect(seen.events.filter((event) => event === 'fsync')).toHaveLength(2)
-    const copy = seen.events.indexOf('open installed.json.corrupt r+')
-    const rename = at('rename installed.json.set-aside-20261106T170000Z')
-    const folder = seen.events.indexOf('open integrations r')
+    const rename = seen.events.indexOf('rename installed.json.set-aside-20261106T170000Z')
+    const copy = seen.events.indexOf('open installed.json.corrupt wx')
     expect(copy).toBeGreaterThanOrEqual(0)
-    expect(copy).toBeLessThan(seen.events.indexOf('fsync', copy))
-    expect(seen.events.indexOf('fsync', copy)).toBeLessThan(rename)
-    expect(rename).toBeLessThan(folder)
-    expect(folder).toBeLessThan(seen.events.indexOf('fsync', folder))
+    // The copy's own bytes, then its entry in the folder, both before the file is renamed; then the folder again for the rename.
+    expect(seen.events.slice(copy, rename)).toEqual(['open installed.json.corrupt wx', 'fsync', 'open integrations r', 'fsync'])
+    expect(seen.events.slice(rename)).toEqual(['rename installed.json.set-aside-20261106T170000Z', 'open integrations r', 'fsync'])
   })
 
   it('does not read a file past the size limit, and says there is no copy of it', () => {
@@ -75,7 +71,7 @@ describe('moving a file aside', () => {
 
   it('does not move a file that is gone', () => {
     const { userData } = profile({})
-    expect(setAsideList(userData, 'grants.json', AT)).toMatchObject({ ok: false, reason: 'no-copy', cause: 'unreadable' })
+    expect(setAsideList(userData, 'grants.json', AT)).toMatchObject({ ok: false, reason: 'no-copy', cause: 'gone' })
   })
 })
 

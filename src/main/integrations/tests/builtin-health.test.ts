@@ -8,6 +8,7 @@ import type { HealthSettingKey, HealthSources } from '../builtin-health.js'
 import { describeBuiltins } from '../builtins/index.js'
 import { HELIOS_ID, IPFS_NODE_ID, SWARM_NODE_ID } from '../builtins/network-nodes.js'
 import { ENS_ID } from '../builtins/name-resolution.js'
+import { loadEntryId } from '../../../protocols/resolution/load-order.js'
 import { NYM_ID, SOCKS5_ID } from '../builtins/tunnels.js'
 import { ESPLORA_NODE_ID, PRICE_NODE_ID, THORNODE_NODE_ID } from '../../network-nodes/builtins.js'
 import { installed, nodeDeclaration, seeded } from './support.js'
@@ -246,6 +247,16 @@ describe('what a row uses', () => {
     w.settings['web3.lightClient'] = true
     w.entries = (setState(w.entries, { id: HELIOS_ID, key: 'ETH_NET_0_1_READONLY' }, 'off') as { entries: readonly IntegrationEntry[] }).entries
     expect(of(ENS_ID)).toEqual({ status: 'needs-setup', reason: 'no Ethereum node', code: 'ETH_NET_0_1_READONLY' })
+  })
+
+  it('has the EthFS row of the load order need an Ethereum node, as the .eth resolver does', () => {
+    const w = world()
+    const of = healthOver(w)
+    const ethfs = loadEntryId('ethfs')
+    expect(of(ethfs)).toEqual({ status: 'working' })
+    w.settings['web3.lightClient'] = false
+    expect(of(ethfs)).toEqual({ status: 'needs-setup', reason: 'no Ethereum node', code: 'ETH_NET_0_1_READONLY' })
+    expect(of(loadEntryId('swarm-node'))).not.toMatchObject({ code: 'ETH_NET_0_1_READONLY' })
   })
 
   it('asks the router when no row stands for the code, and does not mind a use the row can do without', () => {

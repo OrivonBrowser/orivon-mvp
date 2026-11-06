@@ -4,6 +4,7 @@ import { composeRoutes } from '../compose.js'
 import { createDirectTransferFacilitator } from '../facilitators/direct-transfer.js'
 import type { FacilitatorQuoter } from '../facilitator.js'
 import type { AssetRef, Holding, NetworkCost, PaymentAsk, SupportedAsset } from '../types.js'
+import { LATER_LEG_FEE_MARGIN_PERCENT } from '../fees.js'
 import { fundingOf } from '../network-fee.js'
 import { leg, NOW, pair, quoted, quoter } from './fixtures.js'
 
@@ -15,14 +16,18 @@ const SUPPORTED: readonly SupportedAsset[] = [{ asset: BITCOIN_ASSET, decimals: 
 const ETHER_GAS = 26_250n * MAX_FEE_PER_GAS
 const CONTRACT_GAS = 150_000n * MAX_FEE_PER_GAS
 const TOKEN_GAS = 150_000n * MAX_FEE_PER_GAS
+/** What a leg after the first is reserved: the gas read at the plan and the margin for a rise before its turn, rounded up. */
+const later = (gas: bigint): bigint => (gas * (100n + LATER_LEG_FEE_MARGIN_PERCENT) + 99n) / 100n
+const LATER_ETHER_GAS = later(ETHER_GAS)
+const LATER_TOKEN_GAS = later(TOKEN_GAS)
 
-const direct = (over: { readonly rate?: number, readonly fees?: { maxFeePerGas: bigint, maxPriorityFeePerGas: bigint } | null } = {}): FacilitatorQuoter => createDirectTransferFacilitator({
+const direct = (over: { readonly rate?: number | null, readonly fees?: { maxFeePerGas: bigint, maxPriorityFeePerGas: bigint } | null } = {}): FacilitatorQuoter => createDirectTransferFacilitator({
   now: () => NOW,
   testNetworks: () => false,
   receiptsProvable: () => true,
   ethereumChain: async () => 1,
   ethereumFees: async () => over.fees === undefined ? { maxFeePerGas: MAX_FEE_PER_GAS, maxPriorityFeePerGas: 1_000_000_000n } : over.fees,
-  bitcoinFeeRate: async () => over.rate ?? 10
+  bitcoinFeeRate: async () => over.rate === undefined ? 10 : over.rate
 })
 
 /** A swap quoter for one pair: it takes `input` of the first asset and states the network fee the leg costs. */
@@ -49,11 +54,18 @@ describe('every leg of a route is paid its network fee in its own asset', () => 
       expect(legsOf(await plan([coins(1_000_000)], ask, [direct(), bitcoinIn]))).not.toContain('BTC>ETH ETH>ETH')
     })
 
-    it('is offered once the Ether for the second leg is held, and not a wei less', async () => {
-      const enough = await plan([coins(1_000_000), { asset: ETH, balance: ETHER_GAS }], ask, [direct(), bitcoinIn])
+    it('is offered once the Ether for the second leg is held with the margin a later leg is reserved at, and not a wei less', async () => {
+      const enough = await plan([coins(1_000_000), { asset: ETH, balance: LATER_ETHER_GAS }], ask, [direct(), bitcoinIn])
       expect(legsOf(enough)).toContain('BTC>ETH ETH>ETH')
-      const short = await plan([coins(1_000_000), { asset: ETH, balance: ETHER_GAS - 1n }], ask, [direct(), bitcoinIn])
+      const short = await plan([coins(1_000_000), { asset: ETH, balance: LATER_ETHER_GAS - 1n }], ask, [direct(), bitcoinIn])
       expect(legsOf(short)).not.toContain('BTC>ETH ETH>ETH')
+    })
+
+    it('is not offered on the gas as read at the plan alone: the fee may rise before the second leg, which comes after the funds have moved', async () => {
+      const unmargined = await plan([coins(1_000_000), { asset: ETH, balance: ETHER_GAS }], ask, [direct(), bitcoinIn])
+      expect(legsOf(unmargined)).not.toContain('BTC>ETH ETH>ETH')
+      // The same payment as a route of one leg is not reserved above the plan: a first leg is refused before anything has moved.
+      expect(legsOf(await plan([{ asset: ETH, balance: 10n ** 18n }], askOf(ETH, '0.5'), [direct()]))).toEqual(['ETH>ETH'])
     })
   })
 
@@ -62,8 +74,8 @@ describe('every leg of a route is paid its network fee in its own asset', () => 
       const ask = askOf(USDC, '25')
       const swap = swapper('swap', BITCOIN_ASSET, USDC, 100_000n, { kind: 'bitcoin', rate: 10 })
       expect(legsOf(await plan([coins(1_000_000)], ask, [direct(), swap]))).not.toContain('BTC>USDC USDC>USDC')
-      expect(legsOf(await plan([coins(1_000_000), { asset: ETH, balance: TOKEN_GAS }], ask, [direct(), swap]))).toContain('BTC>USDC USDC>USDC')
-      expect(legsOf(await plan([coins(1_000_000), { asset: ETH, balance: TOKEN_GAS - 1n }], ask, [direct(), swap]))).not.toContain('BTC>USDC USDC>USDC')
+      expect(legsOf(await plan([coins(1_000_000), { asset: ETH, balance: LATER_TOKEN_GAS }], ask, [direct(), swap]))).toContain('BTC>USDC USDC>USDC')
+      expect(legsOf(await plan([coins(1_000_000), { asset: ETH, balance: LATER_TOKEN_GAS - 1n }], ask, [direct(), swap]))).not.toContain('BTC>USDC USDC>USDC')
     })
   })
 
@@ -72,14 +84,14 @@ describe('every leg of a route is paid its network fee in its own asset', () => 
     const middle = 500_000_000_000_000n
     const quoters = (): FacilitatorQuoter[] => [direct(), swapper('first', BITCOIN_ASSET, USDC, 100_000n, { kind: 'bitcoin', rate: 10 }), swapper('second', USDC, ETH, 30_000_000n, gas(middle))]
 
-    it('needs the gas of its second and its third leg together', async () => {
-      const both = middle + ETHER_GAS
+    it('needs the gas of its second and its third leg together, each with the margin of a later leg', async () => {
+      const both = later(middle) + LATER_ETHER_GAS
       expect(legsOf(await plan([coins(1_000_000), { asset: ETH, balance: both }], ask, quoters()))).toContain('BTC>USDC USDC>ETH ETH>ETH')
       expect(legsOf(await plan([coins(1_000_000), { asset: ETH, balance: both - 1n }], ask, quoters()))).not.toContain('BTC>USDC USDC>ETH ETH>ETH')
     })
 
     it('is not offered on the gas of its last leg alone', async () => {
-      expect(legsOf(await plan([coins(1_000_000), { asset: ETH, balance: ETHER_GAS }], ask, quoters()))).not.toContain('BTC>USDC USDC>ETH ETH>ETH')
+      expect(legsOf(await plan([coins(1_000_000), { asset: ETH, balance: LATER_ETHER_GAS }], ask, quoters()))).not.toContain('BTC>USDC USDC>ETH ETH>ETH')
     })
   })
 
@@ -89,8 +101,8 @@ describe('every leg of a route is paid its network fee in its own asset', () => 
     const swap = swapper('swap', ETH, USDC, input, gas(40_000_000_000_000n))
     const second = TOKEN_GAS
 
-    it('needs the first leg\'s input and every leg\'s gas from the one holding', async () => {
-      const total = input + 40_000_000_000_000n + second
+    it('needs the first leg\'s input, the first leg\'s gas and every later leg\'s gas with its margin from the one holding', async () => {
+      const total = input + 40_000_000_000_000n + later(second)
       expect(legsOf(await plan([{ asset: ETH, balance: total }], ask, [direct(), swap]))).toContain('ETH>USDC USDC>USDC')
       expect(legsOf(await plan([{ asset: ETH, balance: total - 1n }], ask, [direct(), swap]))).not.toContain('ETH>USDC USDC>USDC')
     })
@@ -107,12 +119,13 @@ describe('every leg of a route is paid its network fee in its own asset', () => 
     })
 
     it('prices that Bitcoin from the coins, not the balance: coins too small to pay for their own spend do not cover the fee', async () => {
-      // At 20 sat/vB a native segwit input costs 1,360 sat to spend, so a coin of 1,300 is worth less than it costs and a build leaves it out; the same 5,200 sat in one coin pays.
+      // The payment is built after the swap, so it is priced at 30 sat/vB, the 20 read with the margin of a later leg. A native segwit input costs 2,040 sat to spend at that rate, so a coin
+      // of 1,300 is worth less than it costs and a build leaves it out; the same 7,800 sat in one coin pays.
       const rich = { asset: ETH, balance: 10n ** 17n }
       const quoters = [direct({ rate: 20 }), toBitcoin]
-      const dust = await plan([rich, coins(1_300, 1_300, 1_300, 1_300)], ask, quoters)
+      const dust = await plan([rich, coins(1_300, 1_300, 1_300, 1_300, 1_300, 1_300)], ask, quoters)
       expect(legsOf(dust)).toEqual(['ETH>BTC'])
-      expect(legsOf(await plan([rich, coins(5_200)], ask, quoters))).toContain('ETH>BTC BTC>BTC')
+      expect(legsOf(await plan([rich, coins(7_800)], ask, quoters))).toContain('ETH>BTC BTC>BTC')
     })
   })
 })
@@ -124,8 +137,8 @@ describe('what a route is short of', () => {
 
   it('names the asset a later leg is paid its fee in, and not the asset the route starts from', () => {
     expect(fundingOf([swap, payment], [coins(1_000_000)])).toEqual({ kind: 'fee', feeAsset: ETH })
-    expect(fundingOf([swap, payment], holdings(499n))).toEqual({ kind: 'fee', feeAsset: ETH })
-    expect(fundingOf([swap, payment], holdings(500n))).toEqual({ kind: 'funded' })
+    expect(fundingOf([swap, payment], holdings(later(500n) - 1n))).toEqual({ kind: 'fee', feeAsset: ETH })
+    expect(fundingOf([swap, payment], holdings(later(500n)))).toEqual({ kind: 'funded' })
   })
 
   it('names the Bitcoin of a later Bitcoin leg', () => {
@@ -187,7 +200,7 @@ describe('a route to a payee that may be a contract', () => {
     const route = 'BTC>ETH ETH>ETH'
 
     it('is offered to an account, whose receive costs what a plain transfer does', async () => {
-      const result = await compose(async () => false, ETHER_GAS, [direct(), toEther], [coins(1_000_000)])
+      const result = await compose(async () => false, LATER_ETHER_GAS, [direct(), toEther], [coins(1_000_000)])
       expect(legsOf(result)).toContain(route)
       expect(result.unpriced).toEqual([])
     })
@@ -219,6 +232,21 @@ describe('a network fee that cannot be read', () => {
       expect(result.dropped['fee-unreadable']).toBe(1)
       expect(result.dropped['quoter-failed']).toBe(0)
     }
+  })
+
+  it('does not say so when what is held is short for the very ways whose fee could not be read: nothing it holds can pay, whatever the fee is', async () => {
+    // 0.01 Ether is held and 0.5 is asked, and no Bitcoin is held: the Bitcoin fee that cannot be read changes nothing.
+    const ask: PaymentAsk = { unit: { symbol: 'USD', decimals: 2 }, accepts: [{ asset: ETH, amount: '0.5' }, { asset: BITCOIN_ASSET, amount: '0.0005' }] }
+    const result = await composeRoutes({ ask, holdings: [{ asset: ETH, balance: 10n ** 16n }], quoters: [direct({ rate: null })], supported: SUPPORTED, now: NOW, payeeHasCode: async () => false })
+    expect(result.routes).toEqual([])
+    expect(result.unpriced).toEqual([])
+    expect(result.dropped['fee-unreadable']).toBe(1)
+    // Held Bitcoin that the unreadable fee leaves unpriced is the reason, and is said.
+    const held = await composeRoutes({ ask, holdings: [{ asset: ETH, balance: 10n ** 16n }, coins(1_000_000)], quoters: [direct({ rate: null })], supported: SUPPORTED, now: NOW, payeeHasCode: async () => false })
+    expect(held.unpriced).toEqual(['fee-unreadable'])
+    // Held Bitcoin too small for the amount itself is short, whatever the fee.
+    const little = await composeRoutes({ ask, holdings: [coins(10_000)], quoters: [direct({ rate: null })], supported: SUPPORTED, now: NOW, payeeHasCode: async () => false })
+    expect(little.unpriced).toEqual([])
   })
 
   it('is told apart from a quoter that failed', async () => {

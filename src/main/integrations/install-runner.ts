@@ -21,6 +21,7 @@ import { buildInstallPlan } from './install-plan.js'
 import type { InstallPlan, InstallPlanDeps, InstallPlanRequest, PlanItem } from './install-plan.js'
 import { describeInstall, fits, readInstallAnswer } from './install-prompt.js'
 import type { ItemAnswer, PromptAnswer, PromptItem } from './install-prompt.js'
+import { heldEntryRefusal } from './install-refusals.js'
 import type { Refusal } from './install-refusals.js'
 import type { InstalledIcons } from './installed-icons.js'
 import type { FetchedBundle, IntegrationBundles, PinResult } from './integration-bundles.js'
@@ -36,7 +37,7 @@ import { alreadyAdded, bundleUnavailable, declaredDifferently, fileMissing, modu
 import type { RunRefusal } from './run-refusals.js'
 import { offerRestart } from './restart-offer.js'
 import { movesKeptBundle } from './kept-bundle.js'
-import { noteRefusedForKeptRows } from './unread-problems.js'
+import { noteRefusedAdds } from './unread-problems.js'
 import { oweBeforePin } from './remove-integration.js'
 import type { ReleasesOwed } from './releases-owed.js'
 import type { RestartOffer } from './restart-offer.js'
@@ -122,8 +123,8 @@ async function fetchFiles (deps: InstallRunDeps, plan: InstallPlan, items: reado
   const missing = items.flatMap((item) => item.files).find((path) => !deps.bundles.hasFetched(result, path))
   const running = deps.integrations.grants.list().some((grant) => grant.origin === plan.origin && grant.bundleHash !== undefined && grant.bundleHash !== result.tree.root)
   // A library is kept by its hash among the shared copies and pins no files of the site, so a record that runs from the files pinned now is not moved by it.
-  const kept = items.some((item) => item.declaration.type !== 'library') && await movesKeptBundle(deps, plan.origin, result.tree.root)
-  const refusal = missing !== undefined ? fileMissing(plan.origin, missing) : running ? otherBundle(plan.origin) : kept ? keptOtherBundle(plan.origin) : undefined
+  const kept = items.some((item) => item.declaration.type !== 'library') ? await movesKeptBundle(deps, plan.origin, result.tree.root) : undefined
+  const refusal = missing !== undefined ? fileMissing(plan.origin, missing) : running ? otherBundle(plan.origin) : kept !== undefined ? keptOtherBundle(plan.origin, kept) : undefined
   if (refusal === undefined) return { bundle: result }
   await result.discard()
   return { refusal }
@@ -235,7 +236,7 @@ async function write (deps: InstallRunDeps, work: Writing, undo: (() => void | P
   // written again if the rows are not. A site that cannot come off the list refuses the install, whatever it adds: a start releases every
   // library a listed site holds, so a row added beside the entry would be read as a leftover for as long as the entry stays. Only a site that
   // is on the list is refused (`add` says when an entry was not saved).
-  const wasOwed = deps.owed?.list().includes(plan.origin) === true
+  const wasOwed = deps.owed?.holds(plan.origin) === true
   const dropped = wasOwed && deps.owed?.drop(plan.origin) === true
   if (wasOwed && !dropped) return refused(notSaved())
   let written = false
@@ -255,7 +256,7 @@ async function write (deps: InstallRunDeps, work: Writing, undo: (() => void | P
     written = result.ok
     if (!result.ok) {
       const names = items.map((item) => item.declaration.name).join(', ')
-      return refused(result.reason === 'duplicate' ? alreadyAdded(names) : result.reason === 'full' ? tooManyRows(names) : notSaved())
+      return refused(result.reason === 'duplicate' ? duplicateRefusal(deps, items, names) : result.reason === 'full' ? tooManyRows(names) : notSaved())
     }
   } finally {
     if (dropped && !written) deps.owed?.add(plan.origin)
@@ -266,6 +267,13 @@ async function write (deps: InstallRunDeps, work: Writing, undo: (() => void | P
     await keepLibraries(deps.libraries, plan.origin, items.map((item) => item.declaration), { origin: plan.origin, read })
   }
   return { outcome: 'installed', ids: items.map((item) => item.id), bundleHash }
+}
+
+/** Why the registry refused an add as a duplicate: an entry this build does not act on holds the id of an item, which appeared after the plan was made, or the integration is added already. */
+function duplicateRefusal (deps: InstallRunDeps, items: readonly PlanItem[], names: string): Refusal | RunRefusal {
+  const rows = deps.integrations.entries()
+  const held = items.find((item) => deps.integrations.holdsUnreadableId(item.id) && !rows.some((row) => row.id === item.id))
+  return held === undefined ? alreadyAdded(names) : heldEntryRefusal(deps.integrations, held.id, held.declaration.name)
 }
 
 async function askAbout (deps: InstallRunDeps, request: InstallRunRequest, plan: InstallPlan, shown: readonly PromptItem[]): Promise<PromptAnswer> {
@@ -298,7 +306,7 @@ async function installOnce (deps: InstallRunDeps, request: InstallRunRequest): P
   const { plan } = planned
   const blocked = plan.items.flatMap((item) => item.refusals)
   if (blocked.length > 0) {
-    for (const refusal of blocked) noteRefusedForKeptRows(refusal.code)
+    noteRefusedAdds(blocked.map((refusal) => refusal.code))
     return { result: refused(...blocked), items: [], updated: [] }
   }
   const carried = plan.items.filter(isCarried)

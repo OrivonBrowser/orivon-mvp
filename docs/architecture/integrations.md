@@ -170,7 +170,7 @@ asks a server provide none.
 The order a name's content is loaded in is the data-gathering rows of the registry, and nothing else holds it. The rows
 are one list across every record type: a data-gathering row's key is the record type it loads (`contenthash`, `ipfs`,
 `bzz`, `https`, `http`, or the type an installed source declares), but its order counts over all the rows of the type, so the
-table the person edits (owner record, IPFS node, Swarm node, gateways, HTTPS, HTTP, and any installed source among them)
+table the person edits (owner record, IPFS node, Swarm node, EthFS, gateways, HTTPS, HTTP, and any installed source among them)
 is the registry's order. The order inside one record type is the relative order of its rows.
 
 | Edit | What it does to the list |
@@ -180,7 +180,7 @@ is the registry's order. The order inside one record type is the relative order 
 | Arrange (`arrangeLoading`) | Puts the rows it names in the modes and the order it gives, in the places those rows held; a row it does not name keeps its place |
 | A move inside one key, or a new row | A key's rows refill the places the key held; a new installed row lands below the last |
 
-The built-in rows start in the recommended order and modes. The text form of the table (`id:mode`, space separated)
+The EthFS row loads an `ethfs` record (an `eth://` address, an `eth://` contenthash or `content.ethfs`) through the Ethereum nodes the person chose, so it uses `ETH_NET_0_1_READONLY`, as the `.eth` resolver does, and reads as needing setup while no Ethereum node is on. The built-in rows start in the recommended order and modes. The text form of the table (`id:mode`, space separated)
 accepts a built-in id once, and an installed row as `<origin>#<declarationId>`. The words of a built-in row come from the
 browser; the words of an installed row come from the registry. A row the walk does not know is not walked.
 
@@ -247,13 +247,14 @@ person gave it, and a row can be switched off but never removed.
 | `builtin:ipfs-node` | Network node (ordered), `IPFS_0_1` | provides `IPFS_0_1` | its row in the registry |
 | `builtin:swarm-node` | Network node (ordered), `SWARM_0_1` | provides `SWARM_0_1` | its row in the registry |
 | `builtin:helios` (Helios, the Ethereum light client) | Network node (ordered), `ETH_NET_0_1_READONLY` | provides `ETH_NET_0_1_READONLY` and `ETH_NET_0_1` | its row in the registry |
+| `builtin:ethfs` | Network node (ordered), `ETHFS_0_1` | provides `ETHFS_0_1`, uses `ETH_NET_0_1` and `ETH_0_1` | its row in the registry |
 | `builtin:esplora` | Network node (ordered), `BTC_NET_0_1` | provides `BTC_NET_0_1` | its row in the registry |
 | `builtin:chainlink-prices` | Network node (ordered), `ETH_PRICE_0_1` | provides `ETH_PRICE_0_1` and `BTC_PRICE_0_1`, uses `ETH_NET_0_1_READONLY` | its row in the registry |
 | `builtin:thornode` | Network node (ordered), `THORNODE_NET_0_1` | provides `THORNODE_NET_0_1` | its row in the registry |
 | `builtin:boltz` | Network node (ordered), `BOLTZ_NET_0_1` | provides `BOLTZ_NET_0_1` | its row in the registry |
 | `builtin:ens` | Name resolution (ordered), `.eth` | provides `NAMES_0_1`, uses `ETH_NET_0_1_READONLY` | its row in the registry |
 | `builtin:nym`, `builtin:socks5` | Tunnel (exclusive), `browser` | none | `network.route.kind`, which Settings under Tunnels alone writes |
-| `builtin:load-<source>`, one for each source of 'Load sites from' | Data gathering (ordered), the record type the source loads | none | its row in the registry, written by the Loading view, the IPFS switch of Available networks and the migration of `web3.loadOrder` |
+| `builtin:load-<source>`, one for each source of 'Load sites from' | Data gathering (ordered), the record type the source loads | none, except `builtin:load-ethfs`, which uses `ETH_NET_0_1_READONLY` | its row in the registry, written by the Loading view, the IPFS switch of Available networks and the migration of `web3.loadOrder` |
 | `builtin:newtab` | Dashboard (exclusive), `dashboard` | none | its row in the registry |
 | `builtin:ublock` | Extension (additive), `extension` | none | the extension: on while it is installed and enabled, off otherwise. Its switch in Integrations is the extension's own, and turning it on after the person removed the extension installs it again from the copy a new profile gets |
 | `builtin:std-<CODE>`, one for each official module | Standard (additive), `standard` | none: a standard defines a code | its row in the registry |
@@ -270,8 +271,10 @@ A built-in row and the provider that answers for it carry one name, so the row i
 
 A call of a code goes to the rows that provide it and are on, in the person's order. A row that asks answers no call
 (asking belongs to loading), and a provider the browser ships with no row of its own, such as the Web3 Score
-provider, answers after the rows. An integration that named a row for a code in its own record is answered by that row
-alone while it is on.
+provider, answers after the rows. An integration that named a row for a code in its own record (found by the code's
+module) is answered by that row alone while the router would ask it: the row is on, Orivon has not turned it off, its host
+is not being passed over for failing, and the browser itself does not answer the group. When any of those stops being true
+the person's order answers, as it always does for a built-in, which has no record of its own to name a row in.
 
 **Health.** Each row reports `working`, `starting`, `needs setup` or `failing`. A node, Helios and a tunnel
 read their switch first ('Turned off in Settings'; the IPFS node's is its row in Integrations, under Loading), then what the node says ('still syncing' for Helios
@@ -459,8 +462,18 @@ its module, so mempool.space, stored under `BTC_NET_0_1`, is also listed under `
 it provides, so Helios, stored under `ETH_NET_0_1_READONLY`, is also listed under `ETH_NET_0_1`; and a row Orivon
 turned off serves nothing. A row listed under a key it is not stored under is the same row: its name, health, switch and menu act on
 the one stored row, and it has no grip or number, because its place is under its own key. A group no row serves says 'Nobody
-provides this yet'. The detail page of an integration names who answers each of its uses by the same rule, and none when the
-browser answers every group it was granted.
+provides this yet'. The detail page of an integration names who answers each of its uses by the same rule, and reads
+'answered by Orivon' when the browser answers every group it was granted.
+
+Every integration row says what it uses, on a line of its own that is the same under every type that lists integrations; the Extensions cards and the Libraries copies draw their own rows and carry no such line. 'Uses ETH_NET_0_1_READONLY' names the
+code as the row declares it, profile included, when the browser-wide order answers it; 'Uses Spare node' names the
+integration instead when the person chose one for that integration alone and the router honours the choice now. Several uses
+are joined with commas, an optional one ends 'when there is one', and a code the row needs and no row answers reads
+'ETH_NET_0_1_READONLY: nothing answers it' in the warning colour. A chosen integration the router passes over (off, failing,
+turned off by Orivon) leaves the row reading the code, with a warning line that names the integration. A built-in always
+reads the code, because it runs as the browser and has no record of grants to name another in. Main works the facts out once
+(`src/main/integrations/uses-facts.ts`) for the list and for the 'Uses from your browser' section of the integration's page,
+so the two cannot say different things; the page only words them (`uses-words.ts`).
 
 Main answers `list`, `move`, `setState`, `makeDefault`, `backToBuiltIn`, `remove`, `installFrom`, `findOne` and `findSource` from the page
 (`src/main/integrations/integrations-domain.ts`) and checks every field again; the page decides nothing. A private window
