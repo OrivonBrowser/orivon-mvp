@@ -5181,14 +5181,14 @@ PT-FX-83-1  A Lightning payment whose invoice never gets paid is refunded to a n
   Evidence:  A screenshot of the sheet at step 4, of the Addresses view at steps 2 and 5 and of the explorer's page of both addresses at step 5, on each system
   Status:    open
 
-PT-FX-83-2  After a refund went to an address of the person's own, the payment sheet offers no route that needs those coins, and the report says why a refund went to the funding address, on Windows and macOS
+PT-FX-83-2  After a refund went to an address of the person's own, the wallet's total and the payment sheet count its coins alike, and the report says why a refund went to the funding address, on Windows and macOS
   Added:     2026-11-05, FX-83, branch wip/int-FX-83
-  Check:     That the Bitcoin a payment can spend is only the receive address it pays from and its change address, so the planner funds no route from the refunded coins that the wallet's total still shows; and that a refund which could not take a fresh address went to the funding address and says why in the report
+  Check:     That the Bitcoin a payment can spend is the receive address it pays from, its change address and the refund's address, so the planner funds no route for an amount the wallet's total does not hold; and that a refund which could not take a fresh address went to the funding address and says why in the report
   Why here:  The unit tests fake the node's coin lists. Only a real profile shows the popover total, the payment sheet's routes and the report side by side after a real refund
   Setup:     The profile left by PT-FX-83-1 after its refund, with the refunded coins as the only Bitcoin the Account holds besides a small balance on the funding address; then a second profile in which the wallet already keeps 100 addresses of its own for refunds (made by taking addresses with refunds of earlier swaps until `triage.json` lists 100 `ownIndexes`; the Addresses view labels those it shows "Kept for a refund"), with a swap whose invoice never gets paid
-  Steps:     1. Open the popover and read the Bitcoin total. 2. Request a payment from the local page for more Bitcoin than the funding address and its change hold, and read the routes the sheet offers. 3. In the second profile, take the swap's refund through to confirmation and open orivon://report
-  Expected:  Step 1: the total includes the refunded coins. Step 2: no route is offered that starts from Bitcoin for that amount. Step 3: the refund went to the funding address, and the report holds a line naming the swap and saying the wallet already keeps 100 addresses of its own
-  Failure:   A route offered at step 2 that fails when Pay is pressed: the holdings counted coins a payment cannot spend. No line at step 3: the fallback was not logged. A refund that never completes at step 3: it waited for an address instead of falling back
+  Steps:     1. Open the popover and read the Bitcoin total. 2. Request a payment from the local page for more Bitcoin than the total of step 1, and read the routes the sheet offers. 3. In the second profile, take the swap's refund through to confirmation and open orivon://report
+  Expected:  Step 1: the total includes the refunded coins. Step 2: no route is offered that starts from Bitcoin for that amount, and a payment for less than the total is offered one. Step 3: the refund went to the funding address, and the report holds a line naming the swap and saying the wallet already keeps 100 addresses of its own
+  Failure:   A route offered at step 2 for more than the total, or one that fails when Pay is pressed: the holdings counted coins a payment cannot spend. No line at step 3: the fallback was not logged. A refund that never completes at step 3: it waited for an address instead of falling back
   Evidence:  A screenshot of the popover and of the sheet at steps 1 and 2, and the report's line, on each system
   Status:    open
 ````
@@ -5354,5 +5354,34 @@ PT-IX-09b-1  A bug report says, for each integration, whether a provider judged 
   Expected:  Step 2: a line for each built-in naming its row (`builtin:` and a name), and a line for each installed integration reading only `installed` and its type; each line says what it is filed under (a bundle, a file, a declaration or a built-in row) and either `judged` with a level and a place in the order, or `no-score`; no line is `asking` after ten seconds, and the report names no site, provider or hash. Step 3: only the first provider's place appears in any line. Step 4: every line reads `no-provider`. Step 5: a line that was judged still reads `judged` (the last verdict stays while no provider can be asked) and one that never was reads `no-answer`.
   Failure:   A line still `asking` after the wait: the ask did not run or did not finish, or a redraw was lost. A name, a site or a hash in a line: the report's reading copies more than it may. A `judged` line gone in step 5: the settled verdict was dropped while the provider could not be asked.
   Evidence:  The preview's integration lines after each step, on each system
+  Status:    open
+````
+### FX-86 A payment spends the coins a Boltz refund paid to the person's own fresh address
+
+````
+PT-FX-86-1  The coins a failed Lightning payment's refund brought to a fresh address of the person's own are spent by a later direct Bitcoin payment, in the same transaction as the main address's coins when the amount needs both, with the change back at the main address, on Windows and macOS
+  Added:     2026-11-05, FX-86, branch wip/int-FX-86
+  Check:     That the Bitcoin a payment can spend includes the coins at the addresses the wallet took for the person's refunds, so the planner offers a route the refund's coins fund and the payment signs and sends; that the sheet shows the change as the person's own; and that a page cannot have the wallet spend those coins by a call of its own
+  Why here:  The unit tests replay the signer with a seed of their own, a fake chain and a wallet built by hand. Only a real profile with a real Account on a real chain (signet or mainnet, with a small amount) shows that the sealed signer signs the coin at the refund's index from the real seed, that the node accepts the transaction, and that the popover, the payment sheet and the explorer agree on what was spent
+  Setup:     A build of this branch on a Windows and a macOS computer, each with a fresh profile whose built-in Account holds a little Bitcoin on signet or mainnet; a refund taken by the steps of PT-FX-83-1 (a Lightning payment whose invoice is never paid, taken back at the refund height), after which the Account holds the refunded coins at a fresh address and next to nothing at the main address; a local page that calls orivon.pay for a Bitcoin address of the tester's and, in a second tab, one that calls BTC_0_1.signTransaction with a PSBT it builds for the refund's address
+  Steps:     1. Open the wallet popover and the Addresses view and note the refund's address and the Bitcoin total. 2. Request a payment from the local page, in Bitcoin to an address of the tester's, for an amount only the refunded coins hold, and read the routes the sheet offers. 3. Confirm the payment, read the sheet that asks for the signature, confirm it, and mine or wait for one block. 4. Read the popover, the Addresses view and the explorer's pages of the refund's address, the main address, its change address and the payee. 5. Request a second payment for an amount larger than the refunded coins and the main address hold together. 6. In the second tab, ask the wallet to sign the PSBT that spends the refund's coin and read the sheet and the result
+  Expected:  Step 2: the sheet offers a Bitcoin route for that amount. Step 3: the sheet reads the payment with its change as coming back to the person, and the transaction is accepted. Step 4: the explorer shows the refund's coin spent, the payee paid exactly the amount and the change at the change address of the main index; the popover total fell by the amount and the fee. Step 5: no route is offered that starts from Bitcoin. Step 6: the sheet for the page's PSBT is shown as for any page, and the wallet signs nothing of the refund's coin: the result is an unfinished transaction or a refusal, never a finished transaction that spends it
+  Failure:   No route at step 2: the holdings did not count the refunded coins. A signature that fails at step 3 with the Account refused: the signer did not take the index the request named. A change output sent to the refund's address: the build chose the wrong change address. A finished transaction at step 6: a page reached the refund's coins
+  Evidence:  A screenshot of the sheet at steps 2, 3 and 6, of the explorer's pages at step 4, and the page's result at step 6, on each system
+  Status:    open
+````
+
+### IX-09d A standard's built-in row is filed under an identifier a provider can judge
+
+````
+PT-IX-09d-1  A provider's verdict on a Standard's built-in row shows in the list of integrations, on Windows and macOS
+  Added:     2026-11-06, IX-09d, branch wip/int-IX-09d
+  Check:     That the row Orivon holds for a Standard boundary module (the Standard ETH_0_1, for one) reads the level and mark a Web3 Score provider gave it under the lower-case identifier `integration:builtin:std-eth_0_1`, like any other integration, and that the report names the row as before.
+  Why here:  The unit tests compare the identifier a row is filed under; only a real provider that files verdicts under that form, asked from the page that lists the integrations, shows that the row is judged at all.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile, and a Web3 Score provider (Attila, once it files built-in verdicts under the lower-case form) that holds a verdict for `integration:builtin:std-eth_0_1`; the page that lists the integrations open.
+  Steps:     1. Open the Integrations page, choose Standards, and wait ten seconds. 2. Read the row of ETH_0_1. 3. Open orivon://report, tick Technical details, and read the line of that row.
+  Expected:  Step 2: the row reads the provider's level, named, and its mark when the verdict names one, as a built-in named in lower case does. Step 3: the line names the row (`builtin:std-ETH_0_1`) as it is written, says it is filed by a built-in row and reads `judged` with the level.
+  Failure:   The row still reads no score while the provider holds the verdict: the row is filed under a form the provider does not hold, or the provider files it under another. A lower-case code in the report's row name: the report renamed the row.
+  Evidence:  A screenshot of the row and the report preview's line, on each system
   Status:    open
 ````

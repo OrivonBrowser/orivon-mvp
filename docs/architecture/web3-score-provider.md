@@ -276,7 +276,7 @@ update of the site. An integration is filed under the identifier of what it is, 
 | A library or an extension: one file pinned by its own hash | `sha256:<64 hex>`: the SHA-256 of that file |
 | A component or a standard with a file of its own, installed without its site's bundle pinned | `sha256:<64 hex>`: the SHA-256 of that file |
 | Only data (a score provider, a catalogue, a search, a link scheme: no code bundle and no file) | `integration:decl:<64 hex>`: the SHA-256 of its declaration as Orivon's manifest reader returns it (see below), even when its site's bundle was pinned |
-| Shipped with Orivon | `integration:builtin:<name>`: `builtin:` and the name of its row, in the characters of a declaration id |
+| Shipped with Orivon | `integration:builtin:<name>`: `builtin:` and the name of its row, in the characters of a declaration id. The row of a standard is `builtin:std-<CODE>`, with the standard's code in upper case; its identifier writes the letters in lower case (`integration:builtin:std-eth_0_1` for `ETH_0_1`), and a row id that is already lower case is unchanged. Codes are upper-case letters, digits and `_`, so two standards never share an identifier |
 
 Which one an integration has is the first of these that fits, in this order: a library or an extension is its file; one with no
 code (data only, no file of its own) is its declaration, even when its site's bundle was pinned, so that its identifier does not
@@ -292,8 +292,9 @@ SHA-256 like any other, and a value that breaks its form is not another identifi
 
 Every integration is judged the same way, whether it is built into the browser or installed from a site: the subject, the
 scale, the marks and the way a client shows the verdict make no exception for a built-in, and the identifier is the only
-difference. The identifier of a built-in is *provisional*: it is the id of its row until Orivon's built-in integrations are
-published as packages beside the others, and then it is the bundle hash like any other. Publishing them is what settles it.
+difference. The identifier of a built-in is *provisional*: it is the id of its row, with the letters of a standard's row
+lower-cased, until Orivon's built-in integrations are published as packages beside the others, and then it is the bundle hash
+like any other. Publishing them is what settles it.
 
 An integration evaluation is on the website scale ([Scales](#scales)), so its level groups as a website's does: 1 is Web2,
 2 and 3 are Web2.5, and 4 is Web3. A client reads its `trustlessity`, `summary`, `version`, `evidence`, `warnings`,

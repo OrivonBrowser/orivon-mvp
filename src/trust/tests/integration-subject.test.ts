@@ -2,6 +2,8 @@ import { createHash } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
 import { identityOfInstalled, integrationIdOf, isIntegrationId } from '../integration-subject.js'
 import type { InstalledIntegration, IntegrationIdentity } from '../integration-subject.js'
+import { standardsSource } from '../../main/integrations/builtins/standards.js'
+import { OFFICIAL_MODULES } from '../../standards/official/index.js'
 
 const HEX = 'ab'.repeat(32)
 const BUNDLE = `sha256:${HEX}`
@@ -73,13 +75,47 @@ describe('integrationIdOf: an integration Orivon ships (provisional)', () => {
     ['no builtin: prefix', 'ethfs'],
     ['an installed row', 'https://site.example#ethfs'],
     ['no name', 'builtin:'],
-    ['a capital', 'builtin:EthFS'],
+    ['a capital in a name', 'builtin:EthFS'],
+    ['a capital in a standard\'s code beside a lower-case letter', 'builtin:std-Eth_0_1'],
+    ['a standard\'s code with a character past letters, digits and _', 'builtin:std-ETH-0-1'],
     ['a second colon', 'builtin:eth:fs'],
     ['a space', 'builtin:eth fs'],
     ['a # that would pass for a bundle id', `builtin:${HEX}#x`],
     ['past 64 characters', `builtin:${'x'.repeat(65)}`]
   ])('refuses a row id with %s', (_why, rowId) => {
     expect(integrationIdOf({ kind: 'builtin', rowId })).toBeUndefined()
+  })
+})
+
+describe('integrationIdOf: the row of a standard, whose code is upper case', () => {
+  const rows = standardsSource({ modules: OFFICIAL_MODULES }).map((row) => row.id)
+
+  it('lower-cases the letters of the row id, so the one row an integration list holds for ETH_0_1 is filed under a form a provider can judge', () => {
+    expect(rows).toContain('builtin:std-ETH_0_1')
+    expect(integrationIdOf({ kind: 'builtin', rowId: 'builtin:std-ETH_0_1' })).toBe('integration:builtin:std-eth_0_1')
+    expect(integrationIdOf({ kind: 'builtin', rowId: 'builtin:std-WEB3_SCORE_0_1' })).toBe('integration:builtin:std-web3_score_0_1')
+  })
+
+  it('gives every standard row a well-formed identifier, written by integrationIdOf and read back by isIntegrationId', () => {
+    expect(rows.length).toBe(OFFICIAL_MODULES.length)
+    for (const rowId of rows) {
+      const id = integrationIdOf({ kind: 'builtin', rowId })
+      expect(id, rowId).toBeDefined()
+      expect(isIntegrationId(id ?? ''), rowId).toBe(true)
+      expect(id, rowId).toBe(`integration:${rowId.toLowerCase()}`)
+    }
+  })
+
+  it('gives no two standard rows one identifier, and none the identifier of a built-in named in lower case', () => {
+    const ids = rows.map((rowId) => integrationIdOf({ kind: 'builtin', rowId }))
+    expect(new Set(ids).size).toBe(rows.length)
+    expect(ids).not.toContain('integration:builtin:ethfs')
+  })
+
+  it('leaves a row id that is already lower case exactly as it is', () => {
+    for (const rowId of ['builtin:ethfs', 'builtin:saved-passwords', 'builtin:ask-https', 'builtin:no-source-ipfs', 'builtin:std-eth_0_1']) {
+      expect(integrationIdOf({ kind: 'builtin', rowId })).toBe(`integration:${rowId}`)
+    }
   })
 })
 

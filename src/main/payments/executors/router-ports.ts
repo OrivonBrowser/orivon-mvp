@@ -23,7 +23,7 @@ const READ_MS = 15_000
 export interface RouterPortsDeps {
   readonly callInternal: StandardRouter['callInternal']
   readonly provenRead: (fn: string, args: readonly unknown[], options: ProvenReadOptions) => Promise<ProvenRead>
-  /** The addresses the wallet pays Bitcoin from, given the receive address it gave: that address and its change address. */
+  /** The addresses the wallet pays Bitcoin from, given the receive address it gave: that address, its change address and the addresses the wallet took for the person's own receiving. */
   readonly ownBitcoinAddresses: (receive: string) => Promise<readonly string[]>
 }
 
