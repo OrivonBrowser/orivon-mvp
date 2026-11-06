@@ -23,7 +23,7 @@ import { createPaymentRulesSettings } from '../../payments/payment-rules-setting
 import { createPaymentRulesStore } from '../../payments/payment-rules-store.js'
 import { builtIn, cryptoDeclaration, grantFor, installed, nodeDeclaration, profile } from './support.js'
 
-const caller = { page: 'integrations' as const, contents: {} as WebContents }
+const caller = { page: 'settings' as const, contents: {} as WebContents }
 const MODULES: readonly ModuleFacts[] = [{ code: 'IPFS_0_1', title: 'IPFS', kind: 'network-node' }]
 const quiet = (): void => {}
 
@@ -47,6 +47,8 @@ function domainOver (service: IntegrationsService, extra: Partial<IntegrationsDo
   return async (command: unknown): Promise<unknown> => await domain.handle(command, caller)
 }
 
+const pagesOf = (service: IntegrationsService): readonly string[] => integrationsDomain({ service, modules: MODULES, remove: async () => ({ ok: false, reason: 'unknown' }) }).pages
+
 const listOf = async (ask: (command: unknown) => Promise<unknown>): Promise<PageList> => await ask({ type: 'list' }) as PageList
 const namesIn = (list: PageList, key: string): string[] => list.rows.filter((row) => row.key === key).map((row) => row.name)
 const withMine = (): IntegrationsService => {
@@ -61,6 +63,10 @@ describe('the integrations domain: what it lists', () => {
     expect(await ask({ type: 'context' })).toEqual({ isPrivate: false, canAddFromSite: false, canFindOne: false, canFindSource: false, canReportProblem: false })
     const equipped = domainOver(open(), { installFrom: async () => ({ ok: true }), findOne: () => {}, findSource: () => {}, openReport: () => {} })
     expect(await equipped({ type: 'context' })).toEqual({ isPrivate: false, canAddFromSite: true, canFindOne: true, canFindSource: true, canReportProblem: true })
+  })
+
+  it('answers the Settings page and no other', () => {
+    expect(pagesOf(open())).toEqual(['settings'])
   })
 
   it('offers no add from a site in a private window, whatever the build has', async () => {

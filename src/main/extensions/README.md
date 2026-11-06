@@ -11,7 +11,7 @@ service-worker-preload health check and one-time recovery (`extension-sw-preload
 paired with `../../preload/extension-sw-verify.ts` and `../../preload/extension-api.ts`); the
 Chrome Web Store wiring (`store-runner.ts`, `store-download-seam.ts`,
 `store-test-hook.ts`); where an extension's popup sits and how it is put in its window
-(`extension-popup-geometry.ts`, `extension-popup-host.ts`); and the main-side half of the Extensions view of `orivon://integrations`: `extensions-view.ts`
+(`extension-popup-geometry.ts`, `extension-popup-host.ts`); and the main-side half of the Extensions view of `orivon://settings/integrations` (its domain answers the Settings page): `extensions-view.ts`
 (the row and details view model), `extensions-view-runner.ts` (reads a manifest, icon and locale
 catalogue off a loaded entry's own folder), `extensions-picker-runner.ts` (the native pickers
 Developer mode's buttons open) and `extensions-domain.ts` (the `InternalDomain` the page's
