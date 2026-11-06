@@ -111,6 +111,11 @@ export interface StandardRouter extends StreamingUseRouter {
   callInternal (principal: Principal, code: string, fn: string, args: readonly unknown[], options: InternalCallOptions): Promise<unknown>
   /** `callInternal` for a function that streams its result, as `UseRouter.stream` is for a page; `options.signal` is the asker's. */
   streamInternal (principal: Principal, code: string, fn: string, args: readonly unknown[], options: InternalCallOptions): Promise<RoutedStream>
+  /**
+   * Ends every call `principal` has in flight, streams included, as if its asker had left: each answers `closed`, and the provider
+   * working on it is told. Returns how many it ended. Calls made after this one are not affected.
+   */
+  cancelCallsOf (principal: Principal): number
   /** The page-facing door, which holds nothing but `hasProvider`, `call` and `stream`. */
   readonly forBroker: StreamingUseRouter
 }

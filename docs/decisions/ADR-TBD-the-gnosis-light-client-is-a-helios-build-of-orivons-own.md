@@ -137,6 +137,66 @@ The nine methods the Swarm node calls, as the patched Helios 0.12.0 implements t
 | `eth_sendRawTransaction` | Only that the returned hash is the hash of the bytes sent | Whether the server relayed it: the receipt confirms |
 | `eth_blobBaseFee` and the `BLOBBASEFEE` opcode | The excess blob gas of the proven header, priced by Gnosis's own floor (1 gwei) and update fraction (1112826) | Nothing here uses them; a blob-parameter-only fork Gnosis may schedule later changes the fraction, and the fork's schedule must then be updated |
 
+## What a lying server is shown
+
+Answers recorded once from the chain's servers (`test/fixtures/gnosis-chain/answers.json`, made by
+`test/web3/record-gnosis-answers.test.ts`) are replayed to the shipped build, whole and then with one
+field of one answer changed. The client's clock stands at the instant of the recording (a test build only), so the
+checks that compare against the time are made, and the same recording is refused under the true time
+because its checkpoint is past its age. Each row below is a unit test of the client
+(`light-client/tests/gnosis-lying-server.test.ts`) that asserts the changed answer was served and the client's refusal is for
+that change. Six of them (a balance, a node of a storage proof, a log, a field of a receipt, the hash of a block, the
+signature of a finality update) are also run through the real shell, with a page reading
+(`test/integrations/e2e-gnosis-net-lying-server.test.ts`).
+
+| The server changes | A page reads | The client refuses with |
+|---|---|---|
+| A balance in an account proof | `getBalance` | `invalid account proof for address` |
+| A transaction count in an account proof | `getTransactionCount` | `invalid account proof for address` |
+| The code of a contract | `getCode` | `code hash mismatch for address` |
+| A node of a storage proof | `call` (a token balance) | `invalid storage proof for address` |
+| The value a storage proof is for | `call` (a token balance) | `invalid storage proof for address` |
+| The data of a log | `getLogs` | `missing log for transaction` |
+| A field of a receipt among a block's receipts | `getLogs`, `getTransactionReceipt` | `receipts root mismatch for block` |
+| The hash of the block holding a transaction | `getTransactionReceipt` | `historical block does not match requested block` |
+| A field of an older block's header | `getLogs` | `block validation failed: hash mismatch or invalid block structure` |
+| The hash the history contract holds for an older block | `getLogs` | `invalid storage proof for address` (the history contract) |
+| A field of the newest block's header | any, at start | `failed local hash validation` |
+| The signature of a finality update | any, at start | `invalid sync committee signature` |
+| The participation of a finality update | any, at start | `insufficient participation` |
+| The state root a finality update names | any, at start | `invalid finality proof` |
+| The execution block a finality update names | any, at start | `invalid execution payload proof` |
+| A key of the sync committee the bootstrap names | any, at start | `invalid current sync committee proof` |
+| A key of the next sync committee an update names | any, at start | `invalid next sync committee proof` |
+
+A page is told `unavailable` in each case, in the wording every failed call has, and never the changed value; the
+host's own reply carries the refusal. A log left out of an answer is not noticed, which the table of methods says
+under `eth_getLogs` (a test asserts that limit). The receipt a page is given is the proven one:
+a field the server changes in the receipt it was asked for is not in the answer.
+
+## Measured against the chain
+
+`test/web3/e2e-gnosis-net-live.test.ts` (opt-in, `ORIVON_LIVE_ETH=1`) reads the live chain through a page's
+`GNOSIS_NET_0_1` handle in the real shell, on a Linux x64 desktop on a home connection, the default servers
+and a checkpoint fetched at the start. Each figure is the page's call from asking to answer, over four runs
+(the range is the fastest and slowest):
+
+| Call | Milliseconds | Notes |
+|---|---|---|
+| First read (fetch a checkpoint, start the client, sync) | 3700 to 4300 | The client waits for its sync inside the first call |
+| `chainId`, `blockNumber` | 60 to 110 | |
+| `getBalance`, `getTransactionCount` | 60 to 175 | |
+| `getCode` | 160 to 230 | |
+| `call` (`decimals()` of WXDAI) | 260 to 350 | |
+| `getLogs`, 41 blocks of WXDAI `Transfer` | 2200 to 4100 | About 430 logs, each found in a proven receipt |
+| `getLogs`, 1024 blocks of the postage stamp contract | 3100 to 5700 | 92 to 103 logs |
+| `getLogs`, 1024 blocks of WXDAI `Transfer` | no answer in 30 000 | The call's deadline passed in every run (`timeout`); the host goes on fetching receipts afterwards, and a read asked meanwhile waits behind it |
+| `getTransactionReceipt`, a transaction from those logs | 250 | Proven against its block's receipts root |
+| `sendRawTransaction`, signed for chain id 1 by a key that holds nothing | 185 to 205 | The server refuses; the page is told `invalid`, the send is made once, and the transaction's receipt is not given afterwards |
+
+The client cannot prove a transaction absent, so the receipt of the refused transaction is answered
+`unavailable`, never as a receipt. Nothing here was measured on Windows or macOS; `docs/planning/integrations-practice-tests.md` asks for those figures.
+
 ## Trust model
 
 - **No shipped root.** A checkpoint older than about 10 hours is unsafe on this chain, so no

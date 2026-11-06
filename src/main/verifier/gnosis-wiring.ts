@@ -15,6 +15,8 @@ export interface GnosisWiringDeps {
   readonly asksServers: () => boolean
   /** Asks a beacon server for a JSON answer: `local` is the person's own consensus server, reached by `local-rpc-fetch.ts` and by nothing else. */
   readonly get: (url: string, local?: string) => Promise<unknown>
+  /** The time a checkpoint's age is measured against, in ms; the true time when absent. A test build replaying recorded answers sets it. */
+  readonly now?: () => number
 }
 
 export function createGnosisWiring (deps: GnosisWiringDeps) {
@@ -30,6 +32,7 @@ export function createGnosisWiring (deps: GnosisWiringDeps) {
   /** Its light client asks for one each time it starts (the release ships none that would still be good): from the servers it was given. */
   const checkpoints = createGnosisCheckpoints({
     enabled: deps.asksServers,
+    ...(deps.now !== undefined && { now: deps.now }),
     get: async (url) => {
       const { url: consensus, local } = servers.consensus()
       return await deps.get(url, local ? consensus : undefined)

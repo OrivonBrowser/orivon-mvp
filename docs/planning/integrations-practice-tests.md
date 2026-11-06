@@ -6272,3 +6272,92 @@ PT-S11-18-4  The sheet is read at the system's own text size, in light and dark,
   Evidence:  Screenshots of each step in light and dark on each system, and the screen reader's reading of the sheet
   Status:    open
 ````
+### S11-31d Gnosis Chain answers are proven true live, and a server that lies is refused
+
+````
+PT-S11-31d-1  The Gnosis light client's WebAssembly build loads on Windows and macOS, and a page's reads of the live chain answer within the times measured on Linux
+  Added:     2026-11-06, S11-31d, branch wip/int-S11-31d
+  Check:     That the build of the Gnosis light client loads and starts on Windows and on macOS, that a page reads Gnosis Chain through GNOSIS_NET_0_1 (the first read, a balance, a count, code, a call, logs of a recent range, the receipt of a transaction taken from them, and a send that cannot be valid refused as `invalid`), and what each takes
+  Why here:  The live spec is opt-in and reaches the public Gnosis servers; node scripts/ci/cross-os.mjs runs the shell's smoke and screenshots on GitHub's runners and loads neither the build nor the chain. Only a Windows computer and a Mac show whether the WebAssembly compiles there, whether the connection to the servers works behind that system's network stack, and how long each call takes on slower disks and an antivirus
+  Setup:     A Windows computer and a Mac on an ordinary home connection, this repository's checkout and its dependencies installed as docs/development/setup.md says. The three files of the pinned build in resources/gnosis-light-client (node scripts/fetch-local-nodes.mjs once the release pins them, otherwise the folder holding them named in ORIVON_GNOSIS_LIGHT_CLIENT_DIR). Then node scripts/build-e2e.mjs
+  Steps:     1. Run the live spec: on macOS ORIVON_LIVE_ETH=1 ORIVON_REQUIRE_GNOSIS_BUILD=1 node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/web3/e2e-gnosis-net-live.test.ts; on Windows the same in PowerShell with $env:ORIVON_LIVE_ETH='1'; $env:ORIVON_REQUIRE_GNOSIS_BUILD='1' first. 2. Keep the lines that begin with [live]. 3. Open Settings, Web3, and read the row for Gnosis Chain. 4. Run the spec again ten minutes later, so a fresh checkpoint is fetched
+  Expected:  Three tests pass. The first read, which starts the client, answers within 90 seconds (on Linux it takes 4 seconds). A balance, a count, a code and a call each answer within 2 seconds (Linux: 60 to 350 ms). The logs of 41 blocks of WXDAI answer within 15 seconds (Linux: 2 to 4 seconds), the receipt within 3 seconds (Linux: 250 ms), the refused send within 3 seconds with the code invalid (Linux: 190 ms). The query over 1024 blocks of the quiet contract answers within 20 seconds (Linux: 3 to 6 seconds); the one over 1024 blocks of WXDAI is expected to hit the 30 second deadline as it does on Linux. Settings shows the client as synced, then off after ten idle minutes
+  Failure:   A message that a file of the build is missing, or whose hash is not the pinned one: the build in the folder is not the pinned one. A WebAssembly compile or instantiate error in the log: the build does not load on that system. A first read answered unavailable with "no recent Gnosis Chain checkpoint could be fetched": the servers are not reachable from that network, which is not a defect of the build; say which network. Times several times the Linux ones with every call passing: the system is slow with the build, and the deadlines of the module need a look
+  Evidence:  The [live] lines and the pass or fail of the three tests on each system, the row of Settings, and the main process log lines about the Gnosis light client
+  Status:    open
+
+PT-S11-31d-2  A server that lies about Gnosis Chain is refused on Windows and macOS: the recorded answers replayed whole pass, and each changed one is refused in the client's own words
+  Added:     2026-11-06, S11-31d, branch wip/int-S11-31d
+  Check:     That the unit test and the end-to-end spec that replay answers recorded from Gnosis Chain pass on Windows and on macOS: the unchanged recording gives a page the recorded values, and a changed balance, storage proof node, log, receipt field, block hash or finality signature is refused
+  Why here:  node scripts/ci/cross-os.mjs does not run this spec or load the Gnosis build. The spec pins the build's clock and finds the build's frames by the name of its module; only a run on each system shows that the pinned time reaches the build there, that Chromium trusts the spec's certificate through the key hash it is told, and that the loopback listener answers the client's requests as the real servers do
+  Setup:     As PT-S11-31d-1 without the network. openssl on the PATH (on Windows the one in Git for Windows, usr\bin\openssl.exe), because the spec makes a self-signed certificate for the Gnosis server names. ORIVON_REQUIRE_GNOSIS_BUILD=1
+  Steps:     1. Run npx vitest run src/protocols/verifier-host/light-client/tests/gnosis-lying-server.test.ts. 2. Run node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-gnosis-net-lying-server.test.ts. 3. In the output of step 2 find the lines the main process logged about the Gnosis light client
+  Expected:  Step 1: every test passes, with no skipped one. Step 2: both tests pass; the log of step 3 holds one refusal for each changed answer in the client's words (invalid account proof, invalid storage proof, missing log, receipts root mismatch, historical block does not match requested block, invalid sync committee signature) and a synced client before the first and after the last
+  Failure:   The unchanged recording refused as too old or out of sync: the pinned time does not reach the build on that system. A page that is handed a value in a test of a changed answer, or a test that fails with "changed nothing" or "never reached the client": the check was not made, and no tamper test counts until it is. The certificate refused by the system's network stack: no refusal is then for a changed answer
+  Evidence:  The output of both steps on each system, and the log lines of step 3
+  Status:    open
+
+PT-S11-31d-3  The recording of Gnosis Chain's answers is made again by hand after a new build of the light client, and the offline tests still prove what they say
+  Added:     2026-11-06, S11-31d, branch wip/int-S11-31d
+  Check:     That the recorder makes a recording the offline tests accept when the build of the light client asks other questions, or the chain changes a fork, and that every changed-answer test still changes something
+  Why here:  The recorder asks the live servers and the build's questions, and no gate reaches the network; only a person with the network and the new build can make the recording
+  Setup:     The new build in resources/gnosis-light-client, a computer that reaches the Gnosis servers in under a second (not the heavy server, whose connection takes several seconds a request and fails the checkpoint fetch). Nothing else running on the computer
+  Steps:     1. Run ORIVON_RECORD_GNOSIS=1 node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/web3/record-gnosis-answers.test.ts. 2. Check that test/fixtures/gnosis-chain/answers.json changed and is under 1 MB. 3. Run the unit test and the end-to-end spec of PT-S11-31d-2 with ORIVON_REQUIRE_GNOSIS_BUILD=1
+  Expected:  Step 1 passes and prints the number of beacon and execution answers, the head and the logs recorded. Step 3: every test passes. A vector the new recording cannot change (a field it no longer holds) makes its test throw a message that names the vector, which is the cue to rewrite that vector and not to loosen the test
+  Failure:   The recorder fails with "no checkpoint: unreachable": the servers are too slow from this computer. The offline tests failing with a request the recording lacks (the log of the replay names it): the new build asks something the recorder did not keep, and the recorder is extended to keep it
+  Evidence:  The recorder's output, the size of the file and the output of step 3
+  Status:    open
+````
+### S11-10a The AI agent has a panel beside the page under the browser's frame, and Stop and the Settings switch end its work
+
+````
+PT-S11-10a-1  The AI agent's panel opens beside the page under a frame the browser draws, and the frame reads as the browser's own, on Windows and macOS
+  Added:     2026-11-06, S11-10a, branch wip/int-S11-10a
+  Check:     That with an AI agent in use, the toolbar button, the shortcut and the side panel's picker each open the agent's panel beside the page, that the frame above it names the agent and its site with Full view and Stop, that the frame cannot be mistaken for something the agent drew, and that Full view widens the panel and Back to side restores it
+  Why here:  The end-to-end spec reads bounds and text headless on Linux. Only a person at a real window on each system shows that the frame is legible in light and dark, that the shortcut is free of the system's own bindings, and that the agent's page looks like a guest under a strip it cannot draw over
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; the fixture site of test/apps/integrations/agent-fixture/ published as agenta.eth and added from the Integrations page, which turns AI agents on
+  Steps:     1. Press the toolbar button for the AI agent. 2. Read the frame above the agent's page. 3. Press Full view, then Back to side. 4. Close the panel with the same shortcut, then open it from the picker of the side panel. 5. Switch the system to dark and open the panel again
+  Expected:  Step 1: a panel opens on the right with the agent's page below a strip. Step 2: the strip reads the agent's name, its site, Full view and Stop, and the page cannot draw over it. Step 3: the panel widens across the page area and the strip reads Back to side, then the first width returns. Step 4: the same panel opens from the picker. Step 5: the strip and the page follow the system's colours and stay legible
+  Failure:   A strip the agent's page can cover or restyle: the frame is part of the agent's view. A second panel or a second host for the same window: the one-host rule is not kept. A shortcut that opens another application's menu: the binding clashes with the system
+  Evidence:  A screenshot of steps 2, 3 and 5 on each system
+  Status:    open
+````
+
+````
+PT-S11-10a-2  Stop ends a code call the agent has in flight and its host, and the agent starts fresh when opened again, on Windows and macOS
+  Added:     2026-11-06, S11-10a, branch wip/int-S11-10a
+  Check:     That with the agent waiting on a real standard's answer that takes long, Stop answers the call closed at once, closes the panel's page and ends the agent's host, that the panel then says the agent was stopped and offers to start it again, and that starting it again gives a page that remembers none of the earlier call
+  Why here:  The end-to-end spec holds a call open with a stand-in provider that never answers. Only a real node taking real time shows that Stop reaches a call a provider is working on, and that nothing keeps running on the computer afterwards
+  Setup:     A test build of this branch on a Windows and a macOS computer, with the profile of PT-S11-10a-1, an AI agent in use that makes a call of the person's real node, and a way to see the processes of the browser (the system's task manager or Activity Monitor)
+  Steps:     1. Open the panel and ask the agent for something that waits on the node. 2. While it waits, press Stop. 3. Read the panel and the list of processes. 4. Press Start it again and read the agent's page
+  Expected:  Step 2: the wait ends at once. Step 3: the panel reads that the agent was stopped and that it starts again fresh, with Start it again; the agent's page process is gone from the list. Step 4: a new page that shows nothing of the earlier question
+  Failure:   A call that goes on after Stop: the router did not withdraw it. A page process that stays: the host was not ended. An agent that remembers the earlier question: the host was kept instead of started again
+  Evidence:  A screenshot of the panel in step 3 and the process list before and after, on each system
+  Status:    open
+````
+
+````
+PT-S11-10a-3  AI agents are off in a fresh profile, adding one turns them on, and the Settings switch off ends the agent, on Windows and macOS
+  Added:     2026-11-06, S11-10a, branch wip/int-S11-10a
+  Check:     That a fresh profile has the AI agent switch off and no agent running, that the side panel's entry says no AI agent is in use and links to Integrations, that adding an agent says in its question that it turns AI agents on and does, and that turning the switch off ends the agent's host and panel and leaves a notice that AI agents are off
+  Why here:  The end-to-end spec reads the settings file and the page's text. Only a person reading the question and the notices on each system judges that they say what happens in words, and that nothing reads as a promise of an agent of the browser's own
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile and the fixture site of PT-S11-10a-1
+  Steps:     1. Open Settings, Integrations, and read the row AI agent. 2. Open the side panel on the AI agent entry and read it. 3. Press its link. 4. Add the fixture site's agent and read the question before answering. 5. Open the panel, then turn the switch off in Settings and read the panel
+  Expected:  Step 1: the row reads AI agent and is off. Step 2: a sentence says no AI agent is in use and that a site can offer one, and a link reads Open Integrations, AI agent. Step 3: Integrations opens at AI agents. Step 4: the question says AI agents are off in the browser and that adding the agent turns them on, and after Add the row is on. Step 5: the panel's page is gone and a notice reads that AI agents are off, with a link to Settings
+  Failure:   A question that does not say it turns AI agents on: the person is not told. An entry that offers an agent when none is installed: the entry does not read the registry. A running agent page after the switch is off: the switch does not end the host
+  Evidence:  A screenshot of the entry in step 2, of the question in step 4 and of the notice in step 5 on each system
+  Status:    open
+````
+
+````
+PT-S11-10a-4  The bug report states the AI agent and holds nothing the agent said, and a private window offers the entry only for an agent allowed there, on Windows and macOS
+  Added:     2026-11-06, S11-10a, branch wip/int-S11-10a
+  Check:     That orivon://report shows, under the browser, the switch, the declaration id of the agent in use, whether a panel is open and how the agent's work last ended with the number of calls it ended, that the block holds no site address of the agent and nothing asked or answered in the panel, and that a private window offers no AI agent entry unless the agent was allowed in private windows
+  Why here:  The unit tests check the fields one by one. Only a report built from a real session, after a Stop and a switch turned off, shows that its text holds nothing the person typed to the agent, and only a real private window shows the entry absent
+  Setup:     The profile of PT-S11-10a-2 after a Stop, on Windows and macOS
+  Steps:     1. Type a distinctive question to the agent, then press Stop. 2. Open orivon://report and read the aiAgent block of the preview. 3. Search the aiAgent block for the question and for agenta.eth. 4. Open a private window and look for the toolbar button and the picker entry. 5. Allow the agent in private windows from its row and open another private window
+  Expected:  Step 2: the block reads the switch on, the agent's id, no panel open and the last end as a stop with at least one call. Step 3: neither string is in the block, and the question is nowhere in the preview. Step 4: no button and no entry. Step 5: the button and the entry are offered
+  Failure:   The question in the preview, or the question or the site in the block: the report reads what the agent holds. An entry in a private window the person did not allow: the private rule is not applied
+  Evidence:  The preview's block on each system and a screenshot of steps 4 and 5
+  Status:    open
+````
