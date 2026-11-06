@@ -12,6 +12,7 @@ export type PanelRequest =
   | { type: 'picker', open: boolean }
   | { type: 'page', view: string }
   | { type: 'resize', width: number }
+  | { type: 'guest', action: 'stop' | 'link' | 'full' }
   | { type: 'focus-page' }
   | { type: 'close' }
 
@@ -25,7 +26,7 @@ const text = (value: unknown, max: number): value is string => typeof value === 
 
 export function asRequest (command: unknown): PanelRequest | undefined {
   if (!isRecord(command)) return undefined
-  const { type, view, id, how, query, open, width } = command
+  const { type, view, id, how, query, open, width, action } = command
   switch (type) {
     case 'rows':
       if (!text(view, MAX_VIEW) || typeof query !== 'string' || query.length > MAX_QUERY) return undefined
@@ -42,6 +43,8 @@ export function asRequest (command: unknown): PanelRequest | undefined {
       return typeof open === 'boolean' ? { type, open } : undefined
     case 'resize':
       return typeof width === 'number' && Number.isFinite(width) ? { type, width } : undefined
+    case 'guest':
+      return action === 'stop' || action === 'link' || action === 'full' ? { type, action } : undefined
     case 'focus-page': case 'close':
       return { type }
     default:

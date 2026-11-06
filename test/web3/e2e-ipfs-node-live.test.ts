@@ -336,7 +336,7 @@ describe.skipIf(!LIVE)('the IPFS node, live', () => {
         { fn: 'importEnd', args: ['live'] },
         { fn: 'get', args: [root, 'sub/note.txt'] },
         { fn: 'pins' }
-      ])
+      ], { groups: ['read', 'store'] })
       const [, ...rest] = run.steps
       const [end, note, pins] = rest.slice(chunks.length)
       expect(end).toEqual({ ok: true, value: { cid: root, bytes: [...dag.blocks.values()].reduce((sum, bytes) => sum + bytes.length, 0) } })

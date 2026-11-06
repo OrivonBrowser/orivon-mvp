@@ -24,7 +24,7 @@ const SAMPLES = {
   dashboard: { type: 'dashboard', id: 'home', name: 'Home', entry: 'home.html' },
   search: { type: 'search', id: 'engine', name: 'Engine', url: 'https://search.example/?q=%s', suggest: 'https://search.example/s?q=%s' },
   'link-scheme': { type: 'link-scheme', id: 'magnet', name: 'Magnet', schemes: ['magnet'] },
-  'ai-agent': { type: 'ai-agent', id: 'helper', name: 'Helper', hosting: 'page', entry: 'agent.html', uses: [{ code: 'LLM_0_1', why: 'Answers with the model you chose.' }, { code: 'WEB_FETCH_0_1', optional: true, why: 'Reads a page you point it at.' }] }
+  'ai-agent': { type: 'ai-agent', id: 'helper', name: 'Helper', hosting: 'page', entry: 'agent.html', panel: 'panel.html', uses: [{ code: 'LLM_0_1', why: 'Answers with the model you chose.' }, { code: 'WEB_FETCH_0_1', optional: true, why: 'Reads a page you point it at.' }] }
 } as const satisfies { [K in IntegrationType]: Extract<Integration, { type: K }> }
 
 type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false

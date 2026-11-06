@@ -106,7 +106,7 @@ describe('the host spec of a component in a site that has added libraries', () =
     const grant = grantFor(calc, ORIGIN, { bundleHash: HASH })
     const entries = seeded(installed(calc, CODE), ...others.map((declaration) => installed(declaration, declaration.type)))
     const grants = { get: (asked: string) => (asked === grant.principal ? grant : undefined) }
-    return installedHostSpec({ entries: () => entries, grants } as unknown as Parameters<typeof installedHostSpec>[0], {} as unknown as LoaderStorage, principal, (code) => code === CODE ? ['add'] : [])
+    return installedHostSpec({ entries: () => entries, grants } as unknown as Parameters<typeof installedHostSpec>[0], {} as unknown as LoaderStorage, principal, (code) => code === CODE ? ['add'] : [], true)
   }
 
   it('lists each library of the site under the id it is declared under, with the module to check and where its output sits', () => {

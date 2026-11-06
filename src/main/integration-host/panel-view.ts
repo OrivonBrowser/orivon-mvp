@@ -38,6 +38,8 @@ export interface PanelViewSpec {
 
 export interface PanelView {
   readonly webContents: WebContents
+  /** The view itself, for an owner that places it by its own means (it passes a `placement` that is always null and attaches this): the side panel's guest slot does. */
+  readonly view: WebContentsView
   /** Reads the placement and moves the panel there; false, with the panel hidden, when the placement is not valid. */
   reposition: () => boolean
   /** Lifts the panel above everything else in the window, which the overlay host asks after it puts its own views back. */
@@ -103,6 +105,7 @@ export async function createPanelView (spec: PanelViewSpec): Promise<PanelView> 
 
   const panel: PanelView = {
     webContents,
+    view,
     reposition: () => {
       if (ended || parent.isDestroyed()) return false
       let wanted: unknown = null

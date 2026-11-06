@@ -37,7 +37,9 @@ export function installDownloads (app: Pick<App, 'on'>, host: InstallHost): void
     // A tab is registered just after its contents exist, so whether it is one is asked a moment later.
     // The embed, child and web-context sessions hold no tab and keep their own refusal of downloads.
     setImmediate(() => {
-      if (!contents.isDestroyed() && host.windows.findTab(contents) !== null) attach(contents.session)
+      const found = contents.isDestroyed() ? null : host.windows.findTab(contents)
+      // A preview's session refuses every download itself (../preview/preview-session.ts) and must not be given a way to take one.
+      if (found !== null && found.window.tabs.record(found.tabId)?.preview === undefined) attach(contents.session)
     })
   })
 }

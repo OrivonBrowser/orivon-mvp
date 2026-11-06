@@ -42,7 +42,7 @@ function untyped (entry: UnixFSDirectoryEntry): ListedEntry {
 }
 
 /** Runs `work` over `items` with at most `limit` at once. */
-async function inParallel<T, R> (items: readonly T[], limit: number, work: (item: T) => Promise<R>): Promise<R[]> {
+export async function inParallel<T, R> (items: readonly T[], limit: number, work: (item: T) => Promise<R>): Promise<R[]> {
   const results: R[] = new Array<R>(items.length)
   let next = 0
   const lane = async (): Promise<void> => {

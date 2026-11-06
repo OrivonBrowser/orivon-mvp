@@ -1,15 +1,98 @@
 // The files of a site that offers an AI agent: the page of the seal probe (../seal-probe/), which tries to reach a loopback
-// probe in every way a page can, declared as one `ai-agent` integration whose entry is that page. The spec decides the name the
-// site is published under and which agent it offers, so two sites can each offer one.
+// probe in every way a page can, declared as one `ai-agent` integration whose entry is a hidden page that holds the probe and
+// answers its panel, and whose panel is a page that holds the probe too, so a spec can read what each of them reaches. The spec
+// decides the name the site is published under and which agent it offers, so two sites can each offer one.
 import { sealProbeFiles } from '../seal-probe/site.mjs'
 
+const HOST_PAGE = `<!doctype html>
+<meta charset="utf-8">
+<title>Agent host</title>
+<textarea id="field" spellcheck="true"></textarea>
+<script src="/probe.js"></script>
+<script src="/host.js"></script>
+`
+
+const PANEL_PAGE = `<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Agent panel</title>
+<link rel="stylesheet" href="/panel.css">
+<main>
+  <h1 id="title">Ask the agent</h1>
+  <p id="heard" class="note">Waiting for the agent...</p>
+  <input id="field" type="text" autocomplete="off" aria-label="Your question">
+  <button id="ask" type="button">Ask</button>
+  <p id="answer" class="note"></p>
+</main>
+<script src="/probe.js"></script>
+<script src="/panel.js"></script>
+`
+
+const PANEL_CSS = `body { margin: 0; padding: 16px; font: 14px system-ui, sans-serif; color: CanvasText; background: Canvas; }
+h1 { font-size: 16px; margin: 0 0 12px; }
+.note { color: GrayText; }
+input { width: 100%; box-sizing: border-box; margin: 8px 0; padding: 6px 8px; }
+button { padding: 6px 12px; }
+`
+
+const HOST_JS = `// The agent's hidden page: it answers its panel over a BroadcastChannel (what the panel asks comes back as an echo) and holds
+// one code call in flight on request, so a spec can show what ends it.
+const channel = new BroadcastChannel('agent-fixture')
+const state = { heard: [], calls: [] }
+window.hostState = () => state
+localStorage.setItem('host-wrote', 'yes')
+
+channel.onmessage = (event) => {
+  const data = event.data
+  if (data === null || typeof data !== 'object' || typeof data.type !== 'string') return
+  state.heard.push(data.type)
+  if (data.type === 'hello') channel.postMessage({ type: 'hello-ack' })
+  if (data.type === 'ask') channel.postMessage({ type: 'echo', text: String(data.text) })
+}
+
+/** Starts the score of \`site\` through the standard and returns at once; \`hostState().calls\` says how it ended. */
+window.holdCall = (site) => {
+  const record = { site, outcome: 'pending' }
+  state.calls.push(record)
+  window.orivonIntegration.use('WEB3_SCORE_0_1')
+    .then((handle) => handle === null ? Promise.reject(Object.assign(new Error('none'), { code: 'none' })) : handle.websiteScore(site))
+    .then(() => { record.outcome = 'answered' }, (error) => { record.outcome = typeof (error && error.code) === 'string' ? error.code : 'unknown' })
+  return 'started'
+}
+`
+
+const PANEL_JS = `// The agent's panel: it says hello to the hidden page over the BroadcastChannel and shows what comes back.
+const state = { acknowledged: false, echoes: [], local: null }
+window.__panelState = () => state
+state.local = localStorage.getItem('host-wrote')
+
+const channel = new BroadcastChannel('agent-fixture')
+channel.onmessage = (event) => {
+  const data = event.data
+  if (data === null || typeof data !== 'object') return
+  if (data.type === 'hello-ack') {
+    state.acknowledged = true
+    document.getElementById('heard').textContent = 'The agent answered.'
+  }
+  if (data.type === 'echo') {
+    state.echoes.push(data.text)
+    document.getElementById('answer').textContent = String(data.text)
+  }
+}
+channel.postMessage({ type: 'hello' })
+document.getElementById('ask').addEventListener('click', () => { channel.postMessage({ type: 'ask', text: document.getElementById('field').value }) })
+window.askHost = (text) => { channel.postMessage({ type: 'ask', text }) }
+`
+
 /**
- * @param {{ version?: string, appId?: string, agentId?: string, agentName?: string }} [options]
+ * @param {{ version?: string, appId?: string, agentId?: string, agentName?: string, panel?: string | null }} [options] `panel: null` leaves the declaration without one
  * @returns {Record<string, string>} path -> content
  */
 export function agentSiteFiles (options = {}) {
-  const { version = '1.0.0', appId = 'agent.site.example', agentId = 'helper', agentName = 'Helper agent' } = options
-  const { '.well-known/orivon.json': _probeManifest, ...files } = sealProbeFiles()
+  const { version = '1.0.0', appId = 'agent.site.example', agentId = 'helper', agentName = 'Helper agent', panel = 'panel.html' } = options
+  const { '.well-known/orivon.json': _probeManifest, ...probe } = sealProbeFiles()
+  const files = { ...probe, 'index.html': HOST_PAGE, 'host.js': HOST_JS, 'panel.html': PANEL_PAGE, 'panel.js': PANEL_JS, 'panel.css': PANEL_CSS }
   return {
     ...files,
     '.well-known/orivon.json': JSON.stringify({
@@ -20,7 +103,14 @@ export function agentSiteFiles (options = {}) {
       entry: 'index.html',
       assets: Object.keys(files).filter((path) => path !== 'index.html'),
       capabilities: {},
-      integrations: [{ type: 'ai-agent', id: agentId, name: agentName, entry: 'index.html' }]
+      integrations: [{
+        type: 'ai-agent',
+        id: agentId,
+        name: agentName,
+        entry: 'index.html',
+        ...(panel === null ? {} : { panel }),
+        uses: [{ code: 'WEB3_SCORE_0_1', why: 'Reads how a site is rated.' }]
+      }]
     })
   }
 }

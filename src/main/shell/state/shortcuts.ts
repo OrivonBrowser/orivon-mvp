@@ -5,6 +5,7 @@ export const shortcutsStatePart: ShellStatePart = {
   name: 'shortcuts',
   read: ({ services }) => ({
     shortcutKeys: {
+      'aiAgent.toggle': services.shortcuts.keysOf('aiAgent.toggle'),
       'nav.home': services.shortcuts.keysOf('nav.home'),
       'page.reader': services.shortcuts.keysOf('page.reader'),
       'sidePanel.toggle': services.shortcuts.keysOf('sidePanel.toggle'),
