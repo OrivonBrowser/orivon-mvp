@@ -73,6 +73,8 @@ export interface IntegrationsDomainDeps {
   readonly useDashboard?: (ref: EntryRef, caller: InternalCaller) => Promise<DomainReply>
   /** Makes the row the Crypto that answers its coin, after the question an installed Crypto needs. Without it a Crypto is chosen like any exclusive row. */
   readonly useCrypto?: (ref: EntryRef, caller: InternalCaller) => Promise<DomainReply>
+  /** Makes the row the AI agent in use, after the question an installed agent needs when it takes the place of another. Without it an agent is chosen like any exclusive row. */
+  readonly useAgent?: (ref: EntryRef, caller: InternalCaller) => Promise<DomainReply>
   /** Opens the sheet that finds a provider for a code. Without it an unserved code is only said. */
   readonly findOne?: (code: string, caller: InternalCaller) => void
   /** Opens the sheet that finds a source for a record type nobody gathers. Without it a 'no source yet' row only says so. */
@@ -248,6 +250,7 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
           const row = findEntry(service.entries(), ref)
           if (state === 'on' && row?.type === 'dashboard' && !isWidgetKey(row.key) && deps.useDashboard !== undefined) return await deps.useDashboard(ref, caller)
           if (state === 'on' && row?.type === 'crypto' && deps.useCrypto !== undefined) return await deps.useCrypto(ref, caller)
+          if (state === 'on' && row?.type === 'ai-agent' && deps.useAgent !== undefined) return await deps.useAgent(ref, caller)
           if (state !== 'off' && row !== undefined && turnedOff(row)) return TURNED_OFF
           // A row of the load order is a source of content: the owner's own record is loaded or not, never asked about.
           const bundledId = builtInExtensionIdOf(row)
@@ -282,6 +285,8 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
           if (ref !== undefined && row?.type === 'dashboard' && !isWidgetKey(row.key) && deps.useDashboard !== undefined) return await deps.useDashboard(ref, caller)
           // An installed Crypto decides what is signed for every site, so making one the default asks first.
           if (ref !== undefined && row?.type === 'crypto' && deps.useCrypto !== undefined) return await deps.useCrypto(ref, caller)
+          // An installed agent reads what the person asks and decides what is called for them, so making one the default asks first.
+          if (ref !== undefined && row?.type === 'ai-agent' && deps.useAgent !== undefined) return await deps.useAgent(ref, caller)
           return makeDefaultOf(request)
         }
         case 'useDashboard': {

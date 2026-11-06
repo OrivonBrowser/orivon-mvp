@@ -103,8 +103,10 @@ each device is still asked.
 An `ai-agent` entry has no members of its own. It is a logic type (section Reach in
 [`integration-hosting.md`](integration-hosting.md)), so it has no network: everything it does outside its own
 storage is a call to a code in its `uses`, as its own principal and under the grants the person gave it at
-install, and each function of a group it holds is one of its tools. One agent is active. The browser, not the
-agent, decides which of its calls the person confirms.
+install, and each function of a group it holds is one of its tools. A site's agent runs as a hidden `page`, and only
+the agent in use runs: one added beside it is idle, its host does not start, and choosing it (its row's Make default, or the
+question after its install) asks 'Replace your AI agent?' first, then makes the old one idle and ends its host. The browser,
+not the agent, decides which of its calls the person confirms.
 
 A standard's kind in [`standard-boundary-module.md`](standard-boundary-module.md) is the type that
 implements its code: every kind except `core` is one of the types above.
@@ -119,7 +121,7 @@ the person accepted it, never from the site's current manifest.
 
 | Group | Rows | Types, by what they are keyed on |
 |---|---|---|
-| Exclusive | One row is active; a row added beside an active one is idle, and an installed `dashboard` is idle whatever else is active, since only choosing it, after its question, makes it the dashboard | `crypto` per code, `tunnel` per scope, `dashboard` (not its `widget:<id>` keys), `link-scheme` per scheme, `ai-agent` (one for the browser) |
+| Exclusive | One row is active; a row added beside an active one is idle, and an installed `dashboard` is idle whatever else is active, since only choosing it, after its question, makes it the dashboard; an `ai-agent` that is not the one in use is idle and does not run | `crypto` per code, `tunnel` per scope, `dashboard` (not its `widget:<id>` keys), `link-scheme` per scheme, `ai-agent` (one for the browser) |
 | Ordered | Tried in the person's order; a new row lands below the last | `network-node` per code, `name-resolution` per namespace, `data-gathering` per record type, `web3-score` |
 | Additive | Every row that is on is available | `account`, `address-list` per code, `payment`, `extension`, `library`, `standard`, `catalogue`, `search`, and a `dashboard` widget (`widget:<id>`) |
 

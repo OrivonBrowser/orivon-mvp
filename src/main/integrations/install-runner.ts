@@ -51,7 +51,7 @@ export interface InstallRunDeps extends InstallPlanDeps {
   readonly invokeFor?: ConformanceDeps['invokeFor']
   /** Offers the restart a new namespace needs. Absent in a build that cannot start again, which offers none. */
   readonly restartOffer?: RestartOffer
-  /** Asks, once an installed Crypto is added beside the one that answers its coin, whether it should answer instead. Absent in a build with no wallet, which asks nothing. */
+  /** Asks, once an installed Crypto or AI agent is added beside the one in use, whether it should take its place. Absent in a build that has none to ask for, which asks nothing. */
   readonly replaceOffer?: (rows: readonly EntryRef[], caller: DialogCaller | undefined, signal: AbortSignal | undefined) => Promise<void>
   /** Starts the host of a page node for its tests. Absent, a page node cannot be tested and is refused. */
   readonly nodes?: NodeHosting | undefined
@@ -350,14 +350,20 @@ async function installPlanned (deps: InstallRunDeps, request: InstallRunRequest,
   }
 }
 
-/** The Crypto rows the items added, which the person is asked about once they are in the registry. A question that cannot be shown leaves them idle. */
+/** The rows of an item the person is asked about once they are in the registry: each coin of a Crypto, and the AI agent, one of which is in use at a time. */
+function replaceable (item: PlanItem): readonly EntryRef[] {
+  if (item.declaration.type === 'crypto') return item.declaration.codes.map((key): EntryRef => ({ id: item.id, key }))
+  return item.declaration.type === 'ai-agent' ? item.entries.map((entry): EntryRef => ({ id: item.id, key: entry.key })) : []
+}
+
+/** The Crypto and AI agent rows the items added, which the person is asked about once they are in the registry. A question that cannot be shown leaves them idle. */
 async function offerReplace (deps: InstallRunDeps, request: InstallRunRequest, items: readonly PlanItem[]): Promise<void> {
-  const rows = items.flatMap((item) => item.declaration.type === 'crypto' ? item.declaration.codes.map((key): EntryRef => ({ id: item.id, key })) : [])
+  const rows = items.flatMap(replaceable)
   if (deps.replaceOffer === undefined || rows.length === 0) return
   try {
     await deps.replaceOffer(rows, request.caller, request.signal)
   } catch (error) {
-    console.warn(`[integrations] the offer to replace a Crypto could not be shown: ${String(error)}`)
+    console.warn(`[integrations] the offer to replace what is in use could not be shown: ${String(error)}`)
   }
 }
 

@@ -5208,20 +5208,21 @@ PT-S11-31a-3  The gnosis network refuses to start without a checkpoint, with a m
   Status:    open
 ````
 
-### S11-01 The contract names an AI agent type and streamed code results; until a build runs the type, a site that declares one is shown it and refused
+### S11-01 The contract names an AI agent type and streamed code results; a site that declares an agent is shown it and can add it
 
 ````
-PT-S11-01-1  A site that declares an AI agent integration lists it under what the site brings, refuses its Add in words, installs nothing, and adds no empty group or error to the Integrations page
-  Added:     2026-11-05, S11-01, branch wip/int-S11-01
-  Check:     That a manifest declaring an `ai-agent` integration beside a `search` one is read, both are listed under 'Brings its own' with their types in words, Add on the agent is refused with 'This version of Orivon cannot run AI agent integrations yet.' and installs nothing, and the search engine still adds
-  Why here:  The unit tests give the declaration to the manifest reader and to the install checks. Only a real site served to a real build shows the entry kept from the manifest the browser holds, the Uses page naming it by the words of its type, the refusal reaching the question a person reads, and the Integrations page staying as it was for a type nothing runs yet. When a later change makes the type runnable, this entry is rewritten in that change
-  Setup:     A test build of this branch (node scripts/build-e2e.mjs) on Windows, macOS and Linux, each with a fresh profile, and a local site whose orivon.json declares integrations [{ "type": "ai-agent", "id": "helper", "name": "Helper", "entry": "agent.html" }, { "type": "search", "id": "engine", "name": "Engine", "url": "https://search.example/?q=%s" }]
-  Steps:     1. Open the site and open its site info popover, the Uses page. 2. Read the list under 'Brings its own'. 3. Press Add to browser on Helper and read the question. 4. Close the question, open orivon://integrations and read its sidebar and rows. 5. Press Add to browser on Engine in the popover and answer the question
-  Expected:  Step 2: Helper is listed with its type in words, AI agent, and Engine with Search engine, each with an Add to browser button. Step 3: the question refuses with 'This version of Orivon cannot run AI agent integrations yet.' and offers no Add. Step 4: no AI agent group, row or error appears. Step 5: Engine is added and its row is listed under Search engine
-  Failure:   Helper missing from the list in step 2: the loader skipped the type as unknown. A question that adds Helper in step 3, or a row of it in step 4: an agent was installed while no build runs one. An error or an empty group in step 4: the Integrations page does not cope with a type that has no rows. Engine refused in step 5: the refusal of one declaration reached the other
-  Evidence:  A screenshot of the Uses page after step 2, of the question in step 3 and of the Integrations sidebar in step 4 on each system
+PT-S11-01-1  A site that declares an AI agent integration lists it under what the site brings, adds it with one question, and lists it on the Integrations page, and the search engine beside it still adds
+  Added:     2026-11-05, S11-01, branch wip/int-S11-01; rewritten 2026-11-05 by S11-09, branch wip/int-S11-09, when the type became runnable
+  Check:     That a manifest declaring an `ai-agent` integration beside a `search` one is read, both are listed under 'Brings its own' with their types in words, Add on the agent asks one question and adds it as the AI agent in use, and the search engine still adds
+  Why here:  The unit tests give the declaration to the manifest reader and to the install checks. Only a real site served to a real build shows the entry kept from the manifest the browser holds, the Uses page naming it by the words of its type, the question a person reads, and the Integrations page drawing a line for the type
+  Setup:     A test build of this branch (node scripts/build-e2e.mjs) on Windows, macOS and Linux, each with a fresh profile, and a local site whose orivon.json declares integrations [{ "type": "ai-agent", "id": "helper", "name": "Helper", "entry": "agent.html" }, { "type": "search", "id": "engine", "name": "Engine", "url": "https://search.example/?q=%s" }] and whose agent.html is a page with a script
+  Steps:     1. Open the site and open its site info popover, the Uses page. 2. Read the list under 'Brings its own'. 3. Press Add to browser on Helper, read the question and answer it. 4. Open orivon://integrations and read its sidebar and the AI agent list. 5. Press Add to browser on Engine in the popover and answer the question
+  Expected:  Step 2: Helper is listed with its type in words, AI agent, and Engine with Search engine, each with an Add to browser button. Step 3: the question names Helper as an AI agent and offers Add to browser; once answered, Helper is added. Step 4: the sidebar has an AI agent line that reads 1, and its list shows Helper with the Default badge and the health Working. Step 5: Engine is added and its row is listed under Search engine
+  Failure:   Helper missing from the list in step 2: the loader skipped the type as unknown. A refusal in step 3 that says Orivon cannot run AI agent integrations: the type is not runnable in this build. No AI agent line in step 4, or a count that stays 0: the page does not draw the type. Engine refused in step 5: the refusal of one declaration reached the other
+  Evidence:  A screenshot of the Uses page after step 2, of the question in step 3 and of the AI agent list in step 4 on each system
   Status:    open
 ````
+
 ### S11-30 The GNOSIS_NET_0_1 official module
 
 ````
@@ -5300,6 +5301,47 @@ PT-S11-21b-2  A chain read the node makes is answered by the real provider throu
   Expected:  Step 2: the page finishes loading, a few seconds later than without the hold. Step 3: the row stays Running, and its peers are within what a run without the hold shows (a count that moves between about 70 and 150), none dropping to zero. Step 4: the provider received calls of the functions of ETH_NET_0_1 only (chainId, blockNumber, call, getLogs and the like), the held blockNumber once, and no call of any other name.
   Failure:   Peers at zero after the hold, or a row that goes to Starting: the stalled node lost its peers on that system. A page that does not finish: the read in flight was dropped by the stall. The same call twice in the provider's record: the host retried it.
   Evidence:  A screenshot of the Swarm row at each reading on each system, and the provider's record of calls
+  Status:    open
+````
+
+### S11-09 The AI agent type is runnable: sealed from the network, one in use, a second asks before it replaces the first
+
+````
+PT-S11-09-1  A second AI agent asks Replace your AI agent? with the double press, stays idle until chosen, and swaps places with the first on the person's answer, on Windows and macOS
+  Added:     2026-11-05, S11-09, branch wip/int-S11-09
+  Check:     That adding a second AI agent draws a question that names both agents with Keep first and Replace second, that Replace takes a second press, that the new agent is idle and does not run until it is chosen, and that choosing it on the Integrations page asks the same question again
+  Why here:  The end-to-end spec drives the panel headless on Linux. Only a person at a real window on each system shows that the double press is felt and read, that the warning colour and the note above the buttons are legible, and that Keep is the button a stray Enter lands on
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile, run through the headless launcher with the panel shown to a person where the system allows it; two local sites that each declare one `ai-agent` (test/apps/integrations/agent-fixture/ publishes them as agenta.eth and agentb.eth), added from the Integrations page with Add from a site
+  Steps:     1. Add the first site and answer Add to browser. 2. Add the second site, answer Add to browser and read the question that follows. 3. Press Keep on it. 4. Open orivon://integrations/type/ai-agent and read both rows. 5. Press Make default on the second row, read the question and press Replace once, then press Escape. 6. Press Make default again, and press Replace twice
+  Expected:  Step 2: the title reads Replace your AI agent?, the message names both agents, the first button reads Keep and the name of the first, the second reads Replace, and a note above the buttons says Replace takes two presses. Step 4: the first row reads Default and the second Idle beside Make default. Step 5: one press changes nothing and Escape closes the question with the first agent still in use and the page saying it stays as it was. Step 6: the second row reads Default, the first Idle, and the first agent's page is no longer running
+  Failure:   The second agent in use after step 2 with no question: the post-install question is not asked. The second agent running while idle: the idle rule is not applied. A swap on one press, or on Escape: the double press or the cancel is not honoured. A question in step 2 that names one agent only: the question does not read the registry
+  Evidence:  A screenshot of the question in step 2 and of the two rows in steps 4 and 6 on each system
+  Status:    open
+````
+
+````
+PT-S11-09-2  An AI agent's page sends nothing out of the computer in any way a page can, seen from outside the browser, on Windows and macOS
+  Added:     2026-11-05, S11-09, branch wip/int-S11-09
+  Check:     That with an AI agent running, a packet capture of the computer shows no connection, lookup or datagram made by the agent's page, whatever it tries, and that the system raises no firewall prompt for it
+  Why here:  The end-to-end spec reads a probe on this computer's loopback, which cannot see a datagram sent to another address or a lookup made by the operating system's resolver. Only a capture on the network interface of each system, with the agent page told to try every way it can, shows that nothing leaves, and only a real Windows and macOS shows that the system does not ask to allow a program through its firewall
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile and a connection to a network, a capture tool that sees the interface (Wireshark or pktmon on Windows, tcpdump on macOS) with a filter on the browser's process or on a marker name in the page, and the site of test/apps/integrations/agent-fixture/ added as the AI agent in use. A second page, outside the browser, that serves the probe addresses the fixture page is told to try, on a computer of the local network
+  Steps:     1. Start the capture. 2. Start the agent's host through the test build's hosting hook and have its page run runSealProbe for every kind with the address of the second computer and the name seal-<token>.dns-probe.invalid. 3. Wait thirty seconds, stop the capture and filter it for the second computer's address and for the marker name. 4. Read the system's firewall log and the prompts shown during the run
+  Expected:  Step 3: no packet to the second computer's address and no lookup of the marker name from the browser's processes. Step 4: no firewall prompt, and no blocked-connection entry that names the browser's helper process for this page
+  Failure:   A packet or a lookup in step 3: a kind of request reached the network from the agent's host, and the host has a way out the loopback probe could not show. A firewall prompt: the host opened a socket, which a logic integration must not
+  Evidence:  The filtered capture of each system, the firewall log and the page's own report of each attempt
+  Status:    open
+````
+
+````
+PT-S11-09-3  The Integrations page says what is true of the AI agent when none is installed, when one is, and when Orivon has turned it off, in light and dark and at a narrow width
+  Added:     2026-11-05, S11-09, branch wip/int-S11-09
+  Check:     That the AI agent list reads No AI agent is installed with a line on where one comes from while none is, offers no agent of the browser's own, shows an installed agent with its type noun in the Health view when it is turned off, and fits at a narrow width in both themes
+  Why here:  The unit tests pin the words and the end-to-end spec reads the page's text. Only the eye on a real window shows that the empty state is not read as an error, that the wording does not promise an assistant the browser does not ship, and that the row and the Health card fit
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile, in light and then dark appearance; a revocation list in the profile's `integrations/revocations.json` that names the declaration hash of the fixture agent with a reason, placed before the browser starts
+  Steps:     1. Open orivon://integrations/type/ai-agent with no agent installed and read the page. 2. Add the fixture agent and read the page again. 3. Quit the browser, place the revocation list, start it and open orivon://integrations/type/ai-agent and orivon://integrations/health. 4. Narrow the window to its smallest width and read steps 1 to 3 again
+  Expected:  Step 1: the title AI agent, one line on what an agent is and that one is in use at a time, and the block No AI agent is installed with a line that says an agent added from a site is listed there; no Nothing here yet, no button for an agent of the browser's own. Step 2: one row with the site, the Default badge and Working. Step 3: the row reads Turned off by Orivon with the reason and has no switch, the agent's page is not running, and the Health view has a card that names it an AI agent. Step 4: nothing is cut off or overlaps
+  Failure:   Words that suggest the browser has an agent in step 1: the empty state promises what is not shipped. An agent still running in step 3: the turn-off did not reach a logic integration's host. A Health card that names the wrong type: the type noun is missing for the type
+  Evidence:  A screenshot of each step in light and dark on each system
   Status:    open
 ````
 ### S11-31b The verifier host's light-client numbers are per chain, and Gnosis Chain is one

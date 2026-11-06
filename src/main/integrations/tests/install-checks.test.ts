@@ -99,11 +99,22 @@ describe('the runnable gate', () => {
     expect(checkDeclaration(tunnel, CTX)[0]?.words).toBe('This version of Orivon cannot run tunnel integrations yet.')
   })
 
-  it('refuses an AI agent, a type the contract names and no build runs yet', () => {
+  it('lets in an AI agent that names its page, which has no network of its own and reaches the world only through the codes it uses', () => {
     const agent: Integration = { type: 'ai-agent', id: 'helper', name: 'Helper', entry: 'agent.html' }
 
-    expect(codesOf(agent)).toEqual(['not-runnable'])
-    expect(checkDeclaration(agent, CTX)[0]?.words).toBe('This version of Orivon cannot run AI agent integrations yet.')
+    expect(checkDeclaration(agent, CTX)).toEqual([])
+    expect(checkDeclaration({ ...agent, hosting: 'page' }, CTX)).toEqual([])
+    expect(codesOf(withUses(agent, 'ETH_NET_0_1_READONLY'))).toEqual([])
+  })
+
+  it('refuses an AI agent that names no page, and one hosted another way, with the words of a build that cannot run it', () => {
+    const agent: Integration = { type: 'ai-agent', id: 'helper', name: 'Helper', entry: 'agent.html' }
+    const { entry: _entry, ...pageless } = agent
+
+    expect(codesOf(pageless as Integration)).toEqual(['no-page'])
+    expect(codesOf({ ...agent, hosting: 'component', module: 'a.wasm', hash: SHA })).toEqual(['not-runnable'])
+    expect(codesOf({ ...agent, hosting: 'data' })).toEqual(['not-runnable'])
+    expect(checkDeclaration({ ...agent, hosting: 'component', module: 'a.wasm', hash: SHA }, CTX)[0]?.words).toBe('This version of Orivon cannot run AI agent integrations yet.')
   })
 
   it('refuses a tunnel that carries only datagrams, because no opener for them exists', () => {
