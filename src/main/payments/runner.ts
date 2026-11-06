@@ -117,7 +117,7 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
     const at = payment?.legs.findIndex((leg) => !isFinishedState(leg.state)) ?? -1
     lapses.delete(id)
     if (payment === undefined || at === -1 || !parked.has(id) || drivers.has(id)) return
-    end(payment, at, 'deadline-passed')
+    end(payment, at, 'wait-lapsed')
     settle(find(id) as StoredPayment)
   }
 

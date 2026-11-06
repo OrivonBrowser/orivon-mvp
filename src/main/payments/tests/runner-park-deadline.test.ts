@@ -39,7 +39,7 @@ describe('a payment parked before a signature when the site stops accepting it',
     ctx.clock.at = DEADLINE
     timers.armed()[0]?.fire()
     expect(begun.ok && await begun.outcome).toBe('failed')
-    expect(JSON.parse(ctx.file()).payments[0].legs[1]).toMatchObject({ state: 'failed', stop: 'deadline-passed' })
+    expect(JSON.parse(ctx.file()).payments[0].legs[1]).toMatchObject({ state: 'failed', stop: 'wait-lapsed' })
     expect(ctx.runner.view().items[0]).toMatchObject({ status: 'stopped', now: 'It stopped: the deadline the site set for this payment passed.', actions: ['dismiss'] })
     expect(executor.started).toHaveLength(asks)
     expect(timers.armed()).toEqual([])
@@ -102,6 +102,24 @@ describe('a payment parked before a signature when the site stops accepting it',
   })
 })
 
+describe('a payment parked before a signature that its deadline ended', () => {
+  it.each(PARKS)('is listed against no service, whichever way it was parked (%s), and is not after a relaunch', async (_name, stop) => {
+    const timers = clock()
+    const ctx = rig({ executors: [fakeExecutor('fake', { start: (_input, call) => { if (call >= 2) stop() } })], after: timers.after })
+    ctx.runner.begin(planOf(TWO, { deadlineAt: DEADLINE }))
+    await ctx.runner.settled()
+    ctx.clock.at = DEADLINE
+    timers.armed()[0]?.fire()
+    expect(JSON.parse(ctx.file()).payments[0].legs[1]).toMatchObject({ state: 'failed', stop: 'wait-lapsed' })
+    expect(ctx.runner.problems()).toEqual([])
+    ctx.runner.stop()
+    const second = rig({ dir: ctx.dir, executors: [fakeExecutor('fake')] })
+    second.runner.resume()
+    expect(second.runner.view().items[0]).toMatchObject({ status: 'stopped' })
+    expect(second.runner.problems()).toEqual([])
+  })
+})
+
 describe('a relaunch while a payment waits for its network fee', () => {
   it('takes the payment up where it was: asked again for its signature, parked again while the fee is short, and paid once it is covered', async () => {
     let short = true
@@ -155,6 +173,6 @@ describe('a relaunch while a payment waits for its network fee', () => {
     expect(timers.armed().map((timer) => timer.ms)).toEqual([DEADLINE - NOW])
     second.clock.at = DEADLINE
     timers.armed()[0]?.fire()
-    expect(JSON.parse(second.file()).payments[0].legs[1]).toMatchObject({ state: 'failed', stop: 'deadline-passed' })
+    expect(JSON.parse(second.file()).payments[0].legs[1]).toMatchObject({ state: 'failed', stop: 'wait-lapsed' })
   })
 })

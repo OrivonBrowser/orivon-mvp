@@ -13,7 +13,7 @@ export interface Problem {
   readonly since: number
 }
 
-/** The reasons a failed leg is listed as a problem: a leg that ended for want of its address, or for a network fee its address cannot cover, is no fault of a service, and its record tells the person. */
+/** The reasons a failed leg is listed as a problem: a leg that ended for want of its address, for a network fee its address cannot cover, or because a wait for the person lapsed at the site's deadline (`wait-lapsed`), is no fault of a service. */
 const NOTABLE: readonly StopReason[] = ['check-failed', 'rule-broken', 'pays-less', 'deadline-passed', 'delivered-less', 'quote-unavailable', 'network-failed', 'no-executor']
 
 /** The reasons a payment waits for the person with nothing a service did: a step waiting for the network fee is told on its own card, and no health row is about it. */

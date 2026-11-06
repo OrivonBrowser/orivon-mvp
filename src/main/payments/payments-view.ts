@@ -19,6 +19,7 @@ const REASON_WORDS: Readonly<Record<ProblemReason, string>> = {
   'rule-broken': 'a step now breaks a rule you set',
   'pays-less': 'a step would now pay out less than the payment needs',
   'deadline-passed': 'the deadline the site set for this payment passed',
+  'wait-lapsed': 'the deadline the site set for this payment passed',
   'delivered-less': 'an earlier step delivered less than the next one needs',
   'quote-unavailable': 'the price of the next step could not be read',
   'network-failed': 'the network did not carry a step',
