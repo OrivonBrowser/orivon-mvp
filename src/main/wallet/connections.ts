@@ -305,7 +305,7 @@ export function createConnections (options: ConnectionsOptions): Connections {
     if (!edit.ok) throw new Error(`the address choices could not be forgotten: ${edit.reason}`)
   }
 
-  /** Everything under what goes: the records, the address choices (unless `choices` is false), and the items kept that name it, readable or not. Only an item that names nothing that goes stays. Whether the file is to be written. */
+  /** Everything under what goes: the records, the address choices (unless `choices` is false), and the items kept that name it, readable or not. Only an item that names nothing that goes stays. Returns whether the file is to be written. */
   function forgetNow (what: Forget, choices: boolean): boolean {
     const goes = forgetting(what)
     if (choices) forgetChoices(goes.principal)
