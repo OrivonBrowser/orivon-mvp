@@ -8,6 +8,7 @@ import type { IntegrationType } from '../../contracts/index.js'
 import { SHA256_PATTERN } from '../../libraries/library-ref.js'
 import { NO_LIBRARIES_STATUS } from '../libraries/library-rows.js'
 import type { LibrariesFacts } from '../libraries/library-rows.js'
+import { NoRoomToProtect } from '../libraries/library-store.js'
 import { backToBuiltIn, makeDefault, move, moveInList, replaceActive, setState } from '../../integrations/registry-edit.js'
 import type { RegistryEdit, RegistryReplacement } from '../../integrations/registry-edit.js'
 import { DEFAULTED_TYPES, ENTRY_STATES, findEntry, groupOf, isWidgetKey } from '../../integrations/registry-model.js'
@@ -348,8 +349,9 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
           if (typeof request.sha256 !== 'string' || !SHA256_PATTERN.test(request.sha256)) return INVALID
           if (service.privateSession) return reply('private-session')
           if (deps.libraries === undefined) return { ok: false, reason: 'unavailable' }
-          // The store rejects, having changed nothing, when it cannot write the list that keeps the copies beside it safe.
-          const removed = await deps.libraries.remove(request.sha256).catch(() => undefined)
+          // The store rejects, having changed nothing, when it cannot write the list that keeps the copies beside it safe; for want of room, the page says how to make some.
+          const removed = await deps.libraries.remove(request.sha256).catch((error: unknown) => error instanceof NoRoomToProtect ? 'no-room' as const : undefined)
+          if (removed === 'no-room') return { ok: false, reason: 'no-room' }
           return removed === undefined ? reply('not-saved') : removed ? { ok: true } : reply('unknown-entry')
         }
         case 'removeUnlistedLibraries': {

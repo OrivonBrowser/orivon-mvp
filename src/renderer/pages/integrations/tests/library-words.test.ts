@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { LIBRARIES_BLURB, isEmptyStore, librariesNotice, libraryFacts, removeLibraryWords, removedUnlistedWords, sizeWords, unlistedWords } from '../library-words.js'
+import { LIBRARIES_BLURB, UNUSABLE_WORDS, isEmptyStore, librariesNotice, libraryFacts, removeLibraryWords, removedUnlistedWords, sizeWords, unlistedWords } from '../library-words.js'
 import type { LibrariesStatus } from '../library-words.js'
 
 const HASH = 'ab12'.padEnd(64, '0')
@@ -33,6 +33,12 @@ describe('the words that say what removing a shared copy does', () => {
 })
 
 const OPEN: LibrariesStatus = { blocked: false, full: null, unlisted: { count: 0, bytes: 0 } }
+
+describe('the words that mark a copy that cannot be used', () => {
+  it('say the copy is damaged or missing, that no Web3site uses it, and the two ways on', () => {
+    for (const part of ['damaged or missing', 'no Web3site uses it', 'puts a good one back', 'remove it']) expect(UNUSABLE_WORDS).toContain(part)
+  })
+})
 
 describe('the words that say the store cannot do its work', () => {
   it('say nothing while it can, or while the page was not told', () => {

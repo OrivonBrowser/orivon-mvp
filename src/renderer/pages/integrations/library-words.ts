@@ -11,6 +11,8 @@ export interface LibraryRow {
   readonly sites: number
   /** The id of the bundled mark of the library this build ships (`pages/shared/service-icon.ts`); a library a site brought has none. */
   readonly icon?: string
+  /** True when main found the copy cannot be used now. */
+  readonly unusable?: boolean
 }
 
 /** How the store of the shared copies stands, as main sends it. A copy of `LibrariesStatus` in `src/main/libraries/library-rows.ts`; a change to one is made in both. */
@@ -34,6 +36,9 @@ export function libraryFacts (row: LibraryRow): string {
   const sites = row.sites === 1 ? 'used by 1 Web3site' : `used by ${row.sites} Web3sites`
   return `${sites} · ${sizeWords(row.bytes)} · sha256:${row.sha256.slice(0, 4)}..`
 }
+
+/** What a row says of a copy that cannot be used, so that the person can tell which copy is wrong. */
+export const UNUSABLE_WORDS = 'This copy is damaged or missing, so no Web3site uses it. The next kept Web3site that loads this library puts a good one back; you can also remove it.'
 
 /** What the Libraries list says before its rows: what a copy is, and what removing one does to the Web3sites that use it. */
 export const LIBRARIES_BLURB = 'Libraries are code that Web3sites share, such as a hash or a database engine. Each is kept once, by its hash. ' +

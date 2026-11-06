@@ -5586,6 +5586,19 @@ PT-FX-97b-1  A Delete the list of shared libraries had no room to record says th
   Status:    open
 ````
 
+````
+PT-FX-97b-2  The Libraries page marks the row of a damaged copy in words, and a Remove the list has no room for says so and says how to make room, on Windows and macOS
+  Added:     2026-11-06, FX-97b, branch wip/int-FX-97b
+  Check:     A listed copy whose file was cut short is marked on its own row with words saying it is damaged or missing and that no Web3site uses it; with the list a few hundred bytes short of 8 MB and copies lying beside it, pressing Remove twice on a row says nothing was removed because the list has no room, and how to make room, never only that the change could not be saved.
+  Why here:  The unit tests draw the page with a stand-in and call the domain with a stub store; only the real page on each system shows the mark on the row, the error bar and the folder afterwards.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile and the library-a site pinned as in PT-FX-97-1, then the browser quit. Cut the .wasm file short by a few bytes.
+  Steps:     1. Start the browser and open orivon://integrations, Libraries. 2. Quit the browser, put the file back and prepare the list as in PT-FX-97b-1 (the member "mirror", the five extra files and the filler). 3. Start the browser, open Libraries and press Remove on the row twice. 4. Read the page and list the folder.
+  Expected:  Step 1: the row of library-a has a third line saying this copy is damaged or missing, so no Web3site uses it, that the next kept Web3site that loads the library puts a good one back, and that it can be removed; it keeps its Remove button. Step 3: the page shows a red bar saying nothing was removed because the list of libraries has no room left to keep safe the copies beside this one, that removing copies the page shows as not in the list may make room, and that otherwise closing the browser, moving index.json out of the libraries folder and starting again leaves the copies listed as not in the list. Step 4: the row is still there and every file is still in the folder.
+  Failure:   No mark on the row in step 1: the person cannot tell which copy is wrong. A bar that reads only "That change could not be saved." in step 3: the person has no way out. A file gone in step 4: a removal was made that the list had no room to keep safe.
+  Evidence:  A screenshot of the page in steps 1 and 3 and the listing of the folder after step 4, on each system
+  Status:    open
+````
+
 ### FX-94 The wallet's keystore, key pins, Account (specific) grants and signing log keep every record this build cannot read through every save
 
 ````
