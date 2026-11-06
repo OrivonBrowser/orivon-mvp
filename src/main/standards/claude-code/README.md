@@ -56,6 +56,11 @@ the policy controls.
 **The models are asked for by alias and are stated as reading no pictures.** The program offers `sonnet`, `opus` and `haiku`; which version an alias means is the program's. It has no flag that caps an answer, so
 `maxOutputTokens` is not applied and the stated output limit is the program's own. Pictures are stated as unsupported until a live check shows the program takes one through this input.
 
+**A call reports what its own messages used, read at their end.** The input is every token the model read (fresh, written to the cache and read from it, the program's own system prompt among them), the output
+what it wrote, and both are counted from the `message_delta` of each message: the `assistant` event of the same message carries the count as it was when its first block was written, which is far short of the
+end for a message that calls a tool. The turn's `result` is read only when no message was printed, because a turn that calls a tool is read in two calls and its total would be counted in both. A grant's
+daily budget and the call record both read this count (`tests/claude-usage.test.ts`).
+
 **The call record names one destination.** Orivon cannot see where the program sends its requests, so the record's destination is the constant `CLAUDE_API_ORIGIN`, and who pays is the plan, not a key.
 
 **Every number is *provisional*.** The version floor is the version whose flags and events were measured. `MAX_SESSIONS` (4) and `SESSION_IDLE_MS` (10 minutes) bound the memory of programs left open; a measured

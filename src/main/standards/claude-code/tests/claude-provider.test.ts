@@ -38,8 +38,8 @@ describe('an answer', () => {
     const answer = await respond(request([user('script:plain')]))
     expect(answer.error).toBeUndefined()
     expect(answer.items.filter((item) => item.type === 'text')).toEqual([{ type: 'text', text: 'Hello' }, { type: 'text', text: ', ' }, { type: 'text', text: 'world' }])
-    expect(answer.items.at(-1)).toMatchObject({ type: 'usage', usage: { inputTokens: 10, outputTokens: 3 } })
-    expect(answer.final).toEqual({ stopReason: 'end', usage: { inputTokens: 10, outputTokens: 3 } })
+    expect(answer.items.at(-1)).toMatchObject({ type: 'usage', usage: { inputTokens: 10, outputTokens: 4 } })
+    expect(answer.final).toEqual({ stopReason: 'end', usage: { inputTokens: 10, outputTokens: 4 } })
   })
 
   it('starts the program with the fixed flags, the allowed environment, a private folder to work in and a file that names the bridge', async () => {
@@ -64,7 +64,7 @@ describe('an answer', () => {
 
   it('records the call without its content, and tells the health it was answered', async () => {
     await respond(request([user('script:plain')]))
-    expect(ledger.entries()).toEqual([expect.objectContaining({ provider: CLAUDE_CODE_ID, model: 'haiku', caller: 'site:https://one.eth', destination: 'https://api.anthropic.com', outcome: 'end', inputTokens: 10, outputTokens: 3 })])
+    expect(ledger.entries()).toEqual([expect.objectContaining({ provider: CLAUDE_CODE_ID, model: 'haiku', caller: 'site:https://one.eth', destination: 'https://api.anthropic.com', outcome: 'end', inputTokens: 10, outputTokens: 4 })])
     expect(JSON.stringify(ledger.entries())).not.toMatch(/script:plain|Hello|Answer briefly/)
     expect(health.stateOf(CLAUDE_CODE_ID)).toBe('connected')
   })
@@ -95,7 +95,7 @@ describe('a tool call across two calls of respond', () => {
     const call = first.items.find((item) => item.type === 'toolCall')
     expect(call).toMatchObject({ type: 'toolCall', name: 'get_time', arguments: '{"query":"time"}' })
     expect(first.items.filter((item) => item.type === 'text')).toEqual([{ type: 'text', text: 'Calling the tool.' }])
-    expect(first.final).toMatchObject({ stopReason: 'tool' })
+    expect(first.final).toEqual({ stopReason: 'tool', usage: { inputTokens: 17, outputTokens: 6, cachedInputTokens: 7 } })
     expect(manager.open()).toBe(1)
     const pid = run.starts()[0]?.pid ?? 0
     expect(alive(pid)).toBe(true)
@@ -103,7 +103,8 @@ describe('a tool call across two calls of respond', () => {
     const second = await respond(request([user('script:tool'), assistant({ type: 'text', text: 'Calling the tool.' }, { type: 'toolCall', id: call?.id ?? '', name: 'get_time', arguments: '{}' }), toolResult(call?.id ?? '', 'noon')], { conversationId: 'c1', tools: [TIME_TOOL] }))
     expect(second.error).toBeUndefined()
     expect(second.items.filter((item) => item.type === 'text')).toEqual([{ type: 'text', text: 'The tools said: noon' }])
-    expect(second.final).toMatchObject({ stopReason: 'end' })
+    expect(second.final).toEqual({ stopReason: 'end', usage: { inputTokens: 10, outputTokens: 4 } })
+    expect(ledger.entries().map(({ inputTokens, outputTokens }) => [inputTokens, outputTokens]), 'each call is counted by what its own messages used').toEqual([[17, 6], [10, 4]])
     expect(run.starts(), 'one program served both').toHaveLength(1)
     expect(alive(pid)).toBe(true)
     expect(manager.open()).toBe(1)

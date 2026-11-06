@@ -4,11 +4,14 @@
 import { failureError } from '../model-providers/failure-kinds.js'
 import type { ModelFinal, ModelItem, ModelUsage, StopReason } from '../model-providers/model-types.js'
 import { MAX_CALL_ARGUMENTS, MAX_ID, MAX_ITEM_TEXT } from '../model-providers/stream-mapping.js'
-import { assistantMessage, claudeFailureKind, cliResult, startedMessage, startupProblem, streamedText } from './cli-events.js'
+import { assistantMessage, claudeFailureKind, cliResult, finalUsage, laterUsage, startedMessage, startupProblem, streamedText } from './cli-events.js'
 import type { MessageUsage } from './cli-events.js'
 import type { ClaudeSession } from './claude-session.js'
 import { START_TIMEOUT_MS, TOOL_BATCH_MS } from './limits.js'
 import type { BridgeCall } from './mcp-bridge.js'
+
+/** What reading an answer takes of a session: its queue, what it was started to be and the calls it waits on. */
+export type SegmentSession = Pick<ClaudeSession, 'started' | 'expectedTools' | 'version' | 'queue' | 'pending' | 'errors'>
 
 const whole = (count: number): number => Math.min(1_000_000_000, Math.max(0, Math.round(count)))
 
@@ -37,7 +40,7 @@ function callItem (call: BridgeCall): ModelItem | undefined {
  * The items of the next answer of `session`, then its end. `signal` ends the read (a cancelled call); the caller then ends the session, since a
  * program cut off in the middle of an answer cannot be resumed.
  */
-export async function * readSegment (session: ClaudeSession, signal: AbortSignal): AsyncGenerator<ModelItem, ModelFinal> {
+export async function * readSegment (session: SegmentSession, signal: AbortSignal): AsyncGenerator<ModelItem, ModelFinal> {
   const usageOf = new Map<string, MessageUsage>()
   const streamed = new Set<string>()
   const toolUses = new Set<string>()
@@ -72,6 +75,11 @@ export async function * readSegment (session: ClaudeSession, signal: AbortSignal
       }
       const begun = startedMessage(event)
       if (begun !== undefined) message = begun
+      const counted = finalUsage(event)
+      if (counted !== undefined) {
+        if (message !== '') usageOf.set(message, laterUsage(usageOf.get(message), counted))
+        continue
+      }
       const text = streamedText(event)
       if (text !== undefined) {
         streamed.add(message)
@@ -80,7 +88,7 @@ export async function * readSegment (session: ClaudeSession, signal: AbortSignal
       }
       const finished = assistantMessage(event)
       if (finished !== undefined) {
-        usageOf.set(finished.id, finished.usage)
+        usageOf.set(finished.id, laterUsage(usageOf.get(finished.id), finished.usage))
         for (const id of finished.toolUses) toolUses.add(id)
         if (!streamed.has(finished.id)) for (const block of finished.texts) yield * slices('text', block)
         continue

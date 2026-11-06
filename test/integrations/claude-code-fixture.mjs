@@ -58,7 +58,8 @@ async function connect () {
 
 let messages = 0
 let initialised = false
-const usage = (output) => ({ input_tokens: 10, output_tokens: output, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 })
+// The real program prints a message's first count (the one `message_start` has) in its `assistant` events and the final one in `message_delta`.
+const usage = (output, cacheRead = 0) => ({ input_tokens: 10, output_tokens: output, cache_read_input_tokens: cacheRead, cache_creation_input_tokens: 0 })
 
 function startMessage () {
   const id = `msg_${process.pid}_${++messages}`
@@ -68,10 +69,10 @@ function startMessage () {
 function text (id, pieces) {
   emit({ type: 'stream_event', event: { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } } })
   for (const piece of pieces) emit({ type: 'stream_event', event: { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: piece } } })
-  emit({ type: 'assistant', message: { id, role: 'assistant', content: [{ type: 'text', text: pieces.join('') }], usage: usage(pieces.length), stop_reason: null } })
+  emit({ type: 'assistant', message: { id, role: 'assistant', content: [{ type: 'text', text: pieces.join('') }], usage: usage(1), stop_reason: null } })
 }
 function end (id, said, stop = 'end_turn') {
-  emit({ type: 'stream_event', event: { type: 'message_delta', delta: { stop_reason: stop }, usage: { output_tokens: 4 } } })
+  emit({ type: 'stream_event', event: { type: 'message_delta', delta: { stop_reason: stop }, usage: usage(4) } })
   emit({ type: 'rate_limit_event', rate_limit_info: { rateLimitType: 'five_hour', utilization: 0.17 } })
   emit({ type: 'result', subtype: 'success', is_error: false, stop_reason: stop, result: said, usage: usage(4), num_turns: 1 })
 }
@@ -83,8 +84,8 @@ async function callTools (id, count) {
   const names = tools.length > 0 ? tools : ['none']
   const uses = Array.from({ length: count }, (_, index) => ({ id: `toolu_${process.pid}_${messages}_${index}`, name: `mcp__orivon__${names[index % names.length]}` }))
   for (const [index, use] of uses.entries()) emit({ type: 'stream_event', event: { type: 'content_block_start', index: index + 1, content_block: { type: 'tool_use', id: use.id, name: use.name } } })
-  emit({ type: 'assistant', message: { id, role: 'assistant', content: uses.map((use) => ({ type: 'tool_use', id: use.id, name: use.name, input: { query: 'time' } })), usage: usage(3), stop_reason: 'tool_use' } })
-  emit({ type: 'stream_event', event: { type: 'message_delta', delta: { stop_reason: 'tool_use' }, usage: { output_tokens: 3 } } })
+  emit({ type: 'assistant', message: { id, role: 'assistant', content: uses.map((use) => ({ type: 'tool_use', id: use.id, name: use.name, input: { query: 'time' } })), usage: usage(1), stop_reason: 'tool_use' } })
+  emit({ type: 'stream_event', event: { type: 'message_delta', delta: { stop_reason: 'tool_use' }, usage: usage(6, 7) } })
   const answers = await Promise.all(uses.map(async (use) => (await rpc('tools/call', { name: use.name.slice('mcp__orivon__'.length), arguments: { query: 'time' }, _meta: { 'claudecode/toolUseId': use.id } })).result))
   return answers.map((answer) => answer.content.map((block) => block.text).join(''))
 }

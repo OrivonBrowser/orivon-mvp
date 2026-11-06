@@ -56,10 +56,30 @@ export function startedMessage (event: CliEvent): string | undefined {
   return typeof id === 'string' ? id : undefined
 }
 
+/** What a message used, as the program counts it: the input is every token the model read (fresh, written to the cache and read from it, the program's own system prompt among them). */
 export interface MessageUsage {
   readonly input: number
   readonly output: number
   readonly cached: number
+}
+
+function readUsage (usage: CliEvent): MessageUsage {
+  return { input: num(usage['input_tokens']) + num(usage['cache_creation_input_tokens']) + num(usage['cache_read_input_tokens']), output: num(usage['output_tokens']), cached: num(usage['cache_read_input_tokens']) }
+}
+
+/**
+ * The count of a message when its stream ends: the `message_delta` event. The `assistant` event of the same message carries the count as it was when
+ * its first block was written, so a message that is mostly a tool call reads far too few output tokens there (32 against 61 in the program's own run).
+ */
+export function finalUsage (event: CliEvent): MessageUsage | undefined {
+  const inner = event['event']
+  if (event['type'] !== 'stream_event' || !isRecord(inner) || inner['type'] !== 'message_delta' || !isRecord(inner['usage'])) return undefined
+  return readUsage(inner['usage'])
+}
+
+/** A count never falls as a message is written, so of two readings of one message the larger of each field is the later. */
+export function laterUsage (before: MessageUsage | undefined, after: MessageUsage): MessageUsage {
+  return before === undefined ? after : { input: Math.max(before.input, after.input), output: Math.max(before.output, after.output), cached: Math.max(before.cached, after.cached) }
 }
 
 export interface AssistantMessage {
@@ -79,7 +99,7 @@ export function assistantMessage (event: CliEvent): AssistantMessage | undefined
   const blocks = Array.isArray(message['content']) ? message['content'].filter(isRecord) : []
   return {
     id: message['id'],
-    usage: { input: num(usage['input_tokens']) + num(usage['cache_creation_input_tokens']) + num(usage['cache_read_input_tokens']), output: num(usage['output_tokens']), cached: num(usage['cache_read_input_tokens']) },
+    usage: readUsage(usage),
     toolUses: blocks.filter((block) => block['type'] === 'tool_use' && typeof block['id'] === 'string' && typeof block['name'] === 'string' && block['name'].startsWith(BRIDGE_TOOL_PREFIX)).map((block) => block['id'] as string),
     texts: blocks.filter((block) => block['type'] === 'text' && typeof block['text'] === 'string').map((block) => block['text'] as string)
   }
@@ -105,7 +125,7 @@ export function cliResult (event: CliEvent): CliResult | undefined {
     stop: stop === 'max_tokens' ? 'length' : stop === 'refusal' ? 'refused' : 'end',
     status: typeof event['api_error_status'] === 'number' ? event['api_error_status'] : undefined,
     said: typeof event['result'] === 'string' ? event['result'] : '',
-    usage: { input: num(usage['input_tokens']) + num(usage['cache_creation_input_tokens']) + num(usage['cache_read_input_tokens']), output: num(usage['output_tokens']), cached: num(usage['cache_read_input_tokens']) }
+    usage: readUsage(usage)
   }
 }
 
