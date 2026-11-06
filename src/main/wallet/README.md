@@ -193,8 +193,9 @@ of the code; an integration, an extension and an internal caller are refused, so
 connect again without a question and the next save would drop it for good. `connections.json` is read record by record (`../integrations/kept-list.ts`; a leading byte-order mark
 is dropped, as in every file `../integrations/stored-file.ts` reads): a record it cannot read stays in the file as written, in its place, through every save, with the keys
 of a record it can read that it does not know and the members of the file it does not know; it is never a connection of the person's and it grants nothing. A switch-off made
-now for the caller such an item names is written as a record beside the item, so a build that can read the item reads this record (of a caller and code the file repeats, the last is the one read) and finds the item a repeat, which it does not take for
-an answer, and the mark is not lost. `marksUnknown(principal)` is true when the file as a whole was not read, when a kept item names the site (or the same integration of it),
+now for the caller such an item names is written as a record beside the item, so a build that can read the item finds two records of the caller and code: one is read (the last of a
+caller and code the file repeats) and the other is a repeat, kept and not taken for an answer, and both keep the site's marks unknown. The mark is not lost, since a set-aside adds the
+marks of a repeat to the record that is read. `marksUnknown(principal)` is true when the file as a whole was not read, when a kept item names the site (or the same integration of it),
 when the record of the site (or that integration) carries a key this build does not know, which may hold a switch-off, and for every site when a kept item names none that
 can be told (the origin is read in any spelling the registry would give it) or when the file itself has a member this build does not know, which a later build may have used to
 pause a site. While it is true nothing for that site is silent and nothing is remembered: the wallet's
@@ -208,8 +209,8 @@ the members of the file it does not know as one item. It says which sites are no
 the file has a member it does not know; a connection already remembered stays, since a remembered grant is not asked. `connections.setAside` asks a question with a double press and,
 on the second, makes `connections.set-aside-<time>.json` beside the file, puts it on disk and reads it back against the file (a copy that is not the file is taken away again and
 nothing is written), and only then writes the file without the kept items, the unknown keys and the unknown members, after adding the switch-offs a kept item held that this build
-can read to the record of its caller and code; the view says where the copy is, and lists the copies beside the file (`copies()`, the set-aside ones and the one made when a file
-was found not to be read) for as long as they stand. A file that is not one it reads at all (not JSON, another version, no list, too large, unreadable) is left as it is, every
+can read to the record of its caller and code; the view says where the copy is, and lists the copies beside the file (`copies()`, the set-aside ones and the ones made when a file
+was found not to be read, the last ten of each kind) for as long as they stand. A file that is not one it reads at all (not JSON, another version, no list, too large, unreadable) is left as it is, every
 site's marks are unknown and a switch-off lasts until Orivon restarts: the report and the Connections view say so, and the same button copies the file and starts a new one from
 what was switched off since the start. A file that cannot be copied is not set aside: the reason is said and nothing changes. A Delete of a site and Clear data refuse while the
 file is not read (`ConnectionsNotRead`), and the Delete says in a sentence of its own that deleting again cannot help until the file is set aside. A file written is never larger

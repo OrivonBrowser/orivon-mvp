@@ -104,7 +104,7 @@ it('[app:eth-0-1-connect-asks-while-switch-offs-are-unread] asks a Level 4 site 
   expect(await waitFor(() => app.windows().some((w) => w.url().startsWith('orivon://report') && !w.isClosed()))).toBe(true)
   const report = app.windows().find((w) => w.url().startsWith('orivon://report') && !w.isClosed()) as Page
   await report.waitForSelector('#report-crash')
-  expect(await waitFor(async () => (await report.locator('#report-crash optgroup[label="Noticed this session"] option').allTextContents()).some((label) => /keeps 1 item of the wallet connections file it does not use/.test(label) && label.includes('(wallet,')))).toBe(true)
+  expect(await waitFor(async () => (await report.locator('#report-crash optgroup[label="Noticed this session"] option').allTextContents()).some((label) => /keeps 1 item of the connections file it does not use\. No site is connected on its own/.test(label) && label.includes('(wallet,')))).toBe(true)
 
   // Closing the site's tab ends the visit, and with it what was given for this time only: nothing was kept, so the next visit is asked again.
   await closeSiteTab(app, chrome, tabId, server.origin)
@@ -160,7 +160,7 @@ it('[app:eth-0-1-connect-asks-for-a-site-whose-record-has-a-key-it-does-not-know
   }
 }, QA_TEST_TIMEOUT_MS * 2)
 
-it('[app:eth-0-1-switch-off-is-written-beside-a-record-it-cannot-read] writes the switch-off of a non-local site into the file beside the item the file keeps for it, so a version that reads the item reads the switch-off and finds the item a repeat', async () => {
+it('[app:eth-0-1-switch-off-is-written-beside-a-record-it-cannot-read] writes the switch-off of a non-local site into the file beside the item the file keeps for it, so a version that reads the item finds two records of the site and code, one read and the other a repeat', async () => {
   const third = await launchShell({
     env: { ORIVON_DEV_ORIGINS: '1', ORIVON_TEST_WALLET_MNEMONIC: PHRASE },
     seedProfile: async (dir: string) => {
@@ -184,11 +184,10 @@ it('[app:eth-0-1-switch-off-is-written-beside-a-record-it-cannot-read] writes th
     const mine = records.filter((each) => each['principal'] === SHOP && each['code'] === ETH && each['how'] === 'asked')
     expect(mine, 'the switch-off is a record of its own beside the item').toHaveLength(1)
     expect(mine[0]?.['switchedOff']).toContain('addresses')
-    // The version that reads what this one could not: the item comes first and the switch-off last, so it reads the switch-off and the item is its repeat, kept and not taken as an answer.
+    // The version that reads what this one could not finds the item and the switch-off as two records of the site and code: it reads one and keeps the other as a repeat, and the site's marks stay unknown whichever it reads.
     const later = (JSON.parse(text.replace('"trusted"', '"asked"')) as { records: Array<Record<string, unknown>> }).records.filter((each) => each['principal'] === SHOP && each['code'] === ETH)
     expect(later).toHaveLength(2)
-    expect(later[0]?.['switchedOff']).toEqual([])
-    expect(later[1]?.['switchedOff']).toContain('addresses')
+    expect(later.map((each) => (each['switchedOff'] as string[]).includes('addresses')).sort()).toEqual([false, true])
   } finally {
     await closeElectron(third.app)
   }

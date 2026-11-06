@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { CONNECTIONS_BLOCKED_WORDS, CONNECTIONS_FILE, createConnections } from '../connections.js'
 import type { ConnectionsProblem } from '../connections.js'
-import { CONNECTIONS_UNSAVED_WORDS } from '../connections-words.js'
+import { CONNECTIONS_UNSAVED_WORDS, connectionsKeptWords } from '../connections-words.js'
 import type { Copier } from '../durable-copy.js'
 import { createTriageStore } from '../triage-store.js'
 
@@ -151,6 +151,27 @@ describe('a switch-off a kept item holds that this build can read', () => {
   }, 90_000)
 })
 
+describe('the switch-off written beside an item this build cannot read', () => {
+  it('is kept whichever of the two records of the caller and code a build that can read the item reads: the site\'s marks stay unknown and a set-aside adds the switch-off to the one read', () => {
+    // A connect of another site after the switch-off moves that site's record to the end of the readable ones, and the item is placed after it, so the item can end up last.
+    const dir = filed([record(OTHER), rejected(SITE)])
+    const { connections } = opened(dir)
+    connections.switchOff(SITE, ETH, 'sign')
+    connections.connected(OTHER, [ETH], 'asked')
+    const later = filed(JSON.parse(text(dir).replace('"trusted"', '"asked"')).records as unknown[])
+    expect(written(later).records.filter((each) => each['principal'] === SITE && each['code'] === ETH)).toHaveLength(2)
+
+    const reader = opened(later).connections
+    expect(reader.marksUnknown(SITE)).toBe(true)
+    expect(reader.marksUnknown(OTHER)).toBe(false)
+    expect(reader.setAside()).toMatchObject({ ok: true, items: 1 })
+
+    expect(reader.marksUnknown(SITE)).toBe(false)
+    expect(reader.isSwitchedOff(SITE, ETH, 'sign')).toBe(true)
+    expect(opened(later).connections.isSwitchedOff(SITE, ETH, 'sign')).toBe(true)
+  })
+})
+
 describe('a change that could not be written', () => {
   it('is told once to a report and on the wallet page, and the telling goes when a write succeeds again', () => {
     const dir = filed([record(OTHER, ETH, { switchedOff: ['sign'] })])
@@ -180,7 +201,48 @@ describe('a change that could not be written', () => {
   })
 })
 
+describe('a set-aside whose write is refused', () => {
+  it('changes nothing and says no change was lost: the person changed nothing, and the kept items are still told', () => {
+    const dir = filed([rejected(SITE), record(OTHER, ETH, { switchedOff: ['sign'] })])
+    const before = text(dir)
+    const { connections, problems } = opened(dir, { maxFileBytes: 10 })
+
+    expect(connections.setAside()).toEqual({ ok: false, reason: 'not-saved' })
+
+    expect(text(dir)).toBe(before)
+    expect(problems.map((problem) => problem.code)).toEqual(['connections-kept'])
+    expect(connections.unread()).toMatchObject({ kind: 'records', count: 1 })
+    expect(connections.unread()?.words).not.toMatch(/could not save a change/)
+    expect(connections.marksUnknown(SITE)).toBe(true)
+    expect(connections.isSwitchedOff(OTHER, ETH, 'sign')).toBe(true)
+  })
+
+  it('leaves a file that was not read blocked, with its own telling and no word of a lost change', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'connections-aside-'))
+    dirs.push(dir)
+    writeFileSync(join(dir, CONNECTIONS_FILE), '{')
+    const { connections, problems } = opened(dir, { maxFileBytes: 10 })
+
+    expect(connections.setAside()).toEqual({ ok: false, reason: 'not-saved' })
+
+    expect(problems.map((problem) => problem.code)).toEqual(['connections-blocked'])
+    expect(connections.unread()).toMatchObject({ kind: 'file' })
+    expect(connections.unread()?.words).not.toMatch(/could not save a change/)
+    expect(connections.marksUnknown(SITE)).toBe(true)
+    expect(readFileSync(join(dir, CONNECTIONS_FILE), 'utf8')).toBe('{')
+  })
+})
+
 describe('the words about a file that cannot be used', () => {
+  it('say a site that a kept item may name is not connected on its own, and never the reverse', () => {
+    for (const count of [1, 2, 10, 1_000_000]) {
+      const some = connectionsKeptWords(count, false)
+      expect(some, String(count)).toMatch(count === 1 ? /The site it may name is not connected on its own/ : /The sites they may name are not connected on their own/)
+      expect(some, String(count)).not.toMatch(/(?<!not )(?:is|are) connected on (?:its|their) own/)
+      expect(connectionsKeptWords(count, true), String(count)).toMatch(/\. No site is connected on its own,/)
+    }
+  })
+
   it('do not say that every site is asked: a site with a remembered connection is not', () => {
     const whole = mkdtempSync(join(tmpdir(), 'connections-aside-'))
     dirs.push(whole)
@@ -189,11 +251,12 @@ describe('the words about a file that cannot be used', () => {
       CONNECTIONS_BLOCKED_WORDS,
       opened(whole).connections.unread()?.words ?? '',
       opened(filed([rejected(SITE)])).connections.unread()?.words ?? '',
-      opened(filed([rejected(SITE), 7])).problems[0]?.summary ?? ''
+      opened(filed([rejected(SITE), 7])).problems[0]?.summary ?? '',
+      opened(filed([rejected(SITE)])).problems[0]?.summary ?? ''
     ]
     for (const words of spoken) {
       expect(words).not.toMatch(/asks? (again )?about every site/)
-      expect(words).toMatch(/no site|No site|the site it may name/)
+      expect(words).toMatch(/connects no site on its own|no site is connected on its own|the site it may name is not connected on its own/i)
     }
     expect(spoken[1]).toMatch(/already remembered stays/)
     expect(spoken[2]).toMatch(/already remembered stays/)
@@ -219,5 +282,26 @@ describe('the copies kept beside the file', () => {
     expect(opened(many).connections.copies()).toHaveLength(10)
     expect(opened(many).connections.copies()).not.toContain('other.json')
     expect(createConnections({ triage: createTriageStore({ log: () => {} }) }).copies()).toEqual([])
+  })
+
+  it('are the last ten of each kind, in the order of their numbers and times: .corrupt-10 after .corrupt-2, and the corrupt copies stay listed beside ten set-aside ones', () => {
+    const dir = filed([])
+    const corrupt = [CONNECTIONS_FILE + '.corrupt', ...Array.from({ length: 11 }, (_, n) => `${CONNECTIONS_FILE}.corrupt-${String(n + 1)}`)]
+    for (const name of corrupt) writeFileSync(join(dir, name), '{')
+    const times = [999, 1_000, ...Array.from({ length: 11 }, (_, n) => 2_000 + n)]
+    for (const time of times) writeFileSync(join(dir, `connections.set-aside-${String(time)}.json`), '{}')
+
+    const listed = opened(dir).connections.copies()
+
+    expect(listed).toEqual([
+      ...Array.from({ length: 10 }, (_, n) => `${CONNECTIONS_FILE}.corrupt-${String(n + 2)}`),
+      ...times.slice(-10).map((time) => `connections.set-aside-${String(time)}.json`)
+    ])
+  })
+
+  it('lists the set-aside copies by their times, so one made at 999 comes before one made at 1000', () => {
+    const dir = filed([])
+    for (const name of ['connections.set-aside-1000.json', 'connections.set-aside-999.json', `${CONNECTIONS_FILE}.corrupt-10`, `${CONNECTIONS_FILE}.corrupt-2`, `${CONNECTIONS_FILE}.corrupt`]) writeFileSync(join(dir, name), '{')
+    expect(opened(dir).connections.copies()).toEqual([`${CONNECTIONS_FILE}.corrupt`, `${CONNECTIONS_FILE}.corrupt-2`, `${CONNECTIONS_FILE}.corrupt-10`, 'connections.set-aside-999.json', 'connections.set-aside-1000.json'])
   })
 })

@@ -357,7 +357,7 @@ describe('a record this build cannot read', () => {
     expect(again.marksUnknown(OTHER)).toBe(true)
   })
 
-  it('writes a switch-off beside the item it cannot read, so the file keeps both and a build that can read the item reads the switch-off and finds the item a repeat, whose marks it does not know', () => {
+  it('writes a switch-off beside the item it cannot read, so the file keeps both and a build that can read the item finds two records of the caller and code, reads one and keeps the other as a repeat, and keeps the site\'s marks unknown', () => {
     const dir = filed([record(SITE, 'BTC_0_1', { switchedOff: ['sign'] }), rejected(SITE)])
     const { connections } = made(dir)
     expect(connections.marksUnknown(SITE)).toBe(true)
@@ -374,11 +374,10 @@ describe('a record this build cannot read', () => {
     expect(made(dir).connections.marksUnknown(SITE)).toBe(true)
     expect(made(dir).connections.isSwitchedOff(SITE, ETH, 'sign')).toBe(true)
 
-    // The build that can read what this one could not: the record written now stands last, so it is the one read and the item is its repeat, kept and not taken as an answer.
+    // The build that can read what this one could not: it finds two records of the caller and code, reads one and keeps the other as a repeat, not taken as an answer.
     const later = filed(JSON.parse(fileText(dir).replace('"trusted"', '"asked"')).records as unknown[])
     const reader = made(later).connections
     expect(reader.marksUnknown(SITE)).toBe(true)
-    expect(reader.isSwitchedOff(SITE, ETH, 'sign')).toBe(true)
     expect(fileRecords(later).filter((each) => each['principal'] === SITE && each['code'] === ETH)).toHaveLength(2)
   })
 
@@ -561,7 +560,7 @@ describe('what it keeps, shown to the person', () => {
     const named = made(filed([record(SITE), rejected(OTHER), record(THIRD), record(THIRD, ETH, { switchedOff: ['sign'] }), rejected(INTEGRATION)])).connections.unread()
     expect(named).toMatchObject({ kind: 'records', count: 3, everySite: false })
     expect(named?.items.map((item) => item.names)).toEqual([OTHER, THIRD, `an integration of ${SITE}`])
-    expect(named?.items.map((item) => item.why)).toEqual([expect.stringMatching(/does not know/), expect.stringMatching(/repeats an earlier record/), expect.stringMatching(/does not know/)])
+    expect(named?.items.map((item) => item.why)).toEqual([expect.stringMatching(/does not know/), expect.stringMatching(/followed by a later record of the same site and code/), expect.stringMatching(/does not know/)])
     expect(named?.words).toMatch(/\b3 items\b/)
 
     const untold = made(filed([record(SITE), 7, rejected(OTHER)])).connections.unread()

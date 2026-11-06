@@ -10,11 +10,11 @@
 // is given (a private session) and for a page whose grants are not written to disk either (this computer, plain `http`).
 //
 // A mark the person made is never undone by what this build cannot read. An item it cannot read stays in the file as written through every
-// save and never acts, and a mark made for the caller it names is written beside it: a build that can read it then finds a repeat, which it
-// does not take as an answer either. The sites such an item may name (every site, when it names none that can be told), a site whose record
-// carries a key this build does not know, and every site when the file has a member it does not know, have marks that are not known, and
-// `marksUnknown` says so. A file that is not one it reads at all is copied aside, left as it is and not written over; a switch-off is then
-// held for the run only. Nothing leaves the file but on the person's say (`setAside`), after a copy of the whole file that is on disk.
+// save and never acts, and a mark made for the caller it names is written beside it: a build that can read it then finds two records of the
+// caller and code, reads one and keeps the other as a repeat, and the marks of the site stay unknown. The sites such an item may name (every
+// site, when it names none that can be told), a site whose record carries a key this build does not know, and every site when the file has a
+// member it does not know, have marks that are not known, and `marksUnknown` says so. A file that is not one it reads at all is copied aside,
+// left as it is and not written over; a switch-off is then held for the run only. Nothing leaves the file but on the person's say (`setAside`), after a copy of the whole file that is on disk.
 import { mkdirSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
@@ -41,7 +41,15 @@ export const CONNECTIONS_FILE = 'connections.json'
 const FILE_VERSION = 1
 const FILE_KEYS: ReadonlySet<string> = new Set(['version', 'records'])
 const MAX_COPIES = 10
-const isCopy = (name: string): boolean => /^connections\.set-aside-\d+\.json$/.test(name) || name.startsWith(`${CONNECTIONS_FILE}.corrupt`)
+/** The copies `setAside` makes, by the time in the name; and the ones made when a file was found not to be read, by the number in the name (none for the first). */
+const SET_ASIDE_COPY = /^connections\.set-aside-(\d+)\.json$/
+const CORRUPT_COPY = new RegExp(`^${CONNECTIONS_FILE.replace('.', '\\.')}\\.corrupt(?:-(\\d+))?$`)
+
+/** The names of one kind of copy among `names`, oldest first by the number in the name, the last ten. */
+function lastCopies (names: readonly string[], kind: RegExp): string[] {
+  const place = (name: string): number => Number(kind.exec(name)?.[1] ?? 0)
+  return names.filter((name) => kind.test(name)).sort((a, b) => place(a) - place(b)).slice(-MAX_COPIES)
+}
 
 export interface ConnectionsOptions {
   /** `<userData>/wallet`. Left out, nothing is read or written. */
@@ -85,7 +93,7 @@ export interface Connections {
    * this build can read. A file that is not read as a whole is replaced by one that holds what was switched off since the start. Changes nothing when the copy or the write fails.
    */
   setAside: () => SetAsideResult
-  /** The copies of the file kept beside it, by name: the ones `setAside` made and the one made when the file was found not to be one this build reads. At most the last ten. */
+  /** The copies of the file kept beside it, by name: the ones made when the file was found not to be one this build reads, then the ones `setAside` made, each kind by the number or time in its names. At most the last ten of each kind. */
   copies: () => readonly string[]
   /**
    * Delete for one site: its records, its marks and its per-site address choices, and those of the integrations it brought, except the principals in `keeping` (integrations
@@ -225,26 +233,33 @@ export function createConnections (options: ConnectionsOptions): Connections {
 
   /** A change that was not written holds for this run only, and the person is told once, in the report and on the wallet page. Always false. */
   function unsave (why: string): false {
-    log(`[wallet] ${why}`)
-    if (unsaved === undefined) options.noteProblem?.({ summary: CONNECTIONS_UNSAVED_WORDS, code: 'connections-unsaved', detail: why })
-    unsaved = why
+    const held = `${why}, so nothing is written and a change holds for this run only`
+    log(`[wallet] ${held}`)
+    if (unsaved === undefined) options.noteProblem?.({ summary: CONNECTIONS_UNSAVED_WORDS, code: 'connections-unsaved', detail: held })
+    unsaved = held
     return false
   }
 
-  /** Writes the file whole. False when nothing was written: a disk that refuses, or more than a start reads. Never throws. */
-  function write (): boolean {
-    if (dir === undefined) return true
+  /** Writes the file whole. Why nothing was written, or undefined when it was: a disk that refuses, or more than a start reads. Never throws. */
+  function attempt (): string | undefined {
+    if (dir === undefined) return undefined
     try {
       mkdirSync(dir, { recursive: true, mode: 0o700 })
       const out = fitted()
-      if (out === undefined) return unsave('the site connections would be too large for a start to read, so nothing is written and a change holds for this run only')
+      if (out === undefined) return 'the site connections would be too large for a start to read'
       writeFileAtomic(join(dir, CONNECTIONS_FILE), out.text, 0o600)
       layout = out.layout
       unsaved = undefined
-      return true
+      return undefined
     } catch (error) {
-      return unsave(`the site connections could not be saved: ${(error as Error).message}`)
+      return `the site connections could not be saved: ${(error as Error).message}`
     }
+  }
+
+  /** Writes the file whole for a change the person made. False when nothing was written, which is then told. Never throws. */
+  function write (): boolean {
+    const why = attempt()
+    return why === undefined ? true : unsave(why)
   }
 
   /** Never throws: what is held in memory stands for this run, and a disk that refuses must not undo the person's switch. */
@@ -301,14 +316,18 @@ export function createConnections (options: ConnectionsOptions): Connections {
       log(`[wallet] the site connections file could not be copied, so nothing was set aside: ${(error as Error).message}`)
       return { ok: false, reason: 'copy-failed' }
     }
-    const before = { blocked, layout, records }
+    const before = { blocked, layout, records, unsaved }
     blocked = undefined
     if (!whole) records = withReadableMarks(records, layout.kept)
     layout = whole ? NO_KEPT : { ...layout, kept: [], carried: new Map(), top: '' }
-    if (!write()) {
+    const why = attempt()
+    if (why !== undefined) {
+      // No change of the person's is lost by a set-aside that is refused, so it is not told as one.
+      log(`[wallet] ${why}, so nothing was set aside`)
       blocked = before.blocked
       layout = before.layout
       records = before.records
+      unsaved = before.unsaved
       return { ok: false, reason: 'not-saved' }
     }
     log(`[wallet] ${whole ? 'the site connections file was' : `${String(going)} items were`} set aside; a copy of the file is kept as ${copy}`)
@@ -337,7 +356,9 @@ export function createConnections (options: ConnectionsOptions): Connections {
     setAside,
     copies () {
       try {
-        return dir === undefined ? [] : readdirSync(dir).filter(isCopy).sort().slice(-MAX_COPIES)
+        if (dir === undefined) return []
+        const names = readdirSync(dir)
+        return [...lastCopies(names, CORRUPT_COPY), ...lastCopies(names, SET_ASIDE_COPY)]
       } catch {
         return []
       }

@@ -115,7 +115,7 @@ function siteName (named: Named | undefined): string {
 }
 
 export function itemOf (kept: Kept, each: KeptNote): UnreadItem {
-  const why = kept.repeat === true ? 'repeats an earlier record of the same site and code' : kept.record !== undefined ? 'lies past the most records this version holds' : 'is in a form this version does not know'
+  const why = kept.repeat === true ? 'is followed by a later record of the same site and code' : kept.record !== undefined ? 'lies past the most records this version holds' : 'is in a form this version does not know'
   return { names: siteName(each.named), why }
 }
 
@@ -138,7 +138,7 @@ export const principalOfKey = (key: string): string => key.slice(0, key.indexOf(
 
 
 /**
- * The records with what the readable items kept beside them say: a record kept because an earlier one has its caller and code, or because the list is past its limit, is
+ * The records with what the readable items kept beside them say: a record kept because a later one has its caller and code, or because the list is past its limit, is
  * one whose switch-offs this build can read, and what is taken out of the file must not take them. They are added to the record that stands for the caller, and a caller that
  * has none gets the kept one, in place of the oldest record that carries no switch-off when the list is full.
  */

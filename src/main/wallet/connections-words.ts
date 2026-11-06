@@ -13,8 +13,8 @@ export const UNSAVED_PAGE_WORDS = 'Orivon could not save a change to the wallet 
 /** The words of a report when the file holds items this build does not use: how many, whom they may name, and where the way out is. */
 export function connectionsKeptWords (count: number, everySite: boolean): string {
   const plural = count !== 1
-  const who = everySite ? 'No site is' : plural ? 'The sites they may name are' : 'The site it may name is'
-  return `Orivon keeps ${String(count)} ${plural ? 'items' : 'item'} of the wallet connections file it does not use. ${who} connected on its own, answers hold this time only, and Wallet > Connections can set ${plural ? 'them' : 'it'} aside.`
+  const who = everySite ? 'No site is connected on its own' : plural ? 'The sites they may name are not connected on their own' : 'The site it may name is not connected on its own'
+  return `Orivon keeps ${String(count)} ${plural ? 'items' : 'item'} of the connections file it does not use. ${who}, answers hold this time only, and Wallet > Connections can set ${plural ? 'them' : 'it'} aside.`
 }
 
 /** What the wallet page says of the file as a whole when it is left as it is. */
