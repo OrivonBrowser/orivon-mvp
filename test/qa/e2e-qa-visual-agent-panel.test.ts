@@ -1,6 +1,7 @@
-// Visual QA of the AI agent's panel in the side panel: the entry while no agent is in use, the panel with the agent's page under the
-// browser's frame, the same panel across the page area (full view), and the entry after Stop, each in light and in dark, audited,
-// compared with a machine-local pixel baseline and written to qa-artifacts/latest/states/ for a reader (npm run qa:report lists them).
+// Visual QA of the AI agent's panel in the side panel: the entry while AI agents are off and the browser's own agent is the one chosen,
+// the panel with an added agent's page under the browser's frame, the same panel across the page area (full view), and the entry after
+// Stop, each in light and in dark, audited, compared with a machine-local pixel baseline and written to qa-artifacts/latest/states/ for a
+// reader (npm run qa:report lists them).
 //
 // Run: npm run qa:visual      First run on a machine records baselines;
 //      ORIVON_QA_UPDATE_BASELINES=1 re-records after an intended change.
@@ -9,12 +10,12 @@ import { afterAll, expect, it } from 'vitest'
 import { waitOverlay } from '../support/auth-support.js'
 import { runPhase } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
-import { answerQuestion, noNativeDialogs, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
+import { answerQuestion, noNativeDialogs, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { captureState, checkState, prepareWindow, type Check, type Rect, type StateSpec } from '../support/qa-visual.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
 import { launchPhase } from '../web3/app-update-support.js'
-import { addFrom, AGENT_NAMES, installedOutcomes, NAME_A, ORIGIN_A, startAgentSites } from '../integrations/ai-agent-support.js'
+import { addFrom, AGENT_NAMES, BUILT_IN_NAME, installedOutcomes, NAME_A, ORIGIN_A, REPLACE_TITLE, startAgentSites } from '../integrations/ai-agent-support.js'
 import { framedOverlay, panelPage, sidePanel, toggleAgent } from '../integrations/ai-agent-panel-support.js'
 
 const requested = (process.env['ORIVON_QA_SCHEMES'] ?? 'light,dark').split(',').map((s) => s.trim())
@@ -34,7 +35,7 @@ async function state (check: Check, app: ElectronApplication, name: string, spec
 }
 
 for (const scheme of SCHEMES) {
-  it(`the AI agent's entry in the side panel says none is in use, shows the agent's page under the browser's frame, widens it, and says it was stopped (${scheme})`, async () => {
+  it(`the AI agent's entry in the side panel says the browser's own agent is off, shows an added agent's page under the browser's frame, widens it, and says it was stopped (${scheme})`, async () => {
     const rig = await startAgentSites()
     let app: ElectronApplication | undefined
     try {
@@ -45,23 +46,29 @@ for (const scheme of SCHEMES) {
         await toggleAgent(running)
         const none = await waitOverlay(running, 'side-panel')
         await none.waitForSelector('.sp-notice:not([hidden])')
-        check('the entry says no AI agent is in use', ((await none.locator('.sp-notice-text').textContent()) ?? '').includes('No AI agent is in use'))
-        await state(check, running, `agent-panel-none-${scheme}`, {
-          expected: 'The side panel is open at the right of the window, beside the page, with its header "AI agent" in the picker. Under the header, in the panel\'s body, a short sentence says that no AI agent is in use and that a site can offer one, to add under Integrations, AI agent, and nothing promises an agent of the browser\'s own. Under the sentence one link-style button reads "Open Integrations, AI agent". There is no frame strip with a name and no Stop. The page beside the panel is the new tab page, narrower by the panel\'s width, and nothing is cut or overlaps.',
-          action: 'Opened the AI agent entry of the side panel in a fresh profile, where AI agents are off and none is installed.',
+        check('the entry names the browser\'s own agent and says AI agents are off', ((await none.locator('.sp-notice-text').textContent()) ?? '').includes(`${BUILT_IN_NAME} is your AI agent, but AI agents are off`))
+        await state(check, running, `agent-panel-off-builtin-${scheme}`, {
+          expected: `The side panel is open at the right of the window, beside the page, with its header "AI agent" in the picker. Under the header, in the panel's body, a short sentence says that "${BUILT_IN_NAME}" is the AI agent, that AI agents are off, and to turn them on in Settings, Integrations. Under the sentence one link-style button reads "Open Settings". There is no frame strip with a name and no Stop. The page beside the panel is the new tab page, narrower by the panel's width, and nothing is cut or overlaps.`,
+          action: 'Opened the AI agent entry of the side panel in a fresh profile, where AI agents are off and the agent that comes with the browser is the one chosen.',
           pointer: 'keep'
         })
 
+        await toggleAgent(running)
+        expect(await waitFor(async () => !(await sidePanel(running)).open, 10_000)).toBe(true)
         await addFrom(running, ORIGIN_A)
         await waitQuestion(running)
         await answerQuestion(running, 'Add to browser')
+        const replacing = await waitQuestion(running)
+        expect(await waitFor(async () => (await readQuestion(replacing).catch(() => ({ title: '' }))).title === REPLACE_TITLE, 20_000)).toBe(true)
+        await answerQuestion(running, 'Replace')
         expect(await waitFor(async () => (await installedOutcomes(running)).length === 1, 90_000)).toBe(true)
+        await toggleAgent(running)
         await panelPage(running)
         const overlay: Page = await framedOverlay(running)
         check('the frame names the agent', (await overlay.locator('.sp-frame-name').textContent()) === NAME_A)
         await state(check, running, `agent-panel-open-${scheme}`, {
           expected: `The side panel is open at the right of the window with "AI agent" in its header. Directly under the header a strip, drawn by the browser, holds "${NAME_A}" in bold with the site "agenta.eth" in a dimmer colour under or beside it, and at its right two buttons, "Full view" and a red-outlined "Stop". Under the strip the agent's own page fills the rest of the panel, with the heading "Ask the agent", a line that reads "The agent answered.", a text field and an "Ask" button, in the page's own style. The strip and the page do not overlap, and the page beside the panel is narrower by the panel's width.`,
-          action: `Added ${NAME_A} from agenta.eth; AI agents turned on with the answer, and the panel, open on the entry, showed the agent's page.`,
+          action: `Added ${NAME_A} from agenta.eth and answered Replace; AI agents turned on with the answer, and the panel, opened on the entry, showed the agent's page.`,
           pointer: 'keep',
           ignore: [FIXTURE_ADDRESS]
         })

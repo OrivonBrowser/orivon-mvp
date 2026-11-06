@@ -1,6 +1,7 @@
 // The AI agent's panel and the switch that ends its work, in the real shell, with the fixture agent of test/apps/integrations/agent-fixture/.
-// A fresh profile has AI agents off: no host runs, and the side panel's entry says no agent is in use and points to Integrations. Adding
-// the agent says the question turns AI agents on, and does. The agent is then an entry of the side panel in every window: its panel page
+// A fresh profile has AI agents off: no host runs, and the side panel's entry says the browser's own agent is off and points to Settings.
+// Adding the fixture agent says the question turns AI agents on, and does; the question about replacing the browser's own is answered
+// Replace. The agent is then an entry of the side panel in every window: its panel page
 // opens beside the page in the agent's own host session (never a second host), under a frame the browser draws (the agent's name and site,
 // a full view, Stop), reaches the agent's hidden page over a BroadcastChannel, and has no network either. Stop, and the Settings switch
 // turned off, each answer a code call the agent held open `closed`, end its panel and its host, and the agent starts fresh when opened
@@ -21,7 +22,7 @@ import { answerQuestion, noNativeDialogs, readQuestion, stubNativeDialogs, waitQ
 import { openSettings } from '../support/web3sites-kept-support.js'
 import { launchPhase, profileOf } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
-import { addFrom, AGENT_NAMES, installedOutcomes, NAME_A, ORIGIN_A, PRINCIPAL_A, SITE_A, startAgentSites, storedSetting } from './ai-agent-support.js'
+import { addFrom, AGENT_NAMES, BUILT_IN_NAME, installedOutcomes, NAME_A, ORIGIN_A, PRINCIPAL_A, REPLACE_TITLE, SITE_A, startAgentSites, storedSetting } from './ai-agent-support.js'
 import {
   framedOverlay, holdCall, hostPages, hostState, live, PANEL_URL, panelPage, panelPages, recordScores, reportedAgent, scoreCalls, sidePanel, slowCallOpen,
   slowCallsWithdrawn, SLOW_SITE, toggleAgent, viewAt
@@ -73,22 +74,21 @@ it('[app:ai-agent-panel-beside-page-framed-by-browser] [app:ai-agent-off-by-defa
       await stubNativeDialogs(app)
       const userData = profileOf(app)
 
-      // ---- 1. a fresh profile: AI agents are off, no host runs, and the entry says no agent is in use ----
+      // ---- 1. a fresh profile: AI agents are off, no host runs, and the entry says the browser's own agent is off ----
       const settings = await openSettings(app, chrome, '/integrations')
       await settings.waitForSelector('#row-ai-agent')
       check('the Settings row "AI agent" is there and off in a fresh profile', await settings.locator('#row-ai-agent').textContent().then((text) => (text ?? '').includes('AI agent')) && !(await aiSwitch(settings).isChecked()))
       check('and no agent host runs', (await live(app)).length === 0 && (await hostPages(app)).length === 0)
-      check('no toolbar button offers an agent that is not there', !(await chrome.locator('#ai-agent').isVisible()))
+      check('no toolbar button is offered while AI agents are off, though the browser\'s own agent is the one chosen', !(await chrome.locator('#ai-agent').isVisible()))
 
       await toggleAgent(app)
       const noAgent = await waitOverlay(app, 'side-panel')
       await noAgent.waitForSelector('.sp-notice:not([hidden])')
       const noAgentText = (await noAgent.locator('.sp-notice-text').textContent()) ?? ''
-      check(`with no agent the entry says so plainly and points to Integrations, AI agent (${noAgentText})`, noAgentText.includes('No AI agent is in use') && noAgentText.includes('Integrations, AI agent') && (await noAgent.locator('.sp-notice-link').textContent()) === 'Open Integrations, AI agent')
-      check('and promises no agent of the browser\'s own', !/built-in|Orivon agent|of its own/i.test(noAgentText))
+      check(`the entry names the browser's own agent and says AI agents are off, pointing to Settings (${noAgentText})`, noAgentText.includes(`${BUILT_IN_NAME} is your AI agent`) && noAgentText.includes('AI agents are off') && (await noAgent.locator('.sp-notice-link').textContent()) === 'Open Settings')
       check('the picker names the entry AI agent', (await noAgent.locator('.sp-picker-name').textContent()) === 'AI agent')
       await noAgent.locator('.sp-notice-link').click()
-      check('its link opens Integrations at the AI agent type', await waitFor(() => running.windows().some((window) => window.url().startsWith('orivon://integrations') && window.url().includes('/type/ai-agent')), 30_000))
+      check('its link takes Settings to the AI agent switch, which has the keyboard', await waitFor(async () => await settings.evaluate(() => document.getElementById('row-ai-agent')?.contains(document.activeElement) === true).catch(() => false), 30_000))
       await toggleAgent(app)
       check('the same key closes the panel again', await waitFor(async () => !(await sidePanel(running)).open, 10_000))
 
@@ -99,6 +99,10 @@ it('[app:ai-agent-panel-beside-page-framed-by-browser] [app:ai-agent-off-by-defa
       const question = await readQuestion(adding)
       check(`the add question says adding the agent turns AI agents on (${question.message})`, question.message.includes('AI agents are off in your browser') && question.message.includes(`adding ${NAME_A} turns them on`))
       await answerQuestion(app, 'Add to browser')
+      const replacing = await waitQuestion(app)
+      await replacing.waitForSelector('.q:not(.arming)')
+      check('the agent is added beside the browser\'s own, and the question asks to replace it', (await readQuestion(replacing)).title === REPLACE_TITLE)
+      await answerQuestion(app, 'Replace')
       expect(await waitFor(async () => (await installedOutcomes(running)).length === 1, 90_000)).toBe(true)
       check('the switch is on in the profile once the agent is added', await waitFor(() => storedSetting(userData, 'ai.agent') === true, 20_000))
       await settings.reload()

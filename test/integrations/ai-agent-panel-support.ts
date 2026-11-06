@@ -51,14 +51,14 @@ export async function toggleAgent (app: ElectronApplication, index = 0): Promise
 }
 
 /** The page of the agent's panel in the window `app` shows, once it is loaded. */
-export async function panelPage (app: ElectronApplication): Promise<Page> {
-  expect(await waitFor(() => app.windows().some((window) => window.url() === PANEL_URL && !window.isClosed()), 30_000)).toBe(true)
-  const page = app.windows().find((window) => window.url() === PANEL_URL && !window.isClosed()) as Page
+export async function panelPage (app: ElectronApplication, url = PANEL_URL): Promise<Page> {
+  expect(await waitFor(() => app.windows().some((window) => window.url() === url && !window.isClosed()), 30_000)).toBe(true)
+  const page = app.windows().find((window) => window.url() === url && !window.isClosed()) as Page
   await page.waitForLoadState('load')
   return page
 }
 
-export const panelPages = (app: ElectronApplication): Page[] => app.windows().filter((window) => window.url() === PANEL_URL && !window.isClosed())
+export const panelPages = (app: ElectronApplication, url = PANEL_URL): Page[] => app.windows().filter((window) => window.url() === url && !window.isClosed())
 
 /** The side panel's own page, with the frame the browser draws once the agent's page is under it. */
 export async function framedOverlay (app: ElectronApplication): Promise<Page> {
@@ -117,6 +117,8 @@ export interface AgentReport {
   readonly inUse: string | null
   readonly panelOpen: boolean
   readonly lastEnd: { readonly by: string, readonly calls: number, readonly secondsAgo: number } | null
+  /** What the report says of the agent that comes with the browser. */
+  readonly builtIn?: { readonly bundle: string, readonly bundleHash: string | null, readonly conversations: number | null, readonly storageBytes: number | null }
 }
 
 /** What the bug report page states of the agent now: the page is opened, or loaded again, so the reading is of this moment. */
