@@ -145,6 +145,8 @@ found the same way as for the chrome.
 that was open; `disposed` reaches every attached handler, so one that subscribed to a service that
 outlives the window drops the subscription there.
 
+**A handler can say a last word as it closes.** A warm view stays in the window, hidden, and its page is not told that it is: the web contents reports itself visible. What a handler `send`s from its `closed` hook reaches a page that is ready (the overlay is no longer open, but the hook is still running), so a page with a clock can stop it there. A page that is not ready yet is told nothing, and what is sent after the hook returns is dropped as before.
+
 **An overlay is a view of its own, never a region of the chrome view.** The chrome view is exactly
 as tall as the chrome and Electron honours a transparent view only inside a transparent window,
 which the shell's is not; see [`../permissions/popover-view.ts`](../permissions/popover-view.ts).

@@ -3,6 +3,7 @@
 // validated entry by entry, bounded in depth and size, and a manifest that lists itself ends the walk. Reads are injected, so the
 // walk can be tested without a chain.
 
+import { visible } from './format.js'
 import { FOLDER_FORMAT, FOLDER_MANIFEST } from './library/ethfs-library.js'
 
 const POINTER = /^0x[0-9a-f]{40}$/
@@ -11,6 +12,9 @@ const MAX_NODES = 400
 const MAX_ENTRIES = 256
 const MAX_NAME = 255
 const CHECK_CONCURRENCY = 6
+
+/** A name quoted for a message, its control and format characters spelled out. @param {string} name */
+const quoted = (name) => visible(JSON.stringify(name))
 
 /**
  * @typedef {'file' | 'folder'} EntryType
@@ -43,9 +47,9 @@ export function parseManifest (text) {
     if (typeof entry !== 'object' || entry === null) return { error: 'An entry of the manifest is not an object.' }
     const { name, type, pointer } = entry
     if (typeof name !== 'string' || name === '' || name.length > MAX_NAME || name.includes('/') || name === '.' || name === '..' || name === FOLDER_MANIFEST) return { error: 'An entry of the manifest has a name no folder keeps.' }
-    if (type !== 'file' && type !== 'folder') return { error: `The entry ${JSON.stringify(name)} is neither a file nor a folder.` }
-    if (typeof pointer !== 'string' || !POINTER.test(pointer)) return { error: `The entry ${JSON.stringify(name)} has no pointer.` }
-    if (names.has(name)) return { error: `The name ${JSON.stringify(name)} is listed twice.` }
+    if (type !== 'file' && type !== 'folder') return { error: `The entry ${quoted(name)} is neither a file nor a folder.` }
+    if (typeof pointer !== 'string' || !POINTER.test(pointer)) return { error: `The entry ${quoted(name)} has no pointer.` }
+    if (names.has(name)) return { error: `The name ${quoted(name)} is listed twice.` }
     names.add(name)
     entries.push({ name, type, pointer })
   }

@@ -1,8 +1,10 @@
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { dirname, join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { NO_RULES } from '../../../payments/rules.js'
+import { setProblemNoter } from '../../diagnostics/problem-hook.js'
+import type { NewProblem } from '../../diagnostics/problem-notes.js'
 import type { Rule } from '../../../payments/rules.js'
 import { createPaymentRulesStore, paymentRulesPath, parseRule } from '../payment-rules-store.js'
 
@@ -11,6 +13,10 @@ const UNREAD: Rule = { kind: 'unread' }
 const IN_DOUBT = { ethereum: [UNREAD], 'bitcoin-onchain': [UNREAD], lightning: [UNREAD] }
 const profile = (): string => mkdtempSync(join(tmpdir(), 'orivon-payment-rules-'))
 const open = (userData: string) => createPaymentRulesStore({ path: paymentRulesPath(userData), log: quiet })
+
+const noted: NewProblem[] = []
+beforeEach(() => { setProblemNoter((problem) => { noted.push(problem); return `note${String(noted.length)}` }) })
+afterEach(() => { setProblemNoter(() => undefined); noted.length = 0 })
 
 const never: Rule = { kind: 'never-custodial' }
 const fee: Rule = { kind: 'max-fee', limit: '4.50', unit: 'USD' }
@@ -133,18 +139,83 @@ describe('the file', () => {
     writeFileSync(paymentRulesPath(userData), text)
   }
 
-  it('that is no JSON at all is copied beside itself, the copy read back, and the store starts with no rules', () => {
+  it('that is not JSON is copied beside itself and read as no rules; the copy read back, a change writes the file anew and the copy keeps the old bytes', () => {
     const userData = profile()
     write(userData, '{ not json')
-    expect(open(userData).rules()).toEqual(NO_RULES)
-    const copy = readdirSync(join(userData, 'payments')).find((name) => name.startsWith('rules.json.unreadable-'))
-    expect(readFileSync(join(userData, 'payments', copy ?? ''), 'utf8')).toBe('{ not json')
+    const logged: string[] = []
+    const store = createPaymentRulesStore({ path: paymentRulesPath(userData), log: (message) => { logged.push(message) } })
+    expect(store.rules()).toEqual(NO_RULES)
+    expect(readFileSync(`${paymentRulesPath(userData)}.corrupt`, 'utf8')).toBe('{ not json')
+    expect(store.set('ethereum', 'never-custodial', never)).toBe('saved')
+    expect(JSON.parse(readFileSync(paymentRulesPath(userData), 'utf8'))).toEqual({ version: 1, rules: { ethereum: [never], 'bitcoin-onchain': [], lightning: [] } })
+    expect(readFileSync(`${paymentRulesPath(userData)}.corrupt`, 'utf8')).toBe('{ not json')
+    expect(open(userData).rules().ethereum).toEqual([never])
+    expect(logged.join('\n')).toContain('a copy is kept beside it')
+    expect(noted).toEqual([expect.objectContaining({ area: 'payments', code: 'set-aside', detail: 'rules.json' })])
   })
 
-  it('of a version this build does not read leaves no rules read and every type in doubt, and is not written over by a read', () => {
+  it.each([
+    ['is of a version this build does not read', JSON.stringify({ version: 2, rules: { ethereum: [never] } })],
+    ['holds no rules object', JSON.stringify({ version: 1, rules: [never] })],
+    ['has no rules member', JSON.stringify({ version: 1 })],
+    ['is not an object', '[1]']
+  ])('that %s is copied beside itself and left as it is: no rules, every change answers not-saved and the file is the bytes it was', (_what, text) => {
     const userData = profile()
-    write(userData, JSON.stringify({ version: 2, rules: { ethereum: [never] } }))
-    expect(open(userData).rules()).toEqual(IN_DOUBT)
+    write(userData, text)
+    const logged: string[] = []
+    const store = createPaymentRulesStore({ path: paymentRulesPath(userData), log: (message) => { logged.push(message) } })
+    expect(store.rules()).toEqual(IN_DOUBT)
+    expect(store.set('ethereum', 'never-custodial', never)).toBe('not-saved')
+    expect(store.set('lightning', 'prefer-lightning', undefined)).toBe('not-saved')
+    expect(store.rules()).toEqual(IN_DOUBT)
+    expect(store.unread()).toMatchObject({ whole: true, canSetAside: true })
+    expect(readFileSync(paymentRulesPath(userData), 'utf8')).toBe(text)
+    expect(readFileSync(`${paymentRulesPath(userData)}.corrupt`, 'utf8')).toBe(text)
+    expect(logged.join('\n')).toContain('not written over')
+    expect(noted).toEqual([expect.objectContaining({ area: 'payments', code: 'blocked', detail: 'rules.json' })])
+    expect(noted[0]?.summary).toContain('version or a form this build does not read')
+    expect(noted[0]?.summary).toContain('left as it is')
+    const again = open(userData)
+    expect(again.set('ethereum', 'never-custodial', never)).toBe('not-saved')
+    expect(readFileSync(paymentRulesPath(userData), 'utf8')).toBe(text)
+    expect(readdirSync(dirname(paymentRulesPath(userData))).sort()).toEqual(['rules.json', 'rules.json.corrupt'])
+  })
+
+  it('that is not JSON and has no copy because the sixty-four names for one are used is not written over: a change answers not-saved and the file is the bytes it was', () => {
+    const userData = profile()
+    write(userData, '{ not json')
+    const path = paymentRulesPath(userData)
+    for (let n = 0; n < 64; n += 1) writeFileSync(`${path}.corrupt${n === 0 ? '' : `-${String(n)}`}`, `taken ${String(n)}`)
+    const logged: string[] = []
+    const store = createPaymentRulesStore({ path, log: (message) => { logged.push(message) } })
+    expect(store.set('ethereum', 'never-custodial', never)).toBe('not-saved')
+    expect(readFileSync(path, 'utf8')).toBe('{ not json')
+    expect(readdirSync(dirname(path))).toHaveLength(65)
+    expect(logged.join('\n')).toContain('not written over')
+    expect(noted).toEqual([expect.objectContaining({ area: 'payments', code: 'blocked' })])
+  })
+
+  it('that could not be copied stays left as it is for the run, also once it is mended: a store opened later does not write it', () => {
+    const userData = profile()
+    const path = paymentRulesPath(userData)
+    write(userData, JSON.stringify({ version: 2 }))
+    for (let n = 0; n < 64; n += 1) writeFileSync(`${path}.corrupt${n === 0 ? '' : `-${String(n)}`}`, `taken ${String(n)}`)
+    expect(open(userData).set('ethereum', 'never-custodial', never)).toBe('not-saved')
+    const mended = JSON.stringify({ version: 1, rules: {} })
+    writeFileSync(path, mended)
+    expect(open(userData).set('ethereum', 'never-custodial', never)).toBe('not-saved')
+    expect(readFileSync(path, 'utf8')).toBe(mended)
+  })
+
+  it('that was left as it is is read and written again once the person has mended it', () => {
+    const userData = profile()
+    write(userData, JSON.stringify({ version: 2 }))
+    expect(open(userData).set('ethereum', 'never-custodial', never)).toBe('not-saved')
+    write(userData, JSON.stringify({ version: 1, rules: { ethereum: [never] } }))
+    const store = open(userData)
+    expect(store.rules().ethereum).toEqual([never])
+    expect(store.set('lightning', 'prefer-lightning', { kind: 'prefer-lightning' })).toBe('saved')
+    expect(open(userData).rules()).toEqual({ ...NO_RULES, ethereum: [never], lightning: [{ kind: 'prefer-lightning' }] })
   })
 
   it('reads the rules that hold, and leaves a rule that does not, a type it does not know and a list that is no list in the file, the types that keep one in doubt', () => {

@@ -3,6 +3,7 @@
 // vocabulary stays one import.
 
 import type { LoadSteps } from '../resolution/progress.js'
+import type { FetchRoute } from './protocol.js'
 
 /**
  * A load of `host` reached a row nothing can check while the shell held the site back from one, and was answered with the holding page. `server`: the web server the row would load from.
@@ -27,11 +28,13 @@ export const MAX_LOAD_PARTITION = 300
 /**
  * The steps of a load of `host` in the space `partition` (the origin of the page the load is for) as they stand: `LoadSteps` is the whole
  * list every time, the latest replacing the one before. Sent at most once every `LOAD_PROGRESS_INTERVAL_MS` for a load, and always when the load ends.
+ * `route`: how the load's fetches leave, so the same name opened direct and through a tunnel are two loads.
  */
 export interface LoadProgressNotice {
   readonly type: 'load-progress'
   /** The request's host exactly: `vitalik.eth`, `<cid>.ipfs.orivon`. */
   readonly host: string
   readonly partition: string
+  readonly route: FetchRoute
   readonly steps: LoadSteps
 }

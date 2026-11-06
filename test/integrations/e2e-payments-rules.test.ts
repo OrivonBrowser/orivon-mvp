@@ -115,6 +115,7 @@ it('shows every rule off, keeps the ones turned on in the profile, and shows the
     expect(await line(page, 'Ethereum payments', 'Never use custodial routes').locator('input[type="checkbox"]').getAttribute('aria-label')).toBe('Never use custodial routes is on for Ethereum payments')
     expect(await isOn(page, 'Bitcoin on-chain', 'Never use custodial routes')).toBe(false)
 
+    // The page always holds a second, hidden error banner (the kept list), so the rule's own banner is the one that is not it.
     // A fee limit is typed first, then turned on; an amount that is not above zero is said in words and the switch stays off.
     await card(page, 'Bitcoin on-chain').locator('.rule-limit').fill('0')
     await switchOf(page, 'Bitcoin on-chain', 'in fees').click()

@@ -18,7 +18,7 @@ export const GROUPS = [
   { id: 'libraries', name: 'Libraries and scripts', note: 'Code kept on chain, most of it gzipped before it was stored.' },
   { id: 'fonts', name: 'Fonts', note: 'Web fonts a page can load from the chain.' },
   { id: 'art', name: 'Images and art', note: 'Pictures and drawings, from 461 bytes up.' },
-  { id: 'pages', name: 'Pages', note: 'Complete HTML pages. They open here in a sandbox that cannot reach a network.' },
+  { id: 'pages', name: 'Pages', note: 'Complete HTML pages. They open here as source text; a page runs when its eth:// address is opened.' },
   { id: 'documents', name: 'Documents', note: 'Files that are read, not run.' }
 ]
 

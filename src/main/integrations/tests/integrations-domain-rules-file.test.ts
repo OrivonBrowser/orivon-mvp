@@ -54,7 +54,7 @@ describe('the rules file that a version does not read, set aside', () => {
 
   it('says the file is in doubt and may be set aside, and lists the copy that was kept', async () => {
     const { ask } = blockedRules({ clicked: true, response: 1 })
-    expect(await ask({ type: 'paymentRules' })).toMatchObject({ ok: true, unread: { whole: true, canSetAside: true, aside: [expect.stringMatching(/^rules\.json\.unreadable-/)] } })
+    expect(await ask({ type: 'paymentRules' })).toMatchObject({ ok: true, unread: { whole: true, canSetAside: true, aside: ['rules.json.corrupt'] } })
   })
 
   it('moves the file aside only after a question with two presses is answered with the button, and the rules then start empty', async () => {

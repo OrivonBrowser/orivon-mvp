@@ -7,24 +7,25 @@
 // file is mended or the person sets it aside. Bytes that are no JSON at all are copied, the copy read back, and the store goes on with no rules. A store built
 // without a path keeps everything in memory, which is what a private session gets: payments are not available there, and a rule set in one must not outlive it.
 
-import { mkdirSync } from 'node:fs'
+import { existsSync, mkdirSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
+import { noteProblem } from '../diagnostics/problem-hook.js'
 import type { PaymentRules, Rule, RuleKind } from '../../payments/rules.js'
 import { RULE_KINDS } from '../../payments/rules.js'
 import { PAYMENT_TYPES } from '../../payments/types.js'
 import type { PaymentType } from '../../payments/types.js'
 import { composeKept, NO_KEPT, scanKept, writtenList } from '../integrations/kept-list.js'
 import type { KeptLayout, KeptShape } from '../integrations/kept-list.js'
-import { copyBeside, isRecord, MAX_FILE_BYTES } from '../integrations/stored-file.js'
+import { copyOfUnusable, corruptCopiesOf, isRecord, isStoredFileBlocked, markStoredFileBlocked, MAX_FILE_BYTES } from '../integrations/stored-file.js'
 import type { Log } from '../integrations/stored-file.js'
 import { rawMembers, unknownMembers } from '../integrations/unread-rows.js'
-import { asideCopiesOf, copyVerified, findFile, isJson, keptWords, memberValueText, moveAsideKeeping, repeatsMember } from './kept-file.js'
+import { asideCopiesOf, findFile, isJson, keptWords, memberValueText, moveAsideKeeping, repeatsMember } from './kept-file.js'
 import type { SetAsideResult, StoreProblem } from './kept-file.js'
 
 const FILE_VERSION = 1
 const RULES_FILE = 'rules.json'
-/** What a copy of the rules file is called, followed by a time. */
+/** What the rules file is renamed to when the person sets it aside, followed by a time. The copies made when a file is read and cannot be used are the shared copier's (`corruptCopiesOf`). */
 export const RULES_ASIDE_PREFIX = `${RULES_FILE}.unreadable-`
 const MAX_FACILITATORS = 32
 const MAX_ID_LENGTH = 1024
@@ -111,8 +112,20 @@ function readStoredRule (value: unknown): Rule | undefined {
   return Object.keys(value).length === own.length && own.every((key) => Object.hasOwn(value, key)) ? rule : undefined
 }
 
-/** The words of a report when the file cannot be written over. */
-export const RULES_BLOCKED_WORDS = 'Orivon cannot use its file of payment rules (it is a file this version does not read, or could not be read), so it changes no rule and writes nothing over it; every route is treated as breaking a rule until the file is mended or set aside. A newer version may read it; the rules page can set it aside.'
+/** Why the file cannot be used, in the words of a report. */
+type Cause = 'form' | 'unread' | 'too-large' | 'not-json' | 'earlier'
+const CAUSE_WORDS: Readonly<Record<Cause, string>> = {
+  form: 'is of a version or a form this build does not read, which a newer version of Orivon may have written',
+  unread: 'could not be read, which a restart may mend',
+  'too-large': 'is too large to read',
+  'not-json': 'is not JSON',
+  earlier: 'could be neither read nor copied earlier in this run'
+}
+
+/** The words of a report when the file cannot be used: it stays as it is, no rule changes, and every route breaks the opaque rule until the file is mended or set aside. */
+export const blockedWords = (cause: Cause, copied: boolean, canSetAside: boolean): string =>
+  `The payment rules: the file ${CAUSE_WORDS[cause]}; ${copied ? 'a copy was kept beside it' : 'no copy could be kept'}, and the file is left as it is, so no rule is changed. Every route is treated as breaking a rule (an opaque rule that no route passes) until the file is mended${canSetAside ? ' or the rules page sets it aside' : ''}.`
+
 /** The words of a report when the file was bytes that are no JSON: a copy was kept and the store went on with no rules. */
 export const RULES_ASIDE_WORDS = 'Orivon\'s file of payment rules is not a file it can read at all, so it kept a copy of it beside it and went on with no rules. The copy is read by no version: it can be mended by hand.'
 /** The words of a report when the file has grown to the size it is read at and a change would pass it. */
@@ -179,16 +192,16 @@ const copyOf = (lists: Lists): PaymentRules => ({
 const copyRule = (rule: Rule): Rule => rule.kind === 'only-facilitators' ? { kind: 'only-facilitators', ids: [...rule.ids] } : { ...rule }
 
 
-type Judged = { readonly kind: 'foreign', readonly why: string, readonly code: string } | { readonly kind: 'ok', readonly file: Readonly<Record<string, unknown>> }
+type Judged = { readonly kind: 'foreign', readonly why: string } | { readonly kind: 'ok', readonly file: Readonly<Record<string, unknown>> }
 
 /** Whether the text, which is JSON, is a rules file of this version that can be taken up, or why it stays where it is. */
 function judge (text: string): Judged {
   const file: unknown = JSON.parse(text)
-  if (!isRecord(file) || file['version'] !== FILE_VERSION) return { kind: 'foreign', why: 'the payment rules file is not a version this version reads, so it is left as it is', code: 'rules-foreign' }
-  // Rules in a form this build does not read are neither used nor written over, since the first change would replace them.
-  if (file['rules'] !== undefined && !isRecord(file['rules'])) return { kind: 'foreign', why: 'the payment rules are in a form this version does not read, so the file is left as it is', code: 'rules-unreadable-form' }
+  if (!isRecord(file) || file['version'] !== FILE_VERSION) return { kind: 'foreign', why: 'the payment rules file is not a version this version reads, so it is left as it is' }
+  // A file with no rules object is not a file this build wrote, and one with rules in another form is not read: neither is used or written over, since the first change would replace it.
+  if (!isRecord(file['rules'])) return { kind: 'foreign', why: 'the payment rules are in a form this version does not read, so the file is left as it is' }
   // A member written twice reads as its last, and the first would be gone at the first change.
-  if (repeatsMemberOf(text)) return { kind: 'foreign', why: 'the payment rules file writes a member twice, so it is left as it is', code: 'rules-repeated-member' }
+  if (repeatsMemberOf(text)) return { kind: 'foreign', why: 'the payment rules file writes a member twice, so it is left as it is' }
   return { kind: 'ok', file }
 }
 
@@ -196,7 +209,7 @@ export interface PaymentRulesStoreOptions {
   /** Where the rules are kept, or null to keep them in memory only. */
   readonly path: string | null
   readonly log?: Log
-  /** Told what a report is to say: how many records the file keeps as it has them, that it is blocked, copied, or full. */
+  /** Told what a report is to say: how many records the file keeps as it has them, that it is blocked, copied, or full. Without it the problems path of a report is told, under the area `payments`. */
   readonly noteProblem?: (problem: StoreProblem) => void
   /** The clock a copy is named by. */
   readonly now?: () => number
@@ -206,7 +219,9 @@ export function createPaymentRulesStore (options: PaymentRulesStoreOptions): Pay
   const { path } = options
   const log = options.log ?? ((message: string) => { console.warn(message) })
   const now = options.now ?? Date.now
-  const note = (summary: string, code: string, detail: string): void => { options.noteProblem?.({ summary, code, detail }) }
+  const told = options.noteProblem ?? ((problem: StoreProblem): void => { noteProblem({ area: 'payments', ...problem }) })
+  /** One note a state, with the name of the file as its detail. */
+  const note = (summary: string, code: string): void => { told({ summary, code, detail: RULES_FILE }) }
   let lists = emptyLists()
   let layouts = noLayouts()
   let junk: ReadonlyMap<PaymentType, string> = new Map()
@@ -214,42 +229,51 @@ export function createPaymentRulesStore (options: PaymentRulesStoreOptions): Pay
   let top = ''
   /** Set when the file is there and this version cannot use it: `foreign` is a file the person may set aside. */
   let blocked: { readonly why: string, readonly foreign: boolean } | undefined
-  const copies = (): string[] => asideCopiesOf(path === null ? undefined : dirname(path), RULES_ASIDE_PREFIX)
+  /** The copies beside the file: the ones made when it was read and could not be used, and the one the person's set-aside moved. */
+  const copies = (): string[] => path === null ? [] : [...corruptCopiesOf(path).map((copy) => basename(copy)), ...asideCopiesOf(dirname(path), RULES_ASIDE_PREFIX)].sort()
 
-  const block = (why: string, code: string, foreign: boolean): void => {
+  /** The file stays where it is and every type holds the opaque rule. `lost` is a file that could be neither read nor copied: the run remembers it, also once the file is mended. */
+  const block = (why: string, cause: Cause, foreign: boolean, copied: boolean, lost: boolean): void => {
     blocked = { why, foreign }
+    if (lost && path !== null) markStoredFileBlocked(path)
     log(`[payments] ${why}`)
-    note(RULES_BLOCKED_WORDS, code, why)
+    note(blockedWords(cause, copied, foreign), 'blocked')
   }
   /** A file this version does not read stays where it is, with a copy beside it when one can be made, and the person may set it aside. */
-  const foreign = (why: string, code: string): void => {
+  const foreign = (why: string, cause: Cause): void => {
+    let copied = false
     if (path !== null) {
-      try { copyBeside(path, RULES_ASIDE_PREFIX, String(now())) } catch (error) { log(`[payments] no copy of the payment rules file could be kept: ${(error as Error).message}`) }
+      try {
+        copyOfUnusable(path)
+        copied = true
+      } catch (error) {
+        log(`[payments] no copy of the payment rules file could be kept: ${(error as Error).message}`)
+      }
     }
-    block(why, code, true)
+    block(why, cause, true, copied, !copied)
   }
 
-  function load (): void {
+  function read (): void {
     if (path === null) return
     const found = findFile(path, MAX_FILE_BYTES, 'the payment rules file')
     if (found.kind === 'absent') return
     if (found.kind === 'unusable') {
-      if (found.code === 'too-large') foreign(`${found.why}, so it is left as it is`, 'rules-too-large')
-      else block(`${found.why}, so it is left as it is`, 'rules-unreadable', false)
+      if (found.code === 'too-large') foreign(`${found.why}, so it is left as it is`, 'too-large')
+      else block(`${found.why}, so it is left as it is`, 'unread', false, false, true)
       return
     }
     if (!isJson(found.text)) {
       try {
-        const copy = copyVerified(path, RULES_ASIDE_PREFIX, now())
-        log(`[payments] the payment rules file is not JSON, and a copy of it is kept as ${copy}`)
-        note(RULES_ASIDE_WORDS, 'rules-set-aside', copy)
+        copyOfUnusable(path)
+        log('[payments] the payment rules file is not JSON; a copy is kept beside it')
+        note(RULES_ASIDE_WORDS, 'set-aside')
       } catch (error) {
-        block(`the payment rules file is not JSON and no copy of it could be kept: ${(error as Error).message}`, 'rules-not-copied', false)
+        block(`the payment rules file is not JSON and no copy of it could be kept: ${(error as Error).message}`, 'not-json', false, false, true)
       }
       return
     }
     const judged = judge(found.text)
-    if (judged.kind === 'foreign') return foreign(judged.why, judged.code)
+    if (judged.kind === 'foreign') return foreign(judged.why, 'form')
     const file = judged.file
     const opened = openRules(file, found.text)
     lists = opened.lists
@@ -260,8 +284,13 @@ export function createPaymentRulesStore (options: PaymentRulesStoreOptions): Pay
     const count = keptIn(opened)
     if (count > 0) {
       log(`[payments] ${String(count)} records of the payment rules file cannot be read by this version and are kept as the file has them`)
-      note(keptWords('Orivon\'s file of payment rules', count), 'kept-records', RULES_FILE)
+      note(keptWords('Orivon\'s file of payment rules', count), 'kept-records')
     }
+  }
+  /** Reads the file, and then holds it as it is when an earlier read of this run could neither read nor copy it, whatever it says now. */
+  function load (): void {
+    read()
+    if (path !== null && blocked === undefined && existsSync(path) && isStoredFileBlocked(path)) block('the payment rules file could be neither read nor copied earlier in this run, so it is left as it is', 'earlier', false, false, false)
   }
   load()
 
@@ -270,7 +299,6 @@ export function createPaymentRulesStore (options: PaymentRulesStoreOptions): Pay
     if (path === null) return true
     if (blocked !== undefined) {
       log('[payments] the payment rules file cannot be used and is not written over')
-      note(RULES_BLOCKED_WORDS, 'rules-blocked', blocked.why)
       return false
     }
     try {
@@ -282,7 +310,7 @@ export function createPaymentRulesStore (options: PaymentRulesStoreOptions): Pay
       const text = `{"version":${String(FILE_VERSION)},"rules":{${members.join(',')}}${top === '' ? '' : `,${top}`}}`
       if (Buffer.byteLength(text) > MAX_FILE_BYTES) {
         log('[payments] the payment rules file is as large as it is read at, so no rule is changed')
-        note(RULES_FULL_WORDS, 'rules-full', `${String(Buffer.byteLength(text))} bytes`)
+        note(RULES_FULL_WORDS, 'rules-full')
         return false
       }
       mkdirSync(dirname(path), { recursive: true, mode: 0o700 })

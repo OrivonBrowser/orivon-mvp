@@ -52,22 +52,43 @@ function words (error) {
   throw error
 }
 
+/** The most problems of single files that are listed; the rest are counted. */
+const SHOWN_PROBLEMS = 6
+
+/**
+ * What the sizes of the files alone rule out, so that a pick can be refused before any of it is read into memory.
+ * @param {ReadonlyArray<{ path: string, size: number }>} files
+ * @param {'file' | 'folder'} mode
+ * @returns {string[]}
+ */
+export function sizeProblems (files, mode) {
+  /** @type {string[]} */
+  const problems = []
+  let ofFiles = 0
+  for (const { path, size } of files) {
+    const problem = size === 0
+      ? `${path} is empty, and EthFS cannot keep an empty file.`
+      : size > SEND_LIMITS.fileBytes ? `${path} is ${size.toLocaleString('en-US')} bytes, more than the ${SEND_LIMITS.fileBytes.toLocaleString('en-US')} one file is sent with.` : null
+    if (problem === null) continue
+    if (ofFiles < SHOWN_PROBLEMS) problems.push(problem)
+    ofFiles += 1
+  }
+  if (ofFiles > SHOWN_PROBLEMS) problems.push(`${ofFiles - SHOWN_PROBLEMS} more files cannot be kept either.`)
+  const total = files.reduce((sum, file) => sum + file.size, 0)
+  if (total > SEND_LIMITS.callBytes) problems.push(`Together the files are ${total.toLocaleString('en-US')} bytes, more than the ${SEND_LIMITS.callBytes.toLocaleString('en-US')} one upload is sent with. Upload them in parts.`)
+  if (mode === 'folder' && files.length > SEND_LIMITS.folderFiles) problems.push(`${files.length} files are more than the ${SEND_LIMITS.folderFiles} one folder holds.`)
+  return problems
+}
+
 /**
  * @param {{ picks: readonly Pick[], mode: 'file' | 'folder', name: string, gzip?: boolean }} request
  *   `name`: the filename of a single file, or the folder's name for a folder
  * @returns {Promise<Plan>}
  */
 export async function planUpload ({ picks, mode, name, gzip = false }) {
-  /** @type {string[]} */
-  const problems = []
   if (picks.length === 0) return { ok: false, problems: ['Choose a file or a folder.'] }
   const originalBytes = picks.reduce((sum, pick) => sum + pick.bytes.length, 0)
-  for (const pick of picks) {
-    if (pick.bytes.length === 0) problems.push(`${pick.path} is empty, and EthFS cannot keep an empty file.`)
-    if (pick.bytes.length > SEND_LIMITS.fileBytes) problems.push(`${pick.path} is ${pick.bytes.length.toLocaleString('en-US')} bytes, more than the ${SEND_LIMITS.fileBytes.toLocaleString('en-US')} one file is sent with.`)
-  }
-  if (originalBytes > SEND_LIMITS.callBytes) problems.push(`Together the files are ${originalBytes.toLocaleString('en-US')} bytes, more than the ${SEND_LIMITS.callBytes.toLocaleString('en-US')} one upload is sent with. Upload them in parts.`)
-  if (mode === 'folder' && picks.length > SEND_LIMITS.folderFiles) problems.push(`${picks.length} files are more than the ${SEND_LIMITS.folderFiles} one folder holds.`)
+  const problems = sizeProblems(picks.map((pick) => ({ path: pick.path, size: pick.bytes.length })), mode)
   // The browser reads a name ending in .gz as gzip, so it stores one only for a file it compresses itself, which adds the .gz.
   if (mode === 'file' && !gzip && name.endsWith('.gz')) problems.push(`${name} ends in .gz, so it would be read back as gzip, which this file is not stored as. Choose another name, or tick the gzip box, which compresses the file and adds the .gz itself.`)
   if (mode === 'folder') for (const pick of picks) if (pick.path.endsWith('.gz')) problems.push(`${pick.path} ends in .gz, so it would be read back as gzip, and a folder is stored without compression. Rename it.`)

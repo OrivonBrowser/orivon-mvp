@@ -15,15 +15,12 @@ import type { FetchRoute, LoadChoice } from '../protocol.js'
 import { choiceKey, NO_CHOICE } from './load-choice-of.js'
 import { CrossCheck, secondCandidateOf } from './cross-check.js'
 import { loadableTypes, servedAs } from './site-facts.js'
-import { NO_PROGRESS, openStep } from '../../resolution/progress.js'
-import type { LoadProgress, StepHandle } from '../../resolution/progress.js'
-import type { TunnelLatch } from '../tunnel-latch.js'
+import { NO_PROGRESS } from '../../resolution/progress.js'
+import type { LoadProgress } from '../../resolution/progress.js'
+import { PageLoadSteps } from './page-load-steps.js'
+import type { ProgressPost, TunnelOfTable } from './page-load-steps.js'
 
-/** A tunnel a load may wait on: what the person calls it, and the latch that says whether a request through it has been answered yet. */
-export interface TunnelOfTable {
-  readonly name: string
-  readonly latch: Pick<TunnelLatch, 'hasAnswered' | 'watch'>
-}
+export type { ProgressPost, TunnelOfTable }
 
 /** How long a proven name stays fresh -- served with no re-check at all. */
 export const SITE_TTL_MS = 2 * 60_000
@@ -41,8 +38,6 @@ export const FAILURE_TTL_MS = 5_000
 export const MOUNT_TIMEOUT_MS = 45_000
 /** Names kept at once, the least recently used dropped first: any page can make the host look up any number of names. */
 export const MAX_SITES = 64
-/** What the wait for a tunnel that has answered nothing yet says: the first connection through it is the slow one. */
-const CONNECTING_WORDS = 'Opening the first connection; this can take a minute or more'
 /** After the deadline aborts a mount, how long the mount has to say why it stopped before the deadline answers for it. */
 const ABORT_GRACE_MS = 200
 /** Names being proven at once. The rest wait, inside their own deadline. */
@@ -63,7 +58,7 @@ export interface SiteRecord {
   readonly recordTypes: readonly RecordType[]
   /** Present when the person has the cross-check on for the site: compares the files it serves with a second source's. */
   readonly crossCheck?: CrossCheck
-  /** The steps of the page load that made this mount, still open when the mount ends: the server lists the document's own step in it and ends it. Absent for a mount nobody watches. */
+  /** The steps of the load that made this mount, still open when the mount ends: the server lists the document's own step in it and ends it. Absent where nothing is recorded (see `PageLoadSteps.recorded`) and for a record a re-prove made. */
   readonly progress?: LoadProgress
 }
 
@@ -107,6 +102,8 @@ interface Entry {
   retryAt: number | undefined
   /** Present on a mount held to one record (`LoadChoice.only`), which is what `held` looks for. */
   readonly held?: { readonly host: string, readonly partition: string }
+  /** The steps of the mount `settled` first waited on, for a page load that joins it before it ends. Gone once a re-prove replaced the record. */
+  progress?: LoadProgress | undefined
 }
 
 export class Sites {
@@ -119,6 +116,8 @@ export class Sites {
   private readonly asking = new Slots(1)
   /** Part of every key, so a mount made under an order the person has since changed is never found. */
   private generation = 0
+  /** The steps the mounts record and the page loads claim. */
+  private readonly steps: PageLoadSteps
 
   constructor (
     private readonly registry: ProtocolRegistry,
@@ -137,11 +136,16 @@ export class Sites {
     private order: readonly LoadRow[] = DEFAULT_LOAD_ORDER,
     /** The mounts one partition may have being proven at once, of the shared slots; absent, a partition may fill them. A mount kept in no partition is never held to it. */
     private readonly mountsPerPartition?: number,
-    /** The steps of a page load of `host` in `partition`, kept and told to whoever watches. Absent: no load is watched. */
-    private readonly progressOf: (host: string, partition: string) => LoadProgress = () => NO_PROGRESS,
-    /** The tunnel this table's loads leave through, when it is one: a watched load that finds it has carried nothing yet lists the wait for it. Absent: a direct table. */
-    private readonly tunnel?: TunnelOfTable
-  ) {}
+    /**
+     * Tells main how a page load stands once the load claims a mount's steps. Every mount in a partition records its steps and tells no one;
+     * the page load that starts it or joins it claims them. Absent: nothing is recorded (the reads of a principal's code are no page load).
+     */
+    post?: ProgressPost,
+    /** The tunnel this table's loads leave through, when it is one: a load that finds it has carried nothing yet lists the wait for it. Absent: a direct table. */
+    tunnel?: TunnelOfTable
+  ) {
+    this.steps = new PageLoadSteps(post, tunnel)
+  }
 
   /** The person changed the order: no mount made under the old one is served again. */
   setOrder (order: readonly LoadRow[]): void {
@@ -157,9 +161,12 @@ export class Sites {
    * `fresh` is a page load the person started (a tab's document navigation, not a frame's or a file's): it does not reuse a site
    * that `remount` names, nor one that says it holds a newer version (`MountedSite.hasNewer`). `choice` is the person's own for
    * this site: its row is tried first, and the mount is kept apart from the same site mounted under another choice.
+   * A mount in a partition records its steps whoever asks for it (a shell read, an update check, a page load), and tells no one. A page
+   * load (`fresh`) claims the steps of the mount it starts or joins, from the first of them, and the server then lists the document's own
+   * step in them and ends them. One served from a mount whose load already ended, or whose mount no page load claimed was over for longer than `JUST_OVER_MS`, starts a load of its own, with no step but its page's.
    */
   async get (host: string, partition: string | undefined, retry = false, fresh = false, choice: LoadChoice = NO_CHOICE, fixed?: FixedLoad): Promise<SiteRecord> {
-    if (partition === undefined) return await this.mount(host, undefined, choice, fixed)
+    if (partition === undefined) return await this.mount(host, undefined, choice, fixed, NO_PROGRESS)
     const key = this.keyOf(partition, host, choice)
     let current = this.entries.get(key)
     if (fresh && current?.good !== undefined && (current.moved !== undefined || current.good.site.hasNewer?.() === true || this.remount(current.good.site, partition))) {
@@ -170,7 +177,7 @@ export class Sites {
 
     if (current !== undefined && current.expires > now && !(retry && current.failed)) {
       this.use(key, current)
-      const record = await current.settled
+      const record = fresh ? await this.steps.forDocument(current.progress, current.settled, host, partition) : await current.settled
       if (fresh) this.tellRow(host, record)
       return record
     }
@@ -183,7 +190,7 @@ export class Sites {
       this.use(key, current)
       this.revalidate(current, host, partition, choice, fixed)
       if (fresh) this.tellRow(host, current.good)
-      return current.good
+      return fresh ? await this.steps.forDocument(current.good.progress, Promise.resolve(current.good), host, partition) : current.good
     }
 
     const moved = (): ResolutionError => new ResolutionError('unavailable', `${host} now loads from other content: reload the page`)
@@ -191,7 +198,9 @@ export class Sites {
     // bytes, is refused and remembered as `moved`, never swapped in.
     const open = fresh ? undefined : current?.good === undefined ? undefined : current
     if (open?.moved !== undefined && open.retryAt !== undefined && open.retryAt > now) throw moved()
-    const mounted = this.mount(host, partition, choice, fixed, fresh)
+    const progress = this.steps.recorded(fixed === undefined)
+    if (fresh && progress !== NO_PROGRESS) this.steps.claim(progress, host, partition) // a page load starts this mount: main sees it from its first step
+    const mounted = this.mount(host, partition, choice, fixed, progress)
     const settled = open?.good === undefined ? mounted : mounted.then((found) => {
       if (open.good === undefined || servedAs(found) === servedAs(open.good)) return found
       open.moved = found
@@ -200,7 +209,7 @@ export class Sites {
       this.entries.set(key, open)
       throw moved()
     })
-    const entry: Entry = { settled, expires: now + SITE_TTL_MS, failed: false, good: current?.good, moved: undefined, revalidating: undefined, retryAt: undefined, ...(choice.only !== undefined && { held: { host, partition } }) }
+    const entry: Entry = { settled, expires: now + SITE_TTL_MS, failed: false, good: current?.good, moved: undefined, revalidating: undefined, retryAt: undefined, ...(progress !== NO_PROGRESS && { progress }), ...(choice.only !== undefined && { held: { host, partition } }) }
     this.use(key, entry)
     entry.settled.then(
       (record) => { entry.good = record },
@@ -209,7 +218,7 @@ export class Sites {
         entry.expires = this.now() + FAILURE_TTL_MS
       }
     ).catch(() => {}) // the .then() above never itself throws; belt only
-    return await entry.settled
+    return fresh ? await this.steps.forDocument(progress, entry.settled, host, partition) : await entry.settled
   }
 
   /**
@@ -242,7 +251,7 @@ export class Sites {
    * same bytes (root, row, checks); a re-prove that landed elsewhere is kept as `moved`, and the next page load the person starts takes
    * it. On failure, `good` is untouched and a short retry delay paces a burst of stale requests to one re-prove, not one each. */
   private async reprove (entry: Entry, host: string, partition: string, choice: LoadChoice, fixed: FixedLoad | undefined): Promise<SiteRecord> {
-    entry.revalidating ??= this.mount(host, partition, choice, fixed).then(
+    entry.revalidating ??= this.mount(host, partition, choice, fixed, NO_PROGRESS).then(
       (record) => {
         if (entry.good !== undefined && servedAs(record) !== servedAs(entry.good)) {
           // Stale, so no request is served as fresh from `settled`; the next re-prove waits a TTL instead of running on every request.
@@ -255,6 +264,7 @@ export class Sites {
         const kept = entry.good?.crossCheck === undefined ? record : { ...record, crossCheck: entry.good.crossCheck }
         entry.good = kept
         entry.moved = undefined
+        entry.progress = undefined
         entry.settled = Promise.resolve(kept)
         entry.expires = this.now() + SITE_TTL_MS
         entry.retryAt = undefined
@@ -390,10 +400,9 @@ export class Sites {
     }
   }
 
-  /** `watched`: the mount is for a page load the person started, so its steps are listed (`progressOf`); an update check, a re-prove and a fixed load list none. */
-  private async mount (host: string, partition: string | undefined, choice: LoadChoice, fixed: FixedLoad | undefined, watched = false): Promise<SiteRecord> {
-    const progress = watched && partition !== undefined && fixed === undefined ? this.progressOf(host, partition) : NO_PROGRESS
-    this.listConnecting(progress)
+  /** `progress`: where the mount lists its steps (`PageLoadSteps.recorded`); an update check's re-prove and a mount nobody records list none. */
+  private async mount (host: string, partition: string | undefined, choice: LoadChoice, fixed: FixedLoad | undefined, progress: LoadProgress): Promise<SiteRecord> {
+    const stopConnecting = this.steps.listConnecting(progress)
     const controller = new AbortController()
     const timeoutMs = typeof this.timeoutMs === 'function' ? this.timeoutMs() : this.timeoutMs
     // The walk's own deadline falls after the abort below, so the row that runs out of time is ended by the abort and keeps its own words.
@@ -442,37 +451,10 @@ export class Sites {
       throw error
     } finally {
       clearTimeout(timer)
+      this.steps.finished(progress, stopConnecting)
     }
   }
 
-  /**
-   * Watches the tunnel for a load that starts while nobody has used it yet: the wait is listed as the load's first step when a request goes out
-   * through the tunnel, and ended at the first answer. The request is not tied to the load, so a load watching a cold tunnel lists the step once any
-   * request of the table goes out through it, its own (a name, a record, the document the server reads after the mount) or another load's; a load
-   * that sends none before the tunnel answers lists none. The watch lasts until the tunnel answers or the load ends. A joined mount shares the step of
-   * the load that began it; a table that is no tunnel's, a tunnel that has answered, and a load nobody watches list none.
-   */
-  private listConnecting (progress: LoadProgress): void {
-    const { tunnel } = this
-    if (tunnel === undefined || progress === NO_PROGRESS || tunnel.latch.hasAnswered()) return
-    let step: StepHandle | undefined
-    const watching: Array<() => void> = []
-    const stop = (): void => { watching.splice(0).forEach((off) => { off() }) }
-    watching.push(
-      tunnel.latch.watch({
-        asked: () => {
-          if (step !== undefined) return
-          step = openStep(progress, { stage: 'route', by: tunnel.name, label: `Connecting through ${tunnel.name}` })
-          step?.report(CONNECTING_WORDS)
-        },
-        answered: () => {
-          step?.done('connected')
-          stop()
-        }
-      }),
-      progress.onChange(() => { if (progress.snapshot().ended !== undefined) stop() })
-    )
-  }
 }
 
 /** What the server asks to mount a site: by the route its fetches take. */

@@ -1,10 +1,10 @@
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { NO_RULES } from '../../../payments/rules.js'
 import type { Rule } from '../../../payments/rules.js'
-import { MAX_FILE_BYTES } from '../../integrations/stored-file.js'
+import { corruptCopiesOf, MAX_FILE_BYTES } from '../../integrations/stored-file.js'
 import { createPaymentRulesStore, paymentRulesPath } from '../payment-rules-store.js'
 import type { StoreProblem } from '../kept-file.js'
 
@@ -25,7 +25,7 @@ function open (userData: string, notes: StoreProblem[] = []): ReturnType<typeof 
   return createPaymentRulesStore({ path: paymentRulesPath(userData), log: () => {}, noteProblem: (problem) => { notes.push(problem) } })
 }
 
-const copiesOf = (userData: string): string[] => readdirSync(join(userData, 'payments')).filter((name) => name.startsWith('rules.json.unreadable-'))
+const copiesOf = (userData: string): string[] => readdirSync(join(userData, 'payments')).filter((name) => name.startsWith('rules.json.corrupt'))
 
 const fileOf = (userData: string): { version: number, rules: Record<string, unknown> } & Record<string, unknown> => JSON.parse(readFileSync(paymentRulesPath(userData), 'utf8'))
 
@@ -140,7 +140,7 @@ describe('a rules file that cannot be understood as a whole', () => {
     expect(store.rules()).toEqual(IN_DOUBT)
     expect(store.set('ethereum', 'never-custodial', never)).toBe('not-saved')
     expect(readFileSync(path, 'utf8')).toBe(text)
-    expect(notes.map((note) => note.code)).toContain('rules-unreadable-form')
+    expect(notes.map((note) => note.code)).toContain('blocked')
   })
 
   it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)('that cannot be read or copied is left as it is, and a change answers not-saved and is noted', () => {
@@ -156,7 +156,7 @@ describe('a rules file that cannot be understood as a whole', () => {
       chmodSync(dir, 0o700)
     }
     expect(readFileSync(path, 'utf8')).toBe('{ not json')
-    expect(notes.map((note) => note.code)).toContain('rules-blocked')
+    expect(notes.map((note) => note.code)).toContain('blocked')
   })
 })
 
@@ -241,7 +241,7 @@ describe('a rules file that writes a member twice', () => {
     expect(store.rules()).toEqual(IN_DOUBT)
     expect(store.set('lightning', 'never-custodial', never)).toBe('not-saved')
     expect(readFileSync(path, 'utf8')).toBe(text)
-    expect(notes.map((note) => note.code)).toContain('rules-repeated-member')
+    expect(notes.map((note) => note.code)).toContain('blocked')
     expect(copiesOf(userData)).toHaveLength(1)
     expect(store.unread()).toMatchObject({ whole: true, canSetAside: true })
   })
@@ -268,10 +268,11 @@ describe('a rules file that is no JSON at all', () => {
     const notes: StoreProblem[] = []
     const store = open(userData, notes)
     expect(readFileSync(join(userData, 'payments', copiesOf(userData)[0] as string), 'utf8')).toBe('{ not json')
+    expect(corruptCopiesOf(path).map((copy) => basename(copy))).toEqual(copiesOf(userData))
     expect(store.rules()).toEqual(NO_RULES)
     expect(store.unread()).toMatchObject({ whole: false, canSetAside: false })
     expect(store.unread().aside).toEqual(copiesOf(userData))
-    expect(notes.map((note) => note.code)).toEqual(['rules-set-aside'])
+    expect(notes.map((note) => note.code)).toEqual(['set-aside'])
     expect(notes[0]?.summary).not.toContain(userData)
     expect(store.set('ethereum', 'never-custodial', never)).toBe('saved')
     expect(open(userData).rules()).toEqual({ ...NO_RULES, ethereum: [never] })
@@ -295,8 +296,11 @@ describe('a rules file this version does not read', () => {
     expect(copiesOf(userData)).toHaveLength(1)
     expect(readFileSync(join(userData, 'payments', copiesOf(userData)[0] as string), 'utf8')).toBe(NEWER)
     expect(store.unread()).toMatchObject({ whole: true, canSetAside: true })
-    expect(notes.map((note) => note.code)).toContain('rules-foreign')
-    expect(notes[0]?.summary).toContain('set it aside')
+    expect(notes.map((note) => note.code)).toContain('blocked')
+    expect(notes[0]?.summary).toContain('version or a form this build does not read')
+    expect(notes[0]?.summary).toContain('left as it is')
+    expect(notes[0]?.summary).toContain('opaque rule')
+    expect(notes[0]).toMatchObject({ code: 'blocked', detail: 'rules.json' })
     expect(open(userData).rules()).toEqual(IN_DOUBT)
   })
 
@@ -325,6 +329,21 @@ describe('a rules file this version does not read', () => {
     expect(store.setAside().ok).toBe(true)
     expect(existsSync(path)).toBe(false)
     expect(store.rules()).toEqual(NO_RULES)
+  })
+
+  it('that could not be copied is moved to a name of its own when the person says so, and this store then takes changes, while a store opened after it in the run leaves the file alone', () => {
+    const userData = profile()
+    const path = write(userData, NEWER)
+    for (let n = 0; n < 64; n += 1) writeFileSync(`${path}.corrupt${n === 0 ? '' : `-${String(n)}`}`, `taken ${String(n)}`)
+    const store = open(userData)
+    expect(store.rules()).toEqual(IN_DOUBT)
+    expect(store.unread().canSetAside).toBe(true)
+    const result = store.setAside()
+    expect(result.ok && result.copy.startsWith('rules.json.unreadable-')).toBe(true)
+    expect(readFileSync(join(userData, 'payments', result.ok ? result.copy : ''), 'utf8')).toBe(NEWER)
+    expect(store.set('ethereum', 'never-custodial', never)).toBe('saved')
+    expect(store.rules()).toEqual({ ...NO_RULES, ethereum: [never] })
+    expect(open(userData).set('lightning', 'never-custodial', never)).toBe('not-saved')
   })
 
   it('is not moved when it was mended meanwhile: it is taken up as it now is, and nothing is lost', () => {
