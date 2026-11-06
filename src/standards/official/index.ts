@@ -21,6 +21,7 @@ import facilitator from './facilitator-0-1.json'
 import gnosisNet from './gnosis-net-0-1.json'
 import integrationList from './integration-list-0-1.json'
 import ipfs from './ipfs-0-1.json'
+import ipfs2 from './ipfs-0-2.json'
 import names from './names-0-1.json'
 import nostr from './nostr-0-1.json'
 import password from './password-0-1.json'
@@ -32,7 +33,7 @@ import widgets from './widgets-0-1.json'
 
 /** The official modules as parsed JSON; the registry validates them when it takes them. */
 export const OFFICIAL_MODULES: readonly StandardModule[] = [
-  web3Score, ipfs, swarm, ethNet, btcNet, btcPrice, ethPrice, names, cryptoAccess, dataGathering, nostr,
+  web3Score, ipfs, ipfs2, swarm, ethNet, btcNet, btcPrice, ethPrice, names, cryptoAccess, dataGathering, nostr,
   eth, btc, password, thornodeNet, boltzNet, integrationList, widgets, account, pay, cryptoRules, addressList, facilitator, gnosisNet
 ] as unknown as readonly StandardModule[]
 
@@ -54,6 +55,7 @@ export const OFFICIAL_MODULE_SHA256: Readonly<Record<string, string>> = {
   GNOSIS_NET_0_1: 'b2d1f95c0abdacff15ab4e812cd422a940b8d974caa3d3ebe8b3c061c65d3196',
   INTEGRATION_LIST_0_1: 'e32ac8fdd86aa2006595e50e65c84e9f162245c51c429d58b77c69898fb2d036',
   IPFS_0_1: '1d59aa7bb074f406e3419157e58db5be6fa5d9181fe8bd7703554ab1b5ca12d5',
+  IPFS_0_2: 'f17de00e1d96b1ad9efe2aec0526e49e21ee98ece00e9c2d949e68fc692bb56e',
   NAMES_0_1: 'af1cf7e2a5ef9fe03bb61eadff3a25d396cd58ef91ad83df76704fe69d514d05',
   NOSTR_0_1: '3e6959a1ffd665b0e63ce96455b0ab3bd864bce7b8fd281a6a629fd87da77eb9',
   PASSWORD_0_1: '2de0df5c482f296db77192b800c81a30808bcf34b9389f8d95ec2f4675488272',
