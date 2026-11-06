@@ -410,8 +410,10 @@ and no list: a file it cannot use is left in place, never moved or written over,
 than how many were kept; each store also notes how many for a report, in fixed words. A whole file that cannot be used (another version, past the size it is read up to, not JSON) stays where it is, with a copy beside it, and nothing is written over it, in all three:
 the keystore and the pins copy it once however many starts find it (`copyBeside`: `keystore.json.unreadable-<time>-<digits>`, `account-keys.json.unreadable-<time>`, a copy of the same bytes standing already
 is the copy), and the grants copy it to `<name>.corrupt` (`<name>.corrupt-<n>` when one is there: a copy is never overwritten). A file that cannot be copied or read at all is left as it is and noted for a report. The registry's own files (`installed.json`, `builtins.json`) are left the same way (`blockedFiles`).
-A keystore left so creates and imports nothing until the person sets it aside from the wallet page (a double-press question that keeps the copy and names it); a pins file left so holds every Account to no key
-(their rows need setup, in words that say to restart and, if it stays, to move the file out of the profile folder), in a private window too, where the copy it was given is read the same way. Known limit: a `changed` member of the pins file that is not
+A keystore left so creates and imports nothing until the person sets it aside from the wallet page (a double-press question that keeps the copy and names it, or the file under a name of its own when
+no copy was made or the copy has gone); a pins file left so holds every Account to no key (their rows need setup, and say to open the Wallet page to set the file aside when it is of another form, or to restart
+when it could not be read), in a private window too, where the copy it was given is read the same way and a file of the profile that exists but cannot be copied (a link, a folder, a file held open) is
+given as a file no version reads, so the window trusts no key rather than the first one it is answered. The same double-press set-aside is the pins file's way out (a main-owned question that says every Account is then held to the first key it answers; refused in a private window). Known limit: a `changed` member of the pins file that is not
 a list is not kept, and only the keys of a record itself are kept, not those nested in it.
 
 **The small stores of the registry and the verifier keep what they cannot read the same way.** The releases owed (`releases-owed.ts`), the versions kept (`update-kept.ts`),
