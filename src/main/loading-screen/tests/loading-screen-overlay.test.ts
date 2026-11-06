@@ -174,11 +174,14 @@ describe('the loading-screen overlay', () => {
       expect(send).toHaveBeenCalledTimes(2)
     })
 
-    it('hands what the store holds to the page with the show itself, so a warm page has the steps before any event', () => {
+    it('sends what the store holds once the show is out, so a warm page has no steps of an earlier load before it', async () => {
       recordLoadProgress(hostOf(2), `https://${hostOf(2)}`, steps(2000))
       const { handler, send } = rig()
-      expect(showing(handler, { url: urlOf(2) })).toMatchObject({ title: 'Loading from IPFS', steps: steps(2000) })
+      expect(showing(handler, { url: urlOf(2) })).toMatchObject({ title: 'Loading from IPFS' })
       expect(send).not.toHaveBeenCalled()
+      await Promise.resolve()
+      expect(send).toHaveBeenCalledTimes(1)
+      expect(send).toHaveBeenLastCalledWith({ type: 'steps', steps: steps(2000) })
     })
 
     it('keeps the one subscription when the same load is shown again, and moves to the host of a newer navigation', () => {
@@ -195,11 +198,15 @@ describe('the loading-screen overlay', () => {
       expect(send).toHaveBeenLastCalledWith({ type: 'steps', steps: steps(4000) })
     })
 
-    it('drops the steps of the load it left, so a newer navigation never shows the older one', () => {
+    it('drops the steps of the load it left, so a newer navigation never shows the older one', async () => {
       recordLoadProgress(hostOf(5), `https://${hostOf(5)}`, steps(5000))
-      const { handler } = rig()
-      expect(showing(handler, { url: urlOf(5) })).toHaveProperty('steps')
+      const { handler, send } = rig()
+      showing(handler, { url: urlOf(5) })
+      await Promise.resolve()
+      expect(send).toHaveBeenCalledTimes(1)
       expect(showing(handler, { url: urlOf(6) })).not.toHaveProperty('steps')
+      await Promise.resolve()
+      expect(send).toHaveBeenCalledTimes(1)
     })
 
     it('listens for the partition of the page it loads: the same name opened by another page is another load', () => {
