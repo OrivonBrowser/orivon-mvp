@@ -338,8 +338,9 @@ your Ethereum node...".
 **Names and namespaces.** `NAMES_0_1` is routed by its `name` argument: the registry's routing key is the
 name itself, and the router reads the namespace (`.eth`, `.sol`, and others) from the name's last label. A
 result holds the owner's default record (null when there is none), up to 16 other records of type
-`contentHash`, `ipfs`, `bzz`, `arw`, `magnet`, `https`, `http` or `ddoc`, and the provenance: who answered,
-whether the answer was proven and, when it was, at which block. The `ddoc` type carries the `content.ddoc`
+`contentHash`, `ipfs`, `bzz`, `arw`, `magnet`, `ethfs`, `https`, `http` or `ddoc`, and the provenance: who answered,
+whether the answer was proven and, when it was, at which block. The `ethfs` type carries the `content.ethfs` key of
+an ENS name, written as `eth://` and the pointer of the file. The `ddoc` type carries the `content.ddoc`
 key of an ENS name and the `DDOC=` TXT value of a DNS name.
 
 ## Built-in providers
@@ -366,17 +367,20 @@ that tunnel.
   answers at most 4 MiB: a filename answers the file as its uploader stored it (base64 undone, gunzipped for `.gz`), a pointer or an
   `eth://` address answers the stored text, or the bytes of its base64 when asked. A name no file holds, a pointer that is not one and
   a chain without the FileStore (Hoodi) are `invalid`; a node that answers other bytes is `unavailable`. `uploadFile` and
-  `uploadFolder` plan everything first, draw ONE sheet for the whole series, and on Confirm sign exactly those transactions with
-  `ETH_0_1.signTransactions`; the call answers the progress (`sending`, with a step for each transaction, or `nothing-to-send` when the chain
-  holds it all) and the browser sends the series in the background, each transaction after the one before was mined. `uploadStatus` and
-  `uploadCancel` answer to the site that started the upload only. A folder keeps a `.ethfs-folder.json` beside its entries, for each
+  `uploadFolder` plan everything first and answer the progress (`awaiting-confirmation`, with a step for each transaction, or `nothing-to-send` when
+  the chain holds it all). The record that answer describes then draws ONE sheet for the whole series, with the time a sheet has whatever the plan
+  took, and on Confirm signs exactly those transactions with `ETH_0_1.signTransactions` and sends them in the background, each after the one before
+  was mined (`sending`); a rejection leaves it `cancelled` and a wallet that cannot sign leaves it `failed`, with nothing sent. One account holds one
+  series at a time, from its sheet to its last transaction, because the series takes the account's next nonces: the node asks the wallet for the
+  address it signs from (`ETH_0_1.getAddresses`, the only other call it makes of the wallet) and refuses another upload from it with `limit`.
+  `uploadStatus` and `uploadCancel` answer to the site that started the upload only. A folder keeps a `.ethfs-folder.json` beside its entries, for each
   folder. An upload is held in memory: a quit loses the record, not what was sent.
 - **`NAMES_0_1`** serves the `.eth` namespace while the ENS row of the person's registry is on: `resolve` asks the verifier host for the name's records, read as a load of
   the name reads them, so they come through the person's Ethereum nodes with the same CCIP-Read fence, and it answers
   records only: no Ethereum call a page chooses passes through it. The contenthash is `ownerDefault`, with the protocol it
   names (`ipfs`, `ipns`, `bzz` or `arw`); `records` holds the text records that name content (`ipfs`, `bzz`, `arw`,
-  `magnet`, `https`, `http`, `ddoc`), each value written as an address (`ipfs://<cid>`, `bzz://<reference>`,
-  `ar://<id>`, `magnet:?xt=urn:btih:<hash>`, the URL, `sha256:<hash>`). A record this build cannot read, and the `url` link a
+  `magnet`, `ethfs`, `https`, `http`, `ddoc`), each value written as an address (`ipfs://<cid>`, `bzz://<reference>`,
+  `ar://<id>`, `eth://0x<pointer>`, `magnet:?xt=urn:btih:<hash>`, the URL, `sha256:<hash>`). A record this build cannot read, and the `url` link a
   name offers, are left out. `provenance` names the node that answered and whether it proved the answer, at the oldest block
   any record was read at; a name with no record answers none, from `Orivon`, unproven, and a name that cannot be one is
   `invalid`. A test build's fixture names say `fixture` and are never proven.

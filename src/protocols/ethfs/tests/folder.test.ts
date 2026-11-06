@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { decodeStored, encodeUpload, uploaderEncoding } from '../encoding.js'
-import { FOLDER_FORMAT, FOLDER_MANIFEST, MAX_PLAN_TRANSACTIONS, planFolder } from '../folder.js'
+import { FOLDER_FORMAT, FOLDER_MANIFEST, MAX_ENTRY_NAME, MAX_FOLDER_ENTRIES, MAX_PLAN_TRANSACTIONS, planFolder } from '../folder.js'
 import type { FolderFile } from '../folder.js'
 import { readEthfsFile } from '../read.js'
 import { cachedReader } from '../reader.js'
 import { EthfsRefused } from '../refused.js'
 import { describeFile, planWrite } from '../write.js'
+import { loadTree } from '../../../../test/apps/integrations/ethfs-site/files/tree.js'
 import { FakeChain } from './chain.test-helpers.js'
 
 const CHUNK = 0x6000 - 1
@@ -30,6 +31,28 @@ async function store (chain: FakeChain, prefix: string, files: readonly FolderFi
   const plan = await planFolder(chain.reader(), { chainId: 1, prefix, files })
   for (const tx of plan.transactions) chain.execute(tx)
   return plan
+}
+
+/** The tree the EthFS site shows for a stored folder: its own reader of the manifests, over the chain a plan was sent to. */
+async function treeOf (chain: FakeChain, prefix: string): ReturnType<typeof loadTree> {
+  const read = async (target: { filename: string } | { pointer: string }): Promise<{ text: string, pointer: string }> => {
+    const stored = await readEthfsFile(chain.reader(), target)
+    return { text: new TextDecoder().decode(decodeStored(stored.bytes, { base64: true, gzip: false })), pointer: stored.filePointer }
+  }
+  return await loadTree({ read, root: { name: prefix, filename: `${prefix}/${FOLDER_MANIFEST}` } })
+}
+
+type TreeNode = Awaited<ReturnType<typeof loadTree>>
+
+/** Every node of the tree the site could not read, with why. */
+function unreadable (node: TreeNode, at = node.name): string[] {
+  return [...(node.status === 'unreadable' ? [`${at}: ${node.note}`] : []), ...node.children.flatMap((child) => unreadable(child, `${at}/${child.name}`))]
+}
+
+/** A file stored on its own, as someone who wrote the files one at a time would have. */
+async function publish (chain: FakeChain, filename: string, stored: FolderFile): Promise<void> {
+  const plan = await planWrite(chain.reader(), { chainId: 1, filename, content: stored.content, ...(stored.metadata === undefined ? {} : { metadata: stored.metadata }) })
+  for (const tx of plan.transactions) chain.execute(tx)
 }
 
 describe('describeFile', () => {
@@ -112,6 +135,56 @@ describe('a folder', () => {
     expect(await refusal(plan('p', [file('../x', 'x')]))).toBe('bad-name')
     expect(await refusal(plan('p/../q', [file('x', 'x')]))).toBe('bad-name')
     expect(await refusal(plan('p', []))).toBe('empty')
+  })
+
+  it('refuses a name in any folder that the manifest reader refuses: the manifest name, or one past 255 characters', async () => {
+    const chain = new FakeChain()
+    const plan = (files: FolderFile[]): Promise<unknown> => planFolder(chain.reader(), { chainId: 1, prefix: 'p', files })
+    const long = 'a'.repeat(MAX_ENTRY_NAME + 1)
+    expect(await refusal(plan([file(`${FOLDER_MANIFEST}/x.txt`, 'x')]))).toBe('bad-name')
+    expect(await refusal(plan([file(`a/${FOLDER_MANIFEST}/b/x.txt`, 'x')]))).toBe('bad-name')
+    expect(await refusal(plan([file(`${long}.txt`, 'x')]))).toBe('bad-name')
+    expect(await refusal(plan([file(`${long}/x.txt`, 'x')]))).toBe('bad-name')
+    expect(await refusal(plan([file(`ok/${long}/x.txt`, 'x')]))).toBe('bad-name')
+    // The limit is in UTF-16 units, as the manifest reader counts them: 128 astral characters are 256 units.
+    expect(await refusal(plan([file(`${'\u{1F600}'.repeat(128)}/x.txt`, 'x')]))).toBe('bad-name')
+    expect(await refusal(plan([file(`${'\u{1F600}'.repeat(127)}/x.txt`, 'x')]))).toBeUndefined()
+    expect(await refusal(plan([file(`${'a'.repeat(MAX_ENTRY_NAME)}/${'b'.repeat(MAX_ENTRY_NAME)}`, 'x')]))).toBeUndefined()
+  })
+
+  it('plans only manifests the site reads back, for names at the edge of what a folder keeps', async () => {
+    const chain = new FakeChain()
+    const names = [
+      'index.html', '.hidden', '..twice', 'with space.txt', 'ünïcode/ファイル.txt', 'n'.repeat(MAX_ENTRY_NAME), `${'d'.repeat(MAX_ENTRY_NAME)}/inner.txt`,
+      `${'\u{1F600}'.repeat(127)}/leaf.txt`, 'a/b/c/d/e/f.txt', `a/b/${'z'.repeat(MAX_ENTRY_NAME)}`, '.ethfs-folder.json.txt', 'x.ethfs-folder.json'
+    ]
+    const plan = await store(chain, 'edge', names.map((name) => file(name, `the text of ${name}`)))
+    expect(plan.files.filter((entry) => entry.kind === 'manifest').length).toBeGreaterThan(5)
+    const tree = await treeOf(chain, 'edge')
+    expect(unreadable(tree)).toEqual([])
+    expect(tree.children.map((child) => child.name)).toEqual(expect.arrayContaining(['index.html', '.hidden', 'a', 'n'.repeat(MAX_ENTRY_NAME), 'd'.repeat(MAX_ENTRY_NAME)]))
+  })
+
+  it('never plans a folder the site cannot read back, whatever the path', async () => {
+    const hostile = [
+      `${FOLDER_MANIFEST}/x.txt`, `a/${FOLDER_MANIFEST}/x.txt`, `a/${FOLDER_MANIFEST}`, `${'a'.repeat(300)}.txt`, `${'a'.repeat(300)}/x.txt`, `d/${'\u{1F600}'.repeat(128)}`,
+      '\u{1F600}'.repeat(128), 'a/./b', 'a//b', '..', 'a\\b', 'tab\there', 'lone\ud800surrogate', ''
+    ]
+    for (const path of hostile) {
+      const chain = new FakeChain()
+      const planned = await store(chain, 'any', [file(path, 'x')]).then(() => true, () => false)
+      if (planned) expect(unreadable(await treeOf(chain, 'any')), JSON.stringify(path)).toEqual([])
+    }
+  })
+
+  it('refuses a folder of more entries than one manifest lists, however many of its files the chain already holds', async () => {
+    const chain = new FakeChain()
+    const files = Array.from({ length: MAX_FOLDER_ENTRIES - 1 }, (_, i) => file(`f${String(i)}.txt`, `file ${String(i)}`))
+    const nested = [file('d1/x.txt', 'x'), file('d2/x.txt', 'x')]
+    for (const each of [...files, ...nested]) await publish(chain, `big/${each.path}`, each)
+    // 255 files and 2 folders are 257 entries; the transactions left are few, so only the entry count can stop it.
+    expect(await refusal(planFolder(chain.reader(), { chainId: 1, prefix: 'big', files: [...files, ...nested] }))).toBe('too-large')
+    expect(await refusal(planFolder(chain.reader(), { chainId: 1, prefix: 'big', files: [...files, nested[0] as FolderFile] }))).toBeUndefined()
   })
 
   it('refuses a prefix a different folder already took, because a filename is written once', async () => {
