@@ -214,6 +214,16 @@ describe('a payment built while sends are unresolved', () => {
     expect(spentBy(state)).toEqual([key(little)])
   })
 
+  it('is built from the coin of the send and another when that coin covers the amount but not the fee the rate asks, and from the coin of the send alone when it covers both', async () => {
+    const { r, executor, state, little } = await small()
+    const big = coinOf(r.btc.world, 20, 1_000_000)
+    r.btc.world.coins = [big, little]
+    r.btc.world.pick = pickAll
+    expect(spentBy(await pay(r, executor, BigInt(little.sats))).sort()).toEqual([key(big), key(little)].sort())
+    expect(spentBy(await pay(r, executor, BigInt(little.sats) - 5_000n))).toEqual([key(little)])
+    expect(spentBy(state)).toEqual([key(little)])
+  })
+
   it('is built again without the coins the wallet picked besides the coin of the send, when it picked without it', async () => {
     const { r, executor, little } = await small()
     const big = coinOf(r.btc.world, 20, 1_000_000)
@@ -495,6 +505,17 @@ describe('a send that stops holding back the coins of a new payment', () => {
     inPayment('a1a1a1a1a1a1a1a1', () => { ledger.track(state, true) })
     inPayment('b2b2b2b2b2b2b2b2', () => { ledger.forget(state.txid, 'a block holds a payment of yours that spends its coin') })
     expect(lines).toEqual(['[payments] payment a1a1a1a1a1a1a1a1: send #1 no longer holds back the coins of a new payment: a block holds a payment of yours that spends its coin'])
+  })
+
+  it('keeps the payment that first noted a send as its owner, whichever payment\'s step notes it again', async () => {
+    const r = rig()
+    const state = await pay(r, r.executor())
+    const lines: string[] = []
+    const ledger = createUnresolvedSends((line) => { lines.push(line) })
+    const inPayment = (id: string, run: () => void): void => { forPayment({ id: 'stub', start: async () => await Promise.reject(new Error('unused')), advance: async (each) => each, adopt: run }, id).adopt(state) }
+    inPayment('a1a1a1a1a1a1a1a1', () => { ledger.track(state, true) })
+    inPayment('b2b2b2b2b2b2b2b2', () => { ledger.track(state, true); ledger.track({ ...state, phase: 'done' }, true) })
+    expect(lines).toEqual(['[payments] payment a1a1a1a1a1a1a1a1: send #1 no longer holds back the coins of a new payment: it is done'])
   })
 
   it.each([

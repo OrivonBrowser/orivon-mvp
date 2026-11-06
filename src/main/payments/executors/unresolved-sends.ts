@@ -43,9 +43,10 @@ export type SpenderStanding = 'proved' | 'refused' | 'unknown'
 export interface UnresolvedSends {
   /**
    * Notes where a Bitcoin leg is after a step. Its coins are held while a send of it was tried (`tried`) and it is `signed` or `broadcast`, was given up as one that may
-   * still arrive, or was shown by a node after that and is not done yet; they are let go when it is done or ended otherwise.
+   * still arrive, or was shown by a node after that and is not done yet; they are let go when it is done or ended otherwise. A step whose `signal` has aborted (the person
+   * dismissed its payment, or the runner stopped) notes nothing: what it saw is no longer anyone's.
    */
-  track: (state: LegState, tried: boolean) => void
+  track: (state: LegState, tried: boolean, signal?: AbortSignal) => void
   /** Lets go of the send of a leg the person dismissed, or that was proved dead; `why` is logged when a held send was let go. */
   forget: (txid: string, why?: string) => void
   /** The sends held, with the coins each spends. */
@@ -62,8 +63,11 @@ interface Signed {
   shown: boolean
 }
 
-/** Whether a node showed the transaction of a leg in this phase; a lockup whose refund is due or done was mined. */
-const shownBy = (state: LegState): boolean => state.phase === 'confirming' || state.phase === 'done' || state.phase === 'refund-pending' || state.phase === 'refunded'
+/**
+ * Whether a node showed the transaction of a leg in this phase; a lockup whose refund is due or done was mined, and so was one that ended because a refund took its coins back (the
+ * refund spends the lockup and a block holds it). A lockup that ended otherwise, or a send that was given up, was not shown.
+ */
+const shownBy = (state: LegState): boolean => state.phase === 'confirming' || state.phase === 'done' || state.phase === 'refund-pending' || state.phase === 'refunded' || (state.phase === 'failed' && state.ending === 'lockup-refunded')
 
 const outpointOf = (input: { readonly txid: string, readonly index: number }): string => `${input.txid}:${String(input.index)}`
 
@@ -84,15 +88,15 @@ const letGoWords = (state: LegState): string => state.phase === 'done' ? 'it is 
 export function createUnresolvedSends (log: (message: string) => void = (message) => { console.warn(message) }): UnresolvedSends {
   const held = new Map<string, HeldSend>()
   const own = new Map<string, Signed>()
-  /** The payment each send belongs to, as told by the step that first noted it: a line about a send names it even when another payment's step lets it go. */
+  /** The payment each send belongs to: the one whose step first noted it, kept for good, so that a line about a send names it even when another payment's step notes it again or lets it go. */
   const owners = new Map<string, string>()
   const label = createLabels('send')
   const letGo = (txid: string, why: string): void => { log(paymentLine(owners.get(txid), `${label(txid)} no longer holds back the coins of a new payment: ${why}`)) }
   return {
-    track (state, tried) {
-      if (state.network !== 'bitcoin') return
+    track (state, tried, signal) {
+      if (state.network !== 'bitcoin' || signal?.aborted === true) return
       const payment = currentPayment()
-      if (payment !== undefined) owners.set(state.txid, payment)
+      if (payment !== undefined && !owners.has(state.txid)) owners.set(state.txid, payment)
       const outpoints = own.get(state.txid)?.outpoints ?? signedInputs(hexToBytes(state.signedHex)) ?? []
       own.set(state.txid, { outpoints, shown: shownBy(state) })
       const open = ((state.phase === 'signed' || state.phase === 'broadcast') && tried) || isUnresolvedSend(state) || isLateArrival(state)

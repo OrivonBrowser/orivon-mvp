@@ -160,7 +160,10 @@ export async function watchSend (deps: Pick<BitcoinDeps, 'now' | 'btc' | 'graces
   return endedAs(state, 'superseded')
 }
 
-/** `resend: false` leaves a transaction the node does not know unsent, for a leg that must not lock coins any more. */
+/**
+ * `resend: false` leaves a transaction the node does not know unsent, for a leg that must not lock coins any more. A `signal` that has aborted (the person dismissed the
+ * payment, or the runner stopped) sends nothing, first or again, and the leg is handed back as it was.
+ */
 export async function advanceBitcoin (deps: BitcoinDeps, state: LegState, signal: AbortSignal, options: { readonly resend?: boolean } = {}): Promise<LegState> {
   const next = await advanceOnce(deps, state, signal, options)
   // The read of what spends the coins of a send is kept only while the send is waited on.
@@ -169,7 +172,7 @@ export async function advanceBitcoin (deps: BitcoinDeps, state: LegState, signal
 }
 
 async function advanceOnce (deps: BitcoinDeps, state: LegState, signal: AbortSignal, options: { readonly resend?: boolean }): Promise<LegState> {
-  if (isAbsorbing(state.phase)) return state
+  if (isAbsorbing(state.phase) || signal.aborted) return state
   const raw = hexToBytes(state.signedHex)
   let current = state
   // Whether a send was made in this step, taken or timed out: the same bytes are not sent again in it, and the leg is not called dropped in it.
@@ -200,7 +203,8 @@ async function advanceOnce (deps: BitcoinDeps, state: LegState, signal: AbortSig
     }
   }
   const confirmations = await deps.btc.confirmations(current.txid, signal).catch(() => undefined)
-  if (confirmations === undefined) return current
+  // A read that outlasted a Dismiss goes no further: the same bytes are not sent again for a payment the person let go.
+  if (confirmations === undefined || signal.aborted) return current
   if (confirmations === null) {
     // The same bytes again, before any give-up: a node that forgot the transaction takes it back, and one that knows it says so. A resend the node took, or that
     // timed out, is a send recorded: the three days and the grace count from it, and the leg is not called dropped in the step that made it.

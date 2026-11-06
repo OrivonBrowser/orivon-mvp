@@ -50,8 +50,8 @@ export function createThorchainExecutor (deps: ThorchainExecutorDeps): LegExecut
   const graces = createGraces(deps.now, deps.monotonic)
   const unresolved = deps.unresolved ?? createUnresolvedSends()
   const bitcoinFor = (ports: ThorchainPorts): Parameters<typeof startBitcoinDeposit>[0] => ({ now: deps.now, graces, ports, unresolved })
-  const tracked = <T extends LegState>(state: T): T => {
-    if (state.network === 'bitcoin') unresolved.track(state, sendRecorded(state, graces))
+  const tracked = <T extends LegState>(state: T, signal?: AbortSignal): T => {
+    if (state.network === 'bitcoin') unresolved.track(state, sendRecorded(state, graces), signal)
     return state
   }
   const ethereumFor = (ports: ThorchainPorts): Parameters<typeof startEthereumDeposit>[0] => ({ now: deps.now, graces, receiptsProvable: deps.receiptsProvable, ports, nonces })
@@ -124,7 +124,7 @@ export function createThorchainExecutor (deps: ThorchainExecutorDeps): LegExecut
     },
     async advance (state, signal) {
       try {
-        const next = tracked(await step(state, signal))
+        const next = tracked(await step(state, signal), signal)
         if (isThorchainState(next)) settleHold(nonces, next, deps.now())
         return next
       } catch (error) {
@@ -144,7 +144,7 @@ export function createThorchainExecutor (deps: ThorchainExecutorDeps): LegExecut
         return ended
       }
       const gone = await abandonBitcoin({ now: deps.now, graces, btc: ports.btc, sign: ports.sign, unresolved }, state, signal)
-      return gone === undefined ? undefined : tracked({ ...gone, swap: state.swap })
+      return gone === undefined ? undefined : tracked({ ...gone, swap: state.swap }, signal)
     },
     adopt: (state) => {
       adoptEthereum(nonces, state)

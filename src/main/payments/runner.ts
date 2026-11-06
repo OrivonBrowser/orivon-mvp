@@ -19,7 +19,7 @@ import { prepareLater, stopOfWaitingLeg } from './prepare-later.js'
 import { isTriedSend, paymentsViewOf } from './payments-view.js'
 import { problemsOf } from './runner-problems.js'
 import { fireAt, afterMs } from './runner-timers.js'
-import { adoptEnded, createSwapWatch, isEnded, letGo, recordAfterEnd, refusedAs, roomFor } from './runner-watch.js'
+import { adoptEnded, createSwapWatch, isEnded, letGo, recordAfterEnd, refusalLine, refusedAs, roomFor } from './runner-watch.js'
 import type { Problem } from './runner-problems.js'
 import { storedPaymentOf } from './stored-payment.js'
 import type { BeginResult, PaymentRunner, RunnerDeps } from './runner-types.js'
@@ -54,6 +54,8 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
   const slow = new Set<string>()
   const tabs = new Map<string, number>()
   const drivers = new Map<string, Promise<void>>()
+  /** What stops the driver of one payment: the person dismissed it. A step still waiting on a node when that happens sends nothing more and notes nothing. */
+  const halts = new Map<string, AbortController>()
   const outcomes = new Map<string, (outcome: 'paid' | 'failed') => void>()
   const finals = new Map<string, (txid: string | undefined) => void>()
   const proofs = new Map<string, (preimage: string | undefined) => void>()
@@ -271,9 +273,11 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
       next = await executor.advance(held, signal)
     } catch (error) {
       if (signal.aborted) return 'parked'
-      if (error instanceof LegError && error.kind === 'refused') { executor.release?.(held); return end(payment, at, 'check-failed') }
+      if (error instanceof LegError && error.kind === 'refused') { log(refusalLine(payment.id, error)); executor.release?.(held); return end(payment, at, 'check-failed') }
       return 'poll'
     }
+    // Dismissed while the node was asked: what the step saw is let go again, and nothing of it is kept or sent.
+    if (find(payment.id) === undefined) { executor.release?.(next); return 'parked' }
     const event = eventForPhase(stored.state, next.phase)
     if (event === undefined) {
       if (JSON.stringify(next) !== JSON.stringify(held)) commit(withLeg(payment, at, { held: next }))
@@ -331,7 +335,9 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
   }
 
   async function drive (id: string): Promise<void> {
-    const { signal } = aborter
+    const halt = new AbortController()
+    halts.set(id, halt)
+    const signal = AbortSignal.any([aborter.signal, halt.signal])
     let tries = 0
     while (!signal.aborted) {
       const payment = find(id)
@@ -350,7 +356,7 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
     if (drivers.has(id) || aborter.signal.aborted) return
     parked.delete(id)
     refundAccounts.delete(id)
-    const running = drive(id).catch((error: unknown) => { log(`[payments] a payment could not go on: ${String(error)}`) }).finally(() => { drivers.delete(id); changed() })
+    const running = drive(id).catch((error: unknown) => { log(`[payments] a payment could not go on: ${String(error)}`) }).finally(() => { drivers.delete(id); halts.delete(id); changed() })
     drivers.set(id, running)
   }
 
@@ -441,7 +447,9 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
       }
       const payment = find(id)
       if (payment === undefined || !(isEnded(payment) || payment.legs.some(isTriedSend))) return false
-      // A send that was tried and that no node shows is let go while its payment goes on: the site is told it failed, as it is when the send is given up.
+      // A send that was tried and that no node shows is let go while its payment goes on: the site is told it failed, as it is when the send is given up. Its driver, which
+      // may be waiting on a node, is stopped first, so that nothing is sent or noted for the payment once it is gone.
+      halts.get(id)?.abort()
       if (!isEnded(payment)) settle(payment)
       letGo(payment, executorFor, log)
       remove(id)

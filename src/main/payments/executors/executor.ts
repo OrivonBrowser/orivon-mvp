@@ -116,8 +116,9 @@ export interface LegExecutor {
   /** Takes back the nonce of a held state at a restart, so a payment started before the next one is mined never shares it. */
   adopt: (state: LegState) => void
   /**
-   * The runner ended a leg it holds without a step of this executor's (its state could not be saved, or a step refused it): whatever the executor kept
-   * in memory because the leg was signed and unsent is let go, so the address is not held for a leg that will never be sent.
+   * The runner ended a leg it holds without a step of this executor's (its state could not be saved, or a step refused it), or the person dismissed its payment, including
+   * while a step of it was waiting on a node: whatever the executor kept in memory because the leg was signed and unsent, or sent and not shown, is let go, so the address is
+   * not held for a leg that will never be sent, and a swap whose lockup is let go is settled.
    */
   release?: (state: LegState) => void
   /**

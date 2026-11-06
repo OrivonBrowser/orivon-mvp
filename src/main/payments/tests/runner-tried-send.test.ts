@@ -38,6 +38,43 @@ describe('a payment whose Bitcoin send was tried and that no node shows', () => 
     run.runner.stop()
   })
 
+  it('stops the step that waits on a node when it is dismissed: the step is let go again when it answers, and nothing of it is kept', async () => {
+    let open: () => void = () => {}
+    const answer = new Promise<void>((resolve) => { open = resolve })
+    let reach: () => void = () => {}
+    const reached = new Promise<void>((resolve) => { reach = resolve })
+    const run = launch([live()], {})
+    let given: AbortSignal | undefined
+    run.executor.advance = async (state, signal) => {
+      run.executor.advanced.push(state)
+      given = signal
+      reach()
+      await answer
+      return { ...state, phase: 'broadcast', broadcastAt: NOW + 1 }
+    }
+    run.runner.resume()
+    await reached
+    expect(given?.aborted).toBe(false)
+    expect(run.runner.dismiss(ID)).toBe(true)
+    expect(given?.aborted).toBe(true)
+    open()
+    await run.runner.settled()
+    expect(run.executor.advanced).toHaveLength(1)
+    expect(run.executor.released.map((state) => state.broadcastAt)).toEqual([NOW, NOW + 1])
+    expect(run.file().payments).toEqual([])
+    expect(run.runner.view().items).toEqual([])
+  })
+
+  it('logs the reason when a step is refused, without anything that could trace the payment, and ends the payment with a record', async () => {
+    const run = launch([live()], { advance: () => { throw new LegError('refused', `the signed transaction is not the one that was sent (${TXID})`) } })
+    run.runner.resume()
+    await run.runner.settled()
+    expect(run.logs).toContain(`[payments] payment ${ID}: a check refused it: the signed transaction is not the one that was sent ((left out))`)
+    expect(run.logs.join('\n')).not.toContain(TXID)
+    expect(run.executor.released.map((state) => state.txid)).toEqual([TXID])
+    expect(run.runner.problems()).toMatchObject([{ reason: 'check-failed' }])
+  })
+
   it('tells the site the payment failed when it is dismissed', async () => {
     const wait = standing()
     const run = launch([], { held: () => tried({ executor: 'fake' }), advance: (state) => state }, { delay: wait.delay })

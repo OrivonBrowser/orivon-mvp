@@ -22,6 +22,7 @@ import type { NonceLedger } from '../nonce-ledger.js'
 import { createThorchainExecutor } from '../thorchain.js'
 import type { BitcoinTransaction, DepositOutput, ThorchainPorts } from '../thorchain-ports.js'
 import type { ThorchainState } from '../thorchain-state.js'
+import type { UnresolvedSends } from '../unresolved-sends.js'
 import { BTC_ADDRESS, BTC_FUNDS, btcWorld, ETH_ADDRESS, ethWorld, NOW, PAYER } from './rig.js'
 
 export { NOW }
@@ -109,7 +110,7 @@ export function thorRig () {
     }
   }
   const facilitator = createThorchainFacilitator(deps(node, { thornode: node.reads, code: async (address, stop) => await ports.code(address, stop ?? new AbortController().signal), ethereumFees: async () => eth.world.fees, bitcoinFeeRate: async () => btc.world.rate }))
-  const executor = (nonces?: NonceLedger): ReturnType<typeof createThorchainExecutor> => createThorchainExecutor({ now: () => clock.now, monotonic: () => clock.now - clock.skew, receiptsProvable: () => settings.receiptsProvable, portsFor: () => ports, ...(nonces === undefined ? {} : { nonces }) })
+  const executor = (nonces?: NonceLedger, unresolved?: UnresolvedSends): ReturnType<typeof createThorchainExecutor> => createThorchainExecutor({ now: () => clock.now, monotonic: () => clock.now - clock.skew, receiptsProvable: () => settings.receiptsProvable, portsFor: () => ports, ...(nonces === undefined ? {} : { nonces }), ...(unresolved === undefined ? {} : { unresolved }) })
   return {
     node, eth, btc, chain, settings, clock, ports, facilitator, executor, signal: new AbortController().signal,
     async confirm (request: LegRequest, destination: string, payer: Payer = PAYER): Promise<ConfirmedLeg> {

@@ -17,6 +17,7 @@ import type { ConfirmedLeg, LegExecutor, Payer } from '../executor.js'
 import { confirmedLeg, LegError } from '../executor.js'
 import type { BtcPort, Coin, EthPort, EthReceipt, EthTransaction, Outspend, SignPort } from '../ports.js'
 import { PortError } from '../ports.js'
+import type { UnresolvedSends } from '../unresolved-sends.js'
 
 export const NOW = 1_800_000_000_000
 export const PAYER: Payer = { origin: 'https://shop.eth', sender: 7 }
@@ -162,15 +163,17 @@ export function btcWorld (): { world: BtcWorld, port: BtcPort, sign: Pick<SignPo
     address: async () => BTC_ADDRESS,
     coins: async () => world.coins,
     feeRate: async () => world.rate,
-    build: async (outputs, _rate, coins) => {
+    build: async (outputs, rate, coins) => {
       const paid = outputs.reduce((sum, output) => sum + BigInt(output.amountSats), 0n)
       const first = outputs[0]
       const destination = first === undefined ? other.script : world.payTo(other.script)
       const spent = world.pick(coins, paid)
       const funds = spent.length === 0 ? BTC_FUNDS : spent.reduce((sum, coin) => sum + BigInt(coin.sats), 0n)
-      if (funds < paid) throw new LegError('refused', 'the wallet cannot cover the payment from these coins')
-      // The fake wallet charges `feeSats`, or what the coins leave over when that is less, so that coins which barely cover a payment still build one.
-      const fee = funds - paid < world.feeSats ? funds - paid : world.feeSats
+      // The fee the rate asks of a payment with no change output: 11 virtual bytes of frame, 68 for each input and 9 and the script for the payee.
+      const real = BigInt(Math.ceil(rate * (11 + 68 * Math.max(spent.length, 1) + 9 + destination.length)))
+      if (funds < paid + real) throw new LegError('refused', 'the wallet cannot cover the payment from these coins')
+      // The wallet charges `feeSats`, or what the coins leave over when that is less, and never less than the fee the rate asks: coins that leave less than that cannot build the payment.
+      const fee = funds - paid < world.feeSats ? (funds - paid > real ? funds - paid : real) : world.feeSats > real ? world.feeSats : real
       const tx = new Transaction({ allowUnknownOutputs: true, allowUnknownInputs: true, lockTime: 0, disableScriptCheck: true })
       for (const coin of spent.length === 0 ? [fundedCoin(1)] : spent) {
         const made = funding([{ script: own.script, amount: BigInt(coin.sats) }], world.salts.get(coin.txid) ?? 1)
@@ -284,8 +287,8 @@ export interface Rig {
   readonly origins: string[]
   /** The wall clock the executors read, from `NOW`, and how far it is stepped from the monotonic clock (`now - skew`): a test moves `now` to let time pass, and `now` with `skew` to step the wall clock alone. */
   readonly clock: { now: number, skew: number }
-  /** A fresh executor over the same worlds: what the browser has after a restart. */
-  executor: () => LegExecutor
+  /** A fresh executor over the same worlds: what the browser has after a restart. `unresolved` is the ledger of sends it keeps, for a test to look into. */
+  executor: (unresolved?: UnresolvedSends) => LegExecutor
   confirm: (request: LegRequest, destination: string, payer?: Payer) => Promise<ConfirmedLeg>
   signal: AbortSignal
 }
@@ -306,7 +309,7 @@ export function rig (): Rig {
   })
   return {
     settings, eth, btc, facilitator, origins, clock, signal: new AbortController().signal,
-    executor: () => createDirectTransferExecutor({ now: () => clock.now, monotonic: () => clock.now - clock.skew, testNetworks: () => settings.testNetworks, receiptsProvable: () => settings.receiptsProvable, portsFor: (origin) => { origins.push(origin); return { eth: eth.port, btc: btc.port, sign: { ...eth.sign, ...btc.sign } } } }),
+    executor: (unresolved) => createDirectTransferExecutor({ now: () => clock.now, monotonic: () => clock.now - clock.skew, testNetworks: () => settings.testNetworks, receiptsProvable: () => settings.receiptsProvable, portsFor: (origin) => { origins.push(origin); return { eth: eth.port, btc: btc.port, sign: { ...eth.sign, ...btc.sign } } }, ...(unresolved === undefined ? {} : { unresolved }) }),
     async confirm (request, destination, payer = PAYER) {
       const [quoted] = await facilitator.quote(request)
       const checked = checkQuotedLeg(quoted, request, facilitator, NOW, { maxQuoteLifetimeMs: 300_000 })

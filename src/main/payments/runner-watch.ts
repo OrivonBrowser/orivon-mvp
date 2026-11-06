@@ -142,13 +142,19 @@ export function createSwapWatch (context: SwapWatchContext): SwapWatch {
     const event = eventForWatchedPhase(next.phase)
     if (event === undefined) {
       if (next.phase === 'failed' && next.ending !== held.ending) {
-        if (context.commit({ ...payment, legs: payment.legs.map((leg, index) => index === at ? { ...leg, held: next } : leg) })) log(`[payments] payment ${id}: ${next.failure ?? 'the leg ended'}`)
+        if (context.commit({ ...payment, legs: payment.legs.map((leg, index) => index === at ? { ...leg, held: next } : leg) })) {
+          // The executor is told of what the chain showed, as it is of a leg at the start of a launch: a lockup a refund took back was mined, and the coins it spent are spent.
+          executor.adopt(next)
+          log(`[payments] payment ${id}: ${next.failure ?? 'the leg ended'}`)
+        }
       }
       return
     }
     const { stop: _stopped, ...rest } = now
     const reopened: StoredPayment = { ...payment, legs: payment.legs.map((leg, index) => index === at ? { ...rest, state: stepWatched(event), held: next, since: context.now() } : leg) }
     if (!context.commit(reopened)) { context.restore(payment); return }
+    // The reopened leg is told to the executor at once: a node shows the transaction of the lockup now, and a send that shares a coin with it can never be mined.
+    executor.adopt(next)
     log(`[payments] payment ${id}: ${event === 'finished' ? 'the watch found the swap paid' : event === 'seen' ? 'a node now shows its Bitcoin transaction, which the site was told had failed, so the payment goes on' : 'the watch found the coins of the lockup on the chain, and their refund is due'}`)
     if (event === 'finished') context.settle(reopened)
     else context.start(id)

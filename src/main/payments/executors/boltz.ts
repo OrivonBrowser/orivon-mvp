@@ -208,7 +208,7 @@ export function createBoltzExecutor (deps: BoltzExecutorDeps): LegExecutor {
 
   async function advance (state: LegState, signal: AbortSignal): Promise<LegState> {
     const next = await step(state, signal)
-    unresolved.track(next, sendRecorded(next, graces))
+    unresolved.track(next, sendRecorded(next, graces), signal)
     return next
   }
 
@@ -490,7 +490,14 @@ export function createBoltzExecutor (deps: BoltzExecutorDeps): LegExecutor {
     start,
     advance,
     adopt: (state) => { if (state.executor === BOLTZ_EXECUTOR_ID) unresolved.track(state, sendRecorded(state, graces)) },
-    release: (state) => { if (state.executor === BOLTZ_EXECUTOR_ID) unresolved.forget(state.txid) },
+    release: (state) => {
+      if (state.executor !== BOLTZ_EXECUTOR_ID) return
+      unresolved.forget(state.txid)
+      // A lockup the runner lets go (the person dismissed its payment, or nothing of it was sent) is no longer refunded by Orivon: its swap is settled, so that the file of swaps
+      // does not keep a refundable record for ever and the watch of a dismissed lockup does not come back.
+      const kept = keptAt(state.expected.to)
+      if (kept !== null) deps.swaps.settle(kept.record.id)
+    },
     abandon,
     refund,
     watch: createLockupWatch({ portsFor: deps.portsFor, settle: (id) => { deps.swaps.settle(id) }, log, label, keptAt, lockupOf, spendOf, claimed, superseded: async (state, ports, signal) => await supersededSend(bitcoinOf(ports), state, signal) === true })
