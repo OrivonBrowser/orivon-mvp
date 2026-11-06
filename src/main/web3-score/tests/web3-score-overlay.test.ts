@@ -28,6 +28,16 @@ describe('the Web3 Score card', () => {
     for (const bad of [{ level: 9 }, { level: '2' }, 'x', null, []]) expect(thisSiteOf(bad), JSON.stringify(bad)).toBeUndefined()
   })
 
+  it('carries the look of a judged level, read again, and none for a level this browser observed', () => {
+    const added = { id: 'audited', label: 'Audited', tone: '#2563eb', ink: { light: '#1e3a8a', dark: '#bfdbfe' }, icon: undefined, note: undefined }
+    const look = { by: 'Attila', level: 4 as const, graded: undefined, added }
+    expect(thisSiteOf({ level: 4, look })?.look).toEqual(look)
+    expect(thisSiteOf({ level: 2, unscored: true, look })?.look).toBeUndefined()
+    expect(thisSiteOf({ level: 1, unprotected: true, look })?.look).toBeUndefined()
+    expect(thisSiteOf({ level: 4, look: { ...look, added: { ...added, tone: 'red' } } })?.look).toBeUndefined()
+    expect(thisSiteOf({ level: 4, look: 'x' })?.look).toBeUndefined()
+  })
+
   it('opens the official docs at the .eth name for "How scores work", and closes', () => {
     const { handler, createTab, close } = attach()
     handler.request({ type: 'learn' })

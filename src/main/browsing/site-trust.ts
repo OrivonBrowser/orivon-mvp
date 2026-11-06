@@ -13,10 +13,13 @@ import { deliveryLadder } from '../../trust/delivery-ladder.js'
 import type { DeliveryLadderResult, DeliveryLevel, PinCoverageEvidence } from '../../trust/delivery-ladder.js'
 import { ddocVerdict } from '../../trust/ddoc.js'
 import type { DdocVerdict, PublishedTree } from '../../trust/ddoc.js'
-import { displayedLevel, isContentAddressed, websiteLevel } from '../../trust/website-level.js'
+import { displayedLevel, isContentAddressed, isScoreLevel, websiteLevel } from '../../trust/website-level.js'
 import { UNRATED_SOURCE_LEVEL } from '../../trust/website-level.js'
 import type { ScoreLevel, SourceCap, WebsiteLevel } from '../../trust/website-level.js'
 import { evaluationListsNames, scoreIdOf } from '../../trust/score-provider.js'
+import { NO_MARKS, lookOf } from '../../trust/provider-marks.js'
+import type { MarksLookup } from '../../trust/provider-marks.js'
+import type { ProviderLook } from '../../trust/provider-look.js'
 import { domainBinding, judgedLevelCounts } from '../../trust/domain-binding.js'
 import type { DomainBinding, HomeFacts } from '../../trust/domain-binding.js'
 import { judgedLevelCountsAt, nameBinding } from '../../trust/name-binding.js'
@@ -57,6 +60,15 @@ export interface SiteTrust {
   readonly mix: Mix
   /** `displayedLevel` is that provider's judged Level 3 or 4, not what this browser observed. */
   readonly judgedShown: boolean
+  /**
+   * How the provider whose verdict is counted here draws it (`../../trust/provider-marks.ts`): its restyle of the graded mark
+   * and the mark its evaluation names. `undefined` when it draws nothing of its own, and whenever the level is not its
+   * judgement: a developer override, a verdict counted at another address, or none at all. It changes how a mark looks and
+   * nothing else: the shield, the level, what a mix unlocks and the cap a source puts on the page follow `displayedLevel`.
+   */
+  readonly look: ProviderLook | undefined
+  /** The marks of the provider that judged this page are being asked for the first time: asking again soon gets its look. */
+  readonly markPending: boolean
   /**
    * Where the evaluation counts this page, when it lists names (`../../trust/name-binding.ts`); `undefined`
    * when it lists none and the manifest decides (`binding` below), or when nothing was judged.
@@ -112,6 +124,10 @@ export interface Web3Score {
   readonly noProvider: boolean
   /** The provider was asked and did not answer (and nothing it said earlier is kept): the tooltip says so instead of "no score yet", and the shield asks again later. */
   readonly unreachable: boolean
+  /** How the provider that judged the page draws its verdict; absent when it draws nothing of its own. Never set for Web?, Unprotected or an observed level. */
+  readonly look?: ProviderLook
+  /** The provider's marks are being asked for the first time, so the mark is drawn with Orivon's own until they arrive. */
+  readonly markPending: boolean
   /** The page came over plain HTTP from `server`, with nothing checking it: the mark reads "Unprotected". */
   readonly unprotected: boolean
   /** The host of the web server the page came from, when it did. */
@@ -135,6 +151,8 @@ export function web3Score (trust: SiteTrust | null): Web3Score | null {
     delivery: trust.displayedDelivery,
     deliveryOverridden: trust.deliveryOverride !== undefined,
     localDev: trust.ddoc.status === 'local-dev',
+    ...(trust.look !== undefined && { look: trust.look }),
+    markPending: trust.markPending,
     unscored: !overridden && trust.displayedLevel === 2 && trust.judged.status !== 'judged',
     unprotected: !overridden && trust.displayedLevel === 1 && trust.server?.protected === false,
     server: trust.server?.host,
@@ -220,6 +238,8 @@ export function buildSiteTrust (
     judged: { status: 'off' },
     mix: NO_MIX,
     judgedShown: false,
+    look: undefined,
+    markPending: false,
     nameBinding: undefined,
     binding: 'not-applicable',
     homeDomain: undefined,
@@ -288,7 +308,7 @@ export function listsNames (verdict: ProviderVerdict): boolean {
  * on the trust for the page to explain, and the displayed level is what this browser observed.
  * `judged` is the verdict of the provider whose level the mix shows (`../../trust/score-mix.ts`).
  */
-export function withProviderVerdict (trust: SiteTrust, judged: ProviderVerdict, placement: Placement, mix: Mix = NO_MIX, sourceCap?: SourceCap): SiteTrust {
+export function withProviderVerdict (trust: SiteTrust, judged: ProviderVerdict, placement: Placement, mix: Mix = NO_MIX, sourceCap?: SourceCap, marks: MarksLookup = NO_MARKS): SiteTrust {
   const judgedLevel = judged.status === 'judged' ? judged.evaluation.trustlessity.level : undefined
   const names = judged.status === 'judged' ? judged.evaluation.names : []
   const bound = placement.rule === 'names' ? nameBinding(names, placement.at) : undefined
@@ -297,11 +317,17 @@ export function withProviderVerdict (trust: SiteTrust, judged: ProviderVerdict, 
   const shown = displayedLevel(trust.level.level, trust.levelOverride, counted ? judgedLevel : undefined, sourceCap)
   const observedOrOverride = displayedLevel(trust.level.level, trust.levelOverride)
   const home = placement.rule === 'home' ? placement.home : undefined
+  // The provider draws only a verdict that counts at this address and that nothing overrode: a level this browser observed
+  // is drawn with Orivon's own marks.
+  const drawnLevel = judged.status === 'judged' && counted && trust.levelOverride === undefined && judgedLevel !== undefined && isScoreLevel(judgedLevel) ? judgedLevel : undefined
+  const look = drawnLevel !== undefined && judged.status === 'judged' ? lookOf(judged.provider.name, marks.marks, judged.evaluation.mark, drawnLevel, shown) : undefined
   return {
     ...trust,
     judged,
     mix,
     judgedShown: shown !== observedOrOverride,
+    look,
+    markPending: drawnLevel !== undefined && marks.pending,
     sourceCap,
     cappedBySource: shown < uncapped,
     judgedElsewhere: judged.status === 'judged' && !counted &&

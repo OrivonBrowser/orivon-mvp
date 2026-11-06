@@ -13,7 +13,8 @@ export class FakeNode {
   style = {
     props: new Map<string, string>(),
     setProperty: (name: string, value: string): void => { this.style.props.set(name, value) },
-    getPropertyValue: (name: string): string => this.style.props.get(name) ?? ''
+    getPropertyValue: (name: string): string => this.style.props.get(name) ?? '',
+    removeProperty: (name: string): void => { this.style.props.delete(name) }
   }
 
   classList = {
