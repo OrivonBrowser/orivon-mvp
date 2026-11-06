@@ -19,60 +19,84 @@ describe('LoadProgressStore: the steps kept for the loading screen', () => {
     const store = new LoadProgressStore()
     const watched = vi.fn()
     const other = vi.fn()
-    store.onLoadProgress('a.eth', 'https://a.eth', watched)
-    store.onLoadProgress('a.eth', 'https://b.example', other)
-    store.record('a.eth', 'https://a.eth', loadAt(10))
-    store.record('a.eth', 'https://a.eth', loadAt(10, { steps: [NAME, CONTENT] }))
+    store.onLoadProgress('a.eth', 'https://a.eth', 'direct', watched)
+    store.onLoadProgress('a.eth', 'https://b.example', 'direct', other)
+    store.record('a.eth', 'https://a.eth', 'direct', loadAt(10))
+    store.record('a.eth', 'https://a.eth', 'direct', loadAt(10, { steps: [NAME, CONTENT] }))
     expect(watched).toHaveBeenCalledTimes(2)
     expect(watched).toHaveBeenLastCalledWith(loadAt(10, { steps: [NAME, CONTENT] }))
     expect(other).not.toHaveBeenCalled()
-    expect(store.latest('a.eth', 'https://a.eth')?.steps).toHaveLength(2)
-    expect(store.latest('a.eth', 'https://b.example')).toBeUndefined()
-    expect(store.latest('b.eth', 'https://a.eth')).toBeUndefined()
+    expect(store.latest('a.eth', 'https://a.eth', 'direct')?.steps).toHaveLength(2)
+    expect(store.latest('a.eth', 'https://b.example', 'direct')).toBeUndefined()
+    expect(store.latest('b.eth', 'https://a.eth', 'direct')).toBeUndefined()
+  })
+
+  it('keeps the same name opened over two routes as two loads, each told to those who watch its route', () => {
+    const store = new LoadProgressStore()
+    const direct = vi.fn()
+    const tunnelled = vi.fn()
+    store.onLoadProgress('a.eth', 'https://a.eth', 'direct', direct)
+    store.onLoadProgress('a.eth', 'https://a.eth', 'nym', tunnelled)
+    store.record('a.eth', 'https://a.eth', 'nym', loadAt(10))
+    expect(direct).not.toHaveBeenCalled()
+    expect(tunnelled).toHaveBeenCalledTimes(1)
+    store.record('a.eth', 'https://a.eth', 'direct', loadAt(5, { steps: [NAME, CONTENT] }))
+    expect(direct).toHaveBeenCalledTimes(1)
+    expect(store.latest('a.eth', 'https://a.eth', 'direct')?.steps).toHaveLength(2)
+    expect(store.latest('a.eth', 'https://a.eth', 'nym')?.steps).toHaveLength(1)
+    expect(store.latest('a.eth', 'https://a.eth', 'socks5')).toBeUndefined()
+  })
+
+  it('does not let a load over one route end, or pass for late, a load over another', () => {
+    const store = new LoadProgressStore()
+    store.record('a.eth', 'https://a.eth', 'nym', ended(100))
+    store.record('a.eth', 'https://a.eth', 'direct', loadAt(10))
+    expect(store.latest('a.eth', 'https://a.eth', 'direct')?.ended).toBeUndefined()
+    expect(store.latest('a.eth', 'https://a.eth', 'nym')?.ended).toBe('loaded')
   })
 
   it('tells a watcher that arrives late what is kept, and stops telling it after it unsubscribes', async () => {
     const store = new LoadProgressStore()
-    store.record('a.eth', 'https://a.eth', loadAt(10))
+    store.record('a.eth', 'https://a.eth', 'direct', loadAt(10))
     const late = vi.fn()
-    const off = store.onLoadProgress('a.eth', 'https://a.eth', late)
+    const off = store.onLoadProgress('a.eth', 'https://a.eth', 'direct', late)
     await Promise.resolve()
     expect(late).toHaveBeenCalledWith(loadAt(10))
     off()
     off()
-    store.record('a.eth', 'https://a.eth', loadAt(10, { steps: [NAME, CONTENT] }))
+    store.record('a.eth', 'https://a.eth', 'direct', loadAt(10, { steps: [NAME, CONTENT] }))
     expect(late).toHaveBeenCalledTimes(1)
   })
 
   it('lets a watcher unsubscribe on the first steps it is told, the load that ended being kept', async () => {
     const store = new LoadProgressStore()
-    store.record('a.eth', 'https://a.eth', ended(10))
+    store.record('a.eth', 'https://a.eth', 'direct', ended(10))
     const heard: LoadSteps[] = []
-    const off = store.onLoadProgress('a.eth', 'https://a.eth', (steps) => {
+    const off = store.onLoadProgress('a.eth', 'https://a.eth', 'direct', (steps) => {
       heard.push(steps)
       if (steps.ended !== undefined) off()
     })
     await Promise.resolve()
     expect(heard).toEqual([ended(10)])
-    store.record('a.eth', 'https://a.eth', loadAt(20))
+    store.record('a.eth', 'https://a.eth', 'direct', loadAt(20))
     expect(heard).toHaveLength(1)
   })
 
   it('does not tell a watcher that unsubscribed before the kept steps reach it', async () => {
     const store = new LoadProgressStore()
-    store.record('a.eth', 'https://a.eth', loadAt(10))
+    store.record('a.eth', 'https://a.eth', 'direct', loadAt(10))
     const late = vi.fn()
-    store.onLoadProgress('a.eth', 'https://a.eth', late)()
+    store.onLoadProgress('a.eth', 'https://a.eth', 'direct', late)()
     await Promise.resolve()
     expect(late).not.toHaveBeenCalled()
   })
 
   it('tells a new watcher the steps as they are when it is told, not as they were when it subscribed', async () => {
     const store = new LoadProgressStore()
-    store.record('a.eth', 'https://a.eth', loadAt(10))
+    store.record('a.eth', 'https://a.eth', 'direct', loadAt(10))
     const heard: LoadSteps[] = []
-    store.onLoadProgress('a.eth', 'https://a.eth', (steps) => { heard.push(steps) })
-    store.record('a.eth', 'https://a.eth', ended(10))
+    store.onLoadProgress('a.eth', 'https://a.eth', 'direct', (steps) => { heard.push(steps) })
+    store.record('a.eth', 'https://a.eth', 'direct', ended(10))
     await Promise.resolve()
     expect(heard[0]).toEqual(ended(10))
     expect(heard.at(-1)).toEqual(ended(10))
@@ -81,60 +105,60 @@ describe('LoadProgressStore: the steps kept for the loading screen', () => {
   it('does not let a watcher that throws keep the others from being told', () => {
     const store = new LoadProgressStore()
     const heard = vi.fn()
-    store.onLoadProgress('a.eth', 'https://a.eth', () => { throw new Error('a window is gone') })
-    store.onLoadProgress('a.eth', 'https://a.eth', heard)
-    expect(() => { store.record('a.eth', 'https://a.eth', loadAt(10)) }).not.toThrow()
+    store.onLoadProgress('a.eth', 'https://a.eth', 'direct', () => { throw new Error('a window is gone') })
+    store.onLoadProgress('a.eth', 'https://a.eth', 'direct', heard)
+    expect(() => { store.record('a.eth', 'https://a.eth', 'direct', loadAt(10)) }).not.toThrow()
     expect(heard).toHaveBeenCalledTimes(1)
   })
 
   it('keeps a load that is going however long it takes, and one that ended for a minute', () => {
     const clock = clockOf()
     const store = new LoadProgressStore(clock.read)
-    store.record('going.eth', 'https://going.eth', loadAt(10))
-    store.record('done.eth', 'https://done.eth', ended(10))
+    store.record('going.eth', 'https://going.eth', 'direct', loadAt(10))
+    store.record('done.eth', 'https://done.eth', 'direct', ended(10))
     clock.now += KEPT_AFTER_END_MS - 1
-    expect(store.latest('done.eth', 'https://done.eth')?.ended).toBe('loaded')
+    expect(store.latest('done.eth', 'https://done.eth', 'direct')?.ended).toBe('loaded')
     clock.now += 1
-    expect(store.latest('done.eth', 'https://done.eth')).toBeUndefined()
+    expect(store.latest('done.eth', 'https://done.eth', 'direct')).toBeUndefined()
     clock.now += 60 * KEPT_AFTER_END_MS
-    expect(store.latest('going.eth', 'https://going.eth')).toBeDefined()
+    expect(store.latest('going.eth', 'https://going.eth', 'direct')).toBeDefined()
   })
 
   it('forgets what ended a minute ago when the next load is recorded, so nothing waits for a reader to free it', async () => {
     const clock = clockOf()
     const store = new LoadProgressStore(clock.read)
-    store.record('done.eth', 'https://done.eth', ended(10))
+    store.record('done.eth', 'https://done.eth', 'direct', ended(10))
     clock.now += KEPT_AFTER_END_MS
-    store.record('next.eth', 'https://next.eth', loadAt(20))
+    store.record('next.eth', 'https://next.eth', 'direct', loadAt(20))
     const late = vi.fn()
-    store.onLoadProgress('done.eth', 'https://done.eth', late)
+    store.onLoadProgress('done.eth', 'https://done.eth', 'direct', late)
     await Promise.resolve()
     expect(late).not.toHaveBeenCalled()
   })
 
   it('keeps at most 64 loads, the longest unheard of dropped first', () => {
     const store = new LoadProgressStore()
-    for (let index = 0; index < MAX_KEPT_LOADS + 10; index++) store.record(`n${String(index)}.eth`, 'https://p.example', loadAt(index))
-    expect(store.latest('n0.eth', 'https://p.example')).toBeUndefined()
-    expect(store.latest('n9.eth', 'https://p.example')).toBeUndefined()
-    expect(store.latest('n10.eth', 'https://p.example')).toBeDefined()
-    expect(store.latest(`n${String(MAX_KEPT_LOADS + 9)}.eth`, 'https://p.example')).toBeDefined()
-    store.record('n10.eth', 'https://p.example', loadAt(500))
-    store.record('another.eth', 'https://p.example', loadAt(600))
-    expect(store.latest('n10.eth', 'https://p.example')).toBeDefined()
-    expect(store.latest('n11.eth', 'https://p.example')).toBeUndefined()
+    for (let index = 0; index < MAX_KEPT_LOADS + 10; index++) store.record(`n${String(index)}.eth`, 'https://p.example', 'direct', loadAt(index))
+    expect(store.latest('n0.eth', 'https://p.example', 'direct')).toBeUndefined()
+    expect(store.latest('n9.eth', 'https://p.example', 'direct')).toBeUndefined()
+    expect(store.latest('n10.eth', 'https://p.example', 'direct')).toBeDefined()
+    expect(store.latest(`n${String(MAX_KEPT_LOADS + 9)}.eth`, 'https://p.example', 'direct')).toBeDefined()
+    store.record('n10.eth', 'https://p.example', 'direct', loadAt(500))
+    store.record('another.eth', 'https://p.example', 'direct', loadAt(600))
+    expect(store.latest('n10.eth', 'https://p.example', 'direct')).toBeDefined()
+    expect(store.latest('n11.eth', 'https://p.example', 'direct')).toBeUndefined()
   })
 
   it('keeps the newer load when a message of an older one arrives late, and an ended load when the same one is told again', () => {
     const store = new LoadProgressStore()
-    store.record('a.eth', 'https://a.eth', loadAt(50, { steps: [NAME, CONTENT] }))
-    store.record('a.eth', 'https://a.eth', loadAt(40))
-    expect(store.latest('a.eth', 'https://a.eth')?.startedAt).toBe(50)
-    store.record('a.eth', 'https://a.eth', ended(50))
-    store.record('a.eth', 'https://a.eth', loadAt(50, { steps: [NAME] }))
-    expect(store.latest('a.eth', 'https://a.eth')?.ended).toBe('loaded')
-    store.record('a.eth', 'https://a.eth', loadAt(60))
-    expect(store.latest('a.eth', 'https://a.eth')?.ended).toBeUndefined()
+    store.record('a.eth', 'https://a.eth', 'direct', loadAt(50, { steps: [NAME, CONTENT] }))
+    store.record('a.eth', 'https://a.eth', 'direct', loadAt(40))
+    expect(store.latest('a.eth', 'https://a.eth', 'direct')?.startedAt).toBe(50)
+    store.record('a.eth', 'https://a.eth', 'direct', ended(50))
+    store.record('a.eth', 'https://a.eth', 'direct', loadAt(50, { steps: [NAME] }))
+    expect(store.latest('a.eth', 'https://a.eth', 'direct')?.ended).toBe('loaded')
+    store.record('a.eth', 'https://a.eth', 'direct', loadAt(60))
+    expect(store.latest('a.eth', 'https://a.eth', 'direct')?.ended).toBeUndefined()
   })
 })
 
@@ -145,21 +169,21 @@ describe('LoadProgressStore: the host that ran the loads is gone', () => {
     const clock = clockOf()
     clock.now = 1_700_000_005_000
     const store = new LoadProgressStore(clock.read)
-    store.record('going.eth', 'https://going.eth', loadAt(1_700_000_000_000, { steps: [NAME, going] }))
-    store.record('done.eth', 'https://done.eth', ended(1_700_000_001_000))
+    store.record('going.eth', 'https://going.eth', 'direct', loadAt(1_700_000_000_000, { steps: [NAME, going] }))
+    store.record('done.eth', 'https://done.eth', 'direct', ended(1_700_000_001_000))
     store.failRunning()
-    const stopped = store.latest('going.eth', 'https://going.eth')
+    const stopped = store.latest('going.eth', 'https://going.eth', 'direct')
     expect(stopped?.ended).toBe('failed')
     expect(stopped?.steps[0]).toEqual(NAME)
     expect(stopped?.steps[1]).toEqual({ stage: 'content', by: "Orivon's IPFS node", label: 'Loading the content', state: 'failed', detail: 'stopped', startedMs: 800, endedMs: 5000 })
-    expect(store.latest('done.eth', 'https://done.eth')).toEqual(ended(1_700_000_001_000))
+    expect(store.latest('done.eth', 'https://done.eth', 'direct')).toEqual(ended(1_700_000_001_000))
   })
 
   it('tells the watchers of a stopped load, and tells a report it, once', () => {
     const store = new LoadProgressStore(() => 1_700_000_005_000)
-    store.record('going.eth', 'https://going.eth', loadAt(1_700_000_000_000, { steps: [NAME, going] }))
+    store.record('going.eth', 'https://going.eth', 'direct', loadAt(1_700_000_000_000, { steps: [NAME, going] }))
     const heard = vi.fn()
-    store.onLoadProgress('going.eth', 'https://going.eth', heard)
+    store.onLoadProgress('going.eth', 'https://going.eth', 'direct', heard)
     store.failRunning()
     store.failRunning()
     expect(heard).toHaveBeenCalledTimes(1)
@@ -171,29 +195,29 @@ describe('LoadProgressStore: the host that ran the loads is gone', () => {
     const clock = clockOf()
     clock.now = 1_700_000_000_100
     const store = new LoadProgressStore(clock.read)
-    store.record('going.eth', 'https://going.eth', loadAt(1_700_000_000_000, { steps: [{ ...going, startedMs: 5000 }] }))
+    store.record('going.eth', 'https://going.eth', 'direct', loadAt(1_700_000_000_000, { steps: [{ ...going, startedMs: 5000 }] }))
     store.failRunning()
-    expect(store.latest('going.eth', 'https://going.eth')?.steps[0]?.endedMs).toBe(5000)
+    expect(store.latest('going.eth', 'https://going.eth', 'direct')?.steps[0]?.endedMs).toBe(5000)
     clock.now += KEPT_AFTER_END_MS
-    expect(store.latest('going.eth', 'https://going.eth')).toBeUndefined()
+    expect(store.latest('going.eth', 'https://going.eth', 'direct')).toBeUndefined()
   })
 
   it('leaves a step that asks as it was, as the load\'s own end does', () => {
     const store = new LoadProgressStore(() => 1_700_000_005_000)
     const asking: LoadStep = { ...going, state: 'asking', detail: 'waiting for your answer' }
     delete (asking as { fraction?: number }).fraction
-    store.record('ask.eth', 'https://ask.eth', loadAt(1_700_000_000_000, { steps: [NAME, asking] }))
+    store.record('ask.eth', 'https://ask.eth', 'direct', loadAt(1_700_000_000_000, { steps: [NAME, asking] }))
     store.failRunning()
-    expect(store.latest('ask.eth', 'https://ask.eth')?.steps[1]).toEqual(asking)
-    expect(store.latest('ask.eth', 'https://ask.eth')?.ended).toBe('failed')
+    expect(store.latest('ask.eth', 'https://ask.eth', 'direct')?.steps[1]).toEqual(asking)
+    expect(store.latest('ask.eth', 'https://ask.eth', 'direct')?.ended).toBe('failed')
   })
 })
 
 describe('LoadProgressStore: the loads a report tells', () => {
   it('lists the last 20 loads that ended, newest first, and none that is going', () => {
     const store = new LoadProgressStore()
-    store.record('going.eth', 'https://going.eth', loadAt(1))
-    for (let index = 0; index < REPORTED_LOADS + 5; index++) store.record(`n${String(index)}.eth`, `https://n${String(index)}.eth`, ended(100 + index, index % 2 === 0 ? 'loaded' : 'failed'))
+    store.record('going.eth', 'https://going.eth', 'direct', loadAt(1))
+    for (let index = 0; index < REPORTED_LOADS + 5; index++) store.record(`n${String(index)}.eth`, `https://n${String(index)}.eth`, 'direct', ended(100 + index, index % 2 === 0 ? 'loaded' : 'failed'))
     const readings = store.readings()
     expect(readings).toHaveLength(REPORTED_LOADS)
     expect(readings[0]?.outcome).toBe('loaded')
@@ -202,16 +226,16 @@ describe('LoadProgressStore: the loads a report tells', () => {
 
   it('tells one load once, however many times its end is told', () => {
     const store = new LoadProgressStore()
-    store.record('a.eth', 'https://a.eth', ended(10))
-    store.record('a.eth', 'https://a.eth', ended(10))
-    store.record('a.eth', 'https://a.eth', ended(11, 'failed'))
+    store.record('a.eth', 'https://a.eth', 'direct', ended(10))
+    store.record('a.eth', 'https://a.eth', 'direct', ended(10))
+    store.record('a.eth', 'https://a.eth', 'direct', ended(11, 'failed'))
     expect(store.readings().map((reading) => reading.outcome)).toEqual(['failed', 'loaded'])
   })
 
   it('names the kind of name and never the name: not the host, not the partition, not a line a step said', () => {
     const store = new LoadProgressStore()
-    store.record('vitalik.eth', 'https://vitalik.eth', ended(10))
-    store.record('bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi.ipfs.orivon', 'https://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi.ipfs.orivon', ended(11))
+    store.record('vitalik.eth', 'https://vitalik.eth', 'direct', ended(10))
+    store.record('bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi.ipfs.orivon', 'https://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi.ipfs.orivon', 'direct', ended(11))
     const readings = store.readings()
     expect(readings.map((reading) => reading.namespace)).toEqual(['ipfs:', '.eth'])
     const text = JSON.stringify(readings)
@@ -220,7 +244,7 @@ describe('LoadProgressStore: the loads a report tells', () => {
 
   it('tells how each step ended and how long it took, and the load in all', () => {
     const store = new LoadProgressStore()
-    store.record('vitalik.eth', 'https://vitalik.eth', ended(10))
+    store.record('vitalik.eth', 'https://vitalik.eth', 'direct', ended(10))
     expect(store.readings()[0]).toEqual({
       namespace: '.eth',
       outcome: 'loaded',
@@ -236,15 +260,15 @@ describe('LoadProgressStore: the loads a report tells', () => {
   it('counts a step that was still going when the load ended up to the end of the load', () => {
     const store = new LoadProgressStore()
     const going: LoadStep = { stage: 'content', by: "Orivon's IPFS node", label: 'Loading the content', state: 'running', startedMs: 800 }
-    store.record('vitalik.eth', 'https://vitalik.eth', loadAt(10, { steps: [NAME, { ...going }, { ...CONTENT, startedMs: 800, endedMs: 4000 }], ended: 'failed' }))
+    store.record('vitalik.eth', 'https://vitalik.eth', 'direct', loadAt(10, { steps: [NAME, { ...going }, { ...CONTENT, startedMs: 800, endedMs: 4000 }], ended: 'failed' }))
     expect(store.readings()[0]?.steps.map((step) => step.ms)).toEqual([800, 3200, 3200])
   })
 
   it('names an installed integration "installed", in its steps and for its namespace', () => {
     const store = new LoadProgressStore()
     const installed: LoadStep = { ...CONTENT, by: "Somebody's gateway for Solana" }
-    store.record('name.sol', 'https://name.sol', loadAt(10, { steps: [{ ...NAME, by: 'Solana names, then Mine' }, installed], ended: 'loaded' }))
-    store.record('vitalik.eth', 'https://vitalik.eth', loadAt(11, { steps: [{ ...NAME, by: 'ENS, then Somebody' }, { ...CONTENT, by: 'IPFS Mine' }], ended: 'loaded' }))
+    store.record('name.sol', 'https://name.sol', 'direct', loadAt(10, { steps: [{ ...NAME, by: 'Solana names, then Mine' }, installed], ended: 'loaded' }))
+    store.record('vitalik.eth', 'https://vitalik.eth', 'direct', loadAt(11, { steps: [{ ...NAME, by: 'ENS, then Somebody' }, { ...CONTENT, by: 'IPFS Mine' }], ended: 'loaded' }))
     const readings = store.readings()
     expect(readings[0]?.steps.map((step) => step.by)).toEqual(['installed', 'installed'])
     expect(readings[1]).toMatchObject({ namespace: 'installed' })
@@ -255,7 +279,7 @@ describe('LoadProgressStore: the loads a report tells', () => {
   it('does not take an installed resolver for a built-in one, whatever it is called', async () => {
     const { installedResolverTitle } = await import('../../../protocols/resolution/records.js')
     const store = new LoadProgressStore()
-    store.record('vitalik.eth', 'https://vitalik.eth', loadAt(10, { steps: [{ ...NAME, by: installedResolverTitle('ENS') }, { ...NAME, by: installedResolverTitle('swarm') }], ended: 'loaded' }))
+    store.record('vitalik.eth', 'https://vitalik.eth', 'direct', loadAt(10, { steps: [{ ...NAME, by: installedResolverTitle('ENS') }, { ...NAME, by: installedResolverTitle('swarm') }], ended: 'loaded' }))
     expect(store.readings()[0]?.steps.map((step) => step.by)).toEqual(['installed', 'installed'])
   })
 
@@ -265,13 +289,13 @@ describe('LoadProgressStore: the loads a report tells', () => {
     const store = new LoadProgressStore()
     const names = [...Object.values(RESOLVER_TITLES), ...BUILTIN_ROW_IDS.map((id) => rowNameOf(id))]
     expect(installedResolverTitle('ENS')).not.toBe('ENS')
-    names.forEach((by, index) => { store.record(`n${String(index)}.eth`, 'https://p.example', loadAt(index, { steps: [{ ...NAME, by }], ended: 'loaded' })) })
+    names.forEach((by, index) => { store.record(`n${String(index)}.eth`, 'https://p.example', 'direct', loadAt(index, { steps: [{ ...NAME, by }], ended: 'loaded' })) })
     expect(store.readings().map((reading) => reading.steps[0]?.by).reverse()).toEqual(names)
   })
 
   it('does not reach a report once its load has been forgotten from the screen, nor drop for the cap on loads kept', () => {
     const store = new LoadProgressStore()
-    for (let index = 0; index < MAX_KEPT_LOADS + 10; index++) store.record(`n${String(index)}.eth`, 'https://p.example', ended(index))
+    for (let index = 0; index < MAX_KEPT_LOADS + 10; index++) store.record(`n${String(index)}.eth`, 'https://p.example', 'direct', ended(index))
     expect(store.readings()).toHaveLength(REPORTED_LOADS)
   })
 })
