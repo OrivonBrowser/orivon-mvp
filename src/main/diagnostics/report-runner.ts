@@ -13,10 +13,11 @@ import { tabChoiceCounts } from '../shell/tab-tunnel-facts.js'
 import { IS_TEST_BUILD, ingestBaseUrl, modeInputsFromEnv, testOverrides } from '../../telemetry/mode.js'
 import type { InternalDomain } from '../pages/internal-ipc.js'
 import { BUILD_COMMIT } from './build-commit.js'
-import { appSocketReadings, buildDiagnostics, reportedSettings } from './diagnostics-facts.js'
+import { appSocketReadings, buildDiagnostics, reportedSettings, siteAnswerCounts } from './diagnostics-facts.js'
 import type { DiagnosticsFacts } from './diagnostics-facts.js'
 import { currentChannel, diagnostics } from './diagnostics-runner.js'
 import { readDumpBase64 } from './dump-files.js'
+import { integrationScoreReadings } from './integration-score-hook.js'
 import { networkReadings } from './network-hook.js'
 import { modelReadings } from './model-hook.js'
 import type { Post } from './report-channel.js'
@@ -77,6 +78,7 @@ async function readFacts (services: ShellServices, ctx: SubsystemContext): Promi
     },
     gpuStatus: app.getGPUFeatureStatus(),
     x11Vulkan: x11VulkanReading(),
+    webgpuSites: { default: String(services.settings.get('sites.webgpu')), ...siteAnswerCounts(services.siteSettings.entries(), 'webgpu') },
     gpuInfo,
     displays: screen.getAllDisplays().map((display) => ({ width: display.size.width, height: display.size.height, scaleFactor: display.scaleFactor })),
     processes: app.getAppMetrics().map((metric) => ({ type: metric.type, workingSetKb: metric.memory.workingSetSize })),
@@ -90,6 +92,7 @@ async function readFacts (services: ShellServices, ctx: SubsystemContext): Promi
       settings: reportedSettings((key) => services.settings.get(key))
     },
     networks: networkReadings(),
+    integrationScores: integrationScoreReadings(),
     models: modelReadings(),
     crashes: diagnostics()?.crashes() ?? [],
     problems: diagnostics()?.problems() ?? []

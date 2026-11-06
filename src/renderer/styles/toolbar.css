@@ -82,7 +82,7 @@
 }
 
 /* The Web3 Score shield keeps the .pillbtn 16px box at every level;
-   web3-level.css (imported by style.css) colours its outline. */
+   web3-marks.css (imported by style.css) colours its outline. */
 #web3-score-btn .web3-shield { flex: none; }
 
 /* The site-info popup's other entry point -- an unlimited grant among its
@@ -182,80 +182,6 @@
 .pillbtn:not(:disabled):hover {
   color: var(--wink);
   background: var(--whover-soft);
-}
-/* The Web2 / Web2.5 / Web3 mark at the pill's right end (web3-shield.ts's
-   paintMark): orange, yellow, green, and gray for Web?. --tone draws the dot and tints the
-   plate; --ink is the text, one step darker in light mode and one lighter
-   in dark, since the raw tone (yellow above all) is too faint as small text
-   on either surface. */
-.web3-mark {
-  --tone: var(--wink-dim);
-  --ink: var(--wink-dim);
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  height: 20px;
-  padding: 0 8px 0 7px;
-  border-radius: 999px;
-  flex: none;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-  line-height: 1;
-  white-space: nowrap;
-  color: var(--ink);
-  background: color-mix(in srgb, var(--tone) 13%, transparent);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tone) 30%, transparent);
-  transition: color 300ms ease, background-color 300ms ease, box-shadow 300ms ease;
-  border: 0;
-  font-family: inherit;
-  cursor: default;
-}
-/* The mark is a button that opens the card on what the levels mean. The card's own copy of the mark is a span. */
-button.web3-mark { cursor: pointer; }
-button.web3-mark:hover { background: color-mix(in srgb, var(--tone) 22%, transparent); }
-button.web3-mark:focus-visible { outline: 2px solid var(--tone); outline-offset: 1px; }
-/* display above would otherwise override the attribute's own display: none. */
-.web3-mark[hidden] { display: none; }
-.web3-mark::before {
-  content: '';
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--tone);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--tone) 22%, transparent);
-}
-.web3-mark[data-mark='Web2'] { --tone: #f97316; --ink: #c2410c; }
-.web3-mark[data-mark='Web2.5'] { --tone: #eab308; --ink: #a16207; }
-.web3-mark[data-mark='Web3'] { --tone: #22c55e; --ink: #15803d; }
-.web3-mark[data-mark='Web?'] { --tone: #9ca3af; --ink: #4b5563; }
-/* Unprotected is a solid red plate with white ink: the one mark that warns instead of grading. #dc2626 is --wdanger. */
-.web3-mark[data-mark='Unprotected'] { --tone: #dc2626; --ink: #fff; background: #dc2626; box-shadow: none; }
-.web3-mark[data-mark='Unprotected']::before { background: #fff; box-shadow: none; }
-button.web3-mark[data-mark='Unprotected']:hover { background: #b91c1c; }
-/* A provider warns about the page (paintMark's `warned`): a red "!" after the mark, whatever its level. */
-.web3-mark[data-warned]::after {
-  content: '!';
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 14px;
-  height: 14px;
-  margin-right: -2px;
-  border-radius: 50%;
-  background: #dc2626;
-  color: #fff;
-  font-size: 10px;
-  font-weight: 700;
-  line-height: 1;
-}
-.web3-mark[data-mark='Unprotected'][data-warned]::after { box-shadow: 0 0 0 1.5px #fff; }
-@media (prefers-color-scheme: dark) {
-  .web3-mark[data-mark='Web2'] { --ink: #fdba74; }
-  .web3-mark[data-mark='Web2.5'] { --ink: #fde047; }
-  .web3-mark[data-mark='Web3'] { --ink: #86efac; }
-  .web3-mark[data-mark='Web?'] { --ink: #d1d5db; }
-  .web3-mark[data-mark='Unprotected'] { --ink: #fff; }
 }
 
 .toolbar-cluster {

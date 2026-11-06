@@ -12,6 +12,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
+import type { Integration } from '../../src/contracts/index.js'
 import { markColor } from '../../src/renderer/pages/settings/passwords/passwords-model.js'
 import { appManifest, grantApp, pageCall, startAppServer } from '../app-behaviours/app-behaviour-support.js'
 import { runPhase } from '../support/e2e-helpers.js'
@@ -20,7 +21,7 @@ import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { answerQuestion, noNativeDialogs, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { captureState, checkState, prepareWindow, type Check, type StateSpec } from '../support/qa-visual.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
-import { closeSiteTab, exportButton, importButton, visitInNewTab } from '../support/web3site-data-support.js'
+import { closeSiteTab, exportButton, importButton, removeChoice, removeChoices, visitInNewTab } from '../support/web3site-data-support.js'
 import { openWeb3site } from '../support/web3sites-support.js'
 import { devGrant, gatewayEnv, grantRequest, keepOffline, keptSiteFiles, manifestOf, openSettings, startVerifierHost } from '../support/web3sites-kept-support.js'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
@@ -53,8 +54,8 @@ async function fixPort (...pages: Page[]): Promise<void> {
 }
 
 /** The page draws its rows again when a list changes, which replaces the element a locator names half way through a scroll; scrolling inside the page meets no replaced element. */
-async function scrollTo (settings: Page, selector: string): Promise<void> {
-  await settings.evaluate((css) => { document.querySelector(css)?.scrollIntoView({ block: 'nearest' }) }, selector)
+async function scrollTo (settings: Page, selector: string, block: ScrollLogicalPosition = 'nearest'): Promise<void> {
+  await settings.evaluate(([css, at]) => { document.querySelector(css as string)?.scrollIntoView({ block: at as ScrollLogicalPosition }) }, [selector, block])
 }
 
 /** A row under the pointer is drawn lighter, so the pointer is left in the empty margin of the page and no row wears that look. */
@@ -127,7 +128,7 @@ for (const scheme of SCHEMES) {
     }
   }, QA_TEST_TIMEOUT_MS * 3)
 
-  it(`Settings > Web3sites names what a site added to the browser on its armed Delete (${scheme})`, async () => {
+  it(`Settings > Web3sites lists what a site added to the browser, unticked, on its armed Delete (${scheme})`, async () => {
     const ATLAS = 'https://atlas.example'
     const { app, chrome } = await launchShell({
       scheme,
@@ -135,12 +136,13 @@ for (const scheme of SCHEMES) {
         const feed = await keepCatalogueFeed(dir, feedText('Atlas picks', [{ address: 'fixture.eth', name: 'Fixture entry' }]))
         seedInstalledIntegrations(dir, ATLAS, [
           { type: 'web3-score', id: 'score', name: 'Atlas score', address: 'atlas.eth' },
-          { type: 'catalogue', id: 'picks', name: 'Atlas picks', feed }
+          { type: 'catalogue', id: 'picks', name: 'Atlas picks', feed },
+          { type: 'library', id: 'helper', name: 'Atlas helper', library: 'lib.helper@1.0.0', module: 'lib/helper.wasm', hash: 'a'.repeat(64) } as unknown as Integration
         ])
       }
     })
     try {
-      await runPhase('visual state of an armed Delete of a site that added integrations', async (check) => {
+      await runPhase('visual states of an armed Delete of a site that added integrations', async (check) => {
         await devGrant(app, grantRequest(ATLAS, manifestOf('app.orivon.web3sites-visual.atlas', 'Atlas site')))
         const settings = await openSettings(app, chrome, '/apps')
         const open = await openWeb3site(settings, 'Atlas site')
@@ -150,11 +152,31 @@ for (const scheme of SCHEMES) {
         await remove.click()
         await settings.evaluate(() => { const active = document.activeElement; if (active instanceof HTMLElement) active.blur() })
         const line = open.locator('#w3s-armed-integrations')
-        check('the armed Delete names what the site added', await waitFor(async () => (await line.textContent().catch(() => null)) === 'Press again to delete. This also removes what atlas.example added to your browser: Atlas score, Atlas picks.', 15_000), String(await line.textContent().catch(() => null)))
-        await scrollTo(settings, '#w3s-armed-integrations')
+        check('the armed Delete says the integrations and extensions the site added stay unless ticked', await waitFor(async () => (await line.textContent().catch(() => null)) === 'Press again to delete. The integrations and extensions atlas.example added to your browser stay there unless you tick them:', 15_000), String(await line.textContent().catch(() => null)))
+        check('and lists each integration with its box unticked, and not the library', JSON.stringify(await removeChoices(open)) === JSON.stringify(['Atlas score (Web3 Score)|unticked', 'Atlas picks (catalogue)|unticked']))
+        const libraries = open.locator('#w3s-armed-libraries')
+        check('and says the library stays while an integration does', await waitFor(async () => (await libraries.textContent().catch(() => null)) === 'Its libraries stay while an integration of atlas.example stays: Atlas helper.', 15_000), String(await libraries.textContent().catch(() => null)))
+        await scrollTo(settings, 'li.w3s-site.open', 'end')
         await state(check, app, `web3sites-delete-armed-integrations-${scheme}`, {
-          expected: 'orivon://settings/apps with the row "Atlas site" open. Under the grey stored line, the bar of buttons ("Open folder" dimmed, "Export...", "Import..." and on the right a solid red button with white text "Click again to delete"), and under the bar one line of small red text that reads "Press again to delete. This also removes what atlas.example added to your browser: Atlas score, Atlas picks." It sits whole inside the panel, wraps inside it if it is long, and does not overlap the buttons above it. No row is lit as if the pointer were on it.',
-          action: 'Granted a site a permission with two installed integrations that it offered, opened its row in Settings and pressed Delete once.'
+          expected: 'orivon://settings/apps with the row "Atlas site" open. Under the grey stored line, the bar of buttons ("Open folder" dimmed, "Export...", "Import..." and on the right a solid red button with white text "Click again to delete"), under the bar small red text that wraps onto a second line and reads "Press again to delete. The integrations and extensions atlas.example added to your browser stay there unless you tick them:", and under that text two rows, each a small square box with nothing in it followed by a name and a grey kind in brackets: "Atlas score (Web3 Score)" and "Atlas picks (catalogue)". Both boxes are empty. Under the two rows, one line of small grey text that reads "Its libraries stay while an integration of atlas.example stays: Atlas helper." The rows and that line sit whole inside the panel, aligned on the left with the red text above, and do not overlap the buttons; the grey line is the last content before the bottom edge of the window. No row is lit as if the pointer were on it.',
+          action: 'Granted a site a permission with two installed integrations and a library that it offered, opened its row in Settings and pressed Delete once.'
+        }, settings)
+        await removeChoice(open, 'Atlas score').check()
+        await settings.evaluate(() => { const active = document.activeElement; if (active instanceof HTMLElement) active.blur() })
+        check('ticking a box keeps Delete armed and ticks only that row', await remove.textContent() === 'Click again to delete' && JSON.stringify(await removeChoices(open)) === JSON.stringify(['Atlas score (Web3 Score)|ticked', 'Atlas picks (catalogue)|unticked']))
+        check('and the library still stays', (await libraries.textContent().catch(() => null)) === 'Its libraries stay while an integration of atlas.example stays: Atlas helper.')
+        await scrollTo(settings, 'li.w3s-site.open', 'end')
+        await state(check, app, `web3sites-delete-armed-integrations-ticked-${scheme}`, {
+          expected: 'The same armed Delete as before, with the first row "Atlas score (Web3 Score)" now having its box filled in the accent colour with a white tick, and the second row "Atlas picks (catalogue)" still having an empty box. The red button still reads "Click again to delete". The grey line under the rows still reads "Its libraries stay while an integration of atlas.example stays: Atlas helper." Nothing moved or overlaps, and no row is lit as if the pointer were on it.',
+          action: 'Ticked the box of the first integration in the armed Delete.'
+        }, settings)
+        await removeChoice(open, 'Atlas picks').check()
+        await settings.evaluate(() => { const active = document.activeElement; if (active instanceof HTMLElement) active.blur() })
+        check('ticking every integration says the library goes with them', await waitFor(async () => (await libraries.textContent().catch(() => null)) === 'Its libraries go too, since no integration of atlas.example stays: Atlas helper.', 15_000), String(await libraries.textContent().catch(() => null)))
+        await scrollTo(settings, 'li.w3s-site.open', 'end')
+        await state(check, app, `web3sites-delete-armed-libraries-go-${scheme}`, {
+          expected: 'The same armed Delete as before, with both rows "Atlas score (Web3 Score)" and "Atlas picks (catalogue)" now having their boxes filled in the accent colour with a white tick. The red button still reads "Click again to delete". The grey line under the rows now reads "Its libraries go too, since no integration of atlas.example stays: Atlas helper." and fits on one line or wraps whole inside the panel. Nothing moved or overlaps, and no row is lit as if the pointer were on it.',
+          action: 'Ticked the box of the second integration too, so no integration of the site stays.'
         }, settings)
       })
     } finally {

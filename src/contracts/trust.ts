@@ -5,6 +5,8 @@
 // Held in its own file so capability-api.ts stays under the source-size
 // limit; `Orivon.trust` there is the only member that points here.
 
+import type { MarkResult } from './mark.js'
+
 /**
  * `orivon.trust`: what the Web3 Score providers the person has on in
  * Integrations say about a site. Their answers are mixed, and the answer
@@ -30,6 +32,22 @@ export interface OrivonTrust {
    * rate the broker allows one origin.
    */
   websiteScore(address: string): Promise<WebsiteScore>
+
+  /**
+   * What an `<orivon-mark of="...">` element would draw for `of` (mark.ts),
+   * in the one shape every provider answers in: the grade the lead provider's
+   * judged level gives, or `'unscored'` when none judged the subject. `of` is
+   * read as the element reads it: an address as `websiteScore` reads it, or an
+   * identifier `<type>:<value>`. The lookup is `websiteScore`'s own, so it
+   * shares its allowance and its answers.
+   *
+   * Never rejects because the providers could not help: no provider on, a
+   * value that names nothing, no evaluation, slow providers and a name that
+   * did not resolve all resolve `graded: 'unscored'`. Rejects `'denied'` with no
+   * live `trust.score` grant, `'invalid'` for a value that is not a string,
+   * and `'limit'` past the rate the broker allows one origin.
+   */
+  mark(of: string): Promise<MarkResult>
 }
 
 export interface WebsiteScore {

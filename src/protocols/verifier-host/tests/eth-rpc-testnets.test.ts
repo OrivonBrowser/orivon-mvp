@@ -203,9 +203,9 @@ describe('with test networks on', () => {
 
   it('says why nothing answers when the light client is switched off, though test networks are on', async () => {
     const { deps } = world()
-    const host = await startHost(config({ lightClient: undefined, lightClientOff: 'the Ethereum light client is switched off', ethTestnets: { clients: {}, off: { sepolia: 'the Ethereum light client is switched off', hoodi: 'the Ethereum light client is switched off' } } }), deps)
+    const host = await startHost(config({ lightClient: undefined, lightClientOff: 'Helios, the Ethereum light client, is switched off', ethTestnets: { clients: {}, off: { sepolia: 'Helios, the Ethereum light client, is switched off', hoodi: 'Helios, the Ethereum light client, is switched off' } } }), deps)
     running.push(host)
-    expect(await read(host, 'sepolia')).toEqual({ ok: false, failure: 'unavailable', reason: 'the Ethereum light client is switched off' })
+    expect(await read(host, 'sepolia')).toEqual({ ok: false, failure: 'unavailable', reason: 'Helios, the Ethereum light client, is switched off' })
   })
 
   it('refuses a read the host never serves, and a network it does not know, without asking a client', async () => {

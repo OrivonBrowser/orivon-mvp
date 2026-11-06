@@ -15,7 +15,9 @@ export const SQLITE_LIBRARY: LibraryRef = {
 
 export const SQLITE_LIBRARY_ROW_ID = 'builtin:sqlite3'
 export const SQLITE_LIBRARY_NAME = 'SQLite (sqlite3.wasm)'
+/** The bundled mark of SQLite, shown beside its row and beside the copy of this build in the Libraries list. */
+export const SQLITE_LIBRARY_MARK = 'sqlite'
 
 /** The registry row that states the library this build ships by its hash; the copies themselves are the store's. */
 export const sqliteLibrarySource = (): readonly NewBuiltIn[] =>
-  [{ builtIn: true, id: SQLITE_LIBRARY_ROW_ID, type: 'library', key: 'library', name: SQLITE_LIBRARY_NAME, installedAt: 0, library: SQLITE_LIBRARY }]
+  [{ builtIn: true, id: SQLITE_LIBRARY_ROW_ID, type: 'library', key: 'library', name: SQLITE_LIBRARY_NAME, installedAt: 0, library: SQLITE_LIBRARY, icon: SQLITE_LIBRARY_MARK }]

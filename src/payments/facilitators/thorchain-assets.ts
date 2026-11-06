@@ -16,6 +16,9 @@ const SHORT_FORM_CHARS = 4
 
 export type ThorChain = 'BTC' | 'ETH'
 
+/** The chains a swap is deposited on or paid out on: the vaults of any other chain are not ones this build pays. */
+export const THOR_CHAINS: readonly ThorChain[] = ['BTC', 'ETH']
+
 export interface ThorAsset {
   readonly ref: AssetRef
   readonly chain: ThorChain

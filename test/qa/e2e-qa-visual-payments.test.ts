@@ -1,7 +1,8 @@
 // Visual QA of the payments in progress: the wallet popover with its "Payments in progress" line and the page behind it (a lock whose
 // refund is due and was answered no, with the Ask again button), and the card on orivon://integrations/health for a saved payment the
 // browser could not read, and the payment sheet of orivon.pay: the routes ranked with one dimmed for the person's rule, a route's steps opened, the
-// signature of the first step, and the state with no route that meets the rule. Light and dark, audited, compared with a machine-local pixel baseline and written to qa-artifacts/latest/states/
+// signature of the first step, the state with no route that meets the rule, and the sheet of a page whose files a plain-HTTP server sent, which
+// wears the red Unprotected mark and asks for two presses. Light and dark, audited, compared with a machine-local pixel baseline and written to qa-artifacts/latest/states/
 // for a reader (npm run qa:report lists them). The paying site is a loopback origin whose port changes, so the two states that name it
 // allow a wider difference than the default.
 //
@@ -11,18 +12,21 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
-import { runPhase } from '../support/e2e-helpers.js'
+import { DEFAULT_LOAD_ORDER, encodeLoadOrder, setMode } from '../../src/protocols/resolution/load-order.js'
+import { clickAddressBarRetrying, runPhase } from '../support/e2e-helpers.js'
 import { startEthRpcFixture } from '../support/eth-rpc-fixture.js'
 import type { RunningEthRpcFixture } from '../support/eth-rpc-fixture.js'
-import { pressConfirm, pressReject, waitConfirm } from '../support/confirm-support.js'
+import { pressConfirm, pressConfirmOnce, pressReject, waitConfirm } from '../support/confirm-support.js'
 import { openIntegrations } from '../support/integrations-page-support.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { captureState, checkState, popupSized, prepareWindow, type Check, type Rect, type StateSpec } from '../support/qa-visual.js'
-import { popoverShown, waitFor } from '../support/smoke-helpers.mjs'
+import { findViewShowing, popoverShown, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
+import { startRecordServer } from '../web3/record-server-support.js'
 import type { AppServer } from '../integrations/code-support.js'
 import { answer, begin, payingTab, paymentsEnv, problems } from '../integrations/payments-support.js'
 import { askPay, newPaySite, pickRow, rowsOf, textOf } from '../integrations/pay-sheet-support.js'
+import { NAMED_HOST_RULES, registerBareSite } from '../integrations/use-support.js'
 
 const requested = (process.env['ORIVON_QA_SCHEMES'] ?? 'light,dark').split(',').map((s) => s.trim())
 const SCHEMES = requested.filter((s): s is 'light' | 'dark' => s === 'light' || s === 'dark')
@@ -181,6 +185,44 @@ for (const scheme of SCHEMES) {
       })
     } finally {
       await closeElectron(app)
+    }
+  }, QA_TEST_TIMEOUT_MS)
+
+  it(`the payment sheet of a page a plain-HTTP server sent wears the red Unprotected mark and asks for two presses (${scheme})`, async () => {
+    const record = await startRecordServer({ files: { '/': '<!doctype html><meta charset="utf-8"><title>plain record</title><body>plain record</body>' } })
+    const order = encodeLoadOrder(setMode(DEFAULT_LOAD_ORDER, 'http', 'on'))
+    const { app, chrome } = await launchShell({
+      scheme,
+      args: [NAMED_HOST_RULES],
+      seedProfile: async (dir: string) => { await writeFile(join(dir, 'settings.json'), JSON.stringify({ version: 1, values: { 'web3.loadOrder': order } })) },
+      env: { ...paymentsEnv(rpc.url), ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ 'unprotected.eth': { 'content.http': record.url } }), ORIVON_TEST_RECORD_URLS_ON_LOOPBACK: '1' }
+    })
+    try {
+      await runPhase('visual state of the payment sheet of a page a plain-HTTP server sent', async (check) => {
+        const origin = 'https://unprotected.eth'
+        await registerBareSite(app, origin, 'visual-pay-unprotected')
+        await clickAddressBarRetrying(chrome, 'unprotected.eth')
+        check('the name loads from its plain-HTTP record', (await waitForTab(chrome, { title: 'plain record' }, 60_000)).ok)
+        check('the tab shows the page', await waitFor(() => findViewShowing(app, chrome, `${origin}/`) !== undefined))
+        const view = findViewShowing(app, chrome, `${origin}/`) as Page
+        await view.waitForLoadState('load')
+        const site: AppServer = { origin, setAsPageScript: (js: string) => { record.set('/__as-page-script.js', { body: js, type: 'text/javascript' }) }, close: async () => {} }
+        const sheet = await askPay(app, site, view, true)
+        check('the facts strip wears the address bar\'s Unprotected mark', (await textOf(sheet, '.cs-facts .web3-mark[data-mark="Unprotected"]')) === 'Unprotected', await textOf(sheet, '.cs-facts'))
+        check('Pay asks for two presses', /press twice/.test(await textOf(sheet, '.cs-confirm')), await textOf(sheet, '.cs-confirm'))
+        await state(check, app, `payment-sheet-unprotected-${scheme}`, {
+          expected: 'The tab is dimmed under a translucent wash with one sheet centred on it, the tab under it being the page "plain record" at unprotected.eth. Header: a round letter mark, the bold origin "https://unprotected.eth", a small shield badge for the page\'s level, the line "asks you to pay 25.00 USD". Under it the facts strip with a red stripe at its left edge, the headline "Pay 25.00 USD" with a red "High risk" pill at the right, and under the headline a solid red plate reading "Unprotected" in white with a small white dot (the same plate the address bar wears at its right end), followed by the line "This page\'s files came over plain HTTP from a server nothing could check, so anyone on the network could have changed what it asks you to pay." in bold. Under it the Amount row and "From the request" box with the reference. Then the numbered routes, the first selected. At the foot "Details" at the left, "Cancel" and the accent-coloured button reading "Pay with 1 (press twice)" at the right. The plate and the line are whole, nothing overlaps or is cut off, and the sheet is no taller than the other payment sheets, the routes scrolling inside it.',
+          action: 'Opened a .eth name whose only record is a plain-HTTP server (the HTTP row on), asked to be paid 25.00 USD, allowed the site to ask and waited out the sheet\'s guard.',
+          audit: { pages: [sheet], verticalScroll: 'forbid' }
+        })
+        await pressConfirmOnce(sheet)
+        await sheet.waitForSelector('.cs-confirm.pressed')
+        check('the first press only asks for the second', /^Press again to pay/i.test(await textOf(sheet, '.cs-confirm')), await textOf(sheet, '.cs-confirm'))
+        await pressReject(sheet)
+      })
+    } finally {
+      await closeElectron(app)
+      await record.close()
     }
   }, QA_TEST_TIMEOUT_MS)
 }

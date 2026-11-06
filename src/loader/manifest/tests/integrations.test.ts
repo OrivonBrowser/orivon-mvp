@@ -137,11 +137,17 @@ describe('manifest.integrations: what is refused', () => {
     expect(result.ignored[0]).toMatch(/: skipped$/)
   })
 
-  it.each(['entry', 'module', 'panel', 'runner'] as const)('refuses a %s that leaves the bundle or names a URL', (key) => {
+  it.each(['entry', 'module', 'panel', 'runner', 'icon'] as const)('refuses a %s that leaves the bundle or names a URL', (key) => {
     const base = { ...SAMPLES['network-node'] }
     for (const bad of ['../outside.html', '/root.html', 'a/../../b.html', '..%2Fb.html', 'https://evil.example/a.html', 'C:\\a.html', 'a//b.html']) {
       expect(rejection([{ ...base, [key]: bad }]), `${key}: ${bad}`).toContain(`integrations[0].${key}`)
     }
+  })
+
+  it('accepts an icon path inside the bundle without noting it', () => {
+    const result = read([{ ...SAMPLES.dashboard, icon: 'icon.png' }])
+    expect(result.integrations).toHaveLength(1)
+    expect(result.ignored).toEqual([])
   })
 
   it('refuses a crx path that leaves the bundle', () => {
@@ -194,6 +200,21 @@ describe('manifest.integrations: what is skipped and listed', () => {
   it('does not count a skipped entry\'s id against a later entry using it', () => {
     const long = 'a'.repeat(INTEGRATION_LIMITS.idLength + 1)
     expect(read([{ ...SAMPLES.dashboard, id: long }, { ...SAMPLES.dashboard, id: 'home' }]).integrations).toHaveLength(1)
+  })
+
+  it('skips a link scheme handler whose id is the one the browser gives the row of an app a person chose, and loads the rest', () => {
+    const result = read([{ ...SAMPLES['link-scheme'], id: 'links-magnet', schemes: ['magnet'] }, SAMPLES['link-scheme']])
+    expect(result.integrations).toEqual([SAMPLES['link-scheme']])
+    expect(result.ignored).toEqual([expect.stringContaining('integrations[0]')])
+    expect(result.ignored[0]).toContain('links-')
+    expect(result.ignored[0]).toMatch(/: skipped$/)
+  })
+
+  it('keeps that id on other types, and on a manifest an earlier build pinned', () => {
+    expect(read([{ ...SAMPLES.dashboard, id: 'links-home' }]).integrations?.[0]?.id).toBe('links-home')
+    const pinned = parseManifest(manifestWith({ integrations: [{ ...SAMPLES['link-scheme'], id: 'links-magnet', schemes: ['magnet'] }] }), { pinned: true })
+    if (!pinned.ok) throw new Error(pinned.reason)
+    expect(pinned.manifest.integrations?.[0]?.id).toBe('links-magnet')
   })
 
   it('accepts exactly the most declarations allowed', () => {

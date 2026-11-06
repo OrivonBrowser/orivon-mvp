@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { describeBuiltins } from '../../../../main/integrations/builtins/index.js'
+import { markOf } from '../../../../main/integrations/builtins/marks.js'
 import { VAULT_ACCOUNT_WORDS, VAULT_ENTRY_ID } from '../../../../main/integrations/builtins/passwords.js'
 import { MNEMONIC_ACCOUNT_ID, MNEMONIC_ACCOUNT_NAME, MNEMONIC_ACCOUNT_WORDS } from '../../../../main/wallet/builtins.js'
 import { VAULT_ACCOUNT_ID } from '../../../../main/passwords/vault-account.js'
@@ -13,7 +14,7 @@ const row = (id: string, type: IntegrationType = 'account'): { id: string, type:
 
 describe('what the page copies from main', () => {
   it('names the built-in Account as main registers it', () => {
-    expect(BUILT_IN_ACCOUNT).toEqual({ id: MNEMONIC_ACCOUNT_ID, name: MNEMONIC_ACCOUNT_NAME, words: MNEMONIC_ACCOUNT_WORDS })
+    expect(BUILT_IN_ACCOUNT).toEqual({ id: MNEMONIC_ACCOUNT_ID, name: MNEMONIC_ACCOUNT_NAME, words: MNEMONIC_ACCOUNT_WORDS, icon: markOf(MNEMONIC_ACCOUNT_ID) })
   })
 
   it('points every built-in Account at the place the wallet shows it', () => {

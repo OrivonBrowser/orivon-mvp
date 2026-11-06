@@ -15,6 +15,7 @@ import { bundlesNamedBy, createIntegrationBundles } from '../integrations/integr
 import { createAgentReplace } from '../integrations/agent-replace.js'
 import { createIntegrationInstall } from '../integrations/integration-install.js'
 import { createPublisherReader } from '../integrations/publisher-reader.js'
+import { createReleasesOwed } from '../integrations/releases-owed.js'
 import { createUpdateKept } from '../integrations/update-kept.js'
 import { restoreInstalledStandards } from '../integrations/restore-standards.js'
 import { createWidgetAdder } from '../dashboard/widget-entries.js'
@@ -98,7 +99,9 @@ export const integrationInstallSubsystem: Subsystem = {
       refuseStarts: (principal: Principal) => { ctx.integrationHost?.refuseStarts(principal) },
       allowStarts: (principal: Principal) => { ctx.integrationHost?.allowStarts(principal) },
       // After the row is unlisted and the grants are gone, so no host can start and pin again: the pins the integration's code kept in the IPFS node, and the partitions they sit in.
-      forgetKept: async (principal: Principal) => { await forgetCodeFiles(principal) }
+      forgetKept: async (principal: Principal) => { await forgetCodeFiles(principal) },
+      // The sites whose libraries or files could not be removed with their last integration, and those an install pinned files for and did not finish: nothing else asks again.
+      owed: createReleasesOwed({ userData: ctx.privateSession ? undefined : ctx.app.getPath('userData') })
     } satisfies Parameters<typeof createIntegrationInstall>[0]
     const widgets = createWidgetAdder({ loader, integrations, ask: askCaller, now: () => Date.now() })
     const install = createIntegrationInstall({
@@ -123,6 +126,8 @@ export const integrationInstallSubsystem: Subsystem = {
     }
     await restoreInstalledStandards({ integrations, bundles, registry: standards.registry })
     publishIntegrationInstall(ctx, install)
+    // Only the sites a release is owed to, never a site that merely looks empty: a registry that did not load looks empty to every site.
+    await install.releaseLeftovers().catch((error: unknown) => { console.warn(`[integrations] what deleted sites left was not released: ${String(error)}`) })
     // The sites the integrations came from are looked at whether or not a tab of theirs is open: a name can move or change hands at any time.
     const { updates } = install
     if (updates !== undefined) {

@@ -1,29 +1,31 @@
 // `orivon.pay` from a real page in the real shell: a request is taken only from a page whose script the person's own click started, the
 // site's right to ask for payments is asked once through the question every standard code draws, and a payment that the person did not
 // confirm ends one way, `denied`, whatever the reason. Where the sheet is drawn and what it shows is `e2e-pay-sheet.test.ts`'s. A page
-// that is not secure (plain http to a name that is not this computer, or an https name whose files an unprotected mount served: a `.eth`
-// name loaded through its `content.http` record) is answered `unavailable` before any of that.
+// that is not secure (plain http to a name that is not this computer) is answered `unavailable` before any of that. An https name whose files
+// an unprotected mount served (a `.eth` name loaded through its `content.http` record) reaches the sheet, which wears the Unprotected mark.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-pay-request.test.ts
 import { mkdtempSync, rmSync } from 'node:fs'
-import { writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
-import { DEFAULT_LOAD_ORDER, encodeLoadOrder, setMode } from '../../src/protocols/resolution/load-order.js'
 import { pageCall } from '../app-behaviours/app-behaviour-support.js'
-import { confirmGone, pressReject, readConfirm, waitConfirm } from '../support/confirm-support.js'
+import { confirmGone, pressConfirmOnce, pressReject, readConfirm, waitConfirm } from '../support/confirm-support.js'
+import { startEthRpcFixture } from '../support/eth-rpc-fixture.js'
+import type { RunningEthRpcFixture } from '../support/eth-rpc-fixture.js'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
-import { clickAddressBarRetrying, readShield } from '../support/e2e-helpers.js'
+import { readShield } from '../support/e2e-helpers.js'
 import { launchShell, QA_TEST_TIMEOUT_MS, visit } from '../support/qa-helpers.js'
 import { selfSigned } from '../support/self-signed.js'
-import { delay, findViewShowing, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
+import { delay, waitFor } from '../support/smoke-helpers.mjs'
 import { ddocSite, startRecordServer } from '../web3/record-server-support.js'
 import type { RecordServer } from '../web3/record-server-support.js'
 import { armButton, click, DENIED_MESSAGE, forgeUserActivation, payOutcome, seen, settled, statusOf } from './pay-support.js'
 import type { PaySeen } from './pay-support.js'
+import { paymentsEnv, view as paymentsInProgress } from './payments-support.js'
+import { buttonOf, named, openName as openNameIn, readMark, seedHttpRowOn } from './plain-http-name-support.js'
 import { NAMED_HOST_RULES, readRows, registerBareSite, startAppServer, underName } from './use-support.js'
 import type { AppServer } from './use-support.js'
 
@@ -32,11 +34,6 @@ const ABSENCE_SETTLE_MS = 600
 
 /** A link to an address on the chain, with the amount it states. */
 const BITCOIN_LINK = 'bitcoin:bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4?amount=0.001'
-
-/** How long a page named by a record is given to load. */
-const LOAD_TIMEOUT_MS = 60_000
-
-const named = (title: string): string => `<!doctype html><meta charset="utf-8"><title>${title}</title><body>${title}</body>`
 
 /**
  * The one script a hash tree can name for the page's calls: it runs what the spec last left on the window, since a tree cannot serve a script
@@ -63,8 +60,11 @@ let checkedRecord: RecordServer
 /** The same kind of server for a second name, with a page of its own: the title the spec waits on tells a name that has loaded from the tab it left. */
 let linkedRecord: RecordServer
 let tlsDir: string
+/** The chain the Account's funds are read from, so a sheet has routes and its Pay button can be pressed. */
+let rpc: RunningEthRpcFixture
 
 beforeAll(async () => {
+  rpc = await startEthRpcFixture()
   tlsDir = mkdtempSync(join(tmpdir(), 'orivon-pay-tls-'))
   const tls = selfSigned(tlsDir, ['127.0.0.1'])
   plainRecord = await startRecordServer({ files: { '/': named('plain record') } })
@@ -73,11 +73,11 @@ beforeAll(async () => {
   checkedRecord = await startRecordServer({ files: { ...checked.files, '/': named('checked record') } })
   const linked = await ddocSite({ '/index.html': named('linked record'), '/__as-page-script.js': CHECKED_PAGE_SCRIPT })
   linkedRecord = await startRecordServer({ files: { ...linked.files, '/': named('linked record') } })
-  const order = encodeLoadOrder(setMode(DEFAULT_LOAD_ORDER, 'http', 'on'))
   const launched = await launchShell({
     args: [NAMED_HOST_RULES, `--ignore-certificate-errors-spki-list=${tls.spki}`],
-    seedProfile: async (profile: string) => { await writeFile(join(profile, 'settings.json'), JSON.stringify({ version: 1, values: { 'web3.loadOrder': order } })) },
+    seedProfile: seedHttpRowOn,
     env: {
+      ...paymentsEnv(rpc.url),
       ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ 'unprotected.eth': { 'content.http': plainRecord.url }, 'protected.eth': { 'content.https': tlsRecord.url }, 'checked.eth': { 'content.http': checkedRecord.url, 'content.ddoc': checked.bundleHash }, 'linked.eth': { 'content.http': linkedRecord.url, 'content.ddoc': linked.bundleHash } }),
       ORIVON_TEST_RECORD_URLS_ON_LOOPBACK: '1'
     }
@@ -89,25 +89,23 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await app.close().catch(() => {})
-  await Promise.all([...servers.map(async (server) => { await server.close() }), plainRecord.close(), tlsRecord.close(), checkedRecord.close(), linkedRecord.close()])
+  await Promise.all([...servers.map(async (server) => { await server.close() }), plainRecord.close(), tlsRecord.close(), checkedRecord.close(), linkedRecord.close(), rpc.close()])
   rmSync(tlsDir, { recursive: true, force: true })
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
 
-/** A `.eth` name whose record server serves the script the page's calls run in, as an app server does for a loopback site. */
-async function openName (name: string, title: string, record: RecordServer, checked = false): Promise<{ site: AppServer, view: Page }> {
-  const origin = `https://${name}`
-  await registerBareSite(app, origin, `pay-${name.replace('.eth', '')}`)
-  await clickAddressBarRetrying(chrome, name)
-  expect((await waitForTab(chrome, { title }, LOAD_TIMEOUT_MS)).ok).toBe(true)
-  expect(await waitFor(() => findViewShowing(app, chrome, `${origin}/`) !== undefined)).toBe(true)
-  const view = findViewShowing(app, chrome, `${origin}/`) as Page
-  await view.waitForLoadState('load')
-  // A checked tree serves only the files it names, so the script goes to the page through the one it names.
-  const setAsPageScript = checked
-    ? (js: string): void => { void view.evaluate((code: string) => { (window as unknown as { __orivonNext: string }).__orivonNext = code }, js) }
-    : (js: string): void => { record.set('/__as-page-script.js', { body: js, type: 'text/javascript' }) }
-  return { site: { origin, setAsPageScript, close: async () => {} }, view }
+const openName = async (name: string, title: string, record: RecordServer, checked = false): Promise<{ site: AppServer, view: Page }> => await openNameIn(app, chrome, name, title, record, checked)
+
+/** A link to an address on the chain in the page the person is looking at, in a place a real click reaches. */
+async function addBitcoinLink (view: Page): Promise<void> {
+  await view.evaluate((href: string) => {
+    const link = document.createElement('a')
+    link.id = 'bitcoin'
+    link.href = href
+    link.textContent = 'Pay'
+    link.style.cssText = 'position:fixed;left:20px;top:100px;width:200px;height:60px;display:block'
+    document.body.appendChild(link)
+  }, BITCOIN_LINK)
 }
 
 /** A fresh site: its own origin, so the answer about its right to ask never reaches another test. */
@@ -225,26 +223,60 @@ it('[app:pay-needs-a-secure-page] answers unavailable, with no question and no s
   expect(await settled(here, local, 0)).toMatchObject({ error: 'denied' })
 }, QA_TEST_TIMEOUT_MS)
 
-it('[app:pay-needs-a-secure-page] answers unavailable, with no question and no sheet, to a call the person\'s click started on an https name whose files an unprotected mount served, and asks as usual when the server was reached over https', async () => {
+it('[app:pay-marks-an-unprotected-page] asks the person, then opens the sheet wearing the Unprotected mark for an https name whose files an unprotected mount served, and marks no sheet of a name reached over https', async () => {
   const plain = await openName('unprotected.eth', 'plain record', plainRecord)
   expect(plainRecord.requests.some((request) => request.method === 'GET' && request.path === '/')).toBe(true)
   expect((await readShield(chrome)).mark).toBe('Unprotected')
+  // The pointer is off the mark, whose hover tint is a darker red.
+  await chrome.mouse.move(5, 5)
+  const barColour = await chrome.evaluate(() => getComputedStyle(document.querySelector('#web3-mark') as HTMLElement).backgroundColor)
   await armButton(plain.site, plain.view)
   await click(plain.view)
-  expect(await settled(plain.site, plain.view, 0)).toMatchObject({ error: 'unavailable' })
-  await delay(ABSENCE_SETTLE_MS)
-  expect(await questionGone(app)).toBe(true)
+  // The site's right to ask is asked as for any page, and the sheet follows it.
+  await waitQuestion(app)
+  await answerQuestion(app, 'Allow on this site')
+  const marked = await waitConfirm(app)
+  const shown = await readMark(marked)
+  expect(shown.marks, 'the address bar\'s word, in the facts strip').toEqual(['Unprotected:Unprotected'])
+  expect(shown.colour, 'in the address bar\'s colour').toBe(barColour)
+  expect(shown.line).toContain('came over plain HTTP from a server nothing could check')
+  expect(shown.risk, 'the risk a red mark is shown at, which asks for two presses').toBe('High risk')
+  expect(await buttonOf(marked)).toBe('Pay with 1 (press twice)')
+  await pressConfirmOnce(marked)
+  await marked.waitForSelector('.cs-confirm.pressed')
+  expect(await buttonOf(marked), 'one press asks for the second and pays nothing').toBe('Press again to pay with 1')
+  expect((await paymentsInProgress(app)).items).toEqual([])
+  await pressReject(marked)
+  expect((await settled(plain.site, plain.view, 0)).ended).toEqual({ error: 'denied', message: DENIED_MESSAGE })
   expect(await confirmGone(app)).toBe(true)
-  expect(await noNativeDialogs(app)).toEqual([])
 
-  // The same kind of name loaded from a server over https is unchecked too, and the network cannot alter it: the same click asks the person.
+  // A bitcoin: link the person follows on the same page is a payment that page starts, and its sheet wears the same mark: the link needs no right to ask, so no question comes first.
+  await addBitcoinLink(plain.view)
+  await plain.view.click('#bitcoin')
+  const linkSheet = await waitConfirm(app)
+  expect((await readConfirm(linkSheet)).asks).toBe('asks you to pay 0.001 BTC')
+  const linkShown = await readMark(linkSheet)
+  expect(linkShown.marks, 'the address bar\'s word, in the facts strip').toEqual(['Unprotected:Unprotected'])
+  expect(linkShown.line).toContain('came over plain HTTP from a server nothing could check')
+  expect(linkShown.risk).toBe('High risk')
+  expect(await questionGone(app)).toBe(true)
+  // This fixture's Account holds no bitcoin, so the link's sheet has no route and its button reads plain Pay with nothing to press: the two presses are proven on the sheets above and in e2e-webln.
+  expect(await buttonOf(linkSheet)).toBe('Pay')
+  expect((await paymentsInProgress(app)).items).toEqual([])
+  await pressReject(linkSheet)
+  expect(await confirmGone(app)).toBe(true)
+
+  // The same kind of name loaded from a server over https is unchecked too, and the network cannot alter it: its sheet wears no mark.
   const secure = await openName('protected.eth', 'tls record', tlsRecord)
   expect((await readShield(chrome)).mark).toBe('Web2')
   await armButton(secure.site, secure.view)
   await click(secure.view)
   await waitQuestion(app)
   await answerQuestion(app, 'Allow on this site')
-  await pressReject(await waitConfirm(app))
+  const unmarked = await waitConfirm(app)
+  expect(await readMark(unmarked)).toMatchObject({ marks: [], line: '', risk: 'Medium risk' })
+  expect(await buttonOf(unmarked), 'one press pays, as for any page').toBe('Pay with 1')
+  await pressReject(unmarked)
   expect((await settled(secure.site, secure.view, 0)).ended).toEqual({ error: 'denied', message: DENIED_MESSAGE })
 }, QA_TEST_TIMEOUT_MS)
 
@@ -260,7 +292,9 @@ it('[app:pay-needs-a-secure-page] asks as usual when the same plain-HTTP transpo
   expect(answered?.error, `how the page was answered: ${answered?.message ?? ''}`).toBeUndefined()
   await waitQuestion(app)
   await answerQuestion(app, 'Allow on this site')
-  await pressReject(await waitConfirm(app))
+  const sheet = await waitConfirm(app)
+  expect((await readMark(sheet)).marks, 'the files were checked, so the sheet is not marked').toEqual([])
+  await pressReject(sheet)
   expect((await settled(checked.site, checked.view, 0)).ended).toEqual({ error: 'denied', message: DENIED_MESSAGE })
 }, QA_TEST_TIMEOUT_MS)
 
@@ -268,14 +302,7 @@ it('[app:pay-needs-a-secure-page] opens the payment sheet for a bitcoin: link a 
   const linked = await openName('linked.eth', 'linked record', linkedRecord, true)
   expect((await readShield(chrome)).mark).not.toBe('Unprotected')
   // The link starts a navigation that commits nothing: the tab goes on showing the document that was checked, so neither the link nor a call after it is turned away.
-  await linked.view.evaluate((href: string) => {
-    const link = document.createElement('a')
-    link.id = 'bitcoin'
-    link.href = href
-    link.textContent = 'Pay'
-    link.style.cssText = 'position:fixed;left:20px;top:100px;width:200px;height:60px;display:block'
-    document.body.appendChild(link)
-  }, BITCOIN_LINK)
+  await addBitcoinLink(linked.view)
   await linked.view.click('#bitcoin')
   const sheet = await waitConfirm(app)
   const said = await readConfirm(sheet)
