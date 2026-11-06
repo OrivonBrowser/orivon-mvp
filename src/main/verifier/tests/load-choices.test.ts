@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -707,22 +707,60 @@ describe('an entry this build cannot read', () => {
   })
 
   describe('in a file that cannot be used as a whole', () => {
-    it.each([
-      ['is not JSON', '{ not json'],
-      ['is of another version', `{"version":2,"sites":{"${SITE}":{"from":"https"}}}`],
-      ['holds no object of sites', '{"version":1,"sites":[]}'],
-      ['holds only its version', '{"version":1}']
-    ])('is copied beside itself when it %s, read as empty and written over, and the store says so under its own name and to a report', async (_what, text) => {
+    it('is copied beside itself when it is not JSON, read as empty and written over once the copy is read back, and the store says so under its own name and to a report', async () => {
+      const text = '{ not json'
       const file = tempFile(text)
       const lines: string[] = []
       const store = new LoadChoicesStore(file, undefined, (line) => { lines.push(line) })
       expect(store.get(SITE)).toEqual({ crossCheck: false })
-      store.setFrom(SITE, 'https')
+      expect(store.setFrom(SITE, 'https')).toBe(true)
       await store.flush()
       expect(readFileSync(`${file}.corrupt`, 'utf8')).toBe(text)
       expect(JSON.parse(textOf(file))).toEqual({ version: 1, sites: { [SITE]: { from: 'https' } } })
       expect(lines).toEqual([expect.stringMatching(/^\[load-choices\] .*a copy is kept beside it$/)])
       expect(noted).toEqual([expect.objectContaining({ area: 'load-choices', code: 'set-aside', detail: 'load-choices.json' })])
+    })
+
+    it.each([
+      ['is of another version', `{"version":2,"sites":{"${SITE}":{"from":"https","crossCheck":true}}}`],
+      ['holds no object of sites', '{"version":1,"sites":[]}'],
+      ['holds only its version', '{"version":1}']
+    ])('is copied beside itself and left as it is when it %s: a choice is refused and told, nothing is written over it, and the store says so under its own name and to a report', async (_what, text) => {
+      const file = tempFile(text)
+      const lines: string[] = []
+      const store = new LoadChoicesStore(file, undefined, (line) => { lines.push(line) })
+      expect(store.get(SITE)).toEqual({ crossCheck: false })
+      expect(store.setFrom(SITE, 'https')).toBe(false)
+      expect(store.setCrossCheck(SITE, true)).toBe(false)
+      expect(store.refusalOf(SITE)).toContain('cannot be changed safely')
+      store.confirmGrants(SITE, ['k'], 'https')
+      store.forget(SITE)
+      store.forgetAll()
+      await store.flush()
+      expect(readFileSync(`${file}.corrupt`, 'utf8')).toBe(text)
+      expect(textOf(file)).toBe(text)
+      expect(lines[0]).toMatch(/^\[load-choices\] .*a copy is kept beside it$/)
+      expect(noted).toEqual([expect.objectContaining({ area: 'load-choices', code: 'blocked', detail: 'load-choices.json' })])
+      expect(noted[0]?.summary).toContain('left as it is')
+    })
+
+    it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)('is left as it is when it cannot be read, which a restart may mend, and a choice is refused', async () => {
+      const text = `{"version":1,"sites":{"${SITE}":{"from":"https","crossCheck":true}}}`
+      const file = tempFile(text)
+      chmodSync(file, 0o000)
+      try {
+        const store = new LoadChoicesStore(file, undefined, () => {})
+        expect(store.get(SITE)).toEqual({ crossCheck: false })
+        expect(store.setFrom(SITE, 'swarm-node')).toBe(false)
+        store.forgetAll()
+        await store.flush()
+        expect(noted[0]).toEqual(expect.objectContaining({ area: 'load-choices', code: 'blocked' }))
+        expect(noted[0]?.summary).toContain('could not be read, which a restart may mend')
+      } finally {
+        chmodSync(file, 0o600)
+      }
+      expect(textOf(file)).toBe(text)
+      expect(new LoadChoicesStore(file, undefined, () => {}).get(SITE)).toEqual({ from: 'https', crossCheck: true })
     })
 
     it('is not written over when no copy could be made, and no choice is taken for this run only', async () => {

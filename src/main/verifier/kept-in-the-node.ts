@@ -3,7 +3,7 @@
 
 import type { HostReplies } from '../../protocols/verifier-host/protocol.js'
 import type { Profile } from '../route/site-partition.js'
-import { createCodeFilesForgetter, createOriginProfileForgetter } from './code-partitions.js'
+import { createCodeFilesForgetter, createForgetsPayer, createOriginProfileForgetter } from './code-files-forget.js'
 import type { CodePartitions } from './code-partitions.js'
 import { createChunkDelivery } from './swarm-chunk-forgets.js'
 
@@ -25,6 +25,8 @@ export function createKeptInTheNode (deps: KeptInTheNodeDeps): {
   readonly forgetKeptFilesInProfile: (origin: string, profile: Profile) => Promise<void>
   /** Sends the host the Swarm chunk rows a retirement queued, while it listens; call it at each start of the host too. Never rejects. */
   readonly deliverChunks: () => Promise<void>
+  /** Makes the forgets a Delete owed while code storage was stopped, once the host listens; call it at each start of the host too. Never rejects. */
+  readonly payOwed: () => Promise<void>
 } {
   const deliverChunks = createChunkDelivery({ partitions: deps.partitions, listening: deps.listening, send: deps.send, log: (line) => { console.error(`[verifier] ${line}`) } })
   const forgetting = { partitions: deps.partitions, pins: deps.pins, unpin: deps.unpin, deliverChunks }
@@ -32,6 +34,7 @@ export function createKeptInTheNode (deps: KeptInTheNodeDeps): {
     principalsKeepingFor: (origin) => deps.partitions().principalsOf(origin),
     forgetCodeFiles: createCodeFilesForgetter(forgetting),
     forgetKeptFilesInProfile: createOriginProfileForgetter(forgetting),
-    deliverChunks
+    deliverChunks,
+    payOwed: createForgetsPayer({ ...forgetting, log: (line) => { console.error(`[verifier] ${line}`) } })
   }
 }

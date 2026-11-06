@@ -5,7 +5,10 @@
 // read (a newer build wrote it, or a hand edit left it), and one past the room the file has, is kept as the file has it through every save, with
 // the keys of an entry it reads that it does not know and the keys of the file; what it keeps this way loads nothing, except that a cross-check it
 // cannot read counts as on. A choice the person makes anew for a site replaces the members of the site's entry that this build does not know, so
-// the latest choice is the one a newer build finds; a forget of a site, or of everything, takes out all the file holds under it.
+// the latest choice is the one a newer build finds; a forget of a site, or of everything, takes out all the file holds under it, and a forget of the
+// confirmations alone takes out the confirmations (the members of an entry that are named for grants), never the source or the cross-check, so an entry
+// that cannot be told apart is kept and said so. A file that cannot be used as a whole is left as it is, except bytes that are not JSON, which start an
+// empty store once their copy is read back.
 import { mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
@@ -15,11 +18,12 @@ import { HELD_TRANSPORTS } from '../../protocols/resolution/walk.js'
 import type { HeldTransport } from '../../protocols/resolution/walk.js'
 import type { HostLoadChoice, LoadChoice } from '../../protocols/verifier-host/protocol.js'
 import { NO_KEPT, keepsName, scanKept, writtenMembers } from '../integrations/kept-list.js'
-import type { KeptLayout, KeptShape } from '../integrations/kept-list.js'
-import { composeReplacing, fileText, keepsNamed, noteStore, prefixed, unreadMembersOf, valueOfMember, withExtras, withoutNamed, writtenElements } from '../integrations/kept-stores.js'
-import { isRecord, readStoredFile } from '../integrations/stored-file.js'
+import type { Kept, KeptLayout, KeptShape } from '../integrations/kept-list.js'
+import { addCounts, composeReplacing, countKept, fileText, keepsNamed, noteStore, prefixed, unreadMembersOf, valueOfMember, withExtras, withoutNamed, writtenElements } from '../integrations/kept-stores.js'
+import { isRecord, mustLeave, readStoredFile } from '../integrations/stored-file.js'
 import type { Log } from '../integrations/stored-file.js'
 import { asWritten, rawMembers, unknownMembers } from '../integrations/unread-rows.js'
+import { noteProblem } from '../diagnostics/problem-hook.js'
 import { DebouncedWriter } from '../storage/debounced-writer.js'
 import { isLoadableRow } from './installed-sources.js'
 
@@ -83,13 +87,20 @@ function parseConfirmation (value: unknown): { transport: HeldTransport, key: st
 /** The confirmations of a stored list worth keeping: each once, the newest up to the cap. */
 const keptConfirmations = (value: unknown): string[] => Array.isArray(value) ? [...new Set(value.filter((each) => parseConfirmation(each) !== undefined) as string[])].slice(-MAX_CONFIRMED_GRANTS) : []
 
+/** Whether the key of a member of an entry this build does not know is about grants: a newer build's list of confirmations is named like the one this build writes. */
+const GRANT_LIKE = /grant|confirm/i
+const isGrantLike = (key: string): boolean => key === GRANTS || GRANT_LIKE.test(key)
+
 /** The members of the entry that this build cannot read and that are about the choice of a source, not the confirmations. */
-const choiceMembers = (stored: Stored): [string, string][] => [...stored.rest ?? []].filter(([key]) => key !== GRANTS)
+const choiceMembers = (stored: Stored): [string, string][] => [...stored.rest ?? []].filter(([key]) => !isGrantLike(key))
+
+/** The members of the entry that this build cannot read and that are about grants. */
+const grantMembers = (stored: Stored): [string, string][] => [...stored.rest ?? []].filter(([key]) => isGrantLike(key))
 
 /** Whether the entry holds a source or a cross-check, or a member this build cannot read that may be one. */
 const holdsChoices = (stored: Stored): boolean => stored.from !== undefined || stored.crossCheck === true || choiceMembers(stored).length > 0
 
-const holdsGrants = (stored: Stored): boolean => stored.confirmedGrants !== undefined || stored.unreadGrants !== undefined || stored.rest?.has(GRANTS) === true
+const holdsGrants = (stored: Stored): boolean => stored.confirmedGrants !== undefined || stored.unreadGrants !== undefined || grantMembers(stored).length > 0
 
 const isEmpty = (stored: Stored): boolean => !holdsChoices(stored) && !holdsGrants(stored)
 
@@ -101,13 +112,13 @@ const crossChecked = (stored: Stored): boolean => stored.crossCheck === true || 
 
 /** The entry the person's choice makes: `from` and `crossCheck` as chosen, the confirmations as they were, and no other member of the entry that this build cannot read. */
 function answered (stored: Stored, from: string | undefined, crossCheck: boolean): Stored {
-  const grants = stored.rest?.get(GRANTS)
+  const grants = grantMembers(stored)
   return {
     ...(from !== undefined && { from }),
     ...(crossCheck && { crossCheck: true as const }),
     ...(stored.confirmedGrants !== undefined && { confirmedGrants: stored.confirmedGrants }),
     ...(stored.unreadGrants !== undefined && { unreadGrants: stored.unreadGrants }),
-    ...(grants !== undefined && { rest: new Map([[GRANTS, grants]]) })
+    ...(grants.length > 0 && { rest: new Map(grants) })
   }
 }
 
@@ -119,8 +130,8 @@ function withGrants (stored: Stored, confirmations: string[]): Stored {
 
 /** The entry without any confirmation, one it cannot read included. */
 function withoutGrants (stored: Stored): Stored {
-  const { confirmedGrants: _grants, unreadGrants: _unread, rest, raw: _raw, ...others } = stored
-  const members = [...rest ?? []].filter(([key]) => key !== GRANTS)
+  const { confirmedGrants: _grants, unreadGrants: _unread, rest: _rest, raw: _raw, ...others } = stored
+  const members = choiceMembers(stored)
   return { ...others, ...(members.length > 0 && { rest: new Map(members) }) }
 }
 
@@ -275,14 +286,24 @@ export class LoadChoicesStore {
     this.changed(origin)
   }
 
-  /** Forgets the confirmations of one site, the ones this build cannot read included. */
+  /**
+   * Forgets the confirmations of one site, the ones this build cannot read included, and no other member of its entry: the source and the cross-check stay. An entry the file
+   * keeps for the site because it is past the room is split the same way. An entry this build cannot read at all cannot be split, so it stays whole, and the store says so.
+   */
   forgetConfirmedGrants (origin: string): void {
     this.load()
     const stored = this.sites.get(origin)
-    const named = keepsName(this.layout, origin)
-    if (!named && (stored === undefined || !holdsGrants(stored))) return
-    if (named) this.layout = withoutNamed(this.layout, (name) => name === origin)
-    if (stored !== undefined) this.replace(origin, withoutGrants(stored))
+    const item = this.layout.kept.find((each) => each.name === origin)
+    const keptEntry = item?.record as Entry | undefined
+    if (item !== undefined && keptEntry === undefined) {
+      this.log('an entry this build cannot read holds the site, so its confirmations are not told apart from the rest of it and it is kept')
+      noteProblem({ area: STORE, summary: `${WORDS.what}: the confirmations of a site were not forgotten, because the entry that holds them also holds its source and cross-check and this build cannot read it.`, code: 'grants-kept', detail: LOAD_CHOICES_FILE })
+    }
+    const splits = keptEntry !== undefined && holdsGrants(keptEntry[1])
+    const ownHolds = stored !== undefined && holdsGrants(stored)
+    if (!splits && !ownHolds) return
+    if (splits) this.layout = this.withoutGrantsOf(item as Kept, keptEntry as Entry)
+    if (ownHolds) this.replace(origin, withoutGrants(stored))
     this.writer?.schedule()
   }
 
@@ -319,13 +340,27 @@ export class LoadChoicesStore {
     await this.writer?.flush()
   }
 
-  /** Whether a choice for the site is not taken: the file cannot be written over, or holds an entry for the site that this build cannot read and a new one would replace. */
+  /** The layout with the entry `item` keeps for a site, which this build reads (`entry`), without its confirmations; the entry goes when nothing else is left of it. */
+  private withoutGrantsOf (item: Kept, entry: Entry): KeptLayout {
+    const [origin, stored] = entry
+    const rest = withoutGrants(stored)
+    const kept = this.layout.kept.flatMap((each) => each !== item ? [each] : isEmpty(rest) ? [] : [{ ...each, text: `${JSON.stringify(origin)}:${entryText(rest)}`, record: [origin, rest] as Entry }])
+    return { ...this.layout, kept }
+  }
+
+  /** Why a choice for the site is not taken, in words the person reads, or undefined when it is: the file is left as it is, or it holds an entry for the site that this build cannot read and a new choice would replace. */
+  refusalOf (origin: string): string | undefined {
+    this.load()
+    if (this.blocked) return 'The file that keeps these choices cannot be changed safely, so this choice was not kept.'
+    if (keepsName(this.layout, origin)) return 'The file that keeps these choices holds an entry for this site that this version of Orivon cannot read, so this choice was not kept.'
+    return undefined
+  }
+
+  /** Whether a choice for the site is not taken; says so in the log. */
   private refuses (origin: string): boolean {
-    if (this.blocked) {
-      this.log('the site load choices could not be read and the file is not written over; a choice is not kept')
-      return true
-    }
-    return keepsName(this.layout, origin)
+    const why = this.refusalOf(origin)
+    if (why !== undefined) this.log(`a choice is not kept: ${why}`)
+    return why !== undefined
   }
 
   private keep (origin: string, stored: Stored, announce = true): void {
@@ -352,7 +387,7 @@ export class LoadChoicesStore {
     if (this.filePath === null) return
     const read = readStoredFile(this.filePath, FILE_VERSION, this.log, { object: SITES_KEY })
     if (read.kind !== 'read') {
-      this.blocked = read.kind === 'unreadable' && !read.kept
+      this.blocked = mustLeave(read)
       noteStore(WORDS, read, 0, LOAD_CHOICES_FILE)
       return
     }
@@ -367,16 +402,19 @@ export class LoadChoicesStore {
     const scanned = scanKept(shape, members, unknownMembers(undefined, read.text, FILE_KEYS))
     this.layout = scanned.layout
     for (const [origin, stored] of scanned.records) this.sites.set(origin, stored)
-    const holding = scanned.layout.kept.length + scanned.records.filter(([, stored]) => stored.rest !== undefined || stored.unreadGrants !== undefined).length
-    if (holding > 0) this.log(`${String(holding)} site load choices hold something this build cannot read, or are past the room it has; the file keeps it as it has it`)
-    noteStore(WORDS, undefined, holding, LOAD_CHOICES_FILE)
+    const holding = scanned.records.filter(([, stored]) => stored.rest !== undefined || stored.unreadGrants !== undefined).length
+    const counts = addCounts(countKept(scanned.layout), { unread: holding, over: 0 })
+    if (counts.unread + counts.over > 0) this.log(`${String(counts.unread + counts.over)} site load choices hold something this build cannot read, or are past the room it has; the file keeps it as it has it`)
+    noteStore(WORDS, undefined, counts, LOAD_CHOICES_FILE)
   }
 
-  /** Forgets the origins written longest ago past the cap, except the ones that hold members of the file this build cannot read. */
+  /** Forgets the origins written longest ago past the cap, except the ones that hold members of the file this build cannot read, and what the file kept under the names it forgets. */
   private trim (): void {
     for (const [origin, stored] of this.sites) {
       if (this.sites.size <= MAX_CHOICE_ORIGINS) break
-      if (stored.rest === undefined && stored.unreadGrants === undefined) this.sites.delete(origin)
+      if (stored.rest !== undefined || stored.unreadGrants !== undefined) continue
+      this.sites.delete(origin)
+      this.layout = withoutNamed(this.layout, (name) => name === origin)
     }
   }
 

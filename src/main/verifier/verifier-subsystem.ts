@@ -413,6 +413,7 @@ export const verifierSubsystem: Subsystem = {
           listeningGate.listening()
           // orivon:floating-ok -- `createChunkDelivery` catches everything its sends can throw and logs it
           void kept.deliverChunks()
+          void kept.payOwed() // orivon:floating-ok -- `createForgetsPayer` catches what it throws and logs it
           changed()
         },
         down: (reason) => {

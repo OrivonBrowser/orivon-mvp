@@ -6,7 +6,9 @@
 // cannot read, one past its room, a key of the file it does not know) is kept as the file has it through every save, until the clear. A
 // generation this build cannot read for a principal's key leaves that partition unnamed: naming it from 0 would reuse the name a Delete retired, so
 // code storage for that principal fails, and a Delete never writes a lower generation over it. A file that cannot be used as a whole, or is of another
-// version, stops code storage for every principal until the clear, for the same reason.
+// version, stops code storage for every principal until the clear, for the same reason, whatever the copy beside it and whatever it holds: no zero is made of
+// a generation. While it is stopped, what the principals kept cannot be told, so `hasKept`, `hasRead` and `principalsOf` answer from doubt and a Delete
+// or the removal of a profile's storage reports that it could not finish; the Delete's debt is written down in a file of its own (`code-forgets-owed.ts`), which is paid at the host's next start.
 
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, rmSync } from 'node:fs'
@@ -14,16 +16,16 @@ import { join } from 'node:path'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
 import { parsePrincipal } from '../../broker/policy/principal.js'
 import { isRecord, readStoredFile, setAside } from '../integrations/stored-file.js'
-import type { Log } from '../integrations/stored-file.js'
-import { NO_KEPT, keepsName, scanKept, writtenList, writtenMembers } from '../integrations/kept-list.js'
+import type { Log, Unusable } from '../integrations/stored-file.js'
+import { NO_KEPT, keepsUnreadable, scanKept, writtenList, writtenMembers } from '../integrations/kept-list.js'
 import type { KeptLayout, KeptShape } from '../integrations/kept-list.js'
-import { composeReplacing, fileText, noteStore, prefixed, withoutNamed, withoutRepeats } from '../integrations/kept-stores.js'
+import { addCounts, composeReplacing, countKept, fileText, noteStore, prefixed, withoutNamed, withoutRepeats } from '../integrations/kept-stores.js'
+import { createOwedList } from '../integrations/releases-owed.js'
+import type { ReleasesOwed } from '../integrations/releases-owed.js'
 import { unknownMembers } from '../integrations/unread-rows.js'
 import { noteProblem } from '../diagnostics/problem-hook.js'
-import type { HostReplies } from '../../protocols/verifier-host/protocol.js'
 import { swarmChunkFile } from '../../protocols/verifier-host/swarm-chunk-files.js'
 import { chunkStoreKeys } from '../../protocols/verifier-host/swarm-chunk-sites.js'
-import { PROFILES } from '../route/site-partition.js'
 import type { Profile } from '../route/site-partition.js'
 
 /** Generations kept at once, the oldest raised dropped first: what a dropped one gives back is blocks the node cached, never a pin, which Delete lets go of first. */
@@ -44,6 +46,7 @@ const FILE_VERSION = 1
 const FILE_KEYS: ReadonlySet<string> = new Set(['version', ...CONTAINERS])
 const STORE = 'code-partitions'
 const CODE_PARTITIONS_FILE = 'code-partitions.json'
+const CODE_FORGETS_OWED_FILE = 'code-forgets-owed.json'
 const WORDS = { area: STORE, what: 'The code partitions' } as const
 
 interface State {
@@ -78,7 +81,7 @@ const generationShape: KeptShape<Generation> = {
 const textsShape = (fits: (value: string) => boolean, max: number): KeptShape<string> => ({
   read: (value) => typeof value === 'string' && fits(value) ? value : undefined,
   keyOf: (text) => text,
-  nameOf: (value) => typeof value === 'string' ? value : undefined,
+  nameOf: (value) => typeof value === 'string' ? value : isRecord(value) && typeof value['principal'] === 'string' ? value['principal'] : undefined,
   write: (text) => JSON.stringify(text),
   limit: { max, keep: 'last' }
 })
@@ -115,6 +118,9 @@ function originOfKeeper (principal: string): string | undefined {
   return parsed === null || parsed.kind === 'internal' || parsed.kind === 'extension' ? undefined : parsed.origin
 }
 
+/** Thrown when the file cannot name a partition: a Delete whose forget ends with it has not made the partition unreachable, and is owed. */
+export class CodeStorageStopped extends Error {}
+
 export class CodePartitions {
   private state: State | undefined
   private unread: Unread = EMPTY_UNREAD
@@ -122,12 +128,13 @@ export class CodePartitions {
   private blocked = false
   private salted: string | undefined
   private readonly path: string
+  private debts: ReleasesOwed | undefined
 
   /** @param salt the partition salt (`VerifierStore.partitionSalt`); the generations are keyed by a hash made with it, so the file is not a list of the sites deleted */
   private readonly log: Log
 
-  constructor (private readonly dir: string, private readonly salt: () => string, log: Log = (message) => { console.warn(message) }) {
-    this.log = prefixed(log, STORE)
+  constructor (private readonly dir: string, private readonly salt: () => string, private readonly sink: Log = (message) => { console.warn(message) }) {
+    this.log = prefixed(sink, STORE)
     this.path = join(dir, CODE_PARTITIONS_FILE)
   }
 
@@ -151,10 +158,7 @@ export class CodePartitions {
     const { kept } = this.loaded()
     if (kept.has(principal)) return
     kept.add(principal)
-    for (const oldest of kept) {
-      if (kept.size <= MAX_KEEPING_PRINCIPALS) break
-      kept.delete(oldest)
-    }
+    this.trimTo('kept', kept, MAX_KEEPING_PRINCIPALS)
     this.save()
   }
 
@@ -164,27 +168,45 @@ export class CodePartitions {
     const { read } = this.loaded()
     if (read.has(principal)) return
     read.add(principal)
-    for (const oldest of read) {
-      if (read.size <= MAX_KEEPING_PRINCIPALS) break
-      read.delete(oldest)
-    }
+    this.trimTo('read', read, MAX_KEEPING_PRINCIPALS)
     this.save()
   }
 
-  /** Whether the principal has asked the node to keep something since the record was last emptied or the principal retired. */
+  /** Whether the principal has asked the node to keep something since the record was last emptied or the principal retired; true when that cannot be told: the file is not usable, or holds an item this build cannot read that names the principal or none. */
   hasKept (principal: string): boolean {
-    return this.loaded().kept.has(principal)
+    return this.loaded().kept.has(principal) || this.inDoubt('kept', principal)
   }
 
-  /** Whether the principal's code has read Swarm content since the record was last emptied or the principal retired. */
+  /** Whether the principal's code has read Swarm content since the record was last emptied or the principal retired; true when that cannot be told, as `hasKept` is. */
   hasRead (principal: string): boolean {
-    return this.loaded().read.has(principal)
+    return this.loaded().read.has(principal) || this.inDoubt('read', principal)
   }
 
-  /** The principals that run for `origin` and whose files Delete forgets: the site's own, and each integration of it that asked the node to keep something or read Swarm content. */
+  /** The principals that run for `origin` and whose files Delete forgets: the site's own, and each integration of it that asked the node to keep something or read Swarm content, or that an item this build cannot read names. */
   principalsOf (origin: string): string[] {
     const { kept, read } = this.loaded()
-    return [origin, ...new Set([...kept, ...read].filter((principal) => principal !== origin && originOfKeeper(principal) === origin))]
+    const unread = [...this.unread.layouts.kept.kept, ...this.unread.layouts.read.kept].flatMap((each) => each.record === undefined && each.name !== undefined ? [each.name] : [])
+    return [origin, ...new Set([...kept, ...read, ...unread].filter((principal) => principal !== origin && originOfKeeper(principal) === origin))]
+  }
+
+  /**
+   * The principals whose forget Delete could not make while the file that names the partitions could not be used, kept in a file of its own so that they are found at
+   * the next start (`pay-forgets-owed.ts`). Emptied by the clear, which deletes the node's database.
+   */
+  owed (): ReleasesOwed {
+    this.debts ??= createOwedList(join(this.dir, CODE_FORGETS_OWED_FILE), { store: 'code-forgets-owed', what: 'The forgets owed to the IPFS node', file: CODE_FORGETS_OWED_FILE }, this.sink)
+    return this.debts
+  }
+
+  /** Whether code storage is stopped for every principal: the file cannot be used, and is left as it is until the clear. */
+  stopped (): boolean {
+    this.loaded()
+    return this.blocked
+  }
+
+  /** Whether the file may hold more of `container` for `principal` than the state shows. */
+  private inDoubt (container: 'kept' | 'read', principal: string): boolean {
+    return this.blocked || this.unread.layouts[container].kept.some((each) => each.record === undefined && (each.name === undefined || each.name === principal))
   }
 
   /**
@@ -200,10 +222,7 @@ export class CodePartitions {
     const next = Math.min((generations.get(key) ?? 0) + 1, MAX_GENERATION)
     generations.delete(key)
     generations.set(key, next)
-    for (const oldest of generations.keys()) {
-      if (generations.size <= MAX_RETIRED_PARTITIONS) break
-      generations.delete(oldest)
-    }
+    this.trimTo('generations', generations, MAX_RETIRED_PARTITIONS)
     if (profile === undefined) {
       kept.delete(principal)
       read.delete(principal)
@@ -243,7 +262,9 @@ export class CodePartitions {
     this.unread = EMPTY_UNREAD
     this.blocked = false
     this.salted = undefined
+    this.debts = undefined
     rmSync(this.path, { force: true })
+    rmSync(join(this.dir, CODE_FORGETS_OWED_FILE), { force: true })
   }
 
   /** Adds the keys of `partition`'s chunk rows to the queue, unless the host has no chunk file in this profile, which then has no rows to delete. Not saved. */
@@ -255,24 +276,40 @@ export class CodePartitions {
       chunks.delete(key)
       chunks.add(key)
     }
-    for (const oldest of chunks) {
-      if (chunks.size <= MAX_CHUNKS_TO_FORGET) break
-      chunks.delete(oldest)
+    this.trimTo('chunks', chunks, MAX_CHUNKS_TO_FORGET)
+  }
+
+  /** Drops the oldest of `items` past `max`, and with each the items of the file that name it, so that none comes back as a live one at the next start. */
+  private trimTo (container: Container, items: Set<string> | Map<string, number>, max: number): void {
+    const gone = new Set<string>()
+    for (const oldest of [...items.keys()]) {
+      if (items.size <= max) break
+      items.delete(oldest)
+      gone.add(oldest)
     }
+    if (gone.size === 0) return
+    const { layouts } = this.unread
+    this.unread = { ...this.unread, layouts: { ...layouts, [container]: withoutNamed(layouts[container], (name) => gone.has(name)) } }
   }
 
   /** Throws when no partition can be named from the file: it cannot be used, or it holds a generation for `key` that this build cannot read. */
   private assertNamed (key: string): void {
-    if (this.blocked) throw new Error('code storage is stopped: the file that names the partitions of code cannot be used')
-    if (!keepsName(this.unread.layouts.generations, key)) return
+    if (this.blocked) throw new CodeStorageStopped('code storage is stopped: the file that names the partitions of code cannot be used')
+    // Only a generation this build cannot read leaves a partition unnamed; a readable one past the room is dropped here as it is when a Delete writes one.
+    if (!keepsUnreadable(this.unread.layouts.generations, key)) return
     noteProblem({ area: STORE, summary: 'Code storage is stopped for a site or an integration: the file holds a generation for its partition that this build cannot read.', code: 'generation-unread', detail: CODE_PARTITIONS_FILE })
-    throw new Error('code storage is stopped for this principal: the file holds a generation for its partition that this build cannot read')
+    throw new CodeStorageStopped('code storage is stopped for this principal: the file holds a generation for its partition that this build cannot read')
   }
 
-  /** Stops code storage until the clear, and tells a report. */
-  private stop (why: string): void {
+  /** Stops code storage until the clear, and tells a report, a read error first as something a restart may mend and then, like the rest, as something clearing the cached data (which deletes the node's database) ends. */
+  private stop (cause: Unusable | 'other-version'): void {
     this.blocked = true
-    noteProblem({ area: STORE, summary: 'Code storage is stopped: the file that names the partitions of code cannot be used. Clearing the cached data starts it again.', code: why, detail: CODE_PARTITIONS_FILE })
+    const clear = 'Clearing the cached data starts it again.'
+    const summary = cause === 'unread' ? `Code storage is stopped: the file that names the partitions of code could not be read. Restarting Orivon may mend that; if it does not, clearing the cached data starts it again.`
+      : cause === 'too-large' ? `Code storage is stopped: the file that names the partitions of code is too large to read. ${clear}`
+        : cause === 'other-version' ? `Code storage is stopped: the file that names the partitions of code is of a version this build does not read. ${clear}`
+          : `Code storage is stopped: the file that names the partitions of code cannot be used. ${clear}`
+    noteProblem({ area: STORE, summary, code: cause === 'form' || cause === 'not-json' ? 'unusable' : cause, detail: CODE_PARTITIONS_FILE })
   }
 
   private keyOf (principal: string, profile?: Profile): string {
@@ -289,14 +326,14 @@ export class CodePartitions {
   private fromDisk (): State {
     const read = readStoredFile(this.path, undefined, this.log)
     if (read.kind !== 'read') {
-      if (read.kind === 'unreadable') this.stop('unusable')
+      if (read.kind === 'unreadable') this.stop(read.cause)
       return emptyState()
     }
     const wrong = CONTAINERS.find((name) => read.file[name] !== undefined && !(name === 'generations' ? isRecord(read.file[name]) : Array.isArray(read.file[name])))
     const versioned = read.file['version'] === undefined || read.file['version'] === FILE_VERSION
     if (wrong !== undefined || !versioned) {
-      setAside(this.path, wrong === undefined ? 'is not a file of a version this build reads' : `holds no ${wrong === 'generations' ? 'object' : 'list'} of ${wrong}`, this.log)
-      this.stop(wrong === undefined ? 'other-version' : 'unusable')
+      setAside(this.path, wrong === undefined ? 'is not a file of a version this build reads' : `holds no ${wrong === 'generations' ? 'object' : 'list'} of ${wrong}`, this.log, 'form')
+      this.stop(wrong === undefined ? 'other-version' : 'form')
       return emptyState()
     }
     const listed = (name: keyof typeof SHAPES) => scanKept(SHAPES[name], withoutRepeats(SHAPES[name], writtenList(read.file[name] as unknown[] | undefined ?? [], read.text, name)), '')
@@ -305,15 +342,15 @@ export class CodePartitions {
     const reading = listed('read')
     const chunks = listed('chunks')
     this.unread = { layouts: { generations: generations.layout, kept: kept.layout, read: reading.layout, chunks: chunks.layout }, top: unknownMembers(undefined, read.text, FILE_KEYS) }
-    const count = [generations, kept, reading, chunks].reduce((sum, each) => sum + each.layout.kept.length, 0)
-    if (count > 0) this.log(`${String(count)} records cannot be read by this build, or are past the room it has, and are kept as the file has them`)
-    noteStore(WORDS, undefined, count, CODE_PARTITIONS_FILE)
+    const counts = addCounts(...[generations, kept, reading, chunks].map((each) => countKept(each.layout)))
+    if (counts.unread + counts.over > 0) this.log(`${String(counts.unread + counts.over)} records cannot be read by this build, or are past the room it has, and are kept as the file has them`)
+    noteStore(WORDS, undefined, counts, CODE_PARTITIONS_FILE)
     return { generations: new Map(generations.records), kept: new Set(kept.records), read: new Set(reading.records), chunks: new Set(chunks.records) }
   }
 
   private save (): void {
     const { generations, kept, read, chunks } = this.loaded()
-    if (this.blocked) throw new Error('code storage is stopped: code-partitions.json cannot be used and is not written over')
+    if (this.blocked) throw new CodeStorageStopped('code storage is stopped: code-partitions.json cannot be used and is not written over')
     mkdirSync(this.dir, { recursive: true })
     const { layouts } = this.unread
     const composed = {
@@ -325,137 +362,5 @@ export class CodePartitions {
     const members = [`"version":${String(FILE_VERSION)}`, `"generations":{${composed.generations.parts.join(',')}}`, ...(['kept', 'read', 'chunks'] as const).map((name) => `"${name}":[${composed[name].parts.join(',')}]`)]
     writeFileAtomic(this.path, fileText(members, this.unread.top))
     this.unread = { ...this.unread, layouts: { generations: composed.generations.layout, kept: composed.kept.layout, read: composed.read.layout, chunks: composed.chunks.layout } }
-  }
-}
-
-/** The most a round of the node's list is waited for, and each let-go of a pin. Both stay on this computer. */
-const CALL_DEADLINE_MS = 30_000
-/** One list holds at most 1000 pins, so this many rounds let go of far more than a store can hold. */
-const MAX_ROUNDS = 20
-
-export interface CodeFilesDeps {
-  readonly partitions: () => CodePartitions
-  /** Both calls name the principal's partition in `profile` (undefined: the shared one) at the generation it holds now; the pins kept in one profile are listed under that profile's name and no other. */
-  readonly pins: (principal: string, profile: Profile | undefined, deadlineMs: number) => Promise<HostReplies['ipfs-pins']>
-  readonly unpin: (principal: string, profile: Profile | undefined, cid: string, deadlineMs: number) => Promise<HostReplies['ipfs-pin']>
-  /** Has the verifier host delete the Swarm chunk rows a retirement queued: now when it listens, at its next start otherwise. Never rejects, since the queue keeps what could not be sent. */
-  readonly deliverChunks?: () => Promise<void>
-}
-
-/** Every partition a principal can keep in: undefined for the shared one, then each profile the browser knows. Whatever profile the site runs in now, it may have kept in another before. */
-const EVERY_PARTITION: readonly (Profile | undefined)[] = [undefined, ...PROFILES]
-
-export interface CodeFilesForgetDeps extends CodeFilesDeps {
-  /** The partitions to forget in, every one the browser names when left out. */
-  readonly profiles?: readonly (Profile | undefined)[]
-}
-
-/** Why some pins may remain in a partition, and whether the node answered that it is unavailable, which ends a walk of the partitions. */
-interface Remains { readonly reason: string, readonly unavailable: boolean }
-
-/** Lets go of every pin of the principal in the partition of `profile`, listing again until the node lists none; undefined when it holds none, else why some may remain. */
-async function letGoOfPins (principal: string, profile: Profile | undefined, deps: CodeFilesDeps): Promise<Remains | undefined> {
-  for (let round = 0; round < MAX_ROUNDS; round++) {
-    const listed = await deps.pins(principal, profile, CALL_DEADLINE_MS)
-    // The host refuses only a partition name it would never keep in (a principal near the longest it admits, at a high generation): nothing is held there.
-    if (!listed.ok) return listed.failure === 'refused' ? undefined : { reason: listed.reason, unavailable: listed.failure === 'unavailable' }
-    if (listed.pins.length === 0) return undefined
-    let letGo = 0
-    for (const { cid } of listed.pins) {
-      const reply = await deps.unpin(principal, profile, cid, CALL_DEADLINE_MS)
-      if (reply.ok) letGo++
-      else if (reply.failure !== 'not-found') return { reason: reply.reason, unavailable: reply.failure === 'unavailable' }
-    }
-    // A list that names pins the node says it does not hold cannot be emptied by asking again.
-    if (letGo === 0) return undefined
-  }
-  return { reason: 'the node still listed pins after every round', unavailable: false }
-}
-
-/**
- * The forget of one principal's files in the node, for Delete and for the removal of one integration: it lets go of the pins
- * the principal's code made in every partition it can keep in (only when it asked the node to keep something: the node is not
- * started for any other), then names every one of those partitions anew whatever happened, so blocks left behind as cache can
- * no longer be read in any profile. Unpinning comes first: a pin left under the old name can never be listed again. A partition
- * the node cannot be asked about, or let go in, because the node is down ends the walk, since the node is the same for all
- * of them; any other failure is kept and the walk goes on to the next partition. Throws, with the first reason, when the node
- * could not be asked or did not let go of a pin. The Swarm chunks the verifier host kept go with the partitions: those of every
- * partition retired, and the page's own for a site (`deliverChunks`).
- */
-export function createCodeFilesForgetter (deps: CodeFilesForgetDeps): (principal: string) => Promise<void> {
-  const profiles = deps.profiles ?? EVERY_PARTITION
-  return async (principal) => {
-    const partitions = deps.partitions()
-    let remains: string | undefined
-    try {
-      if (partitions.hasKept(principal)) {
-        for (const profile of profiles) {
-          let left: Remains | undefined
-          try {
-            left = await letGoOfPins(principal, profile, deps)
-          } catch (error) {
-            remains ??= error instanceof Error ? error.message : String(error)
-            break
-          }
-          if (left === undefined) continue
-          remains ??= left.reason
-          if (left.unavailable) break
-        }
-      }
-    } finally {
-      // The shared partition last: it is the one that forgets the principal kept anything. A partition that cannot be named anew (its generation is one this build cannot read) does not stop the others from being.
-      const unnamed: unknown[] = []
-      for (const profile of [...profiles].sort((a, b) => Number(a === undefined) - Number(b === undefined))) {
-        try {
-          partitions.retire(principal, profile)
-        } catch (error) {
-          unnamed.push(error)
-        }
-      }
-      // The page of a site mounts in the partition named by its origin, which a retirement does not rename.
-      if (parsePrincipal(principal)?.kind === 'site') partitions.forgetChunksOf(principal)
-      if (unnamed.length > 0) throw unnamed[0]
-    }
-    await deps.deliverChunks?.()
-    if (remains !== undefined) throw new Error(`the IPFS node may still hold files this site kept: ${remains}`)
-  }
-}
-
-/**
- * The forget of what one principal kept inside one profile, for the removal of a website's separate storage there: it lets go of
- * the pins in that profile's partition, then names that partition anew, whatever happened, and no other: the pins it kept in the
- * other profiles and outside any stay listed under their own names. The principal stays recorded as having kept something, so a
- * Delete that follows still finds what could not be let go of in the others. Throws when the node could not be asked or did not
- * let go of a pin.
- */
-export function createProfileFilesForgetter (deps: CodeFilesDeps): (principal: string, profile: Profile) => Promise<void> {
-  return async (principal, profile) => {
-    const partitions = deps.partitions()
-    const kept = partitions.hasKept(principal)
-    if (!kept && !partitions.hasRead(principal)) return
-    let remains: Remains | undefined
-    try {
-      if (kept) remains = await letGoOfPins(principal, profile, deps)
-    } finally {
-      partitions.retire(principal, profile)
-    }
-    await deps.deliverChunks?.()
-    if (remains !== undefined) throw new Error(`the IPFS node may still hold files this site kept in its separate storage: ${remains.reason}`)
-  }
-}
-
-/** The forget of one profile for the site at `origin`: `createProfileFilesForgetter` for the site's own principal and each integration of it that kept something. Every principal is tried; the first failure is thrown. */
-export function createOriginProfileForgetter (deps: CodeFilesDeps): (origin: string, profile: Profile) => Promise<void> {
-  const forgetPrincipal = createProfileFilesForgetter(deps)
-  return async (origin, profile) => {
-    const failures: unknown[] = []
-    for (const principal of deps.partitions().principalsOf(origin)) {
-      try {
-        await forgetPrincipal(principal, profile)
-      } catch (error) {
-        failures.push(error)
-      }
-    }
-    if (failures.length > 0) throw failures[0]
   }
 }

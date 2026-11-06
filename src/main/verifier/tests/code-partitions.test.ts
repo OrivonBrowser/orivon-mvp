@@ -8,7 +8,8 @@ import { setProblemNoter } from '../../diagnostics/problem-hook.js'
 import type { NewProblem } from '../../diagnostics/problem-notes.js'
 import { PROFILES } from '../../route/site-partition.js'
 import type { Profile } from '../../route/site-partition.js'
-import { CodePartitions, MAX_CHUNKS_TO_FORGET, MAX_KEEPING_PRINCIPALS, MAX_RETIRED_PARTITIONS, createCodeFilesForgetter, createOriginProfileForgetter, createProfileFilesForgetter } from '../code-partitions.js'
+import { createCodeFilesForgetter, createOriginProfileForgetter, createProfileFilesForgetter } from '../code-files-forget.js'
+import { CodePartitions, MAX_CHUNKS_TO_FORGET, MAX_KEEPING_PRINCIPALS, MAX_RETIRED_PARTITIONS } from '../code-partitions.js'
 import { VerifierStore } from '../verifier-store.js'
 
 const SITE = 'https://tracker.example'
@@ -98,7 +99,8 @@ describe('the generation of a principal\'s partition', () => {
     expect(read.principalsOf('https://nobody.example')).toEqual(['https://nobody.example'])
     expect(read.principalsOf(SITE)).toEqual([SITE])
     expect(read.hasKept(SITE)).toBe(true)
-    expect(read.hasKept('internal:browser')).toBe(false)
+    // An entry it cannot read is in the list, and may be anyone's: a principal it names, or any, is asked about.
+    expect(read.hasKept('internal:browser')).toBe(true)
   })
 
   it('drops the oldest generation past its cap, and the oldest principal that kept something', () => {
@@ -474,11 +476,11 @@ describe('what the file holds that this build does not hold', () => {
     expect(opened(dir).generationOf(SITE)).toBe(1)
   })
 
-  it('holds nothing: an entry kept is no keeper, no chunk, and no generation, which leaves its partition unnamed', () => {
+  it('holds nothing: an entry kept is no keeper, no chunk, and no generation, which leaves its partition unnamed; what it may name is in doubt', () => {
     const { dir } = fresh()
     seed(dir, `{"kept":[${FUTURE_PRINCIPAL},"internal:browser",7],"generations":{"short":3,"${keyFor(SITE)}":${FUTURE_GENERATION}},"chunks":["short"]}`)
     const parts = opened(dir)
-    expect(parts.hasKept('internal:browser')).toBe(false)
+    expect(parts.hasKept('internal:browser')).toBe(true)
     expect(parts.principalsOf('https://future.example')).toEqual(['https://future.example'])
     expect(parts.chunksToForget()).toEqual([])
     expect(parts.generationOf('https://future.example')).toBe(0)
@@ -544,14 +546,14 @@ describe('what the file holds that this build does not hold', () => {
     const principals = Array.from({ length: MAX_KEEPING_PRINCIPALS + 1 }, (_, at) => `https://site${String(at)}.example`)
     const chunks = Array.from({ length: MAX_CHUNKS_TO_FORGET + 1 }, (_, at) => at.toString(36).padStart(43, 'A'))
 
-    it('reads the newest records and keeps the oldest as written, which name nothing', () => {
+    it('reads the newest records and keeps the oldest as written, which name nothing and are dropped as a retirement drops them, so their partitions are named from 0', () => {
       const { dir } = fresh()
       seed(dir, JSON.stringify({ version: 1, generations: Object.fromEntries(hashes.map((principal) => [keyFor(principal), 1])), kept: principals, read: principals, chunks }))
       const parts = opened(dir)
       expect(parts.generationOf(hashes[hashes.length - 1] ?? '')).toBe(1)
       expect(parts.generationOf(hashes[3] ?? '')).toBe(1)
-      expect(() => parts.generationOf(hashes[2] ?? '')).toThrow('cannot read')
-      expect(() => parts.generationOf(hashes[0] ?? '')).toThrow('cannot read')
+      expect(parts.generationOf(hashes[2] ?? '')).toBe(0)
+      expect(parts.generationOf(hashes[0] ?? '')).toBe(0)
       expect(parts.hasKept('https://site0.example')).toBe(false)
       expect(parts.hasKept('https://site1.example')).toBe(true)
       expect(parts.hasKept(`https://site${String(MAX_KEEPING_PRINCIPALS)}.example`)).toBe(true)
@@ -652,7 +654,10 @@ describe('what the file holds that this build does not hold', () => {
       expect(() => parts.generationOf(SITE)).toThrow('code storage is stopped')
       expect(() => { parts.noteKept(SITE) }).toThrow('code storage is stopped')
       expect(() => { parts.retire(SITE) }).toThrow('code storage is stopped')
-      expect(parts.hasKept('https://a.example')).toBe(false)
+      expect(parts.stopped()).toBe(true)
+      expect(parts.hasKept('https://a.example')).toBe(true)
+      expect(parts.hasRead('https://a.example')).toBe(true)
+      expect(parts.principalsOf('https://a.example')).toEqual(['https://a.example'])
       expect(readFileSync(`${fileOf(dir)}.corrupt`, 'utf8')).toBe(text)
       expect(textOf(dir)).toBe(text)
       expect(noted).toEqual([expect.objectContaining({ area: 'code-partitions', code, detail: 'code-partitions.json' })])
@@ -679,6 +684,7 @@ describe('what the file holds that this build does not hold', () => {
     it('does not stop it when the file is missing, has no version, or has version 1', () => {
       const { dir } = fresh()
       expect(opened(dir).hasKept(SITE)).toBe(false)
+      expect(opened(dir).stopped()).toBe(false)
       expect(opened(dir).generationOf(SITE)).toBe(0)
       expect(existsSync(`${fileOf(dir)}.corrupt`)).toBe(false)
       seed(dir, '{}')
