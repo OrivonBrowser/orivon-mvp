@@ -236,7 +236,8 @@ export function renderMainPage (
       connectionText.append(warning)
     }
     const marks = providerMarks(trust)
-    connectionRow.append(connectionText, ...(marks === undefined ? [] : [marks]), chevronIcon())
+    if (marks !== undefined) connectionText.append(marks)
+    connectionRow.append(connectionText, chevronIcon())
     connectionRow.addEventListener('click', callbacks.onOpenWeb3)
     container.append(connectionRow)
   }
