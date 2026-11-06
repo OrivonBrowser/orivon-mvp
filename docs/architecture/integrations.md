@@ -270,8 +270,10 @@ A built-in row and the provider that answers for it carry one name, so the row i
 
 A call of a code goes to the rows that provide it and are on, in the person's order. A row that asks answers no call
 (asking belongs to loading), and a provider the browser ships with no row of its own, such as the Web3 Score
-provider, answers after the rows. An integration that named a row for a code in its own record is answered by that row
-alone while it is on.
+provider, answers after the rows. An integration that named a row for a code in its own record (found by the code's
+module) is answered by that row alone while the router would ask it: the row is on, Orivon has not turned it off, its host
+is not being passed over for failing, and the browser itself does not answer the group. When any of those stops being true
+the person's order answers, as it always does for a built-in, which has no record of its own to name a row in.
 
 **Health.** Each row reports `working`, `starting`, `needs setup` or `failing`. A node, Helios and a tunnel
 read their switch first ('Turned off in Settings'; the IPFS node's is its row in Integrations, under Loading), then what the node says ('still syncing' for Helios
@@ -459,8 +461,18 @@ its module, so mempool.space, stored under `BTC_NET_0_1`, is also listed under `
 it provides, so Helios, stored under `ETH_NET_0_1_READONLY`, is also listed under `ETH_NET_0_1`; and a row Orivon
 turned off serves nothing. A row listed under a key it is not stored under is the same row: its name, health, switch and menu act on
 the one stored row, and it has no grip or number, because its place is under its own key. A group no row serves says 'Nobody
-provides this yet'. The detail page of an integration names who answers each of its uses by the same rule, and none when the
-browser answers every group it was granted.
+provides this yet'. The detail page of an integration names who answers each of its uses by the same rule, and reads
+'answered by Orivon' when the browser answers every group it was granted.
+
+Every integration row says what it uses, on a line of its own that is the same under every type that lists integrations; the Extensions cards and the Libraries copies draw their own rows and carry no such line. 'Uses ETH_NET_0_1_READONLY' names the
+code as the row declares it, profile included, when the browser-wide order answers it; 'Uses Spare node' names the
+integration instead when the person chose one for that integration alone and the router honours the choice now. Several uses
+are joined with commas, an optional one ends 'when there is one', and a code the row needs and no row answers reads
+'ETH_NET_0_1_READONLY: nothing answers it' in the warning colour. A chosen integration the router passes over (off, failing,
+turned off by Orivon) leaves the row reading the code, with a warning line that names the integration. A built-in always
+reads the code, because it runs as the browser and has no record of grants to name another in. Main works the facts out once
+(`src/main/integrations/uses-facts.ts`) for the list and for the 'Uses from your browser' section of the integration's page,
+so the two cannot say different things; the page only words them (`uses-words.ts`).
 
 Main answers `list`, `move`, `setState`, `makeDefault`, `backToBuiltIn`, `remove`, `installFrom`, `findOne` and `findSource` from the page
 (`src/main/integrations/integrations-domain.ts`) and checks every field again; the page decides nothing. A private window
