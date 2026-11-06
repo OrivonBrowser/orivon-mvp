@@ -3,6 +3,7 @@ import type { PreparedLeg } from '../../payments/facilitator.js'
 import type { RuleKind } from '../../payments/rules.js'
 import type { Leg } from '../../payments/types.js'
 import type { Payer } from './executors/executor.js'
+import type { StoredLeg, StoredPayment } from './in-progress-model.js'
 
 const CONFIRMED: unique symbol = Symbol('confirmed payment')
 
@@ -31,3 +32,15 @@ export const confirmedPayment = (plan: PaymentPlan): ConfirmedPayment => ({ ...p
 const UPPER_INVOICE = /^LN[A-Z0-9]{1,4090}$/
 
 export const isConfirmedPayment = (value: unknown): value is ConfirmedPayment => typeof value === 'object' && value !== null && (value as Record<symbol, unknown>)[CONFIRMED] === true
+
+/** The payment as the runner keeps it from the moment its route is confirmed: every leg quoted, the first as the facilitator prepared it. */
+export const storedPaymentOf = (input: ConfirmedPayment, id: string, now: number): StoredPayment => ({
+  id,
+  payer: input.payer.origin,
+  unit: input.unit,
+  amount: input.amount,
+  waived: input.waived,
+  createdAt: now,
+  ...(input.deadlineAt === undefined ? {} : { deadlineAt: input.deadlineAt }),
+  legs: input.legs.map((leg, at): StoredLeg => ({ leg, destination: (input.details[at] as { destination: string }).destination, ...(input.details[at]?.refund === undefined ? {} : { refund: input.details[at]?.refund as string }), ...(at === 0 ? { prepared: input.first } : {}), state: 'quoted', since: now }))
+})

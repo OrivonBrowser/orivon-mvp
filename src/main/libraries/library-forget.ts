@@ -15,9 +15,10 @@ export interface ForgetPlan {
 
 /**
  * The index without `origin`, or undefined when no entry names it. Whether a copy has a user left is judged over every entry that names its hash, the readable
- * repeats and what lies past the copies the store keeps included. The copies in `spare` stay in use by the site.
+ * repeats and what lies past the copies the store keeps included. The copies in `spare` stay in use by the site. With `keepEmpty` no entry is dropped: an entry
+ * that only the site used stays, with no site, so the index only shrinks and nothing it names has to be written down elsewhere first.
  */
-export function planForget (held: ReadonlyMap<string, LibraryRecord>, layout: KeptLayout, origin: string, spare?: ReadonlySet<string>): ForgetPlan | undefined {
+export function planForget (held: ReadonlyMap<string, LibraryRecord>, layout: KeptLayout, origin: string, spare?: ReadonlySet<string>, keepEmpty = false): ForgetPlan | undefined {
   const kept = readableKept(layout)
   const records = new Map(held)
   const touched = new Set<string>()
@@ -30,7 +31,8 @@ export function planForget (held: ReadonlyMap<string, LibraryRecord>, layout: Ke
     touched.add(sha256)
     const others = new Set(entries.flatMap((entry) => entry.usedBy).filter((each) => each !== origin))
     if (others.size === 0) {
-      records.delete(sha256)
+      if (own !== undefined && keepEmpty) records.set(sha256, { ...own, usedBy: [] })
+      else records.delete(sha256)
       gone.add(sha256)
       continue
     }
@@ -40,7 +42,7 @@ export function planForget (held: ReadonlyMap<string, LibraryRecord>, layout: Ke
     records.set(sha256, { ...own, usedBy: rest.length > 0 ? rest : [...others].slice(0, MAX_USED_BY) })
   }
   if (touched.size === 0) return undefined
-  const after = withoutSite(layout, origin, touched, gone)
-  const lost = [...gone].some((sha256) => layout.carried.has(sha256)) || after.dropped.some(hasUnknownKeys)
+  const after = withoutSite(layout, origin, touched, gone, keepEmpty)
+  const lost = !keepEmpty && ([...gone].some((sha256) => layout.carried.has(sha256)) || after.dropped.some(hasUnknownKeys))
   return { records, layout: after.layout, gone, lost }
 }
