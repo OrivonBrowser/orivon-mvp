@@ -8,7 +8,7 @@ redraws and tells it when back, forward or a link elsewhere in Settings moved th
 (`/integrations`, `/integrations/type/<type>`, `/integrations/entry/<id>`, `/integrations/health`, `/integrations/loading`) into a place and
 back, `section-path.ts` is the section's own path and the conversion to and from what Settings keeps, `state.ts` holds what main last sent,
 `model.ts` is what the views work out from it with no DOM, and `redraw-gate.ts` holds a redraw while a row is being
-dragged. `types.ts` says what a view, an integration's section and a sidebar line are, and `registry.ts` lists them:
+dragged. `types.ts` says what a view, an integration's section and a sidebar line are (a line names its glyph, drawn from [`../shared/integration-icons.ts`](../shared/integration-icons.ts) or `../shared/icons.ts`), and `registry.ts` lists them:
 `TYPES`, `SIDEBAR`, `TYPE_VIEWS`, `ENTRY_SECTIONS` and `PAGE_VIEWS`, one line each. `views/` holds the
 generic list of a type (`type-list.ts`), the Scores list with its mixing switch above it (`scores-header.ts`), its row (`row.ts`), 'Add from a site...', the two presses a removal and a way
 back ask for, and the page of one integration (`entry.ts`, with one file for each of its sections in `sections/`, among them the Node runner section of a network node's page, `sections/runner.ts`, which asks main whether the node has one and opens its sheet), the
@@ -35,7 +35,7 @@ place from `host.rest()`, writes it with `host.go` and `host.replace`, hears bac
 through `host.onRest`, and scrolls through `host.scrollToTop`; it never reads `location` or `window`, and a view that needs the
 address asks its context (`address()`). Every address a link writes starts with the section's path (`section-path.ts`), so a link
 can be copied and opened in a new tab. The types it lists are given to Settings as places (`host.places`), which Settings draws under
-the section's name; `Host` and `PlaceLink` in `types.ts` are what it needs, so nothing here imports from Settings.
+the section's name, each with the glyph of its line; `Host` and `PlaceLink` in `types.ts` are what it needs, so nothing here imports from Settings.
 
 **The stylesheet applies inside the section's body only.** `style.css` and the Extensions type's files are written inside
 `.integrations-body`, because Settings draws `.layout`, `.row-control` and `.muted` of its own. The container is the section's body
