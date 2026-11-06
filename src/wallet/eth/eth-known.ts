@@ -36,6 +36,12 @@ export function nativeAmount (chainId: number | bigint, wei: bigint): string {
   return symbol === undefined ? `${formatUnits(wei, 18)} of the network's own coin` : `${formatUnits(wei, 18)} ${symbol}`
 }
 
+/** The OP Stack rollups a series is signed on: Optimism, Base, Zora and Shape, each with its test network. */
+const OP_STACK_CHAINS: ReadonlySet<number> = new Set([10, 8453, 11155420, 84532, 7777777, 999999999, 360, 11011])
+
+/** Whether each transaction on the network pays a fee of its own for the data it posts to Ethereum, outside its gas limit, so gas times fee cap is not all it can cost. */
+export const chargesDataFee = (chainId: number | bigint): boolean => OP_STACK_CHAINS.has(Number(chainId))
+
 export interface TokenInfo {
   readonly symbol: string
   readonly decimals: number

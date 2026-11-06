@@ -20,19 +20,31 @@ It never names a node, so a person who orders their Ethereum nodes, or tunnels a
   text, or the base64-decoded bytes when asked. A result is at most 4 MiB.
 - **Write group (risk 6).** `uploadFile`, `uploadFolder`, `uploadStatus`, `uploadCancel`. An upload is planned in full
   first (which chunks the chain lacks, the file's pointer, a `.ethfs-folder.json` for each folder of a folder
-  upload), then the person is shown **one** sheet for the whole series: the files, the number of transactions, the most
-  gas and the most it can cost, the nonces. On Confirm exactly those transactions are signed, and the call answers with
-  the progress; the browser then sends them in order, each after the one before was mined, in the background.
+  upload), and the call answers with the progress at once (`awaiting-confirmation`). The record that answer describes then
+  shows the person **one** sheet for the whole series: the files, the number of transactions, the most gas and the most it
+  can cost, the nonces. It runs apart from the call, so the planning (up to hundreds of reads of the chain) is not taken
+  from the time the person has to read the sheet and sign. On Confirm exactly those transactions are signed and the
+  browser sends them in order, each after the one before was mined, in the background; a person who rejects leaves the
+  upload `cancelled`, and a wallet that cannot sign leaves it `failed`, with nothing sent.
+- **One series at a time for an account.** A series takes the account's next nonces and is sent one transaction after the
+  other over minutes, so a second series signed meanwhile would take nonces the first still holds, and a series that ends
+  midway leaves nonces unsent that a later one would wait behind for ever. The node asks the wallet for the address a
+  site's series is signed from and refuses another upload from it (`limit`) from the plan until the last transaction is
+  mined, on the chain the person's node serves. The count the series starts from is the mined one: a light client proves
+  no pending block, so a transaction the person sent from another page and that is not mined yet is not seen.
 - **The series is signed by the plan group of `ETH_0_1`.** `signTransactions` takes at most 256 transactions
   (`{ to, data, value, gas, chainId }`) and answers their signed bytes. It sits in a group no page can be given
   (browser-only), and the provider refuses every caller but `internal:ethfs`, which for its part may call nothing else
-  of `ETH_0_1`. The sheet is built from the unsigned bytes of every member, the members are prepared before the person is
+  of `ETH_0_1` but `getAddresses`, for the hold above. The sheet is built from the unsigned bytes of every member, the members are prepared before the person is
   asked, and nonces run from the account's count. Nothing the sheet did not show can be signed.
 - **Chains.** Ethereum and its test networks Sepolia and Holesky, with the other chains that hold the FileStore at its
   one address. Hoodi has no FileStore: the node refuses it with a plain reason in the log, and the page is told
   `invalid`.
 - **Limits.** A series is at most 256 transactions and 960,000 bytes of data (the signing call's arguments are held to
-  1 MiB), a folder at most 256 files with its manifests, three running uploads and sixteen kept records for each site.
+  1 MiB), a folder at most 256 files with its manifests, one upload at a time for an account and sixteen kept records for each
+  site. A single file therefore stores up to about 700,000 bytes (base64 and the transaction around each chunk take a
+  third more), more when gzip shrinks it. A name ending in `.gz` is stored only through the `gzip` option, which adds
+  the suffix, because `readFile` reads such a name as gzip; a folder stores no compression, so it takes no such name.
   The record of an upload lives in memory, is answered to its own site alone, and is forgotten an hour after it ended.
 - **Debuggable.** A refusal, a failed step and an error of this browser each write one line to the browser's output
   (`ethfs: <function> refused as <code> (<reason>)`, `ethfs: upload <id> stopped at step n of m ...`), which
@@ -58,6 +70,12 @@ place a node is chosen and a key is used, so EthFS has to sit on top of them rat
 - **Persist uploads and resume after a restart.** Deferred, not needed to be correct: a transaction not yet sent is
   not signed work worth keeping, and the pointers are deterministic, so uploading the same folder again sends only what
   is missing.
+- **Draw the sheet inside the upload call.** Rejected: a call has 60 seconds for everything, so the planning (hundreds of
+  reads of the chain for a large folder) shortens the time to read the sheet, and the sheet closing under the person
+  throws away the signatures already made.
+- **Start a later series from the highest nonce a running one holds.** Rejected: an earlier series that fails or is
+  cancelled midway leaves its unsent nonces as a gap, and the later series never mines. The later one waits until the
+  earlier ends.
 - **Treat a reverted chunk as a failure.** Rejected: a chunk's address is the hash of its bytes, so a chunk another
   upload already created reverts when deployed again and the code at its address is exactly what was wanted. A chunk
   that reverted and has its code is stored; a file that reverted is a failure.
