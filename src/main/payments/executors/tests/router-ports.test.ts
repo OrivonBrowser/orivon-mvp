@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { PAYMENTS_PRINCIPAL } from '../../../../broker/policy/principal.js'
 import { LegError } from '../executor.js'
 import { PortError } from '../ports.js'
+import { unreadableAnswer } from '../../../standards/standard-router.js'
 import { createRouterPorts } from '../router-ports.js'
 import type { RouterPortsDeps } from '../router-ports.js'
 
@@ -108,11 +109,24 @@ describe('the ports over the standards', () => {
     const kind = async (code: string): Promise<unknown> => (await rig(() => failing(code)).ports.eth.send(Uint8Array.of(1), signal).catch((error: PortError) => error.kind))
     expect(await kind('invalid')).toBe('rejected')
     expect(await kind('timeout')).toBe('unknown')
+    expect(await kind('closed')).toBe('unknown')
     expect(await kind('unavailable')).toBe('unavailable')
     expect(await kind('limit')).toBe('unavailable')
     const btc = async (code: string): Promise<unknown> => (await rig(() => failing(code)).ports.btc.send(Uint8Array.of(1), signal).catch((error: PortError) => error.kind))
     expect(await btc('invalid')).toBe('rejected')
     expect(await btc('timeout')).toBe('unknown')
+    expect(await btc('closed')).toBe('unknown')
+  })
+
+  it('reads a reply the router could not read as a send whose outcome is unknown, not as a refusal', async () => {
+    const unreadable = (): Error => unreadableAnswer(failing('invalid'))
+    expect(await rig(() => unreadable()).ports.eth.send(Uint8Array.of(1), signal).catch((error: PortError) => error.kind)).toBe('unknown')
+    expect(await rig(() => unreadable()).ports.btc.send(Uint8Array.of(1), signal).catch((error: PortError) => error.kind)).toBe('unknown')
+  })
+
+  it('reads a send that was answered with something else than a transaction id as one whose outcome is unknown', async () => {
+    expect(await rig(() => 7).ports.eth.send(Uint8Array.of(1), signal).catch((error: PortError) => error.kind)).toBe('unknown')
+    expect(await rig(() => null).ports.btc.send(Uint8Array.of(1), signal).catch((error: PortError) => error.kind)).toBe('unknown')
   })
 
   it('reads the coins of the receive address and of its change address, and offers none that is still in the pool', async () => {

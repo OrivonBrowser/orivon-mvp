@@ -9,7 +9,7 @@ import type { BitcoinDeps } from './bitcoin-transfer.js'
 import { abandonEthereum, adoptEthereum, advanceEthereum, EXECUTOR_ID, startEthereum } from './ethereum-transfer.js'
 import type { EthereumDeps } from './ethereum-transfer.js'
 import type { ConfirmedLeg, LegExecutor, LegState } from './executor.js'
-import { isConfirmedLeg, LegError, refuse } from './executor.js'
+import { createGraces, isConfirmedLeg, LegError, refuse } from './executor.js'
 import { createNonceLedger } from './nonce-ledger.js'
 import type { NonceLedger } from './nonce-ledger.js'
 import type { BtcPort, EthPort, SignPort } from './ports.js'
@@ -24,6 +24,8 @@ export interface PaymentPorts {
 
 export interface DirectExecutorDeps {
   readonly now: () => number
+  /** A clock a step of the wall clock cannot move (`performance.now`): the grace after a send is measured on both. */
+  readonly monotonic: () => number
   readonly testNetworks: () => boolean
   /** Whether a mainnet receipt can be proven: the built-in light client is on. */
   readonly receiptsProvable: () => boolean
@@ -38,13 +40,14 @@ const asLegError = (error: unknown): LegError => error instanceof LegError ? err
 
 export function createDirectTransferExecutor (deps: DirectExecutorDeps): LegExecutor {
   const nonces = deps.nonces ?? createNonceLedger(deps.now)
+  const graces = createGraces(deps.now, deps.monotonic)
   const ethereumFor = (origin: string): EthereumDeps => {
     const { eth, sign } = deps.portsFor(origin)
-    return { now: deps.now, testNetworks: deps.testNetworks, receiptsProvable: deps.receiptsProvable, eth, sign, nonces }
+    return { now: deps.now, graces, testNetworks: deps.testNetworks, receiptsProvable: deps.receiptsProvable, eth, sign, nonces }
   }
   const bitcoinFor = (origin: string): BitcoinDeps => {
     const { btc, sign } = deps.portsFor(origin)
-    return { now: deps.now, btc, sign }
+    return { now: deps.now, graces, btc, sign }
   }
 
   async function begin (input: ConfirmedLeg, signal: AbortSignal): Promise<LegState> {
@@ -81,7 +84,7 @@ export function createDirectTransferExecutor (deps: DirectExecutorDeps): LegExec
       }
     },
     adopt: (state) => { adoptEthereum(nonces, state) },
-    release: (state) => { if (state.executor === EXECUTOR_ID) releaseHold(nonces, state) },
+    release: (state) => { if (state.executor === EXECUTOR_ID) releaseHold(nonces, state, graces) },
     async abandon (state, signal) {
       if (state.executor !== EXECUTOR_ID) return undefined
       return state.network === 'bitcoin' ? await abandonBitcoin(bitcoinFor(state.payer), state, signal) : await abandonEthereum(ethereumFor(state.payer), state, signal)

@@ -208,10 +208,11 @@ export function readHeld (value: unknown, knownExecutors: ReadonlySet<string>): 
   if (typeof txid !== 'string' || !TXID.test(txid) || !natural(signedAt)) return undefined
   const expected = readExpected(value['expected'])
   if (expected === undefined) return undefined
-  const { chainId, nonce, broadcastAt, failure, delivered, confirmations, refundAfterBlock, preimage, refundHex, payout } = value
+  const { chainId, nonce, broadcastAt, seenAt, failure, delivered, confirmations, refundAfterBlock, preimage, refundHex, payout } = value
   if (chainId !== undefined && !natural(chainId)) return undefined
   if (nonce !== undefined && !natural(nonce)) return undefined
   if (broadcastAt !== undefined && !natural(broadcastAt)) return undefined
+  if (seenAt !== undefined && !natural(seenAt)) return undefined
   if (failure !== undefined && readText(failure, 300) === undefined) return undefined
   if (delivered !== undefined && (typeof delivered !== 'string' || !DECIMAL.test(delivered))) return undefined
   if (refundAfterBlock !== undefined && !natural(refundAfterBlock)) return undefined
@@ -233,6 +234,7 @@ export function readHeld (value: unknown, knownExecutors: ReadonlySet<string>): 
     expected,
     signedAt,
     ...(broadcastAt === undefined ? {} : { broadcastAt: broadcastAt as number }),
+    ...(seenAt === undefined ? {} : { seenAt: seenAt as number }),
     ...(failure === undefined ? {} : { failure: failure as string }),
     ...(delivered === undefined ? {} : { delivered: delivered as string }),
     ...(progress === undefined ? {} : { confirmations: progress }),

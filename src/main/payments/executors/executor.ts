@@ -81,7 +81,10 @@ export interface LegState {
   readonly txid: string
   readonly expected: Expected
   readonly signedAt: number
+  /** The last send of these bytes that was tried or taken, whatever it answered: the grace a node needs to show a transaction counts from here (`sentLately`). */
   readonly broadcastAt?: number
+  /** The last time a read found the transaction in the mempool or in a block; the three days a Bitcoin node may stay without it count from the later of this and `broadcastAt`. */
+  readonly seenAt?: number
   /** Why the leg failed, in Orivon's own words. */
   readonly failure?: string
   /** What the leg delivered to its destination once `done`, in base units of its `to` asset: what a later leg is quoted against, never the quote. */
@@ -176,5 +179,46 @@ export const ALLOWANCE_SENT_FAILURE = 'the site stopped accepting the payment be
 
 /** How long a refusal of bytes the explorer does not know yet is waited out: the node may say "already known" before the explorer has indexed the transaction. */
 export const REFUSAL_GRACE_MS = 600_000
+
+/**
+ * What an executor measures the grace on. The saved file carries wall-clock times, and a wall clock can be stepped (a clock set by hand or by a time
+ * service) by more than the grace between a send and the step that judges it, so this process also reads a monotonic clock that cannot: when the executor
+ * began, and for each leg when a send was last tried in this process. A grace is over only when both clocks say so.
+ */
+export interface Graces {
+  readonly now: () => number
+  /** The wall-clock time the executor began. */
+  readonly startedAt: number
+  readonly monotonic: () => number
+  readonly startedMono: number
+  /** The monotonic time of the last send tried in this process, by transaction id. An entry stays for the life of the process, because dropping one would turn a leg that may be live back into one never sent; it holds only the ids of transactions the person signed, a number each. */
+  readonly sends: Map<string, number>
+}
+
+export function createGraces (now: () => number, monotonic: () => number): Graces {
+  return { now, startedAt: now(), monotonic, startedMono: monotonic(), sends: new Map() }
+}
+
+/** The leg with the time of a send of its bytes that was tried or taken, kept in the file (`broadcastAt`) and, for this process, on the monotonic clock. */
+export function stampSend<T extends LegState> (graces: Graces, state: T): T {
+  graces.sends.set(state.txid, graces.monotonic())
+  return { ...state, broadcastAt: graces.now() }
+}
+
+/**
+ * Whether a send of this leg may have been made lately enough that the network may still be about to show it. A send that timed out can have been taken,
+ * a node that lags says it does not know the bytes it was just sent, and a quit or a crash cuts a send off before its stamp is saved: inside the grace after
+ * the last send recorded (`broadcastAt`), or after signing when none is, and after the executor began, a leg is waited on, never ended as refused, dropped
+ * or never sent. The grace is over only when the wall clock and the monotonic clock agree that it is (`Graces`), so a clock stepped forward ends none early;
+ * one stepped back only makes the wait longer.
+ */
+export function sentLately (state: LegState, graces: Graces): boolean {
+  const wall = graces.now() - Math.max(state.broadcastAt ?? state.signedAt, graces.startedAt) <= REFUSAL_GRACE_MS
+  const monotonic = graces.monotonic() - Math.max(graces.sends.get(state.txid) ?? Number.NEGATIVE_INFINITY, graces.startedMono) <= REFUSAL_GRACE_MS
+  return wall || monotonic
+}
+
+/** Whether a send of this leg was recorded: kept in the file, or tried in this process before the file was written. A leg for which none was is a leg that never left. */
+export const sendRecorded = (state: LegState, graces: Graces): boolean => state.broadcastAt !== undefined || state.seenAt !== undefined || graces.sends.has(state.txid)
 
 export const isAbsorbing = (phase: LegPhase): boolean => phase === 'done' || phase === 'failed'
