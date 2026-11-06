@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import { LOAD_STAGES, LoadProgress, MAX_LOAD_STEPS, NO_PROGRESS } from '../progress.js'
+import { LOAD_STAGES, LoadProgress, MAX_LOAD_STEPS, NO_PROGRESS, openStep } from '../progress.js'
+import type { StepHandle } from '../progress.js'
 
 /** A clock the test moves by hand, starting at 1000. */
 function clock (): { now: () => number, tick: (ms: number) => void } {
@@ -62,7 +63,7 @@ describe('LoadProgress', () => {
   describe('the text of a step', () => {
     it('strips control and bidi characters, collapses whitespace and trims', () => {
       const progress = new LoadProgress(clock().now)
-      progress.open({ stage: 'name', by: '  E‮N\u0000S‏ ', label: 'Finding\n where\t\ta.eth   points⁦' }).report('  one\r\ntwo \u0007 three  ')
+      progress.open({ stage: 'name', by: '  E\u202eN\u0000S\u200f ', label: 'Finding\n where\t\ta.eth   points\u2066' }).report('  one\r\ntwo \u0007 three  ')
       expect(progress.snapshot().steps[0]).toMatchObject({ by: 'ENS', label: 'Finding where a.eth points', detail: 'one two three' })
     })
 
@@ -72,18 +73,37 @@ describe('LoadProgress', () => {
       step.report('d'.repeat(120))
       const [listed] = progress.snapshot().steps
       expect([listed?.by.length, listed?.label.length, listed?.detail?.length]).toEqual([48, 80, 100])
-      expect(listed?.by.endsWith('…')).toBe(true)
+      expect(listed?.by.endsWith('\u2026')).toBe(true)
       step.report(`${'x'.repeat(98)}\u{1F600}\u{1F600}`)
       const cut = progress.snapshot().steps[0]?.detail as string
-      expect(cut.endsWith('…')).toBe(true)
-      expect(cut).not.toMatch(/[\ud800-\udbff]…$/)
+      expect(cut.endsWith('\u2026')).toBe(true)
+      expect(cut).not.toMatch(/[\ud800-\udbff]\u2026$/)
+    })
+
+    it('strips a surrogate that has no partner, and keeps a pair', () => {
+      const progress = new LoadProgress(clock().now)
+      const step = progress.open({ stage: 'content', by: 'a\ud800b', label: '\udc00x\u{1F600}y' })
+      step.report('lone \udbff high, lone \udfff low')
+      expect(progress.snapshot().steps[0]).toMatchObject({ by: 'ab', label: 'x\u{1F600}y', detail: 'lone high, lone low' })
+    })
+
+    it('reads only so much of a huge line, and a pair the cut would split leaves no half of it', () => {
+      const progress = new LoadProgress(clock().now)
+      const step = progress.open(content)
+      step.report(`${'x'.repeat(4095)}\u{1F600}tail`)
+      const cut = progress.snapshot().steps[0]?.detail as string
+      expect(cut).toBe(`${'x'.repeat(99)}\u2026`)
+      step.report(`${' '.repeat(5000)}hidden`)
+      expect(progress.snapshot().steps[0]?.detail).toBe(cut)
+      step.report(`${'x'.repeat(4094)}\u{1F600}`)
+      expect(progress.snapshot().steps[0]?.detail).not.toMatch(/[\ud800-\udfff]/)
     })
 
     it('ignores a line that is empty once cleaned, and what is not text', () => {
       const progress = new LoadProgress(clock().now)
       const step = progress.open(content)
       step.report('working', 0.5)
-      step.report('   ‮\n ', 0.9)
+      step.report('   \u202e\n ', 0.9)
       step.report(42 as unknown as string)
       expect(progress.snapshot().steps[0]).toMatchObject({ detail: 'working', fraction: 0.5 })
       step.done('')
@@ -92,9 +112,8 @@ describe('LoadProgress', () => {
 
     it('names a step that gave no usable name, so every listed step can be shown', () => {
       const progress = new LoadProgress(clock().now)
-      progress.open({ stage: 'content', by: '‮', label: ' ' })
-      expect(progress.snapshot().steps[0]?.by.length).toBeGreaterThan(0)
-      expect(progress.snapshot().steps[0]?.label.length).toBeGreaterThan(0)
+      progress.open({ stage: 'content', by: '\u202e', label: ' ' })
+      expect(progress.snapshot().steps[0]).toMatchObject({ by: 'Orivon', label: 'Working' })
     })
 
     it('drops a fraction outside 0 to 1, or not a finite number, and keeps the ends', () => {
@@ -170,8 +189,55 @@ describe('LoadProgress', () => {
     progress.end('loaded')
     running.done('verified')
     progress.open(name).done()
-    expect(progress.snapshot()).toMatchObject({ ended: 'failed', steps: [{ state: 'running' }] })
+    expect(progress.snapshot()).toMatchObject({ ended: 'failed', steps: [{ state: 'failed' }] })
     expect(progress.snapshot().steps).toHaveLength(1)
+  })
+
+  it('settles the steps still running when a load fails: failed and stopped, with the time they stopped at, and an asking step left as it is', () => {
+    const time = clock()
+    const progress = new LoadProgress(time.now)
+    progress.open(name).done('Found 1 record: IPFS')
+    const running = progress.open({ ...content, label: 'going' })
+    running.report('3 of 4 blocks', 0.75)
+    progress.open({ ...content, label: 'asked' }).asking('waiting for your answer')
+    time.tick(700)
+    progress.end('failed')
+    const [done, going, asked] = progress.snapshot().steps
+    expect(done).toMatchObject({ state: 'done', detail: 'Found 1 record: IPFS' })
+    expect(going).toMatchObject({ state: 'failed', detail: 'stopped', startedMs: 0, endedMs: 700 })
+    expect(going).not.toHaveProperty('fraction')
+    expect(asked).toMatchObject({ state: 'asking', detail: 'waiting for your answer' })
+    expect(asked).not.toHaveProperty('endedMs')
+  })
+
+  it('settles the steps still running when a load succeeds as skipped, keeping the line they last said', () => {
+    const time = clock()
+    const progress = new LoadProgress(time.now)
+    progress.open(content).report('checking', 0.5)
+    time.tick(30)
+    progress.end('loaded')
+    expect(progress.snapshot()).toMatchObject({ ended: 'loaded', steps: [{ state: 'skipped', detail: 'checking', endedMs: 30 }] })
+    expect(progress.snapshot().steps[0]).not.toHaveProperty('fraction')
+  })
+
+  it('never ends a step before it started or starts one before the load, when the clock goes backwards', () => {
+    const time = clock()
+    const progress = new LoadProgress(time.now)
+    time.tick(-300)
+    const first = progress.open(name)
+    time.tick(500)
+    const second = progress.open(content)
+    time.tick(-400)
+    second.done()
+    first.failed('late')
+    const [a, b] = progress.snapshot().steps
+    expect(a).toMatchObject({ startedMs: 0, endedMs: 0 })
+    expect(b).toMatchObject({ startedMs: 200, endedMs: 200 })
+    const third = progress.open({ ...content, label: 'third' })
+    time.tick(-1000)
+    progress.end('failed')
+    third.done()
+    expect(progress.snapshot().steps.every((step) => step.startedMs >= 0 && (step.endedMs ?? step.startedMs) >= step.startedMs)).toBe(true)
   })
 
   describe('onChange', () => {
@@ -230,5 +296,40 @@ describe('NO_PROGRESS', () => {
     expect(NO_PROGRESS.snapshot().steps).toEqual([])
     expect(NO_PROGRESS.snapshot()).not.toHaveProperty('ended')
     expect(heard).not.toHaveBeenCalled()
+  })
+})
+
+describe('openStep', () => {
+  it('opens nothing for a load nobody watches', () => {
+    expect(openStep(undefined, content)).toBeUndefined()
+  })
+
+  it('hands back the step of a LoadProgress, whose calls reach it', () => {
+    const progress = new LoadProgress(clock().now)
+    const step = openStep(progress, { ...content, limitMs: 50 })
+    step?.report('a', 0.5)
+    step?.done('b')
+    expect(progress.snapshot().steps).toMatchObject([{ state: 'done', detail: 'b', limitMs: 50 }])
+  })
+
+  it('never lets a LoadProgress that throws reach its caller, whether it throws on open or on any call of a step', () => {
+    class Opening extends LoadProgress {
+      override open (): StepHandle { throw new Error('open bug') }
+    }
+    const broken = (): never => { throw new Error('step bug') }
+    class Calling extends LoadProgress {
+      override open (): StepHandle { return { report: broken, done: broken, failed: broken, skipped: broken, asking: broken, setLimit: broken } }
+    }
+    for (const progress of [new Opening(), new Calling()]) {
+      const step = openStep(progress, content)
+      expect(() => {
+        step?.report('a', 0.5)
+        step?.done('b')
+        step?.failed('c')
+        step?.skipped('d')
+        step?.asking('e')
+        step?.setLimit(5)
+      }).not.toThrow()
+    }
   })
 })

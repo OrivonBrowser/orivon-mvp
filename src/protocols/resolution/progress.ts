@@ -14,6 +14,14 @@ export const MAX_STEP_BY = 48
 export const MAX_STEP_LABEL = 80
 export const MAX_STEP_DETAIL = 100
 
+/** What a step is opened with: its stage, who does it, what it does, and the most the core gives it. */
+export interface StepSpec {
+  readonly stage: LoadStage
+  readonly by: string
+  readonly label: string
+  readonly limitMs?: number
+}
+
 export interface LoadStep {
   readonly stage: LoadStage
   /** Who does it, as the person reads it: "ENS", an installed integration's row name. 1-48 characters. */
@@ -40,7 +48,7 @@ export interface LoadSteps {
   readonly steps: readonly LoadStep[]
   /** How many ended steps were folded away to keep the list at `MAX_LOAD_STEPS`. */
   readonly folded?: number
-  /** Set once the load is over: `loaded` (a site was mounted and its document served) or `failed`. */
+  /** Set once the load is over: `loaded` (a site was mounted and its document served) or `failed`. A step still running then is settled: skipped after `loaded`, failed ("stopped") after `failed`. */
   readonly ended?: 'loaded' | 'failed'
 }
 
@@ -71,18 +79,18 @@ interface Slot {
   limitMs?: number
 }
 
-const STRIPPED = /[\p{Cc}\p{Cf}]/gu
+const STRIPPED = /[\p{Cc}\p{Cf}\p{Cs}]/gu
 /** More than a line can ever keep, so cleaning a huge string costs the same as cleaning a long one. */
 const MOST_READ = 4096
 
-/** One line of plain text for a person: control and bidi-override characters gone, whitespace collapsed, cut with an ellipsis. Undefined for what is not text or is empty once cleaned. */
+/** One line of plain text for a person: control, bidi-override and unpaired surrogate characters gone, whitespace collapsed, cut with an ellipsis. Undefined for what is not text or is empty once cleaned. */
 function lineOf (text: unknown, max: number): string | undefined {
   if (typeof text !== 'string') return undefined
   const plain = text.slice(0, MOST_READ).replace(STRIPPED, (char) => /\s/u.test(char) ? ' ' : '').replace(/\s+/gu, ' ').trim()
   if (plain === '') return undefined
   if (plain.length <= max) return plain
   const cut = plain.slice(0, max - 1)
-  return `${(/[\ud800-\udbff]$/.test(cut) ? cut.slice(0, -1) : cut).trimEnd()}…`
+  return `${(/[\ud800-\udbff]$/.test(cut) ? cut.slice(0, -1) : cut).trimEnd()}\u2026`
 }
 
 const fractionOf = (value: unknown): number | undefined => typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 1 ? value : undefined
@@ -106,7 +114,7 @@ export class LoadProgress {
     this.startedAt = now()
   }
 
-  open (step: { readonly stage: LoadStage, readonly by: string, readonly label: string, readonly limitMs?: number }): StepHandle {
+  open (step: StepSpec): StepHandle {
     if (this.result !== undefined) return NO_HANDLE
     if (this.slots.length >= MAX_LOAD_STEPS) {
       const victim = this.foldable()
@@ -130,9 +138,15 @@ export class LoadProgress {
     return this.handleOf(slot)
   }
 
-  /** The load is over; the first call decides, and nothing changes after it. */
+  /** The load is over; the first call decides, and nothing changes after it. A step still running is settled, since nothing will end it. */
   end (how: 'loaded' | 'failed'): void {
     if (this.result !== undefined) return
+    for (const slot of this.slots) {
+      if (slot.state !== 'running') continue
+      slot.state = how === 'failed' ? 'failed' : 'skipped'
+      if (how === 'failed') slot.detail = 'stopped'
+      this.settle(slot)
+    }
     this.result = how
     this.changed()
   }
@@ -161,8 +175,15 @@ export class LoadProgress {
     return () => { this.listeners.delete(listener) }
   }
 
+  /** Milliseconds from the load's start, never negative whatever the clock does. */
   private elapsed (): number {
     return Math.max(0, this.now() - this.startedAt)
+  }
+
+  /** A step's end: now, and never before it started. It has no fraction, for it is not going along any more. */
+  private settle (slot: Slot): void {
+    slot.endedMs = Math.max(slot.startedMs, this.elapsed())
+    delete slot.fraction
   }
 
   private changed (): void {
@@ -191,8 +212,7 @@ export class LoadProgress {
       if (!live()) return
       say(detail)
       slot.state = state
-      slot.endedMs = this.elapsed()
-      delete slot.fraction
+      this.settle(slot)
       this.changed()
     }
     return {
@@ -229,6 +249,35 @@ class Unwatched extends LoadProgress {
   override end (): void {}
   override snapshot (): LoadSteps { return { startedAt: 0, steps: [] } }
   override onChange (): () => void { return () => {} }
+}
+
+/**
+ * Opens `step` on `progress` for the code that runs a load, as a handle none of whose calls can throw: a bug in a `LoadProgress` it is given (a subclass, a
+ * double) never changes what the load returns or throws. Undefined when nobody watches the load.
+ */
+export function openStep (progress: LoadProgress | undefined, step: StepSpec): StepHandle | undefined {
+  if (progress === undefined) return undefined
+  let handle: StepHandle
+  try {
+    handle = progress.open(step)
+  } catch {
+    return NO_HANDLE
+  }
+  const quietly = (tell: () => void): void => {
+    try {
+      tell()
+    } catch {
+      // The step list is not the load.
+    }
+  }
+  return {
+    report: (detail, fraction) => { quietly(() => { handle.report(detail, fraction) }) },
+    done: (detail) => { quietly(() => { handle.done(detail) }) },
+    failed: (detail) => { quietly(() => { handle.failed(detail) }) },
+    skipped: (detail) => { quietly(() => { handle.skipped(detail) }) },
+    asking: (detail) => { quietly(() => { handle.asking(detail) }) },
+    setLimit: (ms) => { quietly(() => { handle.setLimit(ms) }) }
+  }
 }
 
 /** A `LoadProgress` for a mount nobody watches (an update check, a cross-check, a page's own fetch of a record): it takes every call and keeps nothing. */

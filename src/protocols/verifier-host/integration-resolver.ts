@@ -6,7 +6,7 @@
 import { MAX_TEXT_RECORD_LENGTH, parseTextRecord } from '../ens/text-records.js'
 import { RECORD_KEYS } from '../ens/record-keys.js'
 import type { TextRecordType } from '../ens/record-keys.js'
-import { RECORD_TYPES, ResolutionError, integrationSourceName } from '../resolution/records.js'
+import { RECORD_TYPES, ResolutionError, installedResolverTitle, integrationSourceName } from '../resolution/records.js'
 import type { ContentPointer, NameRecord, Provenance } from '../resolution/records.js'
 import type { NameResolver, Namespace } from '../resolution/providers.js'
 import { MAX_NAME_RECORDS, MAX_NAMES_CALL_MS, NAMES_CODE, NAMES_RESOLVE_FN } from './protocol.js'
@@ -102,7 +102,7 @@ export function createIntegrationResolver (options: IntegrationResolverOptions):
   return {
     id: 'name-resolver',
     // Read at each resolution: the one resolver on for the namespace goes by its own name, and several go by the kind.
-    get title () { const only = mine(); return only.length === 1 ? only[0]?.name ?? 'Name resolver' : 'Name resolver' },
+    get title () { const only = mine(); return only.length === 1 ? installedResolverTitle(only[0]?.name ?? '') : 'Name resolver' },
     namespaces: [namespace],
     available: () => mine().length > 0,
     async resolve (host, signal = new AbortController().signal) {

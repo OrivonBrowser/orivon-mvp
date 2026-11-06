@@ -7,7 +7,7 @@
 import { BaseError, ContractFunctionRevertedError, createPublicClient, custom, decodeErrorResult, decodeFunctionResult, encodeFunctionData, hexToBytes, parseAbi, toFunctionSelector, toHex } from 'viem'
 import type { Address, Hex } from 'viem'
 import { namehash, packetToBytes } from 'viem/ens'
-import { mostSpecificFailure, ResolutionError } from '../resolution/records.js'
+import { RESOLVER_TITLES, mostSpecificFailure, ResolutionError } from '../resolution/records.js'
 import type { NameRecord, ResolutionFailure } from '../resolution/records.js'
 import type { NameResolver } from '../resolution/providers.js'
 import { deadlineSignal, unlessAborted } from '../resolution/timing.js'
@@ -19,9 +19,6 @@ import { ensNameFromHost } from './name.js'
 import { RECORD_KEYS, TEXT_RECORD_TYPES } from './record-keys.js'
 import type { TextRecordType } from './record-keys.js'
 import { parseTextRecord } from './text-records.js'
-
-/** The name an ENS resolver's step goes by on the loading screen. */
-export const ENS_TITLE = 'ENS'
 
 /** ENS's Universal Resolver on mainnet, the address viem's chain definition ships. */
 export const UNIVERSAL_RESOLVER: Address = '0xeeeeeeee14d718c2b47d9923deab1335e144eeee'
@@ -367,7 +364,7 @@ export function createEnsResolver (options: EnsResolverOptions): NameResolver {
 
   return {
     id: 'ens',
-    title: ENS_TITLE,
+    title: RESOLVER_TITLES.ens,
     namespaces: ['.eth'],
     unprovenAnswerBy: (outcome) => unprovenWord.get(outcome),
     async resolve (host, signal = new AbortController().signal) {

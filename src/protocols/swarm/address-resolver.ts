@@ -2,7 +2,7 @@
 // so resolving one is parsing it: nothing is looked up, and the gatherer
 // follows a feed from there.
 
-import { ResolutionError } from '../resolution/records.js'
+import { RESOLVER_TITLES, ResolutionError } from '../resolution/records.js'
 import type { NameRecord } from '../resolution/records.js'
 import type { NameResolver } from '../resolution/providers.js'
 import { MAX_ADDRESS_NAME } from '../address.js'
@@ -19,7 +19,7 @@ function canonical (name: string): string {
 export function createSwarmAddressResolvers (): NameResolver[] {
   return [{
     id: 'bzz-address',
-    title: 'Swarm',
+    title: RESOLVER_TITLES.swarm,
     namespaces: ['bzz:'],
     canonicalName: canonical,
     async resolve (name): Promise<NameRecord[]> {

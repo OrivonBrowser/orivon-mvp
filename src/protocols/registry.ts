@@ -11,6 +11,7 @@ import type { InstalledRows, LoadRow } from './resolution/load-order.js'
 import { GatewaysOffered, IDENTITY_TEXT, RecordsNotLoaded, ResolutionError, SourceHeld, SourceOffered, mostSpecificFailure, sourceOffered } from './resolution/records.js'
 import type { ContentIdentity, ContentRoot, NameRecord, RecordType, ResolutionFailure, SourceChecks, SourceFailure } from './resolution/records.js'
 import type { DataGatherer, MountedSite, NameResolver, Namespace, ServedFrom } from './resolution/providers.js'
+import { openStep } from './resolution/progress.js'
 import type { LoadProgress } from './resolution/progress.js'
 import { deadlineSignal, unlessAborted } from './resolution/timing.js'
 import { checkReport } from '../standards/record-identity.js'
@@ -86,10 +87,23 @@ function heldAt (name: string, step: Extract<WalkStep, { kind: 'try' }>): Source
   return new SourceHeld(step.row, `${name} holds permissions it was given while its files were checked, so a source Orivon cannot check is held back until the person answers`, server)
 }
 
-/** What a resolver's answer says of itself in a step list: how many records, and of which kinds. */
+/** What a resolver's answer says of itself in a step list: how many records, and of which kinds. Never throws: a list that cannot be worded is still a count. */
 function foundWords (records: readonly NameRecord[]): string {
-  const badges = new Set(records.map((record) => badgeOfType(recordTypeOf(record) ?? record.type)))
-  return `Found ${String(records.length)} ${records.length === 1 ? 'record' : 'records'}: ${[...badges].join(', ')}`
+  const count = `Found ${String(records.length)} ${records.length === 1 ? 'record' : 'records'}`
+  try {
+    return `${count}: ${[...new Set(records.map((record) => badgeOfType(recordTypeOf(record) ?? record.type)))].join(', ')}`
+  } catch {
+    return count
+  }
+}
+
+/** The name a resolver's step goes by, read without trusting the resolver to let it be read. */
+function titleOf (resolver: NameResolver): string {
+  try {
+    return resolver.title ?? resolver.id
+  } catch {
+    return resolver.id
+  }
 }
 
 export interface WalkRequest {
@@ -205,12 +219,13 @@ export class ProtocolRegistry {
     const label = served.namespace.endsWith(':') ? 'Reading the address' : `Finding where ${served.name} points`
     const attempts: Attempt[] = []
     for (const resolver of candidates) {
-      const step = progress?.open({ stage: 'name', by: resolver.title ?? resolver.id, label })
+      const step = openStep(progress, { stage: 'name', by: titleOf(resolver), label })
       try {
         const records = await resolver.resolve(served.name, signal, step?.report)
         if (records.length > 0) {
+          const answered = { name: served.name, resolver: resolver.answeredBy?.(records) ?? resolver.id, records }
           step?.done(foundWords(records))
-          return { name: served.name, resolver: resolver.answeredBy?.(records) ?? resolver.id, records }
+          return answered
         }
         attempts.push({ provider: resolver.id, failure: 'not-found', message: 'no usable record', sourceFault: false })
         step?.failed('no usable record')
@@ -294,19 +309,20 @@ export class ProtocolRegistry {
       const error = exhausted(what, relevant, this.installed)
       return error.failure === 'unavailable' || (error.failure === 'unverifiable' && error.sourceFault) ? sourceOffered(step.row, error.message, serverOf(step.records)) : error
     }
-    const last = plan.steps.at(-1)
-    const ranOut = (): ResolutionError => last?.kind === 'ask' ? offerAt(last) : exhausted(what, attempts, this.installed)
-    const progress = request.progress
     /** The walk stops at `row` for the person: the step the screen lists as waiting. */
     const stopAt = (row: string, words: string): void => {
-      progress?.open({ stage: 'content', by: rowNameOf(row, this.installed), label: LOADING_LABEL }).asking(words)
+      openStep(request.progress, { stage: 'content', by: rowNameOf(row, this.installed), label: LOADING_LABEL })?.asking(words)
     }
+    /** What the walk throws at an Ask row, with the step that says it stopped there when it is an offer. */
+    const offeredAt = (step: Extract<WalkStep, { kind: 'ask' }>): ResolutionError => {
+      const offer = offerAt(step)
+      if (offer instanceof SourceOffered) stopAt(step.row, WAITING_WORDS)
+      return offer
+    }
+    const last = plan.steps.at(-1)
+    const ranOut = (): ResolutionError => last?.kind === 'ask' ? offeredAt(last) : exhausted(what, attempts, this.installed)
     for (const [index, step] of plan.steps.entries()) {
-      if (step.kind === 'ask') {
-        const offer = offerAt(step)
-        if (offer instanceof SourceOffered) stopAt(step.row, WAITING_WORDS)
-        throw offer
-      }
+      if (step.kind === 'ask') throw offeredAt(step)
       const key = pointerKey(step.record.pointer)
       const type = recordTypeOf(step.record) ?? step.record.type
       if (dropped.has(key)) continue
@@ -334,8 +350,8 @@ export class ProtocolRegistry {
       // A later row, or a different value later in the plan, is what makes this one worth checking before it is taken: a row that stalls on the content fails its mount in its share of the time and the walk moves on.
       const fallback = plan.steps.slice(index + 1).some((later) => later.kind === 'try' && (later.row !== step.row || pointerKey(later.record.pointer) !== key) && !dropped.has(pointerKey(later.record.pointer)))
       const gatherer = this.sourceByRow.get(step.row) as DataGatherer
-      const listed = progress?.open({ stage: 'content', by: rowNameOf(step.row, this.installed), label: LOADING_LABEL, limitMs: budget })
       request.loading?.(step.row)
+      const listed = openStep(request.progress, { stage: 'content', by: rowNameOf(step.row, this.installed), label: LOADING_LABEL, limitMs: budget })
       const timed = deadlineSignal(signal, budget)
       try {
         const hints = { fallback, ...(request.party !== undefined && { party: request.party }), ...(listed !== undefined && { report: listed.report }) }
