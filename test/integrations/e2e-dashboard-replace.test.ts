@@ -1,5 +1,5 @@
 // Replacing the new tab with a dashboard an integration offers, in the real shell. A site at a `.eth` name offers a dashboard; the
-// person adds it, then chooses it on orivon://integrations/type/dashboard, which asks once at the highest risk (the dashboard sees
+// person adds it, then chooses it on orivon://settings/integrations/type/dashboard, which asks once at the highest risk (the dashboard sees
 // every integration that is installed) and takes a second press. A new tab then opens that site's page, with the ordinary
 // preload and never the new tab's own, and the page reads the list of integrations through INTEGRATION_LIST_0_1. When its page
 // does not load, the tab shows Orivon's new tab and says why, and Try again goes back to the page. A private window and a removed

@@ -1,6 +1,7 @@
 // The words an integration's own page puts around what main sent, with no DOM: times, the short form of a hash, the line for
 // health and the one for the choice of who answers. Everything the page decides that a test can pin is here.
 import type { DetailUse, EntryDetail, LevelFact } from './types.js'
+import { notAnsweringWords } from './uses-words.js'
 
 const pad = (value: number): string => String(value).padStart(2, '0')
 
@@ -35,10 +36,15 @@ export const heldBackWords = (update: EntryDetail['update']): string | undefined
 /** 'Web3 Score L3 · Attila'. */
 export const scoreWords = (score: LevelFact): string => `Web3 Score L${String(score.level)} · ${score.by}`
 
-/** 'Ethereum network (read) · answered by Helios', or that nothing answers. */
+/** 'Ethereum network (read) · answered by Helios', or that the browser itself answers, or that nothing does. */
 export function useLine (use: DetailUse): string {
-  return use.answeredBy === undefined ? `${use.words} · no provider yet` : `${use.words} · answered by ${use.answeredBy}`
+  if (use.answeredBy !== undefined) return `${use.words} · answered by ${use.answeredBy}`
+  return use.byBrowser === true ? `${use.words} · answered by Orivon` : `${use.words} · no provider yet`
 }
+
+/** The line under a use whose chosen row is not answering: who answers it instead. */
+export const notAnsweringLine = (use: DetailUse): string | undefined =>
+  use.notAnswering === undefined ? undefined : `${notAnsweringWords(use.notAnswering, use.code)}. The browser's order answers it instead.`
 
 /** The first choice of the list that picks who answers a code for this integration alone. */
 export function defaultChoice (use: DetailUse): string {

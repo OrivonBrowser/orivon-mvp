@@ -221,9 +221,11 @@ describe('Web3sitesPart.forgetLink', () => {
 })
 
 describe('Web3sitesPart.openLinkSchemes', () => {
-  it('asks the shell to open the Link schemes list of the Integrations page, and nothing else', async () => {
+  it('shows the Link schemes list of Integrations in the Settings page itself, and asks main for nothing', () => {
     const request = vi.fn(async () => undefined)
-    await new Web3sitesPart({ request } as unknown as OrivonInternal, () => {}).openLinkSchemes()
-    expect(request.mock.calls).toEqual([['pages', { type: 'open', page: 'integrations', path: '/type/link-scheme' }]])
+    const show = vi.fn()
+    new Web3sitesPart({ request } as unknown as OrivonInternal, () => {}, show).openLinkSchemes()
+    expect(show.mock.calls).toEqual([['integrations', '/type/link-scheme']])
+    expect(request).not.toHaveBeenCalled()
   })
 })

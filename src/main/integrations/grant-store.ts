@@ -214,6 +214,7 @@ export class GrantStore {
   #whole = true
   /** Whether every item the last read left out was kept as the file has it and names a site: the records of every other site were all read. */
   #wholeBesidesKept = true
+  /** The file is there and this build cannot use it as a whole: it is copied beside itself, read as empty, and never written over. */
   #blocked = false
   #stopped: ReadonlySet<Principal> | undefined
   /** Principals stopped in memory because the disk refused the record that says so; they read as stopped until a record is kept for them. */
@@ -228,6 +229,15 @@ export class GrantStore {
 
   get (principal: Principal): IntegrationGrant | undefined {
     return this.#loaded().get(principal)
+  }
+
+  /**
+   * Whether the file is there and cannot be used, so no record of a site that is kept can be put or forgotten. A record of an address that is not kept
+   * (a loopback or plain-http origin) is held in memory as it always is, for this run only.
+   */
+  get blocked (): boolean {
+    this.#loaded()
+    return this.#blocked
   }
 
   list (): readonly IntegrationGrant[] {
@@ -361,12 +371,12 @@ export class GrantStore {
 
   /**
    * Reads the file. A record that does not hold is kept as the file has it, every object of the list, and counted in the log; so are the keys of a record
-   * it reads that this build does not know. A file that holds no list of records is set aside as a whole, and read as empty.
+   * it reads that this build does not know. A file that cannot be used as a whole is copied beside itself and read as empty, and is never written over.
    */
   #loaded (): Map<Principal, IntegrationGrant> {
     if (this.#grants !== undefined) return this.#grants
     const read = readStoredFile(this.#path, FILE_VERSION, this.#log, { list: 'grants' })
-    if (read.kind === 'unreadable' && !read.kept) this.#blocked = true
+    if (read.kind === 'unreadable') this.#blocked = true
     const list = read.kind === 'read' && Array.isArray(read.file.grants) ? read.file.grants as unknown[] : undefined
     const parsed = parseGrants(list)
     const unread = read.kind === 'read' && list !== undefined ? keepUnreadGrants(list, read.text, parsed.unread) : []
@@ -389,7 +399,7 @@ export class GrantStore {
     const composed = composeGrants(persisted, this.#layout)
     const { text } = composed
     if (text === this.#held) return
-    if (this.#blocked) throw new GrantStoreError('grants.json could not be read and is not written over')
+    if (this.#blocked) throw new GrantStoreError('grants.json cannot be used and is not written over')
     try {
       mkdirSync(dirname(this.#path), { recursive: true, mode: 0o700 })
       writeFileAtomic(this.#path, text)

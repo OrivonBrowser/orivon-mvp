@@ -264,7 +264,7 @@ export function pageCcipDeps (config: HostConfig, deps: HostDeps): CcipDeps {
 function readsThroughFront (config: HostConfig, light: LightClientConfig, deps: HostDeps, tunnel: RoutePace): EthSource {
   const reach = lightClientFetch(light, deps.fetch, deps.localFetch, 'the light client')
   if ('off' in reach) return offEthSource(`the Ethereum servers set in Settings cannot be used: ${reach.off}`)
-  const { provider, status } = lazyLightClient(() => deps.startLightClient(light, reach.send, () => {}, 'front', { syncWaitMs: paceOn(tunnel).syncWaitMs, startAfterMs: 0 }))
+  const { provider, status } = lazyLightClient(() => deps.startLightClient(light, reach.send, () => {}, 'front', { ...lightClientPace(paceOn(tunnel)), startAfterMs: 0 }))
   const ccip = pageCcipDeps(config, deps)
   return { provider, status, ccipRequest: async (parameters, signal) => await guardedCcipRequest(parameters, ccip, DEFAULT_CCIP_LIMITS, signal), by: 'helios' }
 }

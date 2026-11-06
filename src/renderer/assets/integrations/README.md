@@ -1,13 +1,15 @@
 # `integrations/`: the marks beside the built-in integrations
 
 Each mark names the service a built-in integration is, or the feature of Orivon's own it is, and is shown for nothing else:
-beside the row on `orivon://integrations`, on the page of one integration, on its Health card, in the Libraries and Accounts
+beside the row on `orivon://settings/integrations`, on the page of one integration, on its Health card, in the Libraries and Accounts
 lists, and on the cards of the Available networks popup. The marks belong to their owners; none is changed beyond scaling and, where
 the table says so, drawing on a plate.
 
 A built-in names its mark by the id of the file, without its extension (`src/main/integrations/builtins/marks.ts` lists them);
 `pages/shared/service-icon.ts` maps each id to its file and draws the letter tile for a row that names none. An installed
-integration names no mark, so a site cannot show another's. A PNG stays under 4 KiB, so the build inlines it; an SVG is
+integration names no mark: the icon its declaration names is vetted in main and never takes the place of one of these, which
+`src/main/integrations/builtins/mark-digests.ts` guarantees by holding the digest of every file here and in
+[`../tunnels/`](../tunnels/README.md); a unit test fails for a file it lacks, so a new mark is added there with its file. A PNG stays under 4 KiB, so the build inlines it; an SVG is
 minified and carries no script, no address to fetch and no foreign content, which `pages/shared/tests/service-icon.test.ts`
 checks. Nym's mark is the one the tunnel list bundles ([`../tunnels/`](../tunnels/README.md)).
 
