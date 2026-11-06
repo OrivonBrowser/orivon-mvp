@@ -372,6 +372,27 @@ describe('the transactions a site signed at one nonce', () => {
 })
 
 describe('the end of the hold of a site\'s transaction', () => {
+  it('does not hold a nonce again for a transaction the person let go of when a later one at it comes to nothing', async () => {
+    const w = await world(7)
+    w.fixture.auto.answer = 'confirm'
+    const first = await w.send() as Uint8Array
+    w.pool(first)
+    w.ledger.letGo(txidOf(first))
+    expect(w.ledger.heldAt(KEY, 7)).toBe(false)
+    w.fixture.auto.answer = 'reject'
+    expect(await codeOf(w.fixture.call('ETH_0_1', 'signTransaction', [{ ...site, nonce: 7 }], { tab: w.tab, deadlineMs: 5_000 }))).toBe('denied')
+    expect(w.ledger.heldAt(KEY, 7)).toBe(false)
+  })
+
+  it('does not put the hold of a stale claim over the hold a payment made at its nonce when the claim is signed late', async () => {
+    const w = await world(7)
+    const claim = await w.door.claim({ chainId: 1, origin: SITE, address: ETH_ADDRESS_0, latest: async () => 7, signal: new AbortController().signal, waiting: () => {} })
+    w.time.advance(UNCONFIRMED_HOLD_MS + 1)
+    w.inFlight(7)
+    claim.signed()
+    expect(w.ledger.holdsOf(KEY)).toEqual([{ nonce: 7 }])
+  })
+
   it('lapses the hold of a sheet nobody answered when its time is up on the ledger\'s clock, and a payment goes on at the nonce', async () => {
     const w = await world(7)
     const claim = await w.door.claim({ chainId: 1, origin: SITE, address: ETH_ADDRESS_0, latest: async () => 7, signal: new AbortController().signal, waiting: () => {} })
