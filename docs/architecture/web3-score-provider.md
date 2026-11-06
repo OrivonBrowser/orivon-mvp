@@ -165,10 +165,9 @@ back in its own form: a provider chooses colours, a label and a shape, never mar
   Cyrillic and Greek letters, which draw as each other.
 - `tone` is `#rrggbb`, in either letter case: the colour of the mark's dot, and of its plate at a 13% tint.
 - `ink` is `{ "light", "dark" }`, each `#rrggbb`: the colour of the label in the light and in the dark theme. The ink must
-  reach a contrast ratio of 4.5:1 on the plate, the tone at a 13% tint over white for `light` and over `#2b2c31` for `dark`.
-  The ratio is measured on the plate over the surfaces a mark is drawn on, which differ from white: the grounds are `#e4e4eb`
-  for `light`, the darkest of the light surfaces, and `#35294b` for `dark`, the lightest of the dark ones, and a mark that
-  reads there reads on every other. Orivon's own graded inks reach the same ratio. A restyle whose ink falls short leaves the
+  reach a contrast ratio of 4.5:1 on the plate, the tone at a 13% tint over `#e4e4eb` for `light`, the darkest of the light
+  surfaces a mark is drawn on, and over `#35294b` for `dark`, the lightest of the dark ones; a mark that reads there reads on
+  every other. Orivon's own graded inks reach the same ratio. A restyle whose ink falls short leaves the
   client's own look for that grade; an added mark whose ink falls short is not drawn. Either stays in the file.
 - `icon` is `{ "path": "<d>" }`: one SVG path of at most 1,024 characters, for a view box of 24 by 24 that the client
   chooses. It begins with a move, and uses the commands `M m L l H h V v C c S s Q q T t A a Z z` with plain decimal
