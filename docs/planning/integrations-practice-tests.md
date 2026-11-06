@@ -4906,31 +4906,6 @@ PT-FX-64-3  A hidden integration page that calls window.print() raises no print 
   Status:    open
 ````
 
-### FX-73 orivon.pay reads whether an unprotected mount served the page, from the document the tab shows
-
-````
-PT-FX-73-1  A .eth Web3site that has only a content.http record is marked Unprotected where it asks for a payment, on Windows and macOS
-  Added:     2026-11-04, FX-73, branch wip/int-FX-73; reworded 2026-11-05, FX-84, branch wip/int-FX-84
-  Check:     With the HTTP row on in Load sites from, the address bar's mark of a .eth Web3site that has only a content.http record reads Unprotected, and the payment sheet its Pay button opens carries the same mark; PT-FX-84-1 walks the sheet itself.
-  Why here:  The end-to-end spec names its sites with a test resolver and servers on loopback; only a real name with a real plain-HTTP record, reached over the network of each system, shows that the Unprotected mark the person sees and the payment gate read the same route.
-  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile and the HTTP row set to On in Settings, Load sites from; a .eth name (or a test fixture name) whose only record is content.http naming a static page with a button that calls orivon.pay for 25 USD in USDC and prints how the call ended; the same page behind a content.https record on a second name.
-  Steps:     1. Open the content.http name and read the mark in the address bar. 2. Press the Pay button, answer Allow on this site, and read the sheet. 3. Cancel the sheet. 4. Open the content.https name and press the button; answer Allow on this site, and read the sheet. 5. Cancel the sheet.
-  Expected:  Step 1: the mark reads Unprotected. Step 2: the sheet carries a red Unprotected mark. Step 3: the call ends as denied. Step 4: the sheet carries no Unprotected mark. Step 5: the call ends as denied.
-  Failure:   A sheet with no mark in step 2: the page's mount was not read as unprotected for this tab. A mark in step 4: the gate marks a server reached over https.
-  Evidence:  The printed result of each step and a screenshot of the address bar in step 1 and of the sheet in steps 2 and 4
-  Status:    open
-
-PT-FX-73-2  A page loaded over plain HTTP stays refused after the site is loaded again from a checked source, on Windows and macOS
-  Added:     2026-11-04, FX-73, branch wip/int-FX-73
-  Check:     A .eth Web3site document that came over plain HTTP opens the payment sheet marked Unprotected on a click, though by then the same name has been loaded in another tab from a record whose files are checked.
-  Why here:  The unit tests set the record of the tab's document and the site's mount apart by hand; only two real tabs on the real network of each system show that the answer follows the document the first tab runs and not the mount the second tab made.
-  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; a .eth name (or a test fixture name) with both a content.http record and a contenthash record whose files are checked, and a page with a button that calls orivon.pay for 25 USD in USDC and prints how the call ended; the HTTP row On, and the IPFS row Off in Settings, Load sites from.
-  Steps:     1. Open the name in a first tab and read the mark in the address bar. 2. Set the IPFS row to On and first in the order, and open the name in a second tab. 3. Go back to the first tab, without reloading it, press the Pay button, answer Allow on this site, read the sheet and cancel it. 4. Reload the first tab and press the button again.
-  Expected:  Step 1: the mark reads Unprotected. Step 2: the second tab loads from the checked record. Step 3: the sheet carries a red Unprotected mark. Step 4: the sheet opens with no mark.
-  Failure:   A sheet with no mark in step 3: the gate read the site's current mount and not the document the first tab runs. A mark in step 4: the reload was not recorded as a checked load.
-  Evidence:  The printed result of steps 3 and 4 and a screenshot of the address bar in steps 1 and 2
-  Status:    open
-````
 ### FX-69 Hardware and third-party Accounts: pinned keys, USB with no network, serial-less devices, private copies, confusable names
 
 ````
@@ -5435,6 +5410,78 @@ PT-S11-02b-3  A stream whose page navigates away or closes is ended and the prov
   Status:    open
 ````
 
+### S11-16 A page imports a folder into Orivon's own IPFS node as a CAR sent in chunks: the real node keeps it, names the root a reference tool names, and refuses what is not the whole folder
+
+````
+PT-S11-16-1  A folder exported by a reference tool is imported into the real IPFS node build with the import, and read back whole, on every system
+  Added:     2026-11-06, S11-16, branch wip/int-S11-16
+  Check:     That the IPFS node build with the import route (feature car) keeps a CAR of a real folder, answers the root the CAR names, serves every file of it through IPFS_0_1 get, and lists the root among the pins
+  Why here:  The e2e spec runs a fixture that stands in for the node. Only the real node, compiled to WebAssembly and run by the real shell on each system, shows the Rust route reading a CAR a real tool wrote, storing it in its SQLite database and serving it back through the checked read path
+  Setup:     A test build of this branch (node scripts/build-e2e.mjs) on Windows, macOS and Linux, each with a fresh profile. The IPFS node built from the branch integrations-car-import of the node repository (the build recipe is orivon/BUILD-integrations.md there), its folder named by ORIVON_IPFS_NODE_DIR and a copy of resources/ipfs-node/ipfs-node.json whose files list holds that build's hashes. A folder of ten files, one of 3 MiB, one in a subfolder, exported to a CAR with a reference tool (kubo: ipfs add -r --cid-version=1 --raw-leaves, then ipfs dag export <root>). A bare site on a loopback address that holds the read and store groups of IPFS_0_2, and a page with a file input that sends the CAR in chunks of 512 KiB (importBegin, importChunk, importEnd) and then reads two files back with get
+  Steps:     1. Open the page and choose the exported CAR. 2. Read the answer of importEnd. 3. Read three files of the folder, the large one included, with get, and compare their bytes with the originals. 4. Call pins. 5. Quit the browser, start it again and call pins and get once more
+  Expected:  Step 2: a cid equal to the root the reference tool printed, and bytes equal to the sum of the block sizes. Step 3: identical bytes. Step 4: a list holding that root. Step 5: the same list, and the same bytes
+  Failure:   A different cid: the route or the host names the root from something other than the CAR's header. A file that differs or cannot be read: the node kept a block wrongly or the read path cannot reach it. A pin missing after the restart: the node keeps the import only as cache
+  Evidence:  The printed root of the reference tool, the answer of importEnd, and the compared checksums of the files on each system
+  Status:    open
+
+PT-S11-16-2  A CAR near the 32 MiB bound goes through in chunks inside the time of each call, and a CAR over it is refused at the start, on the slowest machine at hand
+  Added:     2026-11-06, S11-16, branch wip/int-S11-16
+  Check:     That a CAR of about 30 MiB sent in about thirty chunks of 960 KiB is kept by the real node without a call passing its deadline or the browser growing past a reasonable size, and that a declared size over 32 MiB is refused before a byte is sent
+  Why here:  The unit tests use a few bytes and the e2e spec a few kilobytes. Only a large CAR on a slow disk and a real node shows the time of the last call (importEnd, which waits for the node to store and the host to read back) against its 60 second deadline, and the memory the browser holds while the chunks wait
+  Setup:     The setup of PT-S11-16-1, on the slowest machine available of each system, with a folder of about 30 MiB (a few hundred files) and the process monitor open on the browser's main and verifier processes
+  Steps:     1. Call importBegin with 33554433 as the size. 2. Open a page that sends the 30 MiB CAR in chunks of 960 KiB and call importEnd. 3. Watch the memory of the main process while the chunks are sent and after importEnd answers. 4. Send the same CAR again under a second id
+  Expected:  Step 1: invalid, with nothing held. Step 2: importEnd answers the root within the 60 seconds the call has. Step 3: the main process holds about the size of the CAR while the import is open (the host keeps one more copy for a moment), and returns to its earlier size within a few seconds of the answer. Step 4: the same root again, the second import taking little time because the node holds the blocks already
+  Failure:   A timeout at importEnd: the node, or the read-back of the root, is too slow for the bound, and the bound or the deadline has to move. Memory that stays after the answer: the book keeps a buffer of an import it has closed
+  Evidence:  The answers of steps 1, 2 and 4, the seconds importEnd took, and the memory readings of step 3 on each system
+  Status:    open
+
+PT-S11-16-3  The report of the browser says what happened to an import in sizes and reasons and never names the folder, the page's id or a content id
+  Added:     2026-11-06, S11-16, branch wip/int-S11-16
+  Check:     That orivon://report, after an import that finished, one that the page abandoned for two minutes, one refused for a bad CAR and one refused by a node that does not import, holds a line for each with sizes and reasons, and that none of them carries a content id, a path or the id the page chose
+  Why here:  The unit tests read the lines the book writes. Only the real report, built from the real log, shows the lines arriving in it, in order, with the other lines of the browser around them, and a person's eyes tell whether the lines answer the question of someone who reports that an import did not work
+  Setup:     The setup of PT-S11-16-1 on one system, then the same build with the node that is bundled with the browser (which does not advertise the import). A page that begins an import under the id my-secret-folder, with a button for each of the four cases
+  Steps:     1. Press the button for an import that finishes. 2. Press the one that begins an import with 100 bytes declared, sends 10 and stops, and wait three minutes. 3. Press the one that sends five bytes that are not a CAR. 4. Switch to the bundled node and press the one that finishes an import. 5. Open orivon://report, make the report, and read the lines that start with [ipfs-import]
+  Expected:  Five or more lines: begun and finished with the sizes of the first import; begun and then dropped (idle for 120 s with 10 of 100 bytes received) for the second; begun and refused (the CAR does not decode) for the third; begun and refused (the node side answered unavailable) for the fourth. No line holds my-secret-folder, a bafy or bafk string, or a path
+  Failure:   A missing line: the case cannot be debugged from a report. A line with the id, a content id or a path: the report leaks what the page chose or kept
+  Evidence:  The text of the lines from the report
+  Status:    open
+
+PT-S11-16-4  The question that offers a page the store group of IPFS_0_2 reads as the one for IPFS_0_1 does, and a person who allowed the old code is asked again for the new one
+  Added:     2026-11-06, S11-16, branch wip/int-S11-16
+  Check:     That a page which asks for IPFS_0_2 draws a question worded like the one for IPFS_0_1 (keep files on this computer through IPFS, read files from IPFS), that it is asked even when the same person allowed IPFS_0_1 to the site, and that the Uses page lists the two codes apart with the same provider
+  Why here:  The unit tests check the words of the module. Only the real question and the real Uses page show whether two codes that read the same, answered by one node, leave a person unsure what they allowed
+  Setup:     A test build of this branch on one system with a fresh profile and a bare site on a loopback address whose page can call orivon.use for IPFS_0_1 and for IPFS_0_2
+  Steps:     1. Ask for IPFS_0_1 and allow both groups. 2. Ask for IPFS_0_2 and read the question. 3. Allow the store group only. 4. Open the Uses page of the site and read the rows. 5. Call importBegin on the IPFS_0_2 handle and get on the IPFS_0_1 handle
+  Expected:  Step 2: a question that is shown, with the same words for the two groups as step 1. Step 4: one row for each code and group allowed, each naming Orivon's IPFS node (this computer). Step 5: both calls answer
+  Failure:   No question at step 2: the grant of the older code carries over to a code the person was not asked about. Rows that cannot be told apart: a person cannot tell what the site holds
+  Evidence:  Screenshots of the question at step 2 and the Uses page at step 4
+  Status:    open
+````
+### FX-73 orivon.pay reads whether an unprotected mount served the page, from the document the tab shows
+
+````
+PT-FX-73-1  A .eth Web3site that has only a content.http record is marked Unprotected where it asks for a payment, on Windows and macOS
+  Added:     2026-11-04, FX-73, branch wip/int-FX-73; reworded 2026-11-05, FX-84, branch wip/int-FX-84
+  Check:     With the HTTP row on in Load sites from, the address bar's mark of a .eth Web3site that has only a content.http record reads Unprotected, and the payment sheet its Pay button opens carries the same mark; PT-FX-84-1 walks the sheet itself.
+  Why here:  The end-to-end spec names its sites with a test resolver and servers on loopback; only a real name with a real plain-HTTP record, reached over the network of each system, shows that the Unprotected mark the person sees and the payment gate read the same route.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile and the HTTP row set to On in Settings, Load sites from; a .eth name (or a test fixture name) whose only record is content.http naming a static page with a button that calls orivon.pay for 25 USD in USDC and prints how the call ended; the same page behind a content.https record on a second name.
+  Steps:     1. Open the content.http name and read the mark in the address bar. 2. Press the Pay button, answer Allow on this site, and read the sheet. 3. Cancel the sheet. 4. Open the content.https name and press the button; answer Allow on this site, and read the sheet. 5. Cancel the sheet.
+  Expected:  Step 1: the mark reads Unprotected. Step 2: the sheet carries a red Unprotected mark. Step 3: the call ends as denied. Step 4: the sheet carries no Unprotected mark. Step 5: the call ends as denied.
+  Failure:   A sheet with no mark in step 2: the page's mount was not read as unprotected for this tab. A mark in step 4: the gate marks a server reached over https.
+  Evidence:  The printed result of each step and a screenshot of the address bar in step 1 and of the sheet in steps 2 and 4
+  Status:    open
+
+PT-FX-73-2  A page loaded over plain HTTP stays refused after the site is loaded again from a checked source, on Windows and macOS
+  Added:     2026-11-04, FX-73, branch wip/int-FX-73
+  Check:     A .eth Web3site document that came over plain HTTP opens the payment sheet marked Unprotected on a click, though by then the same name has been loaded in another tab from a record whose files are checked.
+  Why here:  The unit tests set the record of the tab's document and the site's mount apart by hand; only two real tabs on the real network of each system show that the answer follows the document the first tab runs and not the mount the second tab made.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; a .eth name (or a test fixture name) with both a content.http record and a contenthash record whose files are checked, and a page with a button that calls orivon.pay for 25 USD in USDC and prints how the call ended; the HTTP row On, and the IPFS row Off in Settings, Load sites from.
+  Steps:     1. Open the name in a first tab and read the mark in the address bar. 2. Set the IPFS row to On and first in the order, and open the name in a second tab. 3. Go back to the first tab, without reloading it, press the Pay button, answer Allow on this site, read the sheet and cancel it. 4. Reload the first tab and press the button again.
+  Expected:  Step 1: the mark reads Unprotected. Step 2: the second tab loads from the checked record. Step 3: the sheet carries a red Unprotected mark. Step 4: the sheet opens with no mark.
+  Failure:   A sheet with no mark in step 3: the gate read the site's current mount and not the document the first tab runs. A mark in step 4: the reload was not recorded as a checked load.
+  Evidence:  The printed result of steps 3 and 4 and a screenshot of the address bar in steps 1 and 2
+  Status:    open
+````
 ### S11-03 LLM_0_1: a language model is a standard code an integration reads as a stream, and a Web3site is not yet offered it
 
 ````

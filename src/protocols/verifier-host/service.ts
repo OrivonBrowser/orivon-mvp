@@ -33,7 +33,7 @@ import { recordTypeOf } from '../resolution/walk.js'
 import type { RecordType } from '../resolution/records.js'
 import type { SiteRecord } from './serve/sites.js'
 import { codeOrderOf, ipfsGet, swarmGet } from './code-reads.js'
-import { ipfsAdd, ipfsPin, ipfsPins, keepDepsOf } from './ipfs-keep.js'
+import { ipfsAdd, ipfsImport, ipfsPin, ipfsPins, keepDepsOf } from './ipfs-keep.js'
 import { IPFS_NODE_IDENTITY, IPFS_NODE_WORDS } from '../ipfs-node/protocol.js'
 import { answerEthRpc, fixtureEthSource, offEthSource } from './eth-rpc.js'
 import { nameRecords } from './name-records.js'
@@ -230,6 +230,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
         if (request.sites.length > MAX_FORGET_SITES) throw new Error(`more than ${String(MAX_FORGET_SITES)} partitions to forget at once`)
         return { removed: stores.swarmChunks?.forget(request.sites) ?? 0 }
       case 'ipfs-add': return await ipfsAdd(request, keep, cancelled)
+      case 'ipfs-import': return await ipfsImport(request, keep, cancelled)
       case 'ipfs-pin': return await ipfsPin(request, keep, cancelled)
       case 'ipfs-pins': return await ipfsPins(request, keep, cancelled)
       case 'mount': {

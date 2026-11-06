@@ -1,0 +1,453 @@
+{
+  "format": "orivon-standard/1",
+  "code": "IPFS_0_2",
+  "kind": "network-node",
+  "title": "IPFS",
+  "waitWords": "your IPFS node",
+  "description": "Read files from IPFS, and keep files and whole folders on this computer through the IPFS node.",
+  "groups": {
+    "read": {
+      "words": "Read files from IPFS",
+      "risk": 2,
+      "section": "read",
+      "learns": "the content ids and paths the site asks for; peers can see which content is fetched",
+      "privacy": "which content you can reach, and how fast"
+    },
+    "store": {
+      "words": "Keep files on this computer through IPFS",
+      "risk": 4,
+      "section": "write",
+      "learns": "the files the site adds and the folders it imports, and the content ids it keeps, held in that site's own space on this computer and never announced to peers",
+      "privacy": "that you keep these files, and how much space they take"
+    }
+  },
+  "functions": {
+    "get": {
+      "group": "read",
+      "args": [
+        {
+          "name": "cid",
+          "type": {
+            "kind": "string",
+            "maxLength": 200
+          }
+        },
+        {
+          "name": "path",
+          "type": {
+            "kind": "string",
+            "maxLength": 1024
+          },
+          "optional": true
+        }
+      ],
+      "result": {
+        "kind": "bytes",
+        "maxBytes": 4194304
+      },
+      "deadlineMs": 30000,
+      "effect": "network"
+    },
+    "stat": {
+      "group": "read",
+      "args": [
+        {
+          "name": "cid",
+          "type": {
+            "kind": "string",
+            "maxLength": 200
+          }
+        },
+        {
+          "name": "path",
+          "type": {
+            "kind": "string",
+            "maxLength": 1024
+          },
+          "optional": true
+        }
+      ],
+      "result": {
+        "kind": "object",
+        "fields": {
+          "size": {
+            "kind": "integer",
+            "min": 0,
+            "max": 9007199254740991
+          },
+          "kind": {
+            "kind": "enum",
+            "values": [
+              "file",
+              "directory"
+            ]
+          }
+        }
+      },
+      "deadlineMs": 15000,
+      "effect": "network"
+    },
+    "add": {
+      "group": "store",
+      "args": [
+        {
+          "name": "bytes",
+          "type": {
+            "kind": "bytes",
+            "maxBytes": 1048576
+          }
+        },
+        {
+          "name": "name",
+          "type": {
+            "kind": "string",
+            "maxLength": 255
+          },
+          "optional": true
+        }
+      ],
+      "result": {
+        "kind": "object",
+        "fields": {
+          "cid": {
+            "kind": "string",
+            "maxLength": 200
+          }
+        }
+      },
+      "deadlineMs": 30000,
+      "effect": "local"
+    },
+    "pin": {
+      "group": "store",
+      "args": [
+        {
+          "name": "cid",
+          "type": {
+            "kind": "string",
+            "maxLength": 200
+          }
+        }
+      ],
+      "result": {
+        "kind": "object",
+        "fields": {
+          "cid": {
+            "kind": "string",
+            "maxLength": 200
+          },
+          "bytes": {
+            "kind": "integer",
+            "min": 0,
+            "max": 9007199254740991
+          }
+        }
+      },
+      "deadlineMs": 60000,
+      "effect": "network"
+    },
+    "unpin": {
+      "group": "store",
+      "args": [
+        {
+          "name": "cid",
+          "type": {
+            "kind": "string",
+            "maxLength": 200
+          }
+        }
+      ],
+      "result": {
+        "kind": "boolean"
+      },
+      "deadlineMs": 10000,
+      "effect": "local"
+    },
+    "pins": {
+      "group": "store",
+      "args": [],
+      "result": {
+        "kind": "array",
+        "items": {
+          "kind": "string",
+          "maxLength": 200
+        },
+        "maxItems": 4096
+      },
+      "deadlineMs": 10000,
+      "effect": "local"
+    },
+    "importBegin": {
+      "group": "store",
+      "args": [
+        {
+          "name": "importId",
+          "type": {
+            "kind": "string",
+            "maxLength": 64
+          }
+        },
+        {
+          "name": "totalBytes",
+          "type": {
+            "kind": "integer",
+            "min": 1,
+            "max": 33554432
+          }
+        }
+      ],
+      "result": {
+        "kind": "object",
+        "fields": {
+          "chunkBytes": {
+            "kind": "integer",
+            "min": 1,
+            "max": 983040
+          }
+        }
+      },
+      "deadlineMs": 10000,
+      "effect": "local"
+    },
+    "importChunk": {
+      "group": "store",
+      "args": [
+        {
+          "name": "importId",
+          "type": {
+            "kind": "string",
+            "maxLength": 64
+          }
+        },
+        {
+          "name": "bytes",
+          "type": {
+            "kind": "bytes",
+            "maxBytes": 983040
+          }
+        }
+      ],
+      "result": {
+        "kind": "object",
+        "fields": {
+          "received": {
+            "kind": "integer",
+            "min": 0,
+            "max": 33554432
+          }
+        }
+      },
+      "deadlineMs": 30000,
+      "effect": "local"
+    },
+    "importEnd": {
+      "group": "store",
+      "args": [
+        {
+          "name": "importId",
+          "type": {
+            "kind": "string",
+            "maxLength": 64
+          }
+        }
+      ],
+      "result": {
+        "kind": "object",
+        "fields": {
+          "cid": {
+            "kind": "string",
+            "maxLength": 200
+          },
+          "bytes": {
+            "kind": "integer",
+            "min": 0,
+            "max": 33554432
+          }
+        }
+      },
+      "deadlineMs": 60000,
+      "effect": "local"
+    }
+  },
+  "decoder": {
+    "kind": "builtin",
+    "id": "ipfs-store"
+  },
+  "behaviour": {
+    "text": "The functions of IPFS_0_1, meaning the same, and a way to keep a whole folder. get answers the bytes of the file the content id and the optional path name, at most 4 MiB, checked against the content id; a larger file is refused with limit. stat answers its size and whether it is a file or a directory. add stores bytes (at most 1 MiB together with the name) in the calling site's own space and answers their content id; pin fetches every block of a content id into the same space and keeps them from being evicted, and answers the bytes held; unpin releases them; pins lists the pinned content ids. A folder goes in as a CAR (v1) in three steps. importBegin opens an import under an id the site chooses (1 to 64 letters, digits, hyphens or underscores) and declares the bytes it will send, at most 32 MiB; a site holds at most 2 imports open, and one left idle for 2 minutes is dropped. importChunk sends the next part, at most 960 KiB, and answers the bytes received so far; a chunk past the declared size is limit. importEnd needs every declared byte, checks that the CAR names one root, that every block matches its content id and that the blocks are exactly those under the root, keeps them pinned in the site's own space and answers the root's content id and the bytes kept. A refusal ends the import. An id another site opened is as unknown as one never opened (invalid). Nothing is announced to peers. A node that cannot import answers unavailable.",
+    "vectors": [
+      {
+        "fn": "get",
+        "args": [
+          "not a content id"
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      },
+      {
+        "fn": "stat",
+        "args": [
+          "bafybeiczsscdsbs7ffqz55asqdf3smv6klcw3gofszvwlyarci47bgf354"
+        ],
+        "expect": {
+          "kind": "shape"
+        },
+        "live": true
+      },
+      {
+        "fn": "pins",
+        "args": [],
+        "expect": {
+          "kind": "shape"
+        }
+      },
+      {
+        "fn": "importBegin",
+        "args": [
+          "conformance-big",
+          33554433
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      },
+      {
+        "fn": "importBegin",
+        "args": [
+          "conformance-over",
+          4
+        ],
+        "expect": {
+          "kind": "shape"
+        }
+      },
+      {
+        "fn": "importChunk",
+        "args": [
+          "conformance-over",
+          "0102030405"
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "limit"
+        }
+      },
+      {
+        "fn": "importEnd",
+        "args": [
+          "conformance-over"
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      },
+      {
+        "fn": "importEnd",
+        "args": [
+          "conformance-unopened"
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      },
+      {
+        "fn": "importBegin",
+        "args": [
+          "conformance-bad",
+          5
+        ],
+        "expect": {
+          "kind": "shape"
+        }
+      },
+      {
+        "fn": "importChunk",
+        "args": [
+          "conformance-bad",
+          "0102030405"
+        ],
+        "expect": {
+          "kind": "shape"
+        }
+      },
+      {
+        "fn": "importEnd",
+        "args": [
+          "conformance-bad"
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      },
+      {
+        "fn": "importBegin",
+        "args": [
+          "conformance-noroot",
+          101
+        ],
+        "expect": {
+          "kind": "shape"
+        }
+      },
+      {
+        "fn": "importChunk",
+        "args": [
+          "conformance-noroot",
+          "3aa265726f6f747381d82a582500015512202cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b98246776657273696f6e012901551220486ea46224d1bb4fb680f34f7c9ad96a8f24ec88be73ea8e5a6c65260e9cb8a7776f726c64"
+        ],
+        "expect": {
+          "kind": "shape"
+        }
+      },
+      {
+        "fn": "importEnd",
+        "args": [
+          "conformance-noroot"
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      },
+      {
+        "fn": "importBegin",
+        "args": [
+          "conformance-good",
+          101
+        ],
+        "expect": {
+          "kind": "shape"
+        }
+      },
+      {
+        "fn": "importChunk",
+        "args": [
+          "conformance-good",
+          "3aa265726f6f747381d82a582500015512202cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b98246776657273696f6e0129015512202cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b982468656c6c6f"
+        ],
+        "expect": {
+          "kind": "shape"
+        }
+      },
+      {
+        "fn": "importEnd",
+        "args": [
+          "conformance-good"
+        ],
+        "expect": {
+          "kind": "equals",
+          "value": {
+            "cid": "bafkreibm6jg3ux5qumhcn2b3flc3tyu6dmlb4xa7u5bf44yegnrjhc4yeq",
+            "bytes": 5
+          }
+        }
+      }
+    ]
+  }
+}
