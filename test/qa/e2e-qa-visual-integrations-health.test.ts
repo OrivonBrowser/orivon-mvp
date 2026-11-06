@@ -113,4 +113,51 @@ for (const scheme of SCHEMES) {
       await closeElectron(app)
     }
   }, QA_TEST_TIMEOUT_MS)
+
+  it(`orivon://integrations/health says what setting aside ends before the second press, and lists the copy it kept afterwards (${scheme})`, async () => {
+    const kept = 'https://kept.example'
+    const seed = (dir: string): void => {
+      mkdirSync(join(dir, 'integrations'), { recursive: true })
+      writeFileSync(join(dir, 'integrations', 'grants.json'), `{"version":1,"grants":[{ "principal": "integration:${kept}#future", "origin": "${kept}", "declarationId": "future", "type": "teleport", "bundleHash": "sha256:feed", "big": 12345678901234567890 }]}`)
+    }
+    const { app, chrome } = await launchShell({ scheme, seedProfile: seed })
+    try {
+      await runPhase('visual states of setting aside a kept record', async (check) => {
+        await describeBuiltIns(app, ALL_BUILT_INS)
+        const page = await openIntegrations(app, chrome, '/health')
+        const card = page.locator('.kept-card')
+        check('the site has a card', await waitFor(async () => await card.count() === 1))
+        await card.locator('.btn').click()
+        check('the first press says what a set-aside ends and that a newer version will not find the records', await waitFor(async () => (await card.locator('.card-confirm').textContent().catch(() => null))?.startsWith('Press again to set it aside. A copy of grants.json is kept first. It ends what the integrations it held were given') === true))
+        await page.evaluate(() => { window.scrollTo(0, 0) })
+        await page.mouse.move(1270, 20)
+        await state(check, app, `integrations-health-kept-armed-${scheme}`, {
+          expected: 'orivon://integrations/health is open with "Health" selected and an amber dot after its name. The first card, framed and full width, names "https://kept.example" with the small grey words "Records this version cannot read" beside it, and under the name its amber dot and sentence as before. Under that sentence, in smaller grey text wrapped whole inside the card, "Press again to set it aside. A copy of grants.json is kept first. It ends what the integrations it held were given (their grants, their use of an Account and the choice to run them for the site), and a newer version of Orivon will no longer find it in grants.json." and under it the small red-filled button "Press again to set aside". Cards for built-in integrations that need setup follow. Nothing overlaps or is cut.',
+          action: 'Started with a grants.json that holds a record this version cannot read, opened orivon://integrations/health and pressed Set aside, keeping a copy once.'
+        })
+        await card.locator('.btn.armed').click()
+        await page.locator('.health-done').waitFor()
+        check('the copy is listed under the cards', await waitFor(async () => await page.locator('.health-copies-list li').count() === 1))
+        await page.evaluate(() => {
+          for (const each of document.querySelectorAll<HTMLElement>('.health-done, .health-copies-list li')) {
+            each.textContent = (each.textContent ?? '').replace(/grants\.set-aside-\d+\.json/, 'grants.set-aside-1700000000000.json').replace(/\(\d{4}-\d\d-\d\d \d\d:\d\d UTC\)/, '(2023-11-14 22:13 UTC)')
+          }
+          window.scrollTo(0, 0)
+        })
+        await page.mouse.move(1270, 20)
+        await state(check, app, `integrations-health-kept-set-aside-${scheme}`, {
+          expected: 'orivon://integrations/health is open with "Health" selected. Under the heading "Health" and its grey line, a line of text reading "Set aside 1 record kept for https://kept.example, and took back what the integrations it held were given. A copy of the file that held it is kept as grants.set-aside-1700000000000.json in the integrations folder of your profile." wrapped whole across the pane. The card of the site is gone, and the cards of built-in integrations that need setup follow. Nothing overlaps or is cut.',
+          action: 'Pressed Set aside, keeping a copy a second time.'
+        })
+        await page.evaluate(() => { document.querySelector('.health-copies')?.scrollIntoView({ block: 'end' }) })
+        await page.mouse.move(1270, 20)
+        await state(check, app, `integrations-health-kept-copies-${scheme}`, {
+          expected: 'orivon://integrations/health scrolled to its end. After the last card, a small bold heading "Copies kept", under it grey text "Setting records aside keeps a copy of grants.json in the integrations folder of your profile. Delete a copy there when you no longer want it." and under that one bullet "grants.set-aside-1700000000000.json (2023-11-14 22:13 UTC)". The words are whole, the list sits under the text on its left edge, and nothing overlaps or is cut.',
+          action: 'Scrolled the Health view to its end after the set-aside.'
+        })
+      })
+    } finally {
+      await closeElectron(app)
+    }
+  }, QA_TEST_TIMEOUT_MS)
 }
