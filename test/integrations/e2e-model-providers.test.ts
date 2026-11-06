@@ -4,7 +4,7 @@
 //
 // What it proves: the stream reaches the asker through the base (items, usage, the stop); cancel closes the fixture's socket; a spent plan answers `unavailable`
 // with the reason `usage-limit` and the call walks on to the second provider only before the first item; the call record and the files of the profile hold no
-// key and no content; removing the connection takes the key, the row and the provider away.
+// key and no content; Clear browsing data forgets the calls of the span it clears; removing the connection takes the key, the row and the provider away.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-model-providers.test.ts
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -16,6 +16,8 @@ import type { ConnectionView, ModelStatus } from '../../src/main/standards/model
 import { selfSigned } from '../support/self-signed.js'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
+import { waitFor } from '../support/smoke-helpers.mjs'
+import type { Page } from 'playwright'
 import { profileOf } from '../web3/app-update-support.js'
 import { startModelServer } from './model-server.js'
 import type { ModelServer } from './model-server.js'
@@ -121,6 +123,47 @@ it('[app:model-provider-usage-limit-walks-on-before-the-first-item] a spent plan
   expect((await run.state('a')).started, 'a stream already begun is never taken over').toEqual([])
   expect((await calls()).at(-1)).toMatchObject({ provider: connection.id, outcome: 'connection' })
   expect(await stateOf()).toMatchObject({ state: 'failing', reason: 'connection' })
+}, QA_TEST_TIMEOUT_MS)
+
+/** Clear browsing data from the Settings page, as a person does: the history range chosen (or none), and the cookies and site data box as asked. */
+async function clearBrowsingData (history: 'none' | 'hour' | 'all', cookies: boolean): Promise<void> {
+  await run.chrome.evaluate(() => { (window as unknown as { orivonShell: { openInternal: (page: string, path?: string) => void } }).orivonShell.openInternal('settings', '/privacy') })
+  expect(await waitFor(() => run.app.windows().some((window) => window.url().startsWith('orivon://settings')))).toBe(true)
+  const settings = run.app.windows().find((window) => window.url().startsWith('orivon://settings')) as Page
+  await settings.waitForSelector('#row-clear-data')
+  const block = settings.locator('#row-clear-data')
+  const box = block.locator('label', { hasText: 'Browsing history' }).locator('input')
+  if (history === 'none') await box.uncheck()
+  else {
+    await box.check()
+    await block.locator('select').selectOption(history)
+  }
+  const data = block.locator('label', { hasText: 'Cookies and site data' }).locator('input')
+  if (cookies) await data.check(); else await data.uncheck()
+  await block.locator('button', { hasText: 'Clear data' }).click()
+  await block.locator('button', { hasText: 'Click again to clear' }).click()
+  expect(await waitFor(async () => (await block.locator('[role=status]').textContent()) === 'Cleared.')).toBe(true)
+}
+
+it('[app:model-provider-record-goes-with-the-history] Clear browsing data forgets the calls of the span of history it clears, in memory and in the profile, and the cookies box alone leaves them', async () => {
+  const profile = profileOf(run.app)
+  const asked = async (): Promise<void> => { expect((await run.chat(asker, 'script:plain')).final?.stopReason).toBe('end') }
+  await asked()
+  expect((await calls()).length).toBeGreaterThan(0)
+  expect(profileFile(profile, 'model-calls.json')).toContain('scripted-model.eth')
+
+  await clearBrowsingData('none', true)
+  expect((await calls()).length, 'cookies and site data are not history').toBeGreaterThan(0)
+
+  await clearBrowsingData('hour', false)
+  expect(await waitFor(async () => (await calls()).length === 0)).toBe(true)
+  expect(profileFile(profile, 'model-calls.json')).not.toContain('scripted-model.eth')
+
+  await asked()
+  expect((await calls()).length).toBeGreaterThan(0)
+  await clearBrowsingData('all', false)
+  expect(await waitFor(async () => (await calls()).length === 0)).toBe(true)
+  expect(profileFile(profile, 'model-calls.json')).not.toContain('scripted-model.eth')
 }, QA_TEST_TIMEOUT_MS)
 
 it('[app:model-provider-remove-takes-everything-away] removing the connection deletes its key, its row and its provider, and the next call is answered by the scripted model', async () => {

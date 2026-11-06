@@ -20,6 +20,7 @@ import type { InternalCaller, InternalDomain } from '../pages/internal-ipc.js'
 import type { SubsystemContext } from '../registry.js'
 import { forgetCodeFiles, loadChoices, principalsKeepingFor, siteDataForgotten } from '../verifier/verifier-subsystem.js'
 import { madeSiteSessions } from '../route/site-routes.js'
+import { modelsSlot } from '../registry-models.js'
 import { walletServices } from '../wallet/wallet-subsystem.js'
 import { PROFILES, profilePartitionsToClear } from '../route/site-partition.js'
 import type { ShellServices } from '../shell/shell-services.js'
@@ -31,7 +32,7 @@ import { siteSettingsControllerFor } from '../site-settings/site-settings-runner
 import { checkSiteStorage, exportSiteStorage, importSiteStorage, removeHostCookies } from '../site-storage/site-storage-runner.js'
 import { isStorageDocument, storageDocumentOpen } from '../site-storage/storage-document.js'
 import { storageSessionFor } from '../site-storage/storage-session.js'
-import { accountSpecificGrantsStep, browserStorageStep, confirmedGrantsStep, deleteSiteData, integrationsStep, keptFilesStep, loadChoicesStep, onTheFlyStep, permissionsStep, walletConnectionsStep } from './delete-site-data.js'
+import { accountSpecificGrantsStep, browserStorageStep, confirmedGrantsStep, deleteSiteData, integrationsStep, keptFilesStep, loadChoicesStep, modelCallsStep, onTheFlyStep, permissionsStep, walletConnectionsStep } from './delete-site-data.js'
 import type { DeletePlan, DeleteRefusal, DeleteStep } from './delete-site-data.js'
 import { createExporter } from './export-site.js'
 import { replaceFilesFolder } from './files-swap.js'
@@ -109,6 +110,8 @@ export function web3siteDataDomainFor (services: ShellServices, ctx: SubsystemCo
     onTheFlyStep(async (origin) => { await ctx.onTheFly?.forget(origin) }),
     // Through the removal an install is taken back by, and before the storage: what a site added never runs on over data that is gone.
     integrationsStep({ providedBy: addedBy, remove: async (id) => ctx.integrationInstall === undefined ? { ok: false, reason: 'not available' } : await ctx.integrationInstall.remove(id), forgetKeptVersion: (origin) => { ctx.integrationInstall?.updates?.forgetKept(origin) } }),
+    // After the integrations are removed: the record of calls to the person's AI models names the site and its integrations.
+    modelCallsStep((origin) => { modelsSlot.get(ctx)?.forgetCallsOf(origin) }),
     browserStorageStep({
       // Only an origin that has a partition: asking for any other would make an empty one.
       ownSession: async (origin) => servedBefore.delete(origin) || (await nodeLoaderStorage(userDataPath).listPinnedOrigins()).includes(origin) ? session.fromPartition(partitionFor(origin)) : undefined,
