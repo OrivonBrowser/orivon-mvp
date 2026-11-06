@@ -151,7 +151,7 @@ turns into a JSON-RPC error that is never `-32000`; the report counts each refus
 
 **Storage: the wallet, a price and a purchase.** They are a section of Settings and not part of the node's card in Available networks, because the card is a popup a few lines tall and a purchase needs a price, a question and a list of batches. The node's wallet address is read from the keystore, never from the node, and
 its xDAI and xBZZ by the browser's own Gnosis light client ([`../../main/verifier/swarm-storage-chain.ts`](../../main/verifier/swarm-storage-chain.ts)).
-[`storage-plan.ts`](storage-plan.ts) holds what is shown: four sizes (a small site, a medium site, a large one and a huge one, as batch depths 17, 18, 20
+[`storage-plan.ts`](storage-plan.ts) holds what is shown: four sizes (a small site, a site with images, a site with video and a large collection, as batch depths 17, 18, 20
 and 22) with the room a batch of that depth really gives (a batch fills unevenly across its buckets, so the figure is the amount at which
 95 of 100 batches have not yet overflowed one: depth 17 holds about 4.3 MiB, 18 about 41, 20 about 996, 22 about 8.5 GiB), the
 durations, the words for a balance, a price, the time left and the batch's state, and the readers of the node's quote and of
