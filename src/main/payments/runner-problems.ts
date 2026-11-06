@@ -1,5 +1,6 @@
 // What the runner lists as a payment that cannot go on without the person or a fix: the Health view and the panel tell it from this.
 import { DIRECT_TRANSFER_ID } from '../../payments/facilitators/direct-transfer.js'
+import { isUnresolvedSend, isWatchedLockup } from './executors/executor.js'
 import type { StopReason, StoredPayment } from './in-progress-model.js'
 import { isFinishedState } from './leg-states.js'
 import type { ProblemReason } from './payments-view.js'
@@ -35,6 +36,7 @@ export function problemsOf (sources: ProblemSources): readonly Problem[] {
     if (stored === undefined) continue
     const waiting = sources.parked.get(payment.id)
     if (waiting !== undefined) out.push({ paymentId: payment.id, facilitator: stored.leg.facilitator, reason: waiting, since: stored.since })
+    else if (stored.state === 'failed' && stored.held !== undefined && (isUnresolvedSend(stored.held) || isWatchedLockup(stored.held))) out.push({ paymentId: payment.id, facilitator: stored.leg.facilitator, reason: isWatchedLockup(stored.held) ? 'watched-swap' : 'may-arrive', since: stored.since })
     else if (stored.state === 'failed' && stored.stop !== undefined && NOTABLE.includes(stored.stop)) out.push({ paymentId: payment.id, facilitator: stored.leg.facilitator, reason: stored.stop, since: stored.since })
     else if (sources.slow.has(payment.id)) out.push({ paymentId: payment.id, facilitator: stored.leg.facilitator, reason: 'slow', since: stored.since })
   }

@@ -1,0 +1,103 @@
+// A lockup that was sent is ended as never locked only when a block holds a transaction that spends a coin of it, and its swap is let go then.
+import { describe, expect, it } from 'vitest'
+import { REFUSAL_GRACE_MS, SPEND_READ_STEP_MS, SUPERSEDED_CONFIRMATIONS, SUPERSEDED_FAILURE } from '../executor.js'
+import { PortError } from '../ports.js'
+import { NOW, rig } from './boltz-rig.js'
+import type { Rig } from './boltz-rig.js'
+import { forgotten, sent } from './boltz-steps.js'
+
+/** The coin the signed lockup spends, as the rig's wallet funds it. */
+const FUNDING = `${'11'.repeat(32)}:0`
+const OTHER = 'aa'.repeat(32)
+
+const spentBy = (r: Rig, confirmations: number): void => { r.w.outspends.set(FUNDING, { spent: true, txid: OTHER, confirmations }) }
+
+describe('a lockup the node and the swap address do not show, at the refund height', () => {
+  it('is ended, its swap settled and nothing sent, when a block holds another transaction that spends its coin', async () => {
+    const { r, state, executor } = await forgotten()
+    spentBy(r, SUPERSEDED_CONFIRMATIONS)
+    r.w.now = NOW + REFUSAL_GRACE_MS + 1
+    const ended = await executor.advance(state, r.signal)
+    expect(ended).toMatchObject({ phase: 'failed', failure: SUPERSEDED_FAILURE })
+    expect(ended.failure).toMatch(/can no longer be mined/)
+    expect(r.w.settled).toEqual([r.w.record.id])
+    expect(r.w.sent).toHaveLength(1)
+  })
+
+  it.each([
+    ['a block holds the other transaction with too few blocks on it', (r: Rig) => { spentBy(r, SUPERSEDED_CONFIRMATIONS - 1) }],
+    ['the other transaction is only in a mempool', (r: Rig) => { spentBy(r, 0) }],
+    ['the node does not know the transaction the coin is in', (r: Rig) => { r.w.outspends.set(FUNDING, null) }],
+    ['the node cannot say what spends the coin', (r: Rig) => { r.w.outspendDown = true }],
+    ['the coin is unspent', () => {}]
+  ])('waits, its swap kept, when %s', async (_name, arrange) => {
+    const { r, state, executor } = await forgotten()
+    arrange(r)
+    r.w.now = NOW + REFUSAL_GRACE_MS + 1
+    expect(await executor.advance(state, r.signal)).toEqual(state)
+    expect(r.w.settled).toEqual([])
+  })
+
+  it('does not read what spends its coin inside the grace of its send, whatever the coin says', async () => {
+    const { r, state, executor } = await forgotten()
+    spentBy(r, SUPERSEDED_CONFIRMATIONS)
+    r.w.now = NOW + 60_000
+    expect(await executor.advance(state, r.signal)).toEqual(state)
+    expect(r.w.outspendReads).toBe(0)
+  })
+
+  it('reads what spends its coin at most once in SPEND_READ_STEP_MS', async () => {
+    const { r, state, executor } = await forgotten()
+    r.w.now = NOW + REFUSAL_GRACE_MS + 1
+    await executor.advance(state, r.signal)
+    r.w.now += 60_000
+    await executor.advance(state, r.signal)
+    expect(r.w.outspendReads).toBe(1)
+    r.w.now += SPEND_READ_STEP_MS
+    await executor.advance(state, r.signal)
+    expect(r.w.outspendReads).toBe(2)
+  })
+})
+
+describe('a lockup the node dropped before the refund height', () => {
+  /** A lockup sent and mined for a moment, then dropped by the node, whose resend the node refuses. */
+  async function dropped (): Promise<{ r: Rig, state: Awaited<ReturnType<typeof sent>>['state'], executor: Awaited<ReturnType<typeof sent>>['executor'] }> {
+    const r = rig()
+    const { state, executor } = await sent(r)
+    r.w.confirmations.delete(state.txid)
+    r.w.sendError = new PortError('rejected')
+    r.w.now = NOW + REFUSAL_GRACE_MS + 1
+    return { r, state, executor }
+  }
+
+  it('is ended and its swap settled when a block holds another transaction that spends its coin', async () => {
+    const { r, state, executor } = await dropped()
+    spentBy(r, SUPERSEDED_CONFIRMATIONS)
+    expect(await executor.advance(state, r.signal)).toMatchObject({ phase: 'failed', failure: SUPERSEDED_FAILURE })
+    expect(r.w.settled).toEqual([r.w.record.id])
+  })
+
+  it('stays as it is, its swap kept, while its coin is unspent', async () => {
+    const { r, state, executor } = await dropped()
+    expect(await executor.advance(state, r.signal)).toEqual(state)
+    expect(r.w.settled).toEqual([])
+  })
+})
+
+describe('a lockup whose send timed out and whose site stopped accepting the payment', () => {
+  it('is ended and its swap settled when a block holds another transaction that spends its coin; otherwise it waits and settles nothing', async () => {
+    const r = rig()
+    const executor = r.executor()
+    const started = await executor.start(await r.confirm(), r.signal)
+    r.w.sendError = new PortError('unknown')
+    const state = await executor.advance(started, r.signal)
+    expect(state.phase).toBe('signed')
+    r.w.now = NOW + REFUSAL_GRACE_MS + 1
+    expect(await executor.abandon?.(state, r.signal)).toBeUndefined()
+    expect(r.w.settled).toEqual([])
+    r.w.now += SPEND_READ_STEP_MS
+    spentBy(r, SUPERSEDED_CONFIRMATIONS)
+    expect(await executor.abandon?.(state, r.signal)).toMatchObject({ phase: 'failed', failure: SUPERSEDED_FAILURE })
+    expect(r.w.settled).toEqual([r.w.record.id])
+  })
+})

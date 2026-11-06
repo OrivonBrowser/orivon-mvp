@@ -7,10 +7,13 @@ import { btcRateInBounds, MAX_BTC_FEE_RATE } from '../../../payments/fees.js'
 import { decodeAddress } from '../../../wallet/btc/btc-address.js'
 import { readSignedBitcoinTransaction } from '../../../wallet/btc/btc-signed.js'
 import { estimateVSize, readPsbt, viewInputsForFee, viewOutputs } from '../../../wallet/btc/psbt-inspect.js'
+import { readSpendingTransaction } from '../../../wallet/btc/swap-spend.js'
 import type { ConfirmedLeg, Graces, LegState, Payer } from './executor.js'
-import { failed, isAbsorbing, LegError, NOT_SENT_FAILURE, refuse, sentLately, stampSend } from './executor.js'
+import { failed, isAbsorbing, LegError, MAY_ARRIVE_FAILURE, NOT_SENT_FAILURE, refuse, sendRecorded, sentLately, SPEND_READ_STEP_MS, stampSend, SUPERSEDED_CONFIRMATIONS, SUPERSEDED_FAILURE } from './executor.js'
 import type { BtcPort, SignPort } from './ports.js'
 import { PortError } from './ports.js'
+import { NOT_REPLACING_REFUSAL, poolFor, spendsEvery, UNRESOLVED_REFUSAL } from './unresolved-sends.js'
+import type { UnresolvedSends } from './unresolved-sends.js'
 
 export const EXECUTOR_ID = 'direct-transfer'
 
@@ -27,6 +30,8 @@ export interface BitcoinDeps {
   readonly graces: Graces
   readonly btc: BtcPort
   readonly sign: SignPort
+  /** The sends that were tried and that no node shows: a payment is built against the coins they spend. Left out, a payment is built from any coin. */
+  readonly unresolved?: UnresolvedSends
 }
 
 const sameBytes = (a: Uint8Array, b: Uint8Array): boolean => a.length === b.length && a.every((byte, at) => byte === b[at])
@@ -73,12 +78,19 @@ export async function signPayment (deps: BitcoinDeps, request: { readonly payer:
   if (!btcRateInBounds(rate)) return refuse('the network asks a fee above what Orivon pays')
   const coins = await deps.btc.coins(from, signal)
   if (coins.reduce((sum, coin) => sum + BigInt(coin.sats), 0n) < amount) return refuse('the paying address does not hold enough for this payment')
+  const held = deps.unresolved?.coins() ?? new Map<string, string>()
+  const pool = poolFor(coins, held, amount)
+  if (!pool.ok) return refuse(pool.reason)
 
-  const built = await deps.btc.build([{ address: destination, amountSats: Number(amount) }], rate, coins, payer, signal)
+  const built = await deps.btc.build([{ address: destination, amountSats: Number(amount) }], rate, pool.coins, payer, signal).catch((error: unknown) => {
+    // Built from the coins of an unresolved send alone, a payment those coins cannot fund (with its fee) is refused with the reason, not as the wallet's.
+    throw pool.bound.size > 0 && error instanceof LegError && error.kind === 'refused' ? new LegError('refused', UNRESOLVED_REFUSAL) : error
+  })
   const tx = readPsbt(built.psbt)
   if (tx === null) return refuse('the wallet built a payment that cannot be read')
   const views = viewInputsForFee(tx)
   if (views.some((view) => view.amount === null || view.proof === 'none' || view.contradictory)) return refuse('the fee of the payment cannot be known')
+  if (!spendsEvery(views.map((view) => view.outpoint), held, pool.bound)) return refuse(NOT_REPLACING_REFUSAL)
   const outputs = viewOutputs(tx)
   const change = built.changeAddress === null ? null : decodeAddress(built.changeAddress)
   const toPayee = outputs.filter((output) => sameBytes(output.script, payee.script))
@@ -94,6 +106,38 @@ export async function signPayment (deps: BitcoinDeps, request: { readonly payer:
   const same = read !== null && read.outputs.length === outputs.length && outputs.every((output) => read.outputs.some((made) => made.amount === output.amount && sameBytes(made.script, output.script)))
   if (read === null || !same) throw new LegError('refused', 'the signed transaction is not the payment that was confirmed')
   return { from, raw, txid: read.txid }
+}
+
+/**
+ * Whether a coin the signed transaction spends has been spent by another transaction that `SUPERSEDED_CONFIRMATIONS` blocks lie on, so the transaction can never be
+ * mined. `false` while every coin is unspent or spent by a transaction no block has, undefined when a node could not say (or the coins were read a moment ago): a send
+ * that cannot be proved dead is waited on. Read through the routed Bitcoin node, at most once in `SPEND_READ_STEP_MS` for one send.
+ */
+export async function supersededSend (deps: Pick<BitcoinDeps, 'btc' | 'graces'>, state: LegState, signal: AbortSignal): Promise<boolean | undefined> {
+  const last = deps.graces.spendReads.get(state.txid)
+  if (last !== undefined && deps.graces.monotonic() - last < SPEND_READ_STEP_MS) return undefined
+  deps.graces.spendReads.set(state.txid, deps.graces.monotonic())
+  const spends = readSpendingTransaction(hexToBytes(state.signedHex))
+  if (spends === null) return undefined
+  let unsaid = false
+  for (const input of spends.inputs) {
+    const found = await deps.btc.outspend(input.txid, input.index, signal).catch(() => undefined)
+    if (found === undefined || found === null) { unsaid = true; continue }
+    if (found.spent && found.txid !== state.txid && found.confirmations >= SUPERSEDED_CONFIRMATIONS) return true
+  }
+  return unsaid ? undefined : false
+}
+
+/**
+ * A Bitcoin send that was tried and that the node does not show. Another node may have it and a block may take it, so it is never ended as unsent for the node's silence:
+ * it is ended only when a coin it spends is spent by another transaction that blocks hold, and otherwise it waits, sent again by the steps that resend it. Three days after the
+ * later of its last send and the last time a read found it, it is given up with words that say it may still arrive. Inside the grace of a send it waits whatever the coins say.
+ */
+export async function unshownSend (deps: Pick<BitcoinDeps, 'now' | 'btc' | 'graces'>, state: LegState, signal: AbortSignal): Promise<LegState> {
+  if (sentLately(state, deps.graces)) return state
+  if (await supersededSend(deps, state, signal) === true) return failed(state, SUPERSEDED_FAILURE)
+  const last = Math.max(state.broadcastAt ?? state.signedAt, state.seenAt ?? 0)
+  return deps.now() - last > MEMPOOL_GIVE_UP_MS ? failed(state, MAY_ARRIVE_FAILURE) : state
 }
 
 /** `resend: false` leaves a transaction the node does not know unsent, for a leg that must not lock coins any more. */
@@ -119,7 +163,11 @@ export async function advanceBitcoin (deps: BitcoinDeps, state: LegState, signal
         // The node may already hold these bytes (a restart between the send and the save).
         const known = await deps.btc.confirmations(current.txid, signal).catch(() => undefined)
         if (known === undefined) return current
-        if (known === null) return sentLately(current, deps.graces) ? current : failed(current, 'the network did not accept the payment')
+        if (known === null) {
+          // A send that was never tried is refused for good by the node that read it. One that was tried may have reached another node.
+          if (sendRecorded(current, deps.graces)) return await unshownSend(deps, current, signal)
+          return sentLately(current, deps.graces) ? current : failed(current, 'the network did not accept the payment')
+        }
         current = { ...current, phase: 'broadcast', broadcastAt: current.broadcastAt ?? deps.now() }
       }
     }
@@ -133,9 +181,7 @@ export async function advanceBitcoin (deps: BitcoinDeps, state: LegState, signal
       const sent = await deps.btc.send(raw, signal).then(() => 'taken' as const, (error: unknown) => error instanceof PortError && error.kind === 'unknown' ? 'unknown' as const : 'refused' as const)
       if (sent !== 'refused') return stampSend(deps.graces, current)
     }
-    if (tried) return current
-    const last = Math.max(current.broadcastAt ?? current.signedAt, current.seenAt ?? 0)
-    return deps.now() - last > MEMPOOL_GIVE_UP_MS && !sentLately(current, deps.graces) ? failed(current, 'the network dropped the payment') : current
+    return tried ? current : await unshownSend(deps, current, signal)
   }
   if (confirmations >= BITCOIN_CONFIRMATIONS) return { ...current, phase: 'done', delivered: current.expected.amount }
   // Seen in the mempool or in a block: the three days a node may stay without the transaction count from the last time a read found it, moved at most once
@@ -144,12 +190,16 @@ export async function advanceBitcoin (deps: BitcoinDeps, state: LegState, signal
   return { ...current, phase: 'confirming', ...(current.seenAt === undefined || now - current.seenAt >= SEEN_STEP_MS ? { seenAt: now } : {}) }
 }
 
-/** A leg signed and never sent: given up when the node does not know the bytes; as it is when it does; undefined when that cannot be read. */
+/** A leg signed and never sent: given up when the node does not know the bytes; as it is when it does or when a send of it was tried (it goes on, and ends only when a coin it spends is spent elsewhere); undefined when that cannot be read. */
 export async function abandonBitcoin (deps: BitcoinDeps, state: LegState, signal: AbortSignal): Promise<LegState | undefined> {
   if (state.phase !== 'signed') return state
   // A send that timed out or a restart between a send and its save leaves the leg signed while the network may still be about to show it: inside the grace it waits.
   if (sentLately(state, deps.graces)) return undefined
   const seen = await deps.btc.confirmations(state.txid, signal).then((count) => ({ count }), () => undefined)
   if (seen === undefined) return undefined
-  return seen.count === null ? failed(state, NOT_SENT_FAILURE) : state
+  if (seen.count !== null) return state
+  if (!sendRecorded(state, deps.graces)) return failed(state, NOT_SENT_FAILURE)
+  // A send was tried: the node's silence does not end it. It goes on to the steps that send it again and read it, and ends only when a coin it spends is gone.
+  const dead = await supersededSend(deps, state, signal)
+  return dead === true ? failed(state, SUPERSEDED_FAILURE) : state
 }

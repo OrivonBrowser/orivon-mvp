@@ -11,11 +11,13 @@ import { decodeAddress } from '../../../wallet/btc/btc-address.js'
 import { dataScriptOf } from '../../../wallet/btc/btc-build.js'
 import { readSignedBitcoinTransaction } from '../../../wallet/btc/btc-signed.js'
 import { estimateVSize, readPsbt, viewInputsForFee, viewOutputs } from '../../../wallet/btc/psbt-inspect.js'
-import { advanceBitcoin } from './bitcoin-transfer.js'
+import { advanceBitcoin, unshownSend } from './bitcoin-transfer.js'
 import type { ConfirmedLeg, Graces } from './executor.js'
-import { LegError, refuse, sentLately, stampSend } from './executor.js'
+import { LegError, refuse, sendRecorded, sentLately, stampSend } from './executor.js'
 import { PortError } from './ports.js'
 import type { Coin } from './ports.js'
+import { NOT_REPLACING_REFUSAL, poolFor, spendsEvery, UNRESOLVED_REFUSAL } from './unresolved-sends.js'
+import type { UnresolvedSends } from './unresolved-sends.js'
 import type { ThorchainPorts } from './thorchain-ports.js'
 import { DEPOSIT_VALID_MS, THORCHAIN_EXECUTOR_ID } from './thorchain-state.js'
 import type { SwapPayout, ThorchainState } from './thorchain-state.js'
@@ -38,6 +40,8 @@ export interface BitcoinDepositDeps {
   /** See `BitcoinDeps`. */
   readonly graces: Graces
   readonly ports: ThorchainPorts
+  /** See `BitcoinDeps`. */
+  readonly unresolved?: UnresolvedSends
 }
 
 const sameBytes = (a: Uint8Array, b: Uint8Array): boolean => a.length === b.length && a.every((byte, at) => byte === b[at])
@@ -58,6 +62,8 @@ export interface CheckedDeposit {
   readonly outputs: readonly { readonly script: Uint8Array, readonly amount: bigint }[]
   /** The addresses of the coins the deposit spends: where a refund would come back to. */
   readonly spentFrom: readonly string[]
+  /** The coins it spends, as `<txid>:<index>`. */
+  readonly inputs: readonly string[]
 }
 
 /** The refusal for a PSBT that is not the deposit the plan describes, or what it spends and pays. */
@@ -85,7 +91,7 @@ export function checkDeposit (built: { readonly psbt: Uint8Array, readonly chang
   const size = BigInt(estimateVSize(tx, views))
   if (fee < 0n || fee > BigInt(MAX_BTC_FEE_RATE) * size) return 'the fee of the payment is above what Orivon pays'
   if (fee * 100n < BigInt(Math.ceil(plan.gasRate)) * size * RATE_FLOOR_PERCENT) return 'the fee of the payment is below the rate THORChain asks'
-  return { outputs, spentFrom: [...spentFrom] }
+  return { outputs, spentFrom: [...spentFrom], inputs: views.map((view) => view.outpoint) }
 }
 
 /**
@@ -100,7 +106,12 @@ export async function bitcoinDepositRefusal (deps: BitcoinDepositDeps, state: Th
   if (seen === undefined) return { wait: true }
   if (seen !== null) return undefined
   const doubt = await heldDoubt(deps, state, signal)
-  return doubt !== undefined && 'stop' in doubt && sentLately(state, deps.graces) ? { wait: true } : doubt
+  if (doubt === undefined || !('stop' in doubt)) return doubt
+  if (sentLately(state, deps.graces)) return { wait: true }
+  // A deposit that was sent is not sent again to a vault that is no longer named, but it may still be mined: it is ended only as a send that was tried is.
+  if (!sendRecorded(state, deps.graces)) return doubt
+  const kept = await unshownSend({ now: deps.now, graces: deps.graces, btc: deps.ports.btc }, state, signal)
+  return kept.phase === 'failed' && kept.failure !== undefined ? { stop: kept.failure } : { wait: true }
 }
 
 async function heldDoubt (deps: BitcoinDepositDeps, state: ThorchainState, signal: AbortSignal): Promise<{ readonly stop: string } | { readonly wait: true } | undefined> {
@@ -125,9 +136,16 @@ export async function startBitcoinDeposit (deps: BitcoinDepositDeps, input: Conf
   const coins = await ports.btc.coins(from, signal)
   if (coins.reduce((sum, coin) => sum + BigInt(coin.sats), 0n) < plan.amountSats) return refuse('the paying address does not hold enough for this payment')
 
-  const built = await ports.buildDeposit([{ address: plan.vault, amountSats: Number(plan.amountSats) }, { data: bytesToHex(memo) }], rate, coins, payer, signal)
-  const checked = checkDeposit(built, plan, coins)
+  const held = deps.unresolved?.coins() ?? new Map<string, string>()
+  const pool = poolFor(coins, held, plan.amountSats)
+  if (!pool.ok) return refuse(pool.reason)
+
+  const built = await ports.buildDeposit([{ address: plan.vault, amountSats: Number(plan.amountSats) }, { data: bytesToHex(memo) }], rate, pool.coins, payer, signal).catch((error: unknown) => {
+    throw pool.bound.size > 0 && error instanceof LegError && error.kind === 'refused' ? new LegError('refused', UNRESOLVED_REFUSAL) : error
+  })
+  const checked = checkDeposit(built, plan, pool.coins)
   if (typeof checked === 'string') return refuse(checked)
+  if (!spendsEvery(checked.inputs, held, pool.bound)) return refuse(NOT_REPLACING_REFUSAL)
 
   const raw = await ports.sign.bitcoin(built.psbt, payer, signal)
   const read = readSignedBitcoinTransaction(raw)
@@ -157,6 +175,6 @@ export async function advanceBitcoinDeposit (deps: BitcoinDepositDeps, state: Th
   let refused = false
   const send = deps.ports.btc.send
   const btc = { ...deps.ports.btc, send: async (raw: Uint8Array, at: AbortSignal) => await send(raw, at).catch((error: unknown) => { refused = error instanceof PortError && error.kind === 'rejected'; throw error }) }
-  const stepped = await advanceBitcoin({ now: deps.now, graces: deps.graces, btc, sign: deps.ports.sign }, state, signal)
+  const stepped = await advanceBitcoin({ now: deps.now, graces: deps.graces, btc, sign: deps.ports.sign, ...(deps.unresolved === undefined ? {} : { unresolved: deps.unresolved }) }, state, signal)
   return { ...(stepped.phase === 'signed' && !refused ? stampSend(deps.graces, stepped) : stepped), swap: state.swap }
 }

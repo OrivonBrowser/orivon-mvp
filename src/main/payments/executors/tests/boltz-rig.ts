@@ -19,7 +19,7 @@ import type { BoltzPorts, ChainCoin } from '../boltz-ports.js'
 import { createBoltzExecutor } from '../boltz.js'
 import type { BoltzExecutorDeps } from '../boltz.js'
 import { PortError } from '../ports.js'
-import type { Coin } from '../ports.js'
+import type { Coin, Outspend } from '../ports.js'
 
 export const NOW = 1_800_000_000_000
 export const PAYER: Payer = { origin: 'https://shop.eth', sender: 7 }
@@ -69,6 +69,12 @@ export interface World {
   confirmations: Map<string, number>
   /** Makes the node's answer about a transaction fail. */
   confirmationsDown: boolean
+  /** What spends an output, by `<txid>:<index>`: unspent unless a test says otherwise; null stands for a node that does not know the transaction the output is in. */
+  outspends: Map<string, Outspend | null>
+  /** Makes the node unable to say what spends an output. */
+  outspendDown: boolean
+  /** How many times the node was asked what spends an output. */
+  outspendReads: number
   /** The address the wallet pays from and takes a refund to: the main Account's. */
   address: string
   /** Makes the wallet unable to name the address it pays from. */
@@ -133,7 +139,7 @@ export function world (over: { network?: 'mainnet' | 'regtest', timeout?: number
   const record = over.account === undefined ? made : { ...made, account: over.account }
   return {
     record, now: NOW, settled: [], kept: record, tip: TIP, rate: 12, word: 'transaction.confirmed', down: false, statusCalls: 0, historyCalls: 0,
-    coins: [{ txid: '11'.repeat(32), index: 0, sats: Number(FUNDS), address: OWN_ADDRESS }], utxos: [], history: [], unmined: [], deposits: [], raws: new Map(), confirmations: new Map(), confirmationsDown: false, address: OWN_ADDRESS, addressDown: false,
+    coins: [{ txid: '11'.repeat(32), index: 0, sats: Number(FUNDS), address: OWN_ADDRESS }], utxos: [], history: [], unmined: [], deposits: [], raws: new Map(), confirmations: new Map(), confirmationsDown: false, outspends: new Map(), outspendDown: false, outspendReads: 0, address: OWN_ADDRESS, addressDown: false,
     sent: [], sendError: null, refundConfirmations: 1, lockupSigns: 0, refundSigns: 0, refundPayers: [], refundPsbts: [], refundPayeePaths: [], refundAnswer: 'sign', fresh: over.fresh, freshAsks: 0, taken: 0, rejected: [], freshMode: over.freshMode ?? 'answer', release: undefined, events: [], updates: [], updateFails: false, logs: [], walletKeyAt: () => secp256k1.getPublicKey(REFUND_PRIVATE, true), signedRefund: undefined
   }
 }
@@ -171,6 +177,12 @@ export function ports (w: World): BoltzPorts {
       confirmations: async (txid) => {
         if (w.confirmationsDown) throw new PortError('unavailable')
         return w.confirmations.get(txid) ?? null
+      },
+      outspend: async (txid, index) => {
+        w.outspendReads += 1
+        if (w.outspendDown) throw new PortError('unavailable')
+        const key = `${txid}:${String(index)}`
+        return w.outspends.has(key) ? w.outspends.get(key) ?? null : { spent: false }
       }
     },
     sign: {

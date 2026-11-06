@@ -5,11 +5,12 @@ import { limitOf } from '../../../../payments/facilitators/thorchain-memo.js'
 import { BTC_VAULT, ETH_DESTINATION, vault } from '../../../../payments/facilitators/tests/thorchain-support.js'
 import { decodeAddress } from '../../../../wallet/btc/btc-address.js'
 import { readSignedBitcoinTransaction } from '../../../../wallet/btc/btc-signed.js'
-import { confirmedLeg, LegError, REFUSAL_GRACE_MS } from '../executor.js'
+import { MEMPOOL_GIVE_UP_MS } from '../bitcoin-transfer.js'
+import { confirmedLeg, LegError, MAY_ARRIVE_FAILURE, REFUSAL_GRACE_MS, SPEND_READ_STEP_MS, SUPERSEDED_CONFIRMATIONS, SUPERSEDED_FAILURE } from '../executor.js'
 import { dataOutputText } from '../thorchain-bitcoin.js'
 import type { ThorchainState } from '../thorchain-state.js'
 import { PortError } from '../ports.js'
-import { BTC_ADDRESS } from './rig.js'
+import { BTC_ADDRESS, fundedCoin } from './rig.js'
 import { NOW, thorRig } from './thorchain-rig.js'
 
 const ETH = ethereumAsset('mainnet', 'ETH')
@@ -241,7 +242,7 @@ describe('a Bitcoin deposit whose sends the node refuses or leaves unanswered', 
     expect(r.btc.world.sent).toHaveLength(0)
   })
 
-  it('is stamped by a send that timed out, and ends a grace after that send and not before', async () => {
+  it('is stamped by a send that timed out, and is not ended as unsent after the grace while its coin is unspent', async () => {
     const { r, executor, state } = await held()
     r.btc.world.sendError = new PortError('unknown')
     r.clock.now = NOW + 400_000
@@ -251,7 +252,42 @@ describe('a Bitcoin deposit whose sends the node refuses or leaves unanswered', 
     r.clock.now = NOW + 400_000 + REFUSAL_GRACE_MS
     expect(await executor.advance(tried, r.signal)).toEqual(tried)
     r.clock.now += 1
-    expect((await executor.advance(tried, r.signal)).phase).toBe('failed')
+    expect(await executor.advance(tried, r.signal)).toEqual(tried)
+  })
+
+  it('is ended, once a grace after its send has passed, only when a block holds another transaction that spends its coin', async () => {
+    const { r, executor, state } = await held()
+    r.btc.world.sendError = new PortError('unknown')
+    const tried = await executor.advance(state, r.signal)
+    r.btc.world.sendError = new PortError('rejected')
+    r.clock.now = NOW + REFUSAL_GRACE_MS + 1
+    r.btc.world.outspends.set(`${fundedCoin(1).txid}:0`, { spent: true, txid: 'aa'.repeat(32), confirmations: SUPERSEDED_CONFIRMATIONS - 1 })
+    expect(await executor.advance(tried, r.signal)).toEqual(tried)
+    r.clock.now += SPEND_READ_STEP_MS
+    r.btc.world.outspends.set(`${fundedCoin(1).txid}:0`, { spent: true, txid: 'aa'.repeat(32), confirmations: SUPERSEDED_CONFIRMATIONS })
+    expect(await executor.advance(tried, r.signal)).toMatchObject({ phase: 'failed', failure: SUPERSEDED_FAILURE, swap: state.swap })
+  })
+
+  it('is given up after the three days with words that say it may still arrive', async () => {
+    const { r, executor, state } = await held()
+    r.btc.world.sendError = new PortError('unknown')
+    const tried = await executor.advance(state, r.signal)
+    r.btc.world.sendError = new PortError('rejected')
+    r.clock.now = NOW + MEMPOOL_GIVE_UP_MS + 1
+    expect(await executor.advance(tried, r.signal)).toMatchObject({ phase: 'failed', failure: MAY_ARRIVE_FAILURE, swap: state.swap })
+  })
+
+  it('is neither sent again nor ended as unsent when the vault it was sent to is no longer named, once it was tried', async () => {
+    const { r, executor, state } = await held()
+    r.btc.world.sendError = new PortError('unknown')
+    const tried = await executor.advance(state, r.signal)
+    r.node.vaults = [vault('BTC', { address: 'bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq' }), vault('ETH')]
+    r.clock.now = NOW + REFUSAL_GRACE_MS + 1
+    expect(await executor.advance(tried, r.signal)).toEqual(tried)
+    expect(r.btc.world.sent).toHaveLength(0)
+    r.clock.now += SPEND_READ_STEP_MS
+    r.btc.world.outspends.set(`${fundedCoin(1).txid}:0`, { spent: true, txid: 'aa'.repeat(32), confirmations: SUPERSEDED_CONFIRMATIONS })
+    expect(await executor.advance(tried, r.signal)).toMatchObject({ phase: 'failed', failure: SUPERSEDED_FAILURE })
   })
 })
 

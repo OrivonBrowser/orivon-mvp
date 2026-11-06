@@ -115,6 +115,12 @@ export interface LegExecutor {
    */
   release?: (state: LegState) => void
   /**
+   * Only on an executor whose failed leg can still hold coins that come back by the person's own signature (a swap whose lockup was given up): one read of the chain
+   * for such a leg, with no time limit. Returns the leg `refund-pending` when the coins are there and a block has them, `refunded` or `done` when the chain shows how they left,
+   * `failed` with other words when something else spent them, and the leg as it is while there is nothing to do. It signs nothing: the refund the runner then runs asks the person.
+   */
+  watch?: (state: LegState, signal: AbortSignal) => Promise<LegState>
+  /**
    * For a leg `signed` and not yet sent, whether the network has the bytes. Returns the leg `failed`, what it reserved given back, when the network does not
    * know them; the state as it is when the network does (or the bytes were sent); undefined when that cannot be read, and inside the grace a node needs to show
    * a pending transaction. The runner asks before the first send of a payment the site no longer accepts, so an executor that holds bytes to send has one;
@@ -177,6 +183,36 @@ export const NOT_SENT_FAILURE = 'the site stopped accepting the payment before i
 /** Why a deposit is given up before it was sent when the allowance ahead of it is already in the network's hands: that transaction was sent. */
 export const ALLOWANCE_SENT_FAILURE = 'the site stopped accepting the payment before the deposit was sent; its allowance was sent'
 
+/** Why a Bitcoin send is ended after it was tried: a coin it spends was spent by another transaction that a block has, so it can never be mined. */
+export const SUPERSEDED_FAILURE = 'a coin it spends was spent by another transaction that a block has, so it can no longer be mined'
+
+/** Why a Bitcoin send is given up when the network never showed it: it may still arrive, and if it does, it is this payment. */
+export const MAY_ARRIVE_FAILURE = 'the network did not show the transaction for three days; it may still arrive, and if it does it is this payment'
+
+/** Why a Boltz lockup is given up when the chain never showed it: the swap is kept and watched, and its coins are taken back if they appear. */
+export const WATCHED_LOCKUP_FAILURE = 'the coins were not on the chain three days after they were last seen; the swap is kept and watched, and the coins are taken back if they appear'
+
+/** Whether a failed leg holds a Bitcoin transaction that was sent and may still be mined: one given up after three days. */
+export const isUnresolvedSend = (state: LegState): boolean => state.network === 'bitcoin' && state.phase === 'failed' && state.failure === MAY_ARRIVE_FAILURE
+
+/** Why a watched lockup is let go: the chain shows its coins spent without the preimage of the invoice and without this wallet's refund, which nothing here can attribute or undo. */
+export const LOCKUP_SPENT_ELSEWHERE_FAILURE = 'the coins of the lockup were spent by a transaction that shows neither the preimage of the invoice nor this wallet\'s refund (the service may have taken them another way); the watch has ended'
+
+/** Why a watched lockup is let go: a block holds the refund that was signed with this wallet's key, so the coins are back. */
+export const LOCKUP_REFUNDED_FAILURE = 'a refund signed with this wallet\'s key took the coins of the lockup back; the watch has ended'
+
+/** Whether a failed leg holds the lockup of a swap that is kept and watched. */
+export const isWatchedLockup = (state: LegState): boolean => state.network === 'bitcoin' && state.phase === 'failed' && state.failure === WATCHED_LOCKUP_FAILURE
+
+/** How often the chain is read for a lockup that was given up and whose swap is kept, besides at the start of each launch. *Provisional*: an hour is slow enough to cost the nodes little and fast enough that coins found late wait on the next read for less than the person would notice. */
+export const WATCH_INTERVAL_MS = 3_600_000
+
+/** The blocks that must lie on a transaction that spends a coin of a send for the send to be called unable to mine: a reorganisation that deep is not a thing to wait for. *Provisional*. */
+export const SUPERSEDED_CONFIRMATIONS = 6
+
+/** How often what spends the coins of one send is read: a send that is waited on for three days is not asked about at every poll. */
+export const SPEND_READ_STEP_MS = 300_000
+
 /** How long a refusal of bytes the explorer does not know yet is waited out: the node may say "already known" before the explorer has indexed the transaction. */
 export const REFUSAL_GRACE_MS = 600_000
 
@@ -191,12 +227,14 @@ export interface Graces {
   readonly startedAt: number
   readonly monotonic: () => number
   readonly startedMono: number
+  /** The monotonic time of the last read of what spends the coins of a send, by transaction id: such a read is made at most once in `SPEND_READ_STEP_MS`. */
+  readonly spendReads: Map<string, number>
   /** The monotonic time of the last send tried in this process, by transaction id. An entry stays for the life of the process, because dropping one would turn a leg that may be live back into one never sent; it holds only the ids of transactions the person signed, a number each. */
   readonly sends: Map<string, number>
 }
 
 export function createGraces (now: () => number, monotonic: () => number): Graces {
-  return { now, startedAt: now(), monotonic, startedMono: monotonic(), sends: new Map() }
+  return { now, startedAt: now(), monotonic, startedMono: monotonic(), spendReads: new Map(), sends: new Map() }
 }
 
 /** The leg with the time of a send of its bytes that was tried or taken, kept in the file (`broadcastAt`) and, for this process, on the monotonic clock. */

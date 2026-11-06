@@ -31,6 +31,13 @@ export interface RegtestWallet {
   readonly bitcoinTransaction: ThorchainPorts['bitcoinTransaction']
 }
 
+/** What the executors' port reads of an Esplora explorer about the spender of an output: the spender's confirmations are counted against the explorer's tip, as the built-in node does. */
+export const outspendOf = (esplora: EsploraClient): BtcPort['outspend'] => async (txid, index) => {
+  const found = await esplora.outspend(txid, index)
+  if (found === null) return null
+  return found.spent ? { spent: true, txid: found.txid, confirmations: found.height === null ? 0 : Math.max(1, (await esplora.tip()) - found.height + 1) } : { spent: false }
+}
+
 /** The address of a key made of 32 consecutive bytes from `first`, which no spec of the repository uses for another. */
 export function regtestKey (first: number): { readonly key: Uint8Array, readonly script: Uint8Array, readonly address: string } {
   const key = Uint8Array.from({ length: 32 }, (_, index) => index + first)
@@ -77,7 +84,8 @@ export function regtestWallet (api: string, first = 7): RegtestWallet {
     feeRate: async () => 2,
     build: async (outputs, _rate, coins) => await psbtFor(outputs, coins),
     send: async (raw) => await esplora.broadcast(raw).catch((error: { failure?: string }) => { throw new PortError(error.failure === 'invalid' ? 'rejected' : 'unavailable') }),
-    confirmations: async (txid) => await confirmations(txid)
+    confirmations: async (txid) => await confirmations(txid),
+    outspend: outspendOf(esplora)
   }
 
   return {

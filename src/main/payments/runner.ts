@@ -9,12 +9,12 @@ import type { Facilitator } from '../../payments/facilitator.js'
 import type { PaymentRules, RuleContext } from '../../payments/rules.js'
 import { isConfirmedPayment } from './confirmed-payment.js'
 import type { ConfirmedPayment } from './confirmed-payment.js'
-import { AddressHeldError, confirmedLeg, LegError, RefundAccountError } from './executors/executor.js'
+import { AddressHeldError, confirmedLeg, isUnresolvedSend, isWatchedLockup, LegError, RefundAccountError, WATCH_INTERVAL_MS } from './executors/executor.js'
 import type { LegExecutor, LegState, Payer, SentStep } from './executors/executor.js'
 import { MAX_ACTIVE, MAX_PAYMENTS, readFile, fileText } from './in-progress-model.js'
 import type { StopReason, StoredLeg, StoredPayment } from './in-progress-model.js'
 import { openInProgressStore } from './in-progress-store.js'
-import { eventForPhase, isFinishedState, step } from './leg-states.js'
+import { eventForPhase, eventForWatchedPhase, isFinishedState, step, stepWatched } from './leg-states.js'
 import type { RunEvent, RunState } from './leg-states.js'
 import { prepareLater, stopOfWaitingLeg } from './prepare-later.js'
 import { paymentsViewOf } from './payments-view.js'
@@ -73,6 +73,7 @@ const MAX_TIMER_MS = 2_147_483_647
 
 const afterMs = (ms: number, fire: () => void): (() => void) => {
   const timer = setTimeout(fire, ms)
+  timer.unref()
   return () => { clearTimeout(timer) }
 }
 
@@ -100,6 +101,9 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
   const proofs = new Map<string, (preimage: string | undefined) => void>()
   const listeners = new Set<() => void>()
   const aborter = new AbortController()
+  /** What cancels the timer of the next read of the watched swaps, and the read that is under way. */
+  let cancelWatch: () => void = () => {}
+  let reading: Promise<void> | undefined
 
   const changed = (): void => {
     for (const listener of [...listeners]) {
@@ -389,6 +393,63 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
     drivers.set(id, running)
   }
 
+  /** Whether the leg failed as a Bitcoin lockup that is kept and watched. */
+  const isWatched = (stored: StoredLeg): boolean => stored.state === 'failed' && stored.held !== undefined && isWatchedLockup(stored.held)
+
+  /** Whether the leg failed as a Bitcoin send the network did not show, which may still be mined. */
+  const isUnresolved = (stored: StoredLeg): boolean => stored.state === 'failed' && stored.held !== undefined && isUnresolvedSend(stored.held)
+
+  /** One read of the chain for a watched leg: it goes on to its refund, ends paid, or ends the watch with the words the executor gave. */
+  async function watchLeg (id: string, at: number, signal: AbortSignal): Promise<void> {
+    const stored = find(id)?.legs[at]
+    const held = stored?.held
+    const executor = stored === undefined ? undefined : deps.executorFor(stored.leg.facilitator)
+    if (stored === undefined || held === undefined || executor?.watch === undefined) return
+    let next: LegState
+    try {
+      next = await executor.watch(held, signal)
+    } catch (error) {
+      if (!signal.aborted) log(`[payments] the watch of payment ${id} could not read the chain (${error instanceof Error ? error.message : String(error)})`)
+      return
+    }
+    const payment = find(id)
+    const now = payment?.legs[at]
+    // The person may have dismissed the payment while the chain was read.
+    if (signal.aborted || payment === undefined || now === undefined || !isWatched(now) || now.held !== held) return
+    const event = eventForWatchedPhase(next.phase)
+    if (event === undefined) {
+      if (next.phase === 'failed' && next.failure !== held.failure) commit(withLeg(payment, at, { held: next }))
+      return
+    }
+    const { stop: _stopped, ...rest } = now
+    const reopened: StoredPayment = { ...payment, legs: payment.legs.map((leg, index) => index === at ? { ...rest, state: stepWatched(event), held: next, since: deps.now() } : leg) }
+    if (!commit(reopened)) {
+      payments = payments.map((each) => each.id === id ? payment : each)
+      changed()
+      return
+    }
+    log(`[payments] payment ${id}: the watch found ${event === 'finished' ? 'the swap paid' : 'the coins of the lockup on the chain, and their refund is due'}`)
+    if (event === 'finished') settle(reopened)
+    else start(id)
+  }
+
+  /** Reads the chain for every watched leg, one after the other. A read still under way is not started twice. */
+  function watchSwaps (): void {
+    if (reading !== undefined || aborter.signal.aborted) return
+    const { signal } = aborter
+    reading = (async () => {
+      for (const payment of [...payments]) {
+        payment.legs.forEach((stored, at) => { if (isWatched(stored)) log(`[payments] payment ${payment.id} keeps watching the swap at ${stored.held?.expected.to ?? ''} (lockup ${stored.held?.txid ?? ''}): the coins are taken back if they appear`) })
+        for (const [at, stored] of payment.legs.entries()) if (isWatched(stored)) await watchLeg(payment.id, at, signal)
+      }
+    })().catch((error: unknown) => { log(`[payments] the watch of the kept swaps failed: ${String(error)}`) }).finally(() => { reading = undefined })
+  }
+
+  function armWatch (): void {
+    cancelWatch()
+    cancelWatch = (deps.after ?? afterMs)(WATCH_INTERVAL_MS, () => { watchSwaps(); armWatch() })
+  }
+
   function begin (input: ConfirmedPayment): BeginResult {
     if (inert) return { ok: false, reason: 'private' }
     if (!isConfirmedPayment(input)) return { ok: false, reason: 'not-confirmed' }
@@ -430,7 +491,10 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
     if (inert) return
     // A payout that ended a leg stays that leg's: every executor is told of each before any leg is carried on, finished legs included.
     for (const payment of payments) {
-      for (const stored of payment.legs) if (stored.held?.payout !== undefined) deps.executorFor(stored.leg.facilitator)?.adopt(stored.held)
+      for (const stored of payment.legs) {
+        if (stored.held?.payout !== undefined || isUnresolved(stored)) deps.executorFor(stored.leg.facilitator)?.adopt(stored.held as LegState)
+        if (isUnresolved(stored)) log(`[payments] payment ${payment.id} holds Bitcoin transaction ${stored.held?.txid ?? ''} that the network did not show for three days: it may still be mined, and a payment from the same address is built to spend its coins`)
+      }
     }
     for (const payment of [...payments]) {
       const first = payment.legs[0] as StoredLeg
@@ -444,6 +508,8 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
       start(payment.id)
     }
     changed()
+    watchSwaps()
+    armWatch()
   }
 
   const problems = (): readonly Problem[] => problemsOf({ payments, parked, slow, unreadable, unreadableSince })
@@ -469,6 +535,12 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
       }
       const payment = find(id)
       if (payment === undefined || !isEnded(payment)) return false
+      // A send that may still be mined holds back the coins of a new payment, and a watched swap is read for: both end here.
+      for (const stored of payment.legs) {
+        if (stored.held === undefined || !(isUnresolved(stored) || isWatched(stored))) continue
+        deps.executorFor(stored.leg.facilitator)?.release?.(stored.held)
+        log(`[payments] payment ${id} was dismissed: ${isWatched(stored) ? `the watch of the swap at ${stored.held.expected.to} ends` : `Bitcoin transaction ${stored.held.txid} no longer holds back the coins of a new payment`}`)
+      }
       remove(id)
       return true
     },
@@ -477,8 +549,8 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
       listeners.add(listener)
       return () => { listeners.delete(listener) }
     },
-    settled: async () => { while (drivers.size > 0) await Promise.all([...drivers.values()]) },
-    stop: () => { aborter.abort() }
+    settled: async () => { while (drivers.size > 0 || reading !== undefined) await Promise.all([...drivers.values(), ...(reading === undefined ? [] : [reading])]) },
+    stop: () => { aborter.abort(); cancelWatch() }
   }
 }
 

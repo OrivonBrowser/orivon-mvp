@@ -3,12 +3,12 @@
 import type { Leg } from '../../payments/types.js'
 import { shown } from '../wallet/wallet-popover-view.js'
 import type { PaymentItemView, PaymentLegView, PaymentsView } from '../wallet/wallet-popover-view.js'
-import { NOT_SENT_FAILURE } from './executors/executor.js'
+import { isUnresolvedSend, isWatchedLockup, NOT_SENT_FAILURE } from './executors/executor.js'
 import type { SentStep } from './executors/executor.js'
 import type { StopReason, StoredLeg, StoredPayment } from './in-progress-model.js'
 import { isFinishedState } from './leg-states.js'
 
-export type ProblemReason = StopReason | 'slow' | 'unreadable'
+export type ProblemReason = StopReason | 'slow' | 'unreadable' | 'may-arrive' | 'watched-swap'
 
 const REASON_WORDS: Readonly<Record<ProblemReason, string>> = {
   rejected: 'you declined a step',
@@ -26,7 +26,9 @@ const REASON_WORDS: Readonly<Record<ProblemReason, string>> = {
   'waiting-refund-account': 'your refund waits for the Account the swap was made with to be the main Account',
   'address-held': 'another payment from the same address was not sent yet, so this one did not begin',
   slow: 'a step is taking longer than expected',
-  unreadable: 'a saved payment could not be read'
+  unreadable: 'a saved payment could not be read',
+  'may-arrive': 'the network has not shown a Bitcoin transaction that was sent, and it may still arrive',
+  'watched-swap': 'the coins sent to a swap were not on the chain, and Orivon keeps watching it to take them back if they appear'
 }
 
 export const reasonWords = (reason: ProblemReason): string => REASON_WORDS[reason]
@@ -127,6 +129,32 @@ function refundAccountWords (name: string | undefined): string {
   return `Now: your refund waits for ${who} this swap was made with. Make it the main Account to sign the refund, then use Ask again.`
 }
 
+/** A transaction id or an address as the panel shows it: its start and its end, which is enough to find it and short enough for the panel. */
+const shortened = (value: string): string => value.length <= 24 ? value : `${value.slice(0, 12)}...${value.slice(-8)}`
+
+/**
+ * What the panel says of a leg that failed and is still kept: a Bitcoin send the network did not show, which may still be mined, or a lockup whose swap is watched. Both
+ * name what they keep, say what happens if the coins show up, and say what dismissing does.
+ */
+function keptWords (stored: StoredLeg): { readonly now: string, readonly ifItStops: string } | undefined {
+  const held = stored.held
+  if (held === undefined || stored.state !== 'failed') return undefined
+  if (isUnresolvedSend(held)) {
+    return {
+      now: `It stopped: the network has not shown Bitcoin transaction ${shortened(held.txid)} for three days. It may still arrive, and if it does it is this payment.`,
+      ifItStops: 'A new payment from the same address spends the same coins, so that only one of the two can be mined, and is refused when those coins cannot pay it. Dismissing this stops that: a payment after it may be mined beside this one.'
+    }
+  }
+  if (isWatchedLockup(held)) {
+    const block = held.refundAfterBlock === undefined ? '' : ` after block ${String(held.refundAfterBlock)}`
+    return {
+      now: `It stopped: the coins sent to the swap at ${shortened(held.expected.to)} were not on the chain three days after they were last seen. Orivon keeps watching it, at every start and once an hour, with no end date.`,
+      ifItStops: `If the coins appear, a refund${block} to a new address of your own is asked of you to sign, and if the service claimed them the payment is done. Dismissing this ends the watch: coins that appear later are not taken back.`
+    }
+  }
+  return undefined
+}
+
 export interface ViewContext {
   /** Payments whose leg waits for the person, by the reason it was parked: asked once this launch and answered with no decision. */
   readonly parked: ReadonlyMap<string, StopReason>
@@ -152,7 +180,8 @@ function itemOf (payment: StoredPayment, context: ViewContext): PaymentItemView 
   const waitsForAddress = context.waiting?.has(payment.id) === true && current.state === 'awaiting-signature'
   const legs = payment.legs.map((stored, index) => ({ icon: waitsForAddress && index === at ? 'waiting' as const : icon(stored, parked), text: legText(stored.leg) }))
   if (failedAt !== -1) {
-    return { id: payment.id, title, status: 'stopped', legs, now: `It stopped: ${reasonWords(current.stop ?? 'check-failed')}.`, ifItStops: fundsWords(payment), actions: ['dismiss'] }
+    const kept = keptWords(current)
+    return { id: payment.id, title, status: 'stopped', legs, now: kept?.now ?? `It stopped: ${reasonWords(current.stop ?? 'check-failed')}.`, ifItStops: kept?.ifItStops ?? fundsWords(payment), actions: ['dismiss'] }
   }
   const finished = currentAt === -1
   const refunded = payment.legs.some((stored) => stored.state === 'refunded')

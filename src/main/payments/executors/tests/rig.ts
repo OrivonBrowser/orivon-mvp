@@ -9,13 +9,13 @@ import type { Facilitator } from '../../../../payments/facilitator.js'
 import { createDirectTransferFacilitator } from '../../../../payments/facilitators/direct-transfer.js'
 import type { AssetRef, LegRequest } from '../../../../payments/types.js'
 import { encodeAddress } from '../../../../wallet/btc/btc-address.js'
-import { buildPsbt } from '../../../../wallet/btc/tests/psbt-fixtures.js'
-import { readPsbt, viewOutputs } from '../../../../wallet/btc/psbt-inspect.js'
+import { buildPsbt, funding } from '../../../../wallet/btc/tests/psbt-fixtures.js'
+import { readPsbt, viewInputsForFee, viewOutputs } from '../../../../wallet/btc/psbt-inspect.js'
 import { TRANSFER_TOPIC } from '../../../../wallet/eth/eth-token-calls.js'
 import { createDirectTransferExecutor } from '../direct-transfer.js'
 import type { ConfirmedLeg, LegExecutor, Payer } from '../executor.js'
 import { confirmedLeg, LegError } from '../executor.js'
-import type { BtcPort, Coin, EthPort, EthReceipt, EthTransaction, SignPort } from '../ports.js'
+import type { BtcPort, Coin, EthPort, EthReceipt, EthTransaction, Outspend, SignPort } from '../ports.js'
 import { PortError } from '../ports.js'
 
 export const NOW = 1_800_000_000_000
@@ -116,15 +116,28 @@ export function receiptOf (txid: string, status: number | null, moved?: { token:
   return { transactionHash: txid, status, blockNumber: 100, logs }
 }
 
+/** A coin of the paying address that a PSBT can prove: its id is that of the made-up transaction `salt` names, which the wallet's fake builds from and signs. */
+export function fundedCoin (salt: number, sats = Number(BTC_FUNDS)): Coin {
+  return { txid: funding([{ script: own.script, amount: BigInt(sats) }], salt).txid, index: 0, sats, address: BTC_ADDRESS }
+}
+
 export interface BtcWorld {
   rate: number | null
   coins: Coin[]
+  /** The made-up transaction each coin of `coins` is an output of, by its id: `build` spends the first coin it is given, with that transaction as its proof. */
+  salts: Map<string, number>
   feeSats: bigint
   sent: Uint8Array[]
   /** Every send that was tried, whatever it answered. */
   attempts: Uint8Array[]
   signs: number
   confirmations: Map<string, number>
+  /** What spends an output, by `<txid>:<index>`: unspent unless a test says otherwise; null stands for a node that does not know the transaction the output is in. */
+  outspends: Map<string, Outspend | null>
+  /** While on, the node cannot say what spends an output. */
+  outspendDown: boolean
+  /** How many times the node was asked what spends an output. */
+  outspendReads: number
   sendError: PortError | null
   declines: boolean
   changeAddress: string | null
@@ -134,20 +147,23 @@ export interface BtcWorld {
 
 export function btcWorld (): { world: BtcWorld, port: BtcPort, sign: Pick<SignPort, 'bitcoin'> } {
   const world: BtcWorld = {
-    rate: 12, coins: [{ txid: '11'.repeat(32), index: 0, sats: Number(BTC_FUNDS), address: BTC_ADDRESS }], feeSats: 2_000n, sent: [], attempts: [], signs: 0,
-    confirmations: new Map(), sendError: null, declines: false, changeAddress: BTC_ADDRESS, payTo: (script) => script, tamperOutputs: (outputs) => outputs
+    rate: 12, coins: [fundedCoin(1)], salts: new Map([[fundedCoin(1).txid, 1], [fundedCoin(2).txid, 2]]), feeSats: 2_000n, sent: [], attempts: [], signs: 0,
+    confirmations: new Map(), outspends: new Map(), outspendDown: false, outspendReads: 0, sendError: null, declines: false, changeAddress: BTC_ADDRESS, payTo: (script) => script, tamperOutputs: (outputs) => outputs
   }
   const port: BtcPort = {
     address: async () => BTC_ADDRESS,
     coins: async () => world.coins,
     feeRate: async () => world.rate,
-    build: async (outputs) => {
+    build: async (outputs, _rate, coins) => {
       const paid = outputs.reduce((sum, output) => sum + BigInt(output.amountSats), 0n)
       const first = outputs[0]
       const destination = first === undefined ? other.script : world.payTo(other.script)
+      const spent = coins[0]
+      const funds = spent === undefined ? BTC_FUNDS : BigInt(spent.sats)
       const built = buildPsbt(
-        [{ script: own.script, amount: BTC_FUNDS, proof: true }],
-        [{ script: destination, amount: paid }, { script: own.script, amount: BTC_FUNDS - paid - world.feeSats }]
+        [{ script: own.script, amount: funds, proof: true }],
+        [{ script: destination, amount: paid }, { script: own.script, amount: funds - paid - world.feeSats }],
+        { salt: spent === undefined ? 1 : world.salts.get(spent.txid) ?? 1 }
       )
       return { psbt: built.bytes, changeAddress: world.changeAddress }
     },
@@ -157,15 +173,22 @@ export function btcWorld (): { world: BtcWorld, port: BtcPort, sign: Pick<SignPo
       world.sent.push(raw)
       return 'accepted'
     },
-    confirmations: async (txid) => world.confirmations.get(txid) ?? null
+    confirmations: async (txid) => world.confirmations.get(txid) ?? null,
+    outspend: async (txid, index) => {
+      world.outspendReads += 1
+      if (world.outspendDown) throw new PortError('unavailable')
+      const key = `${txid}:${String(index)}`
+      return world.outspends.has(key) ? world.outspends.get(key) ?? null : { spent: false }
+    }
   }
   const sign: Pick<SignPort, 'bitcoin'> = {
     bitcoin: async (psbt) => {
       world.signs += 1
       if (world.declines) throw new LegError('declined', 'the person closed the sheet')
       const read = readPsbt(psbt)
+      const spent = read === null ? undefined : viewInputsForFee(read)[0]
       const tx = new Transaction()
-      tx.addInput({ txid: '11'.repeat(32), index: 0, witnessUtxo: { script: own.script, amount: BTC_FUNDS } })
+      tx.addInput({ txid: spent?.outpoint.split(':')[0] ?? '11'.repeat(32), index: 0, witnessUtxo: { script: own.script, amount: spent?.amount ?? BTC_FUNDS } })
       for (const output of world.tamperOutputs(read === null ? [] : viewOutputs(read).map((view) => ({ script: view.script, amount: view.amount })))) tx.addOutput({ script: output.script, amount: output.amount })
       tx.sign(btcKey)
       tx.finalize()

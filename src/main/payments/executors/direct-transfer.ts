@@ -9,11 +9,13 @@ import type { BitcoinDeps } from './bitcoin-transfer.js'
 import { abandonEthereum, adoptEthereum, advanceEthereum, EXECUTOR_ID, startEthereum } from './ethereum-transfer.js'
 import type { EthereumDeps } from './ethereum-transfer.js'
 import type { ConfirmedLeg, LegExecutor, LegState } from './executor.js'
-import { createGraces, isConfirmedLeg, LegError, refuse } from './executor.js'
+import { createGraces, isConfirmedLeg, LegError, refuse, sendRecorded } from './executor.js'
 import { createNonceLedger } from './nonce-ledger.js'
 import type { NonceLedger } from './nonce-ledger.js'
 import type { BtcPort, EthPort, SignPort } from './ports.js'
 import { releaseHold } from './thorchain-ethereum.js'
+import { createUnresolvedSends } from './unresolved-sends.js'
+import type { UnresolvedSends } from './unresolved-sends.js'
 
 /** What an executor reaches the world through for one paying site: every read it makes is made on that site's behalf. */
 export interface PaymentPorts {
@@ -33,6 +35,8 @@ export interface DirectExecutorDeps {
   readonly portsFor: (origin: string) => PaymentPorts
   /** The ledger of nonces the person's addresses are signed with; every executor that signs for the same addresses shares one. */
   readonly nonces?: NonceLedger
+  /** The Bitcoin sends that were tried and that no node shows, which a new payment is built against; every executor that sends Bitcoin for the same coins shares one. */
+  readonly unresolved?: UnresolvedSends
 }
 
 /** A service that did not answer is a leg that did not start, whatever the service said. */
@@ -41,13 +45,18 @@ const asLegError = (error: unknown): LegError => error instanceof LegError ? err
 export function createDirectTransferExecutor (deps: DirectExecutorDeps): LegExecutor {
   const nonces = deps.nonces ?? createNonceLedger(deps.now)
   const graces = createGraces(deps.now, deps.monotonic)
+  const unresolved = deps.unresolved ?? createUnresolvedSends()
   const ethereumFor = (origin: string): EthereumDeps => {
     const { eth, sign } = deps.portsFor(origin)
     return { now: deps.now, graces, testNetworks: deps.testNetworks, receiptsProvable: deps.receiptsProvable, eth, sign, nonces }
   }
   const bitcoinFor = (origin: string): BitcoinDeps => {
     const { btc, sign } = deps.portsFor(origin)
-    return { now: deps.now, graces, btc, sign }
+    return { now: deps.now, graces, btc, sign, unresolved }
+  }
+  const tracked = <T extends LegState>(state: T): T => {
+    if (state.network === 'bitcoin') unresolved.track(state, sendRecorded(state, graces))
+    return state
   }
 
   async function begin (input: ConfirmedLeg, signal: AbortSignal): Promise<LegState> {
@@ -62,7 +71,7 @@ export function createDirectTransferExecutor (deps: DirectExecutorDeps): LegExec
 
   async function step (state: LegState, signal: AbortSignal): Promise<LegState> {
     if (state.executor !== EXECUTOR_ID) return refuse('not a leg of the direct transfer')
-    return state.network === 'bitcoin' ? await advanceBitcoin(bitcoinFor(state.payer), state, signal) : await advanceEthereum(ethereumFor(state.payer), state, signal)
+    return state.network === 'bitcoin' ? tracked(await advanceBitcoin(bitcoinFor(state.payer), state, signal)) : await advanceEthereum(ethereumFor(state.payer), state, signal)
   }
 
   return {
@@ -83,11 +92,17 @@ export function createDirectTransferExecutor (deps: DirectExecutorDeps): LegExec
         return state
       }
     },
-    adopt: (state) => { adoptEthereum(nonces, state) },
-    release: (state) => { if (state.executor === EXECUTOR_ID) releaseHold(nonces, state, graces) },
+    adopt: (state) => { adoptEthereum(nonces, state); if (state.executor === EXECUTOR_ID) tracked(state) },
+    release: (state) => {
+      if (state.executor !== EXECUTOR_ID) return
+      if (state.network === 'bitcoin') unresolved.forget(state.txid)
+      else releaseHold(nonces, state, graces)
+    },
     async abandon (state, signal) {
       if (state.executor !== EXECUTOR_ID) return undefined
-      return state.network === 'bitcoin' ? await abandonBitcoin(bitcoinFor(state.payer), state, signal) : await abandonEthereum(ethereumFor(state.payer), state, signal)
+      if (state.network !== 'bitcoin') return await abandonEthereum(ethereumFor(state.payer), state, signal)
+      const gone = await abandonBitcoin(bitcoinFor(state.payer), state, signal)
+      return gone === undefined ? undefined : tracked(gone)
     }
   }
 }

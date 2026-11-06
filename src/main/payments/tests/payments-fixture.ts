@@ -83,6 +83,8 @@ export interface Script {
   /** Gives the executor an `abandon`, answering as the network would for the held bytes: the state given up (`failed`), as it was (known), or undefined (cannot say). */
   abandon?: (state: LegState, call: number) => LegState | undefined
   delivered?: string
+  /** Gives the executor a `watch`, answering as the chain would for a leg whose lockup is watched: the leg as it was, or moved on. */
+  watch?: (state: LegState, call: number) => LegState
 }
 
 export interface Fake extends LegExecutor {
@@ -92,6 +94,7 @@ export interface Fake extends LegExecutor {
   readonly adopted: LegState[]
   readonly abandoned: LegState[]
   readonly released: LegState[]
+  readonly watched: LegState[]
   script: Script
 }
 
@@ -106,6 +109,7 @@ export function fakeExecutor (id = 'fake', script: Script = {}): Fake {
     adopted: [],
     abandoned: [],
     released: [],
+    watched: [],
     script,
     async start (input, signal) {
       fake.started.push(input)
@@ -125,6 +129,12 @@ export function fakeExecutor (id = 'fake', script: Script = {}): Fake {
     },
     adopt: (state) => { fake.adopted.push(state) },
     release: (state) => { fake.released.push(state) }
+  }
+  if (script.watch !== undefined) {
+    fake.watch = async (state) => {
+      fake.watched.push(state)
+      return fake.script.watch?.(state, fake.watched.length) ?? state
+    }
   }
   if (script.abandon !== undefined) {
     fake.abandon = async (state) => {
