@@ -41,6 +41,8 @@ export interface OnTheFlyDeps {
   readonly check: (declaration: Integration, origin: string) => readonly Refusal[]
   /** Whether the person installed this integration: an installed one answers for the whole browser, and is never run on the fly beside itself. */
   readonly isInstalled: (principal: Principal) => boolean
+  /** Whether `isInstalled` holds the principal for a record this build cannot read alone, not an installed row: the site's own copy ends, and nothing the record names is forgotten. */
+  readonly isKept?: (principal: Principal) => boolean
   readonly pages: Pick<PageTracker, 'countAt' | 'onceEmpty'>
   /** The store the site's files are held in while its integration runs: the loader's own fetch, verify and pin, apart from the bundles of installed integrations. */
   readonly bundles: Pick<IntegrationBundles, 'stage' | 'hasFetched' | 'pin' | 'bundleStorageFor' | 'release'>
@@ -363,13 +365,17 @@ export function createOnTheFly (deps: OnTheFlyDeps): OnTheFly {
     },
 
     async reconcile () {
-      for (const principal of deps.accountUseOf?.() ?? []) if (deps.isInstalled(principal)) deps.dropAccountUse?.(principal)
+      const kept = (principal: Principal): boolean => deps.isKept?.(principal) === true
+      for (const principal of deps.accountUseOf?.() ?? []) if (deps.isInstalled(principal) && !kept(principal)) deps.dropAccountUse?.(principal)
       for (const principal of [...running.keys()]) {
         if (!deps.isInstalled(principal)) continue
         const parsed = parsePrincipal(principal)
         if (parsed?.kind !== 'integration') continue
-        deps.dropAccountUse?.(principal)
-        deps.choices.forget(parsed.origin, parsed.declarationId)
+        // What a record this build cannot read names is not the site's own copy to forget: the copy stops running and its choice and Account grant stay.
+        if (!kept(principal)) {
+          deps.dropAccountUse?.(principal)
+          deps.choices.forget(parsed.origin, parsed.declarationId)
+        }
         await inTurn(parsed.origin, async () => { await endPrincipal(principal) })
       }
     },

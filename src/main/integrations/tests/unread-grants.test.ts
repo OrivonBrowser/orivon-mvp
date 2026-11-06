@@ -327,7 +327,7 @@ describe('what a store says it holds for a kept record', () => {
     expect(store.holdsUnreadable(OTHER_ORIGIN)).toBe(true)
     expect(store.holdsUnreadable('https://nothing.example')).toBe(false)
     expect(store.unreadPrincipalsOf(ORIGIN)).toEqual({ principals: [FUTURE], unnamed: false })
-    expect(store.unreadPrincipalsOf(OTHER_ORIGIN)).toEqual({ principals: [`integration:${OTHER_ORIGIN}#far`, `integration:${OTHER_ORIGIN}/#far`], unnamed: false })
+    expect(store.unreadPrincipalsOf(OTHER_ORIGIN)).toEqual({ principals: [`integration:${OTHER_ORIGIN}#far`], unnamed: false })
     expect(store.holdsUnreadableId(`${ORIGIN}#future`)).toBe(true)
     expect(store.holdsUnreadableId(`${ORIGIN}#monero`)).toBe(false)
     expect([...store.unreadBundles()]).toEqual(['sha256:feed'])
@@ -343,6 +343,52 @@ describe('what a store says it holds for a kept record', () => {
     const store = openStore(userData)
     expect(store.unreadPrincipalsOf(ORIGIN)).toEqual({ principals: [], unnamed: true })
     expect(store.unreadPrincipalsOf(OTHER_ORIGIN)).toEqual({ principals: [`integration:${OTHER_ORIGIN}#x`], unnamed: false })
+  })
+})
+
+describe('a principal a kept record writes that is not exactly the one of an integration', () => {
+  it('names no principal, as in a row, so the site it names holds every integration it has', () => {
+    const userData = profile()
+    writeGrants(userData, `{"version":1,"grants":[{"principal":"integration:https://Site.example#a","origin":"https://Site.example","declarationId":"a","type":"teleport"},{"principal":"integration:${OTHER_ORIGIN}#b","origin":"${OTHER_ORIGIN}/","declarationId":"b","type":"teleport"}]}`)
+    const store = openStore(userData)
+    expect(store.unreadPrincipalsOf(ORIGIN)).toEqual({ principals: [], unnamed: true })
+    expect(store.holdsUnreadableId(`${ORIGIN}#a`)).toBe(false)
+    expect(store.unreadPrincipalsOf(OTHER_ORIGIN)).toEqual({ principals: [`integration:${OTHER_ORIGIN}#b`], unnamed: false })
+  })
+})
+
+describe('the bundle a kept record says it runs from', () => {
+  const UNREADABLE = `{"principal":"${FUTURE}","origin":"${ORIGIN}","declarationId":"future","type":"teleport","bundleHash":{"cid":"bafy"}}`
+  const NONE = `{"principal":"integration:${ORIGIN}#second","origin":"${ORIGIN}","declarationId":"second","type":"teleport"}`
+
+  it('is taken to be the files the site is pinned to now when the record writes it in a form this build cannot read as text', () => {
+    const userData = profile()
+    writeGrants(userData, `{"version":1,"grants":[${UNREADABLE}]}`)
+    const store = openStore(userData)
+    expect(store.keepsBundleOf(ORIGIN)).toBe(true)
+    expect(store.keepsBundleOf(OTHER_ORIGIN)).toBe(false)
+    expect([...store.unreadBundlesOf(ORIGIN)]).toEqual([])
+    expect([...store.unreadBundlesOf(ORIGIN, 'sha256:pinned')]).toEqual(['sha256:pinned'])
+    expect([...store.unreadBundlesOf(OTHER_ORIGIN, 'sha256:pinned')]).toEqual([])
+  })
+
+  it('is the text it writes when that is text, and a record that writes none names no bundle', () => {
+    const userData = profile()
+    writeGrants(userData, `{"version":1,"grants":[${NONE},${UNREAD}]}`)
+    const store = openStore(userData)
+    expect(store.keepsBundleOf(ORIGIN)).toBe(true)
+    expect([...store.unreadBundlesOf(ORIGIN, 'sha256:pinned')]).toEqual(['sha256:feed'])
+    const bare = profile()
+    writeGrants(bare, `{"version":1,"grants":[${NONE}]}`)
+    expect(openStore(bare).keepsBundleOf(ORIGIN)).toBe(false)
+  })
+
+  it('is unreadable when the record writes null, a number or a text too long to be a hash', () => {
+    for (const written of ['null', '7', `"${'a'.repeat(5000)}"`]) {
+      const userData = profile()
+      writeGrants(userData, `{"version":1,"grants":[${UNREADABLE.replace('{"cid":"bafy"}', written)}]}`)
+      expect(openStore(userData).keepsBundleOf(ORIGIN)).toBe(true)
+    }
   })
 })
 

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -9,6 +10,8 @@ import { createIntegrationsService } from '../integrations-service.js'
 import type { NodeHosting } from '../node-hosting.js'
 import { releaseIfLast, releaseWithoutTurn } from '../remove-integration.js'
 import { createReleasesOwed } from '../releases-owed.js'
+import { setProblemNoter } from '../../diagnostics/problem-hook.js'
+import type { NewProblem } from '../../diagnostics/problem-notes.js'
 import { holdsPrincipal } from '../held-principal.js'
 import { ORIGIN, createRig, searchDeclaration, standardDeclaration, tradeFile } from './install-rig.js'
 import type { Rig } from './install-rig.js'
@@ -29,6 +32,8 @@ const writeFile = (path: string, text: string): void => {
   writeFileSync(path, text)
 }
 const quiet = (): void => {}
+const WASM = new Uint8Array([0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00])
+const lib = { type: 'library', id: 'add', name: 'Shared adder', library: 'lib.add@1.0.0', module: 'lib/add.wasm', hash: createHash('sha256').update(WASM).digest('hex') } as unknown as Integration
 
 describe('the service over a grants.json with a record this build cannot read', () => {
   it('says the site, the integration and the principal the record names are held', () => {
@@ -177,6 +182,16 @@ describe('an integration held for a principal', () => {
     expect(holdsPrincipal(service, 'integration:https://other.example#future')).toBe(false)
     expect(holdsPrincipal(service, ORIGIN)).toBe(false)
   })
+
+  it('is every integration principal of a site when a record that cannot be read names the site and no principal', () => {
+    const userData = profile()
+    writeFile(grantsPath(userData), `{"version":1,"grants":[{"origin":"${ORIGIN}","type":"teleport","n":1.0}]}`)
+    const service = createIntegrationsService({ userData, privateSession: false, log: quiet })
+    expect(holdsPrincipal(service, `integration:${ORIGIN}#price`)).toBe(true)
+    expect(holdsPrincipal(service, `integration:${ORIGIN}#anything`)).toBe(true)
+    expect(holdsPrincipal(service, 'integration:https://other.example#price')).toBe(false)
+    expect(holdsPrincipal(service, ORIGIN)).toBe(false)
+  })
 })
 
 describe('the files of a site that a grant record this build cannot read runs from', () => {
@@ -219,7 +234,7 @@ describe('the files of a site that a grant record this build cannot read runs fr
     expect(await made.bundles.pinnedHash(ORIGIN)).toBe(root)
   })
 
-  it('are not moved by an update to other files either, which leaves what is pinned and what is recorded as it was', async () => {
+  it('are not moved by an update to other files either: nothing is asked, the person is told why once, and what is pinned and recorded is left as it was', async () => {
     const userData = profile()
     const first = open(userData)
     expect((await updatesRig(first).runner.install({ hintedUrl: ORIGIN })).outcome).toBe('installed')
@@ -231,10 +246,62 @@ describe('the files of a site that a grant record this build cannot read runs fr
     const made = open(userData)
     const up = updatesRig(made)
     made.serve({ version: '2.0.0', integrations: [standardDeclaration(file), searchDeclaration({ background: true })] })
-    const outcome = await up.updates.check(ORIGIN)
-    expect(outcome).toMatchObject({ outcome: 'refused', words: [expect.stringContaining('cannot read runs another version of the site\'s files')] })
+    const noted: NewProblem[] = []
+    setProblemNoter((problem) => { noted.push(problem); return 'n1' })
+    try {
+      expect(up.updates.heldBack(ORIGIN)).toBeUndefined()
+      const outcome = await up.updates.check(ORIGIN)
+      expect(outcome).toMatchObject({ outcome: 'refused', words: [expect.stringContaining('cannot read runs another version of the site\'s files')] })
+      expect(await up.updates.check(ORIGIN)).toMatchObject({ outcome: 'refused' })
+      expect(noted).toHaveLength(1)
+      expect(noted[0]).toMatchObject({ area: 'integration', code: 'update-held-back' })
+      expect(JSON.stringify(noted)).not.toContain(ORIGIN.slice('https://'.length) + '/')
+    } finally {
+      setProblemNoter(() => undefined)
+    }
+    expect(made.asked).toEqual([])
+    expect(up.updates.heldBack(ORIGIN)).toContain('cannot read runs another version of the site\'s files')
     expect(await made.bundles.pinnedHash(ORIGIN)).toBe(pinned)
     expect(made.integrations.grants.list().map((grant) => grant.bundleHash)).toEqual([pinned, pinned])
     expect([...bundlesNamedBy(made.integrations.grants)].sort()).toEqual([pinned, 'sha256:feed'].sort())
+  })
+
+  it('are told to be the files pinned now when the record writes them in a form this build cannot read: an install that brings other files is refused', async () => {
+    const userData = profile()
+    const first = open(userData)
+    expect((await first.runner.install({ hintedUrl: ORIGIN, ids: ['trade'] })).outcome).toBe('installed')
+    const pinned = await first.bundles.pinnedHash(ORIGIN)
+    expect(pinned).toBeDefined()
+    const unreadable = `{"principal":"integration:${ORIGIN}#future","origin":"${ORIGIN}","declarationId":"future","type":"teleport","bundleHash":{"cid":"bafy"}}`
+    writeFile(grantsPath(userData), `{"version":1,"grants":[${unreadable}]}`)
+    writeFile(installedPath(userData), '{"version":1,"entries":[]}')
+    const made = open(userData)
+    expect(made.integrations.grants.list()).toEqual([])
+    made.serve({ version: '2.0.0', files: { 'trade.json': file, 'more.txt': 'other files' } })
+    const result = await made.runner.install({ hintedUrl: ORIGIN, ids: ['trade'] })
+    expect(result.outcome).toBe('refused')
+    expect(result.outcome === 'refused' ? result.refusals.map((refusal) => refusal.code) : []).toEqual(['other-bundle'])
+    expect(await made.bundles.pinnedHash(ORIGIN)).toBe(pinned)
+    expect(readFileSync(grantsPath(userData), 'utf8')).toBe(`{"version":1,"grants":[${unreadable}]}`)
+  })
+
+  it('are not moved by a library, which pins no files of the site', async () => {
+    const userData = profile()
+    const keep = vi.fn(async () => ({ ok: true as const, stored: true }))
+    const open = (): Rig => {
+      const made = createRig({ userData, site: { integrations: [searchDeclaration(), lib], files: { 'lib/add.wasm': WASM } }, libraries: { keep } })
+      rigs.push(made)
+      return made
+    }
+    expect((await open().runner.install({ hintedUrl: ORIGIN, ids: ['search'] })).outcome).toBe('installed')
+    const held = JSON.parse(readFileSync(grantsPath(userData), 'utf8')) as { grants: unknown[] }
+    held.grants.push(JSON.parse(KEPT('future')))
+    writeFile(grantsPath(userData), JSON.stringify(held))
+    const made = open()
+    const result = await made.runner.install({ hintedUrl: ORIGIN, ids: ['add'] })
+    expect(result.outcome).toBe('installed')
+    expect(keep).toHaveBeenCalledTimes(1)
+    expect(await made.bundles.pinnedHash(ORIGIN)).toBeUndefined()
+    expect(readFileSync(grantsPath(userData), 'utf8')).toContain('"declarationId":"future","type":"teleport","bundleHash":"sha256:feed"')
   })
 })
