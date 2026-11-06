@@ -1,8 +1,8 @@
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { readStoredFile } from '../stored-file.js'
+import { corruptCopiesOf, readStoredFile } from '../stored-file.js'
 
 const folder = (): string => mkdtempSync(join(tmpdir(), 'orivon-stored-file-'))
 
@@ -18,6 +18,20 @@ describe('a file that cannot be used', () => {
     expect(copies).toEqual(['grants.json.corrupt', 'grants.json.corrupt-1'])
     expect(readFileSync(join(dir, 'grants.json.corrupt'), 'utf8')).toBe('{ first')
     expect(readFileSync(join(dir, 'grants.json.corrupt-1'), 'utf8')).toBe('{ second')
+  })
+
+  it('has its copies listed newest first, and none when there is none', () => {
+    const dir = folder()
+    const path = join(dir, 'grants.json')
+    expect(corruptCopiesOf(path)).toEqual([])
+    for (const text of ['{ first', '{ second', '{ third']) {
+      writeFileSync(path, text)
+      readStoredFile(path, 1, () => {})
+    }
+    const base = Date.now()
+    ;[`${path}.corrupt`, `${path}.corrupt-1`, `${path}.corrupt-2`].forEach((copy, at) => { utimesSync(copy, new Date(base + at * 1000), new Date(base + at * 1000)) })
+    expect(corruptCopiesOf(path)).toEqual([`${path}.corrupt-2`, `${path}.corrupt-1`, `${path}.corrupt`])
+    expect(readFileSync(corruptCopiesOf(path)[0] ?? '', 'utf8')).toBe('{ third')
   })
 
   it('is not copied again when a copy of the same bytes is there', () => {

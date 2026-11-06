@@ -1,7 +1,7 @@
 // A JSON file of the integrations stores, read as untrusted text: the person can edit it, a crash can cut it, a later
 // build can have written a newer version of it. A file that is there but cannot be used is copied beside itself, so
 // whatever the person could mend is not lost when the store writes the file again.
-import { constants, copyFileSync, readFileSync, statSync } from 'node:fs'
+import { constants, copyFileSync, existsSync, readFileSync, statSync } from 'node:fs'
 
 export type Log = (message: string) => void
 
@@ -69,6 +69,23 @@ function parseFailure (error: unknown): string {
   return `${error instanceof Error ? error.name : 'not JSON'}${at === undefined ? '' : ` at position ${at}`}`
 }
 
+const copyName = (path: string, n: number): string => n === 0 ? `${path}.corrupt` : `${path}.corrupt-${String(n)}`
+
+/** The copies `readStoredFile` made beside `path` of files it could not use, newest first. Only the names it writes are looked for. */
+export function corruptCopiesOf (path: string): string[] {
+  const found: Array<{ readonly copy: string, readonly at: number, readonly n: number }> = []
+  for (let n = 0; n < MAX_COPIES; n += 1) {
+    const copy = copyName(path, n)
+    if (!existsSync(copy)) continue
+    try {
+      found.push({ copy, at: statSync(copy).mtimeMs, n })
+    } catch {
+      // A copy that cannot be looked at is not listed.
+    }
+  }
+  return found.sort((a, b) => b.at - a.at || b.n - a.n).map(({ copy }) => copy)
+}
+
 /**
  * Copies the file to `<name>.corrupt`, or to the first `<name>.corrupt-<n>` that is free: a copy made earlier is never overwritten, and a copy of the same bytes is not
  * made twice. Throws when none can be made.
@@ -76,7 +93,7 @@ function parseFailure (error: unknown): string {
 function copyAside (path: string): void {
   const bytes = readFileSync(path)
   for (let n = 0; n < MAX_COPIES; n += 1) {
-    const copy = n === 0 ? `${path}.corrupt` : `${path}.corrupt-${String(n)}`
+    const copy = copyName(path, n)
     try {
       copyFileSync(path, copy, constants.COPYFILE_EXCL)
       return

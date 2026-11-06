@@ -36,7 +36,7 @@ export interface VaultCard {
 }
 
 export interface WalletHost {
-  readonly keystore: Pick<Keystore, 'open' | 'list' | 'hasKeyring' | 'importPhrase' | 'phraseOf' | 'rename' | 'markBackedUp' | 'remove'>
+  readonly keystore: Pick<Keystore, 'open' | 'list' | 'keptCount' | 'hasKeyring' | 'importPhrase' | 'phraseOf' | 'rename' | 'markBackedUp' | 'remove'>
   /** This process is a private window's. */
   readonly privateSession: boolean
   /** In a private window: whether the person allowed the built-in Account there. */
