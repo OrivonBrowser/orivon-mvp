@@ -5520,3 +5520,31 @@ PT-FX-94-3  A grants file of an integration that runs for one site, which the br
   Evidence:  The text of account-specific.json and the line count of the signing log and the line with "escrowed" after step 4, on each system
   Status:    open
 ````
+
+### FX-98 The small stores of the registry and the verifier keep every record this build cannot read through every save
+
+````
+PT-FX-98-1  A site's load choice and a code-partition record that the browser cannot read stay in their files after the browser saves, and a Clear data leaves them, on Windows and macOS
+  Added:     2026-11-06, FX-98, branch wip/int-FX-98
+  Check:     With one entry in the profile's verifier/load-choices.json and one record in verifier/code-partitions.json that the browser cannot read, choosing where another site loads from and then pressing Clear data for the site load choices leaves both exactly as they were typed, and the site whose entry is unreadable loads by the person's order.
+  Why here:  The unit tests change the stores over a temporary folder; only a real profile on each system, saved by the running shell, shows the files still hold what was typed after the debounced write ran, and that the page's Clear data did not take an entry it cannot read for one it can.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile and a test fixture site served over https (or http on localhost), opened once, then the browser quit. In verifier/load-choices.json add to "sites" the member "https://future.example": { "from": {"kind": "node",  "n": 1.0} } with that spacing, and a member "not an origin": 3. In verifier/code-partitions.json add to "kept" the entry { "principal": "https://future.example",  "n": 1.0 } and add after the last member the key "future": {"a": [1.0, 2]}. Keep a copy of both files.
+  Steps:     1. Start the browser, open the fixture site and in its site information choose a source to load it from. 2. Open Settings > Clear data, tick the load choices and press Clear. 3. Quit the browser and read both files.
+  Expected:  Step 1: the fixture site loads from the source chosen. Step 3: load-choices.json holds "https://future.example", "not an origin" and the object after "from" exactly as typed, with the spacing, and no member for the fixture site; code-partitions.json holds the entry with "principal" exactly as typed and the key "future".
+  Failure:   Either typed entry missing or re-spaced in step 3: a save wrote only what it could read. A file named load-choices.json.corrupt or code-partitions.json.corrupt: the whole file was set aside for one entry. The fixture site still holding its choice in step 3: Clear data did not forget what it reads.
+  Evidence:  The text of both files before step 1 and after step 3, and a screenshot of the fixture site's information popover in step 1, on each system
+  Status:    open
+````
+
+````
+PT-FX-98-2  A site owed a release is released at start while an entry of releases-owed.json that the browser cannot read stays in the file, and an update choice and a run-on-the-fly choice it cannot read stay in theirs, on Windows and macOS
+  Added:     2026-11-06, FX-98, branch wip/int-FX-98
+  Check:     With releases-owed.json holding a site that owes nothing and an entry the browser cannot read, the start releases the site and rewrites the file with the unreadable entry exactly as typed, and update-kept.json and on-the-fly.json keep the entries typed in them that the browser cannot read after a choice is made on the fly.
+  Why here:  The release at start runs against the real registry and the real files of the profile, in a process that has quit before the file is read; the unit tests show the file only after a call, not after the shell ran its sweep and its debounced writes on each system.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile and a test fixture site that declares one integration the person may run on the fly, then the browser quit. In integrations/releases-owed.json put {"version":1,"origins":["https://nothing.example", { "origin": "https://future.example",  "since": 1.0 }]}. In integrations/update-kept.json put {"version":1,"kept":{"https://future.example": { "version": "root-9" }}}. In integrations/on-the-fly.json put {"version":1,"sites":{"https://future.example":[{ "declarationId": "future", "declarationHash": "sha3:feed", "name": "Future", "codes": ["PRICE_0_9"] }]}}. Keep a copy of the three files.
+  Steps:     1. Start the browser and wait a minute. 2. Open the fixture site, choose to run its integration on the fly and confirm. 3. Quit the browser and read the three files.
+  Expected:  Step 3: releases-owed.json holds the entry with "since" exactly as typed and no "https://nothing.example"; update-kept.json holds the object after "https://future.example" exactly as typed; on-the-fly.json holds the choice for the fixture site and, under "https://future.example", the choice with "sha3:feed" exactly as typed.
+  Failure:   releases-owed.json with the typed entry missing, or still holding "https://nothing.example": the sweep dropped what it cannot read or did not run. update-kept.json or on-the-fly.json with the typed member missing or re-spaced: a save wrote only what it could read. The fixture site's integration not offered in step 2: the unreadable choice was taken for the site's.
+  Evidence:  The text of the three files before step 1 and after step 3, on each system
+  Status:    open
+````
