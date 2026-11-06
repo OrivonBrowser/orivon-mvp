@@ -36,7 +36,7 @@ function world (options: { manifest?: Manifest, installed?: readonly string[], p
   const integrations = {
     privateSession: options.privateSession ?? false,
     unreadPrincipalsOf: () => ({ principals: options.kept?.principals ?? [], unnamed: options.kept?.unnamed ?? false }),
-    keptHoldOf: () => ({ records: options.kept === undefined ? 0 : 1, rows: false, bundle: false }),
+    keptHoldOf: () => ({ records: options.kept === undefined ? 0 : 1, rows: 0, stays: false, bundle: false }),
     holdsUnreadableId: (id: string) => options.kept?.principals.includes(`integration:${id}`) ?? false,
     entries: () => [
       { id: 'builtin:search', builtIn: true },

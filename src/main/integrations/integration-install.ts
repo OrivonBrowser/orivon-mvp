@@ -31,6 +31,12 @@ export interface IntegrationInstall extends InstallEntryPoints {
   /** Whether the folder the site's files were pinned in is there: what `releaseIfLast` lets go of beside the libraries. */
   readonly holdsFiles: (origin: string) => Promise<boolean>
   /**
+   * Writes `origin` down as owed a release before records that hold it are set aside, so a set-aside cut short before its release is made is finished by the next start, which asks again
+   * of every site on the list. Returns what takes the entry off again when nothing was set aside; undefined when the site is on the list already, the entry could not be written, or
+   * this is a private window.
+   */
+  readonly oweBeforeSetAside: (origin: string) => (() => void) | undefined
+  /**
    * Tries again the release of every site that is owed one (`releaseIfLast` answered `stuck` or was cut short, or an install was cut short with files pinned for a site that held no row); the sites released. Run at the start, since nothing else asks again.
    * Nothing is released by what the registry holds, and nothing of a site whose rows were not read whole: one that holds a row this build cannot read, or any site while a row that names no site is kept.
    */
@@ -85,6 +91,11 @@ export function createIntegrationInstall (deps: InstallRunDeps & Pick<RemoveDeps
     },
     releaseIfLast: async (origin, known) => await releaseIfLastTurn(origin, undefined, known),
     holdsFiles: async (origin) => await deps.bundles.holdsFiles(origin),
+    oweBeforeSetAside: (origin) => {
+      const owed = deps.owed
+      if (owed === undefined || deps.integrations.privateSession || owed.holds(origin) || !owed.add(origin)) return undefined
+      return () => { owed.drop(origin) }
+    },
     releaseLeftovers: async () => {
       const released: string[] = []
       const owed = deps.owed

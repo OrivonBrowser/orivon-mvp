@@ -328,6 +328,12 @@ export class GrantStore {
     return this.#layout.unread.filter((kept) => heldFor(kept, origin)).map(({ origins, principals, unnamed }) => origins.length === 0 ? { origins: [origin], principals, unnamed: true } : { origins, principals, unnamed })
   }
 
+  /** Whether a record a set-aside for the site `origin` leaves alone holds it too: one past the cap, or one that names no site. */
+  staysAfterSetAside (origin: string): boolean {
+    this.#loaded()
+    return this.#layout.unread.some((kept) => !heldFor(kept, origin) && (kept.origins.length === 0 || kept.origins.includes(origin)))
+  }
+
   /** Whether a record that does not name the site `besides` still holds `principal`: what would stay held once the records of `besides` are set aside. */
   heldBesides (besides: string, principal: Principal): boolean {
     this.#loaded()
@@ -360,9 +366,7 @@ export class GrantStore {
   }
 
   /** The copies of grants.json that `setAsideKept` kept in the folder of the file, the newest first. */
-  setAsideCopies (): readonly SetAsideCopy[] {
-    return setAsideCopiesIn(dirname(this.#path))
-  }
+  setAsideCopies (): readonly SetAsideCopy[] { return setAsideCopiesIn(dirname(this.#path)) }
 
   /**
    * How the records kept hold the integration `id` (`<origin>#<declarationId>`), which is the principal it runs as: by a record this build could not
@@ -387,9 +391,7 @@ export class GrantStore {
   }
 
   /** Whether a record is kept for the integration `id` that this build does not act on, whichever the reason. */
-  holdsUnreadableId (id: string): boolean {
-    return this.holdFor(id) !== undefined
-  }
+  holdsUnreadableId (id: string): boolean { return this.holdFor(id) !== undefined }
 
   /**
    * The principals the records kept for the site `origin` name, and whether one of them names a site but no principal, or names no site at all: then
@@ -418,9 +420,7 @@ export class GrantStore {
   }
 
   /** Whether a record kept for the site `origin` says it runs from a bundle, whether or not this build can read which: the site's files cannot move for it. */
-  keepsBundleOf (origin: string): boolean {
-    return this.bundleHoldFor(origin) !== undefined
-  }
+  keepsBundleOf (origin: string): boolean { return this.bundleHoldFor(origin) !== undefined }
 
   /** How the records kept for the site `origin` that say they run from a bundle hold it: by one this build could not read, or only by readable ones past the cap; undefined when none says so. */
   bundleHoldFor (origin: string): UnreadHold | undefined {

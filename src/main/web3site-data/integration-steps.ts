@@ -80,11 +80,12 @@ export function installBackedDeps (install: () => Pick<IntegrationInstall, 'remo
 
 /**
  * The libraries a Delete request may name: those it names that the site holds now, so a page can never name a library of another site, an
- * integration, or an id the browser did not show for this site. A private window holds none, and neither does a site that holds a row this build cannot read.
+ * integration, or an id the browser did not show for this site. A private window holds none, and neither does a site that holds a row this build cannot read, unless the
+ * Delete sets what is kept for it aside (`setAside`) and that frees it.
  */
-export function namedLibraries (integrations: Pick<IntegrationsService, 'entries' | 'privateSession' | 'holdsUnreadable'> | undefined, origin: string, named: readonly string[]): ReadonlySet<string> {
+export function namedLibraries (integrations: Pick<IntegrationsService, 'entries' | 'privateSession' | 'holdsUnreadable'> & Partial<Pick<IntegrationsService, 'keptHoldOf'>> | undefined, origin: string, named: readonly string[], setAside = false): ReadonlySet<string> {
   if (integrations === undefined) return new Set()
-  const held = libraryIdsOf(integrations, origin)
+  const held = libraryIdsOf(integrations, origin, setAside)
   return new Set(named.filter((id) => held.has(id)))
 }
 

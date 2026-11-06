@@ -33,8 +33,10 @@ export interface SiteDataStatus {
   readonly providedExtensions: readonly ProvidedItem[]
   /** The libraries the site added: no item of their own, they go with the last of its integrations. The question names them, and the Delete releases only the ones it named. */
   readonly libraries: readonly ProvidedLibrary[]
-  /** How many records of grants.json this version of Orivon cannot read are kept for the site: the question lists them, ticked, and a Delete that leaves them ticked sets them aside with a copy. */
+  /** How many rows of installed.json and records of grants.json this version of Orivon cannot read are kept for the site: the question lists them, ticked, and a Delete that leaves them ticked sets them aside with a copy. */
   readonly keptRecords: number
+  /** How many of `keptRecords` are rows of installed.json, which the question says so, since a copy of that file is kept too. */
+  readonly keptRows: number
 }
 
 export type OpenFolderReply = { readonly ok: true } | { readonly ok: false, readonly reason: string }

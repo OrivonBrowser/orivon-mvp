@@ -684,8 +684,22 @@ describe('the records of the site this version cannot read, in the question of a
     expect(keptRecordsWords(site, base, new Set())).toBeUndefined()
   })
 
-  it('do not stop the libraries of the site going with the last integration the person ticks', () => {
+  it('do not stop the libraries of the site going with the last integration the person ticks, while they are set aside too', () => {
     const status = withKept(1, { libraries: [{ id: `${ORIGIN}#adder`, name: 'Shared adder' }] })
-    expect(removalOf(status, new Set([`${ORIGIN}#score`])).libraries).toEqual([`${ORIGIN}#adder`])
+    expect(removalOf(status, new Set([`${ORIGIN}#score`, KEPT_RECORDS_ID])).libraries).toEqual([`${ORIGIN}#adder`])
+    expect(libraryWords(site, status, new Set([`${ORIGIN}#score`, KEPT_RECORDS_ID]))).toContain('Its libraries go too')
+  })
+
+  it('keep the libraries of the site with it when the person unticks the records, and say the records are why', () => {
+    const status = withKept(1, { libraries: [{ id: `${ORIGIN}#adder`, name: 'Shared adder' }] })
+    expect(removalOf(status, new Set([`${ORIGIN}#score`])).libraries).toEqual([])
+    expect(libraryWords(site, status, new Set([`${ORIGIN}#score`]))).toBe('Its libraries stay while the records of scoresite.eth that this version cannot read stay: Shared adder.')
+  })
+
+  it('say which file a copy is kept of: grants.json, installed.json, or both', () => {
+    const copies = (keptRecords: number, keptRows: number): string | undefined => keptRecordsWords(site, { ...base, keptRecords, keptRows }, new Set([KEPT_RECORDS_ID]))
+    expect(copies(2, 0)).toContain('copies grants.json first')
+    expect(copies(2, 2)).toContain('copies installed.json first')
+    expect(copies(3, 1)).toContain('copies grants.json and installed.json first')
   })
 })

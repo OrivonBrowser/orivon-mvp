@@ -97,7 +97,7 @@ export interface IntegrationGap {
   readonly order: number
 }
 
-/** A site that records this version of Orivon cannot read are kept for: what they hold and the way out, in words main wrote. */
+/** A site that rows of installed.json or records of grants.json this version of Orivon cannot read are kept for: what they hold and the way out, in words main wrote. */
 export interface KeptSite {
   readonly origin: string
   readonly records: number
@@ -106,7 +106,7 @@ export interface KeptSite {
   readonly confirm: string
 }
 
-/** A copy of grants.json that an earlier set-aside kept, by its file name and when it was made (milliseconds since the epoch). */
+/** A copy of grants.json or installed.json that an earlier set-aside kept, by its file name and when it was made (milliseconds since the epoch). */
 export interface SetAsideCopy {
   readonly name: string
   readonly at: number
@@ -118,7 +118,7 @@ export interface Snapshot {
   readonly gaps: readonly IntegrationGap[]
   /** The sites records this version cannot read are kept for; absent when none is. */
   readonly kept?: readonly KeptSite[]
-  /** The copies of grants.json that set-asides kept, the newest first; absent when there are none. */
+  /** The copies of grants.json and installed.json that set-asides kept, the newest first; absent when there are none. */
   readonly copies?: readonly SetAsideCopy[]
   /** How many older copies `copies` leaves out. */
   readonly copiesMore?: number

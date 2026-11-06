@@ -73,8 +73,10 @@ export interface SiteDataStatus {
   readonly providedExtensions?: readonly ProvidedItem[]
   /** The libraries the site added: no item of their own, they go with the last of its integrations. The question names them, and the Delete releases only the ones it named. Absent from an older answer. */
   readonly libraries?: readonly LibraryItem[]
-  /** How many records of grants.json this version of Orivon cannot read are kept for the site: the question lists them, ticked, and a Delete that leaves them ticked sets them aside with a copy. Absent from an older answer. */
+  /** How many rows of installed.json and records of grants.json this version of Orivon cannot read are kept for the site: the question lists them, ticked, and a Delete that leaves them ticked sets them aside with a copy. Absent from an older answer. */
   readonly keptRecords?: number
+  /** How many of `keptRecords` are rows of installed.json. Absent from an older answer. */
+  readonly keptRows?: number
 }
 
 /** A library the site added to the browser, as the Delete question names it. */
@@ -291,20 +293,27 @@ export function armedDeleteWords (site: Pick<SiteRow, 'display'>, status: SiteDa
   return libraries.length === 0 ? undefined : `Press again to delete. The libraries ${domainOf(site)} added to your browser go with it: ${libraries.map((library) => library.name).join(', ')}.`
 }
 
+/** The file or files the records of the site this version cannot read are in, as the question says which a copy is kept of. */
+function keptFilesWords (status: SiteDataStatus | undefined): string {
+  const rows = status?.keptRows ?? 0
+  const grants = keptCount(status) - rows
+  return rows > 0 && grants > 0 ? 'grants.json and installed.json' : rows > 0 ? 'installed.json' : 'grants.json'
+}
+
 /** The line under the rows of an armed Delete that says what happens to the records of the site this version cannot read, or undefined when it has none. */
 export function keptRecordsWords (site: Pick<SiteRow, 'display'>, status: SiteDataStatus | undefined, ticked: ReadonlySet<string> | undefined): string | undefined {
   const records = keptCount(status)
   if (records === 0) return undefined
   const them = records === 1 ? 'it' : 'them'
   return ticked?.has(KEPT_RECORDS_ID) === true
-    ? `Orivon copies grants.json first, then sets ${them} aside and takes back what the integrations ${records === 1 ? 'it holds were' : 'they hold were'} given (their grants, their use of an Account and the choice to run them for ${domainOf(site)}).`
-    : `${records === 1 ? 'It stays' : 'They stay'} as written, and so do the integrations ${records === 1 ? 'it holds' : 'they hold'} and what they were given.`
+    ? `Orivon copies ${keptFilesWords(status)} first, then sets ${them} aside and takes back what the integrations ${records === 1 ? 'it holds were' : 'they hold were'} given (their grants, their use of an Account and the choice to run them for ${domainOf(site)}).`
+    : `${records === 1 ? 'It stays' : 'They stay'} as written, and so do the integrations ${records === 1 ? 'it holds' : 'they hold'}, what they were given, and the libraries and files of ${domainOf(site)}.`
 }
 
-/** Whether the libraries of the site go with this Delete: no integration of it stays, which is so once every integration listed is ticked, or when it listed none. */
+/** Whether the libraries of the site go with this Delete: no integration of it stays, which is so once every integration listed is ticked, or when it listed none, and the records of it this version cannot read that hold it are set aside. */
 function librariesGo (status: SiteDataStatus | undefined, ticked: ReadonlySet<string> | undefined): boolean {
   const listed = deleteItems(status).filter((item) => item.kind === 'integration')
-  return listed.every((item) => ticked?.has(item.id) === true)
+  return listed.every((item) => ticked?.has(item.id) === true) && (keptCount(status) === 0 || ticked?.has(KEPT_RECORDS_ID) === true)
 }
 
 /** The line under the rows of an armed Delete that says whether the libraries of the site go with it, or undefined when it added none or has no rows to tick. */
@@ -312,7 +321,9 @@ export function libraryWords (site: Pick<SiteRow, 'display'>, status: SiteDataSt
   const libraries = status?.libraries ?? []
   if (libraries.length === 0 || deleteItems(status).length === 0) return undefined
   const names = libraries.map((library) => library.name).join(', ')
-  return librariesGo(status, ticked) ? `Its libraries go too, since no integration of ${domainOf(site)} stays: ${names}.` : `Its libraries stay while an integration of ${domainOf(site)} stays: ${names}.`
+  if (librariesGo(status, ticked)) return `Its libraries go too, since no integration of ${domainOf(site)} stays: ${names}.`
+  const integrationsStay = !deleteItems(status).filter((item) => item.kind === 'integration').every((item) => ticked?.has(item.id) === true)
+  return integrationsStay ? `Its libraries stay while an integration of ${domainOf(site)} stays: ${names}.` : `Its libraries stay while the records of ${domainOf(site)} that this version cannot read stay: ${names}.`
 }
 
 /**

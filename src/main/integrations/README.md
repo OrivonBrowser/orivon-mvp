@@ -45,6 +45,7 @@ checks, keeps and announces every change. The model, the changes and the record'
 | `install-refusals.ts` | the words and the code of every refusal an install makes |
 | `kept-words.ts`, `kept-bundle.ts` | what a person is told when a record this build cannot read holds a site's integrations or its files, and the way out; `keptBundleOf` and `movesKeptBundle` say whether a kept record holds the files of a site and whether a change would move them |
 | `kept-grants.ts`, `kept-set-aside.ts`, `kept-set-aside-deps.ts`, `kept-files.ts`, `connections-owed.ts` | the sites the records of `grants.json` this build cannot read are kept for, what each names, and the copies of the file a set-aside made (`kept-grants.ts`); the set-aside that also takes back what the records held, over injected stores (`kept-set-aside.ts`, wired to the shell in `kept-set-aside-deps.ts`); which entries a kept record's files bear on (`kept-files.ts`); and the Delete debt of wallet connections, kept beside the registry (`connections-owed.ts`) |
+| `kept-rows.ts`, `kept-service.ts` | the kept rows of `installed.json` beside the records of `grants.json`: the copy of `installed.json` a set-aside keeps (`copyRowsAside`, `installed.set-aside-<time>.json`), the copies of both files listed together (`setAsideCopiesBeside`), the rows read as records (`asGrants`) and the sites of both stores as one list (`mergeKeptSites`); the service methods over the two stores (`keptMethods`: `keptHoldOf`, `keptSites`, `keptHoldsAlone`, `setAsideCopies`, `setAsideKept`) |
 | `account-checks.ts` | the install rules of an Account: keys held here or on a device mean no uses, keys held elsewhere mean exactly one network transport, the same for every descriptor, and nothing else; an Account that lists USB devices holds every key on the device and has no uses |
 | `planned-uses.ts`, `reach-checks.ts`, `reach-tables.ts` | the rows of the codes a declaration uses, the reach-class refusals, and the tables they read (the reach class of each type, the verdict on each official function) |
 | `wallet-code-checks.ts` | what an install holds a Crypto and an Address list to: the coins it can test (`walletCodeRefusals`), and `checkWalletCode`, which runs the vectors of `CRYPTO_RULES_0_1` and of the coin through the proxy the wallet uses over a test Account, and holds a list to the coin's keys and to the lists the build offers; one for any other coin is refused, and only a test build's install seam lets it in |
@@ -377,8 +378,7 @@ Account use and their on-the-fly choice, so an integration does not run for the 
 fails changes nothing and leaves no stray copy; a private window sets nothing aside. With `release`, the site is then let go of as after a removal; a Delete passes
 none, since its own steps do that. The report hears of each set-aside (`grants-set-aside`, a note for each site, numbered because a report names none) and of a
 refusal (`grants-set-aside-failed`), and the Health view lists the copies afterwards (`setAsideCopies`, newest first, bounded), so a person can find and delete them. This is the only way a
-kept record leaves the file. Only records of `grants.json` that name a canonical site can be set aside: a kept row of `installed.json` cannot, and its words promise
-only a version of Orivon that can read it; the service API takes the principals and sites a store frees, so a store of rows can plug in beside it. A Delete lists
+kept record leaves the file. Only records that name a canonical site can be set aside; the kept rows of `installed.json` are set aside the same way, as the paragraph below says. A Delete lists
 the records its site holds as one more row that starts ticked, and a ticked Delete sets them aside first (its step is the first of the plan); unticked, and Clear
 data, spare a kept principal's Account use and its remembered choice as they spare its code grants. A Delete that cannot forget the wallet connections of an
 integration it removed (the wallet could not read its file) writes the site down in `connections-owed.json` (`ConnectionsOwed`, beside the registry), and the next
@@ -386,6 +386,20 @@ Delete of the site pays it, whether or not a record still makes the site's other
 update stay while the plan for it cannot be made (the site did not answer), and show only while a kept record still holds the files.
 Known limit: only the keys of the record itself are kept. A record's nested objects (a grant item, a use, the conformance run) are rebuilt from the fields
 this build knows, so a key a newer build added inside one is lost at the first change of that record that is written.
+
+**A kept row of `installed.json` is set aside behind the same service methods.** `RegistryStore.keptSites`, `keptNamingFor` and `heldBesides` read the
+kept rows through `asGrants` (`kept-rows.ts`), which dresses a row as a record so `heldFor`, `keptSitesOf` and `heldBesides` are written once, and
+`kept-service.ts` merges the two stores behind `keptHoldOf`, `keptSites`, `keptHoldsAlone`, `setAsideCopies` and `setAsideKept`: a site both files are kept
+for is one card (`KeptSiteAll.rows` is the ones in `installed.json`), and its `stays` says whether something a set-aside leaves alone still holds the site.
+`RegistryStore.setAsideKept` copies `installed.json` whole to `installed.set-aside-<time>.json` (`copyRowsAside`, over `writeCopy`; written new, fsynced and read
+back, and the one place the copier is chosen) before it writes the file without the rows kept for the site; the name does not begin with `installed.json`, so
+the copy never makes the hashes it names count as in doubt for the libraries. A set-aside over both files runs the rows inside the write of the records: the
+copy of `grants.json`, the forget of the principals it frees (which may throw), the copy of `installed.json` and its write, and last the write of `grants.json`;
+a failure of that last write puts the bytes of `installed.json` back (`undo`) and removes both copies, so a half set-aside never stands. Before it, a Delete or
+Health set-aside writes the site down as owed its release (`IntegrationInstall.oweBeforeSetAside`, over `releases-owed.json`) and takes the debt off again when
+nothing was set aside, so the release that follows is paid by the next start when it is cut short. A Delete names the libraries of a site whose only trace is a kept
+row once its set-aside frees the site (`librariesOf(..., setAside)`, `namedLibraries(..., setAside)`), and `LibraryStore.forgetSite` still drops only the site from
+`usedBy`, so a shared copy another site uses stays.
 
 **The wallet keeps what it cannot read the same way, and holds nothing by it.** The keystore (`wallet/keystore-file.ts`), the keys pinned for installed Accounts
 (`wallet/account-key-pins.ts`) and the Account (specific) grants (`wallet/account-specific-grant.ts`) read through `kept-list.ts`: an account, a principal's pins,

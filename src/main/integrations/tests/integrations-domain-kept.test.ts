@@ -83,8 +83,8 @@ describe('the integrations domain: records this version cannot read', () => {
 
   it('answers what the set-aside of the shell did beyond the file: the release of the site, and what could not be taken back', async () => {
     const { service } = withKept()
-    const domain = integrationsDomain({ service, modules: [], setAside: async () => ({ ok: true, records: 1, copy: 'grants.set-aside-9.json', freed: 2, release: 'stuck', leftover: 'the choice' }) })
-    expect(await domain.handle({ type: 'setAsideKept', origin: KEPT_ORIGIN }, caller)).toEqual({ ok: true, copy: 'grants.set-aside-9.json', records: 1, release: 'stuck', leftover: 'the choice' })
+    const domain = integrationsDomain({ service, modules: [], setAside: async () => ({ ok: true, records: 1, copy: 'grants.set-aside-9.json', copies: ['grants.set-aside-9.json'], freed: 2, release: 'stuck', leftover: 'the choice' }) })
+    expect(await domain.handle({ type: 'setAsideKept', origin: KEPT_ORIGIN }, caller)).toEqual({ ok: true, copy: 'grants.set-aside-9.json', copies: ['grants.set-aside-9.json'], records: 1, release: 'stuck', leftover: 'the choice' })
     const refused = integrationsDomain({ service, modules: [], setAside: async () => ({ ok: false, reason: 'unavailable' }) })
     expect(await refused.handle({ type: 'setAsideKept', origin: KEPT_ORIGIN }, caller)).toEqual({ ok: false, reason: 'unavailable' })
     const notSaved = integrationsDomain({ service, modules: [], setAside: async () => ({ ok: false, reason: 'not-saved' }) })

@@ -182,10 +182,11 @@ export interface SetAsideAfter {
   readonly leftover?: string
 }
 
-/** The words after records were set aside: how many, for which site, where the copy of the file that held them is, and what could not be finished. */
-export function setAsideWords (origin: string, records: number, copy: string, after: SetAsideAfter = {}): string {
+/** The words after records were set aside: how many, for which site, where the copy of each file that held them is, and what could not be finished. */
+export function setAsideWords (origin: string, records: number, copies: readonly string[], after: SetAsideAfter = {}): string {
   const one = records === 1
-  const done = `Set aside ${String(records)} ${one ? 'record' : 'records'} kept for ${origin}, and took back what the integrations ${one ? 'it' : 'they'} held were given. A copy of the file that held ${one ? 'it' : 'them'} is kept as ${copy} in the integrations folder of your profile.`
+  const kept = copies.length === 1 ? `A copy of the file that held ${one ? 'it' : 'them'} is kept as ${copies[0] ?? ''}` : `Copies of the files that held ${one ? 'it' : 'them'} are kept as ${copies.join(' and ')}`
+  const done = `Set aside ${String(records)} ${one ? 'record' : 'records'} kept for ${origin}, and took back what the integrations ${one ? 'it' : 'they'} held were given. ${kept} in the integrations folder of your profile.`
   const files = after.release === 'stuck' ? ' Orivon could not remove the libraries and files the site left behind, and tries again when it starts.'
     : after.release === 'unfinished' ? ' Orivon could not remove all the libraries and files the site left behind, and does not try again when it starts.' : ''
   const rest = after.leftover === undefined ? '' : ' Not everything those integrations were given could be taken back.'

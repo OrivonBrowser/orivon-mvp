@@ -1,4 +1,4 @@
-// What the person's say to set aside the records this version of Orivon cannot read does beyond the file: it takes back what the records held, as a removal does
+// What the person's say to set aside the records this version of Orivon cannot read does beyond the files: it takes back what the records held, as a removal does
 // for an integration that goes, and lets go of what a site keeps only while it has an integration here. The Health view and a ticked Delete both run it. No
 // Electron: the stores come in, so it runs under plain vitest. See README.md.
 import type { Principal } from '../../broker/policy/principal.js'
@@ -24,10 +24,15 @@ export interface KeptSetAsideDeps {
   readonly principalsOf: (site: string) => readonly Principal[]
   /** Lets go of what a site keeps only while it has an integration here, once none is left. Absent where the caller does that itself. */
   readonly release?: (origin: string) => Promise<Release>
+  /**
+   * Writes the site down as owed its release before anything is written, so a set-aside cut short before the release is finished by the next start. Returns what takes the entry
+   * back when nothing was set aside, or undefined when the site was on the list already or the entry could not be written.
+   */
+  readonly owe?: (origin: string) => (() => void) | undefined
 }
 
 export type SetAsideOutcome =
-  | { readonly ok: true, readonly records: number, readonly copy: string, readonly freed: number, readonly release?: Release, readonly leftover?: string }
+  | { readonly ok: true, readonly records: number, readonly copy: string, readonly copies: readonly string[], readonly freed: number, readonly release?: Release, readonly leftover?: string }
   | { readonly ok: false, readonly reason: 'private-session' | 'not-saved' | 'unknown-entry' | 'unavailable', readonly detail?: string }
 
 /** The principals a set-aside frees: those its records name that nothing else holds, and for a record that names no principal, each the site has something for that nothing holds. */
@@ -57,6 +62,7 @@ export async function setAsideKept (deps: KeptSetAsideDeps, origin: string, opti
   const integrations = deps.integrations()
   if (integrations === undefined) return { ok: false, reason: 'unavailable' }
   let going: Principal[] = []
+  const unowe = deps.owe?.(origin)
   const done = integrations.setAsideKept(origin, {
     freeing: (freed) => {
       going = principalsFreed(deps, freed)
@@ -70,10 +76,11 @@ export async function setAsideKept (deps: KeptSetAsideDeps, origin: string, opti
     }
   })
   if (!done.ok) {
+    unowe?.()
     if (done.reason === 'not-saved') noteProblem({ area: 'integration', summary: KEPT_SET_ASIDE_FAILED_NOTE, code: 'grants-set-aside-failed', detail: `${origin}: ${done.detail ?? 'the file could not be copied or written'}` })
     return done
   }
-  noteProblem({ area: 'integration', summary: KEPT_SET_ASIDE_NOTE, code: 'grants-set-aside', detail: `${String(done.records)} record(s) kept for ${origin} set aside; ${String(going.length)} integration(s) freed; copy ${done.copy}` })
+  noteProblem({ area: 'integration', summary: KEPT_SET_ASIDE_NOTE, code: 'grants-set-aside', detail: `${String(done.records)} record(s) kept for ${origin} set aside; ${String(going.length)} integration(s) freed; ${done.copies.length === 1 ? 'copy' : 'copies'} ${done.copies.join(', ')}` })
   const release = options.release ? await released(deps, origin) : undefined
-  return { ok: true, records: done.records, copy: done.copy, freed: going.length, ...(release === undefined ? {} : { release }), ...(done.leftover === undefined ? {} : { leftover: done.leftover }) }
+  return { ok: true, records: done.records, copy: done.copy, copies: done.copies, freed: going.length, ...(release === undefined ? {} : { release }), ...(done.leftover === undefined ? {} : { leftover: done.leftover }) }
 }
