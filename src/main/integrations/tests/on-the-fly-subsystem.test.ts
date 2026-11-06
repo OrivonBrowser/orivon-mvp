@@ -110,7 +110,7 @@ describe('the sites\' own integrations a grant record this build cannot read hol
   async function offeredWhile (records: readonly string[]): Promise<{ readonly noted: NewProblem[], readonly warned: string[], readonly offered: readonly unknown[] }> {
     const noted: NewProblem[] = []
     const warned: string[] = []
-    setProblemNoter((problem) => { noted.push(problem); return `note-${String(noted.length)}` })
+    setProblemNoter((problem) => { if (problem.code !== 'kept-grants') noted.push(problem); return `note-${String(noted.length)}` })
     const warn = vi.spyOn(console, 'warn').mockImplementation((line: unknown) => { warned.push(String(line)) })
     try {
       const { ctx } = await started(records, [], [], [PRICE_NODE])

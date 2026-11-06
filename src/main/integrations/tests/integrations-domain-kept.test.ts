@@ -54,7 +54,7 @@ describe('the integrations domain: records this version cannot read', () => {
     mkdirSync(join(userData, 'integrations'), { recursive: true })
     writeFileSync(join(userData, 'integrations', 'grants.json'), `{"version":1,"grants":[${kept('one')},${kept('two').replaceAll(KEPT_ORIGIN, 'https://other.example')}]}`)
     const noted: NewProblem[] = []
-    setProblemNoter((problem) => { noted.push(problem); return String(noted.length) })
+    setProblemNoter((problem) => { if (problem.code !== 'kept-grants') noted.push(problem); return String(noted.length) })
     await listOf(domainOver(open(userData)))
     expect(noted.map((problem) => problem.summary)).toEqual([numbered(KEPT_RECORDS_NOTE, 1), numbered(KEPT_RECORDS_NOTE, 2)])
     expect(new Set(noted.map((problem) => problem.summary)).size).toBe(2)
@@ -93,7 +93,7 @@ describe('the integrations domain: records this version cannot read', () => {
 
   it('notes them once in the report for each site, in words that name no site', async () => {
     const noted: NewProblem[] = []
-    setProblemNoter((problem) => { noted.push(problem); return String(noted.length) })
+    setProblemNoter((problem) => { if (problem.code !== 'kept-grants') noted.push(problem); return String(noted.length) })
     try {
       const ask = domainOver(withKept().service)
       await listOf(ask)

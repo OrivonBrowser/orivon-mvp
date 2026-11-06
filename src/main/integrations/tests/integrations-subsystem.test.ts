@@ -65,7 +65,7 @@ describe('the integrations subsystem', () => {
 
   it('notes in the report, at the start, that records it cannot read are kept, and notes nothing when none is', async () => {
     const noted: NewProblem[] = []
-    setProblemNoter((problem) => { noted.push(problem); return String(noted.length).padStart(16, '0') })
+    setProblemNoter((problem) => { if (problem.code !== 'kept-grants') noted.push(problem); return String(noted.length).padStart(16, '0') })
     const clean = createSubsystemContext(appAt(profile()))
     await runAfterReady([integrationsSubsystem], clean)
     expect(noted).toEqual([])

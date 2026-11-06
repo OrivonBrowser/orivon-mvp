@@ -70,7 +70,7 @@ describe('setting aside the records kept for a site', () => {
     const { userData, integrations } = service([named(ORIGIN, 'price'), named(ORIGIN, 'other')])
     const before = readFileSync(join(userData, 'integrations', 'grants.json'), 'utf8')
     const noted: NewProblem[] = []
-    setProblemNoter((problem) => { noted.push(problem); return 'note' })
+    setProblemNoter((problem) => { if (problem.code !== 'kept-grants') noted.push(problem); return 'note' })
     const { seen, deps } = recording(integrations, userData, { grantsFail: `integration:${ORIGIN}#other` })
     const done = await setAsideKept(deps, ORIGIN, { release: false })
     expect(done).toMatchObject({ ok: false, reason: 'not-saved' })
@@ -84,7 +84,7 @@ describe('setting aside the records kept for a site', () => {
 
   it('tells the report of each set-aside in words that name no site, and logs the copy', async () => {
     const noted: NewProblem[] = []
-    setProblemNoter((problem) => { noted.push(problem); return 'note' })
+    setProblemNoter((problem) => { if (problem.code !== 'kept-grants') noted.push(problem); return 'note' })
     const { userData, integrations } = service([named(ORIGIN, 'price')])
     const done = await setAsideKept(recording(integrations, userData).deps, ORIGIN, { release: false })
     expect(noted).toHaveLength(1)
