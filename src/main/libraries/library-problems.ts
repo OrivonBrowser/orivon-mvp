@@ -70,6 +70,15 @@ export function sparedProblem (left: number, doubts: readonly Doubt[]): NewProbl
   }
 }
 
+/** Copies of a deleted site that stay listed with no site, because the list had no room to drop their entries. */
+export function keptWithoutSiteProblem (left: number): NewProblem {
+  return {
+    area: AREA,
+    summary: `${countOf(left, 'copy of a deleted site stays', 'copies of a deleted site stay')} listed with no site: the file that lists the shared libraries had no room to drop ${left === 1 ? 'its entry' : 'their entries'}. Libraries, under Integrations, removes ${left === 1 ? 'it' : 'them'}.`,
+    code: 'copies-kept-without-site'
+  }
+}
+
 /** What the person's removal of the copies the list does not show did, or why it was not made. */
 export function unlistedRemovedProblem (removed: number, failed: number, written: boolean): NewProblem {
   return {

@@ -73,3 +73,21 @@ export const entryOf = (text: string, more: Record<string, unknown> = {}): Recor
 
 /** The index file for `entries` and members beside them. */
 export const indexOf = (entries: readonly unknown[], more: Record<string, unknown> = {}): string => JSON.stringify({ version: 1, libraries: entries, ...more })
+
+/** The hash as a list of bytes: a form `hash-names.ts` does not read, so that nothing but a protection written into the index can keep the copy. */
+export const asBytes = (hash: string): number[] => [...Buffer.from(hash, 'hex')]
+
+const LIMIT = 8 * 1024 * 1024
+
+/** An index of `entries` and one more element of filler, made `room` bytes short of the size this build reads. */
+export function indexWithRoom (entries: readonly unknown[], room: number): string {
+  const made = (filler: number): string => indexOf([...entries, 'x'.repeat(filler)])
+  return made(LIMIT - room - made(0).length)
+}
+
+/** The identity `open` gives the file held for `sha256`, which the loader hands `markUnusable`. */
+export async function identityOf (store: LibraryStore, sha256: string): Promise<string> {
+  const opened = await store.open(sha256)
+  await opened?.close()
+  return opened?.identity ?? ''
+}
