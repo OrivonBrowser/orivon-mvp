@@ -104,7 +104,7 @@ it('[app:eth-0-1-connect-asks-while-switch-offs-are-unread] asks a Level 4 site 
   expect(await waitFor(() => app.windows().some((w) => w.url().startsWith('orivon://report') && !w.isClosed()))).toBe(true)
   const report = app.windows().find((w) => w.url().startsWith('orivon://report') && !w.isClosed()) as Page
   await report.waitForSelector('#report-crash')
-  expect(await waitFor(async () => (await report.locator('#report-crash optgroup[label="Noticed this session"] option').allTextContents()).some((label) => /keeps 1 record of the wallet connections file that it cannot read/.test(label) && label.includes('(wallet,')))).toBe(true)
+  expect(await waitFor(async () => (await report.locator('#report-crash optgroup[label="Noticed this session"] option').allTextContents()).some((label) => /keeps 1 record of the wallet connections file it does not use/.test(label) && label.includes('(wallet,')))).toBe(true)
 
   // Closing the site's tab ends the visit, and with it what was given for this time only: nothing was kept, so the next visit is asked again.
   await closeSiteTab(app, chrome, tabId, server.origin)
