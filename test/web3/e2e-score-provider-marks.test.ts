@@ -69,7 +69,8 @@ it('a provider\'s marks dress the verdicts it gave, beside Orivon\'s own where i
       check(`the shield stays at the judged Level 4, marked "Web3" (${judged.level}/${judged.mark})`, judged.level === '4' && judged.mark === 'Web3')
       check(`the address bar's mark wears the provider's restyle (${JSON.stringify(bar.graded)})`,
         bar.graded.look === 'web3' && bar.graded.tone === '#7c3aed' && bar.graded.inkLight === '#4c1d95' && bar.graded.inkDark === '#ddd6fe' && bar.graded.text === 'Web3' && bar.graded.iconDrawn)
-      check(`it is named after the provider that gave it (${bar.graded.title})`, bar.graded.title === `Web3, a mark from ${PROVIDER_NAME}: Checked against its source.`)
+      check(`the mark's tooltip and accessible name are the shield's words, which name the provider (${bar.graded.title})`,
+        bar.graded.title.includes(`judged by ${PROVIDER_NAME}`) && bar.graded.name === bar.graded.title)
       check(`the mark the evaluation names sits beside it as a chip (${JSON.stringify(bar.added)})`,
         bar.added.shown && bar.added.look === 'audited' && bar.added.text === 'Audited' && bar.added.tone === '#0369a1' && bar.added.name === `Audited, a mark from ${PROVIDER_NAME}: A third party read the code.`)
       check(`the shield's label names the provider and the mark it added (${judged.label})`, judged.label.includes(`judged by ${PROVIDER_NAME}, marked Audited`))
