@@ -2,7 +2,7 @@
 // store is known. Before that, and in a unit test, there is nothing to read.
 import type { SwarmNodeReading } from './diagnostics-facts.js'
 
-const NOTHING: SwarmNodeReading = { chainConfigured: false, key: 'unused', plainLeft: false, chainCalls: {} }
+const NOTHING: SwarmNodeReading = { chainConfigured: false, key: 'unused', plainLeft: false, chainCalls: {}, broadcasts: { allowed: 0, refused: {} } }
 
 let reader: () => SwarmNodeReading = () => NOTHING
 

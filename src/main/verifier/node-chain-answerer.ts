@@ -2,16 +2,20 @@
 // browser. The process is Orivon's own code around a program that hostile peers can steer, so it is treated as one that may ask for anything: only
 // the functions main was told to serve are answered, at most `MAX_OPEN_CHAIN_CALLS` at a time, each stopped when it has taken
 // `CHAIN_CALL_TIMEOUT_MS` or when the process is gone, and each is sent once and never retried (a transaction asked twice is sent twice). The router
-// holds the code: until a provider answers it, a call is `unavailable`, which the node reads as "not configured".
+// holds the code: until a provider answers it, a call is `unavailable`, which the node reads as "not configured". A transaction is first put to the
+// broadcast gate (node-broadcast-gate.ts); one it refuses is answered `denied`, which the node reads as a failed broadcast, and never reaches the router.
 
 import { CHAIN_CALL_TIMEOUT_MS, CHAIN_FAILURES } from '../../protocols/local-node/protocol.js'
 import type { ChainFailure, ChainResult } from '../../protocols/local-node/protocol.js'
 import type { StandardRouter } from '../standards/standard-router.js'
+import type { BroadcastGate } from './node-broadcast-gate.js'
 
 /** The caller the router sees: the browser, for a read no site and no tab asked for. */
 export const NODE_CHAIN_PRINCIPAL = 'internal:browser'
 /** The node has one thread and waits on each call, so a process that has more than a few open is not one. */
 export const MAX_OPEN_CHAIN_CALLS = 8
+/** The function that sends a transaction, the one call the gate decides. */
+const BROADCAST_FUNCTION = 'sendRawTransaction'
 
 export interface NodeChainCall {
   readonly id: number
@@ -26,6 +30,8 @@ export interface NodeChainDeps {
   readonly code: string
   /** The functions of it that may be asked: nothing else is passed to the router. */
   readonly functions: ReadonlySet<string>
+  /** Decides whether a transaction the node sends is broadcast. Required: a node that may send what it likes is not a state this builds. */
+  readonly broadcast: BroadcastGate
   readonly timeoutMs?: number
 }
 
@@ -80,6 +86,10 @@ export function createNodeChainAnswerer (deps: NodeChainDeps): NodeChainAnswerer
       const router = deps.router()
       if (router === undefined) {
         answered({ ok: false, failure: 'unavailable' })
+        return
+      }
+      if (call.fn === BROADCAST_FUNCTION && !deps.broadcast.check(call.args.length === 1 ? call.args[0] : undefined).allowed) {
+        answered({ ok: false, failure: 'denied' })
         return
       }
       const controller = new AbortController()

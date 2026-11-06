@@ -10,6 +10,7 @@ import { CHAIN_FUNCTIONS, GNOSIS_NET_CODE } from '../../protocols/swarm-node/cha
 import { chainConfigured } from '../../protocols/swarm-node/config.js'
 import type { StandardRouter } from '../standards/standard-router.js'
 import { createLocalNodeSubsystem } from './local-node-subsystem.js'
+import { createNodeBroadcastGate } from './node-broadcast-gate.js'
 import { createNodeChainAnswerer } from './node-chain-answerer.js'
 import { createNodeKeySeal } from './swarm-node-key.js'
 import type { NodeKeySeal, NodeKeySealDeps } from './swarm-node-key.js'
@@ -43,7 +44,10 @@ export function configureSwarmNodeKey (options: NodeKeySealDeps): void {
   keySeal = createNodeKeySeal(options)
 }
 
-const chain = createNodeChainAnswerer({ router: () => routerOf(), code: GNOSIS_NET_CODE, functions: CHAIN_FUNCTIONS })
+/** The gate on every transaction the node broadcasts: it opens for a purchase the person confirmed (swarm-storage.ts) and is shut otherwise. */
+export const broadcastGate = createNodeBroadcastGate({ address: () => keySeal?.address() })
+
+const chain = createNodeChainAnswerer({ router: () => routerOf(), code: GNOSIS_NET_CODE, functions: CHAIN_FUNCTIONS, broadcast: broadcastGate })
 
 export const swarmNode = createLocalNodeSubsystem({
   kind: SWARM_NODE_IDENTITY,
@@ -67,9 +71,14 @@ export function swarmNodeEndpoint (): string {
   return swarmNode.endpoint()
 }
 
-/** What a bug report says of the node's chain and key: whether a chain is configured, where the key stands, whether a plain key of an earlier version is still kept, and how the node's calls for the chain ended. */
+/** What a bug report says of the node's chain and key: whether a chain is configured, where the key stands, whether a plain key of an earlier version is still kept, how the node's calls for the chain ended, and how its broadcasts were decided. */
 export function swarmNodeReading (): SwarmNodeReading {
-  return { chainConfigured: chainConfigured(), key: keySeal?.storage() ?? 'unused', plainLeft: swarmPlainKeyLeft(), chainCalls: chain.counts() }
+  return { chainConfigured: chainConfigured(), key: keySeal?.storage() ?? 'unused', plainLeft: swarmPlainKeyLeft(), chainCalls: chain.counts(), broadcasts: broadcastGate.counts() }
+}
+
+/** The node's wallet address, once a start has made its keystore. */
+export function swarmNodeAddress (): string | undefined {
+  return keySeal?.address()
 }
 
 /** Whether a key an earlier version left in plain hex is still on this computer, unprotected until Orivon can seal it. */

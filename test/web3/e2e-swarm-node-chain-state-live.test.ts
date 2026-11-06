@@ -89,7 +89,7 @@ async function swarmNodeInReport (page: Page, description: string): Promise<Swar
   return block as SwarmNodeBlock
 }
 
-interface SwarmNodeBlock { chainConfigured: boolean, key: string, plainLeft: boolean, chainCalls: Record<string, Record<string, number>> }
+interface SwarmNodeBlock { chainConfigured: boolean, key: string, plainLeft: boolean, chainCalls: Record<string, Record<string, number>>, broadcasts: { allowed: number, refused: Record<string, number> } }
 
 const totalCalls = (block: SwarmNodeBlock): number => Object.values(block.chainCalls).reduce((all, outcomes) => all + Object.values(outcomes).reduce((sum, count) => sum + count, 0), 0)
 
@@ -149,7 +149,7 @@ describe.skipIf(!LIVE)('the Swarm node reads /chainstate through the light clien
     const report = await openReport(shell, chrome)
     const swarmNode = await swarmNodeInReport(report, 'The Swarm node and its chain')
     console.log(`[swarm-node chain live] the report says, ${String(at())} ms after the address: ${JSON.stringify(swarmNode)}`)
-    expect(Object.keys(swarmNode)).toEqual(['chainConfigured', 'key', 'plainLeft', 'chainCalls'])
+    expect(Object.keys(swarmNode)).toEqual(['chainConfigured', 'key', 'plainLeft', 'chainCalls', 'broadcasts'])
     expect(swarmNode.chainConfigured).toBe(true)
     expect(swarmNode.key).toBe('kept')
     expect(swarmNode.plainLeft).toBe(false)

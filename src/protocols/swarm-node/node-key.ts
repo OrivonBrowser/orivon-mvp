@@ -1,6 +1,7 @@
 // The Swarm node's key, kept the one way the node reads that is encrypted: a Web3 Secret Storage v3 keystore at `keys/swarm.key`.
 // Without one the node writes its key as plain hex beside its state. The password that opens the keystore is main's, sealed in the
-// system's secret store and handed to this process for the start (../local-node/protocol.ts `NodeSecret`); it is never written here.
+// system's secret store and handed to this process for the start (../local-node/protocol.ts `NodeSecret`); it is never written here. The keystore
+// also names the wallet's address, as the standard allows, so the browser can show it and check who signed a transaction without ever holding the key.
 
 import { pbkdf2, randomBytes, createCipheriv, createDecipheriv, randomUUID } from 'node:crypto'
 import { mkdirSync, readFileSync } from 'node:fs'
@@ -34,6 +35,21 @@ export function newSecretKey (): Uint8Array {
   return secp256k1.utils.randomPrivateKey()
 }
 
+/** The wallet address a key has: the last twenty bytes of the Keccak-256 of its public key, `0x` and lowercase hex. */
+export function addressOfKey (key: Uint8Array): string {
+  return `0x${hex(keccak_256(secp256k1.getPublicKey(key, false).subarray(1)).subarray(12))}`
+}
+
+/** The address a keystore names, `0x` and lowercase hex, or undefined when it names none. The file is the node's to read and write, so this is what it says, not proof of a key. */
+export function keystoreAddress (text: string): string | undefined {
+  try {
+    const address = (JSON.parse(text) as { address?: unknown }).address
+    return typeof address === 'string' && /^[0-9a-fA-F]{40}$/.test(address) ? `0x${address.toLowerCase()}` : undefined
+  } catch {
+    return undefined
+  }
+}
+
 function isSecretKey (bytes: Uint8Array): boolean {
   return bytes.length === 32 && secp256k1.utils.isValidPrivateKey(bytes)
 }
@@ -53,6 +69,7 @@ export async function sealKey (key: Uint8Array, password: string): Promise<strin
   return JSON.stringify({
     version: 3,
     id: randomUUID(),
+    address: addressOfKey(key).slice(2),
     crypto: {
       cipher: 'aes-128-ctr',
       cipherparams: { iv: hex(iv) },
@@ -175,6 +192,8 @@ export async function prepareKey (dataDir: string, secret: NodeSecret): Promise<
     outcome = plain === undefined ? 'made' : 'moved'
     await writeKeystore(file, key, secret.value)
   }
+  // A keystore an earlier start made names no address: it is written again, with the same key, so the browser can show the wallet.
+  if (outcome === 'opened' && existing !== undefined && keystoreAddress(existing) !== addressOfKey(key)) await writeKeystore(file, key, secret.value)
   if (plain !== undefined && Buffer.from(plain).equals(key)) await removePlainKeys(dataDir)
   return { outcome, unopened, plainLeft: plainKeyLeft(dataDir) }
 }
