@@ -8,7 +8,7 @@ import { integrationWideningFrom } from '../../loader/update-route.js'
 import type { IntegrationWidening } from '../../loader/load-result.js'
 import { effectiveHosting } from '../../loader/manifest/integrations.js'
 import { BACKGROUND_GRANT_ID, HID_GRANT_ID } from '../../standards/risk-table.js'
-import { filesOf, runnableRefusal } from './install-plan.js'
+import { runFilesOf, runnableRefusal } from './install-plan.js'
 import type { InstallPlan, InstallPlanDeps, PlanItem, PlannedGrant, PlannedUse, Refusal } from './install-plan.js'
 import { droppedIntegration, keptBundle, typeWords } from './install-refusals.js'
 
@@ -118,7 +118,7 @@ function offeredKeyOf (offered: InstallPlan): string {
  */
 function refusalsOf (deps: Pick<InstallPlanDeps, 'skipRunnableGate'>, items: readonly UpdateItem[]): readonly Refusal[] {
   return items.flatMap((item) => {
-    if (item.next === undefined) return item.installed.type !== 'library' && filesOf(item.installed).length > 0 ? [droppedIntegration(item.installed.name)] : []
+    if (item.next === undefined) return item.installed.type !== 'library' && runFilesOf(item.installed).length > 0 ? [droppedIntegration(item.installed.name)] : []
     const moved = item.kind === 'type-changed' || effectiveHosting(item.next.declaration) !== effectiveHosting(item.installed)
     const gate = moved && deps.skipRunnableGate !== true ? runnableRefusal(item.next.declaration) : null
     return [...item.next.refusals, ...(gate === null ? [] : [gate])]
@@ -127,7 +127,7 @@ function refusalsOf (deps: Pick<InstallPlanDeps, 'skipRunnableGate'>, items: rea
 
 /** The files of the site the moving integrations run from: what an update fetches and pins. */
 export function filesNeededBy (items: readonly UpdateItem[]): readonly string[] {
-  return [...new Set(items.flatMap((item) => item.next === undefined ? filesOf(item.installed) : item.next.files))]
+  return [...new Set(items.flatMap((item) => item.next === undefined ? runFilesOf(item.installed) : item.next.files))]
 }
 
 /**
