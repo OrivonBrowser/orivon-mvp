@@ -13,6 +13,12 @@ export interface LibraryRow {
   readonly icon?: string
 }
 
+/** How the store of the shared copies stands, as main sends it. A copy of `LibrariesStatus` in `src/main/libraries/library-rows.ts`; a change to one is made in both. */
+export interface LibrariesStatus {
+  readonly blocked: boolean
+  readonly full: boolean
+}
+
 /** `1.2 MB`: one decimal from a megabyte up, whole kilobytes below it. */
 export function sizeWords (bytes: number): string {
   if (bytes >= 1_000_000) return `${(bytes / 1_000_000).toFixed(1)} MB`
@@ -33,3 +39,20 @@ export const LIBRARIES_BLURB = 'Libraries are code that Web3sites share, such as
 
 /** The label of a copy's Remove: the second press says what the press leaves to the sites that use it. */
 export const removeLibraryWords = (armed: boolean): string => armed ? 'Press again: a kept site keeps its file' : 'Remove'
+
+/** What the list says in place of `Nothing here yet`, or above its rows, when the store cannot do its work; undefined when it can. */
+export function librariesNotice (status: LibrariesStatus | undefined): { readonly title: string, readonly text: string } | undefined {
+  if (status?.blocked === true) {
+    return {
+      title: 'The list of libraries cannot be read',
+      text: 'This version of Orivon cannot read the file that lists the shared libraries, so it leaves that file and the copies beside it as they are and keeps no new library. Web3sites still run, each from its own file. A report sent from orivon://report includes this.'
+    }
+  }
+  if (status?.full === true) {
+    return {
+      title: 'The libraries are full',
+      text: 'No new library is kept until one is removed. Web3sites still run, each from its own file. A report sent from orivon://report includes this.'
+    }
+  }
+  return undefined
+}

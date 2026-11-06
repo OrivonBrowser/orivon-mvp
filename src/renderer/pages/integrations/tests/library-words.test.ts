@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { LIBRARIES_BLURB, libraryFacts, removeLibraryWords, sizeWords } from '../library-words.js'
+import { LIBRARIES_BLURB, librariesNotice, libraryFacts, removeLibraryWords, sizeWords } from '../library-words.js'
 
 const HASH = 'ab12'.padEnd(64, '0')
 
@@ -28,5 +28,26 @@ describe('the words that say what removing a shared copy does', () => {
     expect(removeLibraryWords(false)).toBe('Remove')
     expect(removeLibraryWords(true)).toBe('Press again: a kept site keeps its file')
     expect(removeLibraryWords(true).length).toBeLessThan(48)
+  })
+})
+
+describe('the words that say the store cannot do its work', () => {
+  it('say nothing while it can, or while the page was not told', () => {
+    expect(librariesNotice({ blocked: false, full: false })).toBeUndefined()
+    expect(librariesNotice(undefined)).toBeUndefined()
+  })
+
+  it('say a list that cannot be read is left as it is and nothing new is kept, and never that there is nothing here', () => {
+    const notice = librariesNotice({ blocked: true, full: true })
+    expect(notice?.title).toBe('The list of libraries cannot be read')
+    expect(notice?.text).toContain('leaves that file and the copies beside it as they are')
+    expect(notice?.text).toContain('keeps no new library')
+    expect(`${notice?.title ?? ''} ${notice?.text ?? ''}`).not.toContain('Nothing here')
+  })
+
+  it('say a full store keeps nothing new until one is removed', () => {
+    const notice = librariesNotice({ blocked: false, full: true })
+    expect(notice?.title).toBe('The libraries are full')
+    expect(notice?.text).toContain('No new library is kept until one is removed')
   })
 })

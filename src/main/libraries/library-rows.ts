@@ -1,4 +1,4 @@
-// The Libraries list as the Integrations page is sent it, and what that page may do to the store: list the copies and remove
+// The Libraries list as the Integrations page is sent it, and what that page may do to the store: list the copies, say how the store stands, and remove
 // one. A copy of `LibraryRow` is in `src/renderer/pages/integrations/library-words.ts`, because a page imports types, never
 // values, from main: a change to one is made in both.
 import type { SubsystemContext } from '../registry.js'
@@ -17,8 +17,17 @@ export interface LibraryRow {
   readonly icon?: string
 }
 
+/** How the store stands, for the page to say instead of an empty list. A copy of `LibrariesStatus` is in `src/renderer/pages/integrations/library-words.ts`; a change to one is made in both. */
+export interface LibrariesStatus {
+  /** The list of the copies could not be read by this build: it is left as it is, and nothing is kept, listed or removed. */
+  readonly blocked: boolean
+  /** No new copy is kept: the store holds as many as it keeps. */
+  readonly full: boolean
+}
+
 export interface LibrariesFacts {
   readonly list: () => readonly LibraryRow[]
+  readonly status: () => LibrariesStatus
   /** Removes the copy with this hash; false when none is held. */
   readonly remove: (sha256: string) => Promise<boolean>
 }
@@ -36,6 +45,10 @@ export const libraryRows = (records: readonly LibraryRecord[]): readonly Library
 export const librariesFacts = (ctx: Pick<SubsystemContext, 'libraries'>): { readonly libraries: LibrariesFacts } => ({
   libraries: {
     list: () => libraryRows(ctx.libraries?.list() ?? []),
+    status: () => {
+      const status = ctx.libraries?.status()
+      return { blocked: status?.blocked === true, full: status?.full === true }
+    },
     remove: async (sha256) => await ctx.libraries?.remove(sha256) ?? false
   }
 })

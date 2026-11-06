@@ -5,15 +5,16 @@ import { createIntegrationsService } from '../../integrations/integrations-servi
 import { profile } from '../../integrations/tests/support.js'
 import { SQLITE_LIBRARY, SQLITE_LIBRARY_MARK } from '../builtin-sqlite.js'
 import { librariesFacts, libraryRows } from '../library-rows.js'
-import type { LibraryRecord, LibraryStore } from '../library-store.js'
+import type { LibraryRecord, LibraryStatus, LibraryStore } from '../library-store.js'
 
 const HASH = 'ab'.repeat(32)
 const record: LibraryRecord = { id: 'lib.sqlite3', version: '3.46.0', sha256: HASH, bytes: 1_200_000, firstFetchMs: 5, usedBy: ['https://a.example', 'https://b.example'] }
+const OPEN: LibraryStatus = { blocked: false, full: false, kept: 0, leftInPlace: 0, byDoubt: 0 }
 const caller = { page: 'integrations' as const, contents: {} as WebContents }
 
 function domainWith (store: Partial<LibraryStore> | undefined, privateSession = false): (command: unknown) => Promise<unknown> {
   const service = createIntegrationsService({ userData: profile(), privateSession, log: () => {} })
-  const facts = store === undefined ? {} : librariesFacts({ libraries: store as LibraryStore })
+  const facts = store === undefined ? {} : librariesFacts({ libraries: { status: () => OPEN, ...store } as LibraryStore })
   const domain = integrationsDomain({ service, modules: [], ...facts })
   return async (command) => await domain.handle(command, caller)
 }
@@ -31,8 +32,15 @@ describe('the rows of the Libraries list', () => {
 
 describe('what the Integrations page asks of the shared copies', () => {
   it('lists them, and lists none when this process has no store', async () => {
-    expect(await domainWith({ list: () => [record] })({ type: 'libraries' })).toEqual({ ok: true, libraries: libraryRows([record]) })
-    expect(await domainWith(undefined)({ type: 'libraries' })).toEqual({ ok: true, libraries: [] })
+    expect(await domainWith({ list: () => [record] })({ type: 'libraries' })).toEqual({ ok: true, libraries: libraryRows([record]), status: { blocked: false, full: false } })
+    expect(await domainWith(undefined)({ type: 'libraries' })).toEqual({ ok: true, libraries: [], status: { blocked: false, full: false } })
+  })
+
+  it.each([
+    ['cannot read its list', { ...OPEN, blocked: true }, { blocked: true, full: false }],
+    ['holds as many copies as it keeps', { ...OPEN, full: true }, { blocked: false, full: true }]
+  ])('says when the store %s, so that the page does not say there is nothing here', async (_name, status, sent) => {
+    expect(await domainWith({ list: () => [], status: () => status })({ type: 'libraries' })).toEqual({ ok: true, libraries: [], status: sent })
   })
 
   it('removes the copy with the hash it is given, and says when none is held', async () => {

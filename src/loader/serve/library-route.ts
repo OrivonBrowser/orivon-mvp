@@ -56,7 +56,8 @@ export function createLibraryRoutes (storage: LoaderStorage, origin: string, man
     const own = await storage.openAsset(origin, path)
     if (own === undefined) return
     try {
-      await source.keep(ref, origin, { byteLength: own.byteLength, chunks: own.read(0, own.byteLength - 1) })
+      const answer = await source.keep(ref, origin, { byteLength: own.byteLength, chunks: own.read(0, own.byteLength - 1) })
+      if (!answer.ok) console.warn(`[libraries] ${ref.id}@${ref.version} was not kept: ${answer.reason ?? 'no reason given'}`)
     } finally {
       await own.close()
     }

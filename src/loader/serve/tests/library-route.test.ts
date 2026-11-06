@@ -293,3 +293,18 @@ describe('a pinned site that declares a library', () => {
     })
   })
 })
+
+describe('a copy the store will not keep', () => {
+  it('says in the log why, and serves the site\'s own file', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      const shared = sharedCopies()
+      shared.source.keep = vi.fn(async () => ({ ok: false, reason: 'blocked' }))
+      const handler = await handlerFor(await siteWith({ '/lib/add.wasm': MODULE }, declaring(sha(MODULE))), shared.source)
+      expect(new Uint8Array(await (await get(handler)).arrayBuffer())).toEqual(MODULE)
+      await vi.waitFor(() => { expect(warn).toHaveBeenCalledWith('[libraries] lib.add@1.0.0 was not kept: blocked') })
+    } finally {
+      warn.mockRestore()
+    }
+  })
+})

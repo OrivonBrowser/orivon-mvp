@@ -3,13 +3,13 @@
 // use it, its size and the start of its hash, and is removed with two presses: a kept site keeps its linked file, and the copy is kept again at its next load.
 import { h, replaceChildren } from '../../shared/dom.js'
 import { serviceIcon } from '../../shared/service-icon.js'
-import { libraryFacts, removeLibraryWords } from '../library-words.js'
-import type { LibraryRow } from '../library-words.js'
+import { libraryFacts, librariesNotice, removeLibraryWords } from '../library-words.js'
+import type { LibrariesStatus, LibraryRow } from '../library-words.js'
 import type { PageContext, Reply, Snapshot, TypeInfo, TypeView } from '../types.js'
 import { command } from './command.js'
 import { isArmed, press } from './two-press.js'
 
-type Answer = Reply | { readonly ok: true, readonly libraries: readonly LibraryRow[] }
+type Answer = Reply | { readonly ok: true, readonly libraries: readonly LibraryRow[], readonly status?: LibrariesStatus }
 
 const removeKey = (row: LibraryRow): string => `library:${row.sha256}`
 
@@ -39,7 +39,7 @@ function libraryItem (row: LibraryRow, ctx: PageContext, removed: () => void): H
 
 export function librariesView (): TypeView {
   /** The rows last drawn and the snapshot they were asked against: the same snapshot needs no new ask. */
-  let held: { readonly snapshot: Snapshot, readonly rows: readonly LibraryRow[] } | null = null
+  let held: { readonly snapshot: Snapshot, readonly rows: readonly LibraryRow[], readonly status: LibrariesStatus | undefined } | null = null
   let latest = 0
 
   function ask (ctx: PageContext): void {
@@ -47,7 +47,8 @@ export function librariesView (): TypeView {
     const asked = ctx.snapshot
     void ctx.request<Answer | undefined>('libraries').then((answer) => {
       if (turn !== latest) return
-      held = { snapshot: asked, rows: answer !== undefined && answer.ok && 'libraries' in answer ? answer.libraries : [] }
+      const listed = answer !== undefined && answer.ok && 'libraries' in answer ? answer : undefined
+      held = { snapshot: asked, rows: listed?.libraries ?? [], status: listed?.status }
       ctx.repaint()
     })
   }
@@ -56,15 +57,23 @@ export function librariesView (): TypeView {
     render: (root: HTMLElement, info: TypeInfo, ctx: PageContext) => {
       if (held === null || held.snapshot !== ctx.snapshot) ask(ctx)
       const rows = held?.rows
+      const notice = rows === undefined ? undefined : librariesNotice(held?.status)
       replaceChildren(root,
         h('h2', { className: 'type-title', textContent: info.label }),
         h('p', { className: 'type-blurb', textContent: info.blurb }),
+        notice === undefined
+          ? null
+          : h('div', { className: 'empty-state compact', role: 'status' },
+            h('strong', { textContent: notice.title }),
+            h('p', { className: 'muted', textContent: notice.text })),
         rows === undefined
           ? null
           : rows.length === 0
-            ? h('div', { className: 'empty-state compact' },
-              h('strong', { textContent: 'Nothing here yet' }),
-              h('p', { className: 'muted', textContent: 'A library is kept the first time a Web3site you keep offline loads one.' }))
+            ? notice === undefined
+              ? h('div', { className: 'empty-state compact' },
+                h('strong', { textContent: 'Nothing here yet' }),
+                h('p', { className: 'muted', textContent: 'A library is kept the first time a Web3site you keep offline loads one.' }))
+              : null
             : h('ul', { className: 'rows', role: 'list', ariaLabel: info.label }, ...rows.map((row) => libraryItem(row, ctx, () => { ask(ctx) }))))
     },
     leave: () => { held = null; latest += 1 }

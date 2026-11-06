@@ -342,7 +342,7 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
         case 'restart':
           return isText(request.id, MAX_ID_LENGTH) ? entry.restart(request.id) : INVALID
         case 'libraries':
-          return { ok: true, libraries: deps.libraries?.list() ?? [] }
+          return { ok: true, libraries: deps.libraries?.list() ?? [], status: deps.libraries?.status() ?? { blocked: false, full: false } }
         case 'removeLibrary': {
           if (typeof request.sha256 !== 'string' || !SHA256_PATTERN.test(request.sha256)) return INVALID
           if (service.privateSession) return reply('private-session')
