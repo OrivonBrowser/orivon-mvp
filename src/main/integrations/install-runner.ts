@@ -31,9 +31,11 @@ import { keepLibraries } from './library-items.js'
 import type { NodeHosting } from './node-hosting.js'
 import type { ProviderCheckDeps } from './provider-checks.js'
 import type { PublisherReader } from './publisher-reader.js'
-import { alreadyAdded, bundleUnavailable, declaredDifferently, fileMissing, moduleInvalid, notSaved, otherBundle, tooLarge, tooMany } from './run-refusals.js'
+import { alreadyAdded, bundleUnavailable, declaredDifferently, fileMissing, moduleInvalid, notSaved, keptOtherBundle, otherBundle, tooLarge, tooMany, tooManyRows } from './run-refusals.js'
 import type { RunRefusal } from './run-refusals.js'
 import { offerRestart } from './restart-offer.js'
+import { movesKeptBundle } from './kept-bundle.js'
+import { noteRefusedForKeptRows } from './unread-problems.js'
 import { oweBeforePin } from './remove-integration.js'
 import type { ReleasesOwed } from './releases-owed.js'
 import type { RestartOffer } from './restart-offer.js'
@@ -116,7 +118,9 @@ async function fetchFiles (deps: InstallRunDeps, plan: InstallPlan, items: reado
   if (!result.ok) return { refusal: bundleUnavailable(plan.origin, result.reason) }
   const missing = items.flatMap((item) => item.files).find((path) => !deps.bundles.hasFetched(result, path))
   const running = deps.integrations.grants.list().some((grant) => grant.origin === plan.origin && grant.bundleHash !== undefined && grant.bundleHash !== result.tree.root)
-  const refusal = missing !== undefined ? fileMissing(plan.origin, missing) : running ? otherBundle(plan.origin) : undefined
+  // A library is kept by its hash among the shared copies and pins no files of the site, so a record that runs from the files pinned now is not moved by it.
+  const kept = items.some((item) => item.declaration.type !== 'library') && await movesKeptBundle(deps, plan.origin, result.tree.root)
+  const refusal = missing !== undefined ? fileMissing(plan.origin, missing) : running ? otherBundle(plan.origin) : kept ? keptOtherBundle(plan.origin) : undefined
   if (refusal === undefined) return { bundle: result }
   await result.discard()
   return { refusal }
@@ -138,7 +142,7 @@ function pinEarly (deps: InstallRunDeps, plan: InstallPlan, bundle: FetchedBundl
   let owes = false
   return {
     ensure: async () => await (pinning ??= (async () => {
-      held = deps.integrations.grants.list().some((grant) => grant.origin === plan.origin && grant.bundleHash !== undefined)
+      held = deps.integrations.grants.list().some((grant) => grant.origin === plan.origin && grant.bundleHash !== undefined) || deps.integrations.holdsUnreadable(plan.origin)
       owes = oweBeforePin(deps, plan.origin)
       const pinned = await deps.bundles.pin(bundle)
       if (pinned.ok) hash = pinned.bundleHash
@@ -246,7 +250,10 @@ async function write (deps: InstallRunDeps, work: Writing, undo: (() => void | P
       return edit
     })
     written = result.ok
-    if (!result.ok) return refused(result.reason === 'duplicate' ? alreadyAdded(items.map((item) => item.declaration.name).join(', ')) : notSaved())
+    if (!result.ok) {
+      const names = items.map((item) => item.declaration.name).join(', ')
+      return refused(result.reason === 'duplicate' ? alreadyAdded(names) : result.reason === 'full' ? tooManyRows(names) : notSaved())
+    }
   } finally {
     if (dropped && !written) deps.owed?.add(plan.origin)
   }
@@ -287,7 +294,10 @@ async function installOnce (deps: InstallRunDeps, request: InstallRunRequest): P
   if (!planned.ok) return { result: refused(planned.refusal), items: [], updated: [] }
   const { plan } = planned
   const blocked = plan.items.flatMap((item) => item.refusals)
-  if (blocked.length > 0) return { result: refused(...blocked), items: [], updated: [] }
+  if (blocked.length > 0) {
+    for (const refusal of blocked) noteRefusedForKeptRows(refusal.code)
+    return { result: refused(...blocked), items: [], updated: [] }
+  }
   const carried = plan.items.filter(isCarried)
   if (carried.length === 0) return await installPlanned(deps, request, plan)
   // An extension is installed by the extension subsystem under its own question. What asks nothing waits for its yes, so a no leaves

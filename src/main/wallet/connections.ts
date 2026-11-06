@@ -40,7 +40,19 @@ export interface ConnectionsOptions {
   readonly triage: Pick<TriageStore, 'state' | 'edit'>
   readonly now?: () => number
   readonly log?: (message: string) => void
+  /** Told when the file could be neither read nor set aside, and again each time a Delete is refused for it. */
+  readonly noteProblem?: (problem: ConnectionsProblem) => void
 }
+
+/** A problem the store notes for a report: fixed words that name no path, a code, and what else is known, which reaches the log only. */
+export interface ConnectionsProblem {
+  readonly summary: string
+  readonly code: string
+  readonly detail: string
+}
+
+/** The words of a report when the file is left as it is. */
+export const CONNECTIONS_BLOCKED_WORDS = 'Orivon could not read the file that says which wallet connections you switched off, so it asks about every site again, keeps an answer for this time only, and leaves the file as it is.'
 
 export interface Connections {
   get: (principal: string, code: string) => ConnectionRecord | undefined
@@ -53,14 +65,16 @@ export interface Connections {
   switchOn: (principal: string, code: string, group: string) => void
   /** Whether `group` of `code` is taken back from the caller. */
   isSwitchedOff: (principal: string, code: string, group: string) => boolean
+  /** Whether what the person switched off is not known, because the file that holds it could be neither read nor set aside. `isSwitchedOff` then says false for everything, which is not an answer. */
+  marksUnknown: () => boolean
   /**
    * Delete for one site: its records, its marks and its per-site address choices, and those of the integrations it brought, except the principals in `keeping` (integrations
-   * that stay in the browser). Throws when the choices could not be forgotten, and then forgets nothing.
+   * that stay in the browser). Throws when the choices could not be forgotten or the file was not read, and then forgets nothing.
    */
   forget: (origin: string, keeping?: readonly string[]) => void
-  /** Delete for integrations that were removed from the browser: their records, marks and address choices. The site's own and every other integration's stay. Throws when the choices could not be forgotten, and then forgets nothing. */
+  /** Delete for integrations that were removed from the browser: their records, marks and address choices. The site's own and every other integration's stay. Throws when the choices could not be forgotten or the file was not read, and then forgets nothing. */
   forgetPrincipals: (principals: readonly string[]) => void
-  /** Clear data's "Site settings and permissions": the records, marks and address choices of every site. An integration's stay. */
+  /** Clear data's "Site settings and permissions": the records, marks and address choices of every site. An integration's stay. Throws when the file was not read, and then forgets nothing. */
   forgetAllSites: () => void
   onChange: (listener: () => void) => () => void
 }
@@ -103,14 +117,22 @@ export function parseConnections (raw: unknown): readonly ConnectionRecord[] | u
   return records as ConnectionRecord[]
 }
 
-function load (dir: string, now: () => number, log: (message: string) => void): ConnectionRecord[] {
+/** What a file held, and, when a file is there that could be neither read nor set aside, why nothing is written over it. */
+interface Loaded {
+  readonly records: ConnectionRecord[]
+  readonly blocked?: string
+}
+
+function load (dir: string, now: () => number, log: (message: string) => void): Loaded {
   const path = join(dir, CONNECTIONS_FILE)
   let text: string
   try {
     text = readFileSync(path, 'utf8')
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') log(`[wallet] the site connections could not be read: ${(error as Error).message}`)
-    return []
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { records: [] }
+    const blocked = `the site connections could not be read: ${(error as Error).message}`
+    log(`[wallet] ${blocked}`)
+    return { records: [], blocked }
   }
   let parsed: readonly ConnectionRecord[] | undefined
   try {
@@ -118,15 +140,17 @@ function load (dir: string, now: () => number, log: (message: string) => void): 
   } catch {
     parsed = undefined
   }
-  if (parsed !== undefined) return [...parsed]
+  if (parsed !== undefined) return { records: [...parsed] }
   const aside = `${CONNECTIONS_ASIDE_PREFIX}${String(now())}`
   try {
     renameSync(path, join(dir, aside))
     log(`[wallet] the site connections file was not one this version wrote, and was kept as ${aside}`)
+    return { records: [] }
   } catch (error) {
-    log(`[wallet] the site connections file could not be set aside: ${(error as Error).message}`)
+    const blocked = `the site connections file could not be set aside: ${(error as Error).message}`
+    log(`[wallet] ${blocked}`)
+    return { records: [], blocked }
   }
-  return []
 }
 
 const sameCaller = (record: ConnectionRecord, principal: string, code: string): boolean => record.principal === principal && record.code === code
@@ -147,12 +171,30 @@ export function createConnections (options: ConnectionsOptions): Connections {
   const log = options.log ?? ((message: string) => { console.warn(message) })
   const now = options.now ?? Date.now
   const { dir, triage } = options
-  let records: ConnectionRecord[] = dir === undefined ? [] : load(dir, now, log)
+  const loaded: Loaded = dir === undefined ? { records: [] } : load(dir, now, log)
+  let records: ConnectionRecord[] = loaded.records
   const listeners = new Set<() => void>()
+  let told = false
+
+  function note (): void {
+    if (loaded.blocked === undefined) return
+    options.noteProblem?.({ summary: CONNECTIONS_BLOCKED_WORDS, code: 'connections-blocked', detail: loaded.blocked })
+  }
+  note()
+
+  /** A Delete or Clear data that cannot see the file cannot say what it forgot: it throws, before anything is forgotten, so it is reported and never counted as done. */
+  function mustBeRead (): void {
+    if (loaded.blocked === undefined) return
+    note()
+    throw new Error(`${loaded.blocked}, so nothing was forgotten`)
+  }
 
   /** Never throws: what is held in memory stands for this run, and a disk that refuses must not undo the person's switch. */
   function save (): void {
-    if (dir !== undefined) {
+    if (loaded.blocked !== undefined) {
+      if (!told) log(`[wallet] ${loaded.blocked}, so nothing is written over it and a change holds for this run only`)
+      told = true
+    } else if (dir !== undefined) {
       try {
         mkdirSync(dir, { recursive: true, mode: 0o700 })
         const kept = records.filter((record) => !isLocalPrincipal(record.principal))
@@ -174,6 +216,7 @@ export function createConnections (options: ConnectionsOptions): Connections {
   }
 
   function forgetWhere (goes: (principal: string) => boolean): void {
+    mustBeRead()
     forgetChoices(goes)
     const before = records.length
     records = records.filter((record) => !goes(record.principal))
@@ -189,6 +232,7 @@ export function createConnections (options: ConnectionsOptions): Connections {
       save()
     },
     isSwitchedOff: (principal, code, group) => records.find((record) => sameCaller(record, principal, code))?.switchedOff.includes(group) === true,
+    marksUnknown: () => loaded.blocked !== undefined,
     switchOff (principal, code, group) {
       if (!isChoicePrincipal(principal) || parseStandardCode(code) === null || !isGroupId(group)) return
       const held = records.find((record) => sameCaller(record, principal, code))
@@ -210,6 +254,7 @@ export function createConnections (options: ConnectionsOptions): Connections {
       forgetWhere((principal) => principals.includes(principal))
     },
     forgetAllSites () {
+      mustBeRead()
       forgetChoices(isSitePrincipal)
       const before = records.length
       records = records.filter((record) => !isSitePrincipal(record.principal))

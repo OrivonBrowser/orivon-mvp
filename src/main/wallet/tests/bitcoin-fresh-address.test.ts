@@ -163,7 +163,9 @@ describe('what a payment can spend of the Bitcoin the person holds', () => {
       }
       : undefined
     const spendable = paymentsSpendableBitcoin(service, net)
-    expect(await spendable('https://shop.example')).toBe(947_000n)
+    const found = await spendable('https://shop.example')
+    expect(found?.units).toBe(947_000n)
+    expect(found?.coins.map((coin) => coin.sats).sort((a, b) => b - a)).toEqual([900_000, 40_000, 7_000])
     expect(asked).toHaveLength(3)
     expect(refund.ok && asked.includes(refund.address)).toBe(true)
     expect(asked[0]).toBe(BTC_ADDRESS_0)
@@ -220,7 +222,7 @@ describe('what a payment can spend of the Bitcoin the person holds', () => {
       tokens -= 1
       return args[0] === BTC_ADDRESS_0 ? [COIN(40_000)] : []
     }
-    expect(await paymentsSpendableBitcoin(service, net)('https://shop.example')).toBe(40_000n)
+    expect((await paymentsSpendableBitcoin(service, net)('https://shop.example'))?.units).toBe(40_000n)
     expect(asked).toBe(82)
   })
 

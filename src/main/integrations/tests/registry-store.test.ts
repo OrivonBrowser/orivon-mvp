@@ -5,7 +5,7 @@ import { choiceOf } from '../entry-codec.js'
 import { EMPTY_REVOCATIONS, REVOCATION_FORMAT, parseRevocations } from '../../../integrations/revocations.js'
 import type { RevocationList } from '../../../integrations/revocations.js'
 import { declarationHashOf } from '../../../loader/manifest/integrations.js'
-import { RegistryStore, RegistryStoreError, readInstalledEntries, readInstalledFile, readInstalledNamespacesBeforeReady } from '../registry-store.js'
+import { RegistryStore, RegistryStoreError, readInstalledEntries, readInstalledFile, readInstalledFileIfPresent, readInstalledNamespacesBeforeReady } from '../registry-store.js'
 import { LOOPBACK, ORIGIN, builtIn, cryptoDeclaration, installed, profile, resolverDeclaration, seeded } from './support.js'
 
 const quiet = (): void => {}
@@ -126,7 +126,20 @@ describe('the registry files', () => {
     expect(readInstalledFile(profile())).toEqual({ entries: [], handBack: [] })
   })
 
-  it('drop a row that does not hold and keep the rest, saying how many', () => {
+  it('are read as nothing, and not as a profile with no rows, from a file that holds no list of rows', () => {
+    const userData = profile()
+    const path = join(userData, 'integrations', 'installed.json')
+    mkdirSync(join(userData, 'integrations'), { recursive: true })
+    writeFileSync(path, '{"version":1}')
+    expect(readInstalledFile(userData)).toEqual({ entries: [], handBack: [] })
+    expect(readInstalledFileIfPresent(userData)).toBeUndefined()
+    expect(readFileSync(path, 'utf8')).toBe('{"version":1}')
+    expect(existsSync(`${path}.corrupt`)).toBe(false)
+    writeFileSync(path, '{"version":1,"entries":[]}')
+    expect(readInstalledFileIfPresent(userData)).toEqual({ entries: [], handBack: [] })
+  })
+
+  it('read the rows that hold and keep a row that does not, as it is, saying how many', () => {
     const userData = profile()
     const { entries, choices } = entriesFor()
     new RegistryStore(userData, { writable: true, log: quiet }).save(choices, entries)
@@ -135,7 +148,7 @@ describe('the registry files', () => {
     writeFileSync(path, JSON.stringify({ ...file, entries: [...file.entries, { id: 'nonsense' }] }))
     const messages: string[] = []
     expect(new RegistryStore(userData, { writable: true, log: (message) => messages.push(message) }).load().installed).toHaveLength(2)
-    expect(messages).toEqual(['[integrations] 1 installed rows did not hold and were left out'])
+    expect(messages).toEqual(['[integrations] 1 installed rows this build cannot read are kept as the file has them'])
   })
 
   it('say whether installed.json was read whole: only a file that is absent or whole and kept in full says so', () => {

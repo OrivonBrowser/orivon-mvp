@@ -5469,3 +5469,170 @@ PT-IX-03-1  A group lists the rows that serve its code as real rows, and one swi
   Evidence:  A screenshot of the page after steps 1, 2 and 3 on each system, and the screen reader's reading of the two Helios rows
   Status:    open
 ````
+### FX-88 An integration row this build cannot read is kept, byte for byte, through every save of the registry
+
+````
+PT-FX-88-1  A row of an integration that this build cannot read is still in the file after the browser changed the registry, and its site is not released, on Windows and macOS
+  Added:     2026-11-06, FX-88, branch wip/int-FX-88
+  Check:     After a row of the profile's installed.json is made unreadable to this build, installing, switching off and removing other integrations leaves the row in the file exactly as it was, and deleting its site does not remove the site's files.
+  Why here:  The unit tests change the registry over a temporary folder; only a real profile on each system, written by two runs of the browser, shows the file still holds the row after the first run saved, and that the second run, which reads the file again, leaves the site's files where they are.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; a .eth name (or a test fixture name) whose manifest declares one integration (a Web3 Score provider or a search engine); the site opened once and given a permission, so that Settings > Web3sites lists it, and its integration added to the browser, then the browser quit. In the profile folder, open integrations/installed.json in a text editor and change the word "type" of the site's row to "teleport" (the row is then one this build cannot read), keeping a copy of that row's text.
+  Steps:     1. Start the browser and open the Integrations page. 2. Install a second integration from another site, switch it off and remove it. 3. Quit the browser and read installed.json. 4. Start the browser, open Settings > Web3sites, open the first site's row and press Delete, then again, with every box unticked. 5. Quit the browser and read installed.json and the folder integrations/bundles. 6. Put the word "type" back in the row and start the browser.
+  Expected:  Step 1: the first site's integration is not listed. Step 3: the file holds the row exactly as it was typed, with its spacing and the word "teleport", beside the rows of the integration that is installed. Step 4: the Delete finishes and says nothing about libraries or files. Step 5: the row is still in the file, and the first site's folder is still under integrations/bundles. Step 6: the first site's integration is listed again, on, with everything it had.
+  Failure:   The row missing from the file after step 3 or 5: a save wrote only the rows it could read. The site's folder gone after step 4: the release treated the site as one that holds nothing. The integration listed with other settings in step 6: the row was rewritten, not kept.
+  Evidence:  The row's text before step 1 and after steps 3 and 5 on each system, and a screenshot of the Integrations page in step 6
+  Status:    open
+````
+
+````
+PT-FX-88-2  A key the browser does not know on an integration's row stays through a switch, and the site cannot add the integration of a row the browser cannot read again, on Windows and macOS
+  Added:     2026-11-06, FX-88, branch wip/int-FX-88
+  Check:     After installed.json is edited by hand, a row that the browser can read keeps an added key through switching the integration off and on, a row the browser cannot read is refused when its site offers the same integration, and neither row is changed in the file.
+  Why here:  The unit tests write and read the file over a temporary folder; only the browser quit and started on each system, with a real site offering the integration again, shows the file as the person would find it and the words the refusal gives.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; a .eth name (or a test fixture name) whose manifest declares two integrations, a search engine and a Web3 Score provider, both added to the browser, then the browser quit. In integrations/installed.json add the member "futureKey": {"a": [1, 2]} to the search engine's row, and change the word "type" of the Web3 Score provider's row to "teleport"; keep a copy of both rows' text.
+  Steps:     1. Start the browser, open the Integrations page, switch the search engine off and on again, and quit the browser. 2. Read installed.json. 3. Start the browser and open the site again, so that it offers its integrations. 4. Quit the browser and read installed.json.
+  Expected:  Step 1: the search engine is listed and switches; the Web3 Score provider is not listed. Step 2: the search engine's row still holds "futureKey": {"a": [1, 2]} and the provider's row is exactly as typed. Step 3: the offer is refused with the words "This version of Orivon cannot read the entry it holds for" followed by the provider's name, and no question is asked. Step 4: the file is as it was after step 2.
+  Failure:   "futureKey" missing in step 2: the row was written from the keys the browser knows. A second row of the provider, or the original gone, in step 4: the browser added the integration over the row it could not read.
+  Evidence:  Both rows' text after steps 2 and 4 on each system, and a screenshot of the refusal in step 3
+  Status:    open
+````
+````
+PT-FX-88-3  A site that holds a row the browser cannot read keeps its libraries and its files through a Delete, and another site is still released, on Windows and macOS
+  Added:     2026-11-06, FX-88, branch wip/int-FX-88
+  Check:     After installed.json is edited by hand so that the library row of one site is one the browser cannot read, Delete of that site, with its integration ticked, leaves the site's library copies and files in place, and Delete of another site that left files behind still releases them.
+  Why here:  The unit tests use fakes of the library store and of the files folder; only the real folders of a profile on each system show the copies and the files still there after the Delete, and the Delete of the second site releasing its own.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; two .eth names (or test fixture names), the first whose manifest declares an integration and a library, the second an integration and a library, all added to the browser, then the browser quit. In integrations/installed.json change the word "type" of the first site's library row (its id ends with the library's id) to "teleport"; keep a copy of its text and of the folder of the library copies.
+  Steps:     1. Start the browser and open Settings, Web3sites. 2. Press Delete on the first site, read the question, tick the site's integration and confirm. 3. Quit the browser and read installed.json and the folder of library copies. 4. Start the browser and press Delete on the second site, tick its integration and confirm. 5. Quit the browser and look at the folder of the second site's files and of the library copies.
+  Expected:  Step 2: the question lists the integration and names no library; the Delete finishes and says nothing about libraries or files. Step 3: the library's row is in the file exactly as typed, the first site's integration is gone from the file, and every library copy is still in its folder. Step 5: the second site's files folder is gone, and so is the copy of its library.
+  Failure:   A library named in step 2, or a copy missing in step 3: the Delete let go of what a row it cannot read may need. The second site's folder still there in step 5: the rows of the other site were treated as unread.
+  Evidence:  The question in step 2 as a screenshot, the row's text and the list of copies after step 3 on each system
+  Status:    open
+````
+
+````
+PT-FX-88-4  A row the browser cannot read that names no site holds every site through a Delete, and the report says what the browser kept, on Windows and macOS
+  Added:     2026-11-06, FX-88, branch wip/int-FX-88
+  Check:     After installed.json is edited by hand to hold a row that names no site, Delete of any site with its integration ticked leaves the site's library copies and files in place, the row stays exactly as typed, and orivon://report lists a note that says the browser kept a row it cannot read.
+  Why here:  The unit tests use fakes of the library store and of the files folder; only the real folders of a profile on each system show the copies and the files still there, and only the report page shows the note a person would send.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; a .eth name (or a test fixture name) whose manifest declares an integration and a library, both added to the browser, then the browser quit. In integrations/installed.json add a last element to the list "entries": {"type": "teleport"}, and, as a second case, {"id": "x.eth#y", "origin": "x.eth", "type": "teleport"}; keep a copy of both texts and of the folder of the library copies.
+  Steps:     1. Start the browser and open orivon://report. 2. Open Settings, Web3sites, press Delete on the site, tick its integration and confirm. 3. Quit the browser and read installed.json and the folder of library copies and of the site's files. 4. Remove both elements from installed.json, start the browser and press Delete on the site again.
+  Expected:  Step 1: the report lists a note that the browser kept 2 installed integration entries it cannot read. Step 2: the question names no library and the Delete finishes. Step 3: both rows are in the file exactly as typed, and the library copy and the site's files are still in their folders. Step 4: the site is no longer listed, or the Delete finishes and says what it removed.
+  Failure:   The library copy or the files gone after step 2: a row that names no site was read as no one's. A note missing in step 1: the kept rows are only in the log.
+  Evidence:  The report in step 1 as a screenshot, and both rows' text and the list of copies after step 3 on each system
+  Status:    open
+````
+### FX-90 A grant record this build cannot read is kept, byte for byte, through every save of grants.json, and holds its site and its principal
+
+````
+PT-FX-90-1  A record of what the person accepted that this build cannot read is still in grants.json after the browser changed the registry, and its site's files stay when the site is deleted, on Windows and macOS
+  Added:     2026-11-06, FX-90, branch wip/int-FX-90
+  Check:     After the record of an integration in the profile's grants.json is made unreadable to this build, installing, switching off and removing other integrations leaves the record in the file exactly as it was, and deleting its site does not remove the site's files.
+  Why here:  The unit tests change the stores over a temporary folder; only a real profile on each system, written by two runs of the browser, shows the file still holds the record after the first run saved, and that the second run, which reads the file again, leaves the site's files where they are.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; a .eth name (or a test fixture name) whose manifest declares one integration that asks for a permission (a Web3 Score provider), the site opened once and given a permission, so that Settings > Web3sites lists it, and its integration added to the browser, then the browser quit. In the profile folder keep a copy of integrations/installed.json and replace its rows with an empty list ("entries": []). In integrations/grants.json change the number after "grantedAt" in the site's record to the word "yesterday" in quotes, and add after it the key "future": {"a": [1.0, 2]}, keeping a copy of the record's text.
+  Steps:     1. Start the browser and open the Integrations page. 2. Install a second integration from another site, switch it off and remove it. 3. Quit the browser and read grants.json. 4. Start the browser, open Settings > Web3sites, open the first site's row and press Delete with every box unticked. 5. Quit the browser and read grants.json and the folder integrations/bundles. 6. Put the copy of installed.json back and the number back after "grantedAt", and start the browser.
+  Expected:  Step 1: the first site's integration is not listed. Step 3: the file holds the record exactly as it was typed, with its spacing, the word "yesterday" and the key "future". Step 4: the Delete finishes and says nothing about libraries or files. Step 5: the record is still in the file, and the first site's folder is still under integrations/bundles. Step 6: the first site's integration is listed, on, with every permission it had.
+  Failure:   The record missing from the file after step 3 or 5: a save wrote only the records it could read. The site's folder gone after step 4: the Delete treated the site as one that holds nothing. The integration listed with fewer permissions in step 6: the record was rewritten, not kept.
+  Evidence:  The record's text before step 1 and after steps 3 and 5 on each system, and a screenshot of the Integrations page in step 6
+  Status:    open
+````
+
+````
+PT-FX-90-2  A site cannot add the integration whose record the browser cannot read, and the record is not changed, on Windows and macOS
+  Added:     2026-11-06, FX-90, branch wip/int-FX-90
+  Check:     With a record in grants.json that the browser cannot read and no row for it, the site's offer of the same integration is refused in words that say the browser cannot read what it holds, and the file is left as it was.
+  Why here:  The unit tests refuse in the store and in the install plan over a temporary folder; only a real site offering the integration on each system shows the words the person reads and that no second record is written beside the first.
+  Setup:     The setup of PT-FX-90-1, with the browser quit.
+  Steps:     1. Start the browser and open the .eth name so that it offers its integration. 2. Open the Integrations page and press Add from a site for the same name. 3. Read the notice. 4. Quit the browser and read grants.json.
+  Expected:  Step 2: the integration is not offered for adding, or is refused. Step 3: the notice says that this version of Orivon cannot read the entry it holds for the integration's name, and that the entry is left as it is. Step 4: the record is exactly as typed in the setup and no second record is beside it.
+  Failure:   A second record in step 4, or the first gone: the install wrote over the record it could not read. An integration listed after step 2: it was added without the record that grants its permissions.
+  Evidence:  A screenshot of the notice on each system, and the text of grants.json after step 4
+  Status:    open
+````
+
+````
+PT-FX-90-3  A site that offers other files is not updated or added to while the browser holds a record it cannot read that runs from the files now pinned, on Windows and macOS
+  Added:     2026-11-06, FX-90, branch wip/int-FX-90
+  Check:     With a record in grants.json that the browser cannot read and that names the bundle the site's integrations run from, an update of the site to other files, and the adding of another of its integrations from other files, are refused in words that say an integration the browser cannot read runs another version of the files, and the pinned files and the record are left as they were.
+  Why here:  The unit tests refuse in the install and the update over a temporary folder and a stub of the site; only a real site that changes its files between two visits, on each system, shows the words the person reads and that the files on disk under the profile are the same afterwards.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; a .eth name (or a test fixture name) whose manifest declares two integrations that run from its files, the first added to the browser and the browser quit. In integrations/grants.json add after the first record a copy of it with a new "principal" and "declarationId", the word "yesterday" in quotes after "grantedAt", and the key "future": 1. Then change one file of the site and its version, so that the site offers other files.
+  Steps:     1. Start the browser, open the Integrations page and wait for the update check of the site, or press Check for updates. 2. Read the notice. 3. Press Add from a site for the second integration. 4. Read the notice. 5. Quit the browser and compare integrations/bundles and grants.json with their copies from before step 1.
+  Expected:  Steps 2 and 4: the notice says that an integration of the site that this version of Orivon cannot read runs another version of its files, so the files are left as they are. Step 5: the folder of the site under integrations/bundles and the file grants.json are the same as before.
+  Failure:   The site's files replaced in step 5: the pin moved under a record that runs from the old files, so after an upgrade that integration would be refused. The second integration listed after step 3.
+  Evidence:  A screenshot of each notice on each system, and the listing of integrations/bundles before and after
+  Status:    open
+````
+
+````
+PT-FX-90-4  A file of Lightning swaps that the browser can neither read nor set aside is not written over, is named in the report, and is read again once it can be, on Windows and macOS
+  Added:     2026-11-06, FX-90, branch wip/int-FX-90
+  Check:     When the profile's payments/boltz-swaps.json is not one the browser reads and the browser cannot move it aside (or cannot open it at all), the report page says so and the file is not written over; a refund that falls due says the same cause; and once the file can be read again, within a minute and without a restart, Lightning payments work.
+  Why here:  The unit tests refuse the read and the rename with a folder in the file's place and a folder whose mode forbids it; only a real system shows the failure a locked file gives on Windows and macOS, that the report page lists it, and that releasing the lock is enough.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile and a Lightning payment ready to make, the browser quit. Replace payments/boltz-swaps.json with the text {"version":9 and lock it: on Windows keep it open in a program that does not share it (the browser then cannot read it either), on macOS lock it with chflags uchg (the browser reads it but cannot rename it).
+  Steps:     1. Start the browser. 2. Open the page orivon://report and read the entries for payments. 3. Ask for a Lightning payment that needs a swap. 4. Release the lock and, after a minute, ask for the payment again. 5. Quit the browser and read the file.
+  Expected:  Step 2: an entry says that Orivon could not read or set aside its file of Lightning swaps, that it writes nothing over it, and that Lightning payments and refunds wait. Step 3: the payment is not started and says the swaps could not be kept. Step 4: with the lock released on macOS the file is set aside and the payment starts; on Windows the file is read, is not a file of swaps, and is set aside. Step 5: nothing of {"version":9 was written over; a copy of it is beside the swaps file.
+  Failure:   The file holds a new swaps file in step 5 while it was locked: the browser wrote over what it could not read, and a refund of an earlier swap could not be found. The payment still refused after step 4: the read was not tried again. The entry missing from the report page: the cause is known only to the console.
+  Evidence:  The report entry and the text of the file after step 5, on each system
+  Status:    open
+````
+
+````
+PT-FX-90-5  While the file of site connections cannot be read, a connect is asked and holds for this time only, and Delete and Clear data say they failed, on Windows and macOS
+  Added:     2026-11-06, FX-90, branch wip/int-FX-90
+  Check:     With the profile's wallet/connections.json neither readable nor movable aside, a site rated Level 4 that asks for a wallet code is asked about it (not connected without a question), the question offers only Only this time, a Delete of the site and Clear data's site settings report the wallet step as failed and forget nothing, and the file is the same afterwards.
+  Why here:  The unit tests put a folder where the file is, which fails the read on every system; only a real locked file on each system shows the question the person is asked, the buttons it draws and the report of the Delete.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; a site rated Level 4 by the first Web3 Score provider that asks for an Ethereum address and signing, connected once with the automatic connection on, and then the group Sign switched off for it in the site info; the browser quit. Lock wallet/connections.json as in PT-FX-90-4 and keep a copy of it.
+  Steps:     1. Start the browser and open the site so that it asks for the Ethereum code. 2. Read the question. 3. Press Only this time. 4. In Settings > Web3sites press Delete for the site with every box unticked and read the result. 5. In Settings > Clear data choose Site settings and permissions and read the result. 6. Quit the browser, release the lock and compare the file with its copy.
+  Expected:  Step 2: the question is drawn, says Orivon could not read which connections were switched off and that an answer holds for this time only, and has only Not now and Only this time. Step 3: the site is connected for this visit, and not at the next one. Steps 4 and 5: each says the wallet connections were not forgotten and names the step; neither says it is done. Step 6: the file is the same as the copy; after a restart without the lock the group Sign is still off for the site.
+  Failure:   The site connected without a question in step 1: the switch-off was taken as not set. A button that remembers the answer in step 2. A Delete or Clear data that says it is done in step 4 or 5, and the site connecting again after a restart: its records were never removed.
+  Evidence:  A screenshot of the question and of each result on each system, and the file before and after
+  Status:    open
+````
+
+````
+PT-FX-90-6  An update of a site whose integration the browser cannot read is held back without a question, and says so once, and a record whose bundle hash is in a new form still stops the files from moving, on Windows and macOS
+  Added:     2026-11-06, FX-90, branch wip/int-FX-90
+  Check:     With a record in grants.json that the browser cannot read and that names the bundle the site's integrations run from, the update check of the site asks nothing, the site's entry on the Integrations page says the update is held back, orivon://report has one entry for it, and the same holds when the record's bundle hash is not text; adding another integration of the site from other files is refused.
+  Why here:  The unit tests plan the update and the install over a temporary folder; only a real site that changes its files, on each system, shows that no question is drawn on each check, the line on the entry, the one report entry and the files on disk afterwards.
+  Setup:     The setup of PT-FX-90-3. For a second run, change the record's "bundleHash" to an object such as {"cid": "bafy"}.
+  Steps:     1. Start the browser and wait for the update check of the site, or press Check for updates, three times. 2. Open the site's entry on the Integrations page and read the Updates section. 3. Open orivon://report and read the entries for integrations. 4. Add another integration of the site. 5. Quit the browser and compare integrations/bundles and grants.json with their copies from before step 1.
+  Expected:  Step 1: no question is drawn. Step 2: the section says the update is held back because an integration this version cannot read runs the files now kept. Step 3: one entry for it, however many checks ran. Step 4: refused in the words of PT-FX-90-3. Step 5: the same files and the same grants.json.
+  Failure:   A question on any check, accepted and then refused: the person is asked again every time. No line on the entry and no report entry: nobody can tell why the site did not update. The files moved in the second run: a hash in a form this version does not read was taken as naming no files.
+  Evidence:  A screenshot of the entry and of the report on each system, and the listing of integrations/bundles before and after
+  Status:    open
+````
+### FX-89 A payment route is offered only when what the person holds also covers the network fee the build will need
+
+````
+PT-FX-89-1  A Bitcoin payment of the whole sum an Account holds is not offered, one that leaves room for the fee is, and the sheet says why the first is not, on Windows and macOS
+  Added:     2026-11-06, FX-89, branch wip/int-FX-89
+  Check:     That the sheet offers a Bitcoin way to pay only when the coins the Account holds also cover the transaction's fee, so no offered payment is refused after Pay for want of it, and that when a way is left out for the fee alone the sheet says so in words that are true of what the person holds
+  Why here:  The unit tests give the planner a holding and the executor fake coins, and pin that the two agree at the satoshi. Only a real profile holding real coins on a real chain shows the sheet's own words beside the ways it offers, that the node's fee rate the sheet priced is the rate the build then used, and that the payment offered at the edge is accepted by the network and not refused after the confirmation sheet
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile whose built-in Account holds exactly one confirmed coin of 60,000 satoshis at its receive address, on signet or on mainnet with a small sum; a page of the tester's own that asks the browser to pay in Bitcoin, with an address of the tester's, and lets the tester set the amount
+  Steps:     1. Ask for a payment of 60,000 satoshis (0.0006 Bitcoin) and read the sheet. 2. Ask for 59,900 satoshis and read the sheet. 3. Ask for 50,000 satoshis, read the sheet, confirm it, and open the transaction in a block explorer
+  Expected:  Steps 1 and 2 (at any fee rate of a satoshi per virtual byte or more): the sheet offers no Bitcoin way, and its notice reads that nothing the person holds can pay this and its network fee right now, naming Bitcoin as covering the amount and not the fee. Step 3 (at a fee rate under 80 satoshis per virtual byte): the sheet offers the payment, shows a network fee, and the transaction is accepted and pays 50,000 satoshis to the tester's address with the change coming back to the Account
+  Failure:   A Bitcoin way offered at step 1 or 2 and refused after Pay (the sheet closes with the Account's coins not enough for the payment and its fee): the planner priced less than the build needed. No way offered at step 3 while the Account holds far more than the amount and the fee: the planner priced more than the build needs. A notice at step 1 that reads there is nothing to pay with, or that names another asset: the words do not say what is true
+  Evidence:  A screenshot of the sheet at steps 1, 2 and 3 on each system, the explorer's page of the transaction at step 3, and the fee rate the explorer shows against the rate the sheet's fee line implies
+  Status:    open
+
+PT-FX-89-2  A token is not offered to a person who holds it and no Ether for the gas, and is offered once the Ether is there, on Windows and macOS
+  Added:     2026-11-06, FX-89, branch wip/int-FX-89
+  Check:     That the sheet leaves out a USDC payment while the Account holds no Ether to pay the gas with, names USDC as covering the amount and the network fee as paid in ETH (Ethereum), and offers it once the Account holds the gas, so a token payment is never offered and then refused after Pay for want of Ether
+  Why here:  The unit tests give the planner holdings and pin the gas reserve to the wei; only a running shell with the person's own Ethereum node shows that the fee cap the sheet priced is the cap the executor then signs under, that the Ether read counts the same Account that holds the token, and that the notice reads naturally beside a route that is offered
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile whose built-in Account holds 30 USDC and no Ether (a test network with test networks switched on in the developer setting, or mainnet with a small sum); a page of the tester's own that asks the browser to pay 25 USDC to an address of the tester's
+  Steps:     1. Ask for the payment and read the sheet. 2. Send 0.01 Ether to the Account, wait for the browser to show it in the wallet's popover, and ask for the payment again. 3. Confirm the payment and read the transaction on a block explorer
+  Expected:  Step 1: no way to pay with USDC, and the notice reads that nothing the person holds can pay this and its network fee right now, that what is held in USDC (Ethereum) covers the amount but not the network fee, paid in ETH (Ethereum). Step 2: the sheet offers the payment with a network fee in Ether. Step 3: the transfer is mined, the payee holds 25 USDC, and the Account has paid the gas in Ether under the fee cap the sheet showed
+  Failure:   A USDC way offered at step 1 and refused after Pay for want of Ether: the planner did not ask for the gas. No way offered at step 2 although the Ether covers the gas: the reserve is larger than the cap the executor signs under, or the Ether is not read for the same Account. A notice at step 1 that names USDC as the asset the fee is paid in: the words do not say what is true
+  Evidence:  A screenshot of the sheet at steps 1 and 2 on each system, and the explorer's page of the transaction at step 3
+  Status:    open
+
+PT-FX-89-3  An Ether payment to a contract is offered only when the Account also holds the gas a contract may need, and nothing of the payment but the payee reaches a node before Pay, on Windows and macOS
+  Added:     2026-11-06, FX-89, branch wip/int-FX-89
+  Check:     That the sheet reads one thing about the payee before Pay, the code at its address, reserves the gas a contract may need when the payee holds code, leaves the payment out while the Account holds the amount and a plain transfer's gas and not that, says so in the words for a fee, and offers it once the Account holds the reserve, so no payment to a contract is offered and then refused after Pay for want of gas; and that the payment's gas is never estimated, nor the paying address or the amount sent anywhere, until Pay is pressed
+  Why here:  The unit tests give the planner a node and pin that the planner reserves what the executor will sign; only a running shell with a node of the tester's own that logs its requests shows which requests the sheet makes before Pay, that the reserve is a cap the executor then signs under, and that the sheet does not wait on the read of the code past a person's patience
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile whose built-in Account holds a small sum of Ether on a test network with test networks switched on in the developer setting, and an Ethereum node of the tester's own first in the person's order that logs every request it receives; a contract of the tester's own on that network that accepts Ether and does some work when it does (a Safe wallet does), and a page of the tester's own that asks the browser to pay 0.001 Ether to it
+  Steps:     1. Ask for the payment and read the node's log without confirming. 2. Fund the Account with exactly the amount and 26,250 gas at the fee cap, ask again, and read the sheet. 3. Fund it with the 123,750 gas more a contract may need at that cap (150,000 in all), ask again, confirm the payment and read the transaction on a block explorer
+  Expected:  Step 1: the log holds the read of the going fee and one read of the code at the contract's address, and no gas estimate, no call carrying the paying address and no request naming the amount. Step 2: no way to pay, and the notice reads that what is held in ETH (Ethereum) covers the amount but not the network fee, paid in ETH (Ethereum). Step 3: the sheet offers the payment, the transfer is mined and the contract holds the 0.001 Ether, and the node's log shows the estimate of the payment only after the confirmation
+  Failure:   A way offered at step 2 and refused after Pay (the sheet closes with the stop for a network fee not covered): the planner reserved less than the executor will sign. No way offered at step 3 although the Account holds the amount and 150,000 gas at the fee cap: the reserve is larger than the cap. An estimate, or a request carrying the paying address or the amount, in the log at step 1: something is asked of a node before consent. The sheet waiting more than a few seconds before it draws: the read of the code holds up the plan
+  Evidence:  A screenshot of the sheet at steps 2 and 3 on each system, the node's log at steps 1 and 3, the gas used and the fee cap of the transaction on the explorer at step 3
+  Status:    open
+````

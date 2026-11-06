@@ -1,4 +1,4 @@
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -12,6 +12,7 @@ const OTHER = 'https://other.example'
 const LOCAL = 'http://127.0.0.1:8080'
 const INTEGRATION = 'integration:https://shop.example#scores'
 const ETH = 'ETH_0_1'
+const canRefuseAccess = process.platform !== 'win32' && process.getuid?.() !== 0
 
 const dirs: string[] = []
 afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }) })
@@ -115,6 +116,43 @@ describe('what is kept on disk', () => {
     expect(readdirSync(dir).some((name) => name.startsWith(CONNECTIONS_ASIDE_PREFIX))).toBe(true)
   })
 
+  it.skipIf(!canRefuseAccess)('leaves a file it cannot set aside as it is, and says so: what changes is held for this run only', () => {
+    const dir = folder()
+    const text = JSON.stringify({ version: 1, records: [{ principal: SITE, code: ETH, connectedAt: 1, how: 'asked', extra: true }] })
+    writeFileSync(join(dir, CONNECTIONS_FILE), text)
+    const logged: string[] = []
+    chmodSync(dir, 0o500)
+    let connections: ReturnType<typeof createConnections>
+    try {
+      connections = createConnections({ dir, triage: createTriageStore({ log: () => {} }), now: () => 1_000, log: (message) => { logged.push(message) } })
+    } finally {
+      chmodSync(dir, 0o700)
+    }
+    expect(logged.join('\n')).toContain('could not be set aside')
+    connections.connected(OTHER, [ETH], 'asked')
+    expect(connections.get(OTHER, ETH)).toBeDefined()
+    expect(readFileSync(join(dir, CONNECTIONS_FILE), 'utf8')).toBe(text)
+    expect(logged.join('\n')).toContain('nothing is written over it')
+  })
+
+  it.skipIf(!canRefuseAccess)('leaves a file it cannot read as it is as well', () => {
+    const dir = folder()
+    const path = join(dir, CONNECTIONS_FILE)
+    const text = JSON.stringify({ version: 1, records: [{ principal: SITE, code: ETH, connectedAt: 1, how: 'asked', switchedOff: [] }] })
+    writeFileSync(path, text)
+    const logged: string[] = []
+    chmodSync(path, 0o000)
+    let connections: ReturnType<typeof createConnections>
+    try {
+      connections = createConnections({ dir, triage: createTriageStore({ log: () => {} }), now: () => 1_000, log: (message) => { logged.push(message) } })
+    } finally {
+      chmodSync(path, 0o600)
+    }
+    connections.connected(OTHER, [ETH], 'asked')
+    expect(readFileSync(path, 'utf8')).toBe(text)
+    expect(logged.join('\n')).toContain('could not be read')
+  })
+
   it('refuses a file with a duplicate, an unknown version or a principal that is no principal', () => {
     const record = { principal: SITE, code: ETH, connectedAt: 1, how: 'asked' }
     expect(parseConnections({ version: 1, records: [record, record] })).toBeUndefined()
@@ -125,6 +163,74 @@ describe('what is kept on disk', () => {
     expect(parseConnections({ version: 1, records: [record] })).toEqual([{ ...record, switchedOff: [] }])
     expect(parseConnections({ version: 1, records: [{ ...record, switchedOff: ['sign'] }] })).toEqual([{ ...record, switchedOff: ['sign'] }])
     expect(parseConnections({ version: 1, records: [{ ...record, switchedOff: true }] })).toBeUndefined()
+  })
+})
+
+// A directory in the file's place cannot be read on any system, so these run wherever the suite does.
+describe('a file that can neither be read nor set aside', () => {
+  function blocked () {
+    const dir = folder()
+    mkdirSync(join(dir, CONNECTIONS_FILE))
+    const logged: string[] = []
+    const problems: Array<{ summary: string, code: string, detail: string }> = []
+    const triage = createTriageStore({ log: () => {} })
+    const connections = createConnections({ dir, triage, now: () => 1_000, log: (message) => { logged.push(message) }, noteProblem: (problem) => { problems.push(problem) } })
+    return { dir, logged, problems, triage, connections }
+  }
+
+  it('says that what it remembers of the person\'s switch-offs is not known', () => {
+    expect(made(folder()).connections.marksUnknown()).toBe(false)
+    expect(made().connections.marksUnknown()).toBe(false)
+    expect(blocked().connections.marksUnknown()).toBe(true)
+  })
+
+  it('writes the line that nothing is written over the file once, however many changes follow', () => {
+    const { connections, logged } = blocked()
+    connections.connected(OTHER, [ETH], 'asked')
+    connections.switchOff(OTHER, ETH, 'sign')
+    connections.switchOn(OTHER, ETH, 'sign')
+    connections.connected(SITE, [ETH], 'asked')
+    expect(logged.filter((line) => line.includes('nothing is written over it'))).toHaveLength(1)
+    expect(connections.get(OTHER, ETH)).toBeDefined()
+  })
+
+  it('tells a report once, in words that name no path, and keeps the detail for the log', () => {
+    const { connections, problems, dir } = blocked()
+    connections.connected(OTHER, [ETH], 'asked')
+    connections.switchOff(OTHER, ETH, 'sign')
+    expect(problems).toHaveLength(1)
+    expect(problems[0]?.code).toBe('connections-blocked')
+    expect(problems[0]?.summary).not.toContain(dir)
+    expect(problems[0]?.summary).toMatch(/switched off/i)
+    expect(problems[0]?.detail).toContain('could not be read')
+  })
+
+  it('does not forget a site, and says so, because the file it would forget from was not read', () => {
+    const { connections, triage, dir } = blocked()
+    ownGroup(triage, SITE, 'site-1')
+    connections.connected(SITE, [ETH], 'asked')
+    expect(() => { connections.forget(SITE) }).toThrow(/could not be read/)
+    expect(connections.get(SITE, ETH)).toBeDefined()
+    expect(triage.state().choices.map((choice) => choice.principal)).toEqual([SITE])
+    expect(statSync(join(dir, CONNECTIONS_FILE)).isDirectory()).toBe(true)
+  })
+
+  it('does not forget removed integrations either', () => {
+    const { connections, triage } = blocked()
+    ownGroup(triage, INTEGRATION, 'site-1')
+    connections.connected(INTEGRATION, [ETH], 'asked')
+    expect(() => { connections.forgetPrincipals([INTEGRATION]) }).toThrow(/could not be read/)
+    expect(connections.get(INTEGRATION, ETH)).toBeDefined()
+    expect(triage.state().choices.map((choice) => choice.principal)).toEqual([INTEGRATION])
+  })
+
+  it('does not forget every site, and nothing is spent of the choices', () => {
+    const { connections, triage } = blocked()
+    ownGroup(triage, SITE, 'site-1')
+    connections.connected(SITE, [ETH], 'level-4')
+    expect(() => { connections.forgetAllSites() }).toThrow(/could not be read/)
+    expect(connections.get(SITE, ETH)).toBeDefined()
+    expect(triage.state().choices.map((choice) => choice.principal)).toEqual([SITE])
   })
 })
 

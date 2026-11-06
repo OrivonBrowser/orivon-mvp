@@ -7,13 +7,14 @@ import { bytesToHex } from '@noble/hashes/utils.js'
 import { heldDepositDoubt } from '../../../payments/facilitators/thorchain-checks.js'
 import { MAX_OP_RETURN_BYTES } from '../../../payments/facilitators/thorchain-memo.js'
 import { btcRateInBounds, MAX_BTC_FEE_RATE } from '../../../payments/fees.js'
+import { bitcoinCovers, heldCoinsOf } from '../../../payments/network-fee.js'
 import { decodeAddress } from '../../../wallet/btc/btc-address.js'
 import { dataScriptOf } from '../../../wallet/btc/btc-build.js'
 import { readSignedBitcoinTransaction } from '../../../wallet/btc/btc-signed.js'
 import { estimateVSize, readPsbt, viewInputsForFee, viewOutputs } from '../../../wallet/btc/psbt-inspect.js'
 import { advanceBitcoin, unshownSend } from './bitcoin-transfer.js'
 import type { ConfirmedLeg, Ending, Graces } from './executor.js'
-import { LegError, refuse, sendRecorded, sentLately } from './executor.js'
+import { LegError, refuse, refuseFee, sendRecorded, sentLately } from './executor.js'
 import type { Coin } from './ports.js'
 import { buildAgainst, heldFor, psbtInputs, spendsVetted } from './unresolved-sends.js'
 import type { UnresolvedSends } from './unresolved-sends.js'
@@ -135,7 +136,12 @@ export async function startBitcoinDeposit (deps: BitcoinDepositDeps, input: Conf
   const coins = await ports.btc.coins(from, signal)
   // Before anything is built: an earlier send of these coins whose coin is no longer listed is read again, and a deposit from other coins is not built while it may be mined.
   const held = await heldFor({ btc: ports.btc, ...(deps.unresolved === undefined ? {} : { unresolved: deps.unresolved }) }, from, coins, signal)
-  if (coins.reduce((sum, coin) => sum + BigInt(coin.sats), 0n) < plan.amountSats) return refuse('the paying address does not hold enough for this payment')
+  // The same selection the wallet's build makes, with the vault and the memo's data output the build will be asked for, at the rate it will be asked at, over every coin: a deposit held to
+  // the coins of an earlier send is built from the others when those cannot pay it, and when none can the refusal is the ledger's.
+  const owned = heldCoinsOf(coins)
+  const vault = decodeAddress(plan.vault)
+  if (vault === null) return refuse('the vault is not a Bitcoin address')
+  if (owned === undefined || !bitcoinCovers(owned, plan.amountSats, rate, vault.script, [dataScriptOf(memo)])) return refuseFee()
 
   const { built, pool } = await buildAgainst(coins, held, plan.amountSats, async (spendable) => await ports.buildDeposit([{ address: plan.vault, amountSats: Number(plan.amountSats) }, { data: bytesToHex(memo) }], rate, spendable, payer, signal), (made) => psbtInputs(made.psbt))
   const checked = checkDeposit(built, plan, pool)
