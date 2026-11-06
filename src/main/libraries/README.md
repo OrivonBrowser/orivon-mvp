@@ -10,7 +10,7 @@ index file and keeps what the file holds that this build does not understand (se
 the integrations' own records, and `library-problems.ts` words what diagnostics is told. `pathOf` names the file of a held copy, which
 the loader links a pinned module to. `libraries-subsystem.ts` starts the store for a normal window and publishes it as
 `ctx.libraries`, for the loader's library route and the install runner; a private session starts none and publishes
-none. `library-rows.ts` is what `orivon://integrations`, Libraries, is sent (a row for each copy, with the sites that use
+none. `library-rows.ts` is what the Libraries list of `orivon://settings/integrations` is sent (a row for each copy, with the sites that use
 it and its size) and the facts the page's `libraries` and `removeLibrary` commands read.
 
 **Tied to Electron?** Only `libraries-subsystem.ts`, which reads `userData` and publishes into the subsystem context.

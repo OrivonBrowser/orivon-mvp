@@ -122,7 +122,7 @@ describe('a node that answers wrongly', () => {
 
   it('is refused when an address with no code is named as the File', async () => {
     const chain = chainWithMainnet()
-    expect(await reasonOf(readEthfsFile(chain.reader(), { pointer: '0x' + '22'.repeat(20) }))).toBe('mismatch')
+    expect(await reasonOf(readEthfsFile(chain.reader(), { pointer: '0x' + '22'.repeat(20) }))).toBe('not-a-file')
   })
 
   it('is refused when a lookup answer is not an address word', async () => {
@@ -140,7 +140,7 @@ describe('a node that answers wrongly', () => {
     const notBytes = { ...reader, getCode: async () => '0x00' as unknown as Uint8Array }
     expect(await reasonOf(readEthfsFile(notBytes, { filename: 'snake.svg' }))).toBe('bad-answer')
     const huge = { ...reader, getCode: async () => new Uint8Array(0x6001 + 1) }
-    expect(await reasonOf(readEthfsFile(huge, { filename: 'snake.svg' }))).toBe('too-large')
+    expect(await reasonOf(readEthfsFile(huge, { filename: 'snake.svg' }))).toBe('bad-answer')
   })
 
   it('finds no file under a filename nothing was written to', async () => {

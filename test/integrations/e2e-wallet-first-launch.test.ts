@@ -67,7 +67,7 @@ it.skipIf(process.platform !== 'linux')('with no OS keyring makes no account, wr
     expect(await waitFor(async () => await dotOf(chrome) === 'amber')).toBe(true)
 
     await popup.locator('#integrations .open-integrations').click()
-    const healthPage = (): Page | undefined => app.windows().find((window) => !window.isClosed() && window.url().startsWith('orivon://integrations') && window.url().endsWith('/health'))
+    const healthPage = (): Page | undefined => app.windows().find((window) => !window.isClosed() && window.url().startsWith('orivon://settings/integrations') && window.url().endsWith('/health'))
     expect(await waitFor(() => healthPage() !== undefined, 10_000)).toBe(true)
     const health = healthPage() as Page
     const card = health.locator(`.health-card[data-id="${ACCOUNT_ID}"]`)

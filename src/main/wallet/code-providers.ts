@@ -2,7 +2,7 @@
 // given. They are the browser's, so the router tells them whom a call serves (`partiesOf`), which no provider it does not
 // ship is told. An address call answers the caller's own address; a call that uses a key goes through `sign-flow.ts`.
 import { fail } from '../../broker/errors.js'
-import { PAYMENTS_PRINCIPAL } from '../../broker/policy/principal.js'
+import { ETHFS_PRINCIPAL, PAYMENTS_PRINCIPAL } from '../../broker/policy/principal.js'
 import type { StandardCode } from '../../contracts/index.js'
 import type { PlainValue, CryptoProvider, CryptoRefusal, PreparedOperation } from '../../wallet/crypto.js'
 import { createBtcCrypto } from '../../wallet/btc/btc-crypto.js'
@@ -18,6 +18,7 @@ import { btcContextOf } from './btc-context.js'
 import { paymentsRefundIndexes } from './bitcoin-own-coins.js'
 import type { NetReads } from './net-reads.js'
 import { confirmAndCipher, confirmAndSign } from './sign-flow.js'
+import { memoized, signPlan } from './sign-plan.js'
 import type { SignFlowDeps } from './sign-flow.js'
 import { siteNonces } from './site-nonces.js'
 import type { SiteNonces } from './site-nonces.js'
@@ -71,12 +72,18 @@ function ethProvider (deps: WalletProvidersDeps): CodeProvider {
     ...PROVIDER_FIELDS(ETH_WALLET_PROVIDER_ID, 'Orivon Ethereum', code),
     async call (_code, fn, args, context) {
       mustBeWanted(context)
-      const net = deps.reads.eth(context, partiesOfCall(deps, context))
-      if (fn === 'chainId') return await net('chainId', [])
+      const parties = partiesOfCall(deps, context)
+      // A series is the EthFS node's alone, and a series is all the EthFS node asks of the wallet.
+      if ((fn === 'signTransactions') !== (parties.caller === ETHFS_PRINCIPAL)) throw fail('denied', 'this call is not allowed')
+      const reads = deps.reads.eth(context, parties)
+      if (fn === 'chainId') return await reads('chainId', [])
+      // A series is prepared member by member over the same reads, so its members share the chain, the fees and the count the nonces start from.
+      const net = fn === 'signTransactions' ? memoized(reads) : reads
       const built = createEthCrypto({ net })
       const crypto = deps.cryptos?.cryptoFor(code, built, context) ?? built
       const session = await openSession(deps, crypto, code, context)
       if (fn === 'getAddresses') return [session.text]
+      if (fn === 'signTransactions') return await signPlan(deps.flow, { session, context, crypto, net, transactions: args[0] as readonly unknown[] })
       const verb = Object.hasOwn(ETH_VERBS, fn) ? ETH_VERBS[fn] : undefined
       if (verb === undefined) return unknownFunction()
       const placed = fn === 'signTransaction'

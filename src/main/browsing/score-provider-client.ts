@@ -39,7 +39,7 @@ export interface ScoreProviderDeps {
 }
 
 export interface ScoreProviderClient {
-  /** The verdict on a website identifier (`sha256:…`, `cid:…`, `arw:…`, `btmh:…` or `btih:…`), `undefined` for a page with none.
+  /** The verdict on a website identifier (`sha256:…`, `cid:…`, `arw:…`, `btmh:…`, `btih:…` or `ethfs:…`), `undefined` for a page with none.
    * Past `waitMs` it answers `pending` and the lookup carries on, kept for the next ask. `origin` is the app asked
    * about, so a routed app's lookup leaves through its route. Never throws. */
   readonly verdictFor: (id: string | undefined, waitMs?: number, origin?: string) => Promise<ProviderVerdict>

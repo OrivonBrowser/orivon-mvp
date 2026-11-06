@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -24,19 +24,45 @@ const blockedDirs: string[] = []
 afterEach(() => { for (const dir of blockedDirs.splice(0)) rmSync(dir, { recursive: true, force: true }) })
 
 describe('whether a question is answered without being drawn', () => {
-  it('is not, and is for this time only, while what the person switched off could not be read', async () => {
+  it('is not, while what the person switched off could not be read', async () => {
     const fixture = await walletFixture()
     const dir = mkdtempSync(join(tmpdir(), 'wallet-connect-'))
     blockedDirs.push(dir)
     mkdirSync(join(dir, CONNECTIONS_FILE))
     const connections = createConnections({ dir, triage: fixture.triage, log: () => {} })
     const connect = createWalletConnect({ service: fixture.service, triage: fixture.triage, connections })
-    const offer = await connect.offer(SITE, 'shop.example', WALLET_ROWS, UNLOCKED)
-    expect(offer?.silent).toBe(false)
-    expect(offer?.thisTimeOnly).toBe(true)
-    const readable = await (await connected()).connect.offer(SITE, 'shop.example', WALLET_ROWS, UNLOCKED)
-    expect(readable?.silent).toBe(true)
-    expect(readable?.thisTimeOnly).toBeUndefined()
+    expect((await connect.offer(SITE, 'shop.example', WALLET_ROWS, UNLOCKED))?.silent).toBe(false)
+    expect(connect.marksUnknown(SITE)).toBe(true)
+    const readable = await connected()
+    expect((await readable.connect.offer(SITE, 'shop.example', WALLET_ROWS, UNLOCKED))?.silent).toBe(true)
+    expect(readable.connect.marksUnknown(SITE)).toBe(false)
+  })
+
+  it('is not for a site a record this build cannot read may name, and is for another site', async () => {
+    const fixture = await walletFixture()
+    const dir = mkdtempSync(join(tmpdir(), 'wallet-connect-'))
+    blockedDirs.push(dir)
+    const record = { code: 'ETH_0_1', connectedAt: 1, how: 'asked', switchedOff: ['sign'] }
+    writeFileSync(join(dir, CONNECTIONS_FILE), JSON.stringify({ version: 1, records: [{ principal: SITE, ...record, how: 'trusted' }] }))
+    const connections = createConnections({ dir, triage: fixture.triage, log: () => {} })
+    const connect = createWalletConnect({ service: fixture.service, triage: fixture.triage, connections })
+    expect((await connect.offer(SITE, 'shop.example', WALLET_ROWS, UNLOCKED))?.silent).toBe(false)
+    expect((await connect.offer(OTHER_SITE, 'other.example', WALLET_ROWS, UNLOCKED))?.silent).toBe(true)
+    expect(connect.marksUnknown(SITE)).toBe(true)
+    expect(connect.marksUnknown(OTHER_SITE)).toBe(false)
+  })
+
+  it('is not for a site whose record has a key this build does not know, which may hold a switch-off, and is for another site', async () => {
+    const fixture = await walletFixture()
+    const dir = mkdtempSync(join(tmpdir(), 'wallet-connect-'))
+    blockedDirs.push(dir)
+    writeFileSync(join(dir, CONNECTIONS_FILE), JSON.stringify({ version: 1, records: [{ principal: SITE, code: 'ETH_0_1', connectedAt: 1, how: 'asked', switchedOff: [], paused: true }, { principal: OTHER_SITE, code: 'ETH_0_1', connectedAt: 1, how: 'asked', switchedOff: [] }] }))
+    const connections = createConnections({ dir, triage: fixture.triage, log: () => {} })
+    const connect = createWalletConnect({ service: fixture.service, triage: fixture.triage, connections })
+    expect((await connect.offer(SITE, 'shop.example', WALLET_ROWS, UNLOCKED))?.silent).toBe(false)
+    expect((await connect.offer(OTHER_SITE, 'other.example', WALLET_ROWS, UNLOCKED))?.silent).toBe(true)
+    expect(connect.marksUnknown(SITE)).toBe(true)
+    expect(connect.marksUnknown(OTHER_SITE)).toBe(false)
   })
 
   it('is, for a Level 4 site that asks only for wallet codes, and not when one row is a network or a store of files (the whole plan is then asked)', async () => {

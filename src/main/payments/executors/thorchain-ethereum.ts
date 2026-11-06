@@ -12,7 +12,7 @@ import { readSignedTransaction } from '../../../wallet/eth/eth-signed.js'
 import { MAINNET_CHAIN_ID } from '../../../wallet/eth/tokens.js'
 import { decodeApprove, encodeApprove, encodeDepositWithExpiry, readDepositEvent } from '../../../wallet/eth/thorchain-calls.js'
 import type { ConfirmedLeg, Graces, LegState } from './executor.js'
-import { ALLOWANCE_SENT_FAILURE, failed, isAbsorbing, LegError, NOT_SENT_FAILURE, refuse, refuseFee, sentLately, stampSend, undelivered } from './executor.js'
+import { ALLOWANCE_SENT_FAILURE, failed, isAbsorbing, LegError, NOT_SENT_FAILURE, refuse, refuseFee, refuseFeeBounds, sentLately, stampSend, undelivered } from './executor.js'
 import { advanceEthereum } from './ethereum-transfer.js'
 import { giveBack as giveBackNonces, holdLeg, releaseHold } from './ethereum-holds.js'
 import type { NonceLedger } from './nonce-ledger.js'
@@ -73,7 +73,7 @@ export async function startEthereumDeposit (deps: EthereumDepositDeps, input: Co
   if (await eth.chainId(signal) !== MAINNET_CHAIN_ID) return refuse('the wallet is not on the network of this payment')
   const from = await eth.address(payer, signal)
   const fees = await eth.fees(signal)
-  if (!ethFeesInBounds(fees)) return refuse('the network asks a fee above what Orivon pays')
+  if (!ethFeesInBounds(fees)) return refuseFeeBounds(fees)
   const data = encodeDepositWithExpiry(plan.vault, token, plan.amount, plan.memo, plan.expiration)
   const value = token === null ? plan.amount : 0n
 
@@ -83,7 +83,8 @@ export async function startEthereumDeposit (deps: EthereumDepositDeps, input: Co
   const enough = async (): Promise<void> => {
     margin()
     const [coin, held] = await Promise.all([eth.balance(from, signal), token === null ? Promise.resolve(0n) : eth.tokenBalance(token, from, signal)])
-    if (token === null ? coin < plan.amount + total * fees.maxFeePerGas : held < plan.amount || coin < total * fees.maxFeePerGas) refuseFee()
+    if (token !== null && held < plan.amount) refuseFee('input')
+    if (token === null ? coin < plan.amount + total * fees.maxFeePerGas : coin < total * fees.maxFeePerGas) refuseFee()
   }
 
   return await deps.nonces.exclusive(keyOf(from), async (floor) => {

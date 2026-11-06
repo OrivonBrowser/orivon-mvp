@@ -134,16 +134,17 @@ it('[app:btc-price-0-1-reads-chainlink] the price of bitcoin is the dollars of t
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS * 2)
 
-it('[app:eth-price-0-1-reads-chainlink] the Integrations page lists Chainlink prices under the Ether price and again under the Bitcoin price it also answers, as the one row, with its note and no word of someone else answering', async () => {
+it('[app:eth-price-0-1-reads-chainlink] the Integrations page lists Chainlink prices under the Ether price and again under the Bitcoin price it also answers, as the one row, each saying it uses ETH_NET_0_1_READONLY and no word of someone else answering', async () => {
   const page = await openIntegrations(app, chrome)
   const group = (code: string) => page.locator('section.group', { has: page.locator('h3.group-head', { hasText: code }) })
   const ether = group(ETH_PRICE)
   expect(await ether.locator('.irow .row-name').allTextContents()).toEqual(['Chainlink prices'])
-  expect(await ether.locator('.row-note').allTextContents()).toEqual(['· through your Ethereum node'])
+  expect(await ether.locator('.row-uses').allTextContents()).toEqual(['Uses ETH_NET_0_1_READONLY'])
+  expect(await ether.locator('.row-note').count()).toBe(0)
   expect(await ether.locator('.irow.served-row').count()).toBe(0)
   const bitcoin = group(BTC_PRICE)
   expect(await bitcoin.locator('.irow .row-name').allTextContents()).toEqual(['Chainlink prices'])
-  expect(await bitcoin.locator('.row-note').allTextContents()).toEqual(['· through your Ethereum node'])
+  expect(await bitcoin.locator('.row-uses').allTextContents()).toEqual(['Uses ETH_NET_0_1_READONLY'])
   expect(await bitcoin.locator('.irow.served-row').count()).toBe(1)
   expect(await bitcoin.locator('.drag-grip').count()).toBe(0)
   expect(await bitcoin.locator('.empty-key').count()).toBe(0)

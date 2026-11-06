@@ -117,4 +117,32 @@ describe('decodeContenthash', () => {
   it('refuses a truncated varint', () => {
     expect(decodeContenthash(new Uint8Array([0xe3]))).toEqual({ kind: 'unsupported', protocol: 'malformed' })
   })
+
+  describe('eth:// (an EthFS file)', () => {
+    const POINTER = `0x${'ab'.repeat(20)}`
+    const text = (value: string): Uint8Array => new TextEncoder().encode(value)
+
+    it('reads the UTF-8 text of an eth:// address as the File it names, in lower case', () => {
+      expect(decodeContenthash(text(`eth://${POINTER}`))).toEqual({ kind: 'ethfs', pointer: POINTER })
+      expect(decodeContenthash(text(`eth://0x${'AB'.repeat(20)}`))).toEqual({ kind: 'ethfs', pointer: POINTER })
+    })
+
+    it('reads nothing as another codec when the pointer is wrong: the value is unsupported', () => {
+      const malformed = { kind: 'unsupported', protocol: 'eth (malformed)' }
+      for (const value of [`eth://${POINTER}x`, `eth://${POINTER}/`, `eth://${POINTER}\n`, `eth://${POINTER.slice(0, -2)}`, `eth://${POINTER.replace('0x', '')}`, 'eth://', 'eth://vitalik.eth', `eth://${POINTER}/index.html`]) {
+        expect(decodeContenthash(text(value)), value).toEqual(malformed)
+      }
+      expect(decodeContenthash(new Uint8Array([...text(`eth://${POINTER}`), 0xff]))).toEqual(malformed)
+    })
+
+    it('has the exact prefix or none: ETH://, a truncated prefix and another scheme fall to the codec table', () => {
+      expect(decodeContenthash(text(`ETH://${POINTER}`))).toEqual({ kind: 'unsupported', protocol: '0x45' })
+      expect(decodeContenthash(text(`eth:/${POINTER}`))).toEqual({ kind: 'unsupported', protocol: '0x65' })
+      expect(decodeContenthash(text(`ipfs://${POINTER}`))).toEqual({ kind: 'unsupported', protocol: '0x69' })
+    })
+
+    it('leaves an ENSIP-7 contenthash as it was', () => {
+      expect(decodeContenthash(contenthash(0xe3, dagPb.bytes))).toEqual({ kind: 'ipfs', cid: dagPb.toString() })
+    })
+  })
 })

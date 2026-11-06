@@ -9,7 +9,7 @@ import { node, single } from '../../../payments/facilitators/tests/uniswap-node.
 import { amountInMaxOf } from '../../../payments/facilitators/uniswap-swap.js'
 import { PAYMENTS_PRINCIPAL } from '../../../broker/policy/principal.js'
 import { composeRoutes } from '../../../payments/compose.js'
-import { ASK, BTC as BTC_ASSET, hold, NOW as PLAN_NOW, pair, quoted, quoter, SUPPORTED, USDC } from '../../../payments/tests/fixtures.js'
+import { ASK, BTC as BTC_ASSET, ETH as ETH_ASSET, hold, NOW as PLAN_NOW, pair, quoted, quoter, SUPPORTED, USDC } from '../../../payments/tests/fixtures.js'
 import { MULTICALL3 } from '../../../wallet/eth/eth-token-calls.js'
 import { MAX_OWN_INDEXES, allocateGroup, emptyTriageState } from '../../../wallet/address-groups.js'
 import { createWalletBalances } from '../../wallet/balances.js'
@@ -530,5 +530,112 @@ describe('the nonces a site\'s transaction takes from the payments', () => {
     expect((await timed).nonce).toBe(5)
     expect(asked.length).toBeGreaterThan(0)
     for (const call of asked) expect(call).toEqual({ principal: PAYMENTS_PRINCIPAL, code: 'ETH_NET_0_1_READONLY', fn: 'getTransactionCount', onBehalfOf: SITE })
+  })
+})
+
+describe('what the person holds in Ether for a payment', () => {
+  const PAYING = '0x9858EfFD232B4033E47d90003D41EC34EcaEda94'
+  const SECOND = '0x1111111111111111111111111111111111111111'
+  const USDC_CONTRACT = '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48'
+  const asked: Array<{ code: string, fn: string, args: readonly unknown[] }> = []
+
+  /** A node that holds Ether and USDC at the two addresses it is told of, answers on the chain it is told, and shows the wallet the paying address first. */
+  const node = (held: { readonly chain?: number, readonly ether: Record<string, bigint>, readonly usdc?: Record<string, bigint> }) => (async (_principal: string, code: string, fn: string, args: readonly unknown[]) => {
+    asked.push({ code, fn, args })
+    if (code === 'ETH_0_1' && fn === 'getAddresses') return [PAYING]
+    if (code === 'BTC_NET_0_1_READONLY' && fn === 'getUTXOs') return []
+    if (code !== 'ETH_NET_0_1_READONLY') throw fail('unavailable', 'no')
+    if (fn === 'chainId') return held.chain ?? 1
+    if (fn === 'getBalance') return `0x${(held.ether[String(args[0])] ?? 0n).toString(16)}`
+    if (fn === 'call') {
+      const { data, to } = args[0] as { data: Uint8Array, to: string }
+      if (to.toLowerCase() !== USDC_CONTRACT.toLowerCase()) return { data: new Uint8Array(32) }
+      const holder = `0x${Array.from(data.slice(-20), (byte) => byte.toString(16).padStart(2, '0')).join('')}`
+      const units = Object.entries(held.usdc ?? {}).find(([address]) => address.toLowerCase() === holder)?.[1] ?? 0n
+      return { data: Uint8Array.from({ length: 32 }, (_, at) => Number((units >> BigInt(8 * (31 - at))) & 0xffn)) }
+    }
+    throw fail('unavailable', 'no')
+  }) as never
+
+  async function held (answer: ReturnType<typeof node>, over: Partial<PaymentsOptions> = {}) {
+    const wallet = await walletFixture()
+    const readers = { service: wallet.service, balances: createWalletBalances({} as never) }
+    publishWalletReaders(readers)
+    try {
+      return await services({ readers: () => readers, callInternal: () => answer, triage: wallet.triage.state, ...over }).services.holdings(SITE)
+    } finally {
+      publishWalletReaders(undefined)
+    }
+  }
+
+  it('is the Ether and the tokens of the address every payment is paid from, and not the sum over the main addresses, which a payment cannot spend', async () => {
+    asked.length = 0
+    const holdings = await held(node({ ether: { [PAYING]: 3n * 10n ** 15n, [SECOND]: 10n ** 18n }, usdc: { [PAYING]: 7_000_000n, [SECOND]: 90_000_000n } }))
+    expect(holdings).toEqual([
+      { asset: { code: 'ETH_0_1', asset: 'ETH' }, balance: 3n * 10n ** 15n },
+      { asset: { code: 'ETH_0_1', asset: 'USDC' }, balance: 7_000_000n }
+    ])
+    // Only the paying address is asked, and by the reads an executor makes at its turn: one burst of a few reads, never the twenty addresses of the popover.
+    const balances = asked.filter((call) => call.fn === 'getBalance')
+    expect(balances.map((call) => call.args[0])).toEqual([PAYING])
+  })
+
+  it('leaves out Ether that sits at another address of the person\'s only, so a route that needs it at the paying address is not offered', async () => {
+    asked.length = 0
+    const holdings = await held(node({ ether: { [PAYING]: 0n, [SECOND]: 10n ** 16n } }))
+    expect(holdings).toEqual([])
+    // A route of Bitcoin into Ether and then the Ether to the payee needs the gas of its second leg at the paying address, where there is none.
+    const toEther = quoter('swap', [pair(BTC_ASSET, ETH_ASSET)], (request) => [quoted(request, { input: 100_000n, network: { kind: 'bitcoin', rate: 10 } })])
+    const payment = quoter('pay', [pair(ETH_ASSET, ETH_ASSET)], (request) => [quoted(request, { mechanism: 'transfer', input: request.amount, network: { kind: 'gas', asset: ETH_ASSET, amount: 10n ** 15n } })], ['transfer'])
+    const plan = async (ether: readonly typeof holdings[number][]) => (await composeRoutes({ ask: { unit: { symbol: 'ETH', decimals: 18 }, accepts: [{ asset: ETH_ASSET, amount: '0.1' }] }, supported: SUPPORTED, now: PLAN_NOW, quoters: [toEther, payment], holdings: [hold(BTC_ASSET, 1_000_000n), ...ether], payeeHasCode: async () => false })).routes.map((route) => route.legs.length).sort()
+    expect(await plan(holdings)).toEqual([1])
+    const paid = await held(node({ ether: { [PAYING]: 10n ** 16n, [SECOND]: 0n } }))
+    expect(await plan(paid)).toEqual([1, 2])
+  })
+
+  it('reads the paying address from the wallet itself, through the same door a payment signs from, for a tab and for a background read', async () => {
+    const wallet = await walletFixture()
+    wallet.newTab(4)
+    const ports = services({ callInternal: () => wallet.router.callInternal as never }).services.portsFor(SITE)
+    expect(await ports.eth.address({ origin: SITE, sender: 4 }, NEVER_STOPPED)).toBe(PAYING)
+    expect(await ports.eth.address({ origin: SITE, background: true }, NEVER_STOPPED)).toBe(PAYING)
+  })
+
+  it('counts what the wallet\'s own first address holds, so the address the holdings read and the address a payment signs from are one', async () => {
+    const wallet = await walletFixture()
+    const nodeAnswer = node({ ether: { [PAYING]: 3n * 10n ** 15n, [SECOND]: 10n ** 18n } })
+    const both = (async (principal: string, code: string, fn: string, args: readonly unknown[], options: unknown) =>
+      code === 'ETH_0_1' ? await wallet.router.callInternal(principal, code, fn, args, options as never) : await (nodeAnswer as unknown as (...call: unknown[]) => Promise<unknown>)(principal, code, fn, args)) as never
+    const readers = { service: wallet.service, balances: createWalletBalances({} as never) }
+    publishWalletReaders(readers)
+    try {
+      const holdings = await services({ readers: () => readers, callInternal: () => both, triage: wallet.triage.state }).services.holdings(SITE)
+      expect(holdings).toEqual([{ asset: { code: 'ETH_0_1', asset: 'ETH' }, balance: 3n * 10n ** 15n }])
+    } finally {
+      publishWalletReaders(undefined)
+    }
+  })
+
+  it('asks the light client for the code of a payee on the network it is told, and for mainnet by none', async () => {
+    const reads: Array<{ fn: string, network?: string }> = []
+    const r = services({
+      provenRead: () => async (fn, _args, options) => {
+        reads.push({ fn, ...(options.network === undefined ? {} : { network: options.network }) })
+        return { value: new Uint8Array(), proven: true, block: 1 }
+      }
+    })
+    expect(await r.services.codeAt(SITE, '0x2222222222222222222222222222222222222222', 'sepolia', NEVER_STOPPED)).toBe(false)
+    expect(await r.services.codeAt(SITE, '0x2222222222222222222222222222222222222222', 'mainnet', NEVER_STOPPED)).toBe(false)
+    expect(reads).toEqual([{ fn: 'getCode', network: 'sepolia' }, { fn: 'getCode' }])
+  })
+
+  it('says nothing is known of a payee whose code the light client could not read', async () => {
+    const r = services({ provenRead: () => async () => { throw fail('unavailable', 'no') } })
+    expect(await r.services.codeAt(SITE, '0x2222222222222222222222222222222222222222', 'sepolia', NEVER_STOPPED)).toBeNull()
+  })
+
+  it('holds no Ether when the wallet\'s Ethereum reads are on another chain than the network, since the balance read would be that chain\'s', async () => {
+    expect(await held(node({ chain: 11155111, ether: { [PAYING]: 10n ** 18n } }))).toEqual([])
+    expect(await held(node({ chain: 11155111, ether: { [PAYING]: 10n ** 18n } }), { testNetworks: () => true })).toEqual([{ asset: { code: 'ETH_0_1', asset: 'ETH@sepolia' }, balance: 10n ** 18n }])
   })
 })
