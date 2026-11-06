@@ -5492,6 +5492,8 @@ PT-FX-97-1  The shared copies of libraries are still on disk, and the index is n
   Expected:  Step 1: the list is empty. Step 2: the page title reads "library ok 42 <hash>". Step 3: the .wasm file is there with its size, and beside the index there is an index.json.corrupt. Step 4: index.json is the same as the copy. Step 5: the list shows the library with the site that uses it.
   Failure:   The .wasm file gone in step 3: the sweep took the copies of an index it could not read, and every integration that runs one would have to fetch it again. A new index.json in step 4: the browser wrote over a file it could not read. The title missing in step 2: a site could not load while the store held nothing.
   Evidence:  The listing of the libraries folder before step 1 and after step 3, and a screenshot of the Libraries list in steps 1 and 5, on each system
+  Status:    open
+````
 ### FX-94 The wallet's keystore, key pins, Account (specific) grants and signing log keep every record this build cannot read through every save
 
 ````
