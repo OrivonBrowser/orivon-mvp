@@ -120,7 +120,7 @@ store blocks writes for the run, so the first install or grant does not replace 
 person could mend. `IntegrationsService.blockedFiles()` lists the files; while one is listed `install`, `change` and `uninstall` answer
 `list-unreadable` before anything moves (a removal also when `grants.json` is the one, so no record is left for a reinstall to inherit), an install
 is refused at its plan, before the question, with `blockedWords`, and a record of an address that is not kept is held in memory as it always is.
-The page shows the words over every view and on a Health card, the report note is made at the start and at each refusal, and the way out is true:
+The page shows the words in a banner over every view but Health, whose first card has them with a Report this problem button, the report note is made at the start and at each refusal, and the way out is true:
 the version that wrote the file reads it, and a file moved out of the profile folder is not there at the next start. No grant or choice is made
 "this time only" for these files: an answer that has to be recorded in one is refused, since an install held in memory would leave a row for the next
 start with no record. A restart sets the file aside again without a second copy (a copy of the same bytes is not made twice), and `settlePins` skips
