@@ -85,6 +85,7 @@ export function regtestWallet (api: string, first = 7): RegtestWallet {
     build: async (outputs, _rate, coins) => await psbtFor(outputs, coins),
     send: async (raw) => await esplora.broadcast(raw).catch((error: { failure?: string }) => { throw new PortError(error.failure === 'invalid' ? 'rejected' : 'unavailable') }),
     confirmations: async (txid) => await confirmations(txid),
+    raw: async (txid) => await esplora.txHex(txid),
     outspend: outspendOf(esplora)
   }
 

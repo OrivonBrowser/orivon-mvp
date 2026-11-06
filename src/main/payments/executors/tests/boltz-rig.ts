@@ -13,7 +13,7 @@ import { readSignedBitcoinTransaction } from '../../../../wallet/btc/btc-signed.
 import { readPsbt, viewOutputs } from '../../../../wallet/btc/psbt-inspect.js'
 import { readSpendingTransaction } from '../../../../wallet/btc/swap-spend.js'
 import { finishRefund, inspectSwapRefund, refundDigest } from '../../../../wallet/btc/swap-refund.js'
-import { buildPsbt } from '../../../../wallet/btc/tests/psbt-fixtures.js'
+import { buildPsbt, funding } from '../../../../wallet/btc/tests/psbt-fixtures.js'
 import { confirmedLeg, LegError } from '../executor.js'
 import type { ConfirmedLeg, Payer } from '../executor.js'
 import type { BoltzPorts, ChainCoin } from '../boltz-ports.js'
@@ -32,6 +32,9 @@ export const REFUND_PRIVATE = new Uint8Array(32).fill(9)
 
 const walletKey = Uint8Array.from({ length: 32 }, (_, index) => index + 1)
 const own = p2wpkh(secp256k1.getPublicKey(walletKey, true))
+/** The transaction that holds the coin the wallet funds a lockup from, so that the bytes of a transaction that spends it can be checked against it. */
+const FUNDING_TX = funding([{ script: own.script, amount: 1_000_000n }], 1)
+export const FUNDING_COIN = `${FUNDING_TX.txid}:0`
 const stranger = p2wpkh(secp256k1.getPublicKey(Uint8Array.from({ length: 32 }, (_, index) => index + 60), true))
 export const OWN_ADDRESS = encodeAddress(own.script, 'mainnet') ?? ''
 export const STRANGER_ADDRESS = encodeAddress(stranger.script, 'mainnet') ?? ''
@@ -140,7 +143,7 @@ export function world (over: { network?: 'mainnet' | 'regtest', timeout?: number
   const record = over.account === undefined ? made : { ...made, account: over.account }
   return {
     record, now: NOW, settled: [], kept: record, tip: TIP, rate: 12, word: 'transaction.confirmed', down: false, statusCalls: 0, historyCalls: 0,
-    coins: [{ txid: '11'.repeat(32), index: 0, sats: Number(FUNDS), address: OWN_ADDRESS }], utxos: [], history: [], unmined: [], deposits: [], raws: new Map(), confirmations: new Map(), confirmationsDown: false, outspends: new Map(), outspendDown: false, outspendReads: 0, address: OWN_ADDRESS, addressDown: false,
+    coins: [{ txid: FUNDING_TX.txid, index: 0, sats: Number(FUNDS), address: OWN_ADDRESS }], utxos: [], history: [], unmined: [], deposits: [], raws: new Map([[FUNDING_TX.txid, FUNDING_TX.raw]]), confirmations: new Map(), confirmationsDown: false, outspends: new Map(), outspendDown: false, outspendReads: 0, address: OWN_ADDRESS, addressDown: false,
     sent: [], sendError: null, refundConfirmations: 1, lockupSigns: 0, refundSigns: 0, refundPayers: [], refundPsbts: [], refundPayeePaths: [], refundAnswer: 'sign', fresh: over.fresh, freshAsks: 0, taken: 0, rejected: [], freshMode: over.freshMode ?? 'answer', release: undefined, events: [], updates: [], updateFails: false, logs: [], walletKeyAt: () => secp256k1.getPublicKey(REFUND_PRIVATE, true), signedRefund: undefined
   }
 }
@@ -179,6 +182,10 @@ export function ports (w: World): BoltzPorts {
         if (w.confirmationsDown) throw new PortError('unavailable')
         return w.confirmations.get(txid) ?? null
       },
+      raw: async (txid) => {
+        if (w.confirmationsDown) throw new PortError('unavailable')
+        return w.raws.get(txid) ?? null
+      },
       outspend: async (txid, index) => {
         w.outspendReads += 1
         if (w.outspendDown) throw new PortError('unavailable')
@@ -192,7 +199,7 @@ export function ports (w: World): BoltzPorts {
         w.lockupSigns += 1
         const read = readPsbt(psbt)
         const tx = new Transaction()
-        tx.addInput({ txid: '11'.repeat(32), index: 0, witnessUtxo: { script: own.script, amount: FUNDS } })
+        tx.addInput({ txid: FUNDING_TX.txid, index: 0, witnessUtxo: { script: own.script, amount: FUNDS } })
         for (const view of read === null ? [] : viewOutputs(read)) tx.addOutput({ script: view.script, amount: view.amount })
         tx.sign(walletKey)
         tx.finalize()
@@ -304,3 +311,17 @@ export function claimOf (w: World, lockupTxid: string, vout: number, preimage: U
 }
 
 export { PREIMAGE }
+
+/** A transaction the person's key signed that spends the coin the lockup is funded from, as a node serves it: another payment of the person's, or one made in another wallet with the same seed. */
+export function spenderOf (w: World, options: { readonly key?: Uint8Array } = {}): { readonly txid: string, readonly raw: Uint8Array } {
+  const key = options.key ?? walletKey
+  const script = p2wpkh(secp256k1.getPublicKey(key, true)).script
+  const tx = new Transaction()
+  tx.addInput({ txid: FUNDING_TX.txid, index: 0, witnessUtxo: { script, amount: FUNDS } })
+  tx.addOutput({ script: stranger.script, amount: FUNDS - 5_000n })
+  tx.sign(key)
+  tx.finalize()
+  const raw = tx.extract()
+  w.raws.set(tx.id, raw)
+  return { txid: tx.id, raw }
+}

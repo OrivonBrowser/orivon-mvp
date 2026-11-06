@@ -4,12 +4,12 @@ import { hexToBytes } from '@noble/hashes/utils.js'
 import { describe, expect, it } from 'vitest'
 import { BITCOIN_ASSET } from '../../../../payments/assets.js'
 import { readSpendingTransaction } from '../../../../wallet/btc/swap-spend.js'
-import { MEMPOOL_GIVE_UP_MS } from '../bitcoin-transfer.js'
-import { isUnresolvedSend, MAY_ARRIVE_FAILURE, REFUSAL_GRACE_MS, SPEND_READ_STEP_MS, SUPERSEDED_CONFIRMATIONS, SUPERSEDED_FAILURE } from '../executor.js'
+import { advanceBitcoin, MEMPOOL_GIVE_UP_MS, startBitcoin } from '../bitcoin-transfer.js'
+import { createGraces, isUnresolvedSend, MAY_ARRIVE_FAILURE, REFUSAL_GRACE_MS, SPEND_READ_STEP_MS, SUPERSEDED_CONFIRMATIONS, SUPERSEDED_FAILURE } from '../executor.js'
 import type { LegState } from '../executor.js'
 import { PortError } from '../ports.js'
 import { NOT_REPLACING_REFUSAL, UNRESOLVED_REFUSAL } from '../unresolved-sends.js'
-import { ask, BTC_PAYEE, fundedCoin, NOW, rig } from './rig.js'
+import { ask, BTC_PAYEE, fundedCoin, NOW, rig, spenderOf } from './rig.js'
 
 const AMOUNT = 250_000n
 
@@ -43,27 +43,68 @@ const COIN = `${fundedCoin(1).txid}:0`
 const OTHER = 'aa'.repeat(32)
 
 describe('a Bitcoin send that was tried, when a block holds another transaction that spends its coin', () => {
-  it('is ended with words that say it can no longer be mined', async () => {
+  it('is ended with words that say it can no longer be mined, when the spender is proved to be the person\'s', async () => {
     const { r, executor, state } = await timedOut()
     r.btc.world.sendError = new PortError('rejected')
-    r.btc.world.outspends.set(COIN, { spent: true, txid: OTHER, confirmations: SUPERSEDED_CONFIRMATIONS })
+    r.btc.world.outspends.set(COIN, { spent: true, txid: spenderOf(r.btc.world, fundedCoin(1)).txid, confirmations: SUPERSEDED_CONFIRMATIONS })
     r.clock.now = NOW + REFUSAL_GRACE_MS + 1
     const ended = await executor.advance(state, r.signal)
     expect(ended).toMatchObject({ phase: 'failed', failure: SUPERSEDED_FAILURE })
     expect(ended.failure).toMatch(/can no longer be mined/)
+    expect(ended.ending).toBe('superseded')
     expect(isUnresolvedSend(ended)).toBe(false)
   })
 
   it.each([
+    ['nothing proves the spender: it is not a payment of this wallet and its bytes carry no signature for the coin', () => ({ txid: OTHER }), SUPERSEDED_CONFIRMATIONS],
+    ['the spender is signed with another key', (r: ReturnType<typeof rig>) => spenderOf(r.btc.world, fundedCoin(1), { key: Uint8Array.from({ length: 32 }, (_, at) => at + 90) }), SUPERSEDED_CONFIRMATIONS],
+    ['the signature of the spender does not verify', (r: ReturnType<typeof rig>) => spenderOf(r.btc.world, fundedCoin(1), { corrupt: true }), SUPERSEDED_CONFIRMATIONS],
+    ['the spender is the person\'s and fewer blocks than SUPERSEDED_CONFIRMATIONS hold it', (r: ReturnType<typeof rig>) => spenderOf(r.btc.world, fundedCoin(1)), SUPERSEDED_CONFIRMATIONS - 1]
+  ])('waits, and is never ended, when %s', async (_name, make, confirmations) => {
+    const { r, executor, state } = await timedOut()
+    r.btc.world.sendError = new PortError('rejected')
+    r.btc.world.outspends.set(COIN, { spent: true, txid: make(r).txid, confirmations })
+    r.clock.now = NOW + REFUSAL_GRACE_MS + 1
+    expect((await executor.advance(state, r.signal)).phase).toBe('signed')
+    // It goes on being waited on until the three days are over, and then it says it may still arrive.
+    r.clock.now = NOW + MEMPOOL_GIVE_UP_MS + 1
+    expect(await executor.advance(state, r.signal)).toMatchObject({ phase: 'failed', ending: 'may-arrive' })
+  })
+
+  it.each([
     ['too few blocks lie on it', { spent: true as const, txid: OTHER, confirmations: SUPERSEDED_CONFIRMATIONS - 1 }],
-    ['it is only in a mempool', { spent: true as const, txid: OTHER, confirmations: 0 }],
-    ['the node does not know the transaction the coin is in', null]
+    ['it is only in a mempool', { spent: true as const, txid: OTHER, confirmations: 0 }]
   ])('waits when %s', async (_name, spend) => {
     const { r, executor, state } = await timedOut()
     r.btc.world.sendError = new PortError('rejected')
     r.btc.world.outspends.set(COIN, spend)
     r.clock.now = NOW + REFUSAL_GRACE_MS + 1
     expect((await executor.advance(state, r.signal)).phase).toBe('signed')
+  })
+
+  it('does not take the answer of a node that does not know the transaction the coin is in for an unspent coin: it waits, and ends once the node knows what spends it', async () => {
+    const { r, executor, state } = await timedOut()
+    r.btc.world.sendError = new PortError('rejected')
+    r.btc.world.outspends.set(COIN, null)
+    r.clock.now = NOW + REFUSAL_GRACE_MS + 1
+    expect((await executor.advance(state, r.signal)).phase).toBe('signed')
+    expect(r.btc.world.outspendReads).toBe(1)
+    // The node learns the transaction the coin is in and what spent it: the read made while it knew nothing settled nothing.
+    r.btc.world.outspends.set(COIN, { spent: true, txid: spenderOf(r.btc.world, fundedCoin(1)).txid, confirmations: SUPERSEDED_CONFIRMATIONS })
+    r.clock.now += SPEND_READ_STEP_MS
+    expect(await executor.advance(state, r.signal)).toMatchObject({ phase: 'failed', ending: 'superseded' })
+  })
+
+  it('is ended by a coin it spends even when the node knows nothing of another coin it spends', async () => {
+    const r = rig()
+    const executor = r.executor()
+    const state = await executor.start(await r.confirm(ask(BITCOIN_ASSET, AMOUNT), BTC_PAYEE), r.signal)
+    r.btc.world.sendError = new PortError('unknown')
+    const tried = await executor.advance(state, r.signal)
+    r.btc.world.sendError = new PortError('rejected')
+    r.btc.world.outspends.set(COIN, { spent: true, txid: spenderOf(r.btc.world, fundedCoin(1)).txid, confirmations: SUPERSEDED_CONFIRMATIONS })
+    r.clock.now = NOW + REFUSAL_GRACE_MS + 1
+    expect((await executor.advance(tried, r.signal)).ending).toBe('superseded')
   })
 
   it('waits when the node cannot say what spends the coin, and when it says the coin is spent by this very transaction', async () => {
@@ -99,8 +140,24 @@ describe('a Bitcoin send that was tried, when a block holds another transaction 
     r.clock.now = NOW + REFUSAL_GRACE_MS + 1
     expect(await executor.abandon?.(state, r.signal)).toEqual(state)
     r.clock.now += SPEND_READ_STEP_MS
-    r.btc.world.outspends.set(COIN, { spent: true, txid: OTHER, confirmations: SUPERSEDED_CONFIRMATIONS })
+    r.btc.world.outspends.set(COIN, { spent: true, txid: spenderOf(r.btc.world, fundedCoin(1)).txid, confirmations: SUPERSEDED_CONFIRMATIONS })
     expect(await executor.abandon?.(state, r.signal)).toMatchObject({ phase: 'failed', failure: SUPERSEDED_FAILURE })
+  })
+
+  it('forgets the read of what spends its coins once it is shown, so that the record of a send that is over does not stay for the life of the process', async () => {
+    const r = rig()
+    const graces = createGraces(() => r.clock.now, () => r.clock.now)
+    const deps = { now: () => r.clock.now, graces, btc: r.btc.port, sign: { ...r.eth.sign, ...r.btc.sign } }
+    const signed = await startBitcoin(deps, await r.confirm(ask(BITCOIN_ASSET, AMOUNT), BTC_PAYEE), r.signal)
+    r.btc.world.sendError = new PortError('unknown')
+    const tried = await advanceBitcoin(deps, signed, r.signal)
+    r.btc.world.sendError = new PortError('rejected')
+    r.clock.now = NOW + REFUSAL_GRACE_MS + 1
+    expect((await advanceBitcoin(deps, tried, r.signal)).phase).toBe('signed')
+    expect(graces.spendReads.has(tried.txid)).toBe(true)
+    r.btc.world.confirmations.set(tried.txid, 0)
+    expect((await advanceBitcoin(deps, tried, r.signal)).phase).toBe('confirming')
+    expect(graces.spendReads.has(tried.txid)).toBe(false)
   })
 })
 
@@ -112,7 +169,7 @@ describe('a Bitcoin send the network did not show for three days', () => {
     expect((await executor.advance(state, r.signal)).phase).toBe('signed')
     r.clock.now = NOW + MEMPOOL_GIVE_UP_MS + 1
     const given = await executor.advance(state, r.signal)
-    expect(given).toMatchObject({ phase: 'failed', failure: MAY_ARRIVE_FAILURE })
+    expect(given).toMatchObject({ phase: 'failed', failure: MAY_ARRIVE_FAILURE, ending: 'may-arrive' })
     expect(given.failure).toMatch(/may still arrive, and if it does it is this payment/)
     expect(isUnresolvedSend(given)).toBe(true)
   })

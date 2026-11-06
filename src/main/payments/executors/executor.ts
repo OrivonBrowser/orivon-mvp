@@ -87,6 +87,10 @@ export interface LegState {
   readonly seenAt?: number
   /** Why the leg failed, in Orivon's own words. */
   readonly failure?: string
+  /** What the leg's end is, as a fixed code: what is kept and what is watched after the end is decided by this, never by the words of `failure`. */
+  readonly ending?: Ending
+  /** When the first send of these bytes was about to be tried, kept on disk before it was: a leg that has this and no `broadcastAt` at a launch may have been sent. */
+  readonly intentAt?: number
   /** What the leg delivered to its destination once `done`, in base units of its `to` asset: what a later leg is quoted against, never the quote. */
   readonly delivered?: string
   /** How far the network's confirmations are, for the line "waiting for 2 of 3 confirmations". */
@@ -115,9 +119,11 @@ export interface LegExecutor {
    */
   release?: (state: LegState) => void
   /**
-   * Only on an executor whose failed leg can still hold coins that come back by the person's own signature (a swap whose lockup was given up): one read of the chain
-   * for such a leg, with no time limit. Returns the leg `refund-pending` when the coins are there and a block has them, `refunded` or `done` when the chain shows how they left,
-   * `failed` with other words when something else spent them, and the leg as it is while there is nothing to do. It signs nothing: the refund the runner then runs asks the person.
+   * Only on an executor whose failed leg is kept and read again with no limit of time: a Bitcoin send given up as one that may still arrive (`may-arrive`), and a swap whose lockup
+   * was given up and whose coins come back by the person's own signature (`watched-lockup`). One read of the chain for such a leg. For a send: `confirming` when a node shows it,
+   * `failed` as `superseded` when a coin it spends is proved spent by another of the person's transactions, and the leg as it is otherwise. For a lockup: `refund-pending` when the
+   * coins are there and a block has them, `refunded` or `done` when the chain shows how they left, `failed` with other words when something else spent them or the swap is no
+   * longer kept, and the leg as it is while there is nothing to do. It signs nothing: the refund the runner then runs asks the person.
    */
   watch?: (state: LegState, signal: AbortSignal) => Promise<LegState>
   /**
@@ -167,6 +173,14 @@ export class RefundAccountError extends LegError {
   constructor (readonly account?: string) { super('unavailable', 'the Account this swap was made with is not the main Bitcoin Account') }
 }
 
+/**
+ * A Bitcoin payment was not made because of an earlier send from the same address that may still be mined, whose coins the new payment could not be built against: the network has
+ * shown that send since (`arrived`), or nothing can be read about it. Nothing of the new payment was signed.
+ */
+export class UnresolvedSendError extends LegError {
+  constructor (readonly arrived: boolean, reason: string) { super('refused', reason) }
+}
+
 export const refuse = (reason: string): never => { throw new LegError('refused', reason) }
 
 export const failed = (state: LegState, failure: string): LegState => ({ ...state, phase: 'failed', failure })
@@ -192,17 +206,40 @@ export const MAY_ARRIVE_FAILURE = 'the network did not show the transaction for 
 /** Why a Boltz lockup is given up when the chain never showed it: the swap is kept and watched, and its coins are taken back if they appear. */
 export const WATCHED_LOCKUP_FAILURE = 'the coins were not on the chain three days after they were last seen; the swap is kept and watched, and the coins are taken back if they appear'
 
-/** Whether a failed leg holds a Bitcoin transaction that was sent and may still be mined: one given up after three days. */
-export const isUnresolvedSend = (state: LegState): boolean => state.network === 'bitcoin' && state.phase === 'failed' && state.failure === MAY_ARRIVE_FAILURE
-
 /** Why a watched lockup is let go: the chain shows its coins spent without the preimage of the invoice and without this wallet's refund, which nothing here can attribute or undo. */
 export const LOCKUP_SPENT_ELSEWHERE_FAILURE = 'the coins of the lockup were spent by a transaction that shows neither the preimage of the invoice nor this wallet\'s refund (the service may have taken them another way); the watch has ended'
 
 /** Why a watched lockup is let go: a block holds the refund that was signed with this wallet's key, so the coins are back. */
 export const LOCKUP_REFUNDED_FAILURE = 'a refund signed with this wallet\'s key took the coins of the lockup back; the watch has ended'
 
+/** Why a watch ends when its swap is not kept any more or its record does not match the lockup: nothing reads the chain for it. */
+export const WATCH_ENDED_FAILURE = 'the record of the swap is gone or does not match the lockup, so the chain is no longer read for the coins of the lockup; the watch has ended'
+
+/**
+ * The ends of a leg that something is done about afterwards, each a fixed code. `superseded`: a coin the send spends was spent by a transaction a block has.
+ * `may-arrive`: a send the network did not show for three days, kept and read until it shows. `watched-lockup`: a lockup the chain did not show, whose swap is kept and read.
+ * `lockup-refunded`, `lockup-spent-elsewhere` and `watch-ended` are the ends of that watch.
+ */
+export const ENDINGS = ['superseded', 'may-arrive', 'watched-lockup', 'lockup-refunded', 'lockup-spent-elsewhere', 'watch-ended'] as const
+export type Ending = (typeof ENDINGS)[number]
+
+const ENDING_WORDS: Readonly<Record<Ending, string>> = {
+  superseded: SUPERSEDED_FAILURE,
+  'may-arrive': MAY_ARRIVE_FAILURE,
+  'watched-lockup': WATCHED_LOCKUP_FAILURE,
+  'lockup-refunded': LOCKUP_REFUNDED_FAILURE,
+  'lockup-spent-elsewhere': LOCKUP_SPENT_ELSEWHERE_FAILURE,
+  'watch-ended': WATCH_ENDED_FAILURE
+}
+
+/** The leg failed, as one of the ends that are kept or watched; its words are Orivon's own for that end. */
+export const endedAs = (state: LegState, ending: Ending): LegState => ({ ...state, phase: 'failed', failure: ENDING_WORDS[ending], ending })
+
+/** Whether a failed leg holds a Bitcoin transaction that was sent and may still be mined: one given up after three days. */
+export const isUnresolvedSend = (state: LegState): boolean => state.network === 'bitcoin' && state.phase === 'failed' && state.ending === 'may-arrive'
+
 /** Whether a failed leg holds the lockup of a swap that is kept and watched. */
-export const isWatchedLockup = (state: LegState): boolean => state.network === 'bitcoin' && state.phase === 'failed' && state.failure === WATCHED_LOCKUP_FAILURE
+export const isWatchedLockup = (state: LegState): boolean => state.network === 'bitcoin' && state.phase === 'failed' && state.ending === 'watched-lockup'
 
 /** How often the chain is read for a lockup that was given up and whose swap is kept, besides at the start of each launch. *Provisional*: an hour is slow enough to cost the nodes little and fast enough that coins found late wait on the next read for less than the person would notice. */
 export const WATCH_INTERVAL_MS = 3_600_000
@@ -256,7 +293,11 @@ export function sentLately (state: LegState, graces: Graces): boolean {
   return wall || monotonic
 }
 
-/** Whether a send of this leg was recorded: kept in the file, or tried in this process before the file was written. A leg for which none was is a leg that never left. */
-export const sendRecorded = (state: LegState, graces: Graces): boolean => state.broadcastAt !== undefined || state.seenAt !== undefined || graces.sends.has(state.txid)
+/**
+ * Whether a send of this leg was recorded: kept in the file, tried in this process before the file was written, or about to be tried by an earlier launch (the intent kept on disk
+ * before the first send is a send that may have left, whatever the file says after it). A leg for which none was is a leg that never left.
+ */
+export const sendRecorded = (state: LegState, graces: Graces): boolean =>
+  state.broadcastAt !== undefined || state.seenAt !== undefined || graces.sends.has(state.txid) || (state.intentAt !== undefined && state.intentAt < graces.startedAt)
 
 export const isAbsorbing = (phase: LegPhase): boolean => phase === 'done' || phase === 'failed'

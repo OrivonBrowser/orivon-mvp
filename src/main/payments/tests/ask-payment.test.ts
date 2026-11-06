@@ -6,7 +6,7 @@ import type { Leg, QuotedLeg } from '../../../payments/types.js'
 import type { Confirmation, PaymentHold } from '../../shell/confirm-sheet/ask-confirmation.js'
 import type { ConfirmAnswer, ConfirmSpec } from '../../shell/confirm-sheet/confirm-spec.js'
 import type { PaymentBody, PaymentControl } from '../../shell/confirm-sheet/payment-body.js'
-import { AMOUNTS_CHANGED_WORDS, DEADLINE_PASSED_WORDS, NO_ROUTE_WORDS, NOT_PREPARED_WORDS, NOT_READY_WORDS, NOT_STARTED_WORDS, PRICE_CHANGED_WORDS, REFRESH_MARGIN_MS, TOO_LATE_WORDS, createPaymentSheet } from '../ask-payment.js'
+import { AMOUNTS_CHANGED_WORDS, DEADLINE_PASSED_WORDS, KEPT_FULL_WORDS, NO_ROUTE_WORDS, NOT_PREPARED_WORDS, NOT_READY_WORDS, NOT_STARTED_WORDS, PRICE_CHANGED_WORDS, REFRESH_MARGIN_MS, TOO_LATE_WORDS, createPaymentSheet } from '../ask-payment.js'
 import type { AskPaymentDeps } from '../ask-payment.js'
 import { readOffer } from '../pay-offer.js'
 import type { PaymentSheetInput, PaymentSheetResult } from '../pay-sheet.js'
@@ -80,12 +80,12 @@ function setup (options: { rules?: Partial<PaymentRules>, now?: { at: number }, 
   const holds: Array<{ released: number, navigated: boolean, stepWords: () => string | undefined }> = []
   const begun: ConfirmedPayment[] = []
   const changes: Array<() => void> = []
-  const state = { icon: 'asking' as string, status: 'running' as string, beginFails: false, facilitatorsDown: false, txid: '0xabc' as string | undefined, preimage: undefined as string | undefined, outcome: 'paid' as 'paid' | 'failed', ends: false, end: () => {}, stillOn: true, now: undefined as string | undefined }
+  const state = { icon: 'asking' as string, status: 'running' as string, beginFails: false, beginKept: false, facilitatorsDown: false, txid: '0xabc' as string | undefined, preimage: undefined as string | undefined, outcome: 'paid' as 'paid' | 'failed', ends: false, end: () => {}, stillOn: true, now: undefined as string | undefined }
   const ending = new Promise<void>((resolve) => { state.end = resolve })
   const runner = {
     begin: (payment: ConfirmedPayment): BeginResult => {
       begun.push(payment)
-      return state.beginFails ? { ok: false, reason: 'busy' } : { ok: true, id: 'pay-1', outcome: state.ends ? ending.then(() => state.outcome) : Promise.resolve(state.outcome), txid: Promise.resolve(state.txid), preimage: Promise.resolve(state.preimage) }
+      return state.beginFails ? { ok: false, reason: 'busy', ...(state.beginKept ? { kept: true as const } : {}) } : { ok: true, id: 'pay-1', outcome: state.ends ? ending.then(() => state.outcome) : Promise.resolve(state.outcome), txid: Promise.resolve(state.txid), preimage: Promise.resolve(state.preimage) }
     },
     view: () => ({ items: [{ id: 'pay-1', status: state.status, legs: [{ icon: state.icon }], ...(state.now === undefined ? {} : { now: state.now }) }] }),
     onChange: (listener: () => void) => { changes.push(listener); return () => { changes.splice(changes.indexOf(listener), 1) } }
@@ -405,6 +405,20 @@ describe('Pay', () => {
     made.opens[0]?.answer('confirm')
     await made.until(() => made.opens.length > 1)
     expect(made.opens[1]?.payment.frame().body.notice).toBe(NOT_STARTED_WORDS)
+    made.opens[1]?.answer('reject')
+    await result
+  })
+
+  it('says that no stopped payment can be dropped, and what to dismiss, when the file is full of payments that keep a send or a swap', async () => {
+    const made = setup()
+    made.state.beginFails = true
+    made.state.beginKept = true
+    const { result, pay } = await asked(made)
+    ;(made.opens[0] as Opened).payment.pay(pay)
+    made.opens[0]?.answer('confirm')
+    await made.until(() => made.opens.length > 1)
+    expect(made.opens[1]?.payment.frame().body.notice).toBe(KEPT_FULL_WORDS)
+    expect(KEPT_FULL_WORDS).not.toBe(NOT_STARTED_WORDS)
     made.opens[1]?.answer('reject')
     await result
   })

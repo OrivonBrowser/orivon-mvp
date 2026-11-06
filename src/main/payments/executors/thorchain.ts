@@ -8,10 +8,10 @@ import { limitOf, swapMemo } from '../../../payments/facilitators/thorchain-memo
 import { THORCHAIN_ID } from '../../../payments/facilitators/thorchain.js'
 import type { SwapQuoteRequest } from '../../../payments/clients/thornode.js'
 import type { BtcNetwork } from '../../../wallet/btc/btc-address.js'
-import { abandonBitcoin } from './bitcoin-transfer.js'
+import { abandonBitcoin, watchSend } from './bitcoin-transfer.js'
 import { adoptEthereum } from './ethereum-transfer.js'
 import type { ConfirmedLeg, LegExecutor, LegState } from './executor.js'
-import { createGraces, failed, isAbsorbing, isConfirmedLeg, LegError, refuse, sendRecorded, undelivered } from './executor.js'
+import { createGraces, endedAs, failed, isAbsorbing, isConfirmedLeg, LegError, refuse, sendRecorded, undelivered } from './executor.js'
 import { createNonceLedger } from './nonce-ledger.js'
 import type { NonceLedger } from './nonce-ledger.js'
 import { advanceSwap } from './thorchain-outbound.js'
@@ -104,7 +104,7 @@ export function createThorchainExecutor (deps: ThorchainExecutorDeps): LegExecut
     if (state.network === 'ethereum') return await advanceEthereumDeposit(ethereumFor(ports), state, signal)
     const doubt = await bitcoinDepositRefusal(bitcoinFor(ports), state, signal)
     if (doubt !== undefined) {
-      const ended: ThorchainState = 'stop' in doubt ? { ...failed(state, doubt.stop), swap: state.swap } : state
+      const ended: ThorchainState = 'stop' in doubt ? { ...(doubt.ending === undefined ? failed(state, doubt.stop) : endedAs(state, doubt.ending)), swap: state.swap } : state
       return ended
     }
     const held = await advanceBitcoinDeposit(bitcoinFor(ports), state, signal)
@@ -154,6 +154,11 @@ export function createThorchainExecutor (deps: ThorchainExecutorDeps): LegExecut
       if (!isThorchainState(state)) return
       if (state.network === 'bitcoin') unresolved.forget(state.txid)
       releaseHold(nonces, state, graces)
+    },
+    async watch (state, signal) {
+      if (!isThorchainState(state) || state.network !== 'bitcoin') return state
+      const next: ThorchainState = { ...await watchSend({ now: deps.now, graces, btc: deps.portsFor(state.payer).btc, unresolved }, state, signal), swap: state.swap }
+      return next
     }
   }
 }

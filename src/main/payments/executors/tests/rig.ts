@@ -9,7 +9,7 @@ import type { Facilitator } from '../../../../payments/facilitator.js'
 import { createDirectTransferFacilitator } from '../../../../payments/facilitators/direct-transfer.js'
 import type { AssetRef, LegRequest } from '../../../../payments/types.js'
 import { encodeAddress } from '../../../../wallet/btc/btc-address.js'
-import { buildPsbt, funding } from '../../../../wallet/btc/tests/psbt-fixtures.js'
+import { funding } from '../../../../wallet/btc/tests/psbt-fixtures.js'
 import { readPsbt, viewInputsForFee, viewOutputs } from '../../../../wallet/btc/psbt-inspect.js'
 import { TRANSFER_TOPIC } from '../../../../wallet/eth/eth-token-calls.js'
 import { createDirectTransferExecutor } from '../direct-transfer.js'
@@ -124,6 +124,12 @@ export function fundedCoin (salt: number, sats = Number(BTC_FUNDS)): Coin {
 export interface BtcWorld {
   rate: number | null
   coins: Coin[]
+  /** The coins the wallet spends from those it is given, for a payment of `needed` satoshis: the first one unless a test says otherwise. A wallet that cannot cover `needed` with them refuses. */
+  pick: (coins: readonly Coin[], needed: bigint) => readonly Coin[]
+  /** The whole transaction by its id, for the reads of a spender and of the transactions it spends from. */
+  raws: Map<string, Uint8Array>
+  /** While on, the node cannot say whether it knows a transaction, and cannot hand over its bytes. */
+  readDown: boolean
   /** The made-up transaction each coin of `coins` is an output of, by its id: `build` spends the first coin it is given, with that transaction as its proof. */
   salts: Map<string, number>
   feeSats: bigint
@@ -147,7 +153,7 @@ export interface BtcWorld {
 
 export function btcWorld (): { world: BtcWorld, port: BtcPort, sign: Pick<SignPort, 'bitcoin'> } {
   const world: BtcWorld = {
-    rate: 12, coins: [fundedCoin(1)], salts: new Map([[fundedCoin(1).txid, 1], [fundedCoin(2).txid, 2]]), feeSats: 2_000n, sent: [], attempts: [], signs: 0,
+    rate: 12, coins: [fundedCoin(1)], pick: (coins) => coins.slice(0, 1), raws: new Map(), readDown: false, salts: new Map([[fundedCoin(1).txid, 1], [fundedCoin(2).txid, 2]]), feeSats: 2_000n, sent: [], attempts: [], signs: 0,
     confirmations: new Map(), outspends: new Map(), outspendDown: false, outspendReads: 0, sendError: null, declines: false, changeAddress: BTC_ADDRESS, payTo: (script) => script, tamperOutputs: (outputs) => outputs
   }
   const port: BtcPort = {
@@ -158,13 +164,17 @@ export function btcWorld (): { world: BtcWorld, port: BtcPort, sign: Pick<SignPo
       const paid = outputs.reduce((sum, output) => sum + BigInt(output.amountSats), 0n)
       const first = outputs[0]
       const destination = first === undefined ? other.script : world.payTo(other.script)
-      const spent = coins[0]
-      const funds = spent === undefined ? BTC_FUNDS : BigInt(spent.sats)
-      const built = buildPsbt(
-        [{ script: own.script, amount: funds, proof: true }],
-        [{ script: destination, amount: paid }, { script: own.script, amount: funds - paid - world.feeSats }],
-        { salt: spent === undefined ? 1 : world.salts.get(spent.txid) ?? 1 }
-      )
+      const spent = world.pick(coins, paid)
+      const funds = spent.length === 0 ? BTC_FUNDS : spent.reduce((sum, coin) => sum + BigInt(coin.sats), 0n)
+      if (funds < paid + world.feeSats) throw new LegError('refused', 'the wallet cannot cover the payment from these coins')
+      const tx = new Transaction({ allowUnknownOutputs: true, allowUnknownInputs: true, lockTime: 0, disableScriptCheck: true })
+      for (const coin of spent.length === 0 ? [fundedCoin(1)] : spent) {
+        const made = funding([{ script: own.script, amount: BigInt(coin.sats) }], world.salts.get(coin.txid) ?? 1)
+        tx.addInput({ txid: made.txid, index: 0, sequence: 0xfffffffd, witnessUtxo: { script: own.script, amount: BigInt(coin.sats) }, nonWitnessUtxo: made.raw })
+      }
+      tx.addOutput({ script: destination, amount: paid })
+      tx.addOutput({ script: own.script, amount: funds - paid - world.feeSats })
+      const built = { bytes: tx.toPSBT(0) }
       return { psbt: built.bytes, changeAddress: world.changeAddress }
     },
     send: async (raw) => {
@@ -173,7 +183,14 @@ export function btcWorld (): { world: BtcWorld, port: BtcPort, sign: Pick<SignPo
       world.sent.push(raw)
       return 'accepted'
     },
-    confirmations: async (txid) => world.confirmations.get(txid) ?? null,
+    confirmations: async (txid) => {
+      if (world.readDown) throw new PortError('unavailable')
+      return world.confirmations.get(txid) ?? null
+    },
+    raw: async (txid) => {
+      if (world.readDown) throw new PortError('unavailable')
+      return world.raws.get(txid) ?? null
+    },
     outspend: async (txid, index) => {
       world.outspendReads += 1
       if (world.outspendDown) throw new PortError('unavailable')
@@ -186,9 +203,9 @@ export function btcWorld (): { world: BtcWorld, port: BtcPort, sign: Pick<SignPo
       world.signs += 1
       if (world.declines) throw new LegError('declined', 'the person closed the sheet')
       const read = readPsbt(psbt)
-      const spent = read === null ? undefined : viewInputsForFee(read)[0]
+      const spent = read === null ? [] : viewInputsForFee(read)
       const tx = new Transaction()
-      tx.addInput({ txid: spent?.outpoint.split(':')[0] ?? '11'.repeat(32), index: 0, witnessUtxo: { script: own.script, amount: spent?.amount ?? BTC_FUNDS } })
+      for (const view of spent.length === 0 ? [undefined] : spent) tx.addInput({ txid: view?.outpoint.split(':')[0] ?? '11'.repeat(32), index: Number(view?.outpoint.split(':')[1] ?? 0), witnessUtxo: { script: own.script, amount: view?.amount ?? BTC_FUNDS } })
       for (const output of world.tamperOutputs(read === null ? [] : viewOutputs(read).map((view) => ({ script: view.script, amount: view.amount })))) tx.addOutput({ script: output.script, amount: output.amount })
       tx.sign(btcKey)
       tx.finalize()
@@ -196,6 +213,58 @@ export function btcWorld (): { world: BtcWorld, port: BtcPort, sign: Pick<SignPo
     }
   }
   return { world, port, sign }
+}
+
+/** A coin of the paying address of `sats` satoshis that the wallet's fake can build from: its made-up funding transaction is the one `salt` names. */
+export function coinOf (world: BtcWorld, salt: number, sats: number): Coin {
+  const coin = fundedCoin(salt, sats)
+  world.salts.set(coin.txid, salt)
+  world.raws.set(coin.txid, funding([{ script: own.script, amount: BigInt(sats) }], salt).raw)
+  return coin
+}
+
+export interface Spender {
+  readonly txid: string
+  readonly raw: Uint8Array
+}
+
+/**
+ * A transaction that spends `coin` and pays someone else, as an earlier payment of this wallet or another wallet with the same seed would make it, and the node serves its bytes
+ * and the bytes of the transaction the coin is an output of. `key` signs with another key, `corrupt` spoils the signature after it was made, `amount` tells two apart.
+ */
+export function spenderOf (world: BtcWorld, coin: Coin, options: { readonly key?: Uint8Array, readonly corrupt?: boolean, readonly amount?: bigint } = {}): Spender {
+  const key = options.key ?? btcKey
+  const script = p2wpkh(secp256k1.getPublicKey(key, true)).script
+  const tx = new Transaction()
+  tx.addInput({ txid: coin.txid, index: coin.index, witnessUtxo: { script, amount: BigInt(coin.sats) } })
+  tx.addOutput({ script: other.script, amount: options.amount ?? BigInt(coin.sats) - 5_000n })
+  tx.sign(key)
+  tx.finalize()
+  const raw = tx.extract()
+  const signature = tx.getInput(0).finalScriptWitness?.[0]
+  let served = raw
+  if (options.corrupt === true && signature !== undefined) {
+    let at = 0
+    while (at + signature.length <= raw.length && !signature.every((byte, offset) => raw[at + offset] === byte)) at += 1
+    served = Uint8Array.from(raw)
+    served[at + 10] = (served[at + 10] ?? 0) ^ 0xff
+  }
+  world.raws.set(tx.id, served)
+  if (!world.raws.has(coin.txid)) world.raws.set(coin.txid, funding([{ script: own.script, amount: BigInt(coin.sats) }], world.salts.get(coin.txid) ?? 1).raw)
+  return { txid: tx.id, raw: served }
+}
+
+/** What a wallet does that spends every coin it is given, and one that spends the largest first until they cover the payment and its fee. */
+export const pickAll = (coins: readonly Coin[]): readonly Coin[] => coins
+export const pickLargestFirst = (world: BtcWorld) => (coins: readonly Coin[], needed: bigint): readonly Coin[] => {
+  const picked: Coin[] = []
+  let total = 0n
+  for (const coin of [...coins].sort((a, b) => b.sats - a.sats)) {
+    if (total >= needed + world.feeSats) break
+    picked.push(coin)
+    total += BigInt(coin.sats)
+  }
+  return picked
 }
 
 export interface Rig {

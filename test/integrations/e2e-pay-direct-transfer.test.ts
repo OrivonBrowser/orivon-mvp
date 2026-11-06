@@ -132,6 +132,7 @@ const btcPorts: BtcPort = {
     if (status === null) return null
     return status.confirmed && status.height !== null ? (await client.tip()) - status.height + 1 : 0
   },
+  raw: async (txid) => await (esplora as EsploraClient).txHex(txid),
   outspend: async (txid, index) => await outspendOf(esplora as EsploraClient)(txid, index, new AbortController().signal)
 }
 

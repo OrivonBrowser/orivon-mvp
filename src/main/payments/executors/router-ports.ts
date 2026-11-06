@@ -206,6 +206,10 @@ export function createRouterPorts (deps: RouterPortsDeps): (origin: string) => P
         const found = await read(BTC_READ, 'getTransaction', [txid], signal) as { confirmations?: unknown } | null
         return found === null ? null : integer(found.confirmations)
       },
+      async raw (txid, signal) {
+        const found = await read(BTC_READ, 'getTransaction', [txid], signal) as { raw?: unknown } | null
+        return found === null ? null : bytesOf(found.raw)
+      },
       async outspend (txid, index, signal) {
         const found = await read(BTC_READ, 'getOutspend', [txid, index], signal) as { spent?: unknown, txid?: unknown, confirmations?: unknown } | null
         if (found === null) return null
