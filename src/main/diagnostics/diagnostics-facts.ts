@@ -427,6 +427,9 @@ function agentSummary (reading: AgentReading): AgentReading {
   }
 }
 
+/** The counts above zero: a reason or an outcome that never happened is absent, as a function the node never called is in `chainCalls`. */
+const seen = (counts: Readonly<Record<string, number>>): Record<string, number> => Object.fromEntries(Object.entries(counts).filter(([, count]) => count > 0))
+
 export function buildDiagnostics (facts: DiagnosticsFacts, adapter?: AdapterReading): Diagnostics {
   const features = gpuFeaturesOf(facts.gpuStatus)
   const devices = gpuDevicesOf(facts.gpuInfo)
@@ -452,7 +455,7 @@ export function buildDiagnostics (facts: DiagnosticsFacts, adapter?: AdapterRead
     webFetch: { answers: { ...facts.webFetch.answers }, reads: facts.webFetch.reads.map(({ caller, origin, reads, outcomes, bytes }) => ({ caller, origin, reads, outcomes: { ...outcomes }, bytes })) },
     publishScan: publishScanStated(facts.publishScan),
     publishing: publishingStated(facts.publishing),
-    swarmNode: { chainConfigured: facts.swarmNode.chainConfigured, key: facts.swarmNode.key, plainLeft: facts.swarmNode.plainLeft, chainCalls: Object.fromEntries(Object.entries(facts.swarmNode.chainCalls).map(([fn, outcomes]) => [fn, { ...outcomes }])), broadcasts: { allowed: facts.swarmNode.broadcasts.allowed, refused: { ...facts.swarmNode.broadcasts.refused } }, storage: { purchases: { ...facts.swarmNode.storage.purchases }, batch: facts.swarmNode.storage.batch } },
+    swarmNode: { chainConfigured: facts.swarmNode.chainConfigured, key: facts.swarmNode.key, plainLeft: facts.swarmNode.plainLeft, chainCalls: Object.fromEntries(Object.entries(facts.swarmNode.chainCalls).map(([fn, outcomes]) => [fn, { ...outcomes }])), broadcasts: { allowed: facts.swarmNode.broadcasts.allowed, refused: seen(facts.swarmNode.broadcasts.refused) }, storage: { purchases: seen(facts.swarmNode.storage.purchases), batch: facts.swarmNode.storage.batch } },
     recentCrashes: newest(facts.crashes, RECENT_CRASHES).map(({ kind, at, process, reason, exitCode }) => ({ kind, at, process, reason, exitCode })),
     problems: facts.problems
   }
