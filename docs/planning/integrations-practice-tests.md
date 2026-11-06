@@ -6125,6 +6125,9 @@ PT-S11-21c-3  A node whose wallet holds coins spends nothing by itself, over hal
   Expected:  Step 4: the balance equals what was sent and the explorer lists one incoming transaction and no outgoing one; the report counts no sendRawTransaction. Step 3: all three requests fail in the page (a refused or cancelled request), none reaches the node
   Failure:   An outgoing transaction: a node option or a route signed by itself (find which in the node's log before changing anything). A request that reaches the node from the page: the port gate or the origin check is open
   Evidence:  The explorer's list for the address, the report's block, the fixture page's three results and the node's log around the end of step 2
+  Status:    open
+````
+
 ### S11-31d Gnosis Chain answers are proven true live, and a server that lies is refused
 
 ````
