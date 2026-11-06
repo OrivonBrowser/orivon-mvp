@@ -265,7 +265,8 @@ it('shows a page kept on chain as its source and sends the frame nowhere, and sp
   await go('#/')
   await view.waitForSelector('#pick-folder', { state: 'attached' })
   await view.setInputFiles('#pick-folder', join(folder, 'odd'))
-  await view.waitForSelector('#plan-transactions', { timeout: 30_000 })
+  // The view still shows the plan of the file picked before, so the plan of this folder is waited for by what it lists.
+  await view.waitForFunction(() => Array.from(document.querySelectorAll('table.addresses tbody td')).some((cell) => (cell.textContent ?? '').startsWith('odd/')), undefined, { timeout: 30_000 })
   // The names the person picked are spelled out too, in the pick and in the plan, before anything is signed.
   expect(await view.locator('.picked td').allTextContents()).toContain('photo\\u{202e}gpj.exe')
   expect(await view.locator('table.addresses tbody td').allTextContents()).toContain('odd/photo\\u{202e}gpj.exe')
