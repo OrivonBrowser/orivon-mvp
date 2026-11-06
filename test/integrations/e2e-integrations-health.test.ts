@@ -14,6 +14,7 @@ import { afterAll, expect, it } from 'vitest'
 import type { Integration } from '../../src/contracts/index.js'
 import { serializeRevocations } from '../../src/integrations/revocations.js'
 import { blockedItem, blockedWords } from '../../src/main/integrations/blocked-lists.js'
+import { ARM_MIN_MS } from '../../src/main/integrations/new-list-desk.js'
 import { assertNoElectronSurvivors, closeElectron, mainOutput, profileDirOf } from '../support/launch-electron.mjs'
 import { ALL_BUILT_INS, CODE, MINE, SITE, describeBuiltIns, installedRow, namesUnder, openIntegrations, redraw, seedInstalled, turnOff } from '../support/integrations-page-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
@@ -343,9 +344,20 @@ it('starts with a new list on a second press: the confirmation says what it cost
     expect(await request(page, { type: 'startNewList', file: 'installed.json' })).toMatchObject({ ok: false })
     expect(readFileSync(file, 'utf8')).toBe(NEWER_INSTALLED)
 
-    // The second press moves the file.
+    // A double press comes before a person could have read what a new list costs: main answers it with nothing moved, and the first press is used up.
+    const twice = await page.evaluate(async () => {
+      const ask = async (body: object): Promise<unknown> => await (window as unknown as { orivonInternal: { request: (domain: string, command: unknown) => Promise<unknown> } }).orivonInternal.request('integrations', body)
+      return [await ask({ type: 'armNewList', file: 'installed.json' }), await ask({ type: 'startNewList', file: 'installed.json' })]
+    })
+    expect(twice).toEqual([{ ok: true }, expect.objectContaining({ ok: false, reason: 'failed' })])
+    expect(readFileSync(file, 'utf8')).toBe(NEWER_INSTALLED)
+
+    // The second press moves the file, once a person has had time to read.
     await line.getByRole('button', { name: /^Start with a new list…/ }).click()
-    await line.getByRole('button', { name: /^Start with a new list:/ }).click()
+    const confirm = line.getByRole('button', { name: /^Start with a new list:/ })
+    await confirm.waitFor()
+    await page.waitForTimeout(ARM_MIN_MS + 100)
+    await confirm.click()
     expect(await waitFor(async () => (await line.locator('.blocked-file-moved').count()) === 1)).toBe(true)
     const moved = await line.locator('.blocked-file-moved').textContent() ?? ''
     movedTo = /called (installed\.json\.set-aside-\S+)\. Quit/.exec(moved)?.[1] ?? ''
@@ -377,6 +389,7 @@ it('starts with a new list on a second press: the confirmation says what it cost
     expect(await waitFor(async () => await listed.isVisible())).toBe(true)
     expect(await listed.locator('code').first().textContent()).toBe(`integrations/${movedTo}`)
     expect(await listed.textContent()).toContain('A copy of it stands beside it: installed.json.corrupt')
+    expect(await page.locator('.set-aside > p').first().textContent()).not.toContain('with a copy beside it')
     expect(await listed.getByRole('button', { name: /^Show the file/ }).count()).toBe(1)
     expect(mainOutput(second.app)).not.toContain('uncaught exception')
   } finally {
