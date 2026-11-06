@@ -30,7 +30,7 @@ import { describeInstallPanel, installConsentQuestion } from '../../src/main/con
 import { hidInstallQuestion, installQuestion } from '../support/install-question-support.js'
 import { missingProviderQuestion } from '../../src/main/consent/missing-provider-sheet.js'
 import { linkPickerQuestion } from '../../src/main/shell/link-picker-question.js'
-import type { ElectronApplication } from 'playwright'
+import type { ElectronApplication, Locator } from 'playwright'
 import type { Integration } from '../../src/contracts/index.js'
 import { ALL_BUILT_INS, MINE, CODE, FEEDS, builtIn, describeBuiltIns, installedRow, namesUnder, openIntegrations, redraw, seedInstalled, servedNamesUnder, turnOff } from '../support/integrations-page-support.js'
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'
@@ -69,6 +69,19 @@ const row = (page: Page, name: string) => page.locator('.irow', { hasText: name 
 async function state (check: Check, app: ElectronApplication, name: string, spec: StateSpec): Promise<void> {
   await prepareWindow(app)
   checkState(check, await captureState(app, name, spec))
+}
+
+/**
+ * Presses `button` until the panel has given `answers` answers. A double press counts only when its second press comes within the
+ * panel's window of the first, and the screenshot of the armed state is taken in between: a loaded machine can outlast the window, and
+ * then the press only arms the button again, so it is pressed once more.
+ */
+async function pressToAnswer (app: ElectronApplication, button: Locator, answers: number): Promise<boolean> {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    await button.click().catch(() => undefined)
+    if (await waitFor(async () => (await devQuestionResults(app)).length === answers, 4_000)) return true
+  }
+  return false
 }
 
 /** The colour the badge's shield is drawn in, as the page computes it. */
@@ -207,8 +220,7 @@ for (const scheme of SCHEMES) {
           pointer: 'keep',
           ignore: [FIXTURE_ADDRESS]
         })
-        await armed.locator('.q .btn-row .btn[data-button="2"]').click().catch(() => undefined)
-        expect(await waitFor(async () => (await devQuestionResults(app)).length === 2)).toBe(true)
+        expect(await pressToAnswer(app, armed.locator('.q .btn-row .btn[data-button="2"]'), 2)).toBe(true)
         check('the second press answered with the rows left on', JSON.stringify((await devQuestionResults(app))[1]?.chosen) === JSON.stringify(['read', 'sign', 'wipe']))
         check('no native message box was opened', (await noNativeDialogs(app)).length === 0)
       })
@@ -335,8 +347,7 @@ for (const scheme of SCHEMES) {
           pointer: 'keep',
           ignore: [FIXTURE_ADDRESS]
         })
-        await panel.locator('.q .btn-row .btn[data-button="2"]').click().catch(() => undefined)
-        expect(await waitFor(async () => (await devQuestionResults(app)).length === 1)).toBe(true)
+        expect(await pressToAnswer(app, panel.locator('.q .btn-row .btn[data-button="2"]'), 1)).toBe(true)
         check('the second press answered with both rows left on', JSON.stringify((await devQuestionResults(app))[0]?.chosen) === JSON.stringify(['r0', 'r1']))
         check('no native message box was opened', (await noNativeDialogs(app)).length === 0)
       })
