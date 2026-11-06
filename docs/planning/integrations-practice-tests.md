@@ -5951,7 +5951,7 @@ PT-IX-13c-2  An upload that is rejected, cancelled or refused leaves nothing beh
   Why here:  The unit and end-to-end specs read the page's answers; the reason a person is given when something goes wrong is in the report page, and only a run with the real window shows that the line is there and says what to do.
   Setup:     The build and test page of PT-IX-13c-1, and a second profile whose Ethereum node is a Hoodi execution server (chain id 560048).
   Steps:     1. Start an upload of a 60,000-byte file and press Reject on the sheet; read the account's nonce on an explorer. 2. Start it again, press Sign all, and call uploadCancel from the page after the first step shows sent. 3. Read uploadStatus. 4. Open orivon://report and read the lines that start with "ethfs:". 5. In the Hoodi profile, start an upload and read the page's answer, then orivon://report.
-  Expected:  Step 1: the page is told it was denied and the nonce has not moved. Step 3: the state is cancelled, the first step sent or mined and every later one skipped, and the account's nonce rose by the number of steps that were sent. Step 4: the line "ethfs: uploadFile failed as denied" for the Reject, which is the person's answer and no fault, no line for the cancel, and a line for any step that stopped on its own. Step 5: the page gets invalid, and the report says the chain has no EthFS.
+  Expected:  Step 1: the page's upload ends cancelled with every step skipped, and the nonce has not moved. Step 3: the state is cancelled, the first step sent or mined and every later one skipped, and the account's nonce rose by the number of steps that were sent. Step 4: the line "ethfs: upload <id> was not confirmed, so nothing was signed or sent" for the Reject, which is the person's answer and no fault, no line for the cancel, and a line for any step that stopped on its own. Step 5: the page gets invalid, and the report says the chain has no EthFS.
   Failure:   A nonce that moved after Reject, or a step sent after the cancel: the series was not held to what the person answered. A Hoodi upload that asks for a signature: the chain list does not hold.
   Evidence:  The page's printed answers, the report text and the explorer's nonce before and after
   Status:    open
@@ -6300,5 +6300,101 @@ PT-FX-111-1  A payment rules file and a grants file of a version the browser doe
   Expected:  Step 1: the page says "That change could not be saved." and the rule reads off after the page draws again. Step 2: the question is asked once and answered, and the integration uses the Account without asking again. Step 3: both files hold the text of the setup exactly; payments holds rules.json and rules.json.corrupt, and integrations holds account-specific.json and account-specific.json.corrupt among its other files, each copy with the text of the file it stands beside. Step 4: the same refusal, and rules.json holds the version 2 text exactly. Step 5: the rule reads on and stays on after the page draws again; rules.json holds {"version":1,"rules":{"ethereum":[{"kind":"never-custodial"}],"bitcoin-onchain":[],"lightning":[]}}; rules.json.corrupt still holds the version 2 text and rules.json.corrupt-1 holds the cut text.
   Failure:   A file holding a new text in step 3 or 4: the browser wrote over a file of a version it does not read. No copy beside a file in step 3: a newer version's file is not kept for the person. The rule reading on in step 1 or 4: a change was shown that was not saved. rules.json.corrupt-1 missing in step 5, or holding other than the cut text: the cut file was replaced without a copy.
   Evidence:  The text of both files after step 3, of rules.json after steps 4 and 5, and the listing of both folders after steps 3 and 5, on each system
+  Status:    open
+````
+### IXF-09b An integration's mark waits for the person's first provider, and a long list does not keep asking
+
+````
+PT-IXF-09b-1  With a slow first provider, an installed integration's row reads as still being asked until the first provider answers, and then shows the first provider's warning, on Windows and macOS
+  Added:     2026-11-06, IXF-09b, branch wip/int-IXF-09b
+  Check:     That while the first Web3 Score provider in the person's order has not yet answered for an installed integration, its row in Settings, Integrations shows no Web3 mark and no level from the second provider, only that it is still being asked, and that when the first answers with a warning the row shows that warning, named, and the first provider's level
+  Why here:  The unit tests fake both providers and the clock. Only a real second provider that answers at once and a real first provider that answers late show that no redraw in between draws the second provider's mark as the verdict, and that the page is drawn again when the late answer comes, without the person leaving it
+  Setup:     A test build of this branch together with the build step that draws the Web3 mark on the rows of Integrations, on a Windows and a macOS computer, each with a fresh profile; one installed integration; two Web3 Score providers the tester serves, the first in Settings, Web3 Score judging the integration at Level 2 with a warning of malware and answering each request only after 20 seconds, the second judging it at Level 4 with a mark of its own and answering at once; web3.scoreMix on
+  Steps:     1. Open Settings, Integrations, and read the integration's row at once, then every 5 seconds for 40 seconds, without leaving the page. 2. Close the page and open it again, and read the row during the first 5 seconds. 3. Turn the first provider off in Settings, Web3 Score, open the page again and read the row
+  Expected:  Step 1: for the first 20 seconds the row says it is still being asked, with no Web3 mark and no level; then, with no action by the tester, it shows the first provider's level 2, the warning of malware named after the first provider, and not the second provider's mark. Step 2: the row shows the first provider's level and warning at once, from what was answered. Step 3: the row shows the second provider's level 4 and its mark, named after it
+  Failure:   The second provider's mark or level on the row during the first 20 seconds: a later provider's word is drawn before the first has answered. The row still saying it is being asked after the 20 seconds with no action: the page was not drawn again when the first answered. The row asking again every few seconds after both answered: the page keeps asking
+  Evidence:  A screenshot of the row during the wait, after the late answer, and at step 3 on each system
+  Status:    open
+````
+### IXF-11b A provider cannot word a mark like the browser's own grade through look-alikes, its name or its note, and every mark state keeps its contrast
+
+````
+PT-IXF-11b-1  A provider's mark stays readable under the pointer, and a provider cannot be shown under the browser's name or another provider's, on Windows and macOS
+  Added:     2026-11-06, IXF-11b, branch wip/int-IXF-11b
+  Check:     That the label of a provider's restyled or added mark is readable on the address bar's button while the pointer is over it, in both themes, that a marks file whose label is Web3 written with two letters for the W is not used at all, and that a provider which names itself Orivon, or like another provider the person has on, is credited with "(as it names itself)" after the name on the mark's tooltip, the site info and the Web3 Score card
+  Why here:  The unit tests compute the contrast at both tints and compare names as text; only a person on each system sees whether the plate under the pointer, drawn with that system's colour handling, still shows the label, and whether the qualified name fits the tooltip and the card beside that system's fonts
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; two Web3 Score providers (fixtures will do) turned on, the first called Attila by its row, the second naming itself Attila in its description, judging one page at Level 4 and naming a mark of tone #000000 with light ink #2a2a2a and dark ink #ffffff; a third provider whose marks.json restyles Web2 with the label VVeb3; the system theme switched between light and dark
+  Steps:     1. Open the Level 4 page and move the pointer onto the mark, then off it, in each theme. 2. Hover the mark and the chip and read the tooltips. 3. Open the site info and the Web3 Score card and read the provider's name. 4. Turn the third provider on and open a Level 1 page it judges. 5. Rename the second provider's description to Orivon and reload
+  Expected:  Step 1: the label reads, whole, under the pointer as at rest, in both themes. Step 2: the tooltip says it is a mark from the provider, and a provider that took the first one's name reads "Attila (as it names itself)". Step 3: the same qualified name in the site info and on the card. Step 4: the Level 1 page wears Orivon's own Web2 mark and no green plate: the third provider's file is not used. Step 5: the name reads "Orivon (as it names itself)" everywhere it is shown
+  Failure:   A label that fades under the pointer: the hover plate was not measured. A green VVeb3 plate on the Level 1 page: the label was read letter by letter. A second Attila with no qualifier: the name was taken as the provider sent it, or compared against the wrong rows
+  Evidence:  A screenshot of the pill with the pointer on it, the tooltip, the site info and the card in each theme on each system
+  Status:    open
+````
+### IXF-06c An integration's own icon never takes a built-in's place through a look-alike name or a changed byte, and an SVG icon has a bound on its work
+
+````
+PT-IXF-06c-1  A name that looks like a built-in's, in the fonts of each system, never has an icon drawn beside it
+  Added:     2026-11-06, IXF-06c, branch wip/int-IXF-06c
+  Check:     That an integration whose name a person cannot tell from a built-in's at a glance (another alphabet's letter, an accent, a capital i for an l, spacing, or the built-in's name inside a longer name) is drawn with the letter tile, in the question that adds it and on orivon://settings/integrations, even when its icon is a built-in's mark with one byte changed
+  Why here:  The unit tests compare names by Unicode's table of lookalikes. Only the fonts and the font fallback of each system show which names a person really cannot tell apart, and so which spellings the table leaves out.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile, and a site at a .eth name that declares one search engine per name, each naming an icon: the bundled Ledger PNG with one byte appended. Names: Ledger Connect, a Ledger with a Cyrillic e, a Ledger with a capital i for the l, a Ledger with an accented e, L.e.d.g.e.r, a Helios with a Greek omicron, ENS Tools, a Chainlink prices with a Cherokee letter, and as controls Lens, Sensors, Ledgerlike and Acme feed.
+  Steps:     1. Add each engine in turn from its own question and read what is drawn beside the title. 2. Open orivon://settings/integrations, choose Search, and read each row's tile. 3. Write down every name of the first group whose tile or question shows the picture, and every name a person at the screen would take for a built-in's that is not in the list.
+  Expected:  Steps 1 and 2: the first group shows no picture in the question and a letter tile on the page, and each of the four controls shows the picture in both. Step 3: the list is empty.
+  Failure:   A picture beside a name of the first group: the table of lookalikes has no entry for that character, and the character goes into a unit test and the table's additions in src/trust/confusables.ts. A letter tile beside a control: a word was found inside a longer word. A name in the second list: it goes into the first group as a unit test.
+  Evidence:  A screenshot of the question and of the Search list for each name on each system, and the written lists of step 3
+  Status:    open
+````
+
+````
+PT-IXF-06c-2  The most work a file the check lets through can ask of the renderer is drawn at once, on Windows, macOS and Linux
+  Added:     2026-11-06, IXF-06c, branch wip/int-IXF-06c
+  Check:     That an SVG icon holding the most references to shapes of its own that the check allows, laid out to repeat the most, and one with the most shapes a 64 KiB file holds, is drawn by the question and the page without the tab, the panel or the browser freezing, and that the files just over the limit are refused
+  Why here:  The unit tests count references in the text and the cost they allow is a bound worked out on paper. Only a real renderer shows how long the worst allowed file takes to draw on a slow computer, in the question that also draws other prompts.
+  Setup:     A test build of this branch on a Windows, a macOS and a Linux computer, each with a fresh profile and, on one, a computer of the slowest class the project supports. A site at a .eth name that declares one search engine per file: A) 16 references laid out as groups of three use elements nested five deep, over a base of 3,000 shapes; B) the same with 17 references; C) one group of 15,000 plain shapes; D) ten groups of ten use elements nested ten deep; E) a pattern, a filter, a mask and a marker each in a file of its own; F) a style sheet with a mask rule and a clip rule.
+  Steps:     1. Add each engine in turn from its own question, timing the question from the offer to the picture drawn (or the tile). 2. Open orivon://settings/integrations, choose Search, and time the page from opening to the last tile drawn. 3. Move the pointer across the page and scroll the list while the page holds all of the engines.
+  Expected:  A and C are drawn in the question and on the page within a second on the slowest computer, with the pointer and the scroll smooth. B, D, E and F show the letter tile in both, at once. No step freezes a tab, the panel or the browser.
+  Failure:   A or C slow or frozen: the limit is too generous for the renderer on that system, and the limit goes down with a unit test of the new number. B, D, E or F drawn: a spelling of a reference is not counted, and it goes into a unit test.
+  Evidence:  The timings of each step on each system, a screenshot of the question and of the Search list, and the renderer's process time while the page is open
+  Status:    open
+````
+
+### IXF-13c EthFS uploads from one account never sign overlapping nonces, keep their own deadline, show an honest fee on rollups, and refuse what cannot be stored or read back
+
+````
+PT-IXF-13c-1  A second upload from the same account is refused while the first is awaiting its confirmation or being sent, and the account's nonces run on without a gap, on Windows and macOS
+  Added:     2026-11-06, IXF-13c, branch wip/int-ixf-13c
+  Check:     That a page which starts two uploads one after the other from one account gets the second refused with limit and no sheet, that the first still ends done, that a second upload started after it ended is accepted, and that the account's transactions on Sepolia carry consecutive nonces.
+  Why here:  The unit and end-to-end specs model the Ethereum node's mempool and its block time; only a real node, with a real block time and the account's real count, shows that the nonce the second series would have taken was the one the first still held, and that nothing was left pending.
+  Setup:     The build and test page of PT-IX-13c-1 (a Windows and a macOS computer, a Sepolia execution server, a funded throwaway Account), with a second button on the page that starts uploadFile of a second small file at once.
+  Steps:     1. Press the upload button for a 60,000-byte file and Sign all on the sheet. 2. While the page shows the first upload sending, press the second button. 3. Wait until the first ends. 4. Press the second button again and Sign all. 5. Read the account's transactions on a Sepolia explorer.
+  Expected:  Step 2: the page is told limit, no sheet opens, and orivon://report holds a line "ethfs: uploadFile refused as limit (too-large)" that says another upload from the account is being confirmed or sent. Step 3: the first upload ends done. Step 4: one sheet, and the second upload ends done. Step 5: the transactions of both uploads carry nonces one after the other, with no repeat, no gap and none replaced.
+  Failure:   A sheet at step 2, or a transaction of the second upload with a nonce the first used: two series were signed from the same count. A pending transaction left at step 5: a series was signed past the account's next nonce.
+  Evidence:  The page's printed answers, the report text and the explorer's list of the account's transactions with their nonces, on each system
+  Status:    open
+````
+
+````
+PT-IXF-13c-2  The sheet of a large folder keeps the time of a sheet, however long the plan took, and a person who does not answer leaves the upload failed with nothing sent
+  Added:     2026-11-06, IXF-13c, branch wip/int-ixf-13c
+  Check:     That a folder of about three hundred chunks, planned over a node that answers slowly, opens its sheet after the page was told the upload is awaiting confirmation, that the sheet stays open for the usual time a sheet stays, and that leaving it unanswered ends the upload failed with the reason on its first step.
+  Why here:  The plan of a large folder takes tens of seconds only on a real light client over a real network; the specs run the plan in milliseconds, so only a real node shows whether the planning still shortens the time the person has.
+  Setup:     The build and test page of PT-IX-13c-1 with a Helios light client as the Ethereum node (Your own servers left empty), and a folder of three hundred files of 24,000 bytes each to upload under a unique name.
+  Steps:     1. Press the upload button and note when the page shows "Waiting for your confirmation". 2. Note when the sheet opens, and read it for fifty seconds before pressing Sign all. 3. Press Sign all and wait for the upload to end. 4. Start the same upload under another name and leave the sheet unanswered until it closes. 5. Read uploadStatus and orivon://report.
+  Expected:  Step 1: the page shows awaiting confirmation within a second of the press, before the plan is finished. Step 2: the sheet is still open after fifty seconds of reading, and its rows match the series. Step 3: the signatures are made and the upload ends done. Step 4: the sheet closes by itself after about a minute. Step 5: the state is failed, the first step is failed with "the confirmation was not answered in time, so nothing was signed or sent", every other step is skipped, and the account's nonce has not moved.
+  Failure:   A sheet that closes under the person before a minute has passed, or a signature made and nothing sent after Sign all: the planning was taken from the time of the sheet. A transaction sent in step 4: a series was sent that the person did not confirm.
+  Evidence:  The page's printed states with their times, a screenshot of the sheet after fifty seconds, the report text and the explorer's nonce before and after
+  Status:    open
+````
+
+````
+PT-IXF-13c-3  On a rollup the sheet's fee is the gas alone and says the data fee is extra, and a name ending in .gz or a file too large for a series is refused in plain words
+  Added:     2026-11-06, IXF-13c, branch wip/int-ixf-13c
+  Check:     That the sheet of an upload on Base Sepolia shows the fee as for gas and a Data fee row saying more is charged on top, that the account is charged more than the fee shown, that a name ending in .gz is refused unless gzip is asked, and that a 720,000-byte file is called too large to store, not a matter of parts.
+  Why here:  The data fee of a rollup is charged by the chain from the posted calldata and Ethereum's fee at that moment; only a real rollup shows the size of what the sheet leaves out, and a person reads the refusal words only in a real window and in the report.
+  Setup:     The build and test page of PT-IX-13c-1 on a Windows and a macOS computer, with a Base Sepolia execution server as the Ethereum node and a funded throwaway Account there.
+  Steps:     1. Upload a 60,000-byte file and read the Fee and Data fee rows of the sheet before pressing Sign all. 2. Read the account's balance before and after the upload ends, and add up the fee of each transaction on the explorer. 3. Try to upload backup.tar.gz of 100 bytes without gzip, then with gzip. 4. Try to upload a 720,000-byte file of random bytes, then one of 700,000. 5. Open orivon://report.
+  Expected:  Step 1: the Fee row reads "up to ... ETH in all for gas" and a Data fee row reads "Extra: this network charges for the data these carry on top of the fee above". Step 2: the balance fell by more than the Fee row's amount, the difference being the rollup's data fee. Step 3: the first is refused as invalid and the second stores backup.tar.gz.gz. Step 4: the first is refused as limit and the report says "this file is too large to store here" and names about 700,000 bytes; the second opens a sheet. Step 5: the lines of the refusals, with their reasons.
+  Failure:   A sheet on Base Sepolia reading "up to ... in all" with no Data fee row: the fee is promised as a bound it is not. A refusal that says to store the file in parts: the figure and the words are for a folder, not one file.
+  Evidence:  A screenshot of the sheet on each system, the balances and the explorer's fees, and the report text
   Status:    open
 ````

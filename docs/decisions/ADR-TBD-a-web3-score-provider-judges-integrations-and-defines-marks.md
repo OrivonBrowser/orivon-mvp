@@ -85,8 +85,9 @@ Unprotected) and a client that shows a provider's marks with the provider's name
   integration in view.
 - Every integration has an identifier, but one whose declaration changes in any way has another one: a data-only integration
   is filed by its whole declaration, so a provider's verdict does not outlive an edit to it.
-- The 4.5:1 rule measures on the plate over the darkest light surface, `#e4e4eb`, and the lightest dark one, `#35294b`: a mark
-  that reads there reads on every surface it is drawn on. Orivon's own graded inks were darkened (same tones) so they
+- The 4.5:1 rule measures on the plate over the darkest light surface, `#e4e4eb`, and the lightest dark one, `#35294b`, at
+  the plate's tint at rest and at the stronger one under the pointer: a mark that reads there reads on every surface it is
+  drawn on, in both states. Orivon's own graded inks were darkened (same tones) so they
   reach the same ratio, and a test holds them to it on every surface.
 - A client resolves, in main and once per verdict, which marks draw it (the provider's restyle of the grade shown, and the
   mark the evaluation names), and hands the surfaces only typed values, read again at each process boundary. Every surface
@@ -94,7 +95,13 @@ Unprotected) and a client that shows a provider's marks with the provider's name
 - A label is read against Unicode's table of characters that look alike (UTS #39, `confusables.txt`, Unicode License v3,
   vendored as `src/trust/confusables.json` by `scripts/gen-confusables.mjs`) in place of a hand-picked list, and every
   free-text field a provider sends (its name, an evaluation's name, version, summary, part names and notes) is plain text.
-  The vendored table is updated by hand when Unicode publishes a version.
+  The vendored table is updated by hand when Unicode publishes a version. The table maps one character to one, so the
+  reading also folds the pairs of characters that draw as one letter ("vv" for "w", "rn" for "m") and the punctuation
+  that draws one, on the label and on the reserved words alike; the pairs are those in common use and the list is not closed.
+- A provider's own name, which credits its verdicts and marks, is shown with "(as it names itself)" after it when it holds
+  Orivon's name or reads as the name of another provider the person has on, so a provider cannot be credited as the browser
+  or as another provider.
+- An icon path's bound is on the form the client writes back, which is the form every later read sees.
 - A provider's authoring tool must learn the subject, the identifier forms, warnings, security and `marks.json` before it can
   publish them.
 

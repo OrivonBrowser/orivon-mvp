@@ -13,6 +13,7 @@ import { addressOf } from '../target.js'
 
 const POLL_MS = 2000
 const POLL_RETRIES = 4
+const CANCELLED_UNSENT = 'You did not confirm, so nothing was sent.'
 const STORING_UNAVAILABLE = "Storing did not start. Either no Ethereum node can be asked, or the EthFS answering here is this site's own copy, which only reads; storing needs the EthFS built into Orivon."
 
 /**
@@ -122,14 +123,16 @@ export function uploadView (root, app) {
   function showProgress (state) {
     const steps = /** @type {Array<{ kind: string, state: string, error: string | null }>} */ (state.steps)
     const mined = steps.filter((step) => step.state === 'mined').length
-    const words = { sending: 'Sending', done: 'Done', failed: 'Stopped', cancelled: 'Cancelled', 'nothing-to-send': 'Nothing to send: the chain holds all of it already' }
+    const words = { 'awaiting-confirmation': 'Waiting for your confirmation', sending: 'Sending', done: 'Done', failed: 'Stopped', cancelled: 'Cancelled', 'nothing-to-send': 'Nothing to send: the chain holds all of it already' }
     const failed = steps.find((step) => step.state === 'failed')
+    const unsent = state.state === 'cancelled' && steps.every((step) => step.state === 'skipped')
     fill(progress,
       el('h2', { text: 'Upload' }),
       el('p', { id: 'upload-state', 'data-state': state.state, text: `${words[/** @type {keyof typeof words} */ (state.state)] ?? state.state}${steps.length > 0 ? `: ${mined} of ${steps.length} transactions mined` : ''}` }),
       steps.length > 0 && el('progress', { max: steps.length, value: mined, 'aria-label': 'Transactions mined' }),
       failed !== undefined && el('p', { class: 'problem', role: 'alert', text: failed.error ?? 'A transaction failed.' }),
-      state.state === 'sending' && el('button', { id: 'upload-cancel', class: 'btn', type: 'button', text: 'Stop sending', on: { click: () => { void cancel(state.id) } } }),
+      unsent && el('p', { class: 'problem', role: 'alert', text: CANCELLED_UNSENT }),
+      (state.state === 'sending' || state.state === 'awaiting-confirmation') && el('button', { id: 'upload-cancel', class: 'btn', type: 'button', text: state.state === 'sending' ? 'Stop sending' : 'Cancel', on: { click: () => { void cancel(state.id) } } }),
       el('table', { class: 'files addresses' },
         el('thead', {}, el('tr', {}, el('th', { text: 'File' }), el('th', { text: 'Address' }))),
         el('tbody', {}, state.files.map((/** @type {{ filename: string, pointer: string }} */ file) => el('tr', {}, el('td', { class: 'mono', text: file.filename }), el('td', {}, el('a', { class: 'mono', href: fileHash(file.pointer), title: addressOf(file.pointer), text: shortPointer(file.pointer) })))))),
@@ -174,7 +177,7 @@ export function uploadView (root, app) {
       await follow(handle, started)
     } catch (error) {
       const code = typeof error === 'object' && error !== null ? /** @type {any} */ (error).code : undefined
-      const text = code === 'denied' ? 'You did not confirm, so nothing was sent.' : code === 'unavailable' ? STORING_UNAVAILABLE : describeError(error)
+      const text = code === 'denied' ? CANCELLED_UNSENT : code === 'unavailable' ? STORING_UNAVAILABLE : describeError(error)
       fill(progress, el('p', { class: 'problem', role: 'alert', text }))
     } finally {
       busy = false
@@ -187,7 +190,7 @@ export function uploadView (root, app) {
     let state = first
     let failures = 0
     showProgress(state)
-    while (state.state === 'sending' && !stopped) {
+    while ((state.state === 'sending' || state.state === 'awaiting-confirmation') && !stopped) {
       await new Promise((resolve) => { setTimeout(resolve, app.pollMs ?? POLL_MS) })
       if (stopped) return
       try {
@@ -213,7 +216,7 @@ export function uploadView (root, app) {
       el('div', { class: 'row pickers' },
         el('label', { class: 'btn', for: 'pick-files', text: 'Choose files' }),
         el('label', { class: 'btn', for: 'pick-folder', text: 'Choose a folder' }),
-        el('span', { class: 'muted', text: `Up to ${SEND_LIMITS.fileBytes.toLocaleString('en-US')} bytes a file and ${SEND_LIMITS.callBytes.toLocaleString('en-US')} in all.` })),
+        el('span', { class: 'muted', text: `About ${SEND_LIMITS.storedFileBytes.toLocaleString('en-US')} bytes a file (more when gzip shrinks it) and ${SEND_LIMITS.callBytes.toLocaleString('en-US')} in all.` })),
       el('div', { class: 'hidden-inputs' }, files, folder),
       picked,
       el('div', { class: 'field' }, nameLabel, name),
