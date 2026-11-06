@@ -5413,3 +5413,31 @@ PT-IX-09d-1  A provider's verdict on a Standard's built-in row shows in the list
   Evidence:  A screenshot of the row and the report preview's line, on each system
   Status:    open
 ````
+
+### FX-90 A grant record this build cannot read is kept, byte for byte, through every save of grants.json, and holds its site and its principal
+
+````
+PT-FX-90-1  A record of what the person accepted that this build cannot read is still in grants.json after the browser changed the registry, and its site's files stay when the site is deleted, on Windows and macOS
+  Added:     2026-11-06, FX-90, branch wip/int-FX-90
+  Check:     After the record of an integration in the profile's grants.json is made unreadable to this build, installing, switching off and removing other integrations leaves the record in the file exactly as it was, and deleting its site does not remove the site's files.
+  Why here:  The unit tests change the stores over a temporary folder; only a real profile on each system, written by two runs of the browser, shows the file still holds the record after the first run saved, and that the second run, which reads the file again, leaves the site's files where they are.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; a .eth name (or a test fixture name) whose manifest declares one integration that asks for a permission (a Web3 Score provider), the site opened once and given a permission, so that Settings > Web3sites lists it, and its integration added to the browser, then the browser quit. In the profile folder keep a copy of integrations/installed.json and replace its rows with an empty list ("entries": []). In integrations/grants.json change the number after "grantedAt" in the site's record to the word "yesterday" in quotes, and add after it the key "future": {"a": [1.0, 2]}, keeping a copy of the record's text.
+  Steps:     1. Start the browser and open the Integrations page. 2. Install a second integration from another site, switch it off and remove it. 3. Quit the browser and read grants.json. 4. Start the browser, open Settings > Web3sites, open the first site's row and press Delete with every box unticked. 5. Quit the browser and read grants.json and the folder integrations/bundles. 6. Put the copy of installed.json back and the number back after "grantedAt", and start the browser.
+  Expected:  Step 1: the first site's integration is not listed. Step 3: the file holds the record exactly as it was typed, with its spacing, the word "yesterday" and the key "future". Step 4: the Delete finishes and says nothing about libraries or files. Step 5: the record is still in the file, and the first site's folder is still under integrations/bundles. Step 6: the first site's integration is listed, on, with every permission it had.
+  Failure:   The record missing from the file after step 3 or 5: a save wrote only the records it could read. The site's folder gone after step 4: the Delete treated the site as one that holds nothing. The integration listed with fewer permissions in step 6: the record was rewritten, not kept.
+  Evidence:  The record's text before step 1 and after steps 3 and 5 on each system, and a screenshot of the Integrations page in step 6
+  Status:    open
+````
+
+````
+PT-FX-90-2  A site cannot add the integration whose record the browser cannot read, and the record is not changed, on Windows and macOS
+  Added:     2026-11-06, FX-90, branch wip/int-FX-90
+  Check:     With a record in grants.json that the browser cannot read and no row for it, the site's offer of the same integration is refused in words that say the browser cannot read what it holds, and the file is left as it was.
+  Why here:  The unit tests refuse in the store and in the install plan over a temporary folder; only a real site offering the integration on each system shows the words the person reads and that no second record is written beside the first.
+  Setup:     The setup of PT-FX-90-1, with the browser quit.
+  Steps:     1. Start the browser and open the .eth name so that it offers its integration. 2. Open the Integrations page and press Add from a site for the same name. 3. Read the notice. 4. Quit the browser and read grants.json.
+  Expected:  Step 2: the integration is not offered for adding, or is refused. Step 3: the notice says that this version of Orivon cannot read the entry it holds for the integration's name, and that the entry is left as it is. Step 4: the record is exactly as typed in the setup and no second record is beside it.
+  Failure:   A second record in step 4, or the first gone: the install wrote over the record it could not read. An integration listed after step 2: it was added without the record that grants its permissions.
+  Evidence:  A screenshot of the notice on each system, and the text of grants.json after step 4
+  Status:    open
+````
