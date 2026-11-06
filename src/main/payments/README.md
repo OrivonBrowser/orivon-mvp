@@ -126,7 +126,7 @@ only after `Pay without the rule this once`, which is its own message: main logs
 that fact with the payment, and the person's rules are never changed. A quote that comes within half a minute of its end is asked again at
 Pay, and what the person pays is the sheet that was shown last: any change of the row, the rules or the price draws the sheet again and
 starts its guard over. A rule set aside once makes the press a double press. Each leg's signature is a sheet of its own (`Step 1 of 2: sign
-the swap`), asked by the runner with the facts of its bytes; the tab is held for the payment from Pay to the last leg's signature, so a
+the swap`, from the payment that holds the tab and only while one of its legs is asked: a leg of another payment asked over that tab carries no step line), asked by the runner with the facts of its bytes; the tab is held for the payment from Pay to the last leg's signature, so a
 request the page raises meanwhile is asked after the route, never as one of its steps. Nothing the page does ends the hold: a navigation
 cancels the requests it had made, a request it raises afterwards is held in turn, and a payment parked for its signature keeps the tab, so no
 sheet of the page can be asked ahead of a leg's. The sheet is not drawn again over a document that replaced the asking one, and each sheet of a
@@ -206,9 +206,13 @@ A payment the executor refuses at Pay for its fee stops with a reason of its own
 paid in (`FeeNotCovered`), does not hold enough of the token the step pays (`FeeNotCovered` with `short: 'input'`), the fee could not be read, or the fee is above what Orivon pays (`FeeOutOfBounds`).
 When it is the first leg, nothing has moved and the payment ends; its record is the person's own business and is not listed against a service. When it is a later leg, the earlier legs have moved the funds to
 the paying address, so the payment is parked as `address-held` is, for every one of the four: the row says which it is, and that adding to the paying address, or waiting for the fee to fall or be readable,
-and then using Ask again carries on. A parked payment does not hold its tab: the page's next request is shown, and a new signature request on that tab opens its own sheet beside the wait; Ask again takes the
-tab again. A parked payment whose site stops accepting it ends as `deadline-passed` by itself, at the deadline (a timer that `lapse` in `runner.ts` fires, and that the next check or launch finds again),
-whatever it waited for, and its words never offer Ask again past the deadline. The reason reaches the log and orivon://report in words that carry no address or amount, and the log says that the steps before it were sent.
+and then using Ask again carries on. A payment that waits for its fee, with no signature due, does not hold its tab: the page's next request is shown, and a new signature request on that tab opens its own
+sheet beside the wait; Ask again takes the tab again, and only while the tab is still on the site that paid. A park that waits for a signature on the tab (a sheet the person closed, or an earlier payment from the
+address that was not sent) keeps it, so the page cannot ask its own request first. A payment parked before a signature, whichever of those it waits for, ends by itself as `wait-lapsed` when its site stops accepting
+it (a timer that `lapse` in `runner.ts` fires, and that the next check or launch finds again), and its words never offer Ask again past the deadline; a refund park and a park for a missing executor are not ended that
+way. `wait-lapsed` reads as the deadline passing but is kept as a reason of its own, because the wait was the person's and no service is listed as stuck for it, before or after a relaunch; a payment the deadline
+reaches while a step is asked, or that is asked again or found by a launch past it, ends as `deadline-passed` and is listed. The reason reaches the log and orivon://report in words that carry no
+address or amount, and the log says that the steps before it were sent.
 
 **Nothing is signed twice.** `LegState` holds the signed bytes and the transaction id before anything is sent. `advance` never signs: it sends the
 same bytes again while the network does not know them, and reads what became of them. Ethereum nonces are given out one at a time for each paying
