@@ -150,8 +150,10 @@ export class Sites {
    * `fresh` is a page load the person started (a tab's document navigation, not a frame's or a file's): it does not reuse a site
    * that `remount` names, nor one that says it holds a newer version (`MountedSite.hasNewer`). `choice` is the person's own for
    * this site: its row is tried first, and the mount is kept apart from the same site mounted under another choice.
+   * `watched` lists the mount's steps for the loading screen (a page load starts a watched mount; so does the shell's own ask to mount
+   * the page it is opening, which can reach the host before the page's document does, and the document then joins that mount).
    */
-  async get (host: string, partition: string | undefined, retry = false, fresh = false, choice: LoadChoice = NO_CHOICE, fixed?: FixedLoad): Promise<SiteRecord> {
+  async get (host: string, partition: string | undefined, retry = false, fresh = false, choice: LoadChoice = NO_CHOICE, fixed?: FixedLoad, watched = fresh): Promise<SiteRecord> {
     if (partition === undefined) return await this.mount(host, undefined, choice, fixed)
     const key = this.keyOf(partition, host, choice)
     let current = this.entries.get(key)
@@ -184,7 +186,7 @@ export class Sites {
     // bytes, is refused and remembered as `moved`, never swapped in.
     const open = fresh ? undefined : current?.good === undefined ? undefined : current
     if (open?.moved !== undefined && open.retryAt !== undefined && open.retryAt > now) throw moved()
-    const mounted = this.mount(host, partition, choice, fixed, fresh)
+    const mounted = this.mount(host, partition, choice, fixed, watched)
     const settled = open?.good === undefined ? mounted : mounted.then((found) => {
       if (open.good === undefined || servedAs(found) === servedAs(open.good)) return found
       open.moved = found
@@ -289,11 +291,11 @@ export class Sites {
    * has a new version): `get`'s answer, or the record a background re-prove found on other bytes. The document's own files and its
    * evidence stay with `get` and `current`.
    */
-  async latest (host: string, partition: string | undefined, retry = false, choice: LoadChoice = NO_CHOICE): Promise<SiteRecord> {
+  async latest (host: string, partition: string | undefined, retry = false, choice: LoadChoice = NO_CHOICE, watched = false): Promise<SiteRecord> {
     if (partition === undefined) return await this.get(host, partition, retry, false, choice)
     let record: SiteRecord
     try {
-      record = await this.get(host, partition, retry, false, choice)
+      record = await this.get(host, partition, retry, false, choice, undefined, watched)
     } catch (error) {
       const moved = this.entries.get(this.keyOf(partition, host, choice))?.moved
       if (moved === undefined) throw error
@@ -383,7 +385,7 @@ export class Sites {
     }
   }
 
-  /** `watched`: the mount is for a page load the person started, so its steps are listed (`progressOf`); an update check, a re-prove and a fixed load list none. */
+  /** `watched`: the mount is for a page the person is opening, so its steps are listed (`progressOf`); an update check, a re-prove and a fixed load list none. */
   private async mount (host: string, partition: string | undefined, choice: LoadChoice, fixed: FixedLoad | undefined, watched = false): Promise<SiteRecord> {
     const progress = watched && partition !== undefined && fixed === undefined ? this.progressOf(host, partition) : NO_PROGRESS
     const controller = new AbortController()
@@ -447,7 +449,7 @@ export interface FixedSites {
 
 /** What the server reads: also `latest`, for a request that names the root it reads (an install's), which asks where the name points now. */
 export interface ServedSites extends SiteSource {
-  latest: (host: string, partition: string | undefined, route?: FetchRoute, retry?: boolean, choice?: LoadChoice) => Promise<SiteRecord>
+  latest: (host: string, partition: string | undefined, route?: FetchRoute, retry?: boolean, choice?: LoadChoice, watched?: boolean) => Promise<SiteRecord>
 }
 
 /**
@@ -474,8 +476,8 @@ export class RoutedSites implements ServedSites, FixedSites {
     return await this.for(route).get(host, partition, retry, fresh, choice)
   }
 
-  async latest (host: string, partition: string | undefined, route?: FetchRoute, retry = false, choice: LoadChoice = NO_CHOICE): Promise<SiteRecord> {
-    return await this.for(route).latest(host, partition, retry, choice)
+  async latest (host: string, partition: string | undefined, route?: FetchRoute, retry = false, choice: LoadChoice = NO_CHOICE, watched = false): Promise<SiteRecord> {
+    return await this.for(route).latest(host, partition, retry, choice, watched)
   }
 
   async proveNow (host: string, partition: string, route?: FetchRoute, choice: LoadChoice = NO_CHOICE): Promise<SiteRecord> {

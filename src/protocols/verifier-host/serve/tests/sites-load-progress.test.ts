@@ -132,4 +132,27 @@ describe('Sites: the steps of a load', () => {
     expect(resolve.mock.calls[1]?.[2]).toBe(NO_PROGRESS)
     expect(walk.mock.calls[1]?.[2].progress).toBe(NO_PROGRESS)
   })
+
+  it('lists the steps of the mount the shell asks for ahead of the page, and the page\'s own document joins it', async () => {
+    const { sites, made, control } = table()
+    let answer!: () => void
+    control.resolve = async () => await new Promise<NameRecord[]>((resolve) => { answer = () => { resolve([record]) } })
+    const ahead = sites.latest('a.eth', P, false, undefined, true)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    const document = sites.get('a.eth', P, false, true)
+    answer()
+    const [first, second] = await Promise.all([ahead, document])
+    expect(made).toHaveLength(1)
+    expect(first.progress).toBe(made[0]?.progress)
+    expect(second.progress).toBe(first.progress)
+    expect(made[0]?.progress.snapshot().steps.map((step) => step.stage)).toEqual(['name', 'content'])
+  })
+
+  it('lists none for a read that is no page being opened: a plain latest, a re-prove, a name with no partition', async () => {
+    const { sites, made } = table()
+    await sites.latest('a.eth', P)
+    await sites.proveNow('a.eth', P)
+    await sites.get('b.eth', undefined, false, true)
+    expect(made).toEqual([])
+  })
 })

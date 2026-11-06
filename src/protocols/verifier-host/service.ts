@@ -237,7 +237,9 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
       case 'ipfs-pins': return await ipfsPins(request, keep, cancelled)
       case 'mount': {
         const choice = choiceIn(request)
-        return provenanceOf(request.host, await (request.latest === true ? sites.proveNow(request.host, request.partition, request.route, choice) : sites.latest(request.host, request.partition, request.route, false, choice)), registryOf(request.route))
+        // The ask a tab makes for the page it opens can reach the host before the page's document does, and the document joins that mount: only that ask lists its steps, never another caller's or a host that is no name.
+        const forTab = request.partition === `https://${request.host}` && registryOf(request.route).addresses.servedName(request.host) !== undefined
+        return provenanceOf(request.host, await (request.latest === true ? sites.proveNow(request.host, request.partition, request.route, choice) : sites.latest(request.host, request.partition, request.route, false, choice, forTab)), registryOf(request.route))
       }
       case 'provenance': {
         const current = await sites.current(request.host, request.partition, request.route, choiceIn(request))
