@@ -39,6 +39,10 @@ export interface ListRequest {
 
 /** The longest a list may take. */
 export const LIST_TIMEOUT_MS = 15_000
+/** The most a service's list of models may be: the longest hosted list is well under a megabyte, and a server the person typed is no more trusted to stop. */
+export const LIST_MAX_BYTES = 4 * 1024 * 1024
+/** The most a local server's answer about one model may be: its window, abilities and template are a few kilobytes. */
+export const SHOW_MAX_BYTES = 1024 * 1024
 /** How many models of a local server are asked about at once. */
 const SHOW_PARALLEL = 4
 const ANTHROPIC_VERSION = '2023-06-01'
@@ -164,8 +168,34 @@ const originOf = (baseUrl: string): string => new URL(baseUrl).origin
 interface Answer { readonly ok: true, readonly json: unknown }
 type Fetched = Answer | { readonly ok: false, readonly failure: FailureKind }
 
-/** One request through the guarded `fetch`; a refusal or a failure on the wire is a failure kind, a body that is not JSON is a refusal. */
-async function ask (request: ListRequest, url: string, init: RequestInit): Promise<Fetched> {
+/** The body as JSON, read up to `max` bytes; one that is longer, or declares it is, is cancelled where it stands and is `undefined`. An empty or broken one throws. */
+async function boundedJson (response: Response, max: number): Promise<unknown> {
+  const declared = Number(response.headers.get('content-length'))
+  if (Number.isFinite(declared) && declared > max) {
+    await response.body?.cancel().catch(() => undefined)
+    return undefined
+  }
+  const chunks: Uint8Array[] = []
+  const reader = response.body?.getReader()
+  let size = 0
+  while (reader !== undefined) {
+    const { done, value } = await reader.read()
+    if (done) break
+    size += value.byteLength
+    if (size > max) {
+      await reader.cancel().catch(() => undefined)
+      return undefined
+    }
+    chunks.push(value)
+  }
+  return JSON.parse(Buffer.concat(chunks).toString('utf8')) as unknown
+}
+
+/**
+ * One request through the guarded `fetch`; a refusal or a failure on the wire is a failure kind, a body that is not JSON or is longer than `maxBytes` is a refusal.
+ * `onOver` is told of the second, which is a server not to ask again, as against one that failed or sent what is not JSON.
+ */
+async function ask (request: ListRequest, url: string, init: RequestInit, maxBytes = LIST_MAX_BYTES, onOver: () => void = () => {}): Promise<Fetched> {
   const signal = AbortSignal.any([AbortSignal.timeout(LIST_TIMEOUT_MS), ...(request.signal === undefined ? [] : [request.signal])])
   try {
     const response = await request.guard.fetch(url, { ...init, signal })
@@ -176,7 +206,12 @@ async function ask (request: ListRequest, url: string, init: RequestInit): Promi
       // A list that is not there says the address is wrong, not that a model is.
       return { ok: false, failure: failure === 'model-unavailable' ? 'connection' : failure }
     }
-    return { ok: true, json: await response.json() as unknown }
+    const json = await boundedJson(response, maxBytes)
+    if (json === undefined) {
+      onOver()
+      return { ok: false, failure: 'rejected' }
+    }
+    return { ok: true, json }
   } catch (error) {
     if (signal.aborted && !(request.signal?.aborted ?? false)) return { ok: false, failure: 'timeout' }
     return { ok: false, failure: error instanceof SyntaxError ? 'rejected' : classifyFailure({ message: `${error instanceof Error ? error.message : ''} ${request.guard.evidence()?.network ?? ''}` }) }
@@ -204,12 +239,16 @@ async function ollamaList (request: ListRequest): Promise<ListOutcome> {
   if (names === undefined) return { ok: false, failure: 'rejected' }
   const entries: Array<ModelEntry | undefined> = new Array<ModelEntry | undefined>(Math.min(names.length, MAX_MODELS)).fill(undefined)
   let next = 0
+  let tooLong = false
   const work = async (): Promise<void> => {
     while (next < entries.length) {
       const at = next
       next += 1
       const name = names[at] as string
-      const shown = await ask(request, `${origin}/api/show`, { method: 'POST', headers: { ...headers, 'content-type': 'application/json' }, body: JSON.stringify({ model: name }) })
+      const shown = await ask(request, `${origin}/api/show`, { method: 'POST', headers: { ...headers, 'content-type': 'application/json' }, body: JSON.stringify({ model: name }) }, SHOW_MAX_BYTES, () => {
+        tooLong = true
+        next = entries.length
+      })
       const details = shown.ok ? record(shown.json) : undefined
       const capabilities = Array.isArray(details?.capabilities) ? details.capabilities : undefined
       if (capabilities !== undefined && !capabilities.includes('completion')) continue
@@ -223,6 +262,7 @@ async function ollamaList (request: ListRequest): Promise<ListOutcome> {
     }
   }
   await Promise.all(Array.from({ length: SHOW_PARALLEL }, work))
+  if (tooLong) return { ok: false, failure: 'rejected' }
   return { ok: true, models: entries.filter((entry): entry is ModelEntry => entry !== undefined) }
 }
 

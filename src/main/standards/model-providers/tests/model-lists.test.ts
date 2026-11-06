@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest'
 import { guardedFetch } from '../guarded-fetch.js'
 import type { Fetch } from '../guarded-fetch.js'
-import { DEFAULT_LIMITS, listModels } from '../model-lists.js'
+import { DEFAULT_LIMITS, LIST_MAX_BYTES, SHOW_MAX_BYTES, listModels } from '../model-lists.js'
 import type { Catalogue, CatalogueEntry, ListOutcome } from '../model-lists.js'
 import type { ConnectionKind } from '../connection-kinds.js'
 
@@ -233,5 +233,68 @@ describe('a list that fails', () => {
     const wrong: Fetch = async () => await Promise.resolve(new Response('{}'))
     const guard = guardedFetch(wrong, 'https://api.openai.com/v1')
     await expect(guard.fetch('https://evil.example.test/v1/models')).rejects.toThrow('only made to the address of its connection')
+  })
+})
+
+/** A body that is a valid answer followed by white space for ever: `pulled` is what was read from it, `cancelled` whether the reader gave up. */
+function endless (answer: unknown, headers: Record<string, string> = {}): { response: () => Response, pulled: () => number, cancelled: () => boolean } {
+  const CHUNK = 64 * 1024
+  let pulled = 0
+  let cancelled = false
+  const head = new TextEncoder().encode(JSON.stringify(answer))
+  const padding = new Uint8Array(CHUNK).fill(0x20)
+  return {
+    pulled: () => pulled,
+    cancelled: () => cancelled,
+    response: () => new Response(new ReadableStream<Uint8Array>({
+      pull: (controller) => {
+        const first = pulled === 0
+        controller.enqueue(first ? head : padding)
+        pulled += first ? head.byteLength : CHUNK
+        // A stop of last resort, far past any cap, so a reader that never gives up ends the test.
+        if (pulled > 8 * LIST_MAX_BYTES) controller.close()
+      },
+      cancel: () => { cancelled = true }
+    }), { status: 200, headers })
+  }
+}
+
+describe('an answer longer than a list can be', () => {
+  const documented = { object: 'list', data: [{ id: 'gpt-5' }] }
+  const CHUNK = 64 * 1024
+
+  it('is cancelled where it passes the cap, and is a refusal', async () => {
+    const body = endless(documented)
+    const outcome = await list('openai', 'https://api.openai.com/v1', async () => await Promise.resolve(body.response()))
+    expect(outcome).toEqual({ ok: false, failure: 'rejected' })
+    expect(body.cancelled(), 'the body is cancelled').toBe(true)
+    expect(body.pulled(), 'and not read past the cap by more than a few chunks').toBeLessThanOrEqual(LIST_MAX_BYTES + 3 * CHUNK)
+  })
+
+  it('is refused without being read when the service declares its length', async () => {
+    const body = endless(documented, { 'content-length': String(LIST_MAX_BYTES + 1) })
+    const outcome = await list('anthropic', 'https://api.anthropic.com', async () => await Promise.resolve(body.response()))
+    expect(outcome).toEqual({ ok: false, failure: 'rejected' })
+    expect(body.cancelled()).toBe(true)
+    expect(body.pulled()).toBeLessThanOrEqual(3 * CHUNK)
+  })
+
+  it('is read in full when it is exactly the cap', async () => {
+    const json = JSON.stringify({ object: 'list', data: [{ id: 'gpt-5' }] })
+    const exact = json + ' '.repeat(LIST_MAX_BYTES - json.length)
+    const outcome = await list('openai', 'https://api.openai.com/v1', async () => await Promise.resolve(new Response(exact, { status: 200 })))
+    expect(models(outcome).map((model) => model.id)).toEqual(['gpt-5'])
+  })
+
+  it('ends the list of a local server whose answer about one model is longer than that answer can be', async () => {
+    expect(SHOW_MAX_BYTES, 'a model\'s own answer is held to less than a list').toBeLessThan(LIST_MAX_BYTES)
+    const body = endless({ capabilities: ['completion'], model_info: { 'llama.context_length': 4096 } })
+    const asking: Fetch = async (url) => url.endsWith('/api/tags')
+      ? await Promise.resolve(new Response(JSON.stringify({ models: [{ name: 'a:latest' }, { name: 'b:latest' }, { name: 'c:latest' }] }), { status: 200 }))
+      : await Promise.resolve(body.response())
+    const outcome = await list('ollama', 'http://127.0.0.1:11434/v1', asking, { key: undefined })
+    expect(outcome).toEqual({ ok: false, failure: 'rejected' })
+    expect(body.cancelled()).toBe(true)
+    expect(body.pulled(), 'no request read more than the cap').toBeLessThanOrEqual(4 * (SHOW_MAX_BYTES + 3 * CHUNK))
   })
 })
