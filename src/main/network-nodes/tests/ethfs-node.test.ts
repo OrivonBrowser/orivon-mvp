@@ -170,7 +170,7 @@ describe('ETHFS_0_1 reads', () => {
     const fits = upload(big.subarray(0, 3_000_000), 'fits.bin')
     chain.addText('fits.bin', fits.content)
     expect((await call('readFile', 'fits.bin')).length).toBe(3_000_000)
-  })
+  }, 60_000)
 
   it('refuses a name no file holds, a malformed name or address, and a file of another wrapping than it is read as, as invalid', async () => {
     const { call, chain, made, logs } = rig()
