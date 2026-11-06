@@ -2,16 +2,8 @@
 // library's sign-in flows and the providers that borrow another program's client id are never registered; its catalogue is read for the limits of
 // a model, never to make a provider), turns an `LLM_0_1` request into the library's conversation, and hands back the library's events for
 // `stream-mapping.ts`. Every request the library makes goes through the `fetch` it is given; it reads no environment variable, no file and no
-// stored credential of its own.
-import { InMemoryCredentialStore, createModels, createProvider, isContextOverflow } from '@earendil-works/pi-ai'
+// stored credential of its own. The library is loaded when a connection is first asked, not when the browser starts (README.md's Design notes).
 import type { Context, ImageContent, Message, Model, MutableModels, TextContent, Tool, ToolCall, ToolResultMessage } from '@earendil-works/pi-ai'
-import { anthropicMessagesApi } from '@earendil-works/pi-ai/api/anthropic-messages.lazy'
-import { openAICompletionsApi } from '@earendil-works/pi-ai/api/openai-completions.lazy'
-import { openAIResponsesApi } from '@earendil-works/pi-ai/api/openai-responses.lazy'
-import { ANTHROPIC_MODELS } from '@earendil-works/pi-ai/providers/anthropic.models'
-import { GOOGLE_MODELS } from '@earendil-works/pi-ai/providers/google.models'
-import { OPENAI_MODELS } from '@earendil-works/pi-ai/providers/openai.models'
-import { XAI_MODELS } from '@earendil-works/pi-ai/providers/xai.models'
 import type { LibraryFetch } from './guarded-fetch.js'
 import type { ModelConnection } from './connection.js'
 import { KINDS, keyProblem } from './connection-kinds.js'
@@ -34,23 +26,22 @@ const COMPAT: Readonly<Partial<Record<ConnectionKind, object>>> = { xai: { suppo
 
 /** What the library knows of the models of the services it has a catalogue for: their windows, output limits and whether they read pictures. */
 interface CatalogueModel { readonly id: string, readonly name: string, readonly contextWindow: number, readonly maxTokens: number, readonly input: readonly string[] }
-const CATALOGUES: Readonly<Partial<Record<ConnectionKind, Readonly<Record<string, unknown>>>>> = { openai: OPENAI_MODELS, anthropic: ANTHROPIC_MODELS, xai: XAI_MODELS, gemini: GOOGLE_MODELS }
+const CATALOGUES: Readonly<Partial<Record<ConnectionKind, () => Promise<Readonly<Record<string, unknown>>>>>> = {
+  openai: async () => (await import('@earendil-works/pi-ai/providers/openai.models')).OPENAI_MODELS,
+  anthropic: async () => (await import('@earendil-works/pi-ai/providers/anthropic.models')).ANTHROPIC_MODELS,
+  xai: async () => (await import('@earendil-works/pi-ai/providers/xai.models')).XAI_MODELS,
+  gemini: async () => (await import('@earendil-works/pi-ai/providers/google.models')).GOOGLE_MODELS
+}
 const catalogues = new Map<ConnectionKind, Catalogue>()
 
-/** The library's catalogue of a kind's models, which all call tools; empty for a kind it has none for. */
-function catalogueOf (kind: ConnectionKind): Catalogue {
+/** The library's catalogue of a kind's models, which all call tools; empty for a kind it has none for. Read the first time a kind is asked for. */
+async function catalogueOf (kind: ConnectionKind): Promise<Catalogue> {
   const held = catalogues.get(kind)
   if (held !== undefined) return held
-  const models = Object.values(CATALOGUES[kind] ?? {}) as CatalogueModel[]
+  const models = Object.values(await (CATALOGUES[kind]?.() ?? Promise.resolve({}))) as CatalogueModel[]
   const made: Catalogue = new Map(models.map((model) => [model.id, { name: model.name, contextTokens: model.contextWindow, outputTokens: model.maxTokens, tools: true, images: model.input.includes('image') }]))
   catalogues.set(kind, made)
   return made
-}
-
-const ADAPTERS: Readonly<Record<ApiShape, () => ReturnType<typeof openAICompletionsApi>>> = {
-  'openai-completions': openAICompletionsApi,
-  'openai-responses': openAIResponsesApi,
-  'anthropic-messages': anthropicMessagesApi
 }
 
 export interface PiCall {
@@ -70,7 +61,7 @@ export interface PiRunner {
   /** The ids of the providers held now. */
   providers (): readonly string[]
   /** The library's catalogue of the kind's models, for the limits a service does not state. */
-  catalogue (kind: ConnectionKind): Catalogue
+  catalogue (kind: ConnectionKind): Promise<Catalogue>
 }
 
 const modelOf = (connection: ModelConnection, entry: ModelEntry): Model<ApiShape> => {
@@ -138,22 +129,50 @@ export function conversationOf (request: ModelRequest): Context {
   return { ...(request.instructions === undefined ? {} : { systemPrompt: request.instructions }), messages, ...(tools.length === 0 ? {} : { tools }) }
 }
 
+type Adapter = typeof import('@earendil-works/pi-ai/api/openai-completions.lazy').openAICompletionsApi
+
+interface Library {
+  readonly pi: typeof import('@earendil-works/pi-ai')
+  readonly models: MutableModels
+  readonly adapters: Readonly<Record<ApiShape, Adapter>>
+}
+
 export function createPiRunner (): PiRunner {
-  const models: MutableModels = createModels({ credentials: new InMemoryCredentialStore(), authContext: NO_AMBIENT, identity: IDENTITY })
+  /** Made the first time a connection is asked: the library is not read from disk, let alone parsed, before then. A failed load is tried again at the next call. */
+  let library: Promise<Library> | undefined
+  const known = new Set<string>()
+
+  async function loaded (): Promise<Library> {
+    library ??= (async (): Promise<Library> => {
+      const [pi, completions, responses, messages] = await Promise.all([
+        import('@earendil-works/pi-ai'),
+        import('@earendil-works/pi-ai/api/openai-completions.lazy'),
+        import('@earendil-works/pi-ai/api/openai-responses.lazy'),
+        import('@earendil-works/pi-ai/api/anthropic-messages.lazy')
+      ])
+      const adapters = { 'openai-completions': completions.openAICompletionsApi, 'openai-responses': responses.openAIResponsesApi, 'anthropic-messages': messages.anthropicMessagesApi }
+      return { pi, adapters, models: pi.createModels({ credentials: new pi.InMemoryCredentialStore(), authContext: NO_AMBIENT, identity: IDENTITY }) }
+    })().catch((error: unknown) => {
+      library = undefined
+      throw error
+    })
+    return await library
+  }
 
   /** One provider for each connection, made when it is first called and kept while the connection stands and lists the same models. */
-  function providerFor (connection: ModelConnection): void {
-    const known = models.getProvider(connection.id)
+  function providerFor ({ pi, models, adapters }: Library, connection: ModelConnection): void {
+    const existing = models.getProvider(connection.id)
     const listed = connection.models.map((entry) => entry.id).join('\n')
-    if (known?.baseUrl === connection.baseUrl && known.getModels().map((model) => model.id).join('\n') === listed) return
-    models.setProvider(createProvider({
+    if (existing?.baseUrl === connection.baseUrl && existing.getModels().map((model) => model.id).join('\n') === listed) return
+    models.setProvider(pi.createProvider({
       id: connection.id,
       name: connection.name,
       baseUrl: connection.baseUrl,
       auth: { apiKey: { name: connection.name, resolve: async ({ credential }) => await Promise.resolve(credential?.key === undefined ? undefined : { auth: { apiKey: credential.key } }) } },
       models: connection.models.map((entry) => modelOf(connection, entry)),
-      api: ADAPTERS[KINDS[connection.kind].api]()
+      api: adapters[KINDS[connection.kind].api]()
     }))
+    known.add(connection.id)
   }
 
   return {
@@ -164,10 +183,11 @@ export function createPiRunner (): PiRunner {
         yield { type: 'error', reason: 'error', error: { stopReason: 'error', errorMessage: `unauthorized: ${refused}`, usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } } }
         return
       }
-      providerFor(call.connection)
+      const lib = await loaded()
+      providerFor(lib, call.connection)
       const model = modelOf(call.connection, call.entry)
       const maxTokens = Math.min(call.request.maxOutputTokens ?? call.entry.outputTokens, call.entry.outputTokens)
-      const events = models.stream(model, conversationOf(call.request), {
+      const events = lib.models.stream(model, conversationOf(call.request), {
         apiKey: call.apiKey,
         fetch: call.fetch,
         signal: call.signal,
@@ -176,10 +196,13 @@ export function createPiRunner (): PiRunner {
         ...(call.request.conversationId === undefined || !KINDS[call.connection.kind].cacheHint ? {} : { sessionId: call.request.conversationId })
       })
       for await (const event of events) {
-        yield event.type === 'error' ? { ...event, overflow: isContextOverflow(event.error, call.entry.contextTokens) } : event
+        yield event.type === 'error' ? { ...event, overflow: lib.pi.isContextOverflow(event.error, call.entry.contextTokens) } : event
       }
     })(),
-    forget: (connectionId) => { models.deleteProvider(connectionId) },
-    providers: () => models.getProviders().map((provider) => provider.id)
+    forget: (connectionId) => {
+      known.delete(connectionId)
+      void library?.then(({ models }) => { models.deleteProvider(connectionId) }, () => undefined)
+    },
+    providers: () => [...known]
   }
 }

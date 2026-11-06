@@ -105,3 +105,54 @@ describe('per profile and none in a private session', () => {
     spy.mockRestore()
   })
 })
+
+describe('forgetting with the history and with a site\'s data', () => {
+  const at = (minutes: number): number => NOW - minutes * 60_000
+
+  it('forgets the calls made within a span of time, bounds included, and keeps the others', () => {
+    const storage = memory()
+    const ledger = createCallLedger({ now: () => NOW, storage })
+    for (const minutes of [180, 90, 60, 30, 0]) ledger.record(entry({ at: at(minutes), model: `m${String(minutes)}` }))
+    ledger.forgetBetween(at(60), NOW)
+    expect(ledger.entries().map((each) => each.model)).toEqual(['m180', 'm90'])
+    expect(storage.saved.at(-1)?.map((each) => each.model)).toEqual(['m180', 'm90'])
+  })
+
+  it('forgets every call for the span of all history', () => {
+    const ledger = createCallLedger({ now: () => NOW })
+    ledger.record(entry({ at: at(500) }))
+    ledger.record(entry({ at: NOW }))
+    ledger.forgetBetween(-Infinity, Infinity)
+    expect(ledger.entries()).toEqual([])
+  })
+
+  it('forgets the calls of one site, whether the site asked or an integration it offers did, and no other site\'s', () => {
+    const storage = memory()
+    const ledger = createCallLedger({ now: () => NOW, storage })
+    ledger.record(entry({ caller: 'https://bisq.eth', model: 'site' }))
+    ledger.record(entry({ caller: 'integration:https://bisq.eth#agent', model: 'integration' }))
+    ledger.record(entry({ caller: 'https://sub.bisq.eth', model: 'subdomain' }))
+    ledger.record(entry({ caller: 'https://bisq.eth.evil.test', model: 'lookalike' }))
+    ledger.record(entry({ caller: 'integration:https://other.eth#agent', model: 'other' }))
+    ledger.record(entry({ caller: 'internal:browser', model: 'browser' }))
+    ledger.forgetSite('https://bisq.eth')
+    expect(ledger.entries().map((each) => each.model)).toEqual(['subdomain', 'lookalike', 'other', 'browser'])
+    expect(storage.saved.at(-1)?.map((each) => each.model)).toEqual(['subdomain', 'lookalike', 'other', 'browser'])
+  })
+
+  it('forgets nothing for an origin that is not a site\'s, such as a browser caller\'s name', () => {
+    const ledger = createCallLedger({ now: () => NOW })
+    ledger.record(entry({ caller: 'internal:browser' }))
+    ledger.forgetSite('internal:browser')
+    ledger.forgetSite('not an origin')
+    expect(ledger.entries()).toHaveLength(1)
+  })
+
+  it('saves nothing in a private session, where nothing is kept', () => {
+    const storage = memory()
+    const ledger = createCallLedger({ now: () => NOW, storage, privateSession: true })
+    ledger.forgetBetween(-Infinity, Infinity)
+    ledger.forgetSite('https://bisq.eth')
+    expect(storage.saved).toEqual([])
+  })
+})

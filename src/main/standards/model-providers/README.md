@@ -11,11 +11,11 @@ the items of the code, written in a record that holds no content, and tells the 
 | `failure-kinds.ts` | the failure kinds (auth, usage-limit, rate-limit, too-large, model-unavailable, timeout, connection, rejected), the map from what a service said to a kind, and the fixed words of each; a failure is `unavailable` with the kind in `platformCode` |
 | `stream-mapping.ts` | the library's stream events into items, the total usage and the stop; cuts what is longer than the code allows and ends a refusal as `refused`, not as a failure |
 | `guarded-fetch.ts` | the `fetch` the library is given: only the connection's own origin, no redirect, and the status and the first bytes of a refusal kept for the failure map |
-| `pi-bridge.ts` | the one file that imports the library: one provider of its own for each connection, spoken through the adapter of its kind, the request into the library's conversation, the events out, and the library's catalogue of the limits of models |
+| `pi-bridge.ts` | the one file that imports the library, when a connection is first asked and not before: one provider of its own for each connection, spoken through the adapter of its kind, the request into the library's conversation, the events out, and the library's catalogue of the limits of models |
 | `model-provider.ts` | `createModelProvider`: the `CodeProvider` of one connection, its cancel, its deadline, its health and its record |
 | `connection-kinds.ts` | the kinds of connection (OpenAI, Anthropic, Gemini, xAI, OpenRouter, Ollama, any OpenAI-compatible server) as one table: address, the library's adapter, how the service lists its models, whether a key is needed, how it is paid |
 | `connection.ts`, `connection-store.ts` | the description of a connection, the check of an address against its kind, and the small per-profile file that keeps the descriptions and the models each lists |
-| `model-lists.ts` | one service's list of models read into the entries of `models()`: the request each kind makes, the response shapes, the limits and the stated default, and the failure kind of a list that is refused (which is also the check of a new connection) |
+| `model-lists.ts` | one service's list of models read into the entries of `models()`: the request each kind makes, the response shapes, the limits and the stated default, and the failure kind of a list that is refused (which is also the check of a new connection); an answer is read up to 4 MiB, and a local server's answer about one model up to 1 MiB, then cancelled and refused |
 | `credential-vault.ts` | the secrets, encrypted by the system keyring and kept as ciphertext in a file of their own |
 | `call-ledger.ts`, `ledger-file.ts` | the record of calls (caller, connection, model, destination origin, tokens, outcome), bounded in size and age, per profile |
 | `model-health.ts` | each connection's state: connected, needs sign-in, usage limit, failing |
@@ -45,6 +45,8 @@ call too, and a call is never made outside it. A server of this computer or a ho
 at the tunnel's far end), by a fetch that dials only localhost, a loopback literal or a private one. The library is given that `fetch` for every call and reads no environment
 variable, no file and no stored credential of its own (`guarded-fetch.ts` refuses any other origin and any redirect).
 
+**The library is read when a connection is first asked.** Its vendor SDKs are large, and a browser whose person connected no model, or has not asked one yet, should not parse them at start: `pi-bridge.ts` imports the library, its three adapters and the catalogue of a kind with `import()` the first time a call or a list of models needs them, keeps what loaded for the run, and tries again at the next need when a load failed. `tests/reachability.test.ts` fails if the library comes to be in the chunk the bridge starts from.
+
 **Only the providers a connection stands for are registered.** The library ships sign-in flows for plans and a legacy provider that borrow another program's client id. None is registered:
 `pi-bridge.ts` builds a collection of the connection providers alone, and `tests/reachability.test.ts` bundles what this process builds and fails if the strings of those flows are in it.
 
@@ -69,5 +71,7 @@ failure is the answer. A refusal by the model (`content_filter` and the like) is
 **Who pays is part of the provider.** A connection is `subscription`, `per-request` or `none` (a server of this computer). The router never moves a call that missed a subscription to a
 per-request connection unless the setting `models.fallbackToPerRequest` is on, and it is off until the person turns it on (`../who-pays.ts`).
 
-**Nothing is kept in a private session.** The connections and the call record are in memory alone, empty at the start, and the vault keeps a key for the run. Whether a connection may be
-used in private windows is the person's to allow; until the Models page offers it, a private session has no connections.
+**The call record goes with the history and with a site's data.** An entry names the site that asked, so what forgets the person's history forgets the entries of the same span (`HistoryService` tells `forgetCalls` the range it cleared, all of it for Clear browsing data with all history), and what deletes a site's data (the Web3sites delete plan, the site popup's "Delete all data for this site", Settings' site data list) forgets the entries of that site and of the integrations it offers (`forgetCallsOf`). A removed connection takes its own entries with it. History kept for fewer days than the record's age bound does not shorten the record.
+
+**Nothing is kept in a private session.** The connections and the call record are in memory alone, empty at the start, and the vault keeps a key for the run. A private session has none of the
+profile's connections, and one the person makes there lasts until it closes. Letting a connection of the profile answer a private window is a switch the person turns on for that connection, and it is not built.

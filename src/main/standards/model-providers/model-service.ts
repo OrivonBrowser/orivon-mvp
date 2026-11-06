@@ -121,6 +121,10 @@ export interface ModelService {
   conditionOf (rowId: string): RowCondition | undefined
   /** One entry for each connection, for a bug report. */
   statuses (): readonly ModelStatus[]
+  /** Forgets the calls that began from `from` to `to`: the span the person's history forgot (infinities for all of it). */
+  forgetCalls (from: number, to: number): void
+  /** Forgets the calls of the site at `origin`, and of the integrations it offers: the person cleared that site's data. */
+  forgetCallsOf (origin: string): void
   /** Told whenever a connection is added or removed, or one is failed or answers again. Returns the removal. */
   onChange (listener: () => void): () => void
 }
@@ -169,7 +173,7 @@ export function createModelService (deps: ModelServiceDeps): ModelService {
 
   /** The service's model list, asked through the same guarded `fetch` a call to it would use. */
   async function listFor (connection: ModelConnection, key: string | undefined, only?: readonly string[]): Promise<Awaited<ReturnType<typeof listModels>>> {
-    return await listModels({ kind: connection.kind, baseUrl: connection.baseUrl, key, guard: guardedFetch(deps.fetchFor(connection), connection.baseUrl), catalogue: runner.catalogue(connection.kind), ...(only === undefined ? {} : { only }) })
+    return await listModels({ kind: connection.kind, baseUrl: connection.baseUrl, key, guard: guardedFetch(deps.fetchFor(connection), connection.baseUrl), catalogue: await runner.catalogue(connection.kind), ...(only === undefined ? {} : { only }) })
   }
 
   async function refresh (id: string): Promise<boolean> {
@@ -249,6 +253,8 @@ export function createModelService (deps: ModelServiceDeps): ModelService {
       if (!isLocalConnection(connection) && !vault.has(connection.id)) return { state: 'needs-sign-in', words: FAILURE_WORDS.auth, since: connection.addedAt, strikes: 0 }
       return health.conditionOf(connection.id)
     },
+    forgetCalls: (from, to) => { ledger.forgetBetween(from, to) },
+    forgetCallsOf: (origin) => { ledger.forgetSite(origin) },
     onChange: (listener) => {
       const stops = [store.onChange(listener), health.onChange(listener)]
       return () => { for (const stop of stops) stop() }

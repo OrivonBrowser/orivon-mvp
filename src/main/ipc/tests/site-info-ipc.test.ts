@@ -68,6 +68,7 @@ function fakeController (overrides: Partial<SiteInfoController> = {}): SiteInfoC
     turnOn: vi.fn(async () => 'ok' as const),
     turnOff: vi.fn(async () => {}),
     revokePickedPath: vi.fn(async () => {}),
+    forgetModelCalls: vi.fn(),
     deleteLocalFileData: vi.fn(async () => false),
     applyUpdate: vi.fn(async () => ({ ok: true as const })),
     reviewPermissions: vi.fn(async () => true),
@@ -561,6 +562,19 @@ describe('registerSiteInfoIpc -- clearBrowserData', () => {
   it('with no active tab, does nothing rather than throwing', async () => {
     register(fakeController(), { activeWebContents: () => undefined })
     await expect(dispatch({ type: 'clearBrowserData' })).resolves.toBeUndefined()
+  })
+
+  it('also forgets the calls the site made to the person\'s AI models, whether or not the browser storage cleared', async () => {
+    const clearData = vi.fn(async () => { throw new Error('boom') })
+    const fakeTab = { session: { clearData } } as unknown as import('electron').WebContents
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const controller = fakeController()
+    register(controller, { activeWebContents: () => fakeTab })
+
+    await dispatch({ type: 'clearBrowserData' })
+
+    expect(controller.forgetModelCalls).toHaveBeenCalledWith(ORIGIN)
+    logged.mockRestore()
   })
 
   it('a clearData failure is swallowed, not thrown back at the popup', async () => {

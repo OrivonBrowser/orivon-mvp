@@ -64,7 +64,7 @@ export function fakeRunner (events: readonly PiEvent[] = SUCCESS): FakeRunner {
     stream: (call) => { calls.push(call); return runner.script(call) },
     forget: () => {},
     providers: () => [],
-    catalogue: () => new Map()
+    catalogue: async () => await Promise.resolve(new Map())
   }
   return runner
 }

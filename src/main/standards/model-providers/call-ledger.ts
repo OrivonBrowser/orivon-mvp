@@ -1,6 +1,7 @@
 // What the person's browser records of every call to a model: who asked, which connection answered, which model, where the request went,
 // how many tokens and how it ended. It never records content, a key or a path of an address, so a field of an entry is a short word or a
 // number and an entry cannot grow into a transcript. Bounded in size and in age; kept per profile, and nothing at all in a private session.
+import { parsePrincipal } from '../../../broker/policy/principal.js'
 import type { FailureKind } from './failure-kinds.js'
 import { FAILURE_KINDS } from './failure-kinds.js'
 import type { StopReason } from './model-types.js'
@@ -47,6 +48,10 @@ export interface CallLedger {
   clear (): void
   /** Forgets the entries of one connection. */
   forget (provider: string): void
+  /** Forgets the calls that began from `from` to `to`, both included: what the person's history forgets for the same span (pass infinities for all of it). */
+  forgetBetween (from: number, to: number): void
+  /** Forgets the calls of the site at `origin`: those it made, and those of the integrations it offers. */
+  forgetSite (origin: string): void
 }
 
 export interface CallLedgerOptions {
@@ -80,6 +85,12 @@ export function sanitize (value: unknown): LedgerEntry | undefined {
   if (typeof raw.at !== 'number' || !Number.isFinite(raw.at) || caller === undefined || provider === undefined || model === undefined || destination === undefined) return undefined
   if (typeof raw.outcome !== 'string' || !OUTCOMES.has(raw.outcome)) return undefined
   return { at: raw.at, caller, provider, model, destination, inputTokens: count(raw.inputTokens), outputTokens: count(raw.outputTokens), outcome: raw.outcome as LedgerOutcome }
+}
+
+/** The origin of the site a caller stands for: the site itself, or the site that offers the integration. Undefined for the browser's own callers and anything else. */
+function siteOfCaller (caller: string): string | undefined {
+  const parsed = parsePrincipal(caller)
+  return parsed?.kind === 'site' || parsed?.kind === 'integration' ? parsed.origin : undefined
 }
 
 export function createCallLedger (options: CallLedgerOptions): CallLedger {
@@ -129,6 +140,14 @@ export function createCallLedger (options: CallLedgerOptions): CallLedger {
     },
     forget (provider) {
       kept = kept.filter((entry) => entry.provider !== provider)
+      persist()
+    },
+    forgetBetween (from, to) {
+      kept = kept.filter((entry) => entry.at < from || entry.at > to)
+      persist()
+    },
+    forgetSite (origin) {
+      kept = kept.filter((entry) => siteOfCaller(entry.caller) !== origin)
       persist()
     }
   }
