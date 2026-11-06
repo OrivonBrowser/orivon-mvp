@@ -22,11 +22,11 @@ in ([`../local-node/`](../local-node/)) is the part tied to Electron. The main p
 
 ## Design notes
 
-**It reads, and keeps what a site asks it to keep, in that site's partition, never announced.** The node serves what it has
+**It reads, and keeps what a site asks it to keep, in that site's partition, and announces a kept folder only after the person's yes.** The node serves what it has
 found and keeps the blocks it fetched in one SQLite database in its data directory. When a site asks (`IPFS_0_1`
 `add` and `pin`, through the verifier host), it also adds bytes as a UnixFS file and pins a DAG against eviction, in that
 site's partition only. It does not serve other peers or provide content to the network, and an added or pinned block is
-announced to no one: it opens connections out and listens only on loopback ([`../local-node/node-net.ts`](../local-node/node-net.ts)).
+announced to no one, until a site's announce has passed the checks of [`src/main/announce/`](../../main/announce/README.md) (see Publishing below): it opens connections out and listens only on loopback ([`../local-node/node-net.ts`](../local-node/node-net.ts)).
 
 **Add and pin are a feature of the build, not of the source.** The pinned build is the public `orivon-ipfs-node` repository
 at `f05db0f` (its fetching side is a circuit relay client that keeps the relay address of a provider's record) with the add and pin routes on top (commit `d443478` on the branch `integrations-add-pin-f05db0f`, not yet in that repository's `main`; provisional: the pin is a local build until it is). The manifest names what the pinned build can do
@@ -36,6 +36,19 @@ flags it does not know. The pins of all sites together may hold half the store, 
 budget and no one site can take it from the rest. The verifier
 host does not trust the manifest for this. It reads `x-orivon-node-features` on the node's `/health` before each add or
 pin and answers `unavailable` when the running node does not advertise it ([`../verifier-host/ipfs-keep.ts`](../verifier-host/ipfs-keep.ts)).
+
+**Publishing is a feature of the build and needs a relay the person set.** `web3.ipfsPublishRelay` is one libp2p address,
+`/ip4|ip6|dns4|dns6/<host>/tcp/<port>/p2p/<relay id>`, with no default: Orivon names none, so a computer that nobody can dial
+directly is reached through the relay the person chose, and with none set nothing is announced and a site that asks is told `unavailable`.
+[`relay.ts`](relay.ts) checks the address by the node's own rules plus the host's (a public address, over TCP), because a node that refuses its
+arguments does not start and so does not read either. `nodeArguments` passes `--publish --relay <address>` only when the node advertises
+`publish` among its features and the setting holds a valid address (`publishRelayOf` in [`config.ts`](config.ts)); a build without it
+is started as before. The pinned build does not declare `publish` yet, so in this build a site's announce is answered `unavailable` until a node that does is pinned (provisional: the manifest line is the change that turns it on). The verifier host reads `x-orivon-node-features` for `provide` and `ipns` before each announce or name and answers
+`unavailable` when the running node lacks it ([`../verifier-host/ipfs-publish.ts`](../verifier-host/ipfs-publish.ts)). The node announces
+a root and the blocks under it (`/orivon/provide/<cid>`), stops announcing one, lists what a partition announces (`/orivon/provided`), makes
+and lists a partition's IPNS keys (`/orivon/ipns/keys`) and signs and publishes a record (`/orivon/ipns/publish`), each in one site's
+partition: a root or key of another site is refused as one never made. Announcing is the browser's own act, taken after a check and a yes
+that no page can skip, so the routes are reached only through [`src/main/announce/`](../../main/announce/README.md).
 
 **A folder comes in as one CAR, and the node keeps it only if it is the whole DAG.** When a site imports a folder (`IPFS_0_2`
 `importBegin`, `importChunk` and `importEnd`), main keeps the chunks until every declared byte is here, checks that the header names one root

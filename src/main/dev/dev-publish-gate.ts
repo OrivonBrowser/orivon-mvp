@@ -1,5 +1,5 @@
 // Lets an end-to-end spec call the check before publishing for a page's principal and read what the scans did, from Node code already in the
-// process (Playwright's `evaluate()`): nothing in the browser calls the check yet, so a spec has no other way to reach it. Never wired to a
+// process (Playwright's `evaluate()`): the check is otherwise reached only through an announce, so a spec that tests the check alone has no other way to it. Never wired to a
 // page, an IPC channel or a preload, and compiled out of an ordinary build: the same flag and reasoning as ./dev-grant.ts.
 // scripts/check-dev-grant-absent.mjs looks for `__orivonDevPublishGate`.
 import type { PublishGate } from '../publish-scan/gate.js'

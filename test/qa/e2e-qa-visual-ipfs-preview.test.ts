@@ -57,7 +57,7 @@ for (const scheme of SCHEMES) {
           { fn: 'importChunk', args: ['folder', bytesOf(car)] },
           { fn: 'importEnd', args: ['folder'] },
           { fn: 'previewOpen', args: [root] }
-        ])
+        ], { groups: ['read', 'store', 'preview'] })
         check('the folder was kept and its preview was opened', imported.steps.at(-1)?.ok === true)
         expect(await waitFor(() => findViewShowing(app, chrome, `https://${root}.ipfs.orivon/`) !== undefined, 30_000)).toBe(true)
         const preview = findViewShowing(app, chrome, `https://${root}.ipfs.orivon/`)

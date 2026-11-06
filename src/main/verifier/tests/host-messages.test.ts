@@ -499,6 +499,28 @@ describe('isHostReplyValue, for a read or a keep for a principal\'s code', () =>
     expect(isHostReplyValue('ipfs-pins', { ok: true, pins: Array.from({ length: 1001 }, () => ({ cid })) })).toBe(false)
     expect(isHostReplyValue('ipfs-pins', { ok: true, pins: 'all' })).toBe(false)
   })
+
+  it('accepts what the node answers to an announce and a name, each shape within its bounds, and refuses a malformed one', () => {
+    const name = 'k51qzi5uqu5dlvj2baxnqndepeb86cbk3ng7n3i46uzyxzyqj2xjonzllnv0v8'
+    const published = (answer: unknown): unknown => ({ ok: true, published: answer })
+    expect(isHostReplyValue('ipfs-publish', published({ op: 'provide', cid, blocks: 3, bytes: 900 }))).toBe(true)
+    expect(isHostReplyValue('ipfs-publish', published({ op: 'provide', cid, blocks: 3 }))).toBe(false)
+    expect(isHostReplyValue('ipfs-publish', published({ op: 'provide', cid: 'x', blocks: 3, bytes: 9 }))).toBe(false)
+    expect(isHostReplyValue('ipfs-publish', published({ op: 'unprovide', cid }))).toBe(true)
+    expect(isHostReplyValue('ipfs-publish', published({ op: 'provided', reachable: true, provided: [{ cid, announced: null }, { cid, announced: 5 }] }))).toBe(true)
+    expect(isHostReplyValue('ipfs-publish', published({ op: 'provided', reachable: 'yes', provided: [] }))).toBe(false)
+    expect(isHostReplyValue('ipfs-publish', published({ op: 'provided', reachable: true, provided: Array.from({ length: 1025 }, () => ({ cid, announced: null })) }))).toBe(false)
+    expect(isHostReplyValue('ipfs-publish', published({ op: 'key-create', label: 'site', name }))).toBe(true)
+    expect(isHostReplyValue('ipfs-publish', published({ op: 'key-create', label: 'a label', name }))).toBe(false)
+    expect(isHostReplyValue('ipfs-publish', published({ op: 'key-create', label: 'site', name: 'not a name' }))).toBe(false)
+    expect(isHostReplyValue('ipfs-publish', published({ op: 'keys', keys: [{ label: 'site', name, cid: null, sequence: null, published: null }, { label: 'b', name, cid, sequence: 2, published: 9 }] }))).toBe(true)
+    expect(isHostReplyValue('ipfs-publish', published({ op: 'keys', keys: [{ label: 'site', name }] }))).toBe(false)
+    expect(isHostReplyValue('ipfs-publish', published({ op: 'name-publish', name, cid, sequence: 1, peers: 2 }))).toBe(true)
+    expect(isHostReplyValue('ipfs-publish', published({ op: 'name-publish', name, cid, sequence: -1, peers: 2 }))).toBe(false)
+    expect(isHostReplyValue('ipfs-publish', published({ op: 'something-else' }))).toBe(false)
+    expect(isHostReplyValue('ipfs-publish', published('done'))).toBe(false)
+    expect(isHostReplyValue('ipfs-publish', failed)).toBe(true)
+  })
 })
 
 describe('isFromHost status, for how far the computer\'s clock is behind or ahead', () => {

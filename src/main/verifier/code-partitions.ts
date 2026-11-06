@@ -78,6 +78,11 @@ export class CodePartitions {
     return this.loaded().generations.get(key) ?? 0
   }
 
+  /** How many times any partition of the principal, the shared one and each profile's, has been retired: it rises with every Delete and every removal of a profile's storage, and never falls. */
+  retirementsOf (principal: string): number {
+    return EVERY_PARTITION.reduce((sum, profile) => sum + this.generationOf(principal, profile), 0)
+  }
+
   /**
    * Records that the principal asked the node to keep something, before the ask is sent: an ask that times out can still land
    * in the node. Throws when the record cannot be written, so a keep that Delete could not find again is never started.

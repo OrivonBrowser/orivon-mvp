@@ -25,6 +25,8 @@ interface Held {
   readonly settle: (result: QuestionResult) => void
   /** Called each time the page reports the question drawn, which is when it is on screen: the show alone comes while the page may still be loading. */
   readonly shown: (() => void) | undefined
+  /** What the spec's link does when the person presses it. */
+  readonly linked: (() => void) | undefined
   /** The ids of the rows the person has switched on so far, when they have moved one: the panel is built afresh at every show, and a tab switch away and back must not lose them. */
   switched?: ReadonlySet<string>
   /** The id of the option the person has picked so far, for the same reason. */
@@ -35,9 +37,9 @@ interface Held {
 const held = new Map<string, Held>()
 
 /** Holds a spec until it is answered or ends; returns its id. */
-export function holdQuestion (window: ShellWindow, spec: QuestionSpec, settle: (result: QuestionResult) => void, shown?: () => void): string {
+export function holdQuestion (window: ShellWindow, spec: QuestionSpec, settle: (result: QuestionResult) => void, shown?: () => void, linked?: () => void): string {
   const id = randomBytes(12).toString('hex')
-  held.set(id, { id, window, spec, settle, shown })
+  held.set(id, { id, window, spec, settle, shown, linked })
   return id
 }
 
@@ -73,6 +75,14 @@ function drawnId (command: unknown): string | undefined {
   if (typeof command !== 'object' || command === null) return undefined
   const record = command as Record<string, unknown>
   if (record['type'] !== 'drawn' || Object.keys(record).length !== 2) return undefined
+  return typeof record['id'] === 'string' ? record['id'] : undefined
+}
+
+/** The page's report that the link was pressed: `{ type: 'link', id }` and nothing else. */
+function linkedId (command: unknown): string | undefined {
+  if (typeof command !== 'object' || command === null) return undefined
+  const record = command as Record<string, unknown>
+  if (record['type'] !== 'link' || Object.keys(record).length !== 2) return undefined
   return typeof record['id'] === 'string' ? record['id'] : undefined
 }
 
@@ -160,6 +170,14 @@ export function createQuestionPanel (name: string, now: () => number = Date.now)
             shownAt = now()
             heldQuestion(drawn)?.shown?.()
           }
+          return true
+        }
+        const linked = linkedId(command)
+        if (linked !== undefined) {
+          // Like a guarded button, the link ignores a press made before the question had been on screen for the guard, and while the keyboard is not quiet.
+          const entry = linked === shownId ? heldQuestion(linked) : undefined
+          if (entry?.spec.link === undefined || shownAt === null || now() - shownAt < GUARD_MS || keys.quietFor() < GUARD_MS) return undefined
+          entry.linked?.()
           return true
         }
         const moved = asSwitched(command)
