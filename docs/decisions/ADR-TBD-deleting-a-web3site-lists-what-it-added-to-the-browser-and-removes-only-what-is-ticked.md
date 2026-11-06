@@ -91,6 +91,16 @@ it would from its own page, with nothing of its own running or granted.
   keys of a record this build can read come back with it if it is put back, and its site is read whole under the same rule as a site with a kept
   row. The bundle it says it runs from stays among the bundles records name, and an install or update that would pin other files for its site is
   refused. A site never runs on the fly an integration it names, and a Delete does not forget that integration's code grants.
+- A record of the Account (specific) grants file this build cannot read is kept in place and grants nothing: it is never listed or found. A record that names a
+  principal and a site goes with the grant it stands for: revoking it, a Delete of the site, Clear data, taking back the principal's grants and a changed
+  declaration drop it with every readable record of that principal and site (a repeat, one past the limit), so none comes back at the next start, and a new
+  grant for that principal and site replaces it. A record that names no principal or site is not dropped by any of them, since nothing says whose it is, and the
+  log says how many are kept. The wallet's other files keep what they cannot read in place as well: an account of the keystore (its seal is copied, never
+  opened or sealed again; a record of an account the person removes that this build cannot read stays, and the confirmation says so), the pins and flags of
+  the keys held for installed Accounts, and the lines of the signing log. The pins and flag of an Account are forgotten when the person removes the Account,
+  and otherwise only while nothing may be that Account: the origin is read whole, no row without a name stands at it, no record names it, and no copy of an
+  unusable list of installed integrations or grants stands beside the file. The Account whose pins cannot be read is held to no key and is answered by none, so
+  it fails closed, and the Integrations page says why.
 - A kept widget starts over like the site's next visit, since it runs as the site and the site's data is what the Delete removes.
 - The wait for the second press is longer for a site that has rows, and each tick starts it over.
 - A kept extension keeps looking at the site it came from for new versions, as it did before; the site's data being gone does not

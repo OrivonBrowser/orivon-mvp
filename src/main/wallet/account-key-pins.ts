@@ -3,12 +3,21 @@
 // off and on, and an update of its declaration. A different key for the same path would move the address a site was given, or one the
 // person checked on their device, without a word. Written whole and atomically; a private session reads the copy it was given and keeps
 // what it learns in memory. A key is never replaced and never evicted: past the limit a new one is refused, so a held key cannot be
-// pushed out by an Account that answers for many paths.
-import { mkdirSync, readFileSync, renameSync } from 'node:fs'
+// pushed out by an Account that answers for many paths. What the file holds that this build cannot read stays in it as it was written, through
+// every save, and holds nothing: a principal whose pins do not read is held to no key, and is answered by no new key either. A file that is not one this
+// version reads as a whole (another version, too large, not JSON) is copied beside itself and left as it is, and every Account is held to no key until it can be used.
+import { mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
 import { parsePrincipal } from '../../broker/policy/principal.js'
-import { ACCOUNT_KEYS_FILE, WALLET_DIR } from '../integrations/stored-file.js'
+import { holdsPrincipal } from '../integrations/held-principal.js'
+import type { IntegrationsService } from '../integrations/integrations-service.js'
+import { NO_KEPT, composeKept, keepsName, keepsUnreadable, scanKept, writtenList, writtenMembers } from '../integrations/kept-list.js'
+import type { KeptLayout, KeptShape } from '../integrations/kept-list.js'
+import { ACCOUNT_KEYS_FILE, GRANTS_FILE, INSTALLED_FILE, INTEGRATIONS_DIR, WALLET_DIR, copyBeside, corruptCopiesOf, isRecord } from '../integrations/stored-file.js'
+import type { StoreProblem } from '../integrations/stored-file.js'
+import { unknownMembers } from '../integrations/unread-rows.js'
+import { noteProblem } from '../diagnostics/problem-hook.js'
 import type { SubsystemContext } from '../registry.js'
 
 export { ACCOUNT_KEYS_FILE }
@@ -19,6 +28,13 @@ const MAX_ACCOUNTS = 256
 const MAX_NAME = 1200
 const KEY_HEX = /^(?:[0-9a-f]{64}|[0-9a-f]{66})$/
 const MAX_FILE_CHARS = 8 * 1024 * 1024
+const FILE_KEYS: ReadonlySet<string> = new Set(['version', 'pins', 'changed'])
+/** Why an Account is answered by no new key, in words a row of the Integrations page can show after "Needs setup:". */
+const UNREAD_WORDS = 'the keys saved for this Account are in a form this version of Orivon cannot read, so none is trusted; remove the Account and add it again'
+const LIMIT_WORDS = 'the list of Accounts that keys are saved for is full, so no key is trusted for this one; remove an Account you no longer use, and restart Orivon'
+const BLOCKED_REPORT = 'The file of keys saved for installed Accounts could not be used and was left as it is, so no Account key is trusted until it can be.'
+const SPARED_REPORT = 'Saved keys of Accounts that are no longer installed are kept for now, because a file of the installed integrations cannot be fully read. Nothing uses them.'
+const BLOCKED_WORDS = 'the file of keys saved for installed Accounts could not be used and was left as it is, so no Account key is trusted until it can be; restart Orivon, and if this stays, move wallet/account-keys.json out of the profile folder'
 
 /** The keys held for one Account, by the name of an account, a scheme and a path. */
 export interface KeyPins {
@@ -27,6 +43,8 @@ export interface KeyPins {
   put: (name: string, key: Uint8Array) => boolean
   /** Records that the Account answered another key for a name already held. */
   changed?: () => void
+  /** Why no new key is trusted for the Account, when that is why `put` would refuse (`AccountKeyPins.heldBack`). */
+  heldBack?: () => string | undefined
 }
 
 export interface AccountKeyPins {
@@ -38,6 +56,16 @@ export interface AccountKeyPins {
   changed: (principal: string) => boolean
   /** Forgets every principal not in `keep`: an Account that was removed starts with no key held if it is installed again. */
   keepOnly: (keep: ReadonlySet<string>) => void
+  /** The person removed the Account: its keys, its flag and the entries of the file that name it and this build cannot read go, so that it starts with none if it is added again. */
+  forget: (principal: string) => void
+  /** Every principal the file holds an entry for, whether this build reads the entry or not. */
+  pinned: () => readonly string[]
+  /** Why `principal` is answered by no new key, in words that give the way out, or undefined when its keys are held. */
+  heldBack: (principal: string) => string | undefined
+  /** Says how many Accounts that are no longer installed have their keys kept because whether they are installed cannot be told; the report is told when it first is any. */
+  setSpared: (count: number) => void
+  /** How many Accounts that are no longer installed have their keys kept for now. */
+  sparedCount: () => number
 }
 
 export interface AccountKeyPinsOptions {
@@ -49,16 +77,55 @@ export interface AccountKeyPinsOptions {
   /** The size a file is written up to, which is the size it is read up to. */
   readonly maxFileChars?: number
   readonly log?: (message: string) => void
+  /** Told, for a report, when entries are kept that this build cannot read and when the file is left as it is. The words are fixed, `detail` reaches the log only. */
+  readonly noteProblem?: (problem: StoreProblem) => void
 }
 
 type Held = Map<string, Map<string, Uint8Array>>
+
+/** Where the entries this build cannot read stand among the ones it can, for the pins and for the flags, and the members of the file it does not know. */
+interface Layout {
+  readonly pins: KeptLayout
+  readonly changed: KeptLayout
+}
+
 interface Loaded {
   readonly held: Held
   readonly changed: Set<string>
+  readonly layout: Layout
+  /** A file is there that this build cannot use, because it could not be read or is not one it reads: nothing is written over it and no Account is held to a key. */
+  readonly blocked?: boolean
+}
+
+interface Pinned {
+  readonly principal: string
+  readonly names: Map<string, Uint8Array>
 }
 
 const sameBytes = (a: Uint8Array, b: Uint8Array): boolean => a.length === b.length && a.every((byte, at) => byte === b[at])
 const hexOf = (bytes: Uint8Array): string => Buffer.from(bytes).toString('hex')
+const isIntegration = (principal: unknown): principal is string => typeof principal === 'string' && parsePrincipal(principal)?.kind === 'integration'
+
+/** The pins of a principal, from the member `[principal, names]` of the file's `pins`. */
+const pinsShape: KeptShape<Pinned> = {
+  read: (member) => {
+    const [principal, names] = member as [string, unknown]
+    const mine = pinsOf(principal, names)
+    return mine === undefined ? undefined : { principal, names: mine }
+  },
+  keyOf: (pinned) => pinned.principal,
+  nameOf: (member) => (member as [string, unknown])[0],
+  write: (pinned) => `${JSON.stringify(pinned.principal)}:${JSON.stringify(Object.fromEntries([...pinned.names].map(([name, key]) => [name, hexOf(key)])))}`,
+  limit: { max: MAX_ACCOUNTS, keep: 'first' }
+}
+
+/** The principals flagged as having answered another key. A flag in another form that says which principal it is of goes with that principal. */
+const changedShape: KeptShape<string> = {
+  read: (value) => isIntegration(value) ? value : undefined,
+  keyOf: (principal) => principal,
+  nameOf: (value) => isRecord(value) ? (typeof value['principal'] === 'string' ? value['principal'] : undefined) : (typeof value === 'string' ? value : undefined),
+  write: (principal) => JSON.stringify(principal)
+}
 
 function parse (text: string, maxChars: number): Loaded | undefined {
   if (text.length > maxChars) return undefined
@@ -69,17 +136,18 @@ function parse (text: string, maxChars: number): Loaded | undefined {
     return undefined
   }
   if (typeof value !== 'object' || value === null || (value as { version?: unknown }).version !== VERSION) return undefined
-  const pins = (value as { pins?: unknown }).pins
+  const { pins, changed: flagged } = value as { pins?: unknown, changed?: unknown }
   if (typeof pins !== 'object' || pins === null || Array.isArray(pins)) return undefined
-  const held: Held = new Map()
-  // One principal that is not as this version writes it is left out and no other: the rest stay held.
-  for (const [principal, names] of Object.entries(pins).slice(0, MAX_ACCOUNTS)) {
-    const mine = pinsOf(principal, names)
-    if (mine !== undefined) held.set(principal, mine)
+  // One principal that is not as this version writes it is not read and no other is: the rest stay held, and it stays in the file.
+  const pinned = scanKept(pinsShape, writtenMembers(text, 'pins') ?? [], unknownMembers(undefined, text, FILE_KEYS))
+  const seen = new Set<unknown>()
+  const flags = Array.isArray(flagged) ? writtenList(flagged as unknown[], text, 'changed').filter((flag) => typeof flag.value !== 'string' || (!seen.has(flag.value) && seen.add(flag.value))) : []
+  const flagged2 = scanKept(changedShape, flags, '')
+  return {
+    held: new Map(pinned.records.map((each) => [each.principal, each.names])),
+    changed: new Set(flagged2.records),
+    layout: { pins: pinned.layout, changed: flagged2.layout }
   }
-  const flagged = (value as { changed?: unknown }).changed
-  const changed = new Set(Array.isArray(flagged) ? flagged.filter((principal): principal is string => typeof principal === 'string' && parsePrincipal(principal)?.kind === 'integration') : [])
-  return { held, changed }
 }
 
 function pinsOf (principal: string, names: unknown): Map<string, Uint8Array> | undefined {
@@ -92,11 +160,16 @@ function pinsOf (principal: string, names: unknown): Map<string, Uint8Array> | u
   return mine
 }
 
-const serialize = (held: Held, changed: ReadonlySet<string>): string => JSON.stringify({
-  version: VERSION,
-  pins: Object.fromEntries([...held].map(([principal, names]) => [principal, Object.fromEntries([...names].map(([name, key]) => [name, hexOf(key)]))])),
-  changed: [...changed]
-})
+/** The text of the file for what is held, and the layout that text has: the entries this build cannot read stand where the file had them. */
+function serialize (held: Held, changed: ReadonlySet<string>, layout: Layout): { readonly text: string, readonly layout: Layout } {
+  const pinned = composeKept(pinsShape, [...held].map(([principal, names]) => ({ principal, names })), layout.pins)
+  const flags = composeKept(changedShape, [...changed], layout.changed)
+  const top = layout.pins.top === '' ? '' : `,${layout.pins.top}`
+  return {
+    text: `{"version":${String(VERSION)},"pins":{${pinned.parts.join(',')}},"changed":[${flags.parts.join(',')}]${top}}`,
+    layout: { pins: pinned.layout, changed: flags.layout }
+  }
+}
 
 export function createAccountKeyPins (options: AccountKeyPinsOptions = {}): AccountKeyPins {
   const { dir } = options
@@ -105,7 +178,7 @@ export function createAccountKeyPins (options: AccountKeyPinsOptions = {}): Acco
   const now = options.now ?? Date.now
   const maxChars = options.maxFileChars ?? MAX_FILE_CHARS
 
-  const empty = (): Loaded => ({ held: new Map(), changed: new Set() })
+  const empty = (blocked = false): Loaded => ({ held: new Map(), changed: new Set(), layout: { pins: NO_KEPT, changed: NO_KEPT }, ...(blocked ? { blocked } : {}) })
 
   function load (from: string): Loaded {
     const path = join(from, ACCOUNT_KEYS_FILE)
@@ -113,33 +186,49 @@ export function createAccountKeyPins (options: AccountKeyPinsOptions = {}): Acco
     try {
       text = readFileSync(path, 'utf8')
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') log(`[wallet] the keys held for installed Accounts could not be read: ${(error as Error).message}`)
-      return empty()
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return empty()
+      log(`[wallet] the keys held for installed Accounts could not be read, and nothing is written over them: ${(error as Error).message}`)
+      options.noteProblem?.({ summary: BLOCKED_REPORT, code: 'account-keys-blocked', detail: 'the file could not be read' })
+      return empty(true)
     }
     const loaded = parse(text, maxChars)
-    if (loaded !== undefined) return loaded
-    // A file that is not one this version wrote is kept beside itself, and the Accounts are held to the first key they answer from now on.
-    const aside = `${ACCOUNT_KEYS_FILE}.unreadable-${String(now())}`
-    if (writable) {
-      try {
-        renameSync(path, join(from, aside))
-        log(`[wallet] the file of keys held for installed Accounts was not one this version wrote, and was kept as ${aside}`)
-      } catch (error) {
-        log(`[wallet] the file of keys held for installed Accounts could not be set aside: ${(error as Error).message}`)
+    if (loaded !== undefined) {
+      const kept = loaded.layout.pins.kept.length + loaded.layout.changed.kept.length
+      if (kept > 0) {
+        log(`[wallet] ${String(kept)} entries of the keys held for installed Accounts are not ones this build can use; they are kept as the file has them`)
+        options.noteProblem?.({ summary: 'The file of keys saved for installed Accounts has entries that this version of Orivon does not use. They are kept as they are, and the Accounts they name are trusted with no key.', code: 'account-keys-kept', detail: `${String(kept)} entries` })
       }
-    } else {
-      log('[wallet] the copy of the keys held for installed Accounts was not one this version wrote, and is not used')
+      return loaded
     }
-    return empty()
+    // A file that is not one this version reads is a file of a newer version, a cut or an edited one: what it holds cannot be told, so no Account is held to a key,
+    // a copy is kept beside it, and nothing is written over it.
+    if (!writable) {
+      log('[wallet] the copy of the keys held for installed Accounts was not one this version reads, and is not used')
+      return empty(true)
+    }
+    try {
+      const copy = copyBeside(path, `${ACCOUNT_KEYS_FILE}.unreadable-`, String(now()))
+      log(`[wallet] the file of keys held for installed Accounts is not one this version reads; it is left as it is, with a copy kept as ${copy}, and no Account is held to a key until it can be used`)
+      options.noteProblem?.({ summary: BLOCKED_REPORT, code: 'account-keys-blocked', detail: 'the file is not one this version reads; a copy was kept' })
+    } catch (error) {
+      log(`[wallet] the file of keys held for installed Accounts is not one this version reads and no copy of it could be kept, and nothing is written over it: ${(error as Error).message}`)
+      options.noteProblem?.({ summary: BLOCKED_REPORT, code: 'account-keys-blocked', detail: 'the file is not one this version reads; no copy could be kept' })
+    }
+    return empty(true)
   }
 
-  const { held, changed } = dir === undefined ? empty() : load(dir)
+  const loaded = dir === undefined ? empty() : load(dir)
+  const { held, changed } = loaded
+  let { layout } = loaded
 
   function save (): boolean {
     if (dir === undefined || !writable) return true
+    if (loaded.blocked === true) return false
     try {
       mkdirSync(dir, { recursive: true, mode: 0o700 })
-      writeFileAtomic(join(dir, ACCOUNT_KEYS_FILE), `${serialize(held, changed)}\n`, 0o600)
+      const composed = serialize(held, changed, layout)
+      writeFileAtomic(join(dir, ACCOUNT_KEYS_FILE), `${composed.text}\n`, 0o600)
+      layout = composed.layout
       return true
     } catch (error) {
       log(`[wallet] the keys held for installed Accounts could not be saved: ${(error as Error).message}`)
@@ -147,10 +236,35 @@ export function createAccountKeyPins (options: AccountKeyPinsOptions = {}): Acco
     }
   }
 
+  /** The principals told about in the log, so that an Account asked for a key at every call is named once. */
+  const told = new Set<string>()
+  let spared = 0
+
+  function heldBack (principal: string): string | undefined {
+    // The pins of this principal are in the file and cannot be read: which key was held for it cannot be told, so no key is believed.
+    if (keepsUnreadable(layout.pins, principal)) return UNREAD_WORDS
+    // They can be read but lie past the limit of Accounts the file is read up to: a key put beside them would be read as a second entry of the same Account.
+    if (keepsName(layout.pins, principal)) return LIMIT_WORDS
+    return loaded.blocked === true ? BLOCKED_WORDS : undefined
+  }
+
   return {
     get: (principal, name) => held.get(principal)?.get(name)?.slice(),
+    heldBack,
+    setSpared (count) {
+      if (count > 0 && spared === 0) options.noteProblem?.({ summary: SPARED_REPORT, code: 'account-keys-spared', detail: `${String(count)} Accounts` })
+      spared = count
+    },
+    sparedCount: () => spared,
+    pinned: () => [...new Set([...held.keys(), ...changed, ...[...layout.pins.kept, ...layout.changed.kept].flatMap((each) => isIntegration(each.name) ? [each.name] : [])])],
     put (principal, name, key) {
       if (name === '' || name.length > MAX_NAME) return false
+      const why = heldBack(principal)
+      if (why !== undefined) {
+        if (!told.has(principal)) log(`[wallet] ${principal} is answered by no new key: ${why}`)
+        told.add(principal)
+        return false
+      }
       const mine = held.get(principal)
       const existing = mine?.get(name)
       if (existing !== undefined) return sameBytes(existing, key)
@@ -158,7 +272,7 @@ export function createAccountKeyPins (options: AccountKeyPinsOptions = {}): Acco
       // What is written must load: a pin that would take the file past the size it is read up to is refused.
       const names = mine ?? new Map<string, Uint8Array>()
       names.set(name, key.slice())
-      if (dir !== undefined && writable && serialize(mine === undefined ? new Map([...held, [principal, names]]) : held, changed).length > maxChars) {
+      if (dir !== undefined && writable && serialize(mine === undefined ? new Map([...held, [principal, names]]) : held, changed, layout).text.length + 1 > maxChars) {
         if (mine === undefined) return false
         names.delete(name)
         return false
@@ -177,19 +291,66 @@ export function createAccountKeyPins (options: AccountKeyPinsOptions = {}): Acco
     changed: (principal) => changed.has(principal),
     keepOnly (keep) {
       const gone = [...held.keys(), ...changed].filter((principal) => !keep.has(principal))
-      if (gone.length === 0) return
-      for (const principal of gone) {
+      // The entries of an Account that was removed go with it, whether or not they could be read; one that names no Account stays.
+      const unread = layout.pins.kept.filter((each) => isIntegration(each.name) && !keep.has(each.name))
+      const unreadFlags = layout.changed.kept.filter((each) => isIntegration(each.name) && !keep.has(each.name))
+      if (gone.length === 0 && unread.length === 0 && unreadFlags.length === 0) return
+      for (const principal of [...gone, ...[...unread, ...unreadFlags].flatMap((each) => each.name === undefined ? [] : [each.name])]) {
         held.delete(principal)
         changed.delete(principal)
+        told.delete(principal)
       }
+      layout = { pins: { ...layout.pins, kept: layout.pins.kept.filter((each) => !unread.includes(each)) }, changed: { ...layout.changed, kept: layout.changed.kept.filter((each) => !unreadFlags.includes(each)) } }
+      save()
+    },
+    forget (principal) {
+      const named = layout.pins.kept.filter((each) => each.name === principal)
+      const flagged = layout.changed.kept.filter((each) => each.name === principal)
+      if (!held.has(principal) && !changed.has(principal) && named.length === 0 && flagged.length === 0) return
+      held.delete(principal)
+      changed.delete(principal)
+      told.delete(principal)
+      layout = { pins: { ...layout.pins, kept: layout.pins.kept.filter((each) => !named.includes(each)) }, changed: { ...layout.changed, kept: layout.changed.kept.filter((each) => !flagged.includes(each)) } }
       save()
     }
   }
 }
 
+/** What the settling of the pins reads of the registry: the rows, whether a site's rows were all read, and what the rows this build cannot read name. */
+export type SettledRegistry = Pick<IntegrationsService, 'entries' | 'loadedWholeFor' | 'unreadPrincipalsOf'>
+
+/**
+ * Settles the keys held for Accounts against the installed rows, each time it is called, and says whether it spared none.
+ * - An Account that was installed at the last call and is not now was removed while this process ran: its keys, its flag and the entries of the file that name it go,
+ *   whatever else is in doubt. This is the person's removal, and an Account added again starts with none.
+ * - Any other Account that is not installed is forgotten only when nothing about it is in doubt: the rows of its site were all read, no row this build cannot read
+ *   names no Account for its site, no row or record this build cannot read names it, and no copy of a file of the integrations was set aside (`aside`). Otherwise
+ *   it keeps its keys, for a newer version that finds them gone would hold it to whichever key it answers first. Each Account is decided alone.
+ */
+export function createPinSettler (pins: AccountKeyPins, integrations: SettledRegistry, log: (message: string) => void, aside: () => boolean = () => false): () => boolean {
+  let installed: ReadonlySet<string> | undefined
+  return () => {
+    let asideNow: boolean | undefined
+    const inDoubt = (principal: string): boolean => {
+      const parsed = parsePrincipal(principal)
+      if (parsed?.kind !== 'integration') return false
+      return !integrations.loadedWholeFor(parsed.origin) || integrations.unreadPrincipalsOf(parsed.origin).unnamed || holdsPrincipal(integrations, principal) || (asideNow ??= aside())
+    }
+    const keep = new Set(integrations.entries().flatMap((entry) => entry.principal === undefined ? [] : [entry.principal]))
+    for (const principal of installed ?? []) if (!keep.has(principal)) pins.forget(principal)
+    installed = new Set(keep)
+    const spared = pins.pinned().filter((principal) => !keep.has(principal) && inDoubt(principal))
+    for (const principal of spared) keep.add(principal)
+    pins.keepOnly(keep)
+    pins.setSpared(spared.length)
+    if (spared.length > 0) log(`[wallet] the keys held for ${String(spared.length)} Accounts that are no longer installed are kept for now: a file of the installed integrations holds something this version cannot read, or a copy of one was set aside, so whether those Accounts are installed cannot be told`)
+    return spared.length === 0
+  }
+}
+
 /** The keys of one principal, as the Account provider asks for them. */
 export function scopedPins (pins: AccountKeyPins, principal: string): KeyPins {
-  return { get: (name) => pins.get(principal, name), put: (name, key) => pins.put(principal, name, key), changed: () => { pins.markChanged(principal) } }
+  return { get: (name) => pins.get(principal, name), put: (name, key) => pins.put(principal, name, key), changed: () => { pins.markChanged(principal) }, heldBack: () => pins.heldBack(principal) }
 }
 
 const made = new WeakMap<object, AccountKeyPins>()
@@ -201,10 +362,15 @@ const made = new WeakMap<object, AccountKeyPins>()
 export function accountKeyPinsOf (ctx: SubsystemContext): AccountKeyPins {
   const have = made.get(ctx)
   if (have !== undefined) return have
-  const pins = createAccountKeyPins({ dir: join(ctx.app.getPath('userData'), WALLET_DIR), writable: !ctx.privateSession })
+  const userData = ctx.app.getPath('userData')
+  const pins = createAccountKeyPins({ dir: join(userData, WALLET_DIR), writable: !ctx.privateSession, noteProblem: (problem) => { noteProblem({ area: 'wallet', ...problem }) } })
   const { integrations } = ctx
   if (integrations !== undefined) {
-    const settle = (): void => { pins.keepOnly(new Set(integrations.entries().flatMap((entry) => entry.principal === undefined ? [] : [entry.principal]))) }
+    // Said once for as long as it stays true, not at every change of the rows.
+    let said = ''
+    const aside = (): boolean => [INSTALLED_FILE, GRANTS_FILE].some((file) => corruptCopiesOf(join(userData, INTEGRATIONS_DIR, file)).length > 0)
+    const settled = createPinSettler(pins, integrations, (message) => { if (message !== said) console.warn(message); said = message }, aside)
+    const settle = (): void => { if (settled()) said = '' }
     settle()
     integrations.onChange(settle)
   }
