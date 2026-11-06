@@ -150,7 +150,8 @@ The quote and the allowances a swap is capped by are read through the light clie
 **Test networks.** A Sepolia asset gets a route only while the developer setting `developer.ethTestnets` is on, and only when the wallet's Ethereum
 reads answer on Sepolia, because the transaction is signed for the chain the wallet reads. A route on any other chain than the wallet's is not offered.
 The wallet's chain, nonce and fee reads and its signing are for mainnet, and no shipped setting points them at Sepolia, so a build as shipped
-offers no Sepolia route; a test build reaches one through the test seam for the Ethereum node (`ORIVON_TEST_ETH_RPC`).
+offers no Sepolia route; a test build reaches one through the test seam for the Ethereum node (`ORIVON_TEST_ETH_RPC`). The holdings of a network the wallet's reads are not on are not read, and
+the log says so in constant words, so orivon://report tells a holding not read from none held.
 
 **Fee bounds (provisional).** No route is offered above 500 sat/vB or a `maxFeePerGas` of 500 gwei. The Bitcoin fee the executor accepts is the
 PSBT's own inputs minus outputs, with every input amount proven by its previous transaction; a node's figure is never shown. A season of real fees
@@ -195,11 +196,19 @@ reserves the contract figure for a payee that holds code, and a route of several
 the earlier legs would move the funds before the last could be reserved. The `fee` line of a row on the sheet is the estimate of what the legs will cost, which is lower than what they reserve.
 
 When a way to pay is not offered for the fee alone, the sheet says so (`feeShortWords`): beside the ways that are offered, beside the words for rules that dim every row or a deadline that has
-passed, and as the notice when none is; when the fee is paid in an asset other than the one the way leaves from, it names that asset. When no way to pay is offered because the fee could not be
-read, or a payee's code could not be, the sheet says that in its place (`unpricedWords`), and the log records the reason whether or not a way is offered. A payment the executor refuses at Pay for
-its fee stops with `fee-not-covered`, and the person is told which asset falls short. When it is the first leg, nothing has moved and the payment ends; its record is the person's own business and is not listed
-against a service. When it is a later leg, the earlier legs have moved the funds to the paying address, so the payment is parked as `address-held` is: the sheet says the paying address does not hold enough for the
-fee, paid in that asset, and that adding some or waiting for the fee to fall and then using Ask again carries on. The reason reaches the log and orivon://report, and the log says that the steps before it were sent.
+passed, and as the notice when none is; when the fee is paid in an asset other than the one the way leaves from, it names that asset. Beside every such word the sheet says that of Ether and tokens only
+what the paying address holds counts, names that address in its short form when the wallet gave it, and says to send what is held elsewhere to it from the wallet page (`payingAddressWords`), since an
+executor pays from that address alone. When no way to pay is offered because the fee could not be read, or a payee's code could not be, the sheet says that in its place (`unpricedWords`), and the log
+records the reason whether or not a way is offered. When the person presses Pay, the network fee of every step after the first is asked of its facilitator again (`fee-recheck.ts`), because those steps are
+paid at the fee of their own turn: a fee already past the margin, or one that cannot be read, draws the sheet again with words and sends nothing, while the funds are still the person's.
+
+A payment the executor refuses at Pay for its fee stops with a reason of its own, and the person is told which of four things is the matter: the paying address does not hold enough of the coin the fee is
+paid in (`FeeNotCovered`), does not hold enough of the token the step pays (`FeeNotCovered` with `short: 'input'`), the fee could not be read, or the fee is above what Orivon pays (`FeeOutOfBounds`).
+When it is the first leg, nothing has moved and the payment ends; its record is the person's own business and is not listed against a service. When it is a later leg, the earlier legs have moved the funds to
+the paying address, so the payment is parked as `address-held` is, for every one of the four: the row says which it is, and that adding to the paying address, or waiting for the fee to fall or be readable,
+and then using Ask again carries on. A parked payment does not hold its tab: the page's next request is shown, and a new signature request on that tab opens its own sheet beside the wait; Ask again takes the
+tab again. A parked payment whose site stops accepting it ends as `deadline-passed` by itself, at the deadline (a timer that `lapse` in `runner.ts` fires, and that the next check or launch finds again),
+whatever it waited for, and its words never offer Ask again past the deadline. The reason reaches the log and orivon://report in words that carry no address or amount, and the log says that the steps before it were sent.
 
 **Nothing is signed twice.** `LegState` holds the signed bytes and the transaction id before anything is sent. `advance` never signs: it sends the
 same bytes again while the network does not know them, and reads what became of them. Ethereum nonces are given out one at a time for each paying
