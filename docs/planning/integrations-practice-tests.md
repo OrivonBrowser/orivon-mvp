@@ -6601,3 +6601,127 @@ PT-S11-21d-3  An upload to a purchased batch is measured for the size at which t
   Evidence:  The script, its printed times, the peer counts and the directory listings
   Status:    open
 ````
+### S11-10b The AI agent that comes with the browser: its files, its first run, its panel and its conversations
+
+````
+PT-S11-10b-1  The first question of the browser's own AI agent reads plainly, and the agent does nothing before the answer, on Windows and macOS
+  Added:     2026-11-06, S11-10b, branch wip/int-S11-10b
+  Check:     That the first time the panel of the agent that comes with the browser opens, the question names the agent, says it has no network of its own and can use nothing until something is allowed, lists the AI model it asks for in words a person can follow, and that no agent page runs until the answer
+  Why here:  The end-to-end spec reads the question's text and the host list headless on Linux. Only a person reading the real panel on each system judges that the words are plain, that Not now is the first and safe button, and that the question is not mistaken for a site's
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile, a real AI model added under Integrations (a key or a local server), and AI agents turned on in Settings
+  Steps:     1. Open the side panel on AI agent with the shortcut. 2. Read the question in light, then in dark. 3. Look for any agent window or process before answering. 4. Press Not now and write "hello" in the panel. 5. Close the panel, open it again, then allow the model from the agent's row on Integrations and write "hello" again
+  Expected:  Step 2: the title names the agent, the message says it works like an agent from any site, has no network of its own and can use nothing until something is allowed, and one row asks for the AI model; Not now is the first button and Allow the second. Step 3: no page of the agent shows, and the list of processes holds none for it. Step 4: the panel opens and answers that the agent is not allowed to use the model, with where to allow it. Step 5: no second question; after the grant the agent answers
+  Failure:   A question that offers more than the model, or words that suggest a site made the agent: the question is not the browser's own. Allow as the first button: the safe answer is not the default. An answer to "hello" after Not now: the grant is not what the page was held to
+  Evidence:  Screenshots of the question in light and dark and of the answer in step 4 on each system
+  Status:    open
+````
+
+````
+PT-S11-10b-2  A message is answered as the real model writes it, and Stop ends the request, on Windows and macOS
+  Added:     2026-11-06, S11-10b, branch wip/int-S11-10b
+  Check:     That with a real AI model behind LLM_0_1, a question to the agent is answered a piece at a time, that Stop ends the answer within a moment and the answer reads as stopped, that the provider stops sending (the model's own usage page, or the local server's log, shows the request ended), and that the next question is answered normally
+  Why here:  The end-to-end spec uses a scripted model that waits on a timer. Only a real provider shows that a stopped stream is closed at the provider and that nothing is billed for the rest
+  Setup:     The profile of PT-S11-10b-1 after the model was allowed, a real provider that streams, and a way to see its requests (its usage page or a local server's log)
+  Steps:     1. Ask for a long answer, such as a story of two thousand words. 2. Watch the text arrive. 3. Press Stop after a few lines. 4. Read the panel and the provider's log. 5. Ask a short question
+  Expected:  Step 2: the words arrive over time, not all at once. Step 3: the text stops growing at once and the box takes a message. Step 4: the answer is marked as stopped and the provider's log shows the request ended where Stop was pressed. Step 5: a normal answer
+  Failure:   A text that goes on after Stop: the stream was not withdrawn. A provider that finishes the story: the request was not closed. An answer that appears whole at the end: the stream is buffered
+  Evidence:  A screenshot of step 4 and the provider's log lines for the request, on each system
+  Status:    open
+````
+
+````
+PT-S11-10b-3  Conversations survive a restart, the cap is told to the person, and Delete its data removes them, on Windows and macOS
+  Added:     2026-11-06, S11-10b, branch wip/int-S11-10b
+  Check:     That conversations are listed after quitting and starting the browser, that a conversation grown to its cap stops taking messages with a plain line, that past forty conversations the oldest go and the person is told, that Delete its data on the agent's Integrations page removes them after two presses, and that the profile folder holds no conversation text outside the agent's own session
+  Why here:  The end-to-end spec relaunches on a scratch profile on Linux. Only the real profile on each system shows that the data lives where the removal reaches it, and that the system's search and backup tools do not find a conversation in a file of the browser's
+  Setup:     A test build of this branch on a Windows and a macOS computer, with the profile of PT-S11-10b-2
+  Steps:     1. Write a distinctive phrase in a conversation, quit and start the browser, and open the panel. 2. Search the profile folder for the phrase with the system's own search. 3. Paste messages of eight thousand characters into one conversation until it stops taking messages. 4. Start forty-one conversations. 5. Open the agent's row on Integrations and press Delete its data twice, then open the panel. 6. Open orivon://report and read the aiAgent block
+  Expected:  Step 1: the conversation is listed and opens. Step 2: the phrase is found only inside the agent's own session folder, in no file the browser keeps for backup or sync. Step 3: a line says the conversation is full and to start a new one. Step 4: the first conversation is gone and a notice says the oldest was deleted. Step 5: the panel says what the agent kept was deleted, and after starting it again the list is empty; the answer to the first-run question is still in place. Step 6: counts of conversations and bytes, no words
+  Failure:   The phrase in a file outside the session: conversations are kept somewhere the removal does not reach. A cap that deletes silently: the person is not told. Delete its data that also resets the grant: it removes more than its data
+  Evidence:  The search results of step 2, screenshots of steps 3 to 5 and the report's block on each system
+  Status:    open
+````
+
+````
+PT-S11-10b-4  The agent's files match their pin on a packaged build, and the panel is readable and usable by keyboard and screen reader, on Windows and macOS
+  Added:     2026-11-06, S11-10b, branch wip/int-S11-10b
+  Check:     That on a packaged build the bug report says the agent's files match the pin they were built with, and that the panel reads well in light and dark at the side panel's narrowest width and with the system's largest text, takes keyboard input (Enter sends, Shift+Enter adds a line, Tab reaches every control) and is read by a screen reader in order
+  Why here:  The end-to-end spec reads one launch from source. Only the packaged build shows that the bundle embedded at the build is the one that is checked, and only a person with a screen reader and large text shows that the panel is usable
+  Setup:     A packaged build of this branch on a Windows and a macOS computer, the profile of PT-S11-10b-2, the system's largest text size and its screen reader on
+  Steps:     1. Open orivon://report and read the aiAgent block. 2. Open the panel at the narrowest width, in light and in dark. 3. Press Tab through the panel from the address bar. 4. Type two lines with Shift+Enter and send with Enter. 5. Read a conversation with the screen reader. 6. Open the list of conversations and delete one
+  Expected:  Step 1: the files are reported as matching, with a hash. Step 2: nothing is cut at a side, the text box and the buttons stay visible and the text is legible in both schemes. Step 3: the focus visits Conversations, New, the text box, Send (Stop while an answer is written) in that order, each with a visible ring. Step 4: both lines are sent as one message. Step 5: the screen reader reads who said each message and its text, and the answer as it arrives. Step 6: the conversation goes after one press and the count falls
+  Failure:   A report that reads mismatch or absent on a packaged build: the bundle embedded at the build is not the one checked. A control the keyboard cannot reach: the panel is not usable without a mouse. A message the screen reader does not announce as it arrives: the live region is missing
+  Evidence:  The report's block, screenshots of step 2 in light and dark, and the screen reader's reading of step 5, on each system
+  Status:    open
+````
+
+````
+PT-S11-10b-5  Adding an agent from a site while the AI agent panel is open on "AI agents are off" asks in an order a person can follow, on Windows and macOS
+  Added:     2026-11-06, S11-10b, branch wip/int-S11-10b
+  Check:     That when the panel is open on the entry that says AI agents are off, and the person adds an agent from a site (which turns AI agents on), the questions that follow come one at a time and make sense in the order they come: the agent that comes with the browser asks what it may use (it is still the one in use), and the question about replacing it follows, and that nothing of either agent runs before its question is answered
+  Why here:  The end-to-end specs open the panel before or after the add, never during it. Only a person reading the two questions in a row judges whether the first reads as noise before the second, and whether Not now then Replace leaves the profile as they would expect
+  Setup:     A test build of this branch on a Windows and a macOS computer, a fresh profile, an AI model added under Integrations, and a site that offers an AI agent
+  Steps:     1. Open the side panel on AI agent with the shortcut and leave it open. 2. Add the agent from the site and press Add to browser. 3. Read the first question that appears and press Not now. 4. Read the question that follows and press Replace. 5. Look at the panel
+  Expected:  Step 3: the question is the browser's own agent's, titled with its name, and nothing of it runs until it is answered. Step 4: the question names the site's agent and says the browser's own stays installed but idle. Step 5: the panel shows the site's agent under the browser's frame, and the browser's own agent keeps no host
+  Failure:   Both questions at once, or the second never shown after the first: the questions block each other. The browser's own agent running after Replace: the panel started it on the old state
+  Evidence:  Screenshots of steps 3 to 5 on each system
+  Status:    open
+````
+### S11-19b A site kept on this computer is announced and named only after the scan and the person's yes, through the relay the person set, and a second computer finds it
+
+````
+PT-S11-19b-1  A kept folder is announced to the real network only after the scan and the person's yes, and a second computer fetches it by its CID through the relay, on every system
+  Added:     2026-11-06, S11-19b, branch wip/int-S11-19b
+  Check:     That a site holding the read, store, preview and publish groups of IPFS_0_2 which imports a folder and calls provide gets nothing announced until the sheet is answered Publish, that a second computer which only reads the public network then fetches the folder by its CID, and that Not now, a secret in the folder and an empty relay setting each leave it unfetchable
+  Why here:  The e2e spec announces to a fixture node and shares a fixture network with a second fixture node, because this repository's tests publish to no network. Only a node build that carries the publish feature, a real circuit relay and a real second node show that the sheet's answer is what lets the node announce, that the announce reaches peers, and that the relay setting is what the node was started with
+  Setup:     The IPFS node build with the provide and ipns features (see PT-S11-19a-1) pinned in the manifest of a test build of this branch, so that it advertises publish; a fresh profile on Linux, Windows and macOS; a circuit relay v2 on a public address with TCP and its multiaddr ending in /p2p/<relay id>, written into Settings under Web3 as the publishing relay; a bare site on a loopback address that holds the read, store, preview and publish groups; a second computer, or a second node on another network, running ipfs with no relay setting of its own; a folder of a few files with nothing in it that the scan blocks, and one with a made-up key of a known shape in a file
+  Steps:     1. From the site import the clean folder, call published, then provide with its CID, and leave the sheet open. 2. On the second computer ask for the CID; write down the answer. 3. Press the link on the sheet, read the preview, return to the site's tab and answer Publish. 4. On the second computer ask for the CID again, and note the seconds from the answer to the first byte. 5. Call published again. 6. Call unprovide, then provide again, and answer Not now. 7. Import the folder with the key, call provide, and answer Publish anyway on the scan's sheet; then import it again without that file and call provide. 8. Clear the relay in Settings, call provide and keyCreate, and read published
+  Expected:  Step 1: the sheet names the site, the folder in its short form and that it cannot be taken back; published lists the folder as held on this computer and not announced, with relay set. Step 2: not found, while the sheet is up. Step 3: a tab that says Preview opens with the folder and the sheet is still waiting when the site's tab is in front again; after Publish the call returns ok with the blocks and bytes. Step 4: the folder is fetched, within a minute. Step 5: announced yes. Step 6: unprovide returns true and the second computer can no longer find it after the records expire; the new call raises a new sheet and Not now returns declined with nothing announced. Step 7: the scan's sheet comes first and no second sheet follows a Publish anyway; the second import has no key and raises the yes sheet only. Step 8: both calls are unavailable with no sheet, published says relay none and the report states relay not set, and the node's listening sockets are loopback only
+  Failure:   A folder found on the second computer before step 3 is answered: the announce does not wait for the yes, which is the whole design failing. A second sheet after Publish anyway, or no sheet for the clean folder: the yes and the scan are not tied as written. A node that listens on a public address: it was started to be reachable instead of reached through the relay. A relay setting that does not reach the node: the node was not restarted with its new arguments
+  Evidence:  The sheet and the preview tab on each system, the second computer's answer at each step with its time, the values the site was returned, the node's listening sockets, and the report preview lines for these calls
+  Status:    open
+
+PT-S11-19b-2  A name made for a site points at its folder, is resolved by a second computer and a gateway, moves when the site names another folder, and is the site's alone
+  Added:     2026-11-06, S11-19b, branch wip/int-S11-19b
+  Check:     That keyCreate gives a site a name, that namePublish points it at a kept folder after the same scan and yes, that a second node and a public gateway resolve the name to the folder, that naming another folder raises the sequence, and that a second site can neither use the first site's label nor name its folder
+  Why here:  The e2e spec has a fixture network take the record. Only the real DHT shows how many peers take the record and how fast a second computer resolves it, and only a real gateway shows that the record is one the public network accepts
+  Setup:     As PT-S11-19b-1 with the address step done; two sites on different loopback origins that hold the read, store, publish and address groups; a second node and a public gateway that resolve /ipns/<name>
+  Steps:     1. From the first site import a folder, call keyCreate with the label site, then namePublish with the label and the CID, and answer the sheet Publish. 2. On the second node resolve the name, then fetch what it points at. 3. Open the name on the public gateway. 4. Import a second folder and namePublish again. 5. Resolve the name on the second node every minute until it points at the second folder. 6. From the second site call namePublish with the label site and the first site's CID, then keyCreate with the same label and namePublish with the first site's CID
+  Expected:  Step 1: keyCreate returns the label and a name that starts with k51; the sheet appears for the first namePublish and the call returns ok with the name, sequence 1 and a number of peers. Step 2: the name resolves to the first folder within a minute and the folder is fetched. Step 3: the gateway shows the page. Step 4: the sheet appears only if the folder is not yet announced, and the sequence is 2. Step 5: the second node resolves to the second folder within the validity of the earlier record, or sooner. Step 6: invalid both times, with no sheet, and nothing changes for the name
+  Failure:   A name that resolves to nothing from a second computer though the call returned ok: peers took the record that a resolver does not ask. A sequence that does not rise: the second folder is never seen. A name the second site can move: keys are not kept in the caller's own space
+  Evidence:  The name and the values returned in each step, the second node's resolution with the sequence and validity it shows, the gateway's status and body, and the report preview lines
+  Status:    open
+
+PT-S11-19b-3  The publishing relay setting accepts a real relay's address and nothing else, a relay that cannot be reached ends in words a person can act on, and a change reaches the running node
+  Added:     2026-11-06, S11-19b, branch wip/int-S11-19b
+  Check:     That the setting under Web3 refuses addresses that are not a libp2p multiaddr with /p2p/, a local or private host and anything over its length, accepts one for a public ip4, ip6 and dns4 relay, that an unreachable or refusing relay ends the announce in unavailable and tells the person where to look, and that changing the setting restarts the node with the new relay without losing what it keeps
+  Why here:  The unit tests check the address and the arguments handed to the node. Only a real node started with a wrong or dead relay shows whether it fails its start, whether it still reads, and what the person sees
+  Setup:     As PT-S11-19b-1; one relay that is up, one address of a relay that is not, one that refuses reservations, an address of each kind the setting names (ip4, ip6, dns4), a private address, localhost and a string with a space in it
+  Steps:     1. Type each address into the setting and read the row. 2. With the relay that is up, call provide on a folder and answer Publish. 3. Change the setting to the relay that is not up and call provide on a second folder. 4. Change it to the relay that refuses and repeat. 5. Change it back and call provide again. 6. After each change, read the IPFS node's state on the Available networks list, load an ipfs:// page the node has not seen, and read published
+  Expected:  Step 1: the valid addresses are kept and the others are refused with a sentence that says how to write one; nothing is saved from a refused text. Step 2: ok. Step 3 and 4: the call returns unavailable, nothing is announced, the node still reads and the list says it runs. Step 5: ok, and the folder kept before is still held. Step 6: the node restarted once per change, its pinned folders were not lost and an ipfs:// page loads
+  Failure:   A node that stops reading because of a bad relay: the address got past the check. A call that never returns when the relay is dead: the node waits without the call's end. A relay address in the report, the log or an error shown to a page: the address leaks
+  Evidence:  The row's text for each address, the node's state after each change, the values returned, and main.log for the lines of these calls
+  Status:    open
+
+PT-S11-19b-4  The sheet that asks for the yes is read at the system's text size, in light and dark, in a small window, with a screen reader and by keyboard, and the link goes to the preview and back
+  Added:     2026-11-06, S11-19b, branch wip/int-S11-19b
+  Check:     That the sheet is complete and uncut at the system's largest text size and in a 900 by 600 window, that Not now holds the focus and Publish waits out its guard, that the link opens the preview and leaves the sheet waiting in the site's tab, and that a screen reader reads the title, the message, the three facts, the link and the two buttons in that order
+  Why here:  The visual state specs run one window size, one text size and no screen reader, and they cannot say whether a long origin or a larger font runs the facts off the card or whether the sheet is found again after the person went to the preview
+  Setup:     A test build of this branch on Windows and macOS with the system text size at its largest and a screen reader on; a site with a long host name that holds the publish group; a clean folder it kept
+  Steps:     1. Call provide and read the sheet in light, then in dark. 2. Resize to 900 by 600 and read it again. 3. Press Tab through the sheet and read where the focus goes. 4. Press the link, read the preview tab, then close it with the sheet still waiting and go back to the site's tab. 5. Switch to another tab and back while the sheet is up. 6. Press Escape
+  Expected:  Step 1 and 2: the facts, the link and both buttons are visible and nothing is cut. Step 3: the focus starts on Not now, and Publish does not answer inside its guard. Step 4: the preview opens beside the site's tab, and the sheet is there when the site's tab is in front again. Step 5: the sheet is where it was and its guard starts again. Step 6: the call returns declined and nothing is announced
+  Failure:   A button below the window's edge with no way to reach it: the card's height is not bounded. A sheet gone after the preview: the question does not follow its tab. Escape that publishes: the way out is not Not now
+  Evidence:  Screenshots of each step in light and dark on each system, the screen reader's reading of the sheet, and the values returned
+  Status:    open
+
+PT-S11-19b-5  Closing the tab, deleting the site and clearing cached data leave nothing announced that the person did not choose to keep, and say so
+  Added:     2026-11-06, S11-19b, branch wip/int-S11-19b
+  Check:     That a call whose tab is closed while the sheet is up announces nothing, that deleting a site from Orivon's site data stops announcing what it announced and forgets the yes it was given, and what clearing cached data does to the node's announced folders and keys
+  Why here:  The unit tests drive the call ending and the stop. Only the real shell and the real node show whether a Delete of a site reaches the node's announce list and keys, which are kept in the node's own database
+  Setup:     As PT-S11-19b-1 with a folder announced and a name made and pointed at it; the second computer able to fetch the folder and resolve the name
+  Steps:     1. Start a provide for a second folder, close the tab the sheet is in, read what the call returns and whether a question is open. 2. Open the site's data in Orivon's site list and Delete it; read published when the site comes back, and ask the second computer for the first folder and the name over the next hour. 3. Import the same folder again (a clean one, so the scan raises no sheet of its own) and call provide
+  Expected:  Step 1: the call is unavailable, no question is open and nothing is announced. Step 2: the site has no kept folders or keys; the folder can no longer be fetched from this computer. Step 3: a new sheet is raised, because the yes went with the site
+  Failure:   A folder still fetched after the site is deleted: the node keeps announcing what no site holds. A name still resolving: the key outlives the site. Both are the real finding if seen, and each belongs in a fix with a spec: at the time of writing this is open, and Clear cached data removes the node's database and with it the keys and announced roots, which is a thing to say to the person
+  Evidence:  The values returned, the second computer's answers over the hour, the site's list after Delete, and the node's list of provided roots and keys
+  Status:    open
+````

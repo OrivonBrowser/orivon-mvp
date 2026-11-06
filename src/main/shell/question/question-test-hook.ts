@@ -12,6 +12,8 @@ export interface DevQuestions {
   /** Asks `spec` of the tab in front of the focused window; its answer is appended to `results` when the person gives it. */
   readonly ask: (spec: QuestionSpec) => void
   readonly results: QuestionResult[]
+  /** How many times the link of a question asked here was pressed. */
+  readonly links: { pressed: number }
 }
 
 declare global {
@@ -22,8 +24,10 @@ declare global {
 export function installQuestionTestHook (ask: AskQuestion): void {
   if (!SEAM_ENABLED) return
   const results: QuestionResult[] = []
+  const links = { pressed: 0 }
   globalThis.__orivonDevAskQuestion = {
     results,
-    ask: (spec) => { void ask({}, spec).then((result) => { results.push(result) }).catch((error: unknown) => { console.error('[question] the test hook\'s question failed:', error) }) }
+    links,
+    ask: (spec) => { void ask({}, spec, spec.link === undefined ? {} : { onLink: () => { links.pressed += 1 } }).then((result) => { results.push(result) }).catch((error: unknown) => { console.error('[question] the test hook\'s question failed:', error) }) }
   }
 }

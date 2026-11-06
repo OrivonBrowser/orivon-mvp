@@ -18,6 +18,8 @@ export const NAME_B = 'Second agent'
 export const PRINCIPAL_A = integrationPrincipal(ORIGIN_A, 'helper') ?? ''
 export const PRINCIPAL_B = integrationPrincipal(ORIGIN_B, 'second') ?? ''
 export const REPLACE_TITLE = 'Replace your AI agent?'
+/** The agent that comes with the browser: its name on the Integrations page and in the questions. */
+export const BUILT_IN_NAME = 'Orivon AI agent'
 /** The names the rig's sites are published under, for `launchPhase`. */
 export const AGENT_NAMES = { [SITE_A]: 'a', [SITE_B]: 'b' }
 

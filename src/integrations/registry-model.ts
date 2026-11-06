@@ -101,7 +101,7 @@ export interface EntryUse {
 export interface IntegrationEntry {
   /** `builtin:<name>`, `<origin>#<declarationId>`, or `chrome-extension://<id>` for an installed extension. */
   readonly id: string
-  /** `integration:<origin>#<declarationId>`, or `chrome-extension://<id>` for an extension; an installed row only. A built-in is called by the browser's own principals. */
+  /** `integration:<origin>#<declarationId>`, or `chrome-extension://<id>` for an extension; an installed row, or a built-in that runs a bundle the browser ships. Any other built-in is called by the browser's own principals. */
   readonly principal?: Principal
   readonly type: IntegrationType
   /** The code, namespace, record type, scheme or tunnel scope the row answers, or the type's own name (`KEY_KIND_BY_TYPE`). */
@@ -185,7 +185,7 @@ export function defaultFor (entries: readonly IntegrationEntry[], type: Integrat
 /** Whether a private window runs the row: the person's answer, else the default (a built-in does, apart from an Account, and an installed row does not; a payment never does). */
 export function allowedInPrivateWindows (entry: IntegrationEntry): boolean {
   if (entry.type === 'payment') return false
-  return entry.privateWindows ?? (entry.builtIn && entry.type !== 'account')
+  return entry.privateWindows ?? (entry.builtIn && entry.type !== 'account' && entry.type !== 'ai-agent')
 }
 
 /**
@@ -198,9 +198,9 @@ export function runsHost (row: Pick<IntegrationEntry, 'type' | 'state'>, agentsO
   return row.type !== 'ai-agent' || (row.state === 'on' && agentsOn)
 }
 
-/** The AI agent in use: the installed one whose row is on, while AI agents are switched on. A row is never the agent in use merely because it exists. */
-export function agentInUse<T extends Pick<IntegrationEntry, 'type' | 'state' | 'builtIn'>> (rows: readonly T[], agentsOn: boolean): T | undefined {
-  return rows.find((row) => row.type === 'ai-agent' && !row.builtIn && runsHost(row, agentsOn))
+/** The AI agent in use: the one whose row is on and runs a host (an installed agent, or the built-in one), while AI agents are switched on. A row is never the agent in use merely because it exists. */
+export function agentInUse<T extends Pick<IntegrationEntry, 'type' | 'state' | 'principal'>> (rows: readonly T[], agentsOn: boolean): T | undefined {
+  return rows.find((row) => row.type === 'ai-agent' && row.principal !== undefined && runsHost(row, agentsOn))
 }
 
 /** The keys a declaration is installed under: one row for each code, namespace, record type or scheme it lists. */

@@ -1,20 +1,34 @@
-// The two things a person can do to an installed integration from its page: use what the browser ships in its place, and
-// remove it. Each takes a second press. A built-in has neither: it is turned off, never removed.
+// The things a person can do to an integration from its page: use what the browser ships in its place, remove it, and delete the data
+// a built-in keeps of its own. Each takes a second press. A built-in is turned off, never removed.
 import { h } from '../../../shared/dom.js'
 import { pathFor } from '../../router.js'
-import type { EntrySection } from '../../types.js'
+import type { EntrySection, PageContext } from '../../types.js'
 import { command } from '../command.js'
 import { removeKey } from '../row.js'
 import { isArmed, press } from '../two-press.js'
 
 const backKey = (id: string): string => `use-built-in:${id}`
+const clearKey = (id: string): string => `clear-data:${id}`
+
+/** Deletes what a built-in keeps of its own (the AI agent's conversations); the row stays. */
+function clearButton (ctx: PageContext, id: string, name: string): HTMLElement {
+  const armed = isArmed(clearKey(id))
+  const button = h('button', {
+    className: armed ? 'btn danger small armed' : 'btn danger small',
+    type: 'button',
+    textContent: armed ? 'Press again to delete its data' : 'Delete its data',
+    onclick: () => { press(clearKey(id), () => { ctx.announce(`Deleting the data of ${name}`); command(ctx, 'clearData', { id }) }) }
+  })
+  button.dataset['focus'] = `${id}:clear-data`
+  return button
+}
 
 export const actionsSection: EntrySection = {
   id: 'actions',
   title: 'Actions',
   order: 90,
   render: (rows, ctx, entry) => {
-    if (!entry.removable) return null
+    if (!entry.removable) return entry.canClearData === true && !ctx.isPrivate ? h('section', { className: 'entry-section entry-actions', id: 'section-actions' }, clearButton(ctx, entry.id, entry.name)) : null
     const first = rows[0]
     const groups = ctx.snapshot.groups.filter((group) => group.canGoBack && rows.some((row) => row.type === group.type && row.key === group.key))
     const asks = groups[0]?.backWords === 'Ask each time'

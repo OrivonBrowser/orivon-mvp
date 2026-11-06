@@ -79,12 +79,13 @@ const callCode = async (w: World, id: number, host = 0): Promise<unknown> => {
 }
 
 describe('an integration is not off unless it has rows and all of them are off', () => {
-  it('reads the rows of the integration only, and never a built-in', () => {
+  it('reads the rows of the integration only, a built-in that runs a bundle of its own among them', () => {
     expect(integrationNotOff([row(NODE, 'on')], NODE, true)).toBe(true)
     expect(integrationNotOff([row(NODE, 'off'), row(NODE, 'ask')], NODE, true)).toBe(true)
     expect(integrationNotOff([row(NODE, 'off'), row(NODE, 'off')], NODE, true)).toBe(false)
     expect(integrationNotOff([row(NODE, 'off')], OTHER_NODE, true)).toBe(true)
-    expect(integrationNotOff([row(NODE, 'off', true)], NODE, true)).toBe(true)
+    expect(integrationNotOff([row(NODE, 'off', true)], NODE, true)).toBe(false)
+    expect(integrationNotOff([row(OTHER_NODE, 'off', true)], NODE, true)).toBe(true)
     expect(integrationNotOff([], NODE, true)).toBe(true)
   })
 
