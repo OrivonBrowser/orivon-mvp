@@ -262,8 +262,9 @@ person gave it, and a row can be switched off but never removed.
 `src/main/integrations/builtins/marks.ts`, and never a path or an address). A service shows its own mark, taken from its
 project's own source, and a feature of Orivon's own shows Orivon's, never a third party's;
 `src/renderer/assets/integrations/README.md` records where each file came from and on what terms. The page draws a letter tile
-for a row that names none. An installed row has no mark and no declaration can set one, so a site cannot show the mark of a
-built-in beside its own name.
+for a row that names none. An installed row has no mark: the icon its declaration names is vetted and drawn from
+the site's own files, and never takes a built-in's mark (section The icon), so a site cannot show the mark of a built-in
+beside its own name.
 
 A built-in row and the provider that answers for it carry one name, so the row in Integrations and the name in a question are the same: "Helios" for the Ethereum light client, "Orivon's ENS resolver" for ENS.
 
@@ -384,7 +385,7 @@ integration kept, which a second Delete cannot retry: the person is told, withou
 reaches them and clears the whole IPFS store. When what a site's last integration left behind (libraries, files) could not be removed, Orivon
 tries again at its next start. An integration the site ran for itself alone, never
 added to the browser, ends with the site. A site that added integrations but holds no permission and is not kept offline is not listed
-in Settings > Web3sites: its integrations are removed in the Integrations page.
+in Settings > Web3sites: its integrations are removed in the Integrations section of Settings.
 
 ### Where an install starts
 
@@ -395,7 +396,7 @@ Three places lead to the one install above, and none adds anything itself.
   manifest the browser already holds for the site, so opening the popover asks the site nothing. The button starts an install
   for that one integration, and the question opens in the tab. In a private window the rows are listed and the button is
   replaced by 'Not available in a private window'.
-- **The Integrations page.** 'Add from a site...' takes an address typed by the person. It is read as the origin of a site (a
+- **The Integrations section.** 'Add from a site...' takes an address typed by the person. It is read as the origin of a site (a
   name such as `bisq.eth`, or an http or https address; one that carries a user name or a password is not an address), and the
   install is asked for everything that site offers.
 - **The sheet that finds a provider for a code** adds a catalogue's candidate through the same address.
@@ -443,9 +444,12 @@ start, and a name under it answers 'Nothing here'.
 
 ## The page
 
-`orivon://integrations` is where the registry is read and changed. A sidebar lists the types, each with how many integrations
-it holds, and Health last; the main pane shows the chosen type with its rows under a heading for each key, in the person's
-order. A row shows its place, the mark of the service it is (a letter tile for a row with none), name, who offered it (or 'Built in'), how it is doing, and the control its group asks for: a
+The Integrations section of Settings, `orivon://settings/integrations`, is where the registry is read and changed. Settings' own
+sidebar lists the types under the section's name, each with how many integrations it holds, and Health last; the content shows the
+chosen type with its rows under a heading for each key, in the person's order, across the full width. Every place is below the
+section (`/integrations/type/<type>`, `/entry/<id>`, `/health`, `/loading`), and `orivon://integrations/...` and
+`orivon://extensions/...` open the matching place there. The `integrations` and `extensions` domains answer the Settings page, so
+the Settings document can call them; main checks every field of each call again. A row shows its place, the mark of the service it is (a letter tile for a row with none), name, who offered it (or 'Built in'), how it is doing, and the control its group asks for: a
 switch, or Default and Make default. Rows of an ordered group are moved by their grip or by Alt+Up and Alt+Down, and each
 exclusive or ordered key can go back to its built-in. A built-in can be switched off and never removed.
 
@@ -543,20 +547,38 @@ integration's own origin, it can reject, and it cannot confirm.
 ## The icon
 
 `icon` names an image in the site's bundle that the browser may draw beside the integration's name,
-on its page in Settings and in the question that offers it. It is PNG, WebP or ICO, or SVG, at most
-64 KiB (`INTEGRATION_LIMITS.iconBytes`), and it is self-asserted, like `name`.
+on the Integrations page and in the question that adds it. It is PNG, WebP or ICO, or SVG, at most
+64 KiB (`INTEGRATION_LIMITS.iconBytes`), and it is self-asserted, like `name`. The file is one of the
+files fetched with the integration, so it is hashed with the rest of the bundle and a site that
+names a file it does not serve is refused as it is for `panel`.
 
-- **The browser vets the file by its content.** It reads the bytes, never trusting the extension,
-  and refuses a file that is not one of those formats, is over the size, or is an SVG with anything
-  active in it (script, `foreignObject`, event attributes, a reference to another file or address).
-  A refused icon is not an error for the integration: it is drawn with the type's own mark. A value
-  that is not a path inside the bundle refuses the manifest, as any other path does; only a file
-  that fails the content check falls back to the type's own mark.
-- **It never takes a built-in's place.** An integration whose icon equals a built-in's mark, or
-  whose name equals a built-in's, is drawn with its type's own mark instead, never with its own
-  icon or the built-in's.
+- **The browser vets the file by its content.** Main reads the bytes under the size cap
+  (`src/main/integrations/icon-vetting.ts`), never trusting the extension, and draws the file only
+  as a `data:` URL of the bytes it checked. The renderer is never given a path or an address and
+  loads nothing from the site. A file is refused when it is not one of those formats, is over the
+  size, is a bitmap that declares more than 1024 pixels on a side, or is an SVG with anything
+  active in it: an element that runs or embeds (`script`, `foreignObject`, `iframe`, `object` and
+  their kin), an event attribute, a link or `url()` that is not a `#fragment` of the file, an
+  `@import`, an entity or a DOCTYPE that names a file, a processing instruction, a backslash or a
+  character reference (either could spell the rest past the checks), or text that is not UTF-8. The browser refuses such an SVG rather
+  than rasterising it. A refused icon is not an error for the integration: it is added, the question
+  draws nothing beside its title and the Integrations page draws the letter tile. A value that is not a path inside the bundle refuses the manifest, as any
+  other path does.
+- **It never takes a built-in's place.** An icon whose bytes equal a mark the browser bundles (an
+  SVG is compared without its whitespace), and any icon beside a name that equals a built-in's
+  name, the name of a service a mark stands for or a name the browser reads records from, is not
+  drawn: the page draws the letter tile and the question nothing. Names are compared by their letters and digits, so capitals,
+  spacing and punctuation do not change the result. A picture that only looks like a built-in's
+  mark, with other bytes, is not caught: the check is on content, not on appearance.
+  `src/main/integrations/builtins/mark-digests.ts` holds the digests of the bundled marks, and a
+  unit test fails when a file of the marks' folders is missing from it.
+- **The question shows it for one integration.** A question that adds several integrations at once
+  names none of them in its title, so it carries no icon; the question about a single integration
+  draws it beside the title. The Integrations page draws it for every installed row that names a
+  good one.
 - **Changing it is not a widening.** An update that changes only the icon asks nothing again; it
-  grants nothing.
+  grants nothing. The icon is part of what the site declared, so it is in the declaration's hash,
+  and an update that moves the files for another reason shows the icon of the new files.
 
 A catalogue feed entry has no icon: it names a site, and the icon is the one its declaration
 carries once the integration is offered ([`catalogue-feed.md`](catalogue-feed.md)).

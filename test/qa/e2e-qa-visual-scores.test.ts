@@ -1,6 +1,6 @@
 // Visual QA of what the score providers add where a person reads a page's level: the site info header, which says in amber
 // that one of three providers judged another level, the Web3 Score page that lists every provider's verdict, and the Scores
-// list on orivon://integrations that leads with the mixing switch. Light and dark, audited, compared with a machine-local
+// list on orivon://settings/integrations that leads with the mixing switch. Light and dark, audited, compared with a machine-local
 // pixel baseline and written to qa-artifacts/latest/states/ for a reader (npm run qa:report lists them).
 //
 // Run: npm run qa:visual      First run on a machine records baselines;
@@ -88,7 +88,7 @@ for (const scheme of SCHEMES) {
         await page.mouse.move(1230, 420)
         await state(check, app, `integrations-scores-${scheme}`, {
           expected: 'The Scores page: under the blurb a "Mix several providers" row with its switch on and the line that the first provider that answers sets the level, then the provider list with Orion, Kann and Mira working and Attila off. Under the name of each working provider is a "Use its block list" checkbox, checked, in smaller dim text, apart from the provider\'s on/off switch at the right.',
-          action: 'Opened orivon://integrations on Scores.'
+          action: 'Opened orivon://settings/integrations on Scores.'
         })
       })
     } finally {

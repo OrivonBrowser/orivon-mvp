@@ -219,8 +219,8 @@ export function privateRefusal (integrations: Pick<IntegrationsService, 'private
   return integrations.privateSession ? privateWindow() : null
 }
 
-/** The paths in the site's bundle that the declaration needs at run time; for an extension, the package it installs from. */
-export function filesOf (declaration: Integration): readonly string[] {
+/** The paths in the site's bundle that the declaration runs from; for an extension, the package it installs from. */
+export function runFilesOf (declaration: Integration): readonly string[] {
   const hosting = effectiveHosting(declaration)
   const paths = [
     hosting === 'page' ? declaration.entry : undefined,
@@ -232,6 +232,11 @@ export function filesOf (declaration: Integration): readonly string[] {
     declaration.panel
   ]
   return [...new Set(paths.filter((path): path is string => path !== undefined))]
+}
+
+/** The paths in the site's bundle that an install fetches: what the declaration runs from, and the icon it is drawn with. */
+export function filesOf (declaration: Integration): readonly string[] {
+  return [...new Set([...runFilesOf(declaration), ...(declaration.icon === undefined ? [] : [declaration.icon])])]
 }
 
 /** The risk of the grant to share resources: the highest of the `share` groups the codes a network node answers define, or undefined when none does. */

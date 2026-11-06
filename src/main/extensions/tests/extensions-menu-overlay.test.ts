@@ -158,7 +158,7 @@ describe('activate', () => {
     await shown(r)
     await r.handler.request({ type: 'activate', id: B })
     expect(r.activate).not.toHaveBeenCalled()
-    expect(r.tabs.openInternal).toHaveBeenCalledWith('integrations', `/type/extension/details?id=${B}`)
+    expect(r.tabs.openInternal).toHaveBeenCalledWith('settings', `/integrations/type/extension/details?id=${B}`)
     expect(r.close).toHaveBeenCalled()
   })
 
@@ -214,16 +214,16 @@ describe('options, manage, manage-all and remove', () => {
   it('opens the details page of one extension, and the page of all', async () => {
     const r = rig()
     await r.handler.request({ type: 'manage', id: B })
-    expect(r.tabs.openInternal).toHaveBeenLastCalledWith('integrations', `/type/extension/details?id=${B}`)
+    expect(r.tabs.openInternal).toHaveBeenLastCalledWith('settings', `/integrations/type/extension/details?id=${B}`)
     await r.handler.request({ type: 'manage-all' })
-    expect(r.tabs.openInternal).toHaveBeenLastCalledWith('integrations', '/type/extension')
+    expect(r.tabs.openInternal).toHaveBeenLastCalledWith('settings', '/integrations/type/extension')
   })
 
   it('removes an extension, tells the extensions page and answers with the rest', async () => {
     const r = rig()
     const after = await r.handler.request({ type: 'remove', id: B }) as MenuPayload
     expect(r.uninstall).toHaveBeenCalledWith(B)
-    expect(r.published).toHaveBeenCalledWith('extensions.changed', undefined, ['integrations'])
+    expect(r.published).toHaveBeenCalledWith('extensions.changed', undefined, ['settings'])
     expect(after.rows.map((row) => row.id)).toEqual([A])
   })
 })
