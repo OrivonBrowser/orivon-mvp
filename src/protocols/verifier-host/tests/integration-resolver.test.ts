@@ -219,4 +219,20 @@ describe('a reply that comes after the deadline', () => {
       vi.useRealTimers()
     }
   })
+
+  it('goes by the name of the one resolver on for its namespace, and by the kind when there are several or none, read at each load', () => {
+    let entries: readonly NameResolverEntry[] = [ENTRY]
+    const resolver = createIntegrationResolver({ namespace: '.fixturens', entries: () => entries, asker: { ask: answering({}) }, tunnelled: false, allowLoopback: false, budgetMs: () => 45_000 })
+    expect(resolver.title).toBe('Fixture names')
+    entries = [ENTRY, { ...ENTRY, handle: 'r2', name: 'Other names' }]
+    expect(resolver.title).toBe('Name resolver')
+    entries = []
+    expect(resolver.title).toBe('Name resolver')
+  })
+
+  it('is never titled as a built-in resolver is: a resolver called IPFS or ENS goes by a qualified name', () => {
+    const titled = (name: string): string | undefined => createIntegrationResolver({ namespace: '.fixturens', entries: () => [{ ...ENTRY, name }], asker: { ask: answering({}) }, tunnelled: false, allowLoopback: false, budgetMs: () => 45_000 }).title
+    expect(titled('IPFS')).toBe('IPFS (installed resolver)')
+    expect(titled('ens')).toBe('ens (installed resolver)')
+  })
 })

@@ -5584,3 +5584,59 @@ PT-FX-94-6  Removing an installed Account takes its saved keys with it even when
   Evidence:  The text of account-keys.json and account-specific.json before step 1 and after step 5, and a screenshot of the row in step 3, on each system
   Status:    open
 ````
+### FX-82 A THORChain swap is signed only when two independent THORNode operators agree on its vault
+
+````
+PT-FX-82-1  A swap through THORChain is not offered while the two operators name different vaults, and is signed once they agree
+  Added:     2026-11-05, FX-82, branch wip/int-FX-82
+  Check:     That with the THORNode mock serving two operators, a payment that can be made by swapping Bitcoin for Ether through THORChain has no THORChain route while the operators name different vaults (or one does not answer), that a leg quoted before the difference is refused at Pay with nothing signed, that the log says what each operator named, and that the same payment is a route and is signed once they agree
+  Why here:  The unit tests and the spec run the quorum with answers in memory and the mock over the client; only the running shell shows that the payment sheet drops the route, that Pay on a route quoted earlier ends with the notice and no signature sheet, and that a report carries the line that says why
+  Setup:     A test build of this branch (scripts/build-e2e.mjs), the setup of test/integrations/e2e-pay-routes-devnets.test.ts for a Bitcoin and Ether payment (a Bitcoin regtest node with a funded Account, anvil on chain id 1 and the light client on), the THORNode mock started with startThorchainMock() from test/support/devnets/thorchain-mock.ts in a scratch script that keeps it open, and the build launched with ORIVON_TEST_THORNODE_URL set to the two origins of mock.urls joined by a comma. A page of the tester's own that asks the browser to pay a small amount in Ether
+  Steps:     1. With both operators agreeing, ask for the payment and read the sheet: a THORChain route is listed. Close it. 2. Set operators[1].btcVault in the scratch script to another Bitcoin address and ask again. 3. Set it back and set operators[1].down to true, and ask again. 4. Set it back and ask again, so that the THORChain route is listed; with the sheet still open set operators[1].btcVault to another Bitcoin address, and press Pay on the THORChain route. 5. Open orivon://report, read the log, and send nothing. 6. Set every operator setting back and ask again, press Pay and Confirm the signature sheet
+  Expected:  Step 1: the THORChain route is listed. Steps 2 and 3: no THORChain route is listed, whatever else is. Step 4: the sheet is drawn again with 'Orivon could not prepare this payment. Nothing was sent.' and no signature sheet opens; the Bitcoin Account's coins are unspent. Step 5: the log holds a line from the THORChain node naming the chain and what each operator said (the first operator's address and the second's), and one naming the operator that did not answer. Step 6: the route is listed, the signature sheet shows the vault as the address paid, and the deposit is output 0 of the Bitcoin transaction
+  Failure:   A THORChain route in step 2 or 3: a vault one operator named was taken. A signature sheet in step 4: the deposit was built on a vault fewer than two operators vouch for. No line in the log in step 5: the disagreement is not recorded where a report finds it. No route in step 6: the operators are asked in a way that cannot agree, or the mock answers them differently
+  Evidence:  The sheet of steps 1, 2 and 4, the log lines of step 5, and the signature sheet of step 6
+  Status:    open
+````
+
+````
+PT-FX-82-2  The operators the browser lists name the same vaults THORChain shows, today
+  Added:     2026-11-05, FX-82, branch wip/int-FX-82
+  Check:     That the operators in src/payments/clients/thornode-operators.ts, asked for the inbound addresses at one moment, name the same Bitcoin and Ether vaults and the same router, that they are the ones the THORChain explorer lists, that Liquify's gateway answers without a key and is run by a party independent of Nine Realms, and that a swap through THORChain is offered with them
+  Why here:  The unit tests and the mock agree by construction; only the real operators show whether their answers are the same bytes at the same moment (vaults rotate, and an operator that lags names the last one), whether each answers inside the node's time limit, and whether the list holds two parties that are independent of each other
+  Setup:     A computer with a network; a build of this branch without ORIVON_TEST_THORNODE_URL, so the node asks the operators in the list; the THORChain explorer open in an ordinary browser; the seam that calls a code below the router (the spec test/integrations/e2e-thornode-net.test.ts shows how)
+  Steps:     1. Count the operators in the list and note who runs each (Nine Realms at thornode.ninerealms.com, Liquify at gateway.liquify.com/chain/thorchain_api). 2. Call inboundAddresses and read agreedBy for the BTC and the ETH entry. 3. Open each operator's address followed by /thorchain/inbound_addresses in an ordinary browser and compare the BTC and ETH address and the ETH router with the answer and with the explorer's. 4. Repeat step 2 five times over an hour, and again around a churn of THORChain's vaults if one is announced
+  Expected:  Step 1: at least two operators, run by different parties. Step 2: both operators in agreedBy of both entries. Step 3: the same addresses and router everywhere, and each operator's address answering without a key or a sign-in. Step 4: the entries stay agreed except for a short moment around a rotation, in which the chain has no vault and the log has the line that says what each operator named
+  Failure:   One operator in the list: no swap is ever offered. Liquify's address asking for a key, or the two operators found to be one party: the second operator is no check, and the list is wrong. Operators in step 4 that stay apart for many minutes: one lags, and the list is wrong for a payment that cannot wait. A disagreement in step 3 that the browser did not log
+  Evidence:  The answer of step 2, each operator's page of step 3 and the explorer's, and the log lines of step 4
+  Status:    open
+````
+
+### FX-87 A direct payment whose send timed out is never reported unsent while the network may still carry it
+
+````
+PT-FX-87-1  A payment whose send the node took but never answered is paid once, reads as sent, and its nonce is not given to the next payment
+  Added:     2026-11-05, FX-87, branch wip/int-FX-87
+  Check:     That an Ether payment whose broadcast reaches the node and whose answer is held back past the node's time limit, while a lagging index does not list the transaction, is not reported as refused or unsent, is mined once, reads as paid, and leaves the Account's next payment on the next nonce
+  Why here:  The unit tests time out the send and the read of the node with fakes; only a running shell in front of a real node shows that a node holding the transaction in its pool answers the leg's second send with "already imported", which the light client's send reports as taken (`single-send.ts`), so the resend is stamped while the transaction list still lags, that the person is told nothing false meanwhile, and that the Account's second payment really signs the next nonce. The refusal path (a "nonce too low" answer with no receipt) is the unit tests' alone: this check does not reach it
+  Setup:     A test build of this branch (scripts/build-e2e.mjs) with ORIVON_DEVNETS=1 and the anvil devnet of test/support/devnets/anvil.ts on chain id 1, with the light client on and automine switched off (anvil_setAutomine false); a scratch JSON-RPC proxy in front of the node's address that forwards eth_sendRawTransaction and holds the answer of the first one only, for longer than the node's time limit for a send, so that every later send passes through and meets the node's "already known" refusal, and answers eth_getTransactionByHash with null for the first twelve minutes after the forward; a page of the tester's own that asks the browser to pay 0.01 Ether, twice
+  Steps:     1. Ask for the first payment and confirm it. 2. Read the payment in the wallet's popover for the next twelve minutes, without closing the browser. 3. Let the proxy answer normally, mine a block with evm_mine, and read the popover. 4. Ask for the second payment, confirm it, and read the nonce on the signature sheet and on the node
+  Expected:  Step 2: the card reads that the payment is being sent, never that the network did not accept it or that nothing was sent. Step 3: the card reads that the payment arrived, and the payee holds 0.01 Ether once. Step 4: the second payment is signed at the nonce after the first, and is mined
+  Failure:   'The network did not accept the payment' or 'Nothing was sent' in step 2 while the node holds the transaction: a send that timed out was counted from signing. The payee holding the Ether while the card reads failed: the same, with the payment paid. A second payment at the first one's nonce in step 4: the nonce was handed back while the first transaction could still be mined
+  Evidence:  A screenshot of the card at minutes 1, 10 and 12 of step 2 and at step 3, the proxy's log, and the node's transaction list
+  Status:    open
+````
+### IX-03 Every group of Integrations lists the rows that serve its code
+
+````
+PT-IX-03-1  A group lists the rows that serve its code as real rows, and one switch acts on both places, on Windows and macOS
+  Added:     2026-11-05, IX-03, branch wip/int-IX-03
+  Check:     That a row stored under one code and listed under another it serves is drawn as a row with its name, health, switch and menu, that its switch changes the one stored row from either place, that the keyboard reaches each drawn copy and stays on a control across a redraw, and that a code nobody serves still says so.
+  Why here:  The unit tests prove the rule and the keys; the end-to-end specs run one window at a fixed size with the pointer. Only a real run on each system shows the copy of a row in its group at the system's text size, the focus ring after a redraw by keyboard, and a screen reader reading two rows of one name.
+  Setup:     A real build of this branch on a Windows and a macOS computer, each with a fresh profile and Helios on. Open orivon://integrations and choose Network nodes.
+  Steps:     1. Read the group Ethereum network . ETH_NET_0_1_READONLY and the group Ethereum network . ETH_NET_0_1. 2. In the first group, press Tab until the switch of the Helios row has focus, then press Space. 3. Press Space again. 4. In the first group open the menu of the Helios row, then close it and open the menu of the Helios row in the second group. 5. Read the group Bitcoin network . BTC_NET_0_1_READONLY.
+  Expected:  Step 1: Helios is a row in both groups, with a grip and a number in the first and neither in the second. Step 2: Helios switches off, focus stays on its switch, and the second group reads Nobody provides this yet because a row that is off serves nothing. Step 3: the switch is on again, focus stays on it, and the second group lists Helios again. Step 4: both menus offer Details; only the first offers moves, and the second row has no Remove because Helios is built in. Step 5: the group reads Nobody provides this yet with a Find one button.
+  Failure:   A dashed box reading Answered by Helios, or no row in the second group in step 1: the old box is back. A second group that does not follow the first in step 2 or 3: the two places are not one stored row. Focus lost in step 2 or 3: the two copies are keyed alike. A grip on the second copy: a drag could place the row under a key it is not stored under.
+  Evidence:  A screenshot of the page after steps 1, 2 and 3 on each system, and the screen reader's reading of the two Helios rows
+  Status:    open
+````

@@ -7,6 +7,7 @@ import { confirmedCoinsOf } from '../../wallet/bitcoin-own-coins.js'
 import { MAINNET_CHAIN_ID, SEPOLIA_CHAIN_ID } from '../../../wallet/eth/tokens.js'
 import { encodeBalanceOf } from '../../../wallet/eth/eth-token-calls.js'
 import type { ProvenRead, ProvenReadOptions } from '../../standards/builtin-providers/eth-net.js'
+import { isUnreadableAnswer } from '../../standards/standard-router.js'
 import type { StandardRouter } from '../../standards/standard-router.js'
 import type { PaymentPorts } from './direct-transfer.js'
 import { LegError } from './executor.js'
@@ -37,10 +38,14 @@ const unavailable = (): PortError => new PortError('unavailable')
 /** An error of a read: whatever the router said, the leg only learns that the service did not answer. */
 const readFailed = (): PortError => unavailable()
 
-/** A send's error: `invalid` is the network reading the bytes and refusing them, a `timeout` is a send whose outcome is not known, anything else sent nothing. */
+/**
+ * A send's error: `invalid` is the network reading the bytes and refusing them. A `timeout`, a `closed` (the quit cut it off) and an answer the router could not
+ * read are sends whose outcome is not known. Anything else sent nothing.
+ */
 function sendFailed (error: unknown): PortError {
   const code = codeOf(error)
-  return new PortError(code === 'invalid' ? 'rejected' : code === 'timeout' ? 'unknown' : 'unavailable')
+  if (code === 'timeout' || code === 'closed' || isUnreadableAnswer(error)) return new PortError('unknown')
+  return new PortError(code === 'invalid' ? 'rejected' : 'unavailable')
 }
 
 /** A signature's error: only the person's own no is `declined`; a sheet that closed or ran out of time unanswered is `cancelled`; an answer that is gone or refused is not the person's decision. */
@@ -138,7 +143,7 @@ export function createRouterPorts (deps: RouterPortsDeps): (origin: string) => P
       async send (raw, signal) {
         try {
           const id = await ask(ETH_SEND, 'sendRawTransaction', [raw], signal)
-          if (typeof id !== 'string') throw unavailable()
+          if (typeof id !== 'string') throw new PortError('unknown')
           return id
         } catch (error) {
           throw error instanceof PortError ? error : sendFailed(error)
@@ -191,7 +196,7 @@ export function createRouterPorts (deps: RouterPortsDeps): (origin: string) => P
       async send (raw, signal) {
         try {
           const id = await ask(BTC_SEND, 'broadcastTransaction', [raw], signal)
-          if (typeof id !== 'string') throw unavailable()
+          if (typeof id !== 'string') throw new PortError('unknown')
           return id
         } catch (error) {
           throw error instanceof PortError ? error : sendFailed(error)
