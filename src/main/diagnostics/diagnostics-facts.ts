@@ -108,6 +108,19 @@ export interface ModelReading {
   readonly outcomes: Readonly<Record<string, number>>
   readonly inputTokens: number
   readonly outputTokens: number
+  /** What a connection to a program on this computer adds: where the program was found (a kind of place, never a path), its version, how its login read, and the sessions it holds. */
+  readonly program?: ProgramReading
+}
+
+/** The state of the program behind a connection that runs one, in fixed words and counts. */
+export interface ProgramReading {
+  readonly pathKind: string
+  readonly version: string
+  readonly login: string
+  readonly plan: string
+  readonly sessions: number
+  /** Requests the program's own tool bridge turned away, by the reason (a fixed word). */
+  readonly bridgeRefused: Readonly<Record<string, number>>
 }
 
 export interface ExtensionReading {
@@ -264,7 +277,7 @@ export function buildDiagnostics (facts: DiagnosticsFacts, adapter?: AdapterRead
     browser: facts.browser,
     networks: facts.networks.map(({ id, status, tone, on }) => ({ id, status, tone, on })),
     integrationScores: facts.integrationScores.map(({ row, type, filedBy, outcome, lead, level, at }) => ({ row, type, filedBy, outcome, ...(lead === undefined ? {} : { lead }), ...(level === undefined ? {} : { level }), ...(at === undefined ? {} : { at }) })),
-    models: facts.models.map(({ kind, billing, local, state, reason, calls, outcomes, inputTokens, outputTokens }) => ({ kind, billing, local, state, reason, calls, outcomes: { ...outcomes }, inputTokens, outputTokens })),
+    models: facts.models.map(({ kind, billing, local, state, reason, calls, outcomes, inputTokens, outputTokens, program }) => ({ kind, billing, local, state, reason, calls, outcomes: { ...outcomes }, inputTokens, outputTokens, ...(program === undefined ? {} : { program: { pathKind: program.pathKind, version: program.version, login: program.login, plan: program.plan, sessions: program.sessions, bridgeRefused: { ...program.bridgeRefused } } }) })),
     recentCrashes: newest(facts.crashes, RECENT_CRASHES).map(({ kind, at, process, reason, exitCode }) => ({ kind, at, process, reason, exitCode })),
     problems: facts.problems
   }

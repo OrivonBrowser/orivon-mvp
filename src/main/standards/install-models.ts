@@ -20,6 +20,7 @@ import { createModelHealth } from './model-providers/model-health.js'
 import { createModelService } from './model-providers/model-service.js'
 import type { ModelPlaces, ModelService } from './model-providers/model-service.js'
 import { createPiRunner } from './model-providers/pi-bridge.js'
+import { installClaudeCode } from './install-claude-code.js'
 import type { StandardsService } from './standards-service.js'
 
 /** The longest a server may stay silent: a model that is loading, or reading a long prompt, sends nothing for a while. The call's own deadline still ends it. */
@@ -62,7 +63,11 @@ export function installModels (ctx: SubsystemContext, standards: StandardsServic
   })
   service.start()
   standards.allowPerRequestFallback(inputs.fallbackToPerRequest)
-  setModelReader(() => service.statuses())
+  const claude = installClaudeCode(ctx, standards, bind, ledger)
+  setModelReader(() => {
+    const own = claude.status()
+    return own === undefined ? service.statuses() : [...service.statuses(), own]
+  })
   publishModels(ctx, service)
   exposeModelsForTests(service, () => ledger.entries())
   return service
