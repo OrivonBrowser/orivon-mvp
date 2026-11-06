@@ -8,8 +8,8 @@ import { writeFileAtomic } from '../../../broker/adapters/atomic-write.js'
 import { hasRealKeyring } from '../../keyring/seed-store.js'
 import type { SafeStorageLike } from '../../keyring/seed-store.js'
 
-/** The longest secret kept. */
-export const MAX_SECRET = 4096
+/** The longest secret kept: a plan's record holds a signed access token and a refresh token, and a signed token alone can be several kilobytes. */
+export const MAX_SECRET = 16_384
 const FILE_VERSION = 1
 const CONNECTION_ID = /^[a-z0-9][a-z0-9-]{0,63}$/
 
