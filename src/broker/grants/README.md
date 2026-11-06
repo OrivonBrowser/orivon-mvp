@@ -1,7 +1,8 @@
 # `src/broker/grants/`: what the user actually agreed to
 
 **What lives here.** The per-origin ledger of manifests and grants, its persistence across
-restarts, and the origin hash that names an origin's storage on disk.
+restarts, the origin hash that names an origin's storage on disk, and the count of what a holder has
+spent today of a metered group.
 
 **What it depends on.** [`src/contracts/`](../../contracts/), [`../policy/`](../policy/),
 [`../adapters/atomic-write.ts`](../adapters/atomic-write.ts), and
@@ -11,7 +12,7 @@ restarts, and the origin hash that names an origin's storage on disk.
 [`../transport/`](../transport/). This directory is *consulted by* those; an edge the other way
 would let a transport detail decide what a grant means.
 
-**Tied to Electron?** No. `node-ledger-storage.ts` and `node-code-grant-storage.ts` are the only files that
+**Tied to Electron?** No. `node-ledger-storage.ts`, `node-code-grant-storage.ts` and `node-meter-storage.ts` are the only files that
 touch disk, through Node.
 
 **Owner stream.** `broker`.
@@ -83,9 +84,17 @@ stay.
   remembered keeps it remembered.
 - **Principals.** `endVisit` and `forgetOrigin` act on the site principal only; an integration's rows go
   with `forgetPrincipal`, when the integration is removed; the rows of a removed standard's code, on any principal, go with `forgetCode`: the code itself, every profile of it and the lower minors its definition served, each principal tried even when the disk refuses one (it throws `internal` after the last, and a second call finishes). Its visit-only rows and Not now answers end with
-  `dropPrincipal`, which nothing calls yet: until a caller does they last until the integration is removed or
+  `dropPrincipal`, which `use.ts` calls through `endIntegrationVisit` when an on-the-fly integration's visit ends
+  (`src/main/integrations/on-the-fly-subsystem.ts`); an integration that is not on the fly keeps them until it is removed or
   the browser restarts. An internal principal is never stored: `grant`
   does nothing for one.
+- **A daily budget.** A grant of a metered group (a group whose standard declares a `meter`) carries `dailyBudget`, a whole
+  number of the meter's unit in `1..MAX_DAILY_BUDGET`. `grant` stores the one it is given, else keeps the one the row already holds,
+  else leaves none, and `setDailyBudget` changes it alone. A stored budget that is not such a number is dropped on reading and the
+  row kept, so a grant never turns into a refusal for a malformed file; a row with none is held to `DEFAULT_DAILY_BUDGET`. The
+  broker's `use` gives every grant of a metered group a budget, whoever holds it (a site, an installed integration or an
+  extension), so the budget is counted against whoever holds the grant; a budget only sites carried would be bypassed through
+  the site's own integration.
 - **Private window.** `codeGrantStorageFor` (`node-code-grant-storage.ts`) is the one place that decides what a
   private window is given, and the broker's wiring uses it: `privateCodeGrantStorage`, which reads the
   `codes.json` of the integrations the person allowed in private windows (copied into the window's folder when it
@@ -99,3 +108,21 @@ stay.
   delete during a forget throws before anything is forgotten, so the person can try again.
 - **Change events.** `forwardCodeGrantChanges` tells `onGrantsChanged` listeners `'code'` for the origin that
   holds the grant or offers the integration, so a listener keyed on origins never receives a principal string.
+
+### `meter-ledger.ts`: what a holder has spent today of a metered group
+
+**`MeterLedger` counts, per holder, code and group, what was spent on the local day, in a file of its own.** The count is
+`grants/<principalHash>/meter.json` (version 1, whole-file atomic writes), beside `codes.json` but never in it: a metered call counts
+at least once, and rewriting `codes.json` for each would fire the grant-change listeners and race the person's own edits to a row.
+A row is `(code, group, day, used)`, the day being the local calendar day (`localDay`), so the first count of a new day starts from
+nothing, a row of an earlier day is ignored when read, and the next write leaves it out. The code is the module's, not the name a profile gave it, so
+asking under another profile of the same module cannot multiply the budget. Refusals are kept in memory only: they are for
+`orivon://report` and need not outlive the run.
+
+- **A count is never lost to a refused write.** `add` applies the amount in memory first and swallows a disk error, since a
+  call that already ran cannot be undone; the next count writes the whole file again.
+- **No disk, as for codes.** A loopback or plain-`http` principal is never written, and a private window reads the copies of
+  the integrations the person allowed there and keeps every write in memory (`meterStorageFor`).
+- **Reading back is untrusted.** `parseMeterRows` keeps a row only when its fields have their types and `used` is a whole number,
+  caps a principal at `MAX_METER_ROWS_PER_PRINCIPAL` rows, and reads a file naming another principal as empty.
+- **Forgetting a holder forgets its counts** (`CodeGrantLedger`'s `onForget`), so a removed integration or a deleted site leaves no row behind.

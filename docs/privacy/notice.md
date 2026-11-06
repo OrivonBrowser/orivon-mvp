@@ -173,7 +173,11 @@ scaling of each screen; how much memory each kind of Orivon process uses; how ma
 tabs are open, how many of them are set to a tunnel and which one (a count, never an address),
 and whether the window is private; your installed extensions (name, identifier,
 version, on or off); for each of the eight apps holding the most network connections, how many it
-holds and how many it may (numbers only, never the app's name or address); for the AI agent, whether you switched AI agents on, the short id the
+holds and how many it may (numbers only, never the app's name or address); for each of the eight
+metered groups used or refused most today (for now the groups that spend your AI model), who holds
+the grant (a site, an installed integration or an extension), the group's name, how much it has used today,
+the daily budget you gave it and how many of its calls were refused (numbers and the group's
+public name, never the site or integration, and never what a call asked or answered); for the AI agent, whether you switched AI agents on, the short id the
 agent's site gave it when one is in use, whether its panel is open, and how its work last ended (Stop or the switch, how many calls that cut off and how
 many seconds ago), never what it was asked or answered; the values of a few settings that change how Orivon behaves (theme, cookies,
 Global Privacy Control, Do Not Track, HTTPS-only, the secure DNS mode, memory and energy saver, the WebGPU choice for X11,

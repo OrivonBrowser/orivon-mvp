@@ -43,6 +43,7 @@ import { createEmbedCapability } from './capabilities/embed.js'
 import { createSecretsCapability } from './capabilities/secrets.js'
 import { createTrustCapability } from './capabilities/trust.js'
 import { createUseCapability } from './capabilities/use.js'
+import { MeterLedger } from './grants/meter-ledger.js'
 import { createFsCapability } from './capabilities/fs.js'
 import { createPickGuardCheck, createUserSelectedCapability } from './capabilities/user-selected.js'
 import { createDeclinedConsentEntryPoints } from './capabilities/declined-consent.js'
@@ -72,7 +73,9 @@ export function createBroker (deps: CreateBrokerOptions): Broker {
   // The Settings Apps list's live-update source (grant-events.ts's own
   // header): every one of this file's four mutators below emits on it.
   const grantsChanged = createGrantsChangeEmitter()
-  const codeGrants = new CodeGrantLedger({ storage: deps.codeGrantStorage, now: deps.now })
+  // What each holder has used of a metered group today is kept apart from the grants and goes with them when a holder is forgotten.
+  const meter = new MeterLedger({ storage: deps.meterStorage, now: deps.now })
+  const codeGrants = new CodeGrantLedger({ storage: deps.codeGrantStorage, now: deps.now, onForget: (principal) => { meter.forget(principal) } })
   forwardCodeGrantChanges(codeGrants, grantsChanged)
   // A restored app's pinned, hash-verified manifest (`hydrateFromPinnedManifest`),
   // standing in until `registerApp` supplies a fresh one. Not written into
@@ -136,7 +139,7 @@ export function createBroker (deps: CreateBrokerOptions): Broker {
   // under a distinct derivation path (./policy/secret-seal.ts).
   const secrets = createSecretsCapability({ deps, ledger, canonical })
   const trust = createTrustCapability({ ledger, canonical })
-  const use = createUseCapability({ ledger: codeGrants, standards: deps.standards, now: deps.now, canonical })
+  const use = createUseCapability({ ledger: codeGrants, standards: deps.standards, now: deps.now, canonical, meter })
 
   // orivon.fs's eight entry points -- readFile, writeFile, confineSync
   // (ADR-0016) plus queue item 2.1's mkdir/readdir/stat/rm/rename. Lifted to

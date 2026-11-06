@@ -30,6 +30,28 @@ export type VectorErrorCode = typeof VECTOR_ERROR_CODES[number]
 /** The WebAssembly decoder ABI: the memory it may grow to, in 64 KiB pages. */
 export const DECODER_MAX_MEMORY_PAGES = 256
 
+/** The units a metered group's budget is counted in. */
+export const METER_UNITS = ['tokens'] as const
+export type MeterUnit = typeof METER_UNITS[number]
+
+/** The most paths a meter may list for what a call used, the deepest a path may go, and the largest number a meter or a budget may state. */
+export const METER_LIMITS = { maxUsedPaths: 4, maxPathDepth: 6, maxAmount: 1_000_000_000 } as const
+
+/**
+ * How the browser counts what a call of a group used against the daily budget the person set for that group. A path is field names
+ * joined by dots: `usage.inputTokens` is the field `inputTokens` of the object in `usage`. Every function of the group is counted
+ * the same way unless it says `unmetered`, and each such function must have the fields the paths name.
+ */
+export interface MeterSpec {
+  readonly unit: MeterUnit
+  /** Paths from the final result of a function to whole-number fields; what the provider reports is their sum. A path whose field is absent adds nothing, and a result with none of them counts as no report. */
+  readonly used: readonly string[]
+  /** The path to the field of the request that holds the most the call may use; its first name is the argument's. A call with no report, or one that is cut off, counts as this much. */
+  readonly bound: string
+  /** What such a call counts as when the request leaves `bound` out. */
+  readonly boundDefault: number
+}
+
 export interface GroupSpec {
   /** The plain-words line the grant prompt shows for this group. */
   readonly words: string
@@ -44,6 +66,8 @@ export interface GroupSpec {
   readonly browserOnly?: true
   /** The core answers this group; an integration providing the code implements only its other groups. */
   readonly coreAnswered?: true
+  /** Every grant of this group carries a daily budget in `meter.unit`; the browser counts what each call used and refuses past it. */
+  readonly meter?: MeterSpec
 }
 
 export interface ArgSpec {
@@ -86,6 +110,8 @@ export interface FunctionSpec {
    */
   readonly deadlineMs: number
   readonly effect: FunctionEffect
+  /** In a metered group: this function spends nothing and is neither counted nor refused past the budget (a list of the models on offer). */
+  readonly unmetered?: true
 }
 
 export interface DecoderVector {
