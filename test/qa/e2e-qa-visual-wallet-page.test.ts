@@ -229,6 +229,43 @@ for (const scheme of SCHEMES) {
   }, QA_TEST_TIMEOUT_MS * 3)
 }
 
+// Items of the connections file that this build does not use: one in a form it does not know, the second of a caller and code the file repeats, a record with a key it does not know, and a member of the file itself.
+const UNREAD_ITEMS = [
+  '{"principal":"https://shop.example","code":"ETH_0_1","connectedAt":1,"how":"trusted","switchedOff":["sign"]}',
+  '{"principal":"https://other.example","code":"ETH_0_1","connectedAt":1,"how":"asked","switchedOff":[]}',
+  '{"principal":"https://other.example","code":"ETH_0_1","connectedAt":2,"how":"asked","switchedOff":["sign"]}',
+  '{"principal":"https://third.example","code":"ETH_0_1","connectedAt":1,"how":"asked","switchedOff":[],"future":1}'
+]
+
+for (const scheme of SCHEMES) {
+  it(`orivon://wallet lists what the connections file keeps and does not use, and offers to set it aside (${scheme})`, async () => {
+    const { app, chrome } = await launchShell({
+      scheme,
+      env: { ORIVON_TEST_PASSWORD_KEYRING: '1' },
+      seedProfile: async (dir: string) => {
+        await mkdir(join(dir, 'wallet'), { recursive: true })
+        await writeFile(join(dir, 'wallet', 'connections.json'), `{"version":1,"paused":true,"records":[${UNREAD_ITEMS.join(',')}]}`)
+      }
+    })
+    try {
+      await runPhase('visual state of the connections view with records it does not use', async (check) => {
+        const page = await openWallet(app, chrome, '/connections')
+        await page.waitForSelector('.unread')
+        await page.evaluate(() => { window.scrollTo(0, 0) })
+        await page.mouse.move(1270, 20)
+        check('the card lists the four items kept, each with its site and why', (await page.locator('.unread-items li').count()) === 4)
+        check('the card fits the pane: no sideways scroll', await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth))
+        await state(check, app, `wallet-connections-unread-${scheme}`, {
+          expected: 'orivon://wallet at /connections: the left column with "Connections" selected and, on the right, the heading "Connections". Under it a framed card with an orange border and a faint orange wash. Its heading "Items Orivon does not use" is in dark orange. Under it a paragraph that starts "The file holds 4 items that this version of Orivon does not use" and ends "A connection already remembered stays.", then four lines: "https://shop.example" in bold followed by "is in a form this version does not know", "https://other.example" in bold followed by "repeats an earlier record of the same site and code", "https://third.example" in bold followed by "has a key this version does not know", and "the file itself" in bold followed by "has a member this version does not know". At the bottom of the card a small red-outlined button "Set these items aside...". Below the card the grey words "No site is connected to your wallet." The words are whole, nothing is cut or overlaps, and the card ends inside the pane.',
+          action: 'Opened orivon://wallet/connections in a profile whose connections file holds a record in a form this build does not know, a repeated record, a record with a key it does not know and a member of the file it does not know.'
+        })
+      })
+    } finally {
+      await closeElectron(app)
+    }
+  }, QA_TEST_TIMEOUT_MS * 2)
+}
+
 for (const scheme of SCHEMES) {
   it(`orivon://settings/integrations lists the Accounts, the Crypto and the Address lists of the wallet (${scheme})`, async () => {
     const { app, chrome } = await launchShell({ scheme, env: { ORIVON_TEST_PASSWORD_KEYRING: '1' }, seedProfile: seedRivals })
