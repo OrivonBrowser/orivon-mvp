@@ -6,7 +6,7 @@
 // own failover would let a node lower in the order answer under the label of the first. A balance is 'verified' only when the
 // built-in light client says it checked every answer shown (`ProvenRead.proven`), never from a setting or a connection level.
 import type { TriageState } from '../../wallet/address-groups.js'
-import { MAIN_GROUP_ID, MAX_ADDRESSES, indexOf, ownIndexesOf } from '../../wallet/address-groups.js'
+import { MAX_ADDRESSES, ownIndexesOf, separateIndexesOf } from '../../wallet/address-groups.js'
 import { decodeBalancesOf, encodeBalancesOf, MULTICALL3 } from '../../wallet/eth/eth-token-calls.js'
 import type { PinnedToken } from '../../wallet/eth/tokens.js'
 import { MAINNET_CHAIN_ID, pinnedTokensOf, SEPOLIA_CHAIN_ID } from '../../wallet/eth/tokens.js'
@@ -124,13 +124,13 @@ interface Line {
  * list and account, so leaving it out leaves out the address of any list there. A site's separate address is never among them.
  */
 export function mainIndexes (triage: TriageState, code: string): number[] {
-  const separate = new Set(triage.groups.filter((group) => group.id !== MAIN_GROUP_ID).flatMap((group) => indexOf(group, code) ?? []))
+  const separate = separateIndexesOf(triage, code)
   const range = Array.from({ length: MAX_ADDRESSES }, (_, index) => index)
   return [...new Set([...range, ...ownIndexesOf(triage, code)])].filter((index) => !separate.has(index))
 }
 
 /** Runs `work` over `items`, at most `width` at a time, stopping at the first failure. */
-async function inPool<T, R> (items: readonly T[], width: number, work: (item: T) => Promise<R>): Promise<R[]> {
+export async function inPool<T, R> (items: readonly T[], width: number, work: (item: T) => Promise<R>): Promise<R[]> {
   const out = new Array<R>(items.length)
   let next = 0
   let failed = false

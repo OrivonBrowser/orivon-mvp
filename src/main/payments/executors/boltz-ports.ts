@@ -5,10 +5,11 @@
 import type { BtcPort, SignPort } from './ports.js'
 import type { Payer } from './executor.js'
 
-/** A transaction that touched an address, and what it changed there in satoshis. */
+/** A transaction that touched an address, what it changed there in satoshis, and the height of the block that has it, or null while it is only in a mempool. */
 export interface AddressTouch {
   readonly txid: string
   readonly sats: number
+  readonly height: number | null
 }
 
 /** An output of an address the node lists as unspent. */

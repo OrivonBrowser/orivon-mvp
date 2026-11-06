@@ -77,7 +77,7 @@ export function installedFrom (entries: readonly IntegrationEntry[], origin: str
 
 /**
  * The integrations installed from `origin`, which a Delete of the site offers to keep or take away, once each, in the order the registry lists them.
- * A library is not one: it can be neither kept nor removed on its own, and goes with the last integration of its site (`libraryNamesOf`). A private window
+ * A library is not one: it can be neither kept nor removed on its own, and goes with the last integration of its site (`librariesOf`). A private window
  * lists none: the profile's integrations are neither shown nor removed there.
  */
 export function providedBy (integrations: Pick<IntegrationsService, 'entries' | 'privateSession'>, origin: string): readonly ProvidedIntegration[] {
@@ -90,9 +90,20 @@ export function providedBy (integrations: Pick<IntegrationsService, 'entries' | 
   }))
 }
 
-/** The names of the libraries installed from `origin`, which go with the last integration of the site that goes. A private window lists none. */
-export function libraryNamesOf (integrations: Pick<IntegrationsService, 'entries' | 'privateSession'>, origin: string): string[] {
-  return integrations.privateSession ? [] : installedFrom(integrations.entries(), origin).filter((entry) => entry.type === 'library').map((entry) => entry.name)
+/** A library installed from a site, as the Delete question names it. */
+export interface InstalledLibrary {
+  readonly id: string
+  readonly name: string
+}
+
+/** The libraries installed from `origin`, which go with the last integration of the site that goes. A private window lists none. */
+export function librariesOf (integrations: Pick<IntegrationsService, 'entries' | 'privateSession'>, origin: string): InstalledLibrary[] {
+  return integrations.privateSession ? [] : installedFrom(integrations.entries(), origin).filter((entry) => entry.type === 'library').map(({ id, name }) => ({ id, name }))
+}
+
+/** The ids of the libraries installed from `origin`: what a removal that is asked for now may release of the site, so a library added while it waits its turn is not. */
+export function libraryIdsOf (integrations: Pick<IntegrationsService, 'entries' | 'privateSession'>, origin: string): ReadonlySet<string> {
+  return new Set(librariesOf(integrations, origin).map((library) => library.id))
 }
 
 /** What 'Add from a site...' answers: it is the Integrations page's reply, so the reasons are the page's. A person who declined the question has done nothing wrong, so that is `ok`. */

@@ -5,7 +5,8 @@ import { MAX_ADDRESSES, MAX_OWN_INDEXES, allocateGroup, ownIndexesOf, takeUnused
 import type { TriageState } from '../../../wallet/address-groups.js'
 import { OWN_INDEX_LABEL, cryptoPanels } from '../address-table.js'
 import { mainIndexes } from '../balances.js'
-import { confirmedCoinsOf, paymentsFreshBitcoin, paymentsSpendableBitcoin } from '../bitcoin-own-coins.js'
+import { confirmedCoinsOf, paymentsBitcoinAddresses, paymentsFreshBitcoin, paymentsRefundIndexes, paymentsSpendableAddresses, paymentsSpendableBitcoin } from '../bitcoin-own-coins.js'
+import { MNEMONIC_ACCOUNT_ID } from '../builtins.js'
 import { BTC_ADDRESS_0, walletFixture } from './wallet-fixture.js'
 
 const refusedAs = (reason: string): { ok: false, reason: string } => ({ ok: false, reason })
@@ -148,7 +149,7 @@ describe('the Addresses view', () => {
 describe('what a payment can spend of the Bitcoin the person holds', () => {
   const COIN = (sats: number) => ({ txid: 'ab'.repeat(32), index: 0, sats, height: 1 })
 
-  it('is the confirmed coins of the receive address the wallet pays from and of its change address, and not those of a refund\'s own address', async () => {
+  it('is the confirmed coins of the receive address the wallet pays from, of its change address and of the address a refund took, and not those of another address', async () => {
     const { service } = await walletFixture()
     const refund = await paymentsFreshBitcoin(service)(ACCEPT, NEVER_STOPPED)
     const asked: string[] = []
@@ -162,15 +163,71 @@ describe('what a payment can spend of the Bitcoin the person holds', () => {
       }
       : undefined
     const spendable = paymentsSpendableBitcoin(service, net)
-    expect(await spendable('https://shop.example')).toBe(47_000n)
-    expect(asked).toHaveLength(2)
-    expect(refund.ok && asked.includes(refund.address)).toBe(false)
+    expect(await spendable('https://shop.example')).toBe(947_000n)
+    expect(asked).toHaveLength(3)
+    expect(refund.ok && asked.includes(refund.address)).toBe(true)
+    expect(asked[0]).toBe(BTC_ADDRESS_0)
     expect(await spendable('https://other.example')).toBeUndefined()
+  })
+
+  it('lists the pair and then each refund address, the receive address first, and leaves the refund addresses out for a receive address that is not the one the payments are given', async () => {
+    const { service } = await walletFixture()
+    const first = await paymentsFreshBitcoin(service)(ACCEPT, NEVER_STOPPED)
+    const second = await paymentsFreshBitcoin(service)(ACCEPT, NEVER_STOPPED)
+    if (!first.ok || !second.ok) throw new Error('no fresh address')
+    const listed = await paymentsBitcoinAddresses(service)(BTC_ADDRESS_0)
+    expect(listed).toEqual([BTC_ADDRESS_0, ownAddress(BIP84(0, 1), 'p2wpkh'), first.address, second.address])
+    expect(await paymentsBitcoinAddresses(service)('bc1qother')).toEqual(['bc1qother'])
+    expect(await paymentsSpendableAddresses(service)()).toEqual(listed)
+  })
+
+  it('leaves out an index a site holds of its own, even when the state lists it, and the indexes of an Account that is not the built-in one', async () => {
+    const { service, triage } = await walletFixture()
+    expect(await service.siteAddress(PAYMENTS_PRINCIPAL, 'BTC_0_1')).toMatchObject({ ok: true })
+    expect(triage.edit((state) => allocateGroup(state, { id: 'site', label: 'site', codes: ['BTC_0_1'] }))).toMatchObject({ ok: true })
+    const held = triage.state().groups.find((group) => group.id === 'site')?.indexes['BTC_0_1']
+    expect(held).toBe(MAX_ADDRESSES)
+    expect(triage.edit((state) => ({ ok: true, state: { ...state, ownIndexes: { BTC_0_1: [held as number, 3] } } }))).toMatchObject({ ok: true })
+    expect(service.ownIndexes('BTC_0_1')).toEqual([3])
+    expect(paymentsRefundIndexes(service, { accountEntryId: MNEMONIC_ACCOUNT_ID })).toEqual([3])
+    expect(paymentsRefundIndexes(service, { accountEntryId: 'https://accounts.example#hardware' })).toEqual([])
+    expect(await paymentsBitcoinAddresses(service)(BTC_ADDRESS_0)).toEqual([BTC_ADDRESS_0, ownAddress(BIP84(0, 1), 'p2wpkh'), ownAddress(BIP84(3), 'p2wpkh')])
+  })
+
+  it('lists no address twice, and reads at most the pair and the most refund addresses a wallet keeps', async () => {
+    const { service, triage } = await walletFixture()
+    expect(await service.siteAddress(PAYMENTS_PRINCIPAL, 'BTC_0_1')).toMatchObject({ ok: true })
+    expect(triage.edit((state) => ({ ok: true, state: { ...state, ownIndexes: { BTC_0_1: [0, 1, 1] } } }))).toMatchObject({ ok: true })
+    expect(await paymentsSpendableAddresses(service)()).toEqual([BTC_ADDRESS_0, ownAddress(BIP84(0, 1), 'p2wpkh'), ownAddress(BIP84(1), 'p2wpkh')])
+    const names = Array.from({ length: 200 }, (_, at) => `addr${String(at)}`)
+    const asked: string[] = []
+    await confirmedCoinsOf(names, async (_fn, args) => { asked.push(String(args[0])); return [] })
+    expect(asked).toHaveLength(MAX_OWN_INDEXES + 2)
+    expect(asked[0]).toBe('addr0')
+  })
+
+  it('still holds the coins of the paying address when there are more refund addresses than the node\'s bucket allows reads of, a limited read being an address that holds nothing', async () => {
+    const { service, triage } = await walletFixture()
+    expect(await service.siteAddress(PAYMENTS_PRINCIPAL, 'BTC_0_1')).toMatchObject({ ok: true })
+    const indexes = Array.from({ length: 80 }, (_, at) => at + 1)
+    expect(triage.edit((state) => ({ ok: true, state: { ...state, ownIndexes: { BTC_0_1: indexes } } }))).toMatchObject({ ok: true })
+    // The bucket of a paying site on the node: 64 reads at once, and 8 more each second.
+    let tokens = 64
+    let asked = 0
+    const net = () => async (_fn: string, args: readonly unknown[]): Promise<unknown> => {
+      asked += 1
+      if (tokens < 1) throw Object.assign(new Error('too many calls'), { code: 'limit' })
+      tokens -= 1
+      return args[0] === BTC_ADDRESS_0 ? [COIN(40_000)] : []
+    }
+    expect(await paymentsSpendableBitcoin(service, net)('https://shop.example')).toBe(40_000n)
+    expect(asked).toBe(82)
   })
 
   it('is undefined when the wallet cannot name the addresses, and a failed read is not zero', async () => {
     const { service } = await walletFixture()
-    expect(await paymentsSpendableBitcoin({ siteAddress: async () => ({ ok: false, reason: 'no-account' }), accountOf: service.accountOf }, () => async () => [])('https://shop.example')).toBeUndefined()
+    const named = { siteAddress: async () => ({ ok: false, reason: 'no-account' }) as const, accountOf: service.accountOf, ownIndexes: service.ownIndexes }
+    expect(await paymentsSpendableBitcoin(named, () => async () => [])('https://shop.example')).toBeUndefined()
     await expect(paymentsSpendableBitcoin(service, () => async () => { throw new Error('no node') })('https://shop.example')).rejects.toThrow('no node')
     expect(await confirmedCoinsOf(['x'], async () => 'not a list')).toEqual([])
   })

@@ -220,6 +220,7 @@ describe('the step that forgets what a site asked the IPFS node to keep', () => 
     const report = await deleteSiteData({ refusals: [], steps: [keptFilesStep({ principalsOf: () => [ORIGIN, INTEGRATION], forget }), step('after')] }, ORIGIN)
     error.mockRestore()
     expect(report).toEqual({ ok: false, failed: [], later: [expect.stringContaining('deleting again does not retry them')] })
+    expect(report.ok ? [] : report.later).toEqual([expect.stringContaining('Clearing Cached files under Privacy removes them, along with everything else the node keeps for other sites and integrations.')])
     expect(forget).toHaveBeenCalledTimes(2)
     expect(ran).toEqual([`after:${ORIGIN}`])
   })

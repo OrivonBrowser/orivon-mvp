@@ -16,7 +16,7 @@ export const SITE = 'https://site.example'
 export const builtIn = (name: string, type: NewBuiltIn['type'], key: string): NewBuiltIn =>
   ({ builtIn: true, id: `builtin:${name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`, type, key, name, installedAt: 1 })
 
-/** The code the specs list rows under: a price feed whose group holds no row of the browser's own (Chainlink prices is listed with the Ether price), so a spec's rows are alone in their group. */
+/** The code the specs list rows under: a price feed whose group is stored with no row of the browser's own (Chainlink prices is stored with the Ether price and listed here as a row that serves this code), so a spec's rows are alone among the stored rows of their group. */
 export const CODE = 'BTC_PRICE_0_1'
 /** What the page heads that group with: the title of the code's module, then the code. */
 export const FEEDS = `Bitcoin price \u00b7 ${CODE}`
@@ -125,9 +125,14 @@ export async function openIntegrations (app: ElectronApplication, chrome: Page, 
   return page
 }
 
-/** The names of the rows under the heading that holds `key`, in the order drawn. */
+/** The names of the rows stored under the heading that holds `key`, in the order drawn: the rows the person can place there. */
 export async function namesUnder (page: Page, heading: string): Promise<string[]> {
-  return await page.locator('section.group', { has: page.locator('h3.group-head', { hasText: heading }) }).locator('.irow .row-name').allTextContents()
+  return await page.locator('section.group', { has: page.locator('h3.group-head', { hasText: heading }) }).locator('.irow:not(.served-row) .row-name').allTextContents()
+}
+
+/** The names of the rows listed under the heading because they serve its code, though they are stored under another key, in the order drawn. */
+export async function servedNamesUnder (page: Page, heading: string): Promise<string[]> {
+  return await page.locator('section.group', { has: page.locator('h3.group-head', { hasText: heading }) }).locator('.irow.served-row .row-name').allTextContents()
 }
 
 /** Presses on the grip of the row named `name`, moves past the drag threshold and on to the upper edge of the row named `onto`; returns before the release. */
