@@ -259,7 +259,8 @@ it('[app:ipfs-code-preview-sealed] shows a folder the site kept in a tab that sa
 
   // The preview is a group of its own: a site the person let read and keep files holds no previewOpen until the person lets it show a preview.
   const narrow = await newSite('ipfs-preview-narrow', [{ code: CODE, groups: ['read', 'store'] }])
-  const held = await runCode(narrow.site, narrow.view, CODE, [{ fn: 'pins', args: [] }])
+  const held = await runCode(narrow.site, narrow.view, CODE, [{ fn: 'previewOpen', args: [root] }], { groups: ['read', 'store'] })
+  expect(held.steps).toEqual([{ ok: false, code: 'absent' }])
   expect(held.functions).not.toContain('previewOpen')
   expect(held.functions).toContain('importBegin')
 
