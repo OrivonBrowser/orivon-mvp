@@ -8,13 +8,13 @@
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-integrations-page.test.ts
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import type { ElectronApplication, Page } from 'playwright'
+import type { ElectronApplication, Locator, Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors, closeElectron, mainOutput, profileDirOf } from '../support/launch-electron.mjs'
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'
 import { codeGrantStorageFor } from '../../src/broker/grants/node-code-grant-storage.js'
 import { REVOCATION_FORMAT } from '../../src/integrations/revocations.js'
-import { ALL_BUILT_INS, CODE, FEEDS, MINE, SITE, builtIn, countHeld, describeBuiltIns, dragBefore, installedRow, namesUnder, openIntegrations, pressRowMenu, redraw, seedInstalled, turnOff } from '../support/integrations-page-support.js'
+import { ALL_BUILT_INS, CODE, FEEDS, MINE, SITE, builtIn, countHeld, describeBuiltIns, dragBefore, installedRow, namesUnder, openIntegrations, pressRowMenu, redraw, seedInstalled, servedNamesUnder, turnOff } from '../support/integrations-page-support.js'
 import { launchShell, startServer, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { delay, waitFor } from '../support/smoke-helpers.mjs'
 
@@ -69,14 +69,26 @@ it('lists the types with their counts and the built-ins under their key, in thei
 
     expect(await namesUnder(page, FEEDS)).toEqual(['Alpha feed', 'Beta feed', 'Gamma feed'])
     expect(await positions(page)).toEqual(['1', '2', '3'])
-    expect(await feedsGroup(page).locator('.row-origin').allTextContents()).toEqual(['Built in', 'Built in', 'Built in'])
-    expect(await feedsGroup(page).locator('.row-health').allTextContents()).toEqual(['Working', 'Working', 'Working'])
+    expect(await feedsGroup(page).locator('.irow:not(.served-row) .row-origin').allTextContents()).toEqual(['Built in', 'Built in', 'Built in'])
+    expect(await feedsGroup(page).locator('.irow:not(.served-row) .row-health').allTextContents()).toEqual(['Working', 'Working', 'Working'])
+    // The browser's Chainlink prices, stored with the Ether price, serves this code too and is listed after the rows the person places.
+    expect(await servedNamesUnder(page, FEEDS)).toEqual(['Chainlink prices'])
     expect(await row(page, 'Alpha feed').locator('.switch input').getAttribute('aria-label')).toBe('Alpha feed is on')
 
-    // A code the browser knows a module for and nothing answers is listed, and says so.
-    const empty = page.locator('section.group', { has: page.locator('h3.group-head', { hasText: 'Bitcoin network · BTC_NET_0_1_READONLY' }) })
-    expect(await empty.locator('.empty-key span').textContent()).toBe('Nobody provides this yet')
-    expect(await empty.getByRole('button', { name: /^Find one/ }).count()).toBe(1)
+    // A code the browser knows a module for is listed with the rows that serve it, whichever key they are stored under: the Bitcoin node of
+    // BTC_NET_0_1 serves the read-only profile too. Once that node is off nothing serves the profile, and the group says so.
+    const profile = 'Bitcoin network \u00b7 BTC_NET_0_1_READONLY'
+    const group = (heading: string | RegExp) => page.locator('section.group', { has: page.locator('h3.group-head', { hasText: heading }) })
+    const served = group(profile)
+    expect(await servedNamesUnder(page, profile)).toEqual(['mempool.space (Bitcoin)'])
+    expect(await namesUnder(page, profile)).toEqual([])
+    expect(await served.locator('.empty-key').count()).toBe(0)
+    const nodeSwitch = group(/BTC_NET_0_1$/).locator('.irow', { hasText: 'mempool.space' }).locator('.switch')
+    await nodeSwitch.click()
+    expect(await waitFor(async () => (await served.locator('.empty-key span').textContent()) === 'Nobody provides this yet')).toBe(true)
+    expect(await served.getByRole('button', { name: /^Find one/ }).count()).toBe(1)
+    await nodeSwitch.click()
+    expect(await waitFor(async () => (await servedNamesUnder(page, profile)).join() === 'mempool.space (Bitcoin)')).toBe(true)
 
     // A built-in's menu names where it can move, and has no Remove.
     expect(await menuOf(page, 'Alpha feed')).toEqual(['Details', 'Move to bottom'])
@@ -333,6 +345,36 @@ it('lists what runs in a private window under the words that say why nothing is 
     expect(await row(page, 'My feed').getByRole('button', { name: /^Remove/ }).count()).toBe(0)
     await delay(1000)
     expect(readHome(home)).toEqual(before)
+    expect(mainOutput(app)).not.toContain('uncaught exception')
+  } finally {
+    await closeElectron(app)
+  }
+}, QA_TEST_TIMEOUT_MS)
+
+/** Whether the browser decoded the image: a file the page may not load, or one that is not there, has no width. */
+const drawn = async (image: Locator): Promise<boolean> =>
+  await waitFor(async () => await image.evaluate((element) => (element as HTMLImageElement).complete && (element as HTMLImageElement).naturalWidth > 0))
+
+it('draws the mark a built-in names beside its name, on its row and on its own page, and the letter tile when this build bundles no such mark', async () => {
+  const { app, chrome } = await launch()
+  try {
+    // One mark is a small PNG the build inlines, one an id nothing bundles, and one an SVG too large to inline, which the page serves as a file.
+    await describeBuiltIns(app, [
+      { ...builtIn('Alpha feed', 'network-node', CODE), icon: 'helios' },
+      { ...builtIn('Beta feed', 'network-node', CODE), icon: 'not-bundled' },
+      { ...builtIn('Gamma feed', 'network-node', CODE), icon: 'uniswap' }
+    ])
+    const page = await openIntegrations(app, chrome)
+    expect(await namesUnder(page, FEEDS)).toEqual(['Alpha feed', 'Beta feed', 'Gamma feed'])
+    expect(await drawn(row(page, 'Alpha feed').locator('img.row-tile.service-mark'))).toBe(true)
+    expect(await drawn(row(page, 'Gamma feed').locator('img.row-tile.service-mark'))).toBe(true)
+    expect(await row(page, 'Beta feed').locator('img').count()).toBe(0)
+    expect(await row(page, 'Beta feed').locator('.row-tile.letter-tile').textContent()).toBe('B')
+    expect(await row(page, 'Alpha feed').locator('.row-tile').getAttribute('aria-hidden')).toBe('true')
+
+    await row(page, 'Alpha feed').locator('a.row-name').click()
+    await page.waitForSelector('.entry-title')
+    expect(await drawn(page.locator('.entry-title img.row-tile.service-mark'))).toBe(true)
     expect(mainOutput(app)).not.toContain('uncaught exception')
   } finally {
     await closeElectron(app)

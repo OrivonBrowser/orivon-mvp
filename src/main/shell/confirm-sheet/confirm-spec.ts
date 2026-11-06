@@ -65,6 +65,11 @@ export interface ConfirmSpec {
    * panel is told it has no operation, and nothing answers but Close. The other fields name the Account and are drawn nowhere else.
    */
   readonly setup?: true
+  /**
+   * The asking page's files came from a server over plain HTTP with nothing checking them: the facts strip carries the red Unprotected mark and a
+   * line saying so. Set by main from the browser's own record of the document, never from a field a request filled.
+   */
+  readonly unprotected?: true
 }
 
 /** Where the sheet is in its life: asking, or after Confirm waiting for the Account, or told the Account could not sign. */
@@ -102,6 +107,8 @@ export interface ConfirmView {
   readonly noRoom?: true
   /** The sheet is an Account's setup: no facts strip, no Reject or Confirm, one Close. */
   readonly setup?: true
+  /** The asking page's files came from a server nothing could check: the facts strip says so under the red Unprotected mark. */
+  readonly unprotected?: true
 }
 
 export const MAX_ROWS = 12
@@ -275,7 +282,8 @@ function cleanFields (spec: ConfirmSpec): ConfirmSpec {
     ...(confirmLabel === '' ? {} : { confirmLabel }),
     ...(operationId === '' ? {} : { operationId }),
     ...(step === '' ? {} : { step }),
-    ...(spec.setup === true ? { setup: true as const } : {})
+    ...(spec.setup === true ? { setup: true as const } : {}),
+    ...(spec.unprotected === true ? { unprotected: true as const } : {})
   }
 }
 
@@ -313,6 +321,7 @@ export function viewOf (id: string, spec: ConfirmSpec, phase: ConfirmPhase, fail
     failure,
     ...(panel === undefined ? {} : { panel }),
     ...(noRoom === true ? { noRoom: true as const } : {}),
-    ...(spec.setup === true ? { setup: true as const } : {})
+    ...(spec.setup === true ? { setup: true as const } : {}),
+    ...(spec.unprotected === true ? { unprotected: true as const } : {})
   }
 }

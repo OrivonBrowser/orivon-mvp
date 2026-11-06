@@ -40,11 +40,16 @@ export const FACTS: DiagnosticsFacts = {
   system: { platform: 'linux', release: '7.0.0', arch: 'x64', cpus: 8, cpuModel: 'Test CPU', memoryMb: 16000, freeMemoryMb: 8000, locale: 'en-US', session: 'wayland', desktop: 'GNOME', ozone: '' },
   gpuStatus: { webgl: 'enabled', gpu_compositing: 'disabled_software', note: 3 },
   x11Vulkan: { onAtStart: false, revert: null },
+  webgpuSites: { default: 'ask', allowed: 2, blocked: 1 },
   gpuInfo: { gpuDevice: [{ vendorId: 32902, deviceId: 4680, driverVersion: '25.1', active: true, deviceString: 'ignored' }, {}] },
   displays: [{ width: 1920, height: 1080, scaleFactor: 1.25 }],
   processes: [{ type: 'Tab', workingSetKb: 2048 }, { type: 'Tab', workingSetKb: 1024 }, { type: 'GPU', workingSetKb: 512 }],
   browser: { windows: 1, tabs: 3, privateSession: false, tunnels: { tabs: { nym: 1, socks5: 0, direct: 0, integration: 0 } }, extensions: [{ id: 'abc', name: 'Ext', version: '1.0', enabled: true }], appSockets: [{ open: 5, inFlight: 2, allowance: 64 }], settings: { 'appearance.theme': 'system' } },
   networks: [{ id: 'light-client', status: 'Asleep', tone: 'idle', on: true }, { id: 'ipfs', status: 'Not running', tone: 'bad', on: true }, { id: 'swarm', status: 'Off', tone: 'idle', on: false }, { id: 'nym', status: 'Running', tone: 'ok', on: true }],
+  integrationScores: [
+    { row: 'builtin:ethfs', type: 'data-gathering', filedBy: 'builtin', outcome: 'judged', lead: 1, level: 3, at: '2026-11-05T20:00:00Z' },
+    { row: 'installed', type: 'catalogue', filedBy: 'declaration', outcome: 'no-score', at: '2026-11-05T20:00:01Z' }
+  ],
   models: [],
   webFetch: { answers: { allowed: 0, unreadable: 0, blocked: false }, reads: [] },
   crashes: [CRASH],

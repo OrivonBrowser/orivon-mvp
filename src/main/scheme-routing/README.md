@@ -7,7 +7,7 @@ manifest's `protocols` (`magnet:`), or that an installed integration declares, g
 | File | Job |
 |---|---|
 | `app-directory.ts` | Which apps may take a scheme: loaded this session, holding a grant, and either listing the scheme or installed as an integration that declares it |
-| `scheme-choices.ts` | The app chosen for each scheme, read and written as the active row of the scheme in the registry of integrations (memory only in a private session) |
+| `scheme-choices.ts` | The app chosen for each scheme, read and written as the active row of the scheme in the registry of integrations (memory only in a private session); `choicesOf` names the schemes an origin holds by a choice the browser remembers, not those an installed integration of it takes, which is what the site's Delete forgets |
 | `migrate-scheme-choices.ts` | Moves the `scheme-handlers.json` an earlier version kept into the registry once, leaving it as `scheme-handlers.json.bak`; `openSchemeChoices` picks the registry or memory for this run |
 | `open-url-queue.ts` | The links not yet taken by an app's page: held up to 16 and two minutes, handed to the page that waits |
 | `builtin-handlers.ts` | The table from a built-in row's id to the handler that opens a link, and `activeBuiltinHandler`: the handler of the scheme's active row, when that row is a built-in with one |

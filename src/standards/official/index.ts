@@ -21,6 +21,7 @@ import facilitator from './facilitator-0-1.json'
 import gnosisNet from './gnosis-net-0-1.json'
 import integrationList from './integration-list-0-1.json'
 import ipfs from './ipfs-0-1.json'
+import ipfs2 from './ipfs-0-2.json'
 import llm from './llm-0-1.json'
 import names from './names-0-1.json'
 import nostr from './nostr-0-1.json'
@@ -34,7 +35,7 @@ import widgets from './widgets-0-1.json'
 
 /** The official modules as parsed JSON; the registry validates them when it takes them. */
 export const OFFICIAL_MODULES: readonly StandardModule[] = [
-  web3Score, ipfs, swarm, ethNet, btcNet, btcPrice, ethPrice, names, cryptoAccess, dataGathering, nostr,
+  web3Score, ipfs, ipfs2, swarm, ethNet, btcNet, btcPrice, ethPrice, names, cryptoAccess, dataGathering, nostr,
   eth, btc, password, thornodeNet, boltzNet, integrationList, widgets, account, pay, cryptoRules, addressList, facilitator, gnosisNet, llm, webFetch
 ] as unknown as readonly StandardModule[]
 
@@ -43,7 +44,7 @@ export const OFFICIAL_MODULE_SHA256: Readonly<Record<string, string>> = {
   ACCOUNT_0_1: '6311556a2643413df835ce51d887758b5e04e4117f43c5853c3a91cd19b8e2d7',
   ADDRESS_LIST_0_1: 'be0f548b4c979afd12c9118fe958cd59311f2a3954dc8d2f3c1574637b308576',
   BOLTZ_NET_0_1: '9ef51d55fb04110c2885bc3fa1bc040d8f5f4669783b6b50fbd0bc23d280f457',
-  BTC_0_1: '46711692e7a0f24893eb81ca0454a9412e3eba0a9f41a959a72f0933db83ba94',
+  BTC_0_1: 'fe2248fe462cbce5b05d442f438ffc09a66ba445ee38a9a2cc54ef8759ee79b9',
   BTC_NET_0_1: '7860496002d5ace4c48aef623f5d1089d3109d0844b5e09c00166f731bb8cdf4',
   BTC_PRICE_0_1: '96722ff59a2982ed90590e3a6c3815c4a392b05d3fa45ab1fda4b4b9de5f740b',
   CRYPTO_ACCESS_0_1: 'e816705bc4253bdf8b443ead3dde5efbe1d12bc7e329bffab865eecf791336ae',
@@ -56,13 +57,14 @@ export const OFFICIAL_MODULE_SHA256: Readonly<Record<string, string>> = {
   GNOSIS_NET_0_1: 'b2d1f95c0abdacff15ab4e812cd422a940b8d974caa3d3ebe8b3c061c65d3196',
   INTEGRATION_LIST_0_1: 'e32ac8fdd86aa2006595e50e65c84e9f162245c51c429d58b77c69898fb2d036',
   IPFS_0_1: '1d59aa7bb074f406e3419157e58db5be6fa5d9181fe8bd7703554ab1b5ca12d5',
+  IPFS_0_2: 'f17de00e1d96b1ad9efe2aec0526e49e21ee98ece00e9c2d949e68fc692bb56e',
   LLM_0_1: '78c010a27d9f5b653f29cf386d7c42f97af7606d83fda6483c0eff534d7f8a40',
   NAMES_0_1: 'af1cf7e2a5ef9fe03bb61eadff3a25d396cd58ef91ad83df76704fe69d514d05',
   NOSTR_0_1: '3e6959a1ffd665b0e63ce96455b0ab3bd864bce7b8fd281a6a629fd87da77eb9',
   PASSWORD_0_1: '2de0df5c482f296db77192b800c81a30808bcf34b9389f8d95ec2f4675488272',
   PAY_0_1: '52b59003f7961d490c9454843db0e54b38f897408c65efd263622e89ec820f5f',
   SWARM_0_1: '9d188c5d16d02cf360ab14f36eda4a1a95bd807e4e81af65bb5801ef1078de20',
-  THORNODE_NET_0_1: 'b62094ad887be2521b966949879d22a14bc2ab2a3faaec5f2bfcfceee323dfd4',
+  THORNODE_NET_0_1: '8cca86dc2b50f2d89831c87f617e355c2f5d8ea3a019955dffba20337c28dce5',
   WEB3_SCORE_0_1: 'c03a756772eaaf1b0894bb95a6bc2b63e3de4be91f3c6264005e3e25b8260f9f',
   WEB_FETCH_0_1: '010205eba2cb671daf24da51e7c46650117d28aa1febf79f1574d1231f88d099',
   WIDGETS_0_1: '134267e2123e879cd71798d5ec79b5bb5f658a86155d52152ac240a7fa325aed'

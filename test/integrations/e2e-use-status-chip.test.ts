@@ -75,6 +75,20 @@ const chipShows = async (chrome: Page, text: string): Promise<boolean> => await 
   return now.shown && now.text === text
 }, 5_000)
 
+/** Where the chip and the level mark sit in the address pill while both show, in a window wide enough for both (the mark gives way under 540px). */
+async function chipAndMarkEdges (chrome: Page): Promise<{ width: number, chipRight: number | null, markLeft: number | null }> {
+  return await chrome.evaluate(() => {
+    const chip = document.querySelector<HTMLButtonElement>('#integration-chip button')
+    const mark = document.querySelector<HTMLButtonElement>('#web3-mark')
+    const shown = (el: HTMLElement | null): el is HTMLElement => el !== null && !el.hidden && el.getClientRects().length > 0
+    return {
+      width: document.body.clientWidth,
+      chipRight: shown(chip) ? chip.getBoundingClientRect().right : null,
+      markLeft: shown(mark) ? mark.getBoundingClientRect().left : null
+    }
+  })
+}
+
 const chipGone = async (chrome: Page): Promise<boolean> => await waitFor(async () => !(await chipNow(chrome)).shown, 5_000)
 
 /** The page asks its Web3 Score provider about `address` and reports when it asked and when the answer came. */
@@ -131,6 +145,13 @@ it('[app:use-wait-chip] a slow answer from the Web3 Score provider shows the chi
 
     const slowCall = askScore(site, view, FIRST_ADDRESS)
     expect(await chipShows(chrome, SCORE_WORDS)).toBe(true)
+
+    // The chip sits before the level mark in the pill, so the spinner is on the mark's left.
+    const edges = await chipAndMarkEdges(chrome)
+    expect(edges.width, 'a window wide enough to hold the chip and the mark').toBeGreaterThan(540)
+    expect(edges.chipRight, 'the chip shows').not.toBeNull()
+    expect(edges.markLeft, 'the level mark shows beside the chip').not.toBeNull()
+    expect(edges.chipRight as number, 'the chip ends at or before the mark begins').toBeLessThanOrEqual(edges.markLeft as number)
 
     // A click on the chip opens the site info popup on its Uses page, where the page's ask for the standard is listed.
     await chrome.click('#integration-chip button')

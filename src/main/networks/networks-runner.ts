@@ -49,7 +49,7 @@ export function createNetworks (settings: SettingsStore, ctx: SubsystemContext):
       // The nodes and the tunnel have cards of their own above; the built-in Account has none, so it is listed here when it needs the person.
       list: () => (ctx.integrations?.entries() ?? []).flatMap((entry) => (entry.builtIn && entry.type !== 'account') || ctx.integrationHealth === undefined
         ? []
-        : [{ id: entry.id, name: entry.name, typeWords: typeWords(entry.type), health: ctx.integrationHealth.healthOf(entry) }]),
+        : [{ id: entry.id, name: entry.name, typeWords: typeWords(entry.type), health: ctx.integrationHealth.healthOf(entry), ...(entry.builtIn && entry.icon !== undefined ? { icon: entry.icon } : {}) }]),
       onChange: (listener) => ctx.integrationHealth?.onChange(listener) ?? (() => {})
     },
     metrics: readMetrics

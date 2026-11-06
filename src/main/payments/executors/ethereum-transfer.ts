@@ -9,8 +9,8 @@ import { decodeTransfer, encodeTransfer, isTransferTo } from '../../../wallet/et
 import { readSignedTransaction } from '../../../wallet/eth/eth-signed.js'
 import { isPinnedContract } from '../../../wallet/eth/tokens.js'
 import { parseAddress, toChecksumAddress } from '../../../wallet/sign-payloads/eth-address.js'
-import type { ConfirmedLeg, LegState } from './executor.js'
-import { failed, isAbsorbing, LegError, NOT_SENT_FAILURE, refuse, REFUSAL_GRACE_MS } from './executor.js'
+import type { ConfirmedLeg, Graces, LegState } from './executor.js'
+import { failed, isAbsorbing, LegError, NOT_SENT_FAILURE, refuse, sentLately, stampSend } from './executor.js'
 import type { NonceLedger } from './nonce-ledger.js'
 import type { EthPort, EthReceipt, SignPort, EthTransaction } from './ports.js'
 import { PortError } from './ports.js'
@@ -19,6 +19,8 @@ export const EXECUTOR_ID = 'direct-transfer'
 
 export interface EthereumDeps {
   readonly now: () => number
+  /** What the grace after a send is measured on: a quit or a crash cuts a send off before its stamp is saved, and a clock can be stepped. */
+  readonly graces: Graces
   readonly testNetworks: () => boolean
   readonly receiptsProvable: () => boolean
   readonly eth: EthPort
@@ -45,7 +47,7 @@ export async function startEthereum (deps: EthereumDeps, input: ConfirmedLeg, as
   const amount = leg.output
   if (leg.input !== amount || prepared.input !== amount || prepared.output !== amount) return refuse('the amounts of the leg do not match')
   if (asset.test && !deps.testNetworks()) return refuse('test networks are off')
-  if (!asset.test && !deps.receiptsProvable()) return refuse('the payment could not be checked: the light client is off')
+  if (!asset.test && !deps.receiptsProvable()) return refuse('the payment could not be checked: Helios, the Ethereum light client, is off')
   const payee = payeeOf(input.destination)
   const expectedTo = asset.kind === 'token' ? asset.token.contract : payee
   if (!sameAddress(prepared.target, expectedTo)) return refuse('the prepared leg is not for this payee')
@@ -62,8 +64,11 @@ export async function startEthereum (deps: EthereumDeps, input: ConfirmedLeg, as
   if (estimate < floor || estimate > TOKEN_TRANSFER_GAS_LIMIT) return refuse('the payment asks for more gas than a transfer needs')
   const gas = estimate * 5n / 4n > TOKEN_TRANSFER_GAS_LIMIT ? TOKEN_TRANSFER_GAS_LIMIT : estimate * 5n / 4n
   const feeCap = gas * fees.maxFeePerGas
-  const [coin, held] = await Promise.all([deps.eth.balance(from, signal), asset.kind === 'token' ? deps.eth.tokenBalance(asset.token.contract, from, signal) : Promise.resolve(0n)])
-  if (asset.kind === 'token' ? held < amount || coin < feeCap : coin < amount + feeCap) return refuse('the paying address does not hold enough for this payment')
+  // Read at the payment's turn on the ledger: a payment that held the address meanwhile may have spent what was there.
+  const enough = async (): Promise<void> => {
+    const [coin, held] = await Promise.all([deps.eth.balance(from, signal), asset.kind === 'token' ? deps.eth.tokenBalance(asset.token.contract, from, signal) : Promise.resolve(0n)])
+    if (asset.kind === 'token' ? held < amount || coin < feeCap : coin < amount + feeCap) refuse('the paying address does not hold enough for this payment')
+  }
 
   // Decoded before it is signed: the recipient and the amount of what the Account will be asked to sign are the leg's.
   if (data !== undefined) {
@@ -74,6 +79,7 @@ export async function startEthereum (deps: EthereumDeps, input: ConfirmedLeg, as
   const key = keyOf(asset.chainId, from)
   return await deps.nonces.exclusive(key, async (floor) => {
     if (signal.aborted) throw new LegError('unavailable', 'the payment was cancelled before it was signed')
+    await enough()
     const nonce = Math.max(await deps.eth.transactionCount(from, signal), floor)
     const transaction: EthTransaction = {
       from,
@@ -105,7 +111,7 @@ export async function startEthereum (deps: EthereumDeps, input: ConfirmedLeg, as
       expected: { kind: asset.kind, to: payee, amount: amount.toString(), ...(asset.kind === 'token' ? { token: asset.token.contract } : {}) },
       signedAt: deps.now()
     }
-  })
+  }, signal, input.waiting)
 }
 
 /** What a receipt says of the leg: done, failed, or nothing yet. */
@@ -132,32 +138,44 @@ function dropped (deps: EthereumDeps, state: LegState, why: string): LegState {
 export async function advanceEthereum (deps: EthereumDeps, state: LegState, signal: AbortSignal): Promise<LegState> {
   if (isAbsorbing(state.phase)) return state
   let current = state
-  let sent = false
+  // Whether a send was made in this step, taken or timed out: the same bytes are not sent again in it.
+  let tried = false
   const raw = Uint8Array.from(Buffer.from(current.signedHex, 'hex'))
   if (current.phase === 'signed') {
     try {
       await deps.eth.send(raw, signal)
-      sent = true
-      current = { ...current, phase: 'broadcast', broadcastAt: deps.now() }
+      tried = true
+      current = { ...stampSend(deps.graces, current), phase: 'broadcast' }
     } catch (error) {
-      if (!(error instanceof PortError) || error.kind !== 'rejected') return current
-      // A refusal can also mean the network already holds these very bytes (a restart between the send and the save), and a node
-      // may not show a pending transaction yet: a read that fails, or finds nothing, is waited out before the leg is called failed.
-      const known = await deps.eth.isKnown(current.txid, signal).catch(() => null)
-      if (known === null) return current
-      if (!known) return deps.now() - current.signedAt > REFUSAL_GRACE_MS ? dropped(deps, current, 'the network did not accept the payment') : current
-      current = { ...current, phase: 'broadcast', broadcastAt: current.broadcastAt ?? deps.now() }
+      if (!(error instanceof PortError) || (error.kind !== 'unknown' && error.kind !== 'rejected')) return current
+      if (error.kind === 'unknown') {
+        // A send that timed out, or was cut off by the quit, may have been taken: the leg stays signed and stamped, the receipt is read at once (a first send that
+        // was mined is paid), and neither a refusal of the next send nor a node that does not list the bytes yet ends it as never sent until a grace has passed.
+        tried = true
+        current = stampSend(deps.graces, current)
+      } else {
+        // A refusal can also mean the network already holds these very bytes (a restart between the send and the save), and a node
+        // may not show a pending transaction yet: a read that fails, or finds nothing, is waited out before the leg is called failed.
+        const known = await deps.eth.isKnown(current.txid, signal).catch(() => null)
+        if (known === null) return current
+        if (!known) return sentLately(current, deps.graces) ? current : dropped(deps, current, 'the network did not accept the payment')
+        current = { ...current, phase: 'broadcast', broadcastAt: current.broadcastAt ?? deps.now() }
+      }
     }
   }
   const found = await deps.eth.receipt(current.txid, current.chainId ?? 0, signal).catch(() => null)
   if (found === null) {
     // Not mined: the same bytes again when the node has dropped them, never a new signature.
-    if (!sent && !(await deps.eth.isKnown(current.txid, signal).catch(() => true))) {
+    if (!tried && !(await deps.eth.isKnown(current.txid, signal).catch(() => true))) {
       try {
         await deps.eth.send(raw, signal)
+        // The node took them again: a node that lags may go on saying it does not know them, and a refusal of the next send is then no sign that another took the nonce.
+        return stampSend(deps.graces, current)
       } catch (error) {
-        // Bytes the network refuses again, long after they were sent and still unknown: another transaction took the nonce.
-        if (error instanceof PortError && error.kind === 'rejected' && deps.now() - (current.broadcastAt ?? current.signedAt) > REFUSAL_GRACE_MS &&
+        // A resend that timed out may have been taken too.
+        if (error instanceof PortError && error.kind === 'unknown') return stampSend(deps.graces, current)
+        // Bytes the network refuses again, long after the last send it took or may have taken and still unknown: another transaction took the nonce.
+        if (error instanceof PortError && error.kind === 'rejected' && !sentLately(current, deps.graces) &&
           await deps.eth.isKnown(current.txid, signal).catch(() => null) === false) return dropped(deps, current, 'the network dropped the payment')
       }
     }
@@ -171,7 +189,7 @@ export async function advanceEthereum (deps: EthereumDeps, state: LegState, sign
 export async function abandonEthereum (deps: EthereumDeps, state: LegState, signal: AbortSignal): Promise<LegState | undefined> {
   if (state.phase !== 'signed') return state
   // A send that timed out or a restart between a send and its save leaves the leg signed while the network may still be about to show it: inside the grace it waits.
-  if (deps.now() - (state.broadcastAt ?? state.signedAt) <= REFUSAL_GRACE_MS) return undefined
+  if (sentLately(state, deps.graces)) return undefined
   const known = await deps.eth.isKnown(state.txid, signal).catch(() => undefined)
   if (known === undefined) return undefined
   return known ? state : dropped(deps, state, NOT_SENT_FAILURE)

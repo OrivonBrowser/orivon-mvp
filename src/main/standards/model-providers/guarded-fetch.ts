@@ -1,11 +1,22 @@
 // The only way a model request leaves: the `fetch` the browser made for the connection (its own-requests route, or a direct one to a local
 // server), held to the connection's address and made to tell what went wrong. It refuses a request for any other origin, never follows a
-// redirect, and keeps the status and the start of the body of a response that was not a success, since the library reports a failure as
-// text only. That evidence stays in this process: it goes to the failure kind and nowhere else.
+// redirect, tells the service nothing of this computer that the vendors' client libraries add on their own (their platform, architecture and runtime
+// headers), and keeps the status and the start of the body of a response that was not a success, since the library reports a failure as text only.
+// That evidence stays in this process: it goes to the failure kind and nowhere else.
 export type Fetch = (url: string, init?: RequestInit) => Promise<Response>
 
 /** The shape the library calls its `fetch` with. A request made as a `Request` object is refused: the library makes none, and its method, headers and body would be lost on the way. */
 export type LibraryFetch = (input: string | URL | Request, init?: RequestInit) => Promise<Response>
+
+/** The headers a vendor's client library adds to say what computer and runtime it runs on. The service is told the browser's name and no more. */
+const PLATFORM_HEADER = /^x-stainless-/
+
+/** The headers of a request as one plain object of lower-case names, without the ones that describe this computer. */
+function headersOf (headers: HeadersInit | undefined): Record<string, string> {
+  const kept: Record<string, string> = {}
+  for (const [name, value] of new Headers(headers).entries()) if (!PLATFORM_HEADER.test(name)) kept[name] = value
+  return kept
+}
 
 /** How much of an error response is kept. */
 const EVIDENCE_BYTES = 4096
@@ -62,7 +73,7 @@ export function guardedFetch (base: Fetch, baseUrl: string): GuardedFetch {
       last = undefined
       let response: Response
       try {
-        response = await base(url, { ...init, redirect: 'error' })
+        response = await base(url, { ...init, headers: headersOf(init?.headers), redirect: 'error' })
       } catch (error) {
         last = { network: error instanceof Error ? error.message : 'the request failed' }
         throw error

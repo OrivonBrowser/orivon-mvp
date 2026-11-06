@@ -138,6 +138,20 @@ export const MIN_BUDGET_TO_STRIKE_MS = 1_000
 /** A timer may fire this much before the clock reads its moment; an answer that came earlier than the deadline by more is not a miss. */
 const CLOCK_SLACK_MS = 5
 
+const UNREADABLE = Symbol('unreadable answer')
+
+/**
+ * Marks the `invalid` the router raises when a provider answered but its answer is not the shape the call declares. It is no refusal by the network: whatever the
+ * call asked for may have been done, which a caller that sends something needs to tell from a provider that refused the request itself.
+ */
+export function unreadableAnswer<T extends Error> (error: T): T {
+  Object.defineProperty(error, UNREADABLE, { value: true })
+  return error
+}
+
+/** Whether `error` is the router's answer-shape failure (`unreadableAnswer`), as opposed to an `invalid` a provider raised. */
+export const isUnreadableAnswer = (error: unknown): boolean => typeof error === 'object' && error !== null && (error as Record<symbol, unknown>)[UNREADABLE] === true
+
 /** Whether `provider` answers the functions of `group` of the module `moduleCode`. */
 export function answersGroup (provider: CodeProvider, moduleCode: string, group: string): boolean {
   const groups = provider.groups !== undefined && Object.hasOwn(provider.groups, moduleCode) ? provider.groups[moduleCode] : undefined
@@ -348,7 +362,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
           payment.missed(provider)
           continue
         }
-        if (!answered(code, found.moduleCode, fn, value)) throw fail('invalid', wordsFor('invalid'))
+        if (!answered(code, found.moduleCode, fn, value)) throw unreadableAnswer(fail('invalid', wordsFor('invalid')))
         outcomes?.()?.answered(provider.id)
         return value
       }

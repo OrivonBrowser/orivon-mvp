@@ -1,7 +1,10 @@
 import { describe, expect, it, vi } from 'vitest'
-import { installAddress, providedBy, createInstallEntryPoints } from '../install-entry-points.js'
+import { installAddress, installedFrom, libraryIdsOf, librariesOf, providedBy, createInstallEntryPoints } from '../install-entry-points.js'
 import type { InstallRunResult } from '../install-runner.js'
+import type { Integration } from '../../../contracts/index.js'
 import { addWidget } from '../../../integrations/registry-edit.js'
+import { keysOf } from '../../../integrations/registry-model.js'
+import { chooseHandler } from '../link-scheme-rows.js'
 import { cryptoDeclaration, installed, nodeDeclaration, ORIGIN, OTHER_ORIGIN, builtIn, seeded } from './support.js'
 
 describe('installAddress', () => {
@@ -52,8 +55,8 @@ describe('providedBy', () => {
       installed(cryptoDeclaration('theirs'), 'XMR_0_1', OTHER_ORIGIN)
     )
     expect(providedBy({ entries: () => entries, privateSession: false }, ORIGIN)).toEqual([
-      { id: `${ORIGIN}#gold`, name: 'GOLD', typeWords: 'crypto' },
-      { id: `${ORIGIN}#node`, name: 'NODE', typeWords: 'network node' }
+      { id: `${ORIGIN}#gold`, name: 'GOLD', typeWords: 'crypto', principal: `integration:${ORIGIN}#gold` },
+      { id: `${ORIGIN}#node`, name: 'NODE', typeWords: 'network node', principal: `integration:${ORIGIN}#node` }
     ])
   })
 
@@ -62,7 +65,7 @@ describe('providedBy', () => {
     const added = addWidget(base, { origin: ORIGIN, widget: { id: 'weather', name: 'Weather', entry: 'w.html' }, installedAt: 3 })
     if (!added.ok) throw new Error('refused')
     expect(providedBy({ entries: () => added.entries, privateSession: false }, ORIGIN)).toEqual([
-      { id: `${ORIGIN}#gold`, name: 'GOLD', typeWords: 'crypto' },
+      { id: `${ORIGIN}#gold`, name: 'GOLD', typeWords: 'crypto', principal: `integration:${ORIGIN}#gold` },
       { id: `${ORIGIN}#widget:weather`, name: 'Weather', typeWords: 'Widget' }
     ])
   })
@@ -73,6 +76,40 @@ describe('providedBy', () => {
 
   it('lists nothing in a private window, whatever the profile holds', () => {
     expect(providedBy({ entries: () => seeded(installed(cryptoDeclaration('gold'), 'XMR_0_1')), privateSession: true }, ORIGIN)).toEqual([])
+  })
+
+  const library = { type: 'library', id: 'adder', name: 'Shared adder', library: 'lib.add@1.0.0', module: 'lib/add.wasm', hash: 'a'.repeat(64) } as unknown as Integration
+  const withLibrary = (): ReturnType<typeof seeded> => seeded(installed(cryptoDeclaration('gold'), 'XMR_0_1'), installed(library, keysOf(library)[0] ?? ''))
+
+  it('lists no library: it can be neither kept nor removed on its own, and goes with the last integration of its site', () => {
+    expect(providedBy({ entries: () => withLibrary(), privateSession: false }, ORIGIN).map((each) => each.id)).toEqual([`${ORIGIN}#gold`])
+    expect(librariesOf({ entries: () => withLibrary(), privateSession: false }, ORIGIN)).toEqual([{ id: `${ORIGIN}#adder`, name: 'Shared adder' }])
+  })
+
+  it('lists no library in a private window either, and no library of another site', () => {
+    expect(librariesOf({ entries: () => withLibrary(), privateSession: true }, ORIGIN).map((library) => library.name)).toEqual([])
+    expect(librariesOf({ entries: () => withLibrary(), privateSession: false }, OTHER_ORIGIN).map((library) => library.name)).toEqual([])
+  })
+
+  it('names the ids of the libraries of a site apart, none in a private window and none of another site', () => {
+    expect([...libraryIdsOf({ entries: () => withLibrary(), privateSession: false }, ORIGIN)]).toEqual([`${ORIGIN}#adder`])
+    expect([...libraryIdsOf({ entries: () => withLibrary(), privateSession: true }, ORIGIN)]).toEqual([])
+    expect([...libraryIdsOf({ entries: () => withLibrary(), privateSession: false }, OTHER_ORIGIN)]).toEqual([])
+  })
+
+  it('lists no row the browser made to remember the app chosen for a kind of link: that is a choice, not an installed integration', () => {
+    const chosen = chooseHandler(withLibrary(), { scheme: 'magnet', origin: ORIGIN, name: 'site.example', now: 5 })
+    if (!chosen.ok) throw new Error('refused')
+    expect(chosen.entries.some((each) => each.type === 'link-scheme' && each.origin === ORIGIN && !each.builtIn)).toBe(true)
+    expect(providedBy({ entries: () => chosen.entries, privateSession: false }, ORIGIN).map((each) => each.id)).toEqual([`${ORIGIN}#gold`])
+  })
+})
+
+describe('installedFrom', () => {
+  it('names what the profile holds for a site whatever the window: the private window\'s listing hides it, and what stays must still be spared', () => {
+    const entries = seeded(builtIn('wallet', 'crypto', 'BTC_0_1'), installed(cryptoDeclaration('gold'), 'XMR_0_1'), installed(cryptoDeclaration('theirs'), 'XMR_0_1', OTHER_ORIGIN))
+    expect(installedFrom(entries, ORIGIN).map((each) => each.principal)).toEqual([`integration:${ORIGIN}#gold`])
+    expect(providedBy({ entries: () => entries, privateSession: true }, ORIGIN)).toEqual([])
   })
 })
 

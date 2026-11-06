@@ -3,8 +3,9 @@
 import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { writeFileAtomic } from '../../../broker/adapters/atomic-write.js'
-import { MAX_CONNECTIONS, connectionOf, newConnectionId } from './connection.js'
+import { MAX_CONNECTIONS, connectionOf, modelsOf, newConnectionId } from './connection.js'
 import type { ModelConnection, NewConnection } from './connection.js'
+import type { ModelEntry } from './model-types.js'
 
 const FILE_VERSION = 1
 
@@ -15,6 +16,8 @@ export interface ConnectionStore {
   get (id: string): ModelConnection | undefined
   /** Keeps a new connection. Refused when the description is wrong or the person has as many as are kept. */
   add (input: NewConnection): { readonly ok: true, readonly connection: ModelConnection } | { readonly ok: false, readonly reason: ConnectionRefusal }
+  /** Keeps the models the service listed now, and when. Returns the connection as it is now, or undefined when there is none or the list is not one. */
+  setModels (id: string, models: readonly ModelEntry[]): ModelConnection | undefined
   /** Forgets a connection. False when there was none. */
   remove (id: string): boolean
   /** Told after every change. Returns the removal. */
@@ -73,6 +76,21 @@ export function createConnectionStore (options: ConnectionStoreOptions): Connect
         throw error
       }
       return { ok: true, connection: made }
+    },
+    setModels (id, models) {
+      const before = connections
+      const held = before.find((connection) => connection.id === id)
+      const kept = modelsOf(models)
+      if (held === undefined || kept === undefined) return undefined
+      const next: ModelConnection = { ...held, models: kept, refreshedAt: options.now() }
+      connections = before.map((connection) => connection === held ? next : connection)
+      try {
+        save()
+      } catch (error) {
+        connections = before
+        throw error
+      }
+      return next
     },
     remove (id) {
       const before = connections

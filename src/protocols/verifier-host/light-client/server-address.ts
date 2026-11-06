@@ -50,7 +50,7 @@ export function serverAddressProblem (text: string, kind: ServerKind): string | 
   if (url.username !== '' || url.password !== '') return 'Leave the user name and password out of the address; a key goes in the path or after a ?.'
   // `url.hash` and `url.search` are empty for a bare # or ?, so the typed text is read.
   if (text.includes('#')) return 'Leave the # and what follows it out of the address.'
-  if (kind === 'beacon' && text.includes('?')) return 'A beacon server\'s address cannot hold a ? part, because the light client adds its own paths after it.'
+  if (kind === 'beacon' && text.includes('?')) return 'A beacon server\'s address cannot hold a ? part, because Helios adds its own paths after it.'
   const host = url.hostname.replace(/^\[|\]$/g, '')
   if (isLocalLiteral(url.hostname)) return undefined
   if (classifyAddress(host) !== 'unparseable' ? !isPublicUnicast(host) : !isInternetHost(host)) {

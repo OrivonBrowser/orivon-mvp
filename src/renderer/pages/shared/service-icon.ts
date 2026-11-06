@@ -1,0 +1,50 @@
+// The mark of a built-in integration beside its name, or the letter tile when it names none or the build bundles none.
+// The ids are the ones main sends (`src/main/integrations/builtins/marks.ts`); each file is in `assets/integrations/`, whose
+// README says where it came from, except Nym's, which the tunnel list already bundles.
+import { h } from './dom.js'
+import { letterTile } from './letter-tile.js'
+
+/** The bundled marks by id. A file of the folder that no id names fails the unit test of this table. */
+export const SERVICE_MARKS: Readonly<Record<string, string>> = {
+  bitcoin: new URL('../../assets/integrations/bitcoin.png', import.meta.url).href,
+  boltz: new URL('../../assets/integrations/boltz.svg', import.meta.url).href,
+  brave: new URL('../../assets/integrations/brave.svg', import.meta.url).href,
+  chainlink: new URL('../../assets/integrations/chainlink.svg', import.meta.url).href,
+  duckduckgo: new URL('../../assets/integrations/duckduckgo.svg', import.meta.url).href,
+  ens: new URL('../../assets/integrations/ens.svg', import.meta.url).href,
+  ethereum: new URL('../../assets/integrations/ethereum.svg', import.meta.url).href,
+  explore: new URL('../../assets/integrations/explore.svg', import.meta.url).href,
+  helios: new URL('../../assets/integrations/helios.png', import.meta.url).href,
+  ipfs: new URL('../../assets/integrations/ipfs.svg', import.meta.url).href,
+  ledger: new URL('../../assets/integrations/ledger.png', import.meta.url).href,
+  mempool: new URL('../../assets/integrations/mempool.png', import.meta.url).href,
+  mojeek: new URL('../../assets/integrations/mojeek.svg', import.meta.url).href,
+  nostr: new URL('../../assets/integrations/nostr.png', import.meta.url).href,
+  nym: new URL('../../assets/tunnels/nym.png', import.meta.url).href,
+  orivon: new URL('../../assets/integrations/orivon.png', import.meta.url).href,
+  qwant: new URL('../../assets/integrations/qwant.png', import.meta.url).href,
+  sqlite: new URL('../../assets/integrations/sqlite.png', import.meta.url).href,
+  startpage: new URL('../../assets/integrations/startpage.svg', import.meta.url).href,
+  swarm: new URL('../../assets/integrations/swarm.png', import.meta.url).href,
+  thorchain: new URL('../../assets/integrations/thorchain.png', import.meta.url).href,
+  ublock: new URL('../../assets/integrations/ublock.png', import.meta.url).href,
+  uniswap: new URL('../../assets/integrations/uniswap.svg', import.meta.url).href
+}
+
+/** The address of the bundled mark `id` names, or undefined for no id, and for one this build does not bundle. */
+export function serviceMark (id: string | undefined): string | undefined {
+  return id === undefined || !Object.hasOwn(SERVICE_MARKS, id) ? undefined : SERVICE_MARKS[id]
+}
+
+/**
+ * The mark `id` names in an `img` that `className` sizes, or the letter tile of `name`. A mark that fails to load is replaced
+ * by the tile, so a row never shows a broken image. The mark is decoration: the name beside it is what is read out.
+ */
+export function serviceIcon (id: string | undefined, name: string, className: string, tag: 'span' | 'div' = 'span'): HTMLElement {
+  const src = serviceMark(id)
+  if (src === undefined) return letterTile(name, className, tag)
+  const img = h('img', { className: `${className} service-mark`, src, alt: '', draggable: false })
+  img.setAttribute('aria-hidden', 'true')
+  img.addEventListener('error', () => { img.replaceWith(letterTile(name, className, tag)) }, { once: true })
+  return img
+}
