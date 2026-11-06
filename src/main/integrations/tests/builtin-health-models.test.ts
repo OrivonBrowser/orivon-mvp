@@ -6,7 +6,7 @@ import { createBuiltinHealth, nounFor } from '../builtin-health.js'
 import { builtIn, seeded } from './support.js'
 
 const ID = 'model-0123456789ab'
-const ROW = rowOf({ id: ID, kind: 'openai-compatible', name: 'My service', baseUrl: 'https://api.example.test/v1', billing: 'per-request', models: [], addedAt: 5 })
+const ROW = rowOf({ id: ID, kind: 'openai-compatible', name: 'My service', baseUrl: 'https://api.example.test/v1', billing: 'per-request', models: [], addedAt: 5, refreshedAt: 5 })
 
 function healthOf (condition: () => RowCondition | undefined, entries: readonly IntegrationEntry[] = seeded(ROW)) {
   const health = createBuiltinHealth({

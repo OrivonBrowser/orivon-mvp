@@ -99,6 +99,8 @@ export interface ModelReading {
   readonly billing: string
   /** Whether it is a server of this computer or a home network. */
   readonly local: boolean
+  /** How many models the service listed for it. */
+  readonly models: number
   /** `connected`, `needs-sign-in`, `usage-limit` or `failing`. */
   readonly state: string
   /** The kind of failure behind a state that is not `connected` (a fixed word), or an empty string. */
@@ -264,7 +266,7 @@ export function buildDiagnostics (facts: DiagnosticsFacts, adapter?: AdapterRead
     browser: facts.browser,
     networks: facts.networks.map(({ id, status, tone, on }) => ({ id, status, tone, on })),
     integrationScores: facts.integrationScores.map(({ row, type, filedBy, outcome, lead, level, at }) => ({ row, type, filedBy, outcome, ...(lead === undefined ? {} : { lead }), ...(level === undefined ? {} : { level }), ...(at === undefined ? {} : { at }) })),
-    models: facts.models.map(({ kind, billing, local, state, reason, calls, outcomes, inputTokens, outputTokens }) => ({ kind, billing, local, state, reason, calls, outcomes: { ...outcomes }, inputTokens, outputTokens })),
+    models: facts.models.map(({ kind, billing, local, models, state, reason, calls, outcomes, inputTokens, outputTokens }) => ({ kind, billing, local, models, state, reason, calls, outcomes: { ...outcomes }, inputTokens, outputTokens })),
     recentCrashes: newest(facts.crashes, RECENT_CRASHES).map(({ kind, at, process, reason, exitCode }) => ({ kind, at, process, reason, exitCode })),
     problems: facts.problems
   }
