@@ -1,0 +1,107 @@
+import { describe, expect, it, vi } from 'vitest'
+import { MAX_LEDGER_AGE_MS, MAX_LEDGER_ENTRIES, MAX_LEDGER_FIELD, createCallLedger, destinationOf, sanitize } from '../call-ledger.js'
+import type { LedgerEntry, LedgerStorage } from '../call-ledger.js'
+
+const NOW = 1_800_000_000_000
+const entry = (over: Partial<LedgerEntry> = {}): LedgerEntry => ({ at: NOW, caller: 'https://bisq.eth', provider: 'conn-1', model: 'gpt-x', destination: 'https://api.example.test', inputTokens: 12, outputTokens: 3, outcome: 'end', ...over })
+
+function memory (initial: unknown = undefined): LedgerStorage & { saved: LedgerEntry[][] } {
+  const saved: LedgerEntry[][] = []
+  return { saved, load: () => initial, save: (entries) => { saved.push([...entries]) } }
+}
+
+describe('what an entry holds', () => {
+  it('keeps the known fields and drops anything else a caller hands in, such as content', () => {
+    const ledger = createCallLedger({ now: () => NOW })
+    ledger.record({ ...entry(), content: 'the person\'s message', prompt: 'x', apiKey: 'sk-123' } as LedgerEntry)
+    const [kept] = ledger.entries()
+    expect(Object.keys(kept as object).sort()).toEqual(['at', 'caller', 'destination', 'inputTokens', 'model', 'outcome', 'outputTokens', 'provider'])
+    expect(JSON.stringify(ledger.entries())).not.toMatch(/message|sk-123/)
+  })
+
+  it('records the origin of an address and never its path or query', () => {
+    expect(destinationOf('https://api.example.test/v1/chat/completions?key=abc')).toBe('https://api.example.test')
+    expect(destinationOf('http://127.0.0.1:11434/v1')).toBe('http://127.0.0.1:11434')
+    expect(destinationOf('ftp://x.test')).toBeUndefined()
+    expect(destinationOf('not an address')).toBeUndefined()
+    expect(sanitize({ ...entry(), destination: 'https://u:p@api.example.test/path?q=1' })?.destination).toBe('https://api.example.test')
+  })
+
+  it('cuts a long text field and refuses an entry that lacks a field or has an outcome of no kind', () => {
+    expect(sanitize(entry({ model: 'm'.repeat(1000) }))?.model).toHaveLength(MAX_LEDGER_FIELD)
+    expect(sanitize({ ...entry(), model: '' })).toBeUndefined()
+    expect(sanitize({ ...entry(), outcome: 'whatever' })).toBeUndefined()
+    expect(sanitize({ ...entry(), destination: 'nowhere' })).toBeUndefined()
+    expect(sanitize(null)).toBeUndefined()
+  })
+
+  it.each(['end', 'tool', 'length', 'refused', 'cancelled', 'auth', 'usage-limit', 'rate-limit', 'too-large', 'model-unavailable', 'timeout', 'connection', 'rejected', 'invalid'])('accepts the outcome %s', (outcome) => {
+    expect(sanitize({ ...entry(), outcome })?.outcome).toBe(outcome)
+  })
+
+  it('counts tokens as whole non-negative numbers', () => {
+    expect(sanitize({ ...entry(), inputTokens: -5, outputTokens: 2.6 })).toMatchObject({ inputTokens: 0, outputTokens: 3 })
+  })
+})
+
+describe('how long and how much it keeps', () => {
+  it('drops the oldest entries past the bound', () => {
+    const ledger = createCallLedger({ now: () => NOW })
+    for (let index = 0; index < MAX_LEDGER_ENTRIES + 25; index++) ledger.record(entry({ at: NOW - 1000 + index, inputTokens: index }))
+    const kept = ledger.entries()
+    expect(kept).toHaveLength(MAX_LEDGER_ENTRIES)
+    expect(kept[0]?.inputTokens).toBe(25)
+  })
+
+  it('drops an entry past the age bound, when it is read and when the file is loaded', () => {
+    let clock = NOW
+    const old = entry({ at: NOW - MAX_LEDGER_AGE_MS - 1, outcome: 'timeout' })
+    const ledger = createCallLedger({ now: () => clock, storage: memory([old, entry()]) })
+    expect(ledger.entries()).toEqual([entry()])
+    clock = NOW + MAX_LEDGER_AGE_MS + 1
+    expect(ledger.entries()).toEqual([])
+  })
+
+  it('reads a damaged file as an empty one', () => {
+    expect(createCallLedger({ now: () => NOW, storage: memory('garbage') }).entries()).toEqual([])
+    expect(createCallLedger({ now: () => NOW, storage: memory([1, null, { at: 'x' }, entry()]) }).entries()).toEqual([entry()])
+    const throwing: LedgerStorage = { load: () => { throw new Error('unreadable') }, save: () => {} }
+    expect(createCallLedger({ now: () => NOW, storage: throwing }).entries()).toEqual([])
+  })
+})
+
+describe('per profile and none in a private session', () => {
+  it('saves to the profile\'s storage after each entry', () => {
+    const storage = memory()
+    createCallLedger({ now: () => NOW, storage }).record(entry())
+    expect(storage.saved).toEqual([[entry()]])
+  })
+
+  it('records nothing, and reads nothing from the profile, in a private session', () => {
+    const storage = memory([entry({ model: 'from-the-profile' })])
+    const ledger = createCallLedger({ now: () => NOW, storage, privateSession: true })
+    ledger.record(entry())
+    expect(ledger.entries()).toEqual([])
+    expect(storage.saved).toEqual([])
+  })
+
+  it('forgets the entries of a removed connection and all of them on request', () => {
+    const storage = memory()
+    const ledger = createCallLedger({ now: () => NOW, storage })
+    ledger.record(entry({ provider: 'a' }))
+    ledger.record(entry({ provider: 'b' }))
+    ledger.forget('a')
+    expect(ledger.entries().map((each) => each.provider)).toEqual(['b'])
+    ledger.clear()
+    expect(ledger.entries()).toEqual([])
+    expect(storage.saved.at(-1)).toEqual([])
+  })
+
+  it('goes on when the profile\'s storage cannot be written', () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const ledger = createCallLedger({ now: () => NOW, storage: { load: () => [], save: () => { throw new Error('disk full') } } })
+    ledger.record(entry())
+    expect(ledger.entries()).toHaveLength(1)
+    spy.mockRestore()
+  })
+})
