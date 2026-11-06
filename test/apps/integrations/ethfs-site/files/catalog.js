@@ -2,7 +2,7 @@
 // its address (every one read back verified). The pointer is what is shown and opened: a filename is a name anyone could have
 // taken first, a pointer is the file itself. `stored` is the text the chain keeps, `bytes` what it is once the uploader's
 // wrapping is undone, `license` what the file's creation event says about it (empty when it says nothing).
-// Data only: a change here is a new list, and `test/catalog.test.ts` keeps its shape.
+// Data only: a change here is a new list, and the catalog test keeps its shape.
 
 /** @typedef {'libraries' | 'fonts' | 'art' | 'pages' | 'documents'} Group */
 /**
