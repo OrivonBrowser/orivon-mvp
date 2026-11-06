@@ -3,6 +3,7 @@
 // carries a `data-focus` key, so the keyboard comes back to it when the page redraws.
 import { h } from '../../shared/dom.js'
 import { gripIcon, moreIcon } from '../../shared/icons.js'
+import { markChips } from '../../shared/integration-mark-view.js'
 import { serviceIcon } from '../../shared/service-icon.js'
 import { openRowMenu } from '../../shared/row-menu.js'
 import type { MenuItem } from '../../shared/row-menu.js'
@@ -32,6 +33,12 @@ function nameCell (row: IntegrationRow, ctx: PageContext, parts: RowParts): HTML
     parts.words !== undefined || row.note === undefined ? null : h('span', { className: 'row-note muted', textContent: `· ${row.note}` }),
     row.verified === true ? h('span', { className: 'row-verified', textContent: VERIFIED_WORDS }) : null,
     blockListCell(row, ctx))
+}
+
+/** What the Web3 Score providers say of the integration, between its name and how it is doing. */
+function markCell (row: IntegrationRow): HTMLElement | null {
+  const chips = markChips(row.mark)
+  return chips.length === 0 ? null : h('span', { className: 'row-marks' }, ...chips)
 }
 
 function healthCell (row: IntegrationRow): HTMLElement {
@@ -166,6 +173,7 @@ export function integrationRow (row: IntegrationRow, group: IntegrationGroup, ro
     gripCell(row, group, rows),
     serviceIcon(row.icon, row.name, 'row-tile', 'div'),
     nameCell(row, ctx, parts),
+    markCell(row),
     healthCell(row),
     controls(row, group, ctx, parts),
     menuCell(row, group, rows, ctx))

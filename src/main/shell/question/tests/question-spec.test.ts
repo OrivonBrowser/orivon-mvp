@@ -170,6 +170,18 @@ describe('the rows a question may carry', () => {
     expect(normaliseSpec(spec({ badge: { level: null, look } })).badge).toEqual({ level: null })
   })
 
+  it('keeps the mark of an integration asker as the mark reads again, and the level and provider as the mark names them', () => {
+    expect(normaliseSpec(spec({ badge: { level: 4, by: 'Attila', integration: { level: 4, by: 'Attila' } } })).badge).toEqual({ level: 4, by: 'Attila', integration: { level: 4, by: 'Attila' } })
+    expect(normaliseSpec(spec({ badge: { level: null, integration: { level: null, why: 'no-score' } } })).badge).toEqual({ level: null, integration: { level: null, why: 'no-score' } })
+    // The mark speaks for the badge: a level or provider beside it that says otherwise is not kept.
+    expect(normaliseSpec(spec({ badge: { level: 1, by: 'Kann', integration: { level: 4, by: 'Attila' } } })).badge).toEqual({ level: 4, by: 'Attila', integration: { level: 4, by: 'Attila' } })
+  })
+
+  it('draws no badge for an integration mark that does not read again', () => {
+    expect(normaliseSpec(spec({ badge: { level: 4, by: 'Attila', integration: { level: 9, by: 'Attila' } as never } })).badge).toBeUndefined()
+    expect(normaliseSpec(spec({ badge: { level: 4, by: 'Attila', integration: { level: null } as never } })).badge).toBeUndefined()
+  })
+
   it('keeps a badge with a level from 1 to 4 or none, and the provider only beside a level', () => {
     expect(normaliseSpec(spec({ badge: { level: 4, by: ' Attila‮ ' } })).badge).toEqual({ level: 4, by: 'Attila' })
     expect(normaliseSpec(spec({ badge: { level: null, by: 'Attila' } })).badge).toEqual({ level: null })

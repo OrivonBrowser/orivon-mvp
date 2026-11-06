@@ -21,7 +21,7 @@ describe('the words around the detail of an integration', () => {
   })
 
   it('words the score, who answers a code, and the first choice of the list', () => {
-    expect(scoreWords({ level: 3, by: 'Attila' })).toBe('Web3 Score L3 · Attila')
+    expect(scoreWords({ level: 3, by: 'Attila' })).toBe("Site's Web3 Score L3 · Attila")
     expect(useLine(use({ answeredBy: 'Helios' }))).toBe('Ethereum network (read) · answered by Helios')
     expect(useLine(use())).toBe('Ethereum network (read) · no provider yet')
     expect(defaultChoice(use({ browserDefault: 'Helios' }))).toBe('Browser default (Helios)')

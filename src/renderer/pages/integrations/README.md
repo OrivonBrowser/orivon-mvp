@@ -21,7 +21,7 @@ Health view (`health.ts`) and the Loading view (`loading.ts`). The Extensions ty
 **What it depends on.** [`../shared/`](../shared/) (the DOM helpers, the vertical drag engine, the row menu, the letter
 tile and `service-icon.ts`, which draws the bundled mark a built-in row names or the tile, the load order table and the kit styles) the list of integration types in [`../../../contracts/integrations.ts`](../../../contracts/integrations.ts), and the rule and payment-type types of [`src/payments/`](../../../payments/) (`rules.ts`, `types.ts`), types only.
 The row and group types in `types.ts` are a copy of the ones in main's `page-rows.ts`, because a page imports types, never
-values, from main; a change to one is made in both.
+values, from main; a change to one is made in both. The one exception is the mark a row carries (`IntegrationMark`): it is a pure type of [`../../../trust/integration-mark.ts`](../../../trust/integration-mark.ts), imported as a type, and `../shared/integration-mark-view.ts` reads it again before it draws a chip beside the row's name or the entry's header.
 
 **What it must never import.** `electron`, `node:*`, or a value from [`../../../main/`](../../../main/).
 

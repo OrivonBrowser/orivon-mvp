@@ -3,6 +3,7 @@
 // set by the page being asked about.
 import { h } from '../../pages/shared/dom.js'
 import { stopIcon } from '../../pages/shared/icons.js'
+import { markChips } from '../../pages/shared/integration-mark-view.js'
 import { isWarningLine } from '../../../trust/warning-words.js'
 import { paintAddedMark, paintMark, paintShield, web3Shield } from '../../web3-shield.js'
 import type { QuestionBadge, QuestionOption, RiskLevel } from '../../../main/shell/question/question-rows.js'
@@ -26,8 +27,11 @@ export function badgeText (badge: QuestionBadge): string {
 /**
  * The asker's Web3 Score beside the origin: the shield in its level's colour, then the words. When the provider that judged
  * the asker draws its verdict in marks of its own, the graded mark in its look and the mark it added follow, as in the address bar.
+ * An integration asker has the mark alone.
  */
 export function scoreBadge (badge: QuestionBadge): HTMLElement {
+  // An integration asker wears the mark its row in Settings wears: Web3, Web2.5, Web2, or Web? when no provider has judged it.
+  if (badge.integration !== undefined) return h('span', { className: 'q-badge' }, ...markChips(badge.integration))
   const shield = web3Shield()
   paintShield(shield, badge.level)
   const element = h('span', { className: 'q-badge' }, shield, h('span', { className: 'q-badge-text' }, badgeText(badge)))

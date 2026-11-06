@@ -2,6 +2,7 @@
 // asker's score badge, and the rule that turns a button into a double press while a high-risk row is on. Types and
 // pure functions only (no `electron`), so the cleaning in `./question-spec.ts` and the overlay in
 // `./question-overlay.ts` share one reading of a row.
+import type { IntegrationMark } from '../../../trust/integration-mark.js'
 import type { ProviderLook } from '../../../trust/provider-look.js'
 import type { ScoreLevel } from '../../../trust/website-level.js'
 import { needsDoublePress, type RiskLevel } from '../../consent/risk-scale.js'
@@ -44,6 +45,8 @@ export interface QuestionBadge {
   readonly by?: string
   /** How the provider that judged the asker draws its verdict (`../../../trust/provider-look.ts`); absent when it draws nothing of its own. */
   readonly look?: ProviderLook
+  /** The asker is an integration: what the Web3 Score providers say of it, drawn as the mark its row in Settings wears (`../../../trust/integration-mark.ts`). `level` and `by` are the mark's own. */
+  readonly integration?: IntegrationMark
 }
 
 /** The fields of a spec that decide which buttons need two presses. */

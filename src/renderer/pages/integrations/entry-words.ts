@@ -28,8 +28,8 @@ export function updateWords (update: EntryDetail['update']): string {
   return update.hash === undefined ? 'Ships with Orivon' : `Version ${shortHash(update.hash)} · ${added}`
 }
 
-/** 'Web3 Score L3 · Attila'. */
-export const scoreWords = (score: LevelFact): string => `Web3 Score L${String(score.level)} · ${score.by}`
+/** "Site's Web3 Score L3 · Attila": the score of the site that offered the integration, which is not the integration's own mark. */
+export const scoreWords = (score: LevelFact): string => `Site's Web3 Score L${String(score.level)} · ${score.by}`
 
 /** 'Ethereum network (read) · answered by Helios', or that nothing answers. */
 export function useLine (use: DetailUse): string {
