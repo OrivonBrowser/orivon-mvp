@@ -129,7 +129,7 @@ it('tells the person on the tab when a signature is asked of an Account that nee
   expect(notice.said.origin, 'the notice names the site').not.toBe('')
   await notice.panel.waitForSelector('.q:not(.arming)')
   await pressLabelled(notice.panel, 'Open Integrations')
-  expect(await waitFor(() => openAddresses(normal.app).some((address) => address.startsWith('orivon://integrations')), 20_000), openAddresses(normal.app).join(' ')).toBe(true)
+  expect(await waitFor(() => openAddresses(normal.app).some((address) => address.startsWith('orivon://settings/integrations')), 20_000), openAddresses(normal.app).join(' ')).toBe(true)
   expect((await signing).steps, 'the site is given only what every unavailable call gets').toEqual([{ ok: false, code: 'unavailable' }])
   expect(await confirmGone(normal.app), 'no sheet opened').toBe(true)
   expect((await accountState(normal.app, KEYS_PRINCIPAL)).operations, 'the Account signed nothing').toHaveLength(0)
