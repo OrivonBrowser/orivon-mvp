@@ -83,6 +83,26 @@ export interface Snapshot {
   readonly scoreMix?: boolean
   /** The words that say a file of the registry is there and cannot be used, and the way out; absent while every file can be used. */
   readonly blocked?: string
+  /** Each file of the registry that cannot be used, for the card that offers a new list; absent while every file can be used. */
+  readonly blockedFiles?: readonly BlockedFileInfo[]
+}
+
+/** A file of the registry that this build cannot use, as main describes it. */
+export interface BlockedFileInfo {
+  /** The file's name (`installed.json`): the page names the file in a request, main knows where it is. */
+  readonly file: string
+  /** What the file holds. */
+  readonly what: string
+  /** Where the file is below the profile folder. */
+  readonly path: string
+  /** What the second press does and what it may forget. */
+  readonly confirm: string
+  /** The name the file was moved to; the new list is used from the next start. */
+  readonly movedTo?: string
+  /** What the card says once the file was moved. */
+  readonly moved?: string
+  /** Whether this build can show the file in the system's file manager. */
+  readonly canShow: boolean
 }
 
 /** Why main did not do what was asked, as it answers. */

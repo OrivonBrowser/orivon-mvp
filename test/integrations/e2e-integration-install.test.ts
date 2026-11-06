@@ -230,14 +230,14 @@ it('refuses an install while the list of installed integrations is one another v
       const refused = await outcome(app, 1)
       const words = blockedWords(['installed.json'])
       check(`the install is refused before any question, as list-unreadable (${JSON.stringify(refused)})`, refused.outcome === 'refused' && refused.refusals?.length === 1 && refused.refusals[0]?.code === 'list-unreadable')
-      check(`the words name the file and the way out (${refused.refusals?.[0]?.words})`, refused.refusals?.[0]?.words === words && words.includes('integrations/installed.json') && words.includes('move integrations/installed.json out of the profile folder') && !words.includes('Try again'))
+      check(`the words name the file and the way out (${refused.refusals?.[0]?.words})`, refused.refusals?.[0]?.words === words && words.includes('integrations/installed.json') && words.includes('"Start with a new list"') && !words.includes('Try again'))
       check('no question was opened', await questionGone(app))
       check('the list is byte for byte what the newer version wrote', readFileSync(file, 'utf8') === NEWER_INSTALLED)
       check('a copy of it was set aside beside it', existsSync(`${file}.corrupt`) && readFileSync(`${file}.corrupt`, 'utf8') === NEWER_INSTALLED)
       check('nothing was added, no record was written and no file of the site was kept', readStoredGrants(userData).length === 0 && !existsSync(join(userData, 'integrations', 'grants.json')) && !existsSync(bundleDirectory(userData)))
       check('no native message box was opened', (await noNativeDialogs(app)).length === 0)
 
-      // Moved out of the profile folder, as the words say, the next start has no list and the install is asked as usual.
+      // Moved away, which a new list does from Health, the next start has no list and the install is asked as usual.
       await closeElectron(app, { keepProfile: true })
       app = undefined
       rmSync(file)

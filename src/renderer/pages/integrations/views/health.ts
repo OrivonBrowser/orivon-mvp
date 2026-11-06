@@ -7,7 +7,7 @@ import { sinceWords } from '../entry-words.js'
 import { healthCard, problemRows } from '../model.js'
 import type { HealthCard } from '../model.js'
 import { pathFor } from '../router.js'
-import type { PageContext, PageView } from '../types.js'
+import type { BlockedFileInfo, PageContext, PageView } from '../types.js'
 import { command } from './command.js'
 import { removeKey } from './row.js'
 import { isArmed, press } from './two-press.js'
@@ -81,8 +81,41 @@ function cardItem (card: HealthCard, ctx: PageContext): HTMLElement {
 
 const BLOCKED_TITLE = 'Your integrations are kept as they are'
 
-/** The card of a file of the registry that cannot be used: main's words say which file and the way out, and the report is about main's own note of it. */
-function blockedCard (words: string, ctx: PageContext): HTMLElement {
+/** The file whose confirmation is open: the first press of "Start with a new list" shows what it costs, the second does it. Kept here so a redraw that lands meanwhile keeps it open. */
+let confirming: string | null = null
+
+function fileButton (file: BlockedFileInfo, name: string, className: string, label: string, onclick: () => void): HTMLElement {
+  const made = h('button', { className, type: 'button', textContent: label, onclick })
+  made.setAttribute('aria-label', `${label}: ${file.path}`)
+  made.dataset['focus'] = `blocked:${file.file}:${name}`
+  return made
+}
+
+/** One blocked file: where it is, what it holds, and the two ways out the page can take: showing it, and starting with a new list on a second press. */
+function blockedFileItem (file: BlockedFileInfo, ctx: PageContext): HTMLElement {
+  const show = file.canShow ? fileButton(file, 'show', 'btn small', 'Show the file', () => { command(ctx, 'showBlockedFile', { file: file.file }) }) : null
+  const lines: Array<HTMLElement | null> = [h('p', { className: 'blocked-file-line' }, h('code', { textContent: file.path }), h('span', { className: 'muted', textContent: ` · ${file.what}` }))]
+  if (file.moved !== undefined) {
+    lines.push(h('p', { className: 'blocked-file-moved', textContent: file.moved }), h('div', { className: 'card-actions' }, show))
+  } else if (confirming === file.file) {
+    lines.push(
+      h('p', { className: 'blocked-file-confirm', role: 'alert', textContent: file.confirm }),
+      h('div', { className: 'card-actions' },
+        fileButton(file, 'confirm', 'btn danger small armed', 'Start with a new list', () => { confirming = null; command(ctx, 'startNewList', { file: file.file }) }),
+        fileButton(file, 'cancel', 'btn small', 'Cancel', () => { confirming = null; ctx.repaint() }),
+        show))
+  } else {
+    lines.push(h('div', { className: 'card-actions' },
+      fileButton(file, 'new-list', 'btn small', 'Start with a new list…', () => { confirming = file.file; ctx.repaint() }),
+      show))
+  }
+  const item = h('li', { className: 'blocked-file' }, ...lines)
+  item.dataset['file'] = file.file
+  return item
+}
+
+/** The card of a file of the registry that cannot be used: main's words say which file and the way out, each file has its buttons, and the report is about main's own note of it. */
+function blockedCard (words: string, files: readonly BlockedFileInfo[], ctx: PageContext): HTMLElement {
   const report = h('button', { className: 'btn small', type: 'button', textContent: 'Report this problem', onclick: () => { command(ctx, 'reportBlocked', {}) } })
   report.dataset['focus'] = 'blocked:report'
   const item = h('li', { className: 'health-card kept' },
@@ -90,6 +123,7 @@ function blockedCard (words: string, ctx: PageContext): HTMLElement {
     h('div', { className: 'card-main' },
       h('div', { className: 'card-title' }, h('span', { className: 'card-name', textContent: BLOCKED_TITLE })),
       h('p', { className: 'card-state' }, h('span', { className: 'dot warn' }), h('span', { className: 'card-words', textContent: words })),
+      files.length === 0 ? null : h('ul', { className: 'blocked-files', role: 'list' }, ...files.map((file) => blockedFileItem(file, ctx))),
       ctx.canReportProblem ? h('div', { className: 'card-actions' }, report) : null))
   item.dataset['id'] = 'blocked'
   return item
@@ -104,6 +138,6 @@ export const healthView: PageView = {
       h('p', { className: 'type-blurb', textContent: 'What is not working, and what you can do about it.' }),
       cards.length === 0 && blocked === undefined
         ? h('p', { className: 'health-ok', textContent: 'Everything is working.' })
-        : h('ul', { className: 'health-cards', role: 'list' }, blocked === undefined ? null : blockedCard(blocked, ctx), ...cards.map((card) => cardItem(card, ctx))))
+        : h('ul', { className: 'health-cards', role: 'list' }, blocked === undefined ? null : blockedCard(blocked, ctx.snapshot.blockedFiles ?? [], ctx), ...cards.map((card) => cardItem(card, ctx))))
   }
 }

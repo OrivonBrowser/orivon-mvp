@@ -13,7 +13,7 @@ import { join } from 'node:path'
 import { afterAll, expect, it } from 'vitest'
 import type { Integration } from '../../src/contracts/index.js'
 import { serializeRevocations } from '../../src/integrations/revocations.js'
-import { blockedWords } from '../../src/main/integrations/blocked-lists.js'
+import { blockedItem, blockedWords } from '../../src/main/integrations/blocked-lists.js'
 import { assertNoElectronSurvivors, closeElectron, mainOutput, profileDirOf } from '../support/launch-electron.mjs'
 import { ALL_BUILT_INS, CODE, MINE, SITE, describeBuiltIns, installedRow, namesUnder, openIntegrations, redraw, seedInstalled, turnOff } from '../support/integrations-page-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
@@ -260,7 +260,7 @@ it('keeps a list another version wrote: says so over a view and in a card of Hea
     const banner = page.locator('.banner.error.blocked')
     expect(await waitFor(async () => await banner.isVisible())).toBe(true)
     expect(await banner.textContent()).toBe(words)
-    expect(words).toContain('move integrations/installed.json out of the profile folder')
+    expect(words).toContain('"Start with a new list"')
     expect(words).not.toContain('Try again')
     expect(await page.locator('.side-item', { hasText: 'Health' }).locator('.dot.warn').count()).toBe(1)
 
@@ -272,7 +272,7 @@ it('keeps a list another version wrote: says so over a view and in a card of Hea
     expect(await page.locator('.health-ok').count()).toBe(0)
     expect(await card(page, 'blocked').locator('.card-name').textContent()).toBe('Your integrations are kept as they are')
     expect(await card(page, 'blocked').locator('.card-words').textContent()).toBe(words)
-    expect(await buttons(page, 'blocked')).toEqual(['Report this problem'])
+    expect(await buttons(page, 'blocked')).toEqual(['Start with a new list…', 'Show the file', 'Report this problem'])
 
     // A change of the registry is refused with the words, and the row is what it was.
     const listed = await request(page, { type: 'list' }) as { blocked?: string, rows: Array<{ id: string, key: string, state: string }> }
@@ -310,6 +310,63 @@ it('keeps a list another version wrote: says so over a view and in a card of Hea
     expect(await waitFor(async () => (await cardIds(page)).includes('blocked'))).toBe(true)
     expect(readFileSync(file, 'utf8')).toBe(NEWER_INSTALLED)
     expect(existsSync(`${file}.corrupt`)).toBe(true)
+    expect(mainOutput(second.app)).not.toContain('uncaught exception')
+  } finally {
+    await closeElectron(second.app)
+  }
+}, QA_TEST_TIMEOUT_MS * 3)
+
+it('starts with a new list on a second press: the confirmation says what it costs, the old file is moved beside itself and kept, this run still changes nothing, and the next start uses a new list', async () => {
+  const item = blockedItem('installed.json')
+  const first = await launch({ seedProfile: seedNewerList })
+  const profile = profileDirOf(first.app) ?? ''
+  const file = join(profile, 'integrations', 'installed.json')
+  let movedTo = ''
+  try {
+    const page = await openIntegrations(first.app, first.chrome, '/health')
+    const line = page.locator('.blocked-file[data-file="installed.json"]')
+    expect(await waitFor(async () => await line.isVisible())).toBe(true)
+    expect(await line.locator('code').textContent()).toBe('integrations/installed.json')
+    expect(await line.locator('.blocked-file-confirm').count()).toBe(0)
+
+    // The first press shows what it costs and moves nothing; Cancel takes it away.
+    await line.getByRole('button', { name: /^Start with a new list…/ }).click()
+    expect(await waitFor(async () => (await line.locator('.blocked-file-confirm').textContent()) === item.confirm)).toBe(true)
+    expect(item.confirm).toContain('Account key pins')
+    expect(readFileSync(file, 'utf8')).toBe(NEWER_INSTALLED)
+    await line.getByRole('button', { name: /^Cancel/ }).click()
+    expect(await waitFor(async () => (await line.locator('.blocked-file-confirm').count()) === 0)).toBe(true)
+    expect(readFileSync(file, 'utf8')).toBe(NEWER_INSTALLED)
+
+    // The second press moves the file.
+    await line.getByRole('button', { name: /^Start with a new list…/ }).click()
+    await line.getByRole('button', { name: /^Start with a new list:/ }).click()
+    expect(await waitFor(async () => (await line.locator('.blocked-file-moved').count()) === 1)).toBe(true)
+    const moved = await line.locator('.blocked-file-moved').textContent() ?? ''
+    movedTo = /called (installed\.json\.set-aside-\S+)\. Quit/.exec(moved)?.[1] ?? ''
+    expect(movedTo, moved).toMatch(/^installed\.json\.set-aside-\d{8}T\d{6}Z$/)
+    expect(moved).toContain('Quit Orivon and start it again to use a new list. Until then nothing is changed.')
+    expect(await line.getByRole('button', { name: /^Start with a new list/ }).count()).toBe(0)
+    expect(existsSync(file)).toBe(false)
+    expect(readFileSync(join(profile, 'integrations', movedTo), 'utf8')).toBe(NEWER_INSTALLED)
+    expect(readFileSync(`${file}.corrupt`, 'utf8')).toBe(NEWER_INSTALLED)
+
+    // This run still cannot record anything: the lists were read once.
+    const alpha = ((await request(page, { type: 'list' })) as { rows: Array<{ id: string, key: string }> }).rows.find((row) => row.id === 'builtin:alpha-feed') as { id: string, key: string }
+    expect(await request(page, { type: 'setState', id: alpha.id, key: alpha.key, state: 'off' })).toMatchObject({ ok: false, reason: 'list-unreadable' })
+    expect(existsSync(file)).toBe(false)
+    expect(mainOutput(first.app)).not.toContain('uncaught exception')
+  } finally {
+    await closeElectron(first.app, { keepProfile: true })
+  }
+
+  const second = await launch({ reuseProfile: profile })
+  try {
+    const page = await openIntegrations(second.app, second.chrome, '/health')
+    expect(await page.locator('.blocked-file').count()).toBe(0)
+    expect(await page.locator('.banner.error.blocked').isVisible()).toBe(false)
+    expect(((await request(page, { type: 'list' })) as { blocked?: string }).blocked).toBeUndefined()
+    expect(readFileSync(join(profile, 'integrations', movedTo), 'utf8')).toBe(NEWER_INSTALLED)
     expect(mainOutput(second.app)).not.toContain('uncaught exception')
   } finally {
     await closeElectron(second.app)

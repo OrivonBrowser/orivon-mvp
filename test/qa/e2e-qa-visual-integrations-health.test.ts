@@ -11,6 +11,7 @@ import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
 import type { Integration } from '../../src/contracts/index.js'
+import { blockedItem, blockedWords } from '../../src/main/integrations/blocked-lists.js'
 import { runPhase } from '../support/e2e-helpers.js'
 import { ALL_BUILT_INS, CODE, MINE, SITE, describeBuiltIns, installedRow, openIntegrations, redraw, seedInstalled, turnOff } from '../support/integrations-page-support.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
@@ -103,7 +104,7 @@ for (const scheme of SCHEMES) {
         await page.evaluate(() => { window.scrollTo(0, 0) })
         await page.mouse.move(1270, 20)
         await state(check, app, `integrations-list-kept-banner-${scheme}`, {
-          expected: 'orivon://integrations is open on its first view, with the Integrations header, the types down the left and, on the right, a red-tinted banner that spans the width of the page above the first heading and reads in whole words: "Orivon cannot use the list of integrations you installed (integrations/installed.json): another version of Orivon wrote it, or it cannot be read. Orivon leaves it as it is and writes nothing over it, so no integration is added, changed or removed until then. To go on, open the version of Orivon that wrote it, or quit Orivon, move integrations/installed.json out of the profile folder to start with a new one, and start Orivon again." The item "Health" down the left has an amber dot after its name. The words wrap inside the banner and nothing overlaps or is cut.',
+          expected: `orivon://integrations is open on its first view, with the Integrations header, the types down the left and, on the right, a red-tinted banner that spans the width of the page above the first heading and reads in whole words: "${blockedWords(['installed.json'])}" The item "Health" down the left has an amber dot after its name. The words wrap inside the banner and nothing overlaps or is cut.`,
           action: 'Started a profile whose integrations/installed.json is a version-2 list this build does not read, described three built-ins in memory and opened orivon://integrations.'
         })
         await page.locator('.side-item', { hasText: 'Health' }).click()
@@ -111,8 +112,29 @@ for (const scheme of SCHEMES) {
         await page.evaluate(() => { window.scrollTo(0, 0) })
         await page.mouse.move(1270, 20)
         await state(check, app, `integrations-health-list-kept-${scheme}`, {
-          expected: 'orivon://integrations/health is open with "Health" selected and an amber dot after its name. There is no red banner. Under the heading "Health" and the grey line "What is not working, and what you can do about it." the first framed card has a round letter tile at the left, the bold title "Your integrations are kept as they are", and under it an amber dot at the start of the first line of a paragraph of words, the same as the banner of the first view, whole, with the dot beside the first line and not above it, then one small button "Report this problem". Other built-in integrations of this computer may have cards after it. No line says "Everything is working." and no card has a switch. The words wrap inside the card, the cards share the same left and right edges, and nothing overlaps or is cut.',
+          expected: `orivon://integrations/health is open with "Health" selected and an amber dot after its name. There is no red banner. Under the heading "Health" and the grey line "What is not working, and what you can do about it." the first framed card has a round letter tile at the left, the bold title "Your integrations are kept as they are", and under it an amber dot at the start of the first line of a paragraph of words, the same as the banner of the first view, whole, with the dot beside the first line and not above it. Under the words a thin line separates one entry for the file: "integrations/installed.json" in a monospace face, a grey "· the list of integrations you installed", and under it two small buttons "Start with a new list…" and "Show the file". At the bottom of the card, one small button "Report this problem". Other built-in integrations of this computer may have cards after it. No line says "Everything is working." and no card has a switch. The words wrap inside the card, the cards share the same left and right edges, and nothing overlaps or is cut.`,
           action: 'Opened the Health item of the same profile.'
+        })
+        await page.getByRole('button', { name: /^Start with a new list…/ }).click()
+        check('the confirmation is drawn', await waitFor(async () => (await page.locator('.blocked-file-confirm').count()) === 1))
+        await page.evaluate(() => { window.scrollTo(0, 0) })
+        await page.mouse.move(1270, 20)
+        await state(check, app, `integrations-health-list-kept-confirm-${scheme}`, {
+          expected: `orivon://integrations/health is open with the card "Your integrations are kept as they are". Under the entry for "integrations/installed.json" a paragraph of whole words in strong text reads: "${blockedItem('installed.json').confirm}" Under it three small buttons side by side: a red-outlined "Start with a new list", "Cancel" and "Show the file". The paragraph wraps inside the card, the buttons do not overlap it, and nothing is cut.`,
+          action: 'Pressed "Start with a new list…" once on the same card.'
+        })
+        await page.getByRole('button', { name: /^Start with a new list:/ }).click()
+        check('the file is moved and the card says so', await waitFor(async () => (await page.locator('.blocked-file-moved').count()) === 1))
+        // The name ends in the time of this run; the picture is of the layout, so the digits are fixed before it is taken.
+        await page.evaluate(() => {
+          const moved = document.querySelector('.blocked-file-moved')
+          if (moved !== null) moved.textContent = (moved.textContent ?? '').replace(/set-aside-\d{8}T\d{6}Z/, 'set-aside-20260101T000000Z')
+          window.scrollTo(0, 0)
+        })
+        await page.mouse.move(1270, 20)
+        await state(check, app, `integrations-health-list-kept-moved-${scheme}`, {
+          expected: 'orivon://integrations/health is open with the card "Your integrations are kept as they are". Under the entry for "integrations/installed.json" a paragraph reads "The old file is now called installed.json.set-aside-20260101T000000Z. Quit Orivon and start it again to use a new list. Until then nothing is changed." Under it one small button "Show the file", and no "Start with a new list" button. The words wrap inside the card and nothing overlaps or is cut.',
+          action: 'Pressed "Start with a new list" a second time, and set the digits of the time in the new name to a fixed value so the picture is the same on every run.'
         })
       })
     } finally {
