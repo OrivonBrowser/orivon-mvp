@@ -13,6 +13,7 @@ import { tabChoiceCounts } from '../shell/tab-tunnel-facts.js'
 import { IS_TEST_BUILD, ingestBaseUrl, modeInputsFromEnv, testOverrides } from '../../telemetry/mode.js'
 import type { InternalDomain } from '../pages/internal-ipc.js'
 import { BUILD_COMMIT } from './build-commit.js'
+import { agentReading } from './agent-hook.js'
 import { appSocketReadings, buildDiagnostics, reportedSettings } from './diagnostics-facts.js'
 import type { DiagnosticsFacts } from './diagnostics-facts.js'
 import { currentChannel, diagnostics } from './diagnostics-runner.js'
@@ -86,6 +87,7 @@ async function readFacts (services: ShellServices, ctx: SubsystemContext): Promi
       tunnels: { tabs: tabChoiceCounts(services.windows) },
       extensions: (ctx.extensions?.list() ?? []).map(({ id, name, version, enabled }) => ({ id, name, version, enabled })),
       appSockets: readAppSockets(broker),
+      aiAgent: agentReading(),
       settings: reportedSettings((key) => services.settings.get(key))
     },
     networks: networkReadings(),
