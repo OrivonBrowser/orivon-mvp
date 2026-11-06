@@ -10,8 +10,9 @@ import type { MountedSite } from '../resolution/providers.js'
 import { GatewaysOffered, ResolutionError } from '../resolution/records.js'
 import { parseReference, referenceCid } from '../swarm/reference.js'
 import type { SiteSource } from './serve/sites.js'
-import { MAX_CODE_READ_BYTES, clipMessage } from './protocol.js'
+import { MAX_CODE_READ_BYTES, MAX_CONTENT_TYPE, clipMessage } from './protocol.js'
 import type { CodeReply, FetchRoute, HostRequest } from './protocol.js'
+import type { ServedFile } from './served-file.js'
 
 type IpfsGet = Extract<HostRequest, { kind: 'ipfs-get' }>
 type SwarmGet = Extract<HostRequest, { kind: 'swarm-get' }>
@@ -78,7 +79,7 @@ export function codeOrderOf (order: readonly LoadRow[], installed: InstalledRows
 }
 
 /** The file at `path` (the content's root when there is none) of the site `site`, held to `maxBytes`, with the content type the source gave a path that has no extension. Throws a ResolutionError when the path cannot be opened. */
-export async function readSiteFile (site: MountedSite, path: string | undefined, maxBytes: number, signal: AbortSignal): Promise<CodeReply<{ bytes: Uint8Array, contentType?: string }>> {
+export async function readSiteFile (site: MountedSite, path: string | undefined, maxBytes: number, signal: AbortSignal): Promise<CodeReply<ServedFile>> {
   const relative = withoutLeadingSlash(path ?? '')
   const target = relative === '' ? '/' : `/${relative.split('/').map(encodeURIComponent).join('/')}`
   const file = await site.open(target, undefined, signal)
@@ -100,7 +101,7 @@ export async function readSiteFile (site: MountedSite, path: string | undefined,
   const bytes = new Uint8Array(total)
   let at = 0
   for (const chunk of chunks) { bytes.set(chunk, at); at += chunk.length }
-  return { ok: true, bytes, ...(file.contentType !== undefined && { contentType: file.contentType }) }
+  return { ok: true, bytes, servedPath: file.servedPath, ...(file.contentType !== undefined && { contentType: file.contentType }) }
 }
 
 /** What a read that threw means for the caller, `signal` being the read's own: a read that was stopped says only that, and a lie found meanwhile still says so. */
@@ -110,12 +111,21 @@ export function readFailure (error: unknown, signal: AbortSignal): CodeReply<nev
   return codeFailure(error)
 }
 
+/** The file with its path and type only where a reply of the host may carry them: one past the bounds is left out, never a reason to lose the file. */
+function boundedFile ({ bytes, servedPath, contentType }: ServedFile): ServedFile {
+  return {
+    bytes,
+    ...(servedPath !== undefined && servedPath.length <= MAX_CODE_PATH && { servedPath }),
+    ...(contentType !== undefined && contentType.length <= MAX_CONTENT_TYPE && /^[\x20-\x7e]+$/.test(contentType) && { contentType })
+  }
+}
+
 /** The file at `path` (the content's root when there is none) of the site `host` names, read in `partition` and held to `maxBytes`. */
-export async function readCodeFile (sites: SiteSource, host: string, partition: string, route: FetchRoute | undefined, path: string | undefined, maxBytes: number, signal = AbortSignal.timeout(CODE_READ_DEADLINE_MS)): Promise<CodeReply<{ bytes: Uint8Array }>> {
+export async function readCodeFile (sites: SiteSource, host: string, partition: string, route: FetchRoute | undefined, path: string | undefined, maxBytes: number, signal = AbortSignal.timeout(CODE_READ_DEADLINE_MS)): Promise<CodeReply<ServedFile>> {
   try {
     const { site } = await sites.get(host, partition, route)
     const read = await readSiteFile(site, path, maxBytes, signal)
-    return read.ok ? { ok: true, bytes: read.bytes } : read
+    return read.ok ? { ok: true, ...boundedFile(read) } : read
   } catch (error) {
     return readFailure(error, signal)
   }
@@ -135,7 +145,7 @@ export function canonicalCid (text: string): string | undefined {
 export const readSignal = (cancelled: AbortSignal | undefined): AbortSignal =>
   cancelled === undefined ? AbortSignal.timeout(CODE_READ_DEADLINE_MS) : AbortSignal.any([cancelled, AbortSignal.timeout(CODE_READ_DEADLINE_MS)])
 
-export async function ipfsGet (request: IpfsGet, sites: SiteSource, cancelled?: AbortSignal): Promise<CodeReply<{ bytes: Uint8Array }>> {
+export async function ipfsGet (request: IpfsGet, sites: SiteSource, cancelled?: AbortSignal): Promise<CodeReply<ServedFile>> {
   const refusal = codeReadRefusal(request.partition, request.maxBytes) ?? pathRefusal(request.path)
   if (refusal !== undefined) return refuse(refusal)
   const cid = canonicalCid(request.cid)

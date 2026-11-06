@@ -6,6 +6,7 @@ import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import { BLANK_URL } from './tab-factory.js'
 import { isPageOpenedPopup } from './popup-with-opener.js'
 import { signalState } from './tab-signals.js'
+import { previewTitle } from '../preview/preview-rules.js'
 import type { TabRecord, TabState } from './tab-types.js'
 
 /** What a TabState reads that is not on the record or the page. */
@@ -22,8 +23,9 @@ export function buildTabState (id: string, record: TabRecord | undefined, wc: We
   const state: TabState = {
     id,
     url,
-    displayUrl: BUILTIN_ADDRESSES.displayUrl(url),
-    title: wc?.getTitle() ?? '',
+    // A preview says what it is and which content it shows, whatever the page calls itself or its address is.
+    displayUrl: record?.preview === undefined ? BUILTIN_ADDRESSES.displayUrl(url) : previewTitle(record.preview.cid),
+    title: record?.preview === undefined ? wc?.getTitle() ?? '' : previewTitle(record.preview.cid),
     canGoBack: wc?.navigationHistory.canGoBack() ?? false,
     canGoForward: wc?.navigationHistory.canGoForward() ?? false,
     loading: wc?.isLoading() ?? false,
@@ -32,7 +34,8 @@ export function buildTabState (id: string, record: TabRecord | undefined, wc: We
     // The dashboard's tab is the new tab from the moment it exists: its page has no address until the dashboard commits, and the chrome draws the tab (and the tunnel button on it) before that.
     isNewTab: url === BLANK_URL || (record?.isDashboardTab === true && (url === '' || url === (record.dashboardUrl ?? env.dashboardUrl))),
     splitWith: env.partnerOf(id),
-    isInternal: record?.internalPage != null,
+    isInternal: record?.internalPage != null || record?.preview !== undefined,
+    ...(record?.preview === undefined ? {} : { preview: { short: record.preview.short } }),
     connection: 'none',
     pinned: record?.pinned ?? false,
     muted: record?.muted ?? false,
