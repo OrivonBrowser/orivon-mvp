@@ -5,7 +5,7 @@
 
 import type { Principal } from '../../broker/policy/principal.js'
 import { GATHER_CODE, GATHER_FAILURES } from '../../protocols/verifier-host/protocol.js'
-import type { FromHost, GatherFailure, ToHost } from '../../protocols/verifier-host/protocol.js'
+import type { CallProgressMessage, FromHost, GatherFailure, ToHost } from '../../protocols/verifier-host/protocol.js'
 import type { InternalCallOptions } from '../standards/standard-router.js'
 
 /** The most mounts remembered at once: a source that mints more than this without the host ever reading them is not read from afterwards. */
@@ -33,8 +33,8 @@ export interface GatherAnswererDeps {
 }
 
 export interface GatherAnswerer {
-  /** `generation` counts the hosts started: a mount of an earlier host is not read by a later one. */
-  answer: (message: Message, generation: number) => Promise<GatherAnswer>
+  /** `generation` counts the hosts started: a mount of an earlier host is not read by a later one. `line` tells the host what the source says of the call, while it is open, when the host asked for it. */
+  answer: (message: Message, generation: number, line?: (message: CallProgressMessage) => void) => Promise<GatherAnswer>
   /** The host no longer waits for the call `id`. */
   cancel: (id: number) => void
   /** The host is gone: its calls are stopped and its mounts forgotten. */
@@ -65,7 +65,7 @@ export function createGatherAnswerer ({ call, sourceOf }: GatherAnswererDeps): G
   }
 
   return {
-    async answer (message, generation) {
+    async answer (message, generation, line) {
       const source = sourceOf(message.row)
       if (source === undefined) return { ok: false, code: 'denied' }
       // The host holds a page's fetch to the same rule; main does not take its word for it.
@@ -82,8 +82,12 @@ export function createGatherAnswerer ({ call, sourceOf }: GatherAnswererDeps): G
       }
       const controller = new AbortController()
       open.set(message.id, controller)
+      // Only while the call is open: a line that comes after the reply, or after the host stopped waiting, is not told.
+      const progress = message.progress === true && line !== undefined
+        ? (detail: string, fraction?: number): void => { if (open.get(message.id) === controller) line({ type: 'call-progress', kind: 'gather', id: message.id, detail, ...(fraction === undefined ? {} : { fraction }) }) }
+        : undefined
       try {
-        const value = await call('internal:verifier', GATHER_CODE, asked.fn, args, { onBehalfOf: message.onBehalfOf, provider: source.provider, signal: controller.signal })
+        const value = await call('internal:verifier', GATHER_CODE, asked.fn, args, { onBehalfOf: message.onBehalfOf, provider: source.provider, signal: controller.signal, ...(progress === undefined ? {} : { progress }) })
         if (asked.fn === 'mount') {
           const mountId = typeof value === 'object' && value !== null ? (value as { mountId?: unknown }).mountId : undefined
           if (typeof mountId !== 'string' || !bind(`${source.provider}\n${mountId}`, { generation, partition: message.partition })) return { ok: false, code: 'invalid' }

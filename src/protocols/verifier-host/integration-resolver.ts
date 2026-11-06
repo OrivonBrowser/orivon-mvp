@@ -105,7 +105,7 @@ export function createIntegrationResolver (options: IntegrationResolverOptions):
     get title () { const only = mine(); return only.length === 1 ? installedResolverTitle(only[0]?.name ?? '') : 'Name resolver' },
     namespaces: [namespace],
     available: () => mine().length > 0,
-    async resolve (host, signal = new AbortController().signal) {
+    async resolve (host, signal = new AbortController().signal, report) {
       if (!HOST_NAME.test(host)) throw new ResolutionError('invalid-name', 'that is not a name an installed resolver is asked about')
       const failures: ResolutionError[] = []
       let answered = false
@@ -117,7 +117,7 @@ export function createIntegrationResolver (options: IntegrationResolverOptions):
         }
         try {
           const deadlineMs = Math.min(MAX_NAMES_CALL_MS, options.budgetMs())
-          const reply = await options.asker.ask({ code: NAMES_CODE, fn: NAMES_RESOLVE_FN, args: [host], provider: entry.handle, onBehalfOf: `load of ${host}`, deadlineMs }, signal)
+          const reply = await options.asker.ask({ code: NAMES_CODE, fn: NAMES_RESOLVE_FN, args: [host], provider: entry.handle, onBehalfOf: `load of ${host}`, deadlineMs, ...(report === undefined ? {} : { report }) }, signal)
           const records = await recordsOfReply(reply, entry, options.allowLoopback)
           if (records.length > 0) return records
           answered = true

@@ -3,6 +3,7 @@
 // main, and a caller that gives up tells main to stop (`code-cancel`). One asker serves every kind of call, so ids never repeat.
 
 import { USE_LIMITS } from '../../contracts/index.js'
+import type { StepReport } from '../resolution/progress.js'
 import { CODE_CALL_FAILURES, ETH_READONLY_CODE, MAX_CODE_CALL_MS } from './protocol.js'
 import type { CodeCallFailure, FromHost, ToHost } from './protocol.js'
 
@@ -31,6 +32,8 @@ export interface NodeCall {
   /** Whom the call serves: "load of bisq.eth". */
   readonly onBehalfOf: string
   readonly deadlineMs: number
+  /** The step the load lists for this call: the provider's lines of what it is doing are shown on it. Absent for a call nobody watches, and then main is not asked for the lines. */
+  readonly report?: StepReport
 }
 
 export interface NodeAsker {
@@ -38,6 +41,8 @@ export interface NodeAsker {
   ask: (call: NodeCall, signal?: AbortSignal) => Promise<unknown>
   /** Main's answer to a call. One for a call that is not open is dropped. */
   reply: (message: Extract<ToHost, { type: 'code-reply' }>) => void
+  /** A line the provider of an open call says of what it is doing, handed to that call's report; one for a call that is not open, or has no report, is dropped. */
+  progress: (message: Extract<ToHost, { type: 'call-progress' }>) => void
 }
 
 interface Pending {
@@ -45,6 +50,7 @@ interface Pending {
   readonly until: number
   readonly resolve: (value: unknown) => void
   readonly reject: (error: unknown) => void
+  readonly report: StepReport | undefined
 }
 
 export function createNodeAsker (post: (message: FromHost) => void): NodeAsker {
@@ -90,14 +96,22 @@ export function createNodeAsker (post: (message: FromHost) => void): NodeAsker {
         function onAbort (): void { giveUp(() => signal?.reason) }
         function start (): void {
           waiting = false
-          pending.set(id, { until: askedAt + deadlineMs, resolve: (value) => { settle(() => { resolve(value) }); drain() }, reject: (error) => { settle(() => { reject(error) }); drain() } })
-          post({ type: 'code-call', id, code: call.code ?? ETH_READONLY_CODE, fn: call.fn, args: call.args, deadlineMs: Math.max(1, deadlineMs - (Date.now() - askedAt)), onBehalfOf: call.onBehalfOf, provider: call.provider })
+          pending.set(id, { until: askedAt + deadlineMs, report: call.report, resolve: (value) => { settle(() => { resolve(value) }); drain() }, reject: (error) => { settle(() => { reject(error) }); drain() } })
+          post({ type: 'code-call', id, code: call.code ?? ETH_READONLY_CODE, fn: call.fn, args: call.args, deadlineMs: Math.max(1, deadlineMs - (Date.now() - askedAt)), onBehalfOf: call.onBehalfOf, provider: call.provider, ...(call.report === undefined ? {} : { progress: true as const }) })
         }
         timer = setTimeout(() => { giveUp(() => new NodeCallFailed('timeout', 'the node did not answer in time')) }, deadlineMs + REPLY_GRACE_MS)
         signal?.addEventListener('abort', onAbort, { once: true })
         queue.push(start)
         drain()
       })
+    },
+    progress (message) {
+      if (message.kind !== 'code') return
+      try {
+        pending.get(message.id)?.report?.(message.detail, message.fraction)
+      } catch {
+        // A step that cannot take a line is not the call's failure.
+      }
     },
     reply (message) {
       const held = pending.get(message.id)
