@@ -1,6 +1,6 @@
 // What the spec of the Claude connection shares: the fixture program that stands in for the person's Claude Code (never the real one), the environment
 // that points a test build at it, the file the fixture reports each start to, and the test build's hook for connecting, checking and reading the connection.
-import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { ElectronApplication } from 'playwright'
@@ -32,7 +32,7 @@ export interface FixtureFiles {
   /** Rewrites what the fixture is, taking effect at its next start. */
   configure: (auth: Record<string, unknown>) => void
   starts: () => FixtureStart[]
-  /** Forgets the starts so far. */
+  /** Forgets the starts so far, and the program the fixture last started. */
   forget: () => void
 }
 
@@ -51,7 +51,10 @@ export function fixtureFiles (dir: string): FixtureFiles {
     env: { ORIVON_TEST_CLAUDE_CODE: JSON.stringify({ program: process.execPath, args: [FIXTURE, '--fixture-config', config] }) },
     configure: write,
     starts: () => readFileSync(record, 'utf8').split('\n').filter((line) => line !== '').map((line) => JSON.parse(line) as FixtureStart),
-    forget: () => { writeFileSync(record, '') }
+    forget: () => {
+      writeFileSync(record, '')
+      rmSync(grandchild, { force: true })
+    }
   }
 }
 

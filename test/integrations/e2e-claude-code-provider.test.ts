@@ -119,11 +119,11 @@ it('[app:claude-code-tool-call-round-trips-through-the-bridge] a tool the progra
   const second = await run.chat(asker, 'unused', {
     tool: true,
     conversationId: 'cc-1',
-    input: [
+    input: JSON.stringify([
       { role: 'user', parts: [{ type: 'text', text: 'script:tool' }] },
       { role: 'assistant', parts: [{ type: 'text', text: 'Calling the tool.' }, { type: 'toolCall', id: call?.['id'], name: call?.['name'], arguments: call?.['arguments'] }] },
       { role: 'tool', toolCallId: call?.['id'], parts: [{ type: 'text', text: 'It is noon.' }] }
-    ]
+    ])
   })
   expect(second.error).toBeNull()
   expect(joined(second)).toBe('The tools said: It is noon.')

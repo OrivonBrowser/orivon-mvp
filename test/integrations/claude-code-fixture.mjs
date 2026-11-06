@@ -18,7 +18,11 @@ const version = config.version ?? '2.1.296'
 const flag = (name) => { const index = args.indexOf(name); return index >= 0 ? args[index + 1] : undefined }
 const emit = (event) => process.stdout.write(`${JSON.stringify(event)}\n`)
 
-if (config.ignoreTerm === true) process.on('SIGTERM', () => {})
+if (config.ignoreTerm === true) {
+  process.on('SIGTERM', () => {})
+  // Nothing else is left to keep a stubborn program running once its input and its children are gone.
+  setInterval(() => {}, 1000)
+}
 
 if (args.includes('--version')) {
   console.log(`${version} (Claude Code)`)
@@ -98,11 +102,12 @@ async function answer (prompt) {
     return end(id, 'Hello, world')
   }
   if (prompt.includes('script:hang')) {
-    text(id, ['Starting'])
+    // The child first: a caller that leaves at the first text ends this process at once, and the file must be there by then.
     if (config.grandchildFile !== undefined) {
       const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' })
       writeFileSync(config.grandchildFile, String(child.pid))
     }
+    text(id, ['Starting'])
     return await new Promise(() => {})
   }
   if (prompt.includes('script:tool') || prompt.includes('script:two-tools')) {

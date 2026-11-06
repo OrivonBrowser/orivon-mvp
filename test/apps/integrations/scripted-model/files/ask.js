@@ -17,7 +17,7 @@ window.orivonIntegration.provide('ASK_0_1@scripted-model.eth', {
         ...(options.tool === true ? { tools: [TOOL] } : {}),
         ...(options.conversationId === undefined ? {} : { conversationId: options.conversationId }),
         instructions: 'Answer briefly.',
-        input: options.input ?? [{ role: 'user', parts }]
+        input: options.input === undefined ? [{ role: 'user', parts }] : JSON.parse(options.input)
       })
       try {
         let leaving = false
