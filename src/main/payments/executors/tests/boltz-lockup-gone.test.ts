@@ -36,7 +36,9 @@ describe('a lockup of which a send was recorded, at the refund height, when neit
     r.w.now = last + MEMPOOL_GIVE_UP_MS
     expect(await executor.advance(state, r.signal)).toEqual(state)
     r.w.now += 1
-    expect(await executor.advance(state, r.signal)).toMatchObject({ phase: 'failed' })
+    const gone = await executor.advance(state, r.signal)
+    expect(gone).toMatchObject({ phase: 'failed' })
+    expect(gone.failure).toMatch(/swap is kept, but Orivon no longer watches it/)
     expect(r.w.sent).toHaveLength(1)
     expect(r.w.settled).toEqual([])
   })
@@ -99,6 +101,18 @@ describe('a lockup the node holds only in its mempool at the refund height', () 
     expect(await executor.advance(watched, r.signal)).toEqual(watched)
     r.w.now = (watched.seenAt ?? 0) + MEMPOOL_GIVE_UP_MS + 1
     expect(await executor.advance(watched, r.signal)).toMatchObject({ phase: 'failed' })
+    expect(r.w.settled).toEqual([])
+  })
+
+  it('stays watched while the swap address lists it with no height, the node answering nothing for it, and goes on to its refund once a listing has one', async () => {
+    const { r, state, executor } = await forgotten()
+    r.w.history = [state.txid]
+    r.w.unmined = [state.txid]
+    expect(await executor.advance(state, r.signal)).toMatchObject({ phase: 'confirming' })
+    r.w.confirmations.delete(state.txid)
+    expect(await executor.advance(state, r.signal)).toMatchObject({ phase: 'confirming' })
+    r.w.unmined = []
+    expect(await executor.advance(state, r.signal)).toMatchObject({ phase: 'refund-pending', refundAfterBlock: TIMEOUT })
     expect(r.w.settled).toEqual([])
   })
 

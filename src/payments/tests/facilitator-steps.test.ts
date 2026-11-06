@@ -95,8 +95,15 @@ describe('the steps a facilitator may ask the Account to sign', () => {
       expect(reason([sign(USDC, 0n, encodeApprove(ROUTER, 100_000_001n)), sign(ROUTER, 0n)], named)).toBe('approval-too-high')
     })
 
-    it('is refused when two approvals name two spenders', () => {
-      expect(reason([sign(USDC, 0n, encodeApprove(ROUTER, 1n)), sign(USDC, 0n, encodeApprove(OTHER, 1n)), sign(ROUTER, 0n)], { ...named, signs: 3 })).toBe('approval-spender')
+    it('is refused when two approvals name two spenders, the last request being one of them as well', () => {
+      expect(reason([sign(USDC, 0n, encodeApprove(ROUTER, 1n)), sign(USDC, 0n, encodeApprove(OTHER, 1n)), sign(ROUTER, 0n)], { ...named, signs: 3 })).toBe('approval-spenders')
+      expect(reason([sign(USDC, 0n, encodeApprove(ROUTER, 100_000_000n)), sign(USDC, 0n, encodeApprove(OTHER, 100_000_000n))], named)).toBe('approval-spenders')
+      expect(reason([sign(USDC, 0n, encodeApprove(OTHER, 100_000_000n)), sign(USDC, 0n, encodeApprove(ROUTER, 100_000_000n))], named)).toBe('approval-spenders')
+    })
+
+    it('is accepted when an approval is reset to zero and set again, or made again last, for the same spender', () => {
+      expect(reason([sign(USDC, 0n, encodeApprove(ROUTER, 0n)), sign(USDC, 0n, encodeApprove(ROUTER, 100_000_000n)), sign(ROUTER, 0n, new Uint8Array([9]))], { ...named, signs: 3 })).toBe('ok')
+      expect(reason([sign(USDC, 0n, encodeApprove(ROUTER, 100_000_000n)), sign(USDC, 0n, encodeApprove(ROUTER, 100_000_000n))], named)).toBe('ok')
     })
 
     it('is not held to this on a leg the coin goes in, where a request before the last moves no coin', () => {

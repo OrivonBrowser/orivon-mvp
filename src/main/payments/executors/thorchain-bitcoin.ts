@@ -149,8 +149,9 @@ export async function startBitcoinDeposit (deps: BitcoinDepositDeps, input: Conf
 
 /**
  * One step forward of a Bitcoin deposit the network may not know yet. `advanceBitcoin` stamps a send that timed out or that the node took, and a later doubt
- * waits out the grace after that stamp. A send that failed to answer at all may have reached the node, so it is stamped too; one the node refused is no send, and
- * a deposit it keeps refusing stamps nothing and is ended unsent a grace after its signature.
+ * waits out the grace after that stamp. A send that failed any other way but a refusal (`unavailable` sent nothing, by the router's account) is stamped here
+ * as well, as the Ethereum deposit's allowance is: the stamp only makes a later doubt wait one grace before it ends the deposit unsent. A send the node refused
+ * is no send and stamps nothing, so a deposit it keeps refusing is ended unsent a grace after its signature.
  */
 export async function advanceBitcoinDeposit (deps: BitcoinDepositDeps, state: ThorchainState, signal: AbortSignal): Promise<ThorchainState> {
   let refused = false
