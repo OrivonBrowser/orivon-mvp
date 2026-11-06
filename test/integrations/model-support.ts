@@ -40,6 +40,8 @@ export interface Answer {
 }
 
 export interface ModelRun {
+  /** The servers of the site, kept for a launch on the same profile. */
+  readonly rig: Rig
   readonly app: ElectronApplication
   readonly chrome: Page
   /** What the scripted model `a` or `b` recorded. */
@@ -54,12 +56,33 @@ export interface ModelRun {
   close: () => Promise<void>
 }
 
+/** What a spec adds to the launch: the environment, the switches of the browser, and a profile to run on again (the site is then already installed). */
+export interface LaunchOptions {
+  readonly env?: Record<string, string>
+  readonly args?: string[]
+  readonly reuse?: string
+  /** The servers of an earlier launch, to run on again. */
+  readonly rig?: Rig
+}
+
 /** Launches the shell, installs the site's standard and pages, orders scripted model `a` before `b`, and starts the hosts. */
-export async function launchModels (): Promise<ModelRun> {
-  const rig = await startRig({ v1: await withDeclaredTree(scriptedModelBundle()) }, {})
+export async function launchModels (options: LaunchOptions = {}): Promise<ModelRun> {
+  const rig = options.rig ?? await startRig({ v1: await withDeclaredTree(scriptedModelBundle()) }, {})
   let app: ElectronApplication | undefined
   try {
-    app = await launchPhase(rig, { names: { [MODEL_SITE]: 'v1' } })
+    app = await launchPhase(rig, {
+      names: { [MODEL_SITE]: 'v1' },
+      ...(options.env === undefined ? {} : { env: options.env }),
+      ...(options.args === undefined ? {} : { args: options.args }),
+      ...(options.reuse === undefined ? {} : { reuse: options.reuse })
+    })
+    if (options.reuse !== undefined) {
+      for (const id of ['a', 'b', 'asker'] as const) {
+        const started = await seam<{ ok: boolean, reason?: string }>(app, 'start', principalOf(id))
+        if (!started.ok) throw new Error(`the host of ${id} did not start: ${JSON.stringify(started)}`)
+      }
+      return running(app, rig)
+    }
     // A network node may use only a code whose definition the browser holds, so the standard goes in before the pages that answer it.
     const standard = await seam<{ outcome: string }>(app, 'install', `${ORIGIN}/`, ['ask-standard'])
     const nodes = await seam<{ outcome: string, refusals?: unknown }>(app, 'install', `${ORIGIN}/`, ['a', 'b', 'asker'])
@@ -82,6 +105,7 @@ export async function launchModels (): Promise<ModelRun> {
 function running (app: ElectronApplication, rig: Rig): ModelRun {
   const servers: AppServer[] = []
   return {
+    rig,
     app,
     chrome: findChrome(app),
     state: async (id) => await seam<ModelState>(app, 'call', principalOf(id), 'nodeState'),

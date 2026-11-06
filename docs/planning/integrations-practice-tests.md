@@ -5460,3 +5460,40 @@ PT-S11-03-2  A Web3site that asks for the person's AI model is not offered it, a
   Evidence:  A screenshot of the question and of the Uses page on each system, and what the reader said in step 2
   Status:    open
 ````
+
+### S11-04 The AI model provider base: a connection a person made answers LLM_0_1 through the browser's own route, with its key in the system keyring and a record that holds no content
+
+````
+PT-S11-04-1  A key kept for a connection is in the system keyring and in no file of the profile, survives a restart, and leaves with the connection, on every system
+  Added:     2026-11-06, S11-04, branch wip/int-S11-04
+  Check:     That the secret of a connection is encrypted by the operating system's keyring on Windows, macOS and Linux (not the test build's stand-in), that no file of the profile holds it as text, that the next launch still answers with it, and that removing the connection takes it away; and that a computer with no keyring keeps a key for the run only instead of writing it as plain text
+  Why here:  The e2e runs on Linux with a keyring that stands in for the system's. Only the real keyrings of the three systems show the key encrypted and readable after a restart by the same user, and kept for the run only when there is none
+  Setup:     A test build of this branch (node scripts/build-e2e.mjs, without ORIVON_TEST_PASSWORD_KEYRING) on Windows, macOS and Linux, each with a fresh profile; the models fixture of test/integrations/model-server.ts on a loopback address; the test build's hook __orivonDevModels to add the connection with a placeholder key. On Linux, once with a desktop keyring running and once without
+  Steps:     1. Add a connection to the fixture with the key sk-practice-0123456789. 2. Search every file of the profile folder for that text, in plain and in UTF-16. 3. Close the browser, start it again on the same profile, and call the connection once. 4. Remove the connection and search the profile folder again. 5. On Linux without a keyring, add a connection with a key, call it, then close the browser and start it again
+  Expected:  Step 2: no file holds the key, and model-credentials.json holds only ciphertext. Step 3: the fixture receives the placeholder key as its bearer token. Step 4: no file names the connection and the credentials file has no entry for it. Step 5: the first call is answered, no file of the profile holds the key, and after the restart the connection needs signing in and the fixture is not asked
+  Failure:   The key in any file as text: it is stored without the keyring. A fixture that receives another token, or none, after the restart: the key was not read back by the same user. A key found in a file, or a call after the restart that is answered, on Linux with no keyring: the key is written where nothing encrypts it
+  Evidence:  The search results of steps 2 and 4 on each system, and the fixture's record of the bearer token in step 3
+  Status:    open
+
+PT-S11-04-2  A connection to a server on this computer is asked directly, and ending the call stops the server's work, on every system
+  Added:     2026-11-06, S11-04, branch wip/int-S11-04
+  Check:     That a call to an OpenAI-compatible server the person runs on this computer reaches it at the address given, with no key, through no tunnel, and that leaving the stream makes the server stop generating (its work ends, not only the socket)
+  Why here:  The e2e proves the socket closes against a fixture. Only a real inference server (Ollama, llama.cpp) on each system shows it stopping its generation when the client leaves, and a firewall or a proxy setting of the system in the way of a loopback address
+  Setup:     A test build of this branch on Windows, macOS and Linux; a local OpenAI-compatible server with a small model on http://127.0.0.1:11434/v1; the hook __orivonDevModels to add a connection with that address and no key; the site of test/apps/integrations/scripted-model/ with its asker, which can leave its stream after the first item
+  Steps:     1. From the asker's page ask for a long answer and read all of it. 2. Ask again and leave the stream after the first item. 3. Watch the server's own log or its processor use for ten seconds. 4. With the whole browser on a tunnel (a SOCKS5 address of this computer), ask again
+  Expected:  Step 1: the answer arrives in pieces, one request in the server's log, no authorization beyond the placeholder. Step 2: the server's log shows the request ended early, and the processor use returns to idle within a few seconds. Step 4: the same, and the tunnel's log shows no connection for the server's address
+  Failure:   The server generating for the rest of the answer after step 2: the cancel closes the browser's side only. A request in the tunnel's log in step 4: a server of this computer is being sent where its address means nothing
+  Evidence:  The server's log of steps 1 and 2, a processor graph of step 3, and the tunnel's log of step 4, on each system
+  Status:    open
+
+PT-S11-04-3  A hosted service the person pays for answers over the system's own proxy and certificates, and the call record and the bug report show no word of it
+  Added:     2026-11-06, S11-04, branch wip/int-S11-04
+  Check:     That a call to a real hosted OpenAI-compatible service works behind the system's proxy settings and with the system's trusted certificates, that the token counts in the call record match the service's own usage page, and that neither the record nor the text of orivon://report holds the key, the connection's name, the address or anything that was asked or answered
+  Why here:  The e2e uses a fixture on loopback with a trusted test certificate. Only a real service, on a network with a real proxy or inspection certificate, shows the route and the verdict on a certificate, and only the owner's account page can say what a call cost
+  Setup:     A test build of this branch on Windows, macOS and Linux, one of them behind a corporate proxy or a TLS-inspecting proxy; the hook __orivonDevModels to add a connection to a service the tester has an account with, using a key of their own with a small spending limit
+  Steps:     1. Ask a question of about a hundred words through the asker. 2. Read the call record through the hook (calls) and the service's usage page. 3. Open orivon://report, build the report and read its text in full. 4. Search the report for the key, the connection's name, the service's host name and the question
+  Expected:  Step 1: the answer streams. Step 2: one entry with the origin of the service, the model and token counts within a few of the service's. Step 4: no hit; the report names a kind of connection, its billing, its state and counts only
+  Failure:   A refusal about the certificate behind the inspecting proxy, with the same service answering in the system's browser: the route does not use the system's trust. A hit in step 4: content or a secret reaches the report
+  Evidence:  The usage page and the record of step 2, and the report text with the searched strings shown absent, on each system
+  Status:    open
+````

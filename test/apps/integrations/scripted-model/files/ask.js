@@ -20,8 +20,16 @@ window.orivonIntegration.provide('ASK_0_1@scripted-model.eth', {
         input: [{ role: 'user', parts }]
       })
       try {
-        for await (const item of stream) seen.items.push(item)
-        seen.final = await stream.result
+        let leaving = false
+        for await (const item of stream) {
+          seen.items.push(item)
+          // Leaving the loop is how an asker withdraws: the stream is cancelled and the provider is told to stop.
+          if (options.stopAfter !== undefined && seen.items.length >= options.stopAfter) {
+            leaving = true
+            break
+          }
+        }
+        if (!leaving) seen.final = await stream.result
       } finally {
         stream.cancel()
       }
