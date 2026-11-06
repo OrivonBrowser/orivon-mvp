@@ -13,7 +13,7 @@ make after the request may have reached Boltz is a `timeout`, never `unavailable
 [`price-node.ts`](price-node.ts) is `Chainlink prices` (`ETH_PRICE_0_1` and `BTC_PRICE_0_1`): the dollars of a Chainlink feed, read through the
 person's Ethereum node.
 [`ethfs-node.ts`](ethfs-node.ts) is `EthFS` (`ETHFS_0_1`): files read from the FileStore and stored as one series of transactions, over the
-person's Ethereum node and the wallet, and [`ethfs-uploads.ts`](ethfs-uploads.ts) is the record of the series it is sending.
+person's Ethereum node and the wallet, and [`ethfs-uploads.ts`](ethfs-uploads.ts) is the record of the series it is confirming and sending, and the hold an account has on its next nonces while one runs.
 [`serve-check.ts`](serve-check.ts) is the check on whom a call serves. [`node-fetch.ts`](node-fetch.ts) is how a node reaches the
 network, and [`main-nodes.ts`](main-nodes.ts) gives it Electron's sessions and the tunnel's route.
 

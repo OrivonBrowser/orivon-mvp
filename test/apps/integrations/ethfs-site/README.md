@@ -11,7 +11,7 @@ from a chain that runs the FileStore's and the factory's calls. A spec that serv
 
 **The chain a spec runs on.** The spec uses the modelled loopback chain (`startEthfsChain`), which runs the factory's and the FileStore's calls but not their bytecode; the same flow on a real chain (Sepolia) is practice test PT-IX-13d-1, and the devnet spec `e2e-ethfs-anvil.test.ts` covers the real contracts for the library.
 
-**Refreshing the copy.** `files/` is `apps/ethfs/site/` of the ports repository at commit `48f5707`. Copy that folder over it after a change there; the library
+**Refreshing the copy.** `files/` is `apps/ethfs/site/` of the ports repository at commit `48f5707`, except `upload-plan.js`, `views/upload-view.js` and `node/service.js`, which carry changes the ports repository takes too (the upload record that awaits its confirmation, the limits of one file, a `.gz` name, and the size of a decoded read): copy that folder over it after a change there, once the ports repository holds them; the library
 inside (`files/library/ethfs-library.js`) is made from `src/protocols/ethfs/` by `apps/ethfs/build/bundle-library.mjs` in the ports repository.
 
 **What it depends on.** Nothing at runtime beyond its own files.

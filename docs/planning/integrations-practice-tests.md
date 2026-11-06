@@ -5979,7 +5979,7 @@ PT-IX-13c-2  An upload that is rejected, cancelled or refused leaves nothing beh
   Why here:  The unit and end-to-end specs read the page's answers; the reason a person is given when something goes wrong is in the report page, and only a run with the real window shows that the line is there and says what to do.
   Setup:     The build and test page of PT-IX-13c-1, and a second profile whose Ethereum node is a Hoodi execution server (chain id 560048).
   Steps:     1. Start an upload of a 60,000-byte file and press Reject on the sheet; read the account's nonce on an explorer. 2. Start it again, press Sign all, and call uploadCancel from the page after the first step shows sent. 3. Read uploadStatus. 4. Open orivon://report and read the lines that start with "ethfs:". 5. In the Hoodi profile, start an upload and read the page's answer, then orivon://report.
-  Expected:  Step 1: the page is told it was denied and the nonce has not moved. Step 3: the state is cancelled, the first step sent or mined and every later one skipped, and the account's nonce rose by the number of steps that were sent. Step 4: the line "ethfs: uploadFile failed as denied" for the Reject, which is the person's answer and no fault, no line for the cancel, and a line for any step that stopped on its own. Step 5: the page gets invalid, and the report says the chain has no EthFS.
+  Expected:  Step 1: the page's upload ends cancelled with every step skipped, and the nonce has not moved. Step 3: the state is cancelled, the first step sent or mined and every later one skipped, and the account's nonce rose by the number of steps that were sent. Step 4: the line "ethfs: upload <id> was not confirmed, so nothing was signed or sent" for the Reject, which is the person's answer and no fault, no line for the cancel, and a line for any step that stopped on its own. Step 5: the page gets invalid, and the report says the chain has no EthFS.
   Failure:   A nonce that moved after Reject, or a step sent after the cancel: the series was not held to what the person answered. A Hoodi upload that asks for a signature: the chain list does not hold.
   Evidence:  The page's printed answers, the report text and the explorer's nonce before and after
   Status:    open
@@ -6193,3 +6193,44 @@ PT-FX-106-3  The code of a payee paid on a test network is read on that network,
   Status:    open
 ````
 
+
+### IXF-13c EthFS uploads from one account never sign overlapping nonces, keep their own deadline, show an honest fee on rollups, and refuse what cannot be stored or read back
+
+````
+PT-IXF-13c-1  A second upload from the same account is refused while the first is awaiting its confirmation or being sent, and the account's nonces run on without a gap, on Windows and macOS
+  Added:     2026-11-06, IXF-13c, branch wip/int-ixf-13c
+  Check:     That a page which starts two uploads one after the other from one account gets the second refused with limit and no sheet, that the first still ends done, that a second upload started after it ended is accepted, and that the account's transactions on Sepolia carry consecutive nonces.
+  Why here:  The unit and end-to-end specs model the Ethereum node's mempool and its block time; only a real node, with a real block time and the account's real count, shows that the nonce the second series would have taken was the one the first still held, and that nothing was left pending.
+  Setup:     The build and test page of PT-IX-13c-1 (a Windows and a macOS computer, a Sepolia execution server, a funded throwaway Account), with a second button on the page that starts uploadFile of a second small file at once.
+  Steps:     1. Press the upload button for a 60,000-byte file and Sign all on the sheet. 2. While the page shows the first upload sending, press the second button. 3. Wait until the first ends. 4. Press the second button again and Sign all. 5. Read the account's transactions on a Sepolia explorer.
+  Expected:  Step 2: the page is told limit, no sheet opens, and orivon://report holds a line "ethfs: uploadFile refused as limit (too-large)" that says another upload from the account is being confirmed or sent. Step 3: the first upload ends done. Step 4: one sheet, and the second upload ends done. Step 5: the transactions of both uploads carry nonces one after the other, with no repeat, no gap and none replaced.
+  Failure:   A sheet at step 2, or a transaction of the second upload with a nonce the first used: two series were signed from the same count. A pending transaction left at step 5: a series was signed past the account's next nonce.
+  Evidence:  The page's printed answers, the report text and the explorer's list of the account's transactions with their nonces, on each system
+  Status:    open
+````
+
+````
+PT-IXF-13c-2  The sheet of a large folder keeps the time of a sheet, however long the plan took, and a person who does not answer leaves the upload failed with nothing sent
+  Added:     2026-11-06, IXF-13c, branch wip/int-ixf-13c
+  Check:     That a folder of about three hundred chunks, planned over a node that answers slowly, opens its sheet after the page was told the upload is awaiting confirmation, that the sheet stays open for the usual time a sheet stays, and that leaving it unanswered ends the upload failed with the reason on its first step.
+  Why here:  The plan of a large folder takes tens of seconds only on a real light client over a real network; the specs run the plan in milliseconds, so only a real node shows whether the planning still shortens the time the person has.
+  Setup:     The build and test page of PT-IX-13c-1 with a Helios light client as the Ethereum node (Your own servers left empty), and a folder of three hundred files of 24,000 bytes each to upload under a unique name.
+  Steps:     1. Press the upload button and note when the page shows "Waiting for your confirmation". 2. Note when the sheet opens, and read it for fifty seconds before pressing Sign all. 3. Press Sign all and wait for the upload to end. 4. Start the same upload under another name and leave the sheet unanswered until it closes. 5. Read uploadStatus and orivon://report.
+  Expected:  Step 1: the page shows awaiting confirmation within a second of the press, before the plan is finished. Step 2: the sheet is still open after fifty seconds of reading, and its rows match the series. Step 3: the signatures are made and the upload ends done. Step 4: the sheet closes by itself after about a minute. Step 5: the state is failed, the first step is failed with "the confirmation was not answered in time, so nothing was signed or sent", every other step is skipped, and the account's nonce has not moved.
+  Failure:   A sheet that closes under the person before a minute has passed, or a signature made and nothing sent after Sign all: the planning was taken from the time of the sheet. A transaction sent in step 4: a series was sent that the person did not confirm.
+  Evidence:  The page's printed states with their times, a screenshot of the sheet after fifty seconds, the report text and the explorer's nonce before and after
+  Status:    open
+````
+
+````
+PT-IXF-13c-3  On a rollup the sheet's fee is the gas alone and says the data fee is extra, and a name ending in .gz or a file too large for a series is refused in plain words
+  Added:     2026-11-06, IXF-13c, branch wip/int-ixf-13c
+  Check:     That the sheet of an upload on Base Sepolia shows the fee as for gas and a Data fee row saying more is charged on top, that the account is charged more than the fee shown, that a name ending in .gz is refused unless gzip is asked, and that a 720,000-byte file is called too large to store, not a matter of parts.
+  Why here:  The data fee of a rollup is charged by the chain from the posted calldata and Ethereum's fee at that moment; only a real rollup shows the size of what the sheet leaves out, and a person reads the refusal words only in a real window and in the report.
+  Setup:     The build and test page of PT-IX-13c-1 on a Windows and a macOS computer, with a Base Sepolia execution server as the Ethereum node and a funded throwaway Account there.
+  Steps:     1. Upload a 60,000-byte file and read the Fee and Data fee rows of the sheet before pressing Sign all. 2. Read the account's balance before and after the upload ends, and add up the fee of each transaction on the explorer. 3. Try to upload backup.tar.gz of 100 bytes without gzip, then with gzip. 4. Try to upload a 720,000-byte file of random bytes, then one of 700,000. 5. Open orivon://report.
+  Expected:  Step 1: the Fee row reads "up to ... ETH in all for gas" and a Data fee row reads "Extra: this network charges for the data these carry on top of the fee above". Step 2: the balance fell by more than the Fee row's amount, the difference being the rollup's data fee. Step 3: the first is refused as invalid and the second stores backup.tar.gz.gz. Step 4: the first is refused as limit and the report says "this file is too large to store here" and names about 700,000 bytes; the second opens a sheet. Step 5: the lines of the refusals, with their reasons.
+  Failure:   A sheet on Base Sepolia reading "up to ... in all" with no Data fee row: the fee is promised as a bound it is not. A refusal that says to store the file in parts: the figure and the words are for a folder, not one file.
+  Evidence:  A screenshot of the sheet on each system, the balances and the explorer's fees, and the report text
+  Status:    open
+````

@@ -15,6 +15,7 @@ const SITE = 'https://bisq.eth'
 const NOW_MS = 1_793_353_600_000
 const registry = createStandardRegistry(OFFICIAL_MODULES)
 const ctx: ProviderContext = { depth: 1, deadlineAt: NOW_MS + 60_000, signal: new AbortController().signal }
+const ADDRESS = '0x9858EfFD232B4033E47d90003D41EC34EcaEda94'
 
 type Call = Parameters<StandardRouter['callInternal']>
 const hex = (bytes: Uint8Array): string => Buffer.from(bytes).toString('hex')
@@ -28,8 +29,10 @@ interface Options {
   receipt?: (hash: string, step: number) => { status: number | null } | null
   /** Fails the send of the step at this index with the given error code. */
   failSend?: (step: number) => string | undefined
-  /** Fails the person's confirmation. */
+  /** Answers the person's confirmation (a rejection, or a sheet still open), in place of signing. */
   sign?: (transactions: unknown[]) => Promise<unknown>
+  /** The address the wallet gives a site, by the site the call serves; one account for every site by default. */
+  addressOf?: (site: string | undefined) => string
   delayMs?: number
   deps?: Partial<EthfsNodeDeps>
 }
@@ -47,7 +50,8 @@ function rig (options: Options = {}) {
   const reader = chain.reader()
 
   async function answer (...call: Call): Promise<unknown> {
-    const [, code, fn, args] = call
+    const [, code, fn, args, callOptions] = call
+    if (code === 'ETH_0_1' && fn === 'getAddresses') return [(options.addressOf ?? (() => ADDRESS))((callOptions.parent as { onBehalfOf?: string } | undefined)?.onBehalfOf)]
     if (code === 'ETH_0_1') {
       if (options.sign !== undefined) return await options.sign(args[0] as unknown[])
       return (args[0] as PlannedTransaction[]).map((tx) => {
@@ -116,6 +120,7 @@ const finished = async (call: (fn: string, ...args: unknown[]) => Promise<any>, 
   await vi.waitFor(async () => {
     progress = await call('uploadStatus', id)
     expect(progress.state).not.toBe('sending')
+    expect(progress.state).not.toBe('awaiting-confirmation')
   })
   return progress
 }
@@ -150,6 +155,21 @@ describe('ETHFS_0_1 reads', () => {
     chain.addText(zipped.filename, zipped.content)
     expect(zipped.filename).toBe('app.js.gz')
     expect(new TextDecoder().decode(await call('readFile', 'app.js.gz'))).toBe('compress me, compress me, compress me')
+  })
+
+  it('refuses a file whose base64 undone is more than a call answers as limit, as stored and gunzipped files already are', async () => {
+    const { call, chain, logs } = rig()
+    const big = new Uint8Array(4_500_000).map((_, i) => (i * 7919 + (i >> 8) * 31) % 251 + 1)
+    const stored = upload(big, 'big.bin')
+    expect(stored.content.length).toBe(6_000_000)
+    chain.addText('big.bin', stored.content)
+    expect(await code(call('readFile', 'big.bin'))).toBe('limit')
+    expect(await code(call('readFile', 'big.bin', 'base64'))).toBe('limit')
+    expect(await code(call('readFile', 'big.bin', 'stored'))).toBe('limit')
+    expect(logs.filter((line) => line.includes('refused as limit (too-large)'))).toHaveLength(3)
+    const fits = upload(big.subarray(0, 3_000_000), 'fits.bin')
+    chain.addText('fits.bin', fits.content)
+    expect((await call('readFile', 'fits.bin')).length).toBe(3_000_000)
   })
 
   it('refuses a name no file holds, a malformed name or address, and a file of another wrapping than it is read as, as invalid', async () => {
@@ -237,19 +257,21 @@ describe('ETHFS_0_1 uploads', () => {
     const { call, chain, made, sent } = rig()
     const progress = await call('uploadFile', 'site/hello.txt', new TextEncoder().encode('hello'), { type: 'text/plain' })
     expect(registry.checkResult('ETHFS_0_1', 'uploadFile', progress).ok).toBe(true)
-    expect(progress.state).toBe('sending')
+    expect(progress.state).toBe('awaiting-confirmation')
     expect(progress.chainId).toBe(1)
     expect(progress.steps.map((step: { kind: string }) => step.kind)).toEqual(['chunk', 'file'])
     expect(progress.files).toHaveLength(1)
     expect(progress.files[0]).toMatchObject({ filename: 'site/hello.txt', published: 'new' })
     expect(progress.files[0].url).toBe(`eth://${progress.files[0].pointer}`)
 
-    const signing = made.filter(([, signCode]) => signCode === 'ETH_0_1')
+    const signing = made.filter(([, signCode, signFn]) => signCode === 'ETH_0_1' && signFn === 'signTransactions')
     expect(signing).toHaveLength(1)
     const [principal, signCode, fn, args, options] = signing[0] as Call
     expect([principal, signCode, fn]).toEqual([ETHFS_PRINCIPAL, 'ETH_0_1', 'signTransactions'])
     expect((args[0] as unknown[])).toHaveLength(2)
-    expect(options.parent).toMatchObject({ caller: SITE, onBehalfOf: SITE, sender: 4 })
+    // The sheet is asked by a call of its own, for the site and the tab: it takes no deadline from the call that planned the series.
+    expect(options).toMatchObject({ onBehalfOf: SITE, sender: 4 })
+    expect(options.parent).toBeUndefined()
     expect(registry.checkCall('ETH_0_1', 'signTransactions', args).ok).toBe(true)
 
     const done = await finished(call, progress.id)
@@ -273,6 +295,8 @@ describe('ETHFS_0_1 uploads', () => {
     }
     for (const each of made) expect(each[0]).toBe(ETHFS_PRINCIPAL)
     expect(new Set(made.map((each) => each[1]))).toEqual(new Set(['ETH_NET_0_1', 'ETH_0_1']))
+    // Of the wallet the node asks the address a series is signed from, and the series: nothing else.
+    expect(made.filter(([, netCode]) => netCode === 'ETH_0_1').map(([, , fn]) => fn).sort()).toEqual(['getAddresses', 'signTransactions'])
   })
 
   it('stores a folder of two files with a manifest each, one signature for all, and reads it back', async () => {
@@ -282,7 +306,8 @@ describe('ETHFS_0_1 uploads', () => {
       { path: 'css/app.css', bytes: new TextEncoder().encode('body{}'), type: 'text/css' }
     ])
     expect(registry.checkResult('ETHFS_0_1', 'uploadFolder', progress).ok).toBe(true)
-    expect(made.filter(([, signCode]) => signCode === 'ETH_0_1')).toHaveLength(1)
+    await finished(call, progress.id)
+    expect(made.filter(([, signCode, signFn]) => signCode === 'ETH_0_1' && signFn === 'signTransactions')).toHaveLength(1)
     expect(progress.steps.filter((step: { kind: string }) => step.kind === 'manifest')).toHaveLength(2)
     expect(progress.files.map((file: { filename: string }) => file.filename)).toEqual(['site/index.html', 'site/css/app.css', 'site/css/.ethfs-folder.json', 'site/.ethfs-folder.json'])
     const done = await finished(call, progress.id)
@@ -298,12 +323,12 @@ describe('ETHFS_0_1 uploads', () => {
     const { call, made } = rig()
     const first = await call('uploadFile', 'same.txt', new TextEncoder().encode('same'))
     await finished(call, first.id)
-    const signs = made.filter(([, signCode]) => signCode === 'ETH_0_1').length
+    const signs = made.filter(([, signCode, signFn]) => signCode === 'ETH_0_1' && signFn === 'signTransactions').length
     const again = await call('uploadFile', 'same.txt', new TextEncoder().encode('same'))
     expect(again.state).toBe('nothing-to-send')
     expect(again.steps).toEqual([])
     expect(again.files[0].published).toBe('already')
-    expect(made.filter(([, signCode]) => signCode === 'ETH_0_1')).toHaveLength(signs)
+    expect(made.filter(([, signCode, signFn]) => signCode === 'ETH_0_1' && signFn === 'signTransactions')).toHaveLength(signs)
   })
 
   it('refuses a name another file holds, plainly in the report and as invalid to the page', async () => {
@@ -313,24 +338,66 @@ describe('ETHFS_0_1 uploads', () => {
     expect(logs.some((line) => line.includes('(taken)') && line.includes('already holds another file'))).toBe(true)
   })
 
-  it('stores nothing and sends nothing when the person does not confirm', async () => {
-    const { call, chain, sent, made } = rig({ sign: async () => { throw fail('denied', 'no') } })
-    expect(await code(call('uploadFile', 'no.txt', new TextEncoder().encode('no')))).toBe('denied')
+  it('stores nothing and sends nothing when the person does not confirm, and ends the upload cancelled', async () => {
+    const { call, chain, sent, made, logs } = rig({ sign: async () => { throw fail('denied', 'no') } })
+    const progress = await call('uploadFile', 'no.txt', new TextEncoder().encode('no'))
+    expect(progress.state).toBe('awaiting-confirmation')
+    const ended = await finished(call, progress.id)
+    expect(ended.state).toBe('cancelled')
+    expect(ended.steps.map((step: { state: string }) => step.state)).toEqual(['skipped', 'skipped'])
+    expect(registry.checkResult('ETHFS_0_1', 'uploadStatus', ended).ok).toBe(true)
     expect(sent).toEqual([])
     expect(chain.files.size).toBe(0)
     expect(made.some(([, , fn]) => fn === 'sendRawTransaction')).toBe(false)
+    expect(logs.some((line) => line.includes('was not confirmed'))).toBe(true)
   })
 
-  it('refuses a wallet that answers other than one signed transaction for each planned one', async () => {
+  it('ends failed, with nothing sent, for a wallet that answers other than one signed transaction for each planned one', async () => {
     const { call, sent } = rig({ sign: async () => [new Uint8Array([1])] })
-    expect(await code(call('uploadFile', 'a.txt', new TextEncoder().encode('a')))).toBe('unavailable')
+    const progress = await call('uploadFile', 'a.txt', new TextEncoder().encode('a'))
+    const ended = await finished(call, progress.id)
+    expect(ended.state).toBe('failed')
+    expect(ended.steps[0].error).toContain('could not sign')
     expect(sent).toEqual([])
   })
 
-  it('refuses a series that carries more than one confirmation holds, before it asks', async () => {
-    const { call, made } = rig()
+  it('answers the call before the person has confirmed, so the sheet has the time of a sheet and not what planning left', async () => {
+    let confirm: (signed: unknown) => void = () => {}
+    const { call, sent, made } = rig({ sign: async (transactions) => await new Promise((resolve) => { confirm = () => { resolve(transactions.map((_, i) => Uint8Array.of(0xf8, 0, i + 1))) } }) })
+    const progress = await call('uploadFile', 'late.txt', new TextEncoder().encode('late'))
+    expect(progress.state).toBe('awaiting-confirmation')
+    expect((await call('uploadStatus', progress.id)).state).toBe('awaiting-confirmation')
+    expect(sent).toEqual([])
+    expect(made.filter(([, , fn]) => fn === 'signTransactions')).toHaveLength(1)
+    expect(await call('uploadCancel', progress.id)).toBe(true)
+    confirm(undefined)
+    expect((await call('uploadStatus', progress.id)).state).toBe('cancelled')
+    expect(sent).toEqual([])
+  })
+
+  it('refuses a series that carries more than one confirmation holds, before it asks, and calls a single file too large and not a matter of parts', async () => {
+    const { call, made, logs } = rig()
     expect(await code(call('uploadFile', 'big.bin', new Uint8Array(800_000).map((_, i) => (i * 13) % 250 + 1)))).toBe('limit')
-    expect(made.some(([, signCode]) => signCode === 'ETH_0_1')).toBe(false)
+    expect(made.some(([, signCode, fn]) => signCode === 'ETH_0_1' && fn === 'signTransactions')).toBe(false)
+    const line = logs.find((each) => each.includes('refused as limit')) ?? ''
+    expect(line).toContain('this file is too large to store here')
+    expect(line).toContain('about 700,000 bytes')
+    expect(line).not.toContain('in parts')
+  })
+
+  it('stores a file of 700,000 bytes that does not compress, and refuses one of 720,000, so the figure it states is the real one', async () => {
+    const noisy = (size: number): Uint8Array => new Uint8Array(size).map((_, i) => (i * 7919 + (i >> 8) * 31) % 251 + 1)
+    const fits = rig()
+    expect((await fits.call('uploadFile', 'fits.bin', noisy(700_000))).state).toBe('awaiting-confirmation')
+    const over = rig()
+    expect(await code(over.call('uploadFile', 'over.bin', noisy(720_000)))).toBe('limit')
+  })
+
+  it('tells a folder that is too large to store the files in parts', async () => {
+    const { call, logs } = rig()
+    const files = [0, 1].map((n) => ({ path: `f${String(n)}.bin`, bytes: new Uint8Array(400_000).map((_, i) => (i * 13 + n) % 250 + 1) }))
+    expect(await code(call('uploadFolder', 'site', files))).toBe('limit')
+    expect(logs.find((each) => each.includes('refused as limit'))).toContain('store the files in parts')
   })
 
   it('stops at a step that fails, says why in plain words, skips the rest, and puts a line in the report', async () => {
@@ -362,7 +429,7 @@ describe('ETHFS_0_1 uploads', () => {
   it('cancels the transactions not yet sent, and says so once', async () => {
     const { call, sent } = rig({ receipt: () => null })
     const progress = await call('uploadFile', 'a.txt', new TextEncoder().encode('a'))
-    await vi.waitFor(() => { expect(sent).toHaveLength(1) })
+    await vi.waitFor(async () => { expect((await call('uploadStatus', progress.id)).steps[0].state).toBe('sent') })
     expect(await call('uploadCancel', progress.id)).toBe(true)
     const status = await call('uploadStatus', progress.id)
     expect(status.state).toBe('cancelled')
@@ -381,18 +448,90 @@ describe('ETHFS_0_1 uploads', () => {
     expect(await code(mine.call('uploadStatus', progress.id))).toBe('invalid')
     mine.setParties({ caller: SITE, sender: 4 })
     expect(await code(mine.call('uploadStatus', 'no-such-id'))).toBe('invalid')
-    expect((await mine.call('uploadStatus', progress.id)).state).toBe('sending')
+    await vi.waitFor(async () => { expect((await mine.call('uploadStatus', progress.id)).state).toBe('sending') })
     await mine.call('uploadCancel', progress.id)
   })
 
-  it('lets one site send three uploads at once and refuses the fourth until one ends', async () => {
-    const { call } = rig({ receipt: () => null })
-    const ids: string[] = []
-    for (const name of ['a', 'b', 'c']) ids.push((await call('uploadFile', `${name}.txt`, new TextEncoder().encode(name))).id)
-    expect(await code(call('uploadFile', 'd.txt', new TextEncoder().encode('d')))).toBe('limit')
-    await call('uploadCancel', ids[0])
-    const fourth = await call('uploadFile', 'd.txt', new TextEncoder().encode('d'))
-    ids.push(fourth.id)
-    for (const id of ids) await call('uploadCancel', id)
+  it('lets one account store one series at a time: a second upload is refused while the first awaits its confirmation or is being sent, and signs no nonce the first holds', async () => {
+    const { call, made } = rig({ receipt: () => null })
+    const signs = (): number => made.filter(([, , fn]) => fn === 'signTransactions').length
+    const first = await call('uploadFile', 'a.txt', new TextEncoder().encode('a'))
+    expect(await code(call('uploadFile', 'b.txt', new TextEncoder().encode('b')))).toBe('limit')
+    expect(await code(call('uploadFolder', 'site', [{ path: 'c.txt', bytes: new TextEncoder().encode('c') }]))).toBe('limit')
+    await vi.waitFor(() => { expect(made.some(([, , fn]) => fn === 'sendRawTransaction')).toBe(true) })
+    expect((await call('uploadStatus', first.id)).state).toBe('sending')
+    expect(await code(call('uploadFile', 'b.txt', new TextEncoder().encode('b')))).toBe('limit')
+    expect(signs()).toBe(1)
+    await call('uploadCancel', first.id)
+    const second = await call('uploadFile', 'b.txt', new TextEncoder().encode('b'))
+    expect(second.state).toBe('awaiting-confirmation')
+    expect(signs()).toBeGreaterThanOrEqual(1)
+    await call('uploadCancel', second.id)
+  })
+
+  it('refuses two calls that plan at once for one account, so only the first signs, however the two interleave', async () => {
+    const { call, made } = rig({ delayMs: 2, receipt: () => null })
+    const results = await Promise.allSettled([
+      call('uploadFile', 'a.txt', new TextEncoder().encode('a')),
+      call('uploadFile', 'b.txt', new TextEncoder().encode('b'))
+    ])
+    expect(results.map((each) => each.status).sort()).toEqual(['fulfilled', 'rejected'])
+    expect((results.find((each) => each.status === 'rejected') as PromiseRejectedResult).reason).toMatchObject({ code: 'limit' })
+    const fulfilled = results.find((each) => each.status === 'fulfilled') as PromiseFulfilledResult<{ id: string }>
+    await vi.waitFor(() => { expect(made.filter(([, , fn]) => fn === 'signTransactions')).toHaveLength(1) })
+    await call('uploadCancel', fulfilled.value.id)
+  })
+
+  it('holds the account for every site that shares it, and for no other: two sites on one address wait for each other, two addresses do not', async () => {
+    const other = 'https://other.example'
+    const shared = rig({ receipt: () => null })
+    const first = await shared.call('uploadFile', 'a.txt', new TextEncoder().encode('a'))
+    shared.setParties({ caller: other, sender: 5 })
+    expect(await code(shared.call('uploadFile', 'b.txt', new TextEncoder().encode('b')))).toBe('limit')
+    shared.setParties({ caller: SITE, sender: 4 })
+    await shared.call('uploadCancel', first.id)
+    const apart = rig({ receipt: () => null, addressOf: (site) => site === SITE ? ADDRESS : '0x00000000000000000000000000000000000000AA' })
+    const mine = await apart.call('uploadFile', 'a.txt', new TextEncoder().encode('a'))
+    apart.setParties({ caller: other, sender: 5 })
+    const theirs = await apart.call('uploadFile', 'b.txt', new TextEncoder().encode('b'))
+    expect(theirs.state).toBe('awaiting-confirmation')
+    await apart.call('uploadCancel', theirs.id)
+    apart.setParties({ caller: SITE, sender: 4 })
+    await apart.call('uploadCancel', mine.id)
+  })
+
+  it('frees the account when the upload ends however it ends, and refuses the next one with no plan when the wallet names no address', async () => {
+    const declined = rig({ sign: async () => { throw fail('denied', 'no') } })
+    const first = await declined.call('uploadFile', 'a.txt', new TextEncoder().encode('a'))
+    await finished(declined.call, first.id)
+    expect((await declined.call('uploadFile', 'b.txt', new TextEncoder().encode('b'))).state).toBe('awaiting-confirmation')
+    const nameless = rig({ addressOf: () => 'not an address' })
+    expect(await code(nameless.call('uploadFile', 'a.txt', new TextEncoder().encode('a')))).toBe('unavailable')
+    expect(nameless.made.some(([, , fn]) => fn === 'signTransactions')).toBe(false)
+  })
+
+  it('stores a name ending in .gz only when asked to gzip it, and refuses it plainly otherwise', async () => {
+    const { call, made, logs } = rig()
+    expect(await code(call('uploadFile', 'backup.tar.gz', new Uint8Array([0x1f, 0x8b, 8, 0, 0])))).toBe('invalid')
+    expect(await code(call('uploadFile', 'notes.gz', new TextEncoder().encode('plain text'), { gzip: false }))).toBe('invalid')
+    const line = logs.find((each) => each.includes('refused as invalid (bad-name)')) ?? ''
+    expect(line).toContain('ends in .gz')
+    expect(line).toContain('pick another name')
+    expect(line).toContain('gzip')
+    expect(made.some(([, , fn]) => fn === 'signTransactions')).toBe(false)
+    const zipped = await call('uploadFile', 'notes.gz', new TextEncoder().encode('plain text, plain text, plain text'), { gzip: true })
+    expect(zipped.files[0].filename).toBe('notes.gz.gz')
+    await finished(call, zipped.id)
+    expect(new TextDecoder().decode(await call('readFile', 'notes.gz.gz'))).toBe('plain text, plain text, plain text')
+    const named = await call('uploadFile', 'backup.tgz', new Uint8Array([0x1f, 0x8b, 8, 0, 0]))
+    await finished(call, named.id)
+    expect(Array.from(await call('readFile', 'backup.tgz'))).toEqual([0x1f, 0x8b, 8, 0, 0])
+  })
+
+  it('refuses a folder with a path ending in .gz, which it would store without compression, before any plan', async () => {
+    const { call, made, logs } = rig()
+    expect(await code(call('uploadFolder', 'site', [{ path: 'index.html', bytes: new TextEncoder().encode('<h1/>') }, { path: 'data/app.js.gz', bytes: new Uint8Array([0x1f, 0x8b]) }]))).toBe('invalid')
+    expect(logs.find((each) => each.includes('bad-name'))).toContain('data/app.js.gz ends in .gz')
+    expect(made).toEqual([])
   })
 })

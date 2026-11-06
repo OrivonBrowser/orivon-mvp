@@ -366,10 +366,13 @@ that tunnel.
   answers at most 4 MiB: a filename answers the file as its uploader stored it (base64 undone, gunzipped for `.gz`), a pointer or an
   `eth://` address answers the stored text, or the bytes of its base64 when asked. A name no file holds, a pointer that is not one and
   a chain without the FileStore (Hoodi) are `invalid`; a node that answers other bytes is `unavailable`. `uploadFile` and
-  `uploadFolder` plan everything first, draw ONE sheet for the whole series, and on Confirm sign exactly those transactions with
-  `ETH_0_1.signTransactions`; the call answers the progress (`sending`, with a step for each transaction, or `nothing-to-send` when the chain
-  holds it all) and the browser sends the series in the background, each transaction after the one before was mined. `uploadStatus` and
-  `uploadCancel` answer to the site that started the upload only. A folder keeps a `.ethfs-folder.json` beside its entries, for each
+  `uploadFolder` plan everything first and answer the progress (`awaiting-confirmation`, with a step for each transaction, or `nothing-to-send` when
+  the chain holds it all). The record that answer describes then draws ONE sheet for the whole series, with the time a sheet has whatever the plan
+  took, and on Confirm signs exactly those transactions with `ETH_0_1.signTransactions` and sends them in the background, each after the one before
+  was mined (`sending`); a rejection leaves it `cancelled` and a wallet that cannot sign leaves it `failed`, with nothing sent. One account holds one
+  series at a time, from its sheet to its last transaction, because the series takes the account's next nonces: the node asks the wallet for the
+  address it signs from (`ETH_0_1.getAddresses`, the only other call it makes of the wallet) and refuses another upload from it with `limit`.
+  `uploadStatus` and `uploadCancel` answer to the site that started the upload only. A folder keeps a `.ethfs-folder.json` beside its entries, for each
   folder. An upload is held in memory: a quit loses the record, not what was sent.
 - **`NAMES_0_1`** serves the `.eth` namespace while the ENS row of the person's registry is on: `resolve` asks the verifier host for the name's records, read as a load of
   the name reads them, so they come through the person's Ethereum nodes with the same CCIP-Read fence, and it answers

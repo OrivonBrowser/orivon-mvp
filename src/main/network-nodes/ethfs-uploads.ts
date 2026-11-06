@@ -1,12 +1,15 @@
-// The uploads the EthFS node has signed and is sending: one record per signed series, kept in memory while the browser runs. A series is sent
-// in the order it was signed, each transaction after the one before was mined, because a file is only created once its chunks exist. The
-// record is what `uploadStatus` answers, with a plain reason for a step that failed, and what a report of the problem reads (the log line).
+// The uploads the EthFS node is signing and sending: one record per series, kept in memory while the browser runs. The record exists as soon as
+// the series is planned and the person is asked for it in the background, so the call that started it answers at once and the sheet has the
+// time a sheet has, whatever the planning took. A signed series is sent in the order it was signed, each transaction after the one before was
+// mined, because a file is only created once its chunks exist. One series at a time holds a signing address: its nonces follow one another from
+// the account's next one, so a second series from the same address would sign the nonces the first still holds. The record is what `uploadStatus`
+// answers, with a plain reason for a step that failed, and what a report of the problem reads (the log line).
 
 import { randomUUID } from 'node:crypto'
 
 export type StepKind = 'chunk' | 'file' | 'manifest'
 export type StepState = 'waiting' | 'sent' | 'mined' | 'failed' | 'skipped'
-export type UploadState = 'sending' | 'done' | 'failed' | 'cancelled' | 'nothing-to-send'
+export type UploadState = 'awaiting-confirmation' | 'sending' | 'done' | 'failed' | 'cancelled' | 'nothing-to-send'
 
 export interface UploadStep {
   readonly kind: StepKind
@@ -49,10 +52,12 @@ export interface UploadWire {
 
 export interface UploadStart {
   readonly chainId: number
+  /** Whose nonces the series signs, as the node spells the account on this chain: while the series is awaiting confirmation or sending, no other series is let start for it. */
+  readonly signer: string
   readonly files: readonly UploadFile[]
   readonly steps: readonly { readonly kind: StepKind, readonly pointer: string }[]
-  /** The signed transactions, one for each step, in order. */
-  readonly raw: readonly Uint8Array[]
+  /** Asks the person once and answers the signed transactions, one for each step, in order. It ends when `signal` fires. */
+  readonly sign: (signal: AbortSignal) => Promise<readonly Uint8Array[]>
   readonly wire: UploadWire
 }
 
@@ -64,8 +69,7 @@ export interface UploadStoreOptions {
 
 const POLL_MS = 2_000
 const MINE_TIMEOUT_MS = 15 * 60_000
-/** Series one site has running, and records one site keeps, finished or not. */
-export const MAX_RUNNING_PER_OWNER = 3
+/** Records one site keeps, finished or not. */
 export const MAX_KEPT_PER_OWNER = 16
 /** A finished record is kept this long for `uploadStatus`. */
 const KEPT_MS = 60 * 60_000
@@ -73,6 +77,7 @@ const KEPT_MS = 60 * 60_000
 interface Job {
   readonly id: string
   readonly owner: string
+  readonly signer: string | undefined
   readonly chainId: number
   readonly files: readonly UploadFile[]
   readonly steps: UploadStep[]
@@ -93,12 +98,24 @@ export function plainReason (error: unknown): string {
   }
 }
 
+/** Why the series was not signed, in words a person can act on; undefined when the person did not confirm it, which is no fault. */
+export function unsignedReason (error: unknown): string | undefined {
+  const code = typeof error === 'object' && error !== null ? (error as { code?: unknown }).code : undefined
+  switch (code) {
+    case 'denied':
+    case 'closed': return undefined
+    case 'timeout': return 'the confirmation was not answered in time, so nothing was signed or sent'
+    default: return 'the wallet could not sign the series, so nothing was sent'
+  }
+}
+
 export function createUploadStore (ports: UploadPorts, options: UploadStoreOptions = {}): {
   readonly start: (owner: string, start: UploadStart) => UploadProgress
   readonly finished: (owner: string, chainId: number, files: readonly UploadFile[]) => UploadProgress
   readonly status: (owner: string, id: string) => UploadProgress | undefined
   readonly cancel: (owner: string, id: string) => boolean | undefined
-  readonly running: (owner: string) => number
+  /** Whether a series for `signer` is awaiting its confirmation or being sent. */
+  readonly holds: (signer: string) => boolean
   readonly kept: (owner: string) => number
 } {
   const jobs = new Map<string, Job>()
@@ -119,6 +136,8 @@ export function createUploadStore (ports: UploadPorts, options: UploadStoreOptio
   }
 
   const ownedBy = (owner: string): Job[] => [...jobs.values()].filter((job) => job.owner === owner)
+
+  const inFlight = (job: Job): boolean => job.state === 'awaiting-confirmation' || job.state === 'sending'
 
   function conclude (job: Job, state: UploadState): void {
     job.state = state
@@ -150,9 +169,32 @@ export function createUploadStore (ports: UploadPorts, options: UploadStoreOptio
     }
   }
 
-  async function run (job: Job, start: UploadStart): Promise<void> {
-    const { wire, raw } = start
+  /** The signed series once the person confirmed it; undefined when it ended instead, with the record concluded. */
+  async function signed (job: Job, start: UploadStart): Promise<readonly Uint8Array[] | undefined> {
     try {
+      const raw = await start.sign(job.abort.signal)
+      job.abort.signal.throwIfAborted()
+      if (raw.length !== job.steps.length) throw new Error('the wallet signed another number of transactions than were planned')
+      return raw
+    } catch (error) {
+      if (job.abort.signal.aborted) throw error
+      const reason = unsignedReason(error)
+      if (reason === undefined) {
+        ports.log(`ethfs: upload ${job.id.slice(0, 8)} was not confirmed, so nothing was signed or sent`)
+        conclude(job, 'cancelled')
+      } else {
+        failStep(job, 0, reason)
+      }
+      return undefined
+    }
+  }
+
+  async function run (job: Job, start: UploadStart): Promise<void> {
+    const { wire } = start
+    try {
+      const raw = await signed(job, start)
+      if (raw === undefined) return
+      job.state = 'sending'
       for (const [at, step] of job.steps.entries()) {
         job.abort.signal.throwIfAborted()
         let hash: string
@@ -200,11 +242,12 @@ export function createUploadStore (ports: UploadPorts, options: UploadStoreOptio
       const job: Job = {
         id: randomUUID(),
         owner,
+        signer: start.signer,
         chainId: start.chainId,
         files: start.files,
         steps: start.steps.map((step) => ({ kind: step.kind, pointer: step.pointer, hash: null, state: 'waiting', error: null })),
         abort: new AbortController(),
-        state: 'sending',
+        state: 'awaiting-confirmation',
         finishedAt: undefined
       }
       jobs.set(job.id, job)
@@ -213,7 +256,7 @@ export function createUploadStore (ports: UploadPorts, options: UploadStoreOptio
     },
     finished (owner, chainId, files) {
       sweep()
-      const job: Job = { id: randomUUID(), owner, chainId, files, steps: [], abort: new AbortController(), state: 'nothing-to-send', finishedAt: ports.now() }
+      const job: Job = { id: randomUUID(), owner, signer: undefined, chainId, files, steps: [], abort: new AbortController(), state: 'nothing-to-send', finishedAt: ports.now() }
       jobs.set(job.id, job)
       return progressOf(job)
     },
@@ -225,15 +268,12 @@ export function createUploadStore (ports: UploadPorts, options: UploadStoreOptio
     cancel: (owner, id) => {
       const job = jobs.get(id)
       if (job === undefined || job.owner !== owner) return undefined
-      if (job.state !== 'sending') return false
+      if (!inFlight(job)) return false
       conclude(job, 'cancelled')
       job.abort.abort()
       return true
     },
-    running: (owner) => {
-      sweep()
-      return ownedBy(owner).filter((job) => job.state === 'sending').length
-    },
+    holds: (signer) => [...jobs.values()].some((job) => job.signer === signer && inFlight(job)),
     kept: (owner) => {
       sweep()
       return ownedBy(owner).length
