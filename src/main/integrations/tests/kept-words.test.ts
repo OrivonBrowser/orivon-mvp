@@ -55,8 +55,8 @@ describe('why a site\'s own integration does not run while a record holds it', (
     expect(onTheFlyHeldWords({ records: 1, rows: false, bundle: true }, false)).not.toContain('Adding it to the browser')
   })
 
-  it('promises no way out when a kept row of installed.json holds it too, or no record does', () => {
-    for (const hold of [{ records: 1, rows: true, bundle: false }, { records: 0, rows: true, bundle: false }]) {
+  it('promises no way out when a kept row of installed.json holds it too, or no record that names the site does', () => {
+    for (const hold of [{ records: 1, rows: true, bundle: false }, { records: 0, rows: true, bundle: false }, { records: 0, rows: false, bundle: false }]) {
       const words = onTheFlyHeldWords(hold, true)
       expect(words).toContain('The record stays until a version of Orivon that can read it changes it.')
       expect(words).not.toContain('set the record aside')

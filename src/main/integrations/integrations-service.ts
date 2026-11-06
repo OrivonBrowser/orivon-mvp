@@ -104,7 +104,7 @@ export interface IntegrationsService {
   setAsideKept: (origin: string, around?: SetAsideAround) => SetAsideResult
   /** The copies of grants.json that earlier set-asides kept, the newest first. */
   setAsideCopies: () => readonly SetAsideCopy[]
-  /** Whether only records of grants.json hold the id `<origin>#<declarationId>`: no kept row of installed.json does, so setting the records aside frees it. */
+  /** Whether setting aside the records that name the site frees the id `<origin>#<declarationId>`: one of them holds it, and no kept row of installed.json, other record or record that names no site does. */
   keptHoldsAlone: (id: string) => boolean
   /** What the person accepted for each installed integration. In a private session it changes in memory only. */
   readonly grants: GrantStore
@@ -301,10 +301,10 @@ export function createIntegrationsService (options: IntegrationsOptions): Integr
     keptSites: () => grants.keptSites(),
     keptHoldsAlone: (id) => {
       const origin = id.slice(0, Math.max(0, id.indexOf('#')))
-      const principal = `integration:${id}`
+      const principal = `integration:${id}` as Principal
       const rows = store.unreadPrincipalsOf(origin)
-      const records = grants.unreadPrincipalsOf(origin)
-      return (records.unnamed || records.principals.includes(principal as Principal)) && !(store.unreadIds.has(id) || rows.unnamed || rows.principals.includes(principal))
+      const named = grants.keptNamingFor(origin).some((kept) => kept.unnamed || kept.principals.includes(principal))
+      return named && !grants.heldBesides(origin, principal) && !(store.unreadIds.has(id) || rows.unnamed || rows.principals.includes(principal))
     },
     setAsideCopies: () => grants.setAsideCopies(),
     setAsideKept: (origin, around = {}) => {

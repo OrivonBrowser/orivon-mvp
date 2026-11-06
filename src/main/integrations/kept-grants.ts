@@ -1,10 +1,11 @@
 // What a person is shown of the records a build cannot read in grants.json, and the copy a set-aside keeps of the file before it writes: the sites the records
 // are kept for, what each names, the copies already made, and a write that is proved by reading it back. The store (`grant-store.ts`) holds the records.
-import { closeSync, fsyncSync, openSync, readFileSync, readdirSync, unlinkSync, writeSync } from 'node:fs'
+import { readFileSync, readdirSync, unlinkSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { isolationKeyFromUrl } from '../../broker/policy/origin.js'
 import { parsePrincipal } from '../../broker/policy/principal.js'
 import type { Principal } from '../../broker/policy/principal.js'
+import { writeCopy } from './stored-file.js'
 import type { UnreadGrant } from './unread-grants.js'
 
 /** A site that records this build cannot read are kept for: how many, whether one of them says it runs from a bundle of the site's files, and the other sites those records name. */
@@ -36,8 +37,11 @@ const MAX_COPIES_LISTED = 50
 /** The file name of the copy a set-aside made at the moment `at`. */
 export const setAsideCopyName = (at: number): string => `grants.set-aside-${String(at)}.json`
 
-/** Whether a record this build cannot read is kept for the site `origin`: it names the site, or names none and so is held for every site. A readable record past the cap is not one. */
-export const heldFor = (kept: { readonly origins: readonly string[], readonly past?: true }, origin: string): boolean => kept.past !== true && (kept.origins.length === 0 || kept.origins.includes(origin))
+/**
+ * Whether a record this build cannot read is kept for the site `origin`: it names the site. A record that names no site is kept for none, so no card lists it and no
+ * set-aside takes it, and it holds every site as long as it stays. A readable record past the cap is not one either.
+ */
+export const namesSite = (kept: { readonly origins: readonly string[], readonly past?: true }, origin: string): boolean => kept.past !== true && kept.origins.includes(origin)
 
 /** The sites the records are kept for, by the origin the registry spells, in that order. A record that names two sites is counted for each, and each lists the other. */
 export function keptSitesOf (unread: readonly UnreadGrant[]): readonly KeptSite[] {
@@ -68,42 +72,21 @@ export function setAsideCopiesIn (folder: string): readonly SetAsideCopy[] {
   }).sort((a, b) => b.at - a.at).slice(0, MAX_COPIES_LISTED)
 }
 
-/** Writes `text` to a new file `path`, which must not exist yet, forces it to disk and reads it back. A copy that cannot be proved is taken away. */
-export function writeNewFileDurably (path: string, text: Buffer): void {
-  const fd = openSync(path, 'wx', 0o600)
-  try {
-    try {
-      writeSync(fd, text)
-      fsyncSync(fd)
-    } finally {
-      closeSync(fd)
-    }
-    if (!readFileSync(path).equals(text)) throw new Error('the copy does not read back as the file')
-  } catch (error) {
-    try {
-      unlinkSync(path)
-    } catch {
-      // The copy stays beside the file, listed with the others.
-    }
-    throw error
-  }
-}
-
 /** Copies the file at `path` beside itself as a set-aside copy made at `at`, forced to disk and read back. Throws `failed`'s error when it cannot; `remove` takes the copy away again. */
 export function copyBeside (path: string, at: number, failed: (message: string) => Error): { readonly copy: string, readonly remove: () => void } {
   const copy = setAsideCopyName(at)
   const copyPath = join(dirname(path), copy)
   try {
-    writeNewFileDurably(copyPath, readFileSync(path))
+    writeCopy(copyPath, readFileSync(path))
   } catch (error) {
     throw failed(`${basename(path)} could not be copied, so nothing was set aside: ${String(error)}`)
   }
   return { copy, remove: () => { try { unlinkSync(copyPath) } catch { /* The copy stays beside the file, listed with the others. */ } } }
 }
 
-/** Whether a record in `unread` that is not kept for the site `besides` still holds `principal`: it names it, or names its site and no principal. */
+/** Whether a record in `unread` that is not kept for the site `besides` still holds `principal`: it names it, or names its site and no principal, or names no site at all and so holds every integration. */
 export function heldBesides (unread: readonly UnreadGrant[], besides: string, principal: Principal): boolean {
   const parsed = parsePrincipal(principal)
   const site = parsed?.kind === 'integration' ? parsed.origin : undefined
-  return site !== undefined && unread.some((kept) => !heldFor(kept, besides) && kept.origins.includes(site) && (kept.unnamed || kept.principals.includes(principal)))
+  return site !== undefined && unread.some((kept) => !namesSite(kept, besides) && (kept.origins.length === 0 || (kept.origins.includes(site) && (kept.unnamed || kept.principals.includes(principal)))))
 }

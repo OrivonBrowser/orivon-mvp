@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { setProblemNoter } from '../../diagnostics/problem-hook.js'
@@ -66,7 +66,7 @@ describe('setting aside the records kept for a site', () => {
     expect(seen.filter((line) => !line.startsWith('grants'))).toEqual([`account ${PRICE}`, `choice ${PRICE}`])
   })
 
-  it('leaves everything as it was, with no copy, when the grants of the principal cannot be taken back', async () => {
+  it('leaves the file as it was, with no copy, and the Account use and choice untouched, when the grants of a principal cannot be taken back', async () => {
     const { userData, integrations } = service([named(ORIGIN, 'price'), named(ORIGIN, 'other')])
     const before = readFileSync(join(userData, 'integrations', 'grants.json'), 'utf8')
     const noted: NewProblem[] = []
@@ -80,6 +80,17 @@ describe('setting aside the records kept for a site', () => {
     expect(integrations.holdsUnreadable(ORIGIN)).toBe(true)
     expect(noted).toHaveLength(1)
     expect(noted[0]).toMatchObject({ area: 'integration', code: 'grants-set-aside-failed', summary: KEPT_SET_ASIDE_FAILED_NOTE })
+  })
+
+  it('keeps the records, takes the copy away and leaves the Account use and choice, but not the grants already taken back, when the file cannot be written', async () => {
+    const { userData, integrations } = service([named(ORIGIN, 'price')])
+    const path = join(userData, 'integrations', 'grants.json')
+    const { seen, deps } = recording(integrations, userData)
+    const breaking: KeptSetAsideDeps = { ...deps, forgetGrants: (principal) => { deps.forgetGrants(principal); rmSync(path); mkdirSync(path) } }
+    expect(await setAsideKept(breaking, ORIGIN, { release: false })).toMatchObject({ ok: false, reason: 'not-saved' })
+    expect(seen).toEqual([`grants ${PRICE} (copy true, file unchanged)`])
+    expect(readdirSync(join(userData, 'integrations')).filter((name) => name.startsWith('grants.set-aside-'))).toEqual([])
+    expect(integrations.holdsUnreadable(ORIGIN)).toBe(true)
   })
 
   it('tells the report of each set-aside in words that name no site, and logs the copy', async () => {
@@ -99,9 +110,38 @@ describe('setting aside the records kept for a site', () => {
     const done = await setAsideKept(recording(integrations, userData, { release: async () => { asked.push('released'); return 'stuck' } }).deps, ORIGIN, { release: true })
     expect(done).toMatchObject({ ok: true, release: 'stuck' })
     expect(asked).toEqual(['released'])
+  })
+
+  it('writes a site down as owed its release when the release is refused, so that a start asks again, and says when it could not', async () => {
+    const refusing = async (): Promise<Release> => { throw new Error('no') }
+    const first = service([named(ORIGIN, 'price')])
+    const owed: string[] = []
+    const written = await setAsideKept({ ...recording(first.integrations, first.userData, { release: refusing }).deps, oweRelease: (site) => { owed.push(site); return true } }, ORIGIN, { release: true })
+    expect(written).toMatchObject({ ok: true, release: 'stuck' })
+    expect(owed).toEqual([ORIGIN])
     const second = service([named(ORIGIN, 'price')])
-    const rejected = await setAsideKept(recording(second.integrations, second.userData, { release: async () => { throw new Error('no') } }).deps, ORIGIN, { release: true })
-    expect(rejected).toMatchObject({ ok: true, release: 'unfinished' })
+    expect(await setAsideKept({ ...recording(second.integrations, second.userData, { release: refusing }).deps, oweRelease: () => false }, ORIGIN, { release: true })).toMatchObject({ ok: true, release: 'unfinished' })
+    const third = service([named(ORIGIN, 'price')])
+    expect(await setAsideKept(recording(third.integrations, third.userData, { release: refusing }).deps, ORIGIN, { release: true })).toMatchObject({ ok: true, release: 'unfinished' })
+  })
+
+  it('lets go of every site whose integration the records freed, the one asked for first, and answers the one that went worst', async () => {
+    const both = `{"principal":"${FAR}","origin":"${ORIGIN}","declarationId":"zzz","type":"teleport"}`
+    const { userData, integrations } = service([both])
+    const asked: string[] = []
+    const answers: Record<string, Release> = { [ORIGIN]: 'released', [OTHER_ORIGIN]: 'stuck' }
+    const { deps } = recording(integrations, userData, { release: async () => 'stays' })
+    const done = await setAsideKept({ ...deps, release: async (site) => { asked.push(site); return answers[site] ?? 'stays' } }, ORIGIN, { release: true })
+    expect(asked).toEqual([ORIGIN, OTHER_ORIGIN])
+    expect(done).toMatchObject({ ok: true, release: 'stuck' })
+  })
+
+  it('lets go of the site of a record that names it and no principal, and of no other', async () => {
+    const { userData, integrations } = service([unnamed(ORIGIN)])
+    const asked: string[] = []
+    const { deps } = recording(integrations, userData)
+    await setAsideKept({ ...deps, release: async (site) => { asked.push(site); return 'released' } }, ORIGIN, { release: true })
+    expect(asked).toEqual([ORIGIN])
   })
 
   it('does not release when the caller does that itself', async () => {
@@ -128,6 +168,29 @@ describe('setting aside the records kept for a site', () => {
     expect(await setAsideKept(deps, ORIGIN, { release: false })).toMatchObject({ ok: true, records: 1, freed: 2 })
     expect(seen.filter((line) => line.startsWith('grants')).map((line) => line.split(' ')[1]).sort()).toEqual([FAR, `integration:${ORIGIN}#zzz`].sort())
     expect(integrations.holdsUnreadable(OTHER_ORIGIN)).toBe(false)
+  })
+
+  it('frees nothing a record that names no site holds, and leaves that record in the file with the integrations of every site it holds', async () => {
+    const { userData, integrations } = service([named(ORIGIN, 'price'), named(OTHER_ORIGIN, 'far'), '{"type":"teleport"}'])
+    const { seen, deps } = recording(integrations, userData)
+    expect(integrations.keptHoldOf(ORIGIN).records).toBe(1)
+    expect(await setAsideKept(deps, ORIGIN, { release: false })).toMatchObject({ ok: true, records: 1, freed: 0 })
+    expect(seen.filter((line) => !line.startsWith('grants'))).toEqual([])
+    expect(seen).toEqual([])
+    expect(readFileSync(join(userData, 'integrations', 'grants.json'), 'utf8')).toContain('"type":"teleport"')
+    expect(integrations.holdsUnreadable(ORIGIN)).toBe(true)
+    expect(integrations.holdsUnreadable(OTHER_ORIGIN)).toBe(true)
+    expect(integrations.keptHoldsAlone(`${OTHER_ORIGIN}#far`)).toBe(false)
+  })
+
+  it('has nothing to set aside for a site that only a record naming no site holds, counts none for it, and changes nothing', async () => {
+    const { userData, integrations } = service(['{"type":"teleport"}'])
+    expect(integrations.keptHoldOf(ORIGIN).records).toBe(0)
+    expect(integrations.keptSites()).toEqual([])
+    expect(integrations.keptHoldsAlone(`${ORIGIN}#price`)).toBe(false)
+    expect(await setAsideKept(recording(integrations, userData).deps, ORIGIN, { release: false })).toEqual({ ok: false, reason: 'unknown-entry' })
+    expect(readFileSync(join(userData, 'integrations', 'grants.json'), 'utf8')).toContain('teleport')
+    expect(readdirSync(join(userData, 'integrations')).filter((name) => name.startsWith('grants.set-aside-'))).toEqual([])
   })
 
   it('keeps a principal another record that does not name the site still holds', async () => {

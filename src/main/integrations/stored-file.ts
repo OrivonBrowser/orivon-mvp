@@ -176,7 +176,7 @@ function isCopyHolding (path: string, prefix: string, name: string, bytes: Buffe
 const isCopyName = (name: string, prefix: string): boolean => name.startsWith(prefix) && /^[0-9A-Za-z_-]*$/.test(name.slice(prefix.length))
 
 /** Writes `bytes` to a file at `copy` that does not exist yet, flushes it to the disk and reads it back; throws EEXIST when the name is taken, and leaves no copy that does not hold the bytes. */
-function writeCopy (copy: string, bytes: Buffer): void {
+export function writeCopy (copy: string, bytes: Buffer): void {
   const fd = openSync(copy, 'wx', 0o600)
   try {
     writeFileSync(fd, bytes)
