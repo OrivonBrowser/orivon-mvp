@@ -114,6 +114,7 @@ export function refusalWords (reason: string, detail?: string): string {
     case 'not-switchable': return 'A payment is never available in a private window.'
     case 'host-running': return 'It is still running for a site. Close that site and try again.'
     case 'not-saved': return 'That change could not be saved.'
+    case 'list-unreadable': return detail ?? 'A file of your integrations cannot be used, so nothing is changed. Open the version of Orivon that can read it, or start with a new list in Health and start Orivon again.'
     case 'unavailable': return 'This cannot be done in this build.'
     case 'failed': return detail ?? 'That could not be done.'
     default: return 'That could not be done.'
@@ -161,8 +162,8 @@ export function problemRows (snapshot: Snapshot): IntegrationRow[] {
   return [...first.values()].sort((a, b) => rank(a) - rank(b))
 }
 
-/** Whether any integration needs the person, or records this version cannot read hold a site's integrations: the sidebar's Health item shows the amber dot. */
-export const needsAttention = (snapshot: Snapshot): boolean => problemRows(snapshot).length > 0 || (snapshot.kept?.length ?? 0) > 0
+/** Whether any integration needs the person, a list it could not use is set aside, or records this version cannot read hold a site's integrations: the sidebar's Health item shows the amber dot. */
+export const needsAttention = (snapshot: Snapshot): boolean => snapshot.blocked !== undefined || problemRows(snapshot).length > 0 || (snapshot.kept?.length ?? 0) > 0
 
 /** What main says after a set-aside beyond the copy: how the release of what the site left behind ended, and whether everything the records held was taken back. */
 export interface SetAsideAfter {

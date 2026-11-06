@@ -7,13 +7,15 @@ checks, keeps and announces every change. The model, the changes and the record'
 
 | File | What it is |
 |---|---|
-| `stored-file.ts` | reads a JSON file of the stores as untrusted text; a file that cannot be used is copied beside itself as `<name>.corrupt` (`<name>.corrupt-<n>` when one is there, so an earlier copy is never overwritten, and a name a folder or a file that cannot be read stands at is passed over) when a store may write over it (the readers that only look never copy), and one over the size limit is left alone; the log gives the name of a parse error and its position, never the text around it; `corruptCopiesOf` lists the copies beside a path, newest first; a file that was found unusable with no copy kept, or too large or unreadable, is blocked for the rest of the run (`isStoredFileBlocked`, `blockedStoredFiles`: it stays blocked, and a store that does not act on `kept` asks before it writes) and is noted for a report once, by its file name, in words that give the way out (restart; then move the file or its oldest copies away) and claim nothing of what a store writes; `copyBeside` keeps one copy of a file under a name the caller gives, leaves the file where it is and takes a copy of the same bytes that already stands as the copy |
+| `stored-file.ts` | reads a JSON file of the stores as untrusted text; a file that cannot be used is copied beside itself as `<name>.corrupt` (`<name>.corrupt-<n>` when one is there, so an earlier copy is never overwritten, and a name a folder or a file that cannot be read stands at is passed over) when a store reads it to keep it (the readers that only look never copy); the store then leaves the file as it is for the run, and one over the size limit is left alone; the log gives the name of a parse error and its position, never the text around it; `corruptCopiesOf` lists the copies beside a path, newest first; a file that was found unusable with no copy kept, or too large or unreadable, is blocked for the rest of the run (`isStoredFileBlocked`, `blockedStoredFiles`: it stays blocked, and a store that does not act on `kept` asks before it writes) and is noted for a report once, by its file name, in words that give the way out (restart; then move the file or its oldest copies away) and claim nothing of what a store writes; `copyBeside` keeps one copy of a file under a name the caller gives, leaves the file where it is and takes a copy of the same bytes that already stands as the copy |
 | `entry-codec.ts` | how a built-in's choices and an installed row are written and read back; an installed row is rebuilt from its pinned declaration and must hash to the hash it carries |
-| `registry-store.ts` | `integrations/builtins.json` and `integrations/installed.json`; `readInstalledNamespacesBeforeReady` for the verifier's start, which drops each row that is off, revoked, reserved or not routable |
+| `registry-store.ts` | `integrations/builtins.json` and `integrations/installed.json`; a file there that cannot be used as a whole is copied and listed in `blockedFiles`, and `save` throws before it writes either file (`records` tells a change that would record something from one that would not); `readInstalledNamespacesBeforeReady` for the verifier's start, which drops each row that is off, revoked, reserved or not routable |
 | `unread-problems.ts` | the notes for `orivon://report` of what the kept rows cost the person: their count, an integration not added because of them, and a Delete that spared a site because of them |
 | `unread-rows.ts` | what `installed.json` holds that this build does not understand: the rows it cannot read (a newer build wrote them, or a hand edit left them), the keys of a row it reads that it does not know, and the keys of the file it does not know, each as the file has it and written back in its place by every save; the sites, ids and principals the unread rows name count as held |
-| `kept-list.ts` | the part of that the wallet's stores share (`keystore-file.ts`, `account-key-pins.ts`, `account-specific-grant.ts`): over a list or an object of records, the items that are not read as written, the keys of a readable one that are not known, and the keys of the file, kept in place by every save; the kept items are never records of the store |
-| `grant-store.ts` | `integrations/grants.json`, the record of what the person accepted, by principal; the records it cannot read are kept as the file has them and only hold (`unread-grants.ts`) |
+| `kept-list.ts` | the part of that the wallet's stores share (`keystore-file.ts`, `account-key-pins.ts`, `account-specific-grant.ts`) and the index of the shared libraries (`libraries/library-index.ts`, for its entries and its `inherited` list): over a list or an object of records, the items that are not read as written, the keys of a readable one that are not known, and the keys of the file, kept in place by every save; the kept items are never records of the store |
+| `grant-store.ts` | `integrations/grants.json`, the record of what the person accepted, by principal; a file that cannot be used as a whole is copied, read as empty and never written over (`blocked`); the records it cannot read are kept as the file has them and only hold (`unread-grants.ts`) |
+| `blocked-lists.ts` | the words of a file of the registry that is there and cannot be used (`blockedWords`: which file, what stops, the two ways out), the card of each file with the cost of a new list (`blockedItem`), the fixed words of its report note (`BLOCKED_SUMMARY`, no path) and `noteBlocked` |
+| `set-aside-list.ts` | "Start with a new list": renames a blocked file to `<name>.set-aside-<time>` once a copy of its bytes is found beside it |
 | `unread-grants.ts` | what `grants.json` holds that this build does not understand, kept by the rules `unread-rows.ts` keeps `installed.json` by: the records it cannot read, the keys of a record it reads that it does not know, and the keys of the file; the sites, principals and bundle a kept record names |
 | `held-principal.ts` | `holdsPrincipal`: whether an integration is held for a principal, installed here or named by a row or a grant record this build cannot read; a site's own integration run on the fly and a Delete's forget of its code grants both ask it |
 | `registry-assembly.ts` | puts the files and the built-ins this build ships together at start-up, and repairs what a hand-edited file would break |
@@ -117,8 +119,23 @@ choice for a built-in this build did not describe this time is kept, so a built-
 declaration reads as exactly one integration by the loader's own reader for pinned manifests, hashes to the hash the row
 carries, and makes the principal and the id the row names; its name and scope come from the declaration and the key.
 Anything else is dropped and counted in the log, never the whole file. A file that is not JSON, or is another
-version, reads as empty and is copied to `<name>.corrupt` first; if no copy can be made, or the file cannot be read, it is
-never written over.
+version, reads as empty and is copied to `<name>.corrupt` first, and is never written over: whether or not a copy could be made, the
+store blocks writes for the run, so the first install or grant does not replace what a newer version of Orivon wrote (and reads whole) or what the
+person could mend. `IntegrationsService.blockedFiles()` lists the files. While one is listed a change answers `list-unreadable` before anything moves
+when it would record something in a file (`RegistryStore.records`: a built-in's place or switch, a row of a kept address); `wouldRefuse` says so without
+making it, which a question that precedes a change asks first (the dashboard in use, a Crypto, a new-tab widget). A change that records nothing is held in
+memory as it always is: a row of a loopback or plain-http address, an extension's row. A removal is refused up front, also when `grants.json` is the one, and
+carries the words (`RemoveResult.words`), so a Delete tells it in its own sentence, with no Try again. An install of a kept address is refused at its plan,
+before the question, with `blockedWords`. `releaseIfLast` and `releaseWithoutTurn` release nothing and forget nothing while any of the files is listed. While
+`installed.json` is listed every site holds something unread and no principal can be told apart, so a Delete spares what it would forget. While
+`builtins.json` is listed the built-ins run as the build ships them, and the words say so. The page shows the words in a banner over every view but
+Health, whose first card has them with a Report this problem button, the report note is made at the start and at each refusal, and the ways out are true:
+the version that wrote the file reads it, and Health's "Start with a new list" (a second press) moves the file to `<name>.set-aside-<time>` after checking
+that a copy of its bytes stands beside it (`set-aside-list.ts`), so the next start finds none. The stores are read once, so this run goes on as it
+was and the card says that a restart is needed; "Show the file" opens the folder through the page's own IPC, which names the file and never a path. No
+grant or choice is made "this time only" for these files: an answer that has to be recorded in one is refused, since an install held in memory would
+leave a row for the next start with no record. A restart sets the file aside again without a second copy (a copy of the same bytes is not made twice), and
+`settlePins` skips every site while the file is not read whole, so the keys pinned for an Account in it are not forgotten.
 
 **A change is kept before it is announced.** `IntegrationsService` writes the files and only then swaps the rows and
 tells the listeners, so a disk that refuses the change (`not-saved`) leaves the registry as it was. Whatever edit is
@@ -307,13 +324,13 @@ leaves them for a site that holds one (the kept row may be that site's own integ
 undo when none was held before, and a Delete spares the files and wallet choices of a principal a kept row names. For a site that holds a kept row a
 Delete names no library (`librariesOf`) and lets go of no shared copy (`sharedLibrariesStep`), and when a row names no principal the wallet step
 forgets the site's own choices and none of its integrations'. A file that cannot be read as a whole, or holds no list of rows, is copied to
-`installed.json.corrupt` and written over.
+`installed.json.corrupt` and left as it is (`blockedFiles`).
 
 **What `grants.json` holds that this build does not understand is kept the same way, and only holds.** `GrantStore` reads the records that hold and
 keeps every other object of the list as the file wrote it (`unread-grants.ts`, over the scan of the file's text and the placement `unread-rows.ts` makes
 for installed.json), however many; a record it reads keeps the keys it does not know, and the file keeps its own, for as long as the record is the one they
 came with (a record written anew, with another declaration or acceptance time, has none, and a record taken out of a write that is taken back is
-written with them again). A file that holds no list of records is copied to `grants.json.corrupt` and written over. A kept record is never one of
+written with them again). A file that holds no list of records is copied to `grants.json.corrupt` and left as it is (`blocked`). A kept record is never one of
 `list()`, `get()` or `stopped()`, so nothing in this build is granted by it: the broker's checks of an integration read no record for its principal. It
 holds instead. `IntegrationsService.holdsUnreadable(origin)` is true for the site its origin and its principal name, whether the record or an
 installed.json row names it, so `releaseIfLast`, `releaseWithoutTurn` and the take-back of an install that pinned a site's files early leave that site's
@@ -380,10 +397,19 @@ and no list: a file it cannot use is left in place, never moved or written over,
 (`wallet/signing-log.ts`) is a retention, not a store of records: a rotation keeps the newest 10000 lines as bytes, so a line it cannot read is written as found and goes only when it is among the oldest. Nothing logs more
 than how many were kept; each store also notes how many for a report, in fixed words. A whole file that cannot be used (another version, past the size it is read up to, not JSON) stays where it is, with a copy beside it, and nothing is written over it, in all three:
 the keystore and the pins copy it once however many starts find it (`copyBeside`: `keystore.json.unreadable-<time>-<digits>`, `account-keys.json.unreadable-<time>`, a copy of the same bytes standing already
-is the copy), and the grants copy it to `<name>.corrupt` (`<name>.corrupt-<n>` when one is there: a copy is never overwritten). A file that cannot be copied or read at all is left as it is and noted for a report.
+is the copy), and the grants copy it to `<name>.corrupt` (`<name>.corrupt-<n>` when one is there: a copy is never overwritten). A file that cannot be copied or read at all is left as it is and noted for a report. The registry's own files (`installed.json`, `builtins.json`) are left the same way (`blockedFiles`).
 A keystore left so creates and imports nothing until the person sets it aside from the wallet page (a double-press question that keeps the copy and names it); a pins file left so holds every Account to no key
 (their rows need setup, in words that say to restart and, if it stays, to move the file out of the profile folder), in a private window too, where the copy it was given is read the same way. Known limit: a `changed` member of the pins file that is not
 a list is not kept, and only the keys of a record itself are kept, not those nested in it.
+
+**The index of the shared libraries is kept by the same rules.** `libraries/library-index.ts` reads `libraries/index.json` with `readStoredFile` and keeps, through `kept-list.ts`,
+an entry it cannot read (a repeat of a hash, a number, a null and a list past the 256 copies included), the keys of an entry it can read that it does not know, the members of the
+file it does not know and the elements of its `inherited` list it does not read, through every save. Only the entries it reads count against the 256 copies. A file that is not an index of
+this version is copied beside itself and never written over, and the store then keeps nothing and sweeps nothing. The store removes a `<sha256>.wasm` it was not asked to remove only
+when nothing is in doubt: a part of the index kept as written, a copy of the index set aside, no index, or a record of the integrations (`installed.json`, `grants.json` and their copies
+set aside) that this build keeps as written or that holds a value that could encode a hash, each keeps the file, however many forms of a hash `libraries/hash-names.ts` reads. A deleted site
+never removes a copy the list inherited, and a copy found not to hash to its name is marked unusable and never removed.
+`libraries/README.md` has the rest.
 
 **Stores under `src/main` that still erase what they cannot read on the next save.** Each is an open item; none is changed by the stores above.
 The list is what was read, not every store: a store in neither this table nor the paragraph after it was not read, and its absence says nothing about whether it
@@ -396,7 +422,6 @@ copied or renamed beside itself first.
 | `payments/swap-store.ts` (a Boltz swap and its refund index) | `:122-123` / `:174` | records past the 8 kept as text (cut at `MAX_RAW_ENTRY`), the file's other keys; a lost record is a refund not found. Aside: renamed (`:155`); a file that can be neither read nor renamed is left as it is and nothing is written over it |
 | `payments/in-progress-model.ts` (an in-progress payment leg) | `:313` / `in-progress-store.ts:65` | the same: past 8 kept as text, cut; other keys. Aside: renamed (`in-progress-store.ts:51`) |
 | `payments/payment-rules-store.ts` (a payment rule) | `:79-82`, `:74` / `:121` | a rule that does not hold, or all of them when `rules` is not an object. Aside: copied (`:111`) |
-| `libraries/library-store.ts` (the index of shared libraries) | `:95-99` / `:171`, `sweep :112` | an index of another version reads as empty, and the sweep removes every `<sha256>.wasm` beside it: the files go, not only the records. No copy |
 | `integrations/on-the-fly-choices.ts` (a remembered choice) | `:103-109` / `:84` | a choice that does not hold, or the file of another version; no copy |
 | `integrations/update-kept.ts` (a version turned down) | `:38` / `:51` | a version turned down; the person is asked again. Aside: copied (`:34`) |
 | `integrations/releases-owed.ts` (a site owed a release) | `:41` / `:54` | a site owed a release; its leftovers stay until another release. Aside: copied (`:37`) |

@@ -174,6 +174,15 @@
 .card-type { font-size: 12.5px; }
 .card-state { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0; font-size: 14px; overflow-wrap: anywhere; }
 .card-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+/* The card of a list kept as it is says a paragraph: the dot stays at the first line, beside the words. */
+.health-card.kept .card-state { flex-wrap: nowrap; align-items: flex-start; }
+.health-card.kept .dot { margin-top: 6px; }
+/* The files of a list kept as it is: where each is, and the two buttons that take the person out of it. */
+.blocked-files { list-style: none; display: grid; gap: 10px; margin: 4px 0 0; padding: 0; }
+.blocked-file { display: grid; gap: 6px; padding-top: 10px; border-top: 1px solid var(--wborder); font-size: 14px; }
+.blocked-file p { margin: 0; overflow-wrap: anywhere; }
+.blocked-file code { font-size: 13px; }
+.blocked-file-confirm { color: var(--wink-strong); }
 
 /* Add from a site, top right. */
 .add-from-site { display: grid; justify-items: end; gap: 6px; }

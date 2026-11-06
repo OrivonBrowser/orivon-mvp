@@ -37,7 +37,9 @@ export async function keepLibraries (store: Pick<LibraryStore, 'keep'>, origin: 
     const ref = libraryRefOf(declaration)
     try {
       const bytes = ref === null ? undefined : await files.read(declaration.module, MAX_LIBRARY_BYTES)
-      if (ref !== null && bytes !== undefined) await store.keep(ref, origin, { byteLength: bytes.byteLength, chunks: (async function * () { yield bytes })() })
+      if (ref === null || bytes === undefined) continue
+      const kept = await store.keep(ref, origin, { byteLength: bytes.byteLength, chunks: (async function * () { yield bytes })() })
+      if (!kept.ok) console.warn(`[libraries] ${declaration.library} was not kept: ${kept.reason}`)
     } catch (error) {
       console.warn(`[libraries] ${declaration.library} was not kept:`, error)
     }

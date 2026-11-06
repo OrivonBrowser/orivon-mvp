@@ -6,6 +6,7 @@
 import { INTEGRATION_TYPES } from '../../contracts/index.js'
 import type { IntegrationType } from '../../contracts/index.js'
 import { SHA256_PATTERN } from '../../libraries/library-ref.js'
+import { NO_LIBRARIES_STATUS } from '../libraries/library-rows.js'
 import type { LibrariesFacts } from '../libraries/library-rows.js'
 import { backToBuiltIn, makeDefault, move, moveInList, replaceActive, setState } from '../../integrations/registry-edit.js'
 import type { RegistryEdit, RegistryReplacement } from '../../integrations/registry-edit.js'
@@ -18,6 +19,7 @@ import type { EntryRef, EntryState, IntegrationEntry } from '../../integrations/
 import type { IntegrationHealth } from '../../integrations/health.js'
 import type { InternalCaller, InternalDomain } from '../pages/internal-ipc.js'
 import { BoundedNotes, noteProblem, problemReportPath } from '../diagnostics/problem-hook.js'
+import { blockedWords, isBlockedFile } from './blocked-lists.js'
 import { builtInExtensionIdOf } from './builtins/extensions.js'
 import { applyLoadOrder } from './builtins/loading.js'
 import { MAX_ROWS } from './entry-codec.js'
@@ -85,6 +87,8 @@ export interface IntegrationsDomainDeps {
   readonly findSource?: (recordType: string, caller: InternalCaller) => void
   /** Opens the report page, in a tab of the window that asked, at `path` (`/problem/<id>` for a noted failure, `/` for the plain form). Without it the Health view offers no report. */
   readonly openReport?: (path: string, caller: InternalCaller) => void
+  /** Shows a file in its folder in the system's file manager. Without it the card of a blocked file offers no such button. */
+  readonly showFile?: (path: string) => void
   /** The clock the notes of failures are timed by. */
   readonly now?: () => number
   /** What an integration's own page reads of the browser. Without it the page has none. */
@@ -181,7 +185,14 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
     return reply('no-default')
   }
 
-  return {
+  /** A refusal because a file of the registry cannot be used carries the words that say which and the way out, whichever command was refused. */
+  const withWords = (answer: unknown): unknown => {
+    if (typeof answer !== 'object' || answer === null) return answer
+    const refusal = answer as { readonly ok?: unknown, readonly reason?: unknown, readonly detail?: unknown }
+    return refusal.ok === false && refusal.reason === 'list-unreadable' && refusal.detail === undefined ? { ...refusal, detail: blockedWords(service.blockedFiles()) } : answer
+  }
+
+  const domain: InternalDomain = {
     pages: ['integrations'],
     handle: async (command, caller) => {
       const request = (typeof command === 'object' && command !== null ? command : {}) as Request
@@ -201,11 +212,13 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
           const kept = service.keptSites().map((site) => ({ origin: site.origin, records: site.records, words: keptSiteWords(site, service.keptHoldOf(site.origin).rows), confirm: keptSiteConfirm(site) }))
           for (const site of kept) reported.once(site.origin, () => noteProblem({ area: 'integration', summary: numbered(KEPT_RECORDS_NOTE, siteNumbers.of(site.origin)), code: 'grants-kept', detail: `${String(site.records)} record(s) of grants.json that this version cannot read are kept for ${site.origin}` }))
           const copies = service.setAsideCopies()
+          const blocked = service.blockedFiles()
           return {
             ...(deps.scoreFilters === undefined ? listed : withBlockLists(listed, deps.scoreFilters)),
             ...(deps.scoreMix === undefined ? {} : { scoreMix: deps.scoreMix.get() }),
             ...(kept.length === 0 ? {} : { kept }),
-            ...(copies.length === 0 ? {} : { copies: copies.slice(0, MAX_COPIES_SHOWN), ...(copies.length > MAX_COPIES_SHOWN ? { copiesMore: copies.length - MAX_COPIES_SHOWN } : {}) })
+            ...(copies.length === 0 ? {} : { copies: copies.slice(0, MAX_COPIES_SHOWN), ...(copies.length > MAX_COPIES_SHOWN ? { copiesMore: copies.length - MAX_COPIES_SHOWN } : {}) }),
+            ...(blocked.length === 0 ? {} : { blocked: blockedWords(blocked), blockedFiles: service.blockedItems().map((item) => ({ ...item, canShow: deps.showFile !== undefined })) })
           }
         }
         case 'setAsideKept': {
@@ -366,12 +379,21 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
         case 'restart':
           return isText(request.id, MAX_ID_LENGTH) ? entry.restart(request.id) : INVALID
         case 'libraries':
-          return { ok: true, libraries: deps.libraries?.list() ?? [] }
+          return { ok: true, libraries: deps.libraries?.list() ?? [], status: deps.libraries?.status() ?? NO_LIBRARIES_STATUS }
         case 'removeLibrary': {
           if (typeof request.sha256 !== 'string' || !SHA256_PATTERN.test(request.sha256)) return INVALID
           if (service.privateSession) return reply('private-session')
           if (deps.libraries === undefined) return { ok: false, reason: 'unavailable' }
-          return await deps.libraries.remove(request.sha256) ? { ok: true } : reply('unknown-entry')
+          // The store rejects, having changed nothing, when it cannot write the list that keeps the copies beside it safe.
+          const removed = await deps.libraries.remove(request.sha256).catch(() => undefined)
+          return removed === undefined ? reply('not-saved') : removed ? { ok: true } : reply('unknown-entry')
+        }
+        case 'removeUnlistedLibraries': {
+          if (service.privateSession) return reply('private-session')
+          if (deps.libraries === undefined) return { ok: false, reason: 'unavailable' }
+          const removed = await deps.libraries.removeUnlisted()
+          if (removed.ok) return { ok: true, removed: removed.removed, failed: removed.failed }
+          return reply(removed.reason === 'blocked' ? 'wrong-state' : 'not-saved')
         }
         case 'findOne': {
           if (!isText(request.code, MAX_KEY_LENGTH)) return INVALID
@@ -407,6 +429,29 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
           deps.openReport(problemReportPath(integrationNotes.note(failing, (deps.now ?? Date.now)())), caller)
           return { ok: true }
         }
+        case 'reportBlocked': {
+          if (deps.openReport === undefined) return { ok: false, reason: 'unavailable' }
+          const note = service.noteBlocked()
+          // Only while a file is blocked: the note is main's own, so a page can name nothing else.
+          if (note === undefined) return reply('wrong-state')
+          deps.openReport(problemReportPath(note), caller)
+          return { ok: true }
+        }
+        case 'startNewList': {
+          if (!isBlockedFile(request.file)) return INVALID
+          const done = service.startNewList(request.file, (deps.now ?? Date.now)())
+          if (done.ok) return { ok: true, movedTo: done.movedTo }
+          return done.reason === 'not-blocked' ? { ok: false, reason: 'wrong-state', detail: done.detail } : { ok: false, reason: 'failed', detail: done.detail }
+        }
+        case 'showBlockedFile': {
+          if (!isBlockedFile(request.file)) return INVALID
+          if (deps.showFile === undefined) return { ok: false, reason: 'unavailable' }
+          // The page names the file; main knows where it is.
+          const path = service.blockedPath(request.file)
+          if (path === undefined) return reply('wrong-state')
+          deps.showFile(path)
+          return { ok: true }
+        }
         case 'findSource': {
           // The type must be one a site can be loaded from, since the page's word is all main has for it.
           if (!isText(request.recordType, MAX_KEY_LENGTH) || recordTypeDefinition(request.recordType) === undefined) return INVALID
@@ -419,4 +464,5 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
       }
     }
   }
+  return { ...domain, handle: async (command, caller) => withWords(await domain.handle(command, caller)) }
 }

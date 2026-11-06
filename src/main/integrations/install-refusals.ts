@@ -37,6 +37,7 @@ export type RefusalCode =
   | 'unreadable-entry'
   | 'too-many-rows'
   | 'kept-bundle'
+  | 'list-unreadable'
 
 export interface Refusal {
   readonly code: RefusalCode
@@ -90,6 +91,10 @@ export const tooManyRows = (name: string): Refusal =>
 
 export const keptBundle = (origin: string, kind: KeptBundleKind): Refusal =>
   refusal('kept-bundle', keptBundleWords(origin, kind))
+
+/** `words` are `blockedWords`: what Orivon cannot use, what that stops and the way out. */
+export const listUnreadable = (words: string): Refusal =>
+  refusal('list-unreadable', words)
 
 export const noIntegrations = (origin: string): Refusal =>
   refusal('no-integrations', `${origin} does not offer any integrations.`)
