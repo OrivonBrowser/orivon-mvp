@@ -105,9 +105,10 @@ describe('an installed Account whose saved keys the browser cannot use', () => {
     await failureOf(fixture.call('BTC_0_1', 'getAddresses', [], { tab }))
     await failureOf(fixture.call('NOSTR_0_1', 'getPublicKey', [], { tab }))
     expect(fixture.notices).toEqual([])
-    await failureOf(fixture.call('ETH_0_1', 'signMessage', [message], { tab }))
-    await failureOf(fixture.call('BTC_0_1', 'signMessage', ['prove it'], { tab }))
-    await failureOf(fixture.call('NOSTR_0_1', 'signEvent', [{ createdAt: 1_700_000_000, kind: 1, tags: [], content: 'hi' }], { tab }))
+    // One tab for each, because a tab that closed the notice is left alone on the site for a while.
+    await failureOf(fixture.call('ETH_0_1', 'signMessage', [message], { tab: fixture.newTab(2) }))
+    await failureOf(fixture.call('BTC_0_1', 'signMessage', ['prove it'], { tab: fixture.newTab(3) }))
+    await failureOf(fixture.call('NOSTR_0_1', 'signEvent', [{ createdAt: 1_700_000_000, kind: 1, tags: [], content: 'hi' }], { tab: fixture.newTab(4) }))
     expect(fixture.notices.map((notice) => notice.reason)).toEqual(['needs-setup', 'needs-setup', 'needs-setup'])
     expect(fixture.sheets).toEqual([])
   })

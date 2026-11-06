@@ -24,7 +24,7 @@ const NOT_SAVED_WORDS = 'the account could not be saved'
 const LOCKED_WORDS = 'the OS keyring is locked'
 const UNREADABLE_WORDS = 'the saved accounts could not be read'
 const BLOCKED_FORM_WORDS = 'the file of saved accounts is not one this version of Orivon can read, so it was left as it is and a copy was kept; open the Wallet page to set it aside and start again, or use the version of Orivon that wrote it'
-const BLOCKED_FORM_NO_COPY_WORDS = 'the file of saved accounts is not one this version of Orivon can read, so it was left as it is, and no copy of it could be kept, so do not delete it; open the Wallet page to set it aside and start again, or use the version of Orivon that wrote it'
+const BLOCKED_FORM_NO_COPY_WORDS = 'the file of saved accounts is not one this version of Orivon can read, so it was left as it is, and no copy of it could be kept, so do not delete it; open the Wallet page to set it aside and start again, or use the version of Orivon that wrote it; if setting it aside fails, check that the wallet folder of your profile can be written'
 const BLOCKED_READ_WORDS = 'the file of saved accounts could not be read, so it was left as it is. Restart Orivon; if this stays, check that wallet/keystore.json in your profile folder can be opened'
 const keptWords = (kept: number): string => `the saved accounts could not be read by this version of Orivon (${String(kept)} kept as they are)`
 

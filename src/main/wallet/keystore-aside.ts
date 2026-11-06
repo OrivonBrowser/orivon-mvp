@@ -55,10 +55,9 @@ export function keepCopy (path: string, now: number): string {
  * moved, with the file where it was; a file that is gone throws an `ENOENT` and nothing else does.
  */
 function moveAside (path: string, dir: string, copy: string | undefined, prefix: string, now: number): string {
-  const file = readFileSync(path)
   if (copy !== undefined) {
     const kept = readIfThere(join(dir, copy))
-    if (kept?.equals(file) === true) {
+    if (kept?.equals(readFileSync(path)) === true) {
       renameSync(path, join(dir, copy))
       return copy
     }

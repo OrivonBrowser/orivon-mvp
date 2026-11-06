@@ -98,6 +98,7 @@ describe('the built-in Account', () => {
     const uncopied = (accountHealth({ outcome, accounts: [], blocked: 'form', copied: false }) as { reason: string }).reason
     expect(uncopied).toMatch(/not one this version of Orivon can read.*no copy of it could be kept.*Wallet page.*set it aside/)
     expect(uncopied).not.toMatch(/a copy was kept/)
+    expect(uncopied).toMatch(/if setting it aside fails, check that the wallet folder of your profile can be written/)
     expect((accountHealth({ outcome, accounts: [], blocked: 'form' }) as { reason: string }).reason).not.toMatch(/a copy was kept/)
     const read = accountHealth({ outcome, accounts: [], blocked: 'read' })
     expect((read as { reason: string }).reason).toMatch(/could not be read.*Restart Orivon/)

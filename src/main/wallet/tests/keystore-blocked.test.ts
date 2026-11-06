@@ -1,9 +1,11 @@
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { ASIDE_PREFIX, KEYSTORE_FILE } from '../keystore.js'
 import { PHRASE_A, make, walletFiles } from './keystore-support.js'
 
+/** Whether this process can be refused a read of its own file: not on Windows, and not as root. */
+const canRefuseAccess = process.platform !== 'win32' && process.getuid?.() !== 0
 const asides = (walletDir: string): string[] => walletFiles(walletDir).filter((name) => name.startsWith(ASIDE_PREFIX))
 const NEWER = JSON.stringify({ version: 2, accounts: [{ id: 'x', label: 'Newer', words: 12, sealed: 'AAAA', kdf: 'v2' }] })
 
@@ -106,6 +108,27 @@ describe('a keystore file that cannot be copied', () => {
     expect(existsSync(join(made.walletDir, KEYSTORE_FILE))).toBe(false)
     expect(asides(made.walletDir)).toHaveLength(1)
     expect((await made.keystore.create({ label: 'Fresh' })).ok).toBe(true)
+  })
+
+  it.skipIf(!canRefuseAccess)('can be set aside by the person when the file past the size a start reads cannot be read at all', async () => {
+    const text = ' '.repeat(2 * 1024 * 1024)
+    const made = profileWith(text)
+    const path = join(made.walletDir, KEYSTORE_FILE)
+    chmodSync(path, 0o000)
+    try {
+      expect(await made.keystore.open()).toBe('unreadable')
+      expect(made.keystore.blocked()).toEqual({ cause: 'form' })
+      expect(asides(made.walletDir)).toEqual([])
+      const moved = await made.keystore.startAgain()
+      expect(moved.ok).toBe(true)
+      expect(existsSync(path)).toBe(false)
+      const [kept] = asides(made.walletDir)
+      expect(kept).toBeDefined()
+      chmodSync(join(made.walletDir, kept ?? ''), 0o600)
+      expect(readFileSync(join(made.walletDir, kept ?? ''), 'utf8')).toBe(text)
+    } finally {
+      if (existsSync(path)) chmodSync(path, 0o600)
+    }
   })
 })
 

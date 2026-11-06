@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
+import { ACCOUNT_KEYS_NOT_COPIED } from '../../integrations/stored-file.js'
 import { ACCOUNT_KEYS_FILE, PINS_ASIDE_PREFIX, createAccountKeyPins } from '../account-key-pins.js'
 
 const A = 'integration:https://a.example#keys'
@@ -100,6 +101,17 @@ describe('a file of keys this build cannot read, set aside by the person', () =>
     expect(copiesIn(dir)).toEqual([])
   })
 
+  it('tells a report that the profile\'s file could not be copied when a private window holds the file given in its place, and the other copies as they are', () => {
+    const detailsOf = (text: string): string[] => {
+      const details: string[] = []
+      const pins = createAccountKeyPins({ dir: folderWith(text), writable: false, log: () => {}, noteProblem: (problem) => { details.push(problem.detail) } })
+      expect(pins.blocked()).toEqual({ cause: 'form' })
+      return details
+    }
+    expect(detailsOf(ACCOUNT_KEYS_NOT_COPIED)).toEqual(['the profile\'s file could not be copied for this private window'])
+    expect(detailsOf(NEWER)).toEqual(['the copy given to this private window is not one this version reads'])
+  })
+
   it('says no copy was kept when none could be made, and still lets the person set it aside', () => {
     const dir = folderWith(NEWER)
     for (let n = 0; n < 64; n += 1) writeFileSync(join(dir, `${PINS_ASIDE_PREFIX}used-${String(n)}`), `other ${String(n)}`)
@@ -108,6 +120,7 @@ describe('a file of keys this build cannot read, set aside by the person', () =>
     const words = pins.heldBack(A) ?? ''
     expect(words).toMatch(/no copy of it could be kept/)
     expect(words).not.toMatch(/restart/i)
+    expect(words).toMatch(/if setting it aside fails, check that the wallet folder of your profile can be written/)
     expect(pins.startAgain()).toMatchObject({ ok: true })
     expect(existsSync(join(dir, ACCOUNT_KEYS_FILE))).toBe(false)
   })

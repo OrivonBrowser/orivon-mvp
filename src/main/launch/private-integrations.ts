@@ -26,7 +26,7 @@ import { readStoredGrants, serializeGrants } from '../integrations/grant-store.j
 import { PRIVATE_SOURCE_FILE, readPrivateSource, writePrivateSource } from '../integrations/private-follow.js'
 import { readInstalledFile } from '../integrations/registry-store.js'
 import type { InstalledFile } from '../integrations/registry-store.js'
-import { ACCOUNT_KEYS_FILE, GRANTS_FILE, INSTALLED_FILE, INTEGRATIONS_DIR, REVOCATIONS_FILE, WALLET_DIR } from '../integrations/stored-file.js'
+import { ACCOUNT_KEYS_FILE, ACCOUNT_KEYS_NOT_COPIED, GRANTS_FILE, INSTALLED_FILE, INTEGRATIONS_DIR, REVOCATIONS_FILE, WALLET_DIR } from '../integrations/stored-file.js'
 
 export interface PrivateIntegrationsOptions {
   readonly log?: (message: string) => void
@@ -114,12 +114,6 @@ function lacksListGrant (from: string, entry: IntegrationEntry, log: (message: s
   return true
 }
 
-/**
- * What a private window is given in place of a file of keys it cannot be given: a file that no version reads as one of keys, so that the pins load blocked there.
- * With no file at all the window would learn the first key each Account answers and believe it, which is what the profile's file exists to prevent.
- */
-const UNUSABLE_KEYS = '{"version":0}\n'
-
 /** Whether there is nothing at `path`, a file, or something else (a link, a folder, a place that cannot be looked at). */
 function kindOf (path: string): 'absent' | 'file' | 'other' {
   try {
@@ -151,7 +145,7 @@ function copyAccountKeys (from: string, into: string, copy: (from: string, to: s
     log('[private] the keys installed Accounts answered first are kept in something that is not a file, so this private window trusts no Account key')
   }
   mkdirSync(dirname(target), { recursive: true, mode: 0o700 })
-  writeFileAtomic(target, UNUSABLE_KEYS)
+  writeFileAtomic(target, ACCOUNT_KEYS_NOT_COPIED)
   return target
 }
 

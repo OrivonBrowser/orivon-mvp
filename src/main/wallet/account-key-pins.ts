@@ -14,7 +14,7 @@ import { holdsPrincipal } from '../integrations/held-principal.js'
 import type { IntegrationsService } from '../integrations/integrations-service.js'
 import { NO_KEPT, composeKept, keepsName, keepsUnreadable, scanKept, writtenList, writtenMembers } from '../integrations/kept-list.js'
 import type { KeptLayout, KeptShape } from '../integrations/kept-list.js'
-import { ACCOUNT_KEYS_FILE, GRANTS_FILE, INSTALLED_FILE, INTEGRATIONS_DIR, WALLET_DIR, copyBeside, corruptCopiesOf, isRecord } from '../integrations/stored-file.js'
+import { ACCOUNT_KEYS_FILE, ACCOUNT_KEYS_NOT_COPIED, GRANTS_FILE, INSTALLED_FILE, INTEGRATIONS_DIR, WALLET_DIR, copyBeside, corruptCopiesOf, isRecord } from '../integrations/stored-file.js'
 import type { StoreProblem } from '../integrations/stored-file.js'
 import { unknownMembers } from '../integrations/unread-rows.js'
 import { copiesBeside, setAside } from './keystore-aside.js'
@@ -39,7 +39,7 @@ const SPARED_REPORT = 'Saved keys of Accounts that are no longer installed are k
 /** What a row of the Integrations page says when the file could not be read at all: a restart may help. */
 const READ_WORDS = 'the file of keys saved for installed Accounts could not be read and was left as it is, so no Account key is trusted until it can be; restart Orivon, and if this stays, check that wallet/account-keys.json in your profile folder can be opened'
 const FORM_WORDS = 'the file of keys saved for installed Accounts is not one this version of Orivon can read, so it was left as it is and no Account key is trusted; open the Wallet page to set it aside and start again, or use the version of Orivon that wrote it'
-const FORM_NO_COPY_WORDS = 'the file of keys saved for installed Accounts is not one this version of Orivon can read, so it was left as it is, and no copy of it could be kept, so do not delete it; open the Wallet page to set it aside and start again, or use the version of Orivon that wrote it'
+const FORM_NO_COPY_WORDS = 'the file of keys saved for installed Accounts is not one this version of Orivon can read, so it was left as it is, and no copy of it could be kept, so do not delete it; open the Wallet page to set it aside and start again, or use the version of Orivon that wrote it; if setting it aside fails, check that the wallet folder of your profile can be written'
 const PRIVATE_WORDS = 'this private window was not given a copy of the keys saved for installed Accounts that it can use, so no Account key is trusted in it; use the Account in a normal window'
 /** What a copy of the file is called, followed by a time. */
 export const PINS_ASIDE_PREFIX = `${ACCOUNT_KEYS_FILE}.unreadable-`
@@ -222,8 +222,9 @@ export function createAccountKeyPins (options: AccountKeyPinsOptions = {}): Acco
     // A file that is not one this version reads is a file of a newer version, a cut or an edited one: what it holds cannot be told, so no Account is held to a key,
     // a copy is kept beside it, and nothing is written over it.
     if (!writable) {
-      log('[wallet] the copy of the keys held for installed Accounts was not one this version reads, and is not used')
-      options.noteProblem?.({ summary: BLOCKED_REPORT, code: 'account-keys-blocked', detail: 'the copy given to this private window is not one this version reads' })
+      const notCopied = text === ACCOUNT_KEYS_NOT_COPIED
+      log(notCopied ? '[wallet] the profile\'s keys held for installed Accounts could not be copied for this private window, so none is used' : '[wallet] the copy of the keys held for installed Accounts was not one this version reads, and is not used')
+      options.noteProblem?.({ summary: BLOCKED_REPORT, code: 'account-keys-blocked', detail: notCopied ? 'the profile\'s file could not be copied for this private window' : 'the copy given to this private window is not one this version reads' })
       return empty({ cause: 'form' })
     }
     try {
