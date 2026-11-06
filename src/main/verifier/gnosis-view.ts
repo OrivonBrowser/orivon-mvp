@@ -3,6 +3,7 @@
 
 import { GNOSIS_IDLE_MS } from '../../protocols/verifier-host/protocol.js'
 import type { LightClientState } from '../../protocols/verifier-host/protocol.js'
+import type { EthServers } from './eth-servers.js'
 import { ago, STALE_HEAD_MS } from './status-view.js'
 import type { LightClientLogLine } from './status-view.js'
 
@@ -13,20 +14,28 @@ export interface GnosisClientView {
   readonly summary: string
 }
 
+const OWN_FAILED = " Orivon's servers are not asked instead, so Gnosis Chain cannot be read. Check the servers you set in Settings > Web3, or choose Orivon's servers there."
+
+function serversWords (own: EthServers['own']): string {
+  if (own.execution) return own.consensus ? 'your own servers' : 'your own Gnosis servers'
+  return own.consensus ? 'your own Gnosis beacon server' : "Orivon's servers"
+}
+
 const IDLE_WORDS = `${String(Math.round(GNOSIS_IDLE_MS / 60_000))} minutes`
 
-export function gnosisClientView (status: LightClientState, now: number): GnosisClientView {
+export function gnosisClientView (status: LightClientState, now: number, own: EthServers['own']): GnosisClientView {
+  const through = serversWords(own)
   switch (status.state) {
     case 'off': return { state: 'off', summary: `Off. It starts when a page or the Swarm node reads Gnosis Chain, and stops again after ${IDLE_WORDS} without a read.` }
     case 'starting': return { state: 'starting', summary: 'Starting.' }
-    case 'syncing': return { state: 'syncing', summary: `Catching up with Gnosis Chain, since ${ago(now - status.since)}.` }
+    case 'syncing': return { state: 'syncing', summary: `Catching up with Gnosis Chain through ${through}, since ${ago(now - status.since)}.` }
     case 'synced': {
       const headAge = now + (status.clockLeadMs ?? 0) - status.at
       return headAge > STALE_HEAD_MS
-        ? { state: 'syncing', summary: `Behind Gnosis Chain: the newest block it has verified, ${status.block.toLocaleString('en-US')}, was produced ${ago(headAge)}.` }
-        : { state: 'synced', summary: `Following Gnosis Chain: block ${status.block.toLocaleString('en-US')}, produced ${ago(headAge)}. It stops after ${IDLE_WORDS} without a read.` }
+        ? { state: 'syncing', summary: `Behind Gnosis Chain through ${through}: the newest block it has verified, ${status.block.toLocaleString('en-US')}, was produced ${ago(headAge)}.` }
+        : { state: 'synced', summary: `Following Gnosis Chain through ${through}: block ${status.block.toLocaleString('en-US')}, produced ${ago(headAge)}. It stops after ${IDLE_WORDS} without a read.` }
     }
-    case 'failed': return { state: 'failed', summary: `Failed: ${status.reason}.${status.retryAt === undefined ? '' : ` Trying again ${status.retryAt <= now ? 'now' : `in ${String(Math.ceil((status.retryAt - now) / 1000))} s`}.`}` }
+    case 'failed': return { state: 'failed', summary: `Failed: ${status.reason}.${status.retryAt === undefined ? '' : ` Trying again ${status.retryAt <= now ? 'now' : `in ${String(Math.ceil((status.retryAt - now) / 1000))} s`}.`}${(own.execution || own.consensus) && status.ownServersFailed === true ? OWN_FAILED : ''}` }
   }
 }
 

@@ -131,6 +131,19 @@ export interface ModelReading {
   readonly outputTokens: number
   /** For a connection that signs in: `signed-in`, `signed-out` or `unknown` (not read yet). Absent for one that holds a key. */
   readonly signIn?: string
+  /** What a connection to a program on this computer adds: where the program was found (a kind of place, never a path), its version, how its login read, and the sessions it holds. */
+  readonly program?: ProgramReading
+}
+
+/** The state of the program behind a connection that runs one, in fixed words and counts. */
+export interface ProgramReading {
+  readonly pathKind: string
+  readonly version: string
+  readonly login: string
+  readonly plan: string
+  readonly sessions: number
+  /** Requests the program's own tool bridge turned away, by the reason (a fixed word). */
+  readonly bridgeRefused: Readonly<Record<string, number>>
 }
 
 /** The pages the browser read for integrations, as a report states them: counts, fixed words, the websites read and who asked, never an address past the website or a word of a page. */
@@ -255,6 +268,8 @@ export interface DiagnosticsFacts {
     readonly metered: readonly MeteredReading[]
     readonly aiAgent: AgentReading
     readonly settings: Readonly<Record<string, string | boolean>>
+    /** How many of the servers each light client asks the person named in Settings: counts only, never an address. */
+    readonly ownServers: OwnServers
   }
   readonly networks: readonly NetworkReading[]
   readonly integrationScores: readonly IntegrationScoreReading[]
@@ -304,6 +319,29 @@ export interface Diagnostics {
 
 /** How many local crash records a report lists. */
 export const RECENT_CRASHES = 10
+
+/** How many addresses of their own the person named for one chain's light client, in each field. */
+export interface OwnServerCount {
+  readonly execution: number
+  readonly beacon: number
+}
+
+export interface OwnServers {
+  readonly ethereum: OwnServerCount
+  readonly gnosis: OwnServerCount
+}
+
+const addressLines = (text: unknown): number => typeof text === 'string' ? text.split('\n').filter((line) => line.trim() !== '').length : 0
+
+/** The person's own servers for one chain, as a light client asks them: none while Orivon's are chosen, whatever the address settings still hold. */
+function ownServerCount (get: (key: SettingKey) => unknown, chain: 'eth' | 'gnosis'): OwnServerCount {
+  if (get(`web3.${chain}Servers`) !== 'custom') return { execution: 0, beacon: 0 }
+  return { execution: addressLines(get(`web3.${chain}Rpcs`)), beacon: addressLines(get(`web3.${chain}Beacon`)) }
+}
+
+export function reportedOwnServers (get: (key: SettingKey) => unknown): OwnServers {
+  return { ethereum: ownServerCount(get, 'eth'), gnosis: ownServerCount(get, 'gnosis') }
+}
 
 /** The settings a report states, as values only: a switch or one of a fixed list of choices, never an address, a path or text a person typed. `web3.*` joins whichever of its settings is a switch or a choice. */
 export const REPORTED_SETTINGS: readonly SettingKey[] = [
@@ -365,7 +403,7 @@ export function buildDiagnostics (facts: DiagnosticsFacts, adapter?: AdapterRead
     browser: { ...facts.browser, aiAgent: agentSummary(facts.browser.aiAgent) },
     networks: facts.networks.map(({ id, status, tone, on }) => ({ id, status, tone, on })),
     integrationScores: facts.integrationScores.map(({ row, type, filedBy, outcome, lead, level, at }) => ({ row, type, filedBy, outcome, ...(lead === undefined ? {} : { lead }), ...(level === undefined ? {} : { level }), ...(at === undefined ? {} : { at }) })),
-    models: facts.models.map(({ kind, billing, local, models, state, reason, calls, outcomes, inputTokens, outputTokens, signIn }) => ({ kind, billing, local, models, state, reason, calls, outcomes: { ...outcomes }, inputTokens, outputTokens, ...(signIn === undefined ? {} : { signIn }) })),
+    models: facts.models.map(({ kind, billing, local, models, state, reason, calls, outcomes, inputTokens, outputTokens, signIn, program }) => ({ kind, billing, local, models, state, reason, calls, outcomes: { ...outcomes }, inputTokens, outputTokens, ...(signIn === undefined ? {} : { signIn }), ...(program === undefined ? {} : { program: { pathKind: program.pathKind, version: program.version, login: program.login, plan: program.plan, sessions: program.sessions, bridgeRefused: { ...program.bridgeRefused } } }) })),
     webFetch: { answers: { ...facts.webFetch.answers }, reads: facts.webFetch.reads.map(({ caller, origin, reads, outcomes, bytes }) => ({ caller, origin, reads, outcomes: { ...outcomes }, bytes })) },
     publishScan: publishScanStated(facts.publishScan),
     swarmNode: { chainConfigured: facts.swarmNode.chainConfigured, key: facts.swarmNode.key, plainLeft: facts.swarmNode.plainLeft, chainCalls: Object.fromEntries(Object.entries(facts.swarmNode.chainCalls).map(([fn, outcomes]) => [fn, { ...outcomes }])) },

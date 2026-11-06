@@ -325,7 +325,7 @@ export function verifierProcessInfo (): ProcessInfo | undefined {
 }
 
 /** The light client's state in words, for the Settings section and the site-info popover. */
-export const verifierView = createVerifierView({ lightClient: () => lightClient, gnosis: gnosis.state, renewal, ethServers, hostAsleep: () => hostAsleep, hostDown: () => hostDown, switchedOff: lightClientSwitchedOff, loadOrder: hostLoadOrder, ipfsLookupService: () => ipfsLookupServiceChoice() })
+export const verifierView = createVerifierView({ lightClient: () => lightClient, gnosis: gnosis.state, renewal, ethServers, gnosisServers: gnosis.servers, hostAsleep: () => hostAsleep, hostDown: () => hostDown, switchedOff: lightClientSwitchedOff, loadOrder: hostLoadOrder, ipfsLookupService: () => ipfsLookupServiceChoice() })
 
 /** Called whenever what verifierView() says may have changed; returns the unsubscribe. */
 export function onVerifierChange (listener: () => void): () => void {
@@ -419,8 +419,7 @@ export const verifierSubsystem: Subsystem = {
           changed()
         },
         gnosisStatus: (value) => {
-          const line = gnosis.reported(value)
-          if (line !== undefined) console[line.level](`[verifier] ${line.text}`)
+          for (const line of gnosis.reported(value)) console[line.level](`[verifier] ${line.text}`)
           changed()
         },
         checkpoint: (root, timestamp) => {
