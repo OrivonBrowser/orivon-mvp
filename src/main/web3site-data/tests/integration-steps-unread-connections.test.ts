@@ -13,11 +13,14 @@ function stepsOver (connections: { forget: () => void, forgetPrincipals: () => v
     integrations: () => undefined,
     principalsKeepingFor: () => [],
     forgetCodeFiles: async () => {},
-    connections: () => connections,
+    connections: () => ({ ...connections, list: () => [] }),
+    choicePrincipals: () => [],
     permissionsFailed: new Set(),
     broker: () => undefined,
+    spared: () => {},
     remove: async () => ({ ok: true }),
-    releaseIfLast: async () => 'stays'
+    releaseIfLast: async () => 'stays',
+    holdsFiles: async () => false
   })
 }
 
