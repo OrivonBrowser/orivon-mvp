@@ -169,7 +169,8 @@ for a resend of a leg already sent: one that timed out is stamped, and so is one
 refusal says the nonce is used. A send that failed with `unavailable` sent nothing and leaves no stamp. A step that sent and timed out reads the node in the
 same step (a first send that was mined is paid, not left waiting), and sends no more in it. The stamp is saved only when the step returns, so a quit that cuts a
 send off loses it: every grace therefore counts from the later of the stamp and the launch of the executor (`startedAt`), and a relaunch waits one grace
-before it calls anything refused, dropped or never sent. A Bitcoin transaction the node does not list is sent again before it is given up on, and is given up
+before it calls anything refused, dropped or never sent; for the same reason `LegExecutor.release` hands a THORChain deposit's nonces back only when it was signed in this
+launch and no step has tried to send it. A Bitcoin transaction the node does not list is sent again before it is given up on, and is given up
 on only `MEMPOOL_GIVE_UP_MS` after the later of the last send recorded and the last time a read found it (`seenAt`, moved at most every `SEEN_STEP_MS`, 0
 confirmations included), never in a step that sent or whose resend timed out. While sends keep timing out the leg waits with no bound of its own: with a
 deadline, abandon ends it a grace after the last send recorded; without one it waits until a send is answered.

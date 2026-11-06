@@ -217,9 +217,10 @@ async function begin (deps: UniswapExecutorDeps, nonces: NonceLedger, input: Con
 
 export function createUniswapExecutor (deps: UniswapExecutorDeps): LegExecutor {
   const nonces = deps.nonces ?? createNonceLedger(deps.now)
+  const startedAt = deps.now()
   const ethereumFor = (origin: string): EthereumDeps => {
     const { eth, sign } = deps.portsFor(origin)
-    return { now: deps.now, testNetworks: () => false, receiptsProvable: deps.receiptsProvable, eth, sign, nonces }
+    return { now: deps.now, startedAt, testNetworks: () => false, receiptsProvable: deps.receiptsProvable, eth, sign, nonces }
   }
   return {
     id: UNISWAP_EXECUTOR_ID,

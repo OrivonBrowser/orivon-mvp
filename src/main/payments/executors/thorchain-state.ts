@@ -3,7 +3,6 @@
 // nothing in it is a word THORChain said.
 
 import type { LegState } from './executor.js'
-export { sentLately } from './executor.js'
 
 export const THORCHAIN_EXECUTOR_ID = 'thorchain'
 

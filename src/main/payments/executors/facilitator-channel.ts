@@ -256,9 +256,10 @@ async function payout (deps: ChannelExecutorDeps, claims: Set<string>, facilitat
 export function createChannelExecutor (deps: ChannelExecutorDeps, facilitator: string): LegExecutor {
   const nonces = deps.nonces ?? createNonceLedger(deps.now)
   const claims = deps.claims ?? new Set<string>()
+  const startedAt = deps.now()
   const ethereumFor = (origin: string): EthereumDeps => {
     const { eth, sign } = deps.portsFor(origin)
-    return { now: deps.now, testNetworks: () => false, receiptsProvable: deps.receiptsProvable, eth, sign, nonces }
+    return { now: deps.now, startedAt, testNetworks: () => false, receiptsProvable: deps.receiptsProvable, eth, sign, nonces }
   }
   return {
     id: CHANNEL_EXECUTOR_ID,

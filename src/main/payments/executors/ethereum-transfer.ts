@@ -20,7 +20,7 @@ export const EXECUTOR_ID = 'direct-transfer'
 export interface EthereumDeps {
   readonly now: () => number
   /** When the executor began: a quit or a crash cuts a send off before its stamp is saved, so every leg waits a grace after a launch before it is called refused, dropped or never sent. */
-  readonly startedAt?: number
+  readonly startedAt: number
   readonly testNetworks: () => boolean
   readonly receiptsProvable: () => boolean
   readonly eth: EthPort

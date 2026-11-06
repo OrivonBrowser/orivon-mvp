@@ -42,7 +42,7 @@ export function createThorchainExecutor (deps: ThorchainExecutorDeps): LegExecut
   const nonces = deps.nonces ?? createNonceLedger(deps.now)
   const network = deps.bitcoinNetwork ?? 'mainnet'
   const startedAt = deps.now()
-  const ethereumFor = (ports: ThorchainPorts): Parameters<typeof startEthereumDeposit>[0] => ({ now: deps.now, receiptsProvable: deps.receiptsProvable, ports, nonces })
+  const ethereumFor = (ports: ThorchainPorts): Parameters<typeof startEthereumDeposit>[0] => ({ now: deps.now, startedAt, receiptsProvable: deps.receiptsProvable, ports, nonces })
 
   async function begin (input: ConfirmedLeg, signal: AbortSignal): Promise<ThorchainState> {
     if (!isConfirmedLeg(input)) return refuse('a payment starts only from a route the person confirmed')
@@ -141,7 +141,7 @@ export function createThorchainExecutor (deps: ThorchainExecutorDeps): LegExecut
       if (isThorchainState(state)) settleHold(nonces, state, deps.now())
     },
     release: (state) => {
-      if (isThorchainState(state)) releaseHold(nonces, state)
+      if (isThorchainState(state)) releaseHold(nonces, state, startedAt)
     }
   }
 }
