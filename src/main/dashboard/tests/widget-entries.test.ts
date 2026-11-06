@@ -16,13 +16,14 @@ const manifest = (widgets: Manifest['widgets']): FirstManifest => ({
   content: undefined
 })
 
-function rig (read: FirstManifest, answer = 1, privateSession = false) {
+function rig (read: FirstManifest, answer = 1, privateSession = false, unreadable: (id: string) => boolean = () => false) {
   let rows: readonly IntegrationEntry[] = [builtinRow(), installedRow({ state: 'idle' })]
   const asked: unknown[] = []
   const adder = createWidgetAdder({
     loader: { readManifest: async () => read },
     integrations: {
       privateSession,
+      holdsUnreadableId: unreadable,
       entries: () => rows,
       change: (edit: RegistryChange) => {
         const result = edit(rows)
@@ -44,6 +45,14 @@ describe('the widgets of a site, read from its manifest', () => {
     expect(asked).toHaveLength(1)
     expect(asked[0]).toMatchObject({ title: 'Show Weather from https://weather.eth on your new tab?', risk: 'low', buttons: ['Not now', 'Add'], origin: WIDGET_SITE })
     expect(rows().find((entry) => entry.key === 'widget:weather')).toMatchObject({ id: `${WIDGET_SITE}#widget:weather`, type: 'dashboard', state: 'on', widget: WEATHER, installedAt: 42 })
+  })
+
+  it('are refused before anything is asked when a row this build cannot read holds the id, and are not added', async () => {
+    const { adder, asked, rows } = rig(manifest([WEATHER]), 1, false, (id) => id === `${WIDGET_SITE}#widget:weather`)
+    expect(await adder.add(WIDGET_SITE, 'widget:weather')).toEqual({ outcome: 'refused', words: expect.stringContaining('This version of Orivon cannot read the entry it holds for Weather') })
+    expect(asked).toEqual([])
+    expect(rows().some((entry) => entry.widget !== undefined)).toBe(false)
+    expect(await adder.add(WIDGET_SITE, 'widget:weather')).toMatchObject({ outcome: 'refused' })
   })
 
   it('never become the active dashboard: the one that was active still is', async () => {
@@ -74,7 +83,7 @@ describe('the widgets of a site, read from its manifest', () => {
 
   it('are not added in a private window, and the site is not even read', async () => {
     const read = vi.fn()
-    const adder = createWidgetAdder({ loader: { readManifest: read }, integrations: { privateSession: true, entries: () => [], change: vi.fn() as never }, ask: vi.fn() as never, now: () => 1 })
+    const adder = createWidgetAdder({ loader: { readManifest: read }, integrations: { privateSession: true, entries: () => [], holdsUnreadableId: () => false, change: vi.fn() as never }, ask: vi.fn() as never, now: () => 1 })
     expect(await adder.add(WIDGET_SITE, 'widget:weather')).toMatchObject({ outcome: 'refused' })
     expect(read).not.toHaveBeenCalled()
   })
