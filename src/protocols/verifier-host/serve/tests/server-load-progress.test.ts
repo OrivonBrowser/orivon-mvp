@@ -1,0 +1,173 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { request } from 'node:https'
+import type { AddressInfo } from 'node:net'
+import type { Server } from 'node:https'
+import { LoadProgress } from '../../../resolution/progress.js'
+import type { LoadStep } from '../../../resolution/progress.js'
+import { ResolutionError } from '../../../resolution/records.js'
+import type { NameRecord } from '../../../resolution/records.js'
+import type { MountedSite, NameResolver } from '../../../resolution/providers.js'
+import { ProtocolRegistry } from '../../../registry.js'
+import { defineProtocol } from '../../../protocol.js'
+import { ENS } from '../../../ens/descriptor.js'
+import { createRunCertificate } from '../certificate.js'
+import { createVerifierServer } from '../server.js'
+import type { ServedSites, SiteRecord } from '../sites.js'
+
+const ROOT = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
+const CHUNK = 64 * 1024
+const PAGE = Buffer.alloc(3 * CHUNK, 0x61)
+
+const mount = (over: Partial<MountedSite> = {}): MountedSite => ({
+  gatherer: 'stub',
+  root: { kind: 'ipfs', cid: ROOT },
+  pointers: [],
+  servedFrom: { source: 'ipfs-node', checks: 'verified' },
+  open: async (path, range) => ({ servedPath: path === '/' ? '/index.html' : path, size: PAGE.length, body: (async function * () { for (let at = range?.start ?? 0; at < (range === undefined ? PAGE.length : range.end + 1); at += CHUNK) yield PAGE.subarray(at, Math.min(at + CHUNK, range === undefined ? PAGE.length : range.end + 1)) })() }),
+  ddoc: () => ({ status: 'met', refusals: [] }),
+  ...over
+})
+
+/** What a mount that a page load made leaves for the server: the site, and the steps its name and content steps are listed in, still open. */
+function loaded (site: MountedSite = mount()): { record: SiteRecord, progress: LoadProgress, seen: LoadStep[][] } {
+  const progress = new LoadProgress()
+  progress.open({ stage: 'name', by: 'ENS', label: 'Finding where a.eth points' }).done('Found 1 record: IPFS')
+  progress.open({ stage: 'content', by: "Orivon's IPFS node", label: 'Loading the content' }).done('verified')
+  const seen: LoadStep[][] = []
+  progress.onChange(() => { seen.push([...progress.snapshot().steps]) })
+  return { record: { site, resolver: 'stub', mountedAt: Date.now(), candidates: [], recordTypes: [], progress }, progress, seen }
+}
+
+const records = new Map<string, SiteRecord>()
+const sites: ServedSites = {
+  get: async (host) => records.get(host) as SiteRecord,
+  latest: async (host) => records.get(host) as SiteRecord
+}
+const nameRecord: NameRecord = { type: 'contenthash', pointer: { kind: 'ipfs', cid: ROOT }, provenance: { via: 'fixture' } }
+const resolver: NameResolver = { id: 'stub', namespaces: ['.eth'], resolve: async () => [nameRecord] }
+const registry = new ProtocolRegistry([defineProtocol(ENS, { resolvers: [resolver], sources: [] })])
+let server: Server
+let port: number
+
+beforeAll(async () => {
+  server = createVerifierServer(registry, sites, createRunCertificate())
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  port = (server.address() as AddressInfo).port
+})
+afterAll(() => { server.close() })
+
+async function get (host: string, headers: Record<string, string> = {}, path = '/', method = 'GET'): Promise<number> {
+  return await new Promise((resolve, reject) => {
+    const req = request({ host: '127.0.0.1', port, path, method, servername: host, rejectUnauthorized: false, headers: { host, ...headers } }, (res) => {
+      res.resume()
+      res.on('end', () => { resolve(res.statusCode ?? 0) })
+    })
+    req.on('error', reject)
+    req.end()
+  })
+}
+
+const DOCUMENT = { 'sec-fetch-site': 'none', 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document' }
+const FILE = { 'sec-fetch-site': 'same-origin', 'sec-fetch-mode': 'no-cors', 'sec-fetch-dest': 'script' }
+/** Resolves once the server has ended the load: it does so just after the answer is sent, so a client may see the answer first. */
+async function ended (progress: LoadProgress): Promise<LoadProgress> {
+  return await new Promise((resolve) => {
+    if (progress.snapshot().ended !== undefined) resolve(progress)
+    const off = progress.onChange(() => { if (progress.snapshot().ended !== undefined) { off(); resolve(progress) } })
+  })
+}
+const pageStep = (progress: LoadProgress): LoadStep | undefined => progress.snapshot().steps.find((step) => step.stage === 'page')
+
+describe('the page step of a page load, listed by the server', () => {
+  it('lists the document\'s own file after the content step, says the bytes it has, and ends the load as loaded', async () => {
+    const { record, progress, seen } = loaded()
+    records.set('doc.eth', record)
+    expect(await get('doc.eth', DOCUMENT)).toBe(200)
+    await ended(progress)
+    const snapshot = progress.snapshot()
+    expect(snapshot.steps.map((step) => step.stage)).toEqual(['name', 'content', 'page'])
+    expect(snapshot.steps[2]).toMatchObject({ stage: 'page', by: "Orivon's IPFS node", label: 'Fetching /', state: 'done', detail: '192 KB' })
+    expect(snapshot.ended).toBe('loaded')
+    const said = seen.map((steps) => steps.find((step) => step.stage === 'page')?.detail).filter((detail) => detail !== undefined)
+    expect(said).toEqual(expect.arrayContaining(['64 KB', '128 KB', '192 KB']))
+  })
+
+  it('says how far along the document is while it is read, as a fraction of its size', async () => {
+    const { record, progress } = loaded()
+    records.set('fraction.eth', record)
+    const fractions: Array<number | undefined> = []
+    progress.onChange(() => { fractions.push(pageStep(progress)?.fraction) })
+    await get('fraction.eth', DOCUMENT)
+    await ended(progress)
+    expect(fractions.filter((fraction) => fraction !== undefined)).toEqual(expect.arrayContaining([1 / 3, 2 / 3]))
+  })
+
+  it('names the path of the document it fetches', async () => {
+    const { record, progress } = loaded()
+    records.set('path.eth', record)
+    await get('path.eth', DOCUMENT, '/docs/page.html?x=1')
+    await ended(progress)
+    expect(pageStep(progress)?.label).toBe('Fetching /docs/page.html')
+  })
+
+  it('ends a document that cannot be read as failed, with the words of why on its step', async () => {
+    const { record, progress } = loaded(mount({ open: async () => { throw new ResolutionError('not-found', 'no such file in this site') } }))
+    records.set('missing.eth', record)
+    expect(await get('missing.eth', DOCUMENT)).toBe(404)
+    await ended(progress)
+    expect(pageStep(progress)).toMatchObject({ state: 'failed', detail: 'no such file in this site' })
+    expect(progress.snapshot().ended).toBe('failed')
+  })
+
+  it('ends a body that fails while it is read as failed', async () => {
+    const { record, progress } = loaded(mount({ open: async () => ({ servedPath: '/index.html', size: 10, body: (async function * () { yield Buffer.from('abc'); throw new Error('a block did not verify') })() }) }))
+    records.set('broken.eth', record)
+    await get('broken.eth', DOCUMENT).catch(() => 0)
+    await ended(progress)
+    expect(pageStep(progress)).toMatchObject({ state: 'failed' })
+    expect(progress.snapshot().ended).toBe('failed')
+  })
+
+  it.each([
+    ['an answer that tells the browser its copy is current', { ...DOCUMENT, 'if-none-match': `"${ROOT}"` }, '/', 304, 'loaded'],
+    ['a range the document does not have', { ...DOCUMENT, range: 'bytes=999999-' }, '/', 416, 'failed']
+  ] as const)('ends the load by what it answered: %s', async (_what, headers, path, status, outcome) => {
+    const { record, progress } = loaded()
+    records.set('answer.eth', record)
+    expect(await get('answer.eth', headers, path)).toBe(status)
+    await ended(progress)
+    expect(progress.snapshot().ended).toBe(outcome)
+  })
+
+  it('ends the load for a HEAD, whose document is not sent', async () => {
+    const { record, progress } = loaded()
+    records.set('head.eth', record)
+    await get('head.eth', DOCUMENT, '/', 'HEAD')
+    await ended(progress)
+    expect(pageStep(progress)?.state).toBe('done')
+    expect(progress.snapshot().ended).toBe('loaded')
+  })
+
+  it('leaves the steps alone for every request that is not a page load: a file, a frame, a page load made ahead of time', async () => {
+    const { record, progress } = loaded()
+    records.set('file.eth', record)
+    const before = JSON.stringify(progress.snapshot())
+    await get('file.eth', FILE, '/app.js')
+    await get('file.eth', { ...DOCUMENT, 'sec-fetch-dest': 'iframe' })
+    await get('file.eth', { ...DOCUMENT, 'sec-purpose': 'prefetch' })
+    await get('file.eth')
+    expect(JSON.stringify(progress.snapshot())).toBe(before)
+  })
+
+  it('lists nothing and fails nothing for a mount nobody watches, or for a load whose steps ended already', async () => {
+    const { record: unwatched } = loaded()
+    records.set('plain.eth', { ...unwatched, progress: undefined } as unknown as SiteRecord)
+    expect(await get('plain.eth', DOCUMENT)).toBe(200)
+
+    const { record, progress } = loaded()
+    progress.end('loaded')
+    records.set('cached.eth', record)
+    expect(await get('cached.eth', DOCUMENT)).toBe(200)
+    expect(pageStep(progress)).toBeUndefined()
+  })
+})

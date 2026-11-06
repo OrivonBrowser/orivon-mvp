@@ -9,6 +9,9 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { TLSSocket } from 'node:tls'
 import { isDnsLabel } from '../../resolution/dns-name.js'
 import { loadedUnderOf } from '../../resolution/loaded-under.js'
+import { rowNameOf } from '../../resolution/load-order.js'
+import type { LoadProgress, StepHandle } from '../../resolution/progress.js'
+import { bytesText } from '../../resolution/progress-words.js'
 import { IDENTITY_TEXT, RecordsNotLoaded, ResolutionError, SourceHeld, rootId } from '../../resolution/records.js'
 import type { GatheredFile } from '../../resolution/providers.js'
 import { MAX_ADDRESS_NAME } from '../../address.js'
@@ -209,6 +212,9 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
   let file: GatheredFile
   let root: string | undefined
   let servedByNode = false
+  let loading: LoadProgress | undefined
+  let page: StepHandle | undefined
+  let failed = false
   const partition = partitionOf(req, host)
   // The choice made for this site holds in its own partition only: another site's page that embeds it would otherwise load it through a source the person never agreed to there, and learn from the result that they chose one.
   const choice = partition === `https://${host}` ? loadChoiceOf(req) : NO_CHOICE
@@ -220,9 +226,12 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
     const named = typeof expected === 'string' && partition !== undefined ? await sites.held?.(host, partition, route, expected) : undefined
     // Only the shell's own reads (no fetch metadata) may ask where the name points now: a page's request names a root it chose, and is held to the one its document came from.
     const fromShell = req.headers['sec-fetch-site'] === undefined || req.headers['sec-fetch-site'] === 'none'
-    const { site, crossCheck } = named ?? (typeof expected === 'string' && fromShell
+    const found = named ?? (typeof expected === 'string' && fromShell
       ? await sites.latest(host, partition, route, isNavigation(req), choice)
       : await sites.get(host, partition, route, isNavigation(req), isDocumentLoad(req), choice))
+    const { site, crossCheck } = found
+    // The steps of the load this document ends: the page's own file is the last of them, and its answer is the end of the load.
+    if (isDocumentLoad(req)) loading = found.progress
     // The root names the page in a header and an ETag, so an identity a source chose is text before it is used as one.
     if (site.root !== undefined && 'identity' in site.root && !IDENTITY_TEXT.test(site.root.identity)) throw new ResolutionError('unverifiable', 'the source named its content in a way a score provider cannot file it', true)
     root = site.root === undefined ? undefined : rootId(site.root)
@@ -251,6 +260,7 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
     }
     // A page's file is read again when nothing answered. The page itself is not, since its error page offers Try again and the person's own request starts anew; nor is an install's read, which has its own way to try again.
     const plan: ReadPlan = { route: paceOf(route, routes), left: left.signal, retries: isNavigation(req) || typeof expected === 'string' ? 0 : FILE_RETRIES }
+    page = loading?.open({ stage: 'page', by: site.servedFrom?.source === undefined ? 'Orivon' : rowNameOf(site.servedFrom.source, registry.installedRows()), label: `Fetching ${url.pathname}` })
     file = await readWithRetries(async () => await site.open(url.pathname, undefined, left.signal), plan.route, plan.left, plan.retries)
     // A directory is served at its slash form, whether as its index.html or as a listing of its entries.
     if (!url.pathname.endsWith('/') && ((file.servedPath.length > 1 && file.servedPath.endsWith('/')) || (file.servedPath.endsWith('/index.html') && !url.pathname.endsWith('/index.html')))) {
@@ -303,14 +313,21 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
     }
     // Only a file sent whole is compared with a second source: the hash of a range, or of a listing the protocol made, is of no file.
     const whole = crossCheck?.wants(url.pathname) !== true || range.kind === 'satisfiable' || file.listing === true ? undefined : (digest: string): void => { crossCheck.compare(url.pathname, digest) }
-    await sendBody(res, status, headers, file, reopen, length, budget, partition, bufferedResponseDeadlineMs, typeof expected === 'string', plan, whole)
+    const step = page
+    const received = step === undefined ? undefined : (total: number): void => { step.report(bytesText(total), length > 0 ? Math.min(1, total / length) : undefined) }
+    await sendBody(res, status, headers, file, reopen, length, budget, partition, bufferedResponseDeadlineMs, typeof expected === 'string', plan, whole, received)
   } catch (error) {
+    failed = true
+    page?.failed(error instanceof Error ? error.message : 'the document could not be read')
     if (res.headersSent) res.destroy()
     else {
       // Told to the shell before the page is sent, so the question is on its way as the holding page arrives.
       if (error instanceof SourceHeld) onHeld({ host, row: error.row, ...(error.server !== undefined && { server: error.server }), ...(error.node !== undefined && { node: error.node }), ...(error.resolver === true && { resolver: true as const }), navigation: asksForPage(req) })
       sendError(res, shown, error, root, gatewayOffer(consent, req.headers, url, partition, error, servedByNode, route !== 'direct'))
     }
+  } finally {
+    page?.done()
+    loading?.end(failed || res.statusCode >= 400 ? 'failed' : 'loaded')
   }
 }
 

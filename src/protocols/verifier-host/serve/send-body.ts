@@ -46,9 +46,14 @@ export const SERVED_CONTENT_CSP = `${PUBLIC_ADDRESS_CSP}; ${FRAME_ANCESTORS_SELF
  * into one fresh buffer, so buffering a file some other request already
  * verified costs only the references, not another `length` bytes.
  */
-async function collect (body: AsyncIterable<Uint8Array>): Promise<Uint8Array[]> {
+async function collect (body: AsyncIterable<Uint8Array>, bytes?: (total: number) => void): Promise<Uint8Array[]> {
   const chunks: Uint8Array[] = []
-  for await (const chunk of body) chunks.push(chunk)
+  let total = 0
+  for await (const chunk of body) {
+    chunks.push(chunk)
+    total += chunk.length
+    bytes?.(total)
+  }
   return chunks
 }
 
@@ -70,10 +75,13 @@ async function drained (res: ServerResponse): Promise<boolean> {
 /** Writes chunks to the socket in order, waiting out backpressure between
  * them; stops early, without error, once the client is gone. Takes either
  * an already-collected array or the body's own async generator. */
-async function writeChunks (res: ServerResponse, chunks: Iterable<Uint8Array> | AsyncIterable<Uint8Array>): Promise<void> {
+async function writeChunks (res: ServerResponse, chunks: Iterable<Uint8Array> | AsyncIterable<Uint8Array>, bytes?: (total: number) => void): Promise<void> {
+  let total = 0
   for await (const chunk of chunks) {
     if (res.destroyed) break
     if (!res.write(chunk) && !await drained(res)) break
+    total += chunk.length
+    bytes?.(total)
   }
   res.end()
 }
@@ -104,9 +112,10 @@ function digestOf (chunks: readonly Uint8Array[]): string {
 
 /**
  * `whole`, when given, is told the SHA-256 of a file that was read whole and sent, once the response is over and its share of the
- * buffer budget is given back: a streamed file (an install, or one past `MAX_BUFFERED_BYTES`) is never told.
+ * buffer budget is given back: a streamed file (an install, or one past `MAX_BUFFERED_BYTES`) is never told. `bytes`, when given, is told how
+ * many bytes of the body have come in (a file read whole) or have been sent (a streamed one), as they do.
  */
-export async function sendBody (res: ServerResponse, status: number, headers: Record<string, string>, file: GatheredFile, reopen: () => Promise<GatheredFile>, length: number, budget: BufferBudget, partition: string | undefined, bufferedResponseDeadlineMs: number, forInstall: boolean, plan: ReadPlan, whole?: (digest: string) => void): Promise<void> {
+export async function sendBody (res: ServerResponse, status: number, headers: Record<string, string>, file: GatheredFile, reopen: () => Promise<GatheredFile>, length: number, budget: BufferBudget, partition: string | undefined, bufferedResponseDeadlineMs: number, forInstall: boolean, plan: ReadPlan, whole?: (digest: string) => void, bytes?: (total: number) => void): Promise<void> {
   // An install is streamed whatever the size: it checks every byte itself and
   // refuses a short body, and it gives up on a response that sends nothing for
   // a while, which a file gathered whole from slow gateways would do.
@@ -121,7 +130,7 @@ export async function sendBody (res: ServerResponse, status: number, headers: Re
       // written, so a failure past this point is still caught below and
       // turned into an error page rather than left as a half-sent document.
       // A read that fails because nothing answered in time is made again, from the blocks already held, before it is an error page.
-      const chunks = await readWithRetries(async (n) => await collect((n === 0 ? file : await reopen()).body), plan.route, plan.left, plan.retries)
+      const chunks = await readWithRetries(async (n) => await collect((n === 0 ? file : await reopen()).body, bytes), plan.route, plan.left, plan.retries)
       res.writeHead(status, headers)
       await writeBufferedChunks(res, chunks, bufferedResponseDeadlineMs)
       sent = chunks
@@ -136,7 +145,7 @@ export async function sendBody (res: ServerResponse, status: number, headers: Re
   // loop early ends the body's generator, which releases its blocks.
   res.writeHead(status, headers)
   try {
-    await writeChunks(res, file.body)
+    await writeChunks(res, file.body, bytes)
   } catch (error) {
     res.destroy(error instanceof Error ? error : new Error(String(error)))
   }
