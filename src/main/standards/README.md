@@ -9,6 +9,8 @@ the subsystem that starts them:
 | `live-registry.ts` | the one registry of the process: it starts with the official modules, each checked against its pinned hash, offers the broker the read side, and installs and removes the modules integrations bring after checking who may define the code |
 | `standard-router.ts` | routes a call: the person's order, keyed providers, core-answered codes, depth and deadline, buckets (a page's by principal, the browser's own by the request it serves), and every provider call, a page's by principal and code and the browser's own by internal principal and code, counted until the provider's own work ends; `callInternal` and `streamInternal` for the browser's own code; `forBroker` is the router without them; a function that streams is asked through `stream`, which tries the providers in order until one sends its first item and keeps that one for the rest of the stream |
 | `stream-session.ts` | one streamed answer's life: the provider's async iterator read one item at a time, every item and the final value checked, and the ends a stream can meet (an idle wait or the whole time running out, a failure, the asker leaving or cancelling); it cuts the provider off with its signal and `return()`, drops what arrives after, and says when the provider's own work has ended, which is what the router counts against the limit of calls in flight |
+| `use-metering.ts` | what a call of a metered group costs the holder: `startMetering` opens the holder's ticket with the broker before any provider is asked (a spent budget fails `limit` with the reason `budget` there), and the `MeteredCall` it returns counts the usage the answer reports, else the most the request allowed, once; a stream is counted when it ends, and a cancel or a cut-off counts the bound |
+| `in-flight.ts` | the calls a provider is working on, by principal and code, counted until the provider's own work ends: what the router's limit of calls in flight reads |
 | `rate-buckets.ts` | the bucket of calls a principal may make on a code, which the router asks once per call |
 | `call-tracker.ts` | the calls waiting now, for the status line, and the waits the verifier host reports |
 | `connection-levels.ts` | how well connected a provider is: Orivon's own level for what the browser ships, the Web3 Score providers' for the content an installed provider was pinned from (`refresh` asks them, `levelOf` reads what they settled and asks no one), or the level of the provider another works through (`follow`), or "not rated"; never the provider's own word |
@@ -140,3 +142,11 @@ consent facts see the same order, so an installed integration that uses a code o
 router tells whoever `StandardsService.observe` was given which provider answered in the standard's shape and which missed its deadline,
 and counts a miss only when the call had at least a second and ended at its deadline, whether the router's timer or the provider's own won.
 
+**Metering is a bracket round the provider call, not a provider's business.** The router opens the ticket after the rate bucket
+and before it looks for a provider, so a budget that is spent is refused whether or not anything answers; it counts once the call
+settles, whichever provider answered, and a call that falls back to a second provider is still one call. A call that fails before
+the provider worked on it (nothing answers, the asker left first) counts nothing; one the provider began and did not finish
+(a deadline, an error that is not `unavailable`, the asker leaving mid-call) counts the bound, because the provider may have spent
+what it was asked to. A call under way when the budget is crossed finishes: the router never counts ahead of the answer, so the
+overshoot is at most the calls in flight at that moment. The count is keyed by the module's code, so a profile of it cannot
+multiply the budget, and it is the broker's `use.budgets`, not a router field, that holds the budget and the day's count.

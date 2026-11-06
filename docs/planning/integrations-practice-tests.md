@@ -5434,3 +5434,40 @@ PT-S11-02b-3  A stream whose page navigates away or closes is ended and the prov
   Evidence:  The two records after step 3 and after step 5 on each system
   Status:    open
 ````
+
+### S11-26a A metered group's grant carries a daily budget the browser counts and enforces, and the count survives a restart and ends at local midnight
+
+````
+PT-S11-26a-1  A budget that was half spent before the browser quit is half spent after it starts, and ends at the computer's own midnight
+  Added:     2026-11-06, S11-26a, branch wip/int-S11-26a
+  Check:     That the day's count of a metered group is read back from the profile after a real quit and start, that it is the computer's local date that ends it and not UTC, and that the file holds only numbers
+  Why here:  The unit tests move a fake clock and read a fake store. Only a real profile on each system, and the system's own idea of the local date and time zone, show the count surviving a quit and the day ending where the person lives
+  Setup:     A test build of this branch (node scripts/build-e2e.mjs) on Windows, macOS and Linux, each with a fresh profile and the time zone set to one far from UTC (UTC+13, then UTC-10), the site of test/apps/integrations/meter-site/ served as meters.eth with its standard and its page installed, a bare site on a loopback address granted the spend group of METER_0_1@meters.eth with a daily budget of 100 through the developer-only grant, and a page of that site with a Spend button that calls handle.spend({ report: 30, maxTokens: 60 }) and writes the answer or the error code and reason
+  Steps:     1. Set the computer's clock to 23:50 on any day, start the browser and press Spend three times. 2. Quit the browser from its menu, start it again and press Spend twice. 3. Wait until the computer's clock passes midnight, without quitting, and press Spend. 4. Open the profile's grants folder for the site and read the file named meter.json
+  Expected:  Step 1: three answers. Step 2: the first press is answered (ninety is under a hundred) and the second fails with limit and the reason budget. Step 3: an answer. Step 4: the file holds the code, the group, the new local date and one whole number, and no name, address or content
+  Failure:   A press answered after the second one in step 2: the count was kept in memory only and lost at the quit. A press still refused after local midnight, or a day that changes at a different hour in one of the two time zones: the day ends at UTC midnight or never, not at the person's own
+  Evidence:  The text the page shows for each press, and the contents of meter.json, on each system, once in each of the two time zones
+  Status:    open
+
+PT-S11-26a-2  A private window spends against a budget without leaving a count on disk, and the report names no holder
+  Added:     2026-11-06, S11-26a, branch wip/int-S11-26a
+  Check:     That a metered call made from a private window counts in memory only, leaves no meter.json behind, and that the technical details of orivon://report list the metered group with numbers and never the site that spent
+  Why here:  The unit tests give the ledger a store that records its writes. Only a real private window and a real report assembled from a real profile show that no path writes the count down or puts the site's name into text the person is asked to send
+  Setup:     The setup of PT-S11-26a-1, with the page of the bare site open in a private window and, in the profile, no earlier meter.json for it
+  Steps:     1. In the private window press Spend until the answer is an error, noting the error code and reason. 2. Close the private window and look in the profile's grants folder for a meter.json for the site. 3. Open orivon://report in an ordinary window, make the technical details visible, and search the preview for the site's address and for meters.eth. 4. Read the metered entry in the preview
+  Expected:  Step 1: limit and budget after the fourth press. Step 2: no meter.json for the site. Step 3: neither string is found. Step 4: an entry for METER_0_1 and spend with kind site and whole numbers for used, budget and refused, and nothing else
+  Failure:   A meter.json for the site after step 2: a private window wrote its count. Either string in the preview: the report names who spent. An entry with a field that is not one of kind, code, group, used, budget and refused: more than numbers and the group's public name left the browser
+  Evidence:  The error text of step 1, the listing of the grants folder, and the preview's text of the metered entry, on each system
+  Status:    open
+
+PT-S11-26a-3  A stream the person leaves counts as much as the provider could have used, and a second site has a budget of its own
+  Added:     2026-11-06, S11-26a, branch wip/int-S11-26a
+  Check:     That a stream cancelled early still costs its request's whole bound against the day, so a page cannot read a few words of many streams and spend nothing, and that the count belongs to the site that asked and not to the code
+  Why here:  The unit tests cancel a stream of a fake provider through the router. Only a real page, a real provider page in its host and the real cancel travelling between them show that the count is made when the cancel is processed and that a cancel is not lost to a race with the next call
+  Setup:     The setup of PT-S11-26a-1, with a daily budget of 70, a second bare site on another loopback address granted the same group with the same budget, and on each a Stream button that calls handle.stream({ report: 5, maxTokens: 80, items: 1000, everyMs: 50 }) and a Cancel button that cancels it after the second word
+  Steps:     1. On the first site press Stream, then Cancel after the second word. 2. Press Spend on the first site. 3. Press Spend on the second site. 4. On the first site press Free (handle.free())
+  Expected:  Step 2: limit and budget, although the stream was read for two words. Step 3: an answer. Step 4: an answer of 1
+  Failure:   An answer at step 2: a cancelled stream counted what it had delivered, or nothing. An error at step 3: the budget is shared between sites. An error at step 4: a function the group does not meter was refused
+  Evidence:  The text the page shows for each step, on each system
+  Status:    open
+````

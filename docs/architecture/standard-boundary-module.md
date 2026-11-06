@@ -63,6 +63,18 @@ characters) and is never one of the reserved names below, because pages name gro
 `UseOptions.groups`. A module has at most 16 groups and 16 profiles; a profile name is upper case
 letters and digits, at most 32 characters.
 
+**Meter.** A group that spends something of the person's, such as a billed model, may declare a `meter`:
+`{ "unit": "tokens", "used": ["usage.inputTokens", "usage.outputTokens"], "bound": "request.maxOutputTokens", "boundDefault": 4000 }`.
+`unit` is a word from a short list (`tokens`). `used` lists one to four paths into a function's final value (the value of a
+function that does not stream) whose fields, all whole numbers of at least zero, add up to what a call used; `bound` is a path into
+the arguments naming the most a call may use, and `boundDefault` (a whole number up to one billion) is that most when the request
+leaves the field out. Every function of the group counts against the meter unless it says `"unmetered": true`, which is how a
+group lists what it offers (the names of its models, say) without spending; a metered group has at least one function that
+counts. Each counting function must declare the `used` fields in its final value (optional ones may be left out by a provider)
+and the `bound` field in its arguments, and the browser checks both when it reads the module. The browser, not the provider,
+counts: a grant of a metered group carries a daily budget in the unit (below), and a call that finds the day's budget spent
+fails `limit` with the reason `budget` before any provider is asked.
+
 **Text.** Every line a person reads (`title`, `waitWords`, `description`, a group's `words`, `learns`
 and `privacy`, a decoder fact) is refused when it holds a control character, a format character (the
 bidi overrides and isolates, the zero-width characters, the byte order mark) or a line or paragraph
@@ -195,7 +207,10 @@ streams); a stream with no `item` or no `final`, or that holds another stream; a
 nesting beyond 6; a `keyedBy` argument missing from a page-visible function; a wasm decoder without a
 SHA-256 or without vectors, or on a core-answered module or group; a decoder file outside the bundle; a
 vector naming a function the module does not have or a number of arguments outside what the function
-takes; a required argument after an optional one; a group id that is a reserved name.
+takes; a required argument after an optional one; a group id that is a reserved name; a `meter` that is malformed, names a
+unit not on the list, or names a path that is not an integer field of at least zero in the final value of every function it counts
+(or an argument path for its `bound`); a metered group in which no function counts; an `unmetered` function in a group that is not
+metered.
 
 Validation does not decide who may define the code (above) or whether an integration implements it
 correctly; installation checks the first and conformance the second.
@@ -302,6 +317,17 @@ rated" otherwise).
   and a failure ends it, because another provider's answer would be spliced onto the first's. A stream counts
   as one call in flight for its principal and code until the provider's own work ends, however the stream ended,
   and as one in the status line until it ends.
+- **Metering.** A call of a function that counts against its group's `meter` is counted for whoever holds the grant: a
+  site, an installed integration or an extension, and never the browser's own principals. Each such grant carries a daily
+  budget in the meter's unit (the person's number, else the browser's default), counted per holder, code and group for the
+  local calendar day and kept across a restart. After the rate bucket and before any provider is asked, the router opens the
+  holder's budget; one already reached fails the call `'limit'` with the reason `budget`. A call counts the usage its answer
+  reports (a stream's final value), else the most its request allowed (`bound`, or `boundDefault`): so an answer without usage,
+  one with usage that is not whole numbers of at least zero, a failure after the provider began, a deadline, a cancelled
+  stream and a cut-off one all count that most, and a call no provider took up (`'unavailable'` from each) counts nothing.
+  A call under way when the budget is crossed finishes; the next is refused. The count is of the module's code, however a
+  profile of it was asked, so a profile cannot multiply the budget. What a page sees of any of this is the refusal alone: it
+  is never told the budget or the total.
 - **Answers.** The router checks the answer against the declared shape and refuses a wrong one `'invalid'`
   without asking another provider. `ETH_NET_0_1.call` must also set exactly one of `data`, `revert` and
   `offchainLookup`, and `GNOSIS_NET_0_1.call` exactly one of `data` and `revert`, which the type language cannot say.
