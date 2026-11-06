@@ -26,6 +26,6 @@ describe('a stored file saved with a byte-order mark', () => {
 
   it('is still refused when what follows the mark is not a file of this version, and then a copy is kept', () => {
     const path = written(`${BOM}{"version":2}`)
-    expect(readStoredFile(path, 1, () => {})).toEqual({ kind: 'unreadable', kept: true })
+    expect(readStoredFile(path, 1, () => {})).toEqual({ kind: 'unreadable', kept: true, cause: 'form' })
   })
 })
