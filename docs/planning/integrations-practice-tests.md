@@ -5636,3 +5636,173 @@ PT-FX-89-3  An Ether payment to a contract is offered only when the Account also
   Evidence:  A screenshot of the sheet at steps 2 and 3 on each system, the node's log at steps 1 and 3, the gas used and the fee cap of the transaction on the explorer at step 3
   Status:    open
 ````
+### FX-97 The shared-library index never removes a file it cannot account for
+
+````
+PT-FX-97-1  The shared copies of libraries are still on disk, and the index is not changed, after the browser starts with an index it cannot read, on Windows and macOS
+  Added:     2026-11-06, FX-97, branch wip/int-FX-97
+  Check:     With the index of the shared libraries replaced by one of another version, starting the browser removes none of the copies beside it, writes nothing over the index, says on the Libraries page and in the report that the list cannot be read and what can be done, offers no removal, and a site that declares the library still loads from its own file.
+  Why here:  The unit tests start the store over a temporary folder; only a real profile on each system, started twice, shows the copies still in the folder after a start that used to sweep them, that a pinned site loads while the store holds nothing, and what the page and the report read.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; the library-a site of test/apps/integrations served from the fixture gateway of test/apps/ipfs-gateway/gateway.mjs, pinned once by visiting it and answering Grant all, then the browser quit. In the profile's libraries folder there is one .wasm file named by its hash and an index.json; change the number after "version" in index.json from 1 to 2 and keep a copy of the file.
+  Steps:     1. Start the browser and open orivon://integrations, Libraries. 2. Open ipfs://<library-a root>. 3. Open orivon://report and read the list of problems. 4. Quit the browser and list the libraries folder. 5. Compare index.json with the copy. 6. Put the number back to 1 and start the browser, open Libraries again.
+  Expected:  Step 1: the page says the list of libraries cannot be read, that the browser leaves the file and the copies beside it as they are and keeps no new library, and that closing the browser and mending the file or moving it out of the folder leaves the copies either way; it does not say "Nothing here yet" and has no Remove button. Step 2: the page title reads "library ok 42 <hash>". Step 3: a problem for libraries says the list could not be read and that one copy is left in place. Step 4: the .wasm file is there with its size, and beside the index there is an index.json.corrupt. Step 5: index.json is the same as the copy. Step 6: the list shows the library with the site that uses it.
+  Failure:   The .wasm file gone in step 4: the sweep took the copies of an index it could not read, and every integration that runs one would have to fetch it again. A new index.json in step 5: the browser wrote over a file it could not read. The title missing in step 2: a site could not load while the store held nothing. "Nothing here yet" in step 1, or no problem in step 3: the person and the report could not tell a store that cannot work from an empty one. No words on what to do in step 1: the person is left with a page that says there is a problem and no way out.
+  Evidence:  The listing of the libraries folder before step 1 and after step 4, the problem in step 3, and a screenshot of the Libraries list in steps 1 and 6, on each system
+  Status:    open
+````
+
+````
+PT-FX-97-2  The copies in the libraries folder stay after the index is moved away and the browser has kept a new copy, across two more starts, on Windows and macOS
+  Added:     2026-11-06, FX-97, branch wip/int-FX-97
+  Check:     When index.json is moved out of the shared libraries folder, no start removes a copy that lies there, the Libraries page shows the copies that lie there and the list does not show, the browser lists the copies it keeps afterwards, and the copies that lay in the folder are written into the new index as inherited.
+  Why here:  The unit tests start the store over a temporary folder; only a real profile on each system shows the files still in the folder after two more real starts, with the names the system gave them, and what the page reads of them.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; the library-a site of test/apps/integrations served from the fixture gateway of test/apps/ipfs-gateway/gateway.mjs, pinned once by visiting it and answering Grant all, then the browser quit. In the libraries folder copy the .wasm file to a file named by 64 times the letter a followed by .wasm. Move index.json to the desktop.
+  Steps:     1. Start the browser and open orivon://integrations, Libraries. 2. Open ipfs://<library-a root> and wait a minute. 3. Quit the browser and list the libraries folder. 4. Start the browser and quit it, twice, and list the folder again. 5. Open the new index.json. 6. Start the browser and open Libraries.
+  Expected:  Step 1: the list is empty, and the page says that 2 copies are in the folder and not in the list, with the space they take and a button to remove them; it does not say "Nothing here yet". Step 3: both .wasm files are there, and there is a new index.json. Step 4: both .wasm files are still there. Step 5: the list of copies names library-a, and a member "inherited" names the hash of 64 letters a and no other. Step 6: the list shows library-a, and the page says that one copy is in the folder and not in the list.
+  Failure:   The file named by 64 letters a gone in step 3 or 4: a start removed a copy that lay beside an index the browser did not read. "Nothing here yet" in step 1: the copies on disk are invisible to the person. No "inherited" member in step 5, or one naming the hash of library-a: the new index did not record the copies that lay beside it, or listed one it keeps.
+  Evidence:  The listing of the libraries folder in steps 3 and 4, the text of the new index.json, and a screenshot of the Libraries page in steps 1 and 6, on each system
+  Status:    open
+````
+
+````
+PT-FX-97-3  Copies in the libraries folder that the list does not show are removed only by the person, after a second press, on Windows and macOS
+  Added:     2026-11-06, FX-97, branch wip/int-FX-97
+  Check:     The Libraries page counts the copies in the folder that the list does not show and the space they take, removes none of them at the first press of Remove all, removes all of them and no copy the list shows at the second press, and says "Nothing here yet" only afterwards.
+  Why here:  The unit tests call the store and draw the view with a stand-in page; only the real page on each system shows the words, the button, the second press and the folder after it.
+  Setup:     The setup of PT-FX-97-2, with the browser quit.
+  Steps:     1. Start the browser and open Libraries. 2. Press Remove all once and read the button and the folder. 3. Press the button again. 4. Quit the browser and list the folder.
+  Expected:  Step 1: the page names the number of copies and their size. Step 2: the button reads "Press again to remove 2" and both .wasm files are still in the folder. Step 3: the page says "Removed 2 copies that the list did not show." above the list, and then "Nothing here yet". Step 4: no .wasm file is in the folder, and no index.json was made for it.
+  Failure:   A file gone after step 2: one press removed what the person did not confirm. "Nothing here yet" in step 1: the page hid copies that take disk. A file left after step 3, or the page unchanged: the removal did not run. No words after step 3, or words that give a count other than the files that went: the person cannot tell what the press did.
+  Evidence:  The page in steps 1 and 3 and the listing of the folder after steps 2 and 4, on each system
+  Status:    open
+````
+
+````
+PT-FX-97-4  A list of libraries nearly as large as the browser reads says so, says that removing a library frees little of it, and gives the way out that works, on Windows and macOS
+  Added:     2026-11-06, FX-97, branch wip/int-FX-97
+  Check:     With index.json grown to within a few bytes of 8 MB by a member the browser does not know, the Libraries page says the list is full and that nothing in the window empties the rest, the report names it at start, no new library is kept, and the one way the page gives (close the browser, move index.json out of the folder, start again) lets the next visit keep the library.
+  Why here:  The unit tests build the file in memory; only a real profile on each system shows the page words and the folder through the way out the page names.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile and the library-a site pinned as in PT-FX-97-1, then the browser quit. Delete the .wasm file, empty the list of libraries in index.json ("libraries":[]) and add after it a member "filler" holding letters, so that the file is 8388500 bytes long.
+  Steps:     1. Start the browser and open Libraries. 2. Open orivon://report. 3. Open ipfs://<library-a root>. 4. Quit the browser, move index.json to the desktop and start the browser. 5. Open ipfs://<library-a root> and wait a minute. 6. Open Libraries.
+  Expected:  Step 1: the page says the list of libraries is full, that removing a library from it frees little of it, and that closing the browser, moving index.json out of the folder and starting again is the way. Step 2: a problem for libraries says the file is nearly as large as this version reads. Step 3: the site loads, and the folder gets no .wasm file. Step 5: the site loads. Step 6: the list shows library-a.
+  Failure:   A page that says to remove a library to make room: it would not. No words on how to go on: the person cannot use the store again. A .wasm file in step 3: the copy was written with no entry to list it, because the full list was not asked before the file was written.
+  Evidence:  A screenshot of the page in step 1, the problem in step 2 and the listing of the folder after steps 3 and 5, on each system
+  Status:    open
+````
+### FX-94 The wallet's keystore, key pins, Account (specific) grants and signing log keep every record this build cannot read through every save
+
+````
+PT-FX-94-1  An account of the wallet that the browser cannot read stays in keystore.json, byte for byte, and the accounts it can read keep working, on Windows and macOS
+  Added:     2026-11-06, FX-94, branch wip/int-FX-94
+  Check:     With one account record in the profile's wallet/keystore.json that the browser cannot read between two it can, the Wallet page lists the two, a rename and a removal of a listed account leave the unreadable record in the file exactly as it was, and no keystore.json.unreadable-* file appears.
+  Why here:  The unit tests use a fake keyring over a temporary folder; only a real profile on each system, whose keyring seals the phrases, shows that the real keyring still opens the readable accounts after the file was saved around a record it cannot read, and that the sealed bytes of that record are copied untouched.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile and the system's keyring unlocked. Open orivon://wallet, create a second account beside Main account, quit. In wallet/keystore.json copy the whole text of the second account, put the copy between the two accounts, change its "id" to "future" and its "words" to 36, and add after "sealed" the key "kdf": [1.0, 2]. Keep a copy of the file.
+  Steps:     1. Start the browser and open orivon://wallet. 2. Rename the second account. 3. Press Show phrase on Main account and confirm, then close the phrase. 4. Remove the second account. 5. Quit the browser, read keystore.json and list the folder wallet.
+  Expected:  Step 1: the page lists Main account and the second account, and no third. Step 3: the phrase of Main account is shown. Step 5: keystore.json holds the copied record exactly as typed, with its spacing, between the places the accounts it can read had; the second account is gone from it; the folder holds no file whose name starts with keystore.json.unreadable.
+  Failure:   A file named keystore.json.unreadable-<time> in step 5, or the page showing no accounts in step 1: the one record set the whole file aside. The record missing or its "kdf" key gone in step 5: a save wrote only what it could read. A third account listed in step 1: a record the browser cannot read was shown as an account.
+  Evidence:  The text of keystore.json before step 1 and after step 5, the listing of the folder, and a screenshot of the wallet page in step 1, on each system
+  Status:    open
+````
+
+````
+PT-FX-94-2  An installed Account whose held key the browser cannot read is held to no key until it is removed, and the entry stays in the file meanwhile, on Windows and macOS
+  Added:     2026-11-06, FX-94, branch wip/int-FX-94
+  Check:     With the entry for an installed Account in the profile's wallet/account-keys.json written so that the browser cannot read it, the Account answers no address, the other Accounts' entries and the keys of the file it does not know stay as typed after the browser saves, and removing the Account takes its entry out and lets it be held to a new first key.
+  Why here:  The unit tests call the key store directly; only a real installed Account answering over its channel on each system shows that it is refused rather than held to whatever key it answers first, and what the person reads when it is.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; a test fixture Account (an Account integration that answers a public key) installed and used once, for instance by opening its address on orivon://wallet, so that wallet/account-keys.json holds its entry, then the browser quit. In the file change one letter of the hex of its key to "z", and add after the last member of the file the key "future": {"a": [1.0, 2]}. Keep a copy of the file.
+  Steps:     1. Start the browser and open orivon://wallet. 2. Open the fixture Account's address. 3. Mark Main account backed up, if it is not, so that the browser saves. 4. Quit the browser and read account-keys.json. 5. Start the browser, remove the fixture Account and install it again, and open its address. 6. Quit the browser and read account-keys.json.
+  Expected:  Step 2: the address is not shown, and the row of the fixture Account on orivon://integrations needs setup, in words that say its saved keys are in a form this version cannot read and to remove the Account and add it again. Step 4: the entry of the fixture Account is exactly as edited, with the "z", and the key "future" is exactly as typed. Step 5: the address is shown. Step 6: the entry holds the key the Account now answered, without the "z", and the key "future" is still there.
+  Failure:   An address shown in step 2: the Account was held to the first key it answered, so a key the person had checked could be replaced. The entry missing in step 4, or the file renamed to account-keys.json.unreadable-<time>: the entry was dropped or the whole file set aside. The entry still holding the "z" after step 5: removing the Account did not take its entry out.
+  Evidence:  The text of account-keys.json before step 1 and after steps 4 and 6, and a screenshot of the row of the fixture Account in step 2, on each system
+  Status:    open
+````
+
+````
+PT-FX-94-3  A grants file of an integration that runs for one site, which the browser can neither read nor copy, is not written over, and the signing log keeps a line it cannot read through a cut, on Windows and macOS
+  Added:     2026-11-06, FX-94, branch wip/int-FX-94
+  Check:     When integrations/account-specific.json is not one the browser reads and a copy of it cannot be made, an Account use the person remembers holds for the run and the file is the same afterwards; and a line of wallet/signing-log.jsonl that the browser cannot read is still in the file, with the bytes it had, after the browser cuts the log back.
+  Why here:  The unit tests refuse the copy with a folder where the copy should be and cut a log of a few lines; only a real system shows the failure a locked file gives on Windows and macOS, and a log of ten thousand lines cut back by a real run.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile, the browser quit. Replace integrations/account-specific.json with the text {"version":9 and make a folder named account-specific.json.corrupt beside it. In wallet/signing-log.jsonl make 10100 lines: copies of one line the browser wrote, except the 5000th, which is the text {"outcome":"escrowed"}, so that the file passes the limit by a hundred lines with its next line.
+  Steps:     1. Start the browser and let a site's integration that runs for one site ask to use an Account; choose Remember. 2. Use the Account once more on the same visit. 3. Cause one signature, so that the log gets its next line. 4. Quit the browser, read account-specific.json and open the signing log.
+  Expected:  Step 1: the question is asked and answered. Step 2: the integration uses the Account without asking again. Step 4: account-specific.json holds {"version":9 exactly. The signing log holds 10000 lines, the 5000th line of the old file among them exactly as typed, and the other lines are the bytes they were.
+  Failure:   account-specific.json holding a new file in step 4: the browser wrote over what it could not read. The line with "escrowed" missing from the signing log, or the log with other than 10000 lines: the cut dropped the line it could not read or rewrote the lines.
+  Evidence:  The text of account-specific.json and the line count of the signing log and the line with "escrowed" after step 4, on each system
+  Status:    open
+````
+
+````
+PT-FX-94-4  A wallet whose saved accounts the browser cannot use says so on the accounts page and on its row, and removing an account takes every record of its id with it, on Windows and macOS
+  Added:     2026-11-06, FX-94, branch wip/int-FX-94
+  Check:     With every account record of the profile's wallet/keystore.json changed so that the browser cannot read it, the accounts page lists none and says how many are kept, and the row of the built-in Account on orivon://integrations needs setup in words that say the saved accounts could not be read; and with a second record that repeats the id of a readable account, removing that account leaves neither record in the file.
+  Why here:  The unit tests call the keystore and the health directly; only the real pages show the notice and the row in the words a person reads, and only a real keyring shows that the readable account still opens after a removal rewrote the file around the records it keeps.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile and the system's keyring unlocked. Open orivon://wallet, create a second account, quit. Keep a copy of wallet/keystore.json. First file: change "words" to 36 in every account record. Second file (from the copy): copy the whole record of the first account to after the second and change its "label" to "Repeat" and the first character of its "sealed" to another letter.
+  Steps:     1. With the first file, start the browser, open orivon://wallet and then orivon://integrations, and read the row of the built-in Account. 2. Quit, put the second file in place, start the browser, open orivon://wallet and remove the first account. 3. Quit and read wallet/keystore.json.
+  Expected:  Step 1: the accounts page lists no account and says that two saved accounts are in a form this version cannot use and stay in the file; the row needs setup with the words "the saved accounts could not be read by this version of Orivon (2 kept as they are)". Step 2: the page lists the two accounts and no "Repeat". Step 3: keystore.json holds the second account only, with no record labelled "Repeat".
+  Failure:   The page listing no account and saying nothing in step 1: the kept accounts are invisible. The record "Repeat" in the file in step 3: a second key can take the id over at the next start. A file named keystore.json.unreadable-<time>: a record set the whole file aside.
+  Evidence:  A screenshot of the accounts page and of the row in step 1, the text of keystore.json after step 3 and the listing of the folder, on each system
+  Status:    open
+````
+
+````
+PT-FX-94-5  Accounts the wallet keeps beside the listed ones fill its limit, a new account is refused in words that say so, and the question to remove an account says that a record of it by another version stays, on Windows and macOS
+  Added:     2026-11-06, FX-94, branch wip/int-FX-94
+  Check:     With wallet/keystore.json holding 70 accounts the browser can read, it lists 64; after one is removed a new account is refused with words that say the accounts it keeps but does not list count against the limit, and after enough are removed a new account is made, listed after a restart, and shows its recovery phrase. With a record of a listed account's id that the browser cannot read, the question to remove it says that the record stays and can be removed with the other version.
+  Why here:  The unit tests use a fake keyring; only a real keyring on each system shows that the phrase of the account made after the removals opens after a restart, and the real question shows the words in full.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile and the system's keyring unlocked. Open orivon://wallet, create an account, quit. In wallet/keystore.json copy the record of that account 69 times and give every copy an "id" of its own (the same "sealed" is fine). Keep a copy of the file. For the second part, add to the file a record {"id": <the id of the first account>, "words": 36, "sealed": "AAAA", "kdf": "v2"}.
+  Steps:     1. Start the browser, open orivon://wallet and count the accounts. 2. Remove one account and press Create account. 3. Remove six more and press Create account, name it, and write its recovery phrase down from the page. 4. Quit, start the browser, open orivon://wallet and open the new account's recovery phrase. 5. With the file of the second part, press Remove on the first account, read the question and cancel it.
+  Expected:  Step 1: 64 accounts. Step 2: refused, with words that say the saved accounts it keeps but does not list here are counted and that removing an account makes room. Step 3: the account is made. Step 4: it is listed and the phrase shown is the one written down. Step 5: the question says that a record of the account that another version of Orivon wrote stays in the file and can be removed with that version.
+  Failure:   The new account missing after the restart in step 4: it was written beyond the accounts the browser reads, and its phrase can no longer be shown. No refusal in step 2, or "This browser already holds as many accounts as it can" when fewer than 64 are listed: the words do not say what fills the limit. No sentence about the record in step 5: the person is not told that the removal leaves it.
+  Evidence:  A screenshot of the refusal in step 2 and of the question in step 5, and the count of records in keystore.json after step 3, on each system
+  Status:    open
+````
+
+````
+PT-FX-94-6  Removing an installed Account takes its saved keys with it even when a file of the integrations holds something the browser cannot read, and a record of the integration that runs for one site takes its Account use with it when the site is deleted, on Windows and macOS
+  Added:     2026-11-06, FX-94, branch wip/int-FX-94
+  Check:     With a row the browser cannot read in integrations/installed.json that names no integration, removing an installed Account and installing it again lets its first answer be held as the new first key, the page shows no "answered a different key", and the saved keys of the other Accounts stay; and with a record in integrations/account-specific.json that the browser cannot read and that names a site and an integration, Delete for the site takes the record out of the file.
+  Why here:  The unit tests call the stores; only the real Integrations page, Remove and Delete show that the removal reaches the keys and the record in a running browser, and that an Account whose key changed after a device reset starts clean.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; a test fixture Account installed and used once so that wallet/account-keys.json holds its entry, a second fixture Account the same way, the browser quit. Add to installed.json a row {"future": true} and to account-specific.json (create it with {"version":1,"grants":[]}) the record {"principal": "integration:<the fixture site's origin>#future", "origin": "<the fixture site's origin>", "scope": "all"}. Keep copies.
+  Steps:     1. Start the browser. 2. Remove the first fixture Account on orivon://integrations, make the fixture answer another key, and install it again. 3. Open its address. 4. Delete the fixture site's data from the Web3sites page. 5. Quit the browser and read account-keys.json and account-specific.json.
+  Expected:  Step 3: the address is shown and the row does not say the Account answered a different key. Step 5: account-keys.json holds the new key of the first Account, the entry of the second Account as it was, and the keys of the file it does not know; account-specific.json no longer holds the record.
+  Failure:   "Answered a different key" on the row in step 3: removing the Account left its old key because a file of the integrations was in doubt. The entry of the second Account missing: a removal of one Account erased the keys of the others. The record still in account-specific.json: a newer version of Orivon would find a grant the person deleted.
+  Evidence:  The text of account-keys.json and account-specific.json before step 1 and after step 5, and a screenshot of the row in step 3, on each system
+  Status:    open
+````
+````
+PT-FX-94-7  A wallet whose keystore file is of a version the browser does not read keeps it, creates and imports nothing over it, and offers one way out that keeps a copy and says where it is, on Windows and macOS
+  Added:     2026-11-06, FX-94, branch wip/int-FX-94
+  Check:     With the profile's wallet/keystore.json at "version": 2, the browser leaves the file as it is with a copy beside it, the accounts page lists no account, says so and offers no Create account or Import, the Account's row on orivon://integrations needs setup in words that say to open the Wallet page, and Set the saved accounts aside and start again (two presses) moves the file onto its copy, names the copy, and lets an account be made whose phrase opens after a restart.
+  Why here:  The unit tests use a fake keyring over a temporary folder; only a real profile on each system shows that the real keyring seals the new account beside the kept file, that the move works on a file a newer version wrote, and what the person reads on the page and on the row.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile and the system's keyring unlocked. Open orivon://wallet, create a second account, quit. Keep a copy of wallet/keystore.json, then change "version": 1 in it to "version": 2.
+  Steps:     1. Start the browser, open orivon://wallet and then orivon://integrations, and read the row of the built-in Account. 2. On orivon://wallet press Set the saved accounts aside and start again, read the question, cancel it, and read the folder wallet. 3. Press it again and press the second button twice. 4. Press Create account, write the words down and confirm. 5. Quit, start the browser, open orivon://wallet and show the phrase of the new account. 6. Quit and read the folder wallet.
+  Expected:  Step 1: the accounts page lists no account, says the file was left as it is and names its copy, and shows no Create account or Import; the row needs setup. Step 2: keystore.json is unchanged and one file named keystore.json.unreadable-<time>-<digits> holds the same bytes. Step 3: the page lists no account and says a file of saved accounts is kept in the wallet folder, naming it. Step 5: the phrase shown is the one written down. Step 6: keystore.json holds the new account only, and the file named keystore.json.unreadable-* holds the edited text exactly.
+  Failure:   A new account in step 1 or an Import that works: the browser wrote over a file a newer version wrote, or took it for a first start. Two copies after the cancelled question in step 2: a copy is made at every look. No file with the edited text in step 6: the move lost the file. The phrase in step 5 not the one written down: the account was written beyond what a start reads.
+  Evidence:  A screenshot of the accounts page in steps 1 and 3, the listing of the folder wallet in steps 2 and 6, and the text of the copy
+  Status:    open
+````
+
+````
+PT-FX-94-8  A file of the keys of installed Accounts that the browser does not read holds every Account to no key until it can be used, the file is the same afterwards, and a copy stands beside it, on Windows and macOS
+  Added:     2026-11-06, FX-94, branch wip/int-FX-94
+  Check:     With wallet/account-keys.json at "version": 2 and an installed Account pinned in it, the Account answers no address, even when it answers another key than the one the file holds; the file is the same after the browser saves other things, a copy of it stands beside it, and the row of the Account says to restart and, if this stays, to move the file out of the profile folder; after the file is moved away, the Account is held to the first key it answers.
+  Why here:  The unit tests call the key store directly; only a real installed Account on each system shows that the browser refuses the key it answers rather than believing it as the first, that the row says why, and that the file survives a run with other saves.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; a test fixture Account (an Account integration that answers a public key) installed and used once so that wallet/account-keys.json holds its entry, the browser quit. Change "version": 1 in the file to "version": 2 and keep a copy. Make the fixture answer another key than before.
+  Steps:     1. Start the browser and open the fixture Account's address on orivon://wallet. 2. Rename Main account. 3. Open orivon://integrations and read the row of the fixture Account. 4. Quit and read wallet/account-keys.json and the folder wallet. 5. Move account-keys.json out of the profile folder, start the browser and open the fixture Account's address.
+  Expected:  Step 1: no address is shown. Step 3: the row needs setup, in words that say the file of saved keys could not be used and was left as it is, to restart, and if this stays to move wallet/account-keys.json out of the profile folder. Step 4: account-keys.json holds the edited text exactly and one file named account-keys.json.unreadable-<time> holds the same bytes. Step 5: the address is shown, and the file holds the key the Account now answers.
+  Failure:   An address in step 1: the Account was held to the first key it answered, so the key the person had checked was replaced silently. A new account-keys.json in step 4 with no version 2 text: the file was renamed and carried on empty. Two copies of the same bytes: a copy is made at every start.
+  Evidence:  The text of account-keys.json and the folder listing before step 1 and after steps 4 and 5, and a screenshot of the row in step 3, on each system
+  Status:    open
+````
+
+````
+PT-FX-94-9  A site that asks to sign with an Account that needs setup is told so, and the sheet says so when the Account turns to need setup after Confirm, on Windows and macOS
+  Added:     2026-11-06, FX-94, branch wip/int-FX-94
+  Check:     With the saved keys of an installed Account in a form the browser does not read, a site's request for an address or a signature with that Account fails with words that say the Account needs setup and where to read why, opens no sheet and signs nothing.
+  Why here:  The unit tests run the call path over fakes; only a running browser shows what the site receives and that no sheet opens for an Account that cannot answer.
+  Setup:     The setup of PT-FX-94-8, with the fixture Account chosen for the site by Settings, and a page of the tester's own that calls the Ethereum code for its address and then asks to sign a message.
+  Steps:     1. Open the page and ask for the address. 2. Ask to sign a message. 3. Read orivon://integrations.
+  Expected:  Steps 1 and 2: the page receives an error that says the Account needs setup before it can answer and to open the Integrations page and read the row of the Account; no sheet opens. Step 3: the row says why.
+  Failure:   A bare "no provider can answer this call now": the reason did not reach the page. A sheet in step 2: a key was believed that the browser could not check.
+  Evidence:  The error the page received, and a screenshot of the row
+  Status:    open
+````

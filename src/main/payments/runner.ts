@@ -5,8 +5,6 @@
 // The paying tab is a live tab of this launch only and is never written: after a restart, and whenever the tab is gone, a signature
 // that is due is asked over the wallet's activity page.
 import { randomBytes } from 'node:crypto'
-import type { Facilitator } from '../../payments/facilitator.js'
-import type { PaymentRules, RuleContext } from '../../payments/rules.js'
 import { isConfirmedPayment } from './confirmed-payment.js'
 import type { ConfirmedPayment } from './confirmed-payment.js'
 import { AddressHeldError, confirmedLeg, LegError, RefundAccountError, UnresolvedSendError } from './executors/executor.js'
@@ -24,48 +22,13 @@ import { fireAt, afterMs } from './runner-timers.js'
 import { adoptEnded, createSwapWatch, isEnded, letGo, recordAfterEnd, refusedAs, roomFor } from './runner-watch.js'
 import type { Problem } from './runner-problems.js'
 import { storedPaymentOf } from './stored-payment.js'
-import type { PaymentsView } from '../wallet/wallet-popover-view.js'
+import type { BeginResult, PaymentRunner, RunnerDeps } from './runner-types.js'
 
 export { confirmedPayment, isConfirmedPayment } from './confirmed-payment.js'
 export type { ConfirmedPayment, PaymentPlan } from './confirmed-payment.js'
 export type { Problem } from './runner-problems.js'
 
-export type BeginResult =
-  | { readonly ok: true, readonly id: string, readonly outcome: Promise<'paid' | 'failed'>, /** The transaction id of the last leg once the payment ended, for the receipt a page reads; undefined when it did not end paid. */ readonly txid: Promise<string | undefined>, /** The preimage the last leg ended with when it paid a Lightning invoice, for the receipt of that payment; undefined otherwise. */ readonly preimage: Promise<string | undefined> }
-  | { readonly ok: false, readonly reason: 'private' | 'busy' | 'not-confirmed' | 'invalid' | 'no-executor' | 'unwritable', /** With `busy`: the file is full of payments that each keep a send or a swap that is still read, and none can be dropped. */ readonly kept?: true }
-
-export interface RunnerDeps {
-  /** `<userData>/payments`; left out, nothing is kept. */
-  readonly dir?: string
-  readonly privateSession: boolean
-  readonly executorFor: (facilitatorId: string) => LegExecutor | undefined
-  readonly knownExecutors: ReadonlySet<string>
-  readonly facilitatorFor: (facilitatorId: string, origin: string) => Facilitator | undefined
-  readonly rules: () => PaymentRules
-  readonly ruleContext: (unit: StoredPayment['unit']) => RuleContext
-  /** Whether the tab with this web contents id is alive and its page is still on `origin`. */
-  readonly tabIsLive: (sender: number, origin: string) => boolean
-  readonly now: () => number
-  readonly delay: (ms: number, signal: AbortSignal) => Promise<void>
-  readonly pollMs?: number
-  /** Calls `fire` after `ms` and returns what cancels it; left out, a timer. */
-  readonly after?: (ms: number, fire: () => void) => () => void
-  readonly log?: (message: string) => void
-}
-
-export interface PaymentRunner {
-  begin: (payment: ConfirmedPayment) => BeginResult
-  /** At launch, once a window exists: takes up what the file holds. */
-  resume: () => void
-  view: () => PaymentsView
-  askAgain: (id: string) => boolean
-  dismiss: (id: string) => boolean
-  problems: () => readonly Problem[]
-  onChange: (listener: () => void) => () => void
-  /** Settles when no payment has anything to do until the person or the clock moves. For tests. */
-  settled: () => Promise<void>
-  stop: () => void
-}
+export type { BeginResult, PaymentRunner, RunnerDeps } from './runner-types.js'
 
 type Move = 'next' | 'poll' | 'retry' | 'parked'
 

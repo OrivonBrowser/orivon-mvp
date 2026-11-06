@@ -95,6 +95,20 @@ describe('adding a library', () => {
     expect(await bytesOf(0)).toEqual(Buffer.from(WASM))
   })
 
+  it('still adds it when the store will not keep the copy, and says why in the log', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      const refusing = vi.fn(async (_ref: LibraryRef, _origin: string, _source: { byteLength: number, chunks: AsyncIterable<Uint8Array> }) => ({ ok: false as const, reason: 'blocked' as const }))
+      const made = createRig({ site: { integrations: [scoreDeclaration(), library()], files: { 'lib/add.wasm': WASM } }, libraries: { keep: refusing } })
+      rigs.push(made)
+      expect((await made.runner.install({ hintedUrl: ORIGIN })).outcome).toBe('installed')
+      expect(refusing).toHaveBeenCalledTimes(1)
+      expect(warn).toHaveBeenCalledWith('[libraries] lib.add@1.0.0 was not kept: blocked')
+    } finally {
+      warn.mockRestore()
+    }
+  })
+
   it('adds it with no question at all once the site has an integration added, and pins no bundle for it', async () => {
     keep.mockClear()
     const made = rig([scoreDeclaration(), library()])

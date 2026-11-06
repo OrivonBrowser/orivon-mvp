@@ -51,6 +51,7 @@ export const SESSION_ONLY_STORAGE: SafeStorageLike = {
 }
 
 const FILE_VERSION = 1
+const FILE_KEYS: ReadonlySet<string> = new Set(['version', 'ciphertext'])
 const SEED_BYTES = 32
 const HEX_SEED = /^[0-9a-f]{64}$/
 
@@ -60,6 +61,56 @@ export interface SeedResolution {
    * keyring was reachable, or the persisted file could not be read or
    * written. `orivon.secrets.available()` is built on exactly this flag. */
   readonly persistent: boolean
+}
+
+/**
+ * The members of the file's JSON object whose keys this build does not write, exactly as the file has them, joined by commas. `text` is JSON that parsed as an object.
+ * A scan of its own: this layer depends on the modules `README.md` lists, and the scan of the integrations stores is not among them.
+ */
+function otherMembers (text: string): string {
+  const skipSpace = (from: number): number => {
+    let at = from
+    while (at < text.length && ' \t\n\r'.includes(text.charAt(at))) at += 1
+    return at
+  }
+  const stringEnd = (from: number): number => {
+    for (let at = from + 1; at < text.length; at += 1) {
+      if (text.charAt(at) === '\\') at += 1
+      else if (text.charAt(at) === '"') return at + 1
+    }
+    return text.length
+  }
+  const valueEnd = (from: number): number => {
+    const first = text.charAt(from)
+    if (first === '"') return stringEnd(from)
+    if (first !== '{' && first !== '[') {
+      let at = from
+      while (at < text.length && !',]} \t\n\r'.includes(text.charAt(at))) at += 1
+      return at
+    }
+    let depth = 0
+    for (let at = from; at < text.length; at += 1) {
+      const char = text.charAt(at)
+      if (char === '"') at = stringEnd(at) - 1
+      else if (char === '{' || char === '[') depth += 1
+      else if (char === '}' || char === ']') {
+        depth -= 1
+        if (depth === 0) return at + 1
+      }
+    }
+    return text.length
+  }
+  const others: string[] = []
+  let at = skipSpace(skipSpace(0) + 1)
+  while (text.charAt(at) === '"') {
+    const keyEnd = stringEnd(at)
+    const valueAt = skipSpace(skipSpace(keyEnd) + 1)
+    const end = valueEnd(valueAt)
+    if (!FILE_KEYS.has(JSON.parse(text.slice(at, keyEnd)) as string)) others.push(`${text.slice(at, keyEnd)}:${text.slice(valueAt, end)}`)
+    at = skipSpace(end)
+    if (text.charAt(at) === ',') at = skipSpace(at + 1)
+  }
+  return others.join(',')
 }
 
 function isHexSeed (value: unknown): value is string {
@@ -144,11 +195,12 @@ export class SeedStore {
     }
   }
 
-  async #writeSeed (seed: Uint8Array): Promise<void> {
+  /** `others` is the members of the file this build does not know, as it read them: a seal made anew writes them back where they were. */
+  async #writeSeed (seed: Uint8Array, others = ''): Promise<void> {
     const ciphertext = await this.#safeStorage.encryptStringAsync(Buffer.from(seed).toString('hex'))
     // A fresh profile has no directory for the seed yet; without it the write fails and every start gets a new identity.
     mkdirSync(dirname(this.#path), { recursive: true, mode: 0o700 })
-    writeFileAtomic(this.#path, JSON.stringify({ version: FILE_VERSION, ciphertext: ciphertext.toString('base64') }))
+    writeFileAtomic(this.#path, `{"version":${String(FILE_VERSION)},"ciphertext":${JSON.stringify(ciphertext.toString('base64'))}${others === '' ? '' : `,${others}`}}`)
   }
 
   /**
@@ -199,7 +251,7 @@ export class SeedStore {
     // failed re-encrypt costs nothing this session, only a repeat of the
     // same rotation prompt next time.
     if (decrypted.shouldReEncrypt) {
-      this.#writeSeed(Buffer.from(decrypted.result, 'hex'))
+      this.#writeSeed(Buffer.from(decrypted.result, 'hex'), otherMembers(raw))
         .catch((error: unknown) => { console.error('[keyring] could not re-encrypt the seed under the rotated key', error) })
     }
     return { status: 'ok', seed: Buffer.from(decrypted.result, 'hex') }
