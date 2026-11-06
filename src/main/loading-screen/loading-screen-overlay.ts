@@ -2,11 +2,15 @@
 // page area. The tab's watcher asks for it with the address; this wording comes from the protocol's descriptor. A first
 // visit to an app (../app-setup/) asks with its own words instead, for an address no protocol has a screen for.
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
+import type { LoadSteps } from '../../protocols/resolution/progress.js'
+import { requestPartition } from '../verifier/partition.js'
 import { onNameSchemeChange } from '../verifier/name-scheme-events.js'
 import type { OverlayDef, OverlayHandler, OverlayWindow } from '../overlays/overlay-types.js'
 import { slotClosed } from '../overlays/tab-slots.js'
 import { ADDRESS_LIMIT } from '../sad-tab/sad-tab-text.js'
+import { onLoadProgress } from './load-progress-store.js'
 import { LOADING_SCREEN_OVERLAY } from './loading-screen-watch.js'
+import { stepsForScreen } from './screen-steps.js'
 
 export interface LoadingScreenView {
   readonly title: string
@@ -16,6 +20,8 @@ export interface LoadingScreenView {
   readonly address: string
   /** Something is still moving: the page draws its slim bar. False once a sheet explains why nothing will. */
   readonly busy: boolean
+  /** What the verifier host has said of the load so far, when it has said anything: the page draws the stages and the step from it. */
+  readonly steps?: LoadSteps
 }
 
 /** Words a caller brings for an address no protocol words a screen for. */
@@ -55,6 +61,16 @@ function viewOf (ask: Ask): LoadingScreenView | undefined {
   return { title: screen.title, detail: screen.detail ?? '', address: BUILTIN_ADDRESSES.displayUrl(ask.url).slice(0, ADDRESS_LIMIT), busy: ask.text?.busy ?? true }
 }
 
+/** The load the verifier host reports for `url`: the request's host and the partition the shell stamps on a main-frame request to it. */
+function loadOf (url: string): { host: string, partition: string } | undefined {
+  try {
+    const partition = requestPartition({ url, resourceType: 'mainFrame', topUrl: undefined })
+    return partition === undefined ? undefined : { host: new URL(url).hostname, partition }
+  } catch {
+    return undefined
+  }
+}
+
 export const loadingScreenOverlay: OverlayDef = {
   name: LOADING_SCREEN_OVERLAY,
   placement: { kind: 'pane' },
@@ -68,10 +84,50 @@ export const loadingScreenOverlay: OverlayDef = {
     /** What is on screen, so a scheme learned while it shows can word it again. */
     let shown: Ask | undefined
     let stopListening: (() => void) | undefined
+    /** The load whose steps the screen follows, the last of them as the screen words them, and the last the page was given. */
+    let following: { key: string, stop: () => void } | undefined
+    let latest: LoadSteps | undefined
+    let given: LoadSteps | undefined
+    const unfollow = (): void => {
+      following?.stop()
+      following = undefined
+      latest = undefined
+      given = undefined
+    }
+    /**
+     * Follows the load of `ask`'s address: the same one keeps its subscription, a newer navigation moves to its own host. Words a caller brought have no load to follow.
+     * The store may tell what it holds before `onLoadProgress` returns or a moment after; either way it reaches the page after the show that opened the screen, not before it:
+     * a page that is warm already would take an earlier report for the previous load's and start over.
+     */
+    const follow = (ask: Ask): void => {
+      const load = ask.text === undefined ? loadOf(ask.url) : undefined
+      const key = load === undefined ? undefined : `${load.host} ${load.partition}`
+      if (key === following?.key) return
+      unfollow()
+      if (load === undefined || key === undefined) return
+      let current = true
+      let afterShow = false
+      const unsubscribe = onLoadProgress(load.host, load.partition, (steps) => {
+        if (!current) return
+        latest = stepsForScreen(steps)
+        if (!afterShow) return
+        given = latest
+        send({ type: 'steps', steps: latest })
+      })
+      const turn = setTimeout(() => {
+        afterShow = true
+        if (current && latest !== undefined && latest !== given) {
+          given = latest
+          send({ type: 'steps', steps: latest })
+        }
+      }, 0)
+      following = { key, stop: () => { current = false; clearTimeout(turn); unsubscribe() } }
+    }
     const stop = (): void => {
       shown = undefined
       stopListening?.()
       stopListening = undefined
+      unfollow()
     }
     return {
       show: (payload): LoadingScreenView | undefined => {
@@ -83,7 +139,9 @@ export const loadingScreenOverlay: OverlayDef = {
           const again = shown === undefined ? undefined : viewOf(shown)
           if (again !== undefined) send({ type: 'view', view: again })
         })
-        return view
+        follow(ask)
+        given = latest
+        return latest === undefined ? view : { ...view, steps: latest }
       },
       request: () => undefined,
       closed: (reason) => {
