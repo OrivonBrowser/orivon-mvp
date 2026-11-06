@@ -49,6 +49,7 @@ over its message protocol.
    shows over a tab while one of its pages loads. The shell draws the screen and a protocol only
    words it. A top-level-domain name shows the screen of the protocol serving the scheme learned for
    it, else its own protocol's; the screen words itself again when a scheme is learned while it shows.
+   A name served by a protocol that words no screen (a namespace an installed integration brought) shows a plain "Loading".
 3. **Its entry in [`builtin.ts`](builtin.ts).** From there the shell routes, shows and
    canonicalises it everywhere: address bar, omnibox, links, consent dialogs, the certificate
    check and the resolver rules.

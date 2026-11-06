@@ -48,6 +48,9 @@ function hostLabels (host: string): string[] {
   return host.toLowerCase().split('.')
 }
 
+/** What a name shows while it loads when its protocol words no screen (a namespace an installed integration brought): the steps under it say the rest. */
+const GENERIC_SCREEN: LoadingScreen = Object.freeze({ title: 'Loading' })
+
 export class ProtocolAddresses {
   private readonly schemes: ReadonlySet<string>
   private topLevelDomains: ReadonlySet<string>
@@ -207,8 +210,8 @@ export class ProtocolAddresses {
    * host, the scheme endpoint included since it redirects to the origin. A
    * top-level-domain name uses the screen of the protocol serving the scheme
    * learned for it first, so a name known to be on Swarm says so before it
-   * loads; else its own protocol's, which names no network. Undefined for any
-   * other URL.
+   * loads; else its own protocol's, which names no network. A name served by a
+   * protocol that words none gets a plain "Loading". Undefined for any other URL.
    */
   loadingScreenFor (url: string): LoadingScreen | undefined {
     let parsed: URL
@@ -221,10 +224,10 @@ export class ProtocolAddresses {
     const served = this.servedName(parsed.hostname)
     if (served !== undefined) {
       const learned = this.learnedSchemeOf(served)
-      return (learned === undefined ? undefined : this.loadingScreens.get(`${learned}:`)) ?? this.loadingScreens.get(served.namespace)
+      return (learned === undefined ? undefined : this.loadingScreens.get(`${learned}:`)) ?? this.loadingScreens.get(served.namespace) ?? GENERIC_SCREEN
     }
     const scheme = this.schemeEndpoint(parsed.hostname)
-    return scheme === undefined || !/^\/[^/]/.test(parsed.pathname) ? undefined : this.loadingScreens.get(`${scheme}:`)
+    return scheme === undefined || !/^\/[^/]/.test(parsed.pathname) ? undefined : this.loadingScreens.get(`${scheme}:`) ?? GENERIC_SCREEN
   }
 
   /** displayUrl, for an origin: `https://<label>.ipfs.orivon` is `ipfs://<name>`; a `.eth` origin whose network is not learned stays as it is. */
