@@ -49,7 +49,7 @@ export interface NodeChainAnswerer {
 
 const FAILURES: ReadonlySet<unknown> = new Set(CHAIN_FAILURES)
 
-function failureOf (error: unknown): ChainFailure {
+export function failureOf (error: unknown): ChainFailure {
   const code = typeof error === 'object' && error !== null ? (error as { code?: unknown }).code : undefined
   return FAILURES.has(code) ? code as ChainFailure : 'unavailable'
 }

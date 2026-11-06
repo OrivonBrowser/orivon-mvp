@@ -21,6 +21,7 @@ import { search } from './search.js'
 import { shortcutsSection } from './shortcuts.js'
 import { sitesSection } from './sites.js'
 import { startup } from './startup.js'
+import { swarmStorage } from './swarm-storage.js'
 import { tabs } from './tabs.js'
 import { tunnels } from './tunnels.js'
 import { web3 } from './web3.js'
@@ -32,5 +33,5 @@ export function listedSections (all: readonly Section[]): readonly Section[] {
 
 /** After the state has loaded: some sections are built from what main reports. */
 export function sectionsFor (state: SettingsState): readonly Section[] {
-  return listedSections([appearance, search, defaultBrowserSection(state), startup, content, accessibility, tabs, downloads, profiles, privacy, tunnels, sitesSection(state), passwords, addresses, apps, integrations, web3, performanceSection, shortcutsSection(state.shortcuts.rows), developer, about, report])
+  return listedSections([appearance, search, defaultBrowserSection(state), startup, content, accessibility, tabs, downloads, profiles, privacy, tunnels, sitesSection(state), passwords, addresses, apps, integrations, web3, swarmStorage, performanceSection, shortcutsSection(state.shortcuts.rows), developer, about, report])
 }

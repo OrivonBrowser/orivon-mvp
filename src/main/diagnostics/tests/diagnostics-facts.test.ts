@@ -97,17 +97,17 @@ describe('buildDiagnostics', () => {
   })
 
   it('states the Swarm node by whether a chain is configured, where its key stands, whether a plain key of an earlier version is still kept and how its chain calls ended, and nothing a wider reading could add', () => {
-    const reading = { chainConfigured: true, key: 'session' as const, plainLeft: true, chainCalls: { blockNumber: { ok: 3, timeout: 1 } }, broadcasts: { allowed: 2, refused: { 'other-contract': 1, value: 3 } } }
-    const wider = { ...reading, address: '0x52908400098527886e0f7030069857d2e4169ee7', password: 'a'.repeat(48), chainCalls: { blockNumber: { ok: 3, timeout: 1 } }, broadcasts: { allowed: 2, refused: { 'other-contract': 1, value: 3 } } }
+    const reading = { chainConfigured: true, key: 'session' as const, plainLeft: true, chainCalls: { blockNumber: { ok: 3, timeout: 1 } }, broadcasts: { allowed: 2, refused: { 'other-contract': 1, value: 3 } }, storage: { purchases: { bought: 1, declined: 2 }, batch: 'waiting' } }
+    const wider = { ...reading, address: '0x52908400098527886e0f7030069857d2e4169ee7', password: 'a'.repeat(48), chainCalls: { blockNumber: { ok: 3, timeout: 1 } }, broadcasts: { allowed: 2, refused: { 'other-contract': 1, value: 3 } }, storage: { purchases: { bought: 1, declined: 2 }, batch: 'waiting', batchId: 'cd'.repeat(32), amount: 123 } }
     const stated = buildDiagnostics({ ...FACTS, swarmNode: wider }).swarmNode
     expect(stated).toEqual(reading)
-    expect(Object.keys(stated)).toEqual(['chainConfigured', 'key', 'plainLeft', 'chainCalls', 'broadcasts'])
-    expect(JSON.stringify(stated)).not.toMatch(/0x5290|aaaaaaaa/)
+    expect(Object.keys(stated)).toEqual(['chainConfigured', 'key', 'plainLeft', 'chainCalls', 'broadcasts', 'storage'])
+    expect(JSON.stringify(stated)).not.toMatch(/0x5290|aaaaaaaa|cdcdcdcd|123/)
   })
 
   it('copies what the node counted, so a later call does not change a report already built', () => {
     const calls: Record<string, Record<string, number>> = { blockNumber: { ok: 1 } }
-    const stated = buildDiagnostics({ ...FACTS, swarmNode: { chainConfigured: true, key: 'session', plainLeft: false, chainCalls: calls, broadcasts: { allowed: 0, refused: {} } } }).swarmNode
+    const stated = buildDiagnostics({ ...FACTS, swarmNode: { chainConfigured: true, key: 'session', plainLeft: false, chainCalls: calls, broadcasts: { allowed: 0, refused: {} }, storage: { purchases: {}, batch: 'none' } } }).swarmNode
     calls['blockNumber']!['ok'] = 99
     expect(stated.chainCalls).toEqual({ blockNumber: { ok: 1 } })
   })
