@@ -22,6 +22,7 @@ export class PageState {
   canReportProblem = false
   snapshot: Snapshot = EMPTY
   private readonly listeners = new Set<() => void>()
+  private stopEvents: (() => void) | undefined
 
   constructor (readonly bridge: OrivonInternal = internalBridge()) {}
 
@@ -33,7 +34,14 @@ export class PageState {
     this.canFindSource = context?.canFindSource === true
     this.canReportProblem = context?.canReportProblem === true
     await this.fetch()
-    this.bridge.onEvent((topic) => { if (topic === 'integrations.changed') this.notify() })
+    this.stopEvents = this.bridge.onEvent((topic) => { if (topic === 'integrations.changed') this.notify() })
+  }
+
+  /** Stops listening to main and forgets the views that listened. */
+  dispose (): void {
+    this.stopEvents?.()
+    this.stopEvents = undefined
+    this.listeners.clear()
   }
 
   /** Reads the registry again. A reply that is not a list leaves what the page holds. */

@@ -6,6 +6,7 @@ import { isScoreLevel, sourceCapNote } from '../../trust/website-level.js'
 import type { AssessableKind } from '../../trust/website-level.js'
 import type { MixProvider } from '../../trust/score-mix.js'
 import { paintShield, web3Shield } from '../web3-shield.js'
+import { providerMarks } from './marks-view.js'
 import { backIcon } from './icons.js'
 import { homeElsewhereNote } from '../../trust/domain-binding.js'
 import { developerModeNote, hasListedNames, judgedElsewhereNote, unusableNamesNote } from '../../trust/name-binding.js'
@@ -162,6 +163,14 @@ export function notCountedNote (trust: SiteTrust, judged: Extract<ProviderVerdic
     : homeElsewhereNote(judged.provider.name, trust.binding, trust.homeDomain)
 }
 
+/** The level's heading with the marks a provider drew for it beside it. */
+function headingWith (heading: HTMLElement, marks: HTMLElement): HTMLElement {
+  const row = document.createElement('div')
+  row.className = 'level-head'
+  row.append(heading, marks)
+  return row
+}
+
 function levelSection (trust: SiteTrust, onHelp: OnHelp): HTMLElement[] {
   const { level, because, assessable } = trust.level
   const displayed = trust.displayedLevel
@@ -186,8 +195,10 @@ function levelSection (trust: SiteTrust, onHelp: OnHelp): HTMLElement[] {
         ? 'Reading the manifest of this page to see where it says it lives.'
         : trust.nameBinding === 'developer-mode' && trust.judgedShown ? `${providerLine(trust.judged)} ${developerModeNote()}` : providerLine(trust.judged)
   const summary = judged?.evaluation.summary
+  const heading = paragraph('section-heading', `Website level ${String(displayed)}`)
+  const marks = providerMarks(trust)
   return [
-    paragraph('section-heading', `Website level ${String(displayed)}`),
+    ...(marks === undefined ? [heading] : [headingWith(heading, marks)]),
     list,
     ...(trust.ddoc.status !== 'local-dev'
       ? [paragraph('level-because', becauseText)]

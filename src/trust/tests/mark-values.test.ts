@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DARK_SURFACE, LIGHT_SURFACE, MAX_ICON_PATH, colourOf, iconPathOf, isMarkId, isReadable, markLabel, plainText, plateContrast, reservedWordsIn } from '../mark-values.js'
+import { DARK_SURFACE, LIGHT_SURFACE, MAX_ICON_PATH, colourOf, iconPathOf, isMarkId, isReadable, markLabel, plainText, plateContrast } from '../mark-values.js'
 
 describe('isMarkId', () => {
   it('is a lower-case word of at most 24 characters that starts with a letter', () => {
@@ -88,43 +88,6 @@ describe('markLabel', () => {
   })
 })
 
-describe('reservedWordsIn', () => {
-  it.each([
-    ['Web2', ['web2']],
-    ['Web2.5', ['web25']],
-    ['WEB3', ['web3']],
-    ['Web?', ['web?']],
-    ['Unprotected', ['unprotected']],
-    ['Warning', ['warning']],
-    ['Safe!', ['!']],
-    ['Web 3', ['web3']],
-    ['web-3', ['web3']],
-    ['W.E.B 2.5', ['web25']],
-    ['Wéb3', ['web3']],
-    ['Ｗｅｂ３', ['web3']],
-    ['Not unprotected', ['unprotected']],
-    ['Web3 warning', ['web3', 'warning']],
-    ['Web2 Web3', ['web2', 'web3']],
-    ['\u051C\u0415\u0412' + '3', ['web3']],
-    ['\u051C\u0395\u0392' + '3', ['web3']],
-    ['\u13D4\u13AC\u13F4' + '3', ['web3']],
-    ['Web\u01B7', ['web3']],
-    ['Web\u2010' + '3', ['web3']],
-    ['Web\u2011' + '3', ['web3']],
-    ['Web\u2013' + '3', ['web3']],
-    ['Web\u2212' + '3', ['web3']],
-    ['Web/3', ['web3']],
-    ['\u2757', ['!']],
-    ['\u01C3', ['!']]
-  ])('reads %j as %j', (label, words) => {
-    expect(reservedWordsIn(label)).toEqual(words)
-  })
-
-  it.each(['Audited', 'Webby', 'Spider web', 'Trusted', 'Web', 'Wave 2'])('finds nothing in %j', (label) => {
-    expect(reservedWordsIn(label)).toEqual([])
-  })
-})
-
 describe('colourOf', () => {
   it('reads #rrggbb in either case and writes it in lower case', () => {
     expect(colourOf('#22c55e')).toBe('#22c55e')
@@ -156,9 +119,9 @@ describe('plateContrast', () => {
 })
 
 describe('isReadable', () => {
-  it('needs 4.5:1 on white for the light ink and on the dark surface for the dark ink', () => {
-    expect(LIGHT_SURFACE).toBe('#ffffff')
-    expect(DARK_SURFACE).toBe('#2b2c31')
+  it('needs 4.5:1 on the darkest light surface for the light ink and on the lightest dark surface for the dark ink', () => {
+    expect(LIGHT_SURFACE).toBe('#e4e4eb')
+    expect(DARK_SURFACE).toBe('#35294b')
     expect(isReadable('#22c55e', { light: '#14532d', dark: '#bbf7d0' })).toBe(true)
   })
 

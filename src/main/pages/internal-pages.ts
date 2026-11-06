@@ -12,7 +12,6 @@ export const INTERNAL_PAGES = [
   'downloads',
   'history',
   'import',
-  'integrations',
   'private',
   'profiles',
   'reader',
@@ -33,17 +32,19 @@ export interface InternalAddress {
   readonly path: string
 }
 
-const EXTENSIONS_PATH = '/type/extension'
+const INTEGRATIONS_PATH = '/integrations'
+const EXTENSIONS_PATH = `${INTEGRATIONS_PATH}/type/extension`
 
 /** The place `rest` names under `base`; a bare `/` is the place `base` itself. */
 const under = (base: string, rest: string): string => `${base}${rest === '/' ? '' : rest}`
 
-/** Where a page that is now a place inside another one lives: `orivon://extensions/<rest>` is the Extensions view of Integrations. */
+/** Where a name that is a place inside a page lives: `orivon://integrations/<rest>` is the Integrations section of Settings, and `orivon://extensions/<rest>` the Extensions view in it. */
 export const MOVED_PAGES: Readonly<Record<string, { readonly page: InternalPageId, readonly path: string }>> = {
-  extensions: { page: 'integrations', path: EXTENSIONS_PATH }
+  extensions: { page: 'settings', path: EXTENSIONS_PATH },
+  integrations: { page: 'settings', path: INTEGRATIONS_PATH }
 }
 
-/** The path inside Integrations of the Extensions view, or of the place under it that `rest` names (`/details?id=<id>`, `/shortcuts`). */
+/** The path inside Settings of the Extensions view, or of the place under it that `rest` names (`/details?id=<id>`, `/shortcuts`). */
 export function extensionsPath (rest = '/'): string {
   return under(EXTENSIONS_PATH, rest)
 }
