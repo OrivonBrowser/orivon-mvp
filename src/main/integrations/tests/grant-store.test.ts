@@ -1,8 +1,11 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
+import { setProblemNoter } from '../../diagnostics/problem-hook.js'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import { GrantStore, GrantStoreError, grantOf, parseGrants, readStoredGrants } from '../grant-store.js'
+import { MAX_ROWS } from '../entry-codec.js'
+import type { IntegrationGrant } from '../../../integrations/grant-record.js'
 import { LOOPBACK, OTHER_ORIGIN, cryptoDeclaration, grantFor, profile } from './support.js'
 
 const quiet = (): void => {}
@@ -164,7 +167,7 @@ describe('a stored record', () => {
     const read = parseGrants([good, { nope: true }, good])
     expect(read.grants).toHaveLength(1)
     expect(read.dropped).toBe(2)
-    expect(parseGrants('x')).toEqual({ grants: [], indexes: [], dropped: 0, unread: [] })
+    expect(parseGrants('x')).toEqual({ grants: [], indexes: [], dropped: 0, unread: [], past: 0 })
   })
 })
 
@@ -229,5 +232,75 @@ describe('the publisher and the stop a record carries', () => {
     expect(record).not.toBeNull()
     expect(record?.publisher).toBeUndefined()
     expect(record?.stopped).toBeUndefined()
+  })
+})
+
+describe('the records a file lists past the cap', () => {
+  afterEach(() => { setProblemNoter(() => undefined) })
+  const CAP = MAX_ROWS
+  const records = (count: number): IntegrationGrant[] => Array.from({ length: count }, (_, index) => grantFor(monero, `https://s${String(index)}.example`))
+  const grantsOf = (userData: string): Array<{ principal: string }> => (JSON.parse(readFileSync(file(userData), 'utf8')) as { grants: Array<{ principal: string }> }).grants
+
+  /** A profile whose grants.json lists `all` in order, the first with a member this build does not know. */
+  function listing (all: readonly IntegrationGrant[]): string {
+    const userData = profile()
+    mkdirSync(join(userData, 'integrations'), { recursive: true })
+    writeFileSync(file(userData), JSON.stringify({ version: 1, grants: all.map((grant, index) => index === 0 ? { ...grant, future: { a: [1, 2] } } : grant) }))
+    return userData
+  }
+
+  it('are not read: the newest 1024 are, and a save writes every one back, the older ones first as the file has them', () => {
+    const all = records(CAP + 76)
+    const userData = listing(all)
+    const store = new GrantStore(userData, { writable: true, log: quiet })
+    expect(store.list().map((grant) => grant.principal)).toEqual(all.slice(76).map((grant) => grant.principal))
+    expect(store.get(all[0]?.principal ?? '')).toBeUndefined()
+    store.put({ ...all[CAP + 75]!, grantedAt: 99 })
+    const text = readFileSync(file(userData), 'utf8')
+    expect(text.startsWith(`{"version":1,"grants":[${JSON.stringify({ ...all[0], future: { a: [1, 2] } })},${JSON.stringify(all[1])}`)).toBe(true)
+    expect(grantsOf(userData).map((grant) => grant.principal)).toEqual(all.map((grant) => grant.principal))
+  })
+
+  it('never act, and are held for their principal: no second record is given beside one', () => {
+    const all = records(CAP + 2)
+    const userData = listing(all)
+    const store = new GrantStore(userData, { writable: true, log: quiet })
+    const [first] = all
+    if (first === undefined) throw new Error('no records')
+    expect(store.get(first.principal)).toBeUndefined()
+    expect(store.holdsUnreadableId(`${first.origin}#${first.declarationId}`)).toBe(true)
+    expect(store.unreadPrincipalsOf(first.origin).principals).toEqual([first.principal])
+    expect(() => { store.put({ ...first, grantedAt: 5 }) }).toThrow(GrantStoreError)
+    expect(grantsOf(userData)).toHaveLength(CAP + 2)
+  })
+
+  it('tell the report, in fixed words, the records this build cannot read from the readable ones past the cap, as installed.json does', () => {
+    const noted: Array<{ code: string | undefined, summary: string }> = []
+    setProblemNoter((problem) => { noted.push({ code: problem.code, summary: problem.summary }); return 'note' })
+    const userData = listing(records(CAP + 2))
+    writeFileSync(file(userData), readFileSync(file(userData), 'utf8').replace('"grants":[', '"grants":[{"principal":"nothing","type":"teleport"},'))
+    new GrantStore(userData, { writable: true, log: quiet }).list()
+    expect(noted).toEqual([
+      { code: 'kept-grants', summary: 'Orivon kept 1 saved integration permission record it cannot read, as the file has it.' },
+      { code: 'grants-past-cap', summary: 'Orivon kept 2 older saved integration permission records past the most it reads, as the file has them, and they do not act.' }
+    ])
+  })
+
+  it('say nothing to the report when the file holds none of either', () => {
+    const noted: unknown[] = []
+    setProblemNoter((problem) => { noted.push(problem); return 'note' })
+    new GrantStore(listing(records(3)), { writable: true, log: quiet }).list()
+    expect(noted).toEqual([])
+  })
+
+  it('tell, in the log, the records this build cannot read from the readable ones past the cap', () => {
+    const logged: string[] = []
+    const userData = listing(records(CAP + 2))
+    writeFileSync(file(userData), readFileSync(file(userData), 'utf8').replace('"grants":[', '"grants":[{"principal":"nothing","type":"teleport"},'))
+    new GrantStore(userData, { writable: true, log: (message) => { logged.push(message) } }).list()
+    expect(logged).toEqual([
+      '[integrations] 1 grant records this build cannot read are kept as the file has them',
+      `[integrations] 2 older grant records are past the ${String(CAP)} this build reads, and are kept as the file has them and do not act`
+    ])
   })
 })

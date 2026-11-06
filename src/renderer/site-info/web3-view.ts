@@ -37,7 +37,8 @@ const ASSESSABLE_LABELS: Readonly<Record<AssessableKind, string>> = {
   'bundle-hash': 'Bundle hash',
   arw: 'Arweave transaction',
   btmh: 'Torrent multihash',
-  btih: 'Torrent info-hash (SHA-1, an older hash)'
+  btih: 'Torrent info-hash (SHA-1, an older hash)',
+  ethfs: 'EthFS file'
 }
 
 /** The level meanings, summarised from the scale in the root README.md. */

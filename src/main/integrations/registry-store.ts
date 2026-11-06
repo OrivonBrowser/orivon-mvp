@@ -14,11 +14,11 @@ import type { RevocationList } from '../../integrations/revocations.js'
 import { installedNamesDescriptor } from '../../protocols/installed-names.js'
 import type { BlockedFile } from './blocked-lists.js'
 import { MAX_ROWS, parseBuiltInChoices, parseHandBack, parseInstalledEntries, rowKey, serializeBuiltInChoices } from './entry-codec.js'
-import type { BuiltInChoice, GroupRef } from './entry-codec.js'
+import type { BuiltInChoice, GroupRef, UnreadHold } from './entry-codec.js'
 import { BUILTINS_FILE, INSTALLED_FILE, INTEGRATIONS_DIR, readStoredFile } from './stored-file.js'
 import type { Log, StoredFile } from './stored-file.js'
 import { NO_LAYOUT, composeInstalled, keepExtras, keepUnread } from './unread-rows.js'
-import { noteKeptRows } from './unread-problems.js'
+import { noteKeptRows, noteRowsPastCap } from './unread-problems.js'
 import type { InstalledLayout } from './unread-rows.js'
 
 const FILE_VERSION = 1
@@ -168,6 +168,16 @@ export class RegistryStore {
     return this.#blocked.has(INSTALLED_FILE) || this.#namesNoSite || this.#unreadOrigins.has(origin)
   }
 
+  /**
+   * How the rows kept hold the id `id`, as the registry spells it: by a row this build could not read, or only by readable rows past the cap, which it
+   * reads no further; undefined when none does.
+   */
+  holdFor (id: string): UnreadHold | undefined {
+    const holders = this.#layout.unread.filter((row) => row.ids.includes(id))
+    if (holders.length === 0) return undefined
+    return holders.every((row) => row.past === true) ? 'past-cap' : 'unreadable'
+  }
+
   /** The ids of the rows this build could not read, as the file wrote them and as the registry would spell them: an integration with one of these ids is in the browser already. */
   get unreadIds (): ReadonlySet<string> {
     return new Set(this.#layout.unread.flatMap((row) => row.ids))
@@ -197,14 +207,17 @@ export class RegistryStore {
     const list = installed.kind === 'read' && Array.isArray(installed.file.entries) ? installed.file.entries as unknown[] : undefined
     const parsed = parseInstalledEntries(list)
     const unread = installed.kind === 'read' && list !== undefined ? keepUnread(list, installed.text, parsed.unread) : []
-    const extras = installed.kind === 'read' && list !== undefined ? keepExtras(list, installed.text, parsed.entries, parsed.indexes) : { extras: NO_LAYOUT.extras, top: '' }
+    const extras = installed.kind === 'read' && list !== undefined ? keepExtras(list, installed.text, parsed.entries, parsed.indexes) : { extras: NO_LAYOUT.extras, carried: NO_LAYOUT.carried, top: '' }
     this.#whole = installed.kind === 'absent' || (list !== undefined && parsed.dropped === 0)
     this.#wholeBesidesKept = installed.kind === 'absent' || (list !== undefined && parsed.dropped === unread.length && unread.every((row) => row.origins.length > 0))
     this.#layout = { unread, order: parsed.entries.map(rowKey), ...extras }
     this.#unreadOrigins = new Set(unread.flatMap((row) => row.origins))
     this.#namesNoSite = unread.some((row) => row.origins.length === 0)
-    if (unread.length > 0) this.#log(`[integrations] ${String(unread.length)} installed rows this build cannot read are kept as the file has them`)
-    noteKeptRows(unread.length)
+    const unreadable = unread.length - parsed.past
+    if (unreadable > 0) this.#log(`[integrations] ${String(unreadable)} installed rows this build cannot read are kept as the file has them`)
+    if (parsed.past > 0) this.#log(`[integrations] ${String(parsed.past)} older installed rows are past the ${String(MAX_ROWS)} this build reads, and are kept as the file has them and do not act`)
+    noteKeptRows(unreadable)
+    noteRowsPastCap(parsed.past)
     if (parsed.dropped - unread.length > 0) this.#log(`[integrations] ${String(parsed.dropped - unread.length)} installed rows did not hold and were left out`)
     this.#held.set(BUILTINS_FILE, serializeBuiltInChoices(choices))
     this.#held.set(INSTALLED_FILE, composeInstalled(parsed.entries, this.#layout).text)

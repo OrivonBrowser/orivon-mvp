@@ -170,7 +170,7 @@ asks a server provide none.
 The order a name's content is loaded in is the data-gathering rows of the registry, and nothing else holds it. The rows
 are one list across every record type: a data-gathering row's key is the record type it loads (`contenthash`, `ipfs`,
 `bzz`, `https`, `http`, or the type an installed source declares), but its order counts over all the rows of the type, so the
-table the person edits (owner record, IPFS node, Swarm node, gateways, HTTPS, HTTP, and any installed source among them)
+table the person edits (owner record, IPFS node, Swarm node, EthFS, gateways, HTTPS, HTTP, and any installed source among them)
 is the registry's order. The order inside one record type is the relative order of its rows.
 
 | Edit | What it does to the list |
@@ -180,7 +180,7 @@ is the registry's order. The order inside one record type is the relative order 
 | Arrange (`arrangeLoading`) | Puts the rows it names in the modes and the order it gives, in the places those rows held; a row it does not name keeps its place |
 | A move inside one key, or a new row | A key's rows refill the places the key held; a new installed row lands below the last |
 
-The built-in rows start in the recommended order and modes. The text form of the table (`id:mode`, space separated)
+The EthFS row loads an `ethfs` record (an `eth://` address, an `eth://` contenthash or `content.ethfs`) through the Ethereum nodes the person chose, so it uses `ETH_NET_0_1_READONLY`, as the `.eth` resolver does, and reads as needing setup while no Ethereum node is on. The built-in rows start in the recommended order and modes. The text form of the table (`id:mode`, space separated)
 accepts a built-in id once, and an installed row as `<origin>#<declarationId>`. The words of a built-in row come from the
 browser; the words of an installed row come from the registry. A row the walk does not know is not walked.
 
@@ -247,13 +247,14 @@ person gave it, and a row can be switched off but never removed.
 | `builtin:ipfs-node` | Network node (ordered), `IPFS_0_1` | provides `IPFS_0_1` | its row in the registry |
 | `builtin:swarm-node` | Network node (ordered), `SWARM_0_1` | provides `SWARM_0_1` | its row in the registry |
 | `builtin:helios` (Helios, the Ethereum light client) | Network node (ordered), `ETH_NET_0_1_READONLY` | provides `ETH_NET_0_1_READONLY` and `ETH_NET_0_1` | its row in the registry |
+| `builtin:ethfs` | Network node (ordered), `ETHFS_0_1` | provides `ETHFS_0_1`, uses `ETH_NET_0_1` and `ETH_0_1` | its row in the registry |
 | `builtin:esplora` | Network node (ordered), `BTC_NET_0_1` | provides `BTC_NET_0_1` | its row in the registry |
 | `builtin:chainlink-prices` | Network node (ordered), `ETH_PRICE_0_1` | provides `ETH_PRICE_0_1` and `BTC_PRICE_0_1`, uses `ETH_NET_0_1_READONLY` | its row in the registry |
 | `builtin:thornode` | Network node (ordered), `THORNODE_NET_0_1` | provides `THORNODE_NET_0_1` | its row in the registry |
 | `builtin:boltz` | Network node (ordered), `BOLTZ_NET_0_1` | provides `BOLTZ_NET_0_1` | its row in the registry |
 | `builtin:ens` | Name resolution (ordered), `.eth` | provides `NAMES_0_1`, uses `ETH_NET_0_1_READONLY` | its row in the registry |
 | `builtin:nym`, `builtin:socks5` | Tunnel (exclusive), `browser` | none | `network.route.kind`, which Settings under Tunnels alone writes |
-| `builtin:load-<source>`, one for each source of 'Load sites from' | Data gathering (ordered), the record type the source loads | none | its row in the registry, written by the Loading view, the IPFS switch of Available networks and the migration of `web3.loadOrder` |
+| `builtin:load-<source>`, one for each source of 'Load sites from' | Data gathering (ordered), the record type the source loads | none, except `builtin:load-ethfs`, which uses `ETH_NET_0_1_READONLY` | its row in the registry, written by the Loading view, the IPFS switch of Available networks and the migration of `web3.loadOrder` |
 | `builtin:newtab` | Dashboard (exclusive), `dashboard` | none | its row in the registry |
 | `builtin:ublock` | Extension (additive), `extension` | none | the extension: on while it is installed and enabled, off otherwise. Its switch in Integrations is the extension's own, and turning it on after the person removed the extension installs it again from the copy a new profile gets |
 | `builtin:std-<CODE>`, one for each official module | Standard (additive), `standard` | none: a standard defines a code | its row in the registry |

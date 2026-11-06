@@ -36,7 +36,7 @@ import { alreadyAdded, bundleUnavailable, declaredDifferently, fileMissing, modu
 import type { RunRefusal } from './run-refusals.js'
 import { offerRestart } from './restart-offer.js'
 import { movesKeptBundle } from './kept-bundle.js'
-import { noteRefusedForKeptRows } from './unread-problems.js'
+import { noteRefusedAdds } from './unread-problems.js'
 import { oweBeforePin } from './remove-integration.js'
 import type { ReleasesOwed } from './releases-owed.js'
 import type { RestartOffer } from './restart-offer.js'
@@ -235,7 +235,7 @@ async function write (deps: InstallRunDeps, work: Writing, undo: (() => void | P
   // written again if the rows are not. A site that cannot come off the list refuses the install, whatever it adds: a start releases every
   // library a listed site holds, so a row added beside the entry would be read as a leftover for as long as the entry stays. Only a site that
   // is on the list is refused (`add` says when an entry was not saved).
-  const wasOwed = deps.owed?.list().includes(plan.origin) === true
+  const wasOwed = deps.owed?.holds(plan.origin) === true
   const dropped = wasOwed && deps.owed?.drop(plan.origin) === true
   if (wasOwed && !dropped) return refused(notSaved())
   let written = false
@@ -298,7 +298,7 @@ async function installOnce (deps: InstallRunDeps, request: InstallRunRequest): P
   const { plan } = planned
   const blocked = plan.items.flatMap((item) => item.refusals)
   if (blocked.length > 0) {
-    for (const refusal of blocked) noteRefusedForKeptRows(refusal.code)
+    noteRefusedAdds(blocked.map((refusal) => refusal.code))
     return { result: refused(...blocked), items: [], updated: [] }
   }
   const carried = plan.items.filter(isCarried)

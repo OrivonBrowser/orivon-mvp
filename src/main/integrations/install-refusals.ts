@@ -33,7 +33,9 @@ export type RefusalCode =
   | 'dropped-integration'
   | 'not-proven'
   | 'unreadable-entry'
+  | 'entry-past-cap'
   | 'too-many-rows'
+  | 'update-too-many-rows'
   | 'kept-bundle'
   | 'list-unreadable'
 
@@ -84,8 +86,21 @@ export const unreadable = (origin: string, reason: string): Refusal =>
 export const unreadableEntry = (name: string): Refusal =>
   refusal('unreadable-entry', `This version of Orivon cannot read the entry it holds for ${name}, so it leaves that entry as it is and does not add ${name} again. The entry stays until a version of Orivon that can read it changes it.`)
 
+/** An entry that is readable but stands past the most this version reads: it acts for nothing, and is read again once the browser holds fewer. */
+export const entryPastCap = (name: string): Refusal =>
+  refusal('entry-past-cap', `Orivon keeps an older entry for ${name} that is past the most this version reads, so it leaves that entry as it is and does not add or update ${name}. The entry is read again at a start after the browser holds fewer integrations.`)
+
+/** What an id held by an entry this build does not act on is refused with: the reason the entry is not acted on, said as it is. */
+export function heldEntryRefusal (held: { readonly holdsPastCapId: (id: string) => boolean }, id: string, name: string): Refusal {
+  return held.holdsPastCapId(id) ? entryPastCap(name) : unreadableEntry(name)
+}
+
 export const tooManyRows = (name: string): Refusal =>
   refusal('too-many-rows', `This browser holds as many integrations as Orivon keeps, so it does not add ${name}.`)
+
+/** An update that would add entries to an integration when the browser holds as many as Orivon keeps. */
+export const updateTooManyRows = (name: string): Refusal =>
+  refusal('update-too-many-rows', `This browser holds as many integrations as Orivon keeps, and the new version of ${name} adds entries, so it does not update ${name}.`)
 
 export const keptBundle = (origin: string): Refusal =>
   refusal('kept-bundle', `An integration of ${origin} that this version of Orivon cannot read runs another version of the site's files, so this version leaves the files as they are. They change once a version of Orivon that can read it is installed.`)
