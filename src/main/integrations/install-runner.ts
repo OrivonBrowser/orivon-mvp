@@ -235,7 +235,7 @@ async function write (deps: InstallRunDeps, work: Writing, undo: (() => void | P
   // written again if the rows are not. A site that cannot come off the list refuses the install, whatever it adds: a start releases every
   // library a listed site holds, so a row added beside the entry would be read as a leftover for as long as the entry stays. Only a site that
   // is on the list is refused (`add` says when an entry was not saved).
-  const wasOwed = deps.owed?.list().includes(plan.origin) === true
+  const wasOwed = deps.owed?.holds(plan.origin) === true
   const dropped = wasOwed && deps.owed?.drop(plan.origin) === true
   if (wasOwed && !dropped) return refused(notSaved())
   let written = false
