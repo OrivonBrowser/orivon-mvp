@@ -10,6 +10,7 @@
 // either element.
 
 import { differenceNote } from '../trust/mix-words.js'
+import { judgeOf } from '../trust/provider-look.js'
 import type { ProviderLook } from '../trust/provider-look.js'
 import { markOfLevel, web3Mark } from '../trust/web3-mark.js'
 import type { Web3Mark } from '../trust/web3-mark.js'
@@ -86,12 +87,17 @@ export function shieldLabel (score: Web3Score | null): string {
   const warning = warned === undefined ? '' : ` · ${warned}`
   if (score.overridden) return `${base} (developer override)${warning}`
   const others = differenceNote(score.disagreeing)
-  // A provider that draws a mark is named whether or not its level is the one shown: the mark states its judgement.
-  const judgedBy = score.judgedBy ?? score.look?.by
-  const judged = judgedBy === undefined ? base : `${base}, judged by ${judgedBy}${lookNote(score.look, mark)}`
+  // "Judged by" is said only of a level the provider gave; a mark it added at another level is named with the level it says.
+  const judgedBy = judgeOf(score.judgedBy, score.look, score.level)
+  const judged = judgedBy !== undefined ? `${base}, judged by ${judgedBy}${lookNote(score.look, mark)}` : `${base}${otherLevelNote(score.look)}`
   const capped = score.cappedBy === undefined ? judged : `${judged}, capped by its source (${score.cappedBy})`
   const shown = others === undefined ? capped : `${capped}; ${others}`
   return `${score.localDev ? `${shown} (developer mode)` : shown}${warning}`
+}
+
+/** The mark a provider added at a level it did not give, named with the level it did give. */
+function otherLevelNote (look: ProviderLook | undefined): string {
+  return look?.added === undefined ? '' : `, marked ${look.added.label} by ${look.by} (it says L${String(look.level)})`
 }
 
 /** What the provider's own marks add to the label: the wording it gave the graded mark when that differs, and the mark it added. */

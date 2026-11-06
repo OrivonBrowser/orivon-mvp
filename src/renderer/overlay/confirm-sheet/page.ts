@@ -5,7 +5,7 @@
 // The same sheet carries an Account's panel opened to set the Account up: a title, the panel and one Close, and no button that answers.
 import { h, replaceChildren } from '../../pages/shared/dom.js'
 import { stopIcon } from '../../pages/shared/icons.js'
-import { paintMark, paintShield, web3Shield } from '../../web3-shield.js'
+import { paintAddedMark, paintMark, paintShield, web3Shield } from '../../web3-shield.js'
 import type { ConfirmPhase, ConfirmRow, ConfirmView } from '../../../main/shell/confirm-sheet/confirm-spec.js'
 import type { Overlay, OverlayPage } from '../kit.js'
 import { paymentBody, paymentFoot } from './payment-view.js'
@@ -30,11 +30,18 @@ function asker (view: ConfirmView): HTMLElement {
   if (view.asker.kind === 'internal') {
     return h('div', { className: 'cs-asker' }, h('span', { className: 'cs-origin cs-internal' }, view.asker.label))
   }
-  const { origin, scoreLevel, provider } = view.asker
+  const { origin, scoreLevel, provider, look } = view.asker
   const shield = web3Shield()
   paintShield(shield, scoreLevel)
   const badge = h('span', { className: 'cs-badge' }, shield, h('span', { className: 'cs-badge-text' }, askerScoreText(scoreLevel, provider)))
   badge.setAttribute('aria-label', scoreLevel === null ? 'Web3 Score: not rated' : `Web3 Score level ${String(scoreLevel)}${provider === undefined ? '' : `, judged by ${provider}`}`)
+  if (scoreLevel !== null && look !== undefined) {
+    const graded = h('span', { className: 'web3-mark small' })
+    paintMark(graded, scoreLevel, false, false, false, look)
+    const added = h('span', { className: 'web3-mark small', hidden: true })
+    paintAddedMark(added, look)
+    badge.append(graded, added)
+  }
   const initial = origin.replace(/^[a-z][a-z0-9+.-]*:\/\//iu, '').charAt(0).toUpperCase()
   return h('div', { className: 'cs-asker' }, h('span', { className: 'cs-mark', ariaHidden: 'true' }, initial), h('span', { className: 'cs-origin' }, origin), badge)
 }

@@ -155,5 +155,5 @@ export function lookOf (by: string, marks: ProviderMarks | undefined, markId: st
   const verdictClass = siteClassOfLevel(verdictLevel)
   const graded = verdictClass === siteClassOfLevel(shownLevel) ? restyleOf(marks, verdictClass) : undefined
   const added = addedOf(marks, markId)
-  return graded === undefined && added === undefined ? undefined : { by, graded, added }
+  return graded === undefined && added === undefined ? undefined : { by, level: verdictLevel, graded, added }
 }

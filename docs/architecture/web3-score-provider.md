@@ -340,8 +340,8 @@ A part is `{ "name", "trustlessity", "note"?, "id"? }`: `name` 1 to 80 character
 
 Every string an evaluation or a description holds for a person (a provider's `name` and `about`, an evaluation's `name`,
 `version` and `summary`, a part's `name` and `note`, a warning's and a Security level's `note`) is plain text: a client
-reads it in Unicode form C, and an evaluation that holds a control, bidirectional or zero-width character, or a space at
-either end, is read as not one. A client draws such a string as text and never as markup.
+reads it in Unicode form C, and an evaluation that holds a control, bidirectional or zero-width character is read as
+not one. A client draws such a string as text and never as markup.
 
 ### Names
 

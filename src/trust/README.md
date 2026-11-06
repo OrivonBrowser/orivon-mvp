@@ -116,7 +116,7 @@ there reads on every surface it is drawn on and a provider can check a mark with
 inks are held to the same rule by a test.
 
 **The skeleton of a label is Unicode's own** ([`confusables.ts`](confusables.ts), whose table is `confusables.json`, written
-by `scripts/gen-confusables.mjs` from UTS #39's `confusables.txt`; the file carries its version and licence). The reserved
+by `scripts/gen-confusables.mjs` from UTS #39's `confusables.txt`; the file carries its version and licence, whose full notice is [`confusables.LICENSE.txt`](confusables.LICENSE.txt)). The reserved
 words a label may not contain live in [`reserved-words.ts`](reserved-words.ts), apart from `mark-values.ts` so the renderer,
 which imports `mark-values.ts`, does not bundle the table. The strings a provider sends for a person to read (its
 name, an evaluation's name, summary and notes) are plain text by the same check as a label, in Unicode form C.

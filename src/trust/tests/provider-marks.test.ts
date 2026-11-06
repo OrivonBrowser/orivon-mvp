@@ -269,7 +269,7 @@ describe('lookOf: how the provider that judged a page draws it', () => {
   const set = parsed([web3, web25, mark()])
 
   it('restyles the graded mark of the grade the provider gave and the page shows', () => {
-    expect(lookOf('P', set, undefined, 4, 4)).toEqual({ by: 'P', graded: expect.objectContaining({ id: 'web3', label: 'Web3' }), added: undefined })
+    expect(lookOf('P', set, undefined, 4, 4)).toEqual({ by: 'P', level: 4, graded: expect.objectContaining({ id: 'web3', label: 'Web3' }), added: undefined })
     expect(lookOf('P', set, undefined, 3, 2)?.graded?.id).toBe('halfway')
   })
 

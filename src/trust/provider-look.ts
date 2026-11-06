@@ -2,6 +2,7 @@
 // surface to paint, and read again by every process it crosses into (`readLook`), so a payload that was altered on the way
 // draws nothing of the provider's. The renderer imports this file, so it carries no table of Unicode and no parser. Pure.
 
+import type { ScoreLevel } from './website-level.js'
 import { MAX_NOTE, colourOf, iconPathOf, isMarkId, isReadable, markLabel, plainText } from './mark-values.js'
 
 export interface MarkInk {
@@ -33,9 +34,13 @@ const MAX_BY = 80
 export interface ProviderLook {
   /** The provider, by the name it gives itself: every surface that draws one of its marks names it. */
   readonly by: string
+  /** The level the provider itself gave, which is not always the level shown (a level this browser observed outranks a lower judgement). */
+  readonly level: ScoreLevel
   readonly graded: MarkStyle | undefined
   readonly added: MarkStyle | undefined
 }
+
+const isLevel = (value: unknown): value is ScoreLevel => value === 1 || value === 2 || value === 3 || value === 4
 
 type Fields = Readonly<Record<string, unknown>>
 
@@ -64,8 +69,13 @@ function readStyle (value: unknown): MarkStyle | undefined {
 export function readLook (value: unknown): ProviderLook | undefined {
   if (!isFields(value)) return undefined
   const by = plainText(value['by'], 1, MAX_BY)
+  const level = value['level']
   const graded = value['graded'] === undefined ? undefined : readStyle(value['graded'])
   const added = value['added'] === undefined ? undefined : readStyle(value['added'])
-  if (by === undefined || (value['graded'] !== undefined && graded === undefined) || (value['added'] !== undefined && added === undefined)) return undefined
-  return graded === undefined && added === undefined ? undefined : { by, graded, added }
+  if (by === undefined || !isLevel(level) || (value['graded'] !== undefined && graded === undefined) || (value['added'] !== undefined && added === undefined)) return undefined
+  return graded === undefined && added === undefined ? undefined : { by, level, graded, added }
 }
+
+/** The provider to say "judged by" of the level shown: the one that judged it, or the one whose look is drawn only where it gave that very level. */
+export const judgeOf = (judgedBy: string | undefined, look: ProviderLook | undefined, shown: ScoreLevel): string | undefined =>
+  judgedBy ?? (look !== undefined && look.level === shown ? look.by : undefined)
