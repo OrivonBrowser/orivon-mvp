@@ -4,6 +4,7 @@
 // the shield shows, whichever provider gives it. The Security level is the lowest any provider gave, named. The providers are two installed
 // integrations of the registry, served over TLS from loopback (Chromium is told to trust their key); the pages are loopback origins in developer mode, whose served DDOC
 // tree gives them an identifier (src/main/dev/local-ddoc.ts). The profile seed names no provider, so the official one is off.
+// The first provider also draws its verdicts in its own marks: whatever it draws, the warning sign stays Orivon's red "!".
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-score-warnings.test.ts
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -18,7 +19,7 @@ import { answerQuestion, readQuestion, waitQuestion } from '../support/question-
 import { visit } from '../support/qa-helpers.js'
 import { selfSigned } from '../support/self-signed.js'
 import { findChrome, waitFor } from '../support/smoke-helpers.mjs'
-import { readScore, startSite } from '../web3/score-provider-support.js'
+import { MARKS_FILE, readBarMarks, readScore, startSite } from '../web3/score-provider-support.js'
 import { seedProviders, startProvider } from './score-providers-support.js'
 import type { PageScore } from './score-providers-support.js'
 import { askUseTracked, closeSiteInfo, openSiteInfo, registerBareSite, startAppServer } from './use-support.js'
@@ -29,6 +30,7 @@ const LATER = 'sha256:' + '9c'.repeat(32)
 const CLEAN = 'sha256:' + 'ad'.repeat(32)
 const ASKING = 'sha256:' + 'be'.repeat(32)
 const ASKING_CLEAN = 'sha256:' + 'cf'.repeat(32)
+const MARKED = 'sha256:' + 'd0'.repeat(32)
 const FIRST_NAME = 'First provider'
 const SECOND_NAME = 'Second provider'
 const LAUNCHES = 1
@@ -100,8 +102,9 @@ it('shows each provider\'s warning, named, beside a level it does not change, an
       [LATER]: 4,
       [CLEAN]: { level: 4, security: { level: 4 } },
       [ASKING]: 4,
-      [ASKING_CLEAN]: 4
-    } satisfies Record<string, number | PageScore>)
+      [ASKING_CLEAN]: 4,
+      [MARKED]: { level: 4, mark: 'audited', warnings: [{ kind: 'phishing' }] }
+    } satisfies Record<string, number | PageScore>, { 'marks.json': MARKS_FILE })
     const second = await startProvider(tls, SECOND_NAME, {
       [WARNED]: { level: 4, warnings: [{ kind: 'drainer' }], security: { level: 2, note: 'Unaudited admin key.' } },
       [LATER]: { level: 4, warnings: [{ kind: 'malware' }] },
@@ -109,6 +112,7 @@ it('shows each provider\'s warning, named, beside a level it does not change, an
       [ASKING]: { level: 4, warnings: [{ kind: 'drainer' }] },
       [ASKING_CLEAN]: 4
     } satisfies Record<string, number | PageScore>)
+    const marked = await startSite('marked fixture', MARKED)
     const warned = await startSite('warned fixture', WARNED)
     const later = await startSite('later fixture', LATER)
     const clean = await startSite('clean fixture', CLEAN)
@@ -120,7 +124,7 @@ it('shows each provider\'s warning, named, beside a level it does not change, an
       app = await launchElectron({
         appPath: '.',
         args: [`--ignore-certificate-errors-spki-list=${tls.spki}`],
-        env: { ORIVON_DEV_ORIGINS: '1' },
+        env: { ORIVON_DEV_ORIGINS: '1', ORIVON_TEST_SCORE_MARKS_DELAY_MS: '0' },
         seedProfile: async (profile: string) => {
           await mkdir(profile, { recursive: true })
           await writeFile(join(profile, 'settings.json'), JSON.stringify({ version: 1, values: {} }))
@@ -160,6 +164,15 @@ it('shows each provider\'s warning, named, beside a level it does not change, an
         !calm.label.includes('Warning') && !calm.headings.includes('Warnings') && !flat(calm.text).includes('Warning from') && !calmMark.warned && calmHeader.warning.length === 0)
       check(`Security is the lowest of those given, and says so (${flat(calm.text)})`, flat(calm.text).includes(`Security: Level 4 (lowest, from ${FIRST_NAME})`))
 
+      await navigateToFixture(app, urlOf(marked), 'marked fixture')
+      const drawn = await readScore(app, '4')
+      const drawnBar = await readBarMarks(app, true)
+      const drawnMark = await readMark(findChrome(app))
+      check(`a warned page whose provider draws it in its own marks keeps Orivon's red "!" and the Web3 word (${JSON.stringify(drawnMark)}; ${JSON.stringify(drawnBar)})`,
+        drawnMark.warned && drawnMark.sign === '"!"' && drawnMark.signColour === 'rgb(220, 38, 38)' && drawnBar.graded.look === 'web3' && drawnBar.added.look === 'audited')
+      check(`the shield's label still names the warning with the provider that gave it (${drawn.label})`,
+        drawn.label.includes(`judged by ${FIRST_NAME}`) && drawn.label.includes(`Warning: phishing (${FIRST_NAME})`))
+
       const warnedQuestion = await askedAbout(app, servers, 'warnings-warned', ASKING)
       check(`the question a warned site asks leads its facts with a red line naming the provider and the kind (${JSON.stringify(warnedQuestion)})`,
         warnedQuestion.facts[0] === `Warning from ${SECOND_NAME}: wallet drainer` && warnedQuestion.warnedFacts === 1 && warnedQuestion.redFact)
@@ -170,7 +183,7 @@ it('shows each provider\'s warning, named, beside a level it does not change, an
       expect([shown.level, lateOnly.level, calm.level]).toEqual(['4', '4', '4'])
     } finally {
       if (app !== undefined) await closeElectronApp(app)
-      for (const { server } of [first, second, warned, later, clean]) await new Promise<void>((resolve) => { server.close(() => { resolve() }) })
+      for (const { server } of [first, second, marked, warned, later, clean]) await new Promise<void>((resolve) => { server.close(() => { resolve() }) })
       await Promise.all(servers.map(async (server) => { await server.close() }))
       rmSync(dir, { recursive: true, force: true })
     }

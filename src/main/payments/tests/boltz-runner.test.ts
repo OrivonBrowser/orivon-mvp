@@ -311,9 +311,8 @@ describe('a lockup signed and not yet sent when the site stops accepting the pay
 
   it('waits, sending nothing, while the node cannot say whether it holds the lockup, and ends once it says it does not', async () => {
     const { r, dir } = await signedAndHeld()
-    r.w.now = NOW + REFUSAL_GRACE_MS + 1
     r.w.confirmationsDown = true
-    const second = runnerOver(r, dir, { live: false, now: () => DEADLINE + 1, tick (n) { if (n === 2) r.w.confirmationsDown = false } })
+    const second = runnerOver(r, dir, { live: false, now: () => DEADLINE + 1, tick (n) { if (n === 1) r.w.now = NOW + REFUSAL_GRACE_MS + 1; if (n === 2) r.w.confirmationsDown = false } })
     second.resume()
     await second.settled()
     expect(r.w.sent).toEqual([])

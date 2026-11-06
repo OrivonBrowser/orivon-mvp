@@ -2,7 +2,7 @@
 
 **What lives here.** The IPC surfaces the chrome view and its popups use to reach main:
 `ipc.ts` (tab and toolbar commands, and what a menu, a split or a tab drag ask of the window; `act` carries a chrome module's own call to `shell/chrome-actions.ts`),
-`newtab-ipc.ts` (the dashboard's bookmarks and navigation, and its Widgets row: the list, placing, moving and removing a widget, answered by [`../dashboard/newtab-widgets.ts`](../dashboard/newtab-widgets.ts)),
+`newtab-ipc.ts` (the dashboard's bookmarks, Featured choices, background picture and update button, and its navigation, and its Widgets row: the list, placing, moving and removing a widget, answered by [`../dashboard/newtab-widgets.ts`](../dashboard/newtab-widgets.ts)),
 `newtab-widget-watch.ts` (tells the dashboards that asked for the widgets when the person's widgets change), `networks-ipc.ts` (the Available networks
 popup), `site-info-ipc.ts` (the site-info popup, fixed to the one origin it was opened for, never a command
 field) and `site-info-tab-ipc.ts` (the same popup opened from the tunnel button of a new tab or of a website in a tab:
@@ -20,7 +20,7 @@ alone.
 **What it depends on.** `electron`, [`../../contracts/`](../../contracts/) (types),
 [`../browsing/`](../browsing/) (bookmarks, `site-trust.ts`'s `web3Score`),
 [`../dashboard/newtab-widgets.ts`](../dashboard/newtab-widgets.ts) (types only), [`../shell/tabs.ts`](../shell/tabs.ts) and [`../shell/window-registry.ts`](../shell/window-registry.ts)
-(types only), [`../permissions/`](../permissions/) (the two controllers and `site-data-runner.ts`),
+(types only), [`../self-update/update-pill.ts`](../self-update/update-pill.ts) (types only: the update button's source), [`../permissions/`](../permissions/) (the two controllers and `site-data-runner.ts`),
 the top-level `channels.ts`.
 
 **What it must never import.** [`../../broker/`](../../broker/). Every capability decision

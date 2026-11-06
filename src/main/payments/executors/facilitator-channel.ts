@@ -21,7 +21,7 @@ import type { PaymentPorts } from './direct-transfer.js'
 import { adoptEthereum, advanceEthereum } from './ethereum-transfer.js'
 import type { EthereumDeps } from './ethereum-transfer.js'
 import type { ConfirmedLeg, LegExecutor, LegState, Payer, SentStep } from './executor.js'
-import { failed, isAbsorbing, isConfirmedLeg, LegError, refuse } from './executor.js'
+import { createGraces, failed, isAbsorbing, isConfirmedLeg, LegError, refuse } from './executor.js'
 import type { NonceLedger } from './nonce-ledger.js'
 import { createNonceLedger } from './nonce-ledger.js'
 import { containsBytes, logsCarry, transfersTo } from './facilitator-payout.js'
@@ -42,6 +42,8 @@ export const POLL_MS = 3_000
 
 export interface ChannelExecutorDeps {
   readonly now: () => number
+  /** A clock a step of the wall clock cannot move (`performance.now`): the grace after a send is measured on both. */
+  readonly monotonic: () => number
   /** Whether a mainnet receipt can be proven: the built-in light client is on. */
   readonly receiptsProvable: () => boolean
   readonly portsFor: (origin: string) => Pick<PaymentPorts, 'eth' | 'sign'>
@@ -259,9 +261,10 @@ async function payout (deps: ChannelExecutorDeps, claims: Set<string>, facilitat
 export function createChannelExecutor (deps: ChannelExecutorDeps, facilitator: string): LegExecutor {
   const nonces = deps.nonces ?? createNonceLedger(deps.now)
   const claims = deps.claims ?? new Set<string>()
+  const graces = createGraces(deps.now, deps.monotonic)
   const ethereumFor = (origin: string): EthereumDeps => {
     const { eth, sign } = deps.portsFor(origin)
-    return { now: deps.now, testNetworks: () => false, receiptsProvable: deps.receiptsProvable, eth, sign, nonces }
+    return { now: deps.now, graces, testNetworks: () => false, receiptsProvable: deps.receiptsProvable, eth, sign, nonces }
   }
   return {
     id: CHANNEL_EXECUTOR_ID,
@@ -295,6 +298,6 @@ export function createChannelExecutor (deps: ChannelExecutorDeps, facilitator: s
       adoptEthereum(nonces, state)
       if (state.payout !== undefined) claims.add(state.payout)
     },
-    release: (state) => { if (state.executor === CHANNEL_EXECUTOR_ID) releaseHold(nonces, state) }
+    release: (state) => { if (state.executor === CHANNEL_EXECUTOR_ID) releaseHold(nonces, state, graces) }
   }
 }

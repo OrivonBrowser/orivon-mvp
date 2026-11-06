@@ -200,6 +200,8 @@ export function createWindowState (deps: WindowStateDeps): WindowState {
   // Read when the profiles change, not on every push: it reads the disk.
   let profileLook = services.profiles.look()
   const stopListeningToProfiles = services.profiles.onChange(() => { profileLook = services.profiles.look(); pushState() })
+  // A set of provider marks that arrives or changes redraws the page that is open: the chrome asks its Web3 Score again on a push.
+  const stopListeningToMarks = services.scoreMarks.onChange(pushState)
   const stopListeningToBookmarks = bookmarks.onChange(onBookmarksChanged)
   const stopListeningToSettings = services.settings.onChange(({ key }) => {
     if (key === 'appearance.bookmarksBar') onBookmarksChanged()
@@ -220,6 +222,7 @@ export function createWindowState (deps: WindowStateDeps): WindowState {
       stopListeningToSettings()
       stopListeningToZoom()
       stopListeningToProfiles()
+      stopListeningToMarks()
       stopWatchingParts()
       stopListeningToNameSchemes()
     }

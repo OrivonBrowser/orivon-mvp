@@ -116,6 +116,14 @@ describe('the file of payments in progress', () => {
     expect(readHeld({ ...heldOf(), preimage }, KNOWN)).toEqual(heldOf({ preimage }))
     for (const bad of ['cd', 'CD'.repeat(32), 5, null]) expect(readHeld({ ...heldOf(), preimage: bad }, KNOWN)).toBeUndefined()
   })
+
+  it('keeps when a send was last tried and when the transaction was last seen, as whole numbers, and reads nothing else in their place', () => {
+    expect(readHeld({ ...heldOf(), broadcastAt: 1_700_000_000_000, seenAt: 1_700_000_100_000 }, KNOWN)).toEqual(heldOf({ broadcastAt: 1_700_000_000_000, seenAt: 1_700_000_100_000 }))
+    for (const bad of [-1, 1.5, '5', null, Number.NaN]) {
+      expect(readHeld({ ...heldOf(), seenAt: bad }, KNOWN)).toBeUndefined()
+      expect(readHeld({ ...heldOf(), broadcastAt: bad }, KNOWN)).toBeUndefined()
+    }
+  })
 })
 
 describe('the store', () => {

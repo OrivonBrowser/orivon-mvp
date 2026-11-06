@@ -5,7 +5,7 @@ import { formatStandardCode, parseStandardCode } from '../../broker/policy/stand
 import { entryUses } from '../../integrations/dependency-graph.js'
 import type { IntegrationGrant } from '../../integrations/grant-record.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
-import { entryDetail, optionsFor } from './entry-detail.js'
+import { entryDetail, optionsOfUse } from './entry-detail.js'
 import type { DetailFacts, EntryDetail, LevelFact } from './entry-detail.js'
 import type { ChangeRefusal, IntegrationsService } from './integrations-service.js'
 
@@ -71,7 +71,7 @@ export function entryCommands (service: IntegrationsService, facts: DetailFacts 
       if (held === undefined) return refused('unknown-entry')
       if (!entryUses(held.row).some((use) => use.code === code)) return INVALID
       const all = service.entries()
-      const options = optionsFor(all, code, id)
+      const options = optionsOfUse(all, id, code, held.grant, facts)
       if (chosen !== null && !options.some((option) => option.id === chosen)) return INVALID
       const module = moduleOf(code)
       const rest = Object.entries(held.grant.providerOverrides).filter(([each]) => each !== code && moduleOf(each) !== module)
