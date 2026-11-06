@@ -1,4 +1,4 @@
-// Visual QA of the Health view of orivon://integrations: a card for the IPFS node switched Off in Loading, for an installed
+// Visual QA of the Health view of orivon://settings/integrations: a card for the IPFS node switched Off in Loading, for an installed
 // integration that cannot answer (with the built-in it can be put back for), and for rows Orivon turned off (with Remove and
 // the reason), for a site that a record this version cannot read is kept for (with the way out), and for a list another version wrote that Orivon keeps as it is
 // (a banner over the view and a card with the way out), each in light and in dark, audited, compared with a machine-local pixel baseline and written to
@@ -42,7 +42,7 @@ const request = async (page: Page, domain: string, command: object): Promise<unk
   await page.evaluate(async ([name, body]) => await (window as unknown as { orivonInternal: { request: (domain: string, command: unknown) => Promise<unknown> } }).orivonInternal.request(name as string, body), [domain, command] as const)
 
 for (const scheme of SCHEMES) {
-  it(`orivon://integrations/health has a card for what is not working, with what can be done about it (${scheme})`, async () => {
+  it(`orivon://settings/integrations/health has a card for what is not working, with what can be done about it (${scheme})`, async () => {
     const { app, chrome } = await launchShell({ scheme, seedProfile: (dir: string) => { seedInstalled(dir, [installedRow(NEEDY, CODE)]) } })
     try {
       await runPhase('visual state of the Health view with cards', async (check) => {
@@ -54,11 +54,11 @@ for (const scheme of SCHEMES) {
           const ids = await cardIds(page)
           return ids.includes(NEEDY_ID) && ids.includes('builtin:ipfs-node')
         }))
-        await page.evaluate(() => { window.scrollTo(0, 0) })
+        await page.evaluate(() => { document.querySelector('.content')?.scrollTo(0, 0) })
         await page.mouse.move(1270, 20)
         await state(check, app, `integrations-health-${scheme}`, {
-          expected: 'orivon://integrations/health is open: the Integrations header, the types down the left with "Health" selected and an amber dot after its name, and on the right the heading "Health" with the grey line "What is not working, and what you can do about it." Under it a column of framed cards, one under another with the same width. Each card has a round letter tile at the left, then the name in bold ("Orivon\'s IPFS node", "Price desk") with a small grey line beside it ("Network node · Built in", "Network node · site.example"), under it a status line with an amber dot: "Needs setup: Turned off in Integrations, under Loading" for the node and "Needs setup: no provider of XMR_0_1" for the Price desk, and under that small buttons. The IPFS node has one button, "Details". The Price desk has three, "Details", "Use the built-in instead" and "Find one". Other built-in integrations of this computer may have cards of their own. No card has a switch. Cards share the same left and right edges, the words are whole and nothing overlaps or is cut.',
-          action: 'Described three built-ins for one code, started with an installed integration that calls a code nobody answers, moved it to the top of its list, switched the IPFS node row Off in the load order and opened orivon://integrations/health.'
+          expected: 'orivon://settings/integrations/health is open: the Settings sidebar with the types nested under Integrations and "Health" selected and an amber dot after its name, and in the content the heading "Health" with the grey line "What is not working, and what you can do about it." Under it a column of framed cards, one under another with the same width. Each card has a round letter tile at the left, then the name in bold ("Orivon\'s IPFS node", "Price desk") with a small grey line beside it ("Network node · Built in", "Network node · site.example"), under it a status line with an amber dot: "Needs setup: Turned off in Integrations, under Loading" for the node and "Needs setup: no provider of XMR_0_1" for the Price desk, and under that small buttons. The IPFS node has one button, "Details". The Price desk has three, "Details", "Use the built-in instead" and "Find one". Other built-in integrations of this computer may have cards of their own. No card has a switch. Cards share the same left and right edges, the words are whole and nothing overlaps or is cut.',
+          action: 'Described three built-ins for one code, started with an installed integration that calls a code nobody answers, moved it to the top of its list, switched the IPFS node row Off in the load order and opened orivon://settings/integrations/health.'
         })
       })
     } finally {
@@ -66,7 +66,7 @@ for (const scheme of SCHEMES) {
     }
   }, QA_TEST_TIMEOUT_MS)
 
-  it(`orivon://integrations/health reads what Orivon turned off with its reason and a Remove only for what is installed (${scheme})`, async () => {
+  it(`orivon://settings/integrations/health reads what Orivon turned off with its reason and a Remove only for what is installed (${scheme})`, async () => {
     const { app, chrome } = await launchShell({ scheme, seedProfile: (dir: string) => { seedInstalled(dir, [installedRow(MINE, CODE)]) } })
     try {
       await runPhase('visual state of the Health view with rows Orivon turned off', async (check) => {
@@ -78,11 +78,11 @@ for (const scheme of SCHEMES) {
           const ids = await cardIds(page)
           return ids.includes(`${SITE}#mine`) && ids.includes('builtin:beta-feed')
         }))
-        await page.evaluate(() => { window.scrollTo(0, 0) })
+        await page.evaluate(() => { document.querySelector('.content')?.scrollTo(0, 0) })
         await page.mouse.move(1270, 20)
         await state(check, app, `integrations-health-turned-off-${scheme}`, {
-          expected: 'orivon://integrations/health is open with "Health" selected and an amber dot after its name. The first two cards, in full-strength text, are the rows Orivon turned off: "My feed" ("Network node · site.example") reads "Turned off by Orivon: It sent addresses away." and has the buttons "Details" and a small red-outlined "Remove"; "Beta feed" ("Network node · Built in") reads "Turned off by Orivon: Its provider was compromised." and has only "Details". Each status line has a grey dot, never green, and no card has a switch. Other built-in integrations of this computer may have cards after these. Cards share the same left and right edges, the words wrap inside the card and nothing overlaps or is cut.',
-          action: 'Described three built-ins for one code, started with an installed integration for it, opened orivon://integrations/health and marked the second built-in and the installed integration as turned off by Orivon.'
+          expected: 'orivon://settings/integrations/health is open with "Health" selected and an amber dot after its name. The first two cards, in full-strength text, are the rows Orivon turned off: "My feed" ("Network node · site.example") reads "Turned off by Orivon: It sent addresses away." and has the buttons "Details" and a small red-outlined "Remove"; "Beta feed" ("Network node · Built in") reads "Turned off by Orivon: Its provider was compromised." and has only "Details". Each status line has a grey dot, never green, and no card has a switch. Other built-in integrations of this computer may have cards after these. Cards share the same left and right edges, the words wrap inside the card and nothing overlaps or is cut.',
+          action: 'Described three built-ins for one code, started with an installed integration for it, opened orivon://settings/integrations/health and marked the second built-in and the installed integration as turned off by Orivon.'
         })
       })
     } finally {
@@ -90,7 +90,7 @@ for (const scheme of SCHEMES) {
     }
   }, QA_TEST_TIMEOUT_MS)
 
-  it(`orivon://integrations/health names the site a record this version cannot read is kept for, what it holds and the way out (${scheme})`, async () => {
+  it(`orivon://settings/integrations/health names the site a record this version cannot read is kept for, what it holds and the way out (${scheme})`, async () => {
     const kept = 'https://kept.example'
     const seed = (dir: string): void => {
       seedInstalled(dir, [installedRow(MINE, CODE)])
@@ -107,8 +107,8 @@ for (const scheme of SCHEMES) {
         await page.evaluate(() => { window.scrollTo(0, 0) })
         await page.mouse.move(1270, 20)
         await state(check, app, `integrations-health-kept-record-${scheme}`, {
-          expected: 'orivon://integrations/health is open with "Health" selected and an amber dot after its name, and the heading "Health" with its grey line. There is no sentence saying everything is working. The first card under the heading, framed and full width, has no letter tile: the bold site name "https://kept.example" with the small grey words "Records this version cannot read" beside it, under it an amber dot at the start of the first line of the sentence, the dot never on a line of its own, "1 record that this version of Orivon cannot read is kept for this site. This version leaves it as written and acts on nothing it names: an integration of the site it holds does not run for the site, and the files the site runs from stay as they are. If a newer version of Orivon wrote it, that version may read it. Otherwise set it aside: a copy of grants.json is kept first." wrapped inside the card, and under it one small red-outlined button "Set aside, keeping a copy". Cards for built-in integrations that need setup follow it. The words are whole, the button sits under them on the left edge of the text, and nothing overlaps or is cut.',
-          action: 'Started with a grants.json that holds a record this version cannot read, naming a site and the files it runs from, and opened orivon://integrations/health.'
+          expected: 'orivon://settings/integrations/health is open with "Health" selected and an amber dot after its name, and the heading "Health" with its grey line. There is no sentence saying everything is working. The first card under the heading, framed and full width, has no letter tile: the bold site name "https://kept.example" with the small grey words "Records this version cannot read" beside it, under it an amber dot at the start of the first line of the sentence, the dot never on a line of its own, "1 record that this version of Orivon cannot read is kept for this site. This version leaves it as written and acts on nothing it names: an integration of the site it holds does not run for the site, and the files the site runs from stay as they are. If a newer version of Orivon wrote it, that version may read it. Otherwise set it aside: a copy of grants.json is kept first." wrapped inside the card, and under it one small red-outlined button "Set aside, keeping a copy". Cards for built-in integrations that need setup follow it. The words are whole, the button sits under them on the left edge of the text, and nothing overlaps or is cut.',
+          action: 'Started with a grants.json that holds a record this version cannot read, naming a site and the files it runs from, and opened orivon://settings/integrations/health.'
         })
       })
     } finally {
@@ -116,7 +116,7 @@ for (const scheme of SCHEMES) {
     }
   }, QA_TEST_TIMEOUT_MS)
 
-  it(`orivon://integrations/health says what setting aside ends before the second press, and lists the copy it kept afterwards (${scheme})`, async () => {
+  it(`orivon://settings/integrations/health says what setting aside ends before the second press, and lists the copy it kept afterwards (${scheme})`, async () => {
     const kept = 'https://kept.example'
     const seed = (dir: string): void => {
       mkdirSync(join(dir, 'integrations'), { recursive: true })
@@ -134,8 +134,8 @@ for (const scheme of SCHEMES) {
         await page.evaluate(() => { window.scrollTo(0, 0) })
         await page.mouse.move(1270, 20)
         await state(check, app, `integrations-health-kept-armed-${scheme}`, {
-          expected: 'orivon://integrations/health is open with "Health" selected and an amber dot after its name. The first card, framed and full width, names "https://kept.example" with the small grey words "Records this version cannot read" beside it, and under the name its amber dot and sentence as before. Under that sentence, in smaller grey text wrapped whole inside the card, "Press again to set it aside. A copy of grants.json is kept first. It ends what the integrations it held were given (their grants, their use of an Account and the choice to run them for the site), and a newer version of Orivon will no longer find it in grants.json." and under it the small red-filled button "Press again to set aside". Cards for built-in integrations that need setup follow. Nothing overlaps or is cut.',
-          action: 'Started with a grants.json that holds a record this version cannot read, opened orivon://integrations/health and pressed Set aside, keeping a copy once.'
+          expected: 'orivon://settings/integrations/health is open with "Health" selected and an amber dot after its name. The first card, framed and full width, names "https://kept.example" with the small grey words "Records this version cannot read" beside it, and under the name its amber dot and sentence as before. Under that sentence, in smaller grey text wrapped whole inside the card, "Press again to set it aside. A copy of grants.json is kept first. It ends what the integrations it held were given (their grants, their use of an Account and the choice to run them for the site), and a newer version of Orivon will no longer find it in grants.json." and under it the small red-filled button "Press again to set aside". Cards for built-in integrations that need setup follow. Nothing overlaps or is cut.',
+          action: 'Started with a grants.json that holds a record this version cannot read, opened orivon://settings/integrations/health and pressed Set aside, keeping a copy once.'
         })
         await card.locator('.btn.armed').click()
         await page.locator('.health-done').waitFor()
@@ -148,13 +148,13 @@ for (const scheme of SCHEMES) {
         })
         await page.mouse.move(1270, 20)
         await state(check, app, `integrations-health-kept-set-aside-${scheme}`, {
-          expected: 'orivon://integrations/health is open with "Health" selected. Under the heading "Health" and its grey line, a line of text reading "Set aside 1 record kept for https://kept.example, and took back what the integrations it held were given. A copy of the file that held it is kept as grants.set-aside-1700000000000.json in the integrations folder of your profile." wrapped whole across the pane. The card of the site is gone, and the cards of built-in integrations that need setup follow. Nothing overlaps or is cut.',
+          expected: 'orivon://settings/integrations/health is open with "Health" selected. Under the heading "Health" and its grey line, a line of text reading "Set aside 1 record kept for https://kept.example, and took back what the integrations it held were given. A copy of the file that held it is kept as grants.set-aside-1700000000000.json in the integrations folder of your profile." wrapped whole across the pane. The card of the site is gone, and the cards of built-in integrations that need setup follow. Nothing overlaps or is cut.',
           action: 'Pressed Set aside, keeping a copy a second time.'
         })
         await page.evaluate(() => { document.querySelector('.health-copies')?.scrollIntoView({ block: 'end' }) })
         await page.mouse.move(1270, 20)
         await state(check, app, `integrations-health-kept-copies-${scheme}`, {
-          expected: 'orivon://integrations/health scrolled to its end. After the last card, a small bold heading "Copies kept", under it grey text "Setting records aside keeps a copy of grants.json in the integrations folder of your profile. Delete a copy there when you no longer want it." and under that one bullet "grants.set-aside-1700000000000.json (2023-11-14 22:13 UTC)". The words are whole, the list sits under the text on its left edge, and nothing overlaps or is cut.',
+          expected: 'orivon://settings/integrations/health scrolled to its end. After the last card, a small bold heading "Copies kept", under it grey text "Setting records aside keeps a copy of grants.json in the integrations folder of your profile. Delete a copy there when you no longer want it." and under that one bullet "grants.set-aside-1700000000000.json (2023-11-14 22:13 UTC)". The words are whole, the list sits under the text on its left edge, and nothing overlaps or is cut.',
           action: 'Scrolled the Health view to its end after the set-aside.'
         })
       })
@@ -163,7 +163,7 @@ for (const scheme of SCHEMES) {
     }
   }, QA_TEST_TIMEOUT_MS)
 
-  it(`orivon://integrations says a list another version wrote is kept as it is, over a view and in a card of Health with the way out (${scheme})`, async () => {
+  it(`orivon://settings/integrations says a list another version wrote is kept as it is, over a view and in a card of Health with the way out (${scheme})`, async () => {
     const newer = (dir: string): void => {
       mkdirSync(join(dir, 'integrations'), { recursive: true })
       writeFileSync(join(dir, 'integrations', 'installed.json'), JSON.stringify({ version: 2, entries: [{ id: `${SITE}#newer`, origin: SITE, future: true }] }))
@@ -174,26 +174,26 @@ for (const scheme of SCHEMES) {
         await describeBuiltIns(app, ALL_BUILT_INS)
         const page = await openIntegrations(app, chrome, '/')
         check('the banner over the view is drawn', await waitFor(async () => await page.locator('.banner.error.blocked').isVisible()))
-        await page.evaluate(() => { window.scrollTo(0, 0) })
+        await page.evaluate(() => { document.querySelector('.content')?.scrollTo(0, 0) })
         await page.mouse.move(1270, 20)
         await state(check, app, `integrations-list-kept-banner-${scheme}`, {
-          expected: `orivon://integrations is open on its first view, with the Integrations header, the types down the left and, on the right, a red-tinted banner that spans the width of the page above the first heading and reads in whole words: "${blockedWords(['installed.json'])}" The item "Health" down the left has an amber dot after its name. The words wrap inside the banner and nothing overlaps or is cut.`,
-          action: 'Started a profile whose integrations/installed.json is a version-2 list this build does not read, described three built-ins in memory and opened orivon://integrations.'
+          expected: `orivon://settings/integrations is open on its first view, with the Settings sidebar, the types nested under Integrations in it and, in the content, a red-tinted banner that spans the width of the content under the heading "Integrations" and above the first view's heading and reads in whole words: "${blockedWords(['installed.json'])}" The item "Health" nested under Integrations has an amber dot after its name. The words wrap inside the banner and nothing overlaps or is cut.`,
+          action: 'Started a profile whose integrations/installed.json is a version-2 list this build does not read, described three built-ins in memory and opened orivon://settings/integrations.'
         })
-        await page.locator('.side-item', { hasText: 'Health' }).click()
+        await page.locator('.nav-sub', { hasText: 'Health' }).click()
         check('the card of the kept list is drawn and the banner is not', await waitFor(async () => (await cardIds(page)).includes('blocked') && !(await page.locator('.banner.error.blocked').isVisible())))
-        await page.evaluate(() => { window.scrollTo(0, 0) })
+        await page.evaluate(() => { document.querySelector('.content')?.scrollTo(0, 0) })
         await page.mouse.move(1270, 20)
         await state(check, app, `integrations-health-list-kept-${scheme}`, {
-          expected: `orivon://integrations/health is open with "Health" selected and an amber dot after its name. There is no red banner. Under the heading "Health" and the grey line "What is not working, and what you can do about it." the first framed card has a round letter tile at the left, the bold title "Your integrations are kept as they are", and under it an amber dot at the start of the first line of a paragraph of words, the same as the banner of the first view, whole, with the dot beside the first line and not above it. Under the words a thin line separates one entry for the file: "integrations/installed.json" in a monospace face, a grey "· the list of integrations you installed", and under it two small buttons "Start with a new list…" and "Show the file". At the bottom of the card, one small button "Report this problem". Other built-in integrations of this computer may have cards after it. No line says "Everything is working." and no card has a switch. The words wrap inside the card, the cards share the same left and right edges, and nothing overlaps or is cut.`,
+          expected: `orivon://settings/integrations/health is open with "Health" selected and an amber dot after its name. There is no red banner. Under the heading "Health" and the grey line "What is not working, and what you can do about it." the first framed card has a round letter tile at the left, the bold title "Your integrations are kept as they are", and under it an amber dot at the start of the first line of a paragraph of words, the same as the banner of the first view, whole, with the dot beside the first line and not above it. Under the words a thin line separates one entry for the file: "integrations/installed.json" in a monospace face, a grey "· the list of integrations you installed", and under it two small buttons "Start with a new list…" and "Show the file". At the bottom of the card, one small button "Report this problem". Other built-in integrations of this computer may have cards after it. No line says "Everything is working." and no card has a switch. The words wrap inside the card, the cards share the same left and right edges, and nothing overlaps or is cut.`,
           action: 'Opened the Health item of the same profile.'
         })
         await page.getByRole('button', { name: /^Start with a new list…/ }).click()
         check('the confirmation is drawn', await waitFor(async () => (await page.locator('.blocked-file-confirm').count()) === 1))
-        await page.evaluate(() => { window.scrollTo(0, 0) })
+        await page.evaluate(() => { document.querySelector('.content')?.scrollTo(0, 0) })
         await page.mouse.move(1270, 20)
         await state(check, app, `integrations-health-list-kept-confirm-${scheme}`, {
-          expected: `orivon://integrations/health is open with the card "Your integrations are kept as they are". Under the entry for "integrations/installed.json" a paragraph of whole words in strong text reads: "${blockedItem('installed.json').confirm}" Under it three small buttons side by side: a solid red "Start with a new list" with white words, "Cancel" and "Show the file". The paragraph wraps inside the card, the buttons do not overlap it, and nothing is cut.`,
+          expected: `orivon://settings/integrations/health is open with the card "Your integrations are kept as they are". Under the entry for "integrations/installed.json" a paragraph of whole words in strong text reads: "${blockedItem('installed.json').confirm}" Under it three small buttons side by side: a solid red "Start with a new list" with white words, "Cancel" and "Show the file". The paragraph wraps inside the card, the buttons do not overlap it, and nothing is cut.`,
           action: 'Pressed "Start with a new list…" once on the same card.'
         })
         await page.getByRole('button', { name: /^Start with a new list:/ }).click()
@@ -202,11 +202,11 @@ for (const scheme of SCHEMES) {
         await page.evaluate(() => {
           const moved = document.querySelector('.blocked-file-moved')
           if (moved !== null) moved.textContent = (moved.textContent ?? '').replace(/set-aside-\d{8}T\d{6}Z/, 'set-aside-20260101T000000Z')
-          window.scrollTo(0, 0)
+          document.querySelector('.content')?.scrollTo(0, 0)
         })
         await page.mouse.move(1270, 20)
         await state(check, app, `integrations-health-list-kept-moved-${scheme}`, {
-          expected: 'orivon://integrations/health is open with the card "Your integrations are kept as they are". Under the entry for "integrations/installed.json" a paragraph reads "The old file is now called installed.json.set-aside-20260101T000000Z. Quit Orivon and start it again to use a new list. Until then nothing is changed." Under it one small button "Show the file", and no "Start with a new list" button. The words wrap inside the card and nothing overlaps or is cut.',
+          expected: 'orivon://settings/integrations/health is open with the card "Your integrations are kept as they are". Under the entry for "integrations/installed.json" a paragraph reads "The old file is now called installed.json.set-aside-20260101T000000Z. Quit Orivon and start it again to use a new list. Until then nothing is changed." Under it one small button "Show the file", and no "Start with a new list" button. The words wrap inside the card and nothing overlaps or is cut.',
           action: 'Pressed "Start with a new list" a second time, and set the digits of the time in the new name to a fixed value so the picture is the same on every run.'
         })
       })

@@ -479,3 +479,34 @@ describe('mark', () => {
     expect(markOf('audited', 'operation')).toBeUndefined()
   })
 })
+
+describe('the text a provider sends for a person to read', () => {
+  const bad = ['a\u202Eb', 'a\u200Bb', 'a\nb', 'a\u0000b', 'a\u2028b', 'a\u00A0b', 'a\u{e0041}b']
+
+  it.each(bad)('refuses %j as a provider name', (name) => {
+    expect(parseDescriptor({ standard: SCORE_STANDARD, name, bucketHexChars: 2 })).toBeUndefined()
+  })
+
+  it('reads a provider name in Unicode form C', () => {
+    expect(parseDescriptor({ standard: SCORE_STANDARD, name: 'Cafe\u0301', bucketHexChars: 2 })?.name).toBe('Caf\u00E9')
+  })
+
+  it.each(bad)('refuses an evaluation whose summary is %j', (summary) => {
+    expect(lookup([entry({ summary })]).kind).toBe('none')
+  })
+
+  it.each(bad)('refuses an evaluation whose name is %j', (name) => {
+    expect(lookup([entry({ name })]).kind).toBe('none')
+  })
+
+  it.each(bad)('refuses an evaluation with a warning note, a part note or a security note of %j', (note) => {
+    expect(lookup([entry({ warnings: [{ kind: 'phishing', note }] })]).kind).toBe('none')
+    expect(lookup([entry({ operations: [{ name: 'op', trustlessity: { level: 2 }, note }] })]).kind).toBe('none')
+    expect(lookup([entry({ security: { level: 2, note } })]).kind).toBe('none')
+  })
+
+  it('keeps an evaluation whose text is ordinary, with punctuation and any script', () => {
+    const found = lookup([entry({ name: 'Exemple: caf\u00E9 \u76D1\u7BA1', summary: 'Open source, and runs only its own code.', warnings: [{ kind: 'phishing', note: 'Asks for a seed phrase.' }] })])
+    expect(found.kind).toBe('found')
+  })
+})
