@@ -2,7 +2,7 @@
 // are the ones the integration has, one for each code, namespace or scheme it answers; everything else is the detail main
 // sends for it. The detail is asked for again whenever the registry changes, and the last one stays drawn meanwhile.
 import { h, replaceChildren } from '../../shared/dom.js'
-import { letterTile } from '../../shared/letter-tile.js'
+import { serviceIcon } from '../../shared/service-icon.js'
 import { scoreWords } from '../entry-words.js'
 import { healthWords } from '../model.js'
 import { pathFor } from '../router.js'
@@ -35,7 +35,7 @@ function header (first: IntegrationRow, detail: EntryDetail | null, ctx: PageCon
       onclick: (event: MouseEvent) => { event.preventDefault(); ctx.navigate(back) }
     }),
     h('div', { className: 'entry-title' },
-      letterTile(first.name, 'row-tile', 'div'),
+      serviceIcon(first.icon, first.name, 'row-tile', 'div'),
       h('div', { className: 'entry-name' },
         h('h2', { className: 'type-title', textContent: first.name }),
         origin(first, detail),

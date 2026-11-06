@@ -2,7 +2,7 @@
 
 **What lives here.** Everything `BTC_0_1` needs that is not the key layer. `btc-crypto.ts` is the Crypto (`createBtcCrypto`):
 it turns a public key into a native SegWit or Taproot address, a site's call into the request an Account signs, and the
-signature back into the answer. It holds no key. `btc-build.ts` builds a payment from the coins a site lists, `coin-select.ts`
+signature back into the answer. It holds no key. `btc-build.ts` builds a payment from the coins a site lists (those at its receive address and its change address, and for the payments caller alone those at the receive addresses of the indexes it was given; `buildableCoins` is the largest coins of a list that one build can prove and fit, which the payments count so they count no coin the build cannot prove or fit), `coin-select.ts`
 chooses the coins, `btc-address-lists.ts` is the six Address lists (BIP-84 and BIP-86, on mainnet, testnet and regtest, and the Taproot list that sits beside each), and
 `btc-signed.ts` reads a finished transaction back (its id and outputs), so a payment can check what was signed against what was confirmed. `btc-address.ts` and `btc-paths.ts` read and write addresses and derivation paths without throwing. `psbt-inspect.ts` is the
 one reader of a PSBT in the wallet, and `psbt-screen.ts` is what a page's PSBT is put through before it is signed for a page: it leaves the signer the inputs the page named and the site was given the address of, and takes the key origins off the rest. `btc-decoder.ts` is the decoder of `BTC_0_1`: the facts of a payment or a message request.
@@ -41,7 +41,11 @@ check is skipped for a transaction with non-final inputs, which is why `attachPr
 **The handler signs an input only when the key is provably the person's.** A PSBT is the site's, so its key origins are claims.
 An input is signed when its derivation entry names a key whose path is `m/84'` or `m/86'` plus coin, account, chain and index, with
 the request's own coin, account and index (chain 0 or 1: the receiving and the change key, the two scripts the sheet counts as
-the person's), and the key the signer derives at that path is the key the entry names and the key the input's own script pays to.
+the person's) or, for a request that carries `ownIndexes`, the receiving key of one of those indexes in the same coin and account,
+and the key the signer derives at that path is the key the entry names and the key the input's own script pays to. Only the
+browser's payments carry `ownIndexes` (main fills it from the addresses the wallet took for the person's own receiving, a Boltz
+refund's among them, and `prepare` keeps those that an input of the PSBT names); a request whose list is not at most
+`MAX_OWN_INDEXES_PER_REQUEST` whole indexes is refused whole, and the change key of such an index is never signed.
 Another address of the account, such as the main address when a site holds an address of its own, is left unsigned, so a site
 that learns another address's public key cannot have its coins spent under a sheet about its own. The entry's fingerprint must be the seed's or zero, and that is only a filter: a builder is not told
 the master fingerprint (the path `m` is outside the Crypto's key list), so a PSBT it builds writes zero, and the ownership proof
@@ -89,7 +93,11 @@ input a taproot amount counts only when a previous transaction proves it, and `p
 **A swap's refund is signed by a key no address list reaches, and only in one shape.** The refund key of a swap is on chain 2 of the first
 BIP-84 account (`swapRefundPath`), so it is neither a receive nor a change address and a site can neither list nor sign with it. Only
 `signSwapRefund`, a function of the browser's own code, reaches it, with a `btc-swap-refund` payload: one input that names only the refund
-leaf of that key, `nLockTime` equal to the leaf's height, `nSequence` `0xfffffffd`, one output whose amount and fee are bounded. Where that output
-goes is for the person to judge: the sheet says "Take back" only when it is one of the person's own addresses, and otherwise states the
-payment. The handler refuses a `tapLeafScript` in any other PSBT, so a PSBT payload cannot be turned into the refund, and the refund
-payload cannot spend anything else. The signature commits to the leaf, so the key signs nothing but that leaf's script path.
+leaf of that key, `nLockTime` equal to the leaf's height, `nSequence` `0xfffffffd`, one output whose amount and fee are bounded. The output
+pays an address of the Account and the signer proves it: the output names the key origin of that address (a BIP-84 or BIP-86 path of the
+refund key's coin), the signer derives the key at that path from its own seed, and signs only when it is the key named and the one the
+output's script pays to, so no address that is not the seed's is ever paid. `signSwapRefund` takes the path as its third argument (a fresh
+address the swap kept), or with none pays the address the call was made for; the Crypto writes the origin into the output and checks it
+first, and the signer checks it again. The sheet says "Take back" because that address is the person's own. The handler refuses a
+`tapLeafScript` in any other PSBT, so a PSBT payload cannot be turned into the refund, and the refund payload cannot spend anything else.
+The signature commits to the leaf, so the key signs nothing but that leaf's script path.

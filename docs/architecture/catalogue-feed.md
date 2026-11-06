@@ -52,7 +52,9 @@ cannot be read is left out and the rest of the feed stays; a second entry at an 
 listed is left out.
 
 **There is no field for payment.** A reader copies only the fields above, so a feed that carries
-`sponsored`, `paid`, `rank` or `weight` carries nothing a match can see.
+`sponsored`, `paid`, `rank` or `weight` carries nothing a match can see. For the same reason there
+is no field for an icon: an entry names a site, and the icon an offered integration shows is the one
+its own declaration names ([integrations.md](integrations.md), section The icon).
 
 ## How it is read
 

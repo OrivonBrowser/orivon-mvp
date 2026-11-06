@@ -14,6 +14,8 @@ export interface PaymentSheetInput {
   readonly offer: PayOffer
   /** What planning reads of it. */
   readonly ask: PaymentAsk
+  /** The page's files came from a server over plain HTTP with nothing checking them (or that could not be told): the sheet says so, and the person decides. */
+  readonly unprotected: boolean
   /** Aborts when the sheet must go away unconfirmed, such as when the site's permission is taken back. */
   readonly signal: AbortSignal
 }

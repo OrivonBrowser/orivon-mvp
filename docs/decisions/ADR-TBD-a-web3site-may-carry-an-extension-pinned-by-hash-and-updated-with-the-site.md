@@ -27,7 +27,9 @@ to accept the new publisher. Removing the extension and adding it again from the
 site carries then.
 
 The copy a site carries never replaces an extension installed from anywhere else, and a private window installs nothing.
-Removing the site's integrations does not remove the extension, and removing the extension does not touch the site.
+Removing the site's integrations does not remove the extension, and removing the extension does not touch the site. The Delete of
+the site lists the extension beside the site's integrations and removes it only when the person ticks it
+(`ADR-TBD-deleting-a-web3site-lists-what-it-added-to-the-browser-and-removes-only-what-is-ticked`).
 
 ## Context
 

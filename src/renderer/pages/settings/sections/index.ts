@@ -25,8 +25,12 @@ import { tabs } from './tabs.js'
 import { tunnels } from './tunnels.js'
 import { web3 } from './web3.js'
 
-/** After the state has loaded: some sections are built from what main reports. A section with no rows is not listed. */
+/** A section with no rows is not listed, unless it has a body to draw instead. */
+export function listedSections (all: readonly Section[]): readonly Section[] {
+  return all.filter((section) => section.rows.length > 0 || section.body !== undefined)
+}
+
+/** After the state has loaded: some sections are built from what main reports. */
 export function sectionsFor (state: SettingsState): readonly Section[] {
-  return [appearance, search, defaultBrowserSection(state), startup, content, accessibility, tabs, downloads, profiles, privacy, tunnels, sitesSection(state), passwords, addresses, apps, integrations, web3, performanceSection, shortcutsSection(state.shortcuts.rows), developer, about, report]
-    .filter((section) => section.rows.length > 0)
+  return listedSections([appearance, search, defaultBrowserSection(state), startup, content, accessibility, tabs, downloads, profiles, privacy, tunnels, sitesSection(state), passwords, addresses, apps, integrations, web3, performanceSection, shortcutsSection(state.shortcuts.rows), developer, about, report])
 }

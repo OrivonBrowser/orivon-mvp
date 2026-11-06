@@ -17,14 +17,14 @@ export interface LightClientConfigDeps {
 }
 
 export async function lightClientConfig (deps: LightClientConfigDeps): Promise<Pick<HostConfig, 'lightClient' | 'lightClientOff'>> {
-  if (deps.switchedOff) return { lightClient: undefined, lightClientOff: 'the Ethereum light client is switched off, so no .eth name can be verified' }
+  if (deps.switchedOff) return { lightClient: undefined, lightClientOff: 'Helios, the Ethereum light client, is switched off, so no .eth name can be verified' }
   const { servers } = deps
   // The one line the log gets about the person's servers each time the host starts; the address is masked.
   const line = ethServersLine(servers)
   if (line !== undefined) console.log(`[verifier] ${line}`)
   await deps.renewing
   const choice = deps.renewal.chooseForStart()
-  if (!choice.ok) return { lightClient: undefined, lightClientOff: `the Ethereum light client cannot start: ${checkpointProblem(choice, deps.renewal.problem(), servers.own.consensus)}` }
+  if (!choice.ok) return { lightClient: undefined, lightClientOff: `Helios, the Ethereum light client, cannot start: ${checkpointProblem(choice, deps.renewal.problem(), servers.own.consensus)}` }
   return {
     lightClient: {
       executionRpcs: servers.executionRpcs,

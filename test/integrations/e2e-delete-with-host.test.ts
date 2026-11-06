@@ -1,8 +1,8 @@
 // A site whose integration runs in the background, with no tab of the site open. The integration is the seal probe's page
 // (test/apps/integrations/seal-probe/), installed past the one check an ordinary build still makes and started by the test
 // build's seam. Settings > Web3sites does not call the site open for a host that runs for it, Export carries the browser
-// storage it does not call left out, and Delete names the integration, removes the site's data and the integration, and ends
-// the host: it stays gone past the supervisor's first restart, and a host of the same integration installed again reads nothing
+// storage it does not call left out, and Delete lists the integration, and with its box ticked removes the site's data and the
+// integration, and ends the host: it stays gone past the supervisor's first restart, and a host of the same integration installed again reads nothing
 // its predecessor stored.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-delete-with-host.test.ts
@@ -20,7 +20,7 @@ import { assertNoElectronSurvivors, closeElectron } from '../support/launch-elec
 import { findChrome, waitFor } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, runPhase } from '../support/e2e-helpers.js'
 import { noNativeDialogs, stubNativeDialogs } from '../support/question-support.js'
-import { deleteButton, exportButton } from '../support/web3site-data-support.js'
+import { deleteButton, exportButton, removeChoice } from '../support/web3site-data-support.js'
 import { openWeb3site } from '../support/web3sites-support.js'
 import { devGrant, grantRequest, manifestOf, openSettings } from '../support/web3sites-kept-support.js'
 import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
@@ -113,9 +113,10 @@ it('a site whose integration runs with no tab open is not open for Delete or Exp
 
       await remove.click()
       const armed = row.locator('#w3s-armed-integrations')
-      check('the first press arms Delete and names the integration the site added', await waitFor(async () => /^Press again to delete\. This also removes what .+ added to your browser: Probe tunnel\.$/.test((await armed.textContent().catch(() => null)) ?? ''), 15_000), String(await armed.textContent().catch(() => null)))
+      check('the first press arms Delete and lists the integration the site added', await waitFor(async () => /^Press again to delete\. The integrations and extensions .+ added to your browser stay there unless you tick them:$/.test((await armed.textContent().catch(() => null)) ?? '') && await removeChoice(row, 'Probe tunnel').isChecked() === false, 15_000), String(await armed.textContent().catch(() => null)))
       check('the first press ended nothing', (await liveOf(app)).join() === PRINCIPAL && installedIds(userData).length === 1)
 
+      await removeChoice(row, 'Probe tunnel').check()
       await remove.click()
       check('the second press deletes: the row leaves the list', await waitFor(async () => await settings.locator('li.w3s-site', { hasText: 'Probe site' }).count() === 0, 60_000))
       check('the integration is gone from the registry, with the files it ran from', await waitFor(() => installedIds(userData).length === 0 && !existsSync(bundleDirectory(userData)), 15_000))

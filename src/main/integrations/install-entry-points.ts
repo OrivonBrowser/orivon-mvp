@@ -2,13 +2,15 @@
 // own' offers one of its integrations), the Integrations page ('Add from a site...' takes a typed address), and the sheet that
 // finds a provider for a code (which offers a catalogue's site). Each only decides which site to ask and which of its
 // integrations; the plan, the checks, the one question and the writes are the install's (`./install-runner.ts`). Also the
-// integrations a site added, which its Delete takes away. Plain TypeScript, no Electron.
+// integrations a site added, which its Delete offers to take away. Plain TypeScript, no Electron.
 import { originFromUrl } from '../../broker/policy/origin.js'
 import type { DialogCaller } from '../consent/request-grant.js'
 import { isWidgetKey } from '../../integrations/registry-model.js'
+import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { WIDGET_WORDS, privateWindow, typeWords } from './install-refusals.js'
 import type { InstallRunRequest, InstallRunResult } from './install-runner.js'
 import type { IntegrationsService } from './integrations-service.js'
+import { isChoiceRow } from './link-scheme-rows.js'
 
 /** The longest address accepted: what the browser holds for one origin is bounded the same way. */
 const MAX_ADDRESS_LENGTH = 2048
@@ -53,19 +55,55 @@ export interface ProvidedIntegration {
   readonly name: string
   /** The type in the words a person reads: "Web3 Score". */
   readonly typeWords: string
+  /** The principal it runs as; a widget runs as its site and has none. */
+  readonly principal?: string
 }
 
-/** The integrations installed from `origin`, once each (a row is kept for every key a declaration lists), in the order the registry lists them. Never a built-in. A private window lists none: the profile's integrations are neither shown nor removed there. */
+/**
+ * The rows installed from `origin`, once each (a row is kept for every key a declaration lists), in the order the registry lists them. Never a
+ * built-in, and never the row the browser made to remember the app a kind of link opens in: that is a choice, not an installed integration. A private
+ * window is not hidden here: what the private window carries for the site (only the integrations allowed there) is spared by a Delete made in it.
+ */
+export function installedFrom (entries: readonly IntegrationEntry[], origin: string): IntegrationEntry[] {
+  const seen = new Set<string>()
+  const installed: IntegrationEntry[] = []
+  for (const entry of entries) {
+    if (entry.builtIn || entry.origin !== origin || seen.has(entry.id) || isChoiceRow(entry)) continue
+    seen.add(entry.id)
+    installed.push(entry)
+  }
+  return installed
+}
+
+/**
+ * The integrations installed from `origin`, which a Delete of the site offers to keep or take away, once each, in the order the registry lists them.
+ * A library is not one: it can be neither kept nor removed on its own, and goes with the last integration of its site (`librariesOf`). A private window
+ * lists none: the profile's integrations are neither shown nor removed there.
+ */
 export function providedBy (integrations: Pick<IntegrationsService, 'entries' | 'privateSession'>, origin: string): readonly ProvidedIntegration[] {
   if (integrations.privateSession) return []
-  const seen = new Set<string>()
-  const provided: ProvidedIntegration[] = []
-  for (const entry of integrations.entries()) {
-    if (entry.builtIn || entry.origin !== origin || seen.has(entry.id)) continue
-    seen.add(entry.id)
-    provided.push({ id: entry.id, name: entry.name, typeWords: entry.widget === undefined ? typeWords(entry.type) : WIDGET_WORDS })
-  }
-  return provided
+  return installedFrom(integrations.entries(), origin).filter((entry) => entry.type !== 'library').map((entry): ProvidedIntegration => ({
+    id: entry.id,
+    name: entry.name,
+    typeWords: entry.widget === undefined ? typeWords(entry.type) : WIDGET_WORDS,
+    ...(entry.principal === undefined ? {} : { principal: entry.principal })
+  }))
+}
+
+/** A library installed from a site, as the Delete question names it. */
+export interface InstalledLibrary {
+  readonly id: string
+  readonly name: string
+}
+
+/** The libraries installed from `origin`, which go with the last integration of the site that goes. A private window lists none. */
+export function librariesOf (integrations: Pick<IntegrationsService, 'entries' | 'privateSession'>, origin: string): InstalledLibrary[] {
+  return integrations.privateSession ? [] : installedFrom(integrations.entries(), origin).filter((entry) => entry.type === 'library').map(({ id, name }) => ({ id, name }))
+}
+
+/** The ids of the libraries installed from `origin`: what a removal that is asked for now may release of the site, so a library added while it waits its turn is not. */
+export function libraryIdsOf (integrations: Pick<IntegrationsService, 'entries' | 'privateSession'>, origin: string): ReadonlySet<string> {
+  return new Set(librariesOf(integrations, origin).map((library) => library.id))
 }
 
 /** What 'Add from a site...' answers: it is the Integrations page's reply, so the reasons are the page's. A person who declined the question has done nothing wrong, so that is `ok`. */

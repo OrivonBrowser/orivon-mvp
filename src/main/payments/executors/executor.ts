@@ -19,6 +19,13 @@ export interface Payer {
 const CONFIRMED: unique symbol = Symbol('confirmed leg')
 
 /**
+ * A transaction a leg sends before the one it hands back to the runner held: an allowance a swap needs, or an earlier step of an installed facilitator.
+ * It is on its way to the network when the leg is still unsigned, so a leg that ends after it is not one that sent nothing.
+ */
+export const SENT_STEPS = ['allowance', 'step'] as const
+export type SentStep = (typeof SENT_STEPS)[number]
+
+/**
  * A leg the person confirmed, as main hands it to an executor: the leg as quoted and checked, the facilitator's final answer, where it
  * goes and who pays. Only `confirmedLeg` makes one, and the mark it carries is a symbol, which no message, file or JSON can carry, so
  * an object shaped like one that came from anywhere else is refused.
@@ -28,6 +35,10 @@ export interface ConfirmedLeg {
   readonly prepared: PreparedLeg
   readonly destination: string
   readonly payer: Payer
+  /** Told `true` while the leg waits for an earlier payment from its address to be sent and `false` when it stops, so the runner words the leg's state meanwhile. */
+  readonly waiting?: (waiting: boolean) => void
+  /** Told when the leg sends a transaction ahead of the one it returns (or tries to, and cannot tell whether the network took it), before it waits on its receipt. */
+  readonly sent?: (step: SentStep) => void
   readonly [CONFIRMED]: true
 }
 
@@ -96,6 +107,11 @@ export interface LegExecutor {
   /** Takes back the nonce of a held state at a restart, so a payment started before the next one is mined never shares it. */
   adopt: (state: LegState) => void
   /**
+   * The runner ended a leg it holds without a step of this executor's (its state could not be saved, or a step refused it): whatever the executor kept
+   * in memory because the leg was signed and unsent is let go, so the address is not held for a leg that will never be sent.
+   */
+  release?: (state: LegState) => void
+  /**
    * For a leg `signed` and not yet sent, whether the network has the bytes. Returns the leg `failed`, what it reserved given back, when the network does not
    * know them; the state as it is when the network does (or the bytes were sent); undefined when that cannot be read, and inside the grace a node needs to show
    * a pending transaction. The runner asks before the first send of a payment the site no longer accepts, so an executor that holds bytes to send has one;
@@ -120,6 +136,18 @@ export type LegErrorKind = 'refused' | 'declined' | 'cancelled' | 'unavailable'
 export class LegError extends Error {
   override readonly name = 'LegError'
   constructor (readonly kind: LegErrorKind, readonly reason: string) { super(reason) }
+}
+
+/** Why a payment waits for an address that another payment has not sent from yet (signed and held, or still being made), in Orivon's own words. */
+export const HELD_UNSENT_WORDS = 'an earlier payment from this address was not sent yet'
+
+/**
+ * A payment could not begin because an earlier one from its address was still not sent after the longest the ledger waits for it, whether that one was held
+ * signed and unsent or its turn was still under way: nothing of this leg was signed. The runner ends a first leg with its own reason, keeps its record and logs why, and parks a later one, so the person is told why and
+ * not that the network failed.
+ */
+export class AddressHeldError extends LegError {
+  constructor () { super('unavailable', HELD_UNSENT_WORDS) }
 }
 
 /**

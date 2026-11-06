@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { CodeGrantPlan } from '../../../broker/use-contracts.js'
 import { replaceActive } from '../../../integrations/registry-edit.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
-import { dashboardCommands, dashboardQuestion, INTEGRATION_LIST_CODE } from '../dashboard-commands.js'
+import { dashboardCommands, dashboardQuestion, INTEGRATION_LIST_CODE, restoreListGrant } from '../dashboard-commands.js'
 import { builtinRow, installedRow, SITE } from './dashboard-fixtures.js'
 import { widgetRow } from './widget-fixtures.js'
 
@@ -113,5 +113,44 @@ describe('choosing the dashboard', () => {
   it('uses the registry\'s own replacement, which leaves the old dashboard installed and idle', () => {
     const result = replaceActive([builtinRow(), installedRow({ state: 'idle' })], { id: installedRow().id, key: 'dashboard' })
     expect(result.ok && result.replaced?.id).toBe('builtin:newtab')
+  })
+})
+
+describe('giving the dashboard in use its list back after the site\'s own grants were taken', () => {
+  const OTHER = 'https://other.eth'
+
+  function brokerOf (granted: boolean, known = true) {
+    const grant = vi.fn()
+    const broker = { use: { plan: () => plan(granted, known), grant } } as never
+    return { broker, grant }
+  }
+
+  it('grants the one group again, remembered, to the origin of the dashboard in use', () => {
+    const { broker, grant } = brokerOf(false)
+    expect(restoreListGrant(broker, [builtinRow({ state: 'idle' }), installedRow()], SITE, 'remembered')).toBe(true)
+    expect(grant).toHaveBeenCalledWith(SITE, expect.anything(), { decision: 'remembered', groups: [{ code: INTEGRATION_LIST_CODE, groups: ['read'] }] })
+  })
+
+  it('grants it for this time in a private window, where nothing is written', () => {
+    const { broker, grant } = brokerOf(false)
+    expect(restoreListGrant(broker, [builtinRow({ state: 'idle' }), installedRow()], SITE, 'this-time')).toBe(true)
+    expect(grant).toHaveBeenCalledWith(SITE, expect.anything(), { decision: 'this-time', groups: [{ code: INTEGRATION_LIST_CODE, groups: ['read'] }] })
+  })
+
+  it('grants nothing when the dashboard of that origin is not the one in use, or was removed: the list ends with the dashboard', () => {
+    const { broker, grant } = brokerOf(false)
+    expect(restoreListGrant(broker, [builtinRow(), installedRow({ state: 'idle' })], SITE, 'remembered')).toBe(false)
+    expect(restoreListGrant(broker, [builtinRow()], SITE, 'remembered')).toBe(false)
+    expect(restoreListGrant(broker, [builtinRow({ state: 'idle' }), installedRow()], OTHER, 'remembered')).toBe(false)
+    expect(grant).not.toHaveBeenCalled()
+  })
+
+  it('grants nothing again when the origin still holds it, and nothing when the build does not describe the code', () => {
+    const held = brokerOf(true)
+    expect(restoreListGrant(held.broker, [builtinRow({ state: 'idle' }), installedRow()], SITE, 'remembered')).toBe(true)
+    expect(held.grant).not.toHaveBeenCalled()
+    const unknown = brokerOf(false, false)
+    expect(restoreListGrant(unknown.broker, [builtinRow({ state: 'idle' }), installedRow()], SITE, 'remembered')).toBe(false)
+    expect(unknown.grant).not.toHaveBeenCalled()
   })
 })

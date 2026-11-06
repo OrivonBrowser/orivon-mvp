@@ -17,7 +17,7 @@ const ETH = { code: 'ETH_0_1', asset: 'ETH' }
 const BTC_VAULT = 'bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4'
 const ROUTER = '0xD37BbE5744D730a1d98d8DC97c42F0Ca46aD7146'
 
-const vault = (chain: string, address: string, router: string | null): unknown => ({ chain, address, router, halted: false, globalTradingPaused: false, chainTradingPaused: false, chainLpActionsPaused: false, gasRate: '3', gasRateUnits: 'satsperbyte', outboundFee: '1000', dustThreshold: '1000' })
+const vault = (chain: string, address: string, router: string | null): unknown => ({ chain, address, router, halted: false, globalTradingPaused: false, chainTradingPaused: false, chainLpActionsPaused: false, gasRate: '3', gasRateUnits: 'satsperbyte', outboundFee: '1000', dustThreshold: '1000', agreedBy: ['First', 'Second'] })
 
 /** What the node standard answers, in the text form it uses on the wire: two units of Ether out for each unit of Bitcoin in. */
 function node (asked: Array<{ principal: string, code: string, fn: string, args: readonly unknown[], onBehalfOf?: string }>) {
@@ -55,7 +55,7 @@ describe('THORChain among the payment facilitators', () => {
   it('is a built-in row of the payment type, after the direct transfer, on from the first start', () => {
     const rows = describeBuiltins({ modules: [] }).filter((row) => row.type === 'payment')
     expect(rows.map((row) => row.id)).toEqual(['builtin:direct-transfer', BOLTZ_FACILITATOR_ID, THORCHAIN_ID, UNISWAP_ID])
-    expect(rows[2]).toEqual({ builtIn: true, id: THORCHAIN_ID, type: 'payment', key: 'payment', name: 'THORChain (built in)', installedAt: 0 })
+    expect(rows[2]).toEqual({ builtIn: true, id: THORCHAIN_ID, type: 'payment', key: 'payment', name: 'THORChain (built in)', installedAt: 0, icon: 'thorchain' })
   })
 
   it('quotes by reading the node standard as the payments principal for the paying site, and sends it neither a destination nor a refund address', async () => {

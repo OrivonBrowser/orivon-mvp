@@ -108,9 +108,9 @@ describe('the light client a read goes through', () => {
 
   it('says why nothing answers when the light client is off, on every route', async () => {
     const { deps } = world()
-    const host = await startHost(config({ lightClient: undefined, lightClientOff: 'the Ethereum light client is switched off' }), deps)
+    const host = await startHost(config({ lightClient: undefined, lightClientOff: 'Helios, the Ethereum light client, is switched off' }), deps)
     running.push(host)
-    const expected = { ok: false, failure: 'unavailable', reason: 'the Ethereum light client is switched off' }
+    const expected = { ok: false, failure: 'unavailable', reason: 'Helios, the Ethereum light client, is switched off' }
     expect(await balance(host)).toEqual(expected)
     expect(await balance(host, 'socks5')).toEqual(expected)
   })

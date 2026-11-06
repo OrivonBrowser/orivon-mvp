@@ -32,7 +32,19 @@ permission main no longer has. A change made elsewhere arrives as `apps.changed`
 line, not in the row.
 
 **Delete asks twice, and not while the site is open.** The first press arms it for four seconds (`ARM_MS`; the page does
-not redraw while a button waits for its second press); the second sends the request. Whether a tab of the site is open
+not redraw while a button waits for its second press); the second sends the request. A site that added integrations to the
+browser, or carries an extension, shows one row for each under the armed button, each with a box that starts unticked: what
+is not ticked stays in the browser, and the request names the ticked ones. The ticks are held in the part, not the DOM, so a
+redraw keeps them, and the wait is longer (`ARM_CHOICES_MS`) and starts over at each tick, so the rows can be read before the
+second press; a press made before the status arrived gets the longer wait once it brings rows. The libraries the site added are no
+row, since a library can be neither kept nor removed alone: the armed line names them when the site listed no integration or
+extension (`armedDeleteWords`), and under the rows a line (`libraryWords`) says whether they go too, which they do once every integration listed
+is ticked, or stay while one does. The request carries the ids of the libraries it showed when they go (`removalOf`, `libraries`), and main
+releases only those it finds the site holds. The line after the Delete names what
+was removed from the browser, the libraries of the site among it when no integration listed stays (every one was ticked, or it listed
+none). A delete that did not finish says which parts a second delete can retry (`failed`, with Try again) and tells the rest in the
+words main sends (`later`), which are never copied here. When the site has left the list all the same, the words go to the list: the panel they
+were for is gone. Whether a tab of the site is open
 is asked when a panel opens, and main checks again at the delete, so a tab opened since is refused there and the panel
 then shows the note. After a delete the row leaves the list and the list says what was removed.
 

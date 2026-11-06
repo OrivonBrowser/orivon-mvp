@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { MAIN_GROUP_ID, MAX_ADDRESSES, TRIAGE_VERSION, allocateGroup, emptyTriageState, setSiteChoice } from '../address-groups.js'
+import { MAIN_GROUP_ID, MAX_ADDRESSES, MAX_OWN_INDEXES, TRIAGE_VERSION, allocateGroup, emptyTriageState, setSiteChoice, takeUnusedIndex } from '../address-groups.js'
 import type { TriageState } from '../address-groups.js'
 import { parseTriageState, salvagedState } from '../triage-state.js'
 import type { ParseOptions, ParsedTriage } from '../triage-state.js'
@@ -152,6 +152,47 @@ describe('parseTriageState', () => {
     })
   })
 
+  describe('own indexes', () => {
+    const withOwn = (): TriageState => {
+      let state = busy()
+      for (let taken = 0; taken < 3; taken++) {
+        const edit = takeUnusedIndex(state, BTC)
+        if (!edit.ok) throw new Error(edit.reason)
+        state = edit.state
+      }
+      return state
+    }
+
+    it('are read back as they were written, and a file with none reads as before', () => {
+      const state = withOwn()
+      expect(state.ownIndexes).toEqual({ [BTC]: [MAX_ADDRESSES + 1, MAX_ADDRESSES + 2, MAX_ADDRESSES + 3] })
+      const settled = reload(state)
+      expect(settled.ok && settled.state).toEqual(state)
+      const plain = reload(busy())
+      expect(plain.ok && plain.state.ownIndexes).toBeUndefined()
+      expect(Object.hasOwn(JSON.parse(JSON.stringify(busy())), 'ownIndexes')).toBe(false)
+    })
+
+    it('raise the counter above themselves', () => {
+      const low = edited((s) => { s.ownIndexes = { [BTC]: [90] }; s.next[BTC] = 3 })
+      const result = parseTriageState(low, options)
+      expect(result.ok && result.state.next[BTC]).toBe(91)
+    })
+
+    it('are refused when a group holds one, when the list is not ascending, repeats, is empty or is too long, or when the code is not one', () => {
+      expect(refusal(edited((s) => { s.ownIndexes = { [BTC]: [MAX_ADDRESSES] } }))).toBe('shared-index')
+      expect(refusal(edited((s) => { s.ownIndexes = { [BTC]: [30, 25] } }))).toBe('malformed')
+      expect(refusal(edited((s) => { s.ownIndexes = { [BTC]: [30, 30] } }))).toBe('malformed')
+      expect(refusal(edited((s) => { s.ownIndexes = { [BTC]: [] } }))).toBe('malformed')
+      expect(refusal(edited((s) => { s.ownIndexes = { [BTC]: Array.from({ length: MAX_OWN_INDEXES + 1 }, (_, at) => 30 + at) } }))).toBe('malformed')
+      expect(refusal(edited((s) => { s.ownIndexes = { 'NOT A CODE': [30] } }))).toBe('malformed')
+      expect(refusal(edited((s) => { s.ownIndexes = { [BTC]: [-1] } }))).toBe('malformed')
+      expect(refusal(edited((s) => { s.ownIndexes = { [BTC]: [1.5] } }))).toBe('malformed')
+      expect(refusal(edited((s) => { s.ownIndexes = [30] }))).toBe('malformed')
+      expect(refusal(edited((s) => { s.ownIndexes = { [BTC]: [30, 31] } }))).toBe('accepted')
+    })
+  })
+
   describe('principals', () => {
     it('drops a choice whose principal the check refuses, and counts it', () => {
       const raw = edited((s) => {
@@ -229,7 +270,19 @@ describe('salvagedState', () => {
     for (const raw of [null, undefined, 7, 'text', [], { groups: 'no', next: 'no' }]) expect(salvagedState(raw)).toEqual(emptyTriageState())
   })
 
+  it('keeps the own indexes of a file, so the balance goes on reading them, less any a group of the file holds', () => {
+    const state = salvagedState(file({ ownIndexes: { [BTC]: [40, 25, 25, 20, 'x'], [ETH]: 'many', 'NOT A CODE': [3] } }))
+    expect(state.ownIndexes).toEqual({ [BTC]: [25, 40] })
+    expect(state.next[BTC]).toBe(41)
+    expect(salvagedState(file()).ownIndexes).toBeUndefined()
+  })
+
   it('is a state the parser accepts as it is', () => {
+    const state = salvagedState(file({ ownIndexes: { [BTC]: [30] } }))
+    expect(parseTriageState(JSON.parse(JSON.stringify(state)), options)).toMatchObject({ ok: true, state })
+  })
+
+  it('is a state the parser accepts as it is, with no own indexes', () => {
     const state = salvagedState(file())
     expect(parseTriageState(JSON.parse(JSON.stringify(state)), options)).toMatchObject({ ok: true, state })
   })

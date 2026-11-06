@@ -9,6 +9,8 @@ export interface LibraryRow {
   readonly bytes: number
   /** How many Web3sites use it. */
   readonly sites: number
+  /** The id of the bundled mark of the library this build ships (`pages/shared/service-icon.ts`); a library a site brought has none. */
+  readonly icon?: string
 }
 
 /** `1.2 MB`: one decimal from a megabyte up, whole kilobytes below it. */

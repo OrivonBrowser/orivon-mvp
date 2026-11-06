@@ -45,7 +45,7 @@ export async function startEthereum (deps: EthereumDeps, input: ConfirmedLeg, as
   const amount = leg.output
   if (leg.input !== amount || prepared.input !== amount || prepared.output !== amount) return refuse('the amounts of the leg do not match')
   if (asset.test && !deps.testNetworks()) return refuse('test networks are off')
-  if (!asset.test && !deps.receiptsProvable()) return refuse('the payment could not be checked: the light client is off')
+  if (!asset.test && !deps.receiptsProvable()) return refuse('the payment could not be checked: Helios, the Ethereum light client, is off')
   const payee = payeeOf(input.destination)
   const expectedTo = asset.kind === 'token' ? asset.token.contract : payee
   if (!sameAddress(prepared.target, expectedTo)) return refuse('the prepared leg is not for this payee')
@@ -62,8 +62,11 @@ export async function startEthereum (deps: EthereumDeps, input: ConfirmedLeg, as
   if (estimate < floor || estimate > TOKEN_TRANSFER_GAS_LIMIT) return refuse('the payment asks for more gas than a transfer needs')
   const gas = estimate * 5n / 4n > TOKEN_TRANSFER_GAS_LIMIT ? TOKEN_TRANSFER_GAS_LIMIT : estimate * 5n / 4n
   const feeCap = gas * fees.maxFeePerGas
-  const [coin, held] = await Promise.all([deps.eth.balance(from, signal), asset.kind === 'token' ? deps.eth.tokenBalance(asset.token.contract, from, signal) : Promise.resolve(0n)])
-  if (asset.kind === 'token' ? held < amount || coin < feeCap : coin < amount + feeCap) return refuse('the paying address does not hold enough for this payment')
+  // Read at the payment's turn on the ledger: a payment that held the address meanwhile may have spent what was there.
+  const enough = async (): Promise<void> => {
+    const [coin, held] = await Promise.all([deps.eth.balance(from, signal), asset.kind === 'token' ? deps.eth.tokenBalance(asset.token.contract, from, signal) : Promise.resolve(0n)])
+    if (asset.kind === 'token' ? held < amount || coin < feeCap : coin < amount + feeCap) refuse('the paying address does not hold enough for this payment')
+  }
 
   // Decoded before it is signed: the recipient and the amount of what the Account will be asked to sign are the leg's.
   if (data !== undefined) {
@@ -74,6 +77,7 @@ export async function startEthereum (deps: EthereumDeps, input: ConfirmedLeg, as
   const key = keyOf(asset.chainId, from)
   return await deps.nonces.exclusive(key, async (floor) => {
     if (signal.aborted) throw new LegError('unavailable', 'the payment was cancelled before it was signed')
+    await enough()
     const nonce = Math.max(await deps.eth.transactionCount(from, signal), floor)
     const transaction: EthTransaction = {
       from,
@@ -105,7 +109,7 @@ export async function startEthereum (deps: EthereumDeps, input: ConfirmedLeg, as
       expected: { kind: asset.kind, to: payee, amount: amount.toString(), ...(asset.kind === 'token' ? { token: asset.token.contract } : {}) },
       signedAt: deps.now()
     }
-  })
+  }, signal, input.waiting)
 }
 
 /** What a receipt says of the leg: done, failed, or nothing yet. */

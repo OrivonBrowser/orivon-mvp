@@ -161,6 +161,26 @@ describe('a signature', () => {
     expect(calls[1]).toEqual({ type: 'request', accountId: id, job: { kind: 'sign', scheme: ECDSA, path: 'm/9\'/0', payloadType: 'digest-ecdsa', payload, context: { chain: 'ethereum' } } })
   })
 
+  it('names the own indexes of the request to the signer, once each, and none when the request names none', async () => {
+    const signature = new Uint8Array(65).fill(9)
+    const { account, id, calls } = await accountWith(() => ({ ok: true, result: { kind: 'sign', signature } }))
+    await account.accountOperate(id, request({ ownIndexes: [3, 3, 8] }))
+    await account.accountOperate(id, request({ ownIndexes: [] }))
+    await account.accountOperate(id, request())
+    const jobs = calls.slice(1).map((call) => (call as { job: Record<string, unknown> }).job)
+    expect(jobs[0]).toMatchObject({ ownIndexes: [3, 8] })
+    expect(jobs[1]).not.toHaveProperty('ownIndexes')
+    expect(jobs[2]).not.toHaveProperty('ownIndexes')
+  })
+
+  it('is refused before the signer is asked when the own indexes are not a short list of indexes, so the signer is not left unanswered', async () => {
+    const { account, id, calls } = await accountWith()
+    const holed: number[] = []
+    holed[1] = 1
+    for (const ownIndexes of [holed, new Array<number>(2), 7, [-1], [1.5], [2 ** 31], ['1'], Array.from({ length: 101 }, (_, at) => at)]) expect(await account.accountOperate(id, request({ ownIndexes })), JSON.stringify(ownIndexes).slice(0, 20)).toEqual({ ok: false, reason: 'failed' })
+    expect(calls).toEqual([])
+  })
+
   it('is refused before the signer is asked for a scheme, path, payload type or size it does not serve', async () => {
     const { account, id, calls } = await accountWith()
     expect(await account.accountOperate(id, request({ scheme: 'ed25519' }))).toEqual({ ok: false, reason: 'unsupported' })
