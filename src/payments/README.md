@@ -3,7 +3,7 @@
 **What lives here.** The vocabulary of a payment route (`types.ts`: the ask, what a person holds, a quote request, a leg, a
 route), the two halves of a facilitator (`facilitator.ts`: `quote` for ranking and every render of the sheet, `prepare` for the
 moment after Pay, and the optional `checkDestination`, which answers for a payee at Pay before any leg is prepared), the check on every answer a quoter gives (`check-quote.ts`), the composition of legs into routes
-(`compose.ts`), the weakest-leg score (`weakest-leg.ts`), the rules a person sets per payment type (`rules.ts`), the ranking
+(`compose.ts`), whether what a person holds also covers the network fee a leg states (`network-fee.ts`), the weakest-leg score (`weakest-leg.ts`), the rules a person sets per payment type (`rules.ts`), the ranking
 (`rank.ts`), the decimal-to-base-unit arithmetic they share (`units.ts`), how an asset of the direct transfer is spelled and read (`assets.ts`), the fee bounds (`fees.ts`) and the clients of the services a facilitator's
 network node asks (`clients/`: `thornode.ts`, the THORNode API of THORChain, with `thornode-quorum.ts`, which names a vault only when every operator that answers names it and at least two answer, over the operators of `thornode-operators.ts`, and `boltz.ts`, the Boltz API for swaps to Lightning, both
 over the size cap and time limit of `bounded-fetch.ts`), the Boltz facilitator (`facilitators/`: `boltz.ts` and `boltz-tree.ts`, which rebuilds a
@@ -11,7 +11,7 @@ swap's scripts and address from the browser's own keys, and `boltz-record.ts`, w
 [`ADR-TBD-a-payment-route-is-as-trustworthy-as-its-weakest-leg-and-rules-are-allow-and-deny-lists`](../../docs/decisions/ADR-TBD-a-payment-route-is-as-trustworthy-as-its-weakest-leg-and-rules-are-allow-and-deny-lists.md).
 
 **What it depends on.** The pure modules of `src/wallet/`: the pinned token table (`src/wallet/eth/tokens.ts`, the only source of
-a token and its decimals) and the encoders it needs from `src/wallet/eth`, the one place that may use `viem`; the Bitcoin address encoder of `src/wallet/btc`; and the
+a token and its decimals) and the encoders it needs from `src/wallet/eth`, the one place that may use `viem`; the Bitcoin address encoder and the coin selection of `src/wallet/btc` (`selectSpend`, the one a payment is built with, so the planner and the wallet agree on what fits); and the
 `@scure` and `@noble` libraries that build a Bitcoin script, aggregate MuSig2 keys and read a bech32 string. Nothing else.
 
 **What it must never import.** `electron`, `node:*`, `src/main/`, `src/broker/`, `src/loader/`, or anything that performs I/O. A
@@ -29,6 +29,14 @@ to be rounded, is zero or does not fit; nothing passes through `Number` or `pars
 **A quote request names a pair and an amount, nothing else.** `compose.ts` derives every request from the accepts and the list of
 supported assets, so the same ask makes the same requests whatever the person holds. Holdings are read only after the quotes have
 returned. An address, a refund key or an invoice never goes into a quote; they go to `prepare`, which main calls after Pay.
+
+**A leg states the network fee it will cost, and the planner keeps it back from what it offers.** `Leg.network` is `{kind: 'bitcoin', rate}` (satoshis per virtual byte, rounded up by
+`btcPricedRate`, the rate the quote's own fee used) or `{kind: 'gas', asset, amount}` (the gas of the leg at the fee cap, in the asset the gas is paid in: `gasLimitOf` is the quarter-over-estimate rule
+the quote and the executor share). A facilitator never sees the holdings, so it states the cost and `composeRoutes` reads it after the quotes return: `fundingOf` (`network-fee.ts`) says `funded`, `short`
+(the holding does not cover the input) or `fee` (it covers the input and not the charge), and a `fee` route is not offered and its asset is listed in `ComposeResult.feeShort` unless another route
+from it is. `check-quote.ts` reads `network` strictly and drops a leg that states a malformed one; `facilitator-wire.ts` does not read it at all, so an installed facilitator's quote carries none unless the
+browser's own adapter adds it. A Bitcoin charge depends on how many inputs the amount takes, so `Holding.coins` carries the coins a Bitcoin holding is made of and `bitcoinCovers` runs the wallet's
+selection over them with the payee priced as a Taproot output, the largest. A leg that states none is judged by its input alone.
 
 **A facilitator may say which pairs it serves.** `serves(from, to)` is a pure read of what the facilitator supports, checked before a quote call is
 counted, so the set of requests is the same whatever the person holds. The direct transfer serves exactly one asset to itself: a coin or a pinned token,

@@ -5427,3 +5427,29 @@ PT-IX-09d-1  A provider's verdict on a Standard's built-in row shows in the list
   Evidence:  A screenshot of the row and the report preview's line, on each system
   Status:    open
 ````
+
+### FX-89 A payment route is offered only when what the person holds also covers the network fee the build will need
+
+````
+PT-FX-89-1  A Bitcoin payment of the whole sum an Account holds is not offered, one that leaves room for the fee is, and the sheet says why the first is not, on Windows and macOS
+  Added:     2026-11-06, FX-89, branch wip/int-FX-89
+  Check:     That the sheet offers a Bitcoin way to pay only when the coins the Account holds also cover the transaction's fee, so no offered payment is refused after Pay for want of it, and that when a way is left out for the fee alone the sheet says so in words that are true of what the person holds
+  Why here:  The unit tests give the planner a holding and the executor fake coins, and pin that the two agree at the satoshi. Only a real profile holding real coins on a real chain shows the sheet's own words beside the ways it offers, that the node's fee rate the sheet priced is the rate the build then used, and that the payment offered at the edge is accepted by the network and not refused after the confirmation sheet
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile whose built-in Account holds exactly one confirmed coin of 60,000 satoshis at its receive address, on signet or on mainnet with a small sum; a page of the tester's own that asks the browser to pay in Bitcoin, with an address of the tester's, and lets the tester set the amount
+  Steps:     1. Ask for a payment of 60,000 satoshis (0.0006 Bitcoin) and read the sheet. 2. Ask for 59,900 satoshis and read the sheet. 3. Ask for 50,000 satoshis, read the sheet, confirm it, and open the transaction in a block explorer
+  Expected:  Steps 1 and 2 (at any fee rate of a satoshi per virtual byte or more): the sheet offers no Bitcoin way, and its notice reads that nothing the person holds can pay this and its network fee right now, naming Bitcoin as covering the amount and not the fee. Step 3 (at a fee rate under 80 satoshis per virtual byte): the sheet offers the payment, shows a network fee, and the transaction is accepted and pays 50,000 satoshis to the tester's address with the change coming back to the Account
+  Failure:   A Bitcoin way offered at step 1 or 2 and refused after Pay (the sheet closes with the Account's coins not enough for the payment and its fee): the planner priced less than the build needed. No way offered at step 3 while the Account holds far more than the amount and the fee: the planner priced more than the build needs. A notice at step 1 that reads there is nothing to pay with, or that names another asset: the words do not say what is true
+  Evidence:  A screenshot of the sheet at steps 1, 2 and 3 on each system, the explorer's page of the transaction at step 3, and the fee rate the explorer shows against the rate the sheet's fee line implies
+  Status:    open
+
+PT-FX-89-2  A token is not offered to a person who holds it and no Ether for the gas, and is offered once the Ether is there, on Windows and macOS
+  Added:     2026-11-06, FX-89, branch wip/int-FX-89
+  Check:     That the sheet leaves out a USDC payment while the Account holds no Ether to pay the gas with, names the Ether as the reason and not the token, and offers it once the Account holds the gas, so a token payment is never offered and then refused after Pay for want of Ether
+  Why here:  The unit tests give the planner holdings and pin the gas reserve to the wei; only a running shell with the person's own Ethereum node shows that the fee cap the sheet priced is the cap the executor then signs under, that the Ether read counts the same Account that holds the token, and that the notice reads naturally beside a route that is offered
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile whose built-in Account holds 30 USDC and no Ether (a test network with test networks switched on in the developer setting, or mainnet with a small sum); a page of the tester's own that asks the browser to pay 25 USDC to an address of the tester's
+  Steps:     1. Ask for the payment and read the sheet. 2. Send 0.01 Ether to the Account, wait for the browser to show it in the wallet's popover, and ask for the payment again. 3. Confirm the payment and read the transaction on a block explorer
+  Expected:  Step 1: no way to pay with USDC, and the notice names USDC as covering the amount and not the fee. Step 2: the sheet offers the payment with a network fee in Ether. Step 3: the transfer is mined, the payee holds 25 USDC, and the Account has paid the gas in Ether under the fee cap the sheet showed
+  Failure:   A USDC way offered at step 1 and refused after Pay for want of Ether: the planner did not ask for the gas. No way offered at step 2 although the Ether covers the gas: the reserve is larger than the cap the executor signs under, or the Ether is not read for the same Account
+  Evidence:  A screenshot of the sheet at steps 1 and 2 on each system, and the explorer's page of the transaction at step 3
+  Status:    open
+````
