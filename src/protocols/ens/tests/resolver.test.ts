@@ -134,6 +134,10 @@ function resolverOf (options: { readonly provider: Eip1193Provider, readonly cci
 }
 
 describe('the ENS resolver', () => {
+  it('goes by ENS on the loading screen', () => {
+    expect(createEnsResolver({ ethNet: () => [], ccipRequest: noCcip }).title).toBe('ENS')
+  })
+
   it('asks the Universal Resolver for the contenthash at the newest verified block, and decodes it', async () => {
     const p = provider(answering(IPFS_CONTENTHASH))
     const records = await resolverOf({ provider: p, ccipRequest: noCcip }).resolve('vitalik.eth')

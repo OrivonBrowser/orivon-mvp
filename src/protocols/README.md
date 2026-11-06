@@ -63,6 +63,10 @@ over its message protocol.
    second source with the one that loaded the page. A row id belongs to one protocol, and it must be one of the built-in ids of
    [`resolution/load-order.ts`](resolution/load-order.ts): `defineProtocol` refuses any other, because
    the walk tries only those rows.
+6. **Its progress**: a resolver gives itself a `title` (the name its step goes by, "ENS"), and a resolver or gatherer says what it
+   is doing through the `StepReport` it is handed (`resolve`'s third argument, `MountHints.report`): one short line and, when
+   it knows, how far along it is. The registry opens each step, names it and ends it, so a protocol never opens, orders or ends
+   one ([`resolution/README.md`](resolution/README.md) section Design notes).
 
 ## Design notes
 

@@ -45,7 +45,7 @@ function rig (use: OrivonUse = (async () => null) as unknown as OrivonUse, netwo
     clearTimer: (timer) => { (timer as { cleared: boolean }).cleared = true }
   })
   const context = (overrides: Partial<ProvidedCallContext> = {}): ProvidedCallContext => ({
-    depth: 0, deadlineAt: clock.now + 5000, signal: new AbortController().signal, use: (async () => null) as unknown as OrivonUse, ...overrides
+    depth: 0, deadlineAt: clock.now + 5000, signal: new AbortController().signal, use: (async () => null) as unknown as OrivonUse, progress: () => {}, ...overrides
   })
   return { workers, host, context, timers, clock }
 }
