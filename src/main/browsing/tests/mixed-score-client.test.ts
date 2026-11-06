@@ -336,6 +336,15 @@ describe('one integration, mixed', () => {
       expect(client.integrationKnown(SWAP)).toMatchObject({ level: 4, by: 'Kann' })
     })
 
+    it('knows nothing when a provider not yet asked is put above one that settled the integration', async () => {
+      const files = { ...judge(FIRST.address, 'Attila', { trustlessity: { level: 3 } }), ...judge(SECOND.address, 'Kann', { trustlessity: { level: 4 } }) }
+      const { client, state } = slowFirst(files, { sources: [SECOND], mix: true })
+      await client.integrationFor(SWAP)
+      expect(client.integrationKnown(SWAP)).toMatchObject({ level: 4, by: 'Kann' })
+      state.sources = [FIRST, SECOND]
+      expect(client.integrationKnown(SWAP)).toBeUndefined()
+    })
+
     it('asks the first provider alone when mixing is off, and waits for it', async () => {
       const files = { ...judge(FIRST.address, 'Attila', { trustlessity: { level: 3 } }), ...judge(SECOND.address, 'Kann', { trustlessity: { level: 4 } }) }
       const { client, hold, release } = slowFirst(files, { sources: [FIRST, SECOND], mix: false })

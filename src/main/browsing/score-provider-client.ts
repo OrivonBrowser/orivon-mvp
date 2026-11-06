@@ -273,7 +273,7 @@ export function createScoreProviderClient (deps: ScoreProviderDeps): ScoreProvid
       const id = integrationIdOf(identity)
       if (id === undefined) return false
       const key = keyOf('integration', origin, deps.providerAddress().trim(), id)
-      return integrationAsked.get(key) === 'asking' && !integrationSettled.has(key)
+      return !integrationSettled.has(key) && integrationAsked.get(key) !== 'answered'
     }
   }
 }

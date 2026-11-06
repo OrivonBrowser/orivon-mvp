@@ -567,7 +567,7 @@ describe('one integration', () => {
     expect(settled[MAX_ROWS + BUILT_INS_ROOM]).toBe('judged')
   })
 
-  describe('integrationPending: the provider has yet to answer for the integration for the first time', () => {
+  describe('integrationPending: the provider has yet to answer for the integration', () => {
     /** A client whose bucket files wait between `hold()` and `release()`. */
     function heldClient (files: Record<string, FetchedJson>) {
       let gate: Promise<void> | undefined
@@ -588,7 +588,7 @@ describe('one integration', () => {
 
     it('is true while the first lookup waits, and false once it settled, found no score or could not be answered', async () => {
       const found = heldClient(withIntegration(PINNED_ID))
-      expect(found.client.integrationPending(PINNED)).toBe(false)
+      expect(found.client.integrationPending(PINNED)).toBe(true)
       found.hold()
       const asking = found.client.integrationVerdictFor(PINNED)
       await flush()
@@ -652,26 +652,26 @@ describe('one integration', () => {
       expect(client.integrationPending(PINNED)).toBe(false)
     })
 
-    it('is for that integration alone, and false after forget though the lookup was under way', async () => {
+    it('is true again after forget though the lookup was under way', async () => {
       const held = heldClient(withIntegration(PINNED_ID))
       held.hold()
       const asking = held.client.integrationVerdictFor(PINNED)
       await flush()
-      expect(held.client.integrationPending({ kind: 'declaration', hash: 'ab'.repeat(32) })).toBe(false)
+      expect(held.client.integrationPending(PINNED)).toBe(true)
       held.client.forget()
-      expect(held.client.integrationPending(PINNED)).toBe(false)
+      expect(held.client.integrationPending(PINNED)).toBe(true)
       held.release()
       await asking
-      expect(held.client.integrationPending(PINNED)).toBe(false)
+      expect(held.client.integrationPending(PINNED)).toBe(true)
       expect(held.client.integrationSettled(PINNED)).toBeUndefined()
     })
 
-    it('is false for an integration whose page lookup waits: the subject keeps them apart', async () => {
+    it('is not settled by a page lookup: the subject keeps them apart', async () => {
       const held = heldClient({ ...withIntegration(PINNED_ID), ...withAsgardex })
       held.hold()
       const asking = held.client.verdictFor(ASGARDEX)
       await flush()
-      expect(held.client.integrationPending(PINNED)).toBe(false)
+      expect(held.client.integrationPending(PINNED)).toBe(true)
       held.release()
       await asking
     })
