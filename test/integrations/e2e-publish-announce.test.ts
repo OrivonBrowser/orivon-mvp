@@ -17,7 +17,7 @@ import { buildDag } from '../../src/protocols/ipfs/tests/dag.test-helpers.js'
 import { createFixtureNetwork, startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { answerQuestion, noNativeDialogs, pressQuestionLink, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
-import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
+import { launchShell, QA_TEST_TIMEOUT_MS, visit } from '../support/qa-helpers.js'
 import { activeTabInfo, findViewShowing, waitFor } from '../support/smoke-helpers.mjs'
 import { bytesOf, openSite, runCode, verifierListening } from './code-support.js'
 import type { AppServer, CodeRun, StepOutcome } from './code-support.js'
@@ -116,6 +116,11 @@ async function callAnswering (site: AppServer, view: Page, fn: string, args: unk
   return { said, outcome: await pending }
 }
 
+/** The site's own page again, once another site has taken the tab. */
+async function backTo (site: AppServer): Promise<Page> {
+  return await visit(app, chrome, `${site.origin}/`)
+}
+
 async function newSite (id: string): Promise<{ site: AppServer, view: Page }> {
   const opened = await openSite(app, chrome, id, [{ code: CODE, groups: GROUPS }])
   servers.push(opened.site)
@@ -181,7 +186,7 @@ it('[app:ipfs-code-publish-after-the-persons-yes] announces a folder the page ke
   expect(await peerHas(cid)).toBe(false)
 
   // Text that is no content id is refused as it is for a folder never kept.
-  expect(await callOnce(site, view, 'provide', ['not a content id'])).toEqual({ ok: false, code: 'invalid' })
+  expect(await callOnce(site, await backTo(site), 'provide', ['not a content id'])).toEqual({ ok: false, code: 'invalid' })
 
   // Counts and fixed words only: what the report would say, with no content id, key or name in it.
   const counts = await reading()
@@ -264,7 +269,7 @@ it('[app:ipfs-code-address-names-own-folder] makes a key for the page, names a f
   const otherCid = await keeps(other.site, other.view, { 'index.html': '<!doctype html><title>other</title>' })
   await callOnce(other.site, other.view, 'keyCreate', ['my-site'])
   expect(await callOnce(other.site, other.view, 'namePublish', ['my-site', cid])).toEqual({ ok: false, code: 'invalid' })
-  expect(await callOnce(site, view, 'namePublish', ['my-site', otherCid])).toEqual({ ok: false, code: 'invalid' })
+  expect(await callOnce(site, await backTo(site), 'namePublish', ['my-site', otherCid])).toEqual({ ok: false, code: 'invalid' })
   expect(await questionGone(app)).toBe(true)
 
   const counts = await reading()

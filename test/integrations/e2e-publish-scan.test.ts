@@ -72,7 +72,7 @@ async function keeps (site: AppServer, view: Page, files: Record<string, string 
     { fn: 'importBegin', args: [id, car.length] },
     ...chunks.map((chunk) => ({ fn: 'importChunk', args: [id, bytesOf(chunk)] })),
     { fn: 'importEnd', args: [id] }
-  ])
+  ], { groups: ['read', 'store'] })
   expect(run.steps.at(-1)).toMatchObject({ ok: true, value: { cid: dag.root.toString() } })
   return dag.root.toString()
 }
