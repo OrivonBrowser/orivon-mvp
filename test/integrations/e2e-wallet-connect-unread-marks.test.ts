@@ -15,8 +15,9 @@ import { shortAddress } from '../../src/main/wallet/address-views.js'
 import { clickAddressBarRetrying } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { answerQuestion, noNativeDialogs, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
-import { launchShell, QA_TEST_TIMEOUT_MS, visit } from '../support/qa-helpers.js'
+import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
+import { closeSiteTab, visitInNewTab } from '../support/web3site-data-support.js'
 import { bucketFile, bucketOf, listen } from '../web3/score-provider-support.js'
 import { runCode } from './code-support.js'
 import type { AppServer } from './code-support.js'
@@ -76,7 +77,7 @@ function connect (view: Page): { readonly address: Promise<string | undefined>, 
 }
 
 it('[app:eth-0-1-connect-asks-while-switch-offs-are-unread] asks a Level 4 site while a record of the connections file cannot be read, offers only this time, asks again next time, keeps the record as written, and lists it in the report', async () => {
-  const view = await visit(app, chrome, `${server.origin}/`)
+  const { view, tabId } = await visitInNewTab(app, chrome, `${server.origin}/`)
 
   const first = connect(view)
   const panel = await waitQuestion(app)
@@ -92,15 +93,16 @@ it('[app:eth-0-1-connect-asks-while-switch-offs-are-unread] asks a Level 4 site 
   const text = await readFile(join(userData, 'wallet', 'connections.json'), 'utf8')
   expect(text, 'the record this build cannot read is in the file as it was written').toContain(UNREAD_RECORD)
 
-  // The tab leaves the site, which ends what was given for this visit.
+  // The report page opens in a tab of its own, so the site's tab is still on the site.
   await clickAddressBarRetrying(chrome, 'orivon://report/')
   expect(await waitFor(() => app.windows().some((w) => w.url().startsWith('orivon://report') && !w.isClosed()))).toBe(true)
   const report = app.windows().find((w) => w.url().startsWith('orivon://report') && !w.isClosed()) as Page
   await report.waitForSelector('#report-crash')
-  expect(await waitFor(async () => (await report.locator('#report-crash optgroup[label="Noticed this session"] option').allTextContents()).some((label) => /keeps 1 record of the wallet connections file that it cannot read/.test(label) && label.includes('connections-kept')))).toBe(true)
+  expect(await waitFor(async () => (await report.locator('#report-crash optgroup[label="Noticed this session"] option').allTextContents()).some((label) => /keeps 1 record of the wallet connections file that it cannot read/.test(label) && label.includes('(wallet,')))).toBe(true)
 
-  // Nothing was kept: the site is asked again at its next visit, not connected by the rule.
-  const again = connect(await visit(app, chrome, `${server.origin}/`))
+  // Closing the site's tab ends the visit, and with it what was given for this time only: nothing was kept, so the next visit is asked again.
+  await closeSiteTab(app, chrome, tabId, server.origin)
+  const again = connect((await visitInNewTab(app, chrome, `${server.origin}/`)).view)
   await waitQuestion(app)
   expect(again.settled(), 'an answer for this time only is not remembered').toBe(false)
   await answerQuestion(app, 'Not now')
