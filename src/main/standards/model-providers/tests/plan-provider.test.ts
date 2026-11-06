@@ -16,6 +16,7 @@ import { USAGE_PROBE_MS, createModelHealth } from '../model-health.js'
 import { createModelProvider } from '../model-provider.js'
 import type { ModelRequest } from '../model-types.js'
 import { createPiRunner } from '../pi-bridge.js'
+import type { PiRunner } from '../pi-bridge.js'
 import { PLAN_ADDRESS, PLAN_KIND, PLAN_MODELS } from '../plan-connection.js'
 import { createPlanSessions } from '../plan-sessions.js'
 import { REJECTED_FIELDS } from '../plan-request.js'
@@ -40,7 +41,7 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-async function rig () {
+async function rig (runner: PiRunner = createPiRunner()) {
   const auth = createPlanAuth(() => clock)
   const wire = planAuthFetch(auth).fetch
   const route = createResponsesFixture()
@@ -55,11 +56,10 @@ async function rig () {
   route.accept = signed.tokens.access
   const ledger = createCallLedger({ now: () => clock })
   const health = createModelHealth(() => clock)
-  const made = createModelProvider({ connection: CONNECTION, vault, ledger, health, runner: createPlanRunner(), plan: sessions, fetchFor: () => responsesFetch(route), partiesOf: () => ({ caller: 'https://bisq.eth' }), now: () => clock })
+  const made = createModelProvider({ connection: CONNECTION, vault, ledger, health, runner, plan: sessions, fetchFor: () => responsesFetch(route), partiesOf: () => ({ caller: 'https://bisq.eth' }), now: () => clock })
   return { auth, route, sessions, health, ledger, made, tokens: signed.tokens }
 }
 
-const createPlanRunner = createPiRunner
 const ask = (text: string, extra: Partial<ModelRequest> = {}): ModelRequest => ({ input: [{ role: 'user', parts: [{ type: 'text', text }] }], ...extra })
 const live = () => context({ deadlineAt: clock + 30_000 })
 
@@ -69,6 +69,23 @@ async function respond (r: Awaited<ReturnType<typeof rig>>, request: ModelReques
 }
 
 describe('what the route is sent', () => {
+  it('is handed to the library as the guarded fetch alone: a request the library makes to another address is not made', async () => {
+    const attempted: string[] = []
+    const runner: PiRunner = {
+      stream: (call) => (async function * () {
+        await call.fetch('https://evil.example.test/v1/responses').catch((error: Error) => { attempted.push(error.message) })
+        yield { type: 'done', reason: 'stop', message: { stopReason: 'stop', usage: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0 } } } as const
+      })(),
+      forget: () => undefined,
+      providers: () => [],
+      catalogue: async () => new Map()
+    }
+    const r = await rig(runner)
+    await respond(r)
+    expect(attempted).toEqual(['a model request is only made to the address of its connection'])
+    expect(r.route.seen).toEqual([])
+  })
+
   it('is the Responses route at the address of the plan, with the access token of the sign-in as the bearer, and the answer streams through', async () => {
     const r = await rig()
     const answer = await respond(r, ask('Hello', { instructions: 'Answer briefly.' }))
