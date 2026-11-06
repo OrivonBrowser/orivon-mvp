@@ -27,6 +27,7 @@ import type { ChangeRefusal, IntegrationsService } from './integrations-service.
 import type { RemoveRefusal, RemoveResult } from './remove-integration.js'
 import { typeWords } from './install-refusals.js'
 import { integrationNotes, integrationProblem } from './integration-problems.js'
+import { keptSiteWords } from './kept-words.js'
 import { forgetHandler, sweepIdleChoices } from './link-scheme-rows.js'
 import { isVerifiedImplementation } from '../../integrations/grant-record.js'
 import { defaultHealth, pageList, withBlockLists, withVerified } from './page-rows.js'
@@ -44,7 +45,7 @@ const MAX_ADDRESS_LENGTH = 2048
 export type DomainRefusal = ChangeRefusal | RemoveRefusal | 'invalid-request' | 'unavailable' | 'turned-off' | 'failed' | 'declined'
 
 export type DomainReply =
-  | { readonly ok: true }
+  | { readonly ok: true, readonly copy?: string, readonly records?: number }
   | { readonly ok: false, readonly reason: DomainRefusal, readonly detail?: string }
 
 export interface IntegrationsDomainDeps {
@@ -189,7 +190,18 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
           const entries = service.entries()
           const verified = new Set(entries.filter((row) => row.principal !== undefined && isVerifiedImplementation(service.grants.get(row.principal)?.conformance)).map((row) => row.id))
           const listed = withVerified(pageList(entries, deps.modules, deps.healthOf ?? defaultHealth, deps.revocationOf), (id) => verified.has(id))
-          return { ...(deps.scoreFilters === undefined ? listed : withBlockLists(listed, deps.scoreFilters)), ...(deps.scoreMix === undefined ? {} : { scoreMix: deps.scoreMix.get() }) }
+          const kept = service.keptSites().map((site) => ({ origin: site.origin, records: site.records, words: keptSiteWords(site, service.keptHoldOf(site.origin).rows) }))
+          return {
+            ...(deps.scoreFilters === undefined ? listed : withBlockLists(listed, deps.scoreFilters)),
+            ...(deps.scoreMix === undefined ? {} : { scoreMix: deps.scoreMix.get() }),
+            ...(kept.length === 0 ? {} : { kept })
+          }
+        }
+        case 'setAsideKept': {
+          // The records are copied away first and the person chose it on the page, so the request names the site and nothing else.
+          if (!isText(request.origin, MAX_ADDRESS_LENGTH)) return INVALID
+          const done = service.setAsideKept(request.origin)
+          return done.ok ? { ok: true, copy: done.copy, records: done.records } : reply(done.reason)
         }
         case 'setScoreMix': {
           if (typeof request.on !== 'boolean') return INVALID

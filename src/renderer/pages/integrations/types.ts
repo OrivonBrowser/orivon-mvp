@@ -69,10 +69,19 @@ export interface IntegrationGap {
   readonly order: number
 }
 
+/** A site that records this version of Orivon cannot read are kept for: what they hold and the way out, in words main wrote. */
+export interface KeptSite {
+  readonly origin: string
+  readonly records: number
+  readonly words: string
+}
+
 export interface Snapshot {
   readonly rows: readonly IntegrationRow[]
   readonly groups: readonly IntegrationGroup[]
   readonly gaps: readonly IntegrationGap[]
+  /** The sites records this version cannot read are kept for; absent when none is. */
+  readonly kept?: readonly KeptSite[]
   /** Whether every Web3 Score provider that is on is asked; absent when this build has no switch for it. */
   readonly scoreMix?: boolean
 }
@@ -215,4 +224,6 @@ export interface EntryDetail {
   readonly privateWindows: { readonly settable: boolean, readonly allowed: boolean, readonly words: string }
   readonly turnedOffByOrivon?: string
   readonly removable: boolean
+  /** Said above the Remove button: removing it leaves it unable to be added back for now. */
+  readonly removeWarning?: string
 }

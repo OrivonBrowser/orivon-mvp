@@ -1,19 +1,24 @@
 // 'Health': a card for each integration that is not working, with what the person can do about it. An integration that
 // works has no card; with none, the page says everything is working. What a card offers is worked out in `model.ts`
-// (`healthCard`); this file only draws it.
+// (`healthCard`); this file only draws it. Below the cards, a site that records this version of Orivon cannot read are kept for says
+// what they hold and offers to set them aside, which main does after copying the file.
 import { h, replaceChildren } from '../../shared/dom.js'
 import { serviceIcon } from '../../shared/service-icon.js'
 import { sinceWords } from '../entry-words.js'
-import { healthCard, problemRows } from '../model.js'
+import { healthCard, problemRows, setAsideRefusalWords, setAsideWords } from '../model.js'
 import type { HealthCard } from '../model.js'
 import { pathFor } from '../router.js'
-import type { PageContext, PageView } from '../types.js'
+import type { KeptSite, PageContext, PageView } from '../types.js'
 import { command } from './command.js'
 import { removeKey } from './row.js'
 import { isArmed, press } from './two-press.js'
 
 const DOT_BY_STATUS = { working: 'ok', starting: 'idle', 'needs-setup': 'warn', 'needs-ok': 'warn', failing: 'danger', off: 'idle' } as const
 const backKey = (id: string): string => `health-back:${id}`
+const asideKey = (origin: string): string => `set-aside:${origin}`
+
+/** What the last set-aside said, kept until the person leaves the view so the redraw that drops the site's card does not drop the words with it. */
+let asideDone: string | undefined
 
 function stateLine (card: HealthCard): HTMLElement {
   const { row } = card
@@ -79,14 +84,64 @@ function cardItem (card: HealthCard, ctx: PageContext): HTMLElement {
   return item
 }
 
+/** 'Set aside' keeps a copy of the file first, in main, and the second press asks for it. */
+function setAside (site: KeptSite, ctx: PageContext): HTMLElement {
+  const armed = isArmed(asideKey(site.origin))
+  const made = h('button', {
+    className: armed ? 'btn danger small armed' : 'btn danger small',
+    type: 'button',
+    textContent: armed ? 'Press again to set aside' : 'Set aside, keeping a copy',
+    onclick: () => {
+      press(asideKey(site.origin), () => {
+        command(ctx, 'setAsideKept', { origin: site.origin }, (reply) => {
+          if (reply.ok) {
+            const { copy, records } = reply as { copy?: string, records?: number }
+            asideDone = setAsideWords(site.origin, records ?? site.records, copy ?? 'a file beside grants.json')
+            ctx.announce(asideDone)
+          } else {
+            asideDone = undefined
+            ctx.say(setAsideRefusalWords(reply.reason))
+          }
+          ctx.repaint()
+        })
+      })
+    }
+  })
+  made.setAttribute('aria-label', `Set aside the records kept for ${site.origin}`)
+  made.dataset['focus'] = `${site.origin}:set-aside`
+  return made
+}
+
+function keptItem (site: KeptSite, ctx: PageContext): HTMLElement {
+  const item = h('li', { className: 'health-card kept-card' },
+    h('div', { className: 'card-main' },
+      h('div', { className: 'card-title' },
+        h('span', { className: 'card-name', textContent: site.origin }),
+        h('span', { className: 'muted card-type', textContent: 'Records this version cannot read' })),
+      h('p', { className: 'card-state' },
+        h('span', { className: 'dot warn' }),
+        h('span', { className: 'card-words', textContent: site.words })),
+      h('div', { className: 'card-actions' },
+        ctx.isPrivate
+          ? h('span', { className: 'muted', textContent: 'Records are set aside in a normal window.' })
+          : setAside(site, ctx))))
+  item.dataset['kept'] = site.origin
+  return item
+}
+
 export const healthView: PageView = {
   render: (root, _place, ctx) => {
     const cards = problemRows(ctx.snapshot).map((row) => healthCard(row, ctx.snapshot, ctx.isPrivate, ctx.canFindOne, ctx.canReportProblem))
+    const kept = ctx.snapshot.kept ?? []
     replaceChildren(root,
       h('h2', { className: 'type-title', textContent: 'Health' }),
       h('p', { className: 'type-blurb', textContent: 'What is not working, and what you can do about it.' }),
-      cards.length === 0
+      asideDone === undefined ? null : h('p', { className: 'health-done', role: 'status', textContent: asideDone }),
+      cards.length === 0 && kept.length === 0
         ? h('p', { className: 'health-ok', textContent: 'Everything is working.' })
-        : h('ul', { className: 'health-cards', role: 'list' }, ...cards.map((card) => cardItem(card, ctx))))
-  }
+        : null,
+      cards.length === 0 ? null : h('ul', { className: 'health-cards', role: 'list' }, ...cards.map((card) => cardItem(card, ctx))),
+      kept.length === 0 ? null : h('ul', { className: 'health-cards health-kept', role: 'list' }, ...kept.map((site) => keptItem(site, ctx))))
+  },
+  leave: () => { asideDone = undefined }
 }

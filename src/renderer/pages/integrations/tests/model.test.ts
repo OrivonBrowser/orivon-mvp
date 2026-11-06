@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { countOf, dropIndex, groupsOf, healthCard, healthWords, loadSources, mixDetail, movedWords, needsAttention, nudgedIndex, offersControls, problemRows, refusalWords, rowKey, rowsOf, showsRemove, turnedOffWords, typeNoun } from '../model.js'
+import { countOf, dropIndex, groupsOf, healthCard, healthWords, loadSources, mixDetail, movedWords, needsAttention, nudgedIndex, offersControls, problemRows, refusalWords, rowKey, rowsOf, setAsideRefusalWords, setAsideWords, showsRemove, turnedOffWords, typeNoun } from '../model.js'
 import type { IntegrationGroup, IntegrationRow, Snapshot } from '../types.js'
 
 function row (id: string, key: string, order: number, extra: Partial<IntegrationRow> = {}): IntegrationRow {
@@ -68,6 +68,29 @@ describe('needsAttention', () => {
     const with_ = (extra: Partial<IntegrationRow>): Snapshot => ({ rows: [row('a', 'k', 0, extra)], groups: [], gaps: [] })
     expect(needsAttention(with_({ turnedOff: 'It sent addresses away.' }))).toBe(true)
     expect(needsAttention(with_({ state: 'off', health: { status: 'off' }, turnedOff: 'It sent addresses away.' }))).toBe(true)
+  })
+})
+
+describe('records this version cannot read, in the Health view', () => {
+  const kept = { origin: 'https://site.example', records: 2, words: 'two records are kept' }
+
+  it('need the person like a failing row does, though no row is listed for them', () => {
+    expect(needsAttention({ rows: [], groups: [], gaps: [], kept: [kept] })).toBe(true)
+    expect(needsAttention({ rows: [], groups: [], gaps: [], kept: [] })).toBe(false)
+    expect(needsAttention({ rows: [], groups: [], gaps: [] })).toBe(false)
+  })
+
+  it('say after a set-aside how many records went, for which site, and where the copy of the file is', () => {
+    expect(setAsideWords('https://site.example', 2, 'grants.set-aside-7.json')).toBe('Set aside 2 records kept for https://site.example. A copy of the file that held them is kept as grants.set-aside-7.json in the integrations folder of your profile.')
+    expect(setAsideWords('https://site.example', 1, 'grants.set-aside-7.json')).toContain('Set aside 1 record kept for')
+    expect(setAsideWords('https://site.example', 1, 'grants.set-aside-7.json')).toContain('held it')
+  })
+
+  it('say in their own words why nothing was set aside, never of an integration', () => {
+    expect(setAsideRefusalWords('not-saved')).toContain('records are still kept')
+    expect(setAsideRefusalWords('unknown-entry')).toContain('No record')
+    expect(setAsideRefusalWords('private-session')).toContain('normal window')
+    expect(setAsideRefusalWords('something else')).toBe(refusalWords('something else'))
   })
 })
 

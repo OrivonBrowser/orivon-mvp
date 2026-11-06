@@ -5505,3 +5505,57 @@ PT-FX-90-6  An update of a site whose integration the browser cannot read is hel
   Evidence:  A screenshot of the entry and of the report on each system, and the listing of integrations/bundles before and after
   Status:    open
 ````
+
+### FX-103 A kept record that holds a site's integrations says so and leaves a way out, and a Delete that cannot finish says why
+
+````
+PT-FX-103-1  The Health view lists the site a record the browser cannot read is kept for, and setting the records aside keeps a copy of grants.json and frees the site, on Windows and macOS
+  Added:     2026-11-06, FX-103, branch wip/int-FX-103
+  Check:     With a record in grants.json that the browser cannot read and that names a site, the Integrations page shows the amber dot at Health, the Health view lists the site with what the record holds and the way out, two presses on Set aside, keeping a copy write grants.set-aside-<number>.json beside grants.json and take the record out of grants.json, and the site then installs its integration again.
+  Why here:  The unit tests set aside over a temporary folder and draw nothing; only a real profile on each system shows the copy on its disk, the dot and the card as drawn, the two presses, and that the file the browser writes afterwards no longer holds the record.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; a .eth name (or a test fixture name) whose manifest declares one integration that runs from its files, the integration added to the browser and the browser quit. In integrations/grants.json add after the record a copy of it with the word "yesterday" in quotes after "grantedAt" and the key "future": 1, and change the copy's "declarationId" and "principal" to another id the manifest declares. Keep a copy of the file.
+  Steps:     1. Start the browser and open the Integrations page. 2. Read the Health item in the sidebar and open it. 3. Read the card for the site. 4. Press Set aside, keeping a copy once, wait five seconds, then press it twice. 5. Read the line above the cards. 6. Quit the browser and list the integrations folder; read grants.json and the new copy. 7. Start the browser, open the site so that it offers its other integration and add it.
+  Expected:  Step 2: the Health item has the amber dot. Step 3: the card names the site, says one record this version of Orivon cannot read is kept for it, that nothing the record names runs for the site and the files the site runs from stay as they are, that a newer version of Orivon may read it, and otherwise to set it aside, with a copy of grants.json kept first. Step 4: the first press only changes the button to Press again to set aside, which turns back after a few seconds. Step 5: a line says one record kept for the site was set aside and names the copy file. Step 6: grants.set-aside-<number>.json is beside grants.json and equals the copy made in the setup; grants.json holds the first record and not the second. Step 7: the add succeeds.
+  Failure:   No dot or no card in steps 2 and 3: nobody can tell why the site's integration does not run. The record still in grants.json after step 6, or no copy: the set-aside did not write, or wrote without copying first. The copy differing from the setup copy: it was made after a write. The add refused in step 7: the record still held the site.
+  Evidence:  A screenshot of the Health view before and after, the listing of the integrations folder, and the three files' text, on each system
+  Status:    open
+````
+
+````
+PT-FX-103-2  A site's own integration that a record the browser cannot read holds says so on the site's Uses page, and the report has one entry for it, on Windows and macOS
+  Added:     2026-11-06, FX-103, branch wip/int-FX-103
+  Check:     With a record in grants.json that the browser cannot read and that names the site and no integration, the Uses page of a site that declares an integration it lets run for itself lists the integration with a line saying a record holds it and where to set it aside, the integration is not offered for the site, and orivon://report holds one entry for it however often the site is opened.
+  Why here:  The unit tests ask the hold and the note over stubs; only a real site on each system shows the page as drawn at the popover's width, that the line does not overlap the Add button, and the one entry.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; a .eth name (or a test fixture name) whose manifest declares a Crypto or Network node with onTheFly true, opened once and given a permission, the browser quit. In integrations/grants.json add a record with the site's "origin", no "principal" and no "declarationId", and the key "future": 1.
+  Steps:     1. Start the browser and open the site. 2. Open the site info, then Uses. 3. Read the Brings its own list. 4. Cause the site to ask for the integration's code, as its page does. 5. Reload the site twice and ask again. 6. Open orivon://report and read the entries for integrations.
+  Expected:  Step 3: the integration is listed with a line under it saying a record this version of Orivon cannot read holds it, so it does not run for this site, and to set the record aside under Health in the Integrations page; the line wraps inside the row. Step 4: the sheet that offers the site's own integration does not offer it, and the code is answered by no site integration. Step 6: one entry that a record this version cannot read holds a site's own integration, however many times it was asked, with no site name in its summary.
+  Failure:   The integration listed with no line, or offered in the sheet, and run: the record did not hold. Two or more entries: the note repeats at each ask. No entry: the hold is known only to the console.
+  Evidence:  A screenshot of the Uses page and of the report on each system
+  Status:    open
+````
+
+````
+PT-FX-103-3  A Delete while the file of wallet connections cannot be read says a restart is needed, and the Delete made after it forgets the connections of the integrations it removed, on Windows and macOS
+  Added:     2026-11-06, FX-103, branch wip/int-FX-103
+  Check:     With wallet/connections.json neither readable nor movable aside, the Delete of a site that added an integration with a wallet connection removes the integration, reports the wallet step with a sentence saying the file is read again only when Orivon starts and offers no Try again, and Clear data names the unread file as the cause; after a restart without the lock, a second Delete of the site forgets the connection and address choices of the site and of the removed integration.
+  Why here:  The unit tests fail the read with a folder in the file's place; only a real locked file on each system shows the sentence the person reads, that no button promises a retry, and that the records are gone from the file after the restart.
+  Setup:     The setup of PT-FX-90-5, with a second integration of the site (an Account) added to the browser, connected to the wallet and given an address choice; the browser quit and wallet/connections.json locked as there, with a copy kept.
+  Steps:     1. Start the browser. 2. In Settings > Web3sites press Delete for the site, tick its integration so that it is removed, and read the result. 3. In Settings > Clear data choose Site settings and permissions and read the result. 4. Quit the browser, release the lock, start it again. 5. Press Delete for the site again if it is listed, and read the result. 6. Quit and compare wallet/connections.json with its copy.
+  Expected:  Step 2: the integration is removed; the result says Orivon could not read the file that holds how sites are connected to the wallet, that it forgot none of this site's connections or address choices, nor those of the integrations removed with it, that it reads the file again only when it starts, and to restart Orivon and delete the site again while it is still listed; it has no Try again button. Step 3: the failure names the file of wallet connections it could not read and says a restart is needed. Step 5: the Delete finishes with no wallet failure. Step 6: the file holds no connection or address choice for the site or for the removed integration.
+  Failure:   A Try again in step 2 or 3 that fails the same way every time. The sentence of step 2 absent and only a generic failure: the person cannot tell what to do. The records still in the file in step 6: the removed integration's records were forgotten from memory only and the restart lost them.
+  Evidence:  A screenshot of each result on each system, and the file before and after
+  Status:    open
+````
+
+````
+PT-FX-103-4  Removing an integration of a site whose files a kept record holds is warned about first, on Windows and macOS
+  Added:     2026-11-06, FX-103, branch wip/int-FX-103
+  Check:     With a record in grants.json that the browser cannot read and that names the bundle the site's integrations run from, the entry page of an installed integration of the site says above the Remove button that the files stay and that adding it back is refused while the site serves other files, and an integration of another site has no such line.
+  Why here:  The unit tests set the line over a stub of the facts; only a real entry page on each system shows it above the button, wrapped inside the Actions section, and that the add is then refused in the words of PT-FX-90-3.
+  Setup:     The setup of PT-FX-90-3, with a third integration installed from another site, the browser quit.
+  Steps:     1. Start the browser and open the Integrations page. 2. Open the entry of the first site's integration and read its Actions section. 3. Open the entry of the other site's integration and read its Actions section. 4. Press Remove twice on the first one, then change a file of the site and add the integration again.
+  Expected:  Step 2: a line above the Remove button says a record this version of Orivon cannot read runs from the files of this site, that removing the integration leaves those files as they are, and that adding it back is refused while the site serves other files. Step 3: no such line. Step 4: the removal succeeds and the add is refused in the words of PT-FX-90-3.
+  Failure:   No line in step 2: the person removes the integration and cannot get it back. The line on the other site's entry: it names a hold that does not exist.
+  Evidence:  A screenshot of both Actions sections on each system
+  Status:    open
+````

@@ -1,6 +1,7 @@
 // What a person is told when a record this version of Orivon cannot read holds a site's integrations, and the way out of it. A record of
 // grants.json can be set aside from the Health view of the Integrations page, which copies the file first; a row of installed.json cannot be,
 // so no words here promise that for one.
+import type { KeptSite } from './grant-store.js'
 import type { KeptHold } from './integrations-service.js'
 
 /** How a kept record holds the files of a site: it names a bundle this version reads as text, or it names one in a form it cannot read and the files pinned now are taken to be it. */
@@ -32,4 +33,14 @@ export function onTheFlyHeldWords (hold: KeptHold, named: boolean): string {
   if (hold.records === 0 || hold.rows) return `${base} The record stays until a version of Orivon that can read it changes it.`
   const install = !named && !hold.bundle ? ' Adding it to the browser runs it for every site instead.' : ''
   return `${base} To run it for this site, ${SET_ASIDE}.${install}`
+}
+
+/** What the Health view tells a person about a site that records this version cannot read are kept for: what they hold, and the way out. */
+export function keptSiteWords (site: KeptSite, rows: boolean): string {
+  const many = site.records !== 1
+  const them = many ? 'them' : 'it'
+  const count = `${String(site.records)} ${many ? 'records' : 'record'}`
+  const holds = `${count} that this version of Orivon cannot read ${many ? 'are' : 'is'} kept for this site. This version leaves ${them} as written and acts on nothing ${many ? 'they name' : 'it names'}: an integration of the site ${many ? 'they hold' : 'it holds'} does not run for the site${site.bundle ? ', and the files the site runs from stay as they are' : ''}.`
+  const installed = rows ? ' An installed integration of this site that this version cannot read stays too, and cannot be set aside here.' : ''
+  return `${holds}${installed} If a newer version of Orivon wrote ${them}, that version may read ${them}. Otherwise set ${them} aside: a copy of grants.json is kept first.`
 }

@@ -141,6 +141,15 @@ describe('bringsRows', () => {
     ])
   })
 
+  it('carries the words of a record this version cannot read that holds an integration, on that row alone', () => {
+    const token = { type: 'crypto', id: 'token', name: 'TOKEN support', codes: ['TOKEN_0_1@bisq.eth'], entry: 'token.html', onTheFly: true } as const
+    const heldOf = (id: string): string | undefined => id === 'token' ? 'A record holds it.' : undefined
+    expect(bringsRows(ORIGIN, [token, score], new Set(), true, undefined, undefined, heldOf)).toEqual([
+      { id: 'token', name: 'TOKEN support', typeWords: 'crypto', addable: true, held: 'A record holds it.', onTheFly: { code: 'TOKEN_0_1@bisq.eth' } },
+      { id: 'score', name: 'Site score', typeWords: 'Web3 Score', addable: true }
+    ])
+  })
+
   it('leaves out what is installed from this site already, and not what another site installed under the same id', () => {
     expect(bringsRows(ORIGIN, [score, search], new Set([`${ORIGIN}#score`]), true).map((row) => row.id)).toEqual(['search'])
     expect(bringsRows(ORIGIN, [score], new Set(['https://other.example#score']), true).map((row) => row.id)).toEqual(['score'])

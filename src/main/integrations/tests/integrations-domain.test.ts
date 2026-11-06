@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { WebContents } from 'electron'
@@ -22,6 +22,8 @@ import { DEFAULT_LOAD_ORDER } from '../../../protocols/resolution/load-order.js'
 import { createPaymentRulesSettings } from '../../payments/payment-rules-settings.js'
 import { createPaymentRulesStore } from '../../payments/payment-rules-store.js'
 import { builtIn, cryptoDeclaration, grantFor, installed, nodeDeclaration, profile } from './support.js'
+
+const KEPT_ORIGIN = 'https://site.example'
 
 const caller = { page: 'integrations' as const, contents: {} as WebContents }
 const MODULES: readonly ModuleFacts[] = [{ code: 'IPFS_0_1', title: 'IPFS', kind: 'network-node' }]
@@ -759,5 +761,45 @@ describe('the integrations domain: a report about an integration that failed', (
     const ask = domainOver(withMine(), { healthOf: (entry) => health.get(entry.id) ?? defaultHealth(entry) })
     expect(await ask({ type: 'reportProblem', id: MINE_ID })).toEqual({ ok: false, reason: 'unavailable' })
     expect(noted).toEqual([])
+  })
+})
+
+describe('the integrations domain: records this version cannot read', () => {
+  const kept = (id: string): string => `{ "principal": "integration:${KEPT_ORIGIN}#${id}", "origin": "${KEPT_ORIGIN}", "declarationId": "${id}", "type": "teleport", "bundleHash": "sha256:feed", "big": 12345678901234567890 }`
+  const withKept = (privateSession = false): { userData: string, service: IntegrationsService } => {
+    const userData = profile()
+    mkdirSync(join(userData, 'integrations'), { recursive: true })
+    writeFileSync(join(userData, 'integrations', 'grants.json'), `{"version":1,"grants":[${kept('future')}]}`)
+    return { userData, service: open(userData, privateSession) }
+  }
+
+  it('lists the site they are kept for with what they hold and the way out, and nothing when none is kept', async () => {
+    expect((await listOf(domainOver(open()))).kept).toBeUndefined()
+    const list = await listOf(domainOver(withKept().service))
+    expect(list.kept).toHaveLength(1)
+    expect(list.kept?.[0]).toMatchObject({ origin: KEPT_ORIGIN, records: 1 })
+    expect(list.kept?.[0]?.words).toContain('set it aside')
+    expect(list.kept?.[0]?.words).toContain('a copy of grants.json is kept first')
+  })
+
+  it('sets them aside on request, answers the copy it kept, and stops listing the site', async () => {
+    const { userData, service } = withKept()
+    const ask = domainOver(service)
+    const reply = await ask({ type: 'setAsideKept', origin: KEPT_ORIGIN }) as { ok: true, copy: string, records: number }
+    expect(reply).toMatchObject({ ok: true, records: 1 })
+    expect(readFileSync(join(userData, 'integrations', reply.copy), 'utf8')).toContain('"declarationId": "future"')
+    expect(readFileSync(join(userData, 'integrations', 'grants.json'), 'utf8')).not.toContain('future')
+    expect((await listOf(ask)).kept).toBeUndefined()
+    expect(await ask({ type: 'setAsideKept', origin: KEPT_ORIGIN })).toEqual({ ok: false, reason: 'unknown-entry' })
+  })
+
+  it('is refused in a private window, for a site none is kept for and for a request that names no site, and changes nothing', async () => {
+    const { userData, service } = withKept(true)
+    const ask = domainOver(service)
+    expect(await ask({ type: 'setAsideKept', origin: KEPT_ORIGIN })).toEqual({ ok: false, reason: 'private-session' })
+    expect(await domainOver(withKept().service)({ type: 'setAsideKept', origin: 'https://other.example' })).toEqual({ ok: false, reason: 'unknown-entry' })
+    expect(await ask({ type: 'setAsideKept' })).toEqual({ ok: false, reason: 'invalid-request' })
+    expect(await ask({ type: 'setAsideKept', origin: 7 })).toEqual({ ok: false, reason: 'invalid-request' })
+    expect(readFileSync(join(userData, 'integrations', 'grants.json'), 'utf8')).toContain('future')
   })
 })

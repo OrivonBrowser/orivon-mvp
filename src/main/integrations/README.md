@@ -36,6 +36,7 @@ checks, keeps and announces every change. The model, the changes and the record'
 | `install-plan.ts` | `buildInstallPlan` (what installing a site's integrations would do, and why a declaration is refused) and `checkDeclaration` (the checks of one declaration, which use on the fly runs too) |
 | `payment-checks.ts` | the install rules of a payment integration: the routes it declares are routes the browser can carry out, no code that reaches the person's keys or payments, and every code it uses is one its sibling defines |
 | `install-refusals.ts` | the words and the code of every refusal an install makes |
+| `kept-words.ts`, `kept-bundle.ts` | what a person is told when a record this build cannot read holds a site's integrations or its files, and the way out; `keptBundleOf` and `movesKeptBundle` say whether a kept record holds the files of a site and whether a change would move them |
 | `account-checks.ts` | the install rules of an Account: keys held here or on a device mean no uses, keys held elsewhere mean exactly one network transport, the same for every descriptor, and nothing else; an Account that lists USB devices holds every key on the device and has no uses |
 | `planned-uses.ts`, `reach-checks.ts`, `reach-tables.ts` | the rows of the codes a declaration uses, the reach-class refusals, and the tables they read (the reach class of each type, the verdict on each official function) |
 | `wallet-code-checks.ts` | what an install holds a Crypto and an Address list to: the coins it can test (`walletCodeRefusals`), and `checkWalletCode`, which runs the vectors of `CRYPTO_RULES_0_1` and of the coin through the proxy the wallet uses over a test Account, and holds a list to the coin's keys and to the lists the build offers; one for any other coin is refused, and only a test build's install seam lets it in |
@@ -321,6 +322,16 @@ record names is held, not installed: the registry change that follows a start en
 (`keptPrincipal`). A kept record whose bundle hash cannot be read as text counts as naming the site's current pin, so an install or update of anything but a
 library that would move the pin is refused. An update that needs the site's files while a kept record names a bundle is refused before any question
 (`planUpdate`), and the entry's Updates section says where it stands (`IntegrationUpdates.heldBack`, and a report note `update-held-back`).
+The person is told what holds a site and has a way out that works. The Health view lists each site a kept record names (`GrantStore.keptSites`, the
+words of `kept-words.ts`) with a button that sets its records aside after two presses; the site's Uses page says on each integration it brings that a
+kept record holds it, which a site run on the fly logs once and notes once in the report (`on-the-fly-held`); the entry's Actions section warns before
+Remove while a kept record holds the site's files (the files stay, and adding the integration back is refused while the site serves other files). Setting
+aside is `IntegrationsService.setAsideKept(origin)`: `GrantStore.setAsideKept` copies `grants.json` whole to `grants.set-aside-<time>.json` beside it,
+writes the file without the records kept for that site (a record that names two sites is set aside for both), and the listeners hear of it only then; a
+copy or a write that fails changes nothing, and a private window sets nothing aside. This is the only way a kept record leaves the file. Only records of
+`grants.json` that name a canonical site can be set aside: a kept row of `installed.json` cannot, and its words promise only a version of Orivon that can
+read it. A Delete and Clear data spare a kept principal's Account use and its remembered choice as they spare its code grants. The words of a held-back
+update stay while the plan for it cannot be made (the site did not answer), and show only while a kept record still holds the files.
 Known limit: only the keys of the record itself are kept. A record's nested objects (a grant item, a use, the conformance run) are rebuilt from the fields
 this build knows, so a key a newer build added inside one is lost at the first change of that record that is written.
 

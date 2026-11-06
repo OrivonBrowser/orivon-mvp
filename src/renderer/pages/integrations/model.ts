@@ -149,8 +149,23 @@ export function problemRows (snapshot: Snapshot): IntegrationRow[] {
   return [...first.values()].sort((a, b) => rank(a) - rank(b))
 }
 
-/** Whether any integration needs the person: the sidebar's Health item shows the amber dot. */
-export const needsAttention = (snapshot: Snapshot): boolean => problemRows(snapshot).length > 0
+/** Whether any integration needs the person, or records this version cannot read hold a site's integrations: the sidebar's Health item shows the amber dot. */
+export const needsAttention = (snapshot: Snapshot): boolean => problemRows(snapshot).length > 0 || (snapshot.kept?.length ?? 0) > 0
+
+/** The words after records were set aside: how many, for which site, and where the copy of the file that held them is. */
+export function setAsideWords (origin: string, records: number, copy: string): string {
+  return `Set aside ${String(records)} ${records === 1 ? 'record' : 'records'} kept for ${origin}. A copy of the file that held ${records === 1 ? 'it' : 'them'} is kept as ${copy} in the integrations folder of your profile.`
+}
+
+/** The words for a request to set records aside that main refused; the generic words for a refusal would talk of an integration. */
+export function setAsideRefusalWords (reason: string): string {
+  switch (reason) {
+    case 'private-session': return 'Records are set aside in a normal window.'
+    case 'unknown-entry': return 'No record this version cannot read is kept for that site any more.'
+    case 'not-saved': return 'Nothing was set aside: Orivon could not copy the file that holds the records, or write it again, so the records are still kept.'
+    default: return refusalWords(reason)
+  }
+}
 
 /** What a card of the Health view says and offers for a row. */
 export interface HealthCard {

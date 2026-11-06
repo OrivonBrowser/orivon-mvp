@@ -131,6 +131,14 @@ export interface PageList {
   readonly gaps: readonly PageGap[]
   /** `web3.scoreMix`, when this build has the switch: whether every Web3 Score provider that is on is asked. Set by the domain, not by `pageList`. */
   readonly scoreMix?: boolean
+  /** The sites records this version cannot read are kept for, with the words that say what they hold and the way out. Set by the domain; absent when none is kept. */
+  readonly kept?: readonly KeptSiteFacts[]
+}
+
+export interface KeptSiteFacts {
+  readonly origin: string
+  readonly records: number
+  readonly words: string
 }
 
 /** The words for a row's health when nothing reports it: a switched-off row is off, any other works. */

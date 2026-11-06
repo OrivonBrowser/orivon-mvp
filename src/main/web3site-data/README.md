@@ -183,7 +183,13 @@ hand the integration the main address. A ticked integration whose removal is ref
 reports *integrations*; one that went has its connection and choices forgotten after the removal (`forgetPrincipals`), and a removal
 that could not make the node let go of its pins still removes it and the Delete's report carries the sentence about the files the node kept, with no Try again,
 since the record of which partition each principal kept files in (`partitions.retire`) is retired even when the node refuses, and a
-second Delete finds no principal that kept anything. Clearing Cached files under Privacy lets go of them, and clears the whole IPFS store, other
+second Delete finds no principal that kept anything. The file of wallet connections is read once, at start. While it could not be read (`Connections.marksUnknown`)
+the connection and address choices of the site, and of the integrations removed with it, are not forgotten, and the Delete reports it with the sentence in `later`, which
+says a restart is needed and then a Delete again while the site is still listed, with no Try again: no second press can change what only a start reads. The principals of
+the removed integrations whose connections are owed are kept in `web3siteDataDomainFor`, across Deletes of the same process, and dropped from it only after
+`forgetPrincipals` succeeded; a restart drops that list, and the Delete that follows reaches the same records through the prefix of the origin. Clear data names the file as the
+cause (`walletConnectionsBlocked`) and not the connections alone. A Delete and Clear data spare the Account use and the remembered choice of a principal only a record
+this build cannot read holds, as they spare its code grants. Clearing Cached files under Privacy lets go of them, and clears the whole IPFS store, other
 sites' and integrations' files included, and the Delete says so. The version of the site the person kept the old one of is forgotten only when no
 integration of the site stays (`releaseIfLast`, below).
 

@@ -152,10 +152,12 @@
 .provider-list { display: grid; gap: 8px; padding: 6px 0 2px; }
 .private-switch { font-size: 14px; font-weight: 600; }
 .entry-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.entry-actions .entry-remove-warning { flex: 1 1 100%; margin: 0; color: var(--wink-dim); }
 .entry-actions .btn.armed { border-color: var(--wdanger); color: var(--wdanger-text); font-weight: 600; }
 
 /* Health: a card for each integration that is not working. */
 .health-ok { margin-top: 18px; color: var(--wink-dim); font-size: 14px; }
+.health-done { margin-top: 18px; color: var(--wink); font-size: 14px; overflow-wrap: anywhere; }
 .health-cards { list-style: none; display: grid; gap: 10px; margin: 18px 0 0; padding: 0; }
 .health-card { display: flex; align-items: flex-start; gap: 12px; padding: 12px 14px; border: 1px solid var(--wborder); border-radius: var(--wradius); background: var(--wpanel); }
 .health-card .row-tile { flex: none; }
