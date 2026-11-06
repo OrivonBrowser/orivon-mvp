@@ -1,4 +1,4 @@
-import { mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -10,7 +10,7 @@ import type { KeyPins } from '../account-key-pins.js'
 import { createIntegrationAccount } from '../integration-account.js'
 import { setProblemNoter } from '../../diagnostics/problem-hook.js'
 import type { NewProblem } from '../../diagnostics/problem-notes.js'
-import { codeOf, walletFixture } from './wallet-fixture.js'
+import { SITE, codeOf, walletFixture } from './wallet-fixture.js'
 
 const message = new TextEncoder().encode('hello from the shop')
 const ORIGIN = 'https://acct.example'
@@ -18,16 +18,19 @@ const PRINCIPAL = `integration:${ORIGIN}#acct`
 const KEY = Uint8Array.from({ length: 32 }, (_unused, at) => at + 1)
 const declaration: AccountIntegration = {
   type: 'account', id: 'acct', name: 'Test account',
-  descriptors: [{ algorithm: { mode: 'hd-wallet', scheme: 'secp256k1-ecdsa', capabilities: ['sign'] }, key: { keyList: ['m/44\'/60\'/0\'/{*}'], held: 'here' }, context: { maxPayloadSize: 1024 } }]
+  descriptors: ['secp256k1-ecdsa', 'secp256k1-schnorr'].map((scheme) => ({ algorithm: { mode: 'hd-wallet', scheme, capabilities: ['sign'] }, key: { keyList: ['m/{*}'], held: 'here' }, context: { maxPayloadSize: 1024 } })) as AccountIntegration['descriptors']
 }
 const row = { id: `${ORIGIN}#acct`, principal: PRINCIPAL, type: 'account', key: 'account', origin: ORIGIN, builtIn: false, name: 'Test account', scope: 'browser', state: 'on', order: 0, declaration, installedAt: 1 } as IntegrationEntry
+
+/** The key the Account answers for a scheme: Schnorr keys are 32 bytes. */
+const keyFor = (scheme: string): Uint8Array => scheme === 'secp256k1-schnorr' ? compressedPublicKey(KEY).slice(1) : compressedPublicKey(KEY)
 
 /** The wallet's call path over an installed Account that answers a key for every path, held to the saved keys `pins` gives. */
 async function over (pins: KeyPins) {
   const fixture = await walletFixture()
   const account = createIntegrationAccount({
     entry: () => row,
-    call: async (fn) => fn === 'accountGetKey' ? { ok: true, publicKey: compressedPublicKey(KEY) } : undefined,
+    call: async (fn, args) => fn === 'accountGetKey' ? { ok: true, publicKey: keyFor((args[1] as { scheme: string }).scheme) } : undefined,
     strike: () => {},
     pins
   })
@@ -37,15 +40,21 @@ async function over (pins: KeyPins) {
 
 const AWAY = 'no provider can answer this call now'
 const failureOf = async (work: Promise<unknown>): Promise<{ code: string, message: string } | undefined> => await work.then(() => undefined, (error: unknown) => error as { code: string, message: string })
+const folders: string[] = []
 const blockedPins = (): KeyPins => {
   const dir = mkdtempSync(join(tmpdir(), 'orivon-setup-'))
+  folders.push(dir)
   writeFileSync(join(dir, ACCOUNT_KEYS_FILE), '{"version":2,"pins":{}}')
   return scopedPins(createAccountKeyPins({ dir, log: () => {} }), PRINCIPAL)
 }
 
 describe('an installed Account whose saved keys the browser cannot use', () => {
   const notes: NewProblem[] = []
-  afterEach(() => { setProblemNoter(() => undefined); notes.length = 0 })
+  afterEach(() => {
+    setProblemNoter(() => undefined)
+    notes.length = 0
+    for (const dir of folders.splice(0)) rmSync(dir, { recursive: true, force: true })
+  })
 
   it('is refused to the page that asks for an address in the router\'s one wording, opens no sheet, and reaches a report once', async () => {
     setProblemNoter((problem) => { notes.push(problem); return 'id' })
@@ -65,11 +74,71 @@ describe('an installed Account whose saved keys the browser cannot use', () => {
     const fixture = await over(blockedPins())
     const tab = fixture.newTab(1)
     fixture.auto.answer = 'confirm'
-    expect(await failureOf(fixture.call('ETH_0_1', 'signMessage', [message], { tab }))).toMatchObject({ code: 'unavailable' })
+    expect(await failureOf(fixture.call('ETH_0_1', 'signMessage', [message], { tab }))).toMatchObject({ code: 'unavailable', message: AWAY })
     expect(fixture.sheets).toEqual([])
     expect(fixture.operate).not.toHaveBeenCalled()
     expect(fixture.log.recent()).toEqual([])
     expect(notes.map((note) => note.code)).toEqual(['account-needs-setup'])
+  })
+
+  it('tells the person on the tab of the page, when the page asks to sign, and holds the page\'s answer until the notice is closed', async () => {
+    const fixture = await over(blockedPins())
+    fixture.noticeAuto.close = false
+    const tab = fixture.newTab(1)
+    let settled = false
+    const call = failureOf(fixture.call('ETH_0_1', 'signMessage', [message], { tab })).then((failure) => { settled = true; return failure })
+    for (let turn = 0; turn < 400 && fixture.notices.length === 0; turn += 1) await new Promise((resolve) => setTimeout(resolve, 5))
+    expect(fixture.notices).toMatchObject([{ reason: 'needs-setup', origin: SITE, tab }])
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(settled).toBe(false)
+    expect(fixture.sheets).toEqual([])
+    fixture.notices[0]?.close()
+    expect(await call).toMatchObject({ code: 'unavailable', message: AWAY })
+    expect(fixture.operate).not.toHaveBeenCalled()
+    expect(fixture.log.recent()).toEqual([])
+  })
+
+  it('tells the person for each call that would use the key, and for none that only asks for an address', async () => {
+    const fixture = await over(blockedPins())
+    const tab = fixture.newTab(1)
+    await failureOf(fixture.call('ETH_0_1', 'getAddresses', [], { tab }))
+    await failureOf(fixture.call('BTC_0_1', 'getAddresses', [], { tab }))
+    await failureOf(fixture.call('NOSTR_0_1', 'getPublicKey', [], { tab }))
+    expect(fixture.notices).toEqual([])
+    await failureOf(fixture.call('ETH_0_1', 'signMessage', [message], { tab }))
+    await failureOf(fixture.call('BTC_0_1', 'signMessage', ['prove it'], { tab }))
+    await failureOf(fixture.call('NOSTR_0_1', 'signEvent', [{ createdAt: 1_700_000_000, kind: 1, tags: [], content: 'hi' }], { tab }))
+    expect(fixture.notices.map((notice) => notice.reason)).toEqual(['needs-setup', 'needs-setup', 'needs-setup'])
+    expect(fixture.sheets).toEqual([])
+  })
+
+  it('tells nobody when the page has left the site, and the page is still refused', async () => {
+    const fixture = await over(blockedPins())
+    const tab = fixture.newTab(1)
+    tab.alive = false
+    expect(await failureOf(fixture.call('ETH_0_1', 'signMessage', [message], { tab }))).toMatchObject({ code: 'unavailable' })
+    expect(fixture.notices).toEqual([])
+  })
+
+  it('reaches the report again when the Account works in between and then needs setup again', async () => {
+    setProblemNoter((problem) => { notes.push(problem); return 'id' })
+    const state = { backOff: true }
+    const pins: KeyPins = {
+      get: () => undefined,
+      put: () => !state.backOff,
+      heldBack: () => state.backOff ? 'the keys saved for this Account cannot be read' : undefined
+    }
+    const fixture = await over(pins)
+    const tab = fixture.newTab(1)
+    await failureOf(fixture.call('ETH_0_1', 'getAddresses', [], { tab }))
+    await failureOf(fixture.call('ETH_0_1', 'getAddresses', [], { tab }))
+    expect(notes.map((note) => note.code)).toEqual(['account-needs-setup'])
+    state.backOff = false
+    expect(await codeOf(fixture.call('ETH_0_1', 'getAddresses', [], { tab }))).toBe('resolved')
+    state.backOff = true
+    await failureOf(fixture.call('ETH_0_1', 'getAddresses', [], { tab }))
+    await failureOf(fixture.call('ETH_0_1', 'getAddresses', [], { tab }))
+    expect(notes.map((note) => note.code)).toEqual(['account-needs-setup', 'account-needs-setup'])
   })
 
   it('is told on the sheet when it turns to need setup after the person pressed Confirm, and nothing is signed', async () => {
