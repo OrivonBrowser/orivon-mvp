@@ -252,7 +252,9 @@ describe('what is written down is never taken from a connection made after it', 
     unreadable(dir)
     const first = start(dir)
     expect(() => { first.connections.forget(SITE) }).toThrow(ConnectionsOwed)
-    const copyFails = createConnections({ dir, triage: createTriageStore({ log: () => {} }), log: () => {}, copier: () => { throw new Error('no room') } })
+    // Sixty-four copies of other bytes use up the names a set-aside may take.
+    for (let n = 1; n <= 64; n += 1) writeFileSync(join(dir, `connections.set-aside-${String(n)}.json`), `other ${String(n)}`)
+    const copyFails = createConnections({ dir, triage: createTriageStore({ log: () => {} }), log: () => {} })
 
     expect(copyFails.setAside()).toEqual({ ok: false, reason: 'copy-failed' })
 

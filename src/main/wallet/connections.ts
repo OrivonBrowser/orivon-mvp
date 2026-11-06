@@ -15,7 +15,7 @@
 // site, when it names none that can be told), a site whose record carries a key this build does not know, and every site when the file has a
 // member it does not know, have marks that are not known, and `marksUnknown` says so. A file that is not one it reads at all is copied aside,
 // left as it is and not written over; a switch-off is then held for the run only. Nothing leaves the file but on the person's say (`setAside`), after a copy of the whole file that is on disk.
-import { mkdirSync, readdirSync } from 'node:fs'
+import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
 import { parsePrincipal } from '../../broker/policy/principal.js'
@@ -26,14 +26,13 @@ import { NO_KEPT, composeKept, scanKept, writtenList } from '../integrations/kep
 import type { KeptLayout } from '../integrations/kept-list.js'
 import { MAX_FILE_BYTES, readStoredFile } from '../integrations/stored-file.js'
 import { unknownMembers } from '../integrations/unread-rows.js'
+import { copiesBeside, setAsideCopy } from './connections-copies.js'
 import { createConnectionsOwed } from './connections-owed.js'
 import type { Forget } from './connections-owed.js'
 import { CONNECTIONS_BLOCKED_WORDS, CONNECTIONS_FULL_WORDS, CONNECTIONS_OWED_DROPPED_WORDS, CONNECTIONS_OWED_UNPAID_WORDS, CONNECTIONS_OWED_WORDS, CONNECTIONS_UNSAVED_WORDS, ConnectionsNotRead, ConnectionsOwed, FULL_PAGE_WORDS, UNSAVED_PAGE_WORDS, connectionsKeptWords, wholeFileWords } from './connections-words.js'
 import type { SetAsideResult, UnreadItem, UnreadReading } from './connections-words.js'
 import { MAX_MARKED_GROUPS, keyOf, mayBe, namedBy, noteOf, principalOfKey, shape, unreadOf, withReadableMarks } from './connections-shape.js'
 import type { ConnectionHow, ConnectionRecord, KeptNote, Named } from './connections-shape.js'
-import { copyDurably } from './durable-copy.js'
-import type { Copier } from './durable-copy.js'
 import { isLocalPrincipal } from './triage-store.js'
 import type { TriageStore } from './triage-store.js'
 
@@ -42,16 +41,6 @@ export type { ConnectionHow, ConnectionRecord, SetAsideResult, UnreadItem, Unrea
 export const CONNECTIONS_FILE = 'connections.json'
 const FILE_VERSION = 1
 const FILE_KEYS: ReadonlySet<string> = new Set(['version', 'records'])
-const MAX_COPIES = 10
-/** The copies `setAside` makes, by the time in the name; and the ones made when a file was found not to be read, by the number in the name (none for the first). */
-const SET_ASIDE_COPY = /^connections\.set-aside-(\d+)\.json$/
-const CORRUPT_COPY = new RegExp(`^${CONNECTIONS_FILE.replace('.', '\\.')}\\.corrupt(?:-(\\d+))?$`)
-
-/** The names of one kind of copy among `names`, oldest first by the number in the name, the last ten. */
-function lastCopies (names: readonly string[], kind: RegExp): string[] {
-  const place = (name: string): number => Number(kind.exec(name)?.[1] ?? 0)
-  return names.filter((name) => kind.test(name)).sort((a, b) => place(a) - place(b)).slice(-MAX_COPIES)
-}
 
 export interface ConnectionsOptions {
   /** `<userData>/wallet`. Left out, nothing is read or written. */
@@ -63,8 +52,6 @@ export interface ConnectionsOptions {
   readonly noteProblem?: (problem: ConnectionsProblem) => void
   /** The most bytes the file is written with. Left out, the most a start reads, since a larger file would be left as it is at the next start. */
   readonly maxFileBytes?: number
-  /** Makes the copy `setAside` takes of the file; left out, an exclusive copy of the file system. */
-  readonly copier?: Copier
 }
 
 /** A problem the store notes for a report: fixed words that name no path, a code, and what else is known, which reaches the log only. */
@@ -90,9 +77,9 @@ export interface Connections {
   /** What the file holds that this build does not use, or that could not be written, or undefined when there is none. */
   unread: () => UnreadReading | undefined
   /**
-   * The person's say that what `unread` shows is to go. Copies the whole file beside itself first, as `connections.set-aside-<time>.json`, and makes sure the copy is on disk and
+   * The person's say that what `unread` shows is to go. Copies the whole file beside itself first (`copyBeside`), as `connections.set-aside-<time>.json`, and makes sure the copy is on disk and
    * is the file; only then it writes the file without the kept items, the keys it does not know and the members it does not know, with the switch-offs the kept items held that
-   * this build can read. A file that is not read as a whole is replaced by one that holds what was switched off since the start. Changes nothing when the copy or the write fails.
+   * this build can read, except a group the person switched on since the start. A file that is not read as a whole is replaced by one that holds what was switched off since the start. Changes nothing when the copy or the write fails.
    */
   setAside: () => SetAsideResult
   /** The copies of the file kept beside it, by name: the ones made when the file was found not to be one this build reads, then the ones `setAside` made, each kind by the number or time in its names. At most the last ten of each kind. */
@@ -403,9 +390,9 @@ export function createConnections (options: ConnectionsOptions): Connections {
     const whole = blocked !== undefined
     const going = whole ? 0 : layout.kept.length + layout.carried.size + (layout.top === '' ? 0 : 1)
     if (dir === undefined || (!whole && going === 0)) return { ok: false, reason: 'nothing' }
-    const copy = `connections.set-aside-${String(now())}.json`
+    let copy: string
     try {
-      copyDurably(join(dir, CONNECTIONS_FILE), join(dir, copy), options.copier)
+      copy = setAsideCopy(join(dir, CONNECTIONS_FILE), String(now()))
     } catch (error) {
       log(`[wallet] the site connections file could not be copied, so nothing was set aside: ${(error as Error).message}`)
       return { ok: false, reason: 'copy-failed' }
@@ -455,8 +442,7 @@ export function createConnections (options: ConnectionsOptions): Connections {
     copies () {
       try {
         if (dir === undefined) return []
-        const names = readdirSync(dir)
-        return [...lastCopies(names, CORRUPT_COPY), ...lastCopies(names, SET_ASIDE_COPY)]
+        return copiesBeside(join(dir, CONNECTIONS_FILE))
       } catch {
         return []
       }
