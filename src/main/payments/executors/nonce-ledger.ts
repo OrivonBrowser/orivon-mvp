@@ -44,12 +44,12 @@ export interface NonceLedger {
    * of it is held. Held again for the same nonce, it lasts the new time and keeps what the ledger knows of it.
    */
   hold: (key: string, nonce: number, until: number, options?: HoldOptions) => void
-  /** Marks `nonce` held as `hold` does, for `ms` milliseconds from now on the ledger's own clock, so that a caller never names a time of its own. */
-  holdFor: (key: string, nonce: number, ms: number) => void
   /** Lets a hold go: a block shows the payment, or it ended. */
   unhold: (key: string, nonce: number) => void
   /** The time the ledger reads, which `hold` is given in. */
   now: () => number
+  /** The lowest nonce the payments of `key` left free, as `exclusive` hands it to its work, read at once and without waiting for any run or hold. */
+  floorOf: (key: string) => number
   /** Whether a hold is in force on `nonce` of `key`. */
   heldAt: (key: string, nonce: number) => boolean
   /**
@@ -246,9 +246,7 @@ export function createNonceLedger (clock: () => number = () => performance.now()
       nonces.set(nonce, { until, ...txid === undefined ? {} : { txid }, ...settled === undefined ? {} : { settled }, ...before?.gap === undefined ? {} : { gap: before.gap } })
       holds.set(key, nonces)
     },
-    holdFor (key, nonce, ms) {
-      this.hold(key, nonce, now() + ms)
-    },
+    floorOf: (key) => next.get(key) ?? 0,
     unhold,
     now,
     heldAt (key, nonce) {

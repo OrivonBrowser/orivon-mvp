@@ -89,7 +89,7 @@ function ethProvider (deps: WalletProvidersDeps): CodeProvider {
         const answer = await finished(crypto, fn, asked, ready.carry, signature)
         // A page that left, or a deadline that landed, while the key was used never reads the answer, so nobody will send what was signed.
         if (context.signal.aborted) placed?.unsigned()
-        else placed?.signed()
+        else placed?.signed(answer instanceof Uint8Array ? answer : undefined)
         return answer
       } catch (error) {
         placed?.unsigned()

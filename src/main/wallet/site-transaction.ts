@@ -6,6 +6,7 @@ import { PAYMENTS_PRINCIPAL } from '../../broker/policy/principal.js'
 import type { EthNetCall } from '../../wallet/eth/eth-crypto.js'
 import type { ConfirmRow } from '../shell/confirm-sheet/confirm-spec.js'
 import type { ProviderContext } from '../standards/standard-router.js'
+import { rootOf } from './asking-place.js'
 import type { AddressHolder, SiteNonces } from './site-nonces.js'
 import type { Session } from './wallet-session.js'
 
@@ -17,7 +18,9 @@ export const REPLACES: ConfirmRow = { label: 'Order', value: 'Replaces an earlie
 
 /**
  * The longest a site's transaction waits for its address, and never more than half of what is left of the call. The call has 60 seconds in all, and a wait that
- * used them up would end in the router's `timeout` with no sheet drawn and no word; this ends well before, with an answer that says a transaction is in the way.
+ * used them up would end in the router's `timeout` with no sheet drawn and no word; this ends well before, with an answer that says a transaction is in the way. The code
+ * is `limit`, the contract's resource limit, which here is the cap on the transactions of one address in flight: ETH_0_1 lists no codes per function, so any of the
+ * contract's may be answered, and `unavailable` would tell a page that speaks EIP-1193 that the wallet is disconnected.
  */
 export const WAIT_FOR_ADDRESS_MS = 20_000
 
@@ -35,8 +38,8 @@ export interface PlacedTransaction {
   readonly args: readonly unknown[]
   /** Rows the sheet shows besides what the Crypto read from the bytes. */
   readonly rows: readonly ConfirmRow[]
-  /** The signature was made and the bytes are on their way to the person's page: the address stays held until the send is told. */
-  readonly signed: () => void
+  /** The signature was made and the bytes (`raw`, when the answer was a signed transaction) are on their way to the person's page: the address stays held until the send is told or a block has the nonce. */
+  readonly signed: (raw?: Uint8Array) => void
   /** The call ended with no signature, or with bytes nobody will send: the address is let go and no nonce stays taken. */
   readonly unsigned: () => void
 }
@@ -95,10 +98,10 @@ export async function placeTransaction (
     const chainId = await asked('the chain', 'chainId', [], (value) => value > 0)
     const claim = await deps.nonces.claim({
       chainId,
+      origin: rootOf(session.parties),
       address: session.text,
       ...(named === undefined ? {} : { given: named }),
       latest: async () => await asked('the count of the address', 'getTransactionCount', [session.text, 'latest'], (value) => value >= 0),
-      holdMs: () => Math.max(0, context.deadlineAt - deps.now()),
       signal: AbortSignal.any([context.signal, impatient.signal]),
       waiting: (on, by) => {
         if (on) {

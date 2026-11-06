@@ -8,14 +8,17 @@ export type AddressHolder = 'site' | 'other'
 /** One site transaction's place in the queue of an address. */
 export interface SiteNonceRequest {
   readonly chainId: number
+  /** The site the transaction is for, on whose behalf the door asks the node later whether a block shows it, when the call that made it is long over. */
+  readonly origin: string
   /** The address, spelled as the Crypto spells it. */
   readonly address: string
   /** The node's count of the address at the latest block, read once the address is free of every payment in flight. */
   readonly latest: () => Promise<number>
-  /** The nonce the page named: it waits for the address like any other, and is held like any other, but it never lowers or lifts what the address has taken. */
+  /**
+   * The nonce the page named. It does not wait for the address, because a page that names its nonce speeds up or cancels an earlier transaction, or sends the one after it, and
+   * waiting for the earlier one to go through would make that impossible. It is held like any other only when it is the next free nonce, and it never lowers or lifts what the address has taken.
+   */
   readonly given?: number
-  /** How long the address stays held for the sheet, in milliseconds, asked once the turn is taken: the wait for it has used up some of the call's time. */
-  readonly holdMs: () => number
   readonly signal: AbortSignal
   /** Told `true` when the request starts to wait for the address, with what holds it when that is known, and `false` when it stops. */
   readonly waiting: (waiting: boolean, heldBy?: AddressHolder) => void
@@ -27,8 +30,11 @@ export interface SiteNonceClaim {
   readonly ahead: number
   /** Whether the nonce the page named is one an earlier transaction of the address, not in a block yet, already uses: this transaction replaces it. */
   readonly replaces: boolean
-  /** The signature was made: the address stays held until the send is told (`SiteNonces.sent`), and for a bounded time when it never is. */
-  readonly signed: () => void
+  /**
+   * The signature was made, and `raw` is the signed transaction when the answer was one. The address stays held until the send is told (`SiteNonces.sent`), a block shows the
+   * transaction, or the node does not know it a grace after the signature (a send that never came).
+   */
+  readonly signed: (raw?: Uint8Array) => void
   /** Nothing was signed, or the bytes will not be sent: the address is let go and nothing stays taken. */
   readonly unsigned: () => void
 }
@@ -39,7 +45,7 @@ export type SendOutcome = 'sent' | 'not-sent' | 'unknown'
 export interface SiteNonces {
   /** Waits until nothing holds the address, then holds it for the sheet and names the nonce to sign at. Throws when `signal` aborts or the wait runs out. */
   claim: (request: SiteNonceRequest) => Promise<SiteNonceClaim>
-  /** Tells how the send of a signed transaction ended: the nonce stays taken only for bytes the network took, and the address is let go; for bytes that may be in a pool it stays held for a bounded time. */
+  /** Tells how the send of a signed transaction ended: the nonce stays taken only for bytes the network took, and the address is let go; for bytes that may be in a pool it stays held until a block shows them or the node does not know them. */
   sent: (address: string, raw: Uint8Array, outcome: SendOutcome) => void
 }
 
