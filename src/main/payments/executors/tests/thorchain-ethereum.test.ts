@@ -8,10 +8,12 @@ import { decodeApprove } from '../../../../wallet/eth/thorchain-calls.js'
 import { createDirectTransferExecutor } from '../direct-transfer.js'
 import { ALLOWANCE_SENT_FAILURE, confirmedLeg, LegError, REFUSAL_GRACE_MS } from '../executor.js'
 import { createNonceLedger } from '../nonce-ledger.js'
+import type { NonceLedger } from '../nonce-ledger.js'
 import { PortError } from '../ports.js'
 import type { ThorchainState } from '../thorchain-state.js'
 import { ask, ETH_ADDRESS, PAYEE, rig } from './rig.js'
-import { SHEET_DEADLINE_MS } from '../thorchain-ethereum.js'
+import { HOLD_STEP_MARGIN_MS, SHEET_DEADLINE_MS } from '../thorchain-ethereum.js'
+import { createThorchainExecutor } from '../thorchain.js'
 import { NOW, routerReceipt, takenLog, thorRig } from './thorchain-rig.js'
 
 const ETH = ethereumAsset('mainnet', 'ETH')
@@ -233,8 +235,9 @@ describe('a deposit and the time it is valid', () => {
 describe('a deposit given up when the site stops accepting the payment', () => {
   const request = { from: USDC, to: BITCOIN_ASSET, amount: SATS }
 
-  async function held (nonces = createNonceLedger()) {
+  async function held () {
     const r = thorRig()
+    const nonces = createNonceLedger(() => r.clock.now)
     const executor = r.executor(nonces)
     const state = await executor.start(await r.confirm(request, BTC_DESTINATION), r.signal) as ThorchainState
     return { r, executor, state, nonces, late: { ...state, signedAt: NOW - REFUSAL_GRACE_MS - 1 } }
@@ -273,7 +276,7 @@ describe('a deposit given up when the site stops accepting the payment', () => {
 describe('the nonces of an address', () => {
   it('are shared with a direct transfer held unmined: the deposit takes the next one', async () => {
     const r = thorRig()
-    const nonces = createNonceLedger()
+    const nonces = createNonceLedger(() => r.clock.now)
     const plain = rig()
     const direct = createDirectTransferExecutor({ now: () => NOW, testNetworks: () => false, receiptsProvable: () => true, portsFor: () => r.ports, nonces })
     const held = await direct.start(await plain.confirm(ask(ETH, 10n ** 17n), PAYEE), r.signal)
@@ -292,6 +295,51 @@ describe('the nonces of an address', () => {
     r.eth.world.sendError = null
     const next = await executor.start(await r.confirm({ from: USDC, to: BITCOIN_ASSET, amount: SATS }, BTC_DESTINATION), r.signal) as ThorchainState
     expect(next.swap.approval?.nonce).toBe(state.swap.approval?.nonce)
+  })
+})
+
+describe('the hold of a deposit that a step could not settle', () => {
+  const KEY = `1:${ETH_ADDRESS.toLowerCase()}`
+  const later = async (ms: number): Promise<void> => { await new Promise((resolve) => setTimeout(resolve, ms)) }
+  /** Whether the ledger would make a payment from the rig's address wait: asked, and cancelled once it had no answer. */
+  async function isHeld (nonces: NonceLedger): Promise<boolean> {
+    const cancel = new AbortController()
+    const outcome = nonces.exclusive(KEY, async () => false, cancel.signal).catch(() => true)
+    await later(5)
+    cancel.abort()
+    return await outcome
+  }
+
+  async function open () {
+    const r = thorRig()
+    const nonces = createNonceLedger(() => r.clock.now)
+    const broken = { ports: false }
+    const executor = createThorchainExecutor({ now: () => r.clock.now, receiptsProvable: () => true, portsFor: () => { if (broken.ports) throw new Error('the ports are gone'); return r.ports }, nonces })
+    const state = await executor.start(await r.confirm(request(), BTC_DESTINATION), r.signal) as ThorchainState
+    return { r, nonces, executor, state, broken }
+  }
+
+  it('is given again after a step that throws, so the leg keeps the address a grace and a margin past that step', async () => {
+    const { r, nonces, executor, state, broken } = await open()
+    broken.ports = true
+    r.clock.now = NOW + 15 * 60_000
+    expect(await executor.advance(state, r.signal)).toEqual(state)
+    // Without the new hold the first one, a grace and a margin past the validity, would have run out by now.
+    r.clock.now = NOW + 25 * 60_000
+    expect(await isHeld(nonces)).toBe(true)
+    r.clock.now = NOW + 15 * 60_000 + REFUSAL_GRACE_MS + HOLD_STEP_MARGIN_MS
+    expect(await isHeld(nonces)).toBe(false)
+  })
+
+  it('is given again by an abandon that cannot say whether the network has the bytes', async () => {
+    const { r, nonces, executor, state } = await open()
+    const tried = { ...state, broadcastAt: NOW + 14 * 60_000 }
+    r.clock.now = NOW + 15 * 60_000
+    expect(await executor.abandon?.(tried, r.signal)).toBeUndefined()
+    r.clock.now = NOW + 25 * 60_000
+    expect(await isHeld(nonces)).toBe(true)
+    r.clock.now = NOW + 15 * 60_000 + REFUSAL_GRACE_MS + HOLD_STEP_MARGIN_MS
+    expect(await isHeld(nonces)).toBe(false)
   })
 })
 
