@@ -18,6 +18,8 @@ export const NOW = 1_800_000_000_000
 export const SITE = 'https://shop.eth'
 export const PAYEE = '0x2222222222222222222222222222222222222222'
 export const OWN = '0x9858EfFD232B4033E47d90003D41EC34EcaEda94'
+/** What the sheet adds to the words for holdings that fall short, for the paying address `OWN` that the rig answers with. */
+export const PAYING_WORDS = 'Of Ether and tokens, only what the paying address, 0x9858..da94, holds counts, not what sits at your other addresses. To pay with those, send them to it: the wallet page lists your addresses and copies them.'
 export const ETH = { code: 'ETH_0_1', asset: 'ETH' }
 export const USDC = { code: 'ETH_0_1', asset: 'USDC' }
 export const DAI = { code: 'ETH_0_1', asset: 'DAI' }
@@ -62,7 +64,7 @@ export type PreparedRef = { current: ((leg: Leg) => { output?: bigint, fee?: big
 
 export interface Opened { readonly spec: ConfirmSpec, readonly payment: PaymentControl, readonly answer: (answer: ConfirmAnswer) => void, finished: boolean }
 
-export function setup (options: { rules?: Partial<PaymentRules>, now?: { at: number }, holdings?: bigint, held?: Holding[], gone?: boolean, noRunner?: boolean, deadlineIn?: number, noLog?: boolean, unprotected?: boolean, code?: boolean | null, only?: (prepared: PreparedRef) => Facilitator[] } = {}) {
+export function setup (options: { rules?: Partial<PaymentRules>, now?: { at: number }, holdings?: bigint, held?: Holding[], gone?: boolean, noRunner?: boolean, deadlineIn?: number, noLog?: boolean, unprotected?: boolean, code?: boolean | null, only?: (prepared: PreparedRef) => Facilitator[], runner?: PaymentRunner, exclusiveHold?: boolean, ownAddress?: AskPaymentDeps['ownAddress'] } = {}) {
   const prepared: PreparedRef = { current: undefined }
   const pairs: Pair[] = [{ id: 'dex-a', custodial: false, fee: 400_000_000_000_000n }, { id: 'dex-b', custodial: true, fee: 100_000_000_000_000n }]
   const clock = options.now ?? { at: NOW }
@@ -84,7 +86,7 @@ export function setup (options: { rules?: Partial<PaymentRules>, now?: { at: num
   const changes: Array<() => void> = []
   const state = { icon: 'asking' as string, status: 'running' as string, beginFails: false, beginKept: false, facilitatorsDown: false, txid: '0xabc' as string | undefined, preimage: undefined as string | undefined, outcome: 'paid' as 'paid' | 'failed', ends: false, end: () => {}, stillOn: true, now: undefined as string | undefined }
   const ending = new Promise<void>((resolve) => { state.end = resolve })
-  const runner = {
+  const fake = {
     begin: (payment: ConfirmedPayment): BeginResult => {
       begun.push(payment)
       return state.beginFails ? { ok: false, reason: 'busy', ...(state.beginKept ? { kept: true as const } : {}) } : { ok: true, id: 'pay-1', outcome: state.ends ? ending.then(() => state.outcome) : Promise.resolve(state.outcome), txid: Promise.resolve(state.txid), preimage: Promise.resolve(state.preimage) }
@@ -92,6 +94,7 @@ export function setup (options: { rules?: Partial<PaymentRules>, now?: { at: num
     view: () => ({ items: [{ id: 'pay-1', status: state.status, legs: [{ icon: state.icon }], ...(state.now === undefined ? {} : { now: state.now }) }] }),
     onChange: (listener: () => void) => { changes.push(listener); return () => { changes.splice(changes.indexOf(listener), 1) } }
   } as unknown as PaymentRunner
+  const runner = options.runner ?? fake
   const deps: AskPaymentDeps = {
     plan: () => plan,
     runner: () => options.noRunner === true ? undefined : runner,
@@ -105,10 +108,16 @@ export function setup (options: { rules?: Partial<PaymentRules>, now?: { at: num
         const confirmation: Confirmation = { answer, failed: async () => {}, finish: () => { entry.finished = true } }
         return confirmation
       },
-      hold: (_window, _tab, options) => { const hold = { released: 0, navigated: false, stepWords: options.stepWords }; holds.push(hold); return { release: () => { hold.released += 1 }, navigated: () => hold.navigated } satisfies PaymentHold },
+      // As the shell's hold: with `exclusiveHold`, a tab that is held gives no second hold until the first is released.
+      hold: (_window, _tab, held) => {
+        if (options.exclusiveHold === true && holds.some((other) => other.released === 0)) return undefined
+        const hold = { released: 0, navigated: false, stepWords: held.stepWords }
+        holds.push(hold)
+        return { release: () => { hold.released += 1 }, navigated: () => hold.navigated } satisfies PaymentHold
+      },
       stillOn: () => state.stillOn
     },
-    ownAddress: async () => OWN,
+    ownAddress: options.ownAddress ?? (async () => OWN),
     siteScore: async () => ({ level: 4 }),
     facilitatorName: (id) => id,
     account: async () => 'Main account',

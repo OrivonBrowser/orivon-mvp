@@ -9,7 +9,7 @@ vi.mock('node:fs', async (importOriginal) => {
   return {
     ...actual,
     rmSync: (path: Parameters<typeof actual.rmSync>[0], options?: Parameters<typeof actual.rmSync>[1]) => {
-      if (typeof path === 'string' && [...refused].some((name) => path.endsWith(name))) throw new Error('EBUSY: the file is in use')
+      if (typeof path === 'string' && [...refused].some((name) => path.endsWith(name))) throw Object.assign(new Error(`EBUSY: the file is in use, unlink '${path}'`), { code: 'EBUSY' })
       actual.rmSync(path, options)
     }
   }
@@ -22,7 +22,7 @@ afterEach(() => {
 
 describe('removing the copies the list does not show when the folder refuses some', () => {
   it('removes the others, counts the ones that stayed, and says both in the log and the report', async () => {
-    const { start, put, index, wasm, logged, noted } = rig()
+    const { start, put, index, wasm, logged, noted, root } = rig()
     put('listed')
     put('goes')
     put('stays')
@@ -35,6 +35,8 @@ describe('removing the copies the list does not show when the folder refuses som
     expect(wasm()).toEqual(filesOf('listed', 'stays'))
     expect(store.status().unlisted.count).toBe(1)
     expect(logged.join('\n')).toContain('could not be removed: 1')
+    expect(logged.join('\n')).toContain('a copy could not be removed (EBUSY)')
+    for (const word of [root, hashOf('stays'), hashOf('goes')]) expect(logged.join('\n')).not.toContain(word)
     expect(noted.map((problem) => problem.code)).toEqual(['unlisted-removed'])
     expect(noted[0]?.summary).toContain('1 could not be removed')
   })

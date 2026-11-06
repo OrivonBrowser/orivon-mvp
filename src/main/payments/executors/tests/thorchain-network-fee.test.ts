@@ -4,7 +4,8 @@ import { fundingOf } from '../../../../payments/network-fee.js'
 import { BTC_DESTINATION, ETH_DESTINATION } from '../../../../payments/facilitators/tests/thorchain-support.js'
 import type { Leg } from '../../../../payments/types.js'
 import type { ConfirmedLeg } from '../executor.js'
-import { LegError } from '../executor.js'
+import { FeeNotCovered, LegError } from '../executor.js'
+import { BIP86, ownAddress } from '../../../../wallet/btc/tests/psbt-fixtures.js'
 import { COIN_TXID, thorRig } from './thorchain-rig.js'
 import { BTC_ADDRESS, BTC_FUNDS, FEES } from './rig.js'
 
@@ -100,6 +101,19 @@ describe('a THORChain deposit of Bitcoin', () => {
     const error = await r.executor().start(confirmed, r.signal).then(() => undefined, (caught: unknown) => caught)
     expect(error).toBeInstanceOf(LegError)
     expect((error as LegError).reason).toMatch(NOT_COVERED)
+    expect(r.chain.asked).toEqual([])
+  })
+
+  it('is refused in words that name the coins, not the network fee, when the Account\'s coins sit at addresses of both kinds', async () => {
+    const { r, confirmed } = await setup()
+    r.btc.world.coins = [
+      { txid: COIN_TXID, index: 0, sats: Number(BTC_FUNDS), address: BTC_ADDRESS },
+      { txid: COIN_TXID, index: 1, sats: Number(BTC_FUNDS), address: ownAddress(BIP86(0), 'p2tr') }
+    ]
+    const error = await r.executor().start(confirmed, r.signal).then(() => undefined, (caught: unknown) => caught)
+    expect(error).toBeInstanceOf(LegError)
+    expect(error).not.toBeInstanceOf(FeeNotCovered)
+    expect((error as LegError).reason).toMatch(/addresses of both kinds/)
     expect(r.chain.asked).toEqual([])
   })
 

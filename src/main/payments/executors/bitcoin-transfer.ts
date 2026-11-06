@@ -10,7 +10,7 @@ import { readSignedBitcoinTransaction } from '../../../wallet/btc/btc-signed.js'
 import { estimateVSize, readPsbt, viewInputsForFee, viewOutputs } from '../../../wallet/btc/psbt-inspect.js'
 import { readSpendingTransaction } from '../../../wallet/btc/swap-spend.js'
 import type { ConfirmedLeg, Graces, LegState, Payer } from './executor.js'
-import { endedAs, failed, isAbsorbing, isUnresolvedSend, LegError, NOT_SENT_FAILURE, refuse, refuseFee, sendRecorded, sentLately, SPEND_READ_STEP_MS, stampSend } from './executor.js'
+import { endedAs, failed, isAbsorbing, isUnresolvedSend, LegError, NOT_SENT_FAILURE, refuse, refuseFee, refuseFeeBounds, sendRecorded, sentLately, SPEND_READ_STEP_MS, stampSend } from './executor.js'
 import type { BtcPort, SignPort } from './ports.js'
 import { PortError } from './ports.js'
 import { spendVerdict } from './spend-verdict.js'
@@ -77,13 +77,14 @@ export async function signPayment (deps: BitcoinDeps, request: { readonly payer:
 
   const from = await deps.btc.address(payer, signal)
   const rate = await deps.btc.feeRate(signal)
-  if (!btcRateInBounds(rate)) return refuse('the network asks a fee above what Orivon pays')
+  if (!btcRateInBounds(rate)) return refuseFeeBounds(rate)
   const coins = await deps.btc.coins(from, signal)
   // Before anything is built: an earlier send of these coins whose coin is no longer listed is read again, and a payment from other coins is not built while it may be mined.
   const held = await heldFor(deps, from, coins, signal)
   // The planner offered the route on the same question: the coins this payment may take, and the network fee on top of the amount, at the rate the build will use. Every coin is judged,
   // because a payment held to the coins of an earlier send is built from the others when those cannot pay it, and when none can the refusal is the ledger's.
   const owned = heldCoinsOf(coins)
+  if (owned === undefined && coins.length > 0) return refuse('the coins at the paying address are at addresses of both kinds, or of a kind a payment is not built from, and cannot be spent together')
   if (owned === undefined || !bitcoinCovers(owned, amount, rate, payee.script)) return refuseFee()
 
   const { built } = await buildAgainst(coins, held, amount, async (pool) => await deps.btc.build([{ address: destination, amountSats: Number(amount) }], rate, pool, payer, signal), (made) => psbtInputs(made.psbt))

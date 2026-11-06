@@ -63,11 +63,12 @@ describe('the service over a grants.json with a record this build cannot read', 
     expect(createIntegrationsService({ userData: lost, privateSession: false, log: quiet }).loadedWholeFor('https://other.example')).toBe(false)
   })
 
-  it('counts a record this build cannot read against the room for rows', () => {
+  it('counts a record this build cannot read against the room for records, and not against the room for rows', () => {
     const userData = profile()
     writeFile(grantsPath(userData), `{"version":1,"grants":[${KEPT('future')}]}`)
     const service = createIntegrationsService({ userData, privateSession: false, log: quiet })
-    expect(service.roomForRows()).toBe(1023)
+    expect(service.roomForRecords()).toBe(1023)
+    expect(service.roomForRows()).toBe(1024)
   })
 
   it('adds the answers of installed.json to its own', () => {

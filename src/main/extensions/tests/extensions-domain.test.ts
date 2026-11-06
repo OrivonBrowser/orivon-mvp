@@ -27,7 +27,7 @@ const FILE_ENTRY: InstalledExtension = { ...UNPACKED, id: 'file-entry', source: 
 
 const FACTS: ExtensionFacts = { resolvedName: 'Fixture', resolvedDescription: undefined, iconDataUrl: undefined, manifestFacts: undefined }
 
-const caller = { page: 'integrations' as const, contents: {} as WebContents }
+const caller = { page: 'settings' as const, contents: {} as WebContents }
 
 function buildDeps (overrides: Partial<ExtensionsDomainDeps> = {}): { deps: ExtensionsDomainDeps, entries: InstalledExtension[] } {
   const entries = [UNPACKED, FILE_ENTRY]
@@ -66,8 +66,8 @@ function buildDeps (overrides: Partial<ExtensionsDomainDeps> = {}): { deps: Exte
 }
 
 describe('extensionsDomain', () => {
-  it('is for the Integrations page and no other', () => {
-    expect(extensionsDomain(buildDeps().deps).pages).toEqual(['integrations'])
+  it('is for the Settings page and no other', () => {
+    expect(extensionsDomain(buildDeps().deps).pages).toEqual(['settings'])
   })
 
   it('refuses a malformed or unknown command silently', async () => {
@@ -108,8 +108,15 @@ describe('extensionsDomain', () => {
     const { deps } = buildDeps()
     const reply = await extensionsDomain(deps).handle({ type: 'details', id: UNPACKED.id }, caller) as { details: { row: { name: string, parts: object }, parts: object } }
     expect(reply.details.row.name).toBe('Fixture')
-    expect(reply.details.row.parts).toEqual({ chips: { source: { label: 'Unpacked', tone: 'plain' }, access: { label: 'Unknown', tone: 'plain' }, score: { label: 'Not judged', tone: 'plain' } } })
+    expect(reply.details.row.parts).toEqual({ chips: { source: { label: 'Unpacked', tone: 'plain' }, access: { label: 'Unknown', tone: 'plain' }, score: { label: 'Not judged', tone: 'plain' } }, integration: { rowId: `chrome-extension://${UNPACKED.id}` } })
     expect(reply.details.parts).toEqual({ integration: { rowId: `chrome-extension://${UNPACKED.id}` }, privateWindows: { enabled: false } })
+  })
+
+  it('names on every list row the row of the registry that stands for it, so the card can wear that row\'s Web3 mark', async () => {
+    const ublock: InstalledExtension = { ...UNPACKED, id: UBLOCK_EXTENSION_ID }
+    const { deps } = buildDeps()
+    const reply = await extensionsDomain({ ...deps, extensions: { ...deps.extensions, list: () => [UNPACKED, ublock] } }).handle({ type: 'list' }, caller) as { rows: Array<{ id: string, parts: { integration?: { rowId?: string } } }> }
+    expect(reply.rows.map((row) => row.parts.integration?.rowId)).toEqual([`chrome-extension://${UNPACKED.id}`, 'builtin:ublock'])
   })
 
   it('leaves the private-windows switch out of the details reply in a private window', async () => {

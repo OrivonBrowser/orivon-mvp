@@ -14,7 +14,7 @@ import { readSignedBitcoinTransaction } from '../../../wallet/btc/btc-signed.js'
 import { estimateVSize, readPsbt, viewInputsForFee, viewOutputs } from '../../../wallet/btc/psbt-inspect.js'
 import { advanceBitcoin, unshownSend } from './bitcoin-transfer.js'
 import type { ConfirmedLeg, Ending, Graces } from './executor.js'
-import { LegError, refuse, refuseFee, sendRecorded, sentLately } from './executor.js'
+import { LegError, refuse, refuseFee, refuseFeeBounds, sendRecorded, sentLately } from './executor.js'
 import type { Coin } from './ports.js'
 import { buildAgainst, heldFor, psbtInputs, spendsVetted } from './unresolved-sends.js'
 import type { UnresolvedSends } from './unresolved-sends.js'
@@ -130,9 +130,9 @@ export async function startBitcoinDeposit (deps: BitcoinDepositDeps, input: Conf
   if (plan.amountSats <= 0n || plan.amountSats > BigInt(Number.MAX_SAFE_INTEGER)) return refuse('the amount cannot be paid')
   const from = await ports.btc.address(payer, signal)
   const wallet = await ports.btc.feeRate(signal)
-  if (!btcRateInBounds(wallet)) return refuse('the network asks a fee above what Orivon pays')
+  if (!btcRateInBounds(wallet)) return refuseFeeBounds(wallet)
   const rate = Math.max(wallet, plan.gasRate)
-  if (!btcRateInBounds(rate)) return refuse('THORChain asks a fee rate above what Orivon pays')
+  if (!btcRateInBounds(rate)) return refuseFeeBounds(rate, 'THORChain asks a fee rate above what Orivon pays')
   const coins = await ports.btc.coins(from, signal)
   // Before anything is built: an earlier send of these coins whose coin is no longer listed is read again, and a deposit from other coins is not built while it may be mined.
   const held = await heldFor({ btc: ports.btc, ...(deps.unresolved === undefined ? {} : { unresolved: deps.unresolved }) }, from, coins, signal)
@@ -141,6 +141,7 @@ export async function startBitcoinDeposit (deps: BitcoinDepositDeps, input: Conf
   const owned = heldCoinsOf(coins)
   const vault = decodeAddress(plan.vault)
   if (vault === null) return refuse('the vault is not a Bitcoin address')
+  if (owned === undefined && coins.length > 0) return refuse('the coins at the paying address are at addresses of both kinds, or of a kind a payment is not built from, and cannot be spent together')
   if (owned === undefined || !bitcoinCovers(owned, plan.amountSats, rate, vault.script, [dataScriptOf(memo)])) return refuseFee()
 
   const { built, pool } = await buildAgainst(coins, held, plan.amountSats, async (spendable) => await ports.buildDeposit([{ address: plan.vault, amountSats: Number(plan.amountSats) }, { data: bytesToHex(memo) }], rate, spendable, payer, signal), (made) => psbtInputs(made.psbt))

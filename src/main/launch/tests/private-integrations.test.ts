@@ -125,8 +125,63 @@ describe('the integrations a private session starts with', () => {
     install(ledger, 'account', { allow: true, withCodes: false })
     const copied = copyPrivateIntegrations(from, into, { log, copyFile: (source, target) => { if (target.endsWith(ACCOUNT_KEYS_FILE)) throw new Error('EBUSY'); copyFileSync(source, target) } })
     expect(copied).toContain('https://site.example#ledger')
-    expect(existsSync(join(into, 'wallet', ACCOUNT_KEYS_FILE))).toBe(false)
     expect(messages.some((message) => message.includes('keys installed Accounts answered first could not be copied'))).toBe(true)
+  })
+
+  const ledger: AccountIntegration = { type: 'account', id: 'ledger', name: 'Ledger', descriptors: [{ algorithm: { mode: 'ecdsa', scheme: 'secp256k1', capabilities: ['sign'] }, key: { keyList: ['m/44\'/60\'/0\'/0/{0-*}'], held: 'device' }, context: { chain: 'ethereum', maxPayloadSize: 4096 } } as AccountIntegration['descriptors'][number]] }
+  const NAME = 'one\nsecp256k1-ecdsa\nm/44\'/60\'/0\'/0/0'
+  const K1 = Uint8Array.from({ length: 33 }, (_unused, at) => at + 1)
+  const K2 = Uint8Array.from({ length: 33 }, (_unused, at) => at + 90)
+
+  /** What a private window that reads the keys it was given does when the Account answers `key` for a path it holds none for. */
+  const privatePins = () => createAccountKeyPins({ dir: join(into, 'wallet'), writable: false, log })
+
+  it('hold the Account to no key in the private window when the profile\'s file cannot be copied, never to the first key it answers there', () => {
+    install(ledger, 'account', { allow: true, withCodes: false })
+    createAccountKeyPins({ dir: join(from, 'wallet'), log }).put(principalOf(ledger), NAME, K1)
+    const copied = copyPrivateIntegrations(from, into, { log, copyFile: (source, target) => { if (target.endsWith(ACCOUNT_KEYS_FILE)) throw new Error('EBUSY'); copyFileSync(source, target) } })
+    expect(copied).toEqual(['https://site.example#ledger'])
+    const pins = privatePins()
+    expect(pins.blocked()).toEqual({ cause: 'form' })
+    expect(pins.get(principalOf(ledger), NAME)).toBeUndefined()
+    expect(pins.put(principalOf(ledger), NAME, K2)).toBe(false)
+    expect(pins.heldBack(principalOf(ledger))).toMatch(/private window/)
+    expect(readFileSync(join(from, 'wallet', ACCOUNT_KEYS_FILE), 'utf8')).toContain(Buffer.from(K1).toString('hex'))
+  })
+
+  it('hold the Account to no key in the private window when the profile\'s file is a link or a folder, which is not copied', () => {
+    install(ledger, 'account', { allow: true, withCodes: false })
+    mkdirSync(join(from, 'wallet'), { recursive: true })
+    writeFileSync(join(root, 'elsewhere.json'), '{"version":1,"pins":{},"changed":[]}')
+    symlinkSync(join(root, 'elsewhere.json'), join(from, 'wallet', ACCOUNT_KEYS_FILE))
+    expect(copyPrivateIntegrations(from, into, { log })).toEqual(['https://site.example#ledger'])
+    expect(privatePins().blocked()).toEqual({ cause: 'form' })
+    expect(privatePins().put(principalOf(ledger), NAME, K2)).toBe(false)
+    rmSync(join(from, 'wallet', ACCOUNT_KEYS_FILE))
+    rmSync(join(into, 'wallet'), { recursive: true, force: true })
+    mkdirSync(join(from, 'wallet', ACCOUNT_KEYS_FILE))
+    expect(copyPrivateIntegrations(from, into, { log })).toEqual(['https://site.example#ledger'])
+    expect(privatePins().put(principalOf(ledger), NAME, K2)).toBe(false)
+  })
+
+  it('leave the private window to learn the first key an Account answers when the profile has no file of keys at all', () => {
+    install(ledger, 'account', { allow: true, withCodes: false })
+    expect(copyPrivateIntegrations(from, into, { log })).toEqual(['https://site.example#ledger'])
+    expect(existsSync(join(into, 'wallet', ACCOUNT_KEYS_FILE))).toBe(false)
+    const pins = privatePins()
+    expect(pins.blocked()).toBeUndefined()
+    expect(pins.put(principalOf(ledger), NAME, K2)).toBe(true)
+    expect(pins.get(principalOf(ledger), NAME)).toEqual(K2)
+  })
+
+  it('carry the block on to the private window opened from a private window', () => {
+    install(ledger, 'account', { allow: true, withCodes: false })
+    mkdirSync(join(from, 'wallet', ACCOUNT_KEYS_FILE), { recursive: true })
+    copyPrivateIntegrations(from, into, { log })
+    const grandchild = join(root, 'grandchild')
+    mkdirSync(grandchild, { recursive: true })
+    expect(copyPrivateIntegrations(into, grandchild, { log })).toEqual(['https://site.example#ledger'])
+    expect(createAccountKeyPins({ dir: join(grandchild, 'wallet'), writable: false, log }).blocked()).toEqual({ cause: 'form' })
   })
 
   it('keep the hid grant row of an allowed Account in its private copy', () => {

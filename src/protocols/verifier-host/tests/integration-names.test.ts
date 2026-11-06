@@ -188,6 +188,25 @@ describe('an installed resolver of a namespace a built-in resolver serves, in th
     expect(seen).toEqual([['built-in', report], ['installed', report]])
   })
 
+  it('replaces the built-in resolver\'s last line and fraction with the installed one\'s before the installed one says anything', async () => {
+    const progress = new LoadProgress()
+    const step = progress.open({ stage: 'name', by: 'ENS, then Fixture names', label: 'Finding where a.eth points' })
+    let seen: { detail: string | undefined, fraction: number | undefined } | undefined
+    const builtIn: NameResolver = { id: 'built-in', title: 'ENS', namespaces: ['.eth'], resolve: async (_name, _signal, report) => { report?.('Reading the records at block 7', 0.5); return [] } }
+    const installed: NameResolver = {
+      id: 'installed',
+      title: 'Fixture names',
+      namespaces: ['.eth'],
+      resolve: async () => {
+        const [first] = progress.snapshot().steps
+        seen = { detail: first?.detail, fraction: first?.fraction }
+        return []
+      }
+    }
+    await afterBuiltIn([builtIn], installed).resolve('a.eth', undefined, step.report)
+    expect(seen).toEqual({ detail: 'Asking Fixture names', fraction: undefined })
+  })
+
   it('lets the report handed to a resolver wrapped twice over reach the resolver inside, so it says its line in the step the registry opened', async () => {
     let said: string | undefined
     const progress = new LoadProgress()

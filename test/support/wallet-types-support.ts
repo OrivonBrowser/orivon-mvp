@@ -1,4 +1,4 @@
-// What a spec of the wallet's three types in orivon://integrations starts a profile with: an Account a site offers, a rival for the
+// What a spec of the wallet's three types in orivon://settings/integrations starts a profile with: an Account a site offers, a rival for the
 // built-in Bitcoin rules, and the registry as it stands after the browser has started once.
 import type { Integration } from '../../src/contracts/index.js'
 import { accountSource, cryptoSource } from '../../src/main/wallet/builtins.js'

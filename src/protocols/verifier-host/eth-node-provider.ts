@@ -1,6 +1,7 @@
 // A node main reaches for the host, seen as the JSON-RPC provider the ENS resolver reads through. The resolver asks for two things of a
 // node: the newest block it has (to pin the rest of the resolution to) and `eth_call`; each becomes a call of `ETH_NET_0_1_READONLY`,
-// and the node's answer becomes what a JSON-RPC server answers, a revert included, so the resolver reads a node as it reads any.
+// and the node's answer becomes what a JSON-RPC server answers, a revert included, so the resolver reads a node as it reads any. An EthFS
+// file is read with `eth_getCode` (and `eth_getStorageAt` for a filename's slot), which become the `getCode` and `getStorageAt` of the same code.
 
 import { ResolutionError } from '../resolution/records.js'
 import type { Eip1193Provider, Eip1193Request } from '../ens/eth-net-selection.js'
@@ -81,7 +82,16 @@ export function ethNodeProvider (node: EthNodeProvider, asker: NodeAsker): Eip11
         if (offchainLookup instanceof Uint8Array) throw revertedWith(offchainLookup)
         throw unusable()
       }
-      throw new ResolutionError('unavailable', `a name is read from a node with eth_getBlockByNumber and eth_call, not ${method}`)
+      if (method === 'eth_getCode' || method === 'eth_getStorageAt') {
+        const wanted = method === 'eth_getCode' ? 1 : 2
+        const named = params.slice(0, wanted)
+        if (named.length !== wanted || named.some((each) => typeof each !== 'string')) throw unusable()
+        const block = params[wanted]
+        const answer = await ask(method === 'eth_getCode' ? 'getCode' : 'getStorageAt', [...named, typeof block === 'string' ? block : 'latest'], request)
+        if (!(answer instanceof Uint8Array)) throw unusable()
+        return hexOf(answer)
+      }
+      throw new ResolutionError('unavailable', `a node is read with eth_getBlockByNumber, eth_call, eth_getCode and eth_getStorageAt, not ${method}`)
     }
   }
 }

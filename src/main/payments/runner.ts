@@ -5,7 +5,7 @@
 // The paying tab is a live tab of this launch only and is never written: after a restart, and whenever the tab is gone, a signature
 // that is due is asked over the wallet's activity page.
 import { randomBytes } from 'node:crypto'
-import { isConfirmedPayment } from './confirmed-payment.js'
+import { isConfirmedPayment, storedPaymentOf } from './confirmed-payment.js'
 import type { ConfirmedPayment } from './confirmed-payment.js'
 import { AddressHeldError, confirmedLeg, LegError, RefundAccountError, UnresolvedSendError } from './executors/executor.js'
 import { forPayment } from './executors/payment-scope.js'
@@ -17,11 +17,12 @@ import { eventForPhase, isFinishedState, step } from './leg-states.js'
 import type { RunEvent, RunState } from './leg-states.js'
 import { prepareLater, stopOfWaitingLeg } from './prepare-later.js'
 import { isTriedSend, paymentsViewOf } from './payments-view.js'
+import type { FeeWait } from './payments-view.js'
+import { feeStopOf } from './runner-fee-stop.js'
 import { problemsOf } from './runner-problems.js'
-import { fireAt, afterMs } from './runner-timers.js'
+import { fireAt, afterMs } from './deadline-timer.js'
 import { adoptEnded, createSwapWatch, isEnded, letGo, recordAfterEnd, refusalLine, refusedAs, roomFor } from './runner-watch.js'
 import type { Problem } from './runner-problems.js'
-import { storedPaymentOf } from './stored-payment.js'
 import type { BeginResult, PaymentRunner, RunnerDeps } from './runner-types.js'
 
 export { confirmedPayment, isConfirmedPayment } from './confirmed-payment.js'
@@ -51,6 +52,9 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
   const addressWaits = new Set<string>()
   /** The Account a parked refund waits for, by payment id, when the swap kept its name. */
   const refundAccounts = new Map<string, string>()
+  /** Why a payment parked for its network fee waits, and what ends a parked payment at its site's deadline, by payment id. */
+  const feeWaits = new Map<string, FeeWait>()
+  const lapses = new Map<string, () => void>()
   const slow = new Set<string>()
   const tabs = new Map<string, number>()
   const drivers = new Map<string, Promise<void>>()
@@ -101,14 +105,40 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
 
   function park (id: string, reason: StopReason): Move {
     parked.set(id, reason)
+    armLapse(id)
     changed()
     return 'parked'
+  }
+
+  /** A payment parked before its signature is ended when the site stops accepting it, not left to wait for an asking that could only end it. */
+  function armLapse (id: string): void {
+    disarmLapse(id)
+    const payment = find(id)
+    const state = payment?.legs.find((leg) => !isFinishedState(leg.state))?.state
+    if (payment?.deadlineAt === undefined || (state !== 'quoted' && state !== 'awaiting-signature')) return
+    lapses.set(id, fireAt(deps, payment.deadlineAt, () => { lapse(id) }))
+  }
+
+  function disarmLapse (id: string): void {
+    lapses.get(id)?.()
+    lapses.delete(id)
+  }
+
+  function lapse (id: string): void {
+    const payment = find(id)
+    const at = payment?.legs.findIndex((leg) => !isFinishedState(leg.state)) ?? -1
+    lapses.delete(id)
+    if (payment === undefined || at === -1 || !parked.has(id) || drivers.has(id)) return
+    end(payment, at, 'wait-lapsed')
+    settle(find(id) as StoredPayment)
   }
 
   function remove (id: string): void {
     payments = payments.filter((payment) => payment.id !== id)
     parked.delete(id)
     refundAccounts.delete(id)
+    feeWaits.delete(id)
+    disarmLapse(id)
     slow.delete(id)
     tabs.delete(id)
     store.write(payments, unreadable)
@@ -126,6 +156,8 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
     parked.delete(payment.id)
     addressWaits.delete(payment.id)
     refundAccounts.delete(payment.id)
+    feeWaits.delete(payment.id)
+    disarmLapse(payment.id)
     slow.delete(payment.id)
     const after = recordAfterEnd(payment, isPaid(payment))
     if (after === 'late') log(`[payments] payment ${payment.id} was paid after the site was told it had failed: it stays in the panel until it is dismissed`)
@@ -225,10 +257,17 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
       }
       switch (error instanceof LegError ? error.kind : 'unavailable') {
         case 'declined': return end(payment, at, 'rejected', 'rejected')
-        case 'refused':
+        case 'refused': {
           // An earlier send from the address that may still be mined stopped this payment: the kept legs are read at once, so that a send the network now shows goes on.
-          if (error instanceof UnresolvedSendError) watching.nudge()
-          return end(payment, at, refusedAs(error, payment, at, log))
+          if (error instanceof UnresolvedSendError) { watching.nudge(); return end(payment, at, refusedAs(error, payment.id, log)) }
+          // A fee the address cannot cover, or one that cannot be read or is above what Orivon pays, is told as that, and the words an executor gave reach the log (and orivon://report).
+          const fee = feeStopOf(error, payment, at)
+          if (fee === undefined) return end(payment, at, refusedAs(error, payment.id, log))
+          log(fee.log)
+          if ('end' in fee) return end(payment, at, fee.end)
+          feeWaits.set(payment.id, fee.wait)
+          return park(payment.id, 'fee-not-covered')
+        }
         case 'cancelled': return at === 0 ? end(payment, at, 'interrupted') : park(payment.id, 'waiting-signature')
         case 'unavailable': return tries < MAX_TRIES ? 'retry' : at === 0 ? end(payment, at, 'network-failed') : park(payment.id, 'waiting-signature')
       }
@@ -356,6 +395,8 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
     if (drivers.has(id) || aborter.signal.aborted) return
     parked.delete(id)
     refundAccounts.delete(id)
+    feeWaits.delete(id)
+    disarmLapse(id)
     const running = drive(id).catch((error: unknown) => { log(`[payments] a payment could not go on: ${String(error)}`) }).finally(() => { drivers.delete(id); halts.delete(id); changed() })
     drivers.set(id, running)
   }
@@ -429,10 +470,12 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
   return {
     begin,
     resume,
-    view: () => paymentsViewOf(payments, { parked, unreadable, accounts: refundAccounts, waiting: addressWaits }),
+    view: () => paymentsViewOf(payments, { parked, unreadable, accounts: refundAccounts, waiting: addressWaits, feeWaits, now: deps.now() }),
     askAgain (id) {
       if (inert || !parked.has(id) || drivers.has(id) || find(id) === undefined) return false
       start(id)
+      // Told at once that it is asked for again: the panel stops offering the button, and the tab it is asked on is held again before the sheet comes.
+      changed()
       return true
     },
     dismiss (id) {
@@ -461,7 +504,6 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
       return () => { listeners.delete(listener) }
     },
     settled: async () => { while (drivers.size > 0 || watching.reading() !== undefined) await Promise.all([...drivers.values(), ...(watching.reading() === undefined ? [] : [watching.reading()])]) },
-    stop: () => { aborter.abort(); watching.stop() }
+    stop: () => { aborter.abort(); watching.stop(); for (const cancel of lapses.values()) cancel(); lapses.clear() }
   }
 }
-

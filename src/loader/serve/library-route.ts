@@ -85,7 +85,7 @@ export function createLibraryRoutes (storage: LoaderStorage, origin: string, man
     }
     if (hashed === undefined) return undefined
     if (hashed !== ref.sha256) {
-      await source.markUnusable(ref.sha256).catch(() => {})
+      await source.markUnusable(ref.sha256, shared.identity).catch(() => {})
       return undefined
     }
     return shared.identity

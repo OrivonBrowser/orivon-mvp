@@ -8,6 +8,7 @@ import type { IntegrationType } from '../../contracts/index.js'
 import { SHA256_PATTERN } from '../../libraries/library-ref.js'
 import { NO_LIBRARIES_STATUS } from '../libraries/library-rows.js'
 import type { LibrariesFacts } from '../libraries/library-rows.js'
+import { NoRoomToProtect } from '../libraries/library-store.js'
 import { backToBuiltIn, makeDefault, move, moveInList, replaceActive, setState } from '../../integrations/registry-edit.js'
 import type { RegistryEdit, RegistryReplacement } from '../../integrations/registry-edit.js'
 import { DEFAULTED_TYPES, ENTRY_STATES, findEntry, groupOf, isWidgetKey } from '../../integrations/registry-model.js'
@@ -31,8 +32,11 @@ import { typeWords } from './install-refusals.js'
 import { integrationNotes, integrationProblem } from './integration-problems.js'
 import { forgetHandler, sweepIdleChoices } from './link-scheme-rows.js'
 import { isVerifiedImplementation } from '../../integrations/grant-record.js'
+import { withMarks } from './integration-marks.js'
+import type { MarkFacts } from './integration-marks.js'
 import { defaultHealth, pageList, withBlockLists, withVerified } from './page-rows.js'
 import type { BlockListFacts, ModuleFacts } from './page-rows.js'
+import type { UsesBrowser, UsesSource } from './uses-facts.js'
 
 /** The longest id and key the registry takes (`registry-edit.ts` and `entry-codec.ts` bound them the same). */
 const MAX_ID_LENGTH = 1024
@@ -103,8 +107,12 @@ export interface IntegrationsDomainDeps {
   readonly libraries?: LibrariesFacts
   /** The rules a person sets for each payment type. Without it the Payments list has none. */
   readonly paymentRules?: PaymentRulesSettings
+  /** The icons the offering sites gave the installed rows, vetted: row id to `data:` URL. Without it every installed row is drawn with its letter tile. */
+  readonly iconsOf?: (entries: readonly IntegrationEntry[]) => Promise<ReadonlyMap<string, string>>
   /** The per-provider switch "Use its block list". `set` answers whether the setting took it. Without it the rows have no switch. */
   readonly scoreFilters?: BlockListFacts & { readonly set: (id: string, on: boolean) => boolean }
+  /** What the Web3 Score providers say of each integration, as the mark its row wears. Without it the rows wear none. */
+  readonly marks?: MarkFacts
 }
 
 interface Request {
@@ -151,11 +159,29 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
     return result.ok ? { ok: true } : reply(result.reason)
   }
 
+  /** The icons of the installed rows; a failure to read one is a row drawn with its tile, never a list that does not come. */
+  const iconsOf = async (entries: readonly IntegrationEntry[]): Promise<ReadonlyMap<string, string>> => {
+    try {
+      return await deps.iconsOf?.(entries) ?? new Map()
+    } catch (error) {
+      console.warn(`[integrations] the icons of the installed rows were not read: ${String(error)}`)
+      return new Map()
+    }
+  }
+
   /** A row the page names by its id and key; the registry refuses one that is not there. */
   const refOf = (request: Request): { id: string, key: string } | undefined =>
     isText(request.id, MAX_ID_LENGTH) && isText(request.key, MAX_KEY_LENGTH) ? { id: request.id, key: request.key } : undefined
 
   const turnedOff = (row: IntegrationEntry): boolean => deps.revocationOf?.(row) !== undefined
+
+  /** What the list reads to say who answers each row's uses: the same record and facts the page of one integration reads. */
+  const browser: UsesBrowser = {
+    ...(deps.detail?.skipped === undefined ? {} : { skipped: deps.detail.skipped }),
+    ...(deps.detail?.isCoreAnswered === undefined ? {} : { isCoreAnswered: deps.detail.isCoreAnswered }),
+    ...(deps.revocationOf === undefined ? {} : { revocationOf: deps.revocationOf })
+  }
+  const usesSource: UsesSource = { grantOf: (row) => row.principal === undefined ? undefined : service.grants.get(row.principal), browser }
 
   function makeDefaultOf (request: Request): DomainReply {
     const ref = refOf(request)
@@ -184,7 +210,7 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
   }
 
   const domain: InternalDomain = {
-    pages: ['integrations'],
+    pages: ['settings'],
     handle: async (command, caller) => {
       const request = (typeof command === 'object' && command !== null ? command : {}) as Request
       switch (request.type) {
@@ -199,9 +225,18 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
         case 'list': {
           const entries = service.entries()
           const verified = new Set(entries.filter((row) => row.principal !== undefined && isVerifiedImplementation(service.grants.get(row.principal)?.conformance)).map((row) => row.id))
-          const listed = withVerified(pageList(entries, deps.modules, deps.healthOf ?? defaultHealth, deps.revocationOf), (id) => verified.has(id))
+          const listed = withVerified(pageList(entries, deps.modules, deps.healthOf ?? defaultHealth, deps.revocationOf, usesSource), (id) => verified.has(id))
+          const marked = deps.marks === undefined ? listed : withMarks(listed, entries, deps.marks)
           const blocked = service.blockedFiles()
-          return { ...(deps.scoreFilters === undefined ? listed : withBlockLists(listed, deps.scoreFilters)), ...(deps.scoreMix === undefined ? {} : { scoreMix: deps.scoreMix.get() }), ...(blocked.length === 0 ? {} : { blocked: blockedWords(blocked), blockedFiles: service.blockedItems().map((item) => ({ ...item, canShow: deps.showFile !== undefined })) }) }
+          const aside = service.setAsideFiles()
+          const icons = await iconsOf(entries)
+          return {
+            ...(deps.scoreFilters === undefined ? marked : withBlockLists(marked, deps.scoreFilters)),
+            ...(deps.scoreMix === undefined ? {} : { scoreMix: deps.scoreMix.get() }),
+            ...(icons.size === 0 ? {} : { icons: Object.fromEntries(icons) }),
+            ...(blocked.length === 0 ? {} : { blocked: blockedWords(blocked), blockedFiles: service.blockedItems().map((item) => ({ ...item, canShow: deps.showFile !== undefined })) }),
+            ...(aside.length === 0 ? {} : { setAside: aside.map((each) => ({ ...each, canShow: deps.showFile !== undefined })) })
+          }
         }
         case 'setScoreMix': {
           if (typeof request.on !== 'boolean') return INVALID
@@ -326,7 +361,8 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
           const result = await deps.remove(request.id)
           if (result.ok) return { ok: true }
           if (result.reason === 'unavailable') return { ok: false, reason: 'unavailable' }
-          return result.reason === 'unknown' ? reply('unknown-entry') : { ok: false, reason: result.reason }
+          // `words` are set for a refusal a blocked file caused: they say which file and, for a row held for this run only, when it goes.
+          return result.reason === 'unknown' ? reply('unknown-entry') : { ok: false, reason: result.reason, ...('words' in result && result.words !== undefined ? { detail: result.words } : {}) }
         }
         case 'installFrom': {
           if (!isText(request.address, MAX_ADDRESS_LENGTH)) return INVALID
@@ -359,8 +395,9 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
           if (typeof request.sha256 !== 'string' || !SHA256_PATTERN.test(request.sha256)) return INVALID
           if (service.privateSession) return reply('private-session')
           if (deps.libraries === undefined) return { ok: false, reason: 'unavailable' }
-          // The store rejects, having changed nothing, when it cannot write the list that keeps the copies beside it safe.
-          const removed = await deps.libraries.remove(request.sha256).catch(() => undefined)
+          // The store rejects, having changed nothing, when it cannot write the list that keeps the copies beside it safe; for want of room, the page says how to make some.
+          const removed = await deps.libraries.remove(request.sha256).catch((error: unknown) => error instanceof NoRoomToProtect ? 'no-room' as const : undefined)
+          if (removed === 'no-room') return { ok: false, reason: 'no-room' }
           return removed === undefined ? reply('not-saved') : removed ? { ok: true } : reply('unknown-entry')
         }
         case 'removeUnlistedLibraries': {
@@ -412,11 +449,27 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
           deps.openReport(problemReportPath(note), caller)
           return { ok: true }
         }
+        case 'armNewList': {
+          if (!isBlockedFile(request.file)) return INVALID
+          return service.armNewList(request.file, (deps.now ?? Date.now)()) ? { ok: true } : reply('wrong-state')
+        }
+        case 'cancelNewList':
+          service.cancelNewList()
+          return { ok: true }
         case 'startNewList': {
           if (!isBlockedFile(request.file)) return INVALID
           const done = service.startNewList(request.file, (deps.now ?? Date.now)())
           if (done.ok) return { ok: true, movedTo: done.movedTo }
           return done.reason === 'not-blocked' ? { ok: false, reason: 'wrong-state', detail: done.detail } : { ok: false, reason: 'failed', detail: done.detail }
+        }
+        case 'showSetAside': {
+          if (typeof request.name !== 'string') return INVALID
+          if (deps.showFile === undefined) return { ok: false, reason: 'unavailable' }
+          // The page names the file it was told of; main knows whether the folder holds it and where.
+          const path = service.setAsidePath(request.name)
+          if (path === undefined) return reply('wrong-state')
+          deps.showFile(path)
+          return { ok: true }
         }
         case 'showBlockedFile': {
           if (!isBlockedFile(request.file)) return INVALID

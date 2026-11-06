@@ -4,7 +4,7 @@ import type { Leg } from '../../../payments/types.js'
 import { AMOUNTS_CHANGED_WORDS, DEADLINE_PASSED_WORDS, KEPT_FULL_WORDS, NO_ROUTE_WORDS, NOT_PREPARED_WORDS, NOT_READY_WORDS, NOT_STARTED_WORDS, PRICE_CHANGED_WORDS, REFRESH_MARGIN_MS, TOO_LATE_WORDS } from '../ask-payment.js'
 import { ADDRESS_WAIT_NOW } from '../payments-view.js'
 import type { ConfirmedPayment } from '../runner.js'
-import { NOW, SITE, PAYEE, OWN, ETH, USDC, DAI, hop, setup, NEVER_CUSTODIAL, asked } from './ask-payment-rig.js'
+import { NOW, SITE, PAYEE, OWN, ETH, USDC, DAI, hop, setup, NEVER_CUSTODIAL, asked, PAYING_WORDS } from './ask-payment-rig.js'
 import type { Opened, Ready } from './ask-payment-rig.js'
 
 describe('the rows of the sheet', () => {
@@ -73,7 +73,7 @@ describe('the rows of the sheet', () => {
     const made = setup({ holdings: 0n })
     const { result } = await asked(made)
     expect(made.bodyOf().routes).toEqual([])
-    expect(made.bodyOf().notice).toBe('Nothing you hold can pay this right now.')
+    expect(made.bodyOf().notice).toBe(`Nothing you hold can pay this right now. ${PAYING_WORDS}`)
     made.opens[0]?.answer('reject')
     await result
   })
@@ -439,6 +439,31 @@ describe('the tab\'s hold', () => {
     made.state.status = 'stopped'
     made.changes.forEach((listener) => { listener() })
     expect(made.holds[0]?.released).toBe(1)
+  })
+
+  it('is free while the runner has a step waiting for something else than a signature on this tab, and is held again when the payment goes on', async () => {
+    const made = setup()
+    made.state.ends = true
+    const { result, pay } = await asked(made)
+    ;(made.opens[0] as Opened).payment.pay(pay)
+    made.opens[0]?.answer('confirm')
+    await result
+    made.state.status = 'waiting'
+    made.state.icon = 'waiting'
+    made.changes.forEach((listener) => { listener() })
+    expect(made.holds.map((hold) => hold.released)).toEqual([1])
+    made.changes.forEach((listener) => { listener() })
+    expect(made.holds).toHaveLength(1)
+    made.state.status = 'running'
+    made.state.icon = 'asking'
+    made.changes.forEach((listener) => { listener() })
+    expect(made.holds.map((hold) => hold.released)).toEqual([1, 0])
+    made.changes.forEach((listener) => { listener() })
+    expect(made.holds).toHaveLength(2)
+    made.state.status = 'stopped'
+    made.changes.forEach((listener) => { listener() })
+    expect(made.holds.map((hold) => hold.released)).toEqual([1, 1])
+    expect(made.changes).toEqual([])
   })
 
   it('draws no sheet again over a document that replaced the asking one, however the page came to it', async () => {

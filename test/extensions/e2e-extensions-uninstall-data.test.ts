@@ -1,5 +1,5 @@
 // What an extension keeps is removed with it: chrome.storage and the page's own localStorage are
-// there before the extension is removed on the Extensions view of orivon://integrations, gone after, and an install of the
+// there before the extension is removed on the Extensions view of orivon://settings/integrations, gone after, and an install of the
 // same extension afterwards (the same id) starts empty.
 //
 // Run with `npm run test:e2e`, or directly:

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { ResolutionError } from '../../../resolution/records.js'
-import { bootstrapFetchFailed, bootstrapMissing, clockBehind, heliosError, outOfSync } from '../helios-errors.js'
+import { bootstrapFetchFailed, bootstrapMissing, clockBehind, heliosError, outOfSync, syncWords } from '../helios-errors.js'
 
 describe('heliosError', () => {
   it("turns a revert into the shape viem reads revert data from, so OffchainLookup is seen", () => {
@@ -98,5 +98,15 @@ describe('bootstrapFetchFailed', () => {
     ['nothing', '']
   ])('does not take %s for it', (_name, text) => {
     expect(bootstrapFetchFailed(new Error(text))).toBe(false)
+  })
+})
+
+describe('syncWords', () => {
+  it('says the client is starting before it has begun to sync', () => {
+    expect(syncWords('starting')).toBe('Starting Helios, the Ethereum light client')
+  })
+
+  it('says it is syncing, claims no progress, and counts no seconds that the screen would show frozen', () => {
+    expect(syncWords('syncing')).toBe('Helios is syncing with the Ethereum network')
   })
 })

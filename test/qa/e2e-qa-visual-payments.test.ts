@@ -1,5 +1,5 @@
 // Visual QA of the payments in progress: the wallet popover with its "Payments in progress" line and the page behind it (a lock whose
-// refund is due and was answered no, with the Ask again button; a Bitcoin send that may still arrive, whose Dismiss asks for a second press), and the card on orivon://integrations/health for a saved payment the
+// refund is due and was answered no, with the Ask again button; a Bitcoin send that may still arrive, whose Dismiss asks for a second press), and the card on orivon://settings/integrations/health for a saved payment the
 // browser could not read, and the payment sheet of orivon.pay: the routes ranked with one dimmed for the person's rule, a route's steps opened, the
 // signature of the first step, the state with no route that meets the rule, and the sheet of a page whose files a plain-HTTP server sent, which
 // wears the red Unprotected mark and asks for two presses. Light and dark, audited, compared with a machine-local pixel baseline and written to qa-artifacts/latest/states/
@@ -183,7 +183,7 @@ for (const scheme of SCHEMES) {
     }
   }, QA_TEST_TIMEOUT_MS)
 
-  it(`orivon://integrations/health has a card for the direct transfer when a saved payment could not be read (${scheme})`, async () => {
+  it(`orivon://settings/integrations/health has a card for the direct transfer when a saved payment could not be read (${scheme})`, async () => {
     const { app, chrome } = await launchShell({
       scheme,
       seedProfile: async (dir: string) => {
@@ -195,11 +195,11 @@ for (const scheme of SCHEMES) {
       await runPhase('visual state of the Health view with a payment that could not be read', async (check) => {
         const page = await openIntegrations(app, chrome, '/health')
         check('the direct transfer has a card', await waitFor(async () => (await page.locator('.health-card[data-id="builtin:direct-transfer"]').count()) === 1, 30_000))
-        await page.evaluate(() => { window.scrollTo(0, 0) })
+        await page.evaluate(() => { document.querySelector('.content')?.scrollTo(0, 0) })
         await page.mouse.move(1270, 20)
         await state(check, app, `payments-health-unreadable-${scheme}`, {
-          expected: 'orivon://integrations/health is open with "Health" selected and an amber dot after its name. A framed card is named "Direct transfer (built in)" with a small grey line "Payment · Built in", and its status line reads "Failing: a payment is stuck: a saved payment could not be read" (the first word may be set apart from the rest) followed by a small grey "since" and a clock time, with the small buttons "Details" and "Report this problem". Other built-in integrations may have cards of their own. Cards share the same left and right edges, the words wrap inside the card and nothing overlaps or is cut.',
-          action: 'Started a profile whose saved payments file holds one record the browser cannot read, and opened orivon://integrations/health.',
+          expected: 'orivon://settings/integrations/health is open with "Health" selected and an amber dot after its name. A framed card is named "Direct transfer (built in)" with a small grey line "Payment · Built in", and its status line reads "Failing: a payment is stuck: a saved payment could not be read" (the first word may be set apart from the rest) followed by a small grey "since" and a clock time, with the small buttons "Details" and "Report this problem". Other built-in integrations may have cards of their own. Cards share the same left and right edges, the words wrap inside the card and nothing overlaps or is cut.',
+          action: 'Started a profile whose saved payments file holds one record the browser cannot read, and opened orivon://settings/integrations/health.',
           ignore: [SINCE_TIME]
         })
       })

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
+import { ORDER_HELD_WORDS } from '../../integrations/blocked-lists.js'
 import { createNewTabWidgets, NEWTAB_WIDGET_LIMIT } from '../newtab-widgets.js'
 import type { NewTabWidgetCommand, NewTabWidgetList } from '../newtab-widgets.js'
 import { addedWidgets } from '../widget-entries.js'
@@ -10,7 +11,7 @@ const TAB = { name: 'the new tab' }
 const WEATHER_ID = `${WIDGET_SITE}#widget:weather`
 const CLOCK_ID = `${WIDGET_SITE}#widget:clock`
 
-function rig (rows: IntegrationEntry[] = [widgetRow(WEATHER), widgetRow(CLOCK)], privateSession = false) {
+function rig (rows: IntegrationEntry[] = [widgetRow(WEATHER), widgetRow(CLOCK)], privateSession = false, unreadable = false) {
   let current = rows
   const calls: unknown[][] = []
   const removed: string[] = []
@@ -29,9 +30,11 @@ function rig (rows: IntegrationEntry[] = [widgetRow(WEATHER), widgetRow(CLOCK)],
       change: (edit) => {
         const result = edit(current)
         if (!result.ok) return result
+        if (unreadable) return { ok: false, reason: 'list-unreadable' }
         current = [...result.entries]
         return result
-      }
+      },
+      wouldRefuse: (edit) => edit(current).ok && unreadable ? 'list-unreadable' : undefined
     },
     remove: async (id) => { removed.push(id); current = current.filter((row) => row.id !== id) }
   })
@@ -94,7 +97,7 @@ describe('placing a widget in the new tab', () => {
     const widgets = createNewTabWidgets({
       widgets: () => addedWidgets([widgetRow(CLOCK)], false),
       placer: { place: () => { throw new Error('too many widgets in this page') }, move: () => { throw new Error('no') }, remove: () => { throw new Error('no') } },
-      integrations: { privateSession: false, onChange: () => () => {}, change: () => ({ ok: true, entries: [] }) },
+      integrations: { privateSession: false, onChange: () => () => {}, change: () => ({ ok: true, entries: [] }), wouldRefuse: () => undefined },
       remove: () => undefined
     })
     expect(await widgets.answer({ type: 'placeWidget', id: CLOCK_ID, x: 0, y: 0, width: 300, height: 180 }, TAB)).toBeNull()
@@ -129,6 +132,22 @@ describe('moving and removing a widget from the new tab', () => {
       { type: 'shiftWidget', id: WEATHER_ID, by: 'down' }, { type: 'shiftWidget', id: 'builtin:newtab', by: 1 }, { type: 'shiftWidget', id: 5, by: 1 }
     ] as unknown as NewTabWidgetCommand[]) await ask(command)
     expect(await order(ask)).toEqual(['Weather', 'Clock'])
+  })
+
+  it('tells the page the order is held while a file of the integrations cannot be used, and moves nothing when it is asked to', async () => {
+    const { ask } = rig(undefined, false, true)
+    const list = await ask({ type: 'getWidgets' }) as NewTabWidgetList
+    expect(list.orderHeld).toBe(ORDER_HELD_WORDS)
+    expect(ORDER_HELD_WORDS).toContain('Integrations, Health says how')
+    const after = await ask({ type: 'shiftWidget', id: WEATHER_ID, by: 1 }) as NewTabWidgetList
+    expect(after.widgets.map((widget) => widget.name)).toEqual(['Weather', 'Clock'])
+    expect(after.orderHeld).toBe(ORDER_HELD_WORDS)
+  })
+
+  it('says nothing of the order while it can be changed, in a private window, or with no widget to move past', async () => {
+    expect(((await rig().ask({ type: 'getWidgets' })) as NewTabWidgetList).orderHeld).toBeUndefined()
+    expect(((await rig(undefined, true, true).ask({ type: 'getWidgets' })) as NewTabWidgetList).orderHeld).toBeUndefined()
+    expect(((await rig([widgetRow(WEATHER)], false, true).ask({ type: 'getWidgets' })) as NewTabWidgetList).orderHeld).toBeUndefined()
   })
 
   it('removes a widget by its id through the removal the Integrations page uses', async () => {

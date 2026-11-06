@@ -218,6 +218,6 @@ describe('Delete of a site whose integrations cannot be removed because a file o
     expect(providedBy(made.integrations, ORIGIN)).toHaveLength(3)
     const told = report.ok ? [] : report.later ?? []
     expect(told.join(' ')).not.toContain('Try again')
-    expect(told.join(' ')).toContain('Start with a new list')
+    expect(told.join(' ')).toContain('Integrations, Health says how')
   })
 })

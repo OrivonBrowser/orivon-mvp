@@ -1,29 +1,46 @@
-# `src/renderer/pages/integrations/`: the `orivon://integrations` page
+# `src/renderer/pages/integrations/`: the Integrations section of Settings
 
-**What lives here.** The page's renderer side: a sidebar of types with how many integrations each holds, and the list of
-the type the address names. `main.ts` draws the header, the sidebar and the current view, `router.ts` turns an address
-(`/`, `/type/<type>`, `/entry/<id>`, `/health`, `/loading`) into a place and back, `state.ts` holds what main last sent,
+**What lives here.** The renderer side of the Integrations section of Settings (`orivon://settings/integrations`): the list of
+the type the address names, and the places the section lists in Settings' sidebar, each with how many integrations the type holds.
+`main.ts` is `mountIntegrations`, the section's body: it draws the heading with 'Add from a site...' and the current view, and gives
+Settings the list of places (`places.ts`) to draw under the section's name; Settings owns the address, keeps the body across its
+redraws and tells it when back, forward or a link elsewhere in Settings moved the address. `router.ts` turns an address
+(`/integrations`, `/integrations/type/<type>`, `/integrations/entry/<id>`, `/integrations/health`, `/integrations/loading`) into a place and
+back, `section-path.ts` is the section's own path and the conversion to and from what Settings keeps, `state.ts` holds what main last sent,
 `model.ts` is what the views work out from it with no DOM, and `redraw-gate.ts` holds a redraw while a row is being
-dragged. `types.ts` says what a view, an integration's section and a sidebar line are, and `registry.ts` lists them:
-`TYPES`, `SIDEBAR`, `TYPE_VIEWS`, `ENTRY_SECTIONS` and `PAGE_VIEWS`, one line each. `views/` holds the sidebar, the
+dragged. `types.ts` says what a view, an integration's section and a sidebar line are (a line names its glyph, drawn from [`../shared/integration-icons.ts`](../shared/integration-icons.ts) or `../shared/icons.ts`), and `registry.ts` lists them:
+`TYPES`, `SIDEBAR`, `TYPE_VIEWS`, `ENTRY_SECTIONS` and `PAGE_VIEWS`, one line each. `views/` holds the
 generic list of a type (`type-list.ts`), the Scores list with its mixing switch above it (`scores-header.ts`), its row (`row.ts`), 'Add from a site...', the two presses a removal and a way
 back ask for, and the page of one integration (`entry.ts`, with one file for each of its sections in `sections/`, among them the Node runner section of a network node's page, `sections/runner.ts`, which asks main whether the node has one and opens its sheet), the
 Health view (`health.ts`) and the Loading view (`loading.ts`). The Extensions type's views (the list of installed extensions, an extension's details and the keyboard shortcuts) are in [`types/extensions/`](types/extensions/README.md), mounted by one `TYPE_VIEWS` line; its address has places under it (`/type/extension/details?id=`, `/type/extension/shortcuts`), which `router.ts` reads through that folder's router. The words the page puts around what main sends are in
-`entry-words.ts`. The wallet's three types are the generic list with rows of their own (`views/accounts.ts`, `views/crypto.ts`, `views/address-lists.ts`, each a `typeList` with the `RowParts` it needs); `wallet-words.ts` holds their words and the place `orivon://wallet` shows each built-in Account. The Payments list (`views/payments.ts`) draws the payment type's facilitators in the person's order and, under them, the rules for each payment type (`views/payment-rules.ts`, with the DOM-free part in `payment-rules.ts`). An installed Account that declares a panel has one more button, 'Set up' while it lists no account and 'Open' after, on its row and on its own page (`views/account-setup.ts`, `views/sections/setup.ts`); main says whether this window offers it and how many accounts the Account lists, and `openSetup` shows the Account's panel in a sheet over the page. Libraries, a type with no integrations of its own to switch, has its list in `views/libraries.ts` (a row for each shared copy, with the sites that use it and a Remove that takes two presses) and its words in `library-words.ts`, among them what removing a copy does: a Web3site that is kept offline keeps its own file, which is a link to the copy, so the removal takes nothing from it, and the copy is kept again at that site's next load. The main side is
+`entry-words.ts`, and the line every row draws for what it uses (`views/row.ts`, the same under every type's list) is worded by `uses-words.ts`. The wallet's three types are the generic list with rows of their own (`views/accounts.ts`, `views/crypto.ts`, `views/address-lists.ts`, each a `typeList` with the `RowParts` it needs); `wallet-words.ts` holds their words and the place `orivon://wallet` shows each built-in Account. The Payments list (`views/payments.ts`) draws the payment type's facilitators in the person's order and, under them, the rules for each payment type (`views/payment-rules.ts`, with the DOM-free part in `payment-rules.ts`). An installed Account that declares a panel has one more button, 'Set up' while it lists no account and 'Open' after, on its row and on its own page (`views/account-setup.ts`, `views/sections/setup.ts`); main says whether this window offers it and how many accounts the Account lists, and `openSetup` shows the Account's panel in a sheet over the page. Libraries, a type with no integrations of its own to switch, has its list in `views/libraries.ts` (a row for each shared copy, with the sites that use it, a line of its own when main found the copy cannot be used, and a Remove that takes two presses; what Remove all or a Remove did is said once, to a screen reader through `announce`, and the line clears at the next press on the list) and its words in `library-words.ts`, among them what removing a copy does: a Web3site that is kept offline keeps its own file, which is a link to the copy, so the removal takes nothing from it, and the copy is kept again at that site's next load. The main side is
 [`../../../main/integrations/`](../../../main/integrations/)'s `integrations-domain.ts`.
 
 **Tied to Electron, entirely.** A sandboxed page; it reaches main only through the internal bridge.
 
 **What it depends on.** [`../shared/`](../shared/) (the DOM helpers, the vertical drag engine, the row menu, the letter
-tile and `service-icon.ts`, which draws the bundled mark a built-in row names or the tile, the load order table and the kit styles) the list of integration types in [`../../../contracts/integrations.ts`](../../../contracts/integrations.ts), and the rule and payment-type types of [`src/payments/`](../../../payments/) (`rules.ts`, `types.ts`), types only.
+tile and `service-icon.ts`, which draws the bundled mark a built-in row names, the `data:` icon main vetted for an installed row (`iconUrl`, set from the list's `icons` by `withIcons` in `model.ts`) or the tile, the load order table and the kit styles) the list of integration types in [`../../../contracts/integrations.ts`](../../../contracts/integrations.ts), and the rule and payment-type types of [`src/payments/`](../../../payments/) (`rules.ts`, `types.ts`), types only.
 The row and group types in `types.ts` are a copy of the ones in main's `page-rows.ts`, because a page imports types, never
-values, from main; a change to one is made in both.
+values, from main; a change to one is made in both. The one exception is the mark a row carries (`IntegrationMark`): it is a pure type of [`../../../trust/integration-mark.ts`](../../../trust/integration-mark.ts), imported as a type, and `../shared/integration-mark-view.ts` reads it again before it draws a chip between a row's name and its health dot, in a Loading row before its mode, after the name on the card of an extension, or beside the entry's name in its header.
 
 **What it must never import.** `electron`, `node:*`, or a value from [`../../../main/`](../../../main/).
 
 **Owner stream.** `shell`.
 
 ## Design notes
+
+**The section is mounted into Settings, and Settings owns the page.** `mountIntegrations(root, host)` draws once per visit to
+the section and returns what undoes it (the listener on main's events, the arm timer, the view that was on show). It reads the
+place from `host.rest()`, writes it with `host.go` and `host.replace`, hears back, forward and a link elsewhere in Settings
+through `host.onRest`, and scrolls through `host.scrollToTop`; it never reads `location` or `window`, and a view that needs the
+address asks its context (`address()`). Every address a link writes starts with the section's path (`section-path.ts`), so a link
+can be copied and opened in a new tab. The types it lists are given to Settings as places (`host.places`), which Settings draws under
+the section's name, each with the glyph of its line; `Host` and `PlaceLink` in `types.ts` are what it needs, so nothing here imports from Settings.
+
+**The stylesheet applies inside the section's body only.** `style.css` and the Extensions type's files are written inside
+`.integrations-body`, because Settings draws `.layout`, `.row-control` and `.muted` of its own. The container is the section's body
+element, which takes the whole width of the content.
+
 
 **A feature adds a line, not a branch.** A line in the sidebar, a view for a type that needs more than the list, a
 section on an integration's page and a view for Health or Loading are each one entry in `registry.ts`. A type whose rows

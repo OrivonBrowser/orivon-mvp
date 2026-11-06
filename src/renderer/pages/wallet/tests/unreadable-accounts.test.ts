@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { PageState } from '../state.js'
 import type { OrivonInternal } from '../../shared/bridge.js'
-import { asideWords, blockedAccountsWords, refusalWords, sparedKeysWords, unreadableAccountsWords } from '../words.js'
+import { asideWords, blockedAccountsWords, blockedKeysWords, keyAsideWords, refusalWords, sparedKeysWords, unreadableAccountsWords } from '../words.js'
 
 const bridgeAnswering = (list: unknown): OrivonInternal => ({
   request: async (_domain: string, command: { type: string }) => await Promise.resolve(command.type === 'list' ? list : { isPrivate: false, available: true, keyring: true }),
@@ -86,5 +86,35 @@ describe('the keys of Accounts that are no longer installed but are kept', () =>
     expect(sparedKeysWords(1)).toMatch(/^The saved keys of one Account that is no longer installed are kept for now/)
     expect(sparedKeysWords(3)).toMatch(/^The saved keys of 3 Accounts that are no longer installed are kept for now/)
     expect(sparedKeysWords(3)).toMatch(/cannot tell whether they are installed.*Nothing uses them.*add the Account again and then remove it/)
+  })
+})
+
+describe('the file of saved Account keys that is left as it is', () => {
+  it('is read from the list main sends, with the copy that was kept and the copies standing beside it', async () => {
+    const state = new PageState(bridgeAnswering({ accounts: [], keysBlocked: { cause: 'form', copy: 'account-keys.json.unreadable-1' }, keyAsides: ['account-keys.json.unreadable-1'] }))
+    await state.fetch()
+    expect(state.keysBlocked).toEqual({ cause: 'form', copy: 'account-keys.json.unreadable-1' })
+    expect(state.keyAsides).toEqual(['account-keys.json.unreadable-1'])
+    expect(state.blocked).toBeUndefined()
+    for (const odd of [{ cause: 'other' }, 'x', 7, null]) {
+      const other = new PageState(bridgeAnswering({ accounts: [], keysBlocked: odd, keyAsides: 'x' }))
+      await other.fetch()
+      expect(other.keysBlocked).toBeUndefined()
+      expect(other.keyAsides).toEqual([])
+    }
+  })
+
+  it('says it was left as it is, names the copy, that no Account is held to a key, and what setting it aside means; says to restart when it could not be read', () => {
+    const form = blockedKeysWords({ cause: 'form', copy: 'account-keys.json.unreadable-1' }, false)
+    expect(form).toMatch(/not one this version of Orivon can read.*left as it is.*copy was kept.*account-keys\.json\.unreadable-1/)
+    expect(form).toMatch(/every Account is then held to the first key it answers/)
+    expect(blockedKeysWords({ cause: 'form' }, false)).toMatch(/no copy of it could be made/)
+    expect(blockedKeysWords({ cause: 'read' }, false)).toMatch(/could not be read.*Restart Orivon/)
+    expect(blockedKeysWords({ cause: 'form' }, true)).toMatch(/private window.*normal window/)
+  })
+
+  it('names where a file of keys set aside is kept', () => {
+    expect(keyAsideWords(['account-keys.json.unreadable-1'])).toMatch(/kept in the wallet folder of your profile as account-keys\.json\.unreadable-1/)
+    expect(keyAsideWords(['a', 'b'])).toMatch(/^2 files of saved Account keys .* as a, b/)
   })
 })
