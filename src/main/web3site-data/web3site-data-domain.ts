@@ -17,6 +17,12 @@ export interface ProvidedItem {
   readonly typeWords: string
 }
 
+/** A library the site added to the browser, as the Delete question names it. */
+export interface ProvidedLibrary {
+  readonly id: string
+  readonly name: string
+}
+
 export interface SiteDataStatus {
   readonly busy: SiteBusy
   readonly filesFolder: FilesFolderState
@@ -25,8 +31,8 @@ export interface SiteDataStatus {
   readonly providedIntegrations: readonly ProvidedItem[]
   /** The extensions the site carried and the person added: listed and ticked the same way. */
   readonly providedExtensions: readonly ProvidedItem[]
-  /** The names of the libraries the site added: no item of their own, they go with the last of its integrations, and the line after a Delete names them then. */
-  readonly libraries: readonly string[]
+  /** The libraries the site added: no item of their own, they go with the last of its integrations. The question names them, and the Delete releases only the ones it named. */
+  readonly libraries: readonly ProvidedLibrary[]
 }
 
 export type OpenFolderReply = { readonly ok: true } | { readonly ok: false, readonly reason: string }
@@ -43,17 +49,17 @@ export interface Web3siteDataDeps {
   readonly openSite: (origin: string, caller: InternalCaller) => boolean
 }
 
-/** The most ids of either kind a Delete request may name: a site adds a handful, and a larger list is not one the page made. */
+/** The most ids of any kind a Delete request may name: a site adds a handful, and a larger list is not one the page made. */
 const MAX_CHOSEN = 256
 
 const idsOf = (value: unknown): string[] =>
   Array.isArray(value) ? value.filter((id): id is string => typeof id === 'string' && id.length <= 2048).slice(0, MAX_CHOSEN) : []
 
-/** What a Delete request ticked. Anything unreadable ticks nothing, which keeps every item. */
+/** What a Delete request ticked, and the libraries it showed. Anything unreadable ticks nothing, which keeps every item and every library. */
 export function choiceOf (value: unknown): DeleteChoice {
   if (typeof value !== 'object' || value === null) return KEEP_ALL
-  const { integrations, extensions } = value as { integrations?: unknown, extensions?: unknown }
-  return { integrations: idsOf(integrations), extensions: idsOf(extensions) }
+  const { integrations, extensions, libraries } = value as { integrations?: unknown, extensions?: unknown, libraries?: unknown }
+  return { integrations: idsOf(integrations), extensions: idsOf(extensions), libraries: idsOf(libraries) }
 }
 
 export function web3siteDataDomain (deps: Web3siteDataDeps): InternalDomain {

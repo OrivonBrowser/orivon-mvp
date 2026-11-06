@@ -10,12 +10,12 @@ import { setupButton } from './account-setup.js'
 import { switchCell } from './row.js'
 import { typeList } from './type-list.js'
 
-function manageButton (row: IntegrationRow, ctx: PageContext): HTMLElement | null {
+function manageButton (row: IntegrationRow, ctx: PageContext, focusPlace: string = rowKey(row)): HTMLElement | null {
   const place = walletPlace(row)
   if (place === undefined) return null
   const button = h('button', { className: 'btn small', type: 'button', textContent: MANAGE_WORDS, onclick: () => { ctx.openPage('wallet', place) } })
   button.setAttribute('aria-label', `${MANAGE_WORDS}: ${row.name}`)
-  button.dataset['focus'] = `${rowKey(row)}:manage`
+  button.dataset['focus'] = `${focusPlace}:manage`
   return button
 }
 
@@ -35,7 +35,7 @@ export function unavailableAccount (ctx: PageContext): HTMLElement | null {
 
 export const accountsView: TypeView = typeList({
   words: rowWords,
-  control: (row, _group, ctx) => [manageButton(row, ctx), setupButton(row, ctx), switchCell(row, ctx)],
+  control: (row, _group, ctx, place) => [manageButton(row, ctx, place), setupButton(row, ctx, place), switchCell(row, ctx, place)],
   controlWidth: 176,
   lead: unavailableAccount
 })

@@ -247,6 +247,14 @@
                 "kind": "string",
                 "maxLength": 24
               }
+            },
+            "agreedBy": {
+              "kind": "array",
+              "maxItems": 8,
+              "items": {
+                "kind": "string",
+                "maxLength": 64
+              }
             }
           }
         }

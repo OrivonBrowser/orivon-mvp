@@ -230,6 +230,7 @@ describe('strikes', () => {
       expect(failingWords({ since: 0, strikes: 3, kind: 'deadline' })).toBe('did not answer 3 times')
       expect(failingWords({ since: 0, strikes: 3, kind: 'malformed' })).toBe('answered in a shape the standard does not allow 3 times')
       expect(failingWords({ since: 0, strikes: 3, kind: 'crash' })).toBe('stopped 3 times')
+      expect(failingWords({ since: 0, strikes: 3, kind: 'disagreement' })).toBe('the operators differed on the vault 3 times')
       expect(failingWords({ since: 0, strikes: 3, kind: 'mixed' })).toBe('failed 3 times')
     })
 

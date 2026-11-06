@@ -4,7 +4,8 @@
 
 import type { NewBuiltIn } from '../../integrations/registry-edit.js'
 import { BOLTZ_ENDPOINT } from '../../payments/clients/boltz.js'
-import { THORNODE_ENDPOINT } from '../../payments/clients/thornode.js'
+import { THORNODE_OPERATORS } from '../../payments/clients/thornode-operators.js'
+import type { ThornodeOperator } from '../../payments/clients/thornode-operators.js'
 import type { WebFetch } from '../../protocols/gateways/allowlisted-fetch.js'
 import type { TunnelKind } from '../route/route-state.js'
 import type { ConnectionRating } from '../standards/connection-levels.js'
@@ -14,6 +15,7 @@ import { BOLTZ_NODE_NAME, BOLTZ_PROVIDER_ID, createBoltzProvider } from './boltz
 import { ETHFS_PROVIDER_ID, createEthfsProvider } from './ethfs-node.js'
 import { ESPLORA_NODE_NAME, ESPLORA_PROVIDER_ID, createEsploraProvider } from './esplora-node.js'
 import { THORNODE_NODE_NAME, THORNODE_PROVIDER_ID, createThornodeProvider } from './thornode-node.js'
+import type { NodeReport } from './node-conditions.js'
 import { PRICE_PROVIDER_ID, createPriceProvider } from './price-node.js'
 import type { PriceNodeDeps } from './price-node.js'
 
@@ -30,16 +32,16 @@ export interface NodeSources {
   readonly mayServeTunnelSite: (tunnel: TunnelKind) => boolean
   /** The Esplora servers, in the order they are asked; a test build names its own. */
   readonly esplora: readonly string[]
-  /** The THORNode origin, which a test build replaces; absent, the public one. */
-  readonly thornode?: string
+  /** The THORNode operators, which a test build replaces; absent, the public ones. */
+  readonly thornode?: readonly ThornodeOperator[]
   /** The Boltz origin, which a test build replaces; absent, the public one. */
   readonly boltz?: string
 }
 
 export interface NodeEnvironment extends BuiltinEnvironment, NodeSources, Pick<PriceNodeDeps, 'callInternal'> {
   readonly siteTunnel: (origin: string) => TunnelKind | undefined
-  /** Told whether the node of the row `rowId` answered or could not; absent, nothing is recorded. */
-  readonly report?: (rowId: string) => { readonly answered: () => void, readonly failed: () => void }
+  /** Told whether the node of the row `rowId` answered or could not, and whether its operators agreed; absent, nothing is recorded. */
+  readonly report?: (rowId: string) => NodeReport
 }
 
 /** A node's connection level is Orivon's own, or the one of whichever provider answers `code`'s `group` now, for a node that works through it. */
@@ -63,10 +65,10 @@ const ESPLORA: NetworkNode = {
 
 const THORNODE: NetworkNode = {
   providerId: THORNODE_PROVIDER_ID,
-  row: { builtIn: true, id: THORNODE_NODE_ID, type: 'network-node', key: 'THORNODE_NET_0_1', name: 'THORNode (ninerealms)', provides: ['THORNODE_NET_0_1'], installedAt: 0 },
-  // A public server answers, and nothing checks what it says.
+  row: { builtIn: true, id: THORNODE_NODE_ID, type: 'network-node', key: 'THORNODE_NET_0_1', name: 'THORNode (Nine Realms, Liquify)', provides: ['THORNODE_NET_0_1'], installedAt: 0 },
+  // Public servers answer. The vaults are the one answer cross-checked, between two operators; a quote and a deposit's status are checked by the facilitator.
   rating: { level: 1 },
-  create: ({ report, ...env }) => createThornodeProvider({ ...env, fetch: env.fetchFor(THORNODE_NODE_NAME), endpoint: env.thornode ?? THORNODE_ENDPOINT, ...(report === undefined ? {} : { report: report(THORNODE_NODE_ID) }) })
+  create: ({ report, ...env }) => createThornodeProvider({ ...env, fetch: env.fetchFor(THORNODE_NODE_NAME), operators: env.thornode ?? THORNODE_OPERATORS, ...(report === undefined ? {} : { report: report(THORNODE_NODE_ID) }) })
 }
 
 const BOLTZ: NetworkNode = {

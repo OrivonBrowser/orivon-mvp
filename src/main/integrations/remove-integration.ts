@@ -8,6 +8,7 @@ import type { LiveRegistry } from '../standards/live-registry.js'
 import type { IntegrationBundles } from './integration-bundles.js'
 import type { IntegrationsService } from './integrations-service.js'
 import { isChoiceRow } from './link-scheme-rows.js'
+import type { ReleasesOwed } from './releases-owed.js'
 import type { UpdateKept } from './update-kept.js'
 
 export type RemoveRefusal = 'unknown' | 'built-in' | 'private-session' | 'host-running' | 'not-saved'
@@ -17,8 +18,8 @@ export type RemoveResult =
   | { readonly ok: false, readonly reason: RemoveRefusal }
 
 export interface RemoveDeps {
-  readonly integrations: Pick<IntegrationsService, 'entries' | 'privateSession' | 'uninstall'>
-  readonly bundles: Pick<IntegrationBundles, 'release'>
+  readonly integrations: Pick<IntegrationsService, 'entries' | 'privateSession' | 'loadedWhole' | 'uninstall'>
+  readonly bundles: Pick<IntegrationBundles, 'release' | 'holdsFiles'>
   readonly registry: Pick<LiveRegistry, 'uninstall'>
   readonly use: Pick<BrokerUseMethods, 'forgetPrincipal' | 'forgetCodeEverywhere'>
   /** Stops the integration's host and resolves once it is gone and its storage is cleared. Resolves at once for an integration that has no host. */
@@ -31,14 +32,19 @@ export interface RemoveDeps {
   readonly forgetKept: (principal: Principal) => Promise<void>
   /** The versions of a site the person kept the old one of: forgotten with the last integration of the site. Absent in a build that does not look for updates. */
   readonly updateKept?: Pick<UpdateKept, 'forget'>
+  /** The sites whose release may not have been finished, tried again at the next start. Absent in a build that does not keep the list. */
+  readonly owed?: ReleasesOwed
 }
 
 const refused = (reason: RemoveRefusal): RemoveResult => ({ ok: false, reason })
 
 const refusalOf = (reason: string): RemoveRefusal => reason === 'built-in' ? 'built-in' : reason === 'private-session' ? 'private-session' : reason === 'unknown-entry' ? 'unknown' : 'not-saved'
 
-/** Removes the integration `id` (`<origin>#<declarationId>`). Each step runs only when the ones before it held, and a refusal leaves what was removed to be removed again. */
-export async function removeIntegration (deps: RemoveDeps, id: string): Promise<RemoveResult> {
+/**
+ * Removes the integration `id` (`<origin>#<declarationId>`). Each step runs only when the ones before it held, and a refusal leaves what was removed to be removed again.
+ * `known` is the libraries of the site a Delete was answered for (`releaseIfLast`).
+ */
+export async function removeIntegration (deps: RemoveDeps, id: string, known?: ReadonlySet<string>): Promise<RemoveResult> {
   if (deps.integrations.privateSession) return refused('private-session')
   const first = deps.integrations.entries().find((entry) => entry.id === id)
   if (first === undefined) return refused('unknown')
@@ -48,20 +54,20 @@ export async function removeIntegration (deps: RemoveDeps, id: string): Promise<
   if (first.widget !== undefined) {
     const gone = deps.integrations.uninstall(id)
     if (!gone.ok) return refused(refusalOf(gone.reason))
-    return { ok: true, bundleReleased: first.origin !== undefined && await releaseIfLast(deps, first.origin) === 'released' }
+    return { ok: true, bundleReleased: first.origin !== undefined && await releaseIfLast(deps, first.origin, known) === 'released' }
   }
   const { principal, origin, declaration } = first
   if (principal === undefined || origin === undefined) return refused('unknown')
   deps.refuseStarts(principal)
   try {
-    return await removeHosted(deps, id, principal, origin, declaration)
+    return await removeHosted(deps, id, principal, origin, declaration, known)
   } finally {
     deps.allowStarts(principal)
   }
 }
 
 /** The steps of a removal that begin with the host's end, run with the integration's starts refused. */
-async function removeHosted (deps: RemoveDeps, id: string, principal: Principal, origin: string, declaration: IntegrationEntry['declaration']): Promise<RemoveResult> {
+async function removeHosted (deps: RemoveDeps, id: string, principal: Principal, origin: string, declaration: IntegrationEntry['declaration'], known: ReadonlySet<string> | undefined): Promise<RemoveResult> {
   try {
     await deps.endHost(principal)
   } catch (error) {
@@ -98,57 +104,119 @@ async function removeHosted (deps: RemoveDeps, id: string, principal: Principal,
     keptFilesRemain = true
     console.warn(`[integrations] what ${principal} kept in the IPFS node may remain: ${String(error)}`)
   }
-  return { ok: true, bundleReleased: await releaseIfLast(deps, origin) === 'released', ...(keptFilesRemain ? { keptFilesRemain: true as const } : {}) }
+  return { ok: true, bundleReleased: await releaseIfLast(deps, origin, known) === 'released', ...(keptFilesRemain ? { keptFilesRemain: true as const } : {}) }
 }
 
-/** What `releaseIfLast` found: the site still has an integration here (`stays`), it holds nothing here any more (`released`), or what it
- * left behind could not be removed (`stuck`), so it can be asked again. */
-export type Release = 'stays' | 'released' | 'stuck'
+/**
+ * What `releaseIfLast` found: the site still has an integration here (`stays`), it holds nothing here any more (`released`, also when a library
+ * added since a Delete was answered stays), what it left behind could not be removed and the site is on the list of releases owed, so a start
+ * asks again (`stuck`), or it could not be removed and the site is not on that list, so no start asks again and only a release made later takes
+ * what is left (`unfinished`).
+ */
+export type Release = 'stays' | 'released' | 'stuck' | 'unfinished'
 
 /** The rows of `origin` a Delete accounts for: never a built-in, and never the row that remembers an app chosen for a kind of link, which no Delete lists. */
 const rowsOf = (entries: readonly IntegrationEntry[], origin: string): IntegrationEntry[] => entries.filter((entry) => !entry.builtIn && entry.origin === origin && !isChoiceRow(entry))
 
 /**
- * Whether the site holds anything here that `releaseIfLast` could let go of: a row, or the files it ran from. Read without waiting for a
- * turn, so a Delete of a site that holds nothing never waits for an install that is asking its question.
+ * What a site leaves for `releaseIfLast` to look at: its library rows, or `stays` when it must be left alone: in a private window, and while
+ * it has an integration (it then owes nothing).
  */
-export async function holdsHere (deps: Pick<RemoveDeps, 'integrations'> & { readonly bundles: Pick<IntegrationBundles, 'pinnedHash'> }, origin: string): Promise<boolean> {
-  return rowsOf(deps.integrations.entries(), origin).length > 0 || await deps.bundles.pinnedHash(origin) !== undefined
+function leavings (deps: Pick<RemoveDeps, 'integrations' | 'owed'>, origin: string): IntegrationEntry[] | 'stays' {
+  if (deps.integrations.privateSession) return 'stays'
+  const left = rowsOf(deps.integrations.entries(), origin)
+  if (left.some((entry) => entry.type !== 'library')) {
+    deps.owed?.drop(origin)
+    return 'stays'
+  }
+  return left
 }
 
-/** The sites that hold nothing here but libraries, or the files they ran from (`pinned` names the sites whose bundle is kept): what only a Delete that could not finish leaves behind. */
-export function leftoverOrigins (entries: readonly IntegrationEntry[], pinned: readonly string[] = []): string[] {
-  const origins = new Set([...pinned, ...entries.flatMap((entry) => entry.builtIn || entry.origin === undefined ? [] : [entry.origin])])
-  return [...origins].filter((origin) => rowsOf(entries, origin).every((entry) => entry.type === 'library'))
+/**
+ * The answer for a site that needs no turn: it keeps an integration (`stays`), or holds no row and no files here (`released`); undefined
+ * when only a release can tell. Read without waiting, so a Delete of a site that holds nothing, or keeps an integration, never waits for
+ * an install that is asking its question. A site that holds a library or the folder of its files waits its turn: an install of it in
+ * progress may be about to use them. When the rows were not read whole, a site that seems to hold nothing is left as it is.
+ */
+export async function releaseWithoutTurn (deps: Pick<RemoveDeps, 'integrations' | 'owed'> & { readonly bundles: Pick<IntegrationBundles, 'holdsFiles'> }, origin: string): Promise<Release | undefined> {
+  const left = leavings(deps, origin)
+  if (left === 'stays') return 'stays'
+  if (left.length > 0 || await deps.bundles.holdsFiles(origin)) return undefined
+  if (!deps.integrations.loadedWhole) return 'stays'
+  deps.owed?.drop(origin)
+  return 'released'
+}
+
+/**
+ * Writes `origin` down as owed a release before an install pins files for it, unless it holds a row already: the files are then the site's
+ * to keep, and a library added alone from a site must survive an install of that site that is cut short, so the worst that is left is a
+ * folder. Nothing is written while the rows were not read whole, since a row that was not read may be the site's own. Says whether the site is
+ * on the list because of it, so the install can take the entry back once its files are; an entry that could not be saved is none, and the
+ * files are pinned all the same, since the worst a lost entry leaves is a folder.
+ */
+export function oweBeforePin (deps: Pick<RemoveDeps, 'integrations' | 'owed'>, origin: string): boolean {
+  const owed = deps.owed
+  if (owed === undefined || !deps.integrations.loadedWhole || rowsOf(deps.integrations.entries(), origin).length > 0 || owed.list().includes(origin)) return false
+  return owed.add(origin)
+}
+
+/** Takes the grants and the row of a library off the site; false when either could not be taken. */
+function removeLibrary (deps: Pick<RemoveDeps, 'integrations' | 'use'>, entry: IntegrationEntry): boolean {
+  try {
+    if (entry.principal !== undefined) deps.use.forgetPrincipal(entry.principal)
+  } catch (error) {
+    console.warn(`[integrations] the grants of ${entry.id} could not be removed: ${String(error)}`)
+    return false
+  }
+  return deps.integrations.uninstall(entry.id).ok
 }
 
 /**
  * Lets go of what a site keeps only while it has an integration here, once its last one is gone: its libraries, the files it ran from and
  * the version the person turned down. A widget counts as an integration; the row that remembers an app chosen for a kind of link does not.
- * Nothing is forgotten while something could not be removed. Safe to repeat.
+ * Nothing is forgotten while something could not be removed, and the site is written down as owed a release until it has been made.
+ * Safe to repeat.
+ *
+ * `known` is the libraries of the site a Delete was answered for. A library the site holds that is not among them was added since, by an
+ * install that held the turn first: it is the person's, and it is left. The site is then taken off the list of releases owed before anything
+ * is removed, and is not written down again, since a start would release every library the site holds. A drop that cannot be saved answers
+ * `stuck` and leaves the site on the list, whether or not the rows were read whole; an install refuses while its site cannot come off it, so no
+ * library added since is among what that start releases. When there is no list, or the site cannot be written down, or is not to be, a release
+ * that is cut short answers `unfinished`.
  */
-export async function releaseIfLast (deps: Pick<RemoveDeps, 'integrations' | 'bundles' | 'use' | 'updateKept'>, origin: string): Promise<Release> {
-  if (deps.integrations.privateSession) return 'stays'
-  const left = rowsOf(deps.integrations.entries(), origin)
-  if (left.some((entry) => entry.type !== 'library')) return 'stays'
+export async function releaseIfLast (deps: Pick<RemoveDeps, 'integrations' | 'bundles' | 'use' | 'updateKept' | 'owed'>, origin: string, known?: ReadonlySet<string>): Promise<Release> {
+  const left = leavings(deps, origin)
+  if (left === 'stays') return 'stays'
+  const listed = known === undefined ? left : left.filter((entry) => known.has(entry.id))
+  const addedSince = listed.length < left.length
+  // Written down for a start to ask again, which is kept for a site that holds no library added since, and not promised when there is no list
+  // or the write was not saved.
+  const stuck = (): Release => addedSince || deps.owed === undefined || deps.owed.add(origin) === false ? 'unfinished' : 'stuck'
+  // A site that holds a library added since is taken off the list before anything else is done, so that no start releases it; false when it cannot come off.
+  const offTheList = (): boolean => !addedSince || deps.owed?.drop(origin) !== false
+  if (!deps.integrations.loadedWhole) {
+    // A row that was not read may be the site's own, so nothing is removed. A site that seems to hold libraries or files is owed the release, which
+    // a start that reads the rows whole makes, and the answer says it was not made: the Delete must not tell that the libraries went.
+    if (left.length === 0 && !await deps.bundles.holdsFiles(origin)) return 'stays'
+    return offTheList() ? stuck() : 'stuck'
+  }
+  // Written down before anything is removed: a release that is cut short is then found again at the next start. Written again with each answer
+  // of `stuck`, since the first write may not have been saved.
+  if (!offTheList()) return 'stuck'
+  if (!addedSince) deps.owed?.add(origin)
   // The files first: a site whose library rows stay is found again by them, and one whose files stay is found by its pin, whichever step could not be made.
   try {
     await deps.bundles.release(origin)
   } catch (error) {
     console.warn(`[integrations] the files of ${origin} could not be removed: ${String(error)}`)
-    return 'stuck'
+    return stuck()
   }
   // A library entry is not listed for removal on its own, so it goes with the last integration of its site.
-  for (const entry of left) {
-    try {
-      if (entry.principal !== undefined) deps.use.forgetPrincipal(entry.principal)
-    } catch (error) {
-      console.warn(`[integrations] the grants of ${entry.id} could not be removed: ${String(error)}`)
-      return 'stuck'
-    }
-    if (!deps.integrations.uninstall(entry.id).ok) return 'stuck'
+  for (const entry of listed) {
+    if (!removeLibrary(deps, entry)) return stuck()
   }
   // The site has nothing left here, so nothing remembers which version of it was turned down.
   deps.updateKept?.forget(origin)
+  deps.owed?.drop(origin)
   return 'released'
 }

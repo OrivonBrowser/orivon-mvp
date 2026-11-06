@@ -2,7 +2,7 @@
 // given. They are the browser's, so the router tells them whom a call serves (`partiesOf`), which no provider it does not
 // ship is told. An address call answers the caller's own address; a call that uses a key goes through `sign-flow.ts`.
 import { fail } from '../../broker/errors.js'
-import { ETHFS_PRINCIPAL } from '../../broker/policy/principal.js'
+import { ETHFS_PRINCIPAL, PAYMENTS_PRINCIPAL } from '../../broker/policy/principal.js'
 import type { StandardCode } from '../../contracts/index.js'
 import type { PlainValue, CryptoProvider, CryptoRefusal, PreparedOperation } from '../../wallet/crypto.js'
 import { createBtcCrypto } from '../../wallet/btc/btc-crypto.js'
@@ -15,6 +15,7 @@ import { nostrCipherFactsPayload } from '../../wallet/nostr/nostr-decoder.js'
 import type { CodeProvider } from '../standards/standard-router.js'
 import { BTC_WALLET_PROVIDER_ID, ETH_WALLET_PROVIDER_ID, NOSTR_WALLET_PROVIDER_ID } from './builtins.js'
 import { btcContextOf } from './btc-context.js'
+import { paymentsRefundIndexes } from './bitcoin-own-coins.js'
 import type { NetReads } from './net-reads.js'
 import { confirmAndCipher, confirmAndSign } from './sign-flow.js'
 import { memoized, signPlan } from './sign-plan.js'
@@ -25,7 +26,7 @@ import type { InstalledCryptos } from './installed-cryptos.js'
 import type { WalletService } from './wallet-service.js'
 
 export interface WalletProvidersDeps extends SessionDeps {
-  readonly service: Pick<WalletService, 'siteAddress' | 'accountOf' | 'usableLists'>
+  readonly service: Pick<WalletService, 'siteAddress' | 'accountOf' | 'usableLists' | 'ownIndexes'>
   readonly reads: Pick<NetReads, 'eth' | 'transaction'>
   readonly flow: SignFlowDeps
   /** The Crypto the person installed in place of the build's (Ethereum and Nostr), when the registry's active Crypto of the code is one. Left out, the build's answers. */
@@ -99,7 +100,8 @@ function btcProvider (deps: WalletProvidersDeps): CodeProvider {
     ...PROVIDER_FIELDS(BTC_WALLET_PROVIDER_ID, 'Orivon Bitcoin', code),
     async call (_code, fn, args, context) {
       mustBeWanted(context)
-      const getTransaction = deps.reads.transaction(context, partiesOfCall(deps, context))
+      const parties = partiesOfCall(deps, context)
+      const getTransaction = deps.reads.transaction(context, parties)
       // The funding transactions are read for this caller alone: the Crypto cannot tell callers apart, and the cap is per site.
       const session = await openSession(deps, createBtcCrypto({ publicKey: async () => null, getTransaction }), code, context)
       if (fn === 'getAddresses') return [session.text]
@@ -111,7 +113,9 @@ function btcProvider (deps: WalletProvidersDeps): CodeProvider {
         const key = typeof index === 'number' && Number.isSafeInteger(index) && index >= 0 && index <= 0x7fffffff ? await keysOf(session)(ECDSA_SCHEME, swapRefundPath(network, index)) : null
         return key ?? refused('failed')
       }
-      const crypto = createBtcCrypto({ publicKey: keysOf(session), getTransaction })
+      // The browser's own payments spend the coins at the addresses the wallet took for the person's own receiving, which no page's call does.
+      const refunds = parties.caller === PAYMENTS_PRINCIPAL && parties.internal === true ? paymentsRefundIndexes(deps.service, session.address) : []
+      const crypto = createBtcCrypto({ publicKey: keysOf(session), getTransaction, ...(refunds.length === 0 ? {} : { ownIndexes: refunds }) })
       if (fn === 'buildTransaction') {
         const built = await crypto.build(args as readonly PlainValue[], session.source)
         return built.ok ? built.result : refused(built.reason)
@@ -119,7 +123,7 @@ function btcProvider (deps: WalletProvidersDeps): CodeProvider {
       const verb = Object.hasOwn(BTC_VERBS, fn) ? BTC_VERBS[fn] : undefined
       if (verb === undefined) return unknownFunction()
       const ready = await prepared(crypto, fn, args, session)
-      const btc = await btcContextOf(session, fn === 'signSwapRefund' ? refundPayScript(ready.request.payload) ?? undefined : undefined)
+      const btc = await btcContextOf(session, fn === 'signSwapRefund' ? refundPayScript(ready.request.payload) ?? undefined : undefined, ready.request.ownIndexes)
       mustBeWanted(context)
       const signature = await confirmAndSign(deps.flow, { session, context, code, verb, request: ready.request, style: 'sentences', btc })
       return await finished(crypto, fn, args, ready.carry, signature)

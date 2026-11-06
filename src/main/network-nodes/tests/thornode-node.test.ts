@@ -10,11 +10,15 @@ import type { BuiltinVerifier } from '../../standards/builtin-providers/environm
 import { installStandards } from '../../standards/install-standards.js'
 import { createStandardsService } from '../../standards/standards-service.js'
 import type { ProviderContext } from '../../standards/standard-router.js'
+import { THORNODE_OPERATORS } from '../../../payments/clients/thornode-operators.js'
+import { createNodeConditions } from '../node-conditions.js'
 import { NETWORK_NODES, NETWORK_NODE_PROVIDERS, THORNODE_NODE_ID, createNetworkNodes, isNetworkNodeRow, networkNodeRows } from '../builtins.js'
 import type { NodeEnvironment } from '../builtins.js'
 import { THORNODE_NODE_NAME, THORNODE_PROVIDER_ID, createThornodeProvider } from '../thornode-node.js'
 
 const ENDPOINT = 'https://thornode.test'
+const SECOND = 'https://thornode-two.test'
+const OPERATORS = [{ operator: 'First', endpoint: ENDPOINT }, { operator: 'Second', endpoint: SECOND }]
 const SITE = 'https://shop.example'
 const NOW = 1_800_000_000_000
 const HASH = 'AB'.repeat(32)
@@ -46,15 +50,17 @@ type Answers = (url: string) => { body: string, status: number } | Error | undef
 
 function rig (answers: Answers, overrides: Partial<Parameters<typeof createThornodeProvider>[0]> = {}) {
   const requests: string[] = []
+  const logged: string[] = []
   const inits: Array<RequestInit | undefined> = []
-  const report = { answered: vi.fn(), failed: vi.fn() }
+  const report = { answered: vi.fn(), failed: vi.fn(), differed: vi.fn(), agreed: vi.fn() }
   const provider = createThornodeProvider({
     now: () => NOW,
     partiesOf: (context) => context === ctx ? { caller: 'internal:payments', onBehalfOf: SITE } : undefined,
     routedApp: () => false,
     siteTunnel: () => undefined,
     mayServeTunnelSite: () => true,
-    endpoint: ENDPOINT,
+    operators: OPERATORS,
+    log: (line) => { logged.push(line) },
     report,
     fetch: async (url, init) => {
       requests.push(url)
@@ -67,7 +73,7 @@ function rig (answers: Answers, overrides: Partial<Parameters<typeof createThorn
     ...overrides
   })
   const call = async (fn: string, ...args: unknown[]): Promise<unknown> => await provider.call('THORNODE_NET_0_1', fn, args, ctx)
-  return { provider, call, requests, inits, report }
+  return { provider, call, requests, inits, report, logged }
 }
 
 const code = async (promise: Promise<unknown>): Promise<string> => await promise.then(() => 'resolved', (error: { code?: string }) => error.code ?? String(error))
@@ -98,7 +104,7 @@ describe('THORNODE_NET_0_1 over THORNode', () => {
       outboundDelaySeconds: 0,
       totalSwapSeconds: 630
     })
-    expect(vaults).toEqual([{ chain: 'BTC', address: VAULT_ADDRESS, router: null, halted: false, globalTradingPaused: false, chainTradingPaused: false, chainLpActionsPaused: false, gasRate: '3', gasRateUnits: 'satsperbyte', outboundFee: '30000', dustThreshold: '10000' }])
+    expect(vaults).toEqual([{ chain: 'BTC', address: VAULT_ADDRESS, router: null, halted: false, globalTradingPaused: false, chainTradingPaused: false, chainLpActionsPaused: false, gasRate: '3', gasRateUnits: 'satsperbyte', outboundFee: '30000', dustThreshold: '10000', agreedBy: ['First', 'Second'] }])
     expect(status).toMatchObject({ swapFinalised: true, outTxs: [{ amount: '5100000', kind: 'out' }], plannedOutTxs: [{ amount: '5100000', refund: false }] })
   })
 
@@ -145,20 +151,86 @@ describe('THORNODE_NET_0_1 over THORNode', () => {
     for (const { report } of [down, reset, odd]) expect(report.failed).toHaveBeenCalledTimes(1)
     const fine = rig(ok)
     await fine.call('inboundAddresses')
-    expect(fine.report.answered).toHaveBeenCalledTimes(1)
+    expect(fine.report.agreed).toHaveBeenCalledTimes(1)
   })
 
   it('follows no redirect', async () => {
     const redirect = rig(() => ({ body: '', status: 302 }))
     expect(await code(redirect.call('inboundAddresses'))).toBe('unavailable')
-    expect(redirect.requests).toEqual([`${ENDPOINT}/thorchain/inbound_addresses`])
-    expect(redirect.inits.map((init) => init?.redirect)).toEqual(['manual'])
+    expect(redirect.requests.sort()).toEqual([`${ENDPOINT}/thorchain/inbound_addresses`, `${SECOND}/thorchain/inbound_addresses`].sort())
+    expect(redirect.inits.map((init) => init?.redirect)).toEqual(['manual', 'manual'])
   })
 
   it('refuses a redirect the fetch reports as an opaque one, and the failure counts against the node', async () => {
     const opaque = rig(ok, { fetch: async () => ({ status: 0, type: 'opaqueredirect', ok: false, body: null }) as unknown as Response })
     expect(await code(opaque.call('inboundAddresses'))).toBe('unavailable')
     expect(opaque.report.failed).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('the vaults of the THORChain node, over two operators', () => {
+  const OTHER = 'bc1qanothervault00000000000000000000000'
+  const byOperator = (second: (url: string) => ReturnType<Answers>): Answers => (url) => url.startsWith(SECOND) ? second(url) : ok(url)
+
+  it('names a chain\'s vault only when both operators name it, and says which operators did', async () => {
+    const { call } = rig(ok)
+    expect(await call('inboundAddresses')).toMatchObject([{ chain: 'BTC', address: VAULT_ADDRESS, agreedBy: ['First', 'Second'] }])
+  })
+
+  it('names no vault for a chain the operators differ on, logs what each said, and tells the row that they differ', async () => {
+    const { call, logged, report } = rig(byOperator((url) => url.endsWith('/inbound_addresses') ? json([{ ...VAULT, address: OTHER }]) : undefined))
+    const vaults = await call('inboundAddresses')
+    expect(vaults).toMatchObject([{ chain: 'BTC', address: null, router: null, agreedBy: [] }])
+    expect(declared('inboundAddresses', vaults)).toBe(true)
+    expect(logged).toHaveLength(1)
+    expect(logged[0]).toContain(`First ${VAULT_ADDRESS}`)
+    expect(logged[0]).toContain(`Second ${OTHER}`)
+    expect(report.differed).toHaveBeenCalledTimes(1)
+    expect(report.agreed).not.toHaveBeenCalled()
+    expect(report.answered).not.toHaveBeenCalled()
+    expect(report.failed).not.toHaveBeenCalled()
+  })
+
+  it('reads the row as working when the operators agree on the chains the build pays, whatever they differ on beside them', async () => {
+    const { call, report } = rig((url) => url.endsWith('/inbound_addresses') ? json([VAULT, { ...VAULT, chain: 'DOGE', address: url.startsWith(SECOND) ? OTHER : VAULT_ADDRESS }]) : undefined)
+    expect(await call('inboundAddresses')).toMatchObject([{ chain: 'BTC', agreedBy: ['First', 'Second'] }, { chain: 'DOGE', agreedBy: [] }])
+    expect(report.agreed).toHaveBeenCalledTimes(1)
+    expect(report.differed).not.toHaveBeenCalled()
+  })
+
+  it('is failing after three reads on which the operators differ, though quotes are answered between them, and works again once they agree', async () => {
+    const conditions = createNodeConditions(() => NOW)
+    let differ = true
+    const split = rig(byOperator((url) => url.endsWith('/inbound_addresses') && differ ? json([{ ...VAULT, address: OTHER }]) : ok(url)), { report: conditions.reporter('row') })
+    for (let asked = 0; asked < 2; asked += 1) {
+      await split.call('inboundAddresses')
+      await split.call('quote', { fromAsset: 'BTC.BTC', toAsset: 'ETH.ETH', amount: '100000' })
+    }
+    expect(conditions.failingOf('row')).toBeUndefined()
+    await split.call('inboundAddresses')
+    expect(conditions.failingOf('row')).toMatchObject({ reason: 'the operators differed on the vault 3 times' })
+    differ = false
+    await split.call('inboundAddresses')
+    expect(conditions.failingOf('row')).toBeUndefined()
+  })
+
+  it('is unavailable while one operator does not answer, tells the row, and logs which', async () => {
+    const { call, logged, report } = rig(byOperator(() => ({ body: 'busy', status: 503 })))
+    expect(await code(call('inboundAddresses'))).toBe('unavailable')
+    expect(report.failed).toHaveBeenCalledTimes(1)
+    expect(logged.join('\n')).toContain('Second')
+  })
+
+  it('asks a quote and a status of the first operator alone', async () => {
+    const { call, requests } = rig(ok)
+    await call('quote', { fromAsset: 'BTC.BTC', toAsset: 'ETH.ETH', amount: '100000' })
+    await call('depositStatus', HASH)
+    expect(requests.every((url) => url.startsWith(ENDPOINT))).toBe(true)
+  })
+
+  it('is unavailable when the list holds one operator, for the vaults of one server are no agreement', async () => {
+    const { call } = rig(ok, { operators: [{ operator: 'First', endpoint: ENDPOINT }] })
+    expect(await code(call('inboundAddresses'))).toBe('unavailable')
   })
 })
 
@@ -201,7 +273,7 @@ describe('the THORChain node as a built-in', () => {
     siteTunnel: () => undefined,
     mayServeTunnelSite: () => true,
     esplora: ['https://esplora.test/api'],
-    thornode: ENDPOINT,
+    thornode: OPERATORS,
     callInternal: async () => { throw new Error('the THORChain node makes no nested call') },
     fetchFor: (name) => async (url) => { requested.push(`${name} ${url}`); return new Response(JSON.stringify([VAULT])) },
     ...overrides
@@ -210,7 +282,7 @@ describe('the THORChain node as a built-in', () => {
   it('is a row of the Network nodes list beside the Bitcoin one, keyed THORNODE_NET_0_1', () => {
     expect(NETWORK_NODES.map((node) => node.row.id)).toEqual(expect.arrayContaining(['builtin:esplora', THORNODE_NODE_ID]))
     expect(NETWORK_NODE_PROVIDERS).toMatchObject({ [THORNODE_NODE_ID]: THORNODE_PROVIDER_ID })
-    expect(networkNodeRows()).toContainEqual({ builtIn: true, id: 'builtin:thornode', type: 'network-node', key: 'THORNODE_NET_0_1', name: 'THORNode (ninerealms)', provides: ['THORNODE_NET_0_1'], installedAt: 0 })
+    expect(networkNodeRows()).toContainEqual({ builtIn: true, id: 'builtin:thornode', type: 'network-node', key: 'THORNODE_NET_0_1', name: 'THORNode (Nine Realms, Liquify)', provides: ['THORNODE_NET_0_1'], installedAt: 0 })
     expect(isNetworkNodeRow(THORNODE_NODE_ID)).toBe(true)
     expect(isNetworkNodeRow('builtin:esplora')).toBe(true)
     expect(isNetworkNodeRow('builtin:helios')).toBe(false)
@@ -221,15 +293,15 @@ describe('the THORChain node as a built-in', () => {
     expect(made?.provider.id).toBe(THORNODE_PROVIDER_ID)
     expect(made?.rating).toEqual({ level: 1 })
     expect(await made?.provider.call('THORNODE_NET_0_1', 'inboundAddresses', [], ctx)).toHaveLength(1)
-    expect(requested).toEqual([`${THORNODE_NODE_NAME} ${ENDPOINT}/thorchain/inbound_addresses`])
+    expect(requested.sort()).toEqual([`${THORNODE_NODE_NAME} ${ENDPOINT}/thorchain/inbound_addresses`, `${THORNODE_NODE_NAME} ${SECOND}/thorchain/inbound_addresses`].sort())
   })
 
-  it('asks the public THORNode when no origin is named', async () => {
+  it('asks the public operators when none is named, and names no vault on one operator\'s word', async () => {
     requested.length = 0
     const { thornode: _named, ...unnamed } = env()
     const made = createNetworkNodes(unnamed).find((node) => node.rowId === THORNODE_NODE_ID)
-    await made?.provider.call('THORNODE_NET_0_1', 'inboundAddresses', [], ctx)
-    expect(requested).toEqual([`${THORNODE_NODE_NAME} https://thornode.ninerealms.com/thorchain/inbound_addresses`])
+    expect(await code(Promise.resolve(made?.provider.call('THORNODE_NET_0_1', 'inboundAddresses', [], ctx)))).toBe(THORNODE_OPERATORS.length >= 2 ? 'resolved' : 'unavailable')
+    expect(requested.sort()).toEqual(THORNODE_OPERATORS.map(({ endpoint }) => `${THORNODE_NODE_NAME} ${endpoint}/thorchain/inbound_addresses`).sort())
   })
 
   it('is installed with the standards: the browser\'s own payments are answered, wears Connection L1 by Orivon, and a site is denied', async () => {
@@ -238,13 +310,14 @@ describe('the THORChain node as a built-in', () => {
     publishStandards(subsystem, standards)
     publishRoutes(subsystem, { hub: { isApp: () => false, isRouted: () => false, profileFor: () => 'direct' } } as unknown as RouteService)
     const asked = vi.fn(async () => new Response(JSON.stringify([VAULT])))
-    installStandards(subsystem, { websiteScore: { websiteScore: async () => ({ provider: null, level: null }) }, connectionScores: { connectionFor: async () => await Promise.resolve(mixedVerdict([], true)), connectionKnown: () => undefined }, verifier: {} as BuiltinVerifier, nodes: { fetchFor: () => asked, mayServeTunnelSite: () => true, esplora: ['https://esplora.test/api'], thornode: ENDPOINT } })
+    installStandards(subsystem, { websiteScore: { websiteScore: async () => ({ provider: null, level: null }) }, connectionScores: { connectionFor: async () => await Promise.resolve(mixedVerdict([], true)), connectionKnown: () => undefined }, verifier: {} as BuiltinVerifier, nodes: { fetchFor: () => asked, mayServeTunnelSite: () => true, esplora: ['https://esplora.test/api'], thornode: OPERATORS } })
     expect(standards.providers.providersFor('THORNODE_NET_0_1').map((provider) => provider.id)).toEqual([THORNODE_PROVIDER_ID])
     expect(standards.connectionLevels.levelOf(THORNODE_PROVIDER_ID)).toEqual({ level: 1, by: 'Orivon' })
     const vaults = await standards.router.callInternal('internal:browser', 'THORNODE_NET_0_1', 'inboundAddresses', [], { onBehalfOf: SITE })
     expect(vaults).toMatchObject([{ chain: 'BTC', halted: false }])
     expect(asked).toHaveBeenCalledWith(`${ENDPOINT}/thorchain/inbound_addresses`, expect.anything())
+    expect(asked).toHaveBeenCalledWith(`${SECOND}/thorchain/inbound_addresses`, expect.anything())
     await expect(standards.useRouter.call({ ...topLevel(SITE, Date.now(), 10_000), code: 'THORNODE_NET_0_1', fn: 'inboundAddresses', args: [] }, new AbortController().signal)).rejects.toMatchObject({ code: 'denied' })
-    expect(asked).toHaveBeenCalledTimes(1)
+    expect(asked).toHaveBeenCalledTimes(2)
   })
 })

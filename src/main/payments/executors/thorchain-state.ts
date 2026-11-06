@@ -6,7 +6,11 @@ import type { LegState } from './executor.js'
 
 export const THORCHAIN_EXECUTOR_ID = 'thorchain'
 
-/** How far ahead of now a deposit may stay valid at most: a router refuses it afterwards, and a vault named long ago may be retired. */
+/**
+ * How far ahead of now a deposit may stay valid at most: a router refuses it afterwards, and a vault named long ago may be retired. It must not exceed
+ * `REFUSAL_GRACE_MS`: the shared steps of a transfer drop a leg the network refuses and does not list a grace after the last send recorded (or signing), and
+ * this executor stamps every step that tries a send, so only a deposit left unstepped that long can reach them, and by then its own expiry has ended it.
+ */
 export const DEPOSIT_VALID_MS = 10 * 60_000
 
 export type SwapChain = 'BTC' | 'ETH'
