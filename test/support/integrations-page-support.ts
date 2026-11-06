@@ -116,6 +116,18 @@ export async function countHeld (app: ElectronApplication, type: string): Promis
     .entries().filter((entry) => entry.type === wanted).map((entry) => entry.id)).size, type)
 }
 
+/**
+ * Scrolls Settings' sidebar list, and nothing else, so that the first element of it matching `selector` stands at its top
+ * (`.nav-item.current` is the Integrations section's own line, `.nav-sub` the first type nested under it). `scrollIntoView`
+ * would also move the sidebar's clipped frame and leave a blank band at the foot of the page.
+ */
+export async function scrollSidebarTo (page: Page, selector: '.nav-item.current' | '.nav-sub'): Promise<void> {
+  await page.locator('.nav-scroll').evaluate((list, wanted) => {
+    const line = list.querySelector(wanted)
+    if (line !== null) list.scrollTop += line.getBoundingClientRect().top - list.getBoundingClientRect().top
+  }, selector)
+}
+
 /** The window that shows Settings, if one is open. */
 export const settingsPage = (app: ElectronApplication): Page | undefined => app.windows().find((window) => !window.isClosed() && window.url().startsWith('orivon://settings'))
 

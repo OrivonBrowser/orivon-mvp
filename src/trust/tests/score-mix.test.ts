@@ -259,7 +259,11 @@ describe('integrationKnownOf: what the providers last settled about one integrat
   })
 
   it('has no warning and no Security level when no provider gave one', () => {
-    expect(integrationKnownOf([judged('Attila', 2)])).toEqual({ level: 2, by: 'Attila', warnings: [], security: null })
+    expect(integrationKnownOf([judged('Attila', 2)])).toEqual({ level: 2, by: 'Attila', address: 'https://Attila.example/score', warnings: [], security: null })
+  })
+
+  it('names the address of the provider that is shown, which is where its marks are looked up', () => {
+    expect(integrationKnownOf([noScore('Attila'), judged('Kann', 3)])?.address).toBe('https://Kann.example/score')
   })
 
   it('shows a warning from a provider that judged the integration lower than the one shown', () => {
