@@ -7,6 +7,7 @@ import { ETH_PAYLOAD_TAGS, MAX_MESSAGE_BYTES } from '../sign-payloads/eth.js'
 import { parseUnsignedTransaction, type EthTransaction } from '../sign-payloads/eth-transaction.js'
 import { readTypedData } from '../sign-payloads/eth-typed-data.js'
 import { readKnownCall, selectorOf } from './eth-calldata.js'
+import { readEthfsCall } from './decoders/ethfs.js'
 import { readThorchainRouterCall } from './decoders/thorchain-router.js'
 import { readUniversalRouterCall } from './decoders/universal-router.js'
 import { clip, factsLine, shortAddress } from './eth-facts.js'
@@ -22,7 +23,7 @@ const HIGH_FEE = 10n ** 17n
 const UNREADABLE_CONTROL = /[\p{Cc}]/u
 
 /** Readers of the calls to routers the browser pins by chain, tried in order: the first that recognises the call answers. */
-const ROUTER_READERS: readonly ((contract: string, chainId: bigint, data: Uint8Array, value: bigint) => EthReading | null)[] = [readUniversalRouterCall, readThorchainRouterCall]
+const ROUTER_READERS: readonly ((contract: string, chainId: bigint, data: Uint8Array, value: bigint) => EthReading | null)[] = [readUniversalRouterCall, readThorchainRouterCall, readEthfsCall]
 
 function chainNumber (chainId: bigint): { chainId: number } | Record<string, never> {
   return chainId <= BigInt(Number.MAX_SAFE_INTEGER) ? { chainId: Number(chainId) } : {}

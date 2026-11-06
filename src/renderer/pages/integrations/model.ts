@@ -6,6 +6,16 @@ import type { IntegrationGroup, IntegrationRow, IntegrationType, RowHealth, Snap
 /** A row, told apart from the others of its integration by its key. */
 export const rowKey = (row: Pick<IntegrationRow, 'id' | 'key'>): string => `${row.id}\n${row.key}`
 
+/** `snapshot` with the icon main vetted for each installed integration set on every one of its rows, so a view reads it beside the mark a built-in names. */
+export function withIcons (snapshot: Snapshot): Snapshot {
+  const icons = snapshot.icons
+  if (icons === undefined) return snapshot
+  return { ...snapshot, rows: snapshot.rows.map((row) => {
+    const iconUrl = row.builtIn || !Object.hasOwn(icons, row.id) ? undefined : icons[row.id]
+    return iconUrl === undefined ? row : { ...row, iconUrl }
+  }) }
+}
+
 /**
  * A row as one group draws it. A row listed under a key it serves is drawn again there, so what names its elements for the
  * keyboard and for a drag adds the group's key; under its own key the place is the row's key.

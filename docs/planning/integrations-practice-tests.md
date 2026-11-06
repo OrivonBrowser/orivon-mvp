@@ -375,14 +375,14 @@ PT-P2-05-1  Real ENS text records are read in one proven call at one block
 ````
 
 ````
-PT-P2-05-2  An offchain (CCIP-Read) name with several content.* records loads within the 18-query budget and the mount deadline
+PT-P2-05-2  An offchain (CCIP-Read) name with several content.* records loads within the 20-query budget and the mount deadline
   Added:     2026-10-23, P2-05, branch wip/int-P2-05
-  Check:     A name whose resolver is offchain and which carries several content.* records resolves with at most 18 offchain queries, within the time a mount waits
+  Check:     A name whose resolver is offchain and which carries several content.* records resolves with at most 20 offchain queries, within the time a mount waits
   Why here:  The budget and the deadline are checked against fakes in unit tests; a real gateway's batch size and latency are not
   Setup:     A test build with the light client on and the network reachable. An offchain-resolved .eth name (a subname served by a CCIP-Read gateway) with content.ipfs, content.https and at least two more content.* records
   Steps:     1. Launch through node scripts/run-headless.mjs, wait for synced. 2. Open the name and time it. 3. Count the requests the host log shows going to the gateway for this name
-  Expected:  The page loads in the time a mount waits; the gateway saw at most 18 queries; every content.* record is listed
-  Failure:   An unavailable page with a message naming more than 18 offchain queries: the gateway batches more than the budget allows and the budget in resolver.ts is too small for this resolver. A timeout: the multicall is slower offchain than the records are worth, so read the log for the step that waited
+  Expected:  The page loads in the time a mount waits; the gateway saw at most 20 queries; every content.* record is listed
+  Failure:   An unavailable page with a message naming more than 20 offchain queries: the gateway batches more than the budget allows and the budget in resolver.ts is too small for this resolver. A timeout: the multicall is slower offchain than the records are worth, so read the log for the step that waited
   Evidence:  The host log lines with the query count, and the time to load
   Status:    open
 ````
@@ -5877,3 +5877,177 @@ PT-IX-08b-2  Every old way to the Integrations and Extensions pages lands inside
   Status:    open
 ````
 
+### IX-06c An installed integration shows its own icon, vetted by the browser
+
+````
+PT-IX-06c-1  Icons made by real tools are drawn, in the question and on the page, on Windows and macOS
+  Added:     2026-11-05, IX-06c, branch wip/int-IX-06c
+  Check:     That an icon exported by a design tool or a favicon generator, in each of the four formats the contract names, is accepted by the browser's check and drawn crisply beside the integration in the question and on orivon://integrations, in both themes
+  Why here:  The end-to-end spec builds its PNG byte by byte and its SVG by hand. Only files from real tools show whether the check, which reads headers and looks for active content in text, refuses something an ordinary export carries (a DOCTYPE, metadata, a style block, an embedded font reference, a very small WebP) and whether each system draws a data URL of each format sharply at 28 px and 32 px.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile. A site served at a .eth name (or the icon-site fixture of test/apps/integrations/icon-site/ extended by hand) that declares one search engine per file, each naming one icon: a PNG exported at 64 px from Figma, a WebP made with cwebp, an ICO from a favicon generator holding 16, 32 and 48 px images, an SVG exported by Inkscape (with its sodipodi and metadata elements), an SVG exported by Illustrator (with its DOCTYPE-free prolog and generator comment), an SVG run through SVGO, and a 60 KiB PNG.
+  Steps:     1. Add each engine in turn from its own question and read the picture beside the title. 2. Open orivon://integrations, choose Search, and read each row's tile. 3. Open one engine's page and read its header. 4. Switch the system theme between light and dark and read the tiles again. 5. Repeat steps 1 to 4 for an SVG that links a font or a picture by address (a stock export that kept a link) and for a PNG of 70 KiB.
+  Expected:  Steps 1 to 4: every file of the first group is drawn beside its engine, square on its tile, not stretched or blurred, in the question at 28 px and on the page at 32 and 44 px, and the ICO shows one of its images. Step 5: the two files are not drawn and their engines show a letter tile; the engines are still added.
+  Failure:   A letter tile for a file of the first group: the check refuses something an ordinary export contains, and the entry should say which tool and which construct, so the check can be narrowed with a unit test for it. A broken-image icon: the data URL was handed to the page in a form it cannot draw. An icon of an SVG drawn with a missing font or picture: the file was not vetted as the check says.
+  Evidence:  A screenshot of the question, the Search list and one engine's page in each theme on each system, and the list of files that were refused with the tool that made them
+  Status:    open
+````
+
+````
+PT-IX-06c-2  A set of hostile icons runs nothing, reaches no address and is never drawn beside a built-in's name
+  Added:     2026-11-05, IX-06c, branch wip/int-IX-06c
+  Check:     That a site cannot use its icon to run a script in the browser's pages, make the browser fetch an address, or look like a built-in, however it writes the file
+  Why here:  The unit tests cover the constructs the check was written to find. Only a person who writes new ones, against the real renderer with its content policy, can find a spelling the text check misses, and only a real run shows that even a file that got through would not run or fetch when drawn as an image.
+  Setup:     A test build of this branch on a Linux, Windows and macOS computer, each with a fresh profile, and a local server that logs every request. A site at a .eth name whose files hold twenty SVGs, each declared as the icon of an engine of its own: a script, a script in another namespace, an onload attribute spelled with entities, a style that imports or fetches a url at the logging server, an image or use with an href at the logging server, an href with a leading control character, a CSS escape, a DOCTYPE with an external entity, an animate on href, a foreignObject with a form, and the same with a BOM, with UTF-16 text, and with a very long attribute. Also the ENS mark copied byte for byte, the same re-indented, and the same with one colour changed; and an engine named Helios, one named hel1os, and one named Helios with a trailing space.
+  Steps:     1. Add each engine and read the question and the page row. 2. Read the logging server's requests. 3. Open the developer tools of orivon://integrations and of the question panel, if the build offers them, and read the console. 4. Look at the copy of the ENS mark with one colour changed.
+  Expected:  Step 1: no hostile file is drawn, no engine named Helios (in any spelling that compares equal) shows a picture, and the byte-for-byte and re-indented ENS copies show a letter tile; every engine is still added. Step 2: the logging server saw no request from the browser for any icon. Step 3: no script ran and the console holds no policy violation from an icon. Step 4: it is drawn (the check is on content, not on appearance), and the entry records that the lookalike is the limit of the check.
+  Failure:   A hostile file drawn: the check has a hole, and the spelling goes into a unit test with the fix. A request at the logging server: something fetched an address, which is a fault in the check and in the renderer's content policy alike. A picture beside the name hel1os is expected; beside Helios it is a hole.
+  Evidence:  The list of files and what each did, the logging server's request log, and a screenshot of the Search list on each system
+  Status:    open
+````
+### IX-04 Every integration row says what it uses
+
+````
+PT-IX-04-1  Built-in rows say which codes they use, and say so in amber when nothing answers one, on Windows and macOS
+  Added:     2026-11-05, IX-04, branch wip/int-IX-04
+  Check:     That the line "Uses ..." sits under the name of every row that uses a code, the same in Network nodes, Name resolution, Crypto and Address lists, that it names the code as the row declares it, and that it turns amber with "nothing answers it" when a needed code has no answer.
+  Why here:  The unit tests prove the facts and the words, and the end-to-end specs read the text at one window size. Only a run on each system shows how the line wraps or is cut at the system's text size, whether the amber reads on the system's theme, and that the rows of the three lists keep their edges with a second grey line.
+  Setup:     A real build of this branch on a Windows and a macOS computer, each with a fresh profile and Helios on. Open orivon://integrations.
+  Steps:     1. Open Network nodes and read the Chainlink prices row. 2. Open Name resolution and read the ENS row. 3. Open Crypto and read Orivon Ethereum and Orivon Bitcoin. 4. Open Network nodes and switch Helios off, then read the Chainlink prices row, then Name resolution and read the ENS row. 5. Switch Helios on.
+  Expected:  Step 1: under "Built in" the grey line reads Uses ETH_NET_0_1_READONLY, and no line reads "through your Ethereum node". Step 2: the ENS row reads Uses ETH_NET_0_1_READONLY. Step 3: Orivon Ethereum reads Uses ETH_NET_0_1_READONLY and Orivon Bitcoin reads Uses BTC_NET_0_1_READONLY when there is one, in grey. Step 4: both rows read Uses ETH_NET_0_1_READONLY: nothing answers it, in amber, and their status reads Needs setup. Step 5: both lines go back to grey with no "nothing answers it".
+  Failure:   A row of one list with no line while the others have it: that list draws its rows its own way. The old words "through your Ethereum node" anywhere: the hand-written note is back. An amber line while the status of the row is Working, or the reverse: the list and the health read different facts.
+  Evidence:  A screenshot of each step on each system
+  Status:    open
+````
+
+````
+PT-IX-04-2  An integration chosen for another alone is named on its row, and the row goes back to the code when the chosen one stops answering, on Windows and macOS
+  Added:     2026-11-05, IX-04, branch wip/int-IX-04
+  Check:     That a row of an installed integration reads the name of the integration the person chose for it, not the code, that its page and its row say the same, and that a chosen integration that is switched off leaves the row reading the code with an amber line naming the one that stopped answering.
+  Why here:  The end-to-end spec drives the choice and the switch with the pointer on Linux. Only a person on each system sees the amber line at the system's text size beside the row's other lines, and reads whether the two places tell one story.
+  Setup:     A real build of this branch on a Windows and a macOS computer, each with a fresh profile, Helios on and a second Ethereum node installed (any node that provides ETH_NET_0_1_READONLY). An installed integration that uses ETH_NET_0_1_READONLY, with the person's grant for it. Open orivon://integrations.
+  Steps:     1. Open the integration's page, press Change under its use of the Ethereum network and choose the second node. 2. Go back to its type's list and read its row. 3. Switch the second node off and read the row, then open the integration's page. 4. Switch the second node on, and on the integration's page choose the browser default.
+  Expected:  Step 1: the use reads answered by the second node, and "Chosen for this integration alone." appears. Step 2: the row reads Uses and the name of the second node. Step 3: the row reads Uses ETH_NET_0_1_READONLY with an amber line "<node> is chosen for ETH_NET_0_1_READONLY but is not answering"; the page says answered by Helios and carries the same amber sentence. Step 4: the row reads Uses ETH_NET_0_1_READONLY with no amber line.
+  Failure:   The row naming the second node in step 3: the list ignores that the router no longer asks it. The row reading the code in step 2: the list does not read the integration's grant. An amber line on the row with none on the page, or the reverse: the two do not share their facts.
+  Evidence:  A screenshot of the row and of the page after each step on each system
+  Status:    open
+````
+### IX-13c The EthFS integration: ETHFS_0_1 reads and writes files through the browser-wide Ethereum standards
+
+````
+PT-IX-13c-1  A folder is stored on Sepolia from a real page with one confirmation and reads back verified, on Windows and macOS
+  Added:     2026-11-05, IX-13c, branch wip/int-IX-13c
+  Check:     That a page granted the write group of ETHFS_0_1 stores a two-file folder on Sepolia with the built-in Account, that the one sheet matches what is then sent, and that the folder reads back from the chain through the page.
+  Why here:  The end-to-end specs run the real shell against a model of the FileStore and against the real FileStore bytecode on a local node; only a real window on each system shows the sheet read as a person reads it, a real node's fee and nonce, and a real Sepolia block time under the sending of the series.
+  Setup:     A real build of this branch on a Windows and a macOS computer, each with a fresh profile and internet, Settings > Developer "Ethereum test networks in the wallet" on and the node (Your own servers) set to a Sepolia execution server, so the chain id the browser reads is 11155111; the Account holding a throwaway phrase funded with a few Sepolia ether (never a real one); a test page on loopback whose script calls orivon.use("ETHFS_0_1") and uploadFolder("pt-13c-<unique>", [index.html, css/app.css]).
+  Steps:     1. Open the test page and allow ETHFS_0_1 with the write group. 2. Press the page's upload button and read the sheet: its headline, the Files, Transactions, Gas, Fee, Nonces and Kept rows. 3. Press Sign all. 4. Watch the page's progress (uploadStatus) until it ends. 5. Read both files back with readFile and the manifest "pt-13c-<unique>/.ethfs-folder.json". 6. Press the upload button again.
+  Expected:  Step 2: one sheet, "Store 4 files on EthFS with N transactions", with the first three filenames and "and 1 more" (the sheet cuts the list), an "All under" row naming the folder every file sits under, N as the sum of the chunks and the four files, nonces in a run from the account's count, and a row that says it is public and cannot be removed. Step 3: no second sheet. Step 4: the steps go waiting, sent, mined one after the other and the upload ends done. Step 5: the same bytes, and a manifest listing css and index.html. Step 6: no sheet; the page is told nothing-to-send.
+  Failure:   A second sheet, or a sheet that lists a different number of transactions from the ones the node then shows for the account: the series is not the one that was signed. A step stuck at sent: the browser waits for a receipt it cannot read. A read that differs: the plan and the store disagree.
+  Evidence:  A screenshot of the sheet and of the page's progress on each system, and the transaction hashes of the account on a Sepolia explorer
+  Status:    open
+````
+
+````
+PT-IX-13c-2  An upload that is rejected, cancelled or refused leaves nothing behind and says why in the report
+  Added:     2026-11-05, IX-13c, branch wip/int-IX-13c
+  Check:     That Reject sends nothing, that uploadCancel stops a running upload after the transaction already sent, and that a chain without EthFS (Hoodi) is refused with a reason a person can read in orivon://report.
+  Why here:  The unit and end-to-end specs read the page's answers; the reason a person is given when something goes wrong is in the report page, and only a run with the real window shows that the line is there and says what to do.
+  Setup:     The build and test page of PT-IX-13c-1, and a second profile whose Ethereum node is a Hoodi execution server (chain id 560048).
+  Steps:     1. Start an upload of a 60,000-byte file and press Reject on the sheet; read the account's nonce on an explorer. 2. Start it again, press Sign all, and call uploadCancel from the page after the first step shows sent. 3. Read uploadStatus. 4. Open orivon://report and read the lines that start with "ethfs:". 5. In the Hoodi profile, start an upload and read the page's answer, then orivon://report.
+  Expected:  Step 1: the page is told it was denied and the nonce has not moved. Step 3: the state is cancelled, the first step sent or mined and every later one skipped, and the account's nonce rose by the number of steps that were sent. Step 4: the line "ethfs: uploadFile failed as denied" for the Reject, which is the person's answer and no fault, no line for the cancel, and a line for any step that stopped on its own. Step 5: the page gets invalid, and the report says the chain has no EthFS.
+  Failure:   A nonce that moved after Reject, or a step sent after the cancel: the series was not held to what the person answered. A Hoodi upload that asks for a signature: the chain list does not hold.
+  Evidence:  The page's printed answers, the report text and the explorer's nonce before and after
+  Status:    open
+````
+### IX-13d The EthFS Web3site: upload files and folders, see the tree of your uploads, browse what is already on EthFS
+
+````
+PT-IX-13d-1  The EthFS site uploads a folder on Sepolia and shows its tree, on Windows and macOS
+  Added:     2026-11-06, IX-13d, branch wip/int-IX-13d
+  Check:     That the site, run from its recipe in a real window, plans a picked folder, stores it with the one sheet, and then shows the tree of the upload read back from the chain with every node on chain.
+  Why here:  The end-to-end spec runs the real shell on a modelled chain with a file chooser driven by the test; only a real window on each system shows the system's own folder chooser giving the folder's relative paths, the plan and the sheet read as a person reads them, and a real Sepolia block time under the progress bar.
+  Setup:     A real build of this branch on a Windows and a macOS computer, each with a fresh profile and internet, Settings > Developer "Ethereum test networks in the wallet" on and the node set to a Sepolia execution server; the Account holding a throwaway phrase funded with a few Sepolia ether (never a real one); the site served from its recipe in the ports checkout (orivon-port run ethfs, then the name it maps) and opened in the browser; a folder of five small files, one inside a sub-folder.
+  Steps:     1. Open the site and allow EthFS with the write group. 2. On Upload, press Choose a folder, pick the folder, and read the plan: the names, the addresses, the transactions and the gas. 3. Press Upload, read the sheet and press Sign all. 4. Watch the page's progress until it says Done. 5. Press See it in Your uploads and wait for the badges. 6. Press an address in the tree. 7. Open the site in another profile that has never uploaded, go to Open, and type the folder's name followed by /.ethfs-folder.json.
+  Expected:  Step 2: the folder's name is the name on EthFS, the table lists five files and the manifests, and the addresses are eth:// addresses. Step 3: one sheet whose headline and transaction count equal the plan's; no second sheet. Step 4: the progress counts the transactions mined and ends Done. Step 5: every node says On chain. Step 6: the file opens with the address it was planned at, in a frame that runs nothing. Step 7: the tree of the folder lists the same names, each by its address.
+  Failure:   A plan whose count differs from the sheet's: the page and the browser plan differently. A node that says The name holds another file for a name that was free: the lookup and the manifest disagree. An upload page that cannot read the folder's paths on one system: the chooser gives the page no relative path there.
+  Evidence:  A screenshot of the plan, the sheet and the tree on each system, and the account's transaction hashes on a Sepolia explorer
+  Status:    open
+````
+
+````
+PT-IX-13d-2  Every example of Explore EthFS opens verified from a real mainnet node, or says why it cannot
+  Added:     2026-11-06, IX-13d, branch wip/int-IX-13d
+  Check:     That each of the listed mainnet files opens by its pointer through a real Ethereum node, with the bytes held against the pointer, and that the preview is the kind the file is.
+  Why here:  The end-to-end spec opens the three examples whose bytes the vectors hold; the other fifteen are only on mainnet, and only a run against a real node shows that each is read, unwrapped and drawn as the list says.
+  Setup:     A real build of this branch on one computer with internet and its Ethereum node set to a public mainnet server; the site served from its recipe.
+  Steps:     1. Open Explore EthFS and press Open on each of the eighteen cards in turn. 2. For each, read the Kind and Size rows and the preview. 3. Press Show as stored on a gzipped script, then Undo the wrapping. 4. Press Download on a font and on the PDF. 5. Press Open eth:// address on one file.
+  Expected:  Step 2: each opens with its address, the size on its card, the kind its title implies (a script as text, a font specimen, a picture, a page shown without its scripts, and for the PDF a line that it is downloaded, not previewed). Step 3: the stored text is shown, then the unpacked file. Step 4: a file with the right extension is saved. Step 5: the browser answers the eth:// address in whichever way this build handles the scheme, and the site's own tab is not changed.
+  Failure:   A card that says it cannot be read for a file on the list: the list holds a file the library cannot verify. A preview that runs a script or loads from the network: the frame is not sandboxed.
+  Evidence:  The list of cards with the result of each, and a screenshot of one picture, one font and one page
+  Status:    open
+````
+
+````
+PT-IX-13d-3  The copy of EthFS the site carries reads for the site alone in a browser that has no EthFS of its own, and refuses to store
+  Added:     2026-11-06, IX-13d, branch wip/int-IX-13d
+  Check:     That a fork without the built-in EthFS offers the site's own copy, that choosing it lets the site read a file with every byte checked, that the site is told plainly that storing needs the EthFS built into Orivon, and that nothing is signed.
+  Why here:  The unit tests answer the copy against a model of the FileStore, and the end-to-end spec uses the built-in; the sealed host that runs the copy, its sheet and its end with the last tab of the site are only seen in a real window.
+  Setup:     A real build of this branch with the built-in EthFS switched off in Settings > Integrations (or a build without it), the site published once to a name or served as a Web3site with its manifest, and a Sepolia or mainnet Ethereum node set.
+  Steps:     1. Open the site and allow EthFS. 2. Read the sheet that says the browser has none, and choose Use the site's own EthFS. 3. Open an example by pointer. 4. On Upload, pick one small file and press Upload. 5. Close the site's last tab and look for a host under Settings > Integrations.
+  Expected:  Step 2: the site's own copy is offered first and selected, with the Ethereum node as its only use. Step 3: the file opens, checked against its address. Step 4: the page says that storing did not start, because either no Ethereum node can be asked or the EthFS answering is this site's own copy, which only reads, and that storing needs the EthFS built into Orivon; no sheet of signatures opens and the account's nonce does not move. Step 5: the host is gone within seconds.
+  Failure:   A sheet to sign transactions: the copy was given the signing it must not have. A file that opens with other bytes than the pointer names: the copy does not hold the check. A host that stays: the copy outlives the site.
+  Evidence:  A screenshot of the sheet in step 2 and the page's message in step 4
+  Status:    open
+````
+### IX-13b EthFS as a loading source: eth:// addresses, a content.ethfs record and an eth:// contenthash load verified from Ethereum
+
+````
+PT-IX-13b-1  A real EthFS page opens from its eth:// address through Helios, on Windows and macOS
+  Added:     2026-11-05, IX-13b, branch wip/int-IX-13b
+  Check:     That a page stored on Ethereum mainnet in EthFS opens from `eth://0x<pointer>` when Helios, the real light client, is the node that answers, with every chunk read and proven through it, and that the page shown is the one the file holds.
+  Why here:  The end-to-end spec answers from a page that holds a small chain; only the real light client shows that `eth_getCode` of a data contract of up to 24,575 bytes is proven and returned whole, how long a first read takes on a real network, and that the bytes are the file's own.
+  Setup:     A real build of this branch on a Windows and a macOS computer, each with a fresh profile, internet reachable, Helios on and synced (Available networks shows it synced). An HTML file already stored in EthFS on mainnet (a name ending in .html on the EthFS website's file list) and its pointer: read it with `lookupPointer` from src/protocols/ethfs/lookup.ts in a scratch spec over any mainnet node, or take the File's address from the explorer.
+  Steps:     1. Type `eth://0x<pointer>` in the address bar. 2. Read the loading screen while it loads. 3. When the page shows, open its site info. 4. Reload. 5. Type the pointer in capitals after `0x` (`eth://0x` plus the digits in upper case) and press Enter.
+  Expected:  Step 1: the tab shows the page and the address bar reads `eth://0x<pointer>` in lower case. Step 2: the screen says "Loading from Ethereum" and that every byte is checked against the address. Step 3: "Loaded from" names EthFS Files on Ethereum as verified, and the Web3 mark is the one of a page whose files were checked. Step 4: the same page, faster or as fast. Step 5: the same page, at the lower-case address.
+  Failure:   A page of garbled characters: the stored text is wrapped in a way the reader does not undo (the file is raw base64 or gzip the reader read as the page, or the reverse). An error page "Cannot verify this site": a chunk failed its check, which should never happen on mainnet and means the reader or the node is wrong. "Cannot check this site right now" with Helios synced: the read did not reach Helios. A mixed-case address that does not load: the address is not read in its one spelling.
+  Evidence:  A screenshot of steps 1 to 3 on each system, and the seconds the first load took
+  Status:    open
+````
+
+````
+PT-IX-13b-2  A .eth name that carries an EthFS record loads in Orivon and in no other way, with the row in the order the person sets
+  Added:     2026-11-05, IX-13b, branch wip/int-IX-13b
+  Check:     That a `.eth` name whose `content.ethfs` text record (and, in a second run, whose contenthash set to the UTF-8 bytes of `eth://0x<pointer>`) names an EthFS file loads it in Orivon through the real resolver, that the ENS app and a gateway do not open it, and that the row of the order decides when it is tried.
+  Why here:  The fixture resolver of the end-to-end spec writes the record; only a name on mainnet shows that the real Universal Resolver returns the text record and the contenthash bytes as the decoders read them, and that the ENS app's own refusal of an unknown contenthash is what a visitor with another browser sees.
+  Setup:     A real build of this branch with Helios synced, a `.eth` name the tester owns, the pointer of an HTML file stored in EthFS, and the ENS app open in another browser. The name's resolver is ENS's public resolver.
+  Steps:     1. Set `content.ethfs` to `eth://0x<pointer>` on the name in the ENS app and open the name in Orivon. 2. Open the name in the other browser through a gateway (`<name>.eth.limo`). 3. Clear the text record and set the contenthash to the UTF-8 bytes of `eth://0x<pointer>` with a tool that writes raw contenthash bytes, then open the name in Orivon again. 4. In Integrations under Loading set the EthFS row to Off and open the name. 5. Set it to Ask and open the name. 6. Press the offered button.
+  Expected:  Step 1: the page opens at the name, with "Loaded from" naming EthFS Files on Ethereum and the record `content.ethfs`. Step 2: the gateway shows nothing for the name. Step 3: the page opens, with "Loaded from" naming the Site Owner Default record. Step 4: the page does not load and the error page says the name points to content this version cannot load and verify, or that the owner's record could not be loaded. Step 5: the page stops at a question page that says Ethereum nodes would be asked and would see which file is opened, with a button "Load from Ethereum once". Step 6: the page loads once, and the next load asks again.
+  Failure:   A name that does not load in step 1: the text record is not read, or the key is spelled differently from `content.ethfs`. A page in step 2: a gateway reads the record, which this note assumes it does not. The page loads in step 4: the row is not honoured. An offer that says "peers" or names a network other than Ethereum: the words of the row were not used.
+  Evidence:  A screenshot of the site info in steps 1 and 3, and of the question page in step 5
+  Status:    open
+````
+
+````
+PT-IX-13b-3  The EthFS row reads right, in both themes and on both systems, and says what is missing when no Ethereum node is on
+  Added:     2026-11-05, IX-13b, branch wip/int-IX-13b
+  Check:     That the new row of Load sites from reads as one of the others (badge, name, note, three modes, grip), that the table still fits, and that with Helios off and no installed node the row says it needs setup and an `eth://` address says plainly why nothing is shown.
+  Why here:  The visual baselines hold the pixels of the table at one size; only a person tells whether the wording of the note and of the error page is understood by someone who has never heard of EthFS, and whether the row sits in the right place in a narrow window.
+  Setup:     A real build of this branch on a Windows and a macOS computer, each with a fresh profile; Settings > Web3 with Helios switched off; the light theme and the dark theme in turn.
+  Steps:     1. Open orivon://integrations/loading and read the row between Swarm and the public gateways. 2. Narrow the window to 600 pixels and read it again. 3. Open orivon://integrations, Health, and read the card for the row. 4. Type `eth://0x` followed by 40 zeros and press Enter. 5. Switch Helios on, wait for it to sync, and repeat step 4. 6. Repeat step 1 in the other theme.
+  Expected:  Step 1: a row with the EthFS badge, "Files on Ethereum", a note that says it is verified and that the Ethereum node you use sees which file you open, and On, Ask and Off with On chosen. Step 2: the note goes under the name and nothing scrolls sideways. Step 3: the card says Needs setup: no Ethereum node. Step 4: the tab says it cannot check this site right now and shows nothing from Ethereum. Step 5: the tab says "Nothing here". Step 6: the row reads the same.
+  Failure:   A note cut or wrapped over the controls: the row is wider than its column. A Health card that says nothing is wrong with Helios off: the row does not use the Ethereum read it needs. A page of any content in step 4: a file was shown with no node to read it from.
+  Evidence:  A screenshot of steps 1, 3 and 4 in each theme on each system
+  Status:    open
+````
+
+````
+PT-IX-13b-4  A file of many chunks loads inside the time a mount is given, and a tunnel keeps the read to its own light client
+  Added:     2026-11-05, IX-13b, branch wip/int-IX-13b
+  Check:     That an EthFS page of about 200,000 bytes (nine chunks of up to 24,575 bytes) loads through Helios in a time a person waits for, that the loading screen stays up until it is complete, and that with a tunnel on for the site no installed Ethereum node is asked.
+  Why here:  The end-to-end spec reads a file of a few small chunks from a table; only a real light client shows how long proving nine data contracts takes, whether the mount's budget is enough, and whether the route of a tunnel keeps the read to the tunnel's own light client.
+  Setup:     A real build of this branch with Helios synced and the Nym or SOCKS5 tunnel set up in Settings > Tunnels; an installed Ethereum node as the first provider, with its own request log; an EthFS HTML file of about 200,000 bytes on mainnet (a bundled single-file site), and its pointer.
+  Steps:     1. Open `eth://0x<pointer>` with no tunnel and the installed node second, and time it. 2. Reload and time it. 3. Put the installed node first and open it again, and read the node's request log. 4. Turn the site's tunnel on from the tunnel button and open the address again, and read the node's log. 5. Turn the tunnel off.
+  Expected:  Step 1: the page loads within the time the screen showed progress for, and not before it is whole. Step 2: no slower. Step 3: the node's log holds `getBlock` once and `getCode` for the file and for each of its nine chunks, all at one block. Step 4: the page loads through the tunnel's own light client, and the installed node's log has no new request. Step 5: the next load reads as in step 3.
+  Failure:   A page cut short or a timeout page for a file that mainnet holds: the mount's budget is too short for the number of chunks. Requests in the installed node's log in step 4: the route of the tunnel does not keep an installed node out of the read. `getCode` at different blocks: the read is not pinned.
+  Evidence:  The seconds of steps 1 and 2 and the node's request log of steps 3 and 4
+  Status:    open
+````

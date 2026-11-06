@@ -89,7 +89,7 @@ function itemAnswer (inner: Hex, records: Records): Hex {
 }
 
 const RESOLVE_SELECTOR = encodeFunctionData({ abi: universalResolverAbi, functionName: 'resolveWithGateways', args: ['0x', '0x', []] }).slice(0, 10)
-const TEXT_KEYS = ['content.ipfs', 'content.bzz', 'content.arw', 'content.magnet', 'content.https', 'content.http', 'content.ddoc', 'url']
+const TEXT_KEYS = ['content.ipfs', 'content.bzz', 'content.arw', 'content.magnet', 'content.ethfs', 'content.https', 'content.http', 'content.ddoc', 'url']
 
 /** The nine calls of the multicall a name's records are read with. */
 function itemCalls (name: string): Hex[] {
@@ -325,7 +325,7 @@ describe('the ENS resolver', () => {
       const log: string[] = []
       const records = await resolverOf({ provider: p, ccipRequest: noCcip, log: (m) => log.push(m) }).resolve('vitalik.eth')
       expect(records.map((r) => r.type)).toEqual(['contenthash', 'ipfs', 'arw', 'https', 'link'])
-      expect(p.calls).toHaveLength(1 + 9)
+      expect(p.calls).toHaveLength(1 + 10)
       expect(new Set(p.calls.map((c) => c.block))).toEqual(new Set([toHex(PROVEN)]))
       expect(log).toHaveLength(1)
       expect(log[0]).toContain('vitalik.eth')
@@ -378,9 +378,9 @@ describe('the ENS resolver', () => {
     }
 
     it('shares one offchain budget across every item read on its own', async () => {
-      expect(MAX_CCIP_QUERIES).toBe(18)
+      expect(MAX_CCIP_QUERIES).toBe(20)
       let asked = 0
-      // Nine items of three queries each is 27; the budget is for the whole name.
+      // Ten items of three queries each is 30; the budget is for the whole name.
       await resolverOf({ provider: offchainEach(3, false), ccipRequest: async () => { asked++; return '0xfeed' } }).resolve('many.eth').catch(() => [])
       expect(asked).toBe(MAX_CCIP_QUERIES)
     })

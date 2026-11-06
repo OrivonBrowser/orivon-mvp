@@ -4,13 +4,14 @@
 import { createHash } from 'node:crypto'
 import type { Integration } from '../../contracts/index.js'
 import type { Principal } from '../../broker/policy/principal.js'
+import { keysOf } from '../../integrations/registry-model.js'
 import { integrationWideningFrom } from '../../loader/update-route.js'
 import type { IntegrationWidening } from '../../loader/load-result.js'
 import { effectiveHosting } from '../../loader/manifest/integrations.js'
 import { BACKGROUND_GRANT_ID, HID_GRANT_ID } from '../../standards/risk-table.js'
-import { filesOf, runnableRefusal } from './install-plan.js'
+import { runFilesOf, runnableRefusal } from './install-plan.js'
 import type { InstallPlan, InstallPlanDeps, PlanItem, PlannedGrant, PlannedUse, Refusal } from './install-plan.js'
-import { droppedIntegration, keptBundle, typeWords } from './install-refusals.js'
+import { droppedIntegration, heldEntryRefusal, keptBundle, typeWords, updateTooManyRows } from './install-refusals.js'
 
 /**
  * `widened` and `type-changed` ask the person again. `moved`: the declaration differs and asks for nothing more. `same`: it is
@@ -114,27 +115,36 @@ function offeredKeyOf (offered: InstallPlan): string {
 
 /**
  * The refusals that stop an update: every check of an install, on each declaration that would be installed. The gate on what this
- * build can run applies only where the type or the way of running changed, since what is installed passed it already.
+ * build can run applies only where the type or the way of running changed, since what is installed passed it already. An update replaces
+ * the rows an integration holds and needs no room for them: installed.json's room is asked only for the rows it adds, when the new declaration
+ * lists more keys than the one accepted, which are refused together once the room is used. It adds no record, so grants.json's room is not asked.
+ * An integration that a row or a record kept as the file has it also holds (one this build cannot read, or an older one past the cap) is not
+ * updated: the change would leave that row or record at the declaration it had.
  */
-function refusalsOf (deps: Pick<InstallPlanDeps, 'skipRunnableGate'>, items: readonly UpdateItem[]): readonly Refusal[] {
+function refusalsOf (deps: Pick<InstallPlanDeps, 'skipRunnableGate' | 'integrations'>, items: readonly UpdateItem[]): readonly Refusal[] {
+  let room = deps.integrations.roomForRows()
   return items.flatMap((item) => {
-    if (item.next === undefined) return item.installed.type !== 'library' && filesOf(item.installed).length > 0 ? [droppedIntegration(item.installed.name)] : []
+    if (item.next === undefined) return item.installed.type !== 'library' && runFilesOf(item.installed).length > 0 ? [droppedIntegration(item.installed.name)] : []
     const moved = item.kind === 'type-changed' || effectiveHosting(item.next.declaration) !== effectiveHosting(item.installed)
     const gate = moved && deps.skipRunnableGate !== true ? runnableRefusal(item.next.declaration) : null
-    return [...item.next.refusals, ...(gate === null ? [] : [gate])]
+    const added = Math.max(0, item.next.entries.length - keysOf(item.installed).length)
+    const full = added > room
+    if (!full) room -= added
+    const kept = item.kind !== 'same' && deps.integrations.holdsUnreadableId(item.id) ? [heldEntryRefusal(deps.integrations, item.id, item.next.declaration.name)] : []
+    return [...item.next.refusals.filter((refusal) => refusal.code !== 'too-many-rows'), ...kept, ...(full ? [updateTooManyRows(item.next.declaration.name)] : []), ...(gate === null ? [] : [gate])]
   })
 }
 
 /** The files of the site the moving integrations run from: what an update fetches and pins. */
 export function filesNeededBy (items: readonly UpdateItem[]): readonly string[] {
-  return [...new Set(items.flatMap((item) => item.next === undefined ? filesOf(item.installed) : item.next.files))]
+  return [...new Set(items.flatMap((item) => item.next === undefined ? runFilesOf(item.installed) : item.next.files))]
 }
 
 /**
  * What the update of the integrations installed from the site `offered` was read from would be. `held` are those installed. `keepsBundle`: a record this
  * build cannot read runs from the site's files, so an update that moves them is refused before anything is asked.
  */
-export function planUpdate (deps: Pick<InstallPlanDeps, 'skipRunnableGate'>, held: readonly InstalledRow[], offered: InstallPlan, keepsBundle = false): UpdatePlan {
+export function planUpdate (deps: Pick<InstallPlanDeps, 'skipRunnableGate' | 'integrations'>, held: readonly InstalledRow[], offered: InstallPlan, keepsBundle = false): UpdatePlan {
   const items = held.map((row) => itemOf(row, offered))
   return {
     origin: offered.origin,

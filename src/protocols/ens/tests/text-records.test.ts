@@ -22,7 +22,7 @@ const HASH = `sha256:${'cd'.repeat(32)}`
 
 describe('the text keys', () => {
   it('are the namespaced content.* keys, and ENSIP-5 url', () => {
-    expect(RECORD_KEYS).toEqual({ ipfs: 'content.ipfs', bzz: 'content.bzz', arw: 'content.arw', magnet: 'content.magnet', https: 'content.https', http: 'content.http', ddoc: 'content.ddoc', link: 'url' })
+    expect(RECORD_KEYS).toEqual({ ipfs: 'content.ipfs', bzz: 'content.bzz', arw: 'content.arw', magnet: 'content.magnet', ethfs: 'content.ethfs', https: 'content.https', http: 'content.http', ddoc: 'content.ddoc', link: 'url' })
   })
 })
 
@@ -111,6 +111,21 @@ describe('parseTextRecord -- content.magnet', () => {
   it('refuses a value that is not a magnet link', () => {
     for (const value of ['0a'.repeat(20), 'magnet:?dn=x', `magnet:?xt=urn:btih:${'0a'.repeat(19)}`, 'https://example.com']) {
       expect(parseTextRecord('magnet', value)).toBeUndefined()
+    }
+  })
+})
+
+describe('parseTextRecord -- content.ethfs', () => {
+  const POINTER = `0x${'0a'.repeat(20)}`
+
+  it('reads an eth:// address as the File it names, in lower case', () => {
+    expect(parseTextRecord('ethfs', `eth://${POINTER}`)).toEqual({ kind: 'ethfs', pointer: POINTER })
+    expect(parseTextRecord('ethfs', `eth://0x${'0A'.repeat(20)}`)).toEqual({ kind: 'ethfs', pointer: POINTER })
+  })
+
+  it('refuses everything but that one form: a bare pointer, a filename, a path, a query, another scheme', () => {
+    for (const value of [POINTER, 'eth://snake.svg', `eth://${POINTER}/`, `eth://${POINTER}/index.html`, `eth://${POINTER}?x=1`, `eth://${POINTER}#x`, `eth://${POINTER} `, ` eth://${POINTER}`, `ETH://${POINTER}`, `ethfs://${POINTER}`, `eth://${POINTER.slice(0, -1)}`, `eth://${POINTER}0`]) {
+      expect(parseTextRecord('ethfs', value), value).toBeUndefined()
     }
   })
 })
