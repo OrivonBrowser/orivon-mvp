@@ -39,6 +39,8 @@ export function watchLoadingScreen (contents: WebContents, deps: LoadingScreenDe
   let cover: Cover | undefined
   // The previous page's own `dom-ready` can land after the new navigation started: only a commit of the new one lets it count.
   let committed = false
+  // Where the navigation is now: a redirect moves it (`ipfs.orivon/<name>` to the name's own origin), and the steps of the load are reported under that host.
+  let target = ''
 
   const withdraw = (): void => {
     if (timer !== undefined) clearTimeout(timer)
@@ -72,6 +74,7 @@ export function watchLoadingScreen (contents: WebContents, deps: LoadingScreenDe
     const found = deps.findTab(contents)
     if (found === null) return
     committed = false
+    target = details.url
     deps.prewarm(found.window)
     if (timer !== undefined) clearTimeout(timer)
     timer = undefined
@@ -79,11 +82,15 @@ export function watchLoadingScreen (contents: WebContents, deps: LoadingScreenDe
     if (cover !== undefined) { show(details.url); return }
     timer = setTimeout(() => {
       timer = undefined
-      show(details.url)
+      show(target)
     }, SHOW_AFTER_MS)
   })
   contents.on('did-redirect-navigation', (details) => {
-    if (details.isMainFrame && deps.screenFor(details.url) === undefined) withdraw()
+    if (!details.isMainFrame) return
+    if (deps.screenFor(details.url) === undefined) { withdraw(); return }
+    if (details.url === target) return
+    target = details.url
+    if (cover !== undefined) show(target)
   })
   contents.on('did-navigate', () => { committed = true })
   contents.on('dom-ready', () => { if (committed) withdraw() })

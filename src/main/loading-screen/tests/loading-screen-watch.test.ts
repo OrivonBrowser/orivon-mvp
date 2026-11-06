@@ -170,9 +170,36 @@ describe('the loading-screen watcher: when it goes away', () => {
     const s = shown()
     s.contents.emit('did-redirect-navigation', { url: 'https://cid.ipfs.orivon/', isMainFrame: true })
     s.contents.emit('did-redirect-navigation', { url: OTHER, isMainFrame: false })
-    expect(s.cancels[0]).not.toHaveBeenCalled()
+    expect(s.cancels.at(-1)).not.toHaveBeenCalled()
     s.contents.emit('did-redirect-navigation', { url: OTHER, isMainFrame: true })
-    expect(s.cancels[0]).toHaveBeenCalledTimes(1)
+    expect(s.cancels.at(-1)).toHaveBeenCalledTimes(1)
+  })
+
+  it('moves a screen that is up to the address a redirect leads to, once, so its steps are followed under the host they are reported for', () => {
+    const s = watched()
+    start(s, 'https://ipfs.orivon/bafy')
+    vi.advanceTimersByTime(SHOW_AFTER_MS)
+    s.contents.emit('did-redirect-navigation', { url: 'https://bafy.ipfs.orivon/', isMainFrame: true })
+    s.contents.emit('did-redirect-navigation', { url: 'https://bafy.ipfs.orivon/', isMainFrame: true })
+    expect(s.asks.map((ask) => ask.payload)).toEqual([{ url: 'https://ipfs.orivon/bafy' }, { url: 'https://bafy.ipfs.orivon/' }])
+  })
+
+  it('asks for the screen with the address a redirect led to when it leads there before the delay is over', () => {
+    const s = watched()
+    start(s, 'https://ipfs.orivon/bafy')
+    vi.advanceTimersByTime(100)
+    s.contents.emit('did-redirect-navigation', { url: 'https://bafy.ipfs.orivon/', isMainFrame: true })
+    expect(s.asks).toHaveLength(0)
+    vi.advanceTimersByTime(SHOW_AFTER_MS)
+    expect(s.asks.map((ask) => ask.payload)).toEqual([{ url: 'https://bafy.ipfs.orivon/' }])
+  })
+
+  it('ignores a redirect of a subframe', () => {
+    const s = watched()
+    start(s, 'https://ipfs.orivon/bafy')
+    s.contents.emit('did-redirect-navigation', { url: 'https://frame.ipfs.orivon/', isMainFrame: false })
+    vi.advanceTimersByTime(SHOW_AFTER_MS)
+    expect(s.asks.map((ask) => ask.payload)).toEqual([{ url: 'https://ipfs.orivon/bafy' }])
   })
 
   it('withdraws when loading stops, however it ended', () => {
