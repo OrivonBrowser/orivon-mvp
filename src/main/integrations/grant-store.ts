@@ -212,6 +212,8 @@ export class GrantStore {
   /** The records of the file this build could not read, and where they stand among the ones it could. */
   #layout: GrantLayout = NO_GRANT_LAYOUT
   #whole = true
+  /** Whether every item the last read left out was kept as the file has it and names a site: the records of every other site were all read. */
+  #wholeBesidesKept = true
   #blocked = false
   #stopped: ReadonlySet<Principal> | undefined
   /** Principals stopped in memory because the disk refused the record that says so; they read as stopped until a record is kept for them. */
@@ -275,13 +277,19 @@ export class GrantStore {
   }
 
   /**
-   * Whether the file was read whole: it was absent, or it held a list of records and every record left out was kept and names its site. When it is
-   * false the records held are not the whole of what the person accepted, so nothing may be concluded from a record that is missing. A site with
-   * a kept record is told apart by `holdsUnreadable`.
+   * Whether the file held every record of the site `origin` when it was read: it was read whole, or every item left out was kept as the file has it and
+   * names a site, and `origin` is not one of them. A record kept for another site says nothing about this one; a record that names no site, or an item
+   * that was left out and not kept, may be anyone's, so it is true for no site then.
    */
-  get readWhole (): boolean {
+  readWholeFor (origin: string): boolean {
     this.#loaded()
-    return this.#whole
+    return this.#whole || (this.#wholeBesidesKept && !this.holdsUnreadable(origin))
+  }
+
+  /** How many more records `grants.json` may hold: it holds at most `MAX_ROWS`, the records this build cannot read counting as much as the others. */
+  roomForRecords (): number {
+    this.#loaded()
+    return Math.max(0, MAX_ROWS - this.#layout.order.length - this.#layout.unread.length)
   }
 
   /** Whether a record this build could not read is kept for the site `origin`: the site holds something here whatever `list` says. */
@@ -348,7 +356,8 @@ export class GrantStore {
     const unread = read.kind === 'read' && list !== undefined ? keepUnreadGrants(list, read.text, parsed.unread) : []
     const extras = read.kind === 'read' && list !== undefined ? keepGrantExtras(list, read.text, parsed.grants, parsed.indexes) : { extras: NO_GRANT_LAYOUT.extras, top: '' }
     this.#layout = { unread, order: parsed.grants.map((grant) => grant.principal), ...extras }
-    this.#whole = read.kind === 'absent' || (list !== undefined && parsed.dropped === unread.length && unread.every((kept) => kept.origins.length > 0))
+    this.#whole = read.kind === 'absent' || (list !== undefined && parsed.dropped === 0)
+    this.#wholeBesidesKept = read.kind === 'absent' || (list !== undefined && parsed.dropped === unread.length && unread.every((kept) => kept.origins.length > 0))
     if (unread.length > 0) this.#log(`[integrations] ${String(unread.length)} grant records this build cannot read are kept as the file has them`)
     if (parsed.dropped - unread.length > 0) this.#log(`[integrations] ${String(parsed.dropped - unread.length)} grant records did not hold and were left out`)
     this.#held = composeGrants(parsed.grants, this.#layout).text
@@ -359,7 +368,9 @@ export class GrantStore {
 
   #write (next: ReadonlyMap<Principal, IntegrationGrant>): void {
     if (!this.#writable) return
-    const composed = composeGrants([...next.values()].filter((grant) => isPersistableOrigin(grant.origin)), this.#layout)
+    const persisted = [...next.values()].filter((grant) => isPersistableOrigin(grant.origin))
+    if (persisted.length > this.#layout.order.length && persisted.length + this.#layout.unread.length > MAX_ROWS) throw new GrantStoreError('grants.json holds as many records as this build reads, counting the ones it cannot read')
+    const composed = composeGrants(persisted, this.#layout)
     const { text } = composed
     if (text === this.#held) return
     if (this.#blocked) throw new GrantStoreError('grants.json could not be read and is not written over')

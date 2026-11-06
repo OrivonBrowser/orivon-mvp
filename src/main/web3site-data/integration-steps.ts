@@ -9,6 +9,7 @@ import { holdsListGrant } from '../dashboard/list-grant.js'
 import { installedFrom, libraryIdsOf, providedBy } from '../integrations/install-entry-points.js'
 import type { IntegrationInstall } from '../integrations/integration-install.js'
 import type { IntegrationsService } from '../integrations/integrations-service.js'
+import type { LibraryStore } from '../libraries/library-store.js'
 import type { Connections } from '../wallet/connections.js'
 import { dashboardHeldStep, integrationsStep, keptDashboardStep, keptFilesStep, releasedStep, removedConnectionsStep, removedFilesStep, walletConnectionsStep } from './delete-site-data.js'
 import type { DeleteStep, IntegrationRemoval } from './delete-site-data.js'
@@ -45,9 +46,9 @@ export function installBackedDeps (install: () => Pick<IntegrationInstall, 'remo
 
 /**
  * The libraries a Delete request may name: those it names that the site holds now, so a page can never name a library of another site, an
- * integration, or an id the browser did not show for this site. A private window holds none.
+ * integration, or an id the browser did not show for this site. A private window holds none, and neither does a site that holds a row this build cannot read.
  */
-export function namedLibraries (integrations: Pick<IntegrationsService, 'entries' | 'privateSession'> | undefined, origin: string, named: readonly string[]): ReadonlySet<string> {
+export function namedLibraries (integrations: Pick<IntegrationsService, 'entries' | 'privateSession' | 'holdsUnreadable'> | undefined, origin: string, named: readonly string[]): ReadonlySet<string> {
   if (integrations === undefined) return new Set()
   const held = libraryIdsOf(integrations, origin)
   return new Set(named.filter((id) => held.has(id)))
@@ -63,6 +64,31 @@ export function sparedCopies (integrations: Pick<IntegrationsService, 'entries' 
   const stays = rows.some((row) => row.type !== 'library' && !chosen.includes(row.id))
   const copies = rows.flatMap((row) => row.type === 'library' && row.declaration?.type === 'library' && (stays || !libraries.has(row.id)) ? [row.declaration.hash] : [])
   return new Set(copies)
+}
+
+export interface SharedLibrariesDeps {
+  readonly integrations: () => Pick<IntegrationsService, 'entries' | 'privateSession' | 'holdsUnreadable'> | undefined
+  readonly libraries: () => Pick<LibraryStore, 'forgetSite'> | undefined
+  /** The ids of the integrations the person ticked. */
+  readonly chosen: readonly string[]
+  /** The libraries the question named, as `namedLibraries` bounds them. */
+  readonly named: ReadonlySet<string>
+}
+
+/**
+ * The step that takes the site out of the users of the shared copies it was served, sparing those of the libraries that stay installed. A site that
+ * holds a row this build cannot read is left as it is: that row may be one of its libraries, or an integration that uses one, and its copy is not
+ * told from the others.
+ */
+export function sharedLibrariesStep (deps: SharedLibrariesDeps): DeleteStep {
+  return {
+    name: 'shared libraries',
+    run: async (origin) => {
+      const registry = deps.integrations()
+      if (registry?.holdsUnreadable(origin) === true) return
+      await deps.libraries()?.forgetSite(origin, sparedCopies(registry, origin, deps.chosen, deps.named))
+    }
+  }
 }
 
 export interface IntegrationSteps {
@@ -123,8 +149,9 @@ export function integrationSteps (deps: IntegrationStepsDeps): IntegrationSteps 
     }),
     // Forgetting a choice while its grant stays would hand the integration the main address.
     walletConnections: walletConnectionsStep((origin) => {
-      if (unnamedRow(origin)) throw new Error('a row of the site that this version cannot read names no integration, so the address choices of its integrations stay')
-      deps.connections()?.forget(origin, installedPrincipals(origin))
+      // The site's own choices go; the integrations' stay, since which of them are installed cannot be told. Not a failure: every Delete is the same.
+      if (unnamedRow(origin)) deps.connections()?.forgetPrincipals([origin])
+      else deps.connections()?.forget(origin, installedPrincipals(origin))
     }, deps.permissionsFailed),
     integrations: integrationsStep({
       providedBy: listed,

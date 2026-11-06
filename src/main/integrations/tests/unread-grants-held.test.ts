@@ -73,7 +73,7 @@ describe('an integration whose principal a grant record this build cannot read n
     expect(result.outcome).toBe('refused')
     const refusals = result.outcome === 'refused' ? result.refusals : []
     expect(refusals.map((refusal) => refusal.code)).toEqual(['unreadable-entry'])
-    expect(refusals[0]?.words).toBe('This version of Orivon cannot read the entry it holds for Site search. It leaves that entry as it is, so Site search is not added again.')
+    expect(refusals[0]?.words).toBe('This version of Orivon cannot read the entry it holds for Site search, so it leaves that entry as it is and does not add Site search again. The entry stays until a version of Orivon that can read it changes it.')
     expect(made.asked).toEqual([])
     expect(readFileSync(grantsPath(userData), 'utf8')).toContain(KEPT('search'))
   })

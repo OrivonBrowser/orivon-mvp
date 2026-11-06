@@ -165,30 +165,68 @@ describe('the unknown keys of a record that is taken out of a write', () => {
     expect(textOf(userData)).toContain('"future":{"n":1.0}')
     expect(principalsOf(userData)).toEqual([sol.principal, monero.principal])
   })
+
+  it('come back with the record put again after another declaration replaced it, as a failed update does', () => {
+    const userData = profile()
+    writeGrants(userData, `{"version":1,"grants":[${JSON.stringify(monero).slice(0, -1)},"future":{"n":1.0}}]}`)
+    const store = openStore(userData)
+    const before = store.get(monero.principal)
+    if (before === undefined) throw new Error('no record')
+    store.put({ ...before, declarationHash: '1'.repeat(64), grantedAt: 20 })
+    expect(textOf(userData)).not.toContain('future')
+    store.put(before)
+    expect(textOf(userData)).toContain('"future":{"n":1.0}')
+  })
 })
 
-describe('whether grants.json was read whole', () => {
-  const wholeWith = (grants: string): boolean => {
+describe('whether grants.json held every record of a site when it was read', () => {
+  const wholeWith = (grants: string): GrantStore => {
     const userData = profile()
     writeGrants(userData, `{"version":1,"grants":[${grants}]}`)
-    return openStore(userData).readWhole
+    return openStore(userData)
   }
 
-  it('is whole when the file is not there, holds no record, or every record left out was kept and names its site', () => {
-    expect(openStore(profile()).readWhole).toBe(true)
-    expect(wholeWith('')).toBe(true)
-    expect(wholeWith(`${UNREAD},${JSON.stringify(monero)}`)).toBe(true)
+  it('is whole for every site when the file is not there, holds no record, or left nothing out', () => {
+    expect(openStore(profile()).readWholeFor(ORIGIN)).toBe(true)
+    expect(wholeWith('').readWholeFor(ORIGIN)).toBe(true)
+    expect(wholeWith(JSON.stringify(monero)).readWholeFor(ORIGIN)).toBe(true)
   })
 
-  it('is not whole when a record was left out and not kept, or kept with no site, or the file holds no list', () => {
-    expect(wholeWith(`${JSON.stringify(monero)},${JSON.stringify(monero)}`)).toBe(false)
-    expect(wholeWith('"a text"')).toBe(false)
-    expect(wholeWith(`${UNREAD},{"type":"teleport"}`)).toBe(false)
+  it('is whole for the sites a kept record does not name, when every item left out was kept and names a site', () => {
+    const store = wholeWith(`${UNREAD},${JSON.stringify(monero)}`)
+    expect(store.readWholeFor(ORIGIN)).toBe(false)
+    expect(store.readWholeFor(OTHER_ORIGIN)).toBe(true)
+  })
+
+  it('is whole for no site when an item was left out and not kept, or kept with no site, or the file holds no list', () => {
+    for (const odd of [`${JSON.stringify(monero)},${JSON.stringify(monero)}`, '"a text"', `${UNREAD},{"type":"teleport"}`]) {
+      const store = wholeWith(odd)
+      expect([ORIGIN, OTHER_ORIGIN].map((origin) => store.readWholeFor(origin))).toEqual([false, false])
+    }
     const userData = profile()
     writeGrants(userData, '{"version":1,"grants":7}')
-    expect(openStore(userData).readWhole).toBe(false)
+    expect(openStore(userData).readWholeFor(OTHER_ORIGIN)).toBe(false)
     writeGrants(userData, '{"version":2,"grants":[]}')
-    expect(openStore(userData).readWhole).toBe(false)
+    expect(openStore(userData).readWholeFor(OTHER_ORIGIN)).toBe(false)
+  })
+})
+
+describe('how many records grants.json holds', () => {
+  it('is at most the 1024 it reads, the records it cannot read counting as the others do', () => {
+    const userData = profile()
+    const records = Array.from({ length: 1022 }, (_, index) => JSON.stringify(grantFor(cryptoDeclaration(`c${String(index)}`))))
+    writeGrants(userData, `{"version":1,"grants":[${[...records, UNREAD].join(',')}]}`)
+    const store = openStore(userData)
+    expect(store.roomForRecords()).toBe(1)
+    store.put(grantFor(cryptoDeclaration('one')))
+    expect(store.roomForRecords()).toBe(0)
+    const before = textOf(userData)
+    expect(() => { store.put(grantFor(cryptoDeclaration('two'))) }).toThrow(GrantStoreError)
+    expect(store.get(grantFor(cryptoDeclaration('two')).principal)).toBeUndefined()
+    expect(textOf(userData)).toBe(before)
+    store.put({ ...grantFor(cryptoDeclaration('one')), grantedAt: 50 })
+    expect(store.delete(grantFor(cryptoDeclaration('one')).principal)).toBe(true)
+    expect(store.roomForRecords()).toBe(1)
   })
 })
 

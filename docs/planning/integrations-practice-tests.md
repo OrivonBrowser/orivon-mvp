@@ -5287,6 +5287,18 @@ PT-FX-88-2  A key the browser does not know on an integration's row stays throug
   Evidence:  Both rows' text after steps 2 and 4 on each system, and a screenshot of the refusal in step 3
   Status:    open
 ````
+````
+PT-FX-88-3  A site that holds a row the browser cannot read keeps its libraries and its files through a Delete, and another site is still released, on Windows and macOS
+  Added:     2026-11-06, FX-88, branch wip/int-FX-88
+  Check:     After installed.json is edited by hand so that a row of one site is one the browser cannot read, Delete of that site names no library and leaves the site's library copies and files in place, and Delete of another site that left files behind still releases them.
+  Why here:  The unit tests use fakes of the library store and of the files folder; only the real folders of a profile on each system show the copies and the files still there after the Delete, and the Delete of the second site releasing its own.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; two .eth names (or test fixture names), the first whose manifest declares an integration and a library, the second an integration, all added to the browser, then the first site's integration removed from the Integrations page (its library stays) and the browser quit. In integrations/installed.json change the word "type" of the first site's library row to "teleport"; keep a copy of its text and of the folder of the library copies.
+  Steps:     1. Start the browser and open Settings, Web3sites. 2. Press Delete on the first site and read the question. 3. Confirm, then quit the browser and read installed.json and the folder of library copies. 4. Start the browser and press Delete on the second site, tick its integration and confirm. 5. Quit the browser and look at the folder of the second site's files.
+  Expected:  Step 2: the question names no library. Step 3: the row is in the file exactly as typed, and every library copy is still in its folder. Step 5: the second site's files folder is gone.
+  Failure:   A library named in step 2, or a copy missing in step 3: the Delete let go of what a row it cannot read may need. The second site's folder still there in step 5: its release waited for a start that never makes it.
+  Evidence:  The question in step 2 as a screenshot, the row's text and the list of copies after step 3 on each system
+  Status:    open
+````
 ### IX-01 The integration status chip sits before the Web3 mark in the address pill
 
 ````

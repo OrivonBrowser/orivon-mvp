@@ -48,6 +48,23 @@ describe('the plan of a site that offers integrations', () => {
     expect(plan.items.map((item) => item.declaration.id)).toEqual(['score', 'cat'])
   })
 
+  describe('a registry that holds as many rows as Orivon keeps', () => {
+    const roomFor = (room: number) => ({ integrations: { entries: () => [], privateSession: false, holdsUnreadableId: () => false, roomForRows: () => room, revocationFor: () => undefined } })
+    const refusalsOf = async (room: number, integrations: readonly Integration[]) => {
+      const result = await buildInstallPlan(planDeps(manifestRead(integrations), roomFor(room)).deps, { hintedUrl: ORIGIN })
+      if (!result.ok) throw new Error(result.refusal.words)
+      return result.plan.items.map((item) => item.refusals.map((refusal) => refusal.code))
+    }
+
+    it('refuses the items past the room left, in the order of the plan, with the words that say why', async () => {
+      expect(await refusalsOf(1, [score, search, catalogue])).toEqual([[], ['too-many-rows'], ['too-many-rows']])
+      expect(await refusalsOf(2, [score, search, catalogue])).toEqual([[], [], ['too-many-rows']])
+      expect(await refusalsOf(3, [score, search, catalogue])).toEqual([[], [], []])
+      const result = await buildInstallPlan(planDeps(manifestRead([search]), roomFor(0)).deps, { hintedUrl: ORIGIN })
+      expect(result.ok && result.plan.items[0]?.refusals[0]?.words).toBe('This browser holds as many integrations as Orivon keeps, counting the ones this version cannot read, so it does not add Search.')
+    })
+  })
+
   describe('a component added on its own', () => {
     const library: Integration = { type: 'library', id: 'hash', name: 'Hash', library: 'lib.hash@0.1.0', module: 'hash.wasm', hash: SHA }
     const component: Integration = { ...componentNode, id: 'digest' }
@@ -60,7 +77,7 @@ describe('the plan of a site that offers integrations', () => {
     })
 
     it('leaves out a library the registry holds, which a second add would refuse', async () => {
-      const result = await buildInstallPlan(planDeps(manifestRead([library, component]), { integrations: { entries: () => [held('hash')], privateSession: false, holdsUnreadableId: () => false, revocationFor: () => undefined } }).deps, { hintedUrl: ORIGIN, ids: ['digest'] })
+      const result = await buildInstallPlan(planDeps(manifestRead([library, component]), { integrations: { entries: () => [held('hash')], privateSession: false, holdsUnreadableId: () => false, roomForRows: () => 1024, revocationFor: () => undefined } }).deps, { hintedUrl: ORIGIN, ids: ['digest'] })
       if (!result.ok) throw new Error(result.refusal.words)
       expect(result.plan.items.map((item) => item.declaration.id)).toEqual(['digest'])
     })
@@ -369,7 +386,7 @@ describe('what stops a plan before any item', () => {
 
 describe('a private window', () => {
   it('refuses an install before anything is read, in the words the person is told', async () => {
-    const { deps, reads } = planDeps(manifestRead([score]), { integrations: { entries: () => [], privateSession: true, holdsUnreadableId: () => false, revocationFor: () => undefined } })
+    const { deps, reads } = planDeps(manifestRead([score]), { integrations: { entries: () => [], privateSession: true, holdsUnreadableId: () => false, roomForRows: () => 1024, revocationFor: () => undefined } })
     const result = await buildInstallPlan(deps, { hintedUrl: ORIGIN })
     expect(result).toEqual({ ok: false, refusal: { code: 'private-window', words: 'Integrations cannot be added in a private window. Add them in a normal window.' } })
     expect(reads).toEqual([])

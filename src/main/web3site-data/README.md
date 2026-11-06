@@ -10,7 +10,9 @@ steps behind a list of refusals. `site-archive.ts` is the pure half of an export
 dependencies. `import-folder.ts` lists a folder to import and copies it, `files-swap.ts` replaces the files folder in two renames,
 `site-archive-reader.ts` opens and proves an export before anything changes, `import-questions.ts` words the questions, and
 `import-site.ts` runs one import (the choice, a folder or an export) from injected dependencies.
-`integration-steps.ts` builds the steps of a Delete that take the ticked integrations away and spare the rest, over injected dependencies,
+`integration-steps.ts` builds the steps of a Delete that take the ticked integrations away and spare the rest, over injected dependencies
+(for a site that holds a row of `installed.json` this build cannot read it names no library, lets go of no shared copy, spares the files and wallet
+choices of the principals the row names, and when it names none forgets the site's own wallet choices and none of its integrations'),
 and `delete-plan.ts` is the order every step of a Delete runs in (`deleteStepsOf`, over a record that names each step, so one cannot be left
 out or moved without a test failing) with the step that forgets where the site was chosen to take links.
 `web3site-data-domain.ts` is the `web3siteData` channel of the Settings page

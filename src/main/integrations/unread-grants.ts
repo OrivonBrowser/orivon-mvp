@@ -6,7 +6,7 @@ import type { Principal } from '../../broker/policy/principal.js'
 import type { IntegrationGrant } from '../../integrations/grant-record.js'
 import type { UnreadItem } from './entry-codec.js'
 import { isRecord } from './stored-file.js'
-import { asWritten, itemTexts, placeKept, spellingsOf, unknownMembers } from './unread-rows.js'
+import { MAX_CARRIED, asWritten, itemTexts, placeKept, spellingsOf, unknownMembers } from './unread-rows.js'
 import type { RowExtras } from './unread-rows.js'
 
 const LIST_KEY = 'grants'
@@ -109,9 +109,9 @@ export function composeGrants (grants: readonly IntegrationGrant[], layout: Gran
     order.push(grant.principal)
     place(index + 1)
   })
-  // The keys of a record that is not in this write stay with it for as long as it is the record they came with, so that a record put again
-  // (the undo of a removal that could not be kept) is written with them.
-  for (const [principal, extra] of layout.extras) if (!at.has(principal)) extras.set(principal, extra)
+  // The keys of a record that is gone, or that a record of another declaration replaced, are not written, but are kept for the record they came with: a
+  // change that is taken back (a failed update puts the old record back) writes the record with its keys.
+  for (const [principal, own] of [...layout.extras].filter(([principal]) => !extras.has(principal)).slice(-MAX_CARRIED)) extras.set(principal, own)
   const top = layout.top === '' ? '' : `,${layout.top}`
   return { text: `{"version":1,"grants":[${parts.join(',')}]${top}}`, layout: { unread, order, extras, top: layout.top } }
 }
