@@ -18,9 +18,10 @@ export interface Provider {
   down: boolean
 }
 
-/** What a provider says of a page: its level, and the warnings and Security level it gives it when it does. */
+/** What a provider says of a page: its level, the mark it names for it, and the warnings and Security level it gives it when it does. */
 export interface PageScore {
   readonly level: number
+  readonly mark?: string
   readonly warnings?: readonly { readonly kind: string, readonly note?: string }[]
   readonly security?: { readonly level: number, readonly note?: string }
 }

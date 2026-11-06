@@ -19,8 +19,15 @@ warnings, the lowest level).
 An integration is filed under the identifier of what runs, not of the site that offers it:
 
 - `integration:<64 hex of its site's bundle hash>#<declaration id>` for an integration installed with its site's bundle pinned;
-- `sha256:<64 hex>` of its own file for a library, an extension or a component;
-- `integration:builtin:<name>` for an integration Orivon ships, where `<name>` is the name of its row. *Provisional*: it
+- `sha256:<64 hex>` of its own file for a library or an extension, and for a component or a standard installed with no
+  bundle pinned (one with a bundle pinned is filed by the bundle, as the other integrations of its site are);
+- `integration:decl:<64 hex>`, the SHA-256 of its declaration, for an integration that is only data (a score provider, a
+  catalogue, a search, a link scheme: no file of its own), even when its site's bundle was pinned: a declaration is all of its
+  content, so it names it exactly, and the identifier does not depend on what else the install held. The declaration is the one
+  Orivon's manifest reader returns for the type (only the keys the type defines, values as read), written with the keys of every
+  object in UTF-16 code-unit order and no white space;
+- `integration:builtin:<name>` for an integration Orivon ships, where `<name>` is the name of its row, with the letters of a
+  standard's row (`builtin:std-<CODE>`, an upper-case code) written in lower case. *Provisional*: it
   holds until Orivon's built-in integrations are published as packages beside the others, and they are then identified by
   bundle hash like any other. Nothing else about a built-in differs: subject, scale, marks and how the verdict is shown make
   no exception for it.
@@ -76,12 +83,18 @@ Unprotected) and a client that shows a provider's marks with the provider's name
 - A lookup per integration discloses its bucket to the provider; `marks.json` is one fixed file for everyone and names no
   site. A client that asks about every installed integration at once discloses a larger pattern than one that asks about the
   integration in view.
-- An integration with nothing pinned (a declaration that only gives data) has no identifier here and cannot be filed.
-- The 4.5:1 rule measures over white and `#2b2c31`, which is *provisional*: a mark that passes on white reads 3.1 to 4.2:1 on
-  the light chrome surfaces. It is settled when Orivon's own graded inks reach 4.5:1 on the light chrome surface; the rule then
-  measures over that surface.
-- Orivon's own Web3 mark in the light theme reads at 4.49:1 on white, a hair under the 4.5:1 a provider's mark is held to. The
-  rule binds a provider's marks; it is not a claim about Orivon's.
+- Every integration has an identifier, but one whose declaration changes in any way has another one: a data-only integration
+  is filed by its whole declaration, so a provider's verdict does not outlive an edit to it.
+- The 4.5:1 rule measures on the plate over the darkest light surface, `#e4e4eb`, and the lightest dark one, `#35294b`: a mark
+  that reads there reads on every surface it is drawn on. Orivon's own graded inks were darkened (same tones) so they
+  reach the same ratio, and a test holds them to it on every surface.
+- A client resolves, in main and once per verdict, which marks draw it (the provider's restyle of the grade shown, and the
+  mark the evaluation names), and hands the surfaces only typed values, read again at each process boundary. Every surface
+  that draws one names the provider. A mark never feeds the usage report's site class.
+- A label is read against Unicode's table of characters that look alike (UTS #39, `confusables.txt`, Unicode License v3,
+  vendored as `src/trust/confusables.json` by `scripts/gen-confusables.mjs`) in place of a hand-picked list, and every
+  free-text field a provider sends (its name, an evaluation's name, version, summary, part names and notes) is plain text.
+  The vendored table is updated by hand when Unicode publishes a version.
 - A provider's authoring tool must learn the subject, the identifier forms, warnings, security and `marks.json` before it can
   publish them.
 

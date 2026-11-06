@@ -26,6 +26,7 @@ function over (entries: () => readonly IntegrationEntry[], path: string | null =
     testNetworks: () => false,
     receiptsProvable: () => true,
     now: () => 1_800_000_000_000,
+    monotonic: () => 0,
     rules: createPaymentRulesStore({ path, log: () => {} }),
     ...extra
   })

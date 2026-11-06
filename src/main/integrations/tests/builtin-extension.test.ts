@@ -8,7 +8,7 @@ import type { IntegrationsService } from '../integrations-service.js'
 import { builtInExtensionIdOf, extensionsSource, UBLOCK_EXTENSION_ID, UBLOCK_ID } from '../builtins/extensions.js'
 import { profile } from './support.js'
 
-const caller = { page: 'integrations' as const, contents: {} as WebContents }
+const caller = { page: 'settings' as const, contents: {} as WebContents }
 const REF = { id: UBLOCK_ID, key: 'extension' }
 
 function open (privateSession = false): IntegrationsService {

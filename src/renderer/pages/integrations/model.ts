@@ -16,6 +16,13 @@ export function withIcons (snapshot: Snapshot): Snapshot {
   }) }
 }
 
+/**
+ * A row as one group draws it. A row listed under a key it serves is drawn again there, so what names its elements for the
+ * keyboard and for a drag adds the group's key; under its own key the place is the row's key.
+ */
+export const placeKey = (row: Pick<IntegrationRow, 'id' | 'key'>, group: Pick<IntegrationGroup, 'key'>): string =>
+  group.key === row.key ? rowKey(row) : `${rowKey(row)}\n@${group.key}`
+
 /** The integrations of a type: one for each id, however many keys it answers. */
 export function countOf (snapshot: Snapshot, type: IntegrationType): number {
   return new Set(snapshot.rows.filter((row) => row.type === type).map((row) => row.id)).size
@@ -53,6 +60,11 @@ export function loadSources (snapshot: Snapshot): LoadSource[] {
 /** The rows of one group, in the person's order. */
 export function rowsOf (snapshot: Snapshot, group: Pick<IntegrationGroup, 'type' | 'key'>): IntegrationRow[] {
   return snapshot.rows.filter((row) => row.type === group.type && row.key === group.key).sort((a, b) => a.order - b.order)
+}
+
+/** The rows, stored under another key, that serve a group, in the order main listed them. A row the page no longer holds is left out. */
+export function servedRowsOf (snapshot: Snapshot, group: Pick<IntegrationGroup, 'servedBy'>): IntegrationRow[] {
+  return group.servedBy.flatMap((served) => snapshot.rows.filter((row) => row.id === served.id && row.key === served.key))
 }
 
 /**

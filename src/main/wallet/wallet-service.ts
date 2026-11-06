@@ -5,7 +5,7 @@
 import type { AccountDescriptor } from '../../contracts/index.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import type { AccountProvider } from '../../wallet/account.js'
-import { choiceFor, counterOf, ensureIndex, MAIN_GROUP_ID, takeUnusedIndex } from '../../wallet/address-groups.js'
+import { choiceFor, counterOf, ensureIndex, MAIN_GROUP_ID, spendableOwnIndexesOf, takeUnusedIndex } from '../../wallet/address-groups.js'
 import { BTC_REQUIRES } from '../../wallet/btc/btc-crypto.js'
 import { ETH_REQUIRES } from '../../wallet/eth/eth-crypto.js'
 import { NOSTR_REQUIRES } from '../../wallet/nostr/nostr-crypto.js'
@@ -74,6 +74,8 @@ export interface WalletService {
    * is taken only if the proof held, the caller has not given up, and the counter is still where the address was made.
    */
   freshAddress: (principal: string, code: string, check?: FreshAddressCheck) => Promise<FreshAddressResult>
+  /** The indexes of `code` taken for the person's own receiving (`freshAddress`), less any a group other than the main one holds: no site's separate address is among them. */
+  ownIndexes: (code: string) => readonly number[]
   /** The lists a caller may choose among for `code`, default first, as the account that would answer can derive them. */
   usableLists: (code: string) => Promise<readonly { readonly id: string, readonly label: string, readonly format?: string, readonly isDefault: boolean }[]>
   /** The provider behind a registry row of the Accounts. */
@@ -154,6 +156,7 @@ export function createWalletService (deps: WalletServiceDeps): WalletService {
       }
       return { ok: false, reason: 'moved' }
     },
+    ownIndexes: (code) => spendableOwnIndexesOf(deps.triage.state(), code),
     async usableLists (code) {
       const read = await sources()
       const account = compatibleAccounts(read, code)[0]

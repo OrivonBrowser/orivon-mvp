@@ -35,6 +35,8 @@ import type { PublisherReader } from './publisher-reader.js'
 import { alreadyAdded, bundleUnavailable, declaredDifferently, fileMissing, moduleInvalid, notSaved, otherBundle, tooLarge, tooMany } from './run-refusals.js'
 import type { RunRefusal } from './run-refusals.js'
 import { offerRestart } from './restart-offer.js'
+import { oweBeforePin } from './remove-integration.js'
+import type { ReleasesOwed } from './releases-owed.js'
 import type { RestartOffer } from './restart-offer.js'
 import { createTurns } from './turns.js'
 import { usesBesideStandards } from './uses-beside.js'
@@ -66,6 +68,8 @@ export interface InstallRunDeps extends InstallPlanDeps {
   readonly publisher?: PublisherReader
   /** Adds and updates the extensions a site carries, which the extension subsystem installs. Absent, a site's extension is refused as one this build cannot run. */
   readonly siteExtensions?: SiteExtensions | undefined
+  /** Where a site that holds no row, the rows read whole, is written down before its files are pinned, so an install cut short after the pin leaves a release owed, found at the next start; the entry comes off the list before the rows are added. */
+  readonly owed?: ReleasesOwed
   /** Asks the update of the site's integrations that are installed already, when the files a new one needs are another version of the ones they run. */
   readonly updates?: { readonly beforeInstall: (hintedUrl: string, caller?: DialogCaller, signal?: AbortSignal, added?: PlanItem[]) => Promise<'updated' | 'kept' | 'cancelled' | 'none' | { readonly refused: Refusal }> }
 }
@@ -134,15 +138,21 @@ function pinEarly (deps: InstallRunDeps, plan: InstallPlan, bundle: FetchedBundl
   let pinning: Promise<PinResult> | undefined
   let hash: string | undefined
   let held = false
+  let owes = false
   return {
     ensure: async () => await (pinning ??= (async () => {
       held = deps.integrations.grants.list().some((grant) => grant.origin === plan.origin && grant.bundleHash !== undefined)
+      owes = oweBeforePin(deps, plan.origin)
       const pinned = await deps.bundles.pin(bundle)
       if (pinned.ok) hash = pinned.bundleHash
       return pinned
     })()),
     hash: () => hash,
-    takeBack: async () => { if (!held && hash !== undefined) await deps.bundles.release(plan.origin) }
+    // The entry written for this pin goes once the files are gone, and stays when they could not be removed.
+    takeBack: async () => {
+      if (!held && hash !== undefined) await deps.bundles.release(plan.origin)
+      if (owes) deps.owed?.drop(plan.origin)
+    }
   }
 }
 
@@ -167,13 +177,15 @@ async function write (deps: InstallRunDeps, work: Writing, undo: (() => void | P
     undo.push(async () => { await pin.takeBack() })
   } else if (bundle !== undefined && items.some((item) => item.declaration.type !== 'library')) {
     const had = await deps.bundles.pinnedHash(plan.origin) !== undefined
+    const owes = oweBeforePin(deps, plan.origin)
     const pinned = await deps.bundles.pin(bundle)
     if (!pinned.ok) {
       await bundle.discard()
+      if (owes) deps.owed?.drop(plan.origin)
       return refused(bundleUnavailable(plan.origin, pinned.reason))
     }
     bundleHash = pinned.bundleHash
-    if (!had) undo.push(async () => { await deps.bundles.release(plan.origin) })
+    if (!had) undo.push(async () => { await deps.bundles.release(plan.origin); if (owes) deps.owed?.drop(plan.origin) })
   }
   const installer = { official: false, host: plan.origin }
   for (const item of items) {
@@ -214,19 +226,33 @@ async function write (deps: InstallRunDeps, work: Writing, undo: (() => void | P
     deps.integrations.grants.put(record)
     undo.push(() => { deps.integrations.grants.delete(principal) })
   }
-  const result = deps.integrations.change((rows) => {
-    let edit: RegistryEdit = { ok: true, entries: rows }
-    for (const input of items.flatMap((item) => item.entries)) {
-      if (!edit.ok) break
-      if (!input.builtIn && input.declaration.type === 'link-scheme') {
-        edit = withAskEachTime(edit.entries, input.key)
+  // The person chose to keep something from this site, a library alone included, so nothing it was owed before may be released by what they
+  // kept. It comes off the list before the rows are written, so a crash between the two leaves no library beside an entry; the entry is
+  // written again if the rows are not. A site that cannot come off the list refuses the install, whatever it adds: a start releases every
+  // library a listed site holds, so a row added beside the entry would be read as a leftover for as long as the entry stays. Only a site that
+  // is on the list is refused (`add` says when an entry was not saved).
+  const wasOwed = deps.owed?.list().includes(plan.origin) === true
+  const dropped = wasOwed && deps.owed?.drop(plan.origin) === true
+  if (wasOwed && !dropped) return refused(notSaved())
+  let written = false
+  try {
+    const result = deps.integrations.change((rows) => {
+      let edit: RegistryEdit = { ok: true, entries: rows }
+      for (const input of items.flatMap((item) => item.entries)) {
         if (!edit.ok) break
+        if (!input.builtIn && input.declaration.type === 'link-scheme') {
+          edit = withAskEachTime(edit.entries, input.key)
+          if (!edit.ok) break
+        }
+        edit = add(edit.entries, input)
       }
-      edit = add(edit.entries, input)
-    }
-    return edit
-  })
-  if (!result.ok) return refused(result.reason === 'duplicate' ? alreadyAdded(items.map((item) => item.declaration.name).join(', ')) : notSaved())
+      return edit
+    })
+    written = result.ok
+    if (!result.ok) return refused(result.reason === 'duplicate' ? alreadyAdded(items.map((item) => item.declaration.name).join(', ')) : notSaved())
+  } finally {
+    if (dropped && !written) deps.owed?.add(plan.origin)
+  }
   if (deps.libraries !== undefined && bundle !== undefined) {
     // Once the bundle is pinned its staging is gone, so the module is read from the pin; a bundle that was not pinned is still staged.
     const read = async (path: string, maxBytes: number): Promise<Uint8Array | undefined> => bundleHash === undefined ? await deps.bundles.readFetched(bundle, path, maxBytes) : await deps.bundles.readFile(plan.origin, path)

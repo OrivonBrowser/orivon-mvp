@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -110,6 +110,18 @@ describe('the integration bundle of an offering site', () => {
     expect(await bundles.pinnedHash(ORIGIN)).toBeUndefined()
     expect(await bundles.readFile(ORIGIN, 'std/module.json')).toBeUndefined()
     await expect(bundles.release(ORIGIN)).resolves.toBeUndefined()
+  })
+
+  it('holds files from the pin until the release, and still does when the pin cannot be read', async () => {
+    const { userData, bundles, read } = await setup()
+    expect(await bundles.holdsFiles(ORIGIN)).toBe(false)
+    await bundles.pin(await fetched(bundles, read))
+    expect(await bundles.holdsFiles(ORIGIN)).toBe(true)
+    writeFileSync(join(userData, 'integrations', 'bundles', appRootDirectoryName(ORIGIN), 'pin.json'), '{ not json')
+    expect(await bundles.pinnedHash(ORIGIN)).toBeUndefined()
+    expect(await bundles.holdsFiles(ORIGIN)).toBe(true)
+    await bundles.release(ORIGIN)
+    expect(await bundles.holdsFiles(ORIGIN)).toBe(false)
   })
 
   it('keeps its bundles in a root of its own, apart from the installed ones: pinning and releasing in one never touch the other', async () => {

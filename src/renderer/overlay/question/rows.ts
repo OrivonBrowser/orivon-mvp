@@ -4,7 +4,7 @@
 import { h } from '../../pages/shared/dom.js'
 import { stopIcon } from '../../pages/shared/icons.js'
 import { isWarningLine } from '../../../trust/warning-words.js'
-import { paintShield, web3Shield } from '../../web3-shield.js'
+import { paintAddedMark, paintMark, paintShield, web3Shield } from '../../web3-shield.js'
 import type { QuestionBadge, QuestionOption, RiskLevel } from '../../../main/shell/question/question-rows.js'
 
 const RISK_WORD: Readonly<Record<RiskLevel, string>> = { low: 'Low', medium: 'Medium', high: 'High', severe: 'Severe' }
@@ -35,12 +35,22 @@ export function badgeText (badge: QuestionBadge): string {
   return badge.by === undefined ? `L${String(badge.level)}` : `L${String(badge.level)} · ${badge.by}`
 }
 
-/** The asker's Web3 Score beside the origin: the shield in its level's colour, then the words. */
+/**
+ * The asker's Web3 Score beside the origin: the shield in its level's colour, then the words. When the provider that judged
+ * the asker draws its verdict in marks of its own, the graded mark in its look and the mark it added follow, as in the address bar.
+ */
 export function scoreBadge (badge: QuestionBadge): HTMLElement {
   const shield = web3Shield()
   paintShield(shield, badge.level)
   const element = h('span', { className: 'q-badge' }, shield, h('span', { className: 'q-badge-text' }, badgeText(badge)))
   element.setAttribute('aria-label', badge.level === null ? 'Web3 Score: not rated' : `Web3 Score level ${String(badge.level)}${badge.by === undefined ? '' : `, judged by ${badge.by}`}`)
+  if (badge.level !== null && badge.look !== undefined) {
+    const graded = h('span', { className: 'web3-mark small' })
+    paintMark(graded, badge.level, false, false, false, badge.look)
+    const added = h('span', { className: 'web3-mark small', hidden: true })
+    paintAddedMark(added, badge.look)
+    element.append(graded, added)
+  }
   return element
 }
 
