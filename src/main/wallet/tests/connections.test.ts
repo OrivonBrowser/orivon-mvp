@@ -1,4 +1,4 @@
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -113,6 +113,43 @@ describe('what is kept on disk', () => {
     const { connections } = made(dir)
     expect(connections.list()).toEqual([])
     expect(readdirSync(dir).some((name) => name.startsWith(CONNECTIONS_ASIDE_PREFIX))).toBe(true)
+  })
+
+  it('leaves a file it cannot set aside as it is, and says so: what changes is held for this run only', () => {
+    const dir = folder()
+    const text = JSON.stringify({ version: 1, records: [{ principal: SITE, code: ETH, connectedAt: 1, how: 'asked', extra: true }] })
+    writeFileSync(join(dir, CONNECTIONS_FILE), text)
+    const logged: string[] = []
+    chmodSync(dir, 0o500)
+    let connections: ReturnType<typeof createConnections>
+    try {
+      connections = createConnections({ dir, triage: createTriageStore({ log: () => {} }), now: () => 1_000, log: (message) => { logged.push(message) } })
+    } finally {
+      chmodSync(dir, 0o700)
+    }
+    expect(logged.join('\n')).toContain('could not be set aside')
+    connections.connected(OTHER, [ETH], 'asked')
+    expect(connections.get(OTHER, ETH)).toBeDefined()
+    expect(readFileSync(join(dir, CONNECTIONS_FILE), 'utf8')).toBe(text)
+    expect(logged.join('\n')).toContain('nothing is written over it')
+  })
+
+  it('leaves a file it cannot read as it is as well', () => {
+    const dir = folder()
+    const path = join(dir, CONNECTIONS_FILE)
+    const text = JSON.stringify({ version: 1, records: [{ principal: SITE, code: ETH, connectedAt: 1, how: 'asked', switchedOff: [] }] })
+    writeFileSync(path, text)
+    const logged: string[] = []
+    chmodSync(path, 0o000)
+    let connections: ReturnType<typeof createConnections>
+    try {
+      connections = createConnections({ dir, triage: createTriageStore({ log: () => {} }), now: () => 1_000, log: (message) => { logged.push(message) } })
+    } finally {
+      chmodSync(path, 0o600)
+    }
+    connections.connected(OTHER, [ETH], 'asked')
+    expect(readFileSync(path, 'utf8')).toBe(text)
+    expect(logged.join('\n')).toContain('could not be read')
   })
 
   it('refuses a file with a duplicate, an unknown version or a principal that is no principal', () => {

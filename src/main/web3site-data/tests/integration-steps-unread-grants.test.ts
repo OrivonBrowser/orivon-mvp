@@ -51,7 +51,7 @@ describe('what a Delete forgets of a site whose grants.json holds a record this 
     expect(connections.forget).toHaveBeenCalledExactlyOnceWith(ORIGIN, [KEPT])
   })
 
-  it('spares them as before when the record is read again by a build that can, and the integration is installed', async () => {
+  it('forgets the files of every principal the site has when no record is kept', async () => {
     const { steps, forgetCodeFiles } = stepsOver(record(''))
     await steps.keptFiles.run(ORIGIN)
     expect(forgetCodeFiles.mock.calls.map((call) => call[0] as unknown)).toEqual([ORIGIN, KEPT, RAN])

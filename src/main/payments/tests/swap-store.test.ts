@@ -249,6 +249,42 @@ describe('a file that cannot be read', () => {
     expect(readdirSync(dir).filter((name) => name.startsWith(SWAP_ASIDE_PREFIX))).toHaveLength(1)
   })
 
+  it('is left as it is when it cannot be set aside: the store writes nothing over it, and says so', async () => {
+    const dir = dirOf()
+    const text = '{"version":9'
+    writeFileSync(join(dir, SWAP_FILE), text)
+    const logged: string[] = []
+    chmodSync(dir, 0o500)
+    let store: ReturnType<typeof openSwapStore>
+    try {
+      store = openSwapStore({ dir, now: () => 1_800_000_000_000, log: (message) => { logged.push(message) } })
+    } finally {
+      chmodSync(dir, 0o700)
+    }
+    expect(logged.join('\n')).toContain('could not be set aside')
+    await expect(store.save(record(1))).rejects.toThrow('nothing is written over it')
+    expect(() => store.takeIndex()).toThrow('nothing is written over it')
+    expect(readFileSync(join(dir, SWAP_FILE), 'utf8')).toBe(text)
+  })
+
+  it('is left as it is when it cannot be read either, since it is not known what it holds', async () => {
+    const dir = dirOf()
+    const text = JSON.stringify({ version: 2, nextIndex: 3, swaps: [record(1)], unreadable: [] })
+    const path = join(dir, SWAP_FILE)
+    writeFileSync(path, text)
+    const logged: string[] = []
+    chmodSync(path, 0o000)
+    let store: ReturnType<typeof openSwapStore>
+    try {
+      store = openSwapStore({ dir, now: () => 1_800_000_000_000, log: (message) => { logged.push(message) } })
+    } finally {
+      chmodSync(path, 0o600)
+    }
+    expect(logged.join('\n')).toContain('could not be read')
+    await expect(store.save(record(2))).rejects.toThrow('nothing is written over it')
+    expect(readFileSync(path, 'utf8')).toBe(text)
+  })
+
   it('does not give out a refund key a set-aside file had used', () => {
     const dir = dirOf()
     writeFileSync(join(dir, SWAP_FILE), JSON.stringify({ version: 3, nextIndex: 7, swaps: [{ refundIndex: 11 }] }))

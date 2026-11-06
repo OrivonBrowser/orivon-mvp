@@ -133,13 +133,18 @@ export function openSwapStore (options: SwapStoreOptions): BoltzSwapStore {
   let swaps: KeptSwap[] = []
   let nextIndex = 0
   let unreadable: readonly string[] = []
+  // Set when a file is there that could be neither read nor set aside: the store does not know what it holds, and a write would replace it.
+  let blocked: string | undefined
   if (dir !== undefined) {
     const path = join(dir, SWAP_FILE)
     let text: string | undefined
     try {
       text = readFileSync(path, 'utf8')
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') log(`[payments] the swaps file could not be read: ${(error as Error).message}`)
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+        blocked = `the swaps file could not be read: ${(error as Error).message}`
+        log(`[payments] ${blocked}`)
+      }
     }
     if (text !== undefined) {
       const loaded = readFile(text)
@@ -150,7 +155,8 @@ export function openSwapStore (options: SwapStoreOptions): BoltzSwapStore {
           renameSync(path, join(dir, aside))
           log(`[payments] the swaps file was not one this version wrote, and was kept as ${aside}`)
         } catch (error) {
-          log(`[payments] the swaps file could not be set aside: ${(error as Error).message}`)
+          blocked = `the swaps file could not be set aside: ${(error as Error).message}`
+          log(`[payments] ${blocked}`)
         }
       } else {
         swaps = [...loaded.swaps]
@@ -160,9 +166,10 @@ export function openSwapStore (options: SwapStoreOptions): BoltzSwapStore {
     }
   }
 
-  /** Writes the file whole; throws when the disk refuses. */
+  /** Writes the file whole; throws when the disk refuses, or when the file there could be neither read nor set aside. */
   function write (): void {
     if (dir === undefined) return
+    if (blocked !== undefined) throw new Error(`${blocked}, so nothing is written over it`)
     mkdirSync(dir, { recursive: true, mode: 0o700 })
     writeFileAtomic(join(dir, SWAP_FILE), `${JSON.stringify({ version: SWAP_FILE_VERSION, nextIndex, swaps, unreadable })}\n`, 0o600)
   }

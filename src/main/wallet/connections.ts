@@ -103,14 +103,22 @@ export function parseConnections (raw: unknown): readonly ConnectionRecord[] | u
   return records as ConnectionRecord[]
 }
 
-function load (dir: string, now: () => number, log: (message: string) => void): ConnectionRecord[] {
+/** What a file held, and, when a file is there that could be neither read nor set aside, why nothing is written over it. */
+interface Loaded {
+  readonly records: ConnectionRecord[]
+  readonly blocked?: string
+}
+
+function load (dir: string, now: () => number, log: (message: string) => void): Loaded {
   const path = join(dir, CONNECTIONS_FILE)
   let text: string
   try {
     text = readFileSync(path, 'utf8')
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') log(`[wallet] the site connections could not be read: ${(error as Error).message}`)
-    return []
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { records: [] }
+    const blocked = `the site connections could not be read: ${(error as Error).message}`
+    log(`[wallet] ${blocked}`)
+    return { records: [], blocked }
   }
   let parsed: readonly ConnectionRecord[] | undefined
   try {
@@ -118,15 +126,17 @@ function load (dir: string, now: () => number, log: (message: string) => void): 
   } catch {
     parsed = undefined
   }
-  if (parsed !== undefined) return [...parsed]
+  if (parsed !== undefined) return { records: [...parsed] }
   const aside = `${CONNECTIONS_ASIDE_PREFIX}${String(now())}`
   try {
     renameSync(path, join(dir, aside))
     log(`[wallet] the site connections file was not one this version wrote, and was kept as ${aside}`)
+    return { records: [] }
   } catch (error) {
-    log(`[wallet] the site connections file could not be set aside: ${(error as Error).message}`)
+    const blocked = `the site connections file could not be set aside: ${(error as Error).message}`
+    log(`[wallet] ${blocked}`)
+    return { records: [], blocked }
   }
-  return []
 }
 
 const sameCaller = (record: ConnectionRecord, principal: string, code: string): boolean => record.principal === principal && record.code === code
@@ -147,12 +157,15 @@ export function createConnections (options: ConnectionsOptions): Connections {
   const log = options.log ?? ((message: string) => { console.warn(message) })
   const now = options.now ?? Date.now
   const { dir, triage } = options
-  let records: ConnectionRecord[] = dir === undefined ? [] : load(dir, now, log)
+  const loaded: Loaded = dir === undefined ? { records: [] } : load(dir, now, log)
+  let records: ConnectionRecord[] = loaded.records
   const listeners = new Set<() => void>()
 
   /** Never throws: what is held in memory stands for this run, and a disk that refuses must not undo the person's switch. */
   function save (): void {
-    if (dir !== undefined) {
+    if (loaded.blocked !== undefined) {
+      log(`[wallet] ${loaded.blocked}, so nothing is written over it and a change holds for this run only`)
+    } else if (dir !== undefined) {
       try {
         mkdirSync(dir, { recursive: true, mode: 0o700 })
         const kept = records.filter((record) => !isLocalPrincipal(record.principal))
