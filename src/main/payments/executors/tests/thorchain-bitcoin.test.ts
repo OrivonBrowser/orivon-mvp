@@ -399,4 +399,19 @@ describe('a Bitcoin deposit that the network has not shown, among the sends of t
     r.btc.world.outspends.set(COIN, { spent: true, txid: replacement.txid, confirmations: SUPERSEDED_CONFIRMATIONS })
     expect(await executor.watch?.(given, r.signal)).toMatchObject({ phase: 'failed', ending: 'superseded' })
   })
+
+  it('is not ended by a replacement deposit of this launch that was tried and that no node shows', async () => {
+    const r = thorRig()
+    const executor = r.executor()
+    const given = await mayArrive(r, executor)
+    r.btc.world.coins = [fundedCoin(1), fundedCoin(2)]
+    r.clock.now = NOW
+    const replacement = await executor.start(await r.confirm({ ...REQUEST, amount: WEI * 2n }, ETH_DESTINATION), r.signal)
+    expect(replacement.txid).not.toBe(given.txid)
+    r.btc.world.sendError = new PortError('unknown')
+    expect((await executor.advance(replacement, r.signal)).phase).toBe('signed')
+    r.clock.now = NOW + MEMPOOL_GIVE_UP_MS + 3 * SPEND_READ_STEP_MS
+    r.btc.world.outspends.set(COIN, { spent: true, txid: replacement.txid, confirmations: SUPERSEDED_CONFIRMATIONS })
+    expect(await executor.watch?.(given, r.signal)).toEqual(given)
+  })
 })

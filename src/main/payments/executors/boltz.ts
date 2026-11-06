@@ -23,6 +23,7 @@ import type { BitcoinDeps } from './bitcoin-transfer.js'
 import type { BoltzPorts } from './boltz-ports.js'
 import { createLockupWatch } from './boltz-watch.js'
 import { createLabels } from './log-labels.js'
+import { currentPayment, paymentLine } from './payment-scope.js'
 import type { Kept, Spend } from './boltz-watch.js'
 import type { ConfirmedLeg, LegExecutor, LegState, Payer } from './executor.js'
 import { createGraces, endedAs, failed, isAbsorbing, LegError, RefundAccountError, refuse, sendRecorded, sentLately, undelivered } from './executor.js'
@@ -420,11 +421,11 @@ export function createBoltzExecutor (deps: BoltzExecutorDeps): LegExecutor {
           try {
             to = await payingAddress()
           } catch (error) {
-            log(`[payments] the refund of ${label(record.id)} was to go to a new address of the person's own and could not (${taken}); the address to pay instead could not be read either, so nothing was signed`)
+            log(paymentLine(currentPayment(), `the refund of ${label(state.txid)} was to go to a new address of the person's own and could not (${taken}); the address to pay instead could not be read either, so nothing was signed`))
             throw error
           }
           const where = to === state.from ? 'the address that funded the lockup' : 'the address the wallet pays from now, which is not the one that funded the lockup'
-          log(`[payments] the refund of ${label(record.id)} goes to ${where}, not to a new address of the person's own: ${taken}`)
+          log(paymentLine(currentPayment(), `the refund of ${label(state.txid)} goes to ${where}, not to a new address of the person's own: ${taken}`))
         } else {
           to = taken.address
           path = taken.path

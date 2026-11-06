@@ -10,6 +10,7 @@ import type { PaymentRules, RuleContext } from '../../payments/rules.js'
 import { isConfirmedPayment } from './confirmed-payment.js'
 import type { ConfirmedPayment } from './confirmed-payment.js'
 import { AddressHeldError, confirmedLeg, LegError, RefundAccountError, UnresolvedSendError } from './executors/executor.js'
+import { forPayment } from './executors/payment-scope.js'
 import type { LegExecutor, LegState, Payer, SentStep } from './executors/executor.js'
 import { MAX_ACTIVE, MAX_PAYMENTS, readFile, fileText } from './in-progress-model.js'
 import type { StopReason, StoredLeg, StoredPayment } from './in-progress-model.js'
@@ -17,10 +18,10 @@ import { openInProgressStore } from './in-progress-store.js'
 import { eventForPhase, isFinishedState, step } from './leg-states.js'
 import type { RunEvent, RunState } from './leg-states.js'
 import { prepareLater, stopOfWaitingLeg } from './prepare-later.js'
-import { paymentsViewOf } from './payments-view.js'
+import { isTriedSend, paymentsViewOf } from './payments-view.js'
 import { problemsOf } from './runner-problems.js'
 import { fireAt, afterMs } from './runner-timers.js'
-import { adoptEnded, createSwapWatch, keepsLeg, letGo, recordAfterEnd } from './runner-watch.js'
+import { adoptEnded, createSwapWatch, isEnded, letGo, recordAfterEnd, refusalLine, roomFor } from './runner-watch.js'
 import type { Problem } from './runner-problems.js'
 import { storedPaymentOf } from './stored-payment.js'
 import type { PaymentsView } from '../wallet/wallet-popover-view.js'
@@ -72,7 +73,6 @@ const MAX_TRIES = 5
 
 const SLOW_GRACE_MS = 600_000
 
-const isEnded = (payment: StoredPayment): boolean => payment.legs.some((leg) => leg.state === 'failed') || payment.legs.every((leg) => isFinishedState(leg.state))
 const isPaid = (payment: StoredPayment): boolean => payment.legs.every((leg) => leg.state === 'done')
 
 export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
@@ -103,6 +103,8 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
     }
   }
   const find = (id: string): StoredPayment | undefined => payments.find((payment) => payment.id === id)
+  /** The executor of a facilitator, answering as a step of payment `paymentId`: the lines it writes to the log name the payment. */
+  const executorFor = (facilitatorId: string, paymentId: string): LegExecutor | undefined => { const executor = deps.executorFor(facilitatorId); return executor === undefined ? undefined : forPayment(executor, paymentId) }
 
   /** Keeps `next` in memory and on disk. False when the disk refused: the caller must not send what it was about to. */
   function commit (next: StoredPayment): boolean {
@@ -215,7 +217,7 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
       }
     }
     const stored = payment.legs[at] as StoredLeg
-    const executor = deps.executorFor(stored.leg.facilitator)
+    const executor = executorFor(stored.leg.facilitator, payment.id)
     if (executor === undefined || stored.prepared === undefined) return end(payment, at, 'no-executor')
     const where = payerOf(payment)
     // The first signature is asked on the tab that paid; with that tab gone, nothing has moved and the payment ends.
@@ -265,6 +267,7 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
             watching.nudge()
             return end(payment, at, error.arrived ? 'send-arrived' : 'send-unresolved')
           }
+          log(refusalLine(payment.id, error))
           return end(payment, at, 'check-failed')
         case 'cancelled': return at === 0 ? end(payment, at, 'interrupted') : park(payment.id, 'waiting-signature')
         case 'unavailable': return tries < MAX_TRIES ? 'retry' : at === 0 ? end(payment, at, 'network-failed') : park(payment.id, 'waiting-signature')
@@ -283,7 +286,7 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
   async function advance (waiting: StoredPayment, at: number, signal: AbortSignal): Promise<Move> {
     let payment = waiting
     const stored = payment.legs[at] as StoredLeg
-    const executor = deps.executorFor(stored.leg.facilitator)
+    const executor = executorFor(stored.leg.facilitator, payment.id)
     let held = stored.held as LegState
     if (executor === undefined) return park(payment.id, 'no-executor')
     // Bytes signed and not yet sent are not sent once the site stopped accepting the payment: the executor says whether the network has them, and a leg it does not know is
@@ -321,13 +324,14 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
     }
     slow.delete(payment.id)
     const failed = step(stored.state, event) === 'failed'
+    if (failed) log(`[payments] payment ${payment.id}: a step failed: ${next.failure ?? 'no reason was given'}`)
     commit(move(payment, at, event, { held: next, ...(failed ? { stop: 'network-failed' as const } : {}) }))
     return 'next'
   }
 
   async function refund (payment: StoredPayment, at: number, signal: AbortSignal): Promise<Move> {
     const stored = payment.legs[at] as StoredLeg
-    const executor = deps.executorFor(stored.leg.facilitator)
+    const executor = executorFor(stored.leg.facilitator, payment.id)
     if (executor?.refund === undefined) return park(payment.id, 'no-executor')
     let next: LegState
     try {
@@ -391,7 +395,7 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
   }
 
   const watching = createSwapWatch({
-    executorFor: deps.executorFor,
+    executorFor,
     now: deps.now,
     after: deps.after ?? afterMs,
     log,
@@ -412,13 +416,8 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
     const finished = payments.filter((payment) => isEnded(payment))
     if (payments.length - finished.length >= MAX_ACTIVE) return { ok: false, reason: 'busy' }
     if (payments.length >= MAX_PAYMENTS) {
-      // A payment that keeps a send or a swap that is still read is never dropped: its coins may still be mined or come back.
-      const room = finished.find((payment) => !keepsLeg(payment))
-      if (room === undefined) {
-        log(`[payments] a payment was not started: the file holds ${String(payments.length)} payments and each keeps a send or a swap that is still read, so none can be dropped to make room`)
-        return { ok: false, reason: 'busy', kept: true }
-      }
-      log(`[payments] payment ${room.id} was dropped from the file to make room for a new payment`)
+      const room = roomFor(payments, log)
+      if (room === undefined) return { ok: false, reason: 'busy', kept: true }
       payments = payments.filter((payment) => payment !== room)
     }
     const now = deps.now()
@@ -443,7 +442,7 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
   function resume (): void {
     if (inert) return
     // A payout that ended a leg stays that leg's: every executor is told of each before any leg is carried on, finished legs included.
-    adoptEnded(payments, deps.executorFor, log)
+    adoptEnded(payments, executorFor, log)
     for (const payment of [...payments]) {
       const first = payment.legs[0] as StoredLeg
       // A first signature that was never given is not asked for at a later launch: nothing has moved.
@@ -452,7 +451,7 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
       if (first.state === 'quoted' || first.state === 'awaiting-signature') { end(payment, 0, 'interrupted'); settle(find(payment.id) as StoredPayment); continue }
       // A payment that ended in the run that stopped before it was settled is settled now: a paid one leaves no record.
       if (isEnded(payment)) { settle(payment); continue }
-      for (const stored of payment.legs) if (stored.held !== undefined && !isFinishedState(stored.state)) deps.executorFor(stored.leg.facilitator)?.adopt(stored.held)
+      for (const stored of payment.legs) if (stored.held !== undefined && !isFinishedState(stored.state)) executorFor(stored.leg.facilitator, payment.id)?.adopt(stored.held)
       start(payment.id)
     }
     changed()
@@ -481,8 +480,10 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
         return true
       }
       const payment = find(id)
-      if (payment === undefined || !isEnded(payment)) return false
-      letGo(payment, deps.executorFor, log)
+      if (payment === undefined || !(isEnded(payment) || payment.legs.some(isTriedSend))) return false
+      // A send that was tried and that no node shows is let go while its payment goes on: the site is told it failed, as it is when the send is given up.
+      if (!isEnded(payment)) settle(payment)
+      letGo(payment, executorFor, log)
       remove(id)
       return true
     },

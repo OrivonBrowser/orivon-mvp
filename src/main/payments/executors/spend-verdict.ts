@@ -1,6 +1,6 @@
 // What a node's word about the spender of a coin comes to. A coin spent by another transaction ends a send that spends it, so the word is believed only when the spender is proved:
-// it is a transaction this wallet signed in this launch that spends the coin and whose leg stands, or one the launch does not know whose bytes carry the person's own signature
-// for the coin (`spender-proof.ts`). Every other spender waits, and so does a transaction of this launch that does not spend the coin or whose leg ended.
+// it is a transaction this wallet signed that spends the coin and that a node showed (its leg is confirming or done), or one the ledger does not know whose bytes carry the person's
+// own signature for the coin (`spender-proof.ts`). Every other spender waits, and so does a transaction the ledger knows that does not spend the coin, that no node showed, or whose leg ended.
 
 import { SUPERSEDED_CONFIRMATIONS } from './executor.js'
 import type { BtcPort } from './ports.js'
@@ -24,7 +24,7 @@ export async function spendVerdict (deps: SpendReads, coin: { readonly txid: str
   if (!found.spent) return 'unspent'
   if (found.txid === send) return 'self'
   if (found.confirmations < SUPERSEDED_CONFIRMATIONS) return 'unproven'
-  // A transaction of this launch is believed only when it spends the coin and its own leg stands; a spender the launch does not know carries the person's signature, or it is not believed.
+  // A transaction the ledger knows is believed only when it spends the coin and a node showed it, whatever its bytes carry; a spender the ledger does not know carries the person's signature, or it is not believed.
   const own = deps.unresolved?.spenderOf(found.txid, coin) ?? 'unknown'
   if (own === 'proved') return 'verified'
   if (own === 'refused') return 'unproven'

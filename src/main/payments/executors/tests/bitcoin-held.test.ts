@@ -7,6 +7,7 @@ import { readSpendingTransaction } from '../../../../wallet/btc/swap-spend.js'
 import { MEMPOOL_GIVE_UP_MS } from '../bitcoin-transfer.js'
 import type { LegExecutor, LegState } from '../executor.js'
 import { isUnresolvedSend, NOT_SENT_FAILURE, REFUSAL_GRACE_MS, SPEND_READ_STEP_MS, SUPERSEDED_CONFIRMATIONS, UnresolvedSendError } from '../executor.js'
+import { forPayment } from '../payment-scope.js'
 import { PortError } from '../ports.js'
 import { ARRIVED_REFUSAL, createUnresolvedSends, NOT_REPLACING_REFUSAL, UNREADABLE_REFUSAL, UNRESOLVED_REFUSAL } from '../unresolved-sends.js'
 import { ask, BTC_ADDRESS, BTC_PAYEE, coinOf, fundedCoin, NOW, pickAll, pickLargestFirst, rig, spenderOf } from './rig.js'
@@ -332,22 +333,79 @@ describe('an earlier transaction of this wallet that a node names as the spender
     expect((await refusal(r, executor))?.message).toBe(UNREADABLE_REFUSAL)
   })
 
-  it('ends only one of two sends of the same coin that each name the other as the spender', async () => {
+  it('does not end the send when the spender is a payment of this wallet that was tried and that no node shows', async () => {
     const { r, executor, state } = await mayArrive()
     r.btc.world.coins = [fundedCoin(1), fundedCoin(2)]
     const replacement = await pay(r, executor, AMOUNT + 50_000n)
     expect(spentBy(replacement)).toEqual([COIN])
     r.btc.world.sendError = new PortError('unknown')
     const tried = await executor.advance(replacement, r.signal)
-    r.btc.world.sendError = new PortError('rejected')
-    r.clock.now += REFUSAL_GRACE_MS + 1
+    expect(tried.phase).toBe('signed')
+    r.btc.world.coins = [fundedCoin(2)]
     r.btc.world.outspends.set(COIN, { spent: true, txid: tried.txid, confirmations: SUPERSEDED_CONFIRMATIONS })
+    r.clock.now += SPEND_READ_STEP_MS
+    // The provider's word that a payment no node has shown was mined is not believed: the send stays held, and a payment from other coins is refused.
+    expect(await executor.watch?.(state, r.signal)).toEqual(state)
+    expect((await refusal(r, executor))?.message).toBe(UNREADABLE_REFUSAL)
+    expect(r.btc.world.signs).toBe(2)
+  })
+
+  it('ends only one of two sends of the same coin that each name the other as the spender', async () => {
+    const { r, executor, state } = await mayArrive()
+    r.btc.world.coins = [fundedCoin(1), fundedCoin(2)]
+    const replacement = await pay(r, executor, AMOUNT + 50_000n)
+    expect(spentBy(replacement)).toEqual([COIN])
+    r.btc.world.confirmations.set(replacement.txid, 0)
+    const shown = await executor.advance(replacement, r.signal)
+    expect(shown.phase).toBe('confirming')
+    r.btc.world.coins = [fundedCoin(2)]
+    r.btc.world.outspends.set(COIN, { spent: true, txid: shown.txid, confirmations: SUPERSEDED_CONFIRMATIONS })
+    r.clock.now += SPEND_READ_STEP_MS
     expect(await executor.watch?.(state, r.signal)).toMatchObject({ phase: 'failed', ending: 'superseded' })
-    // The node now names the send it just ended as the spender of the same coin, and serves its bytes, which carry the person's signature.
+    // The node now names the send it just ended as the spender of the same coin, and serves its bytes, which carry the person's signature, while it has dropped the replacement.
+    r.btc.world.confirmations.delete(shown.txid)
+    r.btc.world.sendError = new PortError('rejected')
     r.btc.world.outspends.set(COIN, { spent: true, txid: state.txid, confirmations: SUPERSEDED_CONFIRMATIONS })
     r.btc.world.raws.set(state.txid, hexToBytes(state.signedHex))
+    r.clock.now += REFUSAL_GRACE_MS + SPEND_READ_STEP_MS
+    expect((await executor.advance(shown, r.signal)).phase).toBe('confirming')
+  })
+
+  it('keeps that refusal at the next launch, which is told of the send that ended and of the replacement it ended for', async () => {
+    const { r, executor, state } = await mayArrive()
+    r.btc.world.coins = [fundedCoin(1), fundedCoin(2)]
+    const replacement = await pay(r, executor, AMOUNT + 50_000n)
+    r.btc.world.confirmations.set(replacement.txid, 0)
+    const shown = await executor.advance(replacement, r.signal)
+    r.btc.world.coins = [fundedCoin(2)]
+    r.btc.world.outspends.set(COIN, { spent: true, txid: shown.txid, confirmations: SUPERSEDED_CONFIRMATIONS })
     r.clock.now += SPEND_READ_STEP_MS
-    expect((await executor.advance(tried, r.signal)).phase).toBe('signed')
+    const ended = await executor.watch?.(state, r.signal) as LegState
+    expect(ended).toMatchObject({ phase: 'failed', ending: 'superseded' })
+    const restarted = r.executor()
+    restarted.adopt(ended)
+    restarted.adopt(shown)
+    r.btc.world.confirmations.delete(shown.txid)
+    r.btc.world.sendError = new PortError('rejected')
+    r.btc.world.outspends.set(COIN, { spent: true, txid: state.txid, confirmations: SUPERSEDED_CONFIRMATIONS })
+    r.btc.world.raws.set(state.txid, hexToBytes(state.signedHex))
+    r.clock.now += REFUSAL_GRACE_MS + SPEND_READ_STEP_MS
+    expect((await restarted.advance(shown, r.signal)).phase).toBe('confirming')
+  })
+
+  it('does not believe a send the person dismissed in this launch as the spender of the coin of one that is still held', async () => {
+    const { r, executor, state } = await mayArrive()
+    r.btc.world.coins = [fundedCoin(1), fundedCoin(2)]
+    const replacement = await pay(r, executor, AMOUNT + 50_000n)
+    r.btc.world.confirmations.set(replacement.txid, 0)
+    const shown = await executor.advance(replacement, r.signal)
+    executor.release?.(state)
+    r.btc.world.confirmations.delete(shown.txid)
+    r.btc.world.sendError = new PortError('rejected')
+    r.btc.world.outspends.set(COIN, { spent: true, txid: state.txid, confirmations: SUPERSEDED_CONFIRMATIONS })
+    r.btc.world.raws.set(state.txid, hexToBytes(state.signedHex))
+    r.clock.now += REFUSAL_GRACE_MS + SPEND_READ_STEP_MS
+    expect((await executor.advance(shown, r.signal)).phase).toBe('confirming')
   })
 })
 
@@ -423,6 +481,59 @@ describe('a send that stops holding back the coins of a new payment', () => {
       for (const line of lines) {
         for (const secret of [state.txid, replacement.txid, COIN, BTC_ADDRESS, BTC_PAYEE, String(AMOUNT)]) expect(line).not.toContain(secret)
       }
+    } finally {
+      warn.mockRestore()
+    }
+  })
+
+  it('names the payment the send belongs to, also when the step of another payment lets it go', async () => {
+    const r = rig()
+    const state = await pay(r, r.executor())
+    const lines: string[] = []
+    const ledger = createUnresolvedSends((line) => { lines.push(line) })
+    const inPayment = (id: string, run: () => void): void => { forPayment({ id: 'stub', start: async () => await Promise.reject(new Error('unused')), advance: async (each) => each, adopt: run }, id).adopt(state) }
+    inPayment('a1a1a1a1a1a1a1a1', () => { ledger.track(state, true) })
+    inPayment('b2b2b2b2b2b2b2b2', () => { ledger.forget(state.txid, 'a block holds a payment of yours that spends its coin') })
+    expect(lines).toEqual(['[payments] payment a1a1a1a1a1a1a1a1: send #1 no longer holds back the coins of a new payment: a block holds a payment of yours that spends its coin'])
+  })
+
+  it.each([
+    ['done', { phase: 'done' as const }, 'it is done'],
+    ['ended', { phase: 'failed' as const, ending: 'superseded' as const }, 'it ended as superseded'],
+    ['shown by a node', { phase: 'confirming' as const }, 'a node shows it']
+  ])('is logged when a held send is %s, and a send that was never held says nothing', async (_name, change, why) => {
+    const r = rig()
+    const state = await pay(r, r.executor())
+    const lines: string[] = []
+    const ledger = createUnresolvedSends((line) => { lines.push(line) })
+    ledger.track({ ...state, ...change }, true)
+    expect(lines).toEqual([])
+    ledger.track(state, true)
+    ledger.track({ ...state, ...change }, true)
+    ledger.track({ ...state, ...change }, true)
+    expect(lines).toEqual([`[payments] send #1 no longer holds back the coins of a new payment: ${why}`])
+  })
+
+  it('is logged when a send that is only tried is ended because a payment that a node shows spends its coin', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    try {
+      const r = rig()
+      const executor = forPayment(r.executor(), 'a1b2c3d4e5f60718')
+      r.btc.world.coins = [fundedCoin(1), fundedCoin(2)]
+      const first = await pay(r, executor)
+      r.btc.world.sendError = new PortError('unknown')
+      const tried = await executor.advance(first, r.signal)
+      r.btc.world.sendError = null
+      const replacement = await pay(r, executor, AMOUNT + 50_000n)
+      expect(spentBy(replacement)).toEqual([COIN])
+      r.btc.world.confirmations.set(replacement.txid, 0)
+      expect((await executor.advance(replacement, r.signal)).phase).toBe('confirming')
+      r.btc.world.sendError = new PortError('rejected')
+      r.btc.world.outspends.set(COIN, { spent: true, txid: replacement.txid, confirmations: SUPERSEDED_CONFIRMATIONS })
+      r.clock.now += REFUSAL_GRACE_MS + SPEND_READ_STEP_MS
+      expect(await executor.advance(tried, r.signal)).toMatchObject({ phase: 'failed', ending: 'superseded' })
+      const lines = warn.mock.calls.map((call) => String(call[0])).filter((line) => /no longer holds back/.test(line))
+      expect(lines).toEqual(['[payments] payment a1b2c3d4e5f60718: send #1 no longer holds back the coins of a new payment: it ended as superseded'])
     } finally {
       warn.mockRestore()
     }

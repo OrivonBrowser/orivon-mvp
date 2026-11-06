@@ -58,6 +58,20 @@ export const isLate = (stored: StoredLeg): boolean => stored.held?.arrivedLate =
 /** Whether the leg is such a send that has been paid: only its record tells the person, since the site was already told. */
 export const isLatePaid = (stored: StoredLeg): boolean => isLate(stored) && stored.state === 'done'
 
+/** Whether the leg is a Bitcoin send that was tried and that no node shows yet: its coins are held against a new payment, and the person may let it go. */
+export const isTriedSend = (stored: StoredLeg): boolean => stored.state === 'broadcast' && stored.held?.network === 'bitcoin' && (stored.held.phase === 'signed' || stored.held.phase === 'broadcast') && (stored.held.broadcastAt !== undefined || stored.held.intentAt !== undefined)
+
+/** What dismissing a send that may still arrive risks: the person is asked to press Dismiss twice, and is told this between the presses. */
+export const SEND_DISMISS_RISK = 'If it still arrives, you will have paid twice: dismissing this lets a new payment from this address spend other coins.'
+
+/** What dismissing a Boltz lockup risks: the same, and the swap is no longer watched, so coins that appear at it later are not taken back. */
+export const LOCKUP_DISMISS_RISK = 'If it still arrives, you will have paid twice, and Orivon will not take its coins back: dismissing this ends the watch of the swap.'
+
+/** What dismissing a swap that is watched risks: coins that appear at it later are not taken back. */
+export const WATCH_DISMISS_RISK = 'Dismissing this ends the watch: if the coins of the swap appear later, they are not taken back.'
+
+const dismissRiskOf = (stored: StoredLeg): string => stored.leg.mechanism === 'lightning' ? LOCKUP_DISMISS_RISK : SEND_DISMISS_RISK
+
 /** What a leg reads while it waits for an earlier payment from its address to be sent: nothing is asked of the person. */
 export const ADDRESS_WAIT_NOW = 'Now: waiting for an earlier payment from this address to be sent'
 
@@ -161,20 +175,22 @@ const shortened = (value: string): string => value.length <= 24 ? value : `${val
  * What the panel says of a leg that failed as one of the ends that are kept or watched: a Bitcoin send the network did not show, which may still be mined, or a lockup whose swap is
  * watched, and how each of those ended. Each names what it keeps, says what happens if the coins show up, and says what dismissing does; an end that is over says only that.
  */
-function keptWords (stored: StoredLeg): { readonly now: string, readonly ifItStops: string } | undefined {
+function keptWords (stored: StoredLeg): { readonly now: string, readonly ifItStops: string, readonly dismissRisk?: string } | undefined {
   const held = stored.held
   if (held === undefined || stored.state !== 'failed' || held.ending === undefined) return undefined
   const swap = shortened(held.expected.to)
   switch (held.ending) {
     case 'may-arrive': return {
       now: `It stopped: the network has not shown Bitcoin transaction ${shortened(held.txid)} for three days. It may still arrive, and if it does it is this payment: Orivon reads for it at every start and once an hour, and goes on with this payment when the network shows it.`,
-      ifItStops: 'A new payment from the same address spends the same coins, so that only one of the two can be mined, and is refused when those coins cannot pay it or when the network now shows this one. Dismissing this stops that: a payment after it may be mined beside this one.'
+      ifItStops: 'A new payment from the same address spends the same coins, so that only one of the two can be mined, and is refused when those coins cannot pay it or when the network now shows this one. Dismissing this stops that: a payment after it may be mined beside this one.',
+      dismissRisk: SEND_DISMISS_RISK
     }
     case 'watched-lockup': {
       const block = held.refundAfterBlock === undefined ? '' : ` after block ${String(held.refundAfterBlock)}`
       return {
         now: `It stopped: the coins sent to the swap at ${swap} were not on the chain three days after they were last seen. Orivon keeps watching it, at every start and once an hour, with no end date.`,
-        ifItStops: `If the coins appear, a refund${block} to a new address of your own is asked of you to sign, and if the service claimed them the payment is done. Dismissing this ends the watch: coins that appear later are not taken back.`
+        ifItStops: `If the coins appear, a refund${block} to a new address of your own is asked of you to sign, and if the service claimed them the payment is done. Dismissing this ends the watch: coins that appear later are not taken back.`,
+        dismissRisk: WATCH_DISMISS_RISK
       }
     }
     case 'superseded': return {
@@ -203,7 +219,7 @@ function keptWords (stored: StoredLeg): { readonly now: string, readonly ifItSto
 /** What the panel says of a send the site was told had failed that a node showed afterwards, while it goes on and when it is paid. */
 function lateWords (stored: StoredLeg): { readonly now: string, readonly ifItStops: string } {
   if (stored.state === 'done') return { now: 'Done: the network showed this payment after the site was told it had failed, and it was paid. The site may ask for it again: paying again would pay twice.', ifItStops: 'Nothing more is due. Dismiss this note when you no longer need it.' }
-  return { now: 'Now: the network now shows this payment, which the site was told had failed. It is going on and it is this payment: a new payment from this address is refused until it is done.', ifItStops: ifItStopsWords(stored) }
+  return { now: 'Now: the network now shows this payment, which the site was told had failed. It is going on and it is this payment: until it is done, a new payment from this address spends the same coins, and is refused when they cannot pay it.', ifItStops: ifItStopsWords(stored) }
 }
 
 export interface ViewContext {
@@ -232,11 +248,14 @@ function itemOf (payment: StoredPayment, context: ViewContext): PaymentItemView 
   const legs = payment.legs.map((stored, index) => ({ icon: waitsForAddress && index === at ? 'waiting' as const : icon(stored, parked), text: legText(stored.leg) }))
   if (failedAt !== -1) {
     const kept = keptWords(current)
-    return { id: payment.id, title, status: 'stopped', legs, now: kept?.now ?? `It stopped: ${reasonWords(current.stop ?? 'check-failed')}.`, ifItStops: kept?.ifItStops ?? fundsWords(payment), actions: ['dismiss'] }
+    return { id: payment.id, title, status: 'stopped', legs, now: kept?.now ?? `It stopped: ${reasonWords(current.stop ?? 'check-failed')}.`, ifItStops: kept?.ifItStops ?? fundsWords(payment), actions: ['dismiss'], ...(kept?.dismissRisk === undefined ? {} : { dismissRisk: kept.dismissRisk }) }
   }
   const finished = currentAt === -1
   const refunded = payment.legs.some((stored) => stored.state === 'refunded')
-  const late = isLate(current) ? lateWords(current) : undefined
+  // A late-paid leg is told of whichever leg it is; while the payment goes on it is the current leg that is spoken of.
+  const lateLeg = finished ? payment.legs.find(isLate) : isLate(current) ? current : undefined
+  const late = lateLeg === undefined ? undefined : lateWords(lateLeg)
+  const tried = !parked && isTriedSend(current)
   return {
     id: payment.id,
     title,
@@ -244,7 +263,8 @@ function itemOf (payment: StoredPayment, context: ViewContext): PaymentItemView 
     legs,
     now: late?.now ?? (finished ? nowWords(current, at) : reason === 'waiting-refund-account' ? refundAccountWords(context.accounts?.get(payment.id)) : reason === 'waiting-signature' && refundAt === -1 ? 'Now: waiting for your signature' : waitsForAddress ? ADDRESS_WAIT_NOW : parked && refundAt === -1 ? `It is waiting: ${reasonWords(reason)}.` : nowWords(current, at)),
     ifItStops: late?.ifItStops ?? ifItStopsWords(current),
-    actions: parked ? ['ask-again'] : finished && (refunded || isLatePaid(current)) ? ['dismiss'] : []
+    actions: parked ? ['ask-again'] : finished && (refunded || payment.legs.some(isLatePaid)) || tried ? ['dismiss'] : [],
+    ...(tried ? { dismissRisk: dismissRiskOf(current) } : {})
   }
 }
 

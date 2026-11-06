@@ -1,7 +1,7 @@
 // A leg that failed because its lockup was not on the chain, and a Bitcoin send the network did not show, are kept: the first is watched at every start and once an hour
 // and goes on to its refund when the coins appear, and both are named by the panel and the problem list until the person dismisses them.
 import { describe, expect, it } from 'vitest'
-import { endedAs, LegError, MAY_ARRIVE_FAILURE, WATCH_INTERVAL_MS } from '../executors/executor.js'
+import { endedAs, LegError, MAY_ARRIVE_FAILURE, NOT_SENT_FAILURE, SUPERSEDED_FAILURE, WATCH_INTERVAL_MS } from '../executors/executor.js'
 import type { LegState } from '../executors/executor.js'
 import { bitcoinHeld, ID, launch, paymentWith, TXID, unresolvedHeld, watchedHeld } from './runner-launch.js'
 
@@ -172,5 +172,17 @@ describe('a Bitcoin send the network did not show for three days, kept by the ru
     await runner.settled()
     expect(executor.adopted.map((state) => state.ending)).toEqual(['may-arrive'])
     expect(runner.problems()).toMatchObject([{ paymentId: ID, reason: 'may-arrive' }])
+  })
+})
+
+describe('the Bitcoin sends in the file at the start of a launch', () => {
+  it('are all told to the executor, those that ended included, so that no send of an earlier launch is believed as the spender of a coin its leg never had', async () => {
+    const superseded = bitcoinHeld({ failure: SUPERSEDED_FAILURE, ending: 'superseded' })
+    const neverSent = bitcoinHeld({ failure: NOT_SENT_FAILURE, txid: 'ef'.repeat(32) })
+    const ether = { ...paymentWith(bitcoinHeld({ failure: 'the network did not accept the payment', network: 'ethereum', txid: `0x${'ab'.repeat(32)}` })), id: '00000000000000a3' }
+    const { runner, executor } = launch([paymentWith(superseded), { ...paymentWith(neverSent), id: '00000000000000a2' }, ether])
+    runner.resume()
+    await runner.settled()
+    expect(executor.adopted.map((state) => state.txid).sort()).toEqual([TXID, 'ef'.repeat(32)].sort())
   })
 })

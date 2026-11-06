@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { readSpendingTransaction } from '../../../../wallet/btc/swap-spend.js'
 import { isWatchedLockup, LOCKUP_REFUNDED_FAILURE, LOCKUP_SPENT_ELSEWHERE_FAILURE, SPEND_READ_STEP_MS, SUPERSEDED_FAILURE, SWAP_SETTLED_FAILURE, WATCH_ENDED_FAILURE, WATCHED_LOCKUP_FAILURE } from '../executor.js'
 import type { LegState } from '../executor.js'
+import { forPayment } from '../payment-scope.js'
 import { FRESH_OK, FRESH_PATH, FUNDING_COIN, PAYER, PREIMAGE, rig, spenderOf, TIMEOUT } from './boltz-rig.js'
 import { claim, givenUp, lockupVout, mine } from './boltz-steps.js'
 
@@ -25,11 +26,25 @@ describe('the watch of a lockup that was given up', () => {
     mine(r, state)
     r.w.tip = TIMEOUT - 1
     expect(await executor.watch?.(gone, r.signal)).toEqual(gone)
-    expect(r.w.logs.at(-1)).toMatch(/^\[payments\] watch of swap #1 \(refund height \d+\): the refund height has not been reached$/)
+    expect(r.w.logs.at(-1)).toBe('[payments] watch of swap #1: the refund height has not been reached')
     // The report carries the log: no swap id, swap address or transaction id is in it.
     expect(r.w.logs.join('\n')).not.toContain(r.w.record.id)
     expect(r.w.logs.join('\n')).not.toContain(r.w.record.address)
     expect(r.w.logs.join('\n')).not.toContain(state.txid)
+  })
+
+  it('names a swap by one label in every line of its watch, and names the payment when the step is one of a payment', async () => {
+    const { r, state, gone, executor } = await givenUp()
+    const paying = forPayment(executor, 'a1b2c3d4e5f60718')
+    mine(r, state)
+    r.w.tip = TIMEOUT - 1
+    await paying.watch?.(gone, r.signal)
+    r.w.kept = undefined
+    await paying.watch?.(gone, r.signal)
+    expect(r.w.logs).toEqual([
+      '[payments] payment a1b2c3d4e5f60718: watch of swap #1: the refund height has not been reached',
+      '[payments] payment a1b2c3d4e5f60718: watch of swap #1: the swap is not kept or its record does not match the lockup, so the watch ends'
+    ])
   })
 
   it('says the same thing in the log once, however many times the chain is read and finds the same', async () => {

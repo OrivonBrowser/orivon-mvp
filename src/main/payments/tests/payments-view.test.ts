@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { ALLOWANCE_SENT_FAILURE, NOT_SENT_FAILURE } from '../executors/executor.js'
-import { ifItStopsWords, nowWords, paymentsViewOf, reasonWords } from '../payments-view.js'
+import { ifItStopsWords, LOCKUP_DISMISS_RISK, nowWords, paymentsViewOf, reasonWords, SEND_DISMISS_RISK, WATCH_DISMISS_RISK } from '../payments-view.js'
 import type { StopReason } from '../in-progress-model.js'
-import { heldOf, legOf, paymentOf, storedLeg } from './payments-fixture.js'
+import { bitcoinHeld, unresolvedHeld, watchedHeld } from './runner-launch.js'
+import { heldOf, legOf, NOW, paymentOf, storedLeg } from './payments-fixture.js'
 
 const none = { parked: new Map<string, StopReason>(), unreadable: [] as string[] }
 const ID = 'a1b2c3d4e5f60718'
@@ -89,5 +90,61 @@ describe('the words of a payment in progress', () => {
   it('has Orivon\'s own sentence for every reason and every state, and never a service\'s text', () => {
     for (const reason of ['rejected', 'interrupted', 'check-failed', 'rule-broken', 'pays-less', 'deadline-passed', 'delivered-less', 'quote-unavailable', 'network-failed', 'no-executor', 'waiting-signature', 'waiting-refund', 'waiting-refund-account', 'address-held', 'slow', 'unreadable'] as const) expect(reasonWords(reason)).toMatch(/^[a-z]/)
     for (const state of ['quoted', 'awaiting-signature', 'broadcast', 'confirming', 'done', 'failed', 'refund-pending', 'refunded'] as const) expect(nowWords(storedLeg({ state }), 0).length).toBeGreaterThan(0)
+  })
+})
+
+describe('a Bitcoin send that was tried and that no node shows, while its payment goes on', () => {
+  const goingOn = (held: ReturnType<typeof bitcoinHeld>, leg = legOf(true)) => paymentOf({ id: ID, legs: [storedLeg({ leg, state: 'broadcast', held })] })
+  const tried = (over: Partial<ReturnType<typeof bitcoinHeld>> = {}, leg = legOf(true)) => goingOn(bitcoinHeld({ phase: 'signed', broadcastAt: NOW, ...over }), leg)
+
+  it('offers Dismiss, which asks for a second press and says what it risks, before the three days are up', () => {
+    const [item] = paymentsViewOf([tried()], none).items
+    expect(item).toMatchObject({ status: 'active', actions: ['dismiss'], dismissRisk: SEND_DISMISS_RISK })
+    expect(SEND_DISMISS_RISK).toMatch(/If it still arrives, you will have paid twice/)
+  })
+
+  it('says, for a Boltz lockup, that the swap is no longer watched either', () => {
+    const [item] = paymentsViewOf([tried({}, legOf(true, 'fake', { mechanism: 'lightning' }))], none).items
+    expect(item).toMatchObject({ actions: ['dismiss'], dismissRisk: LOCKUP_DISMISS_RISK })
+    expect(LOCKUP_DISMISS_RISK).toMatch(/you will have paid twice/)
+  })
+
+  it.each([
+    ['not tried yet', () => goingOn(bitcoinHeld({ phase: 'signed' }))],
+    ['shown by a node', () => tried({ phase: 'confirming' })],
+    ['an Ethereum transaction', () => tried({ network: 'ethereum' })]
+  ])('offers no Dismiss when it is %s', (_name, payment) => {
+    const [item] = paymentsViewOf([payment()], none).items
+    expect(item?.actions).toEqual([])
+    expect(item?.dismissRisk).toBeUndefined()
+  })
+
+  it('offers Dismiss, with the same words, once it was given up as one that may still arrive, and for a watched swap with the words of the watch', () => {
+    expect(paymentsViewOf([paymentOf({ id: ID, legs: [storedLeg({ leg: legOf(true), state: 'failed', stop: 'network-failed', held: unresolvedHeld() })] })], none).items[0]).toMatchObject({ actions: ['dismiss'], dismissRisk: SEND_DISMISS_RISK })
+    expect(paymentsViewOf([paymentOf({ id: ID, legs: [storedLeg({ leg: legOf(true), state: 'failed', stop: 'network-failed', held: watchedHeld() })] })], none).items[0]).toMatchObject({ actions: ['dismiss'], dismissRisk: WATCH_DISMISS_RISK })
+  })
+
+  it('asks no second press of a dismissal that drops no hold', () => {
+    const stopped = paymentOf({ id: ID, legs: [storedLeg({ leg: legOf(true), state: 'failed', stop: 'rejected' })] })
+    expect(paymentsViewOf([stopped], none).items[0]?.dismissRisk).toBeUndefined()
+  })
+})
+
+describe('a send the site was told had failed, shown by a node afterwards, in a payment of several legs', () => {
+  const late = bitcoinHeld({ phase: 'done', arrivedLate: true, delivered: '101000' })
+
+  it('is told as paid late, with Dismiss, whichever leg it is', () => {
+    const payment = paymentOf({ id: ID, legs: [storedLeg({ leg: legOf(false), state: 'done', held: late }), storedLeg({ leg: legOf(true), state: 'done', held: heldOf({ phase: 'done' }) })] })
+    const [item] = paymentsViewOf([payment], none).items
+    expect(item).toMatchObject({ status: 'done', actions: ['dismiss'] })
+    expect(item?.now).toMatch(/after the site was told it had failed/)
+  })
+
+  it('says, while the leg goes on, what the ledger really does with a new payment from the address', () => {
+    const going = bitcoinHeld({ phase: 'confirming', arrivedLate: true })
+    const payment = paymentOf({ id: ID, legs: [storedLeg({ leg: legOf(true), state: 'confirming', held: going })] })
+    const [item] = paymentsViewOf([payment], none).items
+    expect(item?.now).toMatch(/spends the same coins, and is refused when they cannot pay it/)
+    expect(item?.now).not.toMatch(/is refused until it is done/)
   })
 })

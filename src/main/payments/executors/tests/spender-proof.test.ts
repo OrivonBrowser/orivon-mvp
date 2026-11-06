@@ -100,6 +100,8 @@ describe('a spender of a native SegWit coin', () => {
     expect(await spenderSigns(spender.raw, spender.txid, coin, async () => lighter.parent)).toBe(false)
   })
 
+  // The digest of a signature is always built with the type a wallet makes, so a signature of another type fails here whether or not the type byte is checked: the test below it
+  // is the one that catches the type byte being left unchecked.
   it.each(TYPES_A_WALLET_DOES_NOT_MAKE)('is not proved by a valid signature of the key that commits to less than every input and output (%s)', async (_name, type) => {
     const spender = spend([entry], { sighash: type })
     expect(await spenderSigns(spender.raw, spender.txid, coin, parentsOf(coin))).toBe(false)
@@ -171,11 +173,12 @@ describe('a spender of a Taproot coin whose witness is not the one a wallet make
     expect(await proves(rewitnessed(standard, ([signature]) => [Uint8Array.of(...(signature as Uint8Array), SigHash.ALL)]))).toBe(false)
   })
 
-  it('is not proved when a signature is not 64 or 65 bytes, or the transaction has no witness', async () => {
-    const standard = spend([entry])
-    expect(await proves(rewitnessed(standard, ([signature]) => [Uint8Array.of(...(signature as Uint8Array), SigHash.ALL, 0)]))).toBe(false)
-    expect(await proves(rewitnessed(standard, ([signature]) => [(signature as Uint8Array).subarray(0, 63)]))).toBe(false)
-    expect(await proves(unwitnessed(standard))).toBe(false)
+  it('is not proved by a signature of the default type followed by two more bytes: the 64 bytes of it alone would verify', async () => {
+    expect(await proves(rewitnessed(spend([entry]), ([signature]) => [Uint8Array.of(...(signature as Uint8Array), SigHash.ALL, 0)]))).toBe(false)
+  })
+
+  it('is not proved when the transaction has no witness', async () => {
+    expect(await proves(unwitnessed(spend([entry])))).toBe(false)
   })
 
   it('is not proved when the signature of the key is followed by an annex', async () => {
@@ -189,6 +192,8 @@ describe('a spender of a Taproot coin whose witness is not the one a wallet make
     expect(await proves(rewitnessed(standard, (witness) => [...witness, Uint8Array.of(0x51), controlBlock]))).toBe(false)
   })
 
+  // A script-path witness is a script and a control block, never a signature of the key, so it fails more than one check: this pins that such a spend is no proof, and the
+  // single checks are each caught by the tests above (an annex, a script and a control block after a good signature, a signature of the wrong length).
   it('is not proved by a spend of the script path of a coin that also pays to the key', async () => {
     const leaf = p2tr(taproot.tapInternalKey, [{ script: Uint8Array.of(0x51) }], undefined, true)
     const pathCoin = coinOf(leaf.script, 60_000n, 52)

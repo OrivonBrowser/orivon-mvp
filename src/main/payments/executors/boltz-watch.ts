@@ -3,6 +3,7 @@
 import { BITCOIN_CONFIRMATIONS } from './bitcoin-transfer.js'
 import type { BoltzPorts } from './boltz-ports.js'
 import { endedAs, isWatchedLockup } from './executor.js'
+import { currentPayment, paymentLine } from './payment-scope.js'
 import type { LegState } from './executor.js'
 import type { RebuiltSwap } from '../../../payments/facilitators/boltz-record.js'
 import type { Lockup } from '../../../wallet/btc/swap-refund.js'
@@ -61,17 +62,17 @@ export function createLockupWatch (c: LockupWatchContext): (state: LegState, sig
     const kept = c.keptAt(state.expected.to)
     const lockup = kept === null ? null : c.lockupOf(state, kept)
     if (kept === null || lockup === null) {
-      c.log(`[payments] watch of ${c.label(state.txid)}: the swap is not kept or its record does not match the lockup, so the watch ends`)
+      c.log(paymentLine(currentPayment(), `watch of ${c.label(state.txid)}: the swap is not kept or its record does not match the lockup, so the watch ends`))
       return endedAs(open, 'watch-ended')
     }
     if (kept.record.settledAt !== undefined) {
-      c.log(`[payments] watch of ${c.label(kept.record.id)}: the swap is settled, so the watch ends`)
+      c.log(paymentLine(currentPayment(), `watch of ${c.label(state.txid)}: the swap is settled, so the watch ends`))
       return endedAs(open, 'swap-settled')
     }
     const say = (what: string): void => {
       if (said.get(kept.record.id) === what) return
       said.set(kept.record.id, what)
-      c.log(`[payments] watch of ${c.label(kept.record.id)} (refund height ${String(kept.record.timeoutBlockHeight)}): ${what}`)
+      c.log(paymentLine(currentPayment(), `watch of ${c.label(state.txid)}: ${what}`))
     }
     const ports = c.portsFor(state.payer)
     const tip = await ports.chain.tip(signal).catch(() => undefined)

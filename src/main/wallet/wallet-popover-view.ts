@@ -75,6 +75,8 @@ export interface PaymentItemView {
   readonly now: string
   readonly ifItStops: string
   readonly actions: readonly PaymentAction[]
+  /** Set when Dismiss drops something that guards against paying twice, or a watch that takes coins back: the panel asks for a second press and says this between the presses. */
+  readonly dismissRisk?: string
 }
 
 export interface PaymentsView {

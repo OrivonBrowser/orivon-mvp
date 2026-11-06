@@ -1,5 +1,5 @@
 // Visual QA of the payments in progress: the wallet popover with its "Payments in progress" line and the page behind it (a lock whose
-// refund is due and was answered no, with the Ask again button), and the card on orivon://integrations/health for a saved payment the
+// refund is due and was answered no, with the Ask again button; a Bitcoin send that may still arrive, whose Dismiss asks for a second press), and the card on orivon://integrations/health for a saved payment the
 // browser could not read, and the payment sheet of orivon.pay: the routes ranked with one dimmed for the person's rule, a route's steps opened, the
 // signature of the first step, the state with no route that meets the rule, and the sheet of a page whose files a plain-HTTP server sent, which
 // wears the red Unprotected mark and asks for two presses. Light and dark, audited, compared with a machine-local pixel baseline and written to qa-artifacts/latest/states/
@@ -24,7 +24,7 @@ import { captureState, checkState, popupSized, prepareWindow, type Check, type R
 import { findViewShowing, popoverShown, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { startRecordServer } from '../web3/record-server-support.js'
 import type { AppServer } from '../integrations/code-support.js'
-import { answer, begin, payingTab, paymentsEnv, problems } from '../integrations/payments-support.js'
+import { answer, begin, outcomes, payingTab, paymentsEnv, problems, view } from '../integrations/payments-support.js'
 import { askPay, newPaySite, pickRow, rowsOf, textOf } from '../integrations/pay-sheet-support.js'
 import { NAMED_HOST_RULES, registerBareSite } from '../integrations/use-support.js'
 
@@ -96,6 +96,47 @@ for (const scheme of SCHEMES) {
           action: 'Pressed the "Payments in progress" line of the wallet popover.',
           maxDiffRatio: NAMES_A_PORT
         })
+      })
+    } finally {
+      await closeElectron(app)
+    }
+  }, QA_TEST_TIMEOUT_MS)
+
+  it(`the wallet popover asks for a second press to dismiss a Bitcoin send that may still arrive, and says what it risks between the presses (${scheme})`, async () => {
+    const { app, chrome } = await launchShell({ scheme, env: paymentsEnv(rpc.url, 300) })
+    try {
+      await runPhase('visual states of Dismiss for a send that was tried and that no node shows', async (check) => {
+        const paying = await payingTab(app, chrome, 'visual-stuck')
+        servers.push(paying.site)
+        const begun = await begin(app, { origin: paying.origin, sender: paying.sender, legs: 1, stuck: true })
+        expect(begun.ok).toBe(true)
+        await answer(app, await waitConfirm(app), 'confirm')
+        expect(await waitFor(async () => (await view(app)).items[0]?.actions.includes('dismiss') === true, 30_000)).toBe(true)
+        const popover = await openWallet(app, chrome)
+        await popover.locator('[data-key="payments"]').click()
+        const dismiss = popover.locator(`[data-key="dismiss-${begun.id ?? ''}"]`)
+        await dismiss.waitFor({ timeout: 10_000 })
+        expect(await popupSized(app, PART)).toBe(true)
+        expect(await dismiss.textContent()).toBe('Dismiss')
+        expect(await popover.locator('.payment-risk').isHidden()).toBe(true)
+        await state(check, app, `payments-popover-send-${scheme}`, {
+          expected: 'The wallet popover shows the page "Payments in progress" with one framed payment: a title "25.00 USD to 127.0.0.1:" followed by a port number, one step line, the line that says where the payment is now, the line "If it stops:" and one button, "Dismiss". Between the "If it stops" line and the button there is no other text. The words are whole and nothing overlaps or is cut off.',
+          action: 'Started a payment whose one step is a Bitcoin send that was tried and that no node shows, confirmed its signature, and opened the "Payments in progress" page of the wallet popover.',
+          maxDiffRatio: NAMES_A_PORT
+        })
+        await dismiss.click()
+        expect(await dismiss.textContent()).toBe('Press again to dismiss')
+        expect(await popover.locator('.payment-risk').textContent()).toMatch(/you will have paid twice/)
+        expect(await popupSized(app, PART)).toBe(true)
+        expect((await view(app)).items).toHaveLength(1)
+        await state(check, app, `payments-popover-send-armed-${scheme}`, {
+          expected: 'The same payment, and above its button a line in the warning colour that reads "If it still arrives, you will have paid twice: dismissing this lets a new payment from this address spend other coins." The button now reads "Press again to dismiss". The warning wraps inside the frame, the popover is as wide as before and nothing overlaps or is cut off.',
+          action: 'Pressed "Dismiss" once.',
+          maxDiffRatio: NAMES_A_PORT
+        })
+        await dismiss.click()
+        expect(await waitFor(async () => (await view(app)).items.length === 0, 30_000)).toBe(true)
+        expect(await waitFor(async () => (await outcomes(app)).some((outcome) => outcome.id === begun.id && outcome.outcome === 'failed'), 30_000)).toBe(true)
       })
     } finally {
       await closeElectron(app)

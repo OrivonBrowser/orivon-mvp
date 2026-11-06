@@ -7,6 +7,7 @@ import { hexToBytes } from '@noble/hashes/utils.js'
 import { readPsbt, viewInputsForFee } from '../../../wallet/btc/psbt-inspect.js'
 import { readSpendingTransaction } from '../../../wallet/btc/swap-spend.js'
 import { createLabels } from './log-labels.js'
+import { currentPayment, paymentLine } from './payment-scope.js'
 import { isLateArrival, isUnresolvedSend, LegError, UnresolvedSendError } from './executor.js'
 import type { LegState } from './executor.js'
 import type { BtcPort, Coin } from './ports.js'
@@ -32,8 +33,10 @@ export interface HeldSend {
 }
 
 /**
- * What the ledger says of a transaction a node names as the spender of a coin: `proved` when it is a transaction of this launch that spends the coin and whose leg is still standing,
- * `refused` when it is one of this launch's that does not spend it or whose leg ended or is unresolved (never believed, whatever its bytes carry), `unknown` when it is none of this launch's.
+ * What the ledger says of a transaction a node names as the spender of a coin: `proved` when it is a transaction the ledger knows that spends the coin and that a node showed (its leg is
+ * confirming or done), `refused` when it is one the ledger knows that does not spend the coin, or that no node showed, or whose leg ended or was let go (never believed, whatever its
+ * bytes carry: a send that was only tried may never be mined), `unknown` when it is none the ledger knows. The ledger is told of every Bitcoin send in the payments file at the start
+ * of a launch, those that ended included.
  */
 export type SpenderStanding = 'proved' | 'refused' | 'unknown'
 
@@ -55,9 +58,12 @@ export interface UnresolvedSends {
 
 interface Signed {
   readonly outpoints: readonly string[]
-  /** False once the leg ended, was let go, or was never sent: such a transaction is not believed to have been mined. */
-  standing: boolean
+  /** Whether a node showed this transaction: its leg is confirming or done. False for a send that was only tried, and once the leg ended or was let go: such a transaction is not believed to have been mined. */
+  shown: boolean
 }
+
+/** Whether a node showed the transaction of a leg in this phase; a lockup whose refund is due or done was mined. */
+const shownBy = (state: LegState): boolean => state.phase === 'confirming' || state.phase === 'done' || state.phase === 'refund-pending' || state.phase === 'refunded'
 
 const outpointOf = (input: { readonly txid: string, readonly index: number }): string => `${input.txid}:${String(input.index)}`
 
@@ -72,29 +78,40 @@ export function spendsVetted (raw: Uint8Array, vetted: readonly string[]): boole
   return spent !== undefined && spent.length === vetted.length && vetted.every((outpoint) => spent.includes(outpoint))
 }
 
+/** Why a send that was held stops holding back the coins of a new payment, for the log: its leg reached one of these, and no id or coin is named. */
+const letGoWords = (state: LegState): string => state.phase === 'done' ? 'it is done' : state.phase === 'failed' ? `it ended${state.ending === undefined ? '' : ` as ${state.ending}`}` : 'a node shows it'
+
 export function createUnresolvedSends (log: (message: string) => void = (message) => { console.warn(message) }): UnresolvedSends {
   const held = new Map<string, HeldSend>()
   const own = new Map<string, Signed>()
+  /** The payment each send belongs to, as told by the step that first noted it: a line about a send names it even when another payment's step lets it go. */
+  const owners = new Map<string, string>()
   const label = createLabels('send')
+  const letGo = (txid: string, why: string): void => { log(paymentLine(owners.get(txid), `${label(txid)} no longer holds back the coins of a new payment: ${why}`)) }
   return {
     track (state, tried) {
       if (state.network !== 'bitcoin') return
+      const payment = currentPayment()
+      if (payment !== undefined) owners.set(state.txid, payment)
       const outpoints = own.get(state.txid)?.outpoints ?? signedInputs(hexToBytes(state.signedHex)) ?? []
-      own.set(state.txid, { outpoints, standing: state.phase !== 'failed' && (state.phase !== 'signed' || tried) })
+      own.set(state.txid, { outpoints, shown: shownBy(state) })
       const open = ((state.phase === 'signed' || state.phase === 'broadcast') && tried) || isUnresolvedSend(state) || isLateArrival(state)
-      if (!open) { held.delete(state.txid); return }
+      if (!open) {
+        if (held.delete(state.txid)) letGo(state.txid, letGoWords(state))
+        return
+      }
       if (!held.has(state.txid) && outpoints.length > 0) held.set(state.txid, { txid: state.txid, from: state.from, outpoints })
     },
     forget (txid, why) {
       const signed = own.get(txid)
-      if (signed !== undefined) signed.standing = false
-      if (held.delete(txid) && why !== undefined) log(`[payments] ${label(txid)} no longer holds back the coins of a new payment: ${why}`)
+      if (signed !== undefined) signed.shown = false
+      if (held.delete(txid) && why !== undefined) letGo(txid, why)
     },
     sends: () => [...held.values()],
     spenderOf (txid, coin) {
       const signed = own.get(txid)
       if (signed === undefined) return 'unknown'
-      return signed.standing && signed.outpoints.includes(outpointOf(coin)) ? 'proved' : 'refused'
+      return signed.shown && signed.outpoints.includes(outpointOf(coin)) ? 'proved' : 'refused'
     },
     label
   }
