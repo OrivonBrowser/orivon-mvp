@@ -42,6 +42,29 @@ describe('the service over a grants.json with a record this build cannot read', 
     expect(service.unreadPrincipalsOf(ORIGIN)).toEqual({ principals: [`integration:${ORIGIN}#future`], unnamed: false })
   })
 
+  it('reads a site whole only when both files left nothing of it out', () => {
+    const userData = profile()
+    writeFile(grantsPath(userData), `{"version":1,"grants":[${KEPT('future')}]}`)
+    const service = createIntegrationsService({ userData, privateSession: false, log: quiet })
+    expect(service.loadedWholeFor(ORIGIN)).toBe(false)
+    expect(service.loadedWholeFor('https://other.example')).toBe(true)
+    const rows = profile()
+    writeFile(installedPath(rows), `{"version":1,"entries":[{"id":"${ORIGIN}#row","origin":"${ORIGIN}","type":"teleport"}]}`)
+    const beside = createIntegrationsService({ userData: rows, privateSession: false, log: quiet })
+    expect(beside.loadedWholeFor(ORIGIN)).toBe(false)
+    expect(beside.loadedWholeFor('https://other.example')).toBe(true)
+    const lost = profile()
+    writeFile(grantsPath(lost), '{"version":1,"grants":[7]}')
+    expect(createIntegrationsService({ userData: lost, privateSession: false, log: quiet }).loadedWholeFor('https://other.example')).toBe(false)
+  })
+
+  it('counts a record this build cannot read against the room for rows', () => {
+    const userData = profile()
+    writeFile(grantsPath(userData), `{"version":1,"grants":[${KEPT('future')}]}`)
+    const service = createIntegrationsService({ userData, privateSession: false, log: quiet })
+    expect(service.roomForRows()).toBe(1023)
+  })
+
   it('adds the answers of installed.json to its own', () => {
     const userData = profile()
     writeFile(grantsPath(userData), `{"version":1,"grants":[${KEPT('future')}]}`)

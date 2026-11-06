@@ -86,7 +86,8 @@ it would from its own page, with nothing of its own running or granted.
   its principal, but its site is never released, the files and wallet choices of the principal it names are never forgotten by a Delete, an
   install refuses the id it holds, and no second record is written for its principal. It counts against the 1024 records the file holds, the
   keys of a record this build can read come back with it if it is put back, and its site is read whole under the same rule as a site with a kept
-  row. The bundle it says it runs from stays among the bundles records name.
+  row. The bundle it says it runs from stays among the bundles records name, and an install or update that would pin other files for its site is
+  refused. A site never runs on the fly an integration it names, and a Delete does not forget that integration's code grants.
 - A kept widget starts over like the site's next visit, since it runs as the site and the site's data is what the Delete removes.
 - The wait for the second press is longer for a site that has rows, and each tick starts it over.
 - A kept extension keeps looking at the site it came from for new versions, as it did before; the site's data being gone does not

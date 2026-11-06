@@ -5453,3 +5453,29 @@ PT-FX-90-2  A site cannot add the integration whose record the browser cannot re
   Evidence:  A screenshot of the notice on each system, and the text of grants.json after step 4
   Status:    open
 ````
+
+````
+PT-FX-90-3  A site that offers other files is not updated or added to while the browser holds a record it cannot read that runs from the files now pinned, on Windows and macOS
+  Added:     2026-11-06, FX-90, branch wip/int-FX-90
+  Check:     With a record in grants.json that the browser cannot read and that names the bundle the site's integrations run from, an update of the site to other files, and the adding of another of its integrations from other files, are refused in words that say an integration the browser cannot read runs another version of the files, and the pinned files and the record are left as they were.
+  Why here:  The unit tests refuse in the install and the update over a temporary folder and a stub of the site; only a real site that changes its files between two visits, on each system, shows the words the person reads and that the files on disk under the profile are the same afterwards.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; a .eth name (or a test fixture name) whose manifest declares two integrations that run from its files, the first added to the browser and the browser quit. In integrations/grants.json add after the first record a copy of it with a new "principal" and "declarationId", the word "yesterday" in quotes after "grantedAt", and the key "future": 1. Then change one file of the site and its version, so that the site offers other files.
+  Steps:     1. Start the browser, open the Integrations page and wait for the update check of the site, or press Check for updates. 2. Read the notice. 3. Press Add from a site for the second integration. 4. Read the notice. 5. Quit the browser and compare integrations/bundles and grants.json with their copies from before step 1.
+  Expected:  Steps 2 and 4: the notice says that an integration of the site that this version of Orivon cannot read runs another version of its files, so the files are left as they are. Step 5: the folder of the site under integrations/bundles and the file grants.json are the same as before.
+  Failure:   The site's files replaced in step 5: the pin moved under a record that runs from the old files, so after an upgrade that integration would be refused. The second integration listed after step 3.
+  Evidence:  A screenshot of each notice on each system, and the listing of integrations/bundles before and after
+  Status:    open
+````
+
+````
+PT-FX-90-4  A file of Lightning swaps or of site connections that the browser can neither read nor set aside is not written over, on Windows and macOS
+  Added:     2026-11-06, FX-90, branch wip/int-FX-90
+  Check:     When the profile's payments/boltz-swaps.json or wallet connections file is not one the browser reads and the browser cannot move it aside, the browser says so in the report page and writes nothing over the file.
+  Why here:  The unit tests refuse the rename with a folder whose mode forbids it; only a real system shows the failure a locked file gives on Windows and macOS, and that the file is the same afterwards.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile, the browser quit. Replace payments/boltz-swaps.json with the text {"version":9 and make it impossible to rename: on Windows keep it open in a program that does not share it, on macOS lock it with chflags uchg.
+  Steps:     1. Start the browser. 2. Open the page orivon://report and read the entries for the swaps file. 3. Ask for a Lightning payment that needs a swap. 4. Quit the browser and read the file.
+  Expected:  Step 2: an entry says the swaps file could not be set aside and that nothing is written over it. Step 3: the payment is not started and says it could not be kept. Step 4: the file holds {"version":9 exactly.
+  Failure:   The file holds a new swaps file in step 4: the browser wrote over what it could not read, and a refund of an earlier swap could not be found.
+  Evidence:  The report entry and the text of the file after step 4, on each system
+  Status:    open
+````

@@ -310,16 +310,23 @@ files; `bundlesNamedBy` counts the bundle it says it runs from, so a newer pin s
 integration principals the kept records give (and `unnamed` when one names a site and no principal), so a Delete spares their files and wallet choices;
 `holdsUnreadableId` makes the install plan refuse an id a kept record holds (`unreadable-entry`). `GrantStore.put` and `putAll` refuse a record for a
 principal that only a kept record names, so a second record is never written beside it; one read beside it in the file is replaced alone.
-`GrantStore.readWhole` is false while a record was left out and not kept, kept with no site, or the file held no list, and `loadedWhole` needs it too.
-A record's nested objects (a grant item, a use, the conformance run) are rebuilt from the fields this build knows: only the keys of the record itself are kept.
+Wholeness is judged per site, as installed.json's is: `GrantStore.readWholeFor(origin)` is true when every record was read, or when every record left out
+was kept as the file has it, names a site, and `origin` is not one of them; `IntegrationsService.loadedWholeFor` needs both files to say so. A kept record
+counts against the 1024 records the file holds (`roomForRecords`, and `roomForRows` is the smaller room of the two files), and a write that would pass it
+is refused, so no number of records erases one. A site is not given a second set of files while a kept record names the first: an install or an update
+that would move the pin to another tree than the one a kept record of the site runs from is refused (`unreadBundlesOf`). A site never runs on the fly an
+integration a kept row or record names, and a Delete does not forget its code grants (`holdsPrincipal`).
+Known limit: only the keys of the record itself are kept. A record's nested objects (a grant item, a use, the conformance run) are rebuilt from the fields
+this build knows, so a key a newer build added inside one is lost at the first change of that record that is written.
 
 **Stores under `src/main` that still erase what they cannot read on the next save.** Each is an open item; none is changed by the two stores above.
+The list is what was read, not every store: the stores under "Not yet read" were not checked.
 `file:line` is where the item is dropped on load and where the file is written whole; "aside" says whether a file that cannot be read as a whole is
 copied or renamed beside itself first. A store that keeps a copy of what it drops, or keeps it in the file, is not listed.
 
 | Store (record) | Dropped at / written at | What the next save would lose |
 |---|---|---|
-| `payments/swap-store.ts` (a Boltz swap and its refund index) | `:122-123` / `:167` | records past the 8 kept as text (cut at `MAX_RAW_ENTRY`), the file's other keys; a lost record is a refund not found. Aside: renamed (`:150`) |
+| `payments/swap-store.ts` (a Boltz swap and its refund index) | `:122-123` / `:174` | records past the 8 kept as text (cut at `MAX_RAW_ENTRY`), the file's other keys; a lost record is a refund not found. Aside: renamed (`:155`); a file that can be neither read nor renamed is left as it is and nothing is written over it |
 | `payments/in-progress-model.ts` (an in-progress payment leg) | `:313` / `in-progress-store.ts:65` | the same: past 8 kept as text, cut; other keys. Aside: renamed (`in-progress-store.ts:51`) |
 | `payments/payment-rules-store.ts` (a payment rule) | `:79-82`, `:74` / `:121` | a rule that does not hold, or all of them when `rules` is not an object. Aside: copied (`:111`) |
 | `wallet/account-key-pins.ts` (the keys pinned for an installed Account) | `:76-78`, `pinsOf :86-89` / `:142` | a principal's pins that do not parse or lie past the cap; the Account then answers a new key as a first one. Aside: renamed (`:126`) |
@@ -332,17 +339,19 @@ copied or renamed beside itself first. A store that keeps a copy of what it drop
 | `install/declined-apps.ts`, `local-files/local-file-apps.ts` (a declined site, a local file let in) | `:27`, `:28` / `:68`, `:65` | an entry that does not hold or lies past the cap (2000, 500); no copy |
 | `downloads/download-store.ts` (a download) | `:36`, `:56` / `:96` | an entry of an unknown state, a repeat, one past 1000; no copy |
 | `shortcuts/shortcut-store.ts`, `zoom/zoom-store.ts` (a changed chord, a zoom level) | `:44`, `:44` / `:74`, `:104` | an entry that does not hold or lies past the cap; no copy |
-| `settings/settings-file.ts` (a setting) | `:61` / `:151` | a key this build does not know. Aside: copied (`settings-store.ts:89`) |
+| `settings/settings-file.ts` (a setting) | `:61-63` / `settings-store.ts:175`, `settings-file.ts:151` | a key this build does not know, and a known key whose value this build rejects (`:62-63`). `forceSettingsFile` (`:151`) writes over an unusable file with no copy; the store copies one only to hold the tunnel on (`settings-store.ts:89`) |
 | `wallet/signing-log.ts` (a line of the signing log) | `:53`, `:198` / `:199` | a line that does not parse, and the oldest past the limit, at a rotation; no copy |
 | `verifier/floor-file.ts`, `verifier/code-partitions.ts` (a floor, a partition record) | `:140` / `:129`; `:202` / `:222` | a floor that does not hold; the keys of the file beyond the four it writes; no copy |
+| `browsing/bookmark-file.ts` (a bookmark or folder) | `:71`, `:55-65` / `bookmarks.ts:243` | a node of an unknown kind, and with a folder of one its whole subtree (`:55-65` drops the others); the parse still says `current` (`:113`), so `bookmarks.ts:235` makes no `.bak` and `:243` writes the tree without those nodes at the next change |
 | `session-restore/session-store.ts` (a window) | `session-types.ts:116-122` / `:110` | a window that does not hold, and the file's other keys; no copy |
 | `extensions/dnr/dnr-runner.ts` (the enabled rulesets) | `:93` / `:80` | the whole list when one id is not a text; no copy; whether a write follows a failed read is not checked |
 
 Not yet read for this, so unlisted: `browsing/search-engine-store.ts`, `devices/hid-approvals.ts`, `flavour/first-run-flavour.ts`, `graphics/guard-file.ts`,
 `keyring/seed-store.ts`, `newtab/featured-store.ts`, `passwords/vault-account.ts`, `route/route-store.ts`, `sessions/notification-decisions.ts`,
-`side-panel/side-panel-store.ts`, `site-settings/site-settings-store.ts`, `wallet/keystore.ts`; and the record-by-record handling of `extensions/registry-runner.ts` (its
+`side-panel/side-panel-store.ts`, `site-settings/site-settings-store.ts`, `wallet/keystore.ts`, `launch/profile-store.ts` (`:207` writes three keys of a profile), `window-state/window-state-store.ts`,
+`newtab/background-store.ts`, `extensions/extension-prefs-runner.ts`, `verifier/verifier-store.ts` and `integrations/catalogue-feeds.ts`; and the record-by-record handling of `extensions/registry-runner.ts` (its
 whole-file failure is renamed aside, `:45`). `wallet/connections.ts`, `wallet/triage-store.ts` and `passwords/encrypted-vault.ts` set a file aside or copy what they
-drop before they write, and `integrations/revocation-store.ts` and `integrations/private-follow.ts` write a fresh value, not what they read.
+drop before they write (`wallet/connections.ts` writes nothing over a file it could neither read nor rename), and `integrations/revocation-store.ts` and `integrations/private-follow.ts` write a fresh value, not what they read.
 
 **A revoked row is off in the service, not only on the page.** `IntegrationsService` applies the list when it is created and
 whenever `setRevocations` takes a newer one, and `apply` refuses any change that would leave a revoked row running as
