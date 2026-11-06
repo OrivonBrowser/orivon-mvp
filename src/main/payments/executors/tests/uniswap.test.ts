@@ -377,6 +377,20 @@ describe('a payment that ends before its router call is signed', () => {
     expect(asked.map((transaction) => transaction.nonce).slice(0, 2)).toEqual([5, 5])
   })
 
+  it('keeps the nonce of an allowance whose send timed out or was cut off by a quit, since the network may still take it', async () => {
+    const r = swapRig()
+    r.eth.world.token = DAI_CAP
+    const asked = watchSigning(r)
+    const executor = r.executor()
+    const leg = await r.confirm(ask('DAI', 'USDC', USD_1500), PAYEE)
+    r.eth.world.sendError = new PortError('unknown')
+    expect((await refusal(executor.start(leg, r.signal))).kind).toBe('unavailable')
+    r.eth.world.sendError = null
+    r.world.now = NOW
+    await executor.start(leg, r.signal)
+    expect(asked.map((transaction) => transaction.nonce).slice(0, 2)).toEqual([5, 6])
+  })
+
   it('holds nothing and keeps the nonce free when the quote ends while the person is signing', async () => {
     const r = swapRig()
     const executor = r.executor()
