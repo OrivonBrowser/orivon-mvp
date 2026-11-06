@@ -13,6 +13,7 @@ import { onePerIntegration, servingRows } from '../../integrations/serving.js'
 import type { ServingFilter } from '../../integrations/serving.js'
 import { KEY_KIND_BY_TYPE, allowedInPrivateWindows } from '../../integrations/registry-model.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
+import type { BudgetRow, BudgetSettings } from '../standards/budget-rows.js'
 import { connectionLine } from '../standards/connection-levels.js'
 import type { ConnectionRating } from '../standards/connection-levels.js'
 import { BACKGROUND_EXECUTION, BACKGROUND_GRANT_ID, HID_GRANT_ID, hidAccessRow, integrationGrantRow } from '../../standards/risk-table.js'
@@ -55,6 +56,8 @@ export interface DetailFacts {
   readonly approvedDevices?: (principal: Principal) => readonly string[]
   /** Whether an installed Account answered another key for an address it gave before. */
   readonly keyChanged?: (principal: Principal) => boolean
+  /** The metered groups an integration holds with today's use, and the change of a daily budget. Without it the page shows no limits. */
+  readonly budgets?: BudgetSettings
 }
 
 export interface DetailProvides {
@@ -129,6 +132,8 @@ export interface EntryDetail {
   readonly canRestart: boolean
   readonly grants: readonly DetailGrant[]
   readonly uses: readonly DetailUse[]
+  /** The metered groups the integration holds, each with today's use against its daily budget; empty for one that holds none. */
+  readonly budgets: readonly BudgetRow[]
   readonly usedBy: readonly DetailSite[]
   readonly update: { readonly hash?: string, readonly installedAt: number }
   readonly privateWindows: { readonly settable: boolean, readonly allowed: boolean, readonly words: string }
@@ -340,6 +345,7 @@ export function entryDetail (request: DetailRequest): EntryDetail | undefined {
     canRestart: facts.restarts.has(id) && rows.some((row) => row.state !== 'off'),
     grants: grantsOf(first, grant, facts),
     uses: usesOf(first, all, grant, facts),
+    budgets: first.principal === undefined ? [] : facts.budgets?.rowsFor(first.principal) ?? [],
     usedBy: rows.every((row) => row.state === 'off') ? [] : sitesUsing(provided, facts.siteGrants()),
     update: { ...(first.declarationHash === undefined ? {} : { hash: first.declarationHash }), installedAt: first.installedAt },
     privateWindows: { settable: first.type !== 'payment' && first.type !== 'extension', allowed: allowedInPrivateWindows(first), words: first.widget === undefined ? privateWindowsWords(first) : WIDGET_PRIVATE },

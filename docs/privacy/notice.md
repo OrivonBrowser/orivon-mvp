@@ -177,7 +177,9 @@ holds and how many it may (numbers only, never the app's name or address); for e
 metered groups used or refused most today (for now the groups that spend your AI model), who holds
 the grant (a site, an installed integration or an extension), the group's name, how much it has used today,
 the daily budget you gave it and how many of its calls were refused (numbers and the group's
-public name, never the site or integration, and never what a call asked or answered); the values of a few settings that change how Orivon behaves (theme, cookies,
+public name, never the site or integration, and never what a call asked or answered); how many
+times you set a daily budget this session, as a count for each kind of holder (a site, an installed
+integration or an extension), never which one or what number; the values of a few settings that change how Orivon behaves (theme, cookies,
 Global Privacy Control, Do Not Track, HTTPS-only, the secure DNS mode, memory and energy saver, the WebGPU choice for X11,
 start-up mode, spell checking, developer tools, extension developer mode, update checks, whether a call may move from a model you
 pay for by plan to one you pay for by request, the

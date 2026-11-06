@@ -336,6 +336,8 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
         }
         case 'setGrant':
           return isText(request.id, MAX_ID_LENGTH) && isText(request.grant, MAX_KEY_LENGTH) && typeof request.on === 'boolean' ? entry.setGrant(request.id, request.grant, request.on) : INVALID
+        case 'setBudget':
+          return isText(request.id, MAX_ID_LENGTH) ? entry.setBudget(request.id, { code: request['code'], group: request['group'], dailyBudget: request['dailyBudget'] }) : INVALID
         case 'setPrivateWindows': {
           if (!isText(request.id, MAX_ID_LENGTH) || typeof request.allowed !== 'boolean') return INVALID
           // An extension runs in a private window by the browser's own switch for it, not by this row.
