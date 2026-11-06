@@ -13,7 +13,7 @@ const { createHeliosProvider } = await import('@a16z/helios')
 const root = (byte: string): string => `0x${byte.repeat(32)}`
 const CONFIG_ROOT = root('ab')
 const SEPOLIA: LightClientConfig = { executionRpcs: ['https://sepolia-rpc.example'], consensusRpc: 'https://sepolia-beacon.example', checkpoint: CONFIG_ROOT, network: 'sepolia' }
-const PACE = { syncWaitMs: 8_000, startAfterMs: 0 }
+const PACE = { syncWaitMs: 8_000, startAfterMs: 0, rpcHedgeMs: 1_000, rpcAttemptTimeoutMs: 10_000 }
 const SERVERS = (async () => new Response('{}')) as never
 
 /** A Helios whose first `failures` syncs are refused as Sepolia's server refuses a checkpoint it no longer bootstraps. */
