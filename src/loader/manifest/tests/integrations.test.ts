@@ -28,7 +28,7 @@ const SAMPLES = {
   dashboard: { type: 'dashboard', id: 'home', name: 'Home', entry: 'home.html' },
   search: { type: 'search', id: 'engine', name: 'Engine', url: 'https://search.example/?q=%s', suggest: 'https://search.example/suggest?q=' },
   'link-scheme': { type: 'link-scheme', id: 'magnets', name: 'Magnets', schemes: ['magnet', 'nostr'] },
-  'ai-agent': { type: 'ai-agent', id: 'helper', name: 'Helper', hosting: 'page', entry: 'agent.html', uses: [{ code: 'LLM_0_1', why: 'Answers with the model you chose.' }] }
+  'ai-agent': { type: 'ai-agent', id: 'helper', name: 'Helper', hosting: 'page', entry: 'agent.html', panel: 'panel.html', uses: [{ code: 'LLM_0_1', why: 'Answers with the model you chose.' }] }
 } as const satisfies Record<Integration['type'], Integration>
 
 const manifestWith = (fields: Record<string, unknown>): string => JSON.stringify({
@@ -142,6 +142,15 @@ describe('manifest.integrations: what is refused', () => {
     for (const bad of ['../outside.html', '/root.html', 'a/../../b.html', '..%2Fb.html', 'https://evil.example/a.html', 'C:\\a.html', 'a//b.html']) {
       expect(rejection([{ ...base, [key]: bad }]), `${key}: ${bad}`).toContain(`integrations[0].${key}`)
     }
+  })
+
+  it('refuses an AI agent that names no panel, in words that say why, and one whose panel leaves the bundle', () => {
+    const { panel: _panel, ...pageless } = SAMPLES['ai-agent']
+    expect(rejection([pageless])).toContain('integrations[0].panel is required: an AI agent the person cannot open has nothing to be asked through')
+    for (const bad of ['../outside.html', '/root.html', 'https://evil.example/panel.html']) {
+      expect(rejection([{ ...SAMPLES['ai-agent'], panel: bad }]), bad).toContain('integrations[0].panel')
+    }
+    expect(read([SAMPLES['ai-agent']]).integrations?.[0]).toMatchObject({ type: 'ai-agent', entry: 'agent.html', panel: 'panel.html' })
   })
 
   it('refuses a crx path that leaves the bundle', () => {
