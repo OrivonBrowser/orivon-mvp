@@ -273,10 +273,18 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
       }
       switch (error instanceof LegError ? error.kind : 'unavailable') {
         case 'declined': return end(payment, at, 'rejected', 'rejected')
-        case 'refused':
-          // A fee the address cannot cover is told as that, and the words an executor gave reach the log (and orivon://report) with the coin the fee is paid in.
-          if (error instanceof FeeNotCovered) log(`[payments] a payment stopped before anything was sent: ${error.reason}; the network fee is paid in ${feeAssetWords(stored.leg)}`)
-          return end(payment, at, error instanceof FeeNotCovered ? 'fee-not-covered' : 'check-failed')
+        case 'refused': {
+          if (!(error instanceof FeeNotCovered)) return end(payment, at, 'check-failed')
+          // A fee the address cannot cover is told as that, and the words an executor gave reach the log (and orivon://report) with the coin the fee is paid in. A step after the
+          // first is refused with the funds of the steps before it already moved: it waits, as one held for its address does, so the person can add to the address or let the fee fall.
+          const feeIn = `the network fee is paid in ${feeAssetWords(stored.leg)}`
+          if (at > 0) {
+            log(`[payments] step ${String(at + 1)} of ${String(payment.legs.length)} stopped for its network fee and waits: ${error.reason}; the steps before it were sent and what they delivered is at the paying address; ${feeIn}`)
+            return park(payment.id, 'fee-not-covered')
+          }
+          log(`[payments] a payment stopped ${(payment.legs[at] as StoredLeg).sent === undefined ? 'before anything was sent' : 'after an earlier transaction of its first step was sent'}: ${error.reason}; ${feeIn}`)
+          return end(payment, at, 'fee-not-covered')
+        }
         case 'cancelled': return at === 0 ? end(payment, at, 'interrupted') : park(payment.id, 'waiting-signature')
         case 'unavailable': return tries < MAX_TRIES ? 'retry' : at === 0 ? end(payment, at, 'network-failed') : park(payment.id, 'waiting-signature')
       }

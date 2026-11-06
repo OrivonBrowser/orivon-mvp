@@ -45,6 +45,12 @@ export const stopWords = (stored: StoredLeg): string => {
   return reason === 'fee-not-covered' ? `the paying address did not hold enough for a step and its network fee, which is paid in ${feeAssetWords(stored.leg)}, so nothing more was sent` : reasonWords(reason)
 }
 
+/** What a payment reads while a step waits for its network fee: what the address lacks, in the coin the fee is paid in, and what the person can do. */
+const feeWaitWords = (stored: StoredLeg): string => {
+  const coin = feeAssetWords(stored.leg)
+  return `Now: a step is waiting because the paying address does not hold enough for its network fee, which is paid in ${coin}. Add some ${coin}, or wait for the fee to fall, then use Ask again.`
+}
+
 /** What a leg reads while it waits for an earlier payment from its address to be sent: nothing is asked of the person. */
 export const ADDRESS_WAIT_NOW = 'Now: waiting for an earlier payment from this address to be sent'
 
@@ -175,8 +181,8 @@ function itemOf (payment: StoredPayment, context: ViewContext): PaymentItemView 
     title,
     status: finished ? (refunded ? 'stopped' : 'done') : parked ? 'waiting' : 'active',
     legs,
-    now: finished ? nowWords(current, at) : reason === 'waiting-refund-account' ? refundAccountWords(context.accounts?.get(payment.id)) : reason === 'waiting-signature' && refundAt === -1 ? 'Now: waiting for your signature' : waitsForAddress ? ADDRESS_WAIT_NOW : parked && refundAt === -1 ? `It is waiting: ${reasonWords(reason)}.` : nowWords(current, at),
-    ifItStops: ifItStopsWords(current),
+    now: finished ? nowWords(current, at) : reason === 'waiting-refund-account' ? refundAccountWords(context.accounts?.get(payment.id)) : reason === 'fee-not-covered' ? feeWaitWords(current) : reason === 'waiting-signature' && refundAt === -1 ? 'Now: waiting for your signature' : waitsForAddress ? ADDRESS_WAIT_NOW : parked && refundAt === -1 ? `It is waiting: ${reasonWords(reason)}.` : nowWords(current, at),
+    ifItStops: reason === 'fee-not-covered' ? fundsWords(payment) : ifItStopsWords(current),
     actions: parked ? ['ask-again'] : finished && refunded ? ['dismiss'] : []
   }
 }
