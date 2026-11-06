@@ -171,7 +171,7 @@ it('lists the extensions, pins and unpins them, runs one from the menu, and keep
     const labels = await app.evaluate(() => ((globalThis as { __menus?: Array<{ items: Array<{ label: string, type: string, enabled: boolean }> }> }).__menus ?? [])[0]?.items.map((item) => (item.type === 'separator' ? '-' : `${item.label}${item.enabled ? '' : ' (off)'}`)))
     expect(labels).toEqual([`${POPUP_NAME} (off)`, '-', 'Options', 'Unpin from Toolbar', 'Manage Extension', 'Remove from Orivon…'])
     await app.evaluate(() => { const menus = (globalThis as { __menus?: Array<{ items: Array<{ label: string, click: () => void }> }> }).__menus ?? []; menus[0]?.items.find((item) => item.label === 'Manage Extension')?.click() })
-    expect(await waitFor(() => app.windows().some((w) => w.url().includes(`orivon://integrations/type/extension/details?id=${popupId}`)))).toBe(true)
+    expect(await waitFor(() => app.windows().some((w) => w.url().includes(`orivon://settings/integrations/type/extension/details?id=${popupId}`)))).toBe(true)
 
     // The pins are on disk before the next launch.
     const prefsFile = join(dir, 'extensions', 'prefs.json')

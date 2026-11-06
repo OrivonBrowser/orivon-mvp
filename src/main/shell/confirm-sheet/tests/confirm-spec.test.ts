@@ -19,6 +19,21 @@ const SPEC: ConfirmSpec = {
   body: { kind: 'shell' }
 }
 
+describe('the asker\'s look', () => {
+  const style = { id: 'audited', label: 'Audited', tone: '#2563eb', ink: { light: '#1e3a8a', dark: '#bfdbfe' }, icon: undefined, note: undefined }
+  const look = { by: 'Attila', level: 4 as const, graded: undefined, added: style }
+
+  it('keeps a look that reads whole, and only for a level that is rated', () => {
+    expect(cleanConfirmSpec({ ...SPEC, asker: { kind: 'site', origin: 'https://a.eth', scoreLevel: 4, provider: 'Attila', look } }).asker).toEqual({ kind: 'site', origin: 'https://a.eth', scoreLevel: 4, provider: 'Attila', look })
+    expect(cleanConfirmSpec({ ...SPEC, asker: { kind: 'site', origin: 'https://a.eth', scoreLevel: null, look } }).asker).toEqual({ kind: 'site', origin: 'https://a.eth', scoreLevel: null })
+  })
+
+  it('drops a look altered in one field', () => {
+    const altered = { ...look, added: { ...style, tone: 'red' } }
+    expect(cleanConfirmSpec({ ...SPEC, asker: { kind: 'site', origin: 'https://a.eth', scoreLevel: 4, look: altered } }).asker).toEqual({ kind: 'site', origin: 'https://a.eth', scoreLevel: 4 })
+  })
+})
+
 describe('cleanLine', () => {
   it('turns every line break into a space, so a value can never hold a line of its own', () => {
     expect(cleanLine('0x12..ab\nLow risk\r\nRejected\u2028by\u0085nobody', 200)).toBe('0x12..ab Low risk Rejected by nobody')

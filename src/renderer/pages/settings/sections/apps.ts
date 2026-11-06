@@ -47,7 +47,7 @@ export const apps: Section = {
       help: 'Manage your Chrome extensions: turn one off, remove it, or load one of your own.',
       keywords: ['extensions', 'chrome', 'addons', 'plugins', 'puzzle', 'crx', 'unpacked'],
       group: 'Extensions',
-      control: { type: 'action', label: 'Open extensions', run: async (state) => { await state.openPage('integrations', '/type/extension') } }
+      control: { type: 'action', label: 'Open extensions', run: async (state) => { state.showSection('integrations', '/type/extension') } }
     },
     {
       id: 'apps-extensions-pin-new',

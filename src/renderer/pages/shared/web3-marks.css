@@ -5,8 +5,9 @@
 
    The file is plain text on purpose: no @import, no url(), so it also imports as a string (`?raw`) into a document
    that has none of the entry's stylesheets. The mark reads two custom properties and nothing else per mark: --tone
-   draws the dot and tints the plate, --ink is the text, one step darker than the tone in the light theme and one
-   lighter in the dark, since the raw tone (yellow above all) is too faint as small text on either surface. A data-mark
+   draws the dot and tints the plate, --ink is the text, darker than the tone in the light theme and lighter in the dark,
+   since the raw tone (yellow above all) is too faint as small text on either surface. Each graded ink reaches 4.5:1 on its
+   plate over the darkest light surface and the lightest dark surface a mark is drawn on (src/trust/mark-values.ts). A data-mark
    rule below sets them; a value set on the element itself wins over it. */
 
 /* Theme-invariant: a level's colour is the fact the level names, not a light or dark design choice. */
@@ -68,9 +69,9 @@ button.web3-mark {
 button.web3-mark:hover { background: color-mix(in srgb, var(--tone) 22%, transparent); }
 button.web3-mark:focus-visible { outline: 2px solid var(--tone); outline-offset: 1px; }
 
-.web3-mark[data-mark='Web2'] { --tone: #f97316; --ink: #c2410c; }
-.web3-mark[data-mark='Web2.5'] { --tone: #eab308; --ink: #a16207; }
-.web3-mark[data-mark='Web3'] { --tone: #22c55e; --ink: #15803d; }
+.web3-mark[data-mark='Web2'] { --tone: #f97316; --ink: #9a3412; }
+.web3-mark[data-mark='Web2.5'] { --tone: #eab308; --ink: #854d0e; }
+.web3-mark[data-mark='Web3'] { --tone: #22c55e; --ink: #166534; }
 .web3-mark[data-mark='Web?'] { --tone: #9ca3af; --ink: #4b5563; }
 /* Unprotected is a solid red plate with white ink: the one mark that warns instead of grading. #dc2626 is --wdanger. */
 .web3-mark[data-mark='Unprotected'] { --tone: #dc2626; --ink: #fff; background: var(--tone); box-shadow: none; }
@@ -100,4 +101,15 @@ button.web3-mark[data-mark='Unprotected']:hover { background: #b91c1c; }
   .web3-mark[data-mark='Web2.5'] { --ink: #fde047; }
   .web3-mark[data-mark='Web3'] { --ink: #86efac; }
   .web3-mark[data-mark='Web?'] { --ink: #d1d5db; }
+}
+
+/* A mark a Web3 Score provider restyled or added (mark-look.ts): the painter sets --tone, --ink-light and --ink-dark on the
+   element itself, so they win over a data-mark rule above, and nothing else of the provider's reaches a style. The rules sit
+   after the dark block above so the provider's ink, in the theme shown, is the last word. */
+.web3-mark[data-look] { --ink: var(--ink-light); }
+.web3-mark-icon { width: 12px; height: 12px; flex: none; fill: var(--tone); }
+.web3-mark[data-icon]::before { display: none; }
+
+@media (prefers-color-scheme: dark) {
+  .web3-mark[data-look] { --ink: var(--ink-dark); }
 }
