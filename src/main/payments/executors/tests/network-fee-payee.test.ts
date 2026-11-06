@@ -6,7 +6,9 @@ import { directSupportedAssets, ethereumAsset } from '../../../../payments/asset
 import { composeRoutes } from '../../../../payments/compose.js'
 import type { ComposeResult } from '../../../../payments/compose.js'
 import type { Facilitator } from '../../../../payments/facilitator.js'
+import { withLaterLegMargin } from '../../../../payments/fees.js'
 import { heldCoinsOf } from '../../../../payments/network-fee.js'
+import { pair, quoted, quoter } from '../../../../payments/tests/fixtures.js'
 import type { Holding, LegRequest, PaymentAsk } from '../../../../payments/types.js'
 import { buildTransaction } from '../../../../wallet/btc/btc-build.js'
 import type { BuildDeps, BuildInput } from '../../../../wallet/btc/btc-build.js'
@@ -132,6 +134,44 @@ describe('a fee that rises between the plan and the signature', () => {
   })
 })
 
+describe('a fee that rises before a later leg', () => {
+  const amount = 500_000_000_000_000_000n
+  const plan: PaymentAsk = { unit: { symbol: 'ETH', decimals: 18 }, accepts: [{ asset: ETH, amount: '0.5' }] }
+  const FIRST_LEG_GAS = 1_000_000_000_000_000n
+  const GAS = 26_250n * FEES.maxFeePerGas
+  // The last leg is paid after a swap that takes minutes, at the fee of its own turn, so the plan reserves it above the fee it read.
+  const RESERVE = withLaterLegMargin(GAS)
+  const swap = quoter('swap', [pair(USDC, ETH)], (request) => [quoted(request, { input: 25_000_000n, network: { kind: 'gas', asset: ETH, amount: FIRST_LEG_GAS } })])
+
+  const twoLegs = async (ether: bigint): Promise<number> => {
+    const r = rig()
+    const quoters = [swap as unknown as Facilitator, r.facilitator]
+    return (await planned(quoters, [{ asset: USDC, balance: 25_000_000n }, { asset: ETH, balance: ether }], plan)).routes.filter((route) => route.legs.length === 2).length
+  }
+
+  it('is reserved above the fee read at plan, and not a wei under it', async () => {
+    expect(await twoLegs(FIRST_LEG_GAS + RESERVE)).toBe(1)
+    expect(await twoLegs(FIRST_LEG_GAS + RESERVE - 1n)).toBe(0)
+  })
+
+  it('is paid by the executor wherever the fee has risen within what was reserved, and refused above it before anything is signed', async () => {
+    // After the first leg the paying address holds what the leg delivered and the Ether the plan kept back for this one.
+    const within = RESERVE / 26_250n
+    for (const [maxFeePerGas, paid] of [[FEES.maxFeePerGas, true], [within, true], [within + 1n, false]] as const) {
+      const r = rig()
+      r.eth.world.coin = amount + RESERVE
+      const leg = await r.confirm(ask(ETH, amount), PAYEE)
+      r.eth.world.fees = { maxFeePerGas, maxPriorityFeePerGas: FEES.maxPriorityFeePerGas }
+      const refused = await refusalOf(r.executor().start(leg, r.signal))
+      expect(refused === undefined, `a fee cap of ${String(maxFeePerGas)} wei`).toBe(paid)
+      if (!paid) {
+        expect(refused).toBeInstanceOf(FeeNotCovered)
+        expect(r.eth.world.signs).toBe(0)
+      }
+    }
+  })
+})
+
 describe('Uniswap: a swap paid in Ether that the node says needs over 240,000 gas', () => {
   const plan: PaymentAsk = { unit: { symbol: 'USD', decimals: 2 }, accepts: [{ asset: USDC, amount: '1500' }] }
   const request = (from: string): LegRequest => ({ from: ethereumAsset('mainnet', from), to: USDC, amount: 1_500_000_000n })
@@ -159,7 +199,7 @@ describe('Uniswap: a swap paid in Ether that the node says needs over 240,000 ga
     // quote used to allow for the two legs together.
     const probe = swapRig()
     const swapLeg = (await probe.confirm(request('ETH'))).leg
-    const TOKEN_TRANSFER = 150_000n * FEES.maxFeePerGas
+    const TOKEN_TRANSFER = withLaterLegMargin(150_000n * FEES.maxFeePerGas)
     const SIGNED = 437_500n * FEES.maxFeePerGas
     for (const gas of [SIGNED, CAP, CAP + TOKEN_TRANSFER - 1n, CAP + TOKEN_TRANSFER]) {
       const swaps = swapRig()
@@ -247,14 +287,16 @@ describe('a Bitcoin holding made of coins of both kinds', () => {
     expect((await buildTransaction(input([coins[0] as BuildInput['coins'][number]]), BIP84(0), 'mainnet', deps)).ok).toBe(true)
   })
 
-  it('is refused by the executor, in the words of a fee it cannot cover, before anything is signed', async () => {
+  it('is refused by the executor, in words that name the coins and not the network fee, before anything is signed', async () => {
     const r = rig()
     r.btc.world.coins = [
       { txid: '01'.repeat(32), index: 0, sats, address: segwit },
       { txid: '02'.repeat(32), index: 0, sats, address: taproot }
     ]
     const refused = await refusalOf(r.executor().start(await r.confirm(ask({ code: 'BTC_0_1', asset: 'BTC' }, 20_000n), ownAddress(BIP84(900), 'p2wpkh')), r.signal))
-    expect(refused).toBeInstanceOf(FeeNotCovered)
+    expect(refused?.kind).toBe('refused')
+    expect(refused).not.toBeInstanceOf(FeeNotCovered)
+    expect(refused?.message).toMatch(/addresses of both kinds|cannot be spent together/)
     expect(r.btc.world.signs).toBe(0)
   })
 })

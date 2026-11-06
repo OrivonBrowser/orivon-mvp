@@ -82,13 +82,13 @@ describe('what the sheet says of the network fee', () => {
     }
   })
 
-  it('says the fee could not be read, and logs it, when that is why nothing is offered', async () => {
+  it('says the fee could not be read or is above what is paid, and logs it, when that is why nothing is offered', async () => {
     const down: Facilitator = { ...carrier('direct', 'USDC', undefined), quote: async () => { throw new FeeUnreadable() } }
     const made = setup({ held: [{ asset: USDC, balance: 25_000_000n }, { asset: ETH, balance: 10n ** 18n }], only: () => [down] })
     const { result } = await asked(made)
     expect(made.bodyOf().routes).toEqual([])
-    expect(made.bodyOf().notice).toBe('The network fee could not be read, so no way to pay can be offered.')
-    expect(made.logs).toEqual([`[pay] ways to pay for ${SITE} were left out: the network fee could not be read`])
+    expect(made.bodyOf().notice).toBe('The network fee could not be read, or is above what is paid here, so no way to pay can be offered.')
+    expect(made.logs).toEqual([`[pay] ways to pay for ${SITE} were left out: the network fee could not be read, or is above what is paid here`])
     made.opens[0]?.answer('reject')
     await result
   })

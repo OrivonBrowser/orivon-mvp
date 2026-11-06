@@ -75,6 +75,7 @@ export async function signPayment (deps: BitcoinDeps, request: { readonly payer:
   const coins = await deps.btc.coins(from, signal)
   // The planner offered the route on the same question: the coins this payment takes, and the network fee on top of the amount, at the rate the build will use.
   const held = heldCoinsOf(coins)
+  if (held === undefined && coins.length > 0) return refuse('the coins at the paying address are at addresses of both kinds, or of a kind a payment is not built from, and cannot be spent together')
   const holds = held !== undefined && bitcoinCovers(held, amount, rate, payee.script)
   if (!holds) return refuseFee()
 

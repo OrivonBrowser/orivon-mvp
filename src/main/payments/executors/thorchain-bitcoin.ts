@@ -128,6 +128,7 @@ export async function startBitcoinDeposit (deps: BitcoinDepositDeps, input: Conf
   const held = heldCoinsOf(coins)
   const vault = decodeAddress(plan.vault)
   if (vault === null) return refuse('the vault is not a Bitcoin address')
+  if (held === undefined && coins.length > 0) return refuse('the coins at the paying address are at addresses of both kinds, or of a kind a payment is not built from, and cannot be spent together')
   if (held === undefined || !bitcoinCovers(held, plan.amountSats, rate, vault.script, [dataScriptOf(memo)])) return refuseFee()
 
   const built = await ports.buildDeposit([{ address: plan.vault, amountSats: Number(plan.amountSats) }, { data: bytesToHex(memo) }], rate, coins, payer, signal)
