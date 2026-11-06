@@ -289,21 +289,19 @@ describe('a kept grant record', () => {
 
   it('grants nothing: the store never returns it and the broker\'s check of the sockets reads no record', () => {
     const userData = profile()
-    // The record of an integration that may use the sockets, but for a value this build cannot read.
+    // The row of an integration that is installed, and the record of what it may do, which this build cannot read.
+    createIntegrationsService({ userData, privateSession: false, log: quiet }).change((rows) => add(rows, installed(node, 'BTC_NET_0_1')))
     writeGrants(userData, `{"version":1,"grants":[${JSON.stringify({ ...would, grantedAt: 'yesterday' })}]}`)
     const service = createIntegrationsService({ userData, privateSession: false, log: quiet })
-    expect(service.change((rows) => add(rows, installed(node, 'BTC_NET_0_1')))).toMatchObject({ ok: true })
+    expect(service.entries().some((entry) => entry.principal === would.principal)).toBe(true)
     expect(service.grants.get(would.principal)).toBeUndefined()
     expect(service.grants.list()).toEqual([])
     expect(service.grants.stopped().size).toBe(0)
     expect(holdsEgress(service, would.principal)).toBe(false)
     expect(textOf(userData)).toContain('"grantedAt":"yesterday"')
     // The same record, readable, is what would have granted it.
-    const readable = profile()
-    writeGrants(readable, `{"version":1,"grants":[${JSON.stringify(would)}]}`)
-    const control = createIntegrationsService({ userData: readable, privateSession: false, log: quiet })
-    control.change((rows) => add(rows, installed(node, 'BTC_NET_0_1')))
-    expect(holdsEgress(control, would.principal)).toBe(true)
+    writeGrants(userData, `{"version":1,"grants":[${JSON.stringify(would)}]}`)
+    expect(holdsEgress(createIntegrationsService({ userData, privateSession: false, log: quiet }), would.principal)).toBe(true)
   })
 
   it('writes no file in a private session', () => {

@@ -62,9 +62,9 @@ export interface IntegrationBundlesOptions {
   readonly named: () => ReadonlySet<string>
 }
 
-/** The hashes of the bundles the records name: what `IntegrationBundlesOptions.named` is made of. */
-export function bundlesNamedBy (grants: { readonly list: () => readonly IntegrationGrant[] }): ReadonlySet<string> {
-  return new Set(grants.list().flatMap((grant) => grant.bundleHash === undefined ? [] : [grant.bundleHash]))
+/** The hashes of the bundles the records name, those this build cannot read included: what `IntegrationBundlesOptions.named` is made of. */
+export function bundlesNamedBy (grants: { readonly list: () => readonly IntegrationGrant[], readonly unreadBundles?: () => ReadonlySet<string> }): ReadonlySet<string> {
+  return new Set([...grants.list().flatMap((grant) => grant.bundleHash === undefined ? [] : [grant.bundleHash]), ...grants.unreadBundles?.() ?? []])
 }
 
 async function whole (storage: LoaderStorage, origin: string, id: string, maxBytes: number): Promise<Uint8Array | undefined> {
