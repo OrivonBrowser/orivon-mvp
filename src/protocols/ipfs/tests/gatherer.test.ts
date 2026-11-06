@@ -97,6 +97,14 @@ describe('the IPFS gatherer', () => {
     expect(site.ddoc().status).toBe('met')
   })
 
+  it('lists the typed entries of a folder of the content, and says a path that is not in it is not found', async () => {
+    const site = await gatherer().mount('vitalik.eth', [onChain({ kind: 'ipfs', cid: dag.root.toString() })])
+    const listing = await site.folder?.('/')
+    expect(listing?.kind).toBe('folder')
+    expect(listing?.entries.map((entry) => [entry.name, entry.kind, entry.size]).sort()).toEqual([['app.js', 'file', 5], ['index.html', 'file', 13]])
+    await expect(site.folder?.('/nothing')).rejects.toMatchObject({ failure: 'not-found' })
+  })
+
   it('refuses a root CID this build cannot verify', async () => {
     const sha512Root = CID.createV1(0x70, await sha512.digest(new Uint8Array([1]))).toString()
     await expect(gatherer().mount('x.eth', [onChain({ kind: 'ipfs', cid: sha512Root })])).rejects.toMatchObject({ failure: 'unsupported', message: expect.stringMatching(/sha2-256/) })

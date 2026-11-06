@@ -52,6 +52,7 @@ export const FACTS: DiagnosticsFacts = {
   ],
   models: [],
   webFetch: { answers: { allowed: 0, unreadable: 0, blocked: false }, reads: [] },
+  publishScan: { scans: 2, files: 14, bytes: 9000, clean: 1, blocked: 1, incomplete: 0, notScanned: { 'not-kept': 1 }, findings: { secret: 1, location: 1 }, answers: { publish: 1 } },
   crashes: [CRASH],
   problems: [PROBLEM, OTHER_PROBLEM]
 }

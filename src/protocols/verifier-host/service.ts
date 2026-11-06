@@ -33,7 +33,7 @@ import type { LoadRow } from '../resolution/load-order.js'
 import { recordTypeOf } from '../resolution/walk.js'
 import type { RecordType } from '../resolution/records.js'
 import type { SiteRecord } from './serve/sites.js'
-import { codeOrderOf, ipfsGet, swarmGet } from './code-reads.js'
+import { codeOrderOf, ipfsFolder, ipfsGet, swarmGet } from './code-reads.js'
 import { ipfsAdd, ipfsImport, ipfsPin, ipfsPins, keepDepsOf } from './ipfs-keep.js'
 import { IPFS_NODE_IDENTITY, IPFS_NODE_WORDS } from '../ipfs-node/protocol.js'
 import { answerEthRpc, fixtureEthSource, offEthSource } from './eth-rpc.js'
@@ -232,6 +232,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
         return await dnslinkValuesOf(request, dohTxtResolver(config.dnsOverHttps, allowlisted(config.dnsOverHttps, fetch, 'DNS-over-HTTPS'), request.route === undefined ? route : tunnelSet(request.route).route), cancelled)
       }
       case 'ipfs-get': return await ipfsGet(request, codeSites, cancelled)
+      case 'ipfs-folder': return await ipfsFolder(request, codeSites, cancelled)
       case 'swarm-get': return await swarmGet(request, codeSites, cancelled)
       case 'record-fetch': return await recordFetch(request, codeSites, fetchSlots, registryOf(request.route).installedRows(), cancelled)
       case 'swarm-forget':
