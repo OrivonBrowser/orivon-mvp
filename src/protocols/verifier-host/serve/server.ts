@@ -10,6 +10,7 @@ import type { TLSSocket } from 'node:tls'
 import { isDnsLabel } from '../../resolution/dns-name.js'
 import { loadedUnderOf } from '../../resolution/loaded-under.js'
 import { rowNameOf } from '../../resolution/load-order.js'
+import { openStep } from '../../resolution/progress.js'
 import type { LoadProgress, StepHandle } from '../../resolution/progress.js'
 import { bytesText } from '../../resolution/progress-words.js'
 import { IDENTITY_TEXT, RecordsNotLoaded, ResolutionError, SourceHeld, rootId } from '../../resolution/records.js'
@@ -260,7 +261,7 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
     }
     // A page's file is read again when nothing answered. The page itself is not, since its error page offers Try again and the person's own request starts anew; nor is an install's read, which has its own way to try again.
     const plan: ReadPlan = { route: paceOf(route, routes), left: left.signal, retries: isNavigation(req) || typeof expected === 'string' ? 0 : FILE_RETRIES }
-    page = loading?.open({ stage: 'page', by: site.servedFrom?.source === undefined ? 'Orivon' : rowNameOf(site.servedFrom.source, registry.installedRows()), label: `Fetching ${url.pathname}` })
+    page = openStep(loading, { stage: 'page', by: site.servedFrom?.source === undefined ? 'Orivon' : rowNameOf(site.servedFrom.source, registry.installedRows()), label: `Fetching ${url.pathname}` })
     file = await readWithRetries(async () => await site.open(url.pathname, undefined, left.signal), plan.route, plan.left, plan.retries)
     // A directory is served at its slash form, whether as its index.html or as a listing of its entries.
     if (!url.pathname.endsWith('/') && ((file.servedPath.length > 1 && file.servedPath.endsWith('/')) || (file.servedPath.endsWith('/index.html') && !url.pathname.endsWith('/index.html')))) {

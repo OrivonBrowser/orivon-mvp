@@ -159,6 +159,23 @@ describe('the page step of a page load, listed by the server', () => {
     expect(JSON.stringify(progress.snapshot())).toBe(before)
   })
 
+  it('serves the document whatever the steps do: a list that throws when a step is opened changes nothing', async () => {
+    const { record, progress } = loaded()
+    const broken = Object.assign(progress, { open: () => { throw new Error('the steps are broken') } })
+    records.set('throws.eth', { ...record, progress: broken })
+    expect(await get('throws.eth', DOCUMENT)).toBe(200)
+    await ended(progress)
+    expect(progress.snapshot().ended).toBe('loaded')
+  })
+
+  it('settles the step of a document still being read when the load ends: the load never leaves a step running', async () => {
+    const { record, progress } = loaded()
+    records.set('settled.eth', record)
+    await get('settled.eth', DOCUMENT)
+    await ended(progress)
+    expect(progress.snapshot().steps.every((step) => step.state !== 'running')).toBe(true)
+  })
+
   it('lists nothing and fails nothing for a mount nobody watches, or for a load whose steps ended already', async () => {
     const { record: unwatched } = loaded()
     records.set('plain.eth', { ...unwatched, progress: undefined } as unknown as SiteRecord)

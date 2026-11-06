@@ -14,26 +14,26 @@ const ENDED_STATES: ReadonlySet<unknown> = new Set(['done', 'failed', 'skipped']
 const HOST = /^[a-z0-9.-]{1,253}$/
 /** The page a load is for, as an origin: what the shell names a request's top-level page. */
 const PARTITION = /^[a-z][a-z0-9+.-]*:\/\/[\x21-\x7e]{1,253}$/
-/** Control and format characters: text a person is shown carries none. */
-const UNSHOWABLE = /[\p{Cc}\p{Cf}]/u
+/** Control, format and unpaired surrogate characters: text a person is shown carries none. */
+const UNSHOWABLE = /[\p{Cc}\p{Cf}\p{Cs}]/u
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
 const hasOnly = (value: Record<string, unknown>, keys: ReadonlySet<string>): boolean => Object.keys(value).every((key) => keys.has(key))
 const isLine = (value: unknown, max: number): boolean => typeof value === 'string' && value.length > 0 && value.length <= max && !UNSHOWABLE.test(value)
 const isDuration = (value: unknown): boolean => typeof value === 'number' && Number.isFinite(value) && value >= 0
 
-/** One step as `LoadProgress` lists it: the text within its limits, an end time only on a step that ended, a fraction from 0 to 1. */
+/** One step as `LoadProgress` lists it: the text within its limits, an end time only on a step that ended and never before it started, a fraction from 0 to 1. */
 function isStep (step: unknown): step is Record<string, unknown> {
   if (!isRecord(step) || !hasOnly(step, STEP_KEYS)) return false
   const { state, endedMs, fraction } = step
   return LOAD_STAGES.includes(step['stage'] as never) && isLine(step['by'], MAX_STEP_BY) && isLine(step['label'], MAX_STEP_LABEL) &&
-    (RUNNING_STATES.has(state) ? endedMs === undefined : ENDED_STATES.has(state) && isDuration(endedMs)) &&
+    (RUNNING_STATES.has(state) ? endedMs === undefined : ENDED_STATES.has(state) && isDuration(endedMs) && (endedMs as number) >= (step['startedMs'] as number)) &&
     (step['detail'] === undefined || isLine(step['detail'], MAX_STEP_DETAIL)) &&
     (fraction === undefined || (typeof fraction === 'number' && fraction >= 0 && fraction <= 1)) &&
     isDuration(step['startedMs']) && (step['limitMs'] === undefined || isDuration(step['limitMs']))
 }
 
-/** The steps of a load: at most `MAX_LOAD_STEPS`, each valid, the stages in the order they are listed. */
+/** The steps of a load: at most `MAX_LOAD_STEPS`, each valid, the stages in the order they are listed, and none still running once the load ended (the core settles them). */
 function isLoadSteps (value: unknown): boolean {
   if (!isRecord(value) || !hasOnly(value, STEPS_KEYS)) return false
   const { steps, folded, ended } = value
@@ -44,7 +44,7 @@ function isLoadSteps (value: unknown): boolean {
   for (const step of steps as unknown[]) {
     if (!isStep(step)) return false
     const at = LOAD_STAGES.indexOf(step['stage'] as never)
-    if (at < rank) return false
+    if (at < rank || (ended !== undefined && step['state'] === 'running')) return false
     rank = at
   }
   return true

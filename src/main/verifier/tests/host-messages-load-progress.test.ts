@@ -81,6 +81,16 @@ describe('isFromHost load-progress', () => {
     expect(isFromHost(withStep({ state: 'done' }))).toBe(false)
   })
 
+  it('refuses a step that ended before it started', () => {
+    expect(isFromHost(withStep({ state: 'done', startedMs: 900, endedMs: 900 }))).toBe(true)
+    expect(isFromHost(withStep({ state: 'done', startedMs: 900, endedMs: 899 }))).toBe(false)
+  })
+
+  it('refuses a step still running once the load has ended, and accepts one that asks', () => {
+    expect(isFromHost(message({ steps: [NAME, CONTENT], ended: 'failed' }))).toBe(false)
+    expect(isFromHost(message({ steps: [NAME, { ...CONTENT, state: 'asking', fraction: undefined, limitMs: undefined }], ended: 'failed' }))).toBe(true)
+  })
+
   it('refuses times that are not finite and not negative', () => {
     for (const startedMs of [-1, Number.NaN, Number.POSITIVE_INFINITY, '5', undefined]) expect(isFromHost(withStep({ startedMs }))).toBe(false)
     for (const limitMs of [-1, Number.NaN, Number.POSITIVE_INFINITY, '5']) expect(isFromHost(withStep({ limitMs }))).toBe(false)
@@ -89,7 +99,7 @@ describe('isFromHost load-progress', () => {
     expect(isFromHost(message({ startedAt: undefined }))).toBe(false)
   })
 
-  it('refuses text a person cannot be shown: control and bidi characters', () => {
+  it('refuses text a person cannot be shown: control, bidi and unpaired surrogate characters', () => {
     for (const text of ['a\nb', 'a\u0000b', 'a‮b', 'a‍b']) {
       expect(isFromHost(withStep({ detail: text }))).toBe(false)
       expect(isFromHost(withStep({ by: text }))).toBe(false)
@@ -146,6 +156,32 @@ describe('a snapshot the host makes is a message main accepts', () => {
     expect(snapshot.folded).toBeGreaterThan(0)
     expect(accepted(progress)).toBe(true)
     progress.end('loaded')
+    expect(accepted(progress)).toBe(true)
+  })
+
+  it('with the steps a load that ended settled: still running ones stopped after a failure, skipped after a load', () => {
+    for (const how of ['failed', 'loaded'] as const) {
+      const progress = new LoadProgress()
+      progress.open({ stage: 'name', by: 'ENS', label: 'Finding' }).done('Found 1 record')
+      progress.open({ stage: 'content', by: 'IPFS', label: 'Loading the content' }).report('3 blocks', 0.3)
+      progress.open({ stage: 'content', by: 'Web server', label: 'Loading the content' }).asking('waiting for your answer')
+      progress.end(how)
+      const settled = progress.snapshot().steps.map((step) => step.state)
+      expect(settled).toEqual(how === 'failed' ? ['done', 'failed', 'asking'] : ['done', 'skipped', 'asking'])
+      expect(accepted(progress)).toBe(true)
+    }
+  })
+
+  it('with a step that ended although the clock went back, and with an unpaired surrogate cut out of a line', () => {
+    let tick = 5_000
+    const progress = new LoadProgress(() => tick)
+    const step = progress.open({ stage: 'name', by: 'En\ud800s', label: 'Fin\udc00ding' })
+    step.report('a\ud83d')
+    tick = 4_000
+    step.done('b\udc00')
+    progress.open({ stage: 'content', by: 'IPFS', label: 'Loading' })
+    tick = 3_000
+    progress.end('failed')
     expect(accepted(progress)).toBe(true)
   })
 

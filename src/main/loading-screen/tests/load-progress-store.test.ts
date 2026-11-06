@@ -165,11 +165,19 @@ describe('LoadProgressStore: the loads a report tells', () => {
     expect(JSON.stringify(readings)).not.toMatch(/Solana|Somebody|Mine/)
   })
 
+  it('does not take an installed resolver for a built-in one, whatever it is called', async () => {
+    const { installedResolverTitle } = await import('../../../protocols/resolution/records.js')
+    const store = new LoadProgressStore()
+    store.record('vitalik.eth', 'https://vitalik.eth', loadAt(10, { steps: [{ ...NAME, by: installedResolverTitle('ENS') }, { ...NAME, by: installedResolverTitle('swarm') }], ended: 'loaded' }))
+    expect(store.readings()[0]?.steps.map((step) => step.by)).toEqual(['installed', 'installed'])
+  })
+
   it('keeps the words of every built-in resolver and row of the load order', async () => {
     const { BUILTIN_ROW_IDS, rowNameOf } = await import('../../../protocols/resolution/load-order.js')
-    const { ENS_TITLE } = await import('../../../protocols/ens/resolver.js')
+    const { RESOLVER_TITLES, installedResolverTitle } = await import('../../../protocols/resolution/records.js')
     const store = new LoadProgressStore()
-    const names = [ENS_TITLE, 'IPFS', 'IPNS', 'Swarm', ...BUILTIN_ROW_IDS.map((id) => rowNameOf(id))]
+    const names = [...Object.values(RESOLVER_TITLES), ...BUILTIN_ROW_IDS.map((id) => rowNameOf(id))]
+    expect(installedResolverTitle('ENS')).not.toBe('ENS')
     names.forEach((by, index) => { store.record(`n${String(index)}.eth`, 'https://p.example', loadAt(index, { steps: [{ ...NAME, by }], ended: 'loaded' })) })
     expect(store.readings().map((reading) => reading.steps[0]?.by).reverse()).toEqual(names)
   })

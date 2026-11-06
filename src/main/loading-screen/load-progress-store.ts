@@ -5,6 +5,7 @@ import { BUILTIN_PROTOCOLS, BUILTIN_ADDRESSES } from '../../protocols/builtin.js
 import { namespacesOf } from '../../protocols/protocol.js'
 import { BUILTIN_ROW_IDS, rowNameOf } from '../../protocols/resolution/load-order.js'
 import type { LoadSteps } from '../../protocols/resolution/progress.js'
+import { RESOLVER_TITLES } from '../../protocols/resolution/records.js'
 import type { LoadReading } from '../diagnostics/diagnostics-facts.js'
 
 /** How long the steps of a load that ended are kept: a screen that opens a moment after the load ended still reads them. */
@@ -15,7 +16,7 @@ export const MAX_KEPT_LOADS = 64
 export const REPORTED_LOADS = 20
 
 /** What a report may say a step was done by: the resolvers and rows of the load order every Orivon has, in the words their steps carry. */
-const BUILT_IN_BY: ReadonlySet<string> = new Set(['Orivon', 'ENS', 'IPFS', 'IPNS', 'Swarm', ...BUILTIN_ROW_IDS.map((id) => rowNameOf(id))])
+const BUILT_IN_BY: ReadonlySet<string> = new Set(['Orivon', ...Object.values(RESOLVER_TITLES), ...BUILTIN_ROW_IDS.map((id) => rowNameOf(id))])
 const BUILT_IN_NAMESPACES: ReadonlySet<string> = new Set(BUILTIN_PROTOCOLS.flatMap(namespacesOf))
 const INSTALLED = 'installed'
 
