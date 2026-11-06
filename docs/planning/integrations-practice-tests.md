@@ -5515,3 +5515,55 @@ PT-IX-03-1  A group lists the rows that serve its code as real rows, and one swi
   Evidence:  A screenshot of the page after steps 1, 2 and 3 on each system, and the screen reader's reading of the two Helios rows
   Status:    open
 ````
+### FX-88 An integration row this build cannot read is kept, byte for byte, through every save of the registry
+
+````
+PT-FX-88-1  A row of an integration that this build cannot read is still in the file after the browser changed the registry, and its site is not released, on Windows and macOS
+  Added:     2026-11-06, FX-88, branch wip/int-FX-88
+  Check:     After a row of the profile's installed.json is made unreadable to this build, installing, switching off and removing other integrations leaves the row in the file exactly as it was, and deleting its site does not remove the site's files.
+  Why here:  The unit tests change the registry over a temporary folder; only a real profile on each system, written by two runs of the browser, shows the file still holds the row after the first run saved, and that the second run, which reads the file again, leaves the site's files where they are.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; a .eth name (or a test fixture name) whose manifest declares one integration (a Web3 Score provider or a search engine); the site opened once and given a permission, so that Settings > Web3sites lists it, and its integration added to the browser, then the browser quit. In the profile folder, open integrations/installed.json in a text editor and change the word "type" of the site's row to "teleport" (the row is then one this build cannot read), keeping a copy of that row's text.
+  Steps:     1. Start the browser and open the Integrations page. 2. Install a second integration from another site, switch it off and remove it. 3. Quit the browser and read installed.json. 4. Start the browser, open Settings > Web3sites, open the first site's row and press Delete, then again, with every box unticked. 5. Quit the browser and read installed.json and the folder integrations/bundles. 6. Put the word "type" back in the row and start the browser.
+  Expected:  Step 1: the first site's integration is not listed. Step 3: the file holds the row exactly as it was typed, with its spacing and the word "teleport", beside the rows of the integration that is installed. Step 4: the Delete finishes and says nothing about libraries or files. Step 5: the row is still in the file, and the first site's folder is still under integrations/bundles. Step 6: the first site's integration is listed again, on, with everything it had.
+  Failure:   The row missing from the file after step 3 or 5: a save wrote only the rows it could read. The site's folder gone after step 4: the release treated the site as one that holds nothing. The integration listed with other settings in step 6: the row was rewritten, not kept.
+  Evidence:  The row's text before step 1 and after steps 3 and 5 on each system, and a screenshot of the Integrations page in step 6
+  Status:    open
+````
+
+````
+PT-FX-88-2  A key the browser does not know on an integration's row stays through a switch, and the site cannot add the integration of a row the browser cannot read again, on Windows and macOS
+  Added:     2026-11-06, FX-88, branch wip/int-FX-88
+  Check:     After installed.json is edited by hand, a row that the browser can read keeps an added key through switching the integration off and on, a row the browser cannot read is refused when its site offers the same integration, and neither row is changed in the file.
+  Why here:  The unit tests write and read the file over a temporary folder; only the browser quit and started on each system, with a real site offering the integration again, shows the file as the person would find it and the words the refusal gives.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; a .eth name (or a test fixture name) whose manifest declares two integrations, a search engine and a Web3 Score provider, both added to the browser, then the browser quit. In integrations/installed.json add the member "futureKey": {"a": [1, 2]} to the search engine's row, and change the word "type" of the Web3 Score provider's row to "teleport"; keep a copy of both rows' text.
+  Steps:     1. Start the browser, open the Integrations page, switch the search engine off and on again, and quit the browser. 2. Read installed.json. 3. Start the browser and open the site again, so that it offers its integrations. 4. Quit the browser and read installed.json.
+  Expected:  Step 1: the search engine is listed and switches; the Web3 Score provider is not listed. Step 2: the search engine's row still holds "futureKey": {"a": [1, 2]} and the provider's row is exactly as typed. Step 3: the offer is refused with the words "This version of Orivon cannot read the entry it holds for" followed by the provider's name, and no question is asked. Step 4: the file is as it was after step 2.
+  Failure:   "futureKey" missing in step 2: the row was written from the keys the browser knows. A second row of the provider, or the original gone, in step 4: the browser added the integration over the row it could not read.
+  Evidence:  Both rows' text after steps 2 and 4 on each system, and a screenshot of the refusal in step 3
+  Status:    open
+````
+````
+PT-FX-88-3  A site that holds a row the browser cannot read keeps its libraries and its files through a Delete, and another site is still released, on Windows and macOS
+  Added:     2026-11-06, FX-88, branch wip/int-FX-88
+  Check:     After installed.json is edited by hand so that the library row of one site is one the browser cannot read, Delete of that site, with its integration ticked, leaves the site's library copies and files in place, and Delete of another site that left files behind still releases them.
+  Why here:  The unit tests use fakes of the library store and of the files folder; only the real folders of a profile on each system show the copies and the files still there after the Delete, and the Delete of the second site releasing its own.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; two .eth names (or test fixture names), the first whose manifest declares an integration and a library, the second an integration and a library, all added to the browser, then the browser quit. In integrations/installed.json change the word "type" of the first site's library row (its id ends with the library's id) to "teleport"; keep a copy of its text and of the folder of the library copies.
+  Steps:     1. Start the browser and open Settings, Web3sites. 2. Press Delete on the first site, read the question, tick the site's integration and confirm. 3. Quit the browser and read installed.json and the folder of library copies. 4. Start the browser and press Delete on the second site, tick its integration and confirm. 5. Quit the browser and look at the folder of the second site's files and of the library copies.
+  Expected:  Step 2: the question lists the integration and names no library; the Delete finishes and says nothing about libraries or files. Step 3: the library's row is in the file exactly as typed, the first site's integration is gone from the file, and every library copy is still in its folder. Step 5: the second site's files folder is gone, and so is the copy of its library.
+  Failure:   A library named in step 2, or a copy missing in step 3: the Delete let go of what a row it cannot read may need. The second site's folder still there in step 5: the rows of the other site were treated as unread.
+  Evidence:  The question in step 2 as a screenshot, the row's text and the list of copies after step 3 on each system
+  Status:    open
+````
+
+````
+PT-FX-88-4  A row the browser cannot read that names no site holds every site through a Delete, and the report says what the browser kept, on Windows and macOS
+  Added:     2026-11-06, FX-88, branch wip/int-FX-88
+  Check:     After installed.json is edited by hand to hold a row that names no site, Delete of any site with its integration ticked leaves the site's library copies and files in place, the row stays exactly as typed, and orivon://report lists a note that says the browser kept a row it cannot read.
+  Why here:  The unit tests use fakes of the library store and of the files folder; only the real folders of a profile on each system show the copies and the files still there, and only the report page shows the note a person would send.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; a .eth name (or a test fixture name) whose manifest declares an integration and a library, both added to the browser, then the browser quit. In integrations/installed.json add a last element to the list "entries": {"type": "teleport"}, and, as a second case, {"id": "x.eth#y", "origin": "x.eth", "type": "teleport"}; keep a copy of both texts and of the folder of the library copies.
+  Steps:     1. Start the browser and open orivon://report. 2. Open Settings, Web3sites, press Delete on the site, tick its integration and confirm. 3. Quit the browser and read installed.json and the folder of library copies and of the site's files. 4. Remove both elements from installed.json, start the browser and press Delete on the site again.
+  Expected:  Step 1: the report lists a note that the browser kept 2 installed integration entries it cannot read. Step 2: the question names no library and the Delete finishes. Step 3: both rows are in the file exactly as typed, and the library copy and the site's files are still in their folders. Step 4: the site is no longer listed, or the Delete finishes and says what it removed.
+  Failure:   The library copy or the files gone after step 2: a row that names no site was read as no one's. A note missing in step 1: the kept rows are only in the log.
+  Evidence:  The report in step 1 as a screenshot, and both rows' text and the list of copies after step 3 on each system
+  Status:    open
+````
