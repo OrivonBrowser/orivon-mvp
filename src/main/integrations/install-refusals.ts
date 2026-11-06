@@ -32,6 +32,7 @@ export type RefusalCode =
   | 'on-the-fly-coin'
   | 'dropped-integration'
   | 'not-proven'
+  | 'unreadable-entry'
 
 export interface Refusal {
   readonly code: RefusalCode
@@ -76,6 +77,9 @@ export const privateWindow = (): Refusal =>
 
 export const unreadable = (origin: string, reason: string): Refusal =>
   refusal('unreadable', `Orivon could not read what ${origin} offers: ${reason}`)
+
+export const unreadableEntry = (name: string): Refusal =>
+  refusal('unreadable-entry', `This version of Orivon cannot read the entry it holds for ${name}. It leaves that entry as it is, so ${name} is not added again.`)
 
 export const noIntegrations = (origin: string): Refusal =>
   refusal('no-integrations', `${origin} does not offer any integrations.`)

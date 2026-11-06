@@ -1,0 +1,95 @@
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
+import type { Integration } from '../../../contracts/index.js'
+import { add } from '../../../integrations/registry-edit.js'
+import type { ConformanceInvoke } from '../../../standards/conformance.js'
+import { createIntegrationInstall } from '../integration-install.js'
+import type { NodeHosting } from '../node-hosting.js'
+import { ORIGIN, createRig, searchDeclaration, standardDeclaration, tradeFile } from './install-rig.js'
+import type { Rig } from './install-rig.js'
+import { installed as installedRow, profile } from './support.js'
+
+// What an install does about a row of installed.json that this build cannot read: it never writes a second row for the id the row holds, and
+// never takes back files an earlier install of the site may still run from.
+const rigs: Rig[] = []
+afterEach(() => { for (const made of rigs.splice(0)) made.dispose() })
+
+const KEPT = `{ "id": "${ORIGIN}#search",  "origin": "${ORIGIN}", "type": "teleport", "big": 12345678901234567890 }`
+const installedPath = (userData: string): string => join(userData, 'integrations', 'installed.json')
+const writeInstalled = (userData: string, text: string): void => {
+  mkdirSync(join(userData, 'integrations'), { recursive: true })
+  writeFileSync(installedPath(userData), text)
+}
+
+describe('an integration whose id a row this build cannot read holds', () => {
+  const open = (userData: string): Rig => {
+    const made = createRig({ userData, site: { integrations: [searchDeclaration()] } })
+    rigs.push(made)
+    return made
+  }
+
+  it('is refused by the install with words that say so, before anything is asked or written', async () => {
+    const userData = profile()
+    writeInstalled(userData, `{"version":1,"entries":[${KEPT}]}`)
+    const made = open(userData)
+    const result = await made.runner.install({ hintedUrl: ORIGIN })
+    expect(result.outcome).toBe('refused')
+    const refusals = result.outcome === 'refused' ? result.refusals : []
+    expect(refusals.map((refusal) => refusal.code)).toEqual(['unreadable-entry'])
+    expect(refusals[0]?.words).toBe('This version of Orivon cannot read the entry it holds for Site search. It leaves that entry as it is, so Site search is not added again.')
+    expect(made.asked).toEqual([])
+    expect(made.integrations.grants.list()).toEqual([])
+    expect(readFileSync(installedPath(userData), 'utf8')).toContain(KEPT)
+  })
+
+  it('is refused by every other way a row is added, and the row stays', () => {
+    const userData = profile()
+    writeInstalled(userData, `{"version":1,"entries":[${KEPT}]}`)
+    const made = open(userData)
+    expect(made.integrations.change((rows) => add(rows, installedRow(searchDeclaration(), 'search', ORIGIN)))).toEqual({ ok: false, reason: 'duplicate' })
+    expect(readFileSync(installedPath(userData), 'utf8')).toContain(KEPT)
+  })
+
+  it('does not stop the site from adding an integration under another id', async () => {
+    const userData = profile()
+    writeInstalled(userData, `{"version":1,"entries":[${KEPT.replace('#search', '#other')}]}`)
+    const made = open(userData)
+    expect((await made.runner.install({ hintedUrl: ORIGIN })).outcome).toBe('installed')
+    expect(readFileSync(installedPath(userData), 'utf8')).toContain(KEPT.replace('#search', '#other'))
+  })
+})
+
+describe('an install that is cancelled after its files were pinned', () => {
+  const file = tradeFile()
+  const node = { type: 'network-node', id: 'a', name: 'Node a', codes: ['ETH_NET_0_1_READONLY'], entry: 'node.html' } as unknown as Integration
+  const files = { 'node.html': '<!doctype html><title>node</title>', 'trade.json': file }
+  const site = { integrations: [standardDeclaration(file), node], files }
+  const nodes = {
+    start: async () => ({
+      ok: true as const,
+      invokeFor: (): ConformanceInvoke => async (fn) => { throw Object.assign(new Error(fn), { code: fn === 'getLogs' ? 'limit' : 'invalid' }) },
+      end: async () => {}
+    })
+  } as unknown as NodeHosting
+  const open = (userData: string): Rig => {
+    const made = createRig({ userData, site })
+    rigs.push(made)
+    return made
+  }
+
+  it('leaves the files an earlier install of the site pinned when the record of that install cannot be read', async () => {
+    const userData = profile()
+    const first = open(userData)
+    const earlier = createIntegrationInstall({ ...first.deps, endHost: async () => {}, refuseStarts: () => {}, allowStarts: () => {}, forgetKept: async () => {} })
+    expect((await earlier.install({ hintedUrl: ORIGIN, ids: ['trade'] })).outcome).toBe('installed')
+    expect(await first.bundles.holdsFiles(ORIGIN)).toBe(true)
+    writeInstalled(userData, `{"version":1,"entries":[${KEPT.replace('#search', '#trade')}]}`)
+    rmSync(join(userData, 'integrations', 'grants.json'))
+    const next = open(userData)
+    next.script.press = 0
+    const later = createIntegrationInstall({ ...next.deps, nodes, endHost: async () => {}, refuseStarts: () => {}, allowStarts: () => {}, forgetKept: async () => {} })
+    expect(await later.install({ hintedUrl: ORIGIN, ids: ['a'] })).toEqual({ outcome: 'cancelled' })
+    expect(await next.bundles.holdsFiles(ORIGIN)).toBe(true)
+  })
+})

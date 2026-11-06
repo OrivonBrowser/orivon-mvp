@@ -60,7 +60,7 @@ describe('the plan of a site that offers integrations', () => {
     })
 
     it('leaves out a library the registry holds, which a second add would refuse', async () => {
-      const result = await buildInstallPlan(planDeps(manifestRead([library, component]), { integrations: { entries: () => [held('hash')], privateSession: false, revocationFor: () => undefined } }).deps, { hintedUrl: ORIGIN, ids: ['digest'] })
+      const result = await buildInstallPlan(planDeps(manifestRead([library, component]), { integrations: { entries: () => [held('hash')], privateSession: false, holdsUnreadableId: () => false, revocationFor: () => undefined } }).deps, { hintedUrl: ORIGIN, ids: ['digest'] })
       if (!result.ok) throw new Error(result.refusal.words)
       expect(result.plan.items.map((item) => item.declaration.id)).toEqual(['digest'])
     })
@@ -369,7 +369,7 @@ describe('what stops a plan before any item', () => {
 
 describe('a private window', () => {
   it('refuses an install before anything is read, in the words the person is told', async () => {
-    const { deps, reads } = planDeps(manifestRead([score]), { integrations: { entries: () => [], privateSession: true, revocationFor: () => undefined } })
+    const { deps, reads } = planDeps(manifestRead([score]), { integrations: { entries: () => [], privateSession: true, holdsUnreadableId: () => false, revocationFor: () => undefined } })
     const result = await buildInstallPlan(deps, { hintedUrl: ORIGIN })
     expect(result).toEqual({ ok: false, refusal: { code: 'private-window', words: 'Integrations cannot be added in a private window. Add them in a normal window.' } })
     expect(reads).toEqual([])

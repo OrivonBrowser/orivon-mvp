@@ -33,6 +33,10 @@ export interface IntegrationsService {
   readonly loadedWhole: boolean
   /** Whether a row this build could not read is kept for the site `origin`: the site holds something here whatever `entries` say. */
   holdsUnreadable: (origin: string) => boolean
+  /** Whether a row this build could not read is kept under `id`: an integration with that id is in the browser already, and a change that writes another is refused. */
+  holdsUnreadableId: (id: string) => boolean
+  /** The principals the rows kept for the site `origin` name, and whether one of them names none although it should: then which principals of the site are not installed cannot be told. */
+  unreadPrincipalsOf: (origin: string) => { readonly principals: readonly string[], readonly unnamed: boolean }
   /** What the person accepted for each installed integration. In a private session it changes in memory only. */
   readonly grants: GrantStore
   /** The rows as everything else reads them: a row of an integration that waits for the person to accept its publisher is off whatever state the person left it in, and is back in that state once they accept. */
@@ -123,6 +127,7 @@ export function createIntegrationsService (options: IntegrationsOptions): Integr
     if (rows.some((entry) => entry.builtIn && findEntry(next, entry) === undefined)) return refused('built-in')
     if (leavesRevokedRowRunning(next, revoked)) return refused('not-switchable')
     if (privateSession && !sameRows(rows, next)) return refused('private-session')
+    if (next.some((entry) => !entry.builtIn && !rows.some((row) => row.id === entry.id) && store.unreadIds.has(entry.id))) return refused('duplicate')
     if (!privateSession) {
       const choices = choicesToKeep(next, remembered)
       try {
@@ -151,6 +156,8 @@ export function createIntegrationsService (options: IntegrationsOptions): Integr
     privateSession,
     loadedWhole: store.readWhole,
     holdsUnreadable: (origin) => store.unreadOrigins.has(origin),
+    holdsUnreadableId: (id) => store.unreadIds.has(id),
+    unreadPrincipalsOf: (origin) => store.unreadPrincipalsOf(origin),
     grants,
     entries: visible,
     providersFor: (type, key) => providersFor(visible(), type, key),

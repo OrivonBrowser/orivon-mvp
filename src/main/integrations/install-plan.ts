@@ -24,7 +24,7 @@ import { accountRefusals, transportOf } from './account-checks.js'
 import { onTheFlyWalletRefusals, walletCodeRefusals } from './wallet-code-checks.js'
 import { governanceRefusals, redefinitionRefusals } from './code-governance.js'
 import { cycleRefusal, registryIdOf } from './cycle-check.js'
-import { libraryNeedsKeptSite, noDashboardPage, noIntegrations, noPage, notRunnable, pageHostedContentRecords, onlyDatagrams, privateWindow, reservedNamespace, revoked, unknownIntegration, unreadable, unroutableNamespace, unsafeOrigin } from './install-refusals.js'
+import { libraryNeedsKeptSite, noDashboardPage, noIntegrations, noPage, notRunnable, pageHostedContentRecords, onlyDatagrams, privateWindow, reservedNamespace, revoked, unknownIntegration, unreadable, unroutableNamespace, unsafeOrigin, unreadableEntry } from './install-refusals.js'
 import type { Refusal } from './install-refusals.js'
 import type { IntegrationsService } from './integrations-service.js'
 import { paymentRefusals } from './payment-checks.js'
@@ -195,7 +195,7 @@ export type InstallPlanResult =
 
 export interface InstallPlanDeps {
   readonly loader: Pick<Loader, 'readManifest'> & Partial<Pick<Loader, 'pinFor'>>
-  readonly integrations: Pick<IntegrationsService, 'entries' | 'privateSession' | 'revocationFor'>
+  readonly integrations: Pick<IntegrationsService, 'entries' | 'privateSession' | 'revocationFor' | 'holdsUnreadableId'>
   readonly standards: StandardsRead
   readonly softeningFor: SofteningLookup
   readonly now: () => number
@@ -280,13 +280,15 @@ function itemOf (declaration: Integration, others: readonly Integration[], read:
   const declarationHash = declarationHashOf(declaration)
   const uses = plannedUses(declaration, deps.standards)
   const entries = deps.integrations.entries()
+  const id = registryIdOf(origin, declaration)
   const refusals = [
     ...checksOf(declaration, { origin, entries, standards: deps.standards, alongside: others, revocationFor: deps.integrations.revocationFor, ...(deps.skipRunnableGate === true ? { skipRunnableGate: true } : {}) }, uses),
-    ...libraryRefusals(declaration, others, origin, kept, entries)
+    ...libraryRefusals(declaration, others, origin, kept, entries),
+    ...(deps.integrations.holdsUnreadableId(id) && !entries.some((entry) => entry.id === id) ? [unreadableEntry(declaration.name)] : [])
   ]
   const grants = grantsOf(declaration, deps.standards)
   return {
-    id: registryIdOf(origin, declaration),
+    id,
     principal,
     declaration,
     declarationHash,

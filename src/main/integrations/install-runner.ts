@@ -138,7 +138,7 @@ function pinEarly (deps: InstallRunDeps, plan: InstallPlan, bundle: FetchedBundl
   let owes = false
   return {
     ensure: async () => await (pinning ??= (async () => {
-      held = deps.integrations.grants.list().some((grant) => grant.origin === plan.origin && grant.bundleHash !== undefined)
+      held = deps.integrations.grants.list().some((grant) => grant.origin === plan.origin && grant.bundleHash !== undefined) || deps.integrations.holdsUnreadable(plan.origin)
       owes = oweBeforePin(deps, plan.origin)
       const pinned = await deps.bundles.pin(bundle)
       if (pinned.ok) hash = pinned.bundleHash

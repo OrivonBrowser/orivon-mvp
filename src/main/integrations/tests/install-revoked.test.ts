@@ -12,7 +12,7 @@ const catalogue: Integration = { type: 'catalogue', id: 'cat', name: 'Catalogue'
 const standard: Integration = { type: 'standard', id: 'std', name: 'Std', code: 'TRADE_0_1@site.example', module: 'std.json', hash: SHA }
 const entries = (...list: RevocationEntry[]) => indexRevocations({ issued: 1, entries: list })
 const plan = async (revoked: ReturnType<typeof entries>, ...declarations: Integration[]) => {
-  const { deps } = planDeps(manifestRead(declarations), { integrations: { entries: () => [], privateSession: false, revocationFor: revoked.reasonFor } })
+  const { deps } = planDeps(manifestRead(declarations), { integrations: { entries: () => [], privateSession: false, holdsUnreadableId: () => false, revocationFor: revoked.reasonFor } })
   const result = await buildInstallPlan(deps, { hintedUrl: ORIGIN })
   if (!result.ok) throw new Error(result.refusal.words)
   return result.plan
@@ -57,7 +57,7 @@ describe('a new definition of the code of a standard Orivon turned off', () => {
   const old = std('old', 'aa'.repeat(32))
   const redefined = std('new', 'bb'.repeat(32))
   const planFor = async (declaration: Integration, revokedBy: ReturnType<typeof entries>, rows: ReturnType<typeof seeded>, live?: string) => {
-    const { deps } = planDeps(manifestRead([declaration]), { integrations: { entries: () => rows, privateSession: false, revocationFor: revokedBy.reasonFor }, ...(live === undefined ? {} : { standards: standardsWith([{ ...MODULES.read, code: live }]) }) })
+    const { deps } = planDeps(manifestRead([declaration]), { integrations: { entries: () => rows, privateSession: false, holdsUnreadableId: () => false, revocationFor: revokedBy.reasonFor }, ...(live === undefined ? {} : { standards: standardsWith([{ ...MODULES.read, code: live }]) }) })
     const result = await buildInstallPlan(deps, { hintedUrl: ORIGIN })
     if (!result.ok) throw new Error(result.refusal.words)
     return result.plan.items[0]?.refusals.map((refusal) => refusal.code)

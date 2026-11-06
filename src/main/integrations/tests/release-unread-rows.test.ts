@@ -1,13 +1,11 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { Integration } from '../../../contracts/index.js'
 import { add } from '../../../integrations/registry-edit.js'
-import { keysOf } from '../../../integrations/registry-model.js'
 import { createIntegrationInstall } from '../integration-install.js'
 import { releaseIfLast, releaseWithoutTurn } from '../remove-integration.js'
 import { createReleasesOwed } from '../releases-owed.js'
-import { ORIGIN, createRig, sha256, standardDeclaration, tradeFile } from './install-rig.js'
+import { ORIGIN, createRig, standardDeclaration, tradeFile } from './install-rig.js'
 import type { Rig } from './install-rig.js'
 import { OTHER_ORIGIN, cryptoDeclaration, installed as installedRow, profile } from './support.js'
 
@@ -17,11 +15,6 @@ afterEach(() => { for (const made of rigs.splice(0)) made.dispose() })
 /** A row of the site that a build which does not know its type wrote. */
 const UNREAD = `{ "id": "${ORIGIN}#future",  "origin": "${ORIGIN}", "type": "teleport", "big": 12345678901234567890 }`
 const installedPath = (userData: string): string => join(userData, 'integrations', 'installed.json')
-
-const wasm = new Uint8Array([0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00])
-const library = { type: 'library', id: 'adder', name: 'Shared adder', library: 'lib.add@1.0.0', module: 'lib/add.wasm', hash: sha256(wasm) } as unknown as Integration
-const libraryRows = (made: Rig): string[] => made.integrations.entries().filter((entry) => entry.type === 'library').map((entry) => entry.id)
-const addLibrary = (made: Rig, origin = ORIGIN): void => { expect(made.integrations.change((rows) => add(rows, installedRow(library, keysOf(library)[0] ?? '', origin))).ok).toBe(true) }
 
 describe('a site that holds a row this build cannot read', () => {
   const file = tradeFile()
@@ -69,22 +62,17 @@ describe('a site that holds a row this build cannot read', () => {
     expect(await next.bundles.holdsFiles(ORIGIN)).toBe(false)
   })
 
-  it('is answered as staying by a Delete, and nothing is removed, whatever else the registry says', async () => {
-    const made = createRig()
-    rigs.push(made)
-    addLibrary(made)
-    addLibrary(made, OTHER_ORIGIN)
+  it('is answered as staying, not as stuck, by a Delete, and is not written down as owed', async () => {
+    const userData = await leftover()
+    const next = open(userData)
+    expect(next.integrations.holdsUnreadable(ORIGIN)).toBe(true)
+    expect(next.integrations.loadedWhole).toBe(false)
     const release = vi.fn(async () => {})
-    const integrations = { ...made.integrations, loadedWhole: true, holdsUnreadable: (origin: string) => origin === ORIGIN }
     const bundles = { release, holdsFiles: async () => true }
     const owed = createReleasesOwed({ userData: undefined })
-    owed.add(ORIGIN)
-    expect(await releaseWithoutTurn({ integrations, bundles, owed }, ORIGIN)).toBe('stays')
-    expect(await releaseIfLast({ integrations, bundles, use: made.use, owed }, ORIGIN)).toBe('stays')
+    expect(await releaseWithoutTurn({ integrations: next.integrations, bundles, owed }, ORIGIN)).toBe('stays')
+    expect(await releaseIfLast({ integrations: next.integrations, bundles, use: next.use, owed }, ORIGIN)).toBe('stays')
     expect(release).not.toHaveBeenCalled()
-    expect(libraryRows(made)).toEqual([`${ORIGIN}#adder`, `${OTHER_ORIGIN}#adder`])
-    expect(owed.list()).toEqual([ORIGIN])
-    expect(await releaseIfLast({ integrations, bundles, use: made.use, owed }, OTHER_ORIGIN)).toBe('released')
-    expect(release).toHaveBeenCalledExactlyOnceWith(OTHER_ORIGIN)
+    expect(owed.list()).toEqual([])
   })
 })
