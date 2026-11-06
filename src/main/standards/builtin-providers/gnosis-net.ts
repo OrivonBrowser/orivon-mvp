@@ -4,6 +4,7 @@
 
 import { fail } from '../../../broker/errors.js'
 import type { EthRpcReply } from '../../../protocols/verifier-host/protocol.js'
+import { GNOSIS_LIGHT_CLIENT_NAME } from '../../integrations/builtins/network-nodes.js'
 import type { CodeProvider } from '../standard-router.js'
 import { msLeft, routeOriginOf, servedForHost, type BuiltinEnvironment, type BuiltinVerifier } from './environment.js'
 import { failedAs, NET_FUNCTIONS, sent } from './eth-net.js'
@@ -30,7 +31,7 @@ function callAnswer (reply: EthRpcReply): unknown {
 export function createGnosisNetProvider (verifier: BuiltinVerifier, env: BuiltinEnvironment): CodeProvider {
   return {
     id: GNOSIS_NET_PROVIDER_ID,
-    name: "Orivon's Gnosis Chain light client",
+    name: GNOSIS_LIGHT_CLIENT_NAME,
     where: 'this computer',
     codes: [GNOSIS_NET_CODE],
     async call (_code, fn, args, context) {

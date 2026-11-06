@@ -104,7 +104,7 @@ describe('startHeliosLightClient -- Gnosis Chain', () => {
     const renewal = async (): Promise<string | undefined> => (++asked === 1 ? undefined : FRESH)
     const client = startHeliosLightClient(GNOSIS, (async () => answerWith('0x64')) as never, () => {}, 'direct', { syncWaitMs: 20_000, startAfterMs: 0, releaseOnFailure: true }, renewal)
     const read = client.provider.request({ method: 'eth_blockNumber' }).catch((error: unknown) => error)
-    expect(String(await read)).toContain('the light client failed: no recent Gnosis Chain checkpoint could be fetched')
+    expect(String(await read)).toContain('Helios failed: no recent Gnosis Chain checkpoint could be fetched')
     expect(factory).not.toHaveBeenCalled()
     await vi.advanceTimersByTimeAsync(5_000)
     await settled(client, 'synced')
