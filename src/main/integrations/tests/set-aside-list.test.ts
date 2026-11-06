@@ -1,16 +1,16 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { linkSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MAX_FILE_BYTES } from '../stored-file.js'
 
 // Every file touch of the move is recorded, to prove what is read and in which order the copy and the folder reach the disk.
-const seen = vi.hoisted(() => ({ events: [] as string[], reads: [] as string[] }))
+const seen = vi.hoisted(() => ({ events: [] as string[], reads: [] as string[], afterRead: undefined as ((path: string) => void) | undefined }))
 vi.mock('node:fs', async (importOriginal) => {
   const real = await importOriginal<typeof import('node:fs')>()
   return {
     ...real,
-    readFileSync: ((path: Parameters<typeof real.readFileSync>[0], options?: Parameters<typeof real.readFileSync>[1]) => { seen.reads.push(String(path)); return real.readFileSync(path, options) }) as typeof real.readFileSync,
+    readFileSync: ((path: Parameters<typeof real.readFileSync>[0], options?: Parameters<typeof real.readFileSync>[1]) => { seen.reads.push(String(path)); const read = real.readFileSync(path, options); seen.afterRead?.(String(path)); return read }) as typeof real.readFileSync,
     renameSync: (from: string, to: string) => { seen.events.push(`rename ${basename(to)}`); real.renameSync(from, to) },
     openSync: ((path: Parameters<typeof real.openSync>[0], flags: Parameters<typeof real.openSync>[1], mode?: Parameters<typeof real.openSync>[2]) => { seen.events.push(`open ${basename(String(path))} ${String(flags)}`); return real.openSync(path, flags, mode) }) as typeof real.openSync,
     fsyncSync: (fd: number) => { seen.events.push('fsync'); real.fsyncSync(fd) }
@@ -30,7 +30,7 @@ function profile (files: Readonly<Record<string, string>> = { 'installed.json': 
   for (const [name, text] of Object.entries(files)) writeFileSync(join(folder, name), text)
   return { userData, folder }
 }
-beforeEach(() => { seen.events.length = 0; seen.reads.length = 0 })
+beforeEach(() => { seen.events.length = 0; seen.reads.length = 0; seen.afterRead = undefined })
 afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }) })
 
 describe('moving a file aside', () => {
@@ -69,6 +69,19 @@ describe('moving a file aside', () => {
     expect(setAsideList(roomy.userData, 'installed.json', AT)).toMatchObject({ ok: true })
   })
 
+  it('leaves a file that changed while it was copied where it is and answers failed, which a press again can mend, not that no copy can be made', () => {
+    const { userData, folder } = profile()
+    const path = join(folder, 'installed.json')
+    seen.afterRead = (read) => {
+      seen.afterRead = undefined
+      if (read === path) writeFileSync(path, `${NEWER} `)
+    }
+    const first = setAsideList(userData, 'installed.json', AT)
+    expect(first).toMatchObject({ ok: false, reason: 'failed' })
+    expect(seen.events.filter((event) => event.startsWith('rename'))).toEqual([])
+    expect(setAsideList(userData, 'installed.json', AT)).toEqual({ ok: true, movedTo: 'installed.json.set-aside-20261106T170000Z' })
+  })
+
   it('does not move a file that is gone', () => {
     const { userData } = profile({})
     expect(setAsideList(userData, 'grants.json', AT)).toMatchObject({ ok: false, reason: 'no-copy', cause: 'gone' })
@@ -90,6 +103,13 @@ describe('the files set aside, as a later start lists them', () => {
       { file: 'grants.json', name: 'grants.json.set-aside-20261107T080000Z-2' },
       { file: 'installed.json', name: 'installed.json.set-aside-20261106T170000Z', copy: 'installed.json.corrupt-1' }
     ])
+  })
+
+  it('does not list a link to the file, or a name the person made, as its copy', () => {
+    const { userData, folder } = profile({ 'installed.json.set-aside-20261106T170000Z': NEWER, 'installed.json.corrupt-mine': NEWER })
+    linkSync(join(folder, 'installed.json.set-aside-20261106T170000Z'), join(folder, 'installed.json.corrupt'))
+    symlinkSync(join(folder, 'installed.json.set-aside-20261106T170000Z'), join(folder, 'installed.json.corrupt-1'))
+    expect(setAsideFilesIn(userData, new Map())).toEqual([{ file: 'installed.json', name: 'installed.json.set-aside-20261106T170000Z' }])
   })
 
   it('lists nothing from a folder that is not there, and compares a file once', () => {

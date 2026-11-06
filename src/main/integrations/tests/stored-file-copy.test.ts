@@ -1,8 +1,8 @@
-import { fsyncSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { fsyncSync, linkSync, mkdtempSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { copyBeside, mustLeave, readStoredFile } from '../stored-file.js'
+import { copyBeside, copyHolding, copyOfUnusable, corruptCopiesOf, mustLeave, noCopyCause, readStoredFile } from '../stored-file.js'
 
 vi.mock('node:fs', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:fs')>()
@@ -54,5 +54,56 @@ describe('the one copier of the stores', () => {
     vi.mocked(fsyncSync).mockClear()
     readStoredFile(path, 1, () => {})
     expect(fsyncSync).not.toHaveBeenCalled()
+  })
+})
+
+describe('which names beside a file count as copies of it', () => {
+  const BYTES = '{ not json at all'
+  const registryFile = (): { dir: string, path: string } => {
+    const dir = folder()
+    const path = join(dir, 'installed.json')
+    writeFileSync(path, BYTES)
+    return { dir, path }
+  }
+
+  it('does not take a name the person made for the copy: only .corrupt and .corrupt-<number>, which corruptCopiesOf lists', () => {
+    const { dir, path } = registryFile()
+    writeFileSync(join(dir, 'installed.json.corrupt-mine'), BYTES)
+    expect(copyOfUnusable(path)).toBe('installed.json.corrupt')
+    expect(corruptCopiesOf(path)).toEqual([join(dir, 'installed.json.corrupt')])
+    expect(copyHolding(path, 'installed.json.corrupt', '')).toBe('installed.json.corrupt')
+  })
+
+  it('does not take a link to the file, hard or symbolic, for its copy, and writes a plain one beside it', () => {
+    const { dir, path } = registryFile()
+    linkSync(path, join(dir, 'installed.json.corrupt'))
+    symlinkSync(path, join(dir, 'installed.json.corrupt-1'))
+    expect(copyHolding(path, 'installed.json.corrupt', '')).toBeUndefined()
+    expect(copyOfUnusable(path)).toBe('installed.json.corrupt-2')
+    expect(readFileSync(join(dir, 'installed.json.corrupt-2'), 'utf8')).toBe(BYTES)
+  })
+
+  it('counts the names that cannot be copies of a file neither toward the copies used up nor against the copier', () => {
+    const { dir, path } = registryFile()
+    for (let n = 1; n < 40; n += 1) writeFileSync(join(dir, `installed.json.corrupt-${String(n)}`), `other ${String(n)}`)
+    for (let n = 0; n < 40; n += 1) writeFileSync(join(dir, `installed.json.corrupt-mine-${String(n)}`), `mine ${String(n)}`)
+    expect(noCopyCause(path)).toBeUndefined()
+    expect(copyOfUnusable(path)).toBe('installed.json.corrupt')
+  })
+
+  it('says the copies are used up when the 64 names hold other bytes or are links, and the copier refuses for the same reason', () => {
+    const { dir, path } = registryFile()
+    for (let n = 2; n < 64; n += 1) writeFileSync(join(dir, `installed.json.corrupt-${String(n)}`), `other ${String(n)}`)
+    linkSync(path, join(dir, 'installed.json.corrupt'))
+    symlinkSync(path, join(dir, 'installed.json.corrupt-1'))
+    expect(noCopyCause(path)).toBe('copies-used-up')
+    expect(() => copyOfUnusable(path)).toThrow(/used up/)
+    writeFileSync(join(dir, 'installed.json.corrupt-9'), BYTES)
+    expect(noCopyCause(path)).toBeUndefined()
+    expect(copyOfUnusable(path)).toBe('installed.json.corrupt-9')
+  })
+
+  it('says a file that is not there is gone', () => {
+    expect(noCopyCause(join(folder(), 'installed.json'))).toBe('gone')
   })
 })
