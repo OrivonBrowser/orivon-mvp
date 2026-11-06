@@ -9,6 +9,7 @@ import type { ModelConnection } from './connection.js'
 import { KINDS, keyProblem } from './connection-kinds.js'
 import type { ApiShape, ConnectionKind } from './connection-kinds.js'
 import type { Catalogue } from './model-lists.js'
+import { DEFAULT_OUTPUT_TOKENS } from './model-types.js'
 import type { ModelEntry, ModelMessage, ModelRequest } from './model-types.js'
 import { PLAN_KIND } from './plan-connection.js'
 import { planRequestBody } from './plan-request.js'
@@ -194,7 +195,7 @@ export function createPiRunner (): PiRunner {
       const lib = await loaded()
       providerFor(lib, call.connection)
       const model = modelOf(call.connection, call.entry)
-      const maxTokens = Math.min(call.request.maxOutputTokens ?? call.entry.outputTokens, call.entry.outputTokens)
+      const maxTokens = Math.min(call.request.maxOutputTokens ?? DEFAULT_OUTPUT_TOKENS, call.entry.outputTokens)
       const events = lib.models.stream(model, conversationOf(call.request), {
         apiKey: call.apiKey,
         fetch: call.fetch,
