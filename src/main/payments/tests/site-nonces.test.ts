@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'vitest'
 import { PAYMENTS_PRINCIPAL } from '../../../broker/policy/principal.js'
 import { readSignedTransaction } from '../../../wallet/eth/eth-signed.js'
+import { cleanConfirmSpec } from '../../shell/confirm-sheet/confirm-spec.js'
 import { codeOf, ETH_ADDRESS_0, nextSheet, SITE, walletFixture } from '../../wallet/tests/wallet-fixture.js'
 import { holdLeg, keyOfLeg } from '../executors/ethereum-holds.js'
 import { createNonceLedger, HOLD_WAIT_MS } from '../executors/nonce-ledger.js'
@@ -81,7 +82,9 @@ describe('a site\'s transaction while a payment of the same address is in flight
     queued.ledger.take(KEY, 7)
     queued.fixture.auto.answer = 'confirm'
     await queued.send()
-    expect(queued.fixture.sheets[0]?.spec.facts.rows).toContainEqual({ label: 'Order', value: 'Goes after an earlier transaction from this address that is not in a block yet' })
+    const asked = queued.fixture.sheets[0]?.spec
+    expect(asked?.facts.rows).toContainEqual({ label: 'Order', value: 'Goes after an earlier transaction from this address that is not in a block yet', shell: true })
+    expect(asked === undefined ? [] : cleanConfirmSpec(asked).facts.rows.filter((row) => row.payload !== true).map((row) => row.label)).toContain('Order')
 
     const alone = await world(7)
     alone.fixture.auto.answer = 'confirm'
