@@ -6051,3 +6051,82 @@ PT-IX-13b-4  A file of many chunks loads inside the time a mount is given, and a
   Evidence:  The seconds of steps 1 and 2 and the node's request log of steps 3 and 4
   Status:    open
 ````
+### FX-98 The small stores of the registry and the verifier keep every record this build cannot read, and a forget takes everything under its key
+
+````
+PT-FX-98-1  A site's load choice that the browser cannot read stays in the file after the browser saves, and Clear data takes the entry of every site, that one included, and leaves a member that names no site, on Windows and macOS
+  Added:     2026-11-06, FX-98, branch wip/int-FX-98
+  Check:     With one entry for another site in verifier/load-choices.json that the browser cannot read and one member that names no site, choosing where the fixture site loads from leaves both as typed, and Clear data for the load choices takes the unreadable entry with the others and leaves the member that names no site.
+  Why here:  The unit tests change the store over a temporary folder; only a real profile on each system, saved by the running shell, shows the file still holds what was typed after the debounced write ran, and that the page's Clear data reaches the entry of a site the browser cannot read.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile and a test fixture site served over https (or http on localhost), opened once, then the browser quit. In verifier/load-choices.json add to "sites" the member "https://future.example": { "from": {"kind": "node",  "n": 1.0} } with that spacing, and a member "not an origin": 3. Keep a copy of the file.
+  Steps:     1. Start the browser, open the fixture site and in its site information choose a source to load it from. 2. Quit the browser and read the file. 3. Start the browser, open Settings > Clear data, tick the load choices and press Clear. 4. Quit the browser and read the file again.
+  Expected:  Step 1: the fixture site loads from the source chosen. Step 2: the file holds "https://future.example", "not an origin" and the object after "from" exactly as typed, with the spacing, and the fixture site's choice. Step 4: the file holds "not an origin" exactly as typed and no member for the fixture site or for "https://future.example".
+  Failure:   Either typed member missing or re-spaced in step 2: a save wrote only what it could read. A file named load-choices.json.corrupt: the whole file was set aside for one entry. "https://future.example" still in the file in step 4: Clear data left a choice for a site the person asked to forget, and a restart could act on it. "not an origin" gone in step 4: Clear data took a member that names no site.
+  Evidence:  The text of the file before step 1, after step 2 and after step 4, and a screenshot of the fixture site's information popover in step 1, on each system
+  Status:    open
+````
+
+````
+PT-FX-98-2  A site owed a release is released at start while an entry of releases-owed.json that the browser cannot read stays in the file, and an update choice and a run-on-the-fly choice it cannot read stay in theirs until their site is forgotten, on Windows and macOS
+  Added:     2026-11-06, FX-98, branch wip/int-FX-98
+  Check:     With releases-owed.json holding a site that owes nothing and an entry the browser cannot read, the start releases the site and rewrites the file with the unreadable entry exactly as typed, update-kept.json and on-the-fly.json keep the entries typed in them that the browser cannot read after a choice is made on the fly, and Delete of the site named in them takes those entries.
+  Why here:  The release at start runs against the real registry and the real files of the profile, in a process that has quit before the file is read; the unit tests show the file only after a call, not after the shell ran its sweep, its debounced writes and a Delete on each system.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile and a test fixture site that declares one integration the person may run on the fly, then the browser quit. In integrations/releases-owed.json put {"version":1,"origins":["https://nothing.example", { "origin": "https://future.example",  "since": 1.0 }]}. In integrations/update-kept.json put {"version":1,"kept":{"https://future.example": { "version": "root-9" }}}. In integrations/on-the-fly.json put {"version":1,"sites":{"https://future.example":[{ "declarationId": "future", "declarationHash": "sha3:feed", "name": "Future", "codes": ["PRICE_0_9"] }]}}. Keep a copy of the three files.
+  Steps:     1. Start the browser and wait a minute. 2. Open the fixture site, choose to run its integration on the fly and confirm. 3. Quit the browser and read the three files. 4. Start the browser, open orivon://report and read the problems listed for the three stores. 5. Press Clear data for the integrations' choices and quit the browser, then read on-the-fly.json again.
+  Expected:  Step 3: releases-owed.json holds the entry with "since" exactly as typed and no "https://nothing.example"; update-kept.json holds the object after "https://future.example" exactly as typed; on-the-fly.json holds the choice for the fixture site and, under "https://future.example", the choice with "sha3:feed" exactly as typed. Step 4: the report lists, for each of the three stores, a line that says how many entries it keeps because it cannot read them, with the file name and no site name. Step 5: on-the-fly.json holds no choice for the fixture site and none under "https://future.example".
+  Failure:   releases-owed.json with the typed entry missing, or still holding "https://nothing.example": the sweep dropped what it cannot read or did not run. update-kept.json or on-the-fly.json with the typed member missing or re-spaced in step 3: a save wrote only what it could read. The fixture site's integration not offered in step 2: the unreadable choice was taken for the site's. A store missing from the report in step 4, or a site's name in a line: the report cannot say what is kept. A choice for "https://future.example" still in the file in step 5: a forgotten choice could start a host after a restart.
+  Evidence:  The text of the three files before step 1 and after step 3, the lines of orivon://report in step 4, and the text of on-the-fly.json after step 5, on each system
+  Status:    open
+````
+
+````
+PT-FX-98-3  Code storage stops, and a Delete says so, while code-partitions.json is of another version, and starts again after Clear data, on Windows and macOS
+  Added:     2026-11-06, FX-98, branch wip/int-FX-98
+  Check:     With verifier/code-partitions.json written as {"version":3,"generations":{}}, the browser neither names a partition of code from it nor writes over it, a Delete of the fixture site reports that it could not finish, and Clear data starts code storage again.
+  Why here:  The unit tests call the store directly; only the running shell shows that the Delete of a site, which retires the site's partitions in the node, reports a stopped store to the person and leaves the file untouched on each system, and that Clear data replaces the salt and the file.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile and a test fixture site that was opened and has stored files for its code, then the browser quit. Replace verifier/code-partitions.json with {"version":3,"generations":{}}. Keep a copy of the file.
+  Steps:     1. Start the browser and open orivon://report. 2. In Settings > Web3sites press Delete for the fixture site and confirm. 3. Quit the browser and read verifier/code-partitions.json. 4. Start the browser, press Clear data for the cached data and quit the browser, then read the file again.
+  Expected:  Step 1 or 2: the report lists one line that says code storage is stopped because the file of the code partitions cannot be used and that clearing the cached data starts it again. Step 2: the Delete says it could not finish a step of the fixture site's code. Step 3: the file is exactly as typed. Step 4: the file has no "version":3 and the report no longer lists the line after a Delete of the fixture site.
+  Failure:   The file rewritten in step 3: a save wrote over a file of a version this build does not know. A Delete that ends with no word about code in step 2: the store named a partition from generation 0 and reused the name a Delete retired. The line still listed after step 4: the clear did not replace the file.
+  Evidence:  The text of verifier/code-partitions.json before step 1, after step 3 and after step 4, the lines of orivon://report and a screenshot of the Delete's answer in step 2, on each system
+  Status:    open
+````
+
+````
+PT-FX-98-4  An install is refused, and nothing is released later, while releases-owed.json is of another version and names the site, on Windows and macOS
+  Added:     2026-11-06, FX-98, branch wip/int-FX-98
+  Check:     With integrations/releases-owed.json written as {"version":2,"origins":["<the fixture site's origin>"]}, installing a library alone from the fixture site is refused with a word that it could not be saved, the file stays as typed, and after a restart the library of another installed site is still there.
+  Why here:  The refusal belongs to the install the person starts and the release belongs to the sweep of the next start; only the running shell on each system shows both across a restart with the file left unread in between.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile and a test fixture site that declares one integration, then the browser quit. Write the file as said above and keep a copy.
+  Steps:     1. Start the browser, open the fixture site and install its integration. 2. Quit the browser and read the file. 3. Put back a file of version 1 with an empty "origins" list and start the browser. 4. Open orivon://report.
+  Expected:  Step 1: the install is refused and says it could not save the list of releases owed. Step 2: the file is exactly as typed. Step 4: the report lists one line for the releases owed that says a copy was kept beside the file, or none could be kept, with the file's name and no site.
+  Failure:   The install goes ahead in step 1: a start that can read the file would release what it installed. The file rewritten in step 2: a save wrote over a file of a version this build does not know.
+  Evidence:  The text of the file before step 1 and after step 2, a screenshot of the answer in step 1 and the lines of orivon://report in step 4, on each system
+  Status:    open
+````
+
+````
+PT-FX-98-5  Removing a website's separate storage, and a Delete, say they could not finish while code-partitions.json is of another version, and the Delete is paid at a start that can use the file, on Windows and macOS
+  Added:     2026-11-06, FX-98, branch wip/int-FX-98
+  Check:     With verifier/code-partitions.json written as {"version":3,"generations":{}}, removing the fixture site's separate storage in a profile reports that it could not finish and keeps the storage apart, and a Delete of the site writes the site in verifier/code-forgets-owed.json instead of reporting success.
+  Why here:  The refusal sits between the removal in the route store and the IPFS node, in the running shell; the unit tests cannot show the profile's storage staying apart, or the owed file written, after the shell's own error path.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile and a fixture site that kept files of its code in a profile of its own (a profile with separate storage), then the browser quit. Replace verifier/code-partitions.json with {"version":3,"generations":{}} and keep a copy.
+  Steps:     1. Start the browser and remove the fixture site's separate storage in that profile. 2. Press Delete for the fixture site in Settings > Web3sites and confirm. 3. Quit the browser and read verifier/code-partitions.json and verifier/code-forgets-owed.json. 4. Put back the copy with {"version":1,"generations":{}} and start the browser, then quit it and read code-forgets-owed.json again.
+  Expected:  Step 1: the removal says it could not finish, and the site's storage is still apart in that profile. Step 2: the Delete says it could not finish a step of the site's code. Step 3: code-partitions.json is exactly as typed, and code-forgets-owed.json lists one entry. Step 4: code-forgets-owed.json lists no entry.
+  Failure:   A removal that reports success in step 1: the code would read again what the person removed. No owed file in step 3: the forget a Delete could not make is forgotten. The owed entry still listed in step 4: the start did not pay it.
+  Evidence:  The text of both files after step 3 and step 4, and a screenshot of the answer in steps 1 and 2, on each system
+  Status:    open
+````
+
+````
+PT-FX-98-6  A Delete, and a clear of the site settings, say they could not finish while load-choices.json is of another version, and are made at the first start that reads the file, on Windows and macOS
+  Added:     2026-11-06, FX-98, branch wip/int-FX-98
+  Check:     With verifier/load-choices.json written as version 2 and holding a source, a cross-check and a confirmation for the fixture site, the browser compares the sources for every site, a Delete of the fixture site says it could not finish the load choices and the confirmations, and a start that reads a file of version 1 with the same entry finds the entry gone.
+  Why here:  The refusal is raised in the running shell between the Delete's steps and the store, and the debt is written beside the file and paid at a later start; the unit tests call the store directly and cannot show the Delete's own answer or the start that pays.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile and a test fixture site, then the browser quit. Write verifier/load-choices.json as {"version":2,"sites":{"<the fixture origin>":{"from":"https","crossCheck":true,"confirmedGrants":["https store"]}}} and keep a copy.
+  Steps:     1. Start the browser, open the fixture site and read its site information. 2. In Settings > Web3sites press Delete for the fixture site and confirm. 3. Quit the browser and read verifier/load-choices.json and verifier/load-choices-owed.json. 4. Put back the copy with "version":1, start the browser, open the fixture site, quit, and read both files again.
+  Expected:  Step 1: the site loads in the person's order with its sources compared. Step 2: the Delete says it could not finish the load choices and the confirmations. Step 3: load-choices.json is exactly as typed and load-choices-owed.json lists the fixture origin. Step 4: load-choices.json holds no entry for the fixture origin, and load-choices-owed.json lists no entry.
+  Failure:   The Delete ends with no word about the load choices in step 2: the store answered as if it were empty and the choice came back live at the next start. The file rewritten in step 3: a save wrote over a file of a version this build does not know. The entry still in the file in step 4: the debt was not paid.
+  Evidence:  The text of both files before step 1, after step 3 and after step 4, and a screenshot of the Delete's answer in step 2, on each system
+  Status:    open
+````
