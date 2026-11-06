@@ -281,7 +281,7 @@ describe('lookOf: how the provider that judged a page draws it', () => {
 
   it('draws a page shown at another grade than the provider gave with Orivon\'s mark, and still adds the named mark', () => {
     expect(lookOf('P', set, undefined, 4, 2)).toBeUndefined()
-    expect(lookOf('P', set, 'audited', 4, 2)).toEqual({ by: 'P', graded: undefined, added: expect.objectContaining({ id: 'audited' }) })
+    expect(lookOf('P', set, 'audited', 4, 2)).toEqual({ by: 'P', level: 4, graded: undefined, added: expect.objectContaining({ id: 'audited' }) })
   })
 
   it('draws nothing of the provider when its set has no restyle for the grade and the evaluation names no mark', () => {

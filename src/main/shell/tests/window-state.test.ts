@@ -247,7 +247,7 @@ describe('createWindowState', () => {
 
     stop()
 
-    // The bookmarks, zoom, profile and settings listeners, the settings and engine listeners of the address bar state part and the settings listener of the home one.
-    expect(unsubscribed).toHaveBeenCalledTimes(7)
+    // The bookmarks, zoom, profile, provider marks and settings listeners, the settings and engine listeners of the address bar state part and the settings listener of the home one.
+    expect(unsubscribed).toHaveBeenCalledTimes(8)
   })
 })
