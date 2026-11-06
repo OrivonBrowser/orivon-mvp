@@ -79,14 +79,17 @@ export const loadingScreenPage: OverlayPage = {
     const announce = h('p', { className: 'visually-hidden loading-screen-announce', role: 'status' })
     announce.setAttribute('aria-live', 'polite')
     announce.setAttribute('aria-atomic', 'true')
-    const column = h('div', { className: 'loading-screen' }, title, address, ruler, step, detail, bar, tried, announce)
+    const column = h('div', { className: 'loading-screen' }, title, address, ruler, step, detail, bar, tried)
     column.dataset['mode'] = 'plain'
     bar.setAttribute('data-mode', 'indeterminate')
-    content.append(column)
+    // Beside the column, not in it: the column says it is busy, and a busy region holds back what a reader is told of it.
+    content.append(column, announce)
 
     let view: LoadingScreenView | undefined
     let steps: LoadSteps | undefined
     let timer: ReturnType<typeof setInterval> | undefined
+    /** The load is still moving, so the time wants counting. */
+    let counting = false
     let stages: StageItem[] = []
     let stageKey = ''
     let announcedKey = ''
@@ -134,9 +137,12 @@ export const loadingScreenPage: OverlayPage = {
       fill.style.setProperty('width', shape.mode === 'fraction' || shape.mode === 'limit' ? `${String(shape.percent)}%` : '')
     }
 
-    const keepTicking = (wanted: boolean): void => {
-      if (wanted && timer === undefined) timer = setInterval(paintTime, TICK_MS)
-      if (!wanted && timer !== undefined) {
+    /** Counts while the load moves and the view is seen: a warm cover is hidden between two loads and has nobody to tell the time to. */
+    const keepTicking = (wanted?: boolean): void => {
+      if (wanted !== undefined) counting = wanted
+      const run = counting && !document.hidden
+      if (run && timer === undefined) timer = setInterval(paintTime, TICK_MS)
+      if (!run && timer !== undefined) {
         clearInterval(timer)
         timer = undefined
       }
@@ -183,6 +189,10 @@ export const loadingScreenPage: OverlayPage = {
       keepTicking(isTicking(steps, current))
     }
 
+    document.addEventListener('visibilitychange', () => {
+      keepTicking()
+      if (!document.hidden) paintTime()
+    })
     overlay.onEvent((event) => {
       const learned = viewOfEvent(event)
       if (learned !== undefined) {

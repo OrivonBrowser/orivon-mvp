@@ -14,10 +14,19 @@ const view = (over: Partial<LoadingScreenView> = {}): LoadingScreenView => ({ ti
 const loadSteps = (steps: LoadStep[], over: Partial<LoadSteps> = {}): LoadSteps => ({ startedAt: STARTED, steps, ...over })
 
 function rig () {
-  vi.stubGlobal('document', {
+  const watchers: Array<() => void> = []
+  const doc = {
+    hidden: false,
     createElement: (tag: string) => new FakeNode(tag),
-    createTextNode: (text: string) => { const node = new FakeNode('#text'); node.text = text; return node }
-  })
+    createTextNode: (text: string) => { const node = new FakeNode('#text'); node.text = text; return node },
+    addEventListener: (type: string, listener: () => void) => { if (type === 'visibilitychange') watchers.push(listener) }
+  }
+  vi.stubGlobal('document', doc)
+  /** The browser hides or shows the page's view, as a warm cover is while no tab needs it. */
+  const setHidden = (hidden: boolean): void => {
+    doc.hidden = hidden
+    for (const watcher of watchers) watcher()
+  }
   const content = new FakeNode('div')
   const listeners: Array<(event: unknown) => void> = []
   const overlay: Overlay = {
@@ -31,7 +40,7 @@ function rig () {
     return found
   }
   const send = (event: unknown): void => { for (const listener of listeners) listener(event) }
-  return { content, overlay, mounted, find, send }
+  return { content, overlay, mounted, find, send, setHidden }
 }
 
 /** Every text the screen shows, by node, so a test can say which nodes changed. */
@@ -97,6 +106,56 @@ describe('the loading screen page, as the seconds pass', () => {
     send({ type: 'steps', steps: loadSteps([NAME_DONE, failed, next]) })
     expect(announcer.textContent).not.toBe(first)
     expect(announcer.textContent).toContain('IPFS public gateways')
+  })
+})
+
+describe('the loading screen page, while its view is hidden', () => {
+  it('stops counting once the view is hidden, as a warm cover is between two loads, and counts from the clock when it shows again', () => {
+    const { mounted, find, setHidden } = rig()
+    mounted.shown({ ...view(), steps: loadSteps([NAME_DONE, CONTENT_RUNNING]) })
+    expect(vi.getTimerCount()).toBe(1)
+    setHidden(true)
+    expect(vi.getTimerCount()).toBe(0)
+    vi.advanceTimersByTime(60_000)
+    expect(find('.loading-screen-elapsed').textContent).toBe('3 s')
+    setHidden(false)
+    expect(find('.loading-screen-elapsed').textContent).toBe('1 min 3 s')
+    expect(vi.getTimerCount()).toBe(1)
+    vi.advanceTimersByTime(1000)
+    expect(find('.loading-screen-elapsed').textContent).toBe('1 min 4 s')
+  })
+
+  it('does not start counting for a show that lands while the view is still hidden, and starts when the view shows', () => {
+    const { mounted, find, setHidden } = rig()
+    setHidden(true)
+    mounted.shown({ ...view(), steps: loadSteps([NAME_DONE, CONTENT_RUNNING]) })
+    expect(vi.getTimerCount()).toBe(0)
+    setHidden(false)
+    expect(vi.getTimerCount()).toBe(1)
+    expect(find('.loading-screen-elapsed').textContent).toBe('3 s')
+  })
+
+  it('keeps the timer off for a load that ended, and for a report that arrives while hidden', () => {
+    const { mounted, send, setHidden } = rig()
+    mounted.shown({ ...view(), steps: loadSteps([NAME_DONE, CONTENT_RUNNING]) })
+    setHidden(true)
+    send({ type: 'steps', steps: loadSteps([NAME_DONE, CONTENT_RUNNING, { ...CONTENT_RUNNING, detail: '1 of 3 blocks' }]) })
+    expect(vi.getTimerCount()).toBe(0)
+    setHidden(false)
+    send({ type: 'steps', steps: loadSteps([NAME_DONE, { ...CONTENT_RUNNING, state: 'failed', endedMs: 2000 }], { ended: 'failed' }) })
+    expect(vi.getTimerCount()).toBe(0)
+  })
+})
+
+describe('the loading screen page, as read by a screen reader', () => {
+  it('keeps the live region outside the column that says it is busy', () => {
+    const { content, mounted, find } = rig()
+    mounted.shown({ ...view(), steps: loadSteps([NAME_DONE, CONTENT_RUNNING]) })
+    const column = find('.loading-screen')
+    expect(column.getAttribute('aria-busy')).toBe('true')
+    expect(column.querySelector('.loading-screen-announce')).toBeNull()
+    expect(find('.loading-screen-announce').parent).toBe(content)
+    expect(find('.loading-screen-announce').getAttribute('aria-live')).toBe('polite')
   })
 })
 
