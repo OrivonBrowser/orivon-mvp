@@ -19,8 +19,8 @@ and [`library-a/`](integrations/library-a/) and [`library-b/`](integrations/libr
 [`ledger-account/`](integrations/ledger-account/), an Account whose keys stay on a Ledger and that signs Ethereum payloads through its USB interface,
 [`crypto-fixture/`](integrations/crypto-fixture/), a Crypto that answers the rules of Nostr and holds no key,
 [`list-fixture/`](integrations/list-fixture/), an Address list that names one Ethereum path template and holds no address,
-[`onthefly-crypto/`](integrations/onthefly-crypto/), a site that brings the support of its own coin, which uses the person's account and runs for that site alone, and
-[`swap-facilitator/`](integrations/swap-facilitator/), a payment facilitator that prices a swap of Ether into USDC through a node of its own site, installed beside that node,
+[`onthefly-crypto/`](integrations/onthefly-crypto/), a site that brings the support of its own coin, which uses the person's account and runs for that site alone,
+[`swap-facilitator/`](integrations/swap-facilitator/), a payment facilitator that prices a swap of Ether into USDC through a node of its own site, installed beside that node, and
 [`scripted-model/`](integrations/scripted-model/), two copies of a language model that answers `LLM_0_1` from a script (plain text, a tool call, every stop reason, a slow item, a failure before the first item and one after it) and a page that declares the code in its `uses` and reads a streamed answer.
 
 **What it depends on.** `orivon.*` at runtime, and nothing else.
