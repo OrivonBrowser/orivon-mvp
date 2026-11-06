@@ -1,10 +1,25 @@
-// A server that speaks the OpenAI chat-completions stream on a loopback port, for the specs and unit tests of the model providers. It streams
-// text, a tool call and usage, and fails in each way a provider can fail, one plan per request (the queue, or `text` once it is empty). It
-// records what each request carried and which sockets the client closed before the answer was over.
+// A server that speaks a language-model service's wire format on a loopback port, for the specs and unit tests of the model providers: the OpenAI
+// chat-completions stream by default, and with `flavor` the format of OpenAI's Responses, Anthropic's Messages, Gemini's OpenAI-compatible endpoint
+// and native model list, xAI, OpenRouter and Ollama, each with its own model list and its own way of sending a key. It streams text, a tool call and
+// usage, and fails in each way a provider can fail, one plan per request (the queue, or `text` once it is empty). It records what each request
+// carried and which sockets the client closed before the answer was over.
 import { createServer } from 'node:http'
 import type { IncomingMessage, Server, ServerResponse } from 'node:http'
 import { createServer as createSecureServer } from 'node:https'
 import type { AddressInfo } from 'node:net'
+
+export type Flavor = 'openai-compatible' | 'openai' | 'anthropic' | 'gemini' | 'xai' | 'openrouter' | 'ollama'
+
+/** The model each flavor lists that answers a conversation. */
+export const FLAVOR_MODEL: Readonly<Record<Flavor, string>> = {
+  'openai-compatible': 'fixture-small',
+  openai: 'gpt-4o',
+  anthropic: 'claude-sonnet-4-5',
+  gemini: 'gemini-2.5-flash',
+  xai: 'grok-4.3',
+  openrouter: 'vendor/tools-model',
+  ollama: 'llama3.2:latest'
+}
 
 export type Plan = 'text' | 'tool' | 'hang' | 'drop' | 'plan-limit' | 'workplace-limit' | 'quota' | 'rate-limit' | 'auth' | 'too-large' | 'model-missing' | 'server-error' | 'stream-error' | 'refusal' | 'redirect'
 
@@ -19,6 +34,10 @@ export interface RecordedRequest {
   readonly stream: boolean
   /** The text of the last message, to tell requests apart. */
   readonly last: string
+  /** Every header as sent, names in lower case. */
+  readonly headers: Readonly<Record<string, string | undefined>>
+  /** The body as sent. */
+  readonly body: string
 }
 
 export interface ModelServer {
@@ -69,9 +88,60 @@ export interface ModelServerOptions {
   readonly tls?: { readonly cert: string, readonly key: string }
   /** The host name `baseUrl` carries (a name the spec's resolver maps to this server); `127.0.0.1` when absent. */
   readonly host?: string
+  /** Whose wire format the server speaks; the OpenAI chat-completions stream when absent. */
+  readonly flavor?: Flavor
+  /** The key the server accepts, sent the way the flavor's service takes it; any request without it is refused as that service refuses. No key is checked when absent. */
+  readonly key?: string
+}
+
+/** Where each flavor's chat endpoint lives under the origin, and the address a connection to it is made to. */
+const BASE_PATH: Readonly<Record<Flavor, string>> = { 'openai-compatible': '/v1', openai: '/v1', anthropic: '', gemini: '/v1beta/openai', xai: '/v1', openrouter: '/api/v1', ollama: '/v1' }
+
+const eventLine = (type: string, data: Record<string, unknown>): string => `event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`
+
+const OPENAI_ERRORS: Readonly<Record<string, { status: number, body: unknown }>> = Object.fromEntries(Object.entries(ERRORS).map(([plan, { status, error }]) => [plan, { status, body: { error } }]))
+
+/** The same failures as Anthropic sends them. */
+const ANTHROPIC_ERRORS: Readonly<Record<string, { status: number, body: unknown }>> = (() => {
+  const failure = (status: number, type: string, message: string): { status: number, body: unknown } => ({ status, body: { type: 'error', error: { type, message } } })
+  const spent = failure(400, 'invalid_request_error', 'Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.')
+  return {
+    'plan-limit': spent,
+    'workplace-limit': spent,
+    quota: spent,
+    'rate-limit': failure(429, 'rate_limit_error', 'Number of request tokens has exceeded your per-minute rate limit'),
+    auth: failure(401, 'authentication_error', 'invalid x-api-key'),
+    'too-large': failure(400, 'invalid_request_error', 'prompt is too long: 210000 tokens > 200000 maximum'),
+    'model-missing': failure(404, 'not_found_error', 'model: unknown'),
+    'server-error': failure(500, 'api_error', 'Internal server error')
+  }
+})()
+
+/** The models each flavor's list holds: the one that answers, and some that do not. */
+function listOf (flavor: Flavor): unknown {
+  const id = FLAVOR_MODEL[flavor]
+  const listed = (ids: string[]): unknown => ({ object: 'list', data: ids.map((each) => ({ id: each, object: 'model', created: 1686935002, owned_by: 'fixture' })) })
+  switch (flavor) {
+    case 'openai': return listed([id, 'gpt-4o-mini', 'text-embedding-3-small', 'whisper-1'])
+    case 'xai': return listed([id, 'grok-imagine-image'])
+    case 'anthropic': return { data: [{ id, type: 'model', display_name: 'Claude Fixture', created_at: '2026-01-01T00:00:00Z', max_input_tokens: 200000, max_tokens: 64000, capabilities: { image_input: { supported: true } } }], first_id: id, has_more: false, last_id: id }
+    case 'gemini': return { models: [
+      { name: `models/${id}`, version: '001', displayName: 'Gemini Fixture', inputTokenLimit: 1048576, outputTokenLimit: 65536, supportedGenerationMethods: ['generateContent', 'countTokens'] },
+      { name: 'models/text-embedding-004', version: '004', displayName: 'Embedding', inputTokenLimit: 2048, outputTokenLimit: 1, supportedGenerationMethods: ['embedContent'] }
+    ] }
+    case 'openrouter': return { data: [{ id, name: 'Vendor: Tools Model', created: 1, context_length: 200000, architecture: { input_modalities: ['text', 'image'], output_modalities: ['text'] }, top_provider: { context_length: 190000, max_completion_tokens: 16000 }, supported_parameters: ['tools', 'max_tokens'] }] }
+    case 'ollama': return { models: [{ name: id, model: id, details: { family: 'llama' } }, { name: 'nomic-embed-text:latest', model: 'nomic-embed-text:latest', details: { family: 'nomic-bert' } }] }
+    default: return { object: 'list', data: [{ id, object: 'model', created: 1, owned_by: 'fixture' }] }
+  }
+}
+
+const SHOWN: Readonly<Record<string, unknown>> = {
+  'llama3.2:latest': { details: { family: 'llama' }, model_info: { 'general.architecture': 'llama', 'llama.context_length': 131072 }, capabilities: ['completion', 'tools'] },
+  'nomic-embed-text:latest': { details: { family: 'nomic-bert' }, model_info: { 'nomic-bert.context_length': 2048 }, capabilities: ['embedding'] }
 }
 
 export async function startModelServer (options: ModelServerOptions = {}): Promise<ModelServer> {
+  const flavor = options.flavor ?? 'openai-compatible'
   const requests: RecordedRequest[] = []
   const plans: Plan[] = []
   let early = 0
@@ -81,15 +151,28 @@ export async function startModelServer (options: ModelServerOptions = {}): Promi
     response.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive' })
   }
 
-  function play (plan: Plan, response: ServerResponse): void {
-    const ended = (): void => { early += 1; for (const wake of waiters.splice(0)) wake() }
-    response.once('close', () => { if (!response.writableEnded) ended() })
-    const failure = ERRORS[plan]
-    if (failure !== undefined) {
-      response.writeHead(failure.status, { 'content-type': 'application/json' })
-      response.end(JSON.stringify({ error: failure.error }))
-      return
-    }
+  function send (response: ServerResponse, status: number, body: unknown): void {
+    response.writeHead(status, { 'content-type': 'application/json' })
+    response.end(JSON.stringify(body))
+  }
+
+  /** Whether the key the request carries is the one this server takes, the way the flavor's service reads it. */
+  function authorized (request: IncomingMessage): boolean {
+    if (options.key === undefined) return true
+    const url = request.url ?? ''
+    if (flavor === 'anthropic') return request.headers['x-api-key'] === options.key
+    if (flavor === 'gemini' && url.startsWith('/v1beta/models')) return request.headers['x-goog-api-key'] === options.key
+    return request.headers.authorization === `Bearer ${options.key}`
+  }
+
+  function refuse (response: ServerResponse, plan: string): boolean {
+    const failure = flavor === 'anthropic' ? ANTHROPIC_ERRORS[plan] : OPENAI_ERRORS[plan]
+    if (failure === undefined) return false
+    send(response, failure.status, failure.body)
+    return true
+  }
+
+  function playCompletions (plan: Plan, response: ServerResponse): void {
     if (plan === 'redirect') {
       response.writeHead(302, { location: 'http://127.0.0.1:9/elsewhere' })
       response.end()
@@ -126,22 +209,117 @@ export async function startModelServer (options: ModelServerOptions = {}): Promi
     }
   }
 
+  const completed = (): string => eventLine('response.completed', { response: { id: 'resp_fixture', status: 'completed', usage: { input_tokens: 10, output_tokens: 4, total_tokens: 14, input_tokens_details: { cached_tokens: 0 }, output_tokens_details: { reasoning_tokens: 0 } } } })
+  const message = (text: string, status: string): Record<string, unknown> => ({ type: 'message', id: 'msg_fixture', role: 'assistant', status, content: text === '' ? [] : [{ type: 'output_text', text, annotations: [] }] })
+
+  /** OpenAI's Responses stream: the events the library reads for a message and for a function call. */
+  function playResponses (plan: Plan, response: ServerResponse): void {
+    sse(response)
+    response.write(eventLine('response.created', { response: { id: 'resp_fixture', status: 'in_progress' } }))
+    if (plan === 'tool') {
+      const call = { type: 'function_call', id: 'fc_fixture', call_id: 'call_1', name: 'get_time' }
+      response.write(eventLine('response.output_item.added', { output_index: 0, item: { ...call, arguments: '', status: 'in_progress' } }))
+      response.write(eventLine('response.function_call_arguments.delta', { item_id: 'fc_fixture', output_index: 0, delta: '{"zo' }))
+      response.write(eventLine('response.function_call_arguments.delta', { item_id: 'fc_fixture', output_index: 0, delta: 'ne":"UTC"}' }))
+      response.write(eventLine('response.function_call_arguments.done', { item_id: 'fc_fixture', output_index: 0, arguments: '{"zone":"UTC"}' }))
+      response.write(eventLine('response.output_item.done', { output_index: 0, item: { ...call, arguments: '{"zone":"UTC"}', status: 'completed' } }))
+      response.end(completed())
+      return
+    }
+    response.write(eventLine('response.output_item.added', { output_index: 0, item: message('', 'in_progress') }))
+    response.write(eventLine('response.content_part.added', { item_id: 'msg_fixture', output_index: 0, content_index: 0, part: { type: 'output_text', text: '', annotations: [] } }))
+    const delta = (text: string): string => eventLine('response.output_text.delta', { item_id: 'msg_fixture', output_index: 0, content_index: 0, delta: text })
+    if (plan === 'hang') {
+      response.write(delta('Starting'))
+    } else if (plan === 'drop') {
+      response.write(delta('Starting'))
+      setTimeout(() => { response.socket?.destroy() }, 50)
+    } else if (plan === 'stream-error') {
+      response.write(delta('Starting'))
+      response.end(eventLine('error', { code: 'server_error', message: 'The server had an error while processing your request.' }))
+    } else {
+      for (const part of ['Hello', ', ', 'world']) response.write(delta(part))
+      response.write(eventLine('response.output_text.done', { item_id: 'msg_fixture', output_index: 0, content_index: 0, text: 'Hello, world' }))
+      response.write(eventLine('response.output_item.done', { output_index: 0, item: message('Hello, world', 'completed') }))
+      response.end(completed())
+    }
+  }
+
+  /** Anthropic's Messages stream. */
+  function playMessages (plan: Plan, response: ServerResponse): void {
+    sse(response)
+    response.write(eventLine('message_start', { message: { id: 'msg_fixture', type: 'message', role: 'assistant', content: [], model: FLAVOR_MODEL.anthropic, stop_reason: null, stop_sequence: null, usage: { input_tokens: 10, output_tokens: 1 } } }))
+    const finish = (reason: string): void => {
+      response.write(eventLine('content_block_stop', { index: 0 }))
+      response.write(eventLine('message_delta', { delta: { stop_reason: reason, stop_sequence: null }, usage: { output_tokens: 4 } }))
+      response.end(eventLine('message_stop', {}))
+    }
+    if (plan === 'tool') {
+      response.write(eventLine('content_block_start', { index: 0, content_block: { type: 'tool_use', id: 'toolu_1', name: 'get_time', input: {} } }))
+      response.write(eventLine('content_block_delta', { index: 0, delta: { type: 'input_json_delta', partial_json: '{"zo' } }))
+      response.write(eventLine('content_block_delta', { index: 0, delta: { type: 'input_json_delta', partial_json: 'ne":"UTC"}' } }))
+      finish('tool_use')
+      return
+    }
+    response.write(eventLine('content_block_start', { index: 0, content_block: { type: 'text', text: '' } }))
+    const delta = (text: string): string => eventLine('content_block_delta', { index: 0, delta: { type: 'text_delta', text } })
+    if (plan === 'hang') {
+      response.write(delta('Starting'))
+    } else if (plan === 'drop') {
+      response.write(delta('Starting'))
+      setTimeout(() => { response.socket?.destroy() }, 50)
+    } else if (plan === 'stream-error') {
+      response.write(delta('Starting'))
+      response.end(eventLine('error', { error: { type: 'overloaded_error', message: 'Overloaded' } }))
+    } else {
+      for (const part of ['Hello', ', ', 'world']) response.write(delta(part))
+      finish('end_turn')
+    }
+  }
+
+  function play (plan: Plan, response: ServerResponse): void {
+    const ended = (): void => { early += 1; for (const wake of waiters.splice(0)) wake() }
+    response.once('close', () => { if (!response.writableEnded) ended() })
+    if (refuse(response, plan)) return
+    if (flavor === 'anthropic') playMessages(plan, response)
+    else if (flavor === 'openai' || flavor === 'xai') playResponses(plan, response)
+    else playCompletions(plan, response)
+  }
+
+  const chatPath = flavor === 'anthropic' ? '/v1/messages' : flavor === 'openai' || flavor === 'xai' ? '/responses' : '/chat/completions'
+
   const handle = (request: IncomingMessage, response: ServerResponse): void => {
     void (async () => {
       const raw = await readBody(request)
-      let body: { model?: string, messages?: unknown, tools?: Array<{ function?: { name?: string } }>, stream?: boolean } = {}
+      let body: { model?: string, messages?: unknown, input?: unknown, tools?: Array<{ name?: string, function?: { name?: string } }>, stream?: boolean } = {}
       try { body = JSON.parse(raw) as typeof body } catch { /* a request that is not JSON is recorded as empty */ }
+      const conversation = body.messages ?? body.input
+      const pathname = (request.url ?? '').split('?')[0] ?? ''
       requests.push({
         method: request.method ?? '',
         path: request.url ?? '',
         authorization: request.headers.authorization,
         model: body.model,
-        messages: Array.isArray(body.messages) ? body.messages.length : 0,
-        tools: (body.tools ?? []).map((tool) => tool.function?.name ?? ''),
+        messages: Array.isArray(conversation) ? conversation.length : 0,
+        tools: (body.tools ?? []).map((tool) => tool.function?.name ?? tool.name ?? ''),
         stream: body.stream === true,
-        last: lastText(body.messages)
+        last: lastText(conversation),
+        headers: Object.fromEntries(Object.entries(request.headers).map(([name, value]) => [name, Array.isArray(value) ? value.join(', ') : value])),
+        body: raw
       })
-      if (request.method !== 'POST' || !(request.url ?? '').endsWith('/chat/completions')) {
+      if (!authorized(request)) {
+        refuse(response, 'auth')
+        return
+      }
+      if (request.method === 'GET' && (pathname.endsWith('/models') || pathname === '/api/tags')) {
+        send(response, 200, listOf(flavor))
+        return
+      }
+      if (request.method === 'POST' && pathname === '/api/show') {
+        send(response, 200, SHOWN[(JSON.parse(raw) as { model?: string }).model ?? ''] ?? {})
+        return
+      }
+      if (request.method !== 'POST' || !pathname.endsWith(chatPath)) {
         response.writeHead(404, { 'content-type': 'application/json' })
         response.end(JSON.stringify({ error: { message: 'not found', code: 'not_found' } }))
         return
@@ -153,7 +331,7 @@ export async function startModelServer (options: ModelServerOptions = {}): Promi
   await new Promise<void>((resolve) => { server.listen(0, '127.0.0.1', resolve) })
   const port = (server.address() as AddressInfo).port
   return {
-    baseUrl: `${options.tls === undefined ? 'http' : 'https'}://${options.host ?? '127.0.0.1'}:${String(port)}/v1`,
+    baseUrl: `${options.tls === undefined ? 'http' : 'https'}://${options.host ?? '127.0.0.1'}:${String(port)}${BASE_PATH[flavor]}`,
     port,
     requests,
     queue: (...next) => { plans.push(...next) },

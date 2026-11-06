@@ -30,11 +30,11 @@ describe('buildDiagnostics', () => {
   })
 
   it('states each model connection by its kind, how it is paid, its state and the counts of its calls, and nothing that names it', () => {
-    const reading = { kind: 'openai-compatible', billing: 'subscription', local: false, state: 'usage-limit', reason: 'usage-limit', calls: 4, outcomes: { end: 3, 'usage-limit': 1 }, inputTokens: 120, outputTokens: 40 }
+    const reading = { kind: 'anthropic', billing: 'subscription', local: false, models: 7, state: 'usage-limit', reason: 'usage-limit', calls: 4, outcomes: { end: 3, 'usage-limit': 1 }, inputTokens: 120, outputTokens: 40 }
     const wider = { ...reading, name: 'My plan', baseUrl: 'https://api.example.test/v1', key: 'sk-secret' }
     const stated = buildDiagnostics({ ...FACTS, models: [wider] }).models
     expect(stated).toEqual([reading])
-    expect(Object.keys(stated[0] ?? {})).toEqual(['kind', 'billing', 'local', 'state', 'reason', 'calls', 'outcomes', 'inputTokens', 'outputTokens'])
+    expect(Object.keys(stated[0] ?? {})).toEqual(['kind', 'billing', 'local', 'models', 'state', 'reason', 'calls', 'outcomes', 'inputTokens', 'outputTokens'])
     expect(JSON.stringify(stated)).not.toMatch(/My plan|example\.test|sk-secret/)
   })
 

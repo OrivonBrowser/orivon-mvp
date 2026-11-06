@@ -27,6 +27,7 @@ export const CONNECTION: ModelConnection = {
   name: 'Test service',
   baseUrl: 'https://api.example.test/v1',
   billing: 'per-request',
+  refreshedAt: NOW,
   models: [
     { id: 'small', name: 'Small', contextTokens: 8192, outputTokens: 1024, tools: true, images: false },
     { id: 'large', name: 'Large', contextTokens: 200000, outputTokens: 8192, tools: true, images: true }
@@ -62,7 +63,8 @@ export function fakeRunner (events: readonly PiEvent[] = SUCCESS): FakeRunner {
     script: () => (async function * () { yield * events })(),
     stream: (call) => { calls.push(call); return runner.script(call) },
     forget: () => {},
-    providers: () => []
+    providers: () => [],
+    catalogue: () => new Map()
   }
   return runner
 }

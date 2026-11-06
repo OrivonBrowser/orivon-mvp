@@ -4,13 +4,17 @@
 import type { NewBuiltIn } from '../../../integrations/registry-edit.js'
 import type { CodeProvider, ProviderContext, ServedParties } from '../standard-router.js'
 import type { CallLedger } from './call-ledger.js'
-import { checkBaseUrl, isLocalConnection, rowIdOf } from './connection.js'
-import type { ConnectionKind, ModelConnection, NewConnection } from './connection.js'
+import { MAX_CONNECTIONS, MAX_NAME, addressFor, billingFor, isLocalConnection, rowIdOf } from './connection.js'
+import type { ConnectionKind, ModelConnection } from './connection.js'
 import type { ConnectionStore } from './connection-store.js'
+import { CONNECTION_KINDS, keyNeeded, keyProblem } from './connection-kinds.js'
 import type { CredentialVault } from './credential-vault.js'
 import { FAILURE_WORDS } from './failure-kinds.js'
+import type { FailureKind } from './failure-kinds.js'
+import { guardedFetch } from './guarded-fetch.js'
 import type { Fetch } from './guarded-fetch.js'
 import type { ConnectionCondition, ConnectionState, ModelHealth } from './model-health.js'
+import { listModels } from './model-lists.js'
 import { createModelProvider, MODEL_CODE } from './model-provider.js'
 import type { Billing, ModelEntry } from './model-types.js'
 import type { PiRunner } from './pi-bridge.js'
@@ -38,6 +42,21 @@ export interface ModelServiceDeps {
   readonly now: () => number
 }
 
+/** What the person gives to make a connection. */
+export interface ConnectionRequest {
+  readonly kind: ConnectionKind
+  /** The name the person sees. */
+  readonly name: string
+  /** The address of a server; a hosted service has its own and is refused another. */
+  readonly baseUrl?: string
+  /** Only these models of the service's list, when the person chose some. */
+  readonly modelIds?: readonly string[]
+}
+
+/** How long a list of models is kept before the service is asked again, and how long after a list that failed. */
+export const REFRESH_MS = 6 * 60 * 60 * 1000
+export const RETRY_MS = 60 * 60 * 1000
+
 /** A connection as a page of the browser may be told of it: no secret, and the state it is in. */
 export interface ConnectionView {
   readonly id: string
@@ -47,6 +66,8 @@ export interface ConnectionView {
   /** Whether it is a server of this computer or a home network. */
   readonly local: boolean
   readonly models: ReadonlyArray<Pick<ModelEntry, 'id' | 'name'>>
+  /** When the service last listed the models (milliseconds since the epoch). */
+  readonly refreshedAt: number
   readonly state: ConnectionState
   /** The failure kind behind a state that is not `connected`, or an empty string. */
   readonly reason: string
@@ -57,6 +78,8 @@ export interface ModelStatus {
   readonly kind: ConnectionKind
   readonly billing: Billing
   readonly local: boolean
+  /** How many models the connection lists. */
+  readonly models: number
   readonly state: ConnectionState
   readonly reason: string
   readonly calls: number
@@ -69,16 +92,29 @@ export interface ModelStatus {
 /** Why the row of a connection is not simply working, as the registry's health reads it. */
 export type RowCondition = Pick<ConnectionCondition, 'state' | 'words' | 'since' | 'strikes'>
 
-export type AddRefusal = 'invalid' | 'too-many' | 'no-key' | 'not-kept'
+/**
+ * Why a connection was not made. `bad-key` and `check-failed` carry the words the person is told: the first says why the key cannot be used, the second
+ * is the failure kind of the service's answer to the check, with its fixed words.
+ */
+export type AddRefusal = 'invalid' | 'too-many' | 'no-key' | 'bad-key' | 'check-failed' | 'not-kept'
 
-export type AddResult = { readonly ok: true, readonly connection: ConnectionView } | { readonly ok: false, readonly reason: AddRefusal }
+export type AddResult =
+  | { readonly ok: true, readonly connection: ConnectionView }
+  | { readonly ok: false, readonly reason: AddRefusal, readonly words?: string, readonly failure?: FailureKind }
 
 export interface ModelService {
   /** Makes the provider and the row of every connection kept. Once, after the places exist. */
   start (): void
   connections (): readonly ConnectionView[]
-  /** Keeps a connection and its key. A hosted service needs a key; a server of this computer does not. */
-  add (input: NewConnection, key: string | undefined): Promise<AddResult>
+  /**
+   * Checks the service with its model list, and only if that works keeps the connection, the models it listed and the key. A hosted service needs a key;
+   * a server of this computer does not.
+   */
+  add (input: ConnectionRequest, key: string | undefined): Promise<AddResult>
+  /** Asks the service for its models again. True when the list was kept; false when it could not be asked or answered otherwise (the old list stays). */
+  refresh (id: string): Promise<boolean>
+  /** Asks again for each connection whose list is older than `REFRESH_MS` and was not tried within `RETRY_MS`. One at a time. */
+  refreshDue (): Promise<void>
   /** Removes the connection, its key, its row, its provider and its health and call record. False when it was not there, or when the key or the connection could not be removed from the disk (it is then still listed). */
   remove (id: string): Promise<boolean>
   /** The condition of the connection that stands behind the registry row `rowId`, or undefined when it works or the row is no connection's. */
@@ -99,11 +135,12 @@ export function rowOf (connection: ModelConnection): NewBuiltIn {
 export function createModelService (deps: ModelServiceDeps): ModelService {
   const { store, vault, ledger, health, runner, places } = deps
   const unbind = new Map<string, () => void>()
+  const tried = new Map<string, number>()
 
   function attach (connections: readonly ModelConnection[]): void {
     for (const connection of connections) {
       if (unbind.has(connection.id)) continue
-      places.addProvider(createModelProvider({ connection, vault, ledger, health, runner, fetchFor: deps.fetchFor, partiesOf: deps.partiesOf, now: deps.now }))
+      places.addProvider(createModelProvider({ connection, models: () => store.get(connection.id)?.models ?? connection.models, vault, ledger, health, runner, fetchFor: deps.fetchFor, partiesOf: deps.partiesOf, now: deps.now }))
       unbind.set(connection.id, places.bind(rowIdOf(connection.id), connection.id))
     }
     places.seedRows(connections.map(rowOf))
@@ -117,6 +154,7 @@ export function createModelService (deps: ModelServiceDeps): ModelService {
     runner.forget(id)
     health.forget(id)
     ledger.forget(id)
+    tried.delete(id)
   }
 
   function stateOf (connection: ModelConnection): { readonly state: ConnectionState, readonly reason: string } {
@@ -126,23 +164,51 @@ export function createModelService (deps: ModelServiceDeps): ModelService {
   }
 
   function viewOf (connection: ModelConnection): ConnectionView {
-    return { id: connection.id, kind: connection.kind, name: connection.name, billing: connection.billing, local: isLocalConnection(connection), models: connection.models.map(({ id, name }) => ({ id, name })), ...stateOf(connection) }
+    return { id: connection.id, kind: connection.kind, name: connection.name, billing: connection.billing, local: isLocalConnection(connection), models: connection.models.map(({ id, name }) => ({ id, name })), refreshedAt: connection.refreshedAt, ...stateOf(connection) }
+  }
+
+  /** The service's model list, asked through the same guarded `fetch` a call to it would use. */
+  async function listFor (connection: ModelConnection, key: string | undefined, only?: readonly string[]): Promise<Awaited<ReturnType<typeof listModels>>> {
+    return await listModels({ kind: connection.kind, baseUrl: connection.baseUrl, key, guard: guardedFetch(deps.fetchFor(connection), connection.baseUrl), catalogue: runner.catalogue(connection.kind), ...(only === undefined ? {} : { only }) })
+  }
+
+  async function refresh (id: string): Promise<boolean> {
+    const connection = store.get(id)
+    if (connection === undefined) return false
+    tried.set(id, deps.now())
+    const key = await vault.get(id)
+    if (key === undefined && !isLocalConnection(connection)) return false
+    const outcome = await listFor(connection, key)
+    // A key the service now refuses, or a balance it says is spent, is something to tell; a service that is only unreachable or busy is not.
+    if (!outcome.ok) {
+      if ((outcome.failure === 'auth' || outcome.failure === 'usage-limit') && store.get(id) !== undefined) health.failed(id, outcome.failure)
+      return false
+    }
+    return store.setModels(id, outcome.models) !== undefined
   }
 
   return {
     start: () => { attach(store.list()) },
     connections: () => store.list().map(viewOf),
     async add (input, key) {
-      const address = checkBaseUrl(input.baseUrl)
+      if (!(CONNECTION_KINDS as readonly unknown[]).includes(input.kind) || typeof input.name !== 'string' || input.name.trim() === '' || input.name.length > MAX_NAME) return { ok: false, reason: 'invalid' }
+      const address = addressFor(input.kind, input.baseUrl)
       if (!address.ok) return { ok: false, reason: 'invalid' }
-      if (!address.local && (key === undefined || key === '')) return { ok: false, reason: 'no-key' }
-      const made = store.add(input)
+      if (store.list().length >= MAX_CONNECTIONS) return { ok: false, reason: 'too-many' }
+      const secret = key?.trim()
+      if (keyNeeded(input.kind, address.local) && (secret === undefined || secret === '')) return { ok: false, reason: 'no-key' }
+      const unusable = secret === undefined || secret === '' ? undefined : keyProblem(input.kind, secret)
+      if (unusable !== undefined) return { ok: false, reason: 'bad-key', words: unusable }
+      const candidate: ModelConnection = { id: 'model-000000000000', kind: input.kind, name: input.name, baseUrl: address.url, billing: billingFor(input.kind, address.local), models: [], addedAt: deps.now(), refreshedAt: deps.now() }
+      const checked = await listFor(candidate, secret === '' ? undefined : secret, input.modelIds)
+      if (!checked.ok) return { ok: false, reason: 'check-failed', failure: checked.failure, words: FAILURE_WORDS[checked.failure] }
+      const made = store.add({ kind: candidate.kind, name: input.name, baseUrl: candidate.baseUrl, billing: candidate.billing, models: checked.models })
       if (!made.ok) return made
       const { connection } = made
-      if (key !== undefined && key !== '') {
+      if (secret !== undefined && secret !== '') {
         let kept = false
         try {
-          kept = await vault.put(connection.id, key)
+          kept = await vault.put(connection.id, secret)
         } catch {
           kept = false
         }
@@ -154,6 +220,13 @@ export function createModelService (deps: ModelServiceDeps): ModelService {
       }
       attach([connection])
       return { ok: true, connection: viewOf(connection) }
+    },
+    refresh,
+    async refreshDue () {
+      const now = deps.now()
+      for (const connection of store.list()) {
+        if (now - connection.refreshedAt >= REFRESH_MS && now - (tried.get(connection.id) ?? 0) >= RETRY_MS) await refresh(connection.id)
+      }
     },
     async remove (id) {
       if (store.get(id) === undefined) return false
@@ -190,6 +263,7 @@ export function createModelService (deps: ModelServiceDeps): ModelService {
           kind: connection.kind,
           billing: connection.billing,
           local: isLocalConnection(connection),
+          models: connection.models.length,
           ...stateOf(connection),
           calls: mine.length,
           outcomes,
