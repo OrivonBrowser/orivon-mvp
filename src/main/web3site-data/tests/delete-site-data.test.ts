@@ -9,7 +9,7 @@ import { CodePartitions, createCodeFilesForgetter, createOriginProfileForgetter 
 import { LoadChoicesStore } from '../../verifier/load-choices.js'
 import { codePartition } from '../../verifier/verifier-requests.js'
 import { createOnTheFlyChoices } from '../../integrations/on-the-fly-choices.js'
-import { accountSpecificGrantsStep, confirmedGrantsStep, deleteSiteData, integrationsStep, keptFilesStep, loadChoicesStep, modelCallsStep, onTheFlyStep, permissionsStep, walletConnectionsStep } from '../delete-site-data.js'
+import { accountSpecificGrantsStep, confirmedGrantsStep, deleteSiteData, integrationsStep, keptFilesStep, loadChoicesStep, modelCallsStep, onTheFlyStep, permissionsStep, releasedStep, walletConnectionsStep } from '../delete-site-data.js'
 import { allocateGroup, choiceFor, setSiteChoice } from '../../../wallet/address-groups.js'
 import type { TriageEdit } from '../../../wallet/address-groups.js'
 import { createAccountSpecificGrants } from '../../wallet/account-specific-grant.js'
@@ -220,7 +220,8 @@ describe('the step that forgets what a site asked the IPFS node to keep', () => 
     const forget = vi.fn(async (principal: string) => { if (principal === ORIGIN) throw new Error('the IPFS node is off') })
     const report = await deleteSiteData({ refusals: [], steps: [keptFilesStep({ principalsOf: () => [ORIGIN, INTEGRATION], forget }), step('after')] }, ORIGIN)
     error.mockRestore()
-    expect(report).toEqual({ ok: false, failed: ['files kept through IPFS'] })
+    expect(report).toEqual({ ok: false, failed: [], later: [expect.stringContaining('deleting again does not retry them')] })
+    expect(report.ok ? [] : report.later).toEqual([expect.stringContaining('Clearing Cached files under Privacy removes them, along with everything else the node keeps for other sites and integrations.')])
     expect(forget).toHaveBeenCalledTimes(2)
     expect(ran).toEqual([`after:${ORIGIN}`])
   })
@@ -343,10 +344,11 @@ describe('a site that kept files in the IPFS node, deleted and visited again', (
 })
 
 describe('integrationsStep', () => {
-  const step = (provided: readonly string[], remove: (id: string) => ReturnType<Parameters<typeof integrationsStep>[0]['remove']>): DeleteStep =>
-    integrationsStep({ providedBy: (origin) => origin === ORIGIN ? provided.map((id) => ({ id })) : [], remove })
+  /** A step over the ids `provided`, of which the person ticked `chosen` (by default every one). */
+  const step = (provided: readonly string[], remove: (id: string) => ReturnType<Parameters<typeof integrationsStep>[0]['remove']>, chosen: readonly string[] = provided): DeleteStep =>
+    integrationsStep({ providedBy: (origin) => origin === ORIGIN ? provided.map((id) => ({ id })) : [], chosen, remove })
 
-  it('removes each integration the site added, in the registry\'s order, and none of another site', async () => {
+  it('removes each integration the person ticked, in the registry\'s order, and none of another site', async () => {
     const removed: string[] = []
     const run = step([`${ORIGIN}#a`, `${ORIGIN}#b`], async (id) => { removed.push(id); return { ok: true } })
     await run.run(ORIGIN)
@@ -354,19 +356,25 @@ describe('integrationsStep', () => {
     expect(removed).toEqual([`${ORIGIN}#a`, `${ORIGIN}#b`])
   })
 
-  it('forgets the version of the site that was kept once every integration is removed, even for a site that added none', async () => {
-    const forgetKeptVersion = vi.fn()
-    const run = integrationsStep({ providedBy: (origin) => origin === ORIGIN ? [{ id: `${ORIGIN}#a` }] : [], remove: async () => ({ ok: true }), forgetKeptVersion })
+  it('removes nothing the person did not tick', async () => {
+    const removed: string[] = []
+    const run = step([`${ORIGIN}#a`, `${ORIGIN}#b`], async (id) => { removed.push(id); return { ok: true } }, [`${ORIGIN}#b`])
     await run.run(ORIGIN)
-    await run.run('https://other.example')
-    expect(forgetKeptVersion.mock.calls).toEqual([[ORIGIN], ['https://other.example']])
+    expect(removed).toEqual([`${ORIGIN}#b`])
+    removed.length = 0
+    await step([`${ORIGIN}#a`, `${ORIGIN}#b`], async (id) => { removed.push(id); return { ok: true } }, []).run(ORIGIN)
+    expect(removed).toEqual([])
   })
 
-  it('keeps the version that was kept while an integration of the site stays', async () => {
-    const forgetKeptVersion = vi.fn()
-    const run = integrationsStep({ providedBy: () => [{ id: `${ORIGIN}#a` }], remove: async () => ({ ok: false, reason: 'host-running' }), forgetKeptVersion })
-    await expect(run.run(ORIGIN)).rejects.toThrow('host-running')
-    expect(forgetKeptVersion).not.toHaveBeenCalled()
+  it('does not release anything itself: the step after it does, once the removals are over', async () => {
+    const release = vi.fn(async () => 'released' as const)
+    const order: string[] = []
+    const plan = { refusals: [], steps: [
+      integrationsStep({ providedBy: (origin) => origin === ORIGIN ? [{ id: `${ORIGIN}#a` }] : [], chosen: [`${ORIGIN}#a`], remove: async (id) => { order.push(`remove ${id}`); return { ok: true } } }),
+      releasedStep(async (origin) => { order.push(`release ${origin}`); return await release() })
+    ] }
+    expect(await deleteSiteData(plan, ORIGIN)).toEqual({ ok: true, failed: [] })
+    expect(order).toEqual([`remove ${ORIGIN}#a`, `release ${ORIGIN}`])
   })
 
   it('is named integrations, and does nothing for a site that added none', async () => {
@@ -548,5 +556,28 @@ describe('the step that forgets the calls a site made to the person\'s AI models
     const report = await deleteSiteData({ refusals: [], steps: [modelCallsStep(() => { throw new Error('disk') }), step('after')] }, ORIGIN)
     expect(report).toEqual({ ok: false, failed: ['record of calls to your AI models'] })
     expect(ran).toEqual([`after:${ORIGIN}`])
+  })
+})
+
+describe('releasedStep', () => {
+  it('asks to release the site, and is done when it was, stayed or held nothing', async () => {
+    const release = vi.fn(async (_origin: string) => 'stays' as const)
+    expect(await deleteSiteData({ refusals: [], steps: [releasedStep(release)] }, ORIGIN)).toEqual({ ok: true, failed: [] })
+    expect(release).toHaveBeenCalledExactlyOnceWith(ORIGIN)
+  })
+
+  it('is named in `later`, not in `failed`, when something stayed or the ask failed: a second Delete does not find the site', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const stuck = await deleteSiteData({ refusals: [], steps: [releasedStep(async () => 'stuck')] }, ORIGIN)
+    const rejected = await deleteSiteData({ refusals: [], steps: [releasedStep(async () => { throw new Error('disk') })] }, ORIGIN)
+    error.mockRestore()
+    for (const report of [stuck, rejected]) expect(report).toEqual({ ok: false, failed: [], later: [expect.stringContaining('next time it starts')] })
+  })
+
+  it('tells each note once, even when two steps have the same', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const report = await deleteSiteData({ refusals: [], steps: [releasedStep(async () => 'stuck'), releasedStep(async () => 'stuck')] }, ORIGIN)
+    error.mockRestore()
+    expect(report).toMatchObject({ later: [expect.any(String)] })
   })
 })

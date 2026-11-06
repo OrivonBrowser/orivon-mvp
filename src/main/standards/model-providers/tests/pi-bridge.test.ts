@@ -23,7 +23,7 @@ let connection: ModelConnection
 
 beforeAll(async () => {
   server = await startModelServer()
-  connection = { id: 'model-0123456789ab', kind: 'openai-compatible', name: 'Fixture', baseUrl: server.baseUrl, billing: 'none', addedAt: NOW,
+  connection = { id: 'model-0123456789ab', kind: 'openai-compatible', name: 'Fixture', baseUrl: server.baseUrl, billing: 'none', addedAt: NOW, refreshedAt: NOW,
     models: [{ id: 'fixture-small', name: 'Fixture small', contextTokens: 8192, outputTokens: 1024, tools: true, images: false }] }
 })
 afterAll(async () => { await server.close() })

@@ -20,13 +20,14 @@ import { readStatus } from '../facilitator-channel.js'
 import type { PaymentPorts } from './direct-transfer.js'
 import { adoptEthereum, advanceEthereum } from './ethereum-transfer.js'
 import type { EthereumDeps } from './ethereum-transfer.js'
-import type { ConfirmedLeg, LegExecutor, LegState, Payer } from './executor.js'
-import { failed, isAbsorbing, isConfirmedLeg, LegError, refuse } from './executor.js'
+import type { ConfirmedLeg, LegExecutor, LegState, Payer, SentStep } from './executor.js'
+import { createGraces, failed, isAbsorbing, isConfirmedLeg, LegError, refuse } from './executor.js'
 import type { NonceLedger } from './nonce-ledger.js'
 import { createNonceLedger } from './nonce-ledger.js'
 import { containsBytes, logsCarry, transfersTo } from './facilitator-payout.js'
 import type { EthLog, EthPort, EthReceipt } from './ports.js'
 import { PortError } from './ports.js'
+import { releaseHold } from './thorchain-ethereum.js'
 
 /** The executor id every installed facilitator's legs are stored under. */
 export const CHANNEL_EXECUTOR_ID = 'facilitator-channel'
@@ -41,6 +42,8 @@ export const POLL_MS = 3_000
 
 export interface ChannelExecutorDeps {
   readonly now: () => number
+  /** A clock a step of the wall clock cannot move (`performance.now`): the grace after a send is measured on both. */
+  readonly monotonic: () => number
   /** Whether a mainnet receipt can be proven: the built-in light client is on. */
   readonly receiptsProvable: () => boolean
   readonly portsFor: (origin: string) => Pick<PaymentPorts, 'eth' | 'sign'>
@@ -85,6 +88,8 @@ interface Run {
   readonly fees: EthFees
   readonly leg: Leg
   readonly signal: AbortSignal
+  /** Told when a step before the last goes to the network. */
+  readonly sent?: (step: SentStep) => void
 }
 
 const keyOf = (run: Run): string => `${String(run.chainId)}:${run.from.toLowerCase()}`
@@ -107,39 +112,42 @@ async function gasFor (run: Run, step: SignStep): Promise<bigint> {
   return gas > STEP_GAS_LIMIT ? STEP_GAS_LIMIT : gas
 }
 
-/** Signs one transaction under the nonce ledger and checks the bytes that came back are that transaction and no other. */
-async function signStep (run: Run, step: SignStep, gas: bigint): Promise<{ readonly raw: Uint8Array, readonly txid: string, readonly nonce: number }> {
-  const key = keyOf(run)
-  return await run.nonces.exclusive(key, async (floor) => {
-    if (run.signal.aborted) throw new LegError('unavailable', 'the payment was cancelled before it was signed')
-    const nonce = Math.max(await run.ports.eth.transactionCount(run.from, run.signal), floor)
-    const raw = await run.ports.sign.ethereum({
-      from: run.from, to: step.to, ...(step.value === 0n ? {} : { value: hexOf(step.value) }), data: step.data, nonce, gas: Number(gas),
-      maxFeePerGas: hexOf(run.fees.maxFeePerGas), maxPriorityFeePerGas: hexOf(run.fees.maxPriorityFeePerGas), chainId: run.chainId
-    }, run.payer, run.signal)
-    if (run.deps.now() >= run.leg.expiresAt) throw new LegError('refused', 'the quote ended before the signature was made')
-    const read = readSignedTransaction(raw)
-    const is = read !== null && read.chainId === run.chainId && read.nonce === nonce && read.to === step.to.toLowerCase() && read.value === step.value && read.gas === gas &&
-      read.maxFeePerGas === run.fees.maxFeePerGas && sameBytes(read.data, step.data)
-    if (!is) throw new LegError('refused', 'the signed transaction is not the one that was confirmed')
-    run.nonces.take(key, nonce)
-    return { raw, txid: read.txid, nonce }
-  })
+/** The lowest nonce free for the next signature of a sequence that holds one turn of the ledger: each signature moves it past the nonce it took. */
+interface Turn { floor: number }
+
+/** Signs one transaction at the sequence's turn of the nonce ledger and checks the bytes that came back are that transaction and no other. */
+async function signStep (run: Run, turn: Turn, step: SignStep, gas: bigint): Promise<{ readonly raw: Uint8Array, readonly txid: string, readonly nonce: number }> {
+  if (run.signal.aborted) throw new LegError('unavailable', 'the payment was cancelled before it was signed')
+  const nonce = Math.max(await run.ports.eth.transactionCount(run.from, run.signal), turn.floor)
+  const raw = await run.ports.sign.ethereum({
+    from: run.from, to: step.to, ...(step.value === 0n ? {} : { value: hexOf(step.value) }), data: step.data, nonce, gas: Number(gas),
+    maxFeePerGas: hexOf(run.fees.maxFeePerGas), maxPriorityFeePerGas: hexOf(run.fees.maxPriorityFeePerGas), chainId: run.chainId
+  }, run.payer, run.signal)
+  if (run.deps.now() >= run.leg.expiresAt) throw new LegError('refused', 'the quote ended before the signature was made')
+  const read = readSignedTransaction(raw)
+  const is = read !== null && read.chainId === run.chainId && read.nonce === nonce && read.to === step.to.toLowerCase() && read.value === step.value && read.gas === gas &&
+    read.maxFeePerGas === run.fees.maxFeePerGas && sameBytes(read.data, step.data)
+  if (!is) throw new LegError('refused', 'the signed transaction is not the one that was confirmed')
+  run.nonces.take(keyOf(run), nonce)
+  turn.floor = nonce + 1
+  return { raw, txid: read.txid, nonce }
 }
 
 /** A transaction the next one depends on: signed, sent once and waited for until a verified receipt shows it went through. */
-async function sendAndWait (run: Run, step: SignStep): Promise<void> {
+async function sendAndWait (run: Run, turn: Turn, step: SignStep): Promise<void> {
   checkTime(run)
-  const signed = await signStep(run, step, await gasFor(run, step))
+  const signed = await signStep(run, turn, step, await gasFor(run, step))
   try {
     await run.ports.eth.send(signed.raw, run.signal)
   } catch (error) {
     // A send whose outcome is not known may still be mined: the receipt decides. One the network refused, or never took, ends the payment.
     if (!(error instanceof PortError) || error.kind !== 'unknown') {
       run.nonces.release(keyOf(run), signed.nonce)
+      turn.floor = signed.nonce
       throw new LegError('unavailable', 'the network did not take a transaction the payment needs')
     }
   }
+  run.sent?.('step')
   const sleep = run.deps.sleep ?? wait
   while (!run.signal.aborted && run.deps.now() < run.leg.expiresAt) {
     const found = await run.ports.eth.receipt(signed.txid, run.chainId, run.signal).catch(() => null)
@@ -160,7 +168,7 @@ async function begin (deps: ChannelExecutorDeps, nonces: NonceLedger, facilitato
   if (leg.facilitator !== facilitator) return refuse('not a leg of this facilitator')
   if (asset === undefined || asset.kind === 'bitcoin' || asset.test || out === undefined || out.kind !== 'token' || out.test || out.chainId !== asset.chainId) return refuse('the leg is not between assets of Ethereum that can be carried out here')
   if (leg.input !== prepared.input || prepared.output < leg.output) return refuse('the prepared leg is not the one that was confirmed')
-  if (!deps.receiptsProvable()) return refuse('the payment could not be checked: the light client is off')
+  if (!deps.receiptsProvable()) return refuse('the payment could not be checked: Helios, the Ethereum light client, is off')
   const payee = readPayee(input.destination)
   if ('reason' in payee) return refuse(`the payee is not one that can be paid: ${payee.message}`)
   const memo = deps.stepsOf(facilitator, leg, input.destination)
@@ -173,18 +181,23 @@ async function begin (deps: ChannelExecutorDeps, nonces: NonceLedger, facilitato
   const from = await ports.eth.address(payer, signal)
   const fees = await ports.eth.fees(signal)
   if (!ethFeesInBounds(fees)) return refuse('the network asks a fee above what Orivon pays')
-  const run: Run = { deps, nonces, ports, payer, chainId: asset.chainId, from, fees, leg, signal }
+  const run: Run = { deps, nonces, ports, payer, chainId: asset.chainId, from, fees, leg, signal, ...(input.sent === undefined ? {} : { sent: input.sent }) }
   checkTime(run)
 
   const moved = read.steps.reduce((sum, step) => sum + step.value, 0n)
   const feeCap = STEP_GAS_ESTIMATE * BigInt(read.steps.length) * fees.maxFeePerGas
-  const [coin, held] = await Promise.all([ports.eth.balance(from, signal), asset.kind === 'token' ? ports.eth.tokenBalance(asset.token.contract, from, signal) : Promise.resolve(0n)])
-  if (asset.kind === 'token' ? held < leg.input || coin < feeCap : coin < moved + feeCap) return refuse('the paying address does not hold enough for this payment')
-
   const last = read.steps[read.steps.length - 1] as SignStep
-  for (const step of read.steps.slice(0, -1)) await sendAndWait(run, step)
-  checkTime(run)
-  const signed = await signStep(run, last, await gasFor(run, last))
+  // The steps are one turn of the ledger: a payment held unsent cannot be put between them. The quote's time and the balance a payment that went before may
+  // have spent are read at the turn, after any wait for an earlier payment from the address.
+  const signed = await nonces.exclusive(keyOf(run), async (floor) => {
+    checkTime(run)
+    const [coin, held] = await Promise.all([ports.eth.balance(from, signal), asset.kind === 'token' ? ports.eth.tokenBalance(asset.token.contract, from, signal) : Promise.resolve(0n)])
+    if (asset.kind === 'token' ? held < leg.input || coin < feeCap : coin < moved + feeCap) return refuse('the paying address does not hold enough for this payment')
+    const turn: Turn = { floor }
+    for (const step of read.steps.slice(0, -1)) await sendAndWait(run, turn, step)
+    checkTime(run)
+    return await signStep(run, turn, last, await gasFor(run, last))
+  }, signal, input.waiting)
   return {
     executor: CHANNEL_EXECUTOR_ID,
     phase: 'signed',
@@ -246,11 +259,12 @@ async function payout (deps: ChannelExecutorDeps, claims: Set<string>, facilitat
 
 /** The executor of one installed facilitator's legs. */
 export function createChannelExecutor (deps: ChannelExecutorDeps, facilitator: string): LegExecutor {
-  const nonces = deps.nonces ?? createNonceLedger()
+  const nonces = deps.nonces ?? createNonceLedger(deps.now)
   const claims = deps.claims ?? new Set<string>()
+  const graces = createGraces(deps.now, deps.monotonic)
   const ethereumFor = (origin: string): EthereumDeps => {
     const { eth, sign } = deps.portsFor(origin)
-    return { now: deps.now, testNetworks: () => false, receiptsProvable: deps.receiptsProvable, eth, sign, nonces }
+    return { now: deps.now, graces, testNetworks: () => false, receiptsProvable: deps.receiptsProvable, eth, sign, nonces }
   }
   return {
     id: CHANNEL_EXECUTOR_ID,
@@ -283,6 +297,7 @@ export function createChannelExecutor (deps: ChannelExecutorDeps, facilitator: s
     adopt: (state) => {
       adoptEthereum(nonces, state)
       if (state.payout !== undefined) claims.add(state.payout)
-    }
+    },
+    release: (state) => { if (state.executor === CHANNEL_EXECUTOR_ID) releaseHold(nonces, state, graces) }
   }
 }

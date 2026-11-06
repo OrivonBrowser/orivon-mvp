@@ -4,22 +4,14 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ElectronApplication } from 'playwright'
 import type { DevModelsHook } from '../../src/main/dev/dev-models.js'
-import type { NewConnection } from '../../src/main/standards/model-providers/connection.js'
-import type { ConnectionView } from '../../src/main/standards/model-providers/model-service.js'
+import type { AddResult, ConnectionRequest, ConnectionView } from '../../src/main/standards/model-providers/model-service.js'
 import { seam } from './install-seam-support.js'
 
 /** The placeholder key a fixture is given; a fixture checks nothing about it. */
 export const FIXTURE_KEY = 'sk-e2e-placeholder-0123456789'
 
-/** A hosted service whose only model is `model`, paid per request. */
-export const connectionTo = (baseUrl: string, model: string, over: Partial<NewConnection> = {}): NewConnection => ({
-  kind: 'openai-compatible',
-  name: 'Fixture service',
-  baseUrl,
-  billing: 'per-request',
-  models: [{ id: model, name: model, contextTokens: 8192, outputTokens: 1024, tools: true, images: false }],
-  ...over
-})
+/** A server at `baseUrl` that speaks the OpenAI-compatible format; the models it lists are the fixture's. */
+export const connectionTo = (baseUrl: string, over: Partial<ConnectionRequest> = {}): ConnectionRequest => ({ kind: 'openai-compatible', name: 'Fixture service', baseUrl, ...over })
 
 /** The environment that gives a test build a keyring that encrypts, so a key is kept as the next launch reads it. */
 export const KEYRING_ENV = { ORIVON_TEST_PASSWORD_KEYRING: '1' }
@@ -32,10 +24,15 @@ export async function hook<T> (app: ElectronApplication, method: keyof DevModels
   }, [method, args] as const) as T
 }
 
+/** Adds a connection through the hook and returns what the browser answered. */
+export async function tryConnection (app: ElectronApplication, input: ConnectionRequest, key: string | undefined): Promise<AddResult> {
+  return await hook<AddResult>(app, 'add', input, key)
+}
+
 /** Adds a connection through the hook and throws when the browser refuses it. */
-export async function addConnection (app: ElectronApplication, input: NewConnection, key: string | undefined): Promise<ConnectionView> {
-  const added = await hook<{ ok: true, connection: ConnectionView } | { ok: false, reason: string }>(app, 'add', input, key)
-  if (!added.ok) throw new Error(`the connection was refused: ${added.reason}`)
+export async function addConnection (app: ElectronApplication, input: ConnectionRequest, key: string | undefined): Promise<ConnectionView> {
+  const added = await tryConnection(app, input, key)
+  if (!added.ok) throw new Error(`the connection was refused: ${added.reason} ${added.failure ?? ''}`)
   return added.connection
 }
 

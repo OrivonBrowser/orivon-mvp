@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ARM_MS, STATUS_POLL_MS, Web3sitesPart } from '../settings/web3sites/web3sites-part.js'
-import { armedDeleteWords, dataBusyWords, deleteFailureWords, deletedWords, exportFailureWords, exportedWords, importedWords, importFailureWords, noExportWords, noFolderWords, noImportWords, openFolderFailureWords, refusedWords } from '../settings/web3sites/web3sites-model.js'
+import { ARM_CHOICES_MS, ARM_MS, STATUS_POLL_MS, Web3sitesPart } from '../settings/web3sites/web3sites-part.js'
+import { armedDeleteWords, dataBusyWords, deleteFailureWords, deletedWithFailuresWords, deleteItems, deletedWords, exportFailureWords, exportedWords, importedWords, importFailureWords, libraryWords, noExportWords, noFolderWords, noImportWords, openFolderFailureWords, refusedWords, removalOf } from '../settings/web3sites/web3sites-model.js'
 import type { SiteDataStatus, SiteRow } from '../settings/web3sites/web3sites-model.js'
 import type { OrivonInternal } from '../shared/bridge.js'
 
@@ -167,24 +167,298 @@ describe('the words of the data actions', () => {
     expect(deletedWords(SITE)).toBe('Deleted site.example: its files, browser storage, permissions and offline copy.')
     expect(deletedWords({ display: 'https://x.eth' })).toContain('x.eth')
     expect(deleteFailureWords(['permissions'])).toBe('Orivon could not delete everything: permissions. Try again.')
+    expect(deleteFailureWords([])).toBe('Orivon could not delete everything: Orivon did not answer. Try again.')
     expect(refusedWords('a tab is open')).toBe('Orivon did not delete anything: a tab is open.')
     expect(openFolderFailureWords('no such file')).toBe('Orivon could not open the folder: no such file.')
   })
 })
 
-describe('the line under an armed Delete', () => {
-  const status = (providedIntegrations: NonNullable<SiteDataStatus['providedIntegrations']>): SiteDataStatus => ({ busy: null, filesFolder: 'none', private: false, providedIntegrations })
+describe('the question of an armed Delete', () => {
+  const item = (id: string, name: string, typeWords: string): { id: string, name: string, typeWords: string } => ({ id, name, typeWords })
+  const status = (providedIntegrations: NonNullable<SiteDataStatus['providedIntegrations']>, providedExtensions: NonNullable<SiteDataStatus['providedExtensions']> = []): SiteDataStatus => ({ busy: null, filesFolder: 'none', private: false, providedIntegrations, providedExtensions })
   const site = { display: 'https://scoresite.eth' }
 
-  it('names what the site added to the browser', () => {
-    expect(armedDeleteWords(site, status([{ id: `${ORIGIN}#score`, name: 'Site score', typeWords: 'Web3 Score' }, { id: `${ORIGIN}#feed`, name: 'Site feed', typeWords: 'catalogue' }])))
-      .toBe('Press again to delete. This also removes what scoresite.eth added to your browser: Site score, Site feed.')
+  it('lists each integration and then each extension the site added, and says they stay unless ticked', () => {
+    const both = status([item(`${ORIGIN}#score`, 'Site score', 'Web3 Score')], [item('abcdefghijklmnopabcdefghijklmnop', 'Carried blocker', 'extension')])
+    expect(deleteItems(both).map((each) => [each.kind, each.name])).toEqual([['integration', 'Site score'], ['extension', 'Carried blocker']])
+    expect(armedDeleteWords(site, both)).toBe('Press again to delete. The integrations and extensions scoresite.eth added to your browser stay there unless you tick them:')
+  })
+
+  it('names the libraries of a site that added no integration or extension, since they go with it, and says nothing without any', () => {
+    const libraries = [{ id: `${ORIGIN}#adder`, name: 'Shared adder' }, { id: `${ORIGIN}#second`, name: 'Second adder' }]
+    expect(armedDeleteWords(site, { ...status([]), libraries })).toBe('Press again to delete. The libraries scoresite.eth added to your browser go with it: Shared adder, Second adder.')
+    expect(armedDeleteWords(site, { ...status([]), libraries: [] })).toBeUndefined()
+  })
+
+  it('says under the list whether the libraries of the site go, which they do once every integration listed is ticked', () => {
+    const libraries = [{ id: `${ORIGIN}#adder`, name: 'Shared adder' }]
+    const listed = { ...status([item(`${ORIGIN}#score`, 'Site score', 'Web3 Score'), item(`${ORIGIN}#feed`, 'Site feed', 'catalogue')]), libraries }
+    expect(libraryWords(site, listed, new Set([`${ORIGIN}#score`]))).toBe('Its libraries stay while an integration of scoresite.eth stays: Shared adder.')
+    expect(libraryWords(site, listed, undefined)).toBe('Its libraries stay while an integration of scoresite.eth stays: Shared adder.')
+    expect(libraryWords(site, listed, new Set([`${ORIGIN}#score`, `${ORIGIN}#feed`]))).toBe('Its libraries go too, since no integration of scoresite.eth stays: Shared adder.')
+    expect(libraryWords(site, { ...listed, libraries: [] }, new Set([`${ORIGIN}#score`, `${ORIGIN}#feed`]))).toBeUndefined()
+    expect(libraryWords(site, { ...status([]), libraries }, undefined)).toBeUndefined()
   })
 
   it('says nothing for a site that added nothing, or when the status is not known yet', () => {
     expect(armedDeleteWords(site, status([]))).toBeUndefined()
     expect(armedDeleteWords(site, { busy: null, filesFolder: 'none', private: false })).toBeUndefined()
     expect(armedDeleteWords(site, undefined)).toBeUndefined()
+  })
+
+  it('offers no Try again for what main says a second delete does not retry, and tells it in main\'s words', () => {
+    const later = 'Orivon could not remove the files, and tries again the next time it starts.'
+    expect(deleteFailureWords([], [later])).toBe(`Orivon deleted the site. ${later}`)
+    expect(deleteFailureWords([], [later])).not.toContain('Try again')
+    expect(deleteFailureWords(['permissions'], [later])).toBe(`Orivon could not delete everything: permissions. Try again. ${later}`)
+    expect(deleteFailureWords([])).toBe('Orivon could not delete everything: Orivon did not answer. Try again.')
+  })
+
+  it('words a site that left the list although a part stayed: what failed, and what main says of the rest', () => {
+    const later = 'It tries again the next time it starts.'
+    expect(deletedWithFailuresWords(SITE, [], [later])).toBe(`Deleted site.example, but not everything. ${later}`)
+    expect(deletedWithFailuresWords(SITE, ['integrations'], [later])).toBe(`Deleted site.example, but not everything. Orivon could not remove: integrations. ${later}`)
+  })
+
+  it('words what was removed with the site', () => {
+    expect(deletedWords(site, ['Site score', 'Carried blocker'])).toBe('Deleted scoresite.eth: its files, browser storage, permissions and offline copy. Removed from your browser too: Site score, Carried blocker.')
+  })
+})
+
+describe('what a Delete removed from the browser besides what was ticked', () => {
+  const item = (id: string, name: string, typeWords: string): { id: string, name: string, typeWords: string } => ({ id, name, typeWords })
+  const two = { busy: null, filesFolder: 'none', private: false, providedIntegrations: [item(`${ORIGIN}#score`, 'Site score', 'Web3 Score'), item(`${ORIGIN}#feed`, 'Site feed', 'catalogue')], providedExtensions: [], libraries: [{ id: `${ORIGIN}#adder`, name: 'Shared adder' }] } as SiteDataStatus
+
+  it('names a library with the last integration of the site that goes: when every integration listed was ticked', () => {
+    expect(removalOf(two, new Set([`${ORIGIN}#score`, `${ORIGIN}#feed`])).names).toEqual(['Site score', 'Site feed', 'Shared adder'])
+    expect(deletedWords({ display: ORIGIN }, removalOf(two, new Set([`${ORIGIN}#score`, `${ORIGIN}#feed`])).names)).toBe('Deleted site.example: its files, browser storage, permissions and offline copy. Removed from your browser too: Site score, Site feed, Shared adder.')
+  })
+
+  it('names no library while an integration of the site stays, or when nothing was ticked', () => {
+    expect(removalOf(two, new Set([`${ORIGIN}#score`])).names).toEqual(['Site score'])
+    expect(removalOf(two, new Set()).names).toEqual([])
+    expect(removalOf(two, undefined).names).toEqual([])
+  })
+
+  it('sends the ids of the libraries it showed when they go, and none while an integration stays', () => {
+    expect(removalOf(two, new Set([`${ORIGIN}#score`, `${ORIGIN}#feed`])).libraries).toEqual([`${ORIGIN}#adder`])
+    expect(removalOf(two, new Set([`${ORIGIN}#score`])).libraries).toEqual([])
+    expect(removalOf(two, undefined).libraries).toEqual([])
+    expect(removalOf({ ...two, providedIntegrations: [], providedExtensions: [] } as SiteDataStatus, undefined).libraries).toEqual([`${ORIGIN}#adder`])
+  })
+
+  it('names the library of a site whose only other item is an extension: no integration of it stays, so the library goes', () => {
+    const extensionOnly = { ...two, providedIntegrations: [], providedExtensions: [item('abcdefghijklmnopabcdefghijklmnop', 'Carried blocker', 'extension')] } as SiteDataStatus
+    expect(removalOf(extensionOnly, new Set(['abcdefghijklmnopabcdefghijklmnop'])).names).toEqual(['Shared adder', 'Carried blocker'])
+    expect(removalOf(extensionOnly, new Set()).names).toEqual(['Shared adder'])
+  })
+
+  it('names the library of a site that added nothing else, which no ticked item would take', () => {
+    const libraryOnly = { ...two, providedIntegrations: [], providedExtensions: [] } as SiteDataStatus
+    expect(removalOf(libraryOnly, undefined).names).toEqual(['Shared adder'])
+    expect(deletedWords({ display: ORIGIN }, removalOf(libraryOnly, undefined).names)).toContain('Removed from your browser too: Shared adder.')
+  })
+})
+
+describe('Web3sitesPart Delete that did not finish', () => {
+  const later = 'Orivon could not remove the libraries and files, and tries again the next time it starts.'
+
+  /** A part whose list answers with the site until `gone` is called (or the delete answered, when `leaves`), and whose delete answers `reply`. */
+  function unfinished (reply: unknown, leaves = false) {
+    let listed = true
+    const request = vi.fn(async (domain: string, command: { type: string }) => {
+      if (domain === 'apps') return { apps: listed ? [SITE] : [], identity: 'keychain' }
+      if (command.type === 'delete') { if (leaves) listed = false; return reply }
+      return { busy: null, filesFolder: 'none', private: false }
+    })
+    return { apps: new Web3sitesPart({ request } as unknown as OrivonInternal, () => {}), gone: () => { listed = false } }
+  }
+
+  async function pressTwice (apps: Web3sitesPart): Promise<void> {
+    await apps.fetch()
+    await apps.loadStatus(ORIGIN)
+    await apps.pressDelete(ORIGIN)
+    await apps.pressDelete(ORIGIN)
+  }
+
+  it('shows the words on the site\'s panel while the site is still listed, and says nothing on the list', async () => {
+    const { apps } = unfinished({ ok: false, failed: [], later: [later] })
+    await pressTwice(apps)
+    expect(apps.dataProblem.get(ORIGIN)).toBe(`Orivon deleted the site. ${later}`)
+    expect(apps.deleted.get('permissions')).toBeUndefined()
+  })
+
+  it('moves the words to the list when the site leaves it, since its panel goes with it', async () => {
+    const { apps } = unfinished({ ok: false, failed: ['integrations'], later: [later] }, true)
+    await pressTwice(apps)
+    expect(apps.deleted.get('permissions')).toBe(`Deleted site.example, but not everything. Orivon could not remove: integrations. ${later}`)
+    expect(apps.dataProblem.get(ORIGIN)).toBeUndefined()
+  })
+
+  it('forgets the delete at the first list read that still shows the site, so its leaving later does not write over a newer line', async () => {
+    const { apps, gone } = unfinished({ ok: false, failed: [], later: [later] })
+    await pressTwice(apps)
+    apps.deleted.set('permissions', 'Deleted other.example.')
+    gone()
+    await apps.fetch()
+    expect(apps.deleted.get('permissions')).toBe('Deleted other.example.')
+  })
+
+  it('does not count a list read that began before the delete was answered: the site may have left since', async () => {
+    let listed = true
+    let hold = false
+    let release: () => void = () => {}
+    const request = vi.fn(async (domain: string, command: { type: string }) => {
+      if (domain === 'apps') {
+        const answer = { apps: listed ? [SITE] : [], identity: 'keychain' }
+        if (hold) { hold = false; await new Promise<void>((resolve) => { release = resolve }) }
+        return answer
+      }
+      if (command.type === 'delete') { listed = false; return { ok: false, failed: [], later: [later] } }
+      return { busy: null, filesFolder: 'none', private: false }
+    })
+    const apps = new Web3sitesPart({ request } as unknown as OrivonInternal, () => {})
+    await apps.fetch()
+    await apps.loadStatus(ORIGIN)
+    await apps.pressDelete(ORIGIN)
+    hold = true
+    const stale = apps.fetch()
+    await Promise.resolve()
+    await apps.pressDelete(ORIGIN)
+    release()
+    await stale
+    expect(apps.deleted.get('permissions')).toBe(`Deleted site.example, but not everything. ${later}`)
+  })
+
+  it('says nothing of an unfinished delete once the site is deleted again', async () => {
+    const { apps } = unfinished({ ok: false, failed: [], later: [later] })
+    await pressTwice(apps)
+    await apps.pressDelete(ORIGIN)
+    expect(apps.dataProblem.get(ORIGIN)).toBeUndefined()
+  })
+})
+
+describe('Web3sitesPart Delete of a site that added something to the browser', () => {
+  const EXTENSION = 'abcdefghijklmnopabcdefghijklmnop'
+  const added: SiteDataStatus = {
+    busy: null,
+    filesFolder: 'none',
+    private: false,
+    providedIntegrations: [{ id: `${ORIGIN}#score`, name: 'Site score', typeWords: 'Web3 Score' }],
+    providedExtensions: [{ id: EXTENSION, name: 'Carried blocker', typeWords: 'extension' }]
+  }
+  const deletes = (request: ReturnType<typeof vi.fn>): unknown[] => request.mock.calls.filter(([domain, command]) => domain === 'web3siteData' && (command as { type: string }).type === 'delete').map(([, command]) => command)
+
+  async function armed () {
+    const made = part((command) => command.type === 'status' ? added : { ok: true, failed: [] })
+    await made.apps.fetch()
+    await made.apps.loadStatus(ORIGIN)
+    await made.apps.pressDelete(ORIGIN)
+    return made
+  }
+
+  it('removes nothing of what the site added unless it was ticked', async () => {
+    const { apps, request } = await armed()
+    await apps.pressDelete(ORIGIN)
+    expect(deletes(request)).toEqual([{ type: 'delete', origin: ORIGIN }])
+    expect(apps.deleted.get('permissions')).toBe('Deleted site.example: its files, browser storage, permissions and offline copy.')
+  })
+
+  it('sends the ticked items by kind, and says what went with the site', async () => {
+    const { apps, request } = await armed()
+    apps.tick(ORIGIN, EXTENSION, true)
+    await apps.pressDelete(ORIGIN)
+    expect(deletes(request)).toEqual([{ type: 'delete', origin: ORIGIN, remove: { integrations: [], extensions: [EXTENSION], libraries: [] } }])
+    expect(apps.deleted.get('permissions')).toBe('Deleted site.example: its files, browser storage, permissions and offline copy. Removed from your browser too: Carried blocker.')
+  })
+
+  it('drops a box that was unticked again, and forgets every tick when the Delete is armed anew', async () => {
+    const { apps, request } = await armed()
+    apps.tick(ORIGIN, `${ORIGIN}#score`, true)
+    apps.tick(ORIGIN, `${ORIGIN}#score`, false)
+    await apps.pressDelete(ORIGIN)
+    expect(deletes(request)).toEqual([{ type: 'delete', origin: ORIGIN }])
+    await apps.pressDelete(ORIGIN)
+    apps.tick(ORIGIN, EXTENSION, true)
+    vi.advanceTimersByTime(ARM_CHOICES_MS)
+    expect(apps.armedDelete).toBeNull()
+    await apps.pressDelete(ORIGIN)
+    expect(apps.ticked.get(ORIGIN)).toBeUndefined()
+  })
+
+  it('does not tick an item of a Delete that is not armed', async () => {
+    const { apps } = part(() => added)
+    await apps.fetch()
+    await apps.loadStatus(ORIGIN)
+    apps.tick(ORIGIN, EXTENSION, true)
+    expect(apps.ticked.get(ORIGIN)).toBeUndefined()
+  })
+
+  it('waits longer for the second press than a site with nothing to choose, and each tick starts the wait over', async () => {
+    const { apps } = await armed()
+    vi.advanceTimersByTime(ARM_MS)
+    expect(apps.armedDelete).toBe(ORIGIN)
+    vi.advanceTimersByTime(ARM_CHOICES_MS - ARM_MS - 1)
+    apps.tick(ORIGIN, EXTENSION, true)
+    vi.advanceTimersByTime(ARM_CHOICES_MS - 1)
+    expect(apps.armedDelete).toBe(ORIGIN)
+    vi.advanceTimersByTime(1)
+    expect(apps.armedDelete).toBeNull()
+  })
+
+  it('waits as long for a press made before the status came, once the status brings items to read', async () => {
+    let answer: (status: SiteDataStatus) => void = () => {}
+    const request = vi.fn(async (domain: string, command: { type: string }) => domain === 'apps' ? { apps: [SITE], identity: 'keychain' } : command.type === 'status' ? await new Promise<SiteDataStatus>((resolve) => { answer = resolve }) : { ok: true, failed: [] })
+    const apps = new Web3sitesPart({ request } as unknown as OrivonInternal, () => {})
+    await apps.fetch()
+    const loading = apps.loadStatus(ORIGIN)
+    await apps.pressDelete(ORIGIN)
+    expect(apps.armedDelete).toBe(ORIGIN)
+    vi.advanceTimersByTime(ARM_MS - 1)
+    answer(added)
+    await loading
+    vi.advanceTimersByTime(ARM_CHOICES_MS - 1)
+    expect(apps.armedDelete).toBe(ORIGIN)
+    vi.advanceTimersByTime(1)
+    expect(apps.armedDelete).toBeNull()
+  })
+
+  it('does not stretch the wait each time the status is read again', async () => {
+    const { apps } = await armed()
+    vi.advanceTimersByTime(ARM_CHOICES_MS - 1)
+    await apps.loadStatus(ORIGIN)
+    vi.advanceTimersByTime(1)
+    expect(apps.armedDelete).toBeNull()
+  })
+
+  it('sends the ids of the libraries it showed with the last integration that goes, and the line after names them', async () => {
+    const made = part((command) => command.type === 'status' ? { ...added, providedExtensions: [], libraries: [{ id: `${ORIGIN}#adder`, name: 'Shared adder' }] } : { ok: true, failed: [] })
+    await made.apps.fetch()
+    await made.apps.loadStatus(ORIGIN)
+    await made.apps.pressDelete(ORIGIN)
+    made.apps.tick(ORIGIN, `${ORIGIN}#score`, true)
+    await made.apps.pressDelete(ORIGIN)
+    expect(deletes(made.request)).toEqual([{ type: 'delete', origin: ORIGIN, remove: { integrations: [`${ORIGIN}#score`], extensions: [], libraries: [`${ORIGIN}#adder`] } }])
+    expect(made.apps.deleted.get('permissions')).toBe('Deleted site.example: its files, browser storage, permissions and offline copy. Removed from your browser too: Site score, Shared adder.')
+  })
+
+  it('waits as long for the second press on a site whose only line is its libraries, since there is something to read', async () => {
+    const made = part((command) => command.type === 'status' ? { busy: null, filesFolder: 'none', private: false, providedIntegrations: [], providedExtensions: [], libraries: [{ id: `${ORIGIN}#adder`, name: 'Shared adder' }] } : { ok: true, failed: [] })
+    await made.apps.fetch()
+    await made.apps.loadStatus(ORIGIN)
+    await made.apps.pressDelete(ORIGIN)
+    vi.advanceTimersByTime(ARM_MS)
+    expect(made.apps.armedDelete).toBe(ORIGIN)
+    await made.apps.pressDelete(ORIGIN)
+    expect(deletes(made.request)).toEqual([{ type: 'delete', origin: ORIGIN, remove: { integrations: [], extensions: [], libraries: [`${ORIGIN}#adder`] } }])
+  })
+
+  it('sends only the ids still among the site\'s items: an item that went since is not asked for', async () => {
+    const { apps, request } = await armed()
+    apps.tick(ORIGIN, EXTENSION, true)
+    apps.dataStatus.set(ORIGIN, { ...added, providedExtensions: [] })
+    await apps.pressDelete(ORIGIN)
+    expect(deletes(request)).toEqual([{ type: 'delete', origin: ORIGIN }])
   })
 })
 

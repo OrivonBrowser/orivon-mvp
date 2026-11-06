@@ -56,10 +56,10 @@ describe('a card that failed while switched on', () => {
 
   it('notes the light client with its state as the code, and the exit code instead when its host exited', () => {
     const failed = problems(facts({ lightClient: { view: VIEW({ state: 'failed', summary: 'Failed: no beacon server answered. Trying again in 12 s.', block: 7 }), enabled: true, forcedOff: false } }))['light-client']
-    expect(failed).toMatchObject({ area: 'light-client', summary: 'Ethereum light client: Not running.', code: 'failed' })
+    expect(failed).toMatchObject({ area: 'light-client', summary: 'Helios: Not running.', code: 'failed' })
     expect(failed?.detail).toBe('state failed: Failed: no beacon server answered. Trying again in 12 s.\nCheckpoint 2 hours old, shipped with this release.\nlast verified block 7')
     const down = problems(facts({ lightClient: { view: VIEW({ state: 'down', summary: 'The verifier is not running: the verifier host exited with code 137.' }), enabled: true, forcedOff: false } }))['light-client']
-    expect(down).toMatchObject({ summary: 'Ethereum light client: Not running.', code: 'exit-137' })
+    expect(down).toMatchObject({ summary: 'Helios: Not running.', code: 'exit-137' })
   })
 
   it('says the same words while the light client counts down or names other servers, so one failure is one note', () => {
@@ -70,7 +70,7 @@ describe('a card that failed while switched on', () => {
   it('keeps a server the person typed out of the words, which a report sends, and in the detail, which reaches only the log', () => {
     const reason = 'Failed: 192.168.1.20:8545 refused the connection; mynode.duckdns.org:8545 timed out. Trying again in 5 s.'
     const found = problems(facts({ lightClient: { view: VIEW({ state: 'failed', summary: reason }), enabled: true, forcedOff: false } }))['light-client']
-    expect(found?.summary).toBe('Ethereum light client: Not running.')
+    expect(found?.summary).toBe('Helios: Not running.')
     expect(found?.summary).not.toMatch(/8545|duckdns|192\.168/)
     expect(found?.detail).toContain('192.168.1.20:8545')
     const node = problems(facts({ ipfs: { ...FAILED_NODE, state: { state: 'failed', reason: 'configuration could not be prepared: cannot reach mynode.lan:5001' } } }))['ipfs']

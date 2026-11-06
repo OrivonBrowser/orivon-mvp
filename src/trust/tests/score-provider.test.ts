@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { SCORE_STANDARD, connectionIdOf, evaluationListsNames, findEvaluation, parseDescriptor, scoreIdOf, scoreIdOfReported, verdictToShow } from '../score-provider.js'
-import type { ProviderVerdict } from '../score-provider.js'
+import type { Evaluation, ProviderVerdict } from '../score-provider.js'
 
 const HASH = 'sha256:' + 'ab'.repeat(32)
 const CID = 'bafybeieqer67ojhi6q3eiatmrcu3r3mqjehn7hwit2satqjfnljo65fb4q'
@@ -393,5 +393,89 @@ describe('a connection bucket', () => {
     expect(connectionLookup([entry({ id: `cid:${CID}` })])).toEqual({ kind: 'none' })
     expect(connectionLookup([entry()], { subject: 'website' }).kind).toBe('malformed')
     expect(findEvaluation(bucketFile([entry()]), 'connection', '4c', HASH).kind).toBe('malformed')
+  })
+})
+
+describe('an integration bucket', () => {
+  const ID = `integration:${'ab'.repeat(32)}#swap-quotes`
+  const integrationFile = (entries: unknown[], overrides: Record<string, unknown> = {}): Record<string, unknown> => bucketFile(entries, { subject: 'integration', ...overrides })
+  const integrationLookup = (entries: unknown[], overrides: Record<string, unknown> = {}, id = ID): ReturnType<typeof findEvaluation> =>
+    findEvaluation(integrationFile(entries, overrides), 'integration', '4c', id)
+  const evaluationOf = (fields: Record<string, unknown>): Evaluation | undefined => {
+    const found = integrationLookup([entry({ id: ID, ...fields })])
+    return found.kind === 'found' ? found.evaluation : undefined
+  }
+
+  it('holds an evaluation of one integration, found by its own identifier', () => {
+    expect(integrationLookup([entry({ id: ID, name: 'Swap quotes' })])).toMatchObject({ kind: 'found', evaluation: { id: ID, name: 'Swap quotes', trustlessity: { level: 3, privacy: false } } })
+    expect(integrationLookup([entry({ id: `integration:${'cd'.repeat(32)}#swap-quotes` })])).toEqual({ kind: 'none' })
+    expect(integrationLookup([entry({ id: 'integration:builtin:ethfs' })], {}, 'integration:builtin:ethfs').kind).toBe('found')
+  })
+
+  it('is on the website scale: 1 to 4, privacy only at 4, so the level names Web2, Web2.5 or Web3 as a website\'s does', () => {
+    for (const level of [1, 2, 3, 4]) expect(evaluationOf({ trustlessity: { level } })?.trustlessity.level).toBe(level)
+    expect(evaluationOf({ trustlessity: { level: 5 } })).toBeUndefined()
+    expect(evaluationOf({ trustlessity: { level: 0 } })).toBeUndefined()
+    expect(evaluationOf({ trustlessity: { level: 3, privacy: true } })).toBeUndefined()
+    expect(evaluationOf({ trustlessity: { level: 4, privacy: true } })?.trustlessity).toEqual({ level: 4, privacy: true })
+  })
+
+  it('reads warnings and the Security level, as for a website', () => {
+    expect(evaluationOf({ warnings: [{ kind: 'malware', note: 'Sends keys away.' }, { kind: 'brand-new' }], security: { level: 2, note: 'Unaudited.' } })).toMatchObject({
+      warnings: [{ kind: 'malware', note: 'Sends keys away.' }, { kind: 'other', note: undefined }],
+      security: { level: 2, note: 'Unaudited.' }
+    })
+    expect(integrationLookup([entry({ id: ID, warnings: 'phishing' })])).toEqual({ kind: 'none' })
+    expect(integrationLookup([entry({ id: ID, security: { level: 9 } })])).toEqual({ kind: 'none' })
+  })
+
+  it('ignores names, operations and connections: an installed integration is pinned content, not a name', () => {
+    expect(evaluationOf({ names: ['a.eth'], operations: [{ name: 'Op', trustlessity: { level: 9 } }], connections: [{ name: 'RPC', trustlessity: { level: 9 } }] })).toMatchObject({ names: [], operations: [], connections: [] })
+    expect(evaluationOf({ names: ['a.eth'] })).not.toHaveProperty('namesUnusable')
+  })
+
+  it('is not the file of another subject, nor read from one', () => {
+    expect(findEvaluation(bucketFile([entry({ id: ID })]), 'integration', '4c', ID).kind).toBe('malformed')
+    expect(findEvaluation(integrationFile([entry({ id: ID })]), 'website', '4c', ID).kind).toBe('malformed')
+  })
+})
+
+describe('mark', () => {
+  const markOf = (mark: unknown, subject: 'website' | 'integration' | 'connection' | 'operation' = 'website'): unknown => {
+    const found = findEvaluation(bucketFile([entry({ mark })], { subject }), subject, '4c', HASH)
+    return found.kind === 'found' ? found.evaluation.mark : found.kind
+  }
+
+  it('is absent from an evaluation that gives none', () => {
+    expect(markOf(undefined)).toBeUndefined()
+    expect(findEvaluation(bucketFile([entry()]), 'website', '4c', HASH)).not.toHaveProperty('evaluation.mark')
+  })
+
+  it('names one of the provider\'s marks, for a website or an integration', () => {
+    expect(markOf('audited')).toBe('audited')
+    expect(markOf('a')).toBe('a')
+    expect(markOf('a' + 'b-1'.repeat(7) + 'c')).toBe('a' + 'b-1'.repeat(7) + 'c')
+    expect(markOf('audited', 'integration')).toBe('audited')
+  })
+
+  it.each([
+    ['capitals', 'Audited'],
+    ['a leading digit', '1audited'],
+    ['a leading hyphen', '-audited'],
+    ['an underscore', 'au_dited'],
+    ['past 24 characters', 'a'.repeat(25)],
+    ['nothing', ''],
+    ['a number', 3],
+    ['an object', { id: 'audited' }],
+    ['a list', ['audited']],
+    ['null', null]
+  ])('reads %s as no mark, and the verdict still stands: how a verdict is drawn is never whether it counts', (_why, mark) => {
+    expect(markOf(mark)).toBeUndefined()
+    expect(markOf(mark, 'integration')).toBeUndefined()
+  })
+
+  it('is not read from an operation or a connection evaluation', () => {
+    expect(markOf('audited', 'connection')).toBeUndefined()
+    expect(markOf('audited', 'operation')).toBeUndefined()
   })
 })

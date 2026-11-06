@@ -26,7 +26,7 @@ import { context, read } from './provider-support.js'
 const START = 1_800_000_000_000
 const ID = 'model-0123456789ab'
 const ENDPOINTS: Endpoints = { authorize: `${ISSUER}/api/accounts/authorize`, token: `${ISSUER}/api/accounts/oauth/token`, revocation: `${ISSUER}/api/accounts/oauth/revoke`, jwks: `${ISSUER}/.well-known/jwks.json` }
-const CONNECTION: ModelConnection = { id: ID, kind: PLAN_KIND, name: 'ChatGPT plan', baseUrl: PLAN_ADDRESS, billing: 'subscription', models: PLAN_MODELS.map((model) => ({ ...model })), addedAt: START }
+const CONNECTION: ModelConnection = { id: ID, kind: PLAN_KIND, name: 'ChatGPT plan', baseUrl: PLAN_ADDRESS, billing: 'subscription', models: PLAN_MODELS.map((model) => ({ ...model })), addedAt: START, refreshedAt: START }
 
 let dir: string
 let clock = START

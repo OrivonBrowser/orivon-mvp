@@ -29,6 +29,10 @@ import { createPlanSessions } from './model-providers/plan-sessions.js'
 import { OPENAI_ISSUER } from './model-providers/plan-sign-in.js'
 import type { StandardsService } from './standards-service.js'
 
+/** How often the connections are looked through for a list of models that is due to be asked for again, and how long after the start the first look is. */
+const REFRESH_CHECK_MS = 15 * 60 * 1000
+const REFRESH_FIRST_MS = 60 * 1000
+
 /** The longest a server may stay silent: a model that is loading, or reading a long prompt, sends nothing for a while. The call's own deadline still ends it. */
 const LOCAL_IDLE_MS = 300_000
 
@@ -83,6 +87,10 @@ export function installModels (ctx: SubsystemContext, standards: StandardsServic
     now: Date.now
   })
   service.start()
+  // Never per call: the lists are asked for again on a schedule the service bounds, and the timers do not keep the process alive.
+  const refresh = (): void => { void service.refreshDue().catch(() => undefined) }
+  setTimeout(refresh, REFRESH_FIRST_MS).unref()
+  setInterval(refresh, REFRESH_CHECK_MS).unref()
   standards.allowPerRequestFallback(inputs.fallbackToPerRequest)
   setModelReader(() => service.statuses())
   publishModels(ctx, service)

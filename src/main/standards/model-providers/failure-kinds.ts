@@ -41,6 +41,8 @@ const USAGE_LIMIT = [
   'out of credits',
   'used all available credits',
   'monthly spending limit',
+  'billing_not_active',
+  'account is not active',
   'usage limit'
 ]
 
@@ -67,7 +69,8 @@ const TOO_LARGE = [
   'prompt is too long',
   'maximum context length',
   'exceeds the context window',
-  'input token count exceeds',
+  'input token count',
+  'maximum number of tokens allowed',
   'reduce the length of the messages',
   'payload too large'
 ]
@@ -81,6 +84,9 @@ const MODEL_UNAVAILABLE = [
   'is not found for api version',
   'try pulling it first'
 ]
+
+/** A service that read the request and would not take it: the person's key is fine, so this is not a sign-in problem even when it wears a 403. */
+const REFUSED = ['input was flagged', 'requires moderation']
 
 const AUTH = [
   'invalid_api_key',
@@ -112,6 +118,7 @@ export function classifyFailure (evidence: FailureEvidence): FailureKind {
   if (status === 402 || mentions(text, USAGE_LIMIT)) return 'usage-limit'
   if (status === 413 || evidence.overflow === true || mentions(text, TOO_LARGE)) return 'too-large'
   if (status === 404 || mentions(text, MODEL_UNAVAILABLE)) return 'model-unavailable'
+  if (mentions(text, REFUSED)) return 'rejected'
   if (status === 401 || status === 403 || mentions(text, AUTH)) return 'auth'
   if (status === 429 || status === 529 || mentions(text, RATE_LIMIT)) return 'rate-limit'
   if (evidence.timedOut === true || status === 408 || status === 504 || mentions(text, TIMEOUT)) return 'timeout'

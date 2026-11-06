@@ -41,4 +41,21 @@ describe('the refund key a Boltz swap reserves', () => {
     expect(await reserveWith(async () => undefined)).toEqual(bare)
     expect(await reserveWith(undefined)).toEqual(bare)
   })
+
+  it('takes no address of the wallet\'s for the refund: only the key and the Account\'s name are asked for when a swap is reserved', async () => {
+    const order: string[] = []
+    const ports = { sign: { refundKey: async () => { order.push('key'); return KEY } }, chain: { tip: async () => 1 } } as unknown as BoltzPorts
+    const deps: Deps & { refundAddress: () => never } = {
+      now: () => 0,
+      network: 'mainnet',
+      swaps: { takeIndex: () => 7 } as unknown as Deps['swaps'],
+      portsFor: () => ports,
+      clientFor: () => ({}) as ReturnType<Deps['clientFor']>,
+      accountName: async () => { order.push('account'); return 'Savings' },
+      refundAddress: () => { throw new Error('a refund address is asked for when the refund falls due, never when the swap is made') }
+    }
+    boltzSource(deps).create('https://shop.example')
+    expect(await captured.deps!.refundKeys.reserve()).toEqual({ index: 7, publicKey: KEY, account: 'Savings' })
+    expect(order).toEqual(['key', 'account'])
+  })
 })

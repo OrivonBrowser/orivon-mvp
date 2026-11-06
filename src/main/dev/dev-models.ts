@@ -3,14 +3,14 @@
 // an IPC channel or a preload, and compiled out of an ordinary build: the same flag and reasoning as ./dev-grant.ts.
 // scripts/check-dev-grant-absent.mjs looks for `__orivonDevModels`.
 import type { LedgerEntry } from '../standards/model-providers/call-ledger.js'
-import type { NewConnection } from '../standards/model-providers/connection.js'
-import type { AddResult, ConnectResult, ConnectionView, ModelService, ModelStatus } from '../standards/model-providers/model-service.js'
+import type { AddResult, ConnectResult, ConnectionRequest, ConnectionView, ModelService, ModelStatus } from '../standards/model-providers/model-service.js'
 
 declare const __ORIVON_DEV_GRANT_ENABLED__: boolean | undefined
 const SEAM_ENABLED = typeof __ORIVON_DEV_GRANT_ENABLED__ !== 'undefined' && __ORIVON_DEV_GRANT_ENABLED__ === true
 
 export interface DevModelsHook {
-  add: (input: NewConnection, key: string | undefined) => Promise<AddResult>
+  add: (input: ConnectionRequest, key: string | undefined) => Promise<AddResult>
+  refresh: (id: string) => Promise<boolean>
   remove: (id: string) => Promise<boolean>
   /** Signs in with ChatGPT in a tab and keeps the plan as a connection. */
   connectChatGpt: () => Promise<ConnectResult>
@@ -31,6 +31,7 @@ export function exposeModelsForTests (service: ModelService, calls: () => readon
   if (!SEAM_ENABLED) return
   globalThis.__orivonDevModels = {
     add: async (input, key) => await service.add(input, key),
+    refresh: async (id) => await service.refresh(id),
     remove: async (id) => await service.remove(id),
     connectChatGpt: async () => await service.connectChatGpt(),
     signInAgain: async (id) => await service.signInAgain(id),

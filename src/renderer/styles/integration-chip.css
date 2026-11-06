@@ -62,7 +62,7 @@
     clip-path: inset(50%);
   }
 }
-/* At the floor the pill has no room for the level mark beside the chip (toolbar.css, the same 540px): the mark gives way
+/* At the floor the pill has no room for the level mark after the chip (toolbar.css, the same 540px): the mark gives way
    while the chip shows. */
 @container (max-width: 540px) {
   .addressbar-trailing:has(.integration-chip-btn:not([hidden])) .web3-mark { display: none; }

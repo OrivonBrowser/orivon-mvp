@@ -26,6 +26,8 @@ const KEYLESS = 'orivon-local'
 
 export interface ModelProviderDeps {
   readonly connection: ModelConnection
+  /** The models the connection lists now, when the service has listed them again since it was made; the connection's own when absent. */
+  readonly models?: () => readonly ModelEntry[]
   readonly vault: CredentialVault
   readonly ledger: CallLedger
   readonly health: ModelHealth
@@ -43,6 +45,7 @@ export function createModelProvider (deps: ModelProviderDeps): CodeProvider {
   const local = isLocalConnection(connection)
   const signsIn = connection.kind === PLAN_KIND
   const { plan } = deps
+  const listed = (): readonly ModelEntry[] => deps.models?.() ?? connection.models
 
   /** The key to make a request with, or why the connection cannot be asked now. */
   async function keyFor (): Promise<string> {
@@ -58,7 +61,7 @@ export function createModelProvider (deps: ModelProviderDeps): CodeProvider {
   }
 
   function entryFor (request: ModelRequest): ModelEntry {
-    const entry = connection.models.find((model) => model.id === (request.model ?? connection.models[0]?.id))
+    const entry = listed().find((model) => model.id === (request.model ?? listed()[0]?.id))
     if (entry === undefined) throw failureError('model-unavailable')
     return entry
   }
@@ -71,7 +74,7 @@ export function createModelProvider (deps: ModelProviderDeps): CodeProvider {
     let timedOut = false
     let outcome: LedgerOutcome = 'cancelled'
     let usage = { inputTokens: 0, outputTokens: 0 }
-    let model = request.model ?? connection.models[0]?.id ?? 'none'
+    let model = request.model ?? listed()[0]?.id ?? 'none'
     const stop = (): void => { controller.abort() }
     context.signal.addEventListener('abort', stop, { once: true })
     if (context.signal.aborted) stop()
@@ -97,7 +100,7 @@ export function createModelProvider (deps: ModelProviderDeps): CodeProvider {
         throw fail('invalid', unfit)
       }
       const apiKey = await keyFor()
-      mapped = mapPiEvents(deps.runner.stream({ connection, entry, apiKey, request, fetch: guard.fetch, signal: controller.signal }), controller.signal)
+      mapped = mapPiEvents(deps.runner.stream({ connection: { ...connection, models: listed() }, entry, apiKey, request, fetch: guard.fetch, signal: controller.signal }), controller.signal)
       for (;;) {
         const step = await mapped.next()
         if (step.done === true) {
@@ -144,7 +147,7 @@ export function createModelProvider (deps: ModelProviderDeps): CodeProvider {
     async call (_code, fn, args, context) {
       if (fn === 'models') {
         await keyFor()
-        return connection.models.map((model) => ({ ...model }))
+        return listed().map((model) => ({ ...model }))
       }
       if (fn === 'respond') return respond(args[0] as ModelRequest, context)
       throw fail('invalid', `${fn} is not a function of this provider`)

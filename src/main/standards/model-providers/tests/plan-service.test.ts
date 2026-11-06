@@ -101,7 +101,7 @@ describe('connecting the plan', () => {
     const none = rig({ plan: false })
     expect(await none.service.connectChatGpt()).toEqual({ ok: false, reason: 'unavailable' })
     const r = rig()
-    expect(await r.service.add({ kind: PLAN_KIND, name: 'ChatGPT plan', baseUrl: PLAN_ADDRESS, billing: 'subscription', models: PLAN_MODELS.map((model) => ({ ...model })) }, 'sk-a-key')).toEqual({ ok: false, reason: 'invalid' })
+    expect(await r.service.add({ kind: PLAN_KIND, name: 'ChatGPT plan' }, 'sk-a-key')).toEqual({ ok: false, reason: 'invalid' })
     expect(r.service.connections()).toEqual([])
   })
 

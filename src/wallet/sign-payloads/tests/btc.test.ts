@@ -131,6 +131,76 @@ describe('signing the inputs of a PSBT that are the signer own', () => {
   })
 })
 
+describe('signing the coins of an own address that a request names beside its index', () => {
+  const refundCoin = (index: number, extra: Partial<Parameters<typeof buildPsbt>[0][number]> = {}) => ownP2wpkh(index, extra)
+  const named = (bytes: Uint8Array, ownIndexes: unknown, path = BIP84(0)): SignRequest => ({ ...psbtRequest(bytes, path), ownIndexes } as SignRequest)
+  const spendOf = (inputs: Parameters<typeof buildPsbt>[0]): Uint8Array => buildPsbt(inputs, [{ script: destination, amount: 90_000n }]).bytes
+
+  it('signs a coin at a receive index the request names, with the key it derives there, and the coin of the index it was asked for beside it', () => {
+    const bytes = spendOf([ownP2wpkh(0), refundCoin(7)])
+    const signed = resultOf(signBtcPayload(named(bytes, [7]), signerWith()))
+    expect(signed.getInput(0).finalScriptWitness).toBeDefined()
+    const [, publicKey] = signed.getInput(1).finalScriptWitness ?? []
+    expect(hex.encode(publicKey ?? new Uint8Array())).toBe(hex.encode(publicKeyAt(BIP84(7))))
+  })
+
+  it('signs a taproot coin at a named index by the key path', () => {
+    const coin = { script: ownScript(BIP86(7), 'p2tr'), amount: 100_000n, proof: true, path: BIP86(7), kind: 'p2tr' as const }
+    const bytes = spendOf([coin])
+    expect(signBtcPayload({ scheme: SCHNORR_SCHEME, path: BIP86(0), payloadType: BTC_PSBT, payload: bytes, context: CONTEXT, ownIndexes: [7] } as SignRequest, signerWith()).ok).toBe(true)
+    expect(signBtcPayload({ scheme: SCHNORR_SCHEME, path: BIP86(0), payloadType: BTC_PSBT, payload: bytes, context: CONTEXT } as SignRequest, signerWith())).toEqual({ ok: false, reason: 'nothing-to-sign' })
+  })
+
+  it('leaves the coin unsigned when the request names no index, another index, or the same index on the change chain', () => {
+    const bytes = spendOf([refundCoin(7)])
+    expect(signBtcPayload(psbtRequest(bytes), signerWith())).toEqual({ ok: false, reason: 'nothing-to-sign' })
+    expect(signBtcPayload(named(bytes, []), signerWith())).toEqual({ ok: false, reason: 'nothing-to-sign' })
+    expect(signBtcPayload(named(bytes, [8, 9]), signerWith())).toEqual({ ok: false, reason: 'nothing-to-sign' })
+    const change = spendOf([refundCoin(7, { path: BIP84(7, 1), script: ownScript(BIP84(7, 1), 'p2wpkh') })])
+    expect(signBtcPayload(named(change, [7]), signerWith())).toEqual({ ok: false, reason: 'nothing-to-sign' })
+  })
+
+  it('derives the key at the named index and signs only when it is the key the input names and pays to', () => {
+    const stranger = spendOf([{ ...refundCoin(7), script: ownScript(BIP84(500), 'p2wpkh') }])
+    expect(signBtcPayload(named(stranger, [7]), signerWith())).toEqual({ ok: false, reason: 'nothing-to-sign' })
+    const wrongKey = spendOf([refundCoin(7, { namedKey: publicKeyAt(BIP84(9)) })])
+    expect(signBtcPayload(named(wrongKey, [7]), signerWith())).toEqual({ ok: false, reason: 'nothing-to-sign' })
+    const foreign = spendOf([refundCoin(7, { fingerprint: 0xdeadbeef })])
+    expect(signBtcPayload(named(foreign, [7]), signerWith())).toEqual({ ok: false, reason: 'nothing-to-sign' })
+  })
+
+  it('stays inside the account and the coin of the request', () => {
+    const otherAccount = `m/84'/0'/1'/0/7`
+    const account = spendOf([{ script: ownScript(otherAccount, 'p2wpkh'), amount: 100_000n, proof: true, path: otherAccount, kind: 'p2wpkh' }])
+    expect(signBtcPayload(named(account, [7]), signerWith())).toEqual({ ok: false, reason: 'nothing-to-sign' })
+    const testnet = spendOf([refundCoin(7, { path: BIP84(7, 0, 1), script: ownScript(BIP84(7, 0, 1), 'p2wpkh') })])
+    expect(signBtcPayload(named(testnet, [7]), signerWith())).toEqual({ ok: false, reason: 'nothing-to-sign' })
+  })
+
+  it.each([
+    ['a value that is not a list', 7],
+    ['an index below zero', [-1]],
+    ['a fraction', [1.5]],
+    ['an index in the hardened range', [2 ** 31]],
+    ['a word', ['7']],
+    ['more indexes than a wallet keeps', Array.from({ length: 101 }, (_, at) => at)]
+  ])('refuses the whole request for %s', (_label, ownIndexes) => {
+    const bytes = spendOf([ownP2wpkh(0), refundCoin(7)])
+    expect(signBtcPayload(named(bytes, ownIndexes), signerWith())).toEqual({ ok: false, reason: 'path' })
+  })
+
+  it('zeroes every key it derived at a named index, whether it signed or refused', () => {
+    const signed = signerWith()
+    signBtcPayload(named(spendOf([refundCoin(7)]), [7]), signed)
+    const refused = signerWith()
+    signBtcPayload(named(spendOf([{ ...refundCoin(7), script: ownScript(BIP84(500), 'p2wpkh') }]), [7]), refused)
+    for (const keys of [signed.handed, refused.handed]) {
+      expect(keys.length).toBeGreaterThan(0)
+      for (const key of keys) expect([...key].every((byte) => byte === 0)).toBe(true)
+    }
+  })
+})
+
 describe('what it refuses to sign', () => {
   it('refuses a segwit v0 input whose amount nothing proves', () => {
     const built = buildPsbt([ownP2wpkh(0, { proof: false })], [{ script: destination, amount: 90_000n }])

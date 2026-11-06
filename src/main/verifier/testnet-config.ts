@@ -65,7 +65,7 @@ export async function ethTestnetsConfig ({ switchedOff, seam, nowSeconds, shippe
     : Object.fromEntries(await Promise.all(ETH_TEST_NETWORKS.map(async (network) => [network, await freshCheckpoint(network, get, nowSeconds)] as const)))
   for (const network of ETH_TEST_NETWORKS) {
     if (switchedOff) {
-      off[network] = 'the Ethereum light client is switched off, so no test network can be read'
+      off[network] = 'Helios, the Ethereum light client, is switched off, so no test network can be read'
       continue
     }
     const choice = chooseTestnetCheckpoint(network, (fetched as Partial<Record<EthTestNetwork, StoredCheckpoint>>)[network], nowSeconds, shipped)

@@ -1,6 +1,8 @@
 // The model library ships more than this browser uses: sign-in flows, a catalogue of every vendor, and two providers that present another program's
 // client id to a service. What the main process is built from must carry none of that. This builds the bridge the way the main process is built
-// and looks for the marks of each.
+// and looks for the marks of each. The library's Anthropic adapter holds one more thing: the words it sends as the Claude Code program when the key
+// it is given is that program's sign-in token. They are in the bundle once, inside that adapter; the bridge refuses such a token before the adapter
+// is reached (`pi-bridge-kinds.test.ts` shows no request leaves for it, and none of an ordinary key's carries them).
 import { readdirSync, readFileSync } from 'node:fs'
 import { isBuiltin } from 'node:module'
 import { join } from 'node:path'
@@ -13,9 +15,10 @@ const HERE = join(import.meta.dirname, '..')
 const MARKS: ReadonlyArray<readonly [string, string]> = [
   ['the Anthropic sign-in (another program\'s client id)', 'OWQxYzI1MGEtZTYxYi00NGQ5LTg4ZWQtNTk0NGQxOTYyZjVl'],
   ['the Anthropic sign-in address', 'platform.claude.com/v1/oauth/token'],
-  ['the legacy Codex provider', 'chatgpt.com/backend-api'],
-  ['the Claude Code identity', "You are Claude Code, Anthropic's official CLI for Claude."]
+  ['the legacy Codex provider', 'chatgpt.com/backend-api']
 ]
+const CLAUDE_CODE_IDENTITY = "You are Claude Code, Anthropic's official CLI for Claude."
+const OCCURRENCES = (text: string, mark: string): number => text.split(mark).length - 1
 
 interface Chunk {
   readonly entry: boolean
@@ -38,19 +41,31 @@ describe('what the main process carries of the model library', () => {
     expect(await bundled()).not.toContain(mark)
   })
 
-  it('carries the OpenAI-compatible API it speaks', { timeout: 180_000 }, async () => {
-    expect(await bundled()).toContain('chat.completions')
+  it('carries the Claude Code identity once only: the Anthropic adapter\'s branch for that program\'s sign-in token', { timeout: 180_000 }, async () => {
+    expect(OCCURRENCES(await bundled(), CLAUDE_CODE_IDENTITY)).toBe(1)
   })
 
-  it('carries the Responses API the ChatGPT plan speaks', { timeout: 180_000 }, async () => {
-    expect(await bundled()).toContain('responses.create')
+  it('carries the three APIs it speaks', { timeout: 180_000 }, async () => {
+    const bundle = await bundled()
+    expect(bundle).toContain('chat.completions')
+    expect(bundle).toContain('/responses')
+    expect(bundle).toContain('/v1/messages')
   })
 
-  it('imports nothing of the library but its core and the two APIs it speaks, from one file', () => {
+  it('imports nothing of the library but its core, the three APIs and the catalogues of the models, from one file', () => {
     const importers = readdirSync(HERE).filter((name) => name.endsWith('.ts')).filter((name) => /(?:from|import\()\s*'@earendil-works\//.test(readFileSync(join(HERE, name), 'utf8')))
     expect(importers).toEqual(['pi-bridge.ts'])
     const specifiers = [...readFileSync(join(HERE, 'pi-bridge.ts'), 'utf8').matchAll(/(?:from|import\()\s*'(@earendil-works\/[^']+)'/g)].map((match) => match[1])
-    expect(new Set(specifiers)).toEqual(new Set(['@earendil-works/pi-ai', '@earendil-works/pi-ai/api/openai-completions.lazy', '@earendil-works/pi-ai/api/openai-responses.lazy']))
+    expect(new Set(specifiers)).toEqual(new Set([
+      '@earendil-works/pi-ai',
+      '@earendil-works/pi-ai/api/anthropic-messages.lazy',
+      '@earendil-works/pi-ai/api/openai-completions.lazy',
+      '@earendil-works/pi-ai/api/openai-responses.lazy',
+      '@earendil-works/pi-ai/providers/anthropic.models',
+      '@earendil-works/pi-ai/providers/google.models',
+      '@earendil-works/pi-ai/providers/openai.models',
+      '@earendil-works/pi-ai/providers/xai.models'
+    ]))
   })
 
   it('keeps the library out of the chunk the main process starts from, so it is read when a connection is first asked', { timeout: 180_000 }, async () => {

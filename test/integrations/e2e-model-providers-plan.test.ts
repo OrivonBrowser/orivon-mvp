@@ -52,7 +52,7 @@ beforeAll(async () => {
       `--ignore-certificate-errors-spki-list=${certificate.spki}`
     ]
   })
-  perRequest = await addConnection(run.app, connectionTo(paid.baseUrl, 'fixture-small'), FIXTURE_KEY)
+  perRequest = await addConnection(run.app, connectionTo(paid.baseUrl), FIXTURE_KEY)
   await placeFirst(run.app, perRequest.id)
   asker = await run.consumer('model-asker')
 }, 300_000)
