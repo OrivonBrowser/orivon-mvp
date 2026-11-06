@@ -4,7 +4,7 @@ import { hex } from '@scure/base'
 import { Transaction } from '@scure/btc-signer'
 import { decodeAddress, dustLimit, encodeAddress, inputVBytes, outputVBytes, scriptKind, scriptOfKey, xOnlyOf, type BtcNetwork } from './btc-address.js'
 import { btcPath, KIND_OF_PURPOSE, parseBtcPath, readOwnIndexes, schemeOfPurpose, type BtcPath } from './btc-paths.js'
-import { selectCoins } from './coin-select.js'
+import { selectCoins, type Selection } from './coin-select.js'
 import { attachProof, MAX_PSBT_INPUTS, MAX_PSBT_OUTPUTS, pathSegments } from './psbt-inspect.js'
 
 /**
@@ -53,6 +53,33 @@ export function buildableCoins<T extends Pick<CoinArg, 'txid' | 'index' | 'sats'
     kept.push(coin)
   }
   return kept
+}
+
+/** What a build asks of coin selection. The planner's reserve for a payment's network fee is this same call, so a route is offered exactly when a build of it would be funded. */
+export interface SpendParams {
+  /** Satoshis of each coin offered; all sit at addresses of `kind`. */
+  readonly sats: readonly number[]
+  readonly kind: 'p2wpkh' | 'p2tr'
+  /** What the recipients receive, in total. */
+  readonly targetSats: number
+  readonly feeRate: number
+  /** The scripts of every output but the change. */
+  readonly outputScripts: readonly Uint8Array[]
+  /** The script the change would go to. */
+  readonly changeScript: Uint8Array
+}
+
+/** The selection a build makes of `params.sats`: which coins, the fee and the change, or why none can pay. */
+export function selectSpend (params: SpendParams): Selection {
+  return selectCoins({
+    candidates: params.sats.map((sats) => ({ sats, inputVBytes: inputVBytes(params.kind) })),
+    targetSats: params.targetSats,
+    feeRate: params.feeRate,
+    baseVBytes: BASE_VBYTES + params.outputScripts.reduce((sum, script) => sum + outputVBytes(script), 0),
+    changeVBytes: outputVBytes(params.changeScript),
+    dustSats: dustLimit(params.changeScript),
+    maxInputs: MAX_PSBT_INPUTS
+  })
 }
 
 export interface RecipientArg { readonly script: Uint8Array, readonly amount: bigint }
@@ -170,15 +197,7 @@ export async function buildTransaction (input: BuildInput, fromPath: string, net
   }
   if (coins === null) return refuse('bad-arguments')
 
-  const selection = selectCoins({
-    candidates: coins.map((own) => ({ sats: own.coin.sats, inputVBytes: inputVBytes(kind) })),
-    targetSats: Number(target),
-    feeRate: input.feeRate,
-    baseVBytes: BASE_VBYTES + outputScripts.reduce((sum, script) => sum + outputVBytes(script), 0),
-    changeVBytes: outputVBytes(changeScript),
-    dustSats: dustLimit(changeScript),
-    maxInputs: MAX_PSBT_INPUTS
-  })
+  const selection = selectSpend({ sats: coins.map((own) => own.coin.sats), kind, targetSats: Number(target), feeRate: input.feeRate, outputScripts, changeScript })
   if (!selection.ok) return refuse(selection.reason === 'insufficient' ? 'insufficient' : 'bad-arguments')
 
   try {

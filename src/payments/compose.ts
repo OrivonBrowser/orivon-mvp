@@ -3,6 +3,7 @@ import { checkQuotedLeg, DROP_REASONS } from './check-quote.js'
 import type { FacilitatorQuoter } from './facilitator.js'
 import type { AssetRef, Holding, Leg, LegRequest, PaymentAsk, Route, SupportedAsset } from './types.js'
 import { assetKey, paymentTypeOf, sameAsset } from './types.js'
+import { fundingOf } from './network-fee.js'
 import { parseUnits } from './units.js'
 import { weakestLeg } from './weakest-leg.js'
 
@@ -44,6 +45,8 @@ export interface ComposeResult {
   /** The call cap stopped some requests from being asked. */
   readonly capped: boolean
   readonly refused: readonly { readonly asset: AssetRef; readonly reason: AcceptRefusal }[]
+  /** The assets a route would leave from that the person holds enough of for its input and not for the network fee on top: routes held back for the fee, of assets no other route is offered from. */
+  readonly feeShort: readonly AssetRef[]
   readonly dropped: Readonly<Record<DropReason, number>>
 }
 
@@ -200,17 +203,23 @@ export async function composeRoutes(input: ComposeInput): Promise<ComposeResult>
   }
 
   const byId = new Map<string, Route>()
+  const offeredFrom = new Set<string>()
+  const heldBack = new Map<string, AssetRef>()
   for (const node of nodes) {
     const head = node.legs[0]
     if (head === undefined) continue
     const paymentType = paymentTypeOf(head.from)
-    const funded = input.holdings.some((holding) => sameAsset(holding.asset, head.from) && holding.balance >= head.input)
-    if (paymentType === undefined || !funded) continue
+    if (paymentType === undefined) continue
+    const funding = fundingOf(head, input.holdings)
+    if (funding === 'fee') heldBack.set(assetKey(head.from), head.from)
+    if (funding !== 'funded') continue
+    offeredFrom.add(assetKey(head.from))
     const route = buildRoute(node.legs, paymentType)
     byId.set(route.id, route)
   }
   const routes = [...byId.values()].sort(input.order ?? defaultOrder).slice(0, MAX_ROUTES)
-  return { routes, calls, capped, refused, dropped }
+  const feeShort = [...heldBack].filter(([key]) => !offeredFrom.has(key)).map(([, asset]) => asset)
+  return { routes, calls, capped, refused, feeShort, dropped }
 }
 
 /** Routes whose earliest leg has not expired. */

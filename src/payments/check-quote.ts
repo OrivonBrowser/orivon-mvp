@@ -1,5 +1,6 @@
 import type { FacilitatorQuoter } from './facilitator.js'
-import type { AssetRef, Duration, Leg, LegFee, LegRequest, Stopper } from './types.js'
+import { btcRateInBounds } from './fees.js'
+import type { AssetRef, Duration, Leg, LegFee, LegRequest, NetworkCost, Stopper } from './types.js'
 import { CUSTODIES, MECHANISMS, STOPPERS, sameAsset } from './types.js'
 import { isUnits, MAX_UNITS } from './units.js'
 
@@ -42,6 +43,16 @@ export function readFee(value: unknown): LegFee | undefined {
   return feeAsset !== undefined && typeof amount === 'bigint' && amount >= 0n && amount <= MAX_UNITS ? { asset: feeAsset, amount } : undefined
 }
 
+/** What a quoter says the network charges on top of the input; `null` when it says something that is not a cost, `undefined` when it says nothing. The rate is held to the bound a Bitcoin payment is built under. */
+export function readNetworkCost(value: unknown): NetworkCost | null | undefined {
+  if (value === undefined) return undefined
+  if (typeof value !== 'object' || value === null) return null
+  const { kind, asset, amount, rate } = value as Record<string, unknown>
+  if (kind === 'bitcoin') return btcRateInBounds(rate as number) ? { kind, rate: rate as number } : null
+  const gasAsset = readAsset(asset)
+  return kind === 'gas' && gasAsset !== undefined && typeof amount === 'bigint' && amount >= 0n && amount <= MAX_UNITS ? { kind, asset: gasAsset, amount } : null
+}
+
 export function readDuration(value: unknown): Duration | undefined {
   if (typeof value !== 'object' || value === null) return undefined
   const { expected, worst } = value as Record<string, unknown>
@@ -81,12 +92,14 @@ export function checkQuotedLeg(raw: unknown, request: LegRequest, quoter: Facili
     const custody = answer['custody']
     const whoCanStop = readStoppers(answer['whoCanStop'])
     const ifItFails = readText(answer['ifItFails'], MAX_TEXT)
+    const network = readNetworkCost(answer['network'])
     const timelock = answer['timelockBlocks']
     const rate = answer['rate']
     const protocol = answer['protocol']
     const target = answer['target']
     if (fee === undefined || duration === undefined || whoCanStop === undefined || ifItFails === undefined) return drop('malformed')
     if (typeof custody !== 'string' || !CUSTODIES.includes(custody as never)) return drop('malformed')
+    if (network === null) return drop('malformed')
     if (timelock !== undefined && !(typeof timelock === 'number' && Number.isSafeInteger(timelock) && timelock >= 0 && timelock <= MAX_TIMELOCK_BLOCKS)) return drop('malformed')
     if (rate !== undefined && readText(rate, MAX_SHORT_TEXT) === undefined) return drop('malformed')
     if (protocol !== undefined && (readText(protocol, MAX_SHORT_TEXT) === undefined || protocol === '' || !PROTOCOL_MECHANISMS.includes(mechanism))) return drop('malformed')
@@ -99,6 +112,7 @@ export function checkQuotedLeg(raw: unknown, request: LegRequest, quoter: Facili
       input,
       output,
       fee,
+      ...(network === undefined ? {} : { network }),
       ...(rate === undefined ? {} : { rate: rate as string }),
       expiresAt: Math.min(expiresAt, now + limits.maxQuoteLifetimeMs),
       duration,
