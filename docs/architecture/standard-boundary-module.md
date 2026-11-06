@@ -338,8 +338,9 @@ your Ethereum node...".
 **Names and namespaces.** `NAMES_0_1` is routed by its `name` argument: the registry's routing key is the
 name itself, and the router reads the namespace (`.eth`, `.sol`, and others) from the name's last label. A
 result holds the owner's default record (null when there is none), up to 16 other records of type
-`contentHash`, `ipfs`, `bzz`, `arw`, `magnet`, `https`, `http` or `ddoc`, and the provenance: who answered,
-whether the answer was proven and, when it was, at which block. The `ddoc` type carries the `content.ddoc`
+`contentHash`, `ipfs`, `bzz`, `arw`, `magnet`, `ethfs`, `https`, `http` or `ddoc`, and the provenance: who answered,
+whether the answer was proven and, when it was, at which block. The `ethfs` type carries the `content.ethfs` key of
+an ENS name, written as `eth://` and the pointer of the file. The `ddoc` type carries the `content.ddoc`
 key of an ENS name and the `DDOC=` TXT value of a DNS name.
 
 ## Built-in providers

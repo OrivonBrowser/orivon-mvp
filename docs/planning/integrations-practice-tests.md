@@ -6276,3 +6276,18 @@ PT-IX-10-1  The Web3, Web2.5, Web2 and Web? marks on the rows and pages of Setti
   Evidence:  A screenshot of a list and of an integration's page in each theme on each system, and the tooltip of a judged and of an unjudged row
   Status:    open
 ````
+
+### IXF-13a A name's content.ethfs record is listed to a site that looks the name up, and a folder is stored only under names the EthFS site reads back
+
+````
+PT-IXF-13a-1  A site that looks up a name whose only record is content.ethfs is told that record, through the real light client, on Windows and macOS
+  Added:     2026-11-06, IXF-13a, branch wip/int-IXF-13a
+  Check:     That NAMES_0_1.resolve of a `.eth` name that has the text record `content.ethfs` set to `eth://0x<pointer>` and no contenthash answers no ownerDefault and one entry in records, of type ethfs, whose value is that same `eth://` address, with a provenance that names Helios and says it was proven.
+  Why here:  The unit tests feed the answer from a fixture record; only a name on mainnet shows that the text record the real Universal Resolver returns reaches the page as the one listed record, with the node that proved it.
+  Setup:     A real build of this branch on a Windows and a macOS computer, each with a fresh profile, internet reachable and Helios on and synced; a `.eth` name the tester owns whose only record is `content.ethfs` = `eth://0x<pointer>` (set in the ENS app; the pointer of any file already stored in EthFS); a local test page served over loopback that calls orivon.use(['NAMES_0_1']), then handle.resolve with the name, and shows the JSON it gets.
+  Steps:     1. Open the test page and answer the question with Allow on this site. 2. Read the JSON the page shows. 3. Open the same name in the address bar. 4. In the ENS app add an IPFS contenthash to the name, reload the test page and read the JSON again.
+  Expected:  Step 2: ownerDefault is null, records holds one entry `{ type: "ethfs", value: "eth://0x<pointer>" }`, and provenance reads `{ by: "Helios", proven: true, block: N }`. Step 3: the page the file holds opens, loaded from the record. Step 4: ownerDefault holds the `ipfs://` address and records still holds the ethfs entry.
+  Failure:   records empty while step 3 loads the page: the listing drops the type. A type other than ethfs, or a value that is not the `eth://` address written in lower case: the pointer was not written as an address. proven false with Helios synced: another source answered.
+  Evidence:  The JSON of steps 2 and 4 on each system
+  Status:    open
+````
