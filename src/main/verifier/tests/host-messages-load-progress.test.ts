@@ -1,0 +1,158 @@
+import { describe, expect, it } from 'vitest'
+import { isFromHost } from '../host-messages.js'
+import { LoadProgress, MAX_LOAD_STEPS, MAX_STEP_BY, MAX_STEP_DETAIL, MAX_STEP_LABEL } from '../../../protocols/resolution/progress.js'
+import type { LoadStage, LoadStep } from '../../../protocols/resolution/progress.js'
+
+const NAME: LoadStep = { stage: 'name', by: 'ENS', label: 'Finding where vitalik.eth points', state: 'done', detail: 'Found 2 records: IPFS, Swarm', startedMs: 0, endedMs: 812 }
+const CONTENT: LoadStep = { stage: 'content', by: "IPFS Orivon's IPFS node", label: 'Loading the content', state: 'running', detail: '3 blocks checked, 120 KB', fraction: 0.4, startedMs: 812, limitMs: 6200 }
+
+/** A message as the host posts it, `steps` over the design's two-step example. */
+const message = (steps: object = {}, rest: object = {}): Record<string, unknown> =>
+  ({ type: 'load-progress', host: 'vitalik.eth', partition: 'https://vitalik.eth', steps: { startedAt: 1_700_000_000_000, steps: [NAME, CONTENT], ...steps }, ...rest })
+
+const withStep = (step: Partial<Record<keyof LoadStep, unknown>>, index = 1): Record<string, unknown> =>
+  message({ steps: [NAME, { ...CONTENT, ...step }].slice(0, index + 1) })
+
+describe('isFromHost load-progress', () => {
+  it('accepts the design example', () => {
+    expect(isFromHost(message())).toBe(true)
+  })
+
+  it('accepts a load that ended, steps in every state, and a count of folded steps', () => {
+    const asking = { stage: 'content', by: 'Web server', label: 'Loading the content', state: 'asking', detail: 'waiting for your answer', startedMs: 900 }
+    const failed = { stage: 'content', by: 'IPFS gateways', label: 'Loading the content', state: 'failed', detail: 'did not answer within 6.2 s', startedMs: 812, endedMs: 7012 }
+    const skipped = { stage: 'page', by: 'Orivon', label: 'Fetching /', state: 'skipped', startedMs: 7100, endedMs: 7100 }
+    expect(isFromHost(message({ steps: [NAME, failed, asking, skipped], folded: 3, ended: 'failed' }))).toBe(true)
+    expect(isFromHost(message({ steps: [], ended: 'loaded' }))).toBe(true)
+  })
+
+  it('accepts a host that is an address and a partition that is an origin', () => {
+    expect(isFromHost(message({}, { host: 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi.ipfs.orivon', partition: 'https://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi.ipfs.orivon' }))).toBe(true)
+  })
+
+  it('refuses a list of more than 24 steps and accepts one of exactly 24', () => {
+    const step = (index: number): LoadStep => ({ ...CONTENT, state: 'done', endedMs: 900 + index, startedMs: 800 + index })
+    expect(isFromHost(message({ steps: Array.from({ length: MAX_LOAD_STEPS }, (_, index) => step(index)) }))).toBe(true)
+    expect(isFromHost(message({ steps: Array.from({ length: MAX_LOAD_STEPS + 1 }, (_, index) => step(index)) }))).toBe(false)
+  })
+
+  it('refuses a detail of 101 characters and accepts one of 100', () => {
+    expect(isFromHost(withStep({ detail: 'x'.repeat(MAX_STEP_DETAIL) }))).toBe(true)
+    expect(isFromHost(withStep({ detail: 'x'.repeat(MAX_STEP_DETAIL + 1) }))).toBe(false)
+  })
+
+  it('refuses a by and a label over their limits, and empty ones', () => {
+    expect(isFromHost(withStep({ by: 'x'.repeat(MAX_STEP_BY) }))).toBe(true)
+    expect(isFromHost(withStep({ by: 'x'.repeat(MAX_STEP_BY + 1) }))).toBe(false)
+    expect(isFromHost(withStep({ label: 'x'.repeat(MAX_STEP_LABEL) }))).toBe(true)
+    expect(isFromHost(withStep({ label: 'x'.repeat(MAX_STEP_LABEL + 1) }))).toBe(false)
+    expect(isFromHost(withStep({ by: '' }))).toBe(false)
+    expect(isFromHost(withStep({ label: '' }))).toBe(false)
+    expect(isFromHost(withStep({ detail: '' }))).toBe(false)
+  })
+
+  it('refuses a stage that comes after a later one, and a stage that does not exist', () => {
+    const page: LoadStep = { stage: 'page', by: 'Orivon', label: 'Fetching /', state: 'running', startedMs: 900 }
+    expect(isFromHost(message({ steps: [NAME, page, CONTENT] }))).toBe(false)
+    expect(isFromHost(message({ steps: [CONTENT, NAME] }))).toBe(false)
+    expect(isFromHost(message({ steps: [NAME, CONTENT, page] }))).toBe(true)
+    expect(isFromHost(withStep({ stage: 'later' }))).toBe(false)
+    expect(isFromHost(withStep({ stage: 'route' }))).toBe(false)
+    const route: LoadStep = { ...NAME, stage: 'route', by: 'Tunnel', label: 'Connecting' }
+    expect(isFromHost(message({ steps: [route, NAME, CONTENT] }))).toBe(true)
+  })
+
+  it('refuses a fraction outside 0 to 1 and one that is not a number', () => {
+    expect(isFromHost(withStep({ fraction: 0 }))).toBe(true)
+    expect(isFromHost(withStep({ fraction: 1 }))).toBe(true)
+    for (const fraction of [2, -0.1, Number.NaN, Number.POSITIVE_INFINITY, '0.5']) expect(isFromHost(withStep({ fraction }))).toBe(false)
+  })
+
+  it('refuses a key it does not know, in the message, the steps and a step', () => {
+    expect(isFromHost(message({}, { extra: 1 }))).toBe(false)
+    expect(isFromHost(message({ extra: 1 }))).toBe(false)
+    expect(isFromHost(withStep({ extra: 1 } as never))).toBe(false)
+  })
+
+  it('refuses a state it does not know, and an end time on a step still going', () => {
+    expect(isFromHost(withStep({ state: 'paused' }))).toBe(false)
+    expect(isFromHost(withStep({ state: 'running', endedMs: 900 }))).toBe(false)
+    expect(isFromHost(withStep({ state: 'asking', endedMs: 900 }))).toBe(false)
+    expect(isFromHost(withStep({ state: 'done' }))).toBe(false)
+  })
+
+  it('refuses times that are not finite and not negative', () => {
+    for (const startedMs of [-1, Number.NaN, Number.POSITIVE_INFINITY, '5', undefined]) expect(isFromHost(withStep({ startedMs }))).toBe(false)
+    for (const limitMs of [-1, Number.NaN, Number.POSITIVE_INFINITY, '5']) expect(isFromHost(withStep({ limitMs }))).toBe(false)
+    expect(isFromHost(message({ startedAt: -1 }))).toBe(false)
+    expect(isFromHost(message({ startedAt: Number.NaN }))).toBe(false)
+    expect(isFromHost(message({ startedAt: undefined }))).toBe(false)
+  })
+
+  it('refuses text a person cannot be shown: control and bidi characters', () => {
+    for (const text of ['a\nb', 'a\u0000b', 'a‮b', 'a‍b']) {
+      expect(isFromHost(withStep({ detail: text }))).toBe(false)
+      expect(isFromHost(withStep({ by: text }))).toBe(false)
+      expect(isFromHost(withStep({ label: text }))).toBe(false)
+    }
+  })
+
+  it('refuses a count of folded steps that is not a count, and an end that is not one', () => {
+    for (const folded of [-1, 1.5, Number.NaN, '2']) expect(isFromHost(message({ folded }))).toBe(false)
+    expect(isFromHost(message({ ended: 'maybe' }))).toBe(false)
+  })
+
+  it('refuses steps that are not a list, and a step that is not an object', () => {
+    expect(isFromHost(message({ steps: 'many' }))).toBe(false)
+    expect(isFromHost(message({ steps: [null] }))).toBe(false)
+    expect(isFromHost(message({ steps: { length: 1 } }))).toBe(false)
+    expect(isFromHost({ type: 'load-progress', host: 'vitalik.eth', partition: 'https://vitalik.eth' })).toBe(false)
+  })
+
+  it('refuses a host the verifier does not serve and a partition that is not an origin', () => {
+    for (const host of ['example.com', 'Vitalik.eth', 'vitalik.eth.', 5, undefined, 'a'.repeat(300) + '.eth']) expect(isFromHost(message({}, { host }))).toBe(false)
+    for (const partition of ['', 'vitalik.eth', 'https://', 'https://a b', 5, undefined, `https://${'a'.repeat(300)}`]) expect(isFromHost(message({}, { partition }))).toBe(false)
+  })
+})
+
+describe('a snapshot the host makes is a message main accepts', () => {
+  const accepted = (progress: LoadProgress): boolean => isFromHost({ type: 'load-progress', host: 'vitalik.eth', partition: 'https://vitalik.eth', steps: progress.snapshot() })
+
+  it('with steps the core cleaned: an empty name, control characters, bidi marks, loose whitespace, a cut text', () => {
+    let tick = 1_700_000_000_000
+    const progress = new LoadProgress(() => tick++)
+    progress.open({ stage: 'name', by: '', label: '   ' }).report('')
+    progress.open({ stage: 'name', by: 'En‮s', label: 'Find\n\n  where\t it points' }).report('a\u0000b  c‮', 0.5)
+    progress.open({ stage: 'content', by: 'x'.repeat(5000), label: 'y'.repeat(5000), limitMs: 6200 }).report('z'.repeat(5000), 2)
+    progress.open({ stage: 'content', by: '\u{1F600}'.repeat(60), label: '\u{1F600}'.repeat(100) }).report('\u{1F600}'.repeat(150), Number.NaN)
+    progress.open({ stage: 'page', by: '​', label: '\u0007' })
+    expect(accepted(progress)).toBe(true)
+    progress.end('failed')
+    expect(accepted(progress)).toBe(true)
+  })
+
+  it('with more steps than a snapshot lists: the oldest ended steps of the content stage are folded away', () => {
+    const progress = new LoadProgress()
+    progress.open({ stage: 'name', by: 'ENS', label: 'Finding' }).done('Found 1 record')
+    for (let index = 0; index < 40; index++) {
+      const step = progress.open({ stage: 'content', by: `Source ${String(index)}`, label: 'Loading the content', limitMs: 6000 })
+      if (index % 3 === 0) step.failed(`did not answer within ${String(index)} s`)
+      else if (index % 3 === 1) step.skipped()
+      else step.done('verified')
+    }
+    progress.open({ stage: 'content', by: 'Last', label: 'Loading the content' }).asking('waiting for your answer')
+    const snapshot = progress.snapshot()
+    expect(snapshot.steps).toHaveLength(MAX_LOAD_STEPS)
+    expect(snapshot.folded).toBeGreaterThan(0)
+    expect(accepted(progress)).toBe(true)
+    progress.end('loaded')
+    expect(accepted(progress)).toBe(true)
+  })
+
+  it('in every stage order the core opens them', () => {
+    const progress = new LoadProgress()
+    const stages: LoadStage[] = ['page', 'content', 'route', 'name', 'content', 'page']
+    for (const stage of stages) progress.open({ stage, by: 'A', label: 'B' })
+    expect(accepted(progress)).toBe(true)
+  })
+})
