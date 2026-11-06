@@ -11,14 +11,20 @@ import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { EMPTY_REVOCATIONS, indexRevocations } from '../../integrations/revocations.js'
 import type { RevocationList, RevocationSubject } from '../../integrations/revocations.js'
 import { leavesRevokedRowRunning, revocationReasonOf, turnOffRevoked } from '../../integrations/revoked-rows.js'
+import { noteBlocked } from './blocked-lists.js'
+import type { BlockedFile } from './blocked-lists.js'
 import type { BuiltInChoice } from './entry-codec.js'
 import { GrantStore } from './grant-store.js'
 import { choiceKey, choicesToKeep, privateView, repaired, withBuiltIns } from './registry-assembly.js'
 import { RegistryStore, isKept } from './registry-store.js'
+import { GRANTS_FILE } from './stored-file.js'
 import type { Log } from './stored-file.js'
 
-/** Why a change was not made. `private-session` is a change a private window does not make, `not-saved` one the disk refused, `full` one that would write more rows than the file holds. */
-export type ChangeRefusal = RegistryRefusal | 'private-session' | 'not-saved' | 'full'
+/**
+ * Why a change was not made. `private-session` is a change a private window does not make, `not-saved` one the disk refused, `full` one that would write more
+ * rows than the file holds, `list-unreadable` one that a file this build cannot use would have to record (`blockedFiles`).
+ */
+export type ChangeRefusal = RegistryRefusal | 'private-session' | 'not-saved' | 'full' | 'list-unreadable'
 
 export type ChangeResult =
   | { readonly ok: true, readonly entries: readonly IntegrationEntry[], readonly replaced?: IntegrationEntry | undefined }
@@ -44,6 +50,13 @@ export interface IntegrationsService {
   unreadPrincipalsOf: (origin: string) => { readonly principals: readonly string[], readonly unnamed: boolean }
   /** What the person accepted for each installed integration. In a private session it changes in memory only. */
   readonly grants: GrantStore
+  /**
+   * The files of the registry that are there and this build cannot use as a whole, left as they are for the run: while one is listed no change is made that it
+   * would have to record (an install, a removal, a built-in's place or switch), and a record of an address that is not kept is held in memory only. Fixed for the life of the process.
+   */
+  blockedFiles: () => readonly BlockedFile[]
+  /** Notes the blocked state for a report and returns the id of the note; undefined when nothing is blocked or diagnostics made no note. */
+  noteBlocked: () => string | undefined
   /** The rows as everything else reads them: a row of an integration that waits for the person to accept its publisher is off whatever state the person left it in, and is back in that state once they accept. */
   entries: () => readonly IntegrationEntry[]
   /** The rows a call of this type and key walks, in the person's order. */
@@ -102,6 +115,17 @@ export function createIntegrationsService (options: IntegrationsOptions): Integr
   const grants = new GrantStore(options.userData, { writable: !privateSession, log })
   const stored = store.load()
   const holdsId = (id: string): boolean => store.unreadIds.has(id) || grants.holdsUnreadableId(id)
+  const blockedFiles = (): readonly BlockedFile[] => {
+    if (privateSession) return []
+    const files: BlockedFile[] = [...store.blockedFiles]
+    if (grants.blocked) files.push(GRANTS_FILE)
+    return files
+  }
+  const noted = (): string | undefined => noteBlocked(blockedFiles())
+  if (blockedFiles().length > 0) {
+    log(`[integrations] ${blockedFiles().join(', ')} cannot be used, so nothing is written over it and no integration is changed in this run`)
+    noted()
+  }
   const asMap = (choices: readonly BuiltInChoice[]): ReadonlyMap<string, BuiltInChoice> => new Map(choices.map((choice) => [choiceKey(choice), choice]))
   let remembered = asMap(stored.choices)
   let revoked = indexRevocations(options.revocations ?? EMPTY_REVOCATIONS)
@@ -128,6 +152,8 @@ export function createIntegrationsService (options: IntegrationsOptions): Integr
 
   /** Checks `edit` against what the registry may never do, keeps it, and tells the listeners. */
   const apply = (edit: RegistryEdit | RegistryReplacement): ChangeResult => {
+    // Before the edit is looked at: a row the registry does not hold may be one the file holds.
+    if (!privateSession && store.blockedFiles.length > 0) { noted(); return refused('list-unreadable') }
     if (!edit.ok) return refused(edit.reason)
     const next = edit.entries
     if (rows.some((entry) => entry.builtIn && findEntry(next, entry) === undefined)) return refused('built-in')
@@ -171,6 +197,8 @@ export function createIntegrationsService (options: IntegrationsOptions): Integr
       return { principals: [...rows.principals, ...records.principals], unnamed: rows.unnamed || records.unnamed }
     },
     grants,
+    blockedFiles,
+    noteBlocked: noted,
     entries: visible,
     providersFor: (type, key) => providersFor(visible(), type, key),
     onChange: (listener) => {
@@ -188,6 +216,8 @@ export function createIntegrationsService (options: IntegrationsOptions): Integr
     install: (input) => privateSession ? refused('private-session') : apply(add(rows, input)),
     uninstall: (id) => {
       if (privateSession) return refused('private-session')
+      // The records of the integration go with its rows: a file of records that cannot be written leaves them for a reinstall to inherit.
+      if (grants.blocked) { noted(); return refused('list-unreadable') }
       const principals = new Set(rows.filter((entry) => entry.id === id).map((entry) => entry.principal))
       const result = apply(removeIntegration(rows, id))
       if (!result.ok) return result

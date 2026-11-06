@@ -97,12 +97,15 @@ describe('the record of what a person accepted', () => {
   it.each([
     ['text that is not JSON', 'nope'],
     ['a file of another version', JSON.stringify({ version: 2, grants: [] })]
-  ])('reads as empty for %s and keeps a copy of it', (_why, text) => {
+  ])('reads as empty for %s, keeps a copy of it, and is not written over', (_why, text) => {
     const userData = profile()
     mkdirSync(join(userData, 'integrations'), { recursive: true })
     writeFileSync(file(userData), text)
-    expect(new GrantStore(userData, { writable: true, log: quiet }).list()).toEqual([])
+    const store = new GrantStore(userData, { writable: true, log: quiet })
+    expect(store.list()).toEqual([])
     expect(readFileSync(`${file(userData)}.corrupt`, 'utf8')).toBe(text)
+    expect(() => { store.put(grantFor(monero)) }).toThrow(GrantStoreError)
+    expect(readFileSync(file(userData), 'utf8')).toBe(text)
   })
 
   it('is not written over when it is there and cannot be read', () => {

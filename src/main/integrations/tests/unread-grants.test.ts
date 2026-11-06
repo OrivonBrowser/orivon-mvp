@@ -249,28 +249,28 @@ describe('no number of records erases one', () => {
 })
 
 describe('a grants.json that holds no list of records', () => {
-  it('is copied beside itself and read as empty, and the next save writes a file of its own', () => {
+  it('is copied beside itself and read as empty, and no save writes a file of its own over it', () => {
     const userData = profile()
     const odd = '{"version":1,"grants":{"monero":{"n":1}},"keep":true}'
     writeGrants(userData, odd)
     const store = openStore(userData)
     expect(store.list()).toEqual([])
-    store.put(monero)
+    expect(() => { store.put(monero) }).toThrow(GrantStoreError)
     expect(readFileSync(`${pathOf(userData)}.corrupt`, 'utf8')).toBe(odd)
-    expect(principalsOf(userData)).toEqual([monero.principal])
+    expect(textOf(userData)).toBe(odd)
   })
 
   it.each([
     ['holds only its version', '{"version":1}'],
     ['is empty', '']
-  ])('is set aside the same way when the file %s', (_what, text) => {
+  ])('is set aside and kept the same way when the file %s', (_what, text) => {
     const userData = profile()
     writeGrants(userData, text)
     const store = openStore(userData)
     expect(store.list()).toEqual([])
-    store.put(monero)
+    expect(() => { store.put(monero) }).toThrow(GrantStoreError)
     expect(readFileSync(`${pathOf(userData)}.corrupt`, 'utf8')).toBe(text)
-    expect(principalsOf(userData)).toEqual([monero.principal])
+    expect(textOf(userData)).toBe(text)
   })
 
   it('reads the list the parsed file has when the key is repeated: the last one, whose records are kept as written', () => {

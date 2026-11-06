@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { add, addWidget, move, moveWidget, remove, removeIntegration, replaceActive, setPrivateWindows, setState } from '../../../integrations/registry-edit.js'
 import type { RegistryEdit } from '../../../integrations/registry-edit.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
@@ -8,6 +8,19 @@ import { createIntegrationsService } from '../integrations-service.js'
 import type { IntegrationsService } from '../integrations-service.js'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import { LOOPBACK, ORIGIN, builtIn, cryptoDeclaration, grantFor, installed, nodeDeclaration, profile } from './support.js'
+
+const failing = vi.hoisted(() => ({ writes: false }))
+vi.mock('../../../broker/adapters/atomic-write.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../broker/adapters/atomic-write.js')>()
+  return {
+    ...actual,
+    writeFileAtomic: (path: string, text: string | Uint8Array, mode?: number): void => {
+      if (failing.writes) throw new Error('read-only')
+      actual.writeFileAtomic(path, text, mode)
+    }
+  }
+})
+afterEach(() => { failing.writes = false })
 
 const quiet = (): void => {}
 const open = (userData: string, privateSession = false): IntegrationsService => createIntegrationsService({ userData, privateSession, log: quiet })
@@ -238,12 +251,22 @@ describe('the changes a person makes', () => {
   })
 
   it('are not kept when the disk refuses them, and the registry stays as it was', () => {
+    const service = open(profile())
+    service.seedBuiltIns([IPFS, HELIOS])
+    const before = service.entries()
+    failing.writes = true
+    expect(service.change((entries) => setState(entries, { id: 'builtin:ipfs-node', key: 'IPFS_0_1' }, 'off'))).toEqual({ ok: false, reason: 'not-saved' })
+    expect(service.entries()).toBe(before)
+  })
+
+  it('are not made while a file of the registry is there and cannot be read, and the registry stays as it was', () => {
     const userData = profile()
     mkdirSync(join(userData, 'integrations', 'builtins.json'), { recursive: true })
     const service = open(userData)
     service.seedBuiltIns([IPFS, HELIOS])
     const before = service.entries()
-    expect(service.change((entries) => setState(entries, { id: 'builtin:ipfs-node', key: 'IPFS_0_1' }, 'off'))).toEqual({ ok: false, reason: 'not-saved' })
+    expect(service.blockedFiles()).toEqual(['builtins.json'])
+    expect(service.change((entries) => setState(entries, { id: 'builtin:ipfs-node', key: 'IPFS_0_1' }, 'off'))).toEqual({ ok: false, reason: 'list-unreadable' })
     expect(service.entries()).toBe(before)
   })
 
