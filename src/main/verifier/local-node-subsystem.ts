@@ -7,7 +7,7 @@
 // when a test build serves its content otherwise.
 
 import type { NodeIdentity } from '../../protocols/local-node/kind.js'
-import type { LocalNodeState } from '../../protocols/local-node/protocol.js'
+import type { LocalNodeState, NodeSecret } from '../../protocols/local-node/protocol.js'
 import { nodePort, renewNodePort } from './loopback-port.js'
 import type { LocalNodeController } from './local-node-controller.js'
 import { createLocalNodeController } from './local-node-launch.js'
@@ -22,6 +22,8 @@ export interface LocalNodeSubsystemSpec {
   readonly disabled?: () => string | undefined
   /** What the person chose that the node's arguments follow, read at each start. */
   readonly options?: () => Readonly<Record<string, string>>
+  /** The secret the node needs for each start, when it needs one. */
+  readonly secret?: () => Promise<NodeSecret | undefined>
   /** The chain the node's component imports, when it does. */
   readonly chain?: NodeChainAnswerer
   /** A test build's stand-in for the node: ready at this endpoint, with nothing started. */
@@ -70,6 +72,7 @@ export function createLocalNodeSubsystem (spec: LocalNodeSubsystemSpec): LocalNo
       },
       ...(spec.disabled === undefined ? {} : { disabled: spec.disabled }),
       ...(spec.options === undefined ? {} : { options: spec.options }),
+      ...(spec.secret === undefined ? {} : { secret: spec.secret }),
       ...(spec.chain === undefined ? {} : { chain: spec.chain })
     })
     return controller

@@ -234,6 +234,18 @@ describe('a node while the whole browser is on a tunnel', () => {
     expect(card(buildNetworksView(facts({ swarm: through({}) })), 'swarm')).toMatchObject({ status: 'Asleep', note: 'Asleep: it starts when a page needs it. It then connects through Nym.' })
   })
 
+  it('says in plain words that a key from an earlier version is still kept unprotected, whatever else the Swarm card says, and says it of no other card', () => {
+    const kept = { plainKeyLeft: true }
+    const words = expect.stringContaining('still kept unprotected on this computer until Orivon can seal it') as string
+    expect(card(buildNetworksView(facts({ swarm: { enabled: true, state: { state: 'ready', peers: 9 }, traffic: { active: 0, bytes: 0 }, ...kept } })), 'swarm')).toMatchObject({ status: 'Running', note: words })
+    expect(card(buildNetworksView(facts({ swarm: { enabled: true, state: { state: 'off' }, traffic: { active: 0, bytes: 0 }, ...kept } })), 'swarm')?.note).toMatch(/^Asleep: it starts when a page needs it\. A key from an earlier version/)
+    expect(card(buildNetworksView(facts({ swarm: { enabled: false, state: { state: 'off' }, traffic: { active: 0, bytes: 0 }, ...kept } })), 'swarm')).toMatchObject({ status: 'Off', note: words })
+    expect(card(buildNetworksView(facts({ swarm: { ...through({}), ...kept } })), 'swarm')?.note).toMatch(/It then connects through Nym\. A key from an earlier version/)
+    expect(card(buildNetworksView(facts({ swarm: { enabled: true, state: { state: 'ready', peers: 9 }, traffic: { active: 0, bytes: 0 } } })), 'swarm')?.note).toBeUndefined()
+    expect(card(buildNetworksView(facts({ swarm: { enabled: true, state: { state: 'ready', peers: 9 }, traffic: { active: 0, bytes: 0 }, plainKeyLeft: false } })), 'swarm')?.note).toBeUndefined()
+    expect(card(buildNetworksView(facts({ swarm: { enabled: true, state: { state: 'ready', peers: 9 }, traffic: { active: 0, bytes: 0 }, ...kept } })), 'ipfs')?.note ?? '').not.toContain('unprotected')
+  })
+
   it('names the person\'s own tunnel when that is the one', () => {
     const view = buildNetworksView(facts({ ipfs: through({ through: { name: 'your tunnel', seen: 'your tunnel' }, state: { state: 'ready', peers: 0 } }) }))
     expect(card(view, 'ipfs')?.note).toMatch(/^Connected through your tunnel: /)
