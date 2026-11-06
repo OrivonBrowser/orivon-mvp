@@ -6193,3 +6193,31 @@ PT-FX-106-3  The code of a payee paid on a test network is read on that network,
   Status:    open
 ````
 
+### IXF-06c An integration's own icon never takes a built-in's place through a look-alike name or a changed byte, and an SVG icon has a bound on its work
+
+````
+PT-IXF-06c-1  A name that looks like a built-in's, in the fonts of each system, never has an icon drawn beside it
+  Added:     2026-11-06, IXF-06c, branch wip/int-IXF-06c
+  Check:     That an integration whose name a person cannot tell from a built-in's at a glance (another alphabet's letter, an accent, a capital i for an l, spacing, or the built-in's name inside a longer name) is drawn with the letter tile, in the question that adds it and on orivon://settings/integrations, even when its icon is a built-in's mark with one byte changed
+  Why here:  The unit tests compare names by Unicode's table of lookalikes. Only the fonts and the font fallback of each system show which names a person really cannot tell apart, and so which spellings the table leaves out.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile, and a site at a .eth name that declares one search engine per name, each naming an icon: the bundled Ledger PNG with one byte appended. Names: Ledger Connect, a Ledger with a Cyrillic e, a Ledger with a capital i for the l, a Ledger with an accented e, L.e.d.g.e.r, a Helios with a Greek omicron, ENS Tools, a Chainlink prices with a Cherokee letter, and as controls Lens, Sensors, Ledgerlike and Acme feed.
+  Steps:     1. Add each engine in turn from its own question and read what is drawn beside the title. 2. Open orivon://settings/integrations, choose Search, and read each row's tile. 3. Write down every name of the first group whose tile or question shows the picture, and every name a person at the screen would take for a built-in's that is not in the list.
+  Expected:  Steps 1 and 2: the first group shows no picture in the question and a letter tile on the page, and each of the four controls shows the picture in both. Step 3: the list is empty.
+  Failure:   A picture beside a name of the first group: the table of lookalikes has no entry for that character, and the character goes into a unit test and the table's additions in src/trust/confusables.ts. A letter tile beside a control: a word was found inside a longer word. A name in the second list: it goes into the first group as a unit test.
+  Evidence:  A screenshot of the question and of the Search list for each name on each system, and the written lists of step 3
+  Status:    open
+````
+
+````
+PT-IXF-06c-2  The most work a file the check lets through can ask of the renderer is drawn at once, on Windows, macOS and Linux
+  Added:     2026-11-06, IXF-06c, branch wip/int-IXF-06c
+  Check:     That an SVG icon holding the most references to shapes of its own that the check allows, laid out to repeat the most, and one with the most shapes a 64 KiB file holds, is drawn by the question and the page without the tab, the panel or the browser freezing, and that the files just over the limit are refused
+  Why here:  The unit tests count references in the text and the cost they allow is a bound worked out on paper. Only a real renderer shows how long the worst allowed file takes to draw on a slow computer, in the question that also draws other prompts.
+  Setup:     A test build of this branch on a Windows, a macOS and a Linux computer, each with a fresh profile and, on one, a computer of the slowest class the project supports. A site at a .eth name that declares one search engine per file: A) 16 references laid out as groups of three use elements nested five deep, over a base of 3,000 shapes; B) the same with 17 references; C) one group of 15,000 plain shapes; D) ten groups of ten use elements nested ten deep; E) a pattern, a filter, a mask and a marker each in a file of its own; F) a style sheet with a mask rule and a clip rule.
+  Steps:     1. Add each engine in turn from its own question, timing the question from the offer to the picture drawn (or the tile). 2. Open orivon://settings/integrations, choose Search, and time the page from opening to the last tile drawn. 3. Move the pointer across the page and scroll the list while the page holds all of the engines.
+  Expected:  A and C are drawn in the question and on the page within a second on the slowest computer, with the pointer and the scroll smooth. B, D, E and F show the letter tile in both, at once. No step freezes a tab, the panel or the browser.
+  Failure:   A or C slow or frozen: the limit is too generous for the renderer on that system, and the limit goes down with a unit test of the new number. B, D, E or F drawn: a spelling of a reference is not counted, and it goes into a unit test.
+  Evidence:  The timings of each step on each system, a screenshot of the question and of the Search list, and the renderer's process time while the page is open
+  Status:    open
+````
+

@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { INTEGRATION_LIMITS } from '../../../contracts/index.js'
 import { BUILTIN_MARK_FILES } from '../builtins/mark-digests.js'
 import { MARK_IDS } from '../builtins/marks.js'
-import { builtInNamesOf, comparableName, digestOf, takesBuiltInPlace, vetIcon } from '../icon-vetting.js'
+import { MAX_FRAGMENT_REFERENCES, builtInNamesOf, digestOf, takesBuiltInPlace, vetIcon } from '../icon-vetting.js'
 import { icoOf, pngOf, svgOf, text, webpOf } from './icon-fixtures.js'
 
 const refusal = (bytes: Uint8Array): string | undefined => {
@@ -120,6 +120,44 @@ describe('vetIcon: what is refused', () => {
     expect(refusal(text(svgOf('<image href="https://a.example/x.png"/>')))).toBe('active-content')
   })
 
+  it('refuses a nest of <use> that fans out into more shapes than a file could hold', () => {
+    const levels = Array.from({ length: 10 }, (_, level) => `<g id="g${level + 1}">${`<use href="#g${level}"/>`.repeat(10)}</g>`).join('')
+    const bomb = svgOf(`<defs><g id="g0"><rect width="1" height="1"/></g>${levels}</defs><use href="#g10"/>`)
+    expect(bomb.length).toBeLessThan(2048)
+    expect(refusal(text(bomb))).toBe('too-complex')
+  })
+
+  it('refuses the elements that draw their content again for each element that names them', () => {
+    for (const element of ['<pattern id="p" width="2" height="2"><rect width="1" height="1"/></pattern>', '<filter id="f"><feGaussianBlur stdDeviation="2"/></filter>', '<mask id="m"><rect width="8" height="8" fill="#fff"/></mask>', '<marker id="k"><path d="M0 0"/></marker>']) {
+      expect(refusal(text(svgOf(`<defs>${element}</defs>`))), element).toBe('too-complex')
+    }
+    expect(refusal(text(svgOf('<defs><PATTERN id="p" width="2" height="2"/></defs>')))).toBe('too-complex')
+    expect(refusal(text(svgOf('<defs><s:filter xmlns:s="http://www.w3.org/2000/svg" id="f"/></defs>')))).toBe('too-complex')
+  })
+
+  it('counts every reference to something in the file, whichever way it is spelled, and draws a file at the limit', () => {
+    const shapes = (count: number, spell: (index: number) => string): string => `<defs><rect id="r" width="1" height="1"/><linearGradient id="g"><stop offset="0" stop-color="#fff"/></linearGradient></defs>${Array.from({ length: count }, (_, index) => spell(index)).join('')}`
+    const spellings: Array<[string, (index: number) => string]> = [
+      ['a use', () => '<use href="#r"/>'],
+      ['a use under the older name', () => '<use xlink:href="#r"/>'],
+      ['a fill', () => '<rect width="1" height="1" fill="url(#g)"/>'],
+      ['a fill in a style attribute', () => `<rect width="1" height="1" style="fill:url( '#g' )"/>`],
+      ['a clip', () => '<g clip-path="url(#g)"/>']
+    ]
+    for (const [label, spell] of spellings) {
+      expect(vetIcon(text(svgOf(shapes(MAX_FRAGMENT_REFERENCES, spell)))).ok, `${label} at the limit`).toBe(true)
+      expect(refusal(text(svgOf(shapes(MAX_FRAGMENT_REFERENCES + 1, spell)))), `${label} past it`).toBe('too-complex')
+    }
+    const mixed = [...Array.from({ length: MAX_FRAGMENT_REFERENCES / 2 }, () => '<use href="#r"/>'), ...Array.from({ length: MAX_FRAGMENT_REFERENCES / 2 + 1 }, () => '<rect width="1" height="1" fill="url(#g)"/>')].join('')
+    expect(refusal(text(svgOf(`<defs><rect id="r" width="1" height="1"/><linearGradient id="g"/></defs>${mixed}`)))).toBe('too-complex')
+  })
+
+  it('refuses a style sheet that names something in the file, because one rule names it for every element it matches', () => {
+    expect(refusal(text(svgOf('<style>.a{mask:url(#m)} .b{clip-path:url(#c)}</style><rect class="a" width="1" height="1"/>')))).toBe('too-complex')
+    expect(refusal(text(svgOf('<STYLE>.a{fill:url( "#g" )}</STYLE>')))).toBe('too-complex')
+    expect(vetIcon(text(svgOf('<style>.a{fill:#c33;stroke:#000}</style><rect class="a" width="1" height="1"/>'))).ok).toBe(true)
+  })
+
   it('refuses an entity bomb before anything reads it', () => {
     expect(refusal(text(`<!DOCTYPE svg [<!ENTITY a "x">]><svg xmlns="http://www.w3.org/2000/svg"/>`))).toBe('not-an-image')
   })
@@ -170,7 +208,35 @@ describe('takesBuiltInPlace', () => {
     for (const name of ['IPFS', 'Ethereum', 'Bitcoin', 'Orivon', 'ENS', 'DNS', 'Test fixture']) expect(takesBuiltInPlace(name, own, builtIns), name).toBe(true)
   })
 
-  it('compares names by their letters and digits', () => {
-    expect(comparableName(' Ａcme  Feed-2 ')).toBe('acmefeed2')
+  it('keeps a name that only looks like a built-in\'s: another alphabet, a capital i for an l, an accent, a width, a zero-width gap', () => {
+    for (const name of ['H\u0435lios', 'HELI\u041eS', 'Ch\u0430inlink prices', 'Orivon\u2019s \u0415NS resolver', 'Ch\u0430inlink', '\u0399PFS', 'H\u00e9lios', 'He\u200Blios', 'H.e.l.i.o.s', 'Hel\u0131os', 'He|ios', 'L\u0435dger', 'Iedger']) {
+      expect(takesBuiltInPlace(name, own, builtIns), name).toBe(true)
+    }
+  })
+
+  it('keeps a name that holds a built-in\'s name as a word, or as a run of words, and not one that holds its letters inside a longer word', () => {
+    for (const name of ['Helios Connect', 'My Helios', 'L\u0435dger Connect', 'Ledger Live Connect', 'ENS Tools', 'Pricing by Chainlink prices', 'H\u0435lios-lite', 'He|ios Connect', 'Nym (beta)', 'L.e.d.g.e.r Pro']) {
+      expect(takesBuiltInPlace(name, own, builtIns), name).toBe(true)
+    }
+    for (const name of ['Lens', 'Sensors', 'Heliosphere', 'Densities', 'Nymph', 'Dnsmasq', 'Hello', 'Acme feed', 'Chain prices']) {
+      expect(takesBuiltInPlace(name, own, builtIns), name).toBe(false)
+    }
+  })
+
+  it('reads the names of the sources Orivon reads records from the same way', () => {
+    for (const name of ['Th\u0435 Address', 'DN\u0405', 'Test f\u0456xture', 'The Address app']) expect(takesBuiltInPlace(name, own, builtIns), name).toBe(true)
+  })
+
+  it('holds a built-in\'s name in the lookalike alphabet no differently from the plain one', () => {
+    const lookalike = builtInNamesOf([{ name: 'L\u0435dger Live' }], [])
+    expect(takesBuiltInPlace('Ledger Live', own, lookalike)).toBe(true)
+    expect(takesBuiltInPlace('Ledger', own, lookalike)).toBe(false)
+  })
+
+  it('reads a name of the longest length the contract allows, made of the shortest words', () => {
+    const name = Array.from({ length: 30 }, (_, index) => String.fromCharCode(97 + (index % 26))).join(' ')
+    expect(name.length).toBeLessThanOrEqual(INTEGRATION_LIMITS.nameLength)
+    expect(takesBuiltInPlace(name, own, builtIns)).toBe(false)
+    expect(takesBuiltInPlace(`${name.slice(0, 40)} E N S`, own, builtIns)).toBe(true)
   })
 })

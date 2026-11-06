@@ -574,15 +574,23 @@ names a file it does not serve is refused as it is for `panel`.
   their kin), an event attribute, a link or `url()` that is not a `#fragment` of the file, an
   `@import`, an entity or a DOCTYPE that names a file, a processing instruction, a backslash or a
   character reference (either could spell the rest past the checks), or text that is not UTF-8. The browser refuses such an SVG rather
-  than rasterising it. A refused icon is not an error for the integration: it is added, the question
+  than rasterising it. An SVG is also bound in the work it takes to draw. It may name at most 16 things in its own file
+  (`href="#a"`, `url(#a)`), because a chain of such names repeats a drawing inside a drawing and the work grows as the product
+  of the repeats: ten groups of ten `<use>` make ten billion shapes in two KiB. It may hold no `<pattern>`, `<filter>`, `<mask>`
+  or `<marker>`, which draw their content again for each element that names them, and no style sheet that names a shape of the
+  file, because one rule names it for every element it matches. A picture over any of these is refused as one with anything active in it is. A refused icon is not an error for the integration: it is added, the question
   draws nothing beside its title and the Integrations page draws the letter tile. A value that is not a path inside the bundle refuses the manifest, as any
   other path does.
 - **It never takes a built-in's place.** An icon whose bytes equal a mark the browser bundles (an
-  SVG is compared without its whitespace), and any icon beside a name that equals a built-in's
-  name, the name of a service a mark stands for or a name the browser reads records from, is not
-  drawn: the page draws the letter tile and the question nothing. Names are compared by their letters and digits, so capitals,
-  spacing and punctuation do not change the result. A picture that only looks like a built-in's
-  mark, with other bytes, is not caught: the check is on content, not on appearance.
+  SVG is compared without its whitespace), and any icon beside a name that draws as a built-in's
+  name, the name of a service a mark stands for or a name the browser reads records from, or that holds
+  one of them as a word or a run of words ("Ledger Connect" holds "Ledger"), is not
+  drawn: the page draws the letter tile and the question nothing. Names are read as Unicode's table of
+  lookalikes reads them (`src/trust/confusables.ts`), in lower case and as typed, and compared by their letters and digits, so capitals,
+  accents, spacing, punctuation, another alphabet's letter that draws the same (a Cyrillic "e" in "Helios") and a width of letter
+  do not change the result; "Lens" holds no "ENS", for a word is cut at anything that is not a letter or a digit. A picture that only looks like a built-in's
+  mark, with other bytes, is not caught under a name of its own: the check on the picture is on content, not on appearance, and
+  it is the name that stands in the way.
   `src/main/integrations/builtins/mark-digests.ts` holds the digests of the bundled marks, and a
   unit test fails when a file of the marks' folders is missing from it.
 - **The question shows it for one integration.** A question that adds several integrations at once
