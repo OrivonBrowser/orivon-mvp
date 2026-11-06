@@ -4,8 +4,10 @@
 import { mixOperation } from '../../trust/operation-mix.js'
 import type { OperationMix } from '../../trust/operation-mix.js'
 import type { IntegrationIdentity } from '../../trust/integration-subject.js'
+import { providerNameShown } from '../../trust/provider-name.js'
 import { integrationKnownOf, mixedVerdict } from '../../trust/score-mix.js'
 import type { IntegrationKnown, MixedVerdict, ScoreSource } from '../../trust/score-mix.js'
+import type { ProviderVerdict } from '../../trust/score-provider.js'
 import { createScoreProviderClient } from './score-provider-client.js'
 import type { ScoreProviderClient, ScoreProviderDeps } from './score-provider-client.js'
 
@@ -35,6 +37,11 @@ export interface MixedScoreClient {
   readonly forget: () => void
 }
 
+/** `verdict` with the name its provider gave itself written as `providerNameShown` says, given the names of the other providers that are on. */
+function shownAs (verdict: ProviderVerdict, others: readonly string[]): ProviderVerdict {
+  return 'provider' in verdict ? { ...verdict, provider: { ...verdict.provider, name: providerNameShown(verdict.provider.name, others) } } : verdict
+}
+
 export function createMixedScoreClient (deps: MixedScoreDeps): MixedScoreClient {
   const { sources, mixOn, ...forClient } = deps
   const clients = new Map<string, ScoreProviderClient>()
@@ -54,51 +61,64 @@ export function createMixedScoreClient (deps: MixedScoreDeps): MixedScoreClient 
     })
   }
 
-  /** The providers to ask, each with its client: every one in the person's order, or only the first when mixing is off. */
-  function asked (mixing: boolean): { readonly clients: ScoreProviderClient[], readonly names: string[] } {
+  /**
+   * The providers to ask, each with its client: every one in the person's order, or only the first when mixing is off. `others`
+   * are, for each, the names of the other providers that are on, which a verdict's provider is shown against (`shown`); asked at
+   * each read, so a verdict kept from an earlier lookup follows the registry.
+   */
+  function asked (mixing: boolean): { readonly clients: ScoreProviderClient[], readonly names: string[], readonly others: string[][] } {
     const listed = sources()
     const everyClient = clientsFor(listed)
     const count = mixing ? everyClient.length : 1
-    return { clients: everyClient.slice(0, count), names: listed.slice(0, count).map((source) => source.name) }
+    const kept = listed.slice(0, count)
+    return { clients: everyClient.slice(0, count), names: kept.map((source) => source.name), others: kept.map((_, index) => listed.flatMap((other, at) => at === index ? [] : [other.name])) }
   }
+
+  /** The verdicts of the providers `asked` gave, each written by the name its provider is shown by. */
+  const shown = (verdicts: readonly (ProviderVerdict | undefined)[], others: readonly string[][]): ProviderVerdict[] =>
+    verdicts.flatMap((verdict, index) => verdict === undefined ? [] : [shownAs(verdict, others[index] ?? [])])
 
   return {
     forget: () => { for (const client of clients.values()) client.forget() },
     async providerName (origin) {
-      return await clientsFor(sources())[0]?.providerName(origin)
+      const listed = sources()
+      const named = await clientsFor(listed)[0]?.providerName(origin)
+      // The address stands in for a name that could not be read, and is the person's own text, not a name a provider gave.
+      return named === undefined || named === listed[0]?.address ? named : providerNameShown(named, listed.slice(1).map((other) => other.name))
     },
     async verdictFor (id, waitMs, origin) {
       const mixing = mixOn()
-      const { clients: asking, names } = asked(mixing)
+      const { clients: asking, names, others } = asked(mixing)
       const verdicts = await Promise.all(asking.map(async (client) => await client.verdictFor(id, waitMs, origin)))
-      return mixedVerdict(verdicts, mixing, names)
+      return mixedVerdict(shown(verdicts, others), mixing, names)
     },
     async connectionFor (id, waitMs, origin) {
       const mixing = mixOn()
-      const { clients: asking, names } = asked(mixing)
+      const { clients: asking, names, others } = asked(mixing)
       const verdicts = await Promise.all(asking.map(async (client) => await client.connectionVerdictFor(id, waitMs, origin)))
-      return mixedVerdict(verdicts, mixing, names)
+      return mixedVerdict(shown(verdicts, others), mixing, names)
     },
     async integrationFor (identity, waitMs, origin) {
       const mixing = mixOn()
-      const { clients: asking, names } = asked(mixing)
+      const { clients: asking, names, others } = asked(mixing)
       const verdicts = await Promise.all(asking.map(async (client) => await client.integrationVerdictFor(identity, waitMs, origin)))
-      return mixedVerdict(verdicts, mixing, names)
+      return mixedVerdict(shown(verdicts, others), mixing, names)
     },
     async operationFor (id, waitMs, origin) {
-      const { clients: asking, names } = asked(mixOn())
+      const { clients: asking, names, others } = asked(mixOn())
       const verdicts = await Promise.all(asking.map(async (client) => await client.operationVerdictFor(id, waitMs, origin)))
-      return mixOperation(verdicts, names)
+      return mixOperation(shown(verdicts, others), names)
     },
     connectionKnown (id, origin) {
-      for (const client of asked(mixOn()).clients) {
-        const settled = client.connectionSettled(id, origin)
-        if (settled?.status === 'judged') return { level: settled.evaluation.trustlessity.level, by: settled.provider.name }
+      const { clients: asking, others } = asked(mixOn())
+      for (const settled of shown(asking.map((client) => client.connectionSettled(id, origin)), others)) {
+        if (settled.status === 'judged') return { level: settled.evaluation.trustlessity.level, by: settled.provider.name }
       }
       return undefined
     },
     integrationKnown (identity, origin) {
-      return integrationKnownOf(asked(mixOn()).clients.flatMap((client) => client.integrationSettled(identity, origin) ?? []))
+      const { clients: asking, others } = asked(mixOn())
+      return integrationKnownOf(shown(asking.map((client) => client.integrationSettled(identity, origin)), others))
     }
   }
 }
