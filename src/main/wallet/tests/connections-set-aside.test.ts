@@ -151,6 +151,34 @@ describe('a switch-off a kept item holds that this build can read', () => {
   }, 90_000)
 })
 
+describe('a switch-on made in this run', () => {
+  it('is not undone by the switch-off a kept readable item holds: a set-aside adds back only the marks the person did not switch on', () => {
+    const dir = filed([record(SITE, ETH, { switchedOff: ['addresses', 'sign'] }), record(SITE, ETH, { switchedOff: ['sign'] })])
+    const { connections } = opened(dir)
+    connections.switchOn(SITE, ETH, 'sign')
+    expect(connections.isSwitchedOff(SITE, ETH, 'sign')).toBe(false)
+
+    expect(connections.setAside()).toMatchObject({ ok: true, items: 1 })
+
+    expect(connections.isSwitchedOff(SITE, ETH, 'sign')).toBe(false)
+    expect(connections.isSwitchedOff(SITE, ETH, 'addresses')).toBe(true)
+    expect(written(dir).records).toEqual([record(SITE, ETH, { switchedOff: ['addresses'] })])
+    expect(opened(dir).connections.isSwitchedOff(SITE, ETH, 'sign')).toBe(false)
+  })
+
+  it('does not stop a mark the person made again afterwards, and a switch-on of another caller leaves the kept marks of this one', () => {
+    const dir = filed([record(SITE, ETH, { switchedOff: ['sign'] }), record(SITE, ETH, { switchedOff: ['sign'] }), record(OTHER, ETH, { switchedOff: ['sign'] }), record(OTHER, ETH, { switchedOff: ['sign'] })])
+    const { connections } = opened(dir)
+    connections.switchOn(SITE, ETH, 'sign')
+    connections.switchOff(SITE, ETH, 'sign')
+
+    expect(connections.setAside()).toMatchObject({ ok: true, items: 2 })
+
+    expect(connections.isSwitchedOff(SITE, ETH, 'sign')).toBe(true)
+    expect(connections.isSwitchedOff(OTHER, ETH, 'sign')).toBe(true)
+  })
+})
+
 describe('the switch-off written beside an item this build cannot read', () => {
   it('is kept whichever of the two records of the caller and code a build that can read the item reads: the site\'s marks stay unknown and a set-aside adds the switch-off to the one read', () => {
     // A connect of another site after the switch-off moves that site's record to the end of the readable ones, and the item is placed after it, so the item can end up last.

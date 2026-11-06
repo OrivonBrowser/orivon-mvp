@@ -26,7 +26,7 @@ import { NO_KEPT, composeKept, scanKept, writtenList } from '../integrations/kep
 import type { KeptLayout } from '../integrations/kept-list.js'
 import { MAX_FILE_BYTES, readStoredFile } from '../integrations/stored-file.js'
 import { unknownMembers } from '../integrations/unread-rows.js'
-import { CONNECTIONS_BLOCKED_WORDS, CONNECTIONS_UNSAVED_WORDS, ConnectionsNotRead, UNSAVED_PAGE_WORDS, connectionsKeptWords, wholeFileWords } from './connections-words.js'
+import { CONNECTIONS_BLOCKED_WORDS, CONNECTIONS_FULL_WORDS, CONNECTIONS_UNSAVED_WORDS, ConnectionsNotRead, FULL_PAGE_WORDS, UNSAVED_PAGE_WORDS, connectionsKeptWords, wholeFileWords } from './connections-words.js'
 import type { SetAsideResult, UnreadItem, UnreadReading } from './connections-words.js'
 import { MAX_MARKED_GROUPS, keyOf, mayBe, namedBy, noteOf, principalOfKey, shape, unreadOf, withReadableMarks } from './connections-shape.js'
 import type { ConnectionHow, ConnectionRecord, KeptNote, Named } from './connections-shape.js'
@@ -167,6 +167,10 @@ export function createConnections (options: ConnectionsOptions): Connections {
   let told = false
   /** Why the last change could not be written, until a write succeeds. */
   let unsaved: string | undefined
+  /** Whether a switch-off could not be remembered in this run, because the file holds the most it can. */
+  let notRemembered = false
+  /** The groups the person switched on since the file was read, by `keyOf`: a set-aside must not give back a mark a kept item held before. */
+  const switchedOn = new Map<string, Set<string>>()
 
   /** What each item kept says, in the order `layout.kept` has them. */
   function notes (): readonly KeptNote[] {
@@ -299,10 +303,21 @@ export function createConnections (options: ConnectionsOptions): Connections {
   }
 
   function unread (): UnreadReading | undefined {
-    if (blocked !== undefined) return { kind: 'file', copied: loaded.copied === true, count: 0, items: [], everySite: true, words: wholeFileWords(loaded.copied === true) }
-    const reading = unreadOf(layout, notes(), carriedNames())
-    if (unsaved === undefined) return reading
-    return reading === undefined ? { kind: 'unsaved', copied: false, count: 0, items: [], everySite: false, words: UNSAVED_PAGE_WORDS } : { ...reading, words: `${reading.words} ${UNSAVED_PAGE_WORDS}` }
+    const reading: UnreadReading | undefined = blocked !== undefined
+      ? { kind: 'file', copied: loaded.copied === true, count: 0, items: [], everySite: true, words: wholeFileWords(loaded.copied === true) }
+      : unreadOf(layout, notes(), carriedNames())
+    const lost = [unsaved === undefined ? '' : UNSAVED_PAGE_WORDS, notRemembered ? FULL_PAGE_WORDS : ''].filter((words) => words !== '').join(' ')
+    if (lost === '') return reading
+    return reading === undefined ? { kind: 'unsaved', copied: false, count: 0, items: [], everySite: false, words: lost } : { ...reading, words: `${reading.words} ${lost}` }
+  }
+
+  /** A switch-off the file has no room for is not remembered: the person and the report are told, once. */
+  function cannotRemember (why: string): void {
+    log(`[wallet] ${why}, so a switch-off is not remembered`)
+    if (notRemembered) return
+    notRemembered = true
+    options.noteProblem?.({ summary: CONNECTIONS_FULL_WORDS, code: 'connections-full', detail: why })
+    for (const listener of [...listeners]) listener()
   }
 
   function setAside (): SetAsideResult {
@@ -318,7 +333,7 @@ export function createConnections (options: ConnectionsOptions): Connections {
     }
     const before = { blocked, layout, records, unsaved }
     blocked = undefined
-    if (!whole) records = withReadableMarks(records, layout.kept)
+    if (!whole) records = withReadableMarks(records, layout.kept, switchedOn)
     layout = whole ? NO_KEPT : { ...layout, kept: [], carried: new Map(), top: '' }
     const why = attempt()
     if (why !== undefined) {
@@ -366,12 +381,17 @@ export function createConnections (options: ConnectionsOptions): Connections {
     switchOff (principal, code, group) {
       if (!isChoicePrincipal(principal) || parseStandardCode(code) === null || !isGroupId(group)) return
       const held = records.find((record) => sameCaller(record, principal, code))
-      if (held === undefined && records.length >= MAX_CHOICES) return
-      if (held?.switchedOff.includes(group) === true || (held?.switchedOff.length ?? 0) >= MAX_MARKED_GROUPS) return
+      if (held?.switchedOff.includes(group) === true) return
+      if (held === undefined && records.length >= MAX_CHOICES) return cannotRemember('the most connection records are held')
+      if ((held?.switchedOff.length ?? 0) >= MAX_MARKED_GROUPS) return cannotRemember('the most switched-off groups of one record are held')
       put({ principal, code, connectedAt: held?.connectedAt ?? now(), how: held?.how ?? 'asked', switchedOff: [...held?.switchedOff ?? [], group] })
       save()
     },
     switchOn (principal, code, group) {
+      if (isChoicePrincipal(principal) && parseStandardCode(code) !== null && isGroupId(group)) {
+        const key = keyOf(principal, code)
+        switchedOn.set(key, (switchedOn.get(key) ?? new Set()).add(group))
+      }
       const held = records.find((record) => sameCaller(record, principal, code))
       if (held === undefined || !held.switchedOff.includes(group)) return
       put({ ...held, switchedOff: held.switchedOff.filter((marked) => marked !== group), how: 'asked' })
