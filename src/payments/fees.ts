@@ -12,6 +12,17 @@ export const ETHER_TRANSFER_GAS = 21_000n
 export const TOKEN_TRANSFER_GAS_ESTIMATE = 70_000n
 /** The most gas a token transfer may be given, whatever the node estimates. */
 export const TOKEN_TRANSFER_GAS_LIMIT = 150_000n
+/** The most gas each transaction of an installed facilitator's leg may be given, whatever the node estimates (*provisional*). */
+export const STEP_GAS_LIMIT = 500_000n
+/** The most gas a Uniswap router call and each allowance before it may be given, whatever the node estimates (*provisional*). */
+export const SWAP_GAS_LIMIT = 700_000n
+export const APPROVAL_GAS_LIMIT = 150_000n
+/** The most gas a deposit of Ether to THORChain's router may be given, whatever the node estimates. */
+export const DEPOSIT_GAS_LIMIT = 250_000n
+/** What a token deposit to THORChain's router is given: the allowance it needs does not exist yet when the deposit would be estimated. */
+export const TOKEN_DEPOSIT_GAS = 250_000n
+/** What the allowance that comes before a token deposit is given. */
+export const APPROVAL_GAS = 70_000n
 /** What a quote allows for a Bitcoin payment: a few inputs, the payment and the change. */
 export const BITCOIN_TRANSFER_VBYTES = 200n
 
@@ -35,5 +46,14 @@ export function btcRateInBounds (rate: number | null | undefined): rate is numbe
 /** Wei for `gas` at the fee cap: the most the transaction can cost. */
 export const ethFeeOf = (gas: bigint, fees: EthFees): bigint => gas * fees.maxFeePerGas
 
+/**
+ * The rate a Bitcoin payment is priced at before it is built: the node's figure rounded up to a whole satoshi per virtual byte. The quote's fee and the planner's
+ * reserve use it, so the reserve is under one satoshi per virtual byte above what the build will pay, which also covers a small rise of the rate before the build.
+ */
+export const btcPricedRate = (rate: number): number => Math.ceil(rate)
+
 /** Satoshis for the allowance of a payment at `rate` satoshis per virtual byte, rounded up. */
-export const btcFeeOf = (rate: number): bigint => BigInt(Math.ceil(rate)) * BITCOIN_TRANSFER_VBYTES
+export const btcFeeOf = (rate: number): bigint => BigInt(btcPricedRate(rate)) * BITCOIN_TRANSFER_VBYTES
+
+/** The gas limit a transfer is signed with: the node's estimate and a quarter more, never over `limit`. The quote reserves it for the estimate a plain transfer has, the executor for the one the node gave. */
+export const gasLimitOf = (estimate: bigint, limit: bigint): bigint => estimate * 5n / 4n > limit ? limit : estimate * 5n / 4n

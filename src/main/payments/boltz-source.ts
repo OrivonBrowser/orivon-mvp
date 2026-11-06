@@ -45,6 +45,7 @@ export function boltzSource (deps: BoltzSourceDeps): FacilitatorSource {
         network: deps.network,
         now: deps.now,
         tipHeight: async (signal) => await deps.portsFor(origin).chain.tip(signal ?? idle),
+        bitcoinFeeRate: async (signal) => await deps.portsFor(origin).btc.feeRate(signal ?? idle),
         refundKeys: {
           reserve: async () => {
             const index = deps.swaps.takeIndex()

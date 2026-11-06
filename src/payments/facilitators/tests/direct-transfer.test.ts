@@ -3,8 +3,8 @@ import { checkQuotedLeg } from '../../check-quote.js'
 import { composeRoutes } from '../../compose.js'
 import type { Leg, LegRequest } from '../../types.js'
 import { BITCOIN_ASSET, directSupportedAssets, ethereumAsset, readDirectAsset } from '../../assets.js'
-import { btcFeeOf, ethFeeOf, ETHER_TRANSFER_GAS, MAX_BTC_FEE_RATE, MAX_ETH_FEE_PER_GAS, TOKEN_TRANSFER_GAS_ESTIMATE } from '../../fees.js'
-import { changesOnPrepare } from '../../facilitator.js'
+import { btcFeeOf, ethFeeOf, ETHER_TRANSFER_GAS, MAX_BTC_FEE_RATE, MAX_ETH_FEE_PER_GAS, TOKEN_TRANSFER_GAS_ESTIMATE, TOKEN_TRANSFER_GAS_LIMIT } from '../../fees.js'
+import { changesOnPrepare, FeeUnreadable } from '../../facilitator.js'
 import { DIRECT_TRANSFER_ID, DIRECT_TRANSFER_ORIGIN, DirectTransferRefusal, QUOTE_LIFETIME_MS, createDirectTransferFacilitator } from '../direct-transfer.js'
 import type { DirectTransferDeps } from '../direct-transfer.js'
 
@@ -132,16 +132,38 @@ describe('what it quotes', () => {
     expect(leg.duration.expected).toBe(600)
   })
 
+  it('states what the network charges on top of the amount: the most gas the executor signs for it at the fee cap, or the rate the payment is built at', async () => {
+    const { facilitator } = rig()
+    // The executor gives a transfer the node's estimate and a quarter more, never over 150,000: a plain account is estimated at 21,000 (26,250 signed), a contract payee can
+    // take up to the cap, and a token transfer is reserved at the cap since the quote names no payee for the node to estimate it for.
+    expect((await legOf(facilitator, ask(ETH))).network).toEqual({ kind: 'gas', asset: ETH, amount: 26_250n * FEES.maxFeePerGas, contractAmount: 150_000n * FEES.maxFeePerGas })
+    expect((await legOf(facilitator, ask(USDC_ASSET))).network).toEqual({ kind: 'gas', asset: ETH, amount: 150_000n * FEES.maxFeePerGas })
+    const test = rig({ testNetworks: () => true, ethereumChain: async () => 11155111 })
+    expect((await legOf(test.facilitator, ask(SEPOLIA_USDC_ASSET))).network).toMatchObject({ kind: 'gas', asset: SEPOLIA_ETH })
+    const bitcoin = await legOf(facilitator, ask(BITCOIN_ASSET, 50_000n))
+    expect(bitcoin.network).toEqual({ kind: 'bitcoin', rate: 13 })
+    expect(bitcoin.network).toEqual({ kind: 'bitcoin', rate: Number(bitcoin.fee.amount / 200n) })
+  })
+
+  it('never states a rate or a gas limit above what the executor signs with', async () => {
+    const { facilitator } = rig({ bitcoinFeeRate: async () => MAX_BTC_FEE_RATE })
+    expect((await legOf(facilitator, ask(BITCOIN_ASSET))).network).toEqual({ kind: 'bitcoin', rate: MAX_BTC_FEE_RATE })
+    for (const asset of [ETH, USDC_ASSET]) {
+      const reserve = (await legOf(rig().facilitator, ask(asset))).network
+      expect(reserve?.kind === 'gas' && (reserve.contractAmount ?? reserve.amount) <= TOKEN_TRANSFER_GAS_LIMIT * FEES.maxFeePerGas, asset.asset).toBe(true)
+    }
+  })
+
   it('quotes nothing for a request that is not a positive amount', async () => {
     const { facilitator } = rig()
     expect(await facilitator.quote(ask(ETH, 0n))).toEqual([])
     expect(await facilitator.quote(ask(ETH, -1n))).toEqual([])
   })
 
-  it('offers no Bitcoin route when the node answers a rate above the bound, however high or odd', async () => {
+  it('offers no Bitcoin route when the node answers a rate above the bound, however high or odd, and says the fee could not be read', async () => {
     for (const rate of [MAX_BTC_FEE_RATE + 1, 2000, Number.POSITIVE_INFINITY, Number.NaN, 0, -3, null]) {
       const { facilitator } = rig({ bitcoinFeeRate: async () => rate })
-      expect(await facilitator.quote(ask(BITCOIN_ASSET)), String(rate)).toEqual([])
+      await expect(facilitator.quote(ask(BITCOIN_ASSET)), String(rate)).rejects.toBeInstanceOf(FeeUnreadable)
     }
     const { facilitator } = rig({ bitcoinFeeRate: async () => MAX_BTC_FEE_RATE })
     expect(await facilitator.quote(ask(BITCOIN_ASSET))).toHaveLength(1)
@@ -156,8 +178,8 @@ describe('what it quotes', () => {
     ]
     for (const fees of bad) {
       const { facilitator } = rig({ ethereumFees: async () => fees })
-      expect(await facilitator.quote(ask(ETH))).toEqual([])
-      expect(await facilitator.quote(ask(USDC_ASSET))).toEqual([])
+      await expect(facilitator.quote(ask(ETH))).rejects.toBeInstanceOf(FeeUnreadable)
+      await expect(facilitator.quote(ask(USDC_ASSET))).rejects.toBeInstanceOf(FeeUnreadable)
     }
   })
 
@@ -171,8 +193,8 @@ describe('what it quotes', () => {
   it('offers no route when a node cannot answer', async () => {
     const down = vi.fn(async () => { throw new Error('down') })
     expect(await rig({ ethereumChain: down }).facilitator.quote(ask(ETH))).toEqual([])
-    expect(await rig({ ethereumFees: down }).facilitator.quote(ask(ETH))).toEqual([])
-    expect(await rig({ bitcoinFeeRate: down }).facilitator.quote(ask(BITCOIN_ASSET))).toEqual([])
+    await expect(rig({ ethereumFees: down }).facilitator.quote(ask(ETH))).rejects.toBeInstanceOf(FeeUnreadable)
+    await expect(rig({ bitcoinFeeRate: down }).facilitator.quote(ask(BITCOIN_ASSET))).rejects.toBeInstanceOf(FeeUnreadable)
   })
 })
 
@@ -235,7 +257,7 @@ describe('in the planner', () => {
   it('makes one route for an ask the person can pay in the asset asked', async () => {
     const { facilitator } = rig()
     const ask = { unit: { symbol: 'USDC', decimals: 6 }, accepts: [{ asset: USDC_ASSET, amount: '25.00' }] }
-    const result = await composeRoutes({ ask, holdings: [{ asset: USDC_ASSET, balance: 100_000_000n }], quoters: [facilitator], supported: directSupportedAssets(false), now: NOW })
+    const result = await composeRoutes({ ask, holdings: [{ asset: USDC_ASSET, balance: 100_000_000n }, { asset: ETH, balance: 10n ** 17n }], quoters: [facilitator], supported: directSupportedAssets(false), now: NOW })
     expect(result.routes).toHaveLength(1)
     expect(result.routes[0]?.legs[0]).toMatchObject({ facilitator: DIRECT_TRANSFER_ID, input: 25_000_000n, output: 25_000_000n, mechanism: 'transfer' })
     expect(result.refused).toEqual([])
@@ -257,7 +279,7 @@ describe('in the planner', () => {
     expect(refused.routes).toEqual([])
     expect(refused.refused[0]?.reason).toBe('unsupported-asset')
     const on = rig({ testNetworks: () => true, ethereumChain: async () => 11155111 })
-    const routed = await composeRoutes({ ask, holdings: [{ asset: SEPOLIA_USDC_ASSET, balance: 5_000_000n }], quoters: [on.facilitator], supported: directSupportedAssets(true), now: NOW })
+    const routed = await composeRoutes({ ask, holdings: [{ asset: SEPOLIA_USDC_ASSET, balance: 5_000_000n }, { asset: SEPOLIA_ETH, balance: 10n ** 17n }], quoters: [on.facilitator], supported: directSupportedAssets(true), now: NOW })
     expect(routed.routes).toHaveLength(1)
   })
 })
