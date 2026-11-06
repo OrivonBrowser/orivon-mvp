@@ -26,4 +26,4 @@ stay `electron`-free: it is the half a plain vitest run exercises.
 `seed-store.ts`'s comments hold its traps: an unreadable file is never overwritten (the
 `'absent'`/`'unreadable'`/`'ok'` split), only async `safeStorage` calls are made, the backend
 name is checked too, and a re-encrypt is fire-and-forget. A seed file this build cannot use is never moved, copied or written: the process takes a seed for
-its session, and the file stays byte for byte. A seed sealed anew after a rotated key writes back the members of the file it does not know, as it read them.
+its session, and the file stays byte for byte. A seed sealed anew after a rotated key writes back the members of the file it does not know, as it read them, beside a seal they were not written with: a member that describes the old seal is out of date.

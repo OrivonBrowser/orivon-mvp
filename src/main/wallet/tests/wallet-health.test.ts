@@ -5,6 +5,20 @@ import type { WalletFacts } from '../wallet-health.js'
 const unlocked = { locked: false, persisted: true }
 const locked = { locked: true, persisted: true }
 
+describe('the built-in Account when the file keeps saved accounts this version cannot use', () => {
+  const existing = { kind: 'existing', opening: 'existing', keyring: true } as const
+
+  it('needs setup, saying how many are kept, when none of the saved accounts can be used', () => {
+    expect(accountHealth({ outcome: existing, accounts: [], kept: 3 })).toEqual({ status: 'needs-setup', reason: 'the saved accounts could not be read by this version of Orivon (3 kept as they are)' })
+  })
+
+  it('works once one account can be used, and when nothing is kept', () => {
+    expect(accountHealth({ outcome: existing, accounts: [unlocked], kept: 3 })).toEqual({ status: 'working' })
+    expect(accountHealth({ outcome: existing, accounts: [], kept: 0 })).toEqual({ status: 'working' })
+    expect(accountHealth({ outcome: existing, accounts: [] })).toEqual({ status: 'working' })
+  })
+})
+
 describe('the built-in Account', () => {
   it('is starting until the first start has been decided', () => {
     expect(accountHealth({ outcome: undefined, accounts: [] })).toEqual({ status: 'starting' })

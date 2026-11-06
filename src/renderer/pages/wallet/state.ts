@@ -16,6 +16,8 @@ export class PageState {
   available = true
   keyring = true
   accounts: readonly AccountRow[] = []
+  /** How many saved accounts the file keeps that this version does not use. */
+  unreadable = 0
   version = 0
   private readonly listeners = new Set<() => void>()
 
@@ -34,8 +36,11 @@ export class PageState {
       this.available = context.available === true
       this.keyring = context.keyring === true
     }
-    const list = await this.bridge.request('wallet', { type: 'list' }) as { accounts?: readonly AccountRow[] } | undefined
-    if (list !== undefined && Array.isArray(list.accounts)) this.accounts = list.accounts
+    const list = await this.bridge.request('wallet', { type: 'list' }) as { accounts?: readonly AccountRow[], unreadable?: unknown } | undefined
+    if (list !== undefined && Array.isArray(list.accounts)) {
+      this.accounts = list.accounts
+      this.unreadable = typeof list.unreadable === 'number' && list.unreadable > 0 ? Math.floor(list.unreadable) : 0
+    }
   }
 
   /** The reply of main. A call that fails is a refusal like any other, and says nothing of what it carried. */

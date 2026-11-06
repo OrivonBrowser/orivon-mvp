@@ -7,7 +7,7 @@ checks, keeps and announces every change. The model, the changes and the record'
 
 | File | What it is |
 |---|---|
-| `stored-file.ts` | reads a JSON file of the stores as untrusted text; a file that cannot be used is copied beside itself as `<name>.corrupt` when a store may write over it (the readers that only look never copy), and one over the size limit is left alone |
+| `stored-file.ts` | reads a JSON file of the stores as untrusted text; a file that cannot be used is copied beside itself as `<name>.corrupt` (`<name>.corrupt-<n>` when one is there, so an earlier copy is never overwritten) when a store may write over it (the readers that only look never copy), and one over the size limit is left alone; the log gives the name of a parse error and its position, never the text around it; `corruptCopiesOf` lists the copies beside a path, newest first |
 | `entry-codec.ts` | how a built-in's choices and an installed row are written and read back; an installed row is rebuilt from its pinned declaration and must hash to the hash it carries |
 | `registry-store.ts` | `integrations/builtins.json` and `integrations/installed.json`; `readInstalledNamespacesBeforeReady` for the verifier's start, which drops each row that is off, revoked, reserved or not routable |
 | `unread-rows.ts` | what `installed.json` holds that this build does not understand: the rows it cannot read (a newer build wrote them, or a hand edit left them), the keys of a row it reads that it does not know, and the keys of the file it does not know, each as the file has it and written back in its place by every save; the sites, ids and principals the unread rows name count as held |
@@ -329,15 +329,20 @@ this build knows, so a key a newer build added inside one is lost at the first c
 (`wallet/account-key-pins.ts`) and the Account (specific) grants (`wallet/account-specific-grant.ts`) read through `kept-list.ts`: an account, a principal's pins,
 a flag or a grant that is not read stays in its file as written, in its place, through every save, with the keys of a readable one and of the file that this build
 does not know; a repeat of an id and what lies past a limit are kept the same way (the keystore reads the first 64 accounts, the pins the first 256 Accounts, the
-grants the newest 2000). A kept account is never listed, opened or signed with and its sealed bytes are copied, never decrypted or sealed again; a kept grant
-is never found by `get`, `ofOrigin` or `all`; a principal with a pin entry that cannot be read is held to no key and is answered by none (`put` refuses, so the
-Account fails closed) until the Account is removed, which forgets the entry with it. A kept item counts against the limit (`create` refuses at 64 accounts
-counting the kept ones), and a new account or grant whose id or principal and site a kept item names is refused, so a second is never written beside it. The
-identity seed (`keyring/seed-store.ts`) holds one seed and no list: a file it cannot use is left in place, never moved or written over, and a seed sealed
-anew writes back the keys of the file it does not know. The signing log (`wallet/signing-log.ts`) is a retention, not a store of records: a rotation keeps the newest
-10000 lines as bytes, so a line it cannot read is written as found and goes only when it is among the oldest. Nothing logs more than how many were kept.
-A Delete of a site and Clear data forget only the grants this build reads: a kept grant record stays, and only holds. A whole file that cannot be used is moved beside itself
-(the keystore, the pins) or copied (the grants) and nothing is written over it when that cannot be done. Known limit: a `changed` member of the pins file that is not
+grants the newest 2000). Of a key the file repeats the first readable item is the record. A kept account is never listed, opened or signed with and its sealed bytes are
+copied, never decrypted or sealed again; a kept grant is never found by `get`, `ofOrigin` or `all`; a principal with a pin entry that cannot be read is held to no key
+and is answered by none (`put` refuses, so the Account fails closed, the log names the Account once and its row on the Integrations page needs setup, in words that say to remove it and add it
+again) until the Account is removed, which forgets the entry with it. A kept item counts against no limit: the file's size bounds the kept items, and the keystore refuses
+a change that would take its file past the size a start reads, since the next start would set the whole file aside. A new account or grant whose id or principal and site a
+kept item that cannot be read names is refused, so a second is never written beside it. A kept item that can be read (a repeat, one past a limit) goes with the record it repeats: removing a keystore
+account, taking a grant back, a Delete of a site and Clear data take it too, so it never comes back as a live record at the next start. Only an item that cannot be read stays through them.
+The keys pinned for an Account are forgotten with its removal only while the installed list was read whole and no row this build cannot read may be that
+Account (`settlePins`): otherwise they are all left, and the log says so. The identity seed (`keyring/seed-store.ts`) holds one seed and no list: a file it cannot
+use is left in place, never moved or written over, and a seed sealed anew writes back the keys of the file it does not know, beside a seal they were not written
+with. The signing log (`wallet/signing-log.ts`) is a retention, not a store of records: a rotation keeps the newest 10000 lines as bytes, so a line it cannot read is
+written as found and goes only when it is among the oldest. Nothing logs more than how many were kept, and the Account (specific) log line of a Delete says how many
+records that cannot be read stay. A Delete of a site and Clear data forget every grant this build reads: a kept record it cannot read stays, and only holds. A whole file that cannot be used is moved beside itself
+(the keystore, the pins) or copied (the grants, to `<name>.corrupt`, or `<name>.corrupt-<n>` when one is there: a copy is never overwritten) and nothing is written over it when that cannot be done. Known limit: a `changed` member of the pins file that is not
 a list is not kept, and only the keys of a record itself are kept, not those nested in it.
 
 **The index of the shared libraries is kept by the same rules.** `libraries/library-index.ts` reads `libraries/index.json` with `readStoredFile` and keeps, through `kept-list.ts`,

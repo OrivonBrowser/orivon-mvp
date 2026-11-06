@@ -8,7 +8,7 @@ function context (reply: unknown): { ctx: PageContext, repaints: () => number, r
   let repaints = 0
   const requests: string[] = []
   const ctx = {
-    isPrivate: false, available: true, keyring: true, accounts: [ACCOUNT],
+    isPrivate: false, available: true, keyring: true, accounts: [ACCOUNT], unreadable: 0,
     request: async (type: string) => { requests.push(type); return await Promise.resolve(type === 'reveal' ? reply : { ok: true }) },
     openPage: () => {}, navigate: () => {}, repaint: () => { repaints += 1 }, say: () => {}, announce: () => {}
   } as unknown as PageContext

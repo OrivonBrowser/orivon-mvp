@@ -37,6 +37,7 @@ function context (): PageContext {
     available: state.available,
     keyring: state.keyring,
     accounts: state.accounts,
+    unreadable: state.unreadable,
     version: state.version,
     request: async <T>(type: string, body?: object) => await state.request<T>(type, body),
     openPage: (page, path) => { void state.openPage(page, path) },

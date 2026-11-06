@@ -1,4 +1,7 @@
+import { readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { KEYSTORE_FILE } from '../keystore.js'
 import type { InternalCaller, InternalDomain } from '../../pages/internal-ipc.js'
 import type { QuestionResult, QuestionSpec } from '../../shell/question/question-spec.js'
 import { PHRASE_A, PHRASE_B, fakeKeyring, make } from './keystore-support.js'
@@ -91,6 +94,26 @@ describe('what the page learns of the accounts', () => {
     ])
     expect(JSON.stringify(list)).not.toContain('abandon')
     expect(JSON.stringify(list)).not.toContain('sealed')
+  })
+
+  it('says how many saved accounts the file keeps that this version does not use, and lists none of them', async () => {
+    const made = make()
+    const first = await made.keystore.create({ label: 'Main account' })
+    if (!first.ok) throw new Error(first.reason)
+    const file = join(made.walletDir, KEYSTORE_FILE)
+    const stored = JSON.parse(readFileSync(file, 'utf8')) as { accounts: unknown[] }
+    writeFileSync(file, JSON.stringify({ version: 1, accounts: [...stored.accounts, { id: 'future', words: 36, sealed: 'AAAA' }, { ...(stored.accounts[0] as object), label: 'Repeat' }] }))
+    const rigged = await rig({ vault: false, made: make({ dir: made.dir, keyring: made.keyring }) })
+    const list = await rigged.send({ type: 'list' })
+    expect(list.accounts.map((row: { name: string }) => row.name)).toEqual(['Main account'])
+    expect(list.unreadable).toBe(2)
+    expect(await (await rig({ vault: false })).send({ type: 'list' })).toEqual({ accounts: [], unreadable: 0 })
+  })
+
+  it('answers a change the keystore refuses for its size in the words of the page', async () => {
+    const rigged = await rig({ vault: false })
+    vi.spyOn(rigged.made.keystore, 'importPhrase').mockResolvedValue({ ok: false, reason: 'too-large' })
+    expect(await rigged.send({ type: 'import', words: PHRASE_B, label: 'Two' })).toEqual({ ok: false, reason: 'too-large' })
   })
 
   it('leaves the card out when the registry has no vault, and says whether a keyring is there', async () => {

@@ -36,7 +36,7 @@ export interface VaultCard {
 }
 
 export interface WalletHost {
-  readonly keystore: Pick<Keystore, 'open' | 'list' | 'hasKeyring' | 'importPhrase' | 'phraseOf' | 'rename' | 'markBackedUp' | 'remove'>
+  readonly keystore: Pick<Keystore, 'open' | 'list' | 'keptCount' | 'hasKeyring' | 'importPhrase' | 'phraseOf' | 'rename' | 'markBackedUp' | 'remove'>
   /** This process is a private window's. */
   readonly privateSession: boolean
   /** In a private window: whether the person allowed the built-in Account there. */
@@ -74,7 +74,7 @@ export interface AccountRow {
 
 export type WalletRefusal =
   | 'private' | 'unknown-account' | 'no-phrase' | 'cancelled' | 'busy' | 'locked' | 'no-reveal' | 'unknown-create'
-  | 'invalid-phrase' | 'invalid-label' | 'too-many' | 'not-saved' | 'unreadable-file' | 'failed' | SiteRefusal
+  | 'invalid-phrase' | 'invalid-label' | 'too-many' | 'too-large' | 'not-saved' | 'unreadable-file' | 'failed' | SiteRefusal
 type Refusal = { readonly ok: false, readonly reason: WalletRefusal }
 
 interface Request {
@@ -99,7 +99,7 @@ const refuse = (reason: WalletRefusal): Refusal => ({ ok: false, reason })
 const validId = (value: unknown): value is string => typeof value === 'string' && value !== '' && value.length <= MAX_ID
 
 const KEYSTORE_REFUSALS: Readonly<Record<KeystoreRefusal, WalletRefusal>> = {
-  'private-session': 'private', 'no-keyring': 'not-saved', 'unreadable-file': 'unreadable-file', 'too-many': 'too-many',
+  'private-session': 'private', 'no-keyring': 'not-saved', 'unreadable-file': 'unreadable-file', 'too-many': 'too-many', 'too-large': 'too-large',
   'invalid-phrase': 'invalid-phrase', 'invalid-label': 'invalid-label', 'not-saved': 'not-saved', 'unknown-account': 'unknown-account'
 }
 const fromKeystore = (reason: KeystoreRefusal): Refusal => refuse(KEYSTORE_REFUSALS[reason])
@@ -151,12 +151,13 @@ export function walletDomain (host: WalletHost): InternalDomain {
     backedUp: account.backedUp, locked: account.locked, persisted: account.persisted
   })
 
-  async function list (): Promise<{ readonly accounts: readonly AccountRow[] }> {
+  async function list (): Promise<{ readonly accounts: readonly AccountRow[], readonly unreadable?: number }> {
     if (!available()) return { accounts: [] }
     await keystore.open()
     const rows = keystore.list().map(row)
     const vault = host.privateSession ? undefined : host.vault()
-    return { accounts: vault === undefined ? rows : [...rows, { id: vault.id, kind: 'vault', name: vault.name, type: VAULT_ACCOUNT_WORDS, createdAt: 0, backedUp: true, locked: false, persisted: true }] }
+    // `unreadable` is how many saved accounts the file keeps that this version does not use, so that the page can say why a list is shorter than the file.
+    return { accounts: vault === undefined ? rows : [...rows, { id: vault.id, kind: 'vault', name: vault.name, type: VAULT_ACCOUNT_WORDS, createdAt: 0, backedUp: true, locked: false, persisted: true }], unreadable: keystore.keptCount() }
   }
 
   /** The account a request names, when it is a recovery-phrase account of the keystore; otherwise the reason it is not. */
