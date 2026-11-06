@@ -310,6 +310,36 @@ describe('the forgets owed to the node', () => {
     expect(pins.mock.calls.length).toBe(asked)
   })
 
+  it('gives up at a deadline when the node does not answer, lets the requests through, says so, and keeps the debt even when the node answers later', async () => {
+    vi.useFakeTimers()
+    try {
+      const dir = fresh()
+      seed(dir, NEWER)
+      const stopped = opened(dir)
+      await createCodeFilesForgetter({ partitions: () => stopped, profiles: EVERY, ...node() })(SITE).catch(() => {})
+      seed(dir, `{"version":1,"kept":["${SITE}"]}`)
+      const parts = opened(dir)
+      let answer: (reply: HostReplies['ipfs-pins']) => void = () => {}
+      const pins = vi.fn(async (): Promise<HostReplies['ipfs-pins']> => await new Promise((resolve) => { answer = resolve }))
+      const lines = vi.spyOn(console, 'error').mockImplementation(() => {})
+      const kept = createKeptInTheNode({ partitions: () => parts, listening: () => true, pins, unpin: vi.fn(), send: async () => ({ ok: true }) })
+      const then = vi.fn()
+      kept.afterOwed(then)
+      await vi.advanceTimersByTimeAsync(9_000)
+      expect(then).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(1_500)
+      expect(then).toHaveBeenCalledTimes(1)
+      expect(lines.mock.calls.map((call) => String(call[0])).join('\n')).toContain('gave up')
+      answer({ ok: true, pins: [] })
+      await vi.advanceTimersByTimeAsync(100)
+      expect(parts.owed().list()).toEqual([SITE])
+      expect(then).toHaveBeenCalledTimes(1)
+      lines.mockRestore()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('lets requests through at once while the store is stopped, and keeps the debt', () => {
     const dir = fresh()
     seed(dir, NEWER)

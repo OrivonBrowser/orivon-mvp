@@ -150,8 +150,8 @@ export function createOriginProfileForgetter (deps: CodeFilesDeps): (origin: str
 export interface ForgetsPayer {
   /** Whether a forget is owed that can be made now: the store can name partitions again. */
   readonly owes: () => boolean
-  /** Makes the forgets owed, once the host answers before any request is let through (`beforeSettled`); never rejects. */
-  readonly pay: () => Promise<void>
+  /** Makes the forgets owed, once the host answers before any request is let through (`beforeSettled`); never rejects. After `stop` aborts, no forget is begun and the one under way does not leave the list. */
+  readonly pay: (stop?: AbortSignal) => Promise<void>
 }
 
 /**
@@ -169,18 +169,20 @@ export function createForgetsPayer (deps: CodeFilesForgetDeps & { readonly log?:
   const owed = () => deps.partitions().owed()
   return {
     owes: () => !deps.partitions().stopped() && owed().list().length > 0,
-    pay: async () => {
+    pay: async (stop) => {
       try {
         if (deps.partitions().stopped()) return
         for (const entry of owed().list()) {
           if (!owed().list().includes(entry)) continue
           for (const principal of deps.partitions().principalsOf(entry)) {
+            if (stop?.aborted === true) return
             try {
               await forget(principal)
             } catch (error) {
               deps.log?.(`the IPFS node may still hold files a deleted site kept: ${error instanceof Error ? error.message : String(error)}`)
             }
           }
+          if (stop?.aborted === true) return
           owed().drop(entry)
         }
       } catch (error) {

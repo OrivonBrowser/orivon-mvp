@@ -4,8 +4,22 @@
 import type { HostReplies } from '../../protocols/verifier-host/protocol.js'
 import type { Profile } from '../route/site-partition.js'
 import { createCodeFilesForgetter, createForgetsPayer, createOriginProfileForgetter } from './code-files-forget.js'
+import type { ForgetsPayer } from './code-files-forget.js'
 import type { CodePartitions } from './code-partitions.js'
 import { createChunkDelivery } from './swarm-chunk-forgets.js'
+
+/** How long the forgets owed hold the requests back: no longer than a request waits for the host to listen (`LISTEN_WAIT_MS` of `verifier-subsystem.ts`). What is not made by then stays owed. */
+export const OWED_PAY_MS = 10_000
+
+/** Makes the forgets owed for at most `OWED_PAY_MS`, and says when it gave up. Never rejects. */
+async function payWithin (payer: ForgetsPayer): Promise<void> {
+  const stop = new AbortController()
+  const timer = setTimeout(() => { stop.abort() }, OWED_PAY_MS)
+  const gaveUp = new Promise<void>((resolve) => { stop.signal.addEventListener('abort', () => { resolve() }) })
+  await Promise.race([payer.pay(stop.signal), gaveUp])
+  clearTimeout(timer)
+  if (stop.signal.aborted) console.error(`[verifier] the forgets owed to the IPFS node were not all made in ${String(OWED_PAY_MS / 1000)} s: gave up so that requests go through; what is left stays owed and is made at the next start`)
+}
 
 export interface KeptInTheNodeDeps {
   readonly partitions: () => CodePartitions
@@ -51,7 +65,7 @@ export function createKeptInTheNode (deps: KeptInTheNodeDeps): {
         release()
         return
       }
-      paying ??= payer.pay()
+      paying ??= payWithin(payer)
       paying.then(release).catch((error: unknown) => { console.error('[verifier] after the forgets owed:', error) }) // orivon:floating-ok -- caught above
     }
   }
