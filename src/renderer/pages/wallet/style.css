@@ -67,6 +67,7 @@ a.acard-name:hover { text-decoration: underline; }
 .field + .field { margin-top: 12px; }
 .phrase-box { width: 100%; max-width: 560px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; resize: vertical; }
 .view > .banner, .create > .banner { margin: 0; }
+.view > .banner + * { margin-top: 12px; }
 .view > .field, .view > .form-error, .view > .create-actions { margin-top: 12px; }
 
 @media (max-width: 720px) {

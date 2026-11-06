@@ -5558,3 +5558,29 @@ PT-FX-94-4  A wallet whose saved accounts the browser cannot use says so on the 
   Evidence:  A screenshot of the accounts page and of the row in step 1, the text of keystore.json after step 3 and the listing of the folder, on each system
   Status:    open
 ````
+
+````
+PT-FX-94-5  Accounts the wallet keeps beside the listed ones fill its limit, a new account is refused in words that say so, and the question to remove an account says that a record of it by another version stays, on Windows and macOS
+  Added:     2026-11-06, FX-94, branch wip/int-FX-94
+  Check:     With wallet/keystore.json holding 70 accounts the browser can read, it lists 64; after one is removed a new account is refused with words that say the accounts it keeps but does not list count against the limit, and after enough are removed a new account is made, listed after a restart, and shows its recovery phrase. With a record of a listed account's id that the browser cannot read, the question to remove it says that the record stays and can be removed with the other version.
+  Why here:  The unit tests use a fake keyring; only a real keyring on each system shows that the phrase of the account made after the removals opens after a restart, and the real question shows the words in full.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile and the system's keyring unlocked. Open orivon://wallet, create an account, quit. In wallet/keystore.json copy the record of that account 69 times and give every copy an "id" of its own (the same "sealed" is fine). Keep a copy of the file. For the second part, add to the file a record {"id": <the id of the first account>, "words": 36, "sealed": "AAAA", "kdf": "v2"}.
+  Steps:     1. Start the browser, open orivon://wallet and count the accounts. 2. Remove one account and press Create account. 3. Remove six more and press Create account, name it, and write its recovery phrase down from the page. 4. Quit, start the browser, open orivon://wallet and open the new account's recovery phrase. 5. With the file of the second part, press Remove on the first account, read the question and cancel it.
+  Expected:  Step 1: 64 accounts. Step 2: refused, with words that say the saved accounts it keeps but does not list here are counted and that removing an account makes room. Step 3: the account is made. Step 4: it is listed and the phrase shown is the one written down. Step 5: the question says that a record of the account that another version of Orivon wrote stays in the file and can be removed with that version.
+  Failure:   The new account missing after the restart in step 4: it was written beyond the accounts the browser reads, and its phrase can no longer be shown. No refusal in step 2, or "This browser already holds as many accounts as it can" when fewer than 64 are listed: the words do not say what fills the limit. No sentence about the record in step 5: the person is not told that the removal leaves it.
+  Evidence:  A screenshot of the refusal in step 2 and of the question in step 5, and the count of records in keystore.json after step 3, on each system
+  Status:    open
+````
+
+````
+PT-FX-94-6  Removing an installed Account takes its saved keys with it even when a file of the integrations holds something the browser cannot read, and a record of the integration that runs for one site takes its Account use with it when the site is deleted, on Windows and macOS
+  Added:     2026-11-06, FX-94, branch wip/int-FX-94
+  Check:     With a row the browser cannot read in integrations/installed.json that names no integration, removing an installed Account and installing it again lets its first answer be held as the new first key, the page shows no "answered a different key", and the saved keys of the other Accounts stay; and with a record in integrations/account-specific.json that the browser cannot read and that names a site and an integration, Delete for the site takes the record out of the file.
+  Why here:  The unit tests call the stores; only the real Integrations page, Remove and Delete show that the removal reaches the keys and the record in a running browser, and that an Account whose key changed after a device reset starts clean.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; a test fixture Account installed and used once so that wallet/account-keys.json holds its entry, a second fixture Account the same way, the browser quit. Add to installed.json a row {"future": true} and to account-specific.json (create it with {"version":1,"grants":[]}) the record {"principal": "integration:<the fixture site's origin>#future", "origin": "<the fixture site's origin>", "scope": "all"}. Keep copies.
+  Steps:     1. Start the browser. 2. Remove the first fixture Account on orivon://integrations, make the fixture answer another key, and install it again. 3. Open its address. 4. Delete the fixture site's data from the Web3sites page. 5. Quit the browser and read account-keys.json and account-specific.json.
+  Expected:  Step 3: the address is shown and the row does not say the Account answered a different key. Step 5: account-keys.json holds the new key of the first Account, the entry of the second Account as it was, and the keys of the file it does not know; account-specific.json no longer holds the record.
+  Failure:   "Answered a different key" on the row in step 3: removing the Account left its old key because a file of the integrations was in doubt. The entry of the second Account missing: a removal of one Account erased the keys of the others. The record still in account-specific.json: a newer version of Orivon would find a grant the person deleted.
+  Evidence:  The text of account-keys.json and account-specific.json before step 1 and after step 5, and a screenshot of the row in step 3, on each system
+  Status:    open
+````
