@@ -5,11 +5,12 @@ import type { Integration } from '../../../contracts/index.js'
 import { add, removeIntegration } from '../../../integrations/registry-edit.js'
 import type { ConformanceInvoke } from '../../../standards/conformance.js'
 import { MAX_ROWS } from '../entry-codec.js'
+import { RegistryStore } from '../registry-store.js'
 import { createIntegrationInstall } from '../integration-install.js'
 import type { NodeHosting } from '../node-hosting.js'
 import { ORIGIN, createRig, searchDeclaration, standardDeclaration, tradeFile } from './install-rig.js'
 import type { Rig } from './install-rig.js'
-import { installed as installedRow, profile } from './support.js'
+import { OTHER_ORIGIN, cryptoDeclaration, installed as installedRow, profile, widgetRows } from './support.js'
 
 // What an install does about a row of installed.json that this build cannot read: it never writes a second row for the id the row holds, and
 // never takes back files an earlier install of the site may still run from.
@@ -69,10 +70,16 @@ describe('a profile that holds as many rows as Orivon keeps', () => {
   }
   const keptRows = (count: number): string => Array.from({ length: count }, (_, index) => `{"id":"https://kept.example#k${String(index)}","origin":"https://kept.example","type":"teleport"}`).join(',')
   const rowsInFile = (userData: string): number => (JSON.parse(readFileSync(installedPath(userData), 'utf8')) as { entries: unknown[] }).entries.length
+  /** A profile whose installed.json holds `count` rows this build can read, and `kept` it cannot. */
+  const filled = (count: number, kept = 0): string => {
+    const userData = profile()
+    new RegistryStore(userData, { writable: true, log: () => {} }).save([], widgetRows(count, OTHER_ORIGIN))
+    if (kept > 0) writeInstalled(userData, readFileSync(installedPath(userData), 'utf8').replace('"entries":[', `"entries":[${keptRows(kept)}${count > 0 ? ',' : ''}`))
+    return userData
+  }
 
   it('refuses an install with words that say so, and a change that would write one more, and loses none', async () => {
-    const userData = profile()
-    writeInstalled(userData, `{"version":1,"entries":[${keptRows(MAX_ROWS)}]}`)
+    const userData = filled(MAX_ROWS)
     const made = open(userData)
     expect(made.integrations.roomForRows()).toBe(0)
     const result = await made.runner.install({ hintedUrl: ORIGIN })
@@ -85,8 +92,7 @@ describe('a profile that holds as many rows as Orivon keeps', () => {
   })
 
   it('takes the last row there is room for, and reads it back as a row, not as one it cannot read', async () => {
-    const userData = profile()
-    writeInstalled(userData, `{"version":1,"entries":[${keptRows(MAX_ROWS - 1)}]}`)
+    const userData = filled(MAX_ROWS - 1)
     const made = open(userData)
     expect(made.integrations.roomForRows()).toBe(1)
     expect((await made.runner.install({ hintedUrl: ORIGIN })).outcome).toBe('installed')
@@ -98,12 +104,36 @@ describe('a profile that holds as many rows as Orivon keeps', () => {
   })
 
   it('gives the room back when a row is removed', async () => {
-    const userData = profile()
-    writeInstalled(userData, `{"version":1,"entries":[${keptRows(MAX_ROWS - 1)}]}`)
+    const userData = filled(MAX_ROWS - 1)
     const made = open(userData)
     expect((await made.runner.install({ hintedUrl: ORIGIN })).outcome).toBe('installed')
     expect(made.integrations.change((rows) => removeIntegration(rows, `${ORIGIN}#search`)).ok).toBe(true)
     expect(made.integrations.roomForRows()).toBe(1)
+  })
+
+  it('does not count the rows it cannot read: an install is made beside as many of them as the file holds', async () => {
+    const userData = filled(0, MAX_ROWS + 100)
+    const made = open(userData)
+    expect(made.integrations.roomForRows()).toBe(MAX_ROWS)
+    expect((await made.runner.install({ hintedUrl: ORIGIN })).outcome).toBe('installed')
+    expect(rowsInFile(userData)).toBe(MAX_ROWS + 101)
+    expect(readFileSync(installedPath(userData), 'utf8')).toContain('"https://kept.example#k99"')
+  })
+
+  it('refuses with the same words an install that finds the registry full when it writes, after the question was answered', async () => {
+    const userData = filled(MAX_ROWS - 1)
+    const made = open(userData)
+    made.script.on = (spec) => {
+      expect(made.integrations.change((rows) => add(rows, installedRow(cryptoDeclaration('monero'), 'XMR_0_1', OTHER_ORIGIN))).ok).toBe(true)
+      return spec.choices?.filter((choice) => choice.on === true || choice.fixed === true).map((choice) => choice.id) ?? []
+    }
+    const result = await made.runner.install({ hintedUrl: ORIGIN })
+    expect(result.outcome).toBe('refused')
+    const refusals = result.outcome === 'refused' ? result.refusals : []
+    expect(refusals.map((refusal) => refusal.code)).toEqual(['too-many-rows'])
+    expect(refusals[0]?.words).toBe('This browser holds as many integrations as Orivon keeps, so it does not add Site search.')
+    expect(made.asked).toHaveLength(1)
+    expect(made.integrations.entries().some((entry) => entry.id === `${ORIGIN}#search`)).toBe(false)
   })
 })
 
