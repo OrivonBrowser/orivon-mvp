@@ -39,7 +39,7 @@ export interface DirectExecutorDeps {
 const asLegError = (error: unknown): LegError => error instanceof LegError ? error : new LegError('unavailable', 'a service the payment needs did not answer')
 
 export function createDirectTransferExecutor (deps: DirectExecutorDeps): LegExecutor {
-  const nonces = deps.nonces ?? createNonceLedger(deps.now)
+  const nonces = deps.nonces ?? createNonceLedger(deps.monotonic)
   const graces = createGraces(deps.now, deps.monotonic)
   const ethereumFor = (origin: string): EthereumDeps => {
     const { eth, sign } = deps.portsFor(origin)
@@ -75,7 +75,7 @@ export function createDirectTransferExecutor (deps: DirectExecutorDeps): LegExec
       }
     },
     async advance (state, signal) {
-      return await stepHeld(nonces, deps.now, state, async () => await step(state, signal))
+      return await stepHeld({ nonces, now: deps.now, eth: deps.portsFor(state.payer).eth }, state, async () => await step(state, signal), signal)
     },
     adopt: (state) => { adoptEthereum(nonces, state); settleHold(nonces, state, deps.now()) },
     release: (state) => { if (state.executor === EXECUTOR_ID) releaseHold(nonces, state, graces) },

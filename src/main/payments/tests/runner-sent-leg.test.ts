@@ -69,7 +69,7 @@ describe('a leg of an installed facilitator whose allowance was sent and whose l
     expect(begun.ok && await begun.outcome).toBe('failed')
     expect(sentData(r).filter((data) => data.startsWith(APPROVE))).toHaveLength(1)
     expect(sentData(r).filter((data) => data === FINAL)).toHaveLength(0)
-    expect(runner.view().items[0]).toMatchObject({ status: 'stopped', ifItStops: expect.stringMatching(/An earlier transaction was sent, and the payment itself was not/) })
+    expect(runner.view().items[0]).toMatchObject({ status: 'stopped', ifItStops: expect.stringMatching(/An earlier transaction may have been sent, and the payment itself was not/) })
   })
 })
 
@@ -105,7 +105,7 @@ describe('a leg that sent a step and could not go on', () => {
     await runner.settled()
     expect(begun.ok && await begun.outcome).toBe('failed')
     expect(executor.started).toHaveLength(1)
-    expect(runner.view().items[0]).toMatchObject({ status: 'stopped', now: expect.stringContaining('the network did not carry a step'), ifItStops: expect.stringMatching(/An allowance was sent, and the payment itself was not/) })
+    expect(runner.view().items[0]).toMatchObject({ status: 'stopped', now: expect.stringContaining('the network did not carry a step'), ifItStops: expect.stringMatching(/An allowance may have been sent, and the payment itself was not/) })
   })
 
   it('is not parked for the person to ask again when it is a later leg: it ends, for Ask again would begin it a second time', async () => {
@@ -115,7 +115,7 @@ describe('a leg that sent a step and could not go on', () => {
     await runner.settled()
     expect(executor.started).toHaveLength(2)
     expect(JSON.parse(file()).payments[0].legs[1]).toMatchObject({ state: 'failed', stop: 'network-failed', sent: 'step' })
-    expect(runner.view().items[0]).toMatchObject({ status: 'stopped', actions: ['dismiss'], ifItStops: expect.stringMatching(/What the earlier steps delivered is in your own wallet\..*earlier transaction was sent for a later step/) })
+    expect(runner.view().items[0]).toMatchObject({ status: 'stopped', actions: ['dismiss'], ifItStops: expect.stringMatching(/What the earlier steps delivered is in your own wallet\..*earlier transaction may have been sent for a later step/) })
   })
 
   it('is not asked a second time over the wallet\'s page when its sheet on the tab closed after a step went out, and ends', async () => {
@@ -148,7 +148,7 @@ describe('a leg that sent a step and could not go on', () => {
     runnerB.runner.resume()
     await runnerB.runner.settled()
     expect(after.started).toEqual([])
-    expect(runnerB.runner.view().items[0]).toMatchObject({ status: 'stopped', ifItStops: expect.stringMatching(/earlier transaction was sent for a later step/) })
+    expect(runnerB.runner.view().items[0]).toMatchObject({ status: 'stopped', ifItStops: expect.stringMatching(/earlier transaction may have been sent for a later step/) })
     expect(JSON.parse(runnerB.file()).payments[0].legs[1]).toMatchObject({ state: 'failed', stop: 'interrupted', sent: 'step' })
   })
 })
@@ -180,7 +180,7 @@ describe('the record of a step that is about to be sent', () => {
       start: (input, call) => {
         if (call === 1) {
           chmodSync(ctx.dir, 0o500)
-          try { kept.push(reportSent(input.sent).announce('allowance')) } finally { chmodSync(ctx.dir, 0o700) }
+          try { kept.push(reportSent(input.sent).announce('allowance', { chainId: 1, from: PAYEE, nonce: 5, txid: `0x${'ab'.repeat(32)}`, sentAt: NOW })) } finally { chmodSync(ctx.dir, 0o700) }
           unavailable()
         }
       }
@@ -221,7 +221,7 @@ describe('a full list of payments', () => {
     const records = room((at) => at % 2 === 0 ? { sent: 'allowance' } : { held: heldOf({ phase: 'failed', failure: 'x' }) })
     const { dir } = seeded(records)
     const { runner, file } = fakeRunner([fakeExecutor()], { dir })
-    expect(runner.begin(planOf([legOf(true)]))).toEqual({ ok: false, reason: 'busy' })
+    expect(runner.begin(planOf([legOf(true)]))).toEqual({ ok: false, reason: 'full' })
     expect(JSON.parse(file()).payments).toHaveLength(MAX_PAYMENTS)
   })
 })

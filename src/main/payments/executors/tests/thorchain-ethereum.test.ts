@@ -344,6 +344,20 @@ describe('the nonces of an address', () => {
     expect((await begun).nonce).toBe(6)
   })
 
+  it('are never signed below the ledger\'s floor: a deposit signs after a direct transfer in a block when the network still shows the count before it', async () => {
+    const r = thorRig()
+    const nonces = createNonceLedger(() => r.clock.now)
+    const plain = rig()
+    const direct = createDirectTransferExecutor({ now: () => NOW, monotonic: () => NOW, testNetworks: () => false, receiptsProvable: () => true, portsFor: () => r.ports, nonces })
+    const held = await direct.start(await plain.confirm(ask(ETH, 10n ** 17n), PAYEE), r.signal)
+    const begun = r.executor(nonces).start(await r.confirm(request(), BTC_DESTINATION), r.signal)
+    await new Promise((resolve) => setTimeout(resolve, 30))
+    r.eth.world.receipts.set(held.txid, { receipt: receiptOf(held.txid, 1), verified: true })
+    await direct.advance(held, r.signal)
+    expect(r.eth.world.count).toBe(held.nonce)
+    expect((await begun).nonce).toBe((held.nonce ?? 0) + 1)
+  })
+
   it('go back to the ledger when the allowance is dropped, so the next leg reuses the first', async () => {
     const r = thorRig()
     const executor = r.executor()

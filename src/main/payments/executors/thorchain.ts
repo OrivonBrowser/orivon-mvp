@@ -16,8 +16,8 @@ import { createNonceLedger } from './nonce-ledger.js'
 import type { NonceLedger } from './nonce-ledger.js'
 import { advanceSwap } from './thorchain-outbound.js'
 import { advanceBitcoinDeposit, bitcoinDepositRefusal, startBitcoinDeposit } from './thorchain-bitcoin.js'
-import { settleHold } from './ethereum-holds.js'
-import { abandonEthereumDeposit, advanceEthereumDeposit, releaseDeposit, startEthereumDeposit } from './thorchain-ethereum.js'
+import { settleHold, watchGap } from './ethereum-holds.js'
+import { abandonEthereumDeposit, advanceEthereumDeposit, approvalNonces, releaseDeposit, startEthereumDeposit } from './thorchain-ethereum.js'
 import type { ThorchainPorts } from './thorchain-ports.js'
 import { DEPOSIT_VALID_MS, isThorchainState, THORCHAIN_EXECUTOR_ID } from './thorchain-state.js'
 import type { SwapPayout, ThorchainState } from './thorchain-state.js'
@@ -42,7 +42,7 @@ export interface ThorchainExecutorDeps {
 const asLegError = (error: unknown): LegError => error instanceof LegError ? error : new LegError('unavailable', 'a service the payment needs did not answer')
 
 export function createThorchainExecutor (deps: ThorchainExecutorDeps): LegExecutor {
-  const nonces = deps.nonces ?? createNonceLedger(deps.now)
+  const nonces = deps.nonces ?? createNonceLedger(deps.monotonic)
   const network = deps.bitcoinNetwork ?? 'mainnet'
   const graces = createGraces(deps.now, deps.monotonic)
   const ethereumFor = (ports: ThorchainPorts): Parameters<typeof startEthereumDeposit>[0] => ({ now: deps.now, graces, receiptsProvable: deps.receiptsProvable, ports, nonces })
@@ -116,7 +116,10 @@ export function createThorchainExecutor (deps: ThorchainExecutorDeps): LegExecut
     async advance (state, signal) {
       try {
         const next = await step(state, signal)
-        if (isThorchainState(next)) settleHold(nonces, next, deps.now(), DEPOSIT_VALID_MS)
+        if (isThorchainState(next)) {
+          settleHold(nonces, next, deps.now(), DEPOSIT_VALID_MS)
+          await watchGap({ nonces, now: deps.now, eth: deps.portsFor(next.payer).eth }, next, signal, approvalNonces(next))
+        }
         return next
       } catch (error) {
         // A step that could not read leaves the state as it was: the runner asks again, and the bytes held are the same.
