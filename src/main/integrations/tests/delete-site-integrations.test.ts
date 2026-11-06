@@ -7,6 +7,7 @@ import { add, addWidget } from '../../../integrations/registry-edit.js'
 import { keysOf } from '../../../integrations/registry-model.js'
 import { librariesOf, providedBy } from '../install-entry-points.js'
 import { releaseIfLast, removeIntegration } from '../remove-integration.js'
+import { createReleasesOwed } from '../releases-owed.js'
 import type { RemoveDeps } from '../remove-integration.js'
 import { ORIGIN, TRADE, createRig, scoreDeclaration, searchDeclaration, sha256, standardDeclaration, tradeFile } from './install-rig.js'
 import type { Rig } from './install-rig.js'
@@ -132,7 +133,7 @@ describe('Delete of a site that added integrations', () => {
       const made = await withLibrary()
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
       const error = vi.spyOn(console, 'error').mockImplementation(() => {})
-      const stuck = { ...depsOf(made), use: { ...made.use, forgetPrincipal: (principal: string) => { if (principal.endsWith('#adder')) throw new Error('disk'); made.use.forgetPrincipal(principal) } } }
+      const stuck = { ...depsOf(made), owed: createReleasesOwed({ userData: undefined }), use: { ...made.use, forgetPrincipal: (principal: string) => { if (principal.endsWith('#adder')) throw new Error('disk'); made.use.forgetPrincipal(principal) } } }
       const plan = { refusals: [], steps: [
         integrationsStep({ providedBy: (origin) => providedBy(made.integrations, origin), chosen: [`${ORIGIN}#score`, `${ORIGIN}#search`], remove: async (id) => await removeIntegration(stuck, id) }),
         releasedStep(async (origin) => await releaseIfLast(stuck, origin))

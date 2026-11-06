@@ -234,12 +234,12 @@ the origin with a slash: anything else, a user name or a password, a blank or a 
 who declines the question has done nothing wrong, so `installFrom` answers `ok` and nothing was added. `installedFrom` reads what an
 origin added from the registry's rows, once for each integration, never a built-in and never the row that remembers an app chosen for
 a kind of link, whatever the window; `providedBy` lists those a site's Delete offers (none in a private window, and no library, which
-goes when no other row of its site is left and is named by `libraryNamesOf`), with the principal each runs as, and `remove` takes away
+goes when no other row of its site is left and is named by `librariesOf`), with the principal each runs as, and `remove` takes away
 the ones the person ticked. A removal whose node would not let go of what the integration kept still removes it and answers
 `keptFilesRemain`. After any removal, a widget's included, `releaseIfLast` lets go of what a site keeps only while it has a row here once
 none is left: its libraries, the files it ran from and the version the person kept the old one of, none of it forgotten while something stayed.
 It answers `stays`, `released`, `stuck` (the site is on the list of releases owed, so it is asked again) or `unfinished` (it could not be
-removed and the site is not on that list, so only a later Delete or Remove takes what is left), and the Delete asks it directly, which also
+removed and the site is not on that list, so no start asks again), and the Delete asks it directly, which also
 sweeps a site whose only install is a library. The service answers at once, without taking a turn, a site that keeps an integration (`stays`)
 and a site that holds nothing here (no row but a built-in or a chosen-app row, and no folder of files, whether or not its pin can be read),
 since an install that is asking its question holds the turn; a site that holds a library or the folder of its files waits its turn. The list
@@ -258,11 +258,13 @@ Nothing is ever released by what the registry holds: a library added alone from 
 registry that did not load looks empty to every site. So the start does nothing, and `releaseIfLast` removes nothing, whenever
 `installed.json` was not read whole (`IntegrationsService.loadedWhole`: the file could not be read, held no list of rows, or a row of it was
 left out), and in a private window. In that case `releaseIfLast` answers `stuck`, and writes the site down for a start that reads the rows
-whole, when the site holds libraries or files, and `stays` otherwise; it answers `unfinished` when the site could not be written down.
+whole, when the site holds libraries or files, and `stays` otherwise; it answers `unfinished` when the site could not be written down or there
+is no list to write it on.
 A Delete passes the libraries its question named (`known`), and a removal that is not part of a Delete the libraries the site held when it
 was asked for (`libraryIdsOf`), since an install that held the turn first may have added another. That library belongs to the person and is
-left: the site is taken off the list of releases owed before anything is removed and is not written down again, so a release that is cut
-short answers `unfinished`. A drop that cannot be saved answers `stuck` and leaves the site on the list; an install is refused while its
+left: the site is taken off the list of releases owed before anything is removed, whether or not the rows were read whole, and is not
+written down again, so a release that is cut short answers `unfinished`. So does a release made with no list of releases owed at all, since
+nothing then asks again. A drop that cannot be saved answers `stuck` and leaves the site on the list; an install is refused while its
 site cannot come off it, so no library added since is among what the next start then releases. One loss is left, so a library the person
 added can still be released by a site that is owed a release: a row that cannot be read is not kept through a save made by a session that did
 not read the rows whole, so the site then holds only its libraries. `extensionsCarriedFrom` (in `carried-extensions.ts`) does the same

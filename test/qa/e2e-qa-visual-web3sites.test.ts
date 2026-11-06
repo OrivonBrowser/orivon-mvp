@@ -159,7 +159,7 @@ for (const scheme of SCHEMES) {
         await scrollTo(settings, 'li.w3s-site.open', 'end')
         await state(check, app, `web3sites-delete-armed-integrations-${scheme}`, {
           expected: 'orivon://settings/apps with the row "Atlas site" open. Under the grey stored line, the bar of buttons ("Open folder" dimmed, "Export...", "Import..." and on the right a solid red button with white text "Click again to delete"), under the bar small red text that wraps onto a second line and reads "Press again to delete. The integrations and extensions atlas.example added to your browser stay there unless you tick them:", and under that text two rows, each a small square box with nothing in it followed by a name and a grey kind in brackets: "Atlas score (Web3 Score)" and "Atlas picks (catalogue)". Both boxes are empty. Under the two rows, one line of small grey text that reads "Its libraries stay while an integration of atlas.example stays: Atlas helper." The rows and that line sit whole inside the panel, aligned on the left with the red text above, and do not overlap the buttons; the grey line is the last content before the bottom edge of the window. No row is lit as if the pointer were on it.',
-          action: 'Granted a site a permission with two installed integrations that it offered, opened its row in Settings and pressed Delete once.'
+          action: 'Granted a site a permission with two installed integrations and a library that it offered, opened its row in Settings and pressed Delete once.'
         }, settings)
         await removeChoice(open, 'Atlas score').check()
         await settings.evaluate(() => { const active = document.activeElement; if (active instanceof HTMLElement) active.blur() })

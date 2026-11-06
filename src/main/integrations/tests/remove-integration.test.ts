@@ -330,7 +330,7 @@ describe('the last row of a site', () => {
     expect(made.integrations.change((rows) => add(rows, installedRow(library, keysOf(library)[0] ?? '', ORIGIN))).ok).toBe(true)
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const use = { ...made.use, forgetPrincipal: () => { throw new Error('disk') } }
-    expect(await releaseIfLast({ ...depsOf(made), use }, ORIGIN)).toBe('stuck')
+    expect(await releaseIfLast({ ...depsOf(made), use, owed: createReleasesOwed({ userData: undefined }) }, ORIGIN)).toBe('stuck')
     warn.mockRestore()
     expect(libraryRows(made)).toEqual([`${ORIGIN}#adder`])
   })
@@ -341,11 +341,11 @@ describe('the last row of a site', () => {
     const grants = rig()
     expect(grants.integrations.change((rows) => add(rows, installedRow(library, keysOf(library)[0] ?? '', ORIGIN))).ok).toBe(true)
     const use = { ...grants.use, forgetPrincipal: () => { throw new Error('disk') } }
-    expect(await releaseIfLast({ ...depsOf(grants), use, updateKept: { forget } }, ORIGIN)).toBe('stuck')
+    expect(await releaseIfLast({ ...depsOf(grants), use, updateKept: { forget }, owed: createReleasesOwed({ userData: undefined }) }, ORIGIN)).toBe('stuck')
     const files = rig()
     expect(files.integrations.change((rows) => add(rows, installedRow(library, keysOf(library)[0] ?? '', ORIGIN))).ok).toBe(true)
     const bundles = { release: async () => { throw new Error('busy') }, holdsFiles: async () => false }
-    expect(await releaseIfLast({ ...depsOf(files), bundles, updateKept: { forget } }, ORIGIN)).toBe('stuck')
+    expect(await releaseIfLast({ ...depsOf(files), bundles, updateKept: { forget }, owed: createReleasesOwed({ userData: undefined }) }, ORIGIN)).toBe('stuck')
     warn.mockRestore()
     expect(forget).not.toHaveBeenCalled()
     expect(await releaseIfLast({ ...depsOf(files), updateKept: { forget } }, ORIGIN)).toBe('released')
@@ -603,6 +603,32 @@ describe('the last row of a site', () => {
       const made = twoLibraries()
       const unsaved = { list: () => [] as string[], add: () => false, drop: () => true }
       expect(await releaseIfLast({ ...depsOf(made), integrations: { ...made.integrations, loadedWhole: false }, owed: unsaved }, ORIGIN)).toBe('unfinished')
+      expect(libraryRows(made).sort()).toEqual([`${ORIGIN}#adder`, `${ORIGIN}#adder2`])
+    })
+
+    it('takes a site that is on the list off it when the rows were not read whole and a library was added since, so the answer is true', async () => {
+      const made = twoLibraries()
+      const release = vi.fn(async () => {})
+      const owed = createReleasesOwed({ userData: undefined })
+      owed.add(ORIGIN)
+      expect(await releaseIfLast({ ...depsOf(made), integrations: { ...made.integrations, loadedWhole: false }, bundles: { release, holdsFiles: async () => true }, owed }, ORIGIN, KNOWN)).toBe('unfinished')
+      expect(owed.list()).toEqual([])
+      expect(release).not.toHaveBeenCalled()
+      expect(libraryRows(made).sort()).toEqual([`${ORIGIN}#adder`, `${ORIGIN}#adder2`])
+    })
+
+    it('says stuck, and leaves the site on the list, when the rows were not read whole, a library was added since and the site cannot come off it', async () => {
+      const made = twoLibraries()
+      const owed = { list: () => [ORIGIN], add: () => true, drop: () => false }
+      expect(await releaseIfLast({ ...depsOf(made), integrations: { ...made.integrations, loadedWhole: false }, bundles: { release: async () => {}, holdsFiles: async () => true }, owed }, ORIGIN, KNOWN)).toBe('stuck')
+    })
+
+    it('says unfinished, not stuck, when there is no list of releases owed for a start to ask again by', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => {})
+      const made = twoLibraries()
+      const files = { release: async () => { throw new Error('busy') }, holdsFiles: async () => true }
+      expect(await releaseIfLast({ ...depsOf(made), bundles: files }, ORIGIN)).toBe('unfinished')
+      expect(await releaseIfLast({ ...depsOf(made), integrations: { ...made.integrations, loadedWhole: false }, bundles: { release: async () => {}, holdsFiles: async () => true } }, ORIGIN)).toBe('unfinished')
       expect(libraryRows(made).sort()).toEqual([`${ORIGIN}#adder`, `${ORIGIN}#adder2`])
     })
 

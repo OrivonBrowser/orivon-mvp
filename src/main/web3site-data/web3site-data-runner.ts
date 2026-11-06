@@ -39,7 +39,7 @@ import type { DeleteChoice, DeletePlan, DeleteRefusal, DeleteStep } from './dele
 import { createExporter } from './export-site.js'
 import { replaceFilesFolder } from './files-swap.js'
 import { copyImportFolder, walkImportFolder } from './import-folder.js'
-import { installBackedDeps, integrationSteps, sparedCopies } from './integration-steps.js'
+import { installBackedDeps, integrationSteps, namedLibraries, sparedCopies } from './integration-steps.js'
 import { readSiteArchive } from './site-archive-reader.js'
 import { createImporter } from './import-site.js'
 import type { PermissionRow } from './import-site.js'
@@ -90,8 +90,9 @@ export function web3siteDataDomainFor (services: ShellServices, ctx: SubsystemCo
 
   // The steps of one Delete, built for what the person ticked: an integration or an extension that was not ticked stays in the browser.
   // The libraries the question named are the only ones the Delete releases: one an install adds while it waits its turn, or after the question was shown, is not the Delete's.
-  const stepsFor = (choice: DeleteChoice): DeleteStep[] => {
-    const libraries = new Set(choice.libraries)
+  const stepsFor = (choice: DeleteChoice, origin: string): DeleteStep[] => {
+    // Bounded when the request arrives, to the libraries the site holds: a page cannot name one the browser did not show for it.
+    const libraries = namedLibraries(ctx.integrations, origin, choice.libraries)
     const integration = integrationSteps({
       chosen: choice.integrations,
       integrations: () => ctx.integrations,
@@ -140,7 +141,7 @@ export function web3siteDataDomainFor (services: ShellServices, ctx: SubsystemCo
       list: { name: 'list', run: () => { services.internalPages.publish('apps.changed', undefined, ['settings']) } }
     })
   }
-  const planFor = (choice: DeleteChoice): DeletePlan => ({ refusals, steps: stepsFor(choice) })
+  const planFor = (choice: DeleteChoice, origin: string): DeletePlan => ({ refusals, steps: stepsFor(choice, origin) })
 
   const exportSite = createExporter<InternalCaller>({
     isPrivate: services.isPrivate,
@@ -221,7 +222,7 @@ export function web3siteDataDomainFor (services: ShellServices, ctx: SubsystemCo
       const failure = await shell.openPath(ensureFilesFolder(files, origin))
       return failure === '' ? { ok: true } : { ok: false, reason: failure }
     },
-    deleteData: async (origin, choice) => await deleteSiteData(planFor(choice), origin),
+    deleteData: async (origin, choice) => await deleteSiteData(planFor(choice, origin), origin),
     exportData: exportSite,
     importData,
     openSite: (origin, caller) => {

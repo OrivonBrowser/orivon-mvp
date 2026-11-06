@@ -153,8 +153,11 @@ export function integrationsStep (deps: ProvidedIntegrationsDeps): DeleteStep {
 /** What the sites that `releasedStep` could not clean are told: Orivon asks again when it starts. */
 const RELEASE_LATER = 'Orivon could not remove the libraries and files the integrations of the site left behind, and tries again the next time it starts.'
 
-/** What they are told when the site was not written down for a start to ask again, or must not be: a later Delete of the site, or removing one of its integrations, takes what is left. */
-const RELEASE_UNFINISHED = 'Orivon could not remove all the libraries and files the integrations of the site left behind, and does not try again when it starts. Deleting the site again, or removing one of its integrations, takes what is left.'
+/**
+ * What they are told when the site was not written down for a start to ask again, or must not be. The Delete asks only once no integration of the
+ * site stays, and a library row is shown nowhere, so what is left is taken only by another Delete of the site, which is possible while the site is still listed.
+ */
+const RELEASE_UNFINISHED = 'Orivon could not remove all the libraries and files the integrations of the site left behind, and does not try again when it starts. Deleting the site again tries once more, but only while the site is still listed in Settings > Web3sites.'
 
 /**
  * The step that lets go of what the site kept only while it had an integration here (its libraries, the files it ran from, the version the person

@@ -110,8 +110,8 @@ async function removeHosted (deps: RemoveDeps, id: string, principal: Principal,
 /**
  * What `releaseIfLast` found: the site still has an integration here (`stays`), it holds nothing here any more (`released`, also when a library
  * added since a Delete was answered stays), what it left behind could not be removed and the site is on the list of releases owed, so a start
- * asks again (`stuck`), or it could not be removed and the site is not on that list, so only a later Delete or Remove takes what is left
- * (`unfinished`).
+ * asks again (`stuck`), or it could not be removed and the site is not on that list, so no start asks again and only a release made later takes
+ * what is left (`unfinished`).
  */
 export type Release = 'stays' | 'released' | 'stuck' | 'unfinished'
 
@@ -180,29 +180,30 @@ function removeLibrary (deps: Pick<RemoveDeps, 'integrations' | 'use'>, entry: I
  * `known` is the libraries of the site a Delete was answered for. A library the site holds that is not among them was added since, by an
  * install that held the turn first: it is the person's, and it is left. The site is then taken off the list of releases owed before anything
  * is removed, and is not written down again, since a start would release every library the site holds. A drop that cannot be saved answers
- * `stuck` and leaves the site on the list; an install refuses while its site cannot come off it, so no library added since is among what that
- * start releases. When the site cannot be written down, or is not to be, a release that is cut short answers `unfinished`.
+ * `stuck` and leaves the site on the list, whether or not the rows were read whole; an install refuses while its site cannot come off it, so no
+ * library added since is among what that start releases. When there is no list, or the site cannot be written down, or is not to be, a release
+ * that is cut short answers `unfinished`.
  */
 export async function releaseIfLast (deps: Pick<RemoveDeps, 'integrations' | 'bundles' | 'use' | 'updateKept' | 'owed'>, origin: string, known?: ReadonlySet<string>): Promise<Release> {
   const left = leavings(deps, origin)
   if (left === 'stays') return 'stays'
   const listed = known === undefined ? left : left.filter((entry) => known.has(entry.id))
   const addedSince = listed.length < left.length
-  // Written down for a start to ask again, which is kept for a site that holds no library added since, and not promised when the write was not saved.
-  const stuck = (): Release => addedSince || deps.owed?.add(origin) === false ? 'unfinished' : 'stuck'
+  // Written down for a start to ask again, which is kept for a site that holds no library added since, and not promised when there is no list
+  // or the write was not saved.
+  const stuck = (): Release => addedSince || deps.owed === undefined || deps.owed.add(origin) === false ? 'unfinished' : 'stuck'
+  // A site that holds a library added since is taken off the list before anything else is done, so that no start releases it; false when it cannot come off.
+  const offTheList = (): boolean => !addedSince || deps.owed?.drop(origin) !== false
   if (!deps.integrations.loadedWhole) {
     // A row that was not read may be the site's own, so nothing is removed. A site that seems to hold libraries or files is owed the release, which
     // a start that reads the rows whole makes, and the answer says it was not made: the Delete must not tell that the libraries went.
     if (left.length === 0 && !await deps.bundles.holdsFiles(origin)) return 'stays'
-    return stuck()
+    return offTheList() ? stuck() : 'stuck'
   }
   // Written down before anything is removed: a release that is cut short is then found again at the next start. Written again with each answer
   // of `stuck`, since the first write may not have been saved.
-  if (addedSince) {
-    if (deps.owed?.drop(origin) === false) return 'stuck'
-  } else {
-    deps.owed?.add(origin)
-  }
+  if (!offTheList()) return 'stuck'
+  if (!addedSince) deps.owed?.add(origin)
   // The files first: a site whose library rows stay is found again by them, and one whose files stay is found by its pin, whichever step could not be made.
   try {
     await deps.bundles.release(origin)

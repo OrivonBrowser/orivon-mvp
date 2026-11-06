@@ -5,7 +5,7 @@
 import type { Broker } from '../../broker/broker-contracts.js'
 import { restoreListGrant } from '../dashboard/dashboard-commands.js'
 import { holdsListGrant } from '../dashboard/list-grant.js'
-import { installedFrom, providedBy } from '../integrations/install-entry-points.js'
+import { installedFrom, libraryIdsOf, providedBy } from '../integrations/install-entry-points.js'
 import type { IntegrationInstall } from '../integrations/integration-install.js'
 import type { IntegrationsService } from '../integrations/integrations-service.js'
 import type { Connections } from '../wallet/connections.js'
@@ -40,6 +40,16 @@ export function installBackedDeps (install: () => Pick<IntegrationInstall, 'remo
     remove: async (id) => await install()?.remove(id, libraries) ?? { ok: false, reason: 'not available' },
     releaseIfLast: async (origin) => await install()?.releaseIfLast(origin, libraries) ?? 'stays'
   }
+}
+
+/**
+ * The libraries a Delete request may name: those it names that the site holds now, so a page can never name a library of another site, an
+ * integration, or an id the browser did not show for this site. A private window holds none.
+ */
+export function namedLibraries (integrations: Pick<IntegrationsService, 'entries' | 'privateSession'> | undefined, origin: string, named: readonly string[]): ReadonlySet<string> {
+  if (integrations === undefined) return new Set()
+  const held = libraryIdsOf(integrations, origin)
+  return new Set(named.filter((id) => held.has(id)))
 }
 
 /**
