@@ -8,7 +8,10 @@ import { compressedPublicKey, xOnlyPublicKey } from '../../../wallet/keys/secp25
 import { cipher as nip44, conversationKey } from '../../../wallet/nostr/nip44.js'
 import { PAYLOAD_HANDLERS } from '../../../wallet/sign-payloads/handlers.js'
 import { ethPayload } from '../../../wallet/sign-payloads/eth.js'
-import { createAccountKeyPins, scopedPins } from '../account-key-pins.js'
+import { mkdtempSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { ACCOUNT_KEYS_FILE, createAccountKeyPins, scopedPins } from '../account-key-pins.js'
 import type { KeyPins } from '../account-key-pins.js'
 import { createIntegrationAccount } from '../integration-account.js'
 import type { AccountCall } from '../integration-account.js'
@@ -202,6 +205,24 @@ describe('the public key of an installed Account', () => {
     expect(await provider.accountOperate('one', sign())).toEqual({ ok: false, reason: 'failed' })
     expect(calls.map((call) => call.fn)).toEqual(['accountGetKey', 'accountGetKey'])
     expect(strike).not.toHaveBeenCalled()
+  })
+
+  it('answers needs-setup, not a bare failure, for a key it could not hold because the Account is held back, and still a failure for any other reason', async () => {
+    const heldBack: KeyPins = { get: () => undefined, put: () => false, heldBack: () => 'the keys saved for this Account cannot be read' }
+    const { provider, strike } = setup({}, entry(), heldBack)
+    expect(await provider.accountGetKey('one', { scheme: ECDSA, path: PATH })).toEqual({ ok: false, reason: 'needs-setup' })
+    expect(await provider.accountOperate('one', sign())).toEqual({ ok: false, reason: 'needs-setup' })
+    expect(strike).not.toHaveBeenCalled()
+    const full: KeyPins = { get: () => undefined, put: () => false, heldBack: () => undefined }
+    expect(await setup({}, entry(), full).provider.accountGetKey('one', { scheme: ECDSA, path: PATH })).toEqual({ ok: false, reason: 'failed' })
+  })
+
+  it('answers needs-setup through the pins of an installed Account whose saved keys this build cannot read', async () => {
+    const principal = `integration:${ORIGIN}#acct`
+    const dir = mkdtempSync(join(tmpdir(), 'orivon-held-back-'))
+    writeFileSync(join(dir, ACCOUNT_KEYS_FILE), `{"version":1,"pins":{${JSON.stringify(principal)}:{"a":"not hex"}},"changed":[]}`)
+    const pins = scopedPins(createAccountKeyPins({ dir, log: () => {} }), principal)
+    expect(await setup({}, entry(), pins).provider.accountGetKey('one', { scheme: ECDSA, path: PATH })).toEqual({ ok: false, reason: 'needs-setup' })
   })
 
   it('passes the Account\'s own reasons on, and any other word as a failure', async () => {
