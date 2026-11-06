@@ -51,7 +51,7 @@ function chooserHandler (win: OverlayWindow, mode: ChooserView['mode']): Overlay
     if (services.isPrivate || services.passwords.state() !== 'ready') return 'the store cannot keep logins'
     const contents = window.tabs.liveWebContents(tabId)
     if (contents === undefined) return 'the tab is gone'
-    if (choice.kind === 'login') return await fillLogin(contents, services.passwordCode, choice.accountId, choice.id) ? null : 'the page is not at the login\'s site any more, or its vault Account gave no password'
+    if (choice.kind === 'login') return await fillLogin(contents, services.passwordCode, choice.accountId, choice.id) ? null : 'the page is not at the login\'s site any more, or the vault gave no password for it'
     if (generated === null) return 'the list holds no strong password'
     const origin = originFromUrl(contents.mainFrame.url)
     if (origin === null) return 'the page is not at a web address'

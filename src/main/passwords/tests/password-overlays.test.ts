@@ -433,7 +433,7 @@ describe('the chooser', () => {
       const lines = warn.mock.calls.map((call) => String(call[0]))
       expect(lines).toEqual([
         '[passwords] a choice in the sign-in list filled nothing: the tab is no longer in front',
-        '[passwords] a choice in the sign-in list filled nothing: the page is not at the login\'s site any more, or its vault Account gave no password'
+        '[passwords] a choice in the sign-in list filled nothing: the page is not at the login\'s site any more, or the vault gave no password for it'
       ])
       expect(lines.join('\n')).not.toMatch(/pw-ada|evil\.example|site\.example/)
     } finally {
