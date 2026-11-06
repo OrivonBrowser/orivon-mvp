@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { MAX_PROGRESS_LINE, PROGRESS_LINES_PER_SECOND } from '../../integrations/progress-line.js'
+import { PROGRESS_LINES_PER_SECOND } from '../../integrations/progress-line.js'
+import { MAX_STEP_DETAIL } from '../../protocols/resolution/progress.js'
 import { createHostRuntime } from '../integration-host-surface.js'
 import type { ChannelEnd, HostRuntime } from '../integration-host-surface.js'
 
@@ -30,8 +31,8 @@ function running () {
   const aborted: number[] = []
   runtime.bridge.provide(CODE, ['chainId'], async (id) => await new Promise((resolve) => { release.set(id, () => { resolve({ ok: true, value: 1 }) }) }), (id) => { aborted.push(id) })
   runtime.accept(port)
-  const call = async (id: number, asked = true): Promise<void> => {
-    port.arrive({ type: 'call', id, code: CODE, fn: 'chainId', args: [], depth: 1, deadlineAt: Date.now() + 60_000, ...(asked ? { progress: true } : {}) })
+  const call = async (id: number): Promise<void> => {
+    port.arrive({ type: 'call', id, code: CODE, fn: 'chainId', args: [], depth: 1, deadlineAt: Date.now() + 60_000 })
     await settle()
   }
   const lines = (): Array<Record<string, unknown>> => port.sent.filter((message): message is Record<string, unknown> => (message as { type?: unknown }).type === 'progress') as Array<Record<string, unknown>>
@@ -39,7 +40,33 @@ function running () {
 }
 
 describe('the lines a call says of what it is doing, as the document sends them', () => {
-  it('sends a line of a running call the browser asked the lines of, with its fraction', async () => {
+  it('does the same work for every call in flight, so a call cannot tell from its own timing whether anyone is looking', async () => {
+    const { runtime, port, call, lines } = running()
+    await call(1)
+    await call(2)
+    for (let n = 0; n < 9; n++) {
+      runtime.bridge.progress(1, `line ${String(n)}`, n / 10)
+      runtime.bridge.progress(2, `line ${String(n)}`, n / 10)
+      await settle(250)
+    }
+    const of = (id: number): unknown[] => lines().filter((line) => line['id'] === id).map(({ id: _, ...rest }) => rest)
+    expect(of(1).length).toBeGreaterThan(PROGRESS_LINES_PER_SECOND)
+    expect(of(1)).toEqual(of(2))
+    // The call carries no field that says whether the browser wants its lines: one that does is not a call of this protocol.
+    port.arrive({ type: 'call', id: 3, code: CODE, fn: 'chainId', args: [], depth: 1, deadlineAt: Date.now() + 60_000, progress: true })
+    await settle()
+    runtime.bridge.progress(3, 'asked')
+    expect(lines().filter((line) => line['id'] === 3)).toEqual([])
+  })
+
+  it('keeps at most three combining marks after a character, so a stacked line cannot climb over what is above it', async () => {
+    const { runtime, call, lines } = running()
+    await call(5)
+    runtime.bridge.progress(5, `e${'\u0301'.repeat(60)}`)
+    expect(lines()).toEqual([{ type: 'progress', id: 5, detail: `e${'\u0301'.repeat(3)}` }])
+  })
+
+  it('sends a line of a running call, with its fraction', async () => {
     const { runtime, call, lines } = running()
     await call(5)
     runtime.bridge.progress(5, '3 of 5 chunks', 0.6)
@@ -53,7 +80,7 @@ describe('the lines a call says of what it is doing, as the document sends them'
     await settle(1_000)
     runtime.bridge.progress(5, 'a‮b\u0000\nc')
     const sent = lines().map((line) => line['detail'] as string)
-    expect(sent[0]).toHaveLength(MAX_PROGRESS_LINE)
+    expect(sent[0]).toHaveLength(MAX_STEP_DETAIL)
     expect(sent[0]?.endsWith('…')).toBe(true)
     expect(sent[1]).toBe('ab c')
   })
@@ -102,12 +129,10 @@ describe('the lines a call says of what it is doing, as the document sends them'
     expect(lines().filter((line) => line['id'] === 6)).toEqual([{ type: 'progress', id: 6, detail: 'six' }])
   })
 
-  it('sends nothing for a call the browser did not ask the lines of, a call it never made, and a call that ended or was cancelled', async () => {
+  it('sends nothing for a call it never made, and a call that ended or was cancelled', async () => {
     const { runtime, port, call, lines, release } = running()
-    await call(1, false)
     await call(2)
     await call(3)
-    runtime.bridge.progress(1, 'unwatched')
     runtime.bridge.progress(99, 'never made')
     release.get(2)?.()
     await settle()

@@ -28,28 +28,30 @@ function setup () {
 }
 
 describe('the lines of an installed integration for the load a call serves', () => {
-  it('reach the sink of the internal call the integration answers, and the document is asked for them', async () => {
+  it('reach the sink of the internal call the integration answers, and the document is told nothing of the load', async () => {
     const { router, page } = setup()
     const lines: Array<[string, number | undefined]> = []
     const asked = router.callInternal('internal:verifier', NET, 'getBlockHeight', [], { onBehalfOf: 'load of bisq.eth', progress: (detail, fraction) => { lines.push([detail, fraction]) } })
     await settle()
     const sent = callsOf(page.sent)
     expect(sent).toHaveLength(1)
-    expect(sent[0]).toMatchObject({ progress: true })
+    expect(sent[0]).not.toHaveProperty('progress')
+    expect(JSON.stringify(page.sent)).not.toContain('bisq.eth')
+    expect(JSON.stringify(page.sent)).not.toContain('load of')
     page.channel.receive({ type: 'progress', id: sent[0]?.id, detail: '3 of 5 chunks', fraction: 0.6 })
     page.channel.receive({ type: 'reply', id: sent[0]?.id, ok: true, value: 812 })
     await expect(asked).resolves.toBe(812)
     expect(lines).toEqual([['3 of 5 chunks', 0.6]])
   })
 
-  it('are not asked for when a page made the call, and the document is told nothing of the load', async () => {
+  it('go nowhere when a page made the call: the document sends the same lines and they are dropped', async () => {
     const { router, page } = setup()
     const asked = router.forBroker.call({ caller: SITE, depth: 1, deadlineAt: Date.now() + 10_000, code: NET, fn: 'getBlockHeight', args: [] }, new AbortController().signal)
     await settle()
     const sent = callsOf(page.sent)
     expect(sent[0]).not.toHaveProperty('progress')
-    expect(JSON.stringify(page.sent)).not.toContain('load')
+    page.channel.receive({ type: 'progress', id: sent[0]?.id, detail: 'nobody is looking' })
     page.channel.receive({ type: 'reply', id: sent[0]?.id, ok: true, value: 1 })
-    await asked
+    await expect(asked).resolves.toBe(1)
   })
 })

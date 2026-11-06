@@ -5,7 +5,8 @@ import { USE_LIMITS } from '../contracts/index.js'
 import type { OrivonErrorCode } from '../contracts/errors.js'
 import { isStandardCode, parseToIntegration, replyCodeOf } from '../integrations/host-protocol.js'
 import type { FromIntegration, ToIntegration } from '../integrations/host-protocol.js'
-import { PROGRESS_LINES_PER_SECOND, progressFractionOf, progressLineOf } from '../integrations/progress-line.js'
+import { PROGRESS_LINES_PER_SECOND } from '../integrations/progress-line.js'
+import { MAX_STEP_DETAIL, fractionOf, lineOf } from '../protocols/resolution/progress.js'
 import { toOrivonError } from './orivon-error.js'
 import type { HostTunnel, HostTunnelBridge } from './integration-host-tunnel.js'
 
@@ -103,7 +104,7 @@ interface Provided {
   readonly abort: (id: number) => void
 }
 
-/** The lines of one call the browser asked the lines of: when the ones sent in the last second were, and the latest one not sent yet. */
+/** The lines of one call in flight: when the ones sent in the last second were, and the latest one not sent yet. */
 interface Lines {
   readonly sentAt: number[]
   latest: { readonly detail: string, readonly fraction?: number } | undefined
@@ -125,8 +126,8 @@ interface Waiting {
 export function createHostRuntime (allowed: HostProvides = {}, makeTunnel?: (post: (message: FromIntegration) => void) => HostTunnel): HostRuntime {
   const provided = new Map<string, Provided>()
   const waiting = new Map<number, Waiting>()
-  /** The calls this document is answering that the browser asked the lines of. */
-  const watched = new Map<number, Lines>()
+  /** Every call this document is answering: a call's lines get the same work whether or not anyone listens, so what the call can time says nothing of that. */
+  const inFlight = new Map<number, Lines>()
   const queued: FromIntegration[] = []
   let held: ChannelEnd | undefined
   let nextId = 1
@@ -192,12 +193,12 @@ export function createHostRuntime (allowed: HostProvides = {}, makeTunnel?: (pos
   }
 
   const endLines = (id: number): void => {
-    clearTimeout(watched.get(id)?.timer)
-    watched.delete(id)
+    clearTimeout(inFlight.get(id)?.timer)
+    inFlight.delete(id)
   }
 
   const answerCall = async (message: Extract<ToIntegration, { type: 'call' }>): Promise<void> => {
-    if (message.progress === true) watched.set(message.id, { sentAt: [], latest: undefined, timer: undefined })
+    inFlight.set(message.id, { sentAt: [], latest: undefined, timer: undefined })
     const target = provided.get(message.code)
     let outcome: FromIntegration
     if (target === undefined || !target.names.includes(message.fn)) {
@@ -263,11 +264,11 @@ export function createHostRuntime (allowed: HostProvides = {}, makeTunnel?: (pos
     callCode: async (code, fn, args, serving) => await request((id) => serving === undefined ? { type: 'call-code', id, code, fn, args: [...args] } : { type: 'call-code', id, code, fn, args: [...args], serving }),
     progress: (id, detail, fraction) => {
       try {
-        const lines = watched.get(id)
+        const lines = inFlight.get(id)
         if (lines === undefined) return
-        const line = progressLineOf(detail)
+        const line = lineOf(detail, MAX_STEP_DETAIL)
         if (line === undefined) return
-        const fractionKept = progressFractionOf(fraction)
+        const fractionKept = fractionOf(fraction)
         lines.latest = { detail: line, ...(fractionKept === undefined ? {} : { fraction: fractionKept }) }
         sendLatest(id, lines)
       } catch {

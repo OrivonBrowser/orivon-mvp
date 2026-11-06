@@ -201,7 +201,7 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
         timer.unref?.()
         request.signal.addEventListener('abort', onAbandoned, { once: true })
         const call: ToIntegration = { type: 'call', id, code: target, fn: request.fn, args: [...request.args], depth: request.depth, deadlineAt: request.deadlineAt }
-        if (!send(request.progress === undefined ? call : { ...call, progress: true })) {
+        if (!send(call)) {
           finish({ ok: false, error: fail('unavailable', 'the call could not be posted to the host') })
         }
       })

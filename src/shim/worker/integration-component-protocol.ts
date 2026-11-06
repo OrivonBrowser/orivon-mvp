@@ -62,7 +62,7 @@ export interface ComponentUsesReply {
   readonly outcome: ComponentOutcome
 }
 
-/** The most characters of a line the Worker sends the host document; the document cuts it to what the screen keeps. */
+/** The most UTF-16 units (a string's length) of a line the Worker sends the host document; the document cleans it and cuts it to what the screen keeps. */
 export const PROGRESS_TEXT_LENGTH = 1024
 
 /** The most a read asks for, and a write sends, in one round trip. */
@@ -118,7 +118,7 @@ export type FromComponent =
   /** The component asks the browser for a code (`orivon:integration/uses`'s `call`). `serving` is the `context.id` it was given, or undefined for its own behalf. */
   | { readonly type: 'component-uses', readonly id: number, readonly code: string, readonly function: string, readonly args: readonly WitValue[], readonly serving: number | undefined }
   | { readonly type: 'component-background-ended', readonly failure: ComponentFailure | undefined }
-  /** The component says what the call `serving` (the `context.id` it was given) is doing (`orivon:integration/progress`'s `report`). The text is at most `PROGRESS_TEXT_BYTES` long; the host document cleans and paces it. */
+  /** The component says what the call `serving` (the `context.id` it was given) is doing (`orivon:integration/progress`'s `report`). The text is at most `PROGRESS_TEXT_LENGTH` UTF-16 units long; the host document cleans and paces it. */
   | { readonly type: 'component-progress', readonly serving: number, readonly detail: string, readonly fraction?: number }
   /** The component's sockets ask the host document for one of the browser's. Sent only by a Worker started with `egress`. */
   | { readonly type: 'component-net', readonly id: number, readonly request: NetRequest }

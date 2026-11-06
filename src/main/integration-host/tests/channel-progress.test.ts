@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { MAX_PROGRESS_LINE, PROGRESS_LINES_PER_SECOND } from '../../../integrations/progress-line.js'
+import { PROGRESS_LINES_PER_SECOND } from '../../../integrations/progress-line.js'
+import { MAX_STEP_DETAIL } from '../../../protocols/resolution/progress.js'
 import type { InboundCall } from '../channel.js'
 import { NET, callsOf, rig } from './channel-fakes.js'
 import type { Rig } from './channel-fakes.js'
@@ -28,15 +29,28 @@ async function watched (r: Rig, overrides: Partial<Pick<InboundCall, 'progress'>
 }
 
 describe('the lines of a call the browser asked to hear', () => {
-  it('asks the document for the lines with progress: true, and for a call nobody listens to asks nothing', async () => {
+  it('sends the document the same call whether or not anyone listens, so the document cannot tell', async () => {
     const r = rig()
     const heard = await watched(r)
-    expect(callsOf(r.sent)[0]).toMatchObject({ progress: true })
     const unheard = r.channel.call({ code: NET, fn: 'getBlockHeight', args: [], depth: 1, deadlineAt: Date.now() + 10_000, signal: new AbortController().signal, serves: { caller: 'https://bisq.eth', depth: 1, deadlineAt: Date.now() + 10_000 } })
     unheard.catch(() => {})
     await settle()
-    expect(callsOf(r.sent)[1]).not.toHaveProperty('progress')
+    const [first, second] = callsOf(r.sent)
+    expect(first).not.toHaveProperty('progress')
+    expect(second).not.toHaveProperty('progress')
+    expect(Object.keys(first ?? {}).sort()).toEqual(Object.keys(second ?? {}).sort())
     r.channel.receive({ type: 'reply', id: heard.id, ok: true, value: 1 })
+  })
+
+  it('drops a line for a call nobody listens to, quietly: the document says the same for every call', async () => {
+    const r = rig()
+    const unheard = r.channel.call({ code: NET, fn: 'getBlockHeight', args: [], depth: 1, deadlineAt: Date.now() + 10_000, signal: new AbortController().signal, serves: { caller: 'https://bisq.eth', depth: 1, deadlineAt: Date.now() + 10_000 } })
+    unheard.catch(() => {})
+    await settle()
+    const id = callsOf(r.sent).at(-1)?.id ?? 0
+    r.channel.receive({ type: 'progress', id, detail: 'nobody is looking' })
+    expect(r.strikes).toEqual([])
+    r.channel.receive({ type: 'reply', id, ok: true, value: 1 })
   })
 
   it('hands the line of the call it is about, with its fraction, to that call\'s sink and no other', async () => {
@@ -73,7 +87,7 @@ describe('the lines of a call the browser asked to hear', () => {
     const call = await watched(r)
     for (const bad of [
       { detail: 'x'.repeat(2_000) },
-      { detail: 'x'.repeat(MAX_PROGRESS_LINE + 1) },
+      { detail: 'x'.repeat(MAX_STEP_DETAIL + 1) },
       { detail: 'fine', fraction: NaN },
       { detail: 'fine', fraction: Infinity },
       { detail: 'fine', fraction: 1.5 },
@@ -114,6 +128,7 @@ describe('the lines of a call the browser asked to hear', () => {
     await expect(call.settled).resolves.toBe(5)
   })
 
+  // A regression guard, not proof: it fails if a nested call is ever handed the sink, but the rule itself is shown by the router's own test.
   it('gives a call the integration makes inside this one no sink: its lines are not those of the load', async () => {
     const r = rig({ eth: true })
     r.answerWith(() => 1)

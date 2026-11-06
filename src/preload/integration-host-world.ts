@@ -21,9 +21,9 @@ export function installHostApi (bridge: HostBridge, target: { orivonIntegration?
   }
   const invalid = (message: string): Error => revive({ code: 'invalid', message })
   /**
-   * A call's `progress`: hands the text and the fraction to the bridge, which cleans, cuts, paces and sends them, or drops them when the browser asked for no lines of the
-   * call. It is the same function whether the browser listens or not, returns nothing and never throws, whatever it is given; only text is passed on, cut here to what
-   * the bridge reads of it, so a huge string never crosses.
+   * A call's `progress`: hands the text and the fraction to the bridge, which cleans, cuts, paces and sends them. It is the same function whether the browser
+   * listens or not, returns nothing and never throws, whatever it is given; only text is passed on, cut here to 1,024 characters (the bridge reads at most
+   * 4,096 and a line keeps 100), so a huge string never crosses.
    */
   const progressFor = (id: number) => (detail?: unknown, fraction?: unknown): void => {
     try {

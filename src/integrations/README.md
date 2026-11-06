@@ -14,7 +14,8 @@ A site's publisher is `publisher.ts`: what stands for it (an account and a key, 
 
 **What it depends on.** [`src/contracts/`](../contracts/), [`src/libraries/library-ref.ts`](../libraries/library-ref.ts) (the type that names a shared library), [`src/broker/policy/`](../broker/policy/) (principals,
 origins, the standard-code rules), [`src/standards/`](../standards/) (the conformance report type),
-[`src/protocols/reserved-names.ts`](../protocols/reserved-names.ts) (the special-use top-level domains), the type rules of
+[`src/protocols/reserved-names.ts`](../protocols/reserved-names.ts) (the special-use top-level domains),
+[`src/protocols/resolution/progress.ts`](../protocols/resolution/progress.ts) (`lineOf` and `fractionOf`, the cleaning rule for a progress line, and its limits), the type rules of
 [`src/standards/type-spec.ts`](../standards/type-spec.ts) (`host-protocol.ts`: what a function name may be) and the `tldts`
 package (which top-level domains the public suffix list holds). Nothing else.
 
@@ -104,10 +105,12 @@ clean answer. Neither reads a clock, starts a process or keeps a file: `src/main
 clock and acts on the answers. A document that is up is `running` whatever was expected, because a host started while its
 predecessor was leaving finds the state `idle`.
 
-**[`progress-line.ts`](progress-line.ts) is the one rule for a line an integration says, and every hop that holds one applies it.** An
-integration's progress line is untrusted text bound for the loading screen. `progressLineOf` makes it one line of plain text (control,
-format and surrogate characters gone, whitespace collapsed, at most `MAX_PROGRESS_LINE` characters, cut with an ellipsis); the page's bridge
-applies it before anything leaves the page. `parseFromIntegration` does not clean a line again: it refuses one that `isProgressLine` says
-the bridge could not have produced, because only a page that skipped the bridge sends one, and that is a strike. `LineSink` is the
-function a line is handed to on its way to the step it belongs to. How a line crosses the boundaries is in
-[`integration-hosting.md`](../../docs/architecture/integration-hosting.md), section The channel.
+**There is one cleaning rule for a line an integration says, [`lineOf`](../protocols/resolution/progress.ts), and these hops apply it.** An
+integration's progress line is untrusted text bound for the loading screen. `lineOf` makes it one line of plain text (control, format and
+surrogate characters gone, whitespace collapsed, at most three combining marks after a character, at most `MAX_STEP_DETAIL` characters,
+cut with an ellipsis). The page's bridge applies it before anything leaves the page, and the host's `LoadProgress` applies it again to
+every line a step is given. Main's check does not clean: `parseFromIntegration` refuses a line that `isProgressLine` says the bridge could
+not have produced, because only a page that skipped the bridge sends one, and that is a strike. The Worker of a component only cuts to
+`PROGRESS_TEXT_LENGTH` (1,024) UTF-16 units, so that a huge string never crosses to the document. `LineSink` is the function a line is
+handed to on its way to the step it belongs to, and `progress-line.ts` holds the rate and that type beside `isProgressLine`. How a line crosses the
+boundaries is in [`integration-hosting.md`](../../docs/architecture/integration-hosting.md), section The channel.
