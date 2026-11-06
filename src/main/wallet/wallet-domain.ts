@@ -12,6 +12,7 @@ import { secretClipboard } from '../passwords/secret-clipboard.js'
 import type { ClipboardAccess, SecretClipboard } from '../passwords/secret-clipboard.js'
 import type { QuestionResult, QuestionSpec } from '../shell/question/question-spec.js'
 import type { Served } from './account-connections.js'
+import type { AccountKeyPins, PinsBlock } from './account-key-pins.js'
 import { MNEMONIC_ACCOUNT_WORDS } from './builtins.js'
 import type { CreateResult, Keystore, KeystoreAccountInfo, KeystoreBlock, KeystoreRefusal, RemoveOutcome } from './keystore.js'
 import { SITE_REQUESTS, siteRequests } from './wallet-sites-domain.js'
@@ -56,6 +57,8 @@ export interface WalletHost {
   readonly sites?: SiteHost
   /** How many Accounts that are no longer installed have their saved keys kept for now (`AccountKeyPins.sparedCount`). */
   readonly sparedKeys?: () => number
+  /** The file of the first key each installed Account answered: why it is left as it is, the copies beside it, and the one move the person may ask for. Left out, the page says nothing of it. */
+  readonly keys?: Pick<AccountKeyPins, 'blocked' | 'asides' | 'startAgain'>
   readonly now?: () => number
   readonly newId?: () => string
   readonly newPhrase?: () => string
@@ -153,6 +156,20 @@ function startAgainQuestion (): QuestionSpec {
   }
 }
 
+function startKeysAgainQuestion (): QuestionSpec {
+  return {
+    kind: 'confirm',
+    title: 'Set the saved Account keys aside and start again?',
+    message: 'The file that holds the first key each installed Account answered is not one this version of Orivon can read. It is moved aside and kept in the wallet folder of your profile, as account-keys.json.unreadable- and a number. Nothing is deleted. From then on every installed Account is held to the first key it answers, as when it was installed: an Account that answers another key than before moves the address a site or your device knows for it, and nothing warns you. Do it only for Accounts you trust.',
+    warning: true,
+    buttons: ['Cancel', 'Set aside and start again (press twice)'],
+    cancelId: 0,
+    guarded: [SHOWN],
+    doublePress: [SHOWN],
+    focus: 'dialog'
+  }
+}
+
 const pressed = (answer: QuestionResult): boolean => answer.clicked === true && answer.response === SHOWN
 
 export function walletDomain (host: WalletHost): InternalDomain {
@@ -170,7 +187,7 @@ export function walletDomain (host: WalletHost): InternalDomain {
     backedUp: account.backedUp, locked: account.locked, persisted: account.persisted
   })
 
-  async function list (): Promise<{ readonly accounts: readonly AccountRow[], readonly unreadable?: number, readonly blocked?: KeystoreBlock, readonly asides?: readonly string[], readonly sparedKeys?: number }> {
+  async function list (): Promise<{ readonly accounts: readonly AccountRow[], readonly unreadable?: number, readonly blocked?: KeystoreBlock, readonly asides?: readonly string[], readonly sparedKeys?: number, readonly keysBlocked?: PinsBlock, readonly keyAsides?: readonly string[] }> {
     if (!available()) return { accounts: [] }
     await keystore.open()
     const rows = keystore.list().map(row)
@@ -179,6 +196,8 @@ export function walletDomain (host: WalletHost): InternalDomain {
     // While the file is left as it is, the panel about it names its copy; the copies are listed once it is settled.
     const asides = host.privateSession || blocked !== undefined ? [] : keystore.asides()
     const sparedKeys = host.sparedKeys?.() ?? 0
+    const keysBlocked = host.keys?.blocked()
+    const keyAsides = host.privateSession || keysBlocked !== undefined ? [] : host.keys?.asides() ?? []
     // `unreadable` is how many saved accounts the file keeps that this version cannot use, so that the page can say why a list is shorter than the file. `blocked` says the
     // whole file is left as it is, and `asides` names the copies of files set aside beside it.
     return {
@@ -186,7 +205,9 @@ export function walletDomain (host: WalletHost): InternalDomain {
       unreadable: keystore.unusableCount(),
       ...(blocked === undefined ? {} : { blocked }),
       ...(asides.length === 0 ? {} : { asides }),
-      ...(sparedKeys > 0 ? { sparedKeys } : {})
+      ...(sparedKeys > 0 ? { sparedKeys } : {}),
+      ...(keysBlocked === undefined ? {} : { keysBlocked }),
+      ...(keyAsides.length === 0 ? {} : { keyAsides })
     }
   }
 
@@ -311,6 +332,16 @@ export function walletDomain (host: WalletHost): InternalDomain {
     return moved.ok ? { ok: true, copy: moved.copy } : refuse(moved.reason === 'not-blocked' ? 'nothing-to-set-aside' : 'not-moved')
   }
 
+  async function startKeysAgain (caller: InternalCaller): Promise<unknown> {
+    const { keys } = host
+    if (keys?.blocked()?.cause !== 'form') return refuse('nothing-to-set-aside')
+    const answer = await ask(caller, startKeysAgainQuestion())
+    if ('ok' in answer) return answer
+    if (!pressed(answer)) return refuse('cancelled')
+    const moved = keys.startAgain()
+    return moved.ok ? { ok: true, copy: moved.copy } : refuse(moved.reason === 'not-blocked' ? 'nothing-to-set-aside' : 'not-moved')
+  }
+
   async function run (request: Request, caller: InternalCaller): Promise<unknown> {
     switch (request.type) {
       case 'context':
@@ -342,6 +373,7 @@ export function walletDomain (host: WalletHost): InternalDomain {
       case 'rename': return await rename(request)
       case 'remove': return await remove(request.id, caller)
       case 'startAgain': return await startAgain(caller)
+      case 'startKeysAgain': return await startKeysAgain(caller)
       default: return undefined
     }
   }
@@ -361,5 +393,5 @@ export function walletDomain (host: WalletHost): InternalDomain {
   }
 }
 
-const CHANGES: ReadonlySet<string> = new Set(['reveal', 'copy', 'backedUp', 'createStart', 'createConfirm', 'import', 'rename', 'remove', 'startAgain'])
+const CHANGES: ReadonlySet<string> = new Set(['reveal', 'copy', 'backedUp', 'createStart', 'createConfirm', 'import', 'rename', 'remove', 'startAgain', 'startKeysAgain'])
 const READS: ReadonlySet<string> = new Set(['context', 'list', 'hide', 'createCancel'])

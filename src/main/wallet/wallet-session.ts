@@ -10,6 +10,7 @@ import type { CryptoProvider, SigningSource } from '../../wallet/crypto.js'
 import type { SiteAddress } from '../../wallet/triage.js'
 import type { ProviderContext, ServedParties } from '../standards/standard-router.js'
 import { rootOf } from './asking-place.js'
+import type { NeedsSetupNotice } from './needs-setup-notice.js'
 import type { WalletService } from './wallet-service.js'
 
 export interface Session {
@@ -29,6 +30,8 @@ export interface Session {
 export interface SessionDeps {
   readonly service: Pick<WalletService, 'siteAddress' | 'accountOf'>
   readonly partiesOf: (context: ProviderContext) => ServedParties | undefined
+  /** Tells the person, on the tab of the page, that the Account a call to sign would use needs setup. Left out, the reason reaches a report and the Account's row alone. */
+  readonly needsSetup?: NeedsSetupNotice
 }
 
 /** Throws when the call's answer is no longer wanted: its deadline came, or the page cancelled it. */
@@ -47,12 +50,13 @@ export function partiesOfCall (deps: Pick<SessionDeps, 'partiesOf'>, context: Pr
   return parties
 }
 
-/** The Accounts a report was told of, per set of deps: an Account that needs setup is said once for as long as it does. */
+/** The Accounts a report was told of, per set of deps: an Account that needs setup is said once, and again if it works in between. */
 const told = new WeakMap<object, Set<string>>()
 
 /**
- * The page that asked is answered `unavailable` in the router's one wording, which names no provider, so the reason reaches the person two ways: the row of the Account on the
- * Integrations page, and a report note, fixed words and no name, once per Account. The sheet says it when one is open (`sign-flow.ts`).
+ * The page that asked is answered `unavailable` in the router's one wording, which names no provider, so the reason reaches the person by other ways: the notice on the page's
+ * tab when the call is to sign (`openSession`), the row of the Account on the Integrations page, and a report note, fixed words and no name, once for as long as the Account
+ * needs setup. The sheet says it when one is open (`sign-flow.ts`).
  */
 function tellNeedsSetup (deps: SessionDeps, accountEntryId: string): void {
   const entries = told.get(deps) ?? new Set<string>()
@@ -63,7 +67,10 @@ function tellNeedsSetup (deps: SessionDeps, accountEntryId: string): void {
   }
 }
 
-export async function openSession (deps: SessionDeps, crypto: Pick<CryptoProvider, 'addressFromKey'>, code: string, context: ProviderContext): Promise<Session> {
+/** What a call opens a session for: only an address, or a key to sign, encrypt or decrypt with. A site that asks for the second of an Account that needs setup is told on its tab. */
+export type SessionUse = 'address' | 'key'
+
+export async function openSession (deps: SessionDeps, crypto: Pick<CryptoProvider, 'addressFromKey'>, code: string, context: ProviderContext, use: SessionUse = 'address'): Promise<Session> {
   const parties = partiesOfCall(deps, context)
   const principal = parties.caller
   // EthFS stores for a site, so it signs from the address that site was given, never from the main one a separate address keeps apart.
@@ -77,9 +84,13 @@ export async function openSession (deps: SessionDeps, crypto: Pick<CryptoProvide
   const key = await account.accountGetKey(address.accountId, { scheme: address.scheme, path: address.path }, { serving: context })
   mustBeWanted(context)
   if (!key.ok) {
-    if (key.reason === 'needs-setup') tellNeedsSetup(deps, address.accountEntryId)
+    if (key.reason === 'needs-setup') {
+      tellNeedsSetup(deps, address.accountEntryId)
+      if (use === 'key') await deps.needsSetup?.(parties, context)
+    }
     throw fail('unavailable', 'no provider can answer this call now')
   }
+  told.get(deps)?.delete(address.accountEntryId)
   const text = await crypto.addressFromKey(key.publicKey, { path: address.path, ...(address.format === undefined ? {} : { format: address.format }) })
   if (text === null) throw fail('unavailable', 'no provider can answer this call now')
   return {
