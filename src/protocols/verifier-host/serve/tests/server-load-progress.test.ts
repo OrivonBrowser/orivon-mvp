@@ -12,6 +12,7 @@ import { defineProtocol } from '../../../protocol.js'
 import { ENS } from '../../../ens/descriptor.js'
 import { createRunCertificate } from '../certificate.js'
 import { createVerifierServer } from '../server.js'
+import { MAX_BUFFERED_BYTES } from '../buffer-budget.js'
 import type { ServedSites, SiteRecord } from '../sites.js'
 
 const ROOT = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
@@ -61,6 +62,9 @@ async function get (host: string, headers: Record<string, string> = {}, path = '
     const req = request({ host: '127.0.0.1', port, path, method, servername: host, rejectUnauthorized: false, headers: { host, ...headers } }, (res) => {
       res.resume()
       res.on('end', () => { resolve(res.statusCode ?? 0) })
+      // A connection cut mid-body never ends the response: the client sees it close, after an error it must not leave unhandled.
+      res.on('error', () => {})
+      res.on('close', () => { resolve(res.statusCode ?? 0) })
     })
     req.on('error', reject)
     req.end()
@@ -128,6 +132,28 @@ describe('the page step of a page load, listed by the server', () => {
     expect(progress.snapshot().ended).toBe('failed')
   })
 
+  it('ends a streamed document whose body breaks as failed, with the page step failed: the connection was cut, whatever the status said', async () => {
+    const size = MAX_BUFFERED_BYTES + 1
+    const streamed = mount({ open: async () => ({ servedPath: '/index.html', size, body: (async function * () { yield PAGE.subarray(0, CHUNK); throw new Error('a block did not verify') })() }) })
+    const { record, progress } = loaded(streamed)
+    records.set('streamed.eth', record)
+    expect(await get('streamed.eth', DOCUMENT)).toBe(200)
+    await ended(progress)
+    expect(pageStep(progress)).toMatchObject({ state: 'failed', detail: 'Only part of it was sent' })
+    expect(progress.snapshot().ended).toBe('failed')
+  })
+
+  it('ends a streamed document that was sent whole as loaded', async () => {
+    const size = MAX_BUFFERED_BYTES + 1
+    const streamed = mount({ open: async () => ({ servedPath: '/index.html', size, body: (async function * () { for (let sent = 0; sent < size; sent += CHUNK) yield PAGE.subarray(0, Math.min(CHUNK, size - sent)) })() }) })
+    const { record, progress } = loaded(streamed)
+    records.set('whole.eth', record)
+    expect(await get('whole.eth', DOCUMENT)).toBe(200)
+    await ended(progress)
+    expect(pageStep(progress)?.state).toBe('done')
+    expect(progress.snapshot().ended).toBe('loaded')
+  })
+
   it.each([
     ['an answer that tells the browser its copy is current', { ...DOCUMENT, 'if-none-match': `"${ROOT}"` }, '/', 304, 'loaded'],
     ['a range the document does not have', { ...DOCUMENT, range: 'bytes=999999-' }, '/', 416, 'failed']
@@ -137,6 +163,20 @@ describe('the page step of a page load, listed by the server', () => {
     expect(await get('answer.eth', headers, path)).toBe(status)
     await ended(progress)
     expect(progress.snapshot().ended).toBe(outcome)
+  })
+
+  it('leaves the load open at the redirect to a folder\'s slash form, and the request that follows it reads the document and ends it', async () => {
+    const folder = mount({ open: async (path) => ({ servedPath: `${path.replace(/\/$/, '')}/index.html`, size: PAGE.length, body: (async function * () { yield PAGE })() }) })
+    const { record, progress } = loaded(folder)
+    records.set('blog.eth', record)
+    expect(await get('blog.eth', DOCUMENT, '/blog')).toBe(301)
+    expect(pageStep(progress)).toMatchObject({ label: 'Fetching /blog', state: 'skipped' })
+    expect(progress.snapshot().ended).toBeUndefined()
+    expect(await get('blog.eth', DOCUMENT, '/blog/')).toBe(200)
+    await ended(progress)
+    const pages = progress.snapshot().steps.filter((step) => step.stage === 'page')
+    expect(pages.map((step) => [step.label, step.state])).toEqual([['Fetching /blog', 'skipped'], ['Fetching /blog/', 'done']])
+    expect(progress.snapshot().ended).toBe('loaded')
   })
 
   it('ends the load for a HEAD, whose document is not sent', async () => {
@@ -168,12 +208,17 @@ describe('the page step of a page load, listed by the server', () => {
     expect(progress.snapshot().ended).toBe('loaded')
   })
 
-  it('settles the step of a document still being read when the load ends: the load never leaves a step running', async () => {
+  it('settles a step still running when the load ends: the load never ends with a step running', async () => {
     const { record, progress } = loaded()
+    progress.open({ stage: 'content', by: 'A web server', label: 'Loading the content' })
+    expect(progress.snapshot().steps.filter((step) => step.state === 'running')).toHaveLength(1)
     records.set('settled.eth', record)
     await get('settled.eth', DOCUMENT)
     await ended(progress)
-    expect(progress.snapshot().steps.every((step) => step.state !== 'running')).toBe(true)
+    const { steps } = progress.snapshot()
+    expect(steps.filter((step) => step.state === 'running')).toEqual([])
+    expect(steps.find((step) => step.by === 'A web server')?.state).toBe('skipped')
+    expect(pageStep(progress)?.state).toBe('done')
   })
 
   it('lists nothing and fails nothing for a mount nobody watches, or for a load whose steps ended already', async () => {

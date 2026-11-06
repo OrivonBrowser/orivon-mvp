@@ -216,6 +216,8 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
   let loading: LoadProgress | undefined
   let page: StepHandle | undefined
   let failed = false
+  /** The document is answered by a redirect to its folder's slash form: the request that follows it reads the file and ends the load. */
+  let redirected = false
   const partition = partitionOf(req, host)
   // The choice made for this site holds in its own partition only: another site's page that embeds it would otherwise load it through a source the person never agreed to there, and learn from the result that they chose one.
   const choice = partition === `https://${host}` ? loadChoiceOf(req) : NO_CHOICE
@@ -267,6 +269,8 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
     if (!url.pathname.endsWith('/') && ((file.servedPath.length > 1 && file.servedPath.endsWith('/')) || (file.servedPath.endsWith('/index.html') && !url.pathname.endsWith('/index.html')))) {
       await release(file)
       res.writeHead(301, { location: `${url.pathname}/${url.search}`, 'cache-control': 'no-cache' }).end()
+      redirected = true
+      page?.skipped('Moved to the address of its folder')
       return
     }
     // A file that cannot be compared (a listing, or one streamed because it is too large to hold) is not sent again for the comparison's sake.
@@ -304,7 +308,7 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
     if (range.kind === 'satisfiable') headers['content-range'] = `bytes ${String(range.range.start)}-${String(range.range.end)}/${String(file.size)}`
     const status = range.kind === 'satisfiable' ? 206 : 200
     if (expectedLeaf !== undefined) {
-      await sendChecked(res, host, req.url ?? url.pathname, expectedLeaf, status, headers, file, reopen, range.kind === 'satisfiable' ? range.range : undefined, req.method === 'HEAD', budget, partition, bufferedResponseDeadlineMs, plan)
+      failed = !await sendChecked(res, host, req.url ?? url.pathname, expectedLeaf, status, headers, file, reopen, range.kind === 'satisfiable' ? range.range : undefined, req.method === 'HEAD', budget, partition, bufferedResponseDeadlineMs, plan)
       return
     }
     if (req.method === 'HEAD') {
@@ -316,7 +320,7 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
     const whole = crossCheck?.wants(url.pathname) !== true || range.kind === 'satisfiable' || file.listing === true ? undefined : (digest: string): void => { crossCheck.compare(url.pathname, digest) }
     const step = page
     const received = step === undefined ? undefined : (total: number): void => { step.report(bytesText(total), length > 0 ? Math.min(1, total / length) : undefined) }
-    await sendBody(res, status, headers, file, reopen, length, budget, partition, bufferedResponseDeadlineMs, typeof expected === 'string', plan, whole, received)
+    failed = !await sendBody(res, status, headers, file, reopen, length, budget, partition, bufferedResponseDeadlineMs, typeof expected === 'string', plan, whole, received)
   } catch (error) {
     failed = true
     page?.failed(error instanceof Error ? error.message : 'the document could not be read')
@@ -327,8 +331,9 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
       sendError(res, shown, error, root, gatewayOffer(consent, req.headers, url, partition, error, servedByNode, route !== 'direct'))
     }
   } finally {
+    if (failed && res.statusCode < 400) page?.failed('Only part of it was sent')
     page?.done()
-    loading?.end(failed || res.statusCode >= 400 ? 'failed' : 'loaded')
+    if (!redirected) loading?.end(failed || res.statusCode >= 400 ? 'failed' : 'loaded')
   }
 }
 

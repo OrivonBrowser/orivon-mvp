@@ -74,30 +74,34 @@ async function drained (res: ServerResponse): Promise<boolean> {
 
 /** Writes chunks to the socket in order, waiting out backpressure between
  * them; stops early, without error, once the client is gone. Takes either
- * an already-collected array or the body's own async generator. */
-async function writeChunks (res: ServerResponse, chunks: Iterable<Uint8Array> | AsyncIterable<Uint8Array>, bytes?: (total: number) => void): Promise<void> {
+ * an already-collected array or the body's own async generator. Whether
+ * every chunk was written. */
+async function writeChunks (res: ServerResponse, chunks: Iterable<Uint8Array> | AsyncIterable<Uint8Array>, bytes?: (total: number) => void): Promise<boolean> {
   let total = 0
+  let whole = true
   for await (const chunk of chunks) {
-    if (res.destroyed) break
-    if (!res.write(chunk) && !await drained(res)) break
+    if (res.destroyed) { whole = false; break }
+    if (!res.write(chunk) && !await drained(res)) { whole = false; break }
     total += chunk.length
     bytes?.(total)
   }
   res.end()
+  return whole
 }
 
 /**
  * `writeChunks`, but with a flat deadline on top: a client that has not
  * finished taking the response by then never gets to keep the reservation
  * `sendBody` holds for it, whatever progress it made before the deadline.
+ * Whether every chunk was written.
  */
-async function writeBufferedChunks (res: ServerResponse, chunks: Uint8Array[], deadlineMs: number): Promise<void> {
+async function writeBufferedChunks (res: ServerResponse, chunks: Uint8Array[], deadlineMs: number): Promise<boolean> {
   const timer = setTimeout(() => {
     res.destroy(new Error('the client did not finish reading this response within the deadline'))
   }, deadlineMs)
   timer.unref()
   try {
-    await writeChunks(res, chunks)
+    return await writeChunks(res, chunks)
   } finally {
     clearTimeout(timer)
   }
@@ -114,17 +118,19 @@ function digestOf (chunks: readonly Uint8Array[]): string {
  * `whole`, when given, is told the SHA-256 of a file that was read whole and sent, once the response is over and its share of the
  * buffer budget is given back: a streamed file (an install, or one past `MAX_BUFFERED_BYTES`) is never told. `bytes`, when given, is told how
  * many bytes of the body have come in (a file read whole) or have been sent (a streamed one), as they do.
+ * Whether the body went out whole: false when the verifier was too busy to hold it, the client left or let the deadline pass before taking it, or a streamed body broke.
  */
-export async function sendBody (res: ServerResponse, status: number, headers: Record<string, string>, file: GatheredFile, reopen: () => Promise<GatheredFile>, length: number, budget: BufferBudget, partition: string | undefined, bufferedResponseDeadlineMs: number, forInstall: boolean, plan: ReadPlan, whole?: (digest: string) => void, bytes?: (total: number) => void): Promise<void> {
+export async function sendBody (res: ServerResponse, status: number, headers: Record<string, string>, file: GatheredFile, reopen: () => Promise<GatheredFile>, length: number, budget: BufferBudget, partition: string | undefined, bufferedResponseDeadlineMs: number, forInstall: boolean, plan: ReadPlan, whole?: (digest: string) => void, bytes?: (total: number) => void): Promise<boolean> {
   // An install is streamed whatever the size: it checks every byte itself and
   // refuses a short body, and it gives up on a response that sends nothing for
   // a while, which a file gathered whole from slow gateways would do.
   if (length <= MAX_BUFFERED_BYTES && !forInstall) {
     if (!budget.reserve(partition, length)) {
       res.writeHead(503, { 'content-type': 'text/plain', 'cache-control': 'no-store', 'retry-after': '1' }).end('the verifier is holding too many responses right now')
-      return
+      return false
     }
     let sent: Uint8Array[] | undefined
+    let taken = false
     try {
       // Read (and, in doing so, verify) the whole body before anything is
       // written, so a failure past this point is still caught below and
@@ -132,22 +138,23 @@ export async function sendBody (res: ServerResponse, status: number, headers: Re
       // A read that fails because nothing answered in time is made again, from the blocks already held, before it is an error page.
       const chunks = await readWithRetries(async (n) => await collect((n === 0 ? file : await reopen()).body, bytes), plan.route, plan.left, plan.retries)
       res.writeHead(status, headers)
-      await writeBufferedChunks(res, chunks, bufferedResponseDeadlineMs)
+      taken = await writeBufferedChunks(res, chunks, bufferedResponseDeadlineMs)
       sent = chunks
     } finally {
       budget.release(partition, length)
     }
     if (whole !== undefined && sent !== undefined) whole(digestOf(sent))
-    return
+    return taken
   }
   // Too large to hold: stream it, and cut the connection on a failure, so
   // Content-Length tells Chromium the response is incomplete. Leaving the
   // loop early ends the body's generator, which releases its blocks.
   res.writeHead(status, headers)
   try {
-    await writeChunks(res, file.body, bytes)
+    return await writeChunks(res, file.body, bytes)
   } catch (error) {
     res.destroy(error instanceof Error ? error : new Error(String(error)))
+    return false
   }
 }
 
@@ -160,12 +167,13 @@ function sendNotDeclared (res: ServerResponse, path: string): void {
  * A file whose leaf the caller named: read whole (and so verified against its address) and hashed before a byte is
  * sent. A file of any size an app may carry is held, because a leaf cannot be known from a prefix; a larger one cannot
  * be a declared file and is answered as a mismatch without being read. On a mismatch nothing of it is sent and the
- * answer says it was the declared tree that failed, which the caller treats as bad data.
+ * answer says it was the declared tree that failed, which the caller treats as bad data. Whether the file went out whole: false for every answer
+ * but the file itself, and for a file the client did not take.
  */
-export async function sendChecked (res: ServerResponse, host: string, target: string, expected: string, status: number, headers: Record<string, string>, file: GatheredFile, reopen: () => Promise<GatheredFile>, range: { readonly start: number, readonly end: number } | undefined, head: boolean, budget: BufferBudget, partition: string | undefined, bufferedResponseDeadlineMs: number, plan: ReadPlan): Promise<void> {
+export async function sendChecked (res: ServerResponse, host: string, target: string, expected: string, status: number, headers: Record<string, string>, file: GatheredFile, reopen: () => Promise<GatheredFile>, range: { readonly start: number, readonly end: number } | undefined, head: boolean, budget: BufferBudget, partition: string | undefined, bufferedResponseDeadlineMs: number, plan: ReadPlan): Promise<boolean> {
   if (file.size > MAX_ASSET_BYTES) {
     sendNotDeclared(res, target.split(/[?#]/, 1)[0] ?? target)
-    return
+    return false
   }
   // Held against the app's own origin, never the shared key, and taken as the bytes arrive: a large cold file must not
   // keep its whole size from the scripts the page asked for beside it.
@@ -193,19 +201,19 @@ export async function sendChecked (res: ServerResponse, host: string, target: st
     if (chunks === undefined) {
       if (!plan.left.aborted) console.error('[verifier] a checked file was refused for lack of room in the buffer budget of its site')
       res.writeHead(503, { 'content-type': 'text/plain', 'cache-control': 'no-store', 'retry-after': '1' }).end('the verifier is holding too many responses right now')
-      return
+      return false
     }
     const verdict = await checkLeaf(host, target, file.size, chunks, expected)
     if (!verdict.ok) {
       sendNotDeclared(res, verdict.path)
-      return
+      return false
     }
     if (head) {
       res.writeHead(status, headers).end()
-      return
+      return true
     }
     res.writeHead(status, headers)
-    await writeBufferedChunks(res, range === undefined ? chunks : sliceChunks(chunks, range.start, range.end), bufferedResponseDeadlineMs)
+    return await writeBufferedChunks(res, range === undefined ? chunks : sliceChunks(chunks, range.start, range.end), bufferedResponseDeadlineMs)
   } finally {
     budget.release(key, held)
     budget.leave(key, reader)
