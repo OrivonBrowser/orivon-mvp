@@ -67,7 +67,7 @@ export async function startEthereum (deps: EthereumDeps, input: ConfirmedLeg, as
   // Read at the payment's turn on the ledger: a payment that held the address meanwhile may have spent what was there.
   const enough = async (): Promise<void> => {
     const [coin, held] = await Promise.all([deps.eth.balance(from, signal), asset.kind === 'token' ? deps.eth.tokenBalance(asset.token.contract, from, signal) : Promise.resolve(0n)])
-    if (asset.kind === 'token' ? held < amount || coin < feeCap : coin < amount + feeCap) refuse('the paying address does not hold enough for this payment')
+    if (asset.kind === 'token' ? held < amount || coin < feeCap : coin < amount + feeCap) refuse('the paying address does not hold enough for this payment and its network fee')
   }
 
   // Decoded before it is signed: the recipient and the amount of what the Account will be asked to sign are the leg's.

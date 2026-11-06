@@ -5,6 +5,7 @@ import type { Leg, LegRequest } from '../../types.js'
 import { BITCOIN_ASSET, directSupportedAssets, ethereumAsset, readDirectAsset } from '../../assets.js'
 import { btcFeeOf, ethFeeOf, ETHER_TRANSFER_GAS, MAX_BTC_FEE_RATE, MAX_ETH_FEE_PER_GAS, TOKEN_TRANSFER_GAS_ESTIMATE, TOKEN_TRANSFER_GAS_LIMIT } from '../../fees.js'
 import { changesOnPrepare } from '../../facilitator.js'
+import { encodeTransfer } from '../../../wallet/eth/eth-token-calls.js'
 import { DIRECT_TRANSFER_ID, DIRECT_TRANSFER_ORIGIN, DirectTransferRefusal, QUOTE_LIFETIME_MS, createDirectTransferFacilitator } from '../direct-transfer.js'
 import type { DirectTransferDeps } from '../direct-transfer.js'
 
@@ -278,5 +279,60 @@ describe('in the planner', () => {
     const on = rig({ testNetworks: () => true, ethereumChain: async () => 11155111 })
     const routed = await composeRoutes({ ask, holdings: [{ asset: SEPOLIA_USDC_ASSET, balance: 5_000_000n }, { asset: SEPOLIA_ETH, balance: 10n ** 17n }], quoters: [on.facilitator], supported: directSupportedAssets(true), now: NOW })
     expect(routed.routes).toHaveLength(1)
+  })
+})
+
+describe('the network fee of a leg once the payee is known', () => {
+  const estimating = (estimate: number | null, over: Partial<DirectTransferDeps> = {}) => {
+    const asked: { to: string, value?: bigint, data?: Uint8Array }[] = []
+    const { facilitator } = rig({ estimateGas: async (call) => { asked.push(call); return estimate }, ...over })
+    return { facilitator, asked }
+  }
+  const gas = (units: bigint): { kind: 'gas', asset: typeof ETH, amount: bigint } => ({ kind: 'gas', asset: ETH, amount: units * FEES.maxFeePerGas })
+
+  it('is the node\'s estimate for the payee and a quarter more, which a contract payee puts above a plain transfer\'s', async () => {
+    const { facilitator, asked } = estimating(28_000)
+    const leg = await legOf(facilitator, ask(ETH, 10n ** 18n))
+    expect(leg.network).toEqual(gas(26_250n))
+    expect(await facilitator.networkFor?.(leg, PAYEE)).toEqual(gas(35_000n))
+    expect(asked).toEqual([{ to: PAYEE, value: 10n ** 18n }])
+  })
+
+  it('is the estimate for the token\'s transfer to the payee, with the data the executor will sign, and may be under what the quote allows', async () => {
+    const { facilitator, asked } = estimating(52_000)
+    const leg = await legOf(facilitator, ask(USDC_ASSET))
+    expect(await facilitator.networkFor?.(leg, PAYEE)).toEqual(gas(65_000n))
+    expect(asked[0]?.to).toBe(USDC)
+    expect(asked[0]?.value).toBeUndefined()
+    expect(asked[0]?.data).toEqual(encodeTransfer(PAYEE, 25_000_000n))
+  })
+
+  it.each([
+    ['a node that does not answer', null],
+    ['an estimate under a plain transfer\'s for Ether', 20_999],
+    ['an estimate above what a transfer may be given', Number(TOKEN_TRANSFER_GAS_LIMIT) + 1]
+  ])('is null for %s, which is a leg not offered', async (_name, estimate) => {
+    const { facilitator } = estimating(estimate)
+    const leg = await legOf(facilitator, ask(ETH, 10n ** 18n))
+    expect(await facilitator.networkFor?.(leg, PAYEE)).toBeNull()
+  })
+
+  it('is null while the going fee cannot be read or is above what the browser pays', async () => {
+    for (const fees of [null, { maxFeePerGas: MAX_ETH_FEE_PER_GAS + 1n, maxPriorityFeePerGas: 1n }]) {
+      let calls = 0
+      const { facilitator } = rig({ estimateGas: async () => 21_000, ethereumFees: async () => { calls += 1; return calls === 1 ? FEES : fees } })
+      const leg = await legOf(facilitator, ask(ETH, 10n ** 18n))
+      expect(await facilitator.networkFor?.(leg, PAYEE)).toBeNull()
+    }
+  })
+
+  it('leaves the quote as it stands for a Bitcoin leg, a payee that is no address and a facilitator wired with no estimate', async () => {
+    const { facilitator } = estimating(21_000)
+    const bitcoin = await legOf(facilitator, ask(BITCOIN_ASSET, 50_000n))
+    expect(await facilitator.networkFor?.(bitcoin, 'bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4')).toBeUndefined()
+    const ether = await legOf(facilitator, ask(ETH, 10n ** 18n))
+    expect(await facilitator.networkFor?.(ether, 'not an address')).toBeUndefined()
+    const bare = rig().facilitator
+    expect(await bare.networkFor?.(await legOf(bare, ask(ETH, 10n ** 18n)), PAYEE)).toBeUndefined()
   })
 })

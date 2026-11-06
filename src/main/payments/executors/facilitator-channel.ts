@@ -191,7 +191,7 @@ async function begin (deps: ChannelExecutorDeps, nonces: NonceLedger, facilitato
   const signed = await nonces.exclusive(keyOf(run), async (floor) => {
     checkTime(run)
     const [coin, held] = await Promise.all([ports.eth.balance(from, signal), asset.kind === 'token' ? ports.eth.tokenBalance(asset.token.contract, from, signal) : Promise.resolve(0n)])
-    if (asset.kind === 'token' ? held < leg.input || coin < feeCap : coin < moved + feeCap) return refuse('the paying address does not hold enough for this payment')
+    if (asset.kind === 'token' ? held < leg.input || coin < feeCap : coin < moved + feeCap) return refuse('the paying address does not hold enough for this payment and its network fee')
     const turn: Turn = { floor }
     for (const step of read.steps.slice(0, -1)) await sendAndWait(run, turn, step)
     checkTime(run)

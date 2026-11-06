@@ -2,7 +2,8 @@
 // and Bitcoin, never a pair of two assets, and holds no one's funds at any moment. `quote` asks for the chain and the going fee
 // and nothing about the person or the payee; `prepare` runs here, checks the destination and sends nothing to anyone.
 
-import { parseAddress } from '../../wallet/sign-payloads/eth-address.js'
+import { parseAddress, toChecksumAddress } from '../../wallet/sign-payloads/eth-address.js'
+import { encodeTransfer } from '../../wallet/eth/eth-token-calls.js'
 import { isPinnedContract } from '../../wallet/eth/tokens.js'
 import { decodeAddress } from '../../wallet/btc/btc-address.js'
 import { BITCOIN_ASSET, ETHEREUM_CODE, NATIVE_SYMBOL, readDirectAsset } from '../assets.js'
@@ -52,6 +53,8 @@ export interface DirectTransferDeps {
   readonly ethereumFees: (signal?: AbortSignal) => Promise<EthFees | null>
   /** Satoshis per virtual byte for the next block or two, or null. */
   readonly bitcoinFeeRate: (signal?: AbortSignal) => Promise<number | null>
+  /** The gas the person's node says a call from the paying address needs, or null when it cannot say. Absent, a leg's network fee stays what the quote states. */
+  readonly estimateGas?: (call: { readonly to: string, readonly value?: bigint, readonly data?: Uint8Array }, signal?: AbortSignal) => Promise<number | null>
 }
 
 /** Whether the asset is one a direct transfer moves, and on a network this person may use. */
@@ -114,6 +117,25 @@ export function createDirectTransferFacilitator (deps: DirectTransferDeps): Faci
         ifItFails: IF_IT_FAILS,
         ...(asset.kind === 'token' ? { target: asset.token.contract } : {})
       }]
+    },
+
+    async networkFor (leg: Leg, payee: string, signal): Promise<NetworkCost | null | undefined> {
+      const asset = direct(leg.from, leg.to)
+      const bytes = parseAddress(payee)
+      if (deps.estimateGas === undefined || asset === undefined || asset.kind === 'bitcoin' || bytes === null) return undefined
+      const to = toChecksumAddress(bytes)
+      try {
+        const fees = await deps.ethereumFees(signal)
+        if (!ethFeesInBounds(fees)) return null
+        // The executor's own read: the node's estimate for the payment to this payee, held to the bounds of a transfer, and the quarter more it signs with.
+        const read = await deps.estimateGas(asset.kind === 'token' ? { to: asset.token.contract, data: encodeTransfer(to, leg.output) } : { to, value: leg.output }, signal)
+        if (read === null) return null
+        const estimate = BigInt(read)
+        if (estimate < (asset.kind === 'ether' ? ETHER_TRANSFER_GAS : 1n) || estimate > TOKEN_TRANSFER_GAS_LIMIT) return null
+        return { kind: 'gas', asset: nativeOf(asset), amount: ethFeeOf(gasLimitOf(estimate, TOKEN_TRANSFER_GAS_LIMIT), fees) }
+      } catch {
+        return null
+      }
     },
 
     async prepare (leg: Leg, details: PrepareDetails): Promise<PreparedLeg> {

@@ -198,7 +198,7 @@ async function begin (deps: UniswapExecutorDeps, nonces: NonceLedger, input: Con
     // A coin is paid inside the call, which can be simulated now; a token's call can only be simulated once its allowances are mined.
     const early = pair.input.kind === 'coin' ? await gasFor(run, swap, SWAP_GAS_LIMIT) : undefined
     const feeCap = ((early ?? SWAP_GAS_ESTIMATE) + APPROVAL_GAS_ESTIMATE * BigInt(approvals.length)) * fees.maxFeePerGas
-    if (pair.input.kind === 'coin' ? coin < swap.value + feeCap : held < cap || coin < feeCap) return refuse('the paying address does not hold enough for this payment')
+    if (pair.input.kind === 'coin' ? coin < swap.value + feeCap : held < cap || coin < feeCap) return refuse('the paying address does not hold enough for this payment and its network fee')
 
     const turn: Turn = { floor }
     for (const approval of approvals) await approve(run, turn, approval)

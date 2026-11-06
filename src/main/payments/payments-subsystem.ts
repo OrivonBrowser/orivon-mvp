@@ -147,6 +147,12 @@ export function createPaymentsServices (options: PaymentsOptions): PaymentsServi
   }
   const refundAddress = refundAddressOf(options.readers)
   const nonces = createNonceLedger(options.now)
+  // The address a payment is estimated from is the first of the Account the holdings are read for, spelled without asking the person: the call is only simulated.
+  const payerAddress = async (): Promise<string | null> => {
+    const readers = options.readers()
+    const account = readers === undefined ? undefined : await firstHoldingsAccount(readers.service)
+    return account === undefined ? null : await account.derive('ETH_0_1', 0)
+  }
   const direct = { now: options.now, monotonic: options.monotonic, testNetworks: options.testNetworks, receiptsProvable: options.receiptsProvable, portsFor, nonces }
   const swaps = {
     now: options.now,
@@ -159,7 +165,7 @@ export function createPaymentsServices (options: PaymentsOptions): PaymentsServi
   const registry = createFacilitatorRegistry({
     entries: options.entries,
     installed: channel,
-    sources: [directTransferSource(direct), uniswapSource(swaps), thorchainSource({ now: options.now, receiptsProvable: options.receiptsProvable, portsFor }), boltzSource(boltz)],
+    sources: [directTransferSource({ ...direct, payerAddress }), uniswapSource({ ...swaps, payerAddress }), thorchainSource({ now: options.now, receiptsProvable: options.receiptsProvable, portsFor }), boltzSource(boltz)],
     privateSession: options.privateSession
   })
   const executors = new Map<string, LegExecutor>([
