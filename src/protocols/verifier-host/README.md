@@ -255,3 +255,10 @@ reads `/.well-known/orivon-ddoc.json` and checks each file it holds whole (up to
 each body and can only lower the result. The calls of one row are limited to eight at once, and the key every call carries is `partitionStoreKey(salt, partition)`, new for every load that
 has no profile space. A tunnel's set refuses an integration row (`INTEGRATION_NOT_TUNNELLED`) unless `HostConfig.tunnelSitesReadIntegrations` says the whole browser is on that tunnel,
 because the page's own connection is outside it otherwise.
+
+**A line reaches the step of the call that asked, by the kind and the id of the call.** `call-progress` names `kind` (`code` or
+`gather`) because the Ethereum-node asker and the gather asker count their calls apart, so an id alone is two calls. Each asker keeps the
+`StepReport` of a call beside its pending entry and sends `progress: true` only when it has one; a line for a call that is no longer
+pending is dropped. What an installed source says while it mounts goes to the content step the core opened for its row
+(`MountHints.report`), and what it says while it reads the document goes to the page step. Neither can open or end a step: the report
+function the core hands over only replaces the step's last line.

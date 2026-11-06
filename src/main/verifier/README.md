@@ -340,3 +340,8 @@ none is mainnet, or their beacon server did not give the bootstrap). A clock tha
 failing beside a server of theirs, and a failure the host cannot place get the reason alone. A change to the servers
 puts a running host to sleep only while the light client is on, since a host started without one holds no servers
 (`verifier-subsystem.ts`'s `ethServersChanged`).
+
+**A line from an installed resolver or source is forwarded only while the call that asked for it is open.** The code-call and gather
+answerers ask the integration for lines only when the host said it has a step to put them on (`progress: true`), and send each as a
+`call-progress` while the call is still in their table of open calls. A gather call is also tied to the host generation that asked: a
+line that arrives after the host restarted is dropped, so it cannot land on a step of the new host's call that reuses the id.

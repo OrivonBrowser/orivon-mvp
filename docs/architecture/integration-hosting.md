@@ -229,10 +229,11 @@ is dropped and its ports are closed. The types and their validators are in
 
 | Message | Direction | What it says |
 |---|---|---|
-| `call { id, code, fn, args, depth, deadlineAt }` | to the document | Answer this call. It carries what `context` carries and nothing about the asker. |
+| `call { id, code, fn, args, depth, deadlineAt, progress? }` | to the document | Answer this call. It carries what `context` carries and nothing about the asker. `progress: true` asks the document to carry the call's lines to the browser (below); it is set only for a call that serves a page load the person watches. |
 | `cancel { id }` | to the document | The answer is no longer wanted: the deadline passed or the asker left. |
 | `reply { id, ok, value \| code }` | from the document | The answer to a `call`, or the code the function threw. |
 | `ready { provides, tunnel? }` | from the document | The codes `provide` has run for. It narrows the declaration's codes and never widens them. `tunnel` says `provideTunnel` has run. |
+| `progress { id, detail, fraction? }` | from the document | What the call `id` is doing now: plain text of at most 100 characters and how far along it is, 0 to 1. Sent only for a call whose `call` carried `progress: true`. |
 | `use { id, codes, groups? }`, `call-code { id, code, fn, args, serving? }` | from the document | The integration's `use` and the calls of its handles. |
 | `answer { id, ok, value \| code }` | to the document | The answer to a `use` or a `call-code`. |
 | `tunnel-open { id, host, port, isolation }`, `tunnel-opened { id, ok }` | to the document, from the document | A connection routed through a tunnel integration, and whether the document opened it. The stream's bytes are on a port of their own. |
@@ -253,6 +254,21 @@ is dropped and its ports are closed. The types and their validators are in
 - **A call to `ETH_NET_0_1.call` never asks for an off-chain lookup.** The channel sets `options.ccipRead` to `false` whatever the
   integration wrote: a lookup is an address the contract chose, and reading the chain is free for any consumer only while a node reaches
   nothing but the chain.
+- **A line reaches the loading screen through five checks, and the integration learns nothing from any of them.** The browser asks for a call's
+  lines (`progress: true` on its `call`) only when the call is the step of a load the person watches; for every other call the same
+  `progress` function exists and its lines stop at the document. (1) In a page, `progress` hands its text and number to the document's
+  bridge; in a component, `orivon:integration/progress.report` is a message from the Worker to the document, taken only for the call the
+  Worker is serving now. (2) The bridge sends nothing for a call that was not asked for, cleans the text and cuts it to 100 characters
+  (`src/integrations/progress-line.ts`), leaves out a fraction that is not a number from 0 to 1, and sends at most four lines a second
+  for one call: a line held back for that rate is replaced by the next, so the latest is the one sent. (3) The channel takes a `progress`
+  only for a call it is answering whose asker gave it a sink: a line of more than 100 characters or with a control or direction
+  character, a fraction outside 0 to 1, a field that is not its own and an id never issued are refused and struck; a line for a call that
+  ended, for a call nobody listens to and the ninth line in a second are dropped quietly. (4) Main's answerers give the router a sink only
+  for a call the verifier host asked the lines of, and tell the host (`call-progress { kind, id, detail, fraction? }`) only while that call
+  is open; a call the integration makes inside another has no sink, because its lines are not those of the step. (5) The verifier host
+  hands the line to the `StepReport` of the step it opened for that call, which cleans it again and keeps only the latest. The step is the
+  core's, listed under the row's or resolver's own name: a line can say what the integration is doing, never open, reorder, end or
+  rename a step, and never speak as the browser.
 - **Every wait ends.** A call to the document has a timer at its deadline; a request of the integration is withdrawn when the
   call it serves ends; at most 32 calls are in flight each way; the integration's requests are metered with a burst of 128 and 64 a second;
   and when the host exits every call in either direction ends. A reply to a call that has ended is dropped, and one to an id never

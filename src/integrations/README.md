@@ -103,3 +103,11 @@ ten minutes as the line between working and failing, lets one call through a min
 clean answer. Neither reads a clock, starts a process or keeps a file: `src/main/integration-host/lifetime-manager.ts` supplies the
 clock and acts on the answers. A document that is up is `running` whatever was expected, because a host started while its
 predecessor was leaving finds the state `idle`.
+
+**[`progress-line.ts`](progress-line.ts) is the one rule for a line an integration says, and every hop that holds one applies it.** An
+integration's progress line is untrusted text bound for the loading screen. `progressLineOf` makes it one line of plain text (control,
+format and surrogate characters gone, whitespace collapsed, at most `MAX_PROGRESS_LINE` characters, cut with an ellipsis); the page's bridge
+applies it before anything leaves the page. `parseFromIntegration` does not clean a line again: it refuses one that `isProgressLine` says
+the bridge could not have produced, because only a page that skipped the bridge sends one, and that is a strike. `LineSink` is the
+function a line is handed to on its way to the step it belongs to. How a line crosses the boundaries is in
+[`integration-hosting.md`](../../docs/architecture/integration-hosting.md), section The channel.
