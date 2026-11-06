@@ -8,17 +8,20 @@ import type { LiveRegistry } from '../standards/live-registry.js'
 import type { IntegrationBundles } from './integration-bundles.js'
 import type { IntegrationsService } from './integrations-service.js'
 import { isChoiceRow } from './link-scheme-rows.js'
+import { blockedWords } from './blocked-lists.js'
 import type { ReleasesOwed } from './releases-owed.js'
 import type { UpdateKept } from './update-kept.js'
 
-export type RemoveRefusal = 'unknown' | 'built-in' | 'private-session' | 'host-running' | 'not-saved'
+/** `list-unreadable`: a file of the registry is there and cannot be used, so the rows and the record would be left for a reinstall to inherit. */
+export type RemoveRefusal = 'unknown' | 'built-in' | 'private-session' | 'host-running' | 'not-saved' | 'list-unreadable'
 
 export type RemoveResult =
   | { readonly ok: true, readonly bundleReleased: boolean, readonly keptFilesRemain?: true }
-  | { readonly ok: false, readonly reason: RemoveRefusal }
+  /** `words` is set for `list-unreadable`: what Orivon cannot use and the ways out (`blockedWords`). */
+  | { readonly ok: false, readonly reason: RemoveRefusal, readonly words?: string }
 
 export interface RemoveDeps {
-  readonly integrations: Pick<IntegrationsService, 'entries' | 'privateSession' | 'loadedWhole' | 'uninstall'>
+  readonly integrations: Pick<IntegrationsService, 'entries' | 'privateSession' | 'loadedWholeFor' | 'holdsUnreadable' | 'uninstall' | 'blockedFiles' | 'noteBlocked'>
   readonly bundles: Pick<IntegrationBundles, 'release' | 'holdsFiles'>
   readonly registry: Pick<LiveRegistry, 'uninstall'>
   readonly use: Pick<BrokerUseMethods, 'forgetPrincipal' | 'forgetCodeEverywhere'>
@@ -38,7 +41,14 @@ export interface RemoveDeps {
 
 const refused = (reason: RemoveRefusal): RemoveResult => ({ ok: false, reason })
 
-const refusalOf = (reason: string): RemoveRefusal => reason === 'built-in' ? 'built-in' : reason === 'private-session' ? 'private-session' : reason === 'unknown-entry' ? 'unknown' : 'not-saved'
+/** The removal refused because a file of the registry cannot be used, with the words that say which and the ways out. */
+const listUnreadable = (integrations: Pick<IntegrationsService, 'blockedFiles' | 'noteBlocked'>): RemoveResult => {
+  integrations.noteBlocked()
+  return { ok: false, reason: 'list-unreadable', words: blockedWords(integrations.blockedFiles()) }
+}
+
+const REFUSALS: Readonly<Record<string, RemoveRefusal>> = { 'built-in': 'built-in', 'private-session': 'private-session', 'unknown-entry': 'unknown', 'list-unreadable': 'list-unreadable' }
+const refusalOf = (reason: string): RemoveRefusal => REFUSALS[reason] ?? 'not-saved'
 
 /**
  * Removes the integration `id` (`<origin>#<declarationId>`). Each step runs only when the ones before it held, and a refusal leaves what was removed to be removed again.
@@ -46,6 +56,8 @@ const refusalOf = (reason: string): RemoveRefusal => reason === 'built-in' ? 'bu
  */
 export async function removeIntegration (deps: RemoveDeps, id: string, known?: ReadonlySet<string>): Promise<RemoveResult> {
   if (deps.integrations.privateSession) return refused('private-session')
+  // Before the host is ended and the code grants are forgotten: the rows and the record that would go with them cannot be written, so nothing moves. An id the registry does not hold may be one the file holds.
+  if (deps.integrations.blockedFiles().length > 0) return listUnreadable(deps.integrations)
   const first = deps.integrations.entries().find((entry) => entry.id === id)
   if (first === undefined) return refused('unknown')
   if (first.builtIn) return refused('built-in')
@@ -53,7 +65,7 @@ export async function removeIntegration (deps: RemoveDeps, id: string, known?: R
   // row of its site.
   if (first.widget !== undefined) {
     const gone = deps.integrations.uninstall(id)
-    if (!gone.ok) return refused(refusalOf(gone.reason))
+    if (!gone.ok) return gone.reason === 'list-unreadable' ? listUnreadable(deps.integrations) : refused(refusalOf(gone.reason))
     return { ok: true, bundleReleased: first.origin !== undefined && await releaseIfLast(deps, first.origin, known) === 'released' }
   }
   const { principal, origin, declaration } = first
@@ -92,7 +104,7 @@ async function removeHosted (deps: RemoveDeps, id: string, principal: Principal,
     }
   }
   const removed = deps.integrations.uninstall(id)
-  if (!removed.ok) return refused(refusalOf(removed.reason))
+  if (!removed.ok) return removed.reason === 'list-unreadable' ? listUnreadable(deps.integrations) : refused(refusalOf(removed.reason))
   if (declaration?.type === 'standard') deps.registry.uninstall(declaration.code, { official: false, host: origin })
   // Only now: the row is unlisted and the grants are gone, so nothing can start the host again while the node is asked. A node that cannot
   // be asked does not stop the removal: the forget names the partitions anew before it rejects, so a reinstall finds nothing, and a
@@ -119,11 +131,11 @@ export type Release = 'stays' | 'released' | 'stuck' | 'unfinished'
 const rowsOf = (entries: readonly IntegrationEntry[], origin: string): IntegrationEntry[] => entries.filter((entry) => !entry.builtIn && entry.origin === origin && !isChoiceRow(entry))
 
 /**
- * What a site leaves for `releaseIfLast` to look at: its library rows, or `stays` when it must be left alone: in a private window, and while
- * it has an integration (it then owes nothing).
+ * What a site leaves for `releaseIfLast` to look at: its library rows, or `stays` when it must be left alone: in a private window, while it
+ * holds a row this build could not read (which may be its own integration, so it owes nothing yet), and while it has an integration.
  */
 function leavings (deps: Pick<RemoveDeps, 'integrations' | 'owed'>, origin: string): IntegrationEntry[] | 'stays' {
-  if (deps.integrations.privateSession) return 'stays'
+  if (deps.integrations.privateSession || deps.integrations.holdsUnreadable(origin)) return 'stays'
   const left = rowsOf(deps.integrations.entries(), origin)
   if (left.some((entry) => entry.type !== 'library')) {
     deps.owed?.drop(origin)
@@ -142,21 +154,21 @@ export async function releaseWithoutTurn (deps: Pick<RemoveDeps, 'integrations' 
   const left = leavings(deps, origin)
   if (left === 'stays') return 'stays'
   if (left.length > 0 || await deps.bundles.holdsFiles(origin)) return undefined
-  if (!deps.integrations.loadedWhole) return 'stays'
+  if (!deps.integrations.loadedWholeFor(origin) || deps.integrations.blockedFiles().length > 0) return 'stays'
   deps.owed?.drop(origin)
   return 'released'
 }
 
 /**
- * Writes `origin` down as owed a release before an install pins files for it, unless it holds a row already: the files are then the site's
- * to keep, and a library added alone from a site must survive an install of that site that is cut short, so the worst that is left is a
+ * Writes `origin` down as owed a release before an install pins files for it, unless it holds a row already or the list holds an entry for it,
+ * one it keeps and cannot read included (an entry the install took back would be lost with it): the files are then the site's to keep, and a library added alone from a site must survive an install of that site that is cut short, so the worst that is left is a
  * folder. Nothing is written while the rows were not read whole, since a row that was not read may be the site's own. Says whether the site is
  * on the list because of it, so the install can take the entry back once its files are; an entry that could not be saved is none, and the
  * files are pinned all the same, since the worst a lost entry leaves is a folder.
  */
 export function oweBeforePin (deps: Pick<RemoveDeps, 'integrations' | 'owed'>, origin: string): boolean {
   const owed = deps.owed
-  if (owed === undefined || !deps.integrations.loadedWhole || rowsOf(deps.integrations.entries(), origin).length > 0 || owed.list().includes(origin)) return false
+  if (owed === undefined || !deps.integrations.loadedWholeFor(origin) || rowsOf(deps.integrations.entries(), origin).length > 0 || owed.holds(origin)) return false
   return owed.add(origin)
 }
 
@@ -194,9 +206,10 @@ export async function releaseIfLast (deps: Pick<RemoveDeps, 'integrations' | 'bu
   const stuck = (): Release => addedSince || deps.owed === undefined || deps.owed.add(origin) === false ? 'unfinished' : 'stuck'
   // A site that holds a library added since is taken off the list before anything else is done, so that no start releases it; false when it cannot come off.
   const offTheList = (): boolean => !addedSince || deps.owed?.drop(origin) !== false
-  if (!deps.integrations.loadedWhole) {
-    // A row that was not read may be the site's own, so nothing is removed. A site that seems to hold libraries or files is owed the release, which
-    // a start that reads the rows whole makes, and the answer says it was not made: the Delete must not tell that the libraries went.
+  if (!deps.integrations.loadedWholeFor(origin) || deps.integrations.blockedFiles().length > 0) {
+    // A file the rows are written to cannot be used, or a row that was not read may be the site's own (the rows of every other site were read whole when each row left out was kept and names a
+    // site), so nothing is removed. A site that seems to hold libraries or files is owed the release, which a start that reads its rows whole
+    // makes, and the answer says it was not made: the Delete must not tell that the libraries went.
     if (left.length === 0 && !await deps.bundles.holdsFiles(origin)) return 'stays'
     return offTheList() ? stuck() : 'stuck'
   }

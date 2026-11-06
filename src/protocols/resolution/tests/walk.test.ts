@@ -15,6 +15,8 @@ const ipfs = (cid = CID): ContentPointer => ({ kind: 'ipfs', cid })
 const contenthash = (pointer: ContentPointer = ipfs(), provenance: Provenance = CHAIN): NameRecord => ({ type: 'contenthash', key: 'contenthash', pointer, provenance })
 const record = (type: RecordType, pointer: ContentPointer): NameRecord => ({ type, key: `content.${type}`, pointer, provenance: CHAIN })
 const swarm: ContentPointer = { kind: 'swarm', cid: 'bzzcid' }
+const ethfs: ContentPointer = { kind: 'ethfs', pointer: `0x${'ab'.repeat(20)}` }
+const WITH_ETHFS: WalkOptions = { gathered: new Set([...ALL_ROWS.gathered, 'ethfs']) }
 const url = (scheme: 'https' | 'http', host = 'example.com'): ContentPointer => ({ kind: 'url', scheme, url: `${scheme}://${host}/` })
 const ddoc = (): NameRecord => ({ type: 'ddoc', key: 'content.ddoc', pointer: { kind: 'ddoc-root', bundleHash: `sha256:${'a'.repeat(64)}` }, provenance: CHAIN })
 
@@ -36,6 +38,8 @@ describe('recordTypeOf', () => {
     [contenthash({ kind: 'unsupported', protocol: 'skynet' }), undefined],
     [record('ipfs', ipfs()), 'ipfs'],
     [record('bzz', swarm), 'bzz'],
+    [contenthash(ethfs), 'ethfs'],
+    [record('ethfs', ethfs), 'ethfs'],
     [ddoc(), 'ddoc']
   ])('types %j as %s', (input, expected) => {
     expect(recordTypeOf(input)).toBe(expected)
@@ -47,6 +51,8 @@ describe('pointerKey', () => {
     expect(pointerKey(ipfs())).toBe(pointerKey(ipfs()))
     expect(pointerKey(ipfs())).not.toBe(pointerKey(ipfs(OTHER_CID)))
     expect(pointerKey(ipfs())).not.toBe(pointerKey(swarm))
+    expect(pointerKey(ethfs)).toBe(pointerKey({ kind: 'ethfs', pointer: `0x${'ab'.repeat(20)}` }))
+    expect(pointerKey(ethfs)).not.toBe(pointerKey({ kind: 'ethfs', pointer: `0x${'cd'.repeat(20)}` }))
   })
 
   it('keys a DNSLink pointer on its target when it has one', () => {
@@ -67,6 +73,17 @@ describe('planWalk', () => {
 
   it('walks an IPFS contenthash and a Swarm record through their rows, asking last', () => {
     expect(words([contenthash(), record('bzz', swarm)])).toEqual(['try ipfs-node', 'try swarm-node', 'ask ipfs-gateways'])
+  })
+
+  it('walks an EthFS contenthash and an EthFS record through the EthFS row alone', () => {
+    expect(words([contenthash(ethfs)], DEFAULT_LOAD_ORDER, WITH_ETHFS)).toEqual(['try ethfs'])
+    expect(words([record('ethfs', ethfs)], DEFAULT_LOAD_ORDER, WITH_ETHFS)).toEqual(['try ethfs'])
+    expect(words([contenthash(ethfs)], DEFAULT_LOAD_ORDER, ALL_ROWS)).toEqual([])
+  })
+
+  it('asks before an EthFS file when its row is set to Ask, and skips it when the row is Off', () => {
+    expect(words([record('ethfs', ethfs)], setMode(DEFAULT_LOAD_ORDER, 'ethfs', 'ask'), WITH_ETHFS)).toEqual(['ask ethfs'])
+    expect(words([record('ethfs', ethfs)], setMode(DEFAULT_LOAD_ORDER, 'ethfs', 'off'), WITH_ETHFS)).toEqual([])
   })
 
   it('drops the owner record when the owner row is Off, and keeps the other ipfs record', () => {

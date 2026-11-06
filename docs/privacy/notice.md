@@ -184,7 +184,7 @@ Orivon runs on your computer (Helios, the Ethereum light client, the IPFS node, 
 Available networks list (`Running`, `Starting`, `Syncing`, `Asleep`, `Off` or `Not running`), whether that counts as working, still
 starting, failed or none of these, and whether you switched the node on, never an address or a message; for each integration (a built-in or one a site added to Orivon), its type (for example catalogue or search), whether a Web3 Score provider judged it,
 the level, which provider in your order gave the verdict shown (first, second and so on, never its name), what the integration is filed under (a bundle, a file, a declaration or a built-in row), and when the answer came, or the reason there is no verdict (not answered yet, no score,
-no provider reached, no provider on, or nothing to file it under), naming the integration only when it is one every Orivon has built in, never the site that added it or its name; and the last ten problems Orivon recorded (kind, time, process, reason,
+no provider reached, no provider on, or nothing to file it under), naming the integration only when it is one every Orivon has built in, never the site that added it or its name; for each of the last twenty loads of a name that finished, the kind of name it was (`.eth`, `ipfs:`, `ipns:`, `bzz:` or installed, never the name or the page), whether it loaded or failed, how long it took, and for each of its steps the part of the load it belongs to, what it ended as and how long it took, with who did it only when it is something every Orivon has built in, never a line a step said; and the last ten problems Orivon recorded (kind, time, process, reason,
 exit code), without their messages or addresses; and the problems Orivon noticed since it started
 that are not crashes, up to 30 (a node that did not start, files of a site that could not be
 checked): for each, the part of Orivon it concerns, the words Orivon showed you, a short reason
@@ -257,9 +257,13 @@ Search suggestions as you type send nothing until you switch them on in Settings
 text goes to your search engine; never in a private window). Checking a site against a second
 source sends nothing until you switch it on for that site: Orivon then reads each file of the page
 again from the next source in your order that is On, never one set to Ask, so that source learns
-which site you opened. Opening the wallet or a payment sheet sends your first 20 addresses per chain, and for a payment the same addresses once for each
-token Orivon names (USDC, USDT, DAI and WETH), to your Bitcoin and Ethereum nodes, through your route; a payment's reads are made for the
-site that asked and leave by that site's route. Addresses kept separate for a site are not sent. Ethereum test networks (Sepolia and Hoodi) in the wallet send nothing until you
+which site you opened. Opening the wallet sends your first 20 addresses per chain to your Bitcoin and Ethereum nodes, through your route. A payment sheet sends fewer: the one
+address a payment would be paid from, for its Ether and once for each token Orivon names (USDC, USDT, DAI and WETH), and, for Bitcoin, that address, its change address and the
+addresses kept for refunds; a payment's reads are made for the site that asked and leave by that site's route. The same sheet asks your Ethereum node what the network fee is; when a way to
+pay ends in a plain transfer of Ether, what code is at the address the site asks to be paid at (the payee's address alone); and, when the site accepts a token or Ether that a swap on Uniswap
+could pay it with, what that swap would cost, which names the two tokens and the amount the site asks for. No one of these requests carries the paying address together with the payee or
+the amount, and the gas of the payment itself is never estimated before you press Pay; but they leave in one burst, and the node that answers them (one server, with the built-in light client)
+can put them together: this address, looking at a payment of that amount to that site. Addresses kept separate for a site are not sent. Ethereum test networks (Sepolia and Hoodi) in the wallet send nothing until you
 switch them on in Settings, Developer; Orivon then reads those networks from their own public servers,
 which see the accounts your wallet reads and the transactions you send on them, and nothing about the sites you visit. The Do Not Track
 and Global Privacy Control signals send no data of their own; Global Privacy Control is on by default.

@@ -43,8 +43,8 @@ export interface IntegrationBundles {
   settle: (origin: string) => Promise<void>
   /** The storage the pinned bundle is read from by whatever runs an integration. Its files are the integrations', never the site's. */
   bundleStorageFor: (origin: string) => LoaderStorage
-  /** A file of the pinned bundle; undefined when there is none. */
-  readFile: (origin: string, declaredPath: string) => Promise<Uint8Array | undefined>
+  /** A file of the pinned bundle; undefined when there is none, or it is over `maxBytes` when that is given (then it is never read whole). */
+  readFile: (origin: string, declaredPath: string, maxBytes?: number) => Promise<Uint8Array | undefined>
   /** Removes the origin's pinned bundle and what was staged for it. */
   release: (origin: string) => Promise<void>
 }
@@ -62,14 +62,26 @@ export interface IntegrationBundlesOptions {
   readonly named: () => ReadonlySet<string>
 }
 
-/** The hashes of the bundles the records name: what `IntegrationBundlesOptions.named` is made of. */
-export function bundlesNamedBy (grants: { readonly list: () => readonly IntegrationGrant[] }): ReadonlySet<string> {
-  return new Set(grants.list().flatMap((grant) => grant.bundleHash === undefined ? [] : [grant.bundleHash]))
+/** The hashes of the bundles the records name, those this build cannot read included: what `IntegrationBundlesOptions.named` is made of. */
+export function bundlesNamedBy (grants: { readonly list: () => readonly IntegrationGrant[], readonly unreadBundles?: () => ReadonlySet<string> }): ReadonlySet<string> {
+  return new Set([...grants.list().flatMap((grant) => grant.bundleHash === undefined ? [] : [grant.bundleHash]), ...grants.unreadBundles?.() ?? []])
 }
 
-async function whole (storage: LoaderStorage, origin: string, id: string, maxBytes: number): Promise<Uint8Array | undefined> {
-  const stream = await storage.readStaged(origin, id)
-  if (stream === undefined || stream.byteLength > maxBytes) return undefined
+type Stream = Awaited<ReturnType<LoaderStorage['readAssetStream']>>
+
+/** Closes a stream nobody will read, so its file does not stay open and a late failure to open it is not left unheard. */
+function drop (chunks: unknown): void {
+  const stream = chunks as { on?: (event: string, listener: () => void) => unknown, destroy?: () => unknown }
+  stream.on?.('error', () => {})
+  stream.destroy?.()
+}
+
+async function whole (stream: Stream, maxBytes: number): Promise<Uint8Array | undefined> {
+  if (stream === undefined) return undefined
+  if (stream.byteLength > maxBytes) {
+    drop(stream.chunks)
+    return undefined
+  }
   const bytes = new Uint8Array(stream.byteLength)
   let at = 0
   for await (const chunk of stream.chunks) {
@@ -113,7 +125,7 @@ export function createIntegrationBundles (options: IntegrationBundlesOptions): I
     hasFetched: (bundle, declaredPath) => entryOf(bundle, declaredPath) !== undefined,
     readFetched: async (bundle, declaredPath, maxBytes) => {
       const entry = entryOf(bundle, declaredPath)
-      return entry === undefined ? undefined : await whole(storage, bundle.canonicalOrigin, entry.staged, maxBytes)
+      return entry === undefined ? undefined : await whole(await storage.readStaged(bundle.canonicalOrigin, entry.staged), maxBytes)
     },
     pin: async (bundle) => {
       const { canonicalOrigin: origin } = bundle
@@ -153,9 +165,10 @@ export function createIntegrationBundles (options: IntegrationBundlesOptions): I
       await prune(origin)
     },
     bundleStorageFor: () => storage,
-    readFile: async (origin, declaredPath) => {
+    readFile: async (origin, declaredPath, maxBytes) => {
       const path = entryCanonicalPath(origin, declaredPath)
-      return path === null ? undefined : await storage.readAsset(origin, path)
+      if (path === null) return undefined
+      return maxBytes === undefined ? await storage.readAsset(origin, path) : await whole(await storage.readAssetStream(origin, path), maxBytes)
     },
     release: async (origin) => {
       await rm(folderOf(origin), { recursive: true, force: true })

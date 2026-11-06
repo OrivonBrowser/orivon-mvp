@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import { fail } from '../../broker/errors.js'
 import { PAYMENTS_PRINCIPAL } from '../../broker/policy/principal.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
+import type { EthereumNetwork } from '../../payments/assets.js'
 import type { Facilitator } from '../../payments/facilitator.js'
 import { BOLTZ_FACILITATOR_ID } from '../../payments/facilitators/boltz.js'
 import type { AskFreshRefund, BoltzNetwork } from '../../payments/facilitators/boltz.js'
@@ -24,6 +25,7 @@ import type { BuiltinVerifier } from '../standards/builtin-providers/environment
 import { createEthProvenRead } from '../standards/builtin-providers/eth-net.js'
 import type { StandardRouter } from '../standards/standard-router.js'
 import { paymentsBitcoinAddresses, paymentsFreshBitcoin, paymentsSpendableBitcoin } from '../wallet/bitcoin-own-coins.js'
+import { noteProblem } from '../diagnostics/problem-hook.js'
 import { boltzTestUrl } from '../verifier/test-seam.js'
 import { providePaymentsFeed } from '../wallet/payments-feed.js'
 import { walletReaders } from '../wallet/wallet-readers.js'
@@ -48,7 +50,7 @@ import type { UniswapPorts } from './executors/uniswap.js'
 import { createCallPort } from './executors/uniswap-ports.js'
 import { createChannelFacilitators } from './channel-facilitators.js'
 import { createFacilitatorRegistry } from './facilitator-registry.js'
-import { createHoldings, firstHoldingsAccount, mainAccountName } from './holdings.js'
+import { createHoldings, firstHoldingsAccount, mainAccountName, payingBalancesOf } from './holdings.js'
 import { devPaymentsSeam, devReceiptsProvable, withDevQuoters } from './dev-fake-executor.js'
 import type { StoredPayment } from './in-progress-model.js'
 import { createPaymentRunner } from './runner.js'
@@ -75,6 +77,8 @@ export interface PaymentsServices {
   readonly executorIds: () => ReadonlySet<string>
   /** The ports of the executors for the site at `origin`. */
   readonly portsFor: (origin: string) => PaymentPorts
+  /** Whether `address` holds code on `network`, proven by the light client and read from that network's own servers; null when it cannot be read. Carries the address and the network alone. */
+  readonly codeAt: (origin: string, address: string, network: EthereumNetwork, signal: AbortSignal) => Promise<boolean | null>
   /** The rules the person set per payment type: what a ranking judges a route by. */
   readonly rules: () => PaymentRules
   /** The person's order of facilitators, most preferred first: what a ranking prefers a route by. */
@@ -107,11 +111,15 @@ export interface PaymentsOptions {
   readonly dir?: string
   /** `regtest` only while a test build points Boltz at a loopback server. */
   readonly boltzNetwork?: BoltzNetwork
+  /** Where the lines that tell why a holding was not read go; the console when left out. */
+  readonly log?: (message: string) => void
   /** The budget of one read of the Bitcoin a payment can spend, and of each node call in it, in milliseconds; 15 seconds when left out. */
   readonly bitcoinReadMs?: number
 }
 
 const COIN_READ_MS = 15_000
+/** The budget of the reads of what the paying address holds, in milliseconds. */
+const ETHER_READ_MS = 15_000
 
 /** The fresh address of the person's own that a swap's refund asks for when it falls due, or the words of why the wallet gave none, such as a wallet that has not started. */
 export function refundAddressOf (readers: () => WalletReaders | undefined): AskFreshRefund {
@@ -133,7 +141,7 @@ export function createPaymentsServices (options: PaymentsOptions): PaymentsServi
   }
   const portsFor = (origin: string): ThorchainPorts => createThorchainPorts(routerDeps())(origin)
   const boltzPortsFor = (origin: string): BoltzPorts => createBoltzPorts(routerDeps())(origin)
-  const boltzSwaps = openSwapStore({ ...(options.dir === undefined ? {} : { dir: options.dir }), now: options.now })
+  const boltzSwaps = openSwapStore({ ...(options.dir === undefined ? {} : { dir: options.dir }), now: options.now, noteProblem: (problem) => { noteProblem({ area: 'payments', ...problem }) } })
   const boltz = {
     now: options.now,
     network: options.boltzNetwork ?? 'mainnet',
@@ -155,7 +163,7 @@ export function createPaymentsServices (options: PaymentsOptions): PaymentsServi
     receiptsProvable: options.receiptsProvable,
     portsFor: (origin: string): UniswapPorts => ({ ...portsFor(origin), call: createCallPort(options.provenRead() ?? noProvenRead, origin) })
   }
-  const channel = createChannelFacilitators({ entries: options.entries, callInternal: options.callInternal, strike: options.strike ?? (() => undefined), now: options.now, receiptsProvable: options.receiptsProvable })
+  const channel = createChannelFacilitators({ entries: options.entries, callInternal: options.callInternal, strike: options.strike ?? (() => undefined), now: options.now, receiptsProvable: options.receiptsProvable, ethereumFees: async (origin, signal) => await portsFor(origin).eth.fees(signal ?? new AbortController().signal).catch((): null => null) })
   const registry = createFacilitatorRegistry({
     entries: options.entries,
     installed: channel,
@@ -188,6 +196,8 @@ export function createPaymentsServices (options: PaymentsOptions): PaymentsServi
     },
     triage: options.triage,
     testNetworks: options.testNetworks,
+    ...(options.log === undefined ? {} : { log: options.log }),
+    ethereumPaying: async (origin, network) => await payingBalancesOf(portsFor(origin).eth, origin, network, AbortSignal.timeout(ETHER_READ_MS), options.log),
     bitcoinSpendable: async (origin) => {
       const readers = options.readers()
       const callInternal = options.callInternal()
@@ -208,6 +218,13 @@ export function createPaymentsServices (options: PaymentsOptions): PaymentsServi
     executorFor: (facilitatorId) => options.privateSession ? undefined : executors.get(facilitatorId) ?? channelExecutorFor(facilitatorId),
     executorIds: () => new Set([...executors.values()].map((executor) => executor.id).concat(CHANNEL_EXECUTOR_ID)),
     portsFor,
+    codeAt: async (origin, address, network, signal) => {
+      try {
+        return (await portsFor(origin).code(address, signal, network)).length > 0
+      } catch {
+        return null
+      }
+    },
     rules: rules.rules,
     priority: registry.priority,
     ruleSettings

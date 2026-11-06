@@ -20,7 +20,7 @@ const B = 'https://b.example'
 
 function fresh (clock = { now: 1_000 }): { readonly root: string, readonly store: LibraryStore, readonly clock: { now: number } } {
   const root = join(mkdtempSync(join(tmpdir(), 'orivon-libraries-')), 'libraries')
-  return { root, store: createLibraryStore({ root, now: () => clock.now }), clock }
+  return { root, store: createLibraryStore({ root, now: () => clock.now, named: () => ({ hashes: new Set(), blind: false }) }), clock }
 }
 
 async function readAll (store: LibraryStore, sha256: string): Promise<Uint8Array | undefined> {
@@ -132,7 +132,7 @@ describe('what a restart finds', () => {
     expect(await store.open('ef'.repeat(32))).toBeUndefined()
   })
 
-  it('starts empty from an index that does not read, and sweeps what a crash left half written', async () => {
+  it('starts empty from an index that does not read, and removes nothing beside it', async () => {
     const { root, store } = fresh()
     const bytes = bytesOf('something')
     await store.keep(refOf(bytes), A, sourceOf(bytes))
@@ -140,16 +140,30 @@ describe('what a restart finds', () => {
     writeFileSync(join(root, `${'12'.repeat(32)}.wasm.4242.tmp`), 'half')
     const again = createLibraryStore({ root, now: () => 1 })
     expect(again.list()).toEqual([])
-    expect(readdirSync(root).filter((name) => name.endsWith('.tmp'))).toEqual([])
+    expect(readdirSync(root).filter((name) => name.endsWith('.wasm') || name.endsWith('.tmp')).sort()).toEqual([`${sha(bytes)}.wasm`, `${'12'.repeat(32)}.wasm.4242.tmp`].sort())
   })
 
-  it('drops index rows that are not well formed and keeps the rest', async () => {
+  it('sweeps what a crash left half written, and a copy the index does not name', async () => {
+    const { root, store } = fresh()
+    const bytes = bytesOf('something')
+    await store.keep(refOf(bytes), A, sourceOf(bytes))
+    writeFileSync(join(root, `${'12'.repeat(32)}.wasm.4242.tmp`), 'half')
+    writeFileSync(join(root, `${'ab'.repeat(32)}.wasm`), 'a copy a crash left')
+    const again = createLibraryStore({ root, now: () => 1, named: () => ({ hashes: new Set<string>(), blind: false }) })
+    expect(again.list()).toHaveLength(1)
+    expect(readdirSync(root).filter((name) => name.endsWith('.wasm') || name.endsWith('.tmp'))).toEqual([`${sha(bytes)}.wasm`])
+  })
+
+  it('reads the rows that are well formed, and keeps the ones that are not, a number among them, as the file has them', async () => {
     const { root, store } = fresh()
     const bytes = bytesOf('good one')
     await store.keep(refOf(bytes), A, sourceOf(bytes))
     const good = store.list()[0]
     writeFileSync(join(root, 'index.json'), JSON.stringify({ version: 1, libraries: [{ ...good, sha256: 'short' }, { ...good, usedBy: 'not a list' }, good, 7] }))
-    expect(createLibraryStore({ root, now: () => 1 }).list()).toEqual([good])
+    const again = createLibraryStore({ root, now: () => 1 })
+    expect(again.list()).toEqual([good])
+    await again.noteUse(sha(bytes), B)
+    expect((JSON.parse(readFileSync(join(root, 'index.json'), 'utf8')) as { libraries: unknown[] }).libraries).toHaveLength(4)
   })
 })
 

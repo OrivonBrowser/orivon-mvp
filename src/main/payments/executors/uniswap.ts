@@ -4,12 +4,13 @@
 // the leg is done when the light client shows the token reach the payee for exactly the amount asked.
 
 import { bytesToHex } from '@noble/hashes/utils.js'
-import { APPROVAL_GAS_ESTIMATE, APPROVAL_GAS_LIMIT, priceRoutes, readPayee, SWAP_GAS_ESTIMATE, SWAP_GAS_LIMIT, UNISWAP_ID } from '../../../payments/facilitators/uniswap.js'
+import { APPROVAL_GAS_LIMIT, priceRoutes, readPayee, SWAP_GAS_LIMIT, UNISWAP_ID } from '../../../payments/facilitators/uniswap.js'
 import type { PricedRoute } from '../../../payments/facilitators/uniswap.js'
 import { amountInMaxOf, approvalsFor, readSwapPair, swapCall, tokenAllowanceCall } from '../../../payments/facilitators/uniswap-swap.js'
 import type { Approval, SwapPair } from '../../../payments/facilitators/uniswap-swap.js'
 import { ethFeesInBounds } from '../../../payments/fees.js'
 import type { EthFees } from '../../../payments/fees.js'
+import { gasReserve } from '../../../payments/gas-reserve.js'
 import { readSignedTransaction } from '../../../wallet/eth/eth-signed.js'
 import { decodePermit2Allowance, encodePermit2Allowance, firstWord } from '../../../wallet/eth/uniswap-calls.js'
 import { PERMIT2 } from '../../../wallet/eth/eth-known.js'
@@ -18,7 +19,7 @@ import type { PaymentPorts } from './direct-transfer.js'
 import { abandonEthereum, adoptEthereum, advanceEthereum } from './ethereum-transfer.js'
 import type { EthereumDeps } from './ethereum-transfer.js'
 import type { ConfirmedLeg, LegExecutor, LegState, Payer, SentStep } from './executor.js'
-import { createGraces, isConfirmedLeg, LegError, refuse } from './executor.js'
+import { createGraces, isConfirmedLeg, LegError, refuse, refuseFee, refuseFeeBounds } from './executor.js'
 import type { NonceLedger } from './nonce-ledger.js'
 import { createNonceLedger } from './nonce-ledger.js'
 import { PortError } from './ports.js'
@@ -176,7 +177,7 @@ async function begin (deps: UniswapExecutorDeps, nonces: NonceLedger, input: Con
   if (await ports.eth.chainId(signal) !== chainId) return refuse('the wallet is not on the network of this payment')
   const from = await ports.eth.address(payer, signal)
   const fees = await ports.eth.fees(signal)
-  if (!ethFeesInBounds(fees)) return refuse('the network asks a fee above what Orivon pays')
+  if (!ethFeesInBounds(fees)) return refuseFeeBounds(fees)
   const run: Run = { deps, nonces, ports, payer, chainId, from, fees, leg, signal, ...(input.sent === undefined ? {} : { sent: input.sent }) }
   checkTime(run)
 
@@ -195,10 +196,12 @@ async function begin (deps: UniswapExecutorDeps, nonces: NonceLedger, input: Con
     const swap = swapCall({ pair, route: priced.route, amountOut: leg.output, amountInMax: cap, recipient: sameAddress(payee.address, from) ? MSG_SENDER : payee.address, deadline })
     const approvals = await missingApprovals(run, pair, cap, deadline)
     const [coin, held] = await Promise.all([ports.eth.balance(from, signal), pair.input.kind === 'token' ? ports.eth.tokenBalance(pair.input.token.contract, from, signal) : Promise.resolve(0n)])
-    // A coin is paid inside the call, which can be simulated now; a token's call can only be simulated once its allowances are mined.
+    // A coin is paid inside the call, which can be simulated now. A token's call can only be simulated once its allowances are mined, so before the first of them is sent the
+    // Ether must cover every transaction of the leg at the most each may be given: the same figure the planner reserved, for the allowances this swap lacks.
     const early = pair.input.kind === 'coin' ? await gasFor(run, swap, SWAP_GAS_LIMIT) : undefined
-    const feeCap = ((early ?? SWAP_GAS_ESTIMATE) + APPROVAL_GAS_ESTIMATE * BigInt(approvals.length)) * fees.maxFeePerGas
-    if (pair.input.kind === 'coin' ? coin < swap.value + feeCap : held < cap || coin < feeCap) return refuse('the paying address does not hold enough for this payment')
+    const feeCap = early === undefined ? gasReserve({ kind: 'swap', approvals: approvals.length }, fees) : early * fees.maxFeePerGas
+    if (pair.input.kind === 'token' && held < cap) return refuseFee('input')
+    if (pair.input.kind === 'coin' ? coin < swap.value + feeCap : coin < feeCap) return refuseFee()
 
     const turn: Turn = { floor }
     for (const approval of approvals) await approve(run, turn, approval)

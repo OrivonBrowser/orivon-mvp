@@ -9,7 +9,9 @@ import { entryCanonicalPath } from '../../loader/fetch/bundle.js'
 import type { Loader } from '../../loader/index.js'
 import { formatOriginForDisplay } from '../consent/grant-prompt-origin.js'
 import type { DialogCaller } from '../consent/request-grant.js'
-import { privateWindow } from '../integrations/install-refusals.js'
+import { blockedWords } from '../integrations/blocked-lists.js'
+import { heldEntryRefusal, privateWindow, tooManyRows } from '../integrations/install-refusals.js'
+import { noteRefusedAdd } from '../integrations/unread-problems.js'
 import type { AddOneReply } from '../integrations/install-entry-points.js'
 import type { IntegrationsService } from '../integrations/integrations-service.js'
 import type { QuestionResult, QuestionSpec } from '../shell/question/question-spec.js'
@@ -50,7 +52,7 @@ export function widgetQuestion (widget: IntegrationWidget, origin: string): Ques
     kind: 'consent',
     title: `Show ${widget.name} from ${shown} on your new tab?`,
     message: `${widget.name} is a small page of ${shown}. Your new tab shows it. It runs as that site and keeps whatever that site already holds.`,
-    detail: 'You can remove it from orivon://integrations at any time.',
+    detail: 'You can remove it from orivon://settings/integrations at any time.',
     origin,
     risk: 'low',
     buttons: ['Not now', 'Add'],
@@ -61,7 +63,7 @@ export function widgetQuestion (widget: IntegrationWidget, origin: string): Ques
 
 export interface WidgetAdderDeps {
   readonly loader: Pick<Loader, 'readManifest'>
-  readonly integrations: Pick<IntegrationsService, 'change' | 'entries' | 'privateSession'>
+  readonly integrations: Pick<IntegrationsService, 'change' | 'entries' | 'privateSession' | 'holdsUnreadableId' | 'holdsPastCapId' | 'roomForRows' | 'wouldRefuse' | 'blockedFiles'>
   readonly ask: (caller: DialogCaller | undefined, spec: QuestionSpec) => Promise<QuestionResult>
   readonly now: () => number
 }
@@ -72,6 +74,12 @@ export interface WidgetAdder {
 }
 
 const refused = (words: string): AddOneReply => ({ outcome: 'refused', words })
+
+/** A refusal of an add that the registry has not noted itself: noted for the report as well as returned. */
+function notedRefusal (why: { readonly code: string, readonly words: string }): AddOneReply {
+  noteRefusedAdd(why.code)
+  return refused(why.words)
+}
 
 export function createWidgetAdder (deps: WidgetAdderDeps): WidgetAdder {
   return {
@@ -84,10 +92,18 @@ export function createWidgetAdder (deps: WidgetAdderDeps): WidgetAdder {
       if (widget === undefined) return refused('This site does not bring that.')
       const id = `${read.canonicalOrigin}#${rowId}`
       if (deps.integrations.entries().some((entry) => entry.id === id)) return refused(`${widget.name} is already added.`)
+      if (deps.integrations.holdsUnreadableId(id)) return notedRefusal(heldEntryRefusal(deps.integrations, id, widget.name))
+      if (deps.integrations.roomForRows() < 1) return notedRefusal(tooManyRows(widget.name))
+      const edit = (entries: readonly IntegrationEntry[]) => addWidget(entries, { origin: read.canonicalOrigin, widget, installedAt: deps.now() })
+      // Before the question: a widget that cannot be written down would be asked about for nothing.
+      if (deps.integrations.wouldRefuse(edit) === 'list-unreadable') return refused(blockedWords(deps.integrations.blockedFiles()))
       const answer = await deps.ask(caller, widgetQuestion(widget, read.canonicalOrigin))
       if (answer.response !== ADD) return { outcome: 'cancelled' }
-      const added = deps.integrations.change((entries) => addWidget(entries, { origin: read.canonicalOrigin, widget, installedAt: deps.now() }))
-      return added.ok ? { outcome: 'installed' } : refused('Orivon could not add it.')
+      const added = deps.integrations.change(edit)
+      if (added.ok) return { outcome: 'installed' }
+      if (added.reason === 'list-unreadable') return refused(blockedWords(deps.integrations.blockedFiles()))
+      // The registry that refused for lack of room has noted it already.
+      return refused(added.reason === 'full' ? tooManyRows(widget.name).words : 'Orivon could not add it.')
     }
   }
 }

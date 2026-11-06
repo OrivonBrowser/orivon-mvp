@@ -4,4 +4,5 @@
 //   calls     the calldata of a `call` (0x hex) -> what the node answers: { data } or { revert } in hex, or
 //             { lookup: { revert, urls, final } }: the revert it answers when told to follow nothing, the addresses it fetches when told
 //             to follow (the lookups inside a batch), and the data it answers after them
+//   codes     optional: the code of a contract (lower-case address -> 0x hex) that `getCode` answers; an address not listed has none
 window.callTable = { head: 19_000_000, gateways: [], calls: {} }

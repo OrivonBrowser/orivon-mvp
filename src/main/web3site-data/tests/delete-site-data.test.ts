@@ -1,11 +1,12 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { HostReplies } from '../../../protocols/verifier-host/protocol.js'
 import { PROFILES } from '../../route/site-partition.js'
 import type { Profile } from '../../route/site-partition.js'
-import { CodePartitions, createCodeFilesForgetter, createOriginProfileForgetter } from '../../verifier/code-partitions.js'
+import { createCodeFilesForgetter, createOriginProfileForgetter } from '../../verifier/code-files-forget.js'
+import { CodePartitions } from '../../verifier/code-partitions.js'
 import { LoadChoicesStore } from '../../verifier/load-choices.js'
 import { codePartition } from '../../verifier/verifier-requests.js'
 import { createOnTheFlyChoices } from '../../integrations/on-the-fly-choices.js'
@@ -13,7 +14,7 @@ import { accountSpecificGrantsStep, confirmedGrantsStep, deleteSiteData, integra
 import { allocateGroup, choiceFor, setSiteChoice } from '../../../wallet/address-groups.js'
 import type { TriageEdit } from '../../../wallet/address-groups.js'
 import { createAccountSpecificGrants } from '../../wallet/account-specific-grant.js'
-import { createConnections } from '../../wallet/connections.js'
+import { CONNECTIONS_FILE, createConnections } from '../../wallet/connections.js'
 import { createTriageStore } from '../../wallet/triage-store.js'
 import type { DeleteStep } from '../delete-site-data.js'
 
@@ -457,6 +458,23 @@ describe('the step that forgets how a site was connected to the wallet', () => {
     await deleteSiteData({ refusals: [], steps: [walletConnectionsStep((origin) => { connections.forget(origin) })] }, ORIGIN)
     expect(connections.get(ORIGIN, ETH)?.switchedOff).toBeUndefined()
     expect(triage.state().next[ETH]).toBe(spent)
+  })
+
+  it('is reported as failed, never as done, while the file of connections could not be read, and forgets nothing', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orivon-delete-connections-'))
+    try {
+      mkdirSync(join(dir, CONNECTIONS_FILE))
+      const triage = createTriageStore({ log: () => {} })
+      const connections = createConnections({ dir, triage, log: () => {} })
+      connections.connected(ORIGIN, [ETH], 'level-4')
+      const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+      const report = await deleteSiteData({ refusals: [], steps: [walletConnectionsStep((origin) => { connections.forget(origin) })] }, ORIGIN)
+      error.mockRestore()
+      expect(report).toEqual({ ok: false, failed: [walletConnectionsStep(() => {}).name] })
+      expect(connections.get(ORIGIN, ETH)).toBeDefined()
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 
   it('is its own step, named in the report when it fails, and the steps around it still run', async () => {

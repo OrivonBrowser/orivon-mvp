@@ -8,6 +8,7 @@ import type { HealthSettingKey, HealthSources } from '../builtin-health.js'
 import { describeBuiltins } from '../builtins/index.js'
 import { HELIOS_ID, IPFS_NODE_ID, SWARM_NODE_ID } from '../builtins/network-nodes.js'
 import { ENS_ID } from '../builtins/name-resolution.js'
+import { loadEntryId } from '../../../protocols/resolution/load-order.js'
 import { NYM_ID, SOCKS5_ID } from '../builtins/tunnels.js'
 import { ESPLORA_NODE_ID, PRICE_NODE_ID, THORNODE_NODE_ID } from '../../network-nodes/builtins.js'
 import { installed, nodeDeclaration, seeded } from './support.js'
@@ -27,6 +28,7 @@ interface World {
   entries: readonly IntegrationEntry[]
   revoked: ReadonlyMap<string, string>
   hosted: Map<string, HostedCondition>
+  keysHeldBack: Map<string, string>
   nodes: Map<string, { reason: string, since: number, strikes: number }>
 }
 
@@ -45,6 +47,7 @@ function world (): World {
     entries: seeded(...describeBuiltins({ modules: [] })),
     revoked: new Map(),
     hosted: new Map(),
+    keysHeldBack: new Map(),
     nodes: new Map()
   }
 }
@@ -61,6 +64,7 @@ function healthOver (w: World, now = () => 1000) {
     revocationOf: (entry) => w.revoked.get(entry.id),
     hasProvider: (code) => w.providers.has(code),
     hosted: (principal) => w.hosted.get(principal),
+    keysHeldBack: (principal) => w.keysHeldBack.get(principal),
     nodeCondition: (rowId) => w.nodes.get(rowId),
     onChange: () => () => {},
     now
@@ -245,6 +249,16 @@ describe('what a row uses', () => {
     expect(of(ENS_ID)).toEqual({ status: 'needs-setup', reason: 'no Ethereum node', code: 'ETH_NET_0_1_READONLY' })
   })
 
+  it('has the EthFS row of the load order need an Ethereum node, as the .eth resolver does', () => {
+    const w = world()
+    const of = healthOver(w)
+    const ethfs = loadEntryId('ethfs')
+    expect(of(ethfs)).toEqual({ status: 'working' })
+    w.settings['web3.lightClient'] = false
+    expect(of(ethfs)).toEqual({ status: 'needs-setup', reason: 'no Ethereum node', code: 'ETH_NET_0_1_READONLY' })
+    expect(of(loadEntryId('swarm-node'))).not.toMatchObject({ code: 'ETH_NET_0_1_READONLY' })
+  })
+
   it('asks the router when no row stands for the code, and does not mind a use the row can do without', () => {
     const w = world()
     const of = healthOver(w)
@@ -317,6 +331,34 @@ describe('the health of an installed integration with a host', () => {
     const w = withNode()
     w.hosted.set(HELIOS_ID, { status: 'failing', reason: 'not for a built-in', since: 1, strikes: 3 })
     expect(healthOver(w)(HELIOS_ID)).toEqual({ status: 'working' })
+  })
+})
+
+describe('the health of an installed Account whose saved keys cannot be trusted', () => {
+  const rowOf = (w: World): IntegrationEntry => w.entries.find((entry) => !entry.builtIn) as IntegrationEntry
+  const withAccount = (): World => {
+    const w = world()
+    w.entries = seeded(...describeBuiltins({ modules: [] }), installed({ type: 'account', id: 'acct', name: 'Savings', descriptors: [{ algorithm: { mode: 'hd-wallet', scheme: 'secp256k1-ecdsa', capabilities: ['sign'] }, key: { keyList: ['m/9\'/0\'/{*}'], held: 'here' }, context: { maxPayloadSize: 4096 } }] } as never, 'account'))
+    return w
+  }
+
+  it('needs setup in the words the keys give, with the way out, and works once they hold again', () => {
+    const w = withAccount()
+    const of = healthOver(w)
+    const row = rowOf(w)
+    expect(of(row.id)).toEqual({ status: 'working' })
+    w.keysHeldBack.set(row.principal as string, 'the keys saved for this Account cannot be read; remove the Account and add it again')
+    expect(of(row.id)).toEqual({ status: 'needs-setup', reason: 'the keys saved for this Account cannot be read; remove the Account and add it again' })
+    w.keysHeldBack.clear()
+    expect(of(row.id)).toEqual({ status: 'working' })
+  })
+
+  it('is asked for an Account alone: another kind of integration works whatever the keys say', () => {
+    const w = world()
+    w.entries = seeded(...describeBuiltins({ modules: [] }), installed(nodeDeclaration('node', ['ETH_NET_0_1']), 'ETH_NET_0_1'))
+    const row = rowOf(w)
+    w.keysHeldBack.set(row.principal as string, 'held back')
+    expect(healthOver(w)(row.id)).toEqual({ status: 'working' })
   })
 })
 

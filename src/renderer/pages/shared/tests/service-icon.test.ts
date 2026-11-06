@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { describeBuiltins } from '../../../../main/integrations/builtins/index.js'
 import { builtinEnv } from '../../../../main/integrations/seed-builtins.js'
-import { SERVICE_MARKS, serviceMark } from '../service-icon.js'
+import { SERVICE_MARKS, serviceMark, vettedIcon } from '../service-icon.js'
 
 const FOLDER = new URL('../../../assets/integrations/', import.meta.url)
 const fileOf = (id: string): string => fileURLToPath(SERVICE_MARKS[id] as string)
@@ -65,5 +65,15 @@ describe('the bundled marks', () => {
       expect(text, name).toMatch(/^<svg[\s>]/)
       expect(text, name).not.toMatch(/<script|<foreignObject|<!DOCTYPE|<!ENTITY|javascript:|\son[a-z]+\s*=|(?:href|src)\s*=\s*["'](?!#)|url\(\s*["']?(?!#)/i)
     }
+  })
+})
+
+describe('vettedIcon', () => {
+  it('passes the data URLs main builds for an installed integration\'s icon', () => {
+    for (const type of ['png', 'webp', 'x-icon', 'svg+xml']) expect(vettedIcon(`data:image/${type};base64,AAAA`)).toBe(`data:image/${type};base64,AAAA`)
+  })
+
+  it('passes nothing else: no address, no other type, no unencoded payload, nothing after the data', () => {
+    for (const url of [undefined, '', 'https://a.example/i.png', 'data:image/jpeg;base64,AAAA', 'data:text/html;base64,AAAA', 'data:image/svg+xml,<svg/>', 'data:image/png;base64,AA" onerror="x', 'data:image/png;base64,AAAA\nhttps://a.example', 'javascript:1']) expect(vettedIcon(url), String(url)).toBeUndefined()
   })
 })

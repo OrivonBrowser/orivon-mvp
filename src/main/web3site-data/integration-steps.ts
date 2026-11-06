@@ -3,50 +3,75 @@
 // until its own removal has run, in a private window too (whose listing is empty). No Electron: every dependency comes in, so the
 // wiring runs under plain vitest. See README.md.
 import type { Broker } from '../../broker/broker-contracts.js'
+import { principalKind } from '../../broker/policy/principal.js'
 import { restoreListGrant } from '../dashboard/dashboard-commands.js'
 import { holdsListGrant } from '../dashboard/list-grant.js'
 import { installedFrom, libraryIdsOf, providedBy } from '../integrations/install-entry-points.js'
 import type { IntegrationInstall } from '../integrations/integration-install.js'
 import type { IntegrationsService } from '../integrations/integrations-service.js'
+import { NoRoomToProtect } from '../libraries/library-store.js'
+import type { LibraryStore } from '../libraries/library-store.js'
+import { ConnectionsNotRead } from '../wallet/connections.js'
 import type { Connections } from '../wallet/connections.js'
-import { dashboardHeldStep, integrationsStep, keptDashboardStep, keptFilesStep, releasedStep, removedConnectionsStep, removedFilesStep, walletConnectionsStep } from './delete-site-data.js'
+import { Told, dashboardHeldStep, integrationsStep, keptDashboardStep, keptFilesStep, releasedStep, removedConnectionsStep, removedFilesStep, walletConnectionsStep } from './delete-site-data.js'
 import type { DeleteStep, IntegrationRemoval } from './delete-site-data.js'
 import type { Release } from '../integrations/remove-integration.js'
+import { noteDeleteSpared } from '../integrations/unread-problems.js'
+
+/** What a Delete says when the wallet could not read the file it forgets from: a second Delete cannot do better until the file is set aside, so it is not told to try again. */
+export const CONNECTIONS_NOT_READ_WORDS = 'Orivon could not read the file that says which wallet connections you switched off, so it did not forget the wallet connections and address choices of the site. Set the file aside under Wallet > Connections first; a Delete of the site after that, or Clear data with site settings, forgets them.'
+
+/** Runs a forget of the wallet's; a file it could not read is told as the sentence above. Anything else fails the step by its name, as before. */
+function untilSetAside (forget: () => void): void {
+  try {
+    forget()
+  } catch (error) {
+    if (error instanceof ConnectionsNotRead) throw new Told(CONNECTIONS_NOT_READ_WORDS)
+    throw error
+  }
+}
 
 export interface IntegrationStepsDeps {
   /** The ids of the integrations the person ticked to remove. */
   readonly chosen: readonly string[]
   /** The profile's registry. Read at each step: it is published after the shell exists. */
-  readonly integrations: () => Pick<IntegrationsService, 'entries' | 'privateSession'> | undefined
+  readonly integrations: () => Pick<IntegrationsService, 'entries' | 'privateSession' | 'unreadPrincipalsOf' | 'holdsUnreadable'> | undefined
   /** The principals of the site whose code asked the IPFS node to keep something, the site's own included. */
   readonly principalsKeepingFor: (origin: string) => readonly string[]
   readonly forgetCodeFiles: (principal: string) => Promise<void>
-  readonly connections: () => Pick<Connections, 'forget' | 'forgetPrincipals'> | undefined
+  readonly connections: () => Pick<Connections, 'forget' | 'forgetPrincipals' | 'list'> | undefined
+  /** The principals that hold a per-site address choice: `forget` keeps those of the principals it is told to keep, as it keeps their connections. */
+  readonly choicePrincipals: () => readonly string[]
   /** The origins whose permissions step failed in this delete: their address choices stay with the grants. */
   readonly permissionsFailed: Set<string>
   readonly broker: () => Pick<Broker, 'use'> | undefined
+  /** Called with the site when a step of this Delete spares what it would have forgotten, because a row this build cannot read may be the site's. */
+  readonly spared: (origin: string) => void
   /** The removal an install is taken back by. */
   readonly remove: (id: string) => Promise<IntegrationRemoval>
   /** Lets go of what a site keeps only while it has an integration here, once none is left. */
   readonly releaseIfLast: (origin: string) => Promise<Release>
+  /** Whether the folder the site's files were pinned in is there, which `releaseIfLast` lets go of with the last integration. */
+  readonly holdsFiles: (origin: string) => Promise<boolean>
 }
 
 /**
  * The removal and the release a Delete asks of the install service, for `libraries`: the ones the Delete question named. The service is read when
  * it is asked, since it is published after the shell exists; a build that has none removes nothing and leaves the site as it is.
  */
-export function installBackedDeps (install: () => Pick<IntegrationInstall, 'remove' | 'releaseIfLast'> | undefined, libraries: ReadonlySet<string>): Pick<IntegrationStepsDeps, 'remove' | 'releaseIfLast'> {
+export function installBackedDeps (install: () => Pick<IntegrationInstall, 'remove' | 'releaseIfLast' | 'holdsFiles'> | undefined, libraries: ReadonlySet<string>): Pick<IntegrationStepsDeps, 'remove' | 'releaseIfLast' | 'holdsFiles'> {
   return {
     remove: async (id) => await install()?.remove(id, libraries) ?? { ok: false, reason: 'not available' },
-    releaseIfLast: async (origin) => await install()?.releaseIfLast(origin, libraries) ?? 'stays'
+    releaseIfLast: async (origin) => await install()?.releaseIfLast(origin, libraries) ?? 'stays',
+    holdsFiles: async (origin) => await install()?.holdsFiles(origin) ?? false
   }
 }
 
 /**
  * The libraries a Delete request may name: those it names that the site holds now, so a page can never name a library of another site, an
- * integration, or an id the browser did not show for this site. A private window holds none.
+ * integration, or an id the browser did not show for this site. A private window holds none, and neither does a site that holds a row this build cannot read.
  */
-export function namedLibraries (integrations: Pick<IntegrationsService, 'entries' | 'privateSession'> | undefined, origin: string, named: readonly string[]): ReadonlySet<string> {
+export function namedLibraries (integrations: Pick<IntegrationsService, 'entries' | 'privateSession' | 'holdsUnreadable'> | undefined, origin: string, named: readonly string[]): ReadonlySet<string> {
   if (integrations === undefined) return new Set()
   const held = libraryIdsOf(integrations, origin)
   return new Set(named.filter((id) => held.has(id)))
@@ -62,6 +87,62 @@ export function sparedCopies (integrations: Pick<IntegrationsService, 'entries' 
   const stays = rows.some((row) => row.type !== 'library' && !chosen.includes(row.id))
   const copies = rows.flatMap((row) => row.type === 'library' && row.declaration?.type === 'library' && (stays || !libraries.has(row.id)) ? [row.declaration.hash] : [])
   return new Set(copies)
+}
+
+/**
+ * What a Delete calls when one of its steps spares what it would have forgotten, because a row this build cannot read may be the site's. It notes the
+ * Delete for the report the first time it is called, and not again: one Delete is one note, whichever steps spare. A Delete that spares nothing, or that
+ * a refusal stopped before its steps, calls it never. `pastCapOnly` says of the site whether only readable entries past the most this version reads hold it,
+ * which the note says in its own words.
+ */
+export function sparedNoter (pastCapOnly: (origin: string) => boolean = () => false): (origin: string) => void {
+  let noted = false
+  return (origin) => {
+    if (noted) return
+    noted = true
+    noteDeleteSpared(origin, pastCapOnly(origin))
+  }
+}
+
+export interface SharedLibrariesDeps {
+  readonly integrations: () => Pick<IntegrationsService, 'entries' | 'privateSession' | 'holdsUnreadable'> | undefined
+  readonly libraries: () => Pick<LibraryStore, 'forgetSite' | 'list'> | undefined
+  /** The ids of the integrations the person ticked. */
+  readonly chosen: readonly string[]
+  /** The libraries the question named, as `namedLibraries` bounds them. */
+  readonly named: ReadonlySet<string>
+  /** Called with the site when the step leaves a shared copy the site was served alone. */
+  readonly spared: (origin: string) => void
+}
+
+/** What the person is told when the list of shared libraries could not record a Delete at all: what stayed, and where the copies are listed. */
+const NO_ROOM_TO_FORGET = 'The list of shared libraries had no room to record this, so it still names the site and keeps its copies. Libraries, under Integrations in Settings, lists them: Remove there takes a copy away, and says what to do if the list still has no room.'
+
+/**
+ * The step that takes the site out of the users of the shared copies it was served, sparing those of the libraries that stay installed. A site that
+ * holds a row this build cannot read is left as it is: that row may be one of its libraries, or an integration that uses one, and its copy is not
+ * told from the others. A list with no room to protect what dropping the site takes out keeps those entries with no site (`forgetSite`); one that cannot be written at
+ * all is not changed, and the person is told so and where the copies are listed, never that the Delete finished.
+ */
+export function sharedLibrariesStep (deps: SharedLibrariesDeps): DeleteStep {
+  return {
+    name: 'shared libraries',
+    run: async (origin) => {
+      const registry = deps.integrations()
+      const libraries = deps.libraries()
+      if (registry?.holdsUnreadable(origin) === true) {
+        // An integration of the site that stays keeps its copies whatever the entry is: only a copy the Delete would have let go of is spared for the entry.
+        const staying = sparedCopies(registry, origin, deps.chosen, new Set(installedFrom(registry.entries(), origin).map(({ id }) => id)))
+        if (libraries?.list().some((copy) => copy.usedBy.includes(origin) && !staying.has(copy.sha256)) === true) deps.spared(origin)
+        return
+      }
+      try {
+        await libraries?.forgetSite(origin, sparedCopies(registry, origin, deps.chosen, deps.named))
+      } catch (error) {
+        throw error instanceof NoRoomToProtect ? new Told(NO_ROOM_TO_FORGET) : error
+      }
+    }
+  }
 }
 
 export interface IntegrationSteps {
@@ -90,7 +171,22 @@ export interface IntegrationSteps {
  */
 export function integrationSteps (deps: IntegrationStepsDeps): IntegrationSteps {
   const installed = (origin: string) => installedFrom(deps.integrations()?.entries() ?? [], origin)
-  const installedPrincipals = (origin: string): string[] => installed(origin).flatMap(({ principal }) => principal === undefined ? [] : [principal])
+  // What a row this build cannot read names is installed too: its principal's files and choices are spared, and when a row names none the
+  // principals of the site cannot be told apart, so no integration's are forgotten.
+  const unread = (origin: string) => deps.integrations()?.unreadPrincipalsOf(origin) ?? { principals: [], unnamed: false }
+  const readablePrincipals = (origin: string): string[] => installed(origin).flatMap(({ principal }) => principal === undefined ? [] : [principal])
+  const installedPrincipals = (origin: string): string[] => [...readablePrincipals(origin), ...unread(origin).principals]
+  const unnamedRow = (origin: string): boolean => unread(origin).unnamed
+  // Whether a principal is spared only because of a row this build cannot read: one the row names, or any integration's while a row names none.
+  const sparedByUnread = (origin: string, principal: string): boolean => !readablePrincipals(origin).includes(principal) && (unread(origin).principals.includes(principal) || (unnamedRow(origin) && principalKind(principal) === 'integration'))
+  // After the removals: the site stays only because a row this build cannot read may be its own, with no integration of it left to say so,
+  // and the libraries it holds or the files it ran from are what the release spares.
+  const leavesSpared = async (origin: string): Promise<boolean> => {
+    const registry = deps.integrations()
+    if (registry === undefined || registry.privateSession || !registry.holdsUnreadable(origin)) return false
+    const rows = installed(origin)
+    return rows.every((row) => row.type === 'library') && (rows.length > 0 || await deps.holdsFiles(origin))
+  }
   const listed = (origin: string) => {
     const registry = deps.integrations()
     return registry === undefined ? [] : providedBy(registry, origin)
@@ -105,11 +201,26 @@ export function integrationSteps (deps: IntegrationStepsDeps): IntegrationSteps 
       else listHeld.delete(origin)
     }),
     keptFiles: keptFilesStep({
-      principalsOf: (origin) => deps.principalsKeepingFor(origin).filter((principal) => !installedPrincipals(origin).includes(principal)),
+      principalsOf: (origin) => {
+        const keeping = deps.principalsKeepingFor(origin)
+        if (keeping.some((principal) => sparedByUnread(origin, principal))) deps.spared(origin)
+        const readable = readablePrincipals(origin)
+        return keeping.filter((principal) => !readable.includes(principal) && !sparedByUnread(origin, principal))
+      },
       forget: deps.forgetCodeFiles
     }),
     // Forgetting a choice while its grant stays would hand the integration the main address.
-    walletConnections: walletConnectionsStep((origin) => { deps.connections()?.forget(origin, installedPrincipals(origin)) }, deps.permissionsFailed),
+    walletConnections: walletConnectionsStep((origin) => {
+      const connections = deps.connections()
+      // What `forget` keeps of a principal is its connections and marks (the records) and its address choices.
+      const held = [...connections?.list().map(({ principal }) => principal) ?? [], ...deps.choicePrincipals()]
+      if (held.some((principal) => principal.startsWith(`integration:${origin}#`) && sparedByUnread(origin, principal))) deps.spared(origin)
+      // The site's own choices go; the integrations' stay, since which of them are installed cannot be told. Not a failure: every Delete is the same.
+      untilSetAside(() => {
+        if (unnamedRow(origin)) connections?.forgetPrincipals([origin])
+        else connections?.forget(origin, installedPrincipals(origin))
+      })
+    }, deps.permissionsFailed),
     integrations: integrationsStep({
       providedBy: listed,
       chosen: deps.chosen,
@@ -119,11 +230,15 @@ export function integrationSteps (deps: IntegrationStepsDeps): IntegrationSteps 
         if (result.keptFilesRemain === true) filesRemain.add(origin)
       }
     }),
-    released: releasedStep(deps.releaseIfLast),
+    released: releasedStep(async (origin) => {
+      const released = await deps.releaseIfLast(origin)
+      if (released === 'stays' && await leavesSpared(origin)) deps.spared(origin)
+      return released
+    }),
     removedConnections: removedConnectionsStep((origin) => {
       const principals = gone.get(origin) ?? []
       gone.delete(origin)
-      if (principals.length > 0) deps.connections()?.forgetPrincipals(principals)
+      if (principals.length > 0) untilSetAside(() => { deps.connections()?.forgetPrincipals(principals) })
     }),
     removedFiles: removedFilesStep(filesRemain),
     keptDashboard: keptDashboardStep((origin) => {
@@ -132,5 +247,17 @@ export function integrationSteps (deps: IntegrationStepsDeps): IntegrationSteps 
       // A list the person had switched off stays off.
       if (listHeld.delete(origin) && registry !== undefined && broker !== undefined) restoreListGrant(broker, registry.entries(), origin, registry.privateSession ? 'this-time' : 'remembered')
     })
+  }
+}
+
+/**
+ * The two kinds of step that can spare what a row this build cannot read may own, built over one `sparedNoter`: a Delete that spares in both says
+ * so once. The runner builds them through here, so the report cannot lose the note by wiring one of them to nothing.
+ */
+export function stepsThatSpare (deps: Omit<IntegrationStepsDeps, 'spared'> & { readonly pastCapOnly: (origin: string) => boolean }, shared: Pick<SharedLibrariesDeps, 'libraries' | 'named'>): { readonly integration: IntegrationSteps, readonly sharedLibraries: DeleteStep } {
+  const spared = sparedNoter(deps.pastCapOnly)
+  return {
+    integration: integrationSteps({ ...deps, spared }),
+    sharedLibraries: sharedLibrariesStep({ integrations: deps.integrations, chosen: deps.chosen, spared, ...shared })
   }
 }

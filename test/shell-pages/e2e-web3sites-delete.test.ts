@@ -24,6 +24,7 @@ import { waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { activeTabId, closeSiteTab, deleteButton, folderButton, openedPaths, runningWorkerScopes, siteFolders, stubOpenPath, userDataOf, visitInNewTab } from '../support/web3site-data-support.js'
 import { openWeb3site } from '../support/web3sites-support.js'
 import { gatewayEnv, keepOffline, keptSiteFiles, openSettings, startVerifierHost } from '../support/web3sites-kept-support.js'
+import { runsAsApp } from '../web3/app-update-support.js'
 import { pinPath, withDeclaredTree } from '../web3/first-visit-support.js'
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
@@ -31,7 +32,7 @@ afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 const TEST_TIMEOUT_MS = 300_000
 const ARMED = 'Click again to delete'
 
-/** What a page of `origin` reads of the key its own script leaves, once the script has run in it. */
+/** What a page of `origin` reads of the key its own script leaves, once the script has run in it. A page that is being replaced never answers, so a read that does not come back in time is no answer and is asked again. */
 async function readVisited (app: ElectronApplication, origin: string): Promise<string | null> {
   let found: string | null = null
   const ran = await waitFor(async () => {
@@ -39,7 +40,10 @@ async function readVisited (app: ElectronApplication, origin: string): Promise<s
       const page = webContents.getAllWebContents().filter((contents) => !contents.isDestroyed() && contents.getURL().startsWith(prefix)).sort((a, b) => b.id - a.id)[0]
       if (page === undefined) return null
       try {
-        return await page.executeJavaScript('document.body?.dataset.app === "ran" ? document.body.dataset.before : null') as string | null
+        return await Promise.race([
+          page.executeJavaScript('document.body?.dataset.app === "ran" ? document.body.dataset.before : null') as Promise<string | null>,
+          new Promise<null>((resolve) => { setTimeout(resolve, 2_500, null) })
+        ])
       } catch {
         return null
       }
@@ -47,6 +51,11 @@ async function readVisited (app: ElectronApplication, origin: string): Promise<s
     return found !== null
   }, 30_000)
   return ran ? found : null
+}
+
+/** Waits until the tab at `origin` is the app: a first visit shows the plain website until it is allowed, and the tab then reloads as the app, so a read or a reload before that lands on the page being replaced. */
+async function runsAsAppTab (app: ElectronApplication, origin: string): Promise<boolean> {
+  return await waitFor(async () => await runsAsApp(app, `${origin}/`), 30_000)
 }
 
 it('deletes a site kept offline: its pin, files and storage go, it leaves the list, and its next visit is a first visit', async () => {
@@ -64,6 +73,7 @@ it('deletes a site kept offline: its pin, files and storage go, it leaves the li
       const root = gateway.roots['kept'] as string
       const origin = `https://${root}.ipfs.orivon`
       await keepOffline(running, chrome, userData, root)
+      check('the first visit\'s tab reloaded as the app', await runsAsAppTab(running, origin))
       check('the site ran on its first visit and had stored nothing', await readVisited(running, origin) === 'none')
       await running.evaluate(({ webContents }, prefix: string) => { webContents.getAllWebContents().find((contents) => !contents.isDestroyed() && contents.getURL().startsWith(prefix))?.reload() }, origin)
       check('its storage is there on a second load, so deleting it has something to remove', await waitFor(async () => await readVisited(running, origin) === '1', 30_000))
@@ -87,6 +97,7 @@ it('deletes a site kept offline: its pin, files and storage go, it leaves the li
       // A first visit again: the question is put, and the site starts with nothing stored.
       await keepOffline(running, chrome, userData, root)
       check('its next visit put the first-visit question and kept it offline again', existsSync(pinPath(userData, origin)))
+      check('its tab reloaded as the app', await runsAsAppTab(running, origin))
       check('the site starts with nothing stored: its storage went with it', await readVisited(running, origin) === 'none')
       check('the shell logged no uncaught exception', !mainOutput(running).includes('uncaught exception'))
     } finally {

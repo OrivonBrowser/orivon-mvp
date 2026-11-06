@@ -1,4 +1,4 @@
-// Visual QA of an Account's setup: the Accounts list in orivon://integrations with the Ledger Account's one button (Set up while it lists no
+// Visual QA of an Account's setup: the Accounts list in orivon://settings/integrations with the Ledger Account's one button (Set up while it lists no
 // account), and the setup the button opens, the Account's own page in the centred confirmation sheet with a title in the shell's words, no
 // facts and one Close, in light and in dark, audited, compared with a machine-local pixel baseline and written to
 // qa-artifacts/latest/states/ for a reader (npm run qa:report lists them).
@@ -26,7 +26,7 @@ if (SCHEMES.length === 0 || SCHEMES.length !== requested.length) {
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
 const ROW: Record<'light' | 'dark', string> = {
-  light: 'orivon://integrations is open on "Accounts": the heading "Integrations" with its grey line, a left column of types with "Accounts" selected and its count 3, and on the right the heading "Accounts" over its grey line. One framed list of three rows, each with a round coloured letter tile, a bold name over a small grey line, a green "Working" status and, at the right end, a switch and a round "more" button. "Main account (this computer)" and "Saved passwords (this computer)" each have a small grey rounded button "Manage in Wallet" before the switch. The third row, "Ledger" over "Hardware device \u00b7 ledgersite.eth", has a button of the same kind and height reading "Set up" in the same place before its switch. No row is tinted, since the pointer rests below the list. The rows share the same left and right edges, the words are whole and nothing overlaps or is cut.',
+  light: 'orivon://settings/integrations is open on "Accounts": the heading "Integrations" with its grey line, the types nested under Integrations in the Settings sidebar with "Accounts" selected and its count 3, and in the content the heading "Accounts" over its grey line. One framed list of three rows, each with a round coloured letter tile, a bold name over a small grey line, a green "Working" status and, at the right end, a switch and a round "more" button. "Main account (this computer)" and "Saved passwords (this computer)" each have a small grey rounded button "Manage in Wallet" before the switch. The third row, "Ledger" over "Hardware device \u00b7 ledgersite.eth", has a button of the same kind and height reading "Set up" in the same place before its switch. No row is tinted, since the pointer rests below the list. The rows share the same left and right edges, the words are whole and nothing overlaps or is cut.',
   dark: 'The same list in the dark scheme: the framed list of three rows on a dark ground with light text, the two built-in rows with a small dark-grey rounded "Manage in Wallet" button, and the row "Ledger" with a button of the same kind and height reading "Set up" before its switch. No row is tinted. Nothing overlaps or is cut.'
 }
 
@@ -49,7 +49,7 @@ for (const scheme of SCHEMES) {
         await prepareWindow(app)
         checkState(check, await captureState(app, `account-setup-button-${scheme}`, {
           expected: ROW[scheme],
-          action: 'Installed the Ledger Account from a site, opened orivon://integrations on Accounts, and waited for the Ledger row to offer Set up.'
+          action: 'Installed the Ledger Account from a site, opened orivon://settings/integrations on Accounts, and waited for the Ledger row to offer Set up.'
         }))
 
         await button.click()

@@ -2,9 +2,12 @@ import { describe, expect, it } from 'vitest'
 import type { AccountIntegration, Integration } from '../../../contracts/index.js'
 import type { IntegrationGrant } from '../../../integrations/grant-record.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
-import { entryDetail, optionsFor, verificationOf } from '../entry-detail.js'
+import { entryDetail, verificationOf } from '../entry-detail.js'
 import type { DetailFacts, EntryDetail, ResolvedFacts, SiteCodeGrant } from '../entry-detail.js'
 import { widgetRow } from '../../dashboard/tests/widget-fixtures.js'
+import { pageList } from '../page-rows.js'
+import type { ModuleFacts } from '../page-rows.js'
+import { optionsFor } from '../uses-facts.js'
 import { ORIGIN, builtIn, grantFor, installed, seeded } from './support.js'
 
 const READ = 'ETH_NET_0_1_READONLY'
@@ -74,6 +77,14 @@ describe('who an integration is and how it connects', () => {
     const detail = detailOf(all, `${ORIGIN}#mine`, grantFor(NODE), {}, { connection: 'not rated', score: { level: 3, by: 'Attila' } })
     expect(detail).toMatchObject({ origin: ORIGIN, site: 'site.example', score: { level: 3, by: 'Attila' }, removable: true })
     expect(detail.update.hash).toMatch(/^[0-9a-f]{64}$/)
+  })
+
+  it('says why a newer version of its site is not applied, for the site of an installed integration only', () => {
+    const all = seeded(installed(NODE, READ), helios)
+    const heldBack = (origin: string): string | undefined => origin === ORIGIN ? 'A record is kept.' : undefined
+    expect(detailOf(all, `${ORIGIN}#mine`, grantFor(NODE), { updateHeldBack: heldBack }).update.heldBack).toBe('A record is kept.')
+    expect(detailOf(all, `${ORIGIN}#mine`, grantFor(NODE)).update).not.toHaveProperty('heldBack')
+    expect(detailOf(all, 'builtin:helios', undefined, { updateHeldBack: () => 'x' }).update).not.toHaveProperty('heldBack')
   })
 
   it('lists the record types, the names and the schemes an integration answers, each by its own heading', () => {
@@ -170,6 +181,38 @@ describe('what an integration uses from the browser', () => {
     expect(core.uses[0]?.answeredBy).toBeUndefined()
     const partly = detailOf(rows, id, grantFor(WALLET, ORIGIN, { uses: [{ code: READ, groups: ['read', 'send'] }] }), { isCoreAnswered: (_code, group) => group === 'read' })
     expect(partly.uses[0]?.options).toHaveLength(2)
+  })
+})
+
+describe('what a row in the list and the page of the integration say it uses', () => {
+  const all = (): readonly IntegrationEntry[] => seeded(helios, spare, installed(NODE, READ), installed(WALLET, 'XMR_0_1'))
+  const modules: readonly ModuleFacts[] = [{ code: 'ETH_NET_0_1', title: 'Ethereum network', kind: 'network-node', profiles: { READONLY: ['read'] } }]
+  const id = `${ORIGIN}#wallet`
+  const nodeId = `${ORIGIN}#mine`
+
+  const scenarios: ReadonlyArray<[string, (rows: readonly IntegrationEntry[]) => readonly IntegrationEntry[], Partial<IntegrationGrant>, Partial<DetailFacts>]> = [
+    ['the browser-wide order', (rows) => rows, {}, {}],
+    ['a row chosen for the integration alone', (rows) => rows, { providerOverrides: { [READ]: 'builtin:spare' } }, {}],
+    ['a chosen row that is off', (rows) => rows.map((row) => row.id === 'builtin:spare' ? { ...row, state: 'off' as const } : row), { providerOverrides: { [READ]: 'builtin:spare' } }, {}],
+    ['a chosen host that keeps failing', (rows) => rows, { providerOverrides: { [READ]: nodeId } }, { skipped: () => true }],
+    ['a chosen row Orivon turned off', (rows) => rows, { providerOverrides: { [READ]: nodeId } }, { revocationOf: (row: IntegrationEntry) => row.id === nodeId ? 'It sent addresses away.' : undefined }],
+    ['nothing that answers', (rows) => rows.filter((row) => row.id === id), {}, {}],
+    ['the browser answering itself', (rows) => rows, { providerOverrides: { [READ]: 'builtin:spare' } }, { isCoreAnswered: () => true }]
+  ]
+
+  it.each(scenarios)('say one thing for %s', (_name, shape, grantExtra, factsExtra) => {
+    const rows = shape(all())
+    const grant = grantFor(WALLET, ORIGIN, grantExtra)
+    const detail = detailOf(rows, id, grant, factsExtra).uses
+    const listed = pageList(rows, modules, undefined, factsExtra.revocationOf, { grantOf: (row) => row.id === id ? grant : undefined, browser: factsExtra }).rows.find((row) => row.id === id)?.uses ?? []
+    expect(listed.map((use) => use.code)).toEqual(detail.map((use) => use.code))
+    for (const [at, use] of listed.entries()) {
+      const shown = detail[at]
+      expect(use.optional).toBe(shown?.optional)
+      expect(use.via.kind === 'integration' ? use.via.id : undefined).toBe(shown?.chosen)
+      expect(use.answered).toBe(shown?.answeredBy !== undefined || shown?.byBrowser === true)
+      expect(use.notAnswering).toBe(shown?.notAnswering)
+    }
   })
 })
 

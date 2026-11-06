@@ -73,7 +73,7 @@ describe('the Web3 Score providers row', () => {
     expect(candidate.label).toBe('Web3 Score providers')
     expect(candidate.control.type).toBe('info')
     expect(candidate.control.type === 'info' && candidate.control.text(stateWith(null))).toBe('Change in Integrations, under Scores')
-    expect(candidate.help).toContain('orivon://integrations/type/web3-score')
+    expect(candidate.help).toContain('orivon://settings/integrations/type/web3-score')
     expect('key' in candidate.control).toBe(false)
   })
 })
@@ -139,16 +139,16 @@ describe('the IPFS rows', () => {
     if (control.type !== 'action') return
     expect(control.label).toBe('Change in Integrations')
     expect(control.wrap).toBe(true)
-    expect(control.shows?.(withSource('node'))).toBe("Site Owner Default, then Orivon's IPFS node, then Orivon's Swarm node, then IPFS Public gateways (asks first), then HTTPS The site's server")
+    expect(control.shows?.(withSource('node'))).toBe("Site Owner Default, then Orivon's IPFS node, then Orivon's Swarm node, then EthFS Files on Ethereum, then IPFS Public gateways (asks first), then HTTPS The site's server")
     const state = withSource('node')
-    const openPage = vi.spyOn(state, 'openPage').mockResolvedValue()
+    const showSection = vi.spyOn(state, 'showSection').mockReturnValue()
     await control.run(state)
-    expect(openPage).toHaveBeenCalledExactlyOnceWith('integrations', '/loading')
+    expect(showSection).toHaveBeenCalledExactlyOnceWith('integrations', '/loading')
   })
 
   it('leaves out of the line a source that is Off, and says which ones ask first', () => {
     const state = withOrder(setMode(setMode(DEFAULT_LOAD_ORDER, 'owner', 'off'), 'https', 'ask'))
-    expect(loadOrderSummary(state.web3.loadOrder)).toBe("Orivon's IPFS node, then Orivon's Swarm node, then IPFS Public gateways (asks first), then HTTPS The site's server (asks first)")
+    expect(loadOrderSummary(state.web3.loadOrder)).toBe("Orivon's IPFS node, then Orivon's Swarm node, then EthFS Files on Ethereum, then IPFS Public gateways (asks first), then HTTPS The site's server (asks first)")
   })
 
   it('sits just before the lookup switch', () => {

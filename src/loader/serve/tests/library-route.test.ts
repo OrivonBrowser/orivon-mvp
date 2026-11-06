@@ -64,7 +64,7 @@ function sharedCopies (held: Record<string, Uint8Array> = {}): { source: Library
     }),
     pathOf: (hash: string) => hashes.has(hash) ? `/store/${hash}` : undefined,
     noteUse: vi.fn(async () => {}),
-    remove: vi.fn(async () => true)
+    markUnusable: vi.fn(async () => {})
   }
   const hold = (): (() => void) => {
     let release = (): void => {}
@@ -133,7 +133,7 @@ describe('a pinned site that declares a library', () => {
 
     await shared.storage.writeAsset(STORE, `/${sha(MODULE)}`, OTHER)
     expect(await bytesOf(await slice(handler))).toEqual(MODULE.subarray(4, 10))
-    await vi.waitFor(() => { expect(shared.source.remove).toHaveBeenCalledWith(sha(MODULE)) })
+    await vi.waitFor(() => { expect(shared.source.markUnusable).toHaveBeenCalledWith(sha(MODULE), expect.stringMatching(/^store:/)) })
     expect(wholeFileReads(shared)).toBeGreaterThan(1)
   })
 
@@ -216,14 +216,32 @@ describe('a pinned site that declares a library', () => {
     expect(shared.source.open).not.toHaveBeenCalled()
   })
 
-  it('does not serve a shared copy whose bytes no longer hash to the declared hash, and has it removed', async () => {
+  it('does not serve a shared copy whose bytes no longer hash to the declared hash, and has it marked unusable, never removed', async () => {
     const shared = sharedCopies({ [sha(MODULE)]: OTHER })
     const handler = await handlerFor(await siteWith({ '/lib/add.wasm': MODULE }, declaring(sha(MODULE))), shared.source)
     const response = await get(handler)
     expect(new Uint8Array(await response.arrayBuffer())).toEqual(MODULE)
-    await vi.waitFor(() => { expect(shared.source.remove).toHaveBeenCalledWith(sha(MODULE)) })
+    await vi.waitFor(() => { expect(shared.source.markUnusable).toHaveBeenCalledWith(sha(MODULE), expect.stringMatching(/^store:/)) })
     await shared.settled()
     expect(shared.kept).toEqual([{ ref: { id: 'lib.add', version: '1.0.0', sha256: sha(MODULE) }, origin: ORIGIN }])
+  })
+
+  it('removes nothing and marks nothing when the shared copy cannot be read to the end, and serves its own file', async () => {
+    const shared = sharedCopies({ [sha(MODULE)]: MODULE })
+    const open = shared.source.open
+    shared.source.open = vi.fn(async (hash: string) => {
+      const opened = await open(hash)
+      if (opened === undefined) return undefined
+      return { ...opened, read: () => (async function * () { throw new Error('the disk would not be read') })() }
+    })
+    const handler = await handlerFor(await siteWith({ '/lib/add.wasm': MODULE }, declaring(sha(MODULE))), shared.source)
+    for (let request = 0; request < 3; request += 1) {
+      const response = await get(handler)
+      expect(new Uint8Array(await response.arrayBuffer())).toEqual(MODULE)
+    }
+    await vi.waitFor(() => { expect(shared.source.open).toHaveBeenCalled() })
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(shared.source.markUnusable).not.toHaveBeenCalled()
   })
 
   it('serves a declared file that is not a .wasm path as pinned, and never asks the store', async () => {
@@ -291,5 +309,20 @@ describe('a pinned site that declares a library', () => {
       linked.mockRejectedValue(new Error('the volume refuses links'))
       for (let request = 0; request < 2; request += 1) expect(new Uint8Array(await (await get(handler)).arrayBuffer())).toEqual(MODULE)
     })
+  })
+})
+
+describe('a copy the store will not keep', () => {
+  it('says in the log why, and serves the site\'s own file', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      const shared = sharedCopies()
+      shared.source.keep = vi.fn(async () => ({ ok: false, reason: 'blocked' }))
+      const handler = await handlerFor(await siteWith({ '/lib/add.wasm': MODULE }, declaring(sha(MODULE))), shared.source)
+      expect(new Uint8Array(await (await get(handler)).arrayBuffer())).toEqual(MODULE)
+      await vi.waitFor(() => { expect(warn).toHaveBeenCalledWith('[libraries] lib.add@1.0.0 was not kept: blocked') })
+    } finally {
+      warn.mockRestore()
+    }
   })
 })

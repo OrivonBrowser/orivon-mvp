@@ -1,4 +1,4 @@
-// What an end-to-end spec uses to drive orivon://integrations: the built-ins a spec describes through the dev hook, the
+// What an end-to-end spec uses to drive the Integrations section of Settings (orivon://settings/integrations): the built-ins a spec describes through the dev hook, the
 // installed integrations a profile starts with, the page opened and drawn, and the rows read back.
 import type { ElectronApplication, Locator, Page } from 'playwright'
 import { expect } from 'vitest'
@@ -93,11 +93,12 @@ export async function turnOff (app: ElectronApplication, reasons: Readonly<Recor
 /**
  * Presses the menu button of `row`. A click that has to scroll the page to the button opens the menu before the page's scroll event
  * arrives, and the menu closes on that event; so the row goes to the upper part of the window first and the scroll is let through.
+ * Settings scrolls its `.content`, not the window.
  */
 export async function pressRowMenu (row: Locator): Promise<void> {
   await row.evaluate(async (element) => {
     element.scrollIntoView({ block: 'start' })
-    window.scrollBy(0, -96)
+    document.querySelector('.content')?.scrollBy(0, -96)
     await new Promise<void>((resolve) => { requestAnimationFrame(() => { requestAnimationFrame(() => { resolve() }) }) })
   })
   await row.locator('.btn.icon').click()
@@ -106,7 +107,7 @@ export async function pressRowMenu (row: Locator): Promise<void> {
 /** Draws the page again, as a new document, once it is open. */
 export async function redraw (page: Page): Promise<void> {
   await page.reload()
-  await page.waitForSelector('.layout .side-item')
+  await page.waitForSelector('.nav-sub')
 }
 
 /** How many integrations of `type` the browser holds, one for each id: what the sidebar counts. */
@@ -115,13 +116,29 @@ export async function countHeld (app: ElectronApplication, type: string): Promis
     .entries().filter((entry) => entry.type === wanted).map((entry) => entry.id)).size, type)
 }
 
-/** Opens orivon://integrations at `path` from the chrome and returns the page, drawn. */
+/**
+ * Scrolls Settings' sidebar list, and nothing else, so that the first element of it matching `selector` stands at its top
+ * (`.nav-item.current` is the Integrations section's own line, `.nav-sub` the first type nested under it). `scrollIntoView`
+ * would also move the sidebar's clipped frame and leave a blank band at the foot of the page.
+ */
+export async function scrollSidebarTo (page: Page, selector: '.nav-item.current' | '.nav-sub'): Promise<void> {
+  await page.locator('.nav-scroll').evaluate((list, wanted) => {
+    const line = list.querySelector(wanted)
+    if (line !== null) list.scrollTop += line.getBoundingClientRect().top - list.getBoundingClientRect().top
+  }, selector)
+}
+
+/** The window that shows Settings, if one is open. */
+export const settingsPage = (app: ElectronApplication): Page | undefined => app.windows().find((window) => !window.isClosed() && window.url().startsWith('orivon://settings'))
+
+/** Opens the Integrations section of Settings at `path` (`/`, `/type/network-node`, `/entry/<id>`, ...) from the chrome and returns the page, drawn. */
 export async function openIntegrations (app: ElectronApplication, chrome: Page, path = '/'): Promise<Page> {
-  await chrome.evaluate((at) => { (window as unknown as { orivonShell: { openInternal: (page: string, path?: string) => void } }).orivonShell.openInternal('integrations', at) }, path)
-  expect(await waitFor(() => app.windows().some((window) => window.url().startsWith('orivon://integrations')))).toBe(true)
-  const page = app.windows().find((window) => window.url().startsWith('orivon://integrations')) as Page
+  const at = `/integrations${path === '/' ? '' : path}`
+  await chrome.evaluate((where) => { (window as unknown as { orivonShell: { openInternal: (page: string, path?: string) => void } }).orivonShell.openInternal('settings', where) }, at)
+  expect(await waitFor(() => settingsPage(app)?.url().startsWith('orivon://settings/integrations') === true)).toBe(true)
+  const page = settingsPage(app) as Page
   await page.waitForLoadState('load')
-  await page.waitForSelector('.layout .side-item')
+  await page.waitForSelector('.nav-sub')
   return page
 }
 

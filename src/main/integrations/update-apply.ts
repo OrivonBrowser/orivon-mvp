@@ -16,19 +16,20 @@ import type { ConformanceReport } from '../../standards/conformance.js'
 import type { StandardModule } from '../../standards/module-format.js'
 import type { LiveRegistry } from '../standards/live-registry.js'
 import { answerOf, offered } from './code-grant-plan.js'
-import { filesOf } from './install-plan.js'
 import type { Refusal } from './install-plan.js'
 import type { ItemAnswer } from './install-prompt.js'
 import type { FetchedBundle, IntegrationBundles } from './integration-bundles.js'
 import type { IntegrationsService } from './integrations-service.js'
+import { movesKeptBundle } from './kept-bundle.js'
 import { checkAll } from './item-run-checks.js'
 import type { CheckDeps, Checked } from './item-run-checks.js'
 import { plannedUses } from './planned-uses.js'
 import { withAskEachTime } from './link-scheme-rows.js'
-import { bundleUnavailable, fileMissing, inUpdate, moduleInvalid } from './run-refusals.js'
+import { bundleUnavailable, fileMissing, inUpdate, keptOtherBundle, moduleInvalid } from './run-refusals.js'
 import type { RunRefusal } from './run-refusals.js'
 import { createUpdatePin } from './update-pin.js'
 import type { UpdatePin } from './update-pin.js'
+import { filesNeededBy } from './update-plan.js'
 import type { UpdateItem, UpdatePlan } from './update-plan.js'
 
 export interface ApplyDeps extends CheckDeps {
@@ -140,7 +141,7 @@ function hostStopper (deps: ApplyDeps, origin: string, items: readonly UpdateIte
  */
 export async function applyUpdate (deps: ApplyDeps, update: UpdatePlan, answers: ReadonlyMap<string, ItemAnswer>, hintedUrl: string, signal?: AbortSignal): Promise<ApplyResult> {
   const { origin, offered: plan, items } = update
-  const needed = [...new Set(items.flatMap((item) => item.next === undefined ? filesOf(item.installed) : item.next.files))]
+  const needed = filesNeededBy(items)
   const fetched = needed.length === 0 ? undefined : await deps.bundles.stage(plan.read, hintedUrl, signal)
   if (fetched !== undefined && !fetched.ok) return { ok: false, refusal: bundleUnavailable(origin, fetched.reason) }
   const staged: FetchedBundle | undefined = fetched
@@ -173,6 +174,9 @@ async function attempt (deps: ApplyDeps, update: UpdatePlan, answers: ReadonlyMa
   const { origin, offered: plan, items } = update
   const missing = staged === undefined ? undefined : needed.find((path) => !deps.bundles.hasFetched(staged, path))
   if (missing !== undefined) return { ok: false, refusal: fileMissing(origin, missing) }
+  // A record this build cannot read that runs from the files now pinned would find other files under it after the update.
+  const keptHold = staged === undefined ? undefined : await movesKeptBundle(deps, origin, staged.tree.root)
+  if (keptHold !== undefined) return { ok: false, refusal: keptOtherBundle(origin, keptHold) }
   const moving = items.flatMap((item) => item.next === undefined ? [] : [item.next])
   const checked = await checkAll(deps, plan, moving, staged, pin, true)
   // A host that would not stop is what kept a page integration from being tested, whatever the refusal says.

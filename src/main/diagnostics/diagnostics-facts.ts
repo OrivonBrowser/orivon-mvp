@@ -91,6 +91,27 @@ export interface IntegrationScoreReading {
   readonly at?: string
 }
 
+/** One step of a load of a name, as a report tells it: how it ended and how long it took, never what it said. */
+export interface LoadStepReading {
+  /** Which part of the load: `route`, `name`, `content` or `page`. */
+  readonly stage: string
+  /** Who did it, when it is something every Orivon has built in (a resolver or a row of the load order); `installed` for anything a site added. */
+  readonly by: string
+  /** `running`, `done`, `failed`, `skipped` or `asking`. */
+  readonly state: string
+  readonly ms: number
+}
+
+/** One finished load of a name a protocol serves: the kind of name and how it went, never the name, the page or a line a step said. */
+export interface LoadReading {
+  /** The namespace of a protocol every Orivon has built in (`.eth`, `ipfs:`, `ipns:`, `bzz:`), or `installed`. */
+  readonly namespace: string
+  readonly outcome: 'loaded' | 'failed'
+  /** How long the steps took in all, in milliseconds. */
+  readonly ms: number
+  readonly steps: readonly LoadStepReading[]
+}
+
 export interface ExtensionReading {
   readonly id: string
   readonly name: string
@@ -156,10 +177,11 @@ export interface DiagnosticsFacts {
     readonly tunnels: { readonly tabs: { readonly nym: number, readonly socks5: number, readonly direct: number, readonly integration: number } }
     readonly extensions: readonly ExtensionReading[]
     readonly appSockets: readonly AppSocketReading[]
-    readonly settings: Readonly<Record<string, string | boolean>>
+    readonly settings: Readonly<Record<string, string | boolean | number>>
   }
   readonly networks: readonly NetworkReading[]
   readonly integrationScores: readonly IntegrationScoreReading[]
+  readonly loads: readonly LoadReading[]
   readonly crashes: readonly CrashRecord[]
   /** The failures noted in this run, newest first. */
   readonly problems: readonly ProblemNote[]
@@ -185,6 +207,8 @@ export interface Diagnostics {
   readonly networks: readonly NetworkReading[]
   /** What the Web3 Score providers said of each integration when the report was made, and why there is no verdict where there is none; no name, site or identifier. */
   readonly integrationScores: readonly IntegrationScoreReading[]
+  /** The last loads of a name that ended, newest first: the kind of name, the outcome and how long each step took, with no name, page or line a step said. */
+  readonly loads: readonly LoadReading[]
   readonly recentCrashes: ReadonlyArray<{ readonly kind: CrashKind, readonly at: string, readonly process: string, readonly reason: string, readonly exitCode: number | null }>
   /** What Orivon noticed go wrong in this run and showed the person, in the words it showed, with a short reason code. */
   readonly problems: readonly ProblemNote[]
@@ -195,19 +219,19 @@ export interface Diagnostics {
 /** How many local crash records a report lists. */
 export const RECENT_CRASHES = 10
 
-/** The settings a report states, as values only: a switch or one of a fixed list of choices, never an address, a path or text a person typed. `web3.*` joins whichever of its settings is a switch or a choice. */
+/** The settings a report states, as values only: a switch, one of a fixed list of choices or a number within fixed bounds, never an address, a path or text a person typed. `web3.*` joins whichever of its settings is a switch or a choice. */
 export const REPORTED_SETTINGS: readonly SettingKey[] = [
-  'appearance.theme', 'privacy.cookies', 'privacy.globalPrivacyControl', 'privacy.doNotTrack', 'privacy.httpsOnly', 'privacy.secureDns',
+  'appearance.theme', 'appearance.newTabBackground', 'appearance.newTabBrightness', 'privacy.cookies', 'privacy.globalPrivacyControl', 'privacy.doNotTrack', 'privacy.httpsOnly', 'privacy.secureDns',
   'performance.memorySaver', 'performance.energySaver', 'graphics.webgpuOnX11', 'startup.mode', 'spellcheck.enabled', 'developer.tools', 'extensions.developerMode', 'updates.check', 'consent.softenForLevel4', 'wallet.connectAtLevel4',
   'network.route.kind', 'network.nym.enabled', 'network.tunnel.everywhere',
   ...(Object.keys(SETTINGS) as SettingKey[]).filter((key) => key.startsWith('web3.') && (SETTINGS[key].kind === 'bool' || SETTINGS[key].kind === 'enum'))
 ]
 
-export function reportedSettings (get: (key: SettingKey) => unknown): Record<string, string | boolean> {
-  const values: Record<string, string | boolean> = {}
+export function reportedSettings (get: (key: SettingKey) => unknown): Record<string, string | boolean | number> {
+  const values: Record<string, string | boolean | number> = {}
   for (const key of REPORTED_SETTINGS) {
     const value = get(key)
-    if (typeof value === 'string' || typeof value === 'boolean') values[key] = value
+    if (typeof value === 'string' || typeof value === 'boolean' || (typeof value === 'number' && SETTINGS[key].kind === 'int')) values[key] = value
   }
   return values
 }
@@ -242,6 +266,7 @@ export function buildDiagnostics (facts: DiagnosticsFacts, adapter?: AdapterRead
     browser: facts.browser,
     networks: facts.networks.map(({ id, status, tone, on }) => ({ id, status, tone, on })),
     integrationScores: facts.integrationScores.map(({ row, type, filedBy, outcome, lead, level, at }) => ({ row, type, filedBy, outcome, ...(lead === undefined ? {} : { lead }), ...(level === undefined ? {} : { level }), ...(at === undefined ? {} : { at }) })),
+    loads: facts.loads.map(({ namespace, outcome, ms, steps }) => ({ namespace, outcome, ms, steps: steps.map(({ stage, by, state, ms: took }) => ({ stage, by, state, ms: took })) })),
     recentCrashes: newest(facts.crashes, RECENT_CRASHES).map(({ kind, at, process, reason, exitCode }) => ({ kind, at, process, reason, exitCode })),
     problems: facts.problems
   }

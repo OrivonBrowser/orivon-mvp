@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { ALLOWANCE_SENT_FAILURE, NOT_SENT_FAILURE } from '../executors/executor.js'
-import { ifItStopsWords, nowWords, paymentsViewOf, reasonWords } from '../payments-view.js'
+import { feeAssetWords, ifItStopsWords, nowWords, paymentsViewOf, reasonWords, stopWords } from '../payments-view.js'
 import type { StopReason } from '../in-progress-model.js'
 import { heldOf, legOf, paymentOf, storedLeg } from './payments-fixture.js'
 
@@ -87,7 +87,18 @@ describe('the words of a payment in progress', () => {
   })
 
   it('has Orivon\'s own sentence for every reason and every state, and never a service\'s text', () => {
-    for (const reason of ['rejected', 'interrupted', 'check-failed', 'rule-broken', 'pays-less', 'deadline-passed', 'delivered-less', 'quote-unavailable', 'network-failed', 'no-executor', 'waiting-signature', 'waiting-refund', 'waiting-refund-account', 'address-held', 'slow', 'unreadable'] as const) expect(reasonWords(reason)).toMatch(/^[a-z]/)
+    for (const reason of ['rejected', 'interrupted', 'check-failed', 'fee-not-covered', 'rule-broken', 'pays-less', 'deadline-passed', 'delivered-less', 'quote-unavailable', 'network-failed', 'no-executor', 'waiting-signature', 'waiting-refund', 'waiting-refund-account', 'address-held', 'slow', 'unreadable'] as const) expect(reasonWords(reason)).toMatch(/^[a-z]/)
     for (const state of ['quoted', 'awaiting-signature', 'broadcast', 'confirming', 'done', 'failed', 'refund-pending', 'refunded'] as const) expect(nowWords(storedLeg({ state }), 0).length).toBeGreaterThan(0)
+  })
+
+  it('names the coin a network fee is paid in by the chain a leg leaves from, in the words of a stop for it', () => {
+    const bitcoin = legOf(true, 'fake', { from: { code: 'BTC_0_1', asset: 'BTC' } })
+    const sepolia = legOf(false, 'fake', { from: { code: 'ETH_0_1', asset: 'ETH@sepolia' } })
+    expect(feeAssetWords(bitcoin)).toBe('Bitcoin')
+    expect(feeAssetWords(legOf(false))).toBe('Ether')
+    expect(feeAssetWords(sepolia)).toBe('Ether on Sepolia')
+    expect(stopWords(storedLeg({ leg: bitcoin, state: 'failed', stop: 'fee-not-covered' }))).toBe('the paying address did not hold enough for a step and its network fee, which is paid in Bitcoin, so nothing more was sent')
+    expect(stopWords(storedLeg({ state: 'failed', stop: 'check-failed' }))).toBe(reasonWords('check-failed'))
+    expect(stopWords(storedLeg({ state: 'failed' }))).toBe(reasonWords('check-failed'))
   })
 })
