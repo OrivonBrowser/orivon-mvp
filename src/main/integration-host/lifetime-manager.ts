@@ -345,6 +345,9 @@ export function createLifetimeManager (deps: LifetimeDeps): LifetimeManager {
       if (missing.length === 0) {
         if (!kept.delete(code)) return
       } else {
+        // Each start of the page tells again what it lacks: only a change is worth a line in the report and a new reading of the health.
+        const before = kept.get(code)
+        if (before !== undefined && before.length === missing.length && before.every((name, at) => name === missing[at])) return
         log(`[integration-host] ${principal}: its implementation of ${code} lacks ${missing.join(', ')}, so ${code} is not routed to it`)
         kept.set(code, [...missing])
       }

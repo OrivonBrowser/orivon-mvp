@@ -334,6 +334,21 @@ describe('health', () => {
     expect(manager.lacksOf(id)).toEqual([])
   })
 
+  it('notes a lack that has not changed without a second line in the log or a second word about the host\'s health', () => {
+    const { manager, logs, changes } = rig({ installed: ['a'] })
+    const id = principalOf('a')
+    manager.noteLack(id, 'BTC_NET_0_1', ['getOutspend'])
+    const lines = logs.length
+    const told = changes.length
+    manager.noteLack(id, 'BTC_NET_0_1', ['getOutspend'])
+    expect(logs).toHaveLength(lines)
+    expect(changes).toHaveLength(told)
+    expect(manager.lacksOf(id)).toEqual([{ code: 'BTC_NET_0_1', missing: ['getOutspend'] }])
+    manager.noteLack(id, 'BTC_NET_0_1', ['getOutspend', 'getRaw'])
+    expect(logs).toHaveLength(lines + 1)
+    expect(changes).toHaveLength(told + 1)
+  })
+
   it('keeps no note for a provider that is not an integration', () => {
     const { manager } = rig({ installed: ['a'] })
     manager.noteLack('ipfs-provider', 'IPFS_0_1', ['add'])
