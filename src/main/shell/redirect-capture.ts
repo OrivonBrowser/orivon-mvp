@@ -1,6 +1,7 @@
 // A tab that is opened for a page to send the browser back to an address, and the address taken from the tab's own navigation before it is
 // requested: no request leaves for it, so nothing needs to listen there. Tied to Electron through the events of the tab's `WebContents`.
 import type { WebContents } from 'electron'
+import type { TabManager } from './tabs.js'
 
 /** A tab the browser opened and can close. */
 export interface OpenedTab {
@@ -52,4 +53,21 @@ export function captureRedirect (tab: OpenedTab, matches: (address: string) => b
     if (signal.aborted) ended()
     else signal.addEventListener('abort', ended, { once: true })
   })
+}
+
+/** The window the person is using, as far as opening a tab in it goes. */
+export interface FrontWindows {
+  focused: () => { readonly tabs: Pick<TabManager, 'openTrusted' | 'closeTab'> } | undefined
+}
+
+/**
+ * Opens `url` in a tab in front, in the window the person is using, in the session an ordinary visit to that address gets (their own, with whatever
+ * sign-in they already have there). Undefined when there is no window or no room for another tab.
+ */
+export function openedInFront (windows: FrontWindows, url: string): OpenedTab | undefined {
+  const tabs = windows.focused()?.tabs
+  const opened = tabs?.openTrusted(url)
+  if (tabs === undefined || opened === undefined) return undefined
+  const [id, contents] = opened
+  return { contents, close: () => { tabs.closeTab(id) } }
 }

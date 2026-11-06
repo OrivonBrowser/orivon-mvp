@@ -59,8 +59,14 @@ export interface PlanSessions {
   subjectOf (connectionId: string): Promise<string | undefined>
   /** Whether the connection has tokens that may still be used. */
   signedIn (connectionId: string): Promise<boolean>
+  /** What is known now, without asking the vault: `unknown` until the record has been read once. */
+  signInState (connectionId: string): 'signed-in' | 'signed-out' | 'unknown'
+  /** Reads the records of these connections, so the state of each is known. */
+  warm (connectionIds: readonly string[]): Promise<void>
   /** Revokes the refresh token at the service. True when there was none or the service accepted the revocation. */
   revoke (connectionId: string): Promise<boolean>
+  /** Revokes the refresh token of a sign-in that no connection holds. */
+  revokeTokens (tokens: Pick<PlanTokens, 'clientId' | 'refresh'>): Promise<boolean>
   /** Forgets what is held in memory for the connection. */
   forget (connectionId: string): void
 }
@@ -71,6 +77,8 @@ export function createPlanSessions (deps: PlanSessionDeps): PlanSessions {
   const { vault } = deps
   /** The latest record of each connection: a rotated refresh token must outlive a vault that could not write it. */
   const held = new Map<string, Kept>()
+  /** The connections whose record was looked for and is not there or cannot be read. */
+  const missing = new Set<string>()
   const renewing = new Map<string, Promise<PlanTokens>>()
   let endpoints: Promise<Endpoints> | undefined
 
@@ -80,12 +88,14 @@ export function createPlanSessions (deps: PlanSessionDeps): PlanSessions {
     const memory = held.get(id)
     if (memory !== undefined) return memory
     const read = recordOf(await vault.get(id))
-    if (read !== undefined) held.set(id, read)
+    if (read === undefined) missing.add(id)
+    else held.set(id, read)
     return read
   }
 
   async function store (id: string, record: Kept): Promise<boolean> {
     held.set(id, record)
+    missing.delete(id)
     try {
       const kept = await vault.put(id, JSON.stringify(record))
       if (!kept) console.error('[models] the ChatGPT sign-in could not be stored with the system keyring')
@@ -132,6 +142,14 @@ export function createPlanSessions (deps: PlanSessionDeps): PlanSessions {
     return await run
   }
 
+  async function revokeTokens (tokens: Pick<PlanTokens, 'clientId' | 'refresh'>): Promise<boolean> {
+    try {
+      return await revokeRefreshToken(deps.fetch, await addresses(), tokens, signal())
+    } catch {
+      return false
+    }
+  }
+
   /** The margin before the expiry is already taken off `expiresAt`. */
   const fresh = (tokens: PlanTokens, now: number): boolean => tokens.expiresAt > now
 
@@ -155,19 +173,21 @@ export function createPlanSessions (deps: PlanSessionDeps): PlanSessions {
       const record = await load(id)
       return record !== undefined && record.tokens !== undefined
     },
+    signInState: (id) => {
+      const record = held.get(id)
+      if (record === undefined) return missing.has(id) ? 'signed-out' : 'unknown'
+      return record.tokens === undefined ? 'signed-out' : 'signed-in'
+    },
+    warm: async (ids) => { await Promise.all(ids.map(async (id) => await load(id))) },
     async revoke (id) {
       // A renewal that began first has registered itself by the time this load returns: wait for it, then take the token it left.
       await load(id)
       await renewing.get(id)?.catch(() => undefined)
       const record = await load(id)
       const tokens = record === undefined ? undefined : tokensOf(record)
-      if (tokens === undefined) return true
-      try {
-        return await revokeRefreshToken(deps.fetch, await addresses(), tokens, signal())
-      } catch {
-        return false
-      }
+      return tokens === undefined ? true : await revokeTokens(tokens)
     },
-    forget: (id) => { held.delete(id) }
+    revokeTokens,
+    forget: (id) => { held.delete(id); missing.delete(id) }
   }
 }

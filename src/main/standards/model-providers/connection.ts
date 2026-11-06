@@ -2,10 +2,11 @@
 // vault does) and no vendor's wire format: a kind says which adapter speaks to the service, and everything else is plain words and numbers.
 import { randomBytes } from 'node:crypto'
 import { isLocalLiteral } from '../../../protocols/verifier-host/light-client/endpoint-mask.js'
+import { PLAN_ADDRESS, PLAN_KIND } from './plan-connection.js'
 import type { Billing, ModelEntry } from './model-types.js'
 
 /** The kinds this build speaks. Each is an adapter in `pi-bridge.ts`. */
-export const CONNECTION_KINDS = ['openai-compatible'] as const
+export const CONNECTION_KINDS = ['openai-compatible', PLAN_KIND] as const
 export type ConnectionKind = typeof CONNECTION_KINDS[number]
 
 export const MAX_CONNECTIONS = 16
@@ -97,5 +98,7 @@ export function connectionOf (value: unknown): ModelConnection | undefined {
   if (typeof raw.id !== 'string' || !CONNECTION_ID.test(raw.id) || !(CONNECTION_KINDS as readonly unknown[]).includes(raw.kind)) return undefined
   if (typeof raw.name !== 'string' || raw.name === '' || raw.name.length > MAX_NAME || !(BILLINGS as readonly unknown[]).includes(raw.billing)) return undefined
   if (models === undefined || address?.ok !== true || typeof raw.addedAt !== 'number' || !Number.isFinite(raw.addedAt)) return undefined
+  // The plan is reached at its route alone and is paid for by the plan: a description that says otherwise is not one this build keeps.
+  if (raw.kind === PLAN_KIND && (address.url !== PLAN_ADDRESS || raw.billing !== 'subscription')) return undefined
   return { id: raw.id, kind: raw.kind as ConnectionKind, name: raw.name, baseUrl: address.url, billing: raw.billing as Billing, models, addedAt: raw.addedAt }
 }

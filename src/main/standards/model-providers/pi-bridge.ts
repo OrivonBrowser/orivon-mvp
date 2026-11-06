@@ -7,6 +7,8 @@ import type { Context, ImageContent, Message, Model, MutableModels, TextContent,
 import type { LibraryFetch } from './guarded-fetch.js'
 import type { ModelConnection } from './connection.js'
 import type { ModelEntry, ModelMessage, ModelRequest } from './model-types.js'
+import { PLAN_KIND } from './plan-connection.js'
+import { planRequestBody } from './plan-request.js'
 import type { PiEvent } from './stream-mapping.js'
 
 /** What the service is told of the browser: its name alone, never the platform or a version of the library. */
@@ -17,6 +19,15 @@ const NO_AMBIENT = { env: async () => await Promise.resolve(undefined), fileExis
 
 /** The provider of an OpenAI-compatible service, whatever it runs (a hosted API, Ollama, llama.cpp, vLLM). */
 const OPENAI_COMPATIBLE_COMPAT = { supportsStore: false, supportsDeveloperRole: false, supportsReasoningEffort: false, supportsUsageInStreaming: true, maxTokensField: 'max_tokens' } as const
+
+/**
+ * The plan's route reads the Responses request the library writes for a model that is not a reasoning one, with no output limit (the route rejects
+ * one), no long cache retention and no developer role; `plan-request.ts` takes out what is left that the route rejects.
+ */
+const PLAN_COMPAT = { supportsMaxOutputTokens: false, supportsLongCacheRetention: false, supportsDeveloperRole: false } as const
+
+/** What the earlier turns of a conversation are said to have been made by: `LLM_0_1` carries no signature or item id of any model, so each is another model's to the library. */
+const HISTORY_MODEL = { api: 'orivon-history', provider: 'orivon-history', id: 'history' } as unknown as Model<ModelApi>
 
 export interface PiCall {
   readonly connection: ModelConnection
@@ -36,11 +47,14 @@ export interface PiRunner {
   providers (): readonly string[]
 }
 
-const modelOf = (connection: ModelConnection, entry: ModelEntry): Model<'openai-completions'> =>
-  ({
+type ModelApi = 'openai-completions' | 'openai-responses'
+
+const modelOf = (connection: ModelConnection, entry: ModelEntry): Model<ModelApi> => {
+  const plan = connection.kind === PLAN_KIND
+  return {
     id: entry.id,
     name: entry.name,
-    api: 'openai-completions',
+    api: plan ? 'openai-responses' : 'openai-completions',
     provider: connection.id,
     baseUrl: connection.baseUrl,
     reasoning: false,
@@ -48,8 +62,9 @@ const modelOf = (connection: ModelConnection, entry: ModelEntry): Model<'openai-
     cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
     contextWindow: entry.contextTokens,
     maxTokens: entry.outputTokens,
-    compat: OPENAI_COMPATIBLE_COMPAT
-  }) as unknown as Model<'openai-completions'>
+    compat: plan ? PLAN_COMPAT : OPENAI_COMPATIBLE_COMPAT
+  } as unknown as Model<ModelApi>
+}
 
 const ZERO_USAGE = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } } as const
 
@@ -72,7 +87,7 @@ function parsedArguments (text: string | undefined): ToolCall['arguments'] {
 }
 
 /** The conversation of a request in the library's terms. The names of the calls a tool message answers are found among the calls before it. */
-export function conversationOf (request: ModelRequest, model: Model<'openai-completions'>): Context {
+export function conversationOf (request: ModelRequest, model: Model<ModelApi>): Context {
   const names = new Map<string, string>()
   const messages: Message[] = request.input.map((message): Message => {
     if (message.role === 'user') return { role: 'user', content: userContent(message), timestamp: 0 }
@@ -97,6 +112,7 @@ interface Library {
   readonly pi: typeof import('@earendil-works/pi-ai')
   readonly models: MutableModels
   readonly openAICompletionsApi: typeof import('@earendil-works/pi-ai/api/openai-completions.lazy').openAICompletionsApi
+  readonly openAIResponsesApi: typeof import('@earendil-works/pi-ai/api/openai-responses.lazy').openAIResponsesApi
 }
 
 export function createPiRunner (): PiRunner {
@@ -108,7 +124,8 @@ export function createPiRunner (): PiRunner {
     library ??= (async (): Promise<Library> => {
       const pi = await import('@earendil-works/pi-ai')
       const { openAICompletionsApi } = await import('@earendil-works/pi-ai/api/openai-completions.lazy')
-      return { pi, openAICompletionsApi, models: pi.createModels({ credentials: new pi.InMemoryCredentialStore(), authContext: NO_AMBIENT, identity: IDENTITY }) }
+      const { openAIResponsesApi } = await import('@earendil-works/pi-ai/api/openai-responses.lazy')
+      return { pi, openAICompletionsApi, openAIResponsesApi, models: pi.createModels({ credentials: new pi.InMemoryCredentialStore(), authContext: NO_AMBIENT, identity: IDENTITY }) }
     })().catch((error: unknown) => {
       library = undefined
       throw error
@@ -117,7 +134,7 @@ export function createPiRunner (): PiRunner {
   }
 
   /** One provider for each connection, made when it is first called and kept while the connection stands. */
-  function providerFor ({ pi, models, openAICompletionsApi }: Library, connection: ModelConnection): void {
+  function providerFor ({ pi, models, openAICompletionsApi, openAIResponsesApi }: Library, connection: ModelConnection): void {
     const existing = models.getProvider(connection.id)
     if (existing?.baseUrl === connection.baseUrl && existing.getModels().length === connection.models.length) return
     models.setProvider(pi.createProvider({
@@ -126,7 +143,7 @@ export function createPiRunner (): PiRunner {
       baseUrl: connection.baseUrl,
       auth: { apiKey: { name: connection.name, resolve: async ({ credential }) => await Promise.resolve(credential?.key === undefined ? undefined : { auth: { apiKey: credential.key } }) } },
       models: connection.models.map((entry) => modelOf(connection, entry)),
-      api: openAICompletionsApi()
+      api: connection.kind === PLAN_KIND ? openAIResponsesApi() : openAICompletionsApi()
     }))
     known.add(connection.id)
   }
@@ -137,12 +154,14 @@ export function createPiRunner (): PiRunner {
       providerFor(lib, call.connection)
       const model = modelOf(call.connection, call.entry)
       const maxTokens = Math.min(call.request.maxOutputTokens ?? call.entry.outputTokens, call.entry.outputTokens)
-      const events = lib.models.stream(model, conversationOf(call.request, model), {
+      const plan = call.connection.kind === PLAN_KIND
+      const events = lib.models.stream(model, conversationOf(call.request, plan ? HISTORY_MODEL : model), {
         apiKey: call.apiKey,
         fetch: call.fetch,
         signal: call.signal,
         maxRetries: 0,
         maxTokens,
+        ...(plan ? { onPayload: planRequestBody } : {}),
         ...(call.request.conversationId === undefined ? {} : { sessionId: call.request.conversationId })
       })
       for await (const event of events) {

@@ -1,6 +1,6 @@
 import { EventEmitter } from 'node:events'
 import { describe, expect, it } from 'vitest'
-import { captureRedirect } from '../redirect-capture.js'
+import { captureRedirect, openedInFront } from '../redirect-capture.js'
 import type { OpenedTab } from '../redirect-capture.js'
 
 const BACK = 'http://127.0.0.1:1455/auth/callback'
@@ -93,5 +93,23 @@ describe('taking the address a page sends the browser back to', () => {
     controller.abort()
     expect(await captureRedirect(t.opened, matches, controller.signal)).toBeUndefined()
     expect(t.closed).toHaveLength(1)
+  })
+})
+
+describe('opening the tab', () => {
+  it('opens the address in the window the person is using and gives a tab that closes it', () => {
+    const opened: string[] = []
+    const closed: string[] = []
+    const contents = new FakeContents()
+    const windows = { focused: () => ({ tabs: { openTrusted: (url?: string) => { opened.push(url ?? ''); return ['tab-1', contents as never] as [string, never] }, closeTab: (id: string) => { closed.push(id) } } }) }
+    const tab = openedInFront(windows as never, 'https://auth.openai.com/authorize')
+    expect(opened).toEqual(['https://auth.openai.com/authorize'])
+    tab?.close()
+    expect(closed).toEqual(['tab-1'])
+  })
+
+  it('opens nothing when there is no window or no room', () => {
+    expect(openedInFront({ focused: () => undefined }, 'https://auth.openai.com/authorize')).toBeUndefined()
+    expect(openedInFront({ focused: () => ({ tabs: { openTrusted: () => undefined, closeTab: () => {} } }) } as never, 'https://auth.openai.com/authorize')).toBeUndefined()
   })
 })

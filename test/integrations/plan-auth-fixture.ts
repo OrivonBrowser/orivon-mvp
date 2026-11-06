@@ -2,7 +2,7 @@
 // the browser back, the exchange of a code, the refresh that replaces the refresh token, the revocation and the keys that sign the identity. It
 // checks each request the way the real flow is documented to (PKCE, the redirect, the resource, the scope asked, a refresh token used once), keeps
 // what it was asked, and can be told to fail. It answers as a function of the request, so a test calls it without a socket and a spec puts a server
-// in front of it (`plan-auth-server.ts`).
+// in front of it (`plan-server.ts`).
 import { createHash, generateKeyPairSync, sign } from 'node:crypto'
 import type { JsonWebKey, KeyObject } from 'node:crypto'
 

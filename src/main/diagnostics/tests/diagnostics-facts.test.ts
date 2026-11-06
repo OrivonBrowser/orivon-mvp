@@ -38,6 +38,14 @@ describe('buildDiagnostics', () => {
     expect(JSON.stringify(stated)).not.toMatch(/My plan|example\.test|sk-secret/)
   })
 
+  it('states whether a connection that signs in holds a sign-in, and never what the sign-in holds', () => {
+    const reading = { kind: 'chatgpt-plan', billing: 'subscription', local: false, state: 'needs-sign-in', reason: 'auth', calls: 2, outcomes: { end: 1, auth: 1 }, inputTokens: 20, outputTokens: 8, signIn: 'signed-out' }
+    const wider = { ...reading, access: 'access-token-value', refresh: 'refresh-token-value', clientId: 'oaiapp_x', hostId: 'urn:host', code: 'code-value' }
+    const stated = buildDiagnostics({ ...FACTS, models: [wider] }).models
+    expect(stated).toEqual([reading])
+    expect(JSON.stringify(stated)).not.toMatch(/token-value|oaiapp_x|urn:host|code-value/)
+  })
+
   it('states how many tabs carry each tunnel choice, as counts and nothing else', () => {
     expect(diagnostics.browser.tunnels).toEqual({ tabs: { nym: 1, socks5: 0, direct: 0, integration: 0 } })
     expect(Object.keys(diagnostics.browser.tunnels)).toEqual(['tabs'])

@@ -42,11 +42,15 @@ describe('what the main process carries of the model library', () => {
     expect(await bundled()).toContain('chat.completions')
   })
 
-  it('imports nothing of the library but its core and the one API, from one file', () => {
+  it('carries the Responses API the ChatGPT plan speaks', { timeout: 180_000 }, async () => {
+    expect(await bundled()).toContain('responses.create')
+  })
+
+  it('imports nothing of the library but its core and the two APIs it speaks, from one file', () => {
     const importers = readdirSync(HERE).filter((name) => name.endsWith('.ts')).filter((name) => /(?:from|import\()\s*'@earendil-works\//.test(readFileSync(join(HERE, name), 'utf8')))
     expect(importers).toEqual(['pi-bridge.ts'])
     const specifiers = [...readFileSync(join(HERE, 'pi-bridge.ts'), 'utf8').matchAll(/(?:from|import\()\s*'(@earendil-works\/[^']+)'/g)].map((match) => match[1])
-    expect(new Set(specifiers)).toEqual(new Set(['@earendil-works/pi-ai', '@earendil-works/pi-ai/api/openai-completions.lazy']))
+    expect(new Set(specifiers)).toEqual(new Set(['@earendil-works/pi-ai', '@earendil-works/pi-ai/api/openai-completions.lazy', '@earendil-works/pi-ai/api/openai-responses.lazy']))
   })
 
   it('keeps the library out of the chunk the main process starts from, so it is read when a connection is first asked', { timeout: 180_000 }, async () => {

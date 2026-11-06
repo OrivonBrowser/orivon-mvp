@@ -4,7 +4,7 @@
 // scripts/check-dev-grant-absent.mjs looks for `__orivonDevModels`.
 import type { LedgerEntry } from '../standards/model-providers/call-ledger.js'
 import type { NewConnection } from '../standards/model-providers/connection.js'
-import type { AddResult, ConnectionView, ModelService, ModelStatus } from '../standards/model-providers/model-service.js'
+import type { AddResult, ConnectResult, ConnectionView, ModelService, ModelStatus } from '../standards/model-providers/model-service.js'
 
 declare const __ORIVON_DEV_GRANT_ENABLED__: boolean | undefined
 const SEAM_ENABLED = typeof __ORIVON_DEV_GRANT_ENABLED__ !== 'undefined' && __ORIVON_DEV_GRANT_ENABLED__ === true
@@ -12,6 +12,10 @@ const SEAM_ENABLED = typeof __ORIVON_DEV_GRANT_ENABLED__ !== 'undefined' && __OR
 export interface DevModelsHook {
   add: (input: NewConnection, key: string | undefined) => Promise<AddResult>
   remove: (id: string) => Promise<boolean>
+  /** Signs in with ChatGPT in a tab and keeps the plan as a connection. */
+  connectChatGpt: () => Promise<ConnectResult>
+  signInAgain: (id: string) => Promise<ConnectResult>
+  resume: (id: string) => void
   connections: () => readonly ConnectionView[]
   statuses: () => readonly ModelStatus[]
   /** The call record as kept now, oldest first. */
@@ -28,6 +32,9 @@ export function exposeModelsForTests (service: ModelService, calls: () => readon
   globalThis.__orivonDevModels = {
     add: async (input, key) => await service.add(input, key),
     remove: async (id) => await service.remove(id),
+    connectChatGpt: async () => await service.connectChatGpt(),
+    signInAgain: async (id) => await service.signInAgain(id),
+    resume: (id) => { service.resume(id) },
     connections: () => service.connections(),
     statuses: () => service.statuses(),
     calls

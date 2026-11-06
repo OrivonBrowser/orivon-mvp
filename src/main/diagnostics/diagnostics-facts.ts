@@ -71,6 +71,8 @@ export interface ModelReading {
   readonly outcomes: Readonly<Record<string, number>>
   readonly inputTokens: number
   readonly outputTokens: number
+  /** For a connection that signs in: `signed-in`, `signed-out` or `unknown` (not read yet). Absent for one that holds a key. */
+  readonly signIn?: string
 }
 
 export interface ExtensionReading {
@@ -218,7 +220,7 @@ export function buildDiagnostics (facts: DiagnosticsFacts, adapter?: AdapterRead
     processes: groupProcesses(facts.processes),
     browser: facts.browser,
     networks: facts.networks.map(({ id, status, tone, on }) => ({ id, status, tone, on })),
-    models: facts.models.map(({ kind, billing, local, state, reason, calls, outcomes, inputTokens, outputTokens }) => ({ kind, billing, local, state, reason, calls, outcomes: { ...outcomes }, inputTokens, outputTokens })),
+    models: facts.models.map(({ kind, billing, local, state, reason, calls, outcomes, inputTokens, outputTokens, signIn }) => ({ kind, billing, local, state, reason, calls, outcomes: { ...outcomes }, inputTokens, outputTokens, ...(signIn === undefined ? {} : { signIn }) })),
     recentCrashes: newest(facts.crashes, RECENT_CRASHES).map(({ kind, at, process, reason, exitCode }) => ({ kind, at, process, reason, exitCode })),
     problems: facts.problems
   }
