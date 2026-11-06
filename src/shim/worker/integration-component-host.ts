@@ -23,6 +23,7 @@ export interface ProvidedCallContext {
   readonly deadlineAt: number
   readonly signal: AbortSignal
   readonly use: OrivonUse
+  readonly progress: (detail: string, fraction?: number) => void
 }
 
 export interface ComponentHostDeps {
