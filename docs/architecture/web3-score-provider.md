@@ -535,6 +535,13 @@ What follows bounds this build of Orivon, not the standard.
   site; with `web3.scoreMix` off only the first provider is asked. A built-in is judged like any other integration and is not
   rated by Orivon for its mark: with no provider's verdict it has none. This is the mark of the integration; the connection
   level above, and the cap it puts on a page a source loaded, are unchanged.
+- **Rows and pages wear the verdict.** Every row of Integrations in Settings, built-in or installed, and the page of one
+  integration, wears the graded mark of the level the first provider that judged it gave (Web3, Web2.5 or Web2), in that
+  provider's own look of it once its `marks.json` is read, with the chip of the mark the evaluation names beside it and the red
+  "!" when a provider warns. Web? is drawn while the providers are still being asked and when none judged the integration, and
+  its tooltip says which. The tooltip and the accessible name of every mark name the level and the provider that gave it. The
+  installed integration's site may have a score of its own; the page words it as the site's, in a chip apart from the mark, and
+  never as the integration's. A question that names an integration draws the same mark the same way.
 - **Never waited for.** A list of integrations is drawn at once from what the providers last settled; a row with no settled
   verdict reads as still being asked, and the list is drawn again when an answer changes what it shows, so opening it never waits
   on a provider. At most four rows are asked at a time. Answers are kept for 10 minutes and a failure for 1, as for a site, and
