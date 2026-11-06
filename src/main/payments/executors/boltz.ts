@@ -75,6 +75,9 @@ type Spend =
 const sameBytes = (a: Uint8Array, b: Uint8Array): boolean => a.length === b.length && a.every((byte, at) => byte === b[at])
 const unavailable = (what: string): LegError => new LegError('unavailable', what)
 
+/** Why a lockup of which a send was recorded is given up: the record stays kept, but nothing reads the chain for it from then on. */
+const GIVEN_UP_FAILURE = 'the coins were not on the chain three days after they were last seen; the swap is kept, but Orivon no longer watches it'
+
 /** A read of a service the leg needs that did not answer. */
 async function read<T> (work: () => Promise<T>, what: string): Promise<T> {
   try {
@@ -220,20 +223,26 @@ export function createBoltzExecutor (deps: BoltzExecutorDeps): LegExecutor {
       // At the refund height nothing is sent: the invoice has lapsed, so a lockup sent now would lock coins for nothing. Only what the chain shows is read.
       const seen = await ports.btc.confirmations(current.txid, signal).catch(() => undefined)
       if (seen === undefined) return current
-      unmined = seen === 0
-      // A lockup held in a mempool is sighted at each step, so that the days a node may stay without it count from the last time it was found.
-      if (unmined && (current.seenAt === undefined || deps.now() - current.seenAt >= SEEN_STEP_MS)) current = { ...current, seenAt: deps.now() }
+      // A block shows the lockup when the node counts a confirmation for it or the swap address lists it with the height of a block. Bytes alone show none.
+      let mined = seen !== null && seen >= BITCOIN_CONFIRMATIONS
       if (seen === null) {
         // One read that found nothing is not proof of that: the swap address's own list is. A lockup it lists is locked; when it cannot be read, the lockup's own bytes from the node show it, and with neither the leg waits.
         const listed = await ports.chain.history(kept.record.address, signal).catch(() => undefined)
         if (listed === undefined) {
           const held = await ports.chain.raw(current.txid, signal).catch(() => null)
           if (held === null || readSpendingTransaction(held)?.txid !== current.txid) return current
-        } else if (!listed.some((touch) => touch.txid === current.txid)) {
-          if (!sendRecorded(current, graces)) return sentLately(current, graces) ? current : failed(current, 'the coins were not on the chain when the swap could be refunded')
-          return lockupGone(current)
+        } else {
+          const touch = listed.find((entry) => entry.txid === current.txid)
+          if (touch === undefined) {
+            if (!sendRecorded(current, graces)) return sentLately(current, graces) ? current : failed(current, 'the coins were not on the chain when the swap could be refunded')
+            return lockupGone(current)
+          }
+          mined = touch.height !== null
         }
       }
+      unmined = !mined
+      // A lockup held in a mempool is sighted at each step, so that the days a node may stay without it count from the last time it was found.
+      if (unmined && (current.seenAt === undefined || deps.now() - current.seenAt >= SEEN_STEP_MS)) current = { ...current, seenAt: deps.now() }
       locked = true
       current = { ...current, phase: 'confirming' }
     } else {
@@ -274,11 +283,11 @@ export function createBoltzExecutor (deps: BoltzExecutorDeps): LegExecutor {
    * A lockup of which a send was recorded, at the refund height, that neither the node nor the swap address shows. Nothing is sent: the invoice lapsed
    * before the height, so a late lockup would lock coins for nothing. The leg keeps being read at every step, so a block that has the lockup late takes it on to
    * its refund, and is given up only `MEMPOOL_GIVE_UP_MS` after the later of its last send and the last time a read found it, never inside the grace of a send.
-   * The swap is never settled: after the give-up its record stays kept.
+   * The swap is never settled: after the give-up its record stays kept, and nothing watches it any more.
    */
   function lockupGone (current: LegState): LegState {
     const last = Math.max(current.broadcastAt ?? current.signedAt, current.seenAt ?? 0)
-    return deps.now() - last > MEMPOOL_GIVE_UP_MS && !sentLately(current, graces) ? failed(current, 'the coins were not on the chain when the swap could be refunded') : current
+    return deps.now() - last > MEMPOOL_GIVE_UP_MS && !sentLately(current, graces) ? failed(current, GIVEN_UP_FAILURE) : current
   }
 
   /**

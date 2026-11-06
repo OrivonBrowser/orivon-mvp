@@ -191,7 +191,7 @@ export interface Graces {
   readonly startedAt: number
   readonly monotonic: () => number
   readonly startedMono: number
-  /** The monotonic time of the last send tried in this process, by transaction id. An entry stays for the life of the process, because dropping one would turn a leg that may be live back into one never sent; each is a transaction id and a number, for a send the person paid a network fee to make. */
+  /** The monotonic time of the last send tried in this process, by transaction id. An entry stays for the life of the process, because dropping one would turn a leg that may be live back into one never sent; it holds only the ids of transactions the person signed, a number each. */
   readonly sends: Map<string, number>
 }
 

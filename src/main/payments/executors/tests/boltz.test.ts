@@ -153,12 +153,14 @@ describe('a lockup that may be locked is never ended by a missed read of the cha
     expect(await executor.advance(state, r.signal)).toMatchObject({ phase: 'refund-pending', refundAfterBlock: TIMEOUT })
   })
 
-  it('goes on to its refund when the node answers nothing at the height and the swap address cannot be listed but the node holds the lockup bytes', async () => {
+  it('keeps watching, its refund not due, when the node answers nothing at the height and the swap address cannot be listed but the node holds the lockup bytes, which show no block', async () => {
     const r = rig()
     const { state } = await sent(r)
     mine(r, state)
     r.w.confirmations.delete(state.txid)
     r.w.tip = TIMEOUT
+    expect((await withChain(r, { history: unreadable }).advance(state, r.signal)).phase).toBe('confirming')
+    r.w.confirmations.set(state.txid, 1)
     expect((await withChain(r, { history: unreadable }).advance(state, r.signal)).phase).toBe('refund-pending')
   })
 

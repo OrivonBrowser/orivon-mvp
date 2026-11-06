@@ -88,6 +88,7 @@ const STEP_WORDS: Readonly<Record<StepRefusal, string>> = {
   'token-call': 'asked for a call on a token that is not an approval of the token that goes in',
   'approval-too-high': 'asked for an approval above what the leg takes in',
   'approval-spender': 'asked for an approval to a spender its quote did not name',
+  'approval-spenders': 'asked for approvals of the token that goes in to more than one spender',
   'bad-data': 'asked for a signature with calldata that is not well formed or is too long'
 }
 
