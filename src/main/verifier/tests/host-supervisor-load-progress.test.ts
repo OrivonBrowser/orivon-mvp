@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { EventEmitter } from 'node:events'
+import { deserialize, serialize } from 'node:v8'
 import type { HostConfig } from '../../../protocols/verifier-host/protocol.js'
 import type { LoadSteps } from '../../../protocols/resolution/progress.js'
 import { HostSupervisor } from '../host-supervisor.js'
@@ -35,6 +36,16 @@ describe('HostSupervisor: the steps of a load', () => {
     expect(told).toEqual([['vitalik.eth', 'https://vitalik.eth', STEPS]])
   })
 
+  it('tells the event a copy of the steps, never the object the message was cloned into', () => {
+    const { host, told } = harness()
+    const received = deserialize(serialize(OK)) as typeof OK
+    host.emit('message', received)
+    expect(told[0]?.[2]).toEqual(STEPS)
+    expect(told[0]?.[2]).not.toBe(received.steps)
+    expect(told[0]?.[2].steps).not.toBe(received.steps.steps)
+    expect(told[0]?.[2].steps[0]).not.toBe(received.steps.steps[0])
+  })
+
   it('drops a load-progress that fails the check, and logs it once, without what it said', () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {})
     const { host, told } = harness()
@@ -49,7 +60,7 @@ describe('HostSupervisor: the steps of a load', () => {
     expect(told).toHaveLength(1)
   })
 
-  it('still logs another malformed message in full, as it did', () => {
+  it('logs a malformed message of another kind in full, every time', () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {})
     const { host } = harness()
     host.emit('message', { type: 'node-traffic', node: 5 })

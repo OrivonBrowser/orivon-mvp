@@ -2,6 +2,8 @@
 // whole and against every limit `LoadProgress` keeps its steps to, so a host that sends more than a person can be shown is dropped, never trimmed.
 
 import { LOAD_STAGES, MAX_LOAD_STEPS, MAX_STEP_BY, MAX_STEP_DETAIL, MAX_STEP_LABEL } from '../../protocols/resolution/progress.js'
+import type { LoadSteps } from '../../protocols/resolution/progress.js'
+import { MAX_ADDRESS_NAME } from '../../protocols/address.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import { MAX_LOAD_PARTITION } from '../../protocols/verifier-host/load-notices-protocol.js'
 
@@ -10,8 +12,8 @@ const STEPS_KEYS: ReadonlySet<string> = new Set(['startedAt', 'steps', 'folded',
 const MESSAGE_KEYS: ReadonlySet<string> = new Set(['type', 'host', 'partition', 'steps'])
 const RUNNING_STATES: ReadonlySet<unknown> = new Set(['running', 'asking'])
 const ENDED_STATES: ReadonlySet<unknown> = new Set(['done', 'failed', 'skipped'])
-/** The names a load is for, in the spelling the server reads a host as. */
-const HOST = /^[a-z0-9.-]{1,253}$/
+/** The host of a request as the verifier host reads it (every printable character but the colon of a port), at the longest an address's name is. */
+const HOST = new RegExp(`^[\\x21-\\x39\\x3b-\\x7e]{1,${String(MAX_ADDRESS_NAME)}}$`)
 /** The page a load is for, as an origin: what the shell names a request's top-level page. */
 const PARTITION = /^[a-z][a-z0-9+.-]*:\/\/[\x21-\x7e]{1,253}$/
 /** Control, format and unpaired surrogate characters: text a person is shown carries none. */
@@ -19,6 +21,8 @@ const UNSHOWABLE = /[\p{Cc}\p{Cf}\p{Cs}]/u
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
 const hasOnly = (value: Record<string, unknown>, keys: ReadonlySet<string>): boolean => Object.keys(value).every((key) => keys.has(key))
+/** A list that holds its items and nothing else: structured cloning carries a property parked on an array, and a hole is not an item. */
+const isPlainList = (value: unknown): value is unknown[] => Array.isArray(value) && Object.keys(value).length === value.length
 const isLine = (value: unknown, max: number): boolean => typeof value === 'string' && value.length > 0 && value.length <= max && !UNSHOWABLE.test(value)
 const isDuration = (value: unknown): boolean => typeof value === 'number' && Number.isFinite(value) && value >= 0
 
@@ -37,11 +41,11 @@ function isStep (step: unknown): step is Record<string, unknown> {
 function isLoadSteps (value: unknown): boolean {
   if (!isRecord(value) || !hasOnly(value, STEPS_KEYS)) return false
   const { steps, folded, ended } = value
-  if (!isDuration(value['startedAt']) || !Array.isArray(steps) || steps.length > MAX_LOAD_STEPS) return false
+  if (!isDuration(value['startedAt']) || !isPlainList(steps) || steps.length > MAX_LOAD_STEPS) return false
   if (folded !== undefined && !(typeof folded === 'number' && Number.isSafeInteger(folded) && folded >= 0)) return false
   if (ended !== undefined && ended !== 'loaded' && ended !== 'failed') return false
   let rank = 0
-  for (const step of steps as unknown[]) {
+  for (const step of steps) {
     if (!isStep(step)) return false
     const at = LOAD_STAGES.indexOf(step['stage'] as never)
     if (at < rank || (ended !== undefined && step['state'] === 'running')) return false
@@ -53,6 +57,29 @@ function isLoadSteps (value: unknown): boolean {
 /** Whether `message` is a `load-progress` for a host the verifier serves, in the space of a page's origin, with steps `isLoadSteps` accepts. */
 export function isLoadProgress (message: Record<string, unknown>): boolean {
   const { host, partition } = message
-  return hasOnly(message, MESSAGE_KEYS) && typeof host === 'string' && HOST.test(host) && BUILTIN_ADDRESSES.servedName(host) !== undefined &&
+  return hasOnly(message, MESSAGE_KEYS) && typeof host === 'string' && HOST.test(host) && host === host.toLowerCase() && BUILTIN_ADDRESSES.servedName(host) !== undefined &&
     typeof partition === 'string' && partition.length <= MAX_LOAD_PARTITION && PARTITION.test(partition) && isLoadSteps(message['steps'])
+}
+
+/**
+ * The steps of a `load-progress` that `isLoadProgress` accepted, rebuilt from their fields alone. What main keeps and tells is this copy, never the
+ * object the host's message was cloned into: nothing a host parked on it beside the fields can outlive the message.
+ */
+export function copyOfLoadSteps (steps: LoadSteps): LoadSteps {
+  return {
+    startedAt: steps.startedAt,
+    steps: steps.steps.map((step) => ({
+      stage: step.stage,
+      by: step.by,
+      label: step.label,
+      state: step.state,
+      ...(step.detail !== undefined && { detail: step.detail }),
+      ...(step.fraction !== undefined && { fraction: step.fraction }),
+      startedMs: step.startedMs,
+      ...(step.endedMs !== undefined && { endedMs: step.endedMs }),
+      ...(step.limitMs !== undefined && { limitMs: step.limitMs })
+    })),
+    ...(steps.folded !== undefined && { folded: steps.folded }),
+    ...(steps.ended !== undefined && { ended: steps.ended })
+  }
 }

@@ -30,6 +30,8 @@ export function thorchainSource (deps: ThorchainSourceDeps): FacilitatorSource {
         receiptsProvable: deps.receiptsProvable,
         bitcoinNetwork: 'mainnet',
         ethereumChain: async (signal) => await deps.portsFor(origin).eth.chainId(signal ?? idle),
+        ethereumFees: async (signal) => await deps.portsFor(origin).eth.fees(signal ?? idle).catch((): null => null),
+        bitcoinFeeRate: async (signal) => await deps.portsFor(origin).btc.feeRate(signal ?? idle).catch((): null => null),
         code: async (address, signal) => await deps.portsFor(origin).code(address, signal ?? idle),
         thornode: {
           quote: async (request, signal) => await deps.portsFor(origin).thornode.quote(request, signal ?? idle),

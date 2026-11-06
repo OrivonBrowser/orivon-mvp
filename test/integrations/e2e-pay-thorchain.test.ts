@@ -103,7 +103,7 @@ function thornodeOver (swaps: Readonly<Record<string, string>>, asked: Readonly<
 const REAL_NODE = (vault: string): Readonly<Record<string, string>> => ({ [MOCK_BTC_VAULT]: vault, [MOCK_ROUTER]: PINNED_ROUTER })
 
 const facilitatorOver = (thornode: ThornodePort, network: 'mainnet' | 'regtest' = 'mainnet'): ReturnType<typeof createThorchainFacilitator> =>
-  createThorchainFacilitator({ now: Date.now, receiptsProvable: () => true, ethereumChain: async () => 1, bitcoinNetwork: network, code: async () => new Uint8Array(), thornode })
+  createThorchainFacilitator({ now: Date.now, receiptsProvable: () => true, ethereumChain: async () => 1, ethereumFees: async () => ({ maxFeePerGas: 30_000_000_000n, maxPriorityFeePerGas: 1_000_000_000n }), bitcoinFeeRate: async () => 2, bitcoinNetwork: network, code: async () => new Uint8Array(), thornode })
 
 async function confirm (facilitator: ReturnType<typeof createThorchainFacilitator>, request: LegRequest, destination: string, refund: string): Promise<ConfirmedLeg> {
   const [quoted] = await facilitator.quote(request)
