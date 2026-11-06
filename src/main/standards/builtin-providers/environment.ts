@@ -5,6 +5,7 @@ import { fail } from '../../../broker/errors.js'
 import { parsePrincipal, type Principal } from '../../../broker/policy/principal.js'
 import { MAX_CODE_READ_BYTES, type CodeFailure } from '../../../protocols/verifier-host/protocol.js'
 import type { OrivonErrorCode } from '../../../contracts/index.js'
+import type { PreviewOpener } from '../../preview/preview-ports.js'
 import type { VerifierRequests } from '../../verifier/verifier-requests.js'
 import type { ProviderContext, ServedParties } from '../standard-router.js'
 
@@ -22,6 +23,8 @@ export interface BuiltinEnvironment {
   readonly routedApp: (origin: string) => boolean
   /** Remembers, for the person's Uses page, which source answered `caller`'s call of a group of `code`. */
   readonly noteServed?: (caller: Principal, code: string, group: string, name: string) => void
+  /** Shows a folder the caller keeps in a preview tab (`../../preview/`); without it `previewOpen` is unavailable. */
+  readonly previews?: PreviewOpener
 }
 
 /** Whom the call serves; a context the router did not hand out serves no one, and the call is `unavailable`. */

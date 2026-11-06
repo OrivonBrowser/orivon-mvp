@@ -13,6 +13,7 @@ import { connectionIdOf } from '../../trust/score-provider.js'
 import type { MixedScoreClient } from '../browsing/mixed-score-client.js'
 import type { PageScoreLookup } from '../browsing/page-score-lookup.js'
 import type { IntegrationLifetime } from '../integration-host/lifetime-manager.js'
+import type { PreviewOpener } from '../preview/preview-ports.js'
 import { publishWebsiteScore, type SubsystemContext } from '../registry.js'
 import { createNetworkNodes } from '../network-nodes/builtins.js'
 import { nodeConditions } from '../network-nodes/node-conditions.js'
@@ -43,6 +44,8 @@ export interface InstallStandardsInputs {
   readonly nodes?: NodeSources
   /** What the person's model connections are given of the browser; without it there are none. */
   readonly models?: ModelInputs
+  /** Shows a folder a site keeps in a preview tab; without it `previewOpen` is unavailable. */
+  readonly previews?: PreviewOpener
   readonly now?: () => number
 }
 
@@ -56,7 +59,7 @@ function cryptoCodesOn (ctx: SubsystemContext, browserOnly: (code: string) => bo
 }
 
 /** Adds the providers the browser ships, rates them, and publishes `ctx.websiteScore` as a call of `WEB3_SCORE_0_1`. Throws when the standards have not started. */
-export function installStandards (ctx: SubsystemContext, { websiteScore, connectionScores, verifier, nodes, models, now = Date.now }: InstallStandardsInputs): void {
+export function installStandards (ctx: SubsystemContext, { websiteScore, connectionScores, verifier, nodes, models, previews, now = Date.now }: InstallStandardsInputs): void {
   const standards = ctx.standards
   if (standards === undefined) throw new Error('the standards have not started')
   // Read at each call: the routes may be published after the standards.
@@ -64,6 +67,7 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, connect
     now,
     partiesOf: (context) => standards.router.partiesOf(context),
     routedApp: servedByRoutes(ctx).routedApp,
+    ...(previews !== undefined && { previews }),
     noteServed: (caller, code, group, name) => {
       const origin = originOf(caller)
       if (origin !== undefined) standards.served.note(origin, code, group, name)

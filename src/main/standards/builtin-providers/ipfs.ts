@@ -1,15 +1,19 @@
 // IPFS_0_1 and IPFS_0_2 answered by the IPFS node Orivon ships, in the space of the caller that asked. Keeping files (add, pin,
 // unpin, pins) and importing a folder is answered `unavailable` wherever the node does not keep them: the host says so, this
-// provider passes it on. A pin's size is 0 when the node does not report one.
+// provider passes it on. A pin's size is 0 when the node does not report one. Showing a kept folder in a preview tab is the
+// browser's own (`../../preview/`), reached through the environment.
 
 import { fail } from '../../../broker/errors.js'
 import { carRoot } from '../../../protocols/ipfs/car-root.js'
 import { canonicalCid } from '../../../protocols/ipfs/names.js'
+import type { PreviewOpener } from '../../preview/preview-ports.js'
 import type { CodeProvider } from '../standard-router.js'
 import { ImportBook, IMPORT_CHUNK_BYTES } from './ipfs-imports.js'
 import { MAX_READ_BYTES, codeFailureCode, failedWith, msLeft, routeOriginOf, servedForHost, type BuiltinEnvironment, type BuiltinVerifier } from './environment.js'
 
 export const IPFS_PROVIDER_ID = 'builtin-ipfs'
+
+const MAX_HOST_LABEL = 63
 
 export function createIpfsProvider (verifier: BuiltinVerifier, env: BuiltinEnvironment, imports = new ImportBook({ log: (line) => { console.log(line) } })): CodeProvider {
   async function read (args: readonly unknown[], caller: string, ms: number, origin: string | undefined, signal: AbortSignal, sender: number | undefined): Promise<Uint8Array> {
@@ -42,6 +46,18 @@ export function createIpfsProvider (verifier: BuiltinVerifier, env: BuiltinEnvir
     } catch (error) {
       imports.close(caller, id, { refused: 'the host did not answer' })
       throw error
+    }
+  }
+
+  /** A folder the caller keeps, shown in a tab of its own that is not published. A folder the caller does not keep is `invalid`, as one it never imported is. */
+  async function openPreview (previews: PreviewOpener, cid: string, caller: string, origin: string | undefined, sender: number | undefined, ms: number, signal: AbortSignal): Promise<true> {
+    const outcome = await previews({ cid, caller, origin, sender, ms, signal })
+    if (outcome.ok) return true
+    switch (outcome.why) {
+      case 'not-kept': return failedWith('invalid')
+      case 'limit': return failedWith('limit')
+      case 'no-window': return failedWith('unavailable')
+      default: return failedWith(codeFailureCode(outcome.failure))
     }
   }
 
@@ -84,6 +100,14 @@ export function createIpfsProvider (verifier: BuiltinVerifier, env: BuiltinEnvir
         case 'importBegin': case 'importChunk': case 'importEnd': {
           if (code !== 'IPFS_0_2') throw fail('unavailable', 'no provider can answer this call now')
           return await importFolder(fn, args, caller, ms, origin, context.signal, sender)
+        }
+        case 'previewOpen': {
+          const previews = env.previews
+          if (code !== 'IPFS_0_2' || previews === undefined) throw fail('unavailable', 'no provider can answer this call now')
+          const cid = typeof args[0] === 'string' ? canonicalCid(args[0]) : undefined
+          // The content id is the preview's host name, and a host name's label is 63 characters at most.
+          if (cid === undefined || cid.length > MAX_HOST_LABEL) throw fail('invalid', 'the request was refused')
+          return await openPreview(previews, cid, caller, origin, sender, ms, context.signal)
         }
         default: throw fail('unavailable', 'no provider can answer this call now')
       }
