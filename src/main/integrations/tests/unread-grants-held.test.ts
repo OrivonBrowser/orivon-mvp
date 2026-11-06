@@ -241,6 +241,14 @@ describe('setting aside the records kept for a site, through the service', () =>
     expect(service.keptHoldOf(ORIGIN)).toEqual({ records: 0, rows: true, bundle: false })
     expect(service.setAsideKept(ORIGIN)).toEqual({ ok: false, reason: 'unknown-entry' })
   })
+
+  it('counts a kept row that names no site as held for every site, so the words do not promise a set-aside that frees nothing', () => {
+    const userData = profile()
+    writeFile(installedPath(userData), '{"version":1,"entries":[{ "type": "teleport" }]}')
+    const service = createIntegrationsService({ userData, privateSession: false, log: quiet })
+    expect(service.keptHoldOf(ORIGIN)).toEqual({ records: 0, rows: true, bundle: false })
+    expect(service.keptHoldOf('https://other.example')).toEqual({ records: 0, rows: true, bundle: false })
+  })
 })
 
 describe('how a kept record holds the files of a site', () => {
