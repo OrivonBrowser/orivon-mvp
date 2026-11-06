@@ -86,8 +86,7 @@ function sweep (root: string, index: LoadedIndex, named: LibraryStoreOptions['na
     return
   }
   const held = new Set(index.records.map((record) => record.sha256))
-  const byEntry = new Set(index.layout.kept.flatMap((entry) => entry.hashes))
-  const unjudged = index.state === 'absent' || index.layout.kept.some((entry) => entry.hashes.length === 0)
+  const unjudged = index.state === 'absent' || index.keptBlind
   let integrations: ReadonlySet<string> | undefined
   let asked = false
   const spared = { entry: 0, integration: 0, doubt: 0 }
@@ -98,7 +97,7 @@ function sweep (root: string, index: LoadedIndex, named: LibraryStoreOptions['na
     }
     const sha256 = COPY_FILE.exec(name)?.[1]
     if (sha256 === undefined || held.has(sha256)) continue
-    if (byEntry.has(sha256)) spared.entry += 1
+    if (index.keptHashes.has(sha256)) spared.entry += 1
     else if (unjudged) spared.doubt += 1
     else {
       if (!asked) { integrations = named?.(); asked = true }
@@ -166,8 +165,6 @@ export function createLibraryStore (options: LibraryStoreOptions): LibraryStore 
   sweep(root, index, options.named, log)
   /** An index that is not one this build can use as a whole is never written. */
   const blocked = index.state === 'unreadable'
-  /** The copies the entries kept as written may name: the files of a removed entry stay while one does. */
-  const keptNames = new Set(index.layout.kept.flatMap((entry) => entry.hashes))
   let layout = index.layout
 
   const fileOf = (sha256: string): string => join(root, `${sha256}.wasm`)
@@ -177,8 +174,9 @@ export function createLibraryStore (options: LibraryStoreOptions): LibraryStore 
     writeFileAtomic(join(root, INDEX_FILE), composed.text, 0o600)
     layout = composed.layout
   }
+  /** The file of a copy whose entry goes; it stays while an entry kept as written writes its hash, since that entry may be a use of it. */
   const dropFile = (sha256: string): void => {
-    if (!keptNames.has(sha256)) rmSync(fileOf(sha256), { force: true })
+    if (!index.keptHashes.has(sha256)) rmSync(fileOf(sha256), { force: true })
   }
   /** One change at a time, so two sites keeping the same copy at once write it once and both are recorded. */
   let queue: Promise<unknown> = Promise.resolve()

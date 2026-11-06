@@ -23,7 +23,7 @@ engine release is a decision about every port's declaration and never a silent o
 **What it depends on.** [`src/libraries/`](../../libraries/) (the reference that names a copy), [`src/integrations/`](../../integrations/) (the type of a registry row),
 [`src/loader/cache/node-storage.ts`](../../loader/cache/node-storage.ts) (`openFile`, how a stored file is read as a
 loader asset) and, for the index file, [`src/main/integrations/`](../integrations/README.md) (`stored-file.ts`, how a file is read and set aside, and
-`unread-rows.ts`, the scan of a file's text and the placement of the entries kept as written).
+`kept-list.ts`, the scan of a file's text and the placement of the entries kept as written).
 
 **What it must never import.** [`src/renderer/`](../../renderer/) code, and anything that fetches: the bytes arrive from
 the code that holds them.
@@ -32,13 +32,13 @@ the code that holds them.
 
 ## Design notes
 
-**What the index keeps, and what the sweep removes.** The index is read as untrusted text, as `installed.json` and `grants.json` are (the rules are in
-[`src/main/integrations/README.md`](../integrations/README.md), section on what `grants.json` holds). An entry this build cannot read (another
-shape, a hash that is not one, a list past the 256 copies the store keeps) is kept as the file has it, in its place, through every save, and so are the
-keys of an entry it can read that it does not know and the members of the file it does not know. A kept entry counts as one of the 256 copies. An entry
-that repeats an earlier hash, or a number, true, false or null, is left out. A file that is not an index of this version at all (another version, text
-that is not JSON, no list of copies, past 8 MB) is copied to `index.json.corrupt` and never written over: the store holds no copy, serves none (every
-site brings its own), refuses to keep one, and removes nothing, not even a half-written file, until the person mends the file or removes it.
+**What the index keeps, and what the sweep removes.** The index is read as untrusted text, as `installed.json`, `grants.json` and the wallet's files are (the
+rules are in [`src/main/integrations/README.md`](../integrations/README.md); the scan and the placement are `kept-list.ts`). An entry this build cannot read
+(another shape, a hash that is not one, a repeat of a hash, a number, a list past the 256 copies the store keeps) is kept as the file has it, in its place,
+through every save, and so are the keys of an entry it can read that it does not know and the members of the file it does not know. A kept entry counts as
+one of the 256 copies. A file that is not an index of this version at all (another version, text that is not JSON, no list of copies, past 8 MB) is copied to
+`index.json.corrupt` and never written over: the store holds no copy, serves none (every site brings its own), refuses to keep one, and removes nothing,
+not even a half-written file, until the person mends the file or removes it.
 
 At start the sweep removes a `<sha256>.wasm` only when all of these hold: the index was read; no readable entry names it; no entry kept as written
 writes its hash anywhere in its text (in either letter case); and no record of the integrations writes it (`named-by-integrations.ts` scans the text of

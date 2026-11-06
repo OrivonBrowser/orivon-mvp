@@ -154,7 +154,7 @@ describe('what a restart finds', () => {
     expect(readdirSync(root).filter((name) => name.endsWith('.wasm') || name.endsWith('.tmp'))).toEqual([`${sha(bytes)}.wasm`])
   })
 
-  it('reads the rows that are well formed, keeps the ones that are not as the file has them, and leaves out a number', async () => {
+  it('reads the rows that are well formed, and keeps the ones that are not, a number among them, as the file has them', async () => {
     const { root, store } = fresh()
     const bytes = bytesOf('good one')
     await store.keep(refOf(bytes), A, sourceOf(bytes))
@@ -163,7 +163,7 @@ describe('what a restart finds', () => {
     const again = createLibraryStore({ root, now: () => 1 })
     expect(again.list()).toEqual([good])
     await again.noteUse(sha(bytes), B)
-    expect((JSON.parse(readFileSync(join(root, 'index.json'), 'utf8')) as { libraries: unknown[] }).libraries).toHaveLength(3)
+    expect((JSON.parse(readFileSync(join(root, 'index.json'), 'utf8')) as { libraries: unknown[] }).libraries).toHaveLength(4)
   })
 })
 

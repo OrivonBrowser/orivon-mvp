@@ -128,17 +128,19 @@ describe('an entry this build cannot read', () => {
     expect(indexText().startsWith(`{"version":1,"libraries":[${odd},`)).toBe(true)
   })
 
-  it('keeps an object, a list and a text as written, and drops a number and a null', async () => {
+  it('keeps every item it cannot read as written, a number and a null too, and a repeat of a hash', async () => {
     const { start, index, indexText } = rig()
     const named = sha(bytesOf('somewhere'))
-    index(`{"version":1,"libraries":[7,null,true,"sha256:${named}",[ "${named}" ], {"id": 5},${JSON.stringify(recordOf('only readable'))}]}`)
+    const repeat = JSON.stringify(recordOf('only readable', { usedBy: [B] }))
+    index(`{"version":1,"libraries":[7,null,true,"sha256:${named}",[ "${named}" ], {"id": 5},${JSON.stringify(recordOf('only readable'))},${repeat}]}`)
     const store = start()
+    expect(store.list()).toHaveLength(1)
     const bytes = bytesOf('written')
     await store.keep(refOf(bytes), A, sourceOf(bytes))
     const text = indexText()
-    expect(text).toContain(`"sha256:${named}",[ "${named}" ],{"id": 5}`)
-    expect(text).not.toContain('7,null')
-    expect((JSON.parse(text) as { libraries: unknown[] }).libraries).toHaveLength(5)
+    expect(text).toContain(`7,null,true,"sha256:${named}",[ "${named}" ],{"id": 5},{`)
+    expect(text).toContain(repeat)
+    expect((JSON.parse(text) as { libraries: unknown[] }).libraries).toHaveLength(9)
   })
 
   it('keeps the keys of a readable entry and of the file that this build does not know, for as long as the entry is the same one', async () => {
@@ -215,6 +217,15 @@ describe('what the sweep removes', () => {
     index(`{"version":1,"libraries":[{"digest":"${sha(bytesOf('upper')).toUpperCase()}"},{"note":"copy of sha256:${sha(bytesOf('inside text'))} (kept)"}]}`)
     start({ named: () => new Set() })
     expect(wasm()).toEqual(filesOf('upper', 'inside text'))
+  })
+
+  it('is not stopped by a kept item that cannot name a copy, such as a number', () => {
+    const { start, put, index, wasm } = rig()
+    put('listed')
+    put('nothing names it')
+    index(`{"version":1,"libraries":[7,null,${JSON.stringify(recordOf('listed'))}]}`)
+    start({ named: () => new Set() })
+    expect(wasm()).toEqual(filesOf('listed'))
   })
 
   it('removes nothing while a kept entry names no copy at all, since it may name one in a way this build does not know', () => {
