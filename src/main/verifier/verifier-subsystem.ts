@@ -35,11 +35,9 @@ import { announceNameSchemeChange } from './name-scheme-events.js'
 import { asksBeaconServers, ethTestSeam, exposeVerifierStart, noteVerifierListening, verifierStartDelayMs } from './test-seam.js'
 import { VerifierStore } from './verifier-store.js'
 import { lightClientLog } from './status-view.js'
-import { gnosisClientFiles, locateGnosisClient } from './gnosis-client.js'
-import { createGnosisCheckpoints } from './gnosis-checkpoint.js'
-import { gnosisClientLog } from './gnosis-view.js'
+import { createGnosisWiring } from './gnosis-wiring.js'
+import { createLightClientSwitches } from './light-client-switches.js'
 import { EthServersSource } from './eth-servers-source.js'
-import { effectiveGnosisServers } from './eth-servers.js'
 import type { EthServers } from './eth-servers.js'
 import { createVerifierView } from './verifier-view.js'
 import { HostLifecycle } from './host-lifecycle.js'
@@ -85,32 +83,17 @@ let choices: LoadChoicesStore | undefined
 let choiceWorkers: ChoiceWorkers | undefined
 let lightClient: LightClientState = { state: 'off' }
 const logLightClient = lightClientLog()
-/** Gnosis Chain's light client, once something has read the chain since the host started: it runs only while something does. */
-let gnosisClient: LightClientState | undefined
-/** Why the build's files cannot be loaded, as the last start of the host found: Settings and the Integrations page say it, since no client runs to. */
-let gnosisFilesProblem: string | undefined
-const logGnosisClient = gnosisClientLog()
 let hostDown: string | undefined
 const testnetCheckpoints = createTestnetCheckpoints({ enabled: () => hostConfigInputs.ethTestnets?.() === true && !lightClientSwitchedOff() && asksBeaconServers(ethTestSeam()), get: async (url) => await beaconJson(url) })
-/** Gnosis Chain's light client asks for one each time it starts (the release ships none that would still be good): whenever the light client is on, from the servers it was given, and never in a test build, which asks no server. */
-const gnosisCheckpoints = createGnosisCheckpoints({
-  enabled: () => !lightClientSwitchedOff() && asksBeaconServers(ethTestSeam()),
-  get: async (url) => {
-    const { url: consensus, local } = gnosisServers.consensus()
-    return await beaconJson(url, local ? consensus : undefined)
-  },
-  consensusRpc: () => {
-    const servers = gnosisServers.current()
-    return servers.own.consensus ? servers.consensusRpc : undefined
-  }
-})
+/** Gnosis Chain's light client: its servers, its checkpoints and what the host last said of it (`gnosis-wiring.ts`). */
+const gnosis = createGnosisWiring({ asksServers: () => !lightClientSwitchedOff() && asksBeaconServers(ethTestSeam()), get: async (url, local) => await beaconJson(url, local) })
 /**
  * What the host asks of main mid-request, and the Ethereum nodes it reads names through, in the person's order. The light clients of the test networks
  * and of Gnosis Chain ask for a checkpoint each time they start: the test networks' only while the person has them on, and none in a test build, which asks no server.
  */
 const hostAsks = createHostAsks({
   send: (message) => { supervisor?.send(message) },
-  checkpoints: { fresh: async (network) => network === 'gnosis' ? await gnosisCheckpoints.fresh() : await testnetCheckpoints.fresh(network) }
+  checkpoints: { fresh: async (network) => network === 'gnosis' ? await gnosis.checkpoints.fresh() : await testnetCheckpoints.fresh(network) }
 })
 
 /** The person's integrations changed (a node added, moved, turned off or removed): the host is told the order its names are read in, if it changed. */
@@ -129,8 +112,6 @@ let startHost: () => void = () => {}
 /** Whether any open tab shows an origin the verifier serves; set once the shell's windows exist. */
 let tabsOnVerifiedOrigin: () => boolean = () => false
 const listeners = new Set<() => void>()
-/** Whether the person has the light client on. Set once the settings are read; until then it is on. */
-let enabledByPerson: () => boolean = () => true
 /** The person's load order, and whether the node may ask a lookup service. Read at each host start, so a change reaches the next. Until the settings are read, the defaults. */
 let loadOrderChoice: () => readonly LoadRow[] = () => DEFAULT_LOAD_ORDER
 let ipfsLookupServiceChoice: () => boolean = () => true
@@ -138,8 +119,6 @@ let ipfsLookupServiceChoice: () => boolean = () => true
 let nodeRowWasOff = false
 /** The Ethereum servers the light client asks: Orivon's, or the person's. Read at each host start and each time a view is drawn. */
 const ethServers = new EthServersSource()
-/** The Gnosis Chain servers its light client asks: Orivon's, or the person's. Read at each host start and each time a view is drawn. */
-const gnosisServers = new EthServersSource(() => effectiveGnosisServers({ choice: 'orivon', rpcs: '', beacon: '' }))
 /** Puts the host to sleep so that its next request rebuilds its config. Set once the host exists. */
 let idleHost: () => void = () => {}
 /** The routes, published after this subsystem starts: read when the host's config is built. */
@@ -169,9 +148,9 @@ export function configureVerifier (options: { lightClientEnabled: () => boolean,
   configureIpfsNode({ lookupService: () => ipfsLookupServiceChoice(), readFromNode: () => rowMode('ipfs-node') !== 'off', gatewaysOn: () => rowMode('ipfs-gateways') === 'on' })
   if (options.swarmNodeEnabled !== undefined) configureSwarmNode({ enabled: options.swarmNodeEnabled })
   if (options.ethServers !== undefined) ethServers.configure(options.ethServers)
-  if (options.gnosisServers !== undefined) gnosisServers.configure(options.gnosisServers)
+  if (options.gnosisServers !== undefined) gnosis.servers.configure(options.gnosisServers)
   if (options.ethTestnets !== undefined) hostConfigInputs.ethTestnets = options.ethTestnets
-  enabledByPerson = options.lightClientEnabled
+  lightClientSwitches.enableBy(options.lightClientEnabled)
   tabsOnVerifiedOrigin = () => anyTabOnVerifiedOrigin(options.windows(), options.servedFromCache)
 }
 
@@ -218,36 +197,6 @@ export function ipfsSettingsChanged (setting: 'source' | 'lookupService'): void 
   changed()
 }
 
-/** Starts the host again, as a person's Restart on the light client's page asks. */
-export async function restartLightClient (): Promise<void> {
-  idleHost()
-  startHost()
-}
-
-/**
- * The person switched the light client or the Ethereum test networks on or off: applied at once. The host builds its config
- * when it starts, so it sleeps (the test networks' light clients live in it and give their memory back) and its next request
- * rebuilds it with the new choice. A host that sleeps stops the IPFS and Swarm nodes with it, as it does after ten idle minutes:
- * each starts again at the next ask. A `.eth` page open now says why it cannot load until the light client is on again.
- */
-export function lightClientSettingChanged (): void {
-  idleHost()
-  changed()
-}
-
-/** The person changed which Ethereum servers are asked, or an address in their list: applied at once, when the servers asked are not the same ones. A host started with the light client off holds no servers, so it keeps running (and the nodes it carries with it). */
-export function ethServersChanged (): void {
-  if (!ethServers.changed()) return
-  if (lightClientSwitchedOff()) changed()
-  else lightClientSettingChanged()
-}
-
-/** The person changed which Gnosis Chain servers are asked, or an address in their list: the host sleeps when the servers are not the same ones, and the client starts again with them at the next read of the chain. */
-export function gnosisServersChanged (): void {
-  if (!gnosisServers.changed()) return
-  lightClientSettingChanged()
-}
-
 /**
  * The person switched the Swarm node on or off: applied at once. The node's controller reads its switch again (a node that
  * must not run is stopped and says why), and the host sleeps, so nothing it mounted from Swarm outlives a switch-off and its
@@ -268,10 +217,9 @@ export async function forgetNodeData (): Promise<void> {
   await forgetNodes({ forgetIpfsNode: async () => { await ipfsNode.forget() }, replaceSalt: () => { verifierStore().rotatePartitionSalt() }, sleepHost: () => { idleHost() }, hostGone: async () => { await supervisor?.whenGone() }, directory: () => verifierStore().directory, currentSalt: () => verifierStore().partitionSalt() })
 }
 
-/** Whether this run was started with the light client forced off from outside (`ORIVON_ETH_LIGHT_CLIENT=off`): no setting changes that. */
-export const lightClientForcedOff = (): boolean => process.env['ORIVON_ETH_LIGHT_CLIENT'] === 'off'
-
-export const lightClientSwitchedOff = (): boolean => lightClientForcedOff() || !enabledByPerson()
+/** Whether the light client may run, and what each change of the person's about it does to the host (`light-client-switches.ts`). */
+const lightClientSwitches = createLightClientSwitches({ idleHost: () => { idleHost() }, startHost: () => { startHost() }, changed: () => { changed() }, ethServers, gnosisServers: gnosis.servers })
+export const { forcedOff: lightClientForcedOff, switchedOff: lightClientSwitchedOff, settingChanged: lightClientSettingChanged, restart: restartLightClient, ethServersChanged, gnosisServersChanged } = lightClientSwitches
 
 function changed (): void { for (const listener of listeners) listener() }
 
@@ -334,15 +282,7 @@ const hostConfigInputs: HostConfigInputs = {
   nameResolvers: () => hostAsks.nameResolvers.entries(),
   renewal,
   ethServers,
-  gnosis: {
-    servers: gnosisServers,
-    artifact: async () => {
-      const found = await locateGnosisClient()
-      gnosisFilesProblem = found.ok ? undefined : found.reason
-      return found
-    },
-    files: gnosisClientFiles
-  },
+  gnosis: gnosis.hostInputs,
   store: verifierStore,
   listeningGate,
   lightClientSwitchedOff,
@@ -384,7 +324,7 @@ export function verifierProcessInfo (): ProcessInfo | undefined {
 }
 
 /** The light client's state in words, for the Settings section and the site-info popover. */
-export const verifierView = createVerifierView({ lightClient: () => lightClient, gnosis: () => gnosisClient ?? (gnosisFilesProblem === undefined ? undefined : { state: 'failed', reason: gnosisFilesProblem, retryAt: undefined } as const), renewal, ethServers, hostAsleep: () => hostAsleep, hostDown: () => hostDown, switchedOff: lightClientSwitchedOff, loadOrder: hostLoadOrder, ipfsLookupService: () => ipfsLookupServiceChoice() })
+export const verifierView = createVerifierView({ lightClient: () => lightClient, gnosis: gnosis.state, renewal, ethServers, hostAsleep: () => hostAsleep, hostDown: () => hostDown, switchedOff: lightClientSwitchedOff, loadOrder: hostLoadOrder, ipfsLookupService: () => ipfsLookupServiceChoice() })
 
 /** Called whenever what verifierView() says may have changed; returns the unsubscribe. */
 export function onVerifierChange (listener: () => void): () => void {
@@ -439,7 +379,7 @@ export const verifierSubsystem: Subsystem = {
           hostAsks.hostGone()
           hostAsleep = true
           lightClient = { state: 'off' }
-          gnosisClient = undefined
+          gnosis.hostGone()
           for (const node of NODES.values()) node.verifierIdle()
           noteVerifierListening(false)
           // Whoever asks next starts it, and waits for it to listen.
@@ -461,7 +401,7 @@ export const verifierSubsystem: Subsystem = {
           ledger.fold()
           fingerprint = undefined
           hostAsks.hostGone()
-          gnosisClient = undefined
+          gnosis.hostGone()
           hostAsleep = false
           hostDown = reason
           noteVerifierListening(false)
@@ -477,8 +417,7 @@ export const verifierSubsystem: Subsystem = {
           changed()
         },
         gnosisStatus: (value) => {
-          gnosisClient = value
-          const line = logGnosisClient(value)
+          const line = gnosis.reported(value)
           if (line !== undefined) console[line.level](`[verifier] ${line.text}`)
           changed()
         },

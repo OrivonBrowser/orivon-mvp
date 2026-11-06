@@ -7,8 +7,9 @@ import type { ContentIdentity, ContentRoot, PointerStep, RecordType } from '../r
 import type { DdocReport, ServedFrom } from '../resolution/providers.js'
 import type { LoadRow } from '../resolution/load-order.js'
 import type { HeldTransport } from '../resolution/walk.js'
-import type { LocalNodeState, PinnedFile } from '../local-node/protocol.js'
+import type { LocalNodeState } from '../local-node/protocol.js'
 import type { LightClientNetwork } from './chain-params.js'
+import type { GnosisHostConfig, LightClientConfig, LightClientState } from './light-client-protocol.js'
 import type { CheckpointFound, CheckpointGiven, CheckpointWanted } from './checkpoint-protocol.js'
 import type { GatherCall, GatherConfig, GatherFailure, GatherRecordType } from './gather-protocol.js'
 import type { DnslinkValuesAnswer, NameOwnerAnswer, PublisherRequest } from './name-owner-protocol.js'
@@ -17,6 +18,7 @@ import type { NameResolverConfig, NameResolversMessage } from './name-resolver-p
 
 export * from './checkpoint-protocol.js'
 export * from './gather-protocol.js'
+export * from './light-client-protocol.js'
 export * from './eth-node-protocol.js'
 export * from './name-owner-protocol.js'
 export * from './name-resolver-protocol.js'
@@ -66,12 +68,6 @@ export type EthNetwork = typeof ETH_NETWORKS[number]
 export type EthTestNetwork = Exclude<EthNetwork, 'mainnet'>
 export const ETH_TEST_NETWORKS: readonly EthTestNetwork[] = ['sepolia', 'hoodi']
 
-/** How long Gnosis Chain's light client keeps running after the last read of the chain (`gnosis-source.ts`), which the shell's words for it repeat. */
-export const GNOSIS_IDLE_MS = 5 * 60_000
-
-/** What a read of Gnosis Chain is answered while its light client is off and no reason is at hand. */
-export const GNOSIS_OFF_REASON = 'the Gnosis Chain light client is off'
-
 /** What a read of a test network is answered while the person has them off. */
 export const TESTNETS_OFF_REASON = 'test networks are off'
 
@@ -84,35 +80,6 @@ export type TunnelRoute = 'nym' | 'socks5' | 'integration'
  * (`HostConfig.profileFronts`).
  */
 export type FetchRoute = 'direct' | TunnelRoute
-
-/**
- * The files of a light client's package: the directory they are in and the size and SHA-256 each must have. The host reads each file
- * once, hashes it and runs those bytes (`light-client/gnosis-build.ts`); a file that differs is refused, whatever is in the directory.
- */
-export interface ClientBuild {
-  readonly directory: string
-  readonly files: readonly PinnedFile[]
-}
-
-export interface LightClientConfig {
-  /** Asked in order: a request that fails or errors goes to the next. */
-  readonly executionRpcs: readonly string[]
-  readonly consensusRpc: string
-  /** A finalized beacon block root, chosen by the shell. */
-  readonly checkpoint: string
-  /** The chain the servers and the checkpoint are of (`chain-params.ts`: an Ethereum network, or `gnosis`). Absent: mainnet. */
-  readonly network?: LightClientNetwork
-  /** Where the files of the client's package are, for a chain whose client is not the npm package (Gnosis Chain's). */
-  readonly build?: ClientBuild
-  /**
-   * Of the addresses above, those the person named that are on this computer or their home network (`localhost`, or a loopback or
-   * private address literal). They are reached by `local-rpc-fetch.ts` and by nothing else, never through a proxy or a tunnel; the host
-   * checks each is such a literal and refuses to start the client if one is not, or if a local address above is missing from here.
-   */
-  readonly localEndpoints?: readonly string[]
-  /** Whether the execution servers, and the consensus server, are the person's own and not Orivon's (the person's replace Orivon's, they are never added to them). Absent: Orivon's. */
-  readonly ownServers?: { readonly execution: boolean, readonly consensus: boolean }
-}
 
 /**
  * The header the shell stamps on a request of a site that holds a broad grant the person has not confirmed for a server's files: its
@@ -274,29 +241,9 @@ export interface HostConfig extends NameResolverConfig {
     readonly off?: Readonly<Partial<Record<EthTestNetwork, string>>>
     readonly fixtureRpcs?: Readonly<Partial<Record<EthTestNetwork, string>>>
   }
-  /**
-   * Gnosis Chain's light client, which a read that names `gnosis` starts and the host stops again after a while with none. `client`: the servers, the files
-   * of its build and the network; its checkpoint is `NO_CHECKPOINT`, because the client asks main for a fresh one each time it starts (`checkpoint-wanted`) and starts from no other.
-   * `off`: why it cannot run, in words for the page.
-   */
-  readonly gnosis?: {
-    readonly client?: LightClientConfig
-    readonly off?: string
-  }
+  /** Gnosis Chain's light client, started by a read that names `gnosis` and stopped after a while with none. */
+  readonly gnosis?: GnosisHostConfig
 }
-
-export type LightClientState =
-  | { readonly state: 'off' }
-  | { readonly state: 'starting' }
-  | { readonly state: 'syncing', readonly since: number }
-  /** `at`: when the newest verified block was produced, in ms, so a head that stopped advancing shows its age. `clockLeadMs`: how far this computer's clock is behind the chain's, negative when it is ahead, when the light client allows for it. */
-  | { readonly state: 'synced', readonly block: number, readonly at: number, readonly clockLeadMs?: number }
-  /**
-   * `bootstrapMissing`: Helios could not start because the consensus server answered 404 to the bootstrap of the checkpoint it was given.
-   * `ownServersFailed`: a server the person named is why: every execution server they named is in trouble or none is mainnet, or their
-   * beacon server did not give the bootstrap, or, for a chain that ships no checkpoint, a checkpoint. Absent when the clock, or one of Orivon's servers, may be the cause.
-   */
-  | { readonly state: 'failed', readonly reason: string, readonly retryAt: number | undefined, readonly bootstrapMissing?: true, readonly ownServersFailed?: true }
 
 /**
  * What comparing the files a site was served with the same files from a second source found so far (`LoadChoice.crossCheck`).
