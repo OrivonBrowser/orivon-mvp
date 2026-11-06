@@ -32,10 +32,10 @@ export function isRecord (value: unknown): value is Readonly<Record<string, unkn
 }
 
 /**
- * The file at `path` as an object whose `version` is `version`. With `list`, the member of that name must hold a list: a file that does not is
- * not usable, whatever else it says. Never throws.
+ * The file at `path` as an object whose `version` is `version` (a file that carries none is read with `undefined`). With `list` or `object`, the
+ * member of that name must hold a list or an object: a file that does not is not usable, whatever else it says. Never throws.
  */
-export function readStoredFile (path: string, version: number, log: Log, options: { readonly setAside?: boolean, readonly list?: string } = {}): StoredFile {
+export function readStoredFile (path: string, version: number | undefined, log: Log, options: { readonly setAside?: boolean, readonly list?: string, readonly object?: string } = {}): StoredFile {
   const keep = options.setAside !== false
   let text: string
   try {
@@ -55,12 +55,14 @@ export function readStoredFile (path: string, version: number, log: Log, options
   } catch (error) {
     return keep ? setAside(path, `is not usable: ${String(error)}`, log) : unkept(path, `is not usable: ${String(error)}`, log)
   }
-  if (!isRecord(parsed) || parsed.version !== version) return keep ? setAside(path, 'is not a file of a version this build reads', log) : unkept(path, 'is not a file of a version this build reads', log)
+  if (!isRecord(parsed) || (version !== undefined && parsed.version !== version)) return keep ? setAside(path, 'is not a file of a version this build reads', log) : unkept(path, 'is not a file of a version this build reads', log)
   if (options.list !== undefined && !Array.isArray(parsed[options.list])) return keep ? setAside(path, `holds no list of ${options.list}`, log) : unkept(path, `holds no list of ${options.list}`, log)
+  if (options.object !== undefined && !isRecord(parsed[options.object])) return keep ? setAside(path, `holds no ${options.object} object`, log) : unkept(path, `holds no ${options.object} object`, log)
   return { kind: 'read', file: parsed, text }
 }
 
-function setAside (path: string, why: string, log: Log): StoredFile {
+/** Copies the file at `path` beside itself as `<path>.corrupt`, and says whether the copy was made: a store writes over the file only when it was. */
+export function setAside (path: string, why: string, log: Log): StoredFile {
   try {
     copyFileSync(path, `${path}.corrupt`)
     log(`[integrations] ${path} ${why}; a copy is kept beside it`)

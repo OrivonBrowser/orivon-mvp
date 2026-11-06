@@ -62,6 +62,18 @@ describe('a site that holds a row this build cannot read', () => {
     expect(await next.bundles.holdsFiles(ORIGIN)).toBe(false)
   })
 
+  it('is released by the start beside an entry of the releases owed that this build cannot read, which is neither released nor held back', async () => {
+    const userData = await leftover('')
+    const future = '{ "origin": "https://future.example",  "since": 1.0 }'
+    const owedPath = join(userData, 'integrations', 'releases-owed.json')
+    writeFileSync(owedPath, `{"version":1,"origins":[${future},"${ORIGIN}"]}`)
+    const next = open(userData)
+    expect(await serviceOf(next, userData).releaseLeftovers()).toEqual([ORIGIN])
+    expect(await next.bundles.holdsFiles(ORIGIN)).toBe(false)
+    expect(readFileSync(owedPath, 'utf8')).toBe(`{"version":1,"origins":[${future}]}`)
+    expect(createReleasesOwed({ userData, log: () => {} }).list()).toEqual([])
+  })
+
   it('is answered as staying, not as stuck, by a Delete, and is not written down as owed', async () => {
     const userData = await leftover()
     const next = open(userData)

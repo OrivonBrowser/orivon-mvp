@@ -110,7 +110,7 @@ export function rawMembers (text: string): RawMember[] | undefined {
 }
 
 /** The text of each element of the list `text` holds. */
-function rawElements (text: string): string[] {
+export function rawElements (text: string): string[] {
   const rows: string[] = []
   let at = 1
   for (;;) {

@@ -149,3 +149,129 @@ describe('what the list says when the file cannot be written', () => {
     expect(owed.list()).toEqual(['https://a.example'])
   })
 })
+
+describe('an entry of the list this build cannot read', () => {
+  /** What a newer build or a hand edit could have left: spaced, numbered and escaped as JSON.stringify never writes it. */
+  const FUTURE = '{ "origin": "https://future.example",  "since": 1.0, "s": "\\u00e9" }'
+  const seed = (userData: string, text: string): void => {
+    mkdirSync(join(userData, 'integrations'), { recursive: true })
+    writeFileSync(fileOf(userData), text)
+  }
+  const textOf = (userData: string): string => readFileSync(fileOf(userData), 'utf8')
+
+  it('is in the file byte for byte after the readable site next to it is settled and saved', () => {
+    const userData = folder()
+    seed(userData, `{"version":1,"origins":["https://a.example",${FUTURE}]}`)
+    const owed = createReleasesOwed({ userData, log: () => {} })
+    expect(owed.list()).toEqual(['https://a.example'])
+    expect(owed.drop('https://a.example')).toBe(true)
+    expect(textOf(userData)).toContain(FUTURE)
+    expect(owed.list()).toEqual([])
+    expect(createReleasesOwed({ userData, log: () => {} }).list()).toEqual([])
+    expect(textOf(userData)).toContain(FUTURE)
+  })
+
+  it('keeps its place among the readable entries as sites are added and settled', () => {
+    const userData = folder()
+    seed(userData, `{"version":1,"origins":["https://a.example",${FUTURE},"https://b.example"]}`)
+    const owed = createReleasesOwed({ userData, log: () => {} })
+    owed.add('https://c.example')
+    expect(JSON.parse(textOf(userData)).origins).toEqual(['https://a.example', JSON.parse(FUTURE), 'https://b.example', 'https://c.example'])
+    owed.drop('https://a.example')
+    expect(JSON.parse(textOf(userData)).origins).toEqual([JSON.parse(FUTURE), 'https://b.example', 'https://c.example'])
+    owed.drop('https://b.example')
+    expect(JSON.parse(textOf(userData)).origins).toEqual([JSON.parse(FUTURE), 'https://c.example'])
+  })
+
+  it('keeps every value that is no site this build reads, a number, a null, a text with no room for it and a repeat of none', () => {
+    const userData = folder()
+    const long = JSON.stringify('x'.repeat(5000))
+    seed(userData, `{"version":1,"origins":[7,null,${long},"https://a.example","https://a.example"]}`)
+    const owed = createReleasesOwed({ userData, log: () => {} })
+    expect(owed.list()).toEqual(['https://a.example'])
+    owed.add('https://b.example')
+    expect(textOf(userData)).toBe(`{"version":1,"origins":[7,null,${long},"https://a.example","https://b.example"]}`)
+  })
+
+  it('keeps the entries past the room it has, which are not read', () => {
+    const userData = folder()
+    const sites = Array.from({ length: 502 }, (_, index) => `https://site${String(index)}.example`)
+    seed(userData, JSON.stringify({ version: 1, origins: sites }))
+    const owed = createReleasesOwed({ userData, log: () => {} })
+    expect(owed.list()).toEqual(sites.slice(0, 500))
+    owed.drop('https://site0.example')
+    expect((JSON.parse(textOf(userData)) as { origins: string[] }).origins).toEqual([...sites.slice(1, 500), ...sites.slice(500)])
+    expect(owed.list()).not.toContain(sites[501])
+  })
+
+  it('keeps the members of the file it does not know', () => {
+    const userData = folder()
+    seed(userData, '{"version":1,  "future": {"n": 1.0}, "origins":["https://a.example"], "other":[1,2]}')
+    const owed = createReleasesOwed({ userData, log: () => {} })
+    owed.add('https://b.example')
+    expect(textOf(userData)).toBe('{"version":1,"origins":["https://a.example","https://b.example"],"future":{"n": 1.0},"other":[1,2]}')
+  })
+
+  it('is not listed, so a start does not release it and the sites read beside it are still released', () => {
+    const userData = folder()
+    seed(userData, `{"version":1,"origins":[${FUTURE},"https://a.example"]}`)
+    const owed = createReleasesOwed({ userData, log: () => {} })
+    expect(owed.list()).toEqual(['https://a.example'])
+    expect(owed.drop('https://future.example')).toBe(true)
+    expect(textOf(userData)).toContain(FUTURE)
+  })
+
+  it('is said once in the log', () => {
+    const userData = folder()
+    seed(userData, `{"version":1,"origins":[${FUTURE},7]}`)
+    const lines: string[] = []
+    createReleasesOwed({ userData, log: (line) => { lines.push(line) } })
+    expect(lines).toEqual([expect.stringContaining('2 entries of the releases owed cannot be read')])
+  })
+})
+
+describe('a releases-owed.json that is not usable as a whole', () => {
+  const seed = (userData: string, text: string): void => {
+    mkdirSync(join(userData, 'integrations'), { recursive: true })
+    writeFileSync(fileOf(userData), text)
+  }
+
+  it.each([
+    ['is not JSON', '{ not json'],
+    ['is of another version', '{"version":2,"origins":["https://a.example"]}'],
+    ['holds no list of origins', '{"version":1,"origins":{"https://a.example":1}}'],
+    ['holds only its version', '{"version":1}']
+  ])('is copied beside itself when it %s, read as empty and written over', (_what, text) => {
+    const userData = folder()
+    seed(userData, text)
+    const owed = createReleasesOwed({ userData, log: () => {} })
+    expect(owed.list()).toEqual([])
+    expect(owed.add('https://b.example')).toBe(true)
+    expect(readFileSync(`${fileOf(userData)}.corrupt`, 'utf8')).toBe(text)
+    expect(JSON.parse(readFileSync(fileOf(userData), 'utf8'))).toEqual({ version: 1, origins: ['https://b.example'] })
+  })
+
+  it('is not written over when no copy could be made, and no site is said to be owed', () => {
+    const userData = folder()
+    const text = '{"version":1,"origins":"https://a.example"}'
+    seed(userData, text)
+    mkdirSync(`${fileOf(userData)}.corrupt`)
+    const lines: string[] = []
+    const owed = createReleasesOwed({ userData, log: (line) => { lines.push(line) } })
+    expect(owed.add('https://b.example')).toBe(false)
+    expect(owed.list()).toEqual([])
+    expect(owed.drop('https://a.example')).toBe(true)
+    expect(readFileSync(fileOf(userData), 'utf8')).toBe(text)
+    expect(vi.mocked(writeFileAtomic)).not.toHaveBeenCalled()
+    expect(lines.join('\n')).toContain('not written over')
+  })
+
+  it('is not written over when it is too large to read', () => {
+    const userData = folder()
+    const text = JSON.stringify({ version: 1, origins: ['https://a.example'], padding: 'x'.repeat(9 * 1024 * 1024) })
+    seed(userData, text)
+    const owed = createReleasesOwed({ userData, log: () => {} })
+    expect(owed.add('https://b.example')).toBe(false)
+    expect(readFileSync(fileOf(userData), 'utf8')).toBe(text)
+  })
+})
