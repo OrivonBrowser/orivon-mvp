@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { publishLibraries } from '../registry.js'
 import type { Subsystem } from '../registry.js'
 import { createLibraryStore } from './library-store.js'
+import { hashesNamedByIntegrations } from './named-by-integrations.js'
 
 export const LIBRARIES_DIR = 'libraries'
 
@@ -13,10 +14,12 @@ export const librariesSubsystem: Subsystem = {
   name: 'libraries',
   afterReady: (ctx) => {
     if (ctx.privateSession) return
+    const userData = ctx.app.getPath('userData')
     publishLibraries(ctx, createLibraryStore({
-      root: join(ctx.app.getPath('userData'), LIBRARIES_DIR),
+      root: join(userData, LIBRARIES_DIR),
       now: () => Date.now(),
-      log: (message) => { console.warn(message) }
+      log: (message) => { console.warn(message) },
+      named: () => hashesNamedByIntegrations(userData)
     }))
   }
 }

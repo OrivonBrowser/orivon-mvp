@@ -1,26 +1,21 @@
 // The shared copies of libraries on this computer: `<root>/<sha256>.wasm` for each, and `<root>/index.json` saying what each
-// is called, how long it is, when it was first kept and which sites use it. A copy is addressed by its hash and nothing
-// else, and only bytes that hash to the hash asked for are ever kept, so a copy cannot be anything but the module a site
-// declared. The store is a cache: removing a copy costs the sites that used it a download, never a failure.
+// is called, how long it is, when it was first kept and which sites use it (`library-index.ts` reads and writes it). A copy is addressed by
+// its hash and nothing else, and only bytes that hash to the hash asked for are ever kept, so a copy cannot be anything but the module a site
+// declared. The store is a cache: removing a copy costs the sites that used it a download, never a failure. It removes no file it cannot account
+// for: an index it cannot read as a whole is left as it is and nothing is swept, and a copy that an entry kept as written, or a record of the
+// integrations, may name is spared.
 import { createHash } from 'node:crypto'
-import { mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs'
+import { mkdirSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs'
 import { open } from 'node:fs/promises'
 import { join } from 'node:path'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
-import { LIBRARY_ID_PATTERN, SHA256_PATTERN } from '../../libraries/library-ref.js'
 import type { LibraryRef } from '../../libraries/library-ref.js'
 import { openFile } from '../../loader/cache/node-storage.js'
 import type { OpenedAsset } from '../../loader/cache/storage.js'
+import { INDEX_FILE, MAX_LIBRARIES, MAX_LIBRARY_BYTES, MAX_USED_BY, composeIndex, readIndex } from './library-index.js'
+import type { LoadedIndex } from './library-index.js'
 
-/** The largest module kept. */
-export const MAX_LIBRARY_BYTES = 64 * 1024 * 1024
-/** The most copies kept; past it a site brings its own and nothing is stored. */
-export const MAX_LIBRARIES = 256
-/** The most sites recorded as using one copy. */
-const MAX_USED_BY = 256
-const MAX_INDEX_BYTES = 4 * 1024 * 1024
-const INDEX_FILE = 'index.json'
-const INDEX_VERSION = 1
+export { MAX_LIBRARIES, MAX_LIBRARY_BYTES }
 
 /** One kept copy, as the index records it. */
 export interface LibraryRecord {
@@ -44,6 +39,7 @@ export interface ByteSource {
 export type KeepResult =
   /** `stored` is false when the copy was held already, and only this use was recorded. */
   | { readonly ok: true, readonly stored: boolean }
+  /** `failed` is also the answer while the index cannot be read as a whole: nothing is written then. */
   | { readonly ok: false, readonly reason: 'hash-mismatch' | 'not-wasm' | 'too-large' | 'store-full' | 'failed' }
 
 export interface LibraryStore {
@@ -68,49 +64,51 @@ export interface LibraryStoreOptions {
   readonly root: string
   readonly now: () => number
   readonly log?: (message: string) => void
+  /**
+   * The hashes the integrations' own records write, whose copies are not stray; undefined when they cannot be told, and then no copy is swept. Without it
+   * they cannot be told. Asked once, and only when the sweep has a copy to judge that nothing else names.
+   */
+  readonly named?: () => ReadonlySet<string> | undefined
 }
 
-const isWord = (value: unknown, max: number): value is string => typeof value === 'string' && value.length > 0 && value.length <= max
+const COPY_FILE = /^([0-9a-f]{64})\.wasm$/
 
-function recordOf (raw: unknown): LibraryRecord | undefined {
-  if (typeof raw !== 'object' || raw === null) return undefined
-  const row = raw as Partial<Record<keyof LibraryRecord, unknown>>
-  const { id, version, sha256, bytes, firstFetchMs, usedBy } = row
-  if (!isWord(id, 44) || !isWord(version, 64) || !LIBRARY_ID_PATTERN.test(`${id}@${version}`)) return undefined
-  if (typeof sha256 !== 'string' || !SHA256_PATTERN.test(sha256)) return undefined
-  if (typeof bytes !== 'number' || !Number.isInteger(bytes) || bytes < 0 || bytes > MAX_LIBRARY_BYTES) return undefined
-  if (typeof firstFetchMs !== 'number' || !Number.isFinite(firstFetchMs)) return undefined
-  if (!Array.isArray(usedBy) || usedBy.length > MAX_USED_BY || !usedBy.every((origin) => isWord(origin, 2048))) return undefined
-  return { id, version, sha256, bytes, firstFetchMs, usedBy: [...new Set(usedBy as string[])] }
-}
-
-function readIndex (root: string, log: (message: string) => void): LibraryRecord[] {
-  const path = join(root, INDEX_FILE)
-  try {
-    if (statSync(path).size > MAX_INDEX_BYTES) {
-      log('[libraries] the index is too large to read')
-      return []
-    }
-    const parsed = JSON.parse(readFileSync(path, 'utf8')) as { readonly version?: unknown, readonly libraries?: unknown }
-    if (parsed.version !== INDEX_VERSION || !Array.isArray(parsed.libraries)) return []
-    const rows = new Map<string, LibraryRecord>()
-    for (const raw of parsed.libraries) {
-      const record = recordOf(raw)
-      if (record !== undefined && !rows.has(record.sha256) && rows.size < MAX_LIBRARIES) rows.set(record.sha256, record)
-    }
-    return [...rows.values()]
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') log(`[libraries] the index could not be read: ${String(error)}`)
-    return []
+/**
+ * Removes half-written files and copies nothing names, which only a crash leaves behind. A copy is judged against an index that was read: with none read,
+ * nothing is removed. A copy a readable entry names stays; so does one a kept entry writes the hash of, and one a record of the integrations writes.
+ * While a kept entry writes no hash it may name any copy, and while the integrations' records cannot be told they may, so then every copy stays.
+ */
+function sweep (root: string, index: LoadedIndex, named: LibraryStoreOptions['named'], log: (message: string) => void): void {
+  const files = readdirSync(root)
+  const copies = files.flatMap((name) => COPY_FILE.exec(name)?.[1] ?? [])
+  if (index.state === 'unreadable') {
+    if (copies.length > 0) log(`[libraries] the index could not be read as a whole; copies left in place: ${String(copies.length)}, and nothing is written`)
+    return
   }
-}
-
-/** Removes half-written files and copies the index does not name, which only a crash leaves behind. */
-function sweep (root: string, held: ReadonlySet<string>): void {
-  for (const name of readdirSync(root)) {
-    const copy = /^([0-9a-f]{64})\.wasm$/.exec(name)
-    if (name.endsWith('.tmp') || (copy?.[1] !== undefined && !held.has(copy[1]))) rmSync(join(root, name), { force: true })
+  const held = new Set(index.records.map((record) => record.sha256))
+  const byEntry = new Set(index.layout.kept.flatMap((entry) => entry.hashes))
+  const unjudged = index.state === 'absent' || index.layout.kept.some((entry) => entry.hashes.length === 0)
+  let integrations: ReadonlySet<string> | undefined
+  let asked = false
+  const spared = { entry: 0, integration: 0, doubt: 0 }
+  for (const name of files) {
+    if (name.endsWith('.tmp')) {
+      rmSync(join(root, name), { force: true })
+      continue
+    }
+    const sha256 = COPY_FILE.exec(name)?.[1]
+    if (sha256 === undefined || held.has(sha256)) continue
+    if (byEntry.has(sha256)) spared.entry += 1
+    else if (unjudged) spared.doubt += 1
+    else {
+      if (!asked) { integrations = named?.(); asked = true }
+      if (integrations === undefined) spared.doubt += 1
+      else if (integrations.has(sha256)) spared.integration += 1
+      else rmSync(join(root, name), { force: true })
+    }
   }
+  const total = spared.entry + spared.integration + spared.doubt
+  if (total > 0) log(`[libraries] copies left in place that no readable entry names: ${String(total)} (named by a kept entry: ${String(spared.entry)}, by an integration record: ${String(spared.integration)}, spared by doubt: ${String(spared.doubt)})`)
 }
 
 type Written = { readonly ok: true } | { readonly ok: false, readonly reason: 'hash-mismatch' | 'not-wasm' | 'failed' }
@@ -163,12 +161,24 @@ export function createLibraryStore (options: LibraryStoreOptions): LibraryStore 
   const { root, now } = options
   const log = options.log ?? (() => {})
   mkdirSync(root, { recursive: true, mode: 0o700 })
-  const records = new Map<string, LibraryRecord>(readIndex(root, log).map((record) => [record.sha256, record]))
-  sweep(root, new Set(records.keys()))
+  const index = readIndex(root, log)
+  const records = new Map<string, LibraryRecord>(index.records.map((record) => [record.sha256, record]))
+  sweep(root, index, options.named, log)
+  /** An index that is not one this build can use as a whole is never written. */
+  const blocked = index.state === 'unreadable'
+  /** The copies the entries kept as written may name: the files of a removed entry stay while one does. */
+  const keptNames = new Set(index.layout.kept.flatMap((entry) => entry.hashes))
+  let layout = index.layout
 
   const fileOf = (sha256: string): string => join(root, `${sha256}.wasm`)
   const persist = (): void => {
-    writeFileAtomic(join(root, INDEX_FILE), JSON.stringify({ version: INDEX_VERSION, libraries: [...records.values()] }), 0o600)
+    if (blocked) throw new Error('the index could not be read and is not written over')
+    const composed = composeIndex([...records.values()], layout)
+    writeFileAtomic(join(root, INDEX_FILE), composed.text, 0o600)
+    layout = composed.layout
+  }
+  const dropFile = (sha256: string): void => {
+    if (!keptNames.has(sha256)) rmSync(fileOf(sha256), { force: true })
   }
   /** One change at a time, so two sites keeping the same copy at once write it once and both are recorded. */
   let queue: Promise<unknown> = Promise.resolve()
@@ -203,6 +213,7 @@ export function createLibraryStore (options: LibraryStoreOptions): LibraryStore 
       return record !== undefined && intact(record) ? fileOf(sha256) : undefined
     },
     keep: async (ref, origin, source) => await turn(async () => {
+      if (blocked) return { ok: false, reason: 'failed' }
       const held = records.get(ref.sha256)
       if (held !== undefined && intact(held)) {
         const used = withUse(held, origin)
@@ -213,7 +224,7 @@ export function createLibraryStore (options: LibraryStoreOptions): LibraryStore 
         return { ok: true, stored: false }
       }
       if (source.byteLength > MAX_LIBRARY_BYTES) return { ok: false, reason: 'too-large' }
-      if (held === undefined && records.size >= MAX_LIBRARIES) return { ok: false, reason: 'store-full' }
+      if (held === undefined && records.size + layout.kept.length >= MAX_LIBRARIES) return { ok: false, reason: 'store-full' }
       const written = await writeVerified(fileOf(ref.sha256), ref.sha256, source)
       if (!written.ok) return written
       records.set(ref.sha256, withUse({ id: ref.id, version: ref.version, sha256: ref.sha256, bytes: source.byteLength, firstFetchMs: held?.firstFetchMs ?? now(), usedBy: held?.usedBy ?? [] }, origin))
@@ -231,7 +242,7 @@ export function createLibraryStore (options: LibraryStoreOptions): LibraryStore 
     list: () => [...records.values()].sort((a, b) => a.firstFetchMs - b.firstFetchMs || (a.id < b.id ? -1 : 1)),
     remove: async (sha256) => await turn(async () => {
       if (!records.delete(sha256)) return false
-      rmSync(fileOf(sha256), { force: true })
+      dropFile(sha256)
       persist()
       return true
     }),
@@ -242,7 +253,7 @@ export function createLibraryStore (options: LibraryStoreOptions): LibraryStore 
         const usedBy = record.usedBy.filter((each) => each !== origin)
         if (usedBy.length === 0) {
           records.delete(sha256)
-          rmSync(fileOf(sha256), { force: true })
+          dropFile(sha256)
         } else records.set(sha256, { ...record, usedBy })
         changed = true
       }

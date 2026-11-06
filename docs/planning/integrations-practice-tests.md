@@ -5479,3 +5479,18 @@ PT-FX-90-4  A file of Lightning swaps or of site connections that the browser ca
   Evidence:  The report entry and the text of the file after step 4, on each system
   Status:    open
 ````
+
+### FX-97 The shared-library index never removes a file it cannot account for
+
+````
+PT-FX-97-1  The shared copies of libraries are still on disk, and the index is not changed, after the browser starts with an index it cannot read, on Windows and macOS
+  Added:     2026-11-06, FX-97, branch wip/int-FX-97
+  Check:     With the index of the shared libraries replaced by one of another version, starting the browser removes none of the copies beside it, writes nothing over the index, and a site that declares the library still loads from its own file.
+  Why here:  The unit tests start the store over a temporary folder; only a real profile on each system, started twice, shows the copies still in the folder after a start that used to sweep them, and that a pinned site loads while the store holds nothing.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; the library-a site of test/apps/integrations served from the fixture gateway of test/apps/ipfs-gateway/gateway.mjs, pinned once by visiting it and answering Grant all, then the browser quit. In the profile's libraries folder there is one .wasm file named by its hash and an index.json; change the number after "version" in index.json from 1 to 2 and keep a copy of the file.
+  Steps:     1. Start the browser and open orivon://integrations, Libraries. 2. Open ipfs://<library-a root>. 3. Quit the browser and list the libraries folder. 4. Compare index.json with the copy. 5. Put the number back to 1 and start the browser, open Libraries again.
+  Expected:  Step 1: the list is empty. Step 2: the page title reads "library ok 42 <hash>". Step 3: the .wasm file is there with its size, and beside the index there is an index.json.corrupt. Step 4: index.json is the same as the copy. Step 5: the list shows the library with the site that uses it.
+  Failure:   The .wasm file gone in step 3: the sweep took the copies of an index it could not read, and every integration that runs one would have to fetch it again. A new index.json in step 4: the browser wrote over a file it could not read. The title missing in step 2: a site could not load while the store held nothing.
+  Evidence:  The listing of the libraries folder before step 1 and after step 3, and a screenshot of the Libraries list in steps 1 and 5, on each system
+  Status:    open
+````

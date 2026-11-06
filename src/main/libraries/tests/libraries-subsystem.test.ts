@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -27,6 +27,21 @@ describe('the libraries subsystem', () => {
     expect(published.stores).toHaveLength(1)
     expect(typeof (published.stores[0] as LibraryStore).open).toBe('function')
     expect(existsSync(join(userData, LIBRARIES_DIR))).toBe(true)
+  })
+
+  it('sweeps a copy nothing names, and spares one that a record of the integrations writes the hash of', async () => {
+    const root = join(userData, LIBRARIES_DIR)
+    const named = 'a1'.repeat(32)
+    const stray = 'b2'.repeat(32)
+    mkdirSync(root, { recursive: true })
+    mkdirSync(join(userData, 'integrations'))
+    writeFileSync(join(root, 'index.json'), '{"version":1,"libraries":[]}')
+    writeFileSync(join(root, `${named}.wasm`), 'a module')
+    writeFileSync(join(root, `${stray}.wasm`), 'a module')
+    writeFileSync(join(userData, 'integrations', 'installed.json'), `{"version":9,"rows":[{"declaration":{"hash":"${named}"}}]}`)
+    await librariesSubsystem.afterReady?.(contextOf(false))
+    expect(existsSync(join(root, `${named}.wasm`))).toBe(true)
+    expect(existsSync(join(root, `${stray}.wasm`))).toBe(false)
   })
 
   it('publishes nothing and leaves no folder behind in a private session', async () => {

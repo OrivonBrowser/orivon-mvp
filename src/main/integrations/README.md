@@ -319,7 +319,13 @@ integration a kept row or record names, and a Delete does not forget its code gr
 Known limit: only the keys of the record itself are kept. A record's nested objects (a grant item, a use, the conformance run) are rebuilt from the fields
 this build knows, so a key a newer build added inside one is lost at the first change of that record that is written.
 
-**Stores under `src/main` that still erase what they cannot read on the next save.** Each is an open item; none is changed by the two stores above.
+**The index of the shared libraries is kept by the same rules.** `libraries/library-index.ts` reads `libraries/index.json` with `readStoredFile` and keeps an entry it
+cannot read, the keys of an entry it can read that it does not know and the members of the file it does not know, through every save, with the scan and the placement
+of `unread-rows.ts` (`itemTexts`, `unknownMembers`, `placeKept`). A kept entry counts against the 256 copies. A file that is not an index of this version is copied beside itself and never
+written over, and the store then keeps nothing and sweeps nothing. The sweep removes a `<sha256>.wasm` only when no readable entry, no kept entry and no record of the
+integrations (the text of `installed.json` and `grants.json` and of their `.corrupt` copies) writes its hash; in doubt it keeps the file. `libraries/README.md` has the rest.
+
+**Stores under `src/main` that still erase what they cannot read on the next save.** Each is an open item; none is changed by the stores above.
 The list is what was read, not every store: the stores under "Not yet read" were not checked.
 `file:line` is where the item is dropped on load and where the file is written whole; "aside" says whether a file that cannot be read as a whole is
 copied or renamed beside itself first. A store that keeps a copy of what it drops, or keeps it in the file, is not listed.
@@ -331,7 +337,6 @@ copied or renamed beside itself first. A store that keeps a copy of what it drop
 | `payments/payment-rules-store.ts` (a payment rule) | `:79-82`, `:74` / `:121` | a rule that does not hold, or all of them when `rules` is not an object. Aside: copied (`:111`) |
 | `wallet/account-key-pins.ts` (the keys pinned for an installed Account) | `:76-78`, `pinsOf :86-89` / `:142` | a principal's pins that do not parse or lie past the cap; the Account then answers a new key as a first one. Aside: renamed (`:126`) |
 | `wallet/account-specific-grant.ts` (an Account (specific) grant) | `:137`, `trim :143` / `:114` | a grant that does not hold or lies past the cap; a file that cannot be parsed starts empty and is written over, with no copy (`:128-141`) |
-| `libraries/library-store.ts` (the index of shared libraries) | `:95-99` / `:171`, `sweep :112` | an index of another version reads as empty, and the sweep removes every `<sha256>.wasm` beside it: the files go, not only the records. No copy |
 | `integrations/on-the-fly-choices.ts` (a remembered choice) | `:103-109` / `:84` | a choice that does not hold, or the file of another version; no copy |
 | `integrations/update-kept.ts` (a version turned down) | `:38` / `:51` | a version turned down; the person is asked again. Aside: copied (`:34`) |
 | `integrations/releases-owed.ts` (a site owed a release) | `:41` / `:54` | a site owed a release; its leftovers stay until another release. Aside: copied (`:37`) |
