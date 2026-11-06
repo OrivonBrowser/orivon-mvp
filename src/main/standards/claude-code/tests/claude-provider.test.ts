@@ -1,0 +1,270 @@
+import { readdirSync } from 'node:fs'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { createCallLedger } from '../../model-providers/call-ledger.js'
+import { failureError } from '../../model-providers/failure-kinds.js'
+import { createModelHealth } from '../../model-providers/model-health.js'
+import { createClaudeProvider } from '../claude-provider.js'
+import { launchArguments } from '../launch-args.js'
+import { CLAUDE_CODE_ID, CLAUDE_METER_OVERHEAD, CLAUDE_MODELS, KILL_GRACE_MS, MAX_INSTRUCTIONS_CHARS } from '../limits.js'
+import { createSessionManager } from '../session-manager.js'
+import type { SessionManager } from '../session-manager.js'
+import { TIME_TOOL, alive, assistant, context, fixtureRun, read, request, toolResult, until, user } from './fixture-support.js'
+import type { FixtureRun } from './fixture-support.js'
+
+let run: FixtureRun
+let manager: SessionManager
+let ledger: ReturnType<typeof createCallLedger>
+let health: ReturnType<typeof createModelHealth>
+let provider: ReturnType<typeof createClaudeProvider>
+let caller = 'site:https://one.eth'
+
+function build (over: { program?: () => Promise<never> } = {}): void {
+  ledger = createCallLedger({ now: Date.now })
+  health = createModelHealth(Date.now)
+  manager = createSessionManager({ program: over.program ?? (async () => run.program), env: () => ({ HOME: '/home/person', PATH: '/usr/bin' }), workDir: run.workDir, now: Date.now })
+  provider = createClaudeProvider({ manager, ledger, health, partiesOf: () => ({ caller }), now: Date.now })
+}
+
+const respond = async (req: ReturnType<typeof request>, ctx = context()): Promise<ReturnType<typeof read>> => await read(await provider.call('LLM_0_1', 'respond', [req], ctx))
+
+beforeEach(() => { run = fixtureRun(); caller = 'site:https://one.eth'; build() })
+afterEach(async () => {
+  await manager.endAll()
+  run.remove()
+})
+
+describe('an answer', () => {
+  it('streams the program\'s text as items in order, then the usage, and ends with the stop and the same usage', async () => {
+    const answer = await respond(request([user('script:plain')]))
+    expect(answer.error).toBeUndefined()
+    expect(answer.items.filter((item) => item.type === 'text')).toEqual([{ type: 'text', text: 'Hello' }, { type: 'text', text: ', ' }, { type: 'text', text: 'world' }])
+    expect(answer.items.at(-1)).toMatchObject({ type: 'usage', usage: { inputTokens: 10, outputTokens: 4 } })
+    expect(answer.final).toEqual({ stopReason: 'end', usage: { inputTokens: 10, outputTokens: 4 } })
+  })
+
+  it('starts the program with the fixed flags, the allowed environment, a private folder to work in and a file that names the bridge', async () => {
+    await respond(request([user('script:plain')], { model: 'sonnet', tools: [TIME_TOOL] }))
+    const [start, ...others] = run.starts()
+    expect(others).toEqual([])
+    expect(start?.args).toEqual(launchArguments({ model: 'sonnet', instructions: 'Answer briefly.', bridgeConfigPath: start?.args[start.args.indexOf('--mcp-config') + 1] ?? '', toolNames: ['get_time'] }))
+    expect(start?.envNames).toEqual(['HOME', 'PATH'])
+    expect(start?.cwd).toContain(run.workDir)
+    expect(start?.bridge.url).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/mcp$/)
+    expect(start?.bridge.authorized).toBe(true)
+    if (process.platform !== 'win32') expect(start?.configMode).toBe(0o600)
+  })
+
+  it('leaves nothing behind for a call with no conversation: no process, no folder, no session', async () => {
+    await respond(request([user('script:plain')]))
+    const pid = run.starts()[0]?.pid ?? 0
+    expect(await until(() => !alive(pid))).toBe(true)
+    expect(manager.open()).toBe(0)
+    expect(readdirSync(run.workDir)).toEqual([])
+  })
+
+  it('records the call without its content, and tells the health it was answered', async () => {
+    await respond(request([user('script:plain')]))
+    expect(ledger.entries()).toEqual([expect.objectContaining({ provider: CLAUDE_CODE_ID, model: 'haiku', caller: 'site:https://one.eth', destination: 'https://api.anthropic.com', outcome: 'end', inputTokens: 10, outputTokens: 4 })])
+    expect(JSON.stringify(ledger.entries())).not.toMatch(/script:plain|Hello|Answer briefly/)
+    expect(health.stateOf(CLAUDE_CODE_ID)).toBe('connected')
+  })
+
+  it('says what each call is counted for besides its request, for a budget that is not told what the call used', () => {
+    expect(provider.meterOverhead).toBe(CLAUDE_METER_OVERHEAD)
+  })
+
+  it('cuts an answer that passes the output its request allows, ends the program as a cancel does, and counts the input the program read and the bytes written as the output', async () => {
+    const answer = await respond(request([user('script:long:100')], { maxOutputTokens: 20 }))
+    expect(answer.error).toBeUndefined()
+    expect(answer.items.filter((item) => item.type === 'text')).toHaveLength(6)
+    expect(answer.final).toEqual({ stopReason: 'length', usage: { inputTokens: 10, outputTokens: 60 } })
+    const pid = run.starts()[0]?.pid ?? 0
+    expect(await until(() => !alive(pid))).toBe(true)
+    expect(manager.open()).toBe(0)
+    expect(ledger.entries()).toEqual([expect.objectContaining({ outcome: 'length', inputTokens: 10, outputTokens: 60 })])
+    expect(health.stateOf(CLAUDE_CODE_ID)).toBe('connected')
+  })
+
+  it('cuts an answer of a request that names no limit at the standard\'s default of 8,192 tokens', async () => {
+    const answer = await respond(request([user('script:long:3000')]))
+    expect(answer.final).toMatchObject({ stopReason: 'length', usage: { inputTokens: 10 } })
+    expect(answer.final?.usage.outputTokens, 'the bytes seen when the answer was cut at 8,192 tokens of three bytes').toBeGreaterThanOrEqual(8192 * 3)
+    expect(answer.final?.usage.outputTokens).toBeLessThan(8192 * 3 + 100)
+    expect(answer.items.filter((item) => item.type === 'text').length).toBeLessThan(3000)
+  })
+
+  it('lists the models it offers, each able to call tools', async () => {
+    expect(await provider.call('LLM_0_1', 'models', [], context())).toEqual(CLAUDE_MODELS)
+    expect(provider).toMatchObject({ id: CLAUDE_CODE_ID, billing: 'subscription', codes: ['LLM_0_1'] })
+  })
+})
+
+describe('a request that breaks the rules of the code', () => {
+  it('is invalid before any program is started: an empty conversation, one that ends on the assistant, instructions too long, an image, a model it does not list', async () => {
+    const cases: Array<[ReturnType<typeof request>, string]> = [
+      [request([]), 'invalid'],
+      [request([user('hi'), assistant({ type: 'text', text: 'hello' })]), 'invalid'],
+      [request([user('hi')], { instructions: 'x'.repeat(MAX_INSTRUCTIONS_CHARS + 1) }), 'invalid'],
+      [request([{ role: 'user', parts: [{ type: 'image', mediaType: 'image/png', data: new Uint8Array([1]) }] }]), 'invalid'],
+      [request([user('hi')], { model: 'gpt-9' }), 'unavailable']
+    ]
+    for (const [req, code] of cases) expect((await respond(req)).error?.code).toBe(code)
+    expect(run.starts()).toEqual([])
+  })
+})
+
+describe('a tool call across two calls of respond', () => {
+  it('ends the first answer with the stop tool and the call, and the second call of the conversation answers the waiting call in the same program', async () => {
+    const first = await respond(request([user('script:tool')], { conversationId: 'c1', tools: [TIME_TOOL] }))
+    const call = first.items.find((item) => item.type === 'toolCall')
+    expect(call).toMatchObject({ type: 'toolCall', name: 'get_time', arguments: '{"query":"time"}' })
+    expect(first.items.filter((item) => item.type === 'text')).toEqual([{ type: 'text', text: 'Calling the tool.' }])
+    expect(first.final).toEqual({ stopReason: 'tool', usage: { inputTokens: 17, outputTokens: 6, cachedInputTokens: 7 } })
+    expect(manager.open()).toBe(1)
+    const pid = run.starts()[0]?.pid ?? 0
+    expect(alive(pid)).toBe(true)
+
+    const second = await respond(request([user('script:tool'), assistant({ type: 'text', text: 'Calling the tool.' }, { type: 'toolCall', id: call?.id ?? '', name: 'get_time', arguments: '{}' }), toolResult(call?.id ?? '', 'noon')], { conversationId: 'c1', tools: [TIME_TOOL] }))
+    expect(second.error).toBeUndefined()
+    expect(second.items.filter((item) => item.type === 'text')).toEqual([{ type: 'text', text: 'The tools said: noon' }])
+    expect(second.final).toEqual({ stopReason: 'end', usage: { inputTokens: 10, outputTokens: 4 } })
+    expect(ledger.entries().map(({ inputTokens, outputTokens }) => [inputTokens, outputTokens]), 'each call is counted by what its own messages used').toEqual([[17, 6], [10, 4]])
+    expect(run.starts(), 'one program served both').toHaveLength(1)
+    expect(alive(pid)).toBe(true)
+    expect(manager.open()).toBe(1)
+  })
+
+  it('offers each of two calls made together, and takes both results', async () => {
+    const first = await respond(request([user('script:two-tools')], { conversationId: 'c2', tools: [TIME_TOOL] }))
+    const calls = first.items.filter((item) => item.type === 'toolCall')
+    expect(calls).toHaveLength(2)
+    expect(new Set(calls.map((item) => item.id)).size).toBe(2)
+    const second = await respond(request([user('script:two-tools'), assistant(...calls.map((item) => ({ type: 'toolCall' as const, id: item.id ?? '', name: 'get_time', arguments: '{}' }))), toolResult(calls[0]?.id ?? '', 'one'), toolResult(calls[1]?.id ?? '', 'two')], { conversationId: 'c2', tools: [TIME_TOOL] }))
+    expect(second.items.filter((item) => item.type === 'text')).toEqual([{ type: 'text', text: 'The tools said: one | two' }])
+  })
+
+  it('starts the conversation again from a transcript when the call is not what the session holds', async () => {
+    const first = await respond(request([user('script:tool')], { conversationId: 'c3', tools: [TIME_TOOL] }))
+    const id = first.items.find((item) => item.type === 'toolCall')?.id ?? ''
+    const oldPid = run.starts()[0]?.pid ?? 0
+    const changed = await respond(request([user('script:something else'), assistant({ type: 'toolCall', id, name: 'get_time', arguments: '{}' }), toolResult(id, 'noon')], { conversationId: 'c3', tools: [TIME_TOOL] }))
+    expect(changed.items.filter((item) => item.type === 'text')[0]?.text).toContain('This conversation is already under way')
+    expect(run.starts()).toHaveLength(2)
+    expect(await until(() => !alive(oldPid))).toBe(true)
+  })
+
+  it('shares no session between callers that chose the same conversation id', async () => {
+    await respond(request([user('hello')], { conversationId: 'same' }))
+    caller = 'site:https://two.eth'
+    await respond(request([user('hello'), assistant({ type: 'text', text: 'You said: hello' }), user('again')], { conversationId: 'same' }))
+    expect(run.starts()).toHaveLength(2)
+    expect(manager.open()).toBe(2)
+  })
+})
+
+describe('a conversation with an id', () => {
+  const answered = (text: string) => assistant({ type: 'text', text })
+
+  it('goes on in the same program with only the new message, as long as the call holds what the program holds', async () => {
+    const first = await respond(request([user('hello')], { conversationId: 'talk' }))
+    const said = first.items.filter((item) => item.type === 'text').map((item) => item.text).join('')
+    expect(said).toBe('You said: hello')
+    const second = await respond(request([user('hello'), answered(said), user('and then?')], { conversationId: 'talk' }))
+    expect(second.items.filter((item) => item.type === 'text')).toEqual([{ type: 'text', text: 'You said: and then?' }])
+    expect(run.starts()).toHaveLength(1)
+  })
+
+  it('starts another program when the instructions, the model or the tools differ', async () => {
+    await respond(request([user('hello')], { conversationId: 'talk' }))
+    const input = [user('hello'), answered('You said: hello'), user('more')]
+    await respond(request(input, { conversationId: 'talk', instructions: 'Another way.' }))
+    await respond(request(input, { conversationId: 'talk', instructions: 'Another way.', model: 'sonnet' }))
+    await respond(request(input, { conversationId: 'talk', instructions: 'Another way.', model: 'sonnet', tools: [TIME_TOOL] }))
+    expect(run.starts()).toHaveLength(4)
+    expect(manager.open()).toBe(1)
+  })
+
+  it('refuses a second call while the conversation is being answered', async () => {
+    const hanging = await provider.call('LLM_0_1', 'respond', [request([user('script:hang')], { conversationId: 'busy' })], context()) as AsyncGenerator
+    await hanging.next()
+    const second = await respond(request([user('script:plain')], { conversationId: 'busy' }))
+    expect(second.error).toMatchObject({ code: 'unavailable', platformCode: 'rate-limit' })
+    await hanging.return(undefined)
+  })
+})
+
+describe('cancel', () => {
+  it('stops the program and the process it started when the call is cancelled, and says cancelled', async () => {
+    const controller = new AbortController()
+    const stream = await provider.call('LLM_0_1', 'respond', [request([user('script:hang')], { conversationId: 'hang' })], context(controller.signal)) as AsyncGenerator
+    const first = await stream.next()
+    expect(first.value).toEqual({ type: 'text', text: 'Starting' })
+    expect(await until(() => run.grandchild() !== undefined)).toBe(true)
+    const pid = run.starts()[0]?.pid ?? 0
+    const grandchild = run.grandchild() ?? 0
+    expect(alive(pid) && alive(grandchild)).toBe(true)
+    const ending = stream.next()
+    controller.abort()
+    expect(await ending).toMatchObject({ done: true, value: { stopReason: 'cancelled' } })
+    expect(await until(() => !alive(pid) && !alive(grandchild))).toBe(true)
+    expect(manager.open()).toBe(0)
+    expect(ledger.entries().at(-1)).toMatchObject({ outcome: 'cancelled' })
+    expect(health.stateOf(CLAUDE_CODE_ID), 'the person ending a call says nothing against the connection').toBe('connected')
+  })
+
+  it('stops a program that ignores the polite signal, only after the grace', async () => {
+    run.configure({ ignoreTerm: true })
+    const stream = await provider.call('LLM_0_1', 'respond', [request([user('script:hang')], { conversationId: 'stubborn' })], context()) as AsyncGenerator
+    await stream.next()
+    const pid = run.starts()[0]?.pid ?? 0
+    const began = Date.now()
+    await stream.return(undefined)
+    expect(await until(() => !alive(pid))).toBe(true)
+    expect(Date.now() - began, 'the polite signal alone did not do it').toBeGreaterThanOrEqual(KILL_GRACE_MS - 200)
+  }, 20_000)
+
+  it('ends the call with a timeout when its time runs out, and stops the program', async () => {
+    const answer = await respond(request([user('script:hang')], { conversationId: 'slow' }), context(undefined, 1500))
+    expect(answer.error).toMatchObject({ code: 'unavailable', platformCode: 'timeout' })
+    expect(manager.open()).toBe(0)
+    expect(health.conditionOf(CLAUDE_CODE_ID)).toMatchObject({ reason: 'timeout' })
+  })
+})
+
+describe('failures are kinds', () => {
+  it('maps a spent plan to usage-limit, a signed-out program to auth and a crash to connection, and ends the session', async () => {
+    const plan = await respond(request([user('script:plan-limit')], { conversationId: 'f1' }))
+    expect(plan.error).toMatchObject({ code: 'unavailable', platformCode: 'usage-limit' })
+    expect(health.conditionOf(CLAUDE_CODE_ID)).toMatchObject({ state: 'usage-limit', reason: 'usage-limit' })
+    const out = await respond(request([user('script:signed-out')], { conversationId: 'f2' }))
+    expect(out.error).toMatchObject({ platformCode: 'auth' })
+    expect(health.conditionOf(CLAUDE_CODE_ID)).toMatchObject({ state: 'needs-sign-in' })
+    const crash = await respond(request([user('script:crash')], { conversationId: 'f3' }))
+    expect(crash.error).toMatchObject({ platformCode: 'connection' })
+    expect(ledger.entries().map((entry) => entry.outcome)).toEqual(['usage-limit', 'auth', 'connection'])
+    expect(manager.open()).toBe(0)
+    expect((await respond(request([user('script:plain')]))).final).toMatchObject({ stopReason: 'end' })
+    expect(health.stateOf(CLAUDE_CODE_ID)).toBe('connected')
+  })
+
+  it('carries a failure of the checks before a start as the kind the check gave, and starts no program', async () => {
+    build({ program: async () => { throw failureError('auth') } })
+    const answer = await respond(request([user('script:plain')]))
+    expect(answer.error).toMatchObject({ code: 'unavailable', platformCode: 'auth' })
+    expect(run.starts()).toEqual([])
+    expect(ledger.entries().at(-1)).toMatchObject({ outcome: 'auth' })
+  })
+
+  it('refuses a program whose first event does not match what was asked: a key behind the login, or a bridge that did not connect', async () => {
+    run.configure({ apiKeySource: 'ANTHROPIC_API_KEY' })
+    expect((await respond(request([user('script:plain')]))).error).toMatchObject({ platformCode: 'rejected' })
+    run.configure({ bridgeFails: true })
+    expect((await respond(request([user('script:plain')]))).error).toMatchObject({ platformCode: 'rejected' })
+    expect(manager.open()).toBe(0)
+  })
+
+  it('says nothing the program said in the error it throws', async () => {
+    const answer = await respond(request([user('script:plan-limit')]))
+    expect(JSON.stringify(answer.error)).not.toMatch(/resets at|Claude usage limit/)
+  })
+})

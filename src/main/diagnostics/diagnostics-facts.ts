@@ -131,6 +131,19 @@ export interface ModelReading {
   readonly outputTokens: number
   /** For a connection that signs in: `signed-in`, `signed-out` or `unknown` (not read yet). Absent for one that holds a key. */
   readonly signIn?: string
+  /** What a connection to a program on this computer adds: where the program was found (a kind of place, never a path), its version, how its login read, and the sessions it holds. */
+  readonly program?: ProgramReading
+}
+
+/** The state of the program behind a connection that runs one, in fixed words and counts. */
+export interface ProgramReading {
+  readonly pathKind: string
+  readonly version: string
+  readonly login: string
+  readonly plan: string
+  readonly sessions: number
+  /** Requests the program's own tool bridge turned away, by the reason (a fixed word). */
+  readonly bridgeRefused: Readonly<Record<string, number>>
 }
 
 /** The pages the browser read for integrations, as a report states them: counts, fixed words, the websites read and who asked, never an address past the website or a word of a page. */
@@ -350,7 +363,7 @@ export function buildDiagnostics (facts: DiagnosticsFacts, adapter?: AdapterRead
     browser: { ...facts.browser, aiAgent: agentSummary(facts.browser.aiAgent) },
     networks: facts.networks.map(({ id, status, tone, on }) => ({ id, status, tone, on })),
     integrationScores: facts.integrationScores.map(({ row, type, filedBy, outcome, lead, level, at }) => ({ row, type, filedBy, outcome, ...(lead === undefined ? {} : { lead }), ...(level === undefined ? {} : { level }), ...(at === undefined ? {} : { at }) })),
-    models: facts.models.map(({ kind, billing, local, models, state, reason, calls, outcomes, inputTokens, outputTokens, signIn }) => ({ kind, billing, local, models, state, reason, calls, outcomes: { ...outcomes }, inputTokens, outputTokens, ...(signIn === undefined ? {} : { signIn }) })),
+    models: facts.models.map(({ kind, billing, local, models, state, reason, calls, outcomes, inputTokens, outputTokens, signIn, program }) => ({ kind, billing, local, models, state, reason, calls, outcomes: { ...outcomes }, inputTokens, outputTokens, ...(signIn === undefined ? {} : { signIn }), ...(program === undefined ? {} : { program: { pathKind: program.pathKind, version: program.version, login: program.login, plan: program.plan, sessions: program.sessions, bridgeRefused: { ...program.bridgeRefused } } }) })),
     webFetch: { answers: { ...facts.webFetch.answers }, reads: facts.webFetch.reads.map(({ caller, origin, reads, outcomes, bytes }) => ({ caller, origin, reads, outcomes: { ...outcomes }, bytes })) },
     publishScan: publishScanStated(facts.publishScan),
     recentCrashes: newest(facts.crashes, RECENT_CRASHES).map(({ kind, at, process, reason, exitCode }) => ({ kind, at, process, reason, exitCode })),

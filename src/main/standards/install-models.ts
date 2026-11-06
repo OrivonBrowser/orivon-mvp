@@ -23,6 +23,7 @@ import { createModelHealth } from './model-providers/model-health.js'
 import { createModelService } from './model-providers/model-service.js'
 import type { ModelPlaces, ModelService } from './model-providers/model-service.js'
 import { createPiRunner } from './model-providers/pi-bridge.js'
+import { installClaudeCode } from './install-claude-code.js'
 import { createPlanFlow } from './model-providers/plan-flow.js'
 import { createHostIdentity } from './model-providers/plan-host-id.js'
 import { createPlanSessions } from './model-providers/plan-sessions.js'
@@ -92,7 +93,11 @@ export function installModels (ctx: SubsystemContext, standards: StandardsServic
   setTimeout(refresh, REFRESH_FIRST_MS).unref()
   setInterval(refresh, REFRESH_CHECK_MS).unref()
   standards.allowPerRequestFallback(inputs.fallbackToPerRequest)
-  setModelReader(() => service.statuses())
+  const claude = installClaudeCode(ctx, standards, bind, ledger)
+  setModelReader(() => {
+    const own = claude.status()
+    return own === undefined ? service.statuses() : [...service.statuses(), own]
+  })
   publishModels(ctx, service)
   exposeModelsForTests(service, () => ledger.entries())
   return service
