@@ -13,12 +13,16 @@ the items of the code, written in a record that holds no content, and tells the 
 | `guarded-fetch.ts` | the `fetch` the library is given: only the connection's own origin, no redirect, and the status and the first bytes of a refusal kept for the failure map |
 | `pi-bridge.ts` | the one file that imports the library, when a connection is first asked and not before: one provider of its own for each connection, spoken through the adapter of its kind, the request into the library's conversation, the events out, and the library's catalogue of the limits of models |
 | `model-provider.ts` | `createModelProvider`: the `CodeProvider` of one connection, its cancel, its deadline, its health and its record |
-| `connection-kinds.ts` | the kinds of connection (OpenAI, Anthropic, Gemini, xAI, OpenRouter, Ollama, any OpenAI-compatible server) as one table: address, the library's adapter, how the service lists its models, whether a key is needed, how it is paid |
+| `connection-kinds.ts` | the kinds of connection (OpenAI, Anthropic, Gemini, xAI, OpenRouter, Ollama, any OpenAI-compatible server, the ChatGPT plan) as one table: address, the library's adapter, how the service lists its models, whether a key or a sign-in is needed, how it is paid |
 | `connection.ts`, `connection-store.ts` | the description of a connection, the check of an address against its kind, and the small per-profile file that keeps the descriptions and the models each lists |
 | `model-lists.ts` | one service's list of models read into the entries of `models()`: the request each kind makes, the response shapes, the limits and the stated default, and the failure kind of a list that is refused (which is also the check of a new connection); an answer is read up to 4 MiB, and a local server's answer about one model up to 1 MiB, then cancelled and refused |
 | `credential-vault.ts` | the secrets, encrypted by the system keyring and kept as ciphertext in a file of their own |
+| `plan-sign-in.ts`, `plan-host-id.ts`, `plan-flow.ts` | the sign-in with ChatGPT: the service's description, the registration as a dynamic client, the identity of this browser as a key thumbprint, PKCE and the state, the exchange of the code, the check of the identity token, the refresh and the revocation; and the flow that opens the page in a tab and reads the code from the tab's own redirect |
+| `plan-sessions.ts` | the sign-in of each plan connection: its tokens in the vault, an access token that is current, one renewal at a time per connection, and the revocation at removal |
+| `plan-fetch.ts`, `plan-request.ts` | the plan's request: a refused access token renewed once and the request repeated, and the body the route is sent (store off, streamed, none of the fields it rejects, the instructions not as a `system` item) |
+| `plan-connection.ts`, `plan-words.ts` | the plan as a connection (its address, its name, the models it offers) and the sentences the sign-in and the plan's state are shown with, kept in one place |
 | `call-ledger.ts`, `ledger-file.ts` | the record of calls (caller, connection, model, destination origin, tokens, outcome), bounded in size and age, per profile |
-| `model-health.ts` | each connection's state: connected, needs sign-in, usage limit, failing |
+| `model-health.ts` | each connection's state: connected, needs sign-in, usage limit, failing; a spent plan is paused, and asked again only at a spacing or when the person asks |
 | `model-service.ts` | the connections as one service: add (checked first), refresh, remove, list, the row of the registry each one stands as, and what a bug report says of them |
 
 The wiring that is tied to Electron is [`../install-models.ts`](../install-models.ts) and nothing else: the route a request leaves by, the system keyring,
@@ -75,3 +79,34 @@ per-request connection unless the setting `models.fallbackToPerRequest` is on, a
 
 **Nothing is kept in a private session.** The connections and the call record are in memory alone, empty at the start, and the vault keeps a key for the run. A private session has none of the
 profile's connections, and one the person makes there lasts until it closes. Letting a connection of the profile answer a private window is a switch the person turns on for that connection, and it is not built.
+
+**The ChatGPT plan signs in with code of this browser's own.** The library ships a sign-in for this plan that presents another program's client id; it is never registered. `plan-sign-in.ts` registers
+this browser as the service's dynamic client under an identity made of a key thumbprint (the key is made once and kept in the vault), checks the state and the granted scope, and verifies the identity
+token against the service's keys. The plan's tokens are one JSON record in the vault, read only by `plan-sessions.ts`; the record is never shown to the library as a key, and a provider made without the
+sessions refuses with the failure `auth`.
+
+**The sign-in takes its code from the tab, and binds no port.** The redirect the service accepts names `127.0.0.1` on port 1455. The page is opened in an ordinary tab of the person's own session in front
+(`../../shell/redirect-capture.ts`), and the tab's own navigation to that address is stopped before any request leaves for it: a listener on the port is not needed and none is made. Only the main frame
+of the tab that was opened answers; a frame of it that is sent there is stopped and not taken, and another tab is not looked at. The person's own session means a passkey, a single sign-on, a second factor
+and a password manager work as on any site, and the page shows its address. A separate profile for the tab gives none of that and protects nothing: the browser only ever sees the code in the address.
+
+**A renewal is one at a time, and a refresh token that is spent ends the sign-in, not the connection.** The refresh token rotates, so two renewals at once would spend it twice. A caller that comes while one
+runs waits for it; a request the route refused renews only if no renewal has already replaced the token it was refused with, once. A refresh the service answers as spent writes the record again without
+tokens, keeps the client and the account, and the connection is `needs-sign-in` until the person signs in again, which must be as the same account. A service that cannot be reached is a `connection` failure and
+costs the sign-in nothing. A rotated token is held in memory until the vault has taken it.
+
+**The route takes less than the library sends.** `plan-request.ts` is the last word on a body sent to the plan's route: the fields it rejects are removed, nothing is stored, the answer streams, a conversation is never
+continued by a response id, and instructions go in the `instructions` field. It runs in the library's `onPayload` hook, so it does not depend on the library's own guess about which provider it is talking to.
+
+**A spent plan is left alone, and no reset time is guessed.** The route's usage-limit codes, in the status or as the failed event of a stream, mark the connection `usage-limit`, and a plan that is paused sends
+nothing. The route states no time at which the limit lifts, so a request is let through at a spacing of ten minutes, and at once when the person asks. The other codes the route sends for a plan are read as the
+kinds the table in `failure-kinds.ts` names: a plan that is not eligible and a user it cannot validate are `auth`, usage it could not check is `connection`, an unsupported capability or route is `rejected`.
+
+**The models of the plan are the ones this build names.** The route serves `POST /v1/responses` and nothing else, so the account's list cannot be asked for. `plan-connection.ts` names the models; a model
+the account lacks is answered as `model-unavailable`. The list is provisional until a live sign-in confirms it (the practice tests name the check).
+
+**One account is one connection, and a sign-in that is not kept is revoked.** A second sign-in as an account that already has a connection is refused and its tokens revoked at the service; a sign-in whose record the vault
+could not keep is revoked too. Removing the connection revokes the refresh token at the service before the record is deleted; a service that cannot be reached does not keep the connection listed.
+
+**A bug report names the sign-in state and nothing of what signs in.** The report holds `signed-in`, `signed-out` or `unknown` beside the state and the last failure kind; never a token, a code, the key of this
+browser's identity, the client or what was asked.

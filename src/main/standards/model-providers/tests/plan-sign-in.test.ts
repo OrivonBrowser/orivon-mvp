@@ -1,6 +1,6 @@
 import { createHash, generateKeyPairSync, sign } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
-import { ISSUER, createPlanAuth, planAuthFetch } from '../../../../../test/integrations/plan-auth-fixture.js'
+import { ISSUER, createPlanAuth, planAuthFetch } from '../../../../../test/integrations/plan-auth-fixture.ts'
 import {
   CALLBACK_ORIGIN, PLAN_DIRECT_SCOPE, PLAN_RESOURCE, PLAN_SCOPE, REDIRECT_URI, REGISTRATION_CLIENT,
   beginSignIn, completeSignIn, discover, isCallback, readCallback, refreshTokens, revokeRefreshToken, verifyIdToken
