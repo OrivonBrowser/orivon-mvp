@@ -1,4 +1,9 @@
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
+import { CONNECTIONS_FILE, createConnections } from '../../wallet/connections.js'
+import { createTriageStore } from '../../wallet/triage-store.js'
 import { clearBrowsingData, parseClearRequest } from '../clear-data.js'
 import type { ClearRequest } from '../clear-data.js'
 
@@ -208,6 +213,21 @@ describe('clearing browsing data', () => {
     const forgetWalletConnections = vi.fn(() => { throw new Error('the address choices could not be forgotten') })
     expect(await clearBrowsingData({ ...NOTHING, siteSettings: true }, { ...deps, forgetCodeGrants: async () => {}, forgetWalletConnections })).toEqual({ ok: false, failed: ['walletConnections'] })
     expect(siteSettings.resetAll).toHaveBeenCalledTimes(1)
+  })
+
+  it('names the wallet connections, and forgets nothing, while the file that holds them could not be read', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orivon-clear-connections-'))
+    try {
+      mkdirSync(join(dir, CONNECTIONS_FILE))
+      const connections = createConnections({ dir, triage: createTriageStore({ log: () => {} }), log: () => {} })
+      connections.connected('https://site.example', ['ETH_0_1'], 'level-4')
+      const { deps } = setup()
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      expect(await clearBrowsingData({ ...NOTHING, siteSettings: true }, { ...deps, forgetCodeGrants: async () => {}, forgetWalletConnections: () => { connections.forgetAllSites() } })).toEqual({ ok: false, failed: ['walletConnections'] })
+      expect(connections.list()).toHaveLength(1)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 
   it('reports the node\'s data when forgetting it fails, and still clears the rest', async () => {
