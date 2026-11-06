@@ -63,8 +63,8 @@ describe('the installed rows on disk', () => {
   })
 
   it('are not a list when the file does not hold one', () => {
-    expect(parseInstalledEntries('x')).toEqual({ entries: [], dropped: 0, unread: [] })
-    expect(parseInstalledEntries({ 0: {} })).toEqual({ entries: [], dropped: 0, unread: [] })
+    expect(parseInstalledEntries('x')).toEqual({ entries: [], indexes: [], dropped: 0, unread: [] })
+    expect(parseInstalledEntries({ 0: {} })).toEqual({ entries: [], indexes: [], dropped: 0, unread: [] })
   })
 
   it('keep a tunnel row under a site key and refuse one under a key that is no origin', () => {

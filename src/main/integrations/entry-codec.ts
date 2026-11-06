@@ -193,6 +193,9 @@ export function installedEntryOf (item: unknown): IntegrationEntry | null {
   }
 }
 
+/** The keys of an installed row that this build reads and writes; any other key of a row it can read is kept as the file has it. */
+export const ROW_KEYS: ReadonlySet<string> = new Set(['id', 'principal', 'type', 'key', 'origin', 'state', 'order', 'isDefault', 'privateWindows', 'declarationHash', 'declaration', 'widget', 'installedAt'])
+
 /** What tells one installed row from another in a file: the ones that share it are repeats. */
 export const rowKey = (entry: IntegrationEntry): string => `${entry.id}\n${entry.key}`
 
@@ -203,16 +206,22 @@ export interface UnreadItem {
 }
 
 /**
- * The installed rows a file lists, in file order. An item that does not hold, or repeats an earlier row, is dropped and counted; the ones
- * that are objects and do not hold are also named in `unread`, for the store to keep as they are.
+ * The installed rows a file lists, in file order, and the index in the list each came from. An item that does not hold, or repeats an earlier
+ * row, is dropped and counted; the ones that are objects and do not hold are also named in `unread`, for the store to keep as they are. The
+ * first `MAX_ROWS` items are read; an object past them is unread too, since it is not read.
  */
-export function parseInstalledEntries (list: unknown): { readonly entries: IntegrationEntry[], readonly dropped: number, readonly unread: UnreadItem[] } {
-  if (!Array.isArray(list)) return { entries: [], dropped: 0, unread: [] }
+export function parseInstalledEntries (list: unknown): { readonly entries: IntegrationEntry[], readonly indexes: number[], readonly dropped: number, readonly unread: UnreadItem[] } {
+  if (!Array.isArray(list)) return { entries: [], indexes: [], dropped: 0, unread: [] }
   const entries: IntegrationEntry[] = []
+  const indexes: number[] = []
   const unread: UnreadItem[] = []
   const seen = new Set<string>()
   let dropped = Math.max(0, list.length - MAX_ROWS)
-  for (const [index, item] of (list.slice(0, MAX_ROWS) as unknown[]).entries()) {
+  for (const [index, item] of (list as unknown[]).entries()) {
+    if (index >= MAX_ROWS) {
+      if (isRecord(item)) unread.push({ index, position: entries.length })
+      continue
+    }
     const entry = installedEntryOf(item)
     if (entry === null) {
       dropped += 1
@@ -222,6 +231,7 @@ export function parseInstalledEntries (list: unknown): { readonly entries: Integ
     if (seen.has(rowKey(entry))) { dropped += 1; continue }
     seen.add(rowKey(entry))
     entries.push(entry)
+    indexes.push(index)
   }
-  return { entries, dropped, unread }
+  return { entries, indexes, dropped, unread }
 }

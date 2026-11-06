@@ -31,8 +31,11 @@ export function isRecord (value: unknown): value is Readonly<Record<string, unkn
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-/** The file at `path` as an object whose `version` is `version`. Never throws. */
-export function readStoredFile (path: string, version: number, log: Log, options: { readonly setAside?: boolean } = {}): StoredFile {
+/**
+ * The file at `path` as an object whose `version` is `version`. With `list`, the member of that name must hold a list: a file that does not is
+ * not usable, whatever else it says. Never throws.
+ */
+export function readStoredFile (path: string, version: number, log: Log, options: { readonly setAside?: boolean, readonly list?: string } = {}): StoredFile {
   const keep = options.setAside !== false
   let text: string
   try {
@@ -53,6 +56,7 @@ export function readStoredFile (path: string, version: number, log: Log, options
     return keep ? setAside(path, `is not usable: ${String(error)}`, log) : unkept(path, `is not usable: ${String(error)}`, log)
   }
   if (!isRecord(parsed) || parsed.version !== version) return keep ? setAside(path, 'is not a file of a version this build reads', log) : unkept(path, 'is not a file of a version this build reads', log)
+  if (options.list !== undefined && !Array.isArray(parsed[options.list])) return keep ? setAside(path, `holds no list of ${options.list}`, log) : unkept(path, `holds no list of ${options.list}`, log)
   return { kind: 'read', file: parsed, text }
 }
 

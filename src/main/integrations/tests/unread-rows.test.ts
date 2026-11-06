@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { RegistryStore } from '../registry-store.js'
-import { MAX_UNREAD_BYTES, MAX_UNREAD_ROWS, rawRows } from '../unread-rows.js'
+import { rawMembers, rawRows } from '../unread-rows.js'
 import { ORIGIN, OTHER_ORIGIN, cryptoDeclaration, installed, profile, resolverDeclaration, seeded } from './support.js'
 
 const quiet = (): void => {}
@@ -151,12 +151,14 @@ describe('an installed row this build cannot read', () => {
     expect(messages).toEqual(['[integrations] 5 installed rows did not hold and were left out'])
   })
 
-  it('does not keep a row past the rows a file may hold', () => {
+  it('keeps an object past the rows a file may hold, names its site, and leaves out what is not an object', () => {
     const userData = profile()
-    writeInstalled(userData, `{"version":1,"entries":[${[...Array.from({ length: 1024 }, () => '7'), UNREAD].join(',')}]}`)
+    writeInstalled(userData, `{"version":1,"entries":[${[...Array.from({ length: 1024 }, () => '7'), UNREAD, '8'].join(',')}]}`)
     const { store } = openStore(userData)
+    expect([...store.unreadOrigins]).toEqual([ORIGIN])
     store.save([], rowOf(monero))
-    expect(idsOf(userData)).toHaveLength(1)
+    expect(idsOf(userData)).toEqual([FUTURE, rowOf(monero)[0]?.id])
+    expect(textOf(userData)).toContain(UNREAD)
   })
 
   it('is kept when the file is the one a private session reads, which writes nothing', () => {
@@ -169,7 +171,7 @@ describe('an installed row this build cannot read', () => {
     expect(session.readWhole).toBe(false)
   })
 
-  it('leaves a file that is not usable as a whole to the copy beside it, as before', () => {
+  it('sets a file that is not usable as a whole aside in a copy, and then writes it over', () => {
     const userData = profile()
     writeInstalled(userData, '{ not json')
     const { store } = openStore(userData)
@@ -180,31 +182,141 @@ describe('an installed row this build cannot read', () => {
   })
 })
 
-describe('the limits on what is kept', () => {
+describe('no object row of the file is erased', () => {
   const row = (index: number, pad = 0): string => `{"id":"https://many.example#r${String(index)}","origin":"https://many.example","pad":"${'x'.repeat(pad)}"}`
   const manyIds = (userData: string): string[] => idsOf(userData).filter((id) => id.startsWith('https://many.example'))
 
-  it('are a number of rows: the first are kept, and the rest are logged', () => {
+  it('keeps every one of a long list, and names their site', () => {
     const userData = profile()
-    writeInstalled(userData, `{"version":1,"entries":[${Array.from({ length: MAX_UNREAD_ROWS + 3 }, (_, index) => row(index)).join(',')}]}`)
-    const messages: string[] = []
-    openStore(userData, (message) => messages.push(message)).store.save([], rowOf(sol))
-    const kept = manyIds(userData)
-    expect(kept).toHaveLength(MAX_UNREAD_ROWS)
-    expect(kept[0]).toBe('https://many.example#r0')
-    expect(kept.at(-1)).toBe(`https://many.example#r${String(MAX_UNREAD_ROWS - 1)}`)
-    expect(messages.join('\n')).toContain(`${String(MAX_UNREAD_ROWS)} installed rows this build cannot read are kept`)
-    expect(messages.join('\n')).toContain('3 installed rows this build cannot read are past')
+    writeInstalled(userData, `{"version":1,"entries":[${Array.from({ length: 1500 }, (_, index) => row(index)).join(',')}]}`)
+    const { store } = openStore(userData)
+    expect([...store.unreadOrigins]).toEqual(['https://many.example'])
+    store.save([], rowOf(sol))
+    expect(manyIds(userData)).toEqual(Array.from({ length: 1500 }, (_, index) => `https://many.example#r${String(index)}`))
+    expect(store.readWhole).toBe(false)
   })
 
-  it('are a number of bytes: the first rows that fit are kept, and the rest are logged', () => {
+  it('keeps big ones whole', () => {
     const userData = profile()
-    const fat = Math.floor(MAX_UNREAD_BYTES / 3)
-    writeInstalled(userData, `{"version":1,"entries":[${[0, 1, 2, 3, 4].map((index) => row(index, fat)).join(',')}]}`)
-    const messages: string[] = []
-    openStore(userData, (message) => messages.push(message)).store.save([], rowOf(sol))
-    expect(manyIds(userData)).toEqual(['https://many.example#r0', 'https://many.example#r1'])
-    expect(messages.join('\n')).toContain('3 installed rows this build cannot read are past')
+    writeInstalled(userData, `{"version":1,"entries":[${[0, 1, 2].map((index) => row(index, 2 * 1024 * 1024)).join(',')}]}`)
+    const before = textOf(userData)
+    const { store } = openStore(userData)
+    store.save([], rowOf(sol))
+    expect(manyIds(userData)).toHaveLength(3)
+    expect(textOf(userData)).toContain(row(2, 2 * 1024 * 1024))
+    expect(before.length).toBeGreaterThan(6 * 1024 * 1024)
+    expect(existsSync(`${pathOf(userData)}.corrupt`)).toBe(false)
+  })
+})
+
+describe('the keys of a row that this build does not know', () => {
+  const EXTRA = '"future":{"a":[1, 2]},"big":12345678901234567890,"n":1.0'
+
+  /** The profile of two rows, the first with `EXTRA` among its keys, and `top` among the keys of the file. */
+  function extended (top = ''): string {
+    const userData = profileWith(rowOf(monero, sol))
+    const texts = rawRows(textOf(userData)) ?? []
+    texts[0] = `${texts[0]?.slice(0, -1) ?? ''},${EXTRA}}`
+    writeFileSync(pathOf(userData), `{"version":1,"entries":[${texts.join(',')}]${top === '' ? '' : `,${top}`}}`)
+    return userData
+  }
+
+  it('are written back as written with the row, through a switch and an install, and the row is read whole', () => {
+    const userData = extended()
+    const { store, rows } = openStore(userData)
+    expect(rows).toHaveLength(2)
+    expect(store.readWhole).toBe(true)
+    store.save([], switchedOff(rows))
+    expect(textOf(userData)).toContain(EXTRA)
+    const added = rowOf(monero, sol, eth)[2]
+    if (added === undefined) throw new Error('no row')
+    store.save([], [...switchedOff(rows), added])
+    expect(textOf(userData)).toContain(EXTRA)
+    expect(openStore(userData).rows).toHaveLength(3)
+    expect(textOf(userData).split('"future"')).toHaveLength(2)
+  })
+
+  it('go with the row when it is removed and added again, and when another declaration replaces it', () => {
+    const userData = extended()
+    const { store, rows } = openStore(userData)
+    const [first, second] = rows
+    if (first === undefined || second === undefined) throw new Error('rows')
+    store.save([], [second])
+    expect(textOf(userData)).not.toContain('"future"')
+    store.save([], [first, second])
+    expect(textOf(userData)).not.toContain('"future"')
+    const again = extended()
+    const reopened = openStore(again)
+    reopened.store.save([], [{ ...first, installedAt: first.installedAt + 1 }, second])
+    expect(textOf(again)).not.toContain('"future"')
+  })
+
+  it('stay with the file when they are at its top level', () => {
+    const userData = extended('"extra": {"x": 1.0}, "other":[true]')
+    const { store, rows } = openStore(userData)
+    store.save([], switchedOff(rows))
+    expect(textOf(userData)).toContain('"extra":{"x": 1.0}')
+    expect(textOf(userData)).toContain('"other":[true]')
+    expect(JSON.parse(textOf(userData))).toMatchObject({ version: 1 })
+  })
+})
+
+describe('the rows this build keeps, as the rest of the browser asks about them', () => {
+  it('name their ids, and the principal each id gives', () => {
+    const widget = '{"id":"https://site.example#widget:clock","origin":"https://site.example","key":"widget:clock","type":"teleport"}'
+    const odd = '{"id":"nothing","origin":"https://site.example"}'
+    const userData = profileWith(rowOf(monero), [1, UNREAD], [2, widget], [3, odd])
+    const { store } = openStore(userData)
+    expect([...store.unreadIds].sort()).toEqual([FUTURE, 'https://site.example#widget:clock', 'nothing'].sort())
+    expect(store.unreadPrincipalsOf(ORIGIN)).toEqual({ principals: [`integration:${FUTURE}`], unnamed: true })
+    expect(store.unreadPrincipalsOf(OTHER_ORIGIN)).toEqual({ principals: [], unnamed: false })
+  })
+
+  it('do not call a widget row unnamed: it runs as its site and has no principal', () => {
+    const widget = '{"id":"https://site.example#widget:clock","origin":"https://site.example","key":"widget:clock","type":"teleport"}'
+    const { store } = openStore(profileWith(rowOf(monero), [1, widget]))
+    expect(store.unreadPrincipalsOf(ORIGIN)).toEqual({ principals: [], unnamed: false })
+  })
+})
+
+describe('a row kept beside rows that come and go', () => {
+  it('stays where the last save put it when the row it followed is removed and added again across saves', () => {
+    const userData = profileWith(rowOf(monero, sol), [1, UNREAD])
+    const { store, rows } = openStore(userData)
+    const [first, second] = rows
+    if (first === undefined || second === undefined) throw new Error('rows')
+    store.save([], [second])
+    expect(idsOf(userData)).toEqual([FUTURE, second.id])
+    store.save([], [second, first])
+    expect(idsOf(userData)).toEqual([FUTURE, second.id, first.id])
+    store.save([], [first])
+    expect(idsOf(userData)).toEqual([FUTURE, first.id])
+    expect(openStore(userData).store.readWhole).toBe(false)
+  })
+})
+
+describe('a file that holds no list of rows', () => {
+  it.each([
+    ['no list', { version: 1 }],
+    ['a text where the list goes', { version: 1, entries: 'rows' }],
+    ['an object where the list goes', { version: 1, entries: { a: 1 } }]
+  ])('with %s is set aside in a copy and is not read whole, and is written over by the next save', (_why, file) => {
+    const userData = profile()
+    const text = JSON.stringify(file)
+    writeInstalled(userData, text)
+    const { store, rows } = openStore(userData)
+    expect(rows).toEqual([])
+    expect(store.readWhole).toBe(false)
+    expect(readFileSync(`${pathOf(userData)}.corrupt`, 'utf8')).toBe(text)
+    store.save([], rowOf(monero))
+    expect(idsOf(userData)).toHaveLength(1)
+    expect(readFileSync(`${pathOf(userData)}.corrupt`, 'utf8')).toBe(text)
+  })
+
+  it('is not set aside when the list is empty', () => {
+    const userData = profile()
+    writeInstalled(userData, '{"version":1,"entries":[]}')
+    expect(openStore(userData).store.readWhole).toBe(true)
     expect(existsSync(`${pathOf(userData)}.corrupt`)).toBe(false)
   })
 })
@@ -218,6 +330,15 @@ describe('the text of the rows of a file', () => {
   it('is read from the entries the parsed file has, when the key is repeated or comes after others', () => {
     expect(rawRows('{"entries":[1],"version":1,"other":{"entries":[2]},"entries":[3,4]}')).toEqual(['3', '4'])
     expect(rawRows('{"version":1,"entries":[]}')).toEqual([])
+  })
+
+  it('has the members of an object as written, the key decoded and the text of key and value kept', () => {
+    expect(rawMembers('{ "a" : 1.0 , "b\\u0041":[1, 2],"a":2 }')).toEqual([
+      { key: 'a', member: '"a":1.0' },
+      { key: 'bA', member: '"b\\u0041":[1, 2]' },
+      { key: 'a', member: '"a":2' }
+    ])
+    expect(rawMembers('[1]')).toBeUndefined()
   })
 
   it('is nothing for a file that holds no list of rows', () => {

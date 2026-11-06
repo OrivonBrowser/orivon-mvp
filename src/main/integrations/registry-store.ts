@@ -2,7 +2,7 @@
 // `integrations/installed.json`, the rows of the integrations they installed with the declaration each was accepted
 // under. Both are version 1, read once as untrusted text and written whole and atomically. A private session reads the
 // copies it was given and writes nothing. A row offered from a loopback or plain-http origin is never written (T13c):
-// it holds until the browser quits. A row of `installed.json` this build cannot read is kept as the file has it (`unread-rows.ts`).
+// it holds until the browser quits. What `installed.json` holds that this build does not understand is kept as the file has it (`unread-rows.ts`).
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
@@ -16,7 +16,7 @@ import { parseBuiltInChoices, parseHandBack, parseInstalledEntries, rowKey, seri
 import type { BuiltInChoice, GroupRef } from './entry-codec.js'
 import { BUILTINS_FILE, INSTALLED_FILE, INTEGRATIONS_DIR, readStoredFile } from './stored-file.js'
 import type { Log, StoredFile } from './stored-file.js'
-import { MAX_UNREAD_BYTES, MAX_UNREAD_ROWS, NO_LAYOUT, composeInstalled, keepUnread } from './unread-rows.js'
+import { NO_LAYOUT, composeInstalled, keepExtras, keepUnread } from './unread-rows.js'
 import type { InstalledLayout } from './unread-rows.js'
 
 const FILE_VERSION = 1
@@ -121,9 +121,23 @@ export class RegistryStore {
     return this.#unreadOrigins
   }
 
+  /** The ids of the rows this build could not read, as the file wrote them: an integration with one of these ids is in the browser already. */
+  get unreadIds (): ReadonlySet<string> {
+    return new Set(this.#layout.unread.flatMap((row) => row.id === undefined ? [] : [row.id]))
+  }
+
   /**
-   * Reads both files. A row of `installed.json` that does not hold is kept as the file has it, up to a limit, and counted in the log; the file
-   * is only set aside when the file as a whole cannot be read.
+   * The principals the rows this build could not read name for the site `origin`, from their ids, and whether one of them names none although it
+   * should (a widget, which runs as its site, needs none). With one that does, nothing may be concluded about which principals of the site are not installed.
+   */
+  unreadPrincipalsOf (origin: string): { readonly principals: readonly string[], readonly unnamed: boolean } {
+    const rows = this.#layout.unread.filter((row) => row.origins.includes(origin))
+    return { principals: rows.flatMap((row) => row.principal === undefined ? [] : [row.principal]), unnamed: rows.some((row) => row.unnamed) }
+  }
+
+  /**
+   * Reads both files. A row of `installed.json` that does not hold is kept as the file has it, every object of it, and counted in the log; so are
+   * the keys of a row it reads that this build does not know. A file that holds no list of rows is set aside as a whole, and read as empty.
    */
   load (): StoredRegistry {
     const builtIns = this.#read(BUILTINS_FILE)
@@ -131,11 +145,13 @@ export class RegistryStore {
     const choices = builtIns.kind === 'read' ? parseBuiltInChoices(builtIns.file.entries) : []
     const list = installed.kind === 'read' && Array.isArray(installed.file.entries) ? installed.file.entries as unknown[] : undefined
     const parsed = parseInstalledEntries(list)
-    const kept = installed.kind === 'read' && list !== undefined ? keepUnread(list, installed.text, parsed.unread) : { rows: [], past: 0 }
+    const unread = installed.kind === 'read' && list !== undefined ? keepUnread(list, installed.text, parsed.unread) : []
+    const extras = installed.kind === 'read' && list !== undefined ? keepExtras(list, installed.text, parsed.entries, parsed.indexes) : { extras: NO_LAYOUT.extras, top: '' }
     this.#whole = installed.kind === 'absent' || (list !== undefined && parsed.dropped === 0)
-    this.#layout = { unread: kept.rows, order: parsed.entries.map(rowKey) }
-    this.#unreadOrigins = new Set(kept.rows.flatMap((row) => row.origins))
-    this.#logLeftOut(parsed.dropped, kept.rows.length, kept.past)
+    this.#layout = { unread, order: parsed.entries.map(rowKey), ...extras }
+    this.#unreadOrigins = new Set(unread.flatMap((row) => row.origins))
+    if (unread.length > 0) this.#log(`[integrations] ${String(unread.length)} installed rows this build cannot read are kept as the file has them`)
+    if (parsed.dropped - unread.length > 0) this.#log(`[integrations] ${String(parsed.dropped - unread.length)} installed rows did not hold and were left out`)
     this.#held.set(BUILTINS_FILE, serializeBuiltInChoices(choices))
     this.#held.set(INSTALLED_FILE, composeInstalled(parsed.entries, this.#layout).text)
     return { choices, installed: parsed.entries, handBack: installed.kind === 'read' ? parseHandBack(installed.file.handBack) : [] }
@@ -155,14 +171,8 @@ export class RegistryStore {
     this.#layout = composed.layout
   }
 
-  #logLeftOut (dropped: number, kept: number, past: number): void {
-    if (kept > 0) this.#log(`[integrations] ${String(kept)} installed rows this build cannot read are kept as the file has them`)
-    if (past > 0) this.#log(`[integrations] ${String(past)} installed rows this build cannot read are past the ${String(MAX_UNREAD_ROWS)} rows or ${String(MAX_UNREAD_BYTES)} bytes kept and were left out`)
-    if (dropped - kept - past > 0) this.#log(`[integrations] ${String(dropped - kept - past)} installed rows did not hold and were left out`)
-  }
-
   #read (name: string): StoredFile {
-    const read = readStoredFile(join(this.#dir, name), FILE_VERSION, this.#log)
+    const read = readStoredFile(join(this.#dir, name), FILE_VERSION, this.#log, { list: 'entries' })
     if (read.kind === 'unreadable' && !read.kept) this.#blocked.add(name)
     return read
   }
