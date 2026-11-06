@@ -41,8 +41,8 @@ export function healthWords (row: Pick<ModelRowView, 'kind' | 'state' | 'words' 
       return { tone: 'danger', words: row.words === '' ? lead : `${lead}: ${row.words}` }
     }
     case 'usage-limit': {
-      const again = row.retryAt === undefined ? '' : ` Orivon does not know when it lifts and asks again at ${clockWords(row.retryAt, now)}.`
-      return { tone: 'warn', words: `Usage limit reached.${again}` }
+      const waiting = row.retryAt !== undefined && row.retryAt > now
+      return { tone: 'warn', words: `Usage limit reached. ${waiting ? `Orivon does not know when it lifts and asks again at ${clockWords(row.retryAt ?? now, now)}.` : 'Orivon asks again with the next call.'}` }
     }
     case 'failing': {
       const since = row.since === undefined ? '' : ` since ${clockWords(row.since, now)}`

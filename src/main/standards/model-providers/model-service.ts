@@ -226,9 +226,9 @@ export function createModelService (deps: ModelServiceDeps): ModelService {
       return false
     }
     if (store.setModels(id, outcome.models) === undefined) return false
-    // A list the service gave with this key proves the key is accepted and the service reached; a spent plan or a busy service it does not prove.
+    // A list the service gave with this key shows the key is accepted and the service reached and answering; a spent plan, a model it does not serve or a request it refused it does not.
     const held = health.conditionOf(id)
-    if (held !== undefined && (held.reason === 'auth' || held.reason === 'connection' || held.reason === 'timeout')) health.answered(id)
+    if (held !== undefined && (held.reason === 'auth' || held.reason === 'connection' || held.reason === 'timeout' || held.reason === 'rate-limit')) health.answered(id)
     return true
   }
 

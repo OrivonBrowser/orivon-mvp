@@ -81,6 +81,12 @@ describe('how a connection is doing', () => {
     expect(Object.keys(list.rows[0] ?? {})).not.toContain('resetAt')
   })
 
+  it('states no time for a connection paid per request: it is not left alone, it is asked on every call', () => {
+    const list = modelsList(input({ connections: [connection(A, { billing: 'per-request', state: 'usage-limit', reason: 'usage-limit', since: NOW, retryAt: NOW + 600_000 })] }))
+    expect(list.rows[0]).toMatchObject({ state: 'usage-limit' })
+    expect(Object.keys(list.rows[0] ?? {})).not.toContain('retryAt')
+  })
+
   it('leaves the words empty for a connection that works, and for a reason it has no words for', () => {
     const list = modelsList(input({ connections: [connection(A), connection(B, { state: 'failing', reason: 'something-new' })] }))
     expect(list.rows.map((row) => row.words)).toEqual(['', ''])

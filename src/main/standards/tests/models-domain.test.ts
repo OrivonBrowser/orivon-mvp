@@ -182,7 +182,7 @@ describe('connecting a key or a server', () => {
     expect(await r.ask({ type: 'add', flow: 'key', kind: 'anthropic', name: 'Work', key: KEY })).toEqual({ ok: false, reason: 'check-failed', words: 'Orivon could not check it: the provider did not accept the sign-in or the key.' })
     r.models.add.mockResolvedValueOnce({ ok: false, reason: 'too-many' })
     expect(await r.ask({ type: 'add', flow: 'key', kind: 'anthropic', name: 'Work', key: KEY })).toMatchObject({ ok: false, reason: 'too-many', words: expect.stringMatching(/Remove one first/) })
-    r.models.add.mockResolvedValueOnce({ ok: false, reason: 'surprise' })
+    r.models.add.mockResolvedValueOnce({ ok: false, reason: 'surprise' } as never)
     expect(await r.ask({ type: 'add', flow: 'key', kind: 'anthropic', name: 'Work', key: KEY })).toMatchObject({ ok: false, reason: 'surprise', words: 'It did not work.' })
   })
 })

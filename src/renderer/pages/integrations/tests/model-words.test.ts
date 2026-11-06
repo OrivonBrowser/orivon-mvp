@@ -32,7 +32,11 @@ describe('how a connection is doing', () => {
     const words = healthWords(row({ kind: 'chatgpt-plan', billing: 'subscription', state: 'usage-limit', reason: 'usage-limit', retryAt: at(15, 40) }), NOW)
     expect(words.tone).toBe('warn')
     expect(words.words).toBe('Usage limit reached. Orivon does not know when it lifts and asks again at 15:40.')
-    expect(healthWords(row({ state: 'usage-limit', reason: 'usage-limit' }), NOW).words).toBe('Usage limit reached.')
+  })
+
+  it('says a spent connection is asked again with the next call when no time stands or the time has passed', () => {
+    expect(healthWords(row({ state: 'usage-limit', reason: 'usage-limit' }), NOW).words).toBe('Usage limit reached. Orivon asks again with the next call.')
+    expect(healthWords(row({ billing: 'subscription', state: 'usage-limit', reason: 'usage-limit', retryAt: NOW - 60_000 }), NOW).words).toBe('Usage limit reached. Orivon asks again with the next call.')
   })
 
   it('says a failing one has been failing since a time, and why in the fixed words', () => {

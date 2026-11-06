@@ -17,8 +17,16 @@ describe('the buttons of a row', () => {
   })
 
   it('offers Try again now to a plan at its usage limit, then Remove', () => {
-    const model = rowModel(row('p', { kind: 'chatgpt-plan', billing: 'subscription', state: 'usage-limit', reason: 'usage-limit' }), 0, 1, NOW)
+    const model = rowModel(row('p', { kind: 'chatgpt-plan', billing: 'subscription', state: 'usage-limit', reason: 'usage-limit', retryAt: NOW + 600_000 }), 0, 1, NOW)
     expect(model.actions).toEqual([{ action: 'resume', label: 'Try again now' }, { action: 'remove', label: 'Remove' }])
+  })
+
+  it('offers only Remove to a plan whose time to be asked again has come: the next call asks it', () => {
+    expect(labels(rowModel(row('p', { kind: 'chatgpt-plan', billing: 'subscription', state: 'usage-limit', reason: 'usage-limit', retryAt: NOW - 1 }), 0, 1, NOW))).toEqual(['Remove'])
+  })
+
+  it('offers only Remove to a connection paid per request at its limit: it is asked on every call, so nothing waits', () => {
+    expect(labels(rowModel(row('k', { state: 'usage-limit', reason: 'usage-limit' }), 0, 1, NOW))).toEqual(['Remove'])
   })
 
   it('offers Sign in again to a plan that is signed out', () => {

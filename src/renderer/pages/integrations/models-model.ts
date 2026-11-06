@@ -29,9 +29,10 @@ export interface RowModel {
 }
 
 /** What a row offers in its state: the way to make it work again, then Remove. */
-function actionsOf (row: ModelRowView): RowModel['actions'] {
+function actionsOf (row: ModelRowView, now: number): RowModel['actions'] {
   const remove = { action: 'remove' as const, label: row.kind === 'claude-code' ? ROW_BUTTONS.disconnect : ROW_BUTTONS.remove }
-  if (row.state === 'usage-limit') return [{ action: 'resume', label: ROW_BUTTONS.tryAgain }, remove]
+  // A spent plan waits until the time it is asked again; a connection paid per request is asked on every call, so there is nothing to bring forward.
+  if (row.state === 'usage-limit') return row.retryAt !== undefined && row.retryAt > now ? [{ action: 'resume', label: ROW_BUTTONS.tryAgain }, remove] : [remove]
   if (row.state === 'needs-sign-in' && row.kind === 'chatgpt-plan') return [{ action: 'signIn', label: ROW_BUTTONS.signIn }, remove]
   if (row.state === 'needs-sign-in' && row.kind === 'claude-code') return [{ action: 'check', label: ROW_BUTTONS.check }, remove]
   // A key the service refused is not replaced here: the person removes the connection and connects again with a new key.
@@ -53,7 +54,7 @@ export function rowModel (row: ModelRowView, index: number, total: number, now: 
     position: index + 1,
     canUp: index > 0,
     canDown: index < total - 1,
-    actions: actionsOf(row),
+    actions: actionsOf(row, now),
     removeWords: removeWords(row),
     removeLabel: row.kind === 'claude-code' ? ROW_BUTTONS.disconnect : ROW_BUTTONS.remove
   }

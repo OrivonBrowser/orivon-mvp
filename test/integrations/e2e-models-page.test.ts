@@ -20,6 +20,7 @@ import { assertNoElectronSurvivors, closeElectron } from '../support/launch-elec
 import { QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
 import { profileOf } from '../web3/app-update-support.js'
+import { CLAUDE_CODE_ID } from '../../src/main/standards/claude-code/limits.js'
 import { API_KEY_LOGIN, MAX_PLAN, fixtureFiles } from './claude-code-support.js'
 import type { FixtureFiles } from './claude-code-support.js'
 import { seam } from './install-seam-support.js'
@@ -140,7 +141,7 @@ it('[app:models-page-connects-a-server-on-this-computer-directly] the sheet of a
   expect(row).toContain('No charge')
   expect(row).toContain('reached directly on this computer or a home network')
   expect(row).toContain('Connected')
-  expect(ollama.requests.every((request) => request.method === 'GET'), 'the server was asked for its models and nothing else').toBe(true)
+  expect(ollama.requests.every((request) => request.method === 'GET' || request.path.endsWith('/api/show')), 'the server was asked for its models and what each model is, and nothing else').toBe(true)
   expect(ollama.requests.at(-1)?.authorization, 'no key was sent').toBeUndefined()
 }, QA_TEST_TIMEOUT_MS)
 
@@ -180,16 +181,21 @@ it('[app:models-page-moves-a-connection-and-the-next-call-follows] the rows are 
   expect(await waitFor(async () => (await rowNames(page)).join('|') === [OPENAI, ANTHROPIC, OLLAMA].join('|'))).toBe(true)
 }, QA_TEST_TIMEOUT_MS)
 
-it('[app:models-page-says-how-a-connection-fails-in-words] a spent plan, a key the service no longer takes and a service that stops answering each read in the words of their kind with the buttons that recover them, and the page shows it without being reloaded', async () => {
+it('[app:models-page-says-how-a-connection-fails-in-words] a spent balance, a key the service no longer takes and a service that stops answering each read in the words of their kind with the buttons that recover them, and the page shows it without being reloaded', async () => {
   await answered()
-  // A spent plan: the first connection's balance is gone, so the call walks on, and the row says when it is asked again, never when the limit lifts.
+  // A spent balance on a connection paid per request: the call walks on, the row says it is asked again with the next call, and there is nothing to bring forward.
   openai.queue('plan-limit')
   await answered()
   const limit = await textWhen(async () => await healthOf(page, OPENAI), /Usage limit reached/)
-  expect(limit).toMatch(/^Usage limit reached\. Orivon does not know when it lifts and asks again at \d\d:\d\d\.$/)
-  expect(await buttonsOf(page, OPENAI)).toEqual(['Try again now', 'Remove'])
+  expect(limit).toBe('Usage limit reached. Orivon asks again with the next call.')
+  expect(await buttonsOf(page, OPENAI)).toEqual(['Remove'])
+  openai.requests.length = 0
+  await answered()
+  expect(openai.requests.filter((request) => request.method === 'POST'), 'the next call asked it again').toHaveLength(1)
+  await textWhen(async () => await healthOf(page, OPENAI), /^Connected$/)
 
   // A key the service no longer takes.
+  await placeAt(ANTHROPIC, 0)
   anthropic.queue('auth')
   await answered()
   expect(await textWhen(async () => await healthOf(page, ANTHROPIC), /Needs a new key/)).toBe('Needs a new key: the provider did not accept the sign-in or the key')
@@ -203,17 +209,10 @@ it('[app:models-page-says-how-a-connection-fails-in-words] a spent plan, a key t
   const broken = await run.chat(asker, 'script:plain')
   expect(broken.error).toBe('unavailable')
   const failing = await textWhen(async () => await healthOf(page, ANTHROPIC), /^Failing since \d\d:\d\d/)
-  expect(failing).toMatch(/^Failing since \d\d:\d\d: the provider could not be reached$/)
-  expect(openai.requests.filter((request) => request.method === 'POST'), 'the spent plan was left alone').toHaveLength(0)
+  expect(failing).toMatch(/^Failing since \d\d:\d\d: the provider is asked too often or is busy$/)
+  expect(openai.requests.filter((request) => request.method === 'POST'), 'an answer that had begun is not repeated elsewhere').toHaveLength(0)
   await rowOf(page, ANTHROPIC).locator('button', { hasText: 'Check again' }).click()
   await textWhen(async () => await healthOf(page, ANTHROPIC), /^Connected$/)
-
-  // Try again now lets one call through to the spent plan, which answers.
-  await rowOf(page, OPENAI).locator('button', { hasText: 'Try again now' }).click()
-  openai.requests.length = 0
-  await answered()
-  expect(openai.requests.filter((request) => request.method === 'POST')).toHaveLength(1)
-  await textWhen(async () => await healthOf(page, OPENAI), /^Connected$/)
   expect(await pageText()).not.toMatch(/sk-e2e|fixture-small|Bearer/)
 }, QA_TEST_TIMEOUT_MS)
 
@@ -250,6 +249,20 @@ it('[app:models-page-connects-the-persons-own-claude-code] the sheet looks for t
   expect(await buttonsOf(page, 'Claude Code')).toEqual(['Disconnect'])
   expect(await page.locator('.models-add button', { hasText: 'Connect your Claude Code' }).count(), 'it is connected once').toBe(0)
   expect(await pageText()).not.toMatch(/person@example\.test|org-1|claude-code-fixture/)
+
+  // A spent plan is left alone until it is asked again: the row says when, never when the limit lifts, and Try again now brings the next call forward.
+  const first = await seam<{ ok: boolean, reason?: string }>(run.app, 'place', `builtin:${CLAUDE_CODE_ID}`, 'LLM_0_1', 0)
+  expect(first.ok, JSON.stringify(first)).toBe(true)
+  expect(await waitFor(async () => (await rowNames(page))[0] === 'Claude Code')).toBe(true)
+  expect((await run.chat(asker, 'script:plan-limit')).final?.stopReason, 'the call walked on to the next connection').toBe('end')
+  const spent = await textWhen(async () => await healthOf(page, 'Claude Code'), /Usage limit reached/)
+  expect(spent).toMatch(/^Usage limit reached\. Orivon does not know when it lifts and asks again at \d\d:\d\d\.$/)
+  expect(await buttonsOf(page, 'Claude Code')).toEqual(['Try again now', 'Disconnect'])
+  await rowOf(page, 'Claude Code').locator('button', { hasText: 'Try again now' }).click()
+  await textWhen(async () => await healthOf(page, 'Claude Code'), /^Usage limit reached\. Orivon asks again with the next call\.$/)
+  expect(await buttonsOf(page, 'Claude Code')).toEqual(['Disconnect'])
+  await answered()
+  await textWhen(async () => await healthOf(page, 'Claude Code'), /^Connected$/)
 
   await rowOf(page, 'Claude Code').locator('button', { hasText: 'Disconnect' }).click()
   expect(await rowOf(page, 'Claude Code').locator('.model-ask').textContent()).toMatch(/Your Claude Code itself is not touched/)
@@ -294,7 +307,7 @@ it('[app:models-page-keeps-connections-and-their-order-across-a-restart] after t
   const before = await rowNames(page)
   expect(before).toEqual([OPENAI, OLLAMA])
   const profile = profileOf(run.app)
-  await closeElectron(run.app)
+  await closeElectron(run.app, { keepProfile: true })
   run = await launchModels({ env: { ...KEYRING_ENV, ...fixture.env }, args: launchArgs, reuse: profile, rig: run.rig })
   asker = await run.consumer('model-asker')
   page = await openModels(run)
@@ -303,8 +316,10 @@ it('[app:models-page-keeps-connections-and-their-order-across-a-restart] after t
   expect(await page.locator('.models-fallback input').isChecked()).toBe(true)
   expect(await pageText()).not.toContain(FIXTURE_KEY)
 
+  const callsBefore = Number(/^([\d,]+) calls? today/.exec(await usageOf(OPENAI))?.[1]?.replace(',', '') ?? '0')
+  expect(callsBefore, 'the calls it answered before the restart are still counted').toBeGreaterThan(0)
   openai.requests.length = 0
   await answered()
   expect(openai.requests.filter((request) => request.method === 'POST'), 'the kept key still answers, first in the kept order').toHaveLength(1)
-  await textWhen(async () => await usageOf(OPENAI), /^1 call today/)
+  await textWhen(async () => await usageOf(OPENAI), new RegExp(`^${String(callsBefore + 1)} calls today`))
 }, QA_TEST_TIMEOUT_MS * 2)

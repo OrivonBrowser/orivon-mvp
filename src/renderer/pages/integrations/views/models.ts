@@ -22,7 +22,7 @@ export class ModelsPane {
   readonly element: HTMLElement
   private list: ModelsList | undefined
   private active = false
-  private reloading = false
+  private reading: Promise<void> | null = null
   private again = false
   private subscribed = false
   private open: { readonly name: SheetName, readonly sheet: Sheet } | null = null
@@ -69,10 +69,15 @@ export class ModelsPane {
     this.closeSheet()
   }
 
-  /** Reads the list and draws it. Changes that arrive meanwhile are folded into one more read. */
-  async load (): Promise<void> {
-    if (this.reloading) { this.again = true; return }
-    this.reloading = true
+  /** Reads the list and draws it. Changes that arrive meanwhile are folded into one more read, and a caller waits for the read that follows its own. */
+  load (): Promise<void> {
+    if (this.reading !== null) { this.again = true; return this.reading }
+    const reading = this.readUntilSettled().finally(() => { this.reading = null })
+    this.reading = reading
+    return reading
+  }
+
+  private async readUntilSettled (): Promise<void> {
     try {
       do {
         this.again = false
@@ -82,8 +87,6 @@ export class ModelsPane {
       } while (this.again)
     } catch {
       // The list stays as it was drawn.
-    } finally {
-      this.reloading = false
     }
   }
 

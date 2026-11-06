@@ -124,7 +124,8 @@ export function modelsList (input: ModelsInput): ModelsList {
       reason: connection.reason,
       words: wordsOf(connection.reason),
       ...(connection.since === undefined ? {} : { since: connection.since }),
-      ...(connection.retryAt === undefined ? {} : { retryAt: connection.retryAt }),
+      // Only a plan that is spent is left alone until this time; a connection paid per request is asked on every call.
+      ...(connection.retryAt === undefined || connection.billing !== 'subscription' ? {} : { retryAt: connection.retryAt }),
       calls: input.usage(connection.id)?.calls ?? 0,
       inputTokens: input.usage(connection.id)?.inputTokens ?? 0,
       outputTokens: input.usage(connection.id)?.outputTokens ?? 0

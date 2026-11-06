@@ -474,14 +474,23 @@ describe('what the Models page is told of a connection', () => {
     expect(rig().service.canSignIn).toBe(false)
   })
 
-  it('answers again a connection that failed to be reached once its list is read', async () => {
+  it.each(['connection', 'timeout', 'rate-limit', 'auth'] as const)('answers again a connection that failed with %s once its list is read', async (reason) => {
     const r = rig()
     const added = await r.service.add(HOSTED, KEY)
     if (!added.ok) throw new Error('refused')
-    r.health.failed(added.connection.id, 'connection')
-    expect(r.service.connections()[0]).toMatchObject({ state: 'failing' })
+    r.health.failed(added.connection.id, reason)
+    expect(r.service.connections()[0]).toMatchObject({ state: reason === 'auth' ? 'needs-sign-in' : 'failing' })
     expect(await r.service.refresh(added.connection.id)).toBe(true)
     expect(r.service.connections()[0]).toMatchObject({ state: 'connected', reason: '' })
+  })
+
+  it('keeps what a list does not answer for: a model the service does not serve, a request it refused', async () => {
+    const r = rig()
+    const added = await r.service.add(HOSTED, KEY)
+    if (!added.ok) throw new Error('refused')
+    r.health.failed(added.connection.id, 'rejected')
+    await r.service.refresh(added.connection.id)
+    expect(r.service.connections()[0]).toMatchObject({ state: 'failing', reason: 'rejected' })
   })
 
   it('does not call a spent plan answered because its list was read', async () => {
