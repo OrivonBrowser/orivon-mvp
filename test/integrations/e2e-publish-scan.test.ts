@@ -15,7 +15,7 @@ import { buildDag } from '../../src/protocols/ipfs/tests/dag.test-helpers.js'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
-import { launchShell, QA_TEST_TIMEOUT_MS, visit } from '../support/qa-helpers.js'
+import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { bytesOf, openSite, runCode, verifierListening } from './code-support.js'
 import type { AppServer } from './code-support.js'
 
@@ -110,7 +110,8 @@ it('[app:publish-scan-before-announce] reads the exact files a page kept, asks t
   const first = await checkAnswering(caller, dirty, 'Publish anyway')
   expect(first.said.title).toBe('Check before publishing')
   expect(first.said.warning).toBe(true)
-  expect(first.said.buttons).toEqual(['Publish anyway', 'Ask the agent', 'Exclude these files'])
+  // The panel draws the way out first, then the answers in the order they were offered.
+  expect(first.said.buttons).toEqual(['Ask the agent', 'Publish anyway', 'Exclude these files'])
   expect(first.said.message).toContain('found 2 things')
   expect(first.said.detail).toContain('Secrets (1)\n  app/config.js (line 1): looks like a GitHub token')
   expect(first.said.detail).toContain('Where a photo was taken (1)\n  photos/team.jpg:')
@@ -124,14 +125,14 @@ it('[app:publish-scan-before-announce] reads the exact files a page kept, asks t
   expect(await questionGone(app)).toBe(true)
 
   // Other bytes are: one more file is another content id, and Exclude says which files to leave out.
-  const changed = await keeps(site, await visit(app, chrome, `${site.origin}/`), DIRTY_AGAIN)
+  const changed = await keeps(site, opened.view, DIRTY_AGAIN)
   expect(changed).not.toBe(dirty)
   const excluded = await checkAnswering(caller, changed, 'Exclude these files')
   expect(excluded.said.message).toContain('found 2 things')
   expect(excluded.verdict).toMatchObject({ ok: false, answer: 'exclude', exclude: ['app/config.js', 'photos/team.jpg'] })
 
   // A folder with nothing in it that blocks passes at once and raises no sheet.
-  const clean = await keeps(site, await visit(app, chrome, `${site.origin}/`), CLEAN)
+  const clean = await keeps(site, opened.view, CLEAN)
   const passed = await check(caller, clean)
   expect(passed).toMatchObject({ ok: true, via: 'clean', warnings: [] })
   expect(await questionGone(app)).toBe(true)
@@ -169,12 +170,21 @@ it('[app:publish-scan-before-announce] tells the caller what was found on Ask th
   expect(found.filter((finding) => finding.kind === 'secret')).toEqual([expect.objectContaining({ path: 'notes.txt', reason: 'looks like an npm token' })])
   expect(JSON.stringify(found)).not.toContain(FAKE_SECRETS['npm'] ?? '?')
 
-  // The sheet leaves with its way out (Escape answers like Ask the agent but is not a press): nothing is remembered, so the next check asks again.
-  const dismissed = check(opened.site.origin, cid)
+  // The answer was kept for that content id, so a second check of it raises no sheet and gives the same verdict.
+  expect(await check(opened.site.origin, cid)).toEqual(asked.verdict)
+  expect(await questionGone(app)).toBe(true)
+
+  // A sheet left by its way out (Escape) is no answer: nothing is remembered, so the next check of that content id asks again.
+  const other = await keeps(opened.site, opened.view, { 'index.html': PAGE, 'chat.txt': `${FAKE_SECRETS['slack'] ?? ''}\n` })
+  const dismissed = check(opened.site.origin, other)
   const panel = await waitQuestion(app)
-  await panel.keyboard.press('Escape')
+  await panel.keyboard.press('Escape').catch(() => {})
   expect(await dismissed).toMatchObject({ ok: false, answer: 'dismissed' })
   expect((await reading()).answers.dismissed).toBe(1)
+  const again = check(opened.site.origin, other)
+  await waitQuestion(app)
+  await answerQuestion(app, 'Ask the agent')
+  expect(await again).toMatchObject({ ok: false, answer: 'ask-agent' })
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS)
 
