@@ -3,7 +3,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { setProblemNoter } from '../../diagnostics/problem-hook.js'
-import { blockedStoredFiles, corruptCopiesOf, isStoredFileBlocked, readStoredFile } from '../stored-file.js'
+import { SUMMARY_CHARS } from '../../diagnostics/problem-notes.js'
+import { blockedStoredFiles, copyBeside, corruptCopiesOf, isStoredFileBlocked, readStoredFile } from '../stored-file.js'
 import type { NewProblem } from '../../diagnostics/problem-notes.js'
 
 const folder = (): string => mkdtempSync(join(tmpdir(), 'orivon-stored-file-'))
@@ -118,6 +119,19 @@ describe('a file that is neither read nor copied', () => {
     expect(notes[0]?.detail).not.toContain(dir)
   })
 
+  it('gives a way out and claims nothing about what a store writes, since a store that does not ask is not held back by it', () => {
+    setProblemNoter((problem) => { notes.push(problem); return 'id' })
+    const dir = folder()
+    const path = join(dir, 'releases-owed.json')
+    for (let n = 0; n < 64; n += 1) writeFileSync(`${path}.corrupt${n === 0 ? '' : `-${String(n)}`}`, `taken ${String(n)}`)
+    writeFileSync(path, '{ new')
+    readStoredFile(path, 1, () => {})
+    expect(notes[0]?.summary).toMatch(/Restart Orivon/)
+    expect(notes[0]?.summary).toMatch(/move the file out of your profile folder/)
+    expect(notes[0]?.summary?.length).toBeLessThanOrEqual(SUMMARY_CHARS)
+    expect(notes[0]?.summary).not.toMatch(/writes nothing|nothing is written|leaves it as it is/)
+  })
+
   it('reaches it for a file too large to read, and not for a file that a caller reads without keeping a copy', () => {
     setProblemNoter((problem) => { notes.push(problem); return 'id' })
     const dir = folder()
@@ -138,5 +152,39 @@ describe('a file that is neither read nor copied', () => {
     writeFileSync(path, '{ broken')
     readStoredFile(path, 1, () => {})
     expect(isStoredFileBlocked(path)).toBe(false)
+  })
+})
+
+describe('a copy kept beside a file', () => {
+  it('is named by the prefix and the stamp, leaves the file where it is, and is the copy again when the same bytes stand beside the file', () => {
+    const dir = folder()
+    const path = join(dir, 'keys.json')
+    writeFileSync(path, 'first')
+    expect(copyBeside(path, 'keys.json.unreadable-', '7')).toBe('keys.json.unreadable-7')
+    expect(copyBeside(path, 'keys.json.unreadable-', '8')).toBe('keys.json.unreadable-7')
+    expect(readFileSync(path, 'utf8')).toBe('first')
+    expect(readdirSync(dir).sort()).toEqual(['keys.json', 'keys.json.unreadable-7'])
+  })
+
+  it('never overwrites a copy of other bytes: the same stamp gets a number, and a file larger than a store keeps is not copied', () => {
+    const dir = folder()
+    const path = join(dir, 'keys.json')
+    writeFileSync(path, 'first')
+    copyBeside(path, 'keys.json.unreadable-', '7')
+    writeFileSync(path, 'second')
+    expect(copyBeside(path, 'keys.json.unreadable-', '7')).toBe('keys.json.unreadable-7-1')
+    expect(readFileSync(join(dir, 'keys.json.unreadable-7'), 'utf8')).toBe('first')
+    expect(readFileSync(join(dir, 'keys.json.unreadable-7-1'), 'utf8')).toBe('second')
+    writeFileSync(path, 'x'.repeat(8 * 1024 * 1024 + 1))
+    expect(() => copyBeside(path, 'keys.json.unreadable-', '9')).toThrow(/too large/)
+  })
+
+  it('throws, and writes nothing, when the copies beside the file are used up', () => {
+    const dir = folder()
+    const path = join(dir, 'keys.json')
+    for (let n = 0; n < 64; n += 1) writeFileSync(`${path}.unreadable-${String(n)}`, `taken ${String(n)}`)
+    writeFileSync(path, 'new')
+    expect(() => copyBeside(path, 'keys.json.unreadable-', '70')).toThrow(/used up/)
+    expect(readdirSync(dir)).toHaveLength(65)
   })
 })

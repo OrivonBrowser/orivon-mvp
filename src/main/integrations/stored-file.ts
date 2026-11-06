@@ -1,8 +1,8 @@
 // A JSON file of the integrations stores, read as untrusted text: the person can edit it, a crash can cut it, a later
 // build can have written a newer version of it. A file that is there but cannot be used is copied beside itself, so
 // whatever the person could mend is not lost when the store writes the file again.
-import { constants, copyFileSync, existsSync, readFileSync, statSync } from 'node:fs'
-import { basename } from 'node:path'
+import { constants, copyFileSync, existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
+import { basename, dirname, join } from 'node:path'
 import { noteProblem } from '../diagnostics/problem-hook.js'
 
 export type Log = (message: string) => void
@@ -49,7 +49,7 @@ function block (path: string): void {
   blocked.add(path)
   noteProblem({
     area: 'integration',
-    summary: 'A file Orivon keeps in your profile could not be read or copied. Orivon leaves it as it is and writes nothing over it, so changes to what it holds are not kept.',
+    summary: 'A file Orivon keeps in your profile could not be read or copied, so no copy of it was kept. Restart Orivon to try again. If this stays, move the file out of your profile folder.',
     code: 'stored-file-blocked',
     detail: basename(path)
   })
@@ -145,6 +145,30 @@ function copyAside (path: string): void {
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error
       if (holdsBytes(copy, bytes)) return
+    }
+  }
+  throw new Error('the copies beside it are used up')
+}
+
+/**
+ * Keeps a copy of the file at `path` beside it, named `prefix` and `stamp`, and leaves the file where it is. A file beside it that holds the same bytes is the copy
+ * (an earlier start made it), a name that other bytes stand at gets a number, and a copy that cannot be made throws. Returns the name of the copy.
+ */
+export function copyBeside (path: string, prefix: string, stamp: string): string {
+  if (statSync(path).size > MAX_FILE_BYTES) throw new Error('the file is too large to copy')
+  const bytes = readFileSync(path)
+  const folder = dirname(path)
+  const have = readdirSync(folder).filter((name) => name.startsWith(prefix))
+  const same = have.find((name) => holdsBytes(join(folder, name), bytes))
+  if (same !== undefined) return same
+  if (have.length >= MAX_COPIES) throw new Error('the copies beside it are used up')
+  for (let n = 0; n < MAX_COPIES; n += 1) {
+    const name = n === 0 ? `${prefix}${stamp}` : `${prefix}${stamp}-${String(n)}`
+    try {
+      copyFileSync(path, join(folder, name), constants.COPYFILE_EXCL)
+      return name
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error
     }
   }
   throw new Error('the copies beside it are used up')
