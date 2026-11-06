@@ -77,14 +77,15 @@ export function sparedCopies (integrations: Pick<IntegrationsService, 'entries' 
 /**
  * What a Delete calls when one of its steps spares what it would have forgotten, because a row this build cannot read may be the site's. It notes the
  * Delete for the report the first time it is called, and not again: one Delete is one note, whichever steps spare. A Delete that spares nothing, or that
- * a refusal stopped before its steps, calls it never.
+ * a refusal stopped before its steps, calls it never. `pastCapOnly` says of the site whether only readable entries past the most this version reads hold it,
+ * which the note says in its own words.
  */
-export function sparedNoter (): (origin: string) => void {
+export function sparedNoter (pastCapOnly: (origin: string) => boolean = () => false): (origin: string) => void {
   let noted = false
   return (origin) => {
     if (noted) return
     noted = true
-    noteDeleteSpared(origin)
+    noteDeleteSpared(origin, pastCapOnly(origin))
   }
 }
 
@@ -111,7 +112,9 @@ export function sharedLibrariesStep (deps: SharedLibrariesDeps): DeleteStep {
       const registry = deps.integrations()
       const libraries = deps.libraries()
       if (registry?.holdsUnreadable(origin) === true) {
-        if (libraries?.list().some((copy) => copy.usedBy.includes(origin)) === true) deps.spared(origin)
+        // An integration of the site that stays keeps its copies whatever the entry is: only a copy the Delete would have let go of is spared for the entry.
+        const staying = sparedCopies(registry, origin, deps.chosen, new Set(installedFrom(registry.entries(), origin).map(({ id }) => id)))
+        if (libraries?.list().some((copy) => copy.usedBy.includes(origin) && !staying.has(copy.sha256)) === true) deps.spared(origin)
         return
       }
       await libraries?.forgetSite(origin, sparedCopies(registry, origin, deps.chosen, deps.named))
@@ -226,8 +229,8 @@ export function integrationSteps (deps: IntegrationStepsDeps): IntegrationSteps 
  * The two kinds of step that can spare what a row this build cannot read may own, built over one `sparedNoter`: a Delete that spares in both says
  * so once. The runner builds them through here, so the report cannot lose the note by wiring one of them to nothing.
  */
-export function stepsThatSpare (deps: Omit<IntegrationStepsDeps, 'spared'>, shared: Pick<SharedLibrariesDeps, 'libraries' | 'named'>): { readonly integration: IntegrationSteps, readonly sharedLibraries: DeleteStep } {
-  const spared = sparedNoter()
+export function stepsThatSpare (deps: Omit<IntegrationStepsDeps, 'spared'> & { readonly pastCapOnly: (origin: string) => boolean }, shared: Pick<SharedLibrariesDeps, 'libraries' | 'named'>): { readonly integration: IntegrationSteps, readonly sharedLibraries: DeleteStep } {
+  const spared = sparedNoter(deps.pastCapOnly)
   return {
     integration: integrationSteps({ ...deps, spared }),
     sharedLibraries: sharedLibrariesStep({ integrations: deps.integrations, chosen: deps.chosen, spared, ...shared })

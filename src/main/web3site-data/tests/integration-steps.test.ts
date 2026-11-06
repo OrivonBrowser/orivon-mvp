@@ -315,6 +315,12 @@ describe('what a Delete forgets of an integration whose row this build cannot re
       expect(noted).toEqual([NOTE])
     })
 
+    it('in its own words and under a code of its own when only readable entries past the most this version reads hold the site', () => {
+      const spared = sparedNoter((origin) => origin === ORIGIN)
+      spared(ORIGIN)
+      expect(noted).toEqual([{ area: 'integration', code: 'delete-spared-past-cap', summary: 'A Delete left the libraries, shared copies, files and wallet choices of a site alone because an older entry past the most this version of Orivon reads may be theirs.', detail: ORIGIN }])
+    })
+
     it('when the files of an integration that a row may own are spared, and once although the wallet step spares too', async () => {
       vi.spyOn(console, 'warn').mockImplementation(() => {})
       const { plan } = rig({ unread: { principals: [], unnamed: true }, keeping: [principalOf(KEPT)], connected: [principalOf(KEPT)], spared: sparedNoter() })
@@ -454,6 +460,20 @@ describe('the shared libraries a Delete lets go of', () => {
     expect(forgetSite).not.toHaveBeenCalled()
   })
 
+  it('say nothing for a copy an integration of the site that stays keeps whatever the row is, and say so for one the row alone makes them leave', async () => {
+    const spared = vi.fn()
+    await stepOf(true, vi.fn(async () => {}), [SCORE], [copy([ORIGIN])], spared).step.run(ORIGIN)
+    expect(spared).not.toHaveBeenCalled()
+    await stepOf(true, vi.fn(async () => {}), undefined, [copy([ORIGIN])], spared).step.run(ORIGIN)
+    expect(spared).toHaveBeenCalledExactlyOnceWith(ORIGIN)
+  })
+
+  it('say so for a copy no row shows, although an integration of the site stays: the row may be its library', async () => {
+    const spared = vi.fn()
+    await stepOf(true, vi.fn(async () => {}), [SCORE], [{ ...copy([ORIGIN]), sha256: 'c'.repeat(64) }], spared).step.run(ORIGIN)
+    expect(spared).toHaveBeenCalledExactlyOnceWith(ORIGIN)
+  })
+
   it('say so when they leave a copy the site was served, and say nothing when the site was served none', async () => {
     const spared = vi.fn()
     await stepOf(true, vi.fn(async () => {}), undefined, [copy(['https://other.example'])], spared).step.run(ORIGIN)
@@ -535,11 +555,12 @@ describe('the steps the runner builds', () => {
   afterEach(() => { setProblemNoter(() => undefined) })
 
   const copy: LibraryRecord = { id: 'adder', version: '1', sha256: 'a'.repeat(64), bytes: 1, firstFetchMs: 1, usedBy: [ORIGIN] }
-  const built = (unnamed: boolean, usedBy: readonly string[]) => {
+  const built = (unnamed: boolean, usedBy: readonly string[], pastCap = false) => {
     const registry = { entries: profile, privateSession: false, unreadPrincipalsOf: () => ({ principals: [], unnamed }), holdsUnreadable: () => unnamed }
     const { integration, sharedLibraries } = stepsThatSpare({
       chosen: [],
       integrations: () => registry,
+      pastCapOnly: () => pastCap,
       principalsKeepingFor: () => [ORIGIN, principalOf(`${ORIGIN}#future`)],
       forgetCodeFiles: async () => {},
       connections: () => ({ forget: () => {}, forgetPrincipals: () => {}, list: () => [] }),
@@ -570,5 +591,13 @@ describe('the steps the runner builds', () => {
   it('note nothing for a site that holds no row this build cannot read', async () => {
     expect(await deleteSiteData(built(false, [ORIGIN]), ORIGIN)).toEqual({ ok: true, failed: [] })
     expect(noted).toEqual([])
+  })
+
+  it('say a site held only by entries past the most this version reads in the words of that, once', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    expect(await deleteSiteData(built(true, [ORIGIN], true), ORIGIN)).toEqual({ ok: true, failed: [] })
+    expect(noted.map((problem) => problem.code)).toEqual(['delete-spared-past-cap'])
+    expect(noted[0]?.summary).toContain('past the most this version of Orivon reads')
+    vi.restoreAllMocks()
   })
 })

@@ -80,6 +80,35 @@ describe('the plan of a site that offers integrations', () => {
     })
   })
 
+  describe('a registry that holds some of what a site offers already', () => {
+    const roomFor = (room: number, records: number, entries: readonly never[]) => ({ integrations: { entries: () => entries, privateSession: false, holdsUnreadableId: () => false, holdsPastCapId: () => false, roomForRows: () => room, roomForRecords: () => records, blockedFiles: () => [], noteBlocked: () => undefined, revocationFor: () => undefined } })
+    const refusalsOf = async (room: number, records: number, integrations: readonly Integration[], entries: readonly never[]) => {
+      const result = await buildInstallPlan(planDeps(manifestRead(integrations), roomFor(room, records, entries)).deps, { hintedUrl: ORIGIN })
+      if (!result.ok) throw new Error(result.refusal.words)
+      return result.plan.items.map((item) => item.refusals.map((refusal) => refusal.code))
+    }
+    const heldScore = [{ id: `${ORIGIN}#score`, builtIn: false, origin: ORIGIN, type: 'web3-score', declaration: score }] as unknown as readonly never[]
+    const library: Integration = { type: 'library', id: 'hash', name: 'Hash', library: 'lib.hash@0.1.0', module: 'hash.wasm', hash: SHA }
+    const component: Integration = { ...componentNode, id: 'digest' }
+    const heldLibrary = [{ id: `${ORIGIN}#hash`, builtIn: false, origin: ORIGIN, type: 'library', declaration: library }] as unknown as readonly never[]
+
+    it('needs no room for an item it holds, which the add leaves out: the rows the others need are all it asks', async () => {
+      expect(await refusalsOf(1, 1024, [score, search], heldScore)).toEqual([[], []])
+      expect(await refusalsOf(0, 1024, [score, search], heldScore)).toEqual([[], ['too-many-rows']])
+    })
+
+    it('needs no record for an item it holds either', async () => {
+      expect(await refusalsOf(1024, 1, [score, search], heldScore)).toEqual([[], []])
+      expect(await refusalsOf(1024, 0, [score, search], heldScore)).toEqual([[], ['too-many-rows']])
+    })
+
+    it('does not refuse a library it holds because the component beside it does not fit, nor a component it holds for the library', async () => {
+      expect(await refusalsOf(0, 1024, [library, component], heldLibrary)).toEqual([[], ['too-many-rows']])
+      const heldComponent = [{ id: `${ORIGIN}#digest`, builtIn: false, origin: ORIGIN, type: 'network-node', declaration: component }] as unknown as readonly never[]
+      expect(await refusalsOf(0, 1024, [library, component], heldComponent)).toEqual([['too-many-rows'], []])
+    })
+  })
+
   describe('a component added on its own', () => {
     const library: Integration = { type: 'library', id: 'hash', name: 'Hash', library: 'lib.hash@0.1.0', module: 'hash.wasm', hash: SHA }
     const component: Integration = { ...componentNode, id: 'digest' }
