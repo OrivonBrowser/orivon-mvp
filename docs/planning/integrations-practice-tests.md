@@ -5540,21 +5540,21 @@ PT-FX-97-3  Copies in the libraries folder that the list does not show are remov
   Why here:  The unit tests call the store and draw the view with a stand-in page; only the real page on each system shows the words, the button, the second press and the folder after it.
   Setup:     The setup of PT-FX-97-2, with the browser quit.
   Steps:     1. Start the browser and open Libraries. 2. Press Remove all once and read the button and the folder. 3. Press the button again. 4. Quit the browser and list the folder.
-  Expected:  Step 1: the page names the number of copies and their size. Step 2: the button reads "Press again to remove 2" and both .wasm files are still in the folder. Step 3: the page says "Nothing here yet". Step 4: no .wasm file is in the folder, and no index.json was made for it.
-  Failure:   A file gone after step 2: one press removed what the person did not confirm. "Nothing here yet" in step 1: the page hid copies that take disk. A file left after step 3, or the page unchanged: the removal did not run.
+  Expected:  Step 1: the page names the number of copies and their size. Step 2: the button reads "Press again to remove 2" and both .wasm files are still in the folder. Step 3: the page says "Removed 2 copies that the list did not show." above the list, and then "Nothing here yet". Step 4: no .wasm file is in the folder, and no index.json was made for it.
+  Failure:   A file gone after step 2: one press removed what the person did not confirm. "Nothing here yet" in step 1: the page hid copies that take disk. A file left after step 3, or the page unchanged: the removal did not run. No words after step 3, or words that give a count other than the files that went: the person cannot tell what the press did.
   Evidence:  The page in steps 1 and 3 and the listing of the folder after steps 2 and 4, on each system
   Status:    open
 ````
 
 ````
-PT-FX-97-4  A list of libraries as large as the browser reads says so, says that removing a library frees little of it, and gives the way out that works, on Windows and macOS
+PT-FX-97-4  A list of libraries nearly as large as the browser reads says so, says that removing a library frees little of it, and gives the way out that works, on Windows and macOS
   Added:     2026-11-06, FX-97, branch wip/int-FX-97
   Check:     With index.json grown to within a few bytes of 8 MB by a member the browser does not know, the Libraries page says the list is full and that nothing in the window empties the rest, the report names it at start, no new library is kept, and the one way the page gives (close the browser, move index.json out of the folder, start again) lets the next visit keep the library.
   Why here:  The unit tests build the file in memory; only a real profile on each system shows the page words and the folder through the way out the page names.
-  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile and the library-a site pinned as in PT-FX-97-1, then the browser quit. Delete the .wasm file and in index.json add after "libraries" a member "filler" holding letters, so that the file is 8388500 bytes long.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile and the library-a site pinned as in PT-FX-97-1, then the browser quit. Delete the .wasm file, empty the list of libraries in index.json ("libraries":[]) and add after it a member "filler" holding letters, so that the file is 8388500 bytes long.
   Steps:     1. Start the browser and open Libraries. 2. Open orivon://report. 3. Open ipfs://<library-a root>. 4. Quit the browser, move index.json to the desktop and start the browser. 5. Open ipfs://<library-a root> and wait a minute. 6. Open Libraries.
-  Expected:  Step 1: the page says the list of libraries is full, that removing a library from it frees little of it, and that closing the browser, moving index.json out of the folder and starting again is the way. Step 2: a problem for libraries says the file is as large as this version reads. Step 3: the site loads, and the folder gets no .wasm file. Step 5: the site loads. Step 6: the list shows library-a.
-  Failure:   A page that says to remove a library to make room: it would not. No words on how to go on: the person cannot use the store again. A .wasm file in step 3: the copy was written with no entry to list it.
+  Expected:  Step 1: the page says the list of libraries is full, that removing a library from it frees little of it, and that closing the browser, moving index.json out of the folder and starting again is the way. Step 2: a problem for libraries says the file is nearly as large as this version reads. Step 3: the site loads, and the folder gets no .wasm file. Step 5: the site loads. Step 6: the list shows library-a.
+  Failure:   A page that says to remove a library to make room: it would not. No words on how to go on: the person cannot use the store again. A .wasm file in step 3: the copy was written with no entry to list it, because the full list was not asked before the file was written.
   Evidence:  A screenshot of the page in step 1, the problem in step 2 and the listing of the folder after steps 3 and 5, on each system
   Status:    open
 ````

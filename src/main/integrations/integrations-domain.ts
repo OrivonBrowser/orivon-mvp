@@ -348,13 +348,16 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
           if (typeof request.sha256 !== 'string' || !SHA256_PATTERN.test(request.sha256)) return INVALID
           if (service.privateSession) return reply('private-session')
           if (deps.libraries === undefined) return { ok: false, reason: 'unavailable' }
-          return await deps.libraries.remove(request.sha256) ? { ok: true } : reply('unknown-entry')
+          // The store rejects, having changed nothing, when it cannot write the list that keeps the copies beside it safe.
+          const removed = await deps.libraries.remove(request.sha256).catch(() => undefined)
+          return removed === undefined ? reply('not-saved') : removed ? { ok: true } : reply('unknown-entry')
         }
         case 'removeUnlistedLibraries': {
           if (service.privateSession) return reply('private-session')
           if (deps.libraries === undefined) return { ok: false, reason: 'unavailable' }
           const removed = await deps.libraries.removeUnlisted()
-          return removed === undefined ? reply('wrong-state') : { ok: true, removed }
+          if (removed.ok) return { ok: true, removed: removed.removed, failed: removed.failed }
+          return reply(removed.reason === 'blocked' ? 'wrong-state' : 'not-saved')
         }
         case 'findOne': {
           if (!isText(request.code, MAX_KEY_LENGTH)) return INVALID

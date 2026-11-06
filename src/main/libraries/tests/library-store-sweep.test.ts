@@ -115,6 +115,17 @@ describe('a doubt in the index leaves every copy that no readable entry lists wh
     expect(wasm()).toEqual(filesOf('listed', text ?? 'lonely', 'stray'))
   })
 
+  it('counts a copy that a readable entry past the copies the store keeps lists as listed, not as one the list does not show', () => {
+    const { start, put, index, wasm } = rig()
+    put('past the cap')
+    put('stray')
+    const fillers = Array.from({ length: 256 }, (_value, n) => entryOf(`module ${String(n)}`))
+    index(JSON.stringify({ version: 1, libraries: [...fillers, entryOf('past the cap', { usedBy: [B] })] }))
+    const store = start({ named: NOTHING_NAMED })
+    expect(wasm()).toEqual(filesOf('past the cap', 'stray'))
+    expect(store.status()).toMatchObject({ kept: 1, leftInPlace: 1, byDoubt: 1 })
+  })
+
   it('does not take a null, a number or a word that is nowhere near a hash for nothing: it is kept, and in doubt', () => {
     const { start, put, index, wasm } = rig()
     put('listed')
@@ -306,6 +317,26 @@ describe('what the store tells diagnostics at start', () => {
     expect(noted[0]?.detail).toContain('entries of the index are kept as written')
   })
 
+  it('says only what is so: no entries kept when only copies were left, and no copies left when only entries were kept', () => {
+    const copies = rig()
+    copies.put('stray')
+    copies.index(indexOf([]))
+    copies.start({ named: () => undefined })
+    expect(copies.noted).toHaveLength(1)
+    expect(copies.noted[0]?.code).toBe('copies-left')
+    expect(copies.noted[0]?.summary).toContain('leaves 1 copy in place')
+    expect(copies.noted[0]?.summary).not.toContain('entries')
+    expect(copies.noted[0]?.summary).not.toContain('keeps 0')
+    const entries = rig()
+    entries.put('listed')
+    entries.index(indexOf([entryOf('listed'), 7]))
+    entries.start({ named: NOTHING_NAMED })
+    expect(entries.noted).toHaveLength(1)
+    expect(entries.noted[0]?.summary).toContain('keeps 1 entry')
+    expect(entries.noted[0]?.summary).not.toContain('leaves')
+    expect(entries.noted[0]?.summary).not.toContain(' 0 ')
+  })
+
   it('notes nothing when the index reads whole and everything is accounted for', () => {
     const { start, put, index, noted } = rig()
     put('listed')
@@ -339,6 +370,6 @@ describe('what the store tells diagnostics at start', () => {
     size.index(`{"version":1,"libraries":[],"filler":"${'x'.repeat(8 * 1024 * 1024 - 100)}"}`)
     size.start({ named: NOTHING_NAMED })
     expect(size.noted.map((problem) => problem.code)).toContain('full-at-start')
-    expect(size.noted.find((problem) => problem.code === 'full-at-start')?.summary).toContain('as large as this version of Orivon reads')
+    expect(size.noted.find((problem) => problem.code === 'full-at-start')?.summary).toContain('nearly as large as this version of Orivon reads')
   })
 })

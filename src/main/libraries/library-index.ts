@@ -112,22 +112,32 @@ export function withoutRepeats (layout: KeptLayout, sha256: string): KeptLayout 
 }
 
 /**
- * The layout after a site is forgotten: each readable entry kept for a hash in `gone` is removed, and each other readable entry kept for a hash in `touched` that
- * names `origin` is written again without it (`usedBy` is rewritten, and the keys the entry has that this build does not know stay as written). An entry that
- * names no one else goes too.
+ * The layout after a site is forgotten, and the entries that left it: each readable entry kept for a hash in `gone` is removed, and each other readable entry kept
+ * for a hash in `touched` that names `origin` is written again without it (`usedBy` is rewritten, and the keys the entry has that this build does not know stay as
+ * written). An entry that names no one else goes too.
  */
-export function withoutSite (layout: KeptLayout, origin: string, touched: ReadonlySet<string>, gone: ReadonlySet<string>): KeptLayout {
+export function withoutSite (layout: KeptLayout, origin: string, touched: ReadonlySet<string>, gone: ReadonlySet<string>): { readonly layout: KeptLayout, readonly dropped: readonly Kept[] } {
+  const dropped: Kept[] = []
   const kept = layout.kept.flatMap((entry): Kept[] => {
     const record = entry.record as LibraryRecord | undefined
     if (record === undefined || !touched.has(record.sha256)) return [entry]
-    if (gone.has(record.sha256)) return []
+    if (gone.has(record.sha256)) {
+      dropped.push(entry)
+      return []
+    }
     const usedBy = record.usedBy.filter((each) => each !== origin)
     if (usedBy.length === record.usedBy.length) return [entry]
-    if (usedBy.length === 0) return []
+    if (usedBy.length === 0) {
+      dropped.push(entry)
+      return []
+    }
     const rewritten: LibraryRecord = { ...record, usedBy }
     const written = shape.write(rewritten)
     const extra = unknownMembers(undefined, entry.text, RECORD_KEYS)
     return [{ ...entry, record: rewritten, text: extra === '' ? written : `${written.slice(0, -1)},${extra}}` }]
   })
-  return { ...layout, kept }
+  return { layout: { ...layout, kept }, dropped }
 }
+
+/** The hashes some readable entry of the index lists: those of `hashes`, the records the store keeps, and of the readable entries kept as written, those past the copies the store keeps among them. */
+export const listedHashes = (hashes: Iterable<string>, layout: KeptLayout): Set<string> => new Set([...hashes, ...readableKept(layout).keys()])

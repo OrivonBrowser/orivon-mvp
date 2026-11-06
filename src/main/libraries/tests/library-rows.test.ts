@@ -55,18 +55,24 @@ describe('what the Integrations page asks of the shared copies', () => {
     expect(await ask({ type: 'removeLibrary', sha256: 'cd'.repeat(32) })).toEqual({ ok: false, reason: 'unknown-entry' })
   })
 
-  it('removes the copies the list does not show when the person asks, says how many, and says when the list cannot be read', async () => {
-    const removeUnlisted = vi.fn(async () => ({ ok: true, removed: 3 }) as const)
-    expect(await domainWith({ list: () => [], removeUnlisted })({ type: 'removeUnlistedLibraries' })).toEqual({ ok: true, removed: 3 })
+  it('removes the copies the list does not show when the person asks, says how many went and how many stayed, and says when the list cannot be read or written', async () => {
+    const removeUnlisted = vi.fn(async () => ({ ok: true, removed: 3, failed: 1 }) as const)
+    expect(await domainWith({ list: () => [], removeUnlisted })({ type: 'removeUnlistedLibraries' })).toEqual({ ok: true, removed: 3, failed: 1 })
     expect(removeUnlisted).toHaveBeenCalledOnce()
     expect(await domainWith({ list: () => [], removeUnlisted: async () => ({ ok: false, reason: 'blocked' }) })({ type: 'removeUnlistedLibraries' })).toEqual({ ok: false, reason: 'wrong-state' })
+    expect(await domainWith({ list: () => [], removeUnlisted: async () => ({ ok: false, reason: 'not-written' }) })({ type: 'removeUnlistedLibraries' })).toEqual({ ok: false, reason: 'not-saved' })
   })
 
   it('removes no unlisted copy in a private window, or without a store', async () => {
-    const removeUnlisted = vi.fn(async () => ({ ok: true, removed: 1 }) as const)
+    const removeUnlisted = vi.fn(async () => ({ ok: true, removed: 1, failed: 0 }) as const)
     expect(await domainWith({ list: () => [], removeUnlisted }, true)({ type: 'removeUnlistedLibraries' })).toEqual({ ok: false, reason: 'private-session' })
     expect(removeUnlisted).not.toHaveBeenCalled()
     expect(await domainWith(undefined)({ type: 'removeUnlistedLibraries' })).toEqual({ ok: false, reason: 'unavailable' })
+  })
+
+  it('says a removal could not be saved when the store cannot write the list that keeps the copies beside it safe', async () => {
+    const remove = vi.fn(async () => { throw new Error('the list has no room') })
+    expect(await domainWith({ list: () => [], remove })({ type: 'removeLibrary', sha256: HASH })).toEqual({ ok: false, reason: 'not-saved' })
   })
 
   it.each([[undefined], ['short'], [HASH.toUpperCase()], [`${HASH}0`], [7], [null]])('refuses a removal named by %j', async (sha256) => {

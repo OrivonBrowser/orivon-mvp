@@ -20,7 +20,8 @@ export interface LibrarySource {
   pathOf: (sha256: string) => string | undefined
   keep: (ref: LibraryRef, origin: string, source: { readonly byteLength: number, readonly chunks: AsyncIterable<Uint8Array> }) => Promise<KeepAnswer>
   noteUse: (sha256: string, origin: string) => Promise<void>
-  remove: (sha256: string) => Promise<boolean>
+  /** Says the held copy for this hash was read to its end and does not hash to it: it is served and linked no more until bytes that do replace it, and nothing is removed. */
+  markUnusable: (sha256: string) => Promise<void>
 }
 
 /** The module path of each library the manifest declares, by canonical path. A path two declarations share keeps the first. */

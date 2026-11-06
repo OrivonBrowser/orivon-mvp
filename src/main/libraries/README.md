@@ -6,7 +6,7 @@ its size, when it was first kept and the origins of the sites that use it). A co
 the hash it is kept under, a crash leaves no half-written file the index names, and removing one leaves every site that
 used it with its own file, which the store keeps again at the site's next load. `library-index.ts` reads and writes the
 index file and keeps what the file holds that this build does not understand (see "What the index keeps" below).
-`library-sweep.ts` is the start-up sweep, `hash-names.ts` finds the hashes a text writes in every form a writer may use, `names-of-integrations.ts` applies it to
+`library-sweep.ts` is the start-up sweep, `library-forget.ts` works out what deleting a site does to the entries, `copy-file.ts` writes a copy to disk, `hash-names.ts` finds the hashes a text writes in every form a writer may use, `names-of-integrations.ts` applies it to
 the integrations' own records, and `library-problems.ts` words what diagnostics is told. `pathOf` names the file of a held copy, which
 the loader links a pinned module to. `libraries-subsystem.ts` starts the store for a normal window and publishes it as
 `ctx.libraries`, for the loader's library route and the install runner; a private session starts none and publishes
@@ -55,8 +55,11 @@ is never the only safety. A `.wasm` or `.tmp` that is a folder is left and logge
 
 **A new index inherits the copies beside it.** When the store writes an index where none was read (the file is absent, because the person moved it away or it
 never existed), the copies on disk at that moment that the index does not list are written into its `inherited` member, and no later sweep removes one. So are the
-copies a write drops the doubt of: removing an entry that carried keys this build does not know writes the copies beside it into `inherited` first. The elements of
-`inherited` that this build does not read stay as written through every save, and are themselves a doubt. Only a Remove by the person removes an inherited copy.
+copies a write drops the doubt of: removing an entry that carried keys this build does not know, or a repeat of a hash that carried them and named only the site
+being forgotten, writes the copies beside it into `inherited` first. A change whose protection the file has no room for (it would pass 8 MB with it, and not
+without) is not made, and the log and the report say so: nothing is dropped unprotected. The elements of `inherited` that this build does not read stay as written
+through every save, and are themselves a doubt. Only a Remove by the person removes an inherited copy: the deletion of the last site that used one leaves it where it
+is, unlisted, even when the site came to use it after the index was written.
 
 **If the Libraries page says the list cannot be read.** The file is left as it is and a copy is made beside it (`index.json.corrupt`). Every copy stays on
 disk and every site brings its own. Closing Orivon and mending the file by hand leads to a start that reads it. Moving `index.json` out of the folder starts the
@@ -67,20 +70,35 @@ None of these removes a copy.
 it is the person's choice, so a set-aside copy or a record of the integrations that names the hash does not stop it. The file stays only when the index just
 written still names the hash in a part it keeps as written. The last use of a copy by a deleted site is judged otherwise: the site is taken out of every entry
 that names the hash, a repeat of the hash that names another site is never dropped, and the copy goes only when no entry of the hash names any site, no
-repeat holds keys this build does not know, and nothing is in doubt. Otherwise the file stays on disk, listed nowhere, and the Libraries page shows it (below).
+repeat holds keys this build does not know, the list did not inherit it, and nothing is in doubt. Otherwise the file stays on disk, listed nowhere, and the
+Libraries page shows it (below). The sites that remain are written to the record the store keeps, never more than a record is read with.
+
+**A copy that fails its hash is marked, never removed.** The loader hashes a shared copy before it serves it. A copy that reads to its end and does not hash to its
+name is marked unusable for the rest of the run (`markUnusable`): it is not served or linked, its entry, its repeats and its keys are not touched, and the file
+stays. The next site that brings bytes which do hash to the name replaces the file and the mark. A copy that cannot be read to its end changes nothing at all, since
+the failure may be the disk's. Only the person removes a copy that is wrong, from the Libraries list; the report carries a note that one was found.
 
 **What the person and the report see.** A copy the store refuses to keep (`blocked`: the list cannot be read; `store-full`: the store holds as many copies as it
 keeps, or its file would pass 8 MB) is logged with its reason, and so is a use that could not be recorded. At start, and at a refusal, `library-problems.ts`
 notes the same to diagnostics, with fixed words and counts, never an address, a path or a hash: the list of problems on `orivon://report` says whether the list
 could not be read, how many entries are kept as written, how many copies were left in place (of them how many by doubt, and the doubts), and whether the list is
 full. The Libraries page says so in place of "Nothing here yet", and gives a way out that exists: a list that cannot be read is mended or moved with Orivon
-closed; a list full of copies is freed by removing one; a list whose file is as large as it may be says that removing a library there frees little of it and that
-nothing in the window empties the rest, so the way out is to close Orivon and move `index.json` out of the folder (the copies stay and are inherited).
+closed; a list full of copies is freed by removing one; a list whose file is nearly as large as it may be (within 4096 bytes of the 8 MB it reads, the room one more entry is given) says that
+removing a library there frees little of it and that nothing in the window empties the rest, so the way out is to close Orivon and move `index.json` out of the
+folder (the copies stay and are inherited). A list that becomes full during a run is noted as one found full at start is. A deleted site that leaves copies in place
+is noted with their count, and so is a copy found not to match its hash, and the removal of the copies the list does not show, with how many went and how many stayed.
 
 **Copies the list does not show.** `status().unlisted` counts the files of the folder named like a copy that no readable entry lists, with the space they take,
-read live. The Libraries page shows them with their count and size, never as "Nothing here yet", and offers "Remove all"; it asks twice, and the removal
-(`removeUnlisted`, the page's `removeUnlistedLibraries` command) is the person's choice and the only one that removes a copy the store could not account for. A
-private window offers no removal.
+read live. A readable entry kept as written because it lies past the 256 copies the store keeps still lists its copy: that copy is neither counted nor removed. The
+Libraries page shows the others with their count and size, never as "Nothing here yet", and offers "Remove all"; it asks twice, and the removal
+(`removeUnlisted`, the page's `removeUnlistedLibraries` command) is the person's choice and the only one that removes a copy the store could not account for. The page
+says afterwards how many copies went and how many the folder would not let go, or why none did (the list cannot be read, or cannot be saved without them); the log and
+the report say it too. A private window offers no removal.
+
+**What is covered only by the doubt.** `hash-names.ts` does not read a hash cut in two halves, written as dotted pairs, as a few large numbers or as four decimal
+strings, and reads a very long decimal as two wrong hashes. Such a form can stand only in a part that is in doubt already (an entry, a key or a member this build keeps
+as written, an element of `inherited` it does not read, or a record of the integrations it keeps or cannot use), so no removal made unasked rests on reading it: the
+doubt keeps the file. A Remove by the person does not wait for it.
 
 **A shared copy is one file on disk. A site's downloads after the answer, and the updates of a kept site, do not fetch it again.** A first visit
 that cached before the answer has already downloaded the module and is only deduplicated on disk. An installed integration's bundle is

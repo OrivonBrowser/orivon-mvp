@@ -16,7 +16,7 @@ export interface LibraryRow {
 /** How the store of the shared copies stands, as main sends it. A copy of `LibrariesStatus` in `src/main/libraries/library-rows.ts`; a change to one is made in both. */
 export interface LibrariesStatus {
   readonly blocked: boolean
-  /** Why no new copy is kept, when none is: `count` it holds as many as it keeps; `size` its list is as large as this version reads. */
+  /** Why no new copy is kept, when none is: `count` it holds as many as it keeps; `size` its list is nearly as large as this version reads. */
   readonly full: 'count' | 'size' | null
   /** The copies in the folder that the list does not show. */
   readonly unlisted: { readonly count: number, readonly bytes: number }
@@ -61,7 +61,7 @@ export function librariesNotice (status: LibrariesStatus | undefined): { readonl
   if (status?.full === 'size') {
     return {
       title: 'The list of libraries is full',
-      text: 'The file that lists the libraries is as large as this version of Orivon reads, so no new library is kept. Removing a library below frees little of it, and nothing in this window empties the rest. ' +
+      text: 'The file that lists the libraries is nearly as large as this version of Orivon reads, so no new library is kept. Removing a library below frees little of it, and nothing in this window empties the rest. ' +
         'To make room, close Orivon, move index.json out of the libraries folder and start it again: the copies stay, and are then listed here as not in the list, where they can be removed. Web3sites still run, each from its own file. A report sent from orivon://report includes this.'
     }
   }
@@ -78,6 +78,21 @@ export function unlistedWords (status: LibrariesStatus | undefined): { readonly 
       `Removing ${count === 1 ? 'it' : 'them'} frees the space and cannot be undone: a Web3site that used ${count === 1 ? 'it' : 'one'} keeps its own file or downloads the library again.`,
     button: (armed) => armed ? `Press again to remove ${count === 1 ? 'it' : String(count)}` : count === 1 ? 'Remove it' : `Remove all ${String(count)}`
   }
+}
+
+/** What the page says once Remove all is answered: how many copies went and how many stayed, or why none did. `answer` is main's reply to `removeUnlistedLibraries`. */
+export function removedUnlistedWords (answer: { readonly ok: boolean, readonly removed?: number, readonly failed?: number, readonly reason?: string }): string {
+  if (!answer.ok) {
+    if (answer.reason === 'wrong-state') return 'The list of libraries cannot be read, so nothing was removed.'
+    if (answer.reason === 'not-saved') return 'Nothing was removed: the list could not be saved without these copies.'
+    if (answer.reason === 'private-session') return 'Nothing is removed in a private window.'
+    return 'Nothing was removed.'
+  }
+  const { removed = 0, failed = 0 } = answer
+  if (failed === 0) return removed === 0 ? 'No copy was left to remove.' : `Removed ${String(removed)} ${removed === 1 ? 'copy' : 'copies'} that the list did not show.`
+  const retry = `check that no other program is using ${failed === 1 ? 'it' : 'them'}, then press the button again.`
+  if (removed === 0) return failed === 1 ? `The copy could not be removed: ${retry}` : `None of the ${String(failed)} copies could be removed: ${retry}`
+  return `Removed ${String(removed)} of ${String(removed + failed)} copies. ${String(failed)} could not be removed: ${retry}`
 }
 
 /** Whether the list says `Nothing here yet`: no copy is listed, none lies in the folder unlisted, and the store can do its work. */

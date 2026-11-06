@@ -1,12 +1,12 @@
 // Visual QA of the Libraries page of orivon://integrations when the shared-library store cannot do its work as usual: the list of libraries cannot be
-// read, its file is as large as this version reads, and copies lie in the folder that the list does not show. Each profile is seeded with the files
+// read, its file is nearly as large as this version reads, and copies lie in the folder that the list does not show. Each profile is seeded with the files
 // of the state, the page is opened as a person does, and the state is audited, compared with a machine-local pixel baseline and written to
 // qa-artifacts/latest/states/ for a reader (npm run qa:report lists them), in light and in dark.
 //
 // Run: npm run qa:visual      First run on a machine records baselines;
 //      ORIVON_QA_UPDATE_BASELINES=1 re-records after an intended change.
 import { createHash } from 'node:crypto'
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
@@ -82,11 +82,11 @@ for (const scheme of SCHEMES) {
     }
   }, QA_TEST_TIMEOUT_MS)
 
-  it(`the Libraries page says the file of the list is as large as is read, that removing a library frees little of it, and the way out that works (${scheme})`, async () => {
+  it(`the Libraries page says the file of the list is nearly as large as is read, that removing a library frees little of it, and the way out that works (${scheme})`, async () => {
     const made = (filler: number): string => `{"version":1,"libraries":${JSON.stringify([entryFor('sqlite3', '3.46.0', SQLITE, ['https://a.example', 'https://b.example'])])},"filler":"${'x'.repeat(filler)}"}`
     const { app, chrome } = await launchShell({ scheme, seedProfile: (dir: string) => { seedLibraries(dir, [SQLITE], made(LIMIT - 100 - made(0).length)) } })
     try {
-      await runPhase('visual state of the Libraries page with a list as large as it may be', async (check) => {
+      await runPhase('visual state of the Libraries page with a list nearly as large as it may be', async (check) => {
         const page = await openLibraries(app, chrome)
         await page.waitForSelector('.empty-state strong')
         const words = (await page.locator('.empty-state').allTextContents()).join(' ')
@@ -105,7 +105,11 @@ for (const scheme of SCHEMES) {
 
   it(`the Libraries page shows the copies in the folder that the list does not show, with their count and size, and asks twice before it removes them (${scheme})`, async () => {
     const index = JSON.stringify({ version: 1, libraries: [entryFor('sqlite3', '3.46.0', SQLITE, ['https://a.example']), entryFor('hasher', '1.0.2', HASHER, ['https://a.example', 'https://b.example'])], later: { note: 'a member of a later version' } })
-    const { app, chrome } = await launchShell({ scheme, seedProfile: (dir: string) => { seedLibraries(dir, [SQLITE, HASHER, LEFT_A, LEFT_B, LEFT_C], index) } })
+    let profile = ''
+    const { app, chrome } = await launchShell({ scheme, seedProfile: (dir: string) => { profile = dir; seedLibraries(dir, [SQLITE, HASHER, LEFT_A, LEFT_B, LEFT_C], index) } })
+    /** The copies in the folder, by file name. */
+    const folder = (): string[] => readdirSync(join(profile, 'libraries')).filter((name) => name.endsWith('.wasm')).sort()
+    const named = (...modules: Array<{ readonly sha256: string }>): string[] => modules.map((module) => `${module.sha256}.wasm`).sort()
     try {
       await runPhase('visual state of the Libraries page with copies the list does not show', async (check) => {
         const page = await openLibraries(app, chrome)
@@ -116,15 +120,22 @@ for (const scheme of SCHEMES) {
         const all = page.getByRole('button', { name: 'Remove all 3' })
         check('the button reads Remove all 3', (await all.count()) === 1)
         await all.click()
-        check('the first press arms the button and removes nothing', await waitFor(async () => (await page.getByRole('button', { name: 'Press again to remove 3' }).count()) === 1))
+        check('the first press arms the button', await waitFor(async () => (await page.getByRole('button', { name: 'Press again to remove 3' }).count()) === 1))
+        check('the first press removes nothing: all five copies are in the folder', folder().join() === named(SQLITE, HASHER, LEFT_A, LEFT_B, LEFT_C).join(), folder().join())
         await page.mouse.move(1230, 420)
         await state(check, app, `libraries-unlisted-armed-${scheme}`, {
-          expected: 'orivon://integrations is open on "Libraries". Above the list is one box with the bold title "3 copies are in the folder and not in the list" over grey sentences that give their size (2.5 MB), say the browser could not be sure that nothing needs them, and say removing them frees the space and cannot be undone; under the sentences is a red button that reads "Press again to remove 3", drawn in its pressed-once look. Under the box are two rows, "sqlite3 3.46.0" (used by 1 Web3site, 1.2 MB) and "hasher 1.0.2" (used by 2 Web3sites, 90 kB), each with a red "Remove" button. Nothing overlaps and nothing is cut',
+          expected: 'orivon://integrations is open on "Libraries". Above the list is one box with the bold title "3 copies are in the folder and not in the list" over grey sentences that give their size (2.5 MB), say the browser could not be sure that nothing needs them, and say removing them frees the space and cannot be undone; under the sentences is a red button that reads "Press again to remove 3", drawn in its pressed-once look. Under the box are two rows, "hasher 1.0.2" (used by 2 Web3sites, 90 kB) and "sqlite3 3.46.0" (used by 1 Web3site, 1.2 MB), each with a red "Remove" button. Nothing overlaps and nothing is cut',
           action: 'Started a profile whose libraries folder holds two listed modules and three the list does not show, with a member in index.json of a later version, opened Libraries and pressed Remove all once.'
         })
         await page.getByRole('button', { name: 'Press again to remove 3' }).click()
         check('the second press removes the copies and the box goes', await waitFor(async () => (await page.locator('.empty-state strong').count()) === 0))
-        check('the two listed copies stay', (await page.locator('.irow.library-row').count()) === 2)
+        check('the page says what the press removed', await waitFor(async () => (await page.locator('p.muted').filter({ hasText: 'Removed 3 copies that the list did not show.' }).count()) === 1))
+        check('the two listed copies stay, on the page and in the folder', (await page.locator('.irow.library-row').count()) === 2 && folder().join() === named(SQLITE, HASHER).join(), folder().join())
+        await page.mouse.move(1230, 420)
+        await state(check, app, `libraries-unlisted-removed-${scheme}`, {
+          expected: 'orivon://integrations is open on "Libraries". Under the title and the sentence that says what a library is, one grey line reads "Removed 3 copies that the list did not show." The two rows stay under it, "hasher 1.0.2" and "sqlite3 3.46.0", each with a red "Remove" button. The box about copies in the folder is gone and so is "Nothing here yet". Nothing overlaps and nothing is cut',
+          action: 'Pressed Remove all a second time, within the time the first press stays armed.'
+        })
       })
     } finally {
       await closeElectron(app)

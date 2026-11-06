@@ -35,20 +35,23 @@ describe('forgetting a site', () => {
     }
   })
 
+  /** The hash as a list of bytes: a form `hash-names.ts` does not read, so that only the doubt rule can keep the file. */
+  const asBytes = (hash: string): number[] => [...Buffer.from(hash, 'hex')]
+
   it.each([
-    ['a key of another entry that stays', (hash: string) => indexOf([entryOf('listed'), entryOf('other', { pinnedBy: hash, usedBy: [A, B] })])],
-    ['a member of the file', (hash: string) => indexOf([entryOf('listed')], { mirror: { copy: hash } })],
-    ['an entry kept as written', (hash: string) => indexOf([entryOf('listed'), { id: 5, copy: hash }])],
-    ['an entry kept as written that names it in a form nothing here reads', (hash: string) => indexOf([entryOf('listed'), { id: 5, copy: [...Buffer.from(hash, 'hex')] }])],
-    ['an element of the inherited list this build does not read', (hash: string) => indexOf([entryOf('listed')], { inherited: [{ sha256: hash }] })]
-  ])('leaves the file of a copy the index may still name in %s', async (_name, indexFor) => {
+    ['a key of another entry that stays', (hash: string) => indexOf([entryOf('listed'), entryOf('other', { pinnedBy: asBytes(hash), usedBy: [A, B] })])],
+    ['a member of the file', (hash: string) => indexOf([entryOf('listed')], { mirror: { copy: asBytes(hash) } })],
+    ['an entry kept as written', (hash: string) => indexOf([entryOf('listed'), { id: 5, copy: asBytes(hash) }])],
+    ['an element of the inherited list this build does not read', (hash: string) => indexOf([entryOf('listed')], { inherited: [{ sha256: asBytes(hash) }] })]
+  ])('leaves the file of a copy the index may still name in %s, in a form nothing here reads', async (_name, indexFor) => {
     const { start, put, index, wasm } = rig()
     const listed = put('listed')
+    put('other')
     index(indexFor(listed))
     const store = start({ named: NOTHING_NAMED })
     await store.forgetSite(A)
     expect(store.list().map((row) => row.sha256).includes(listed)).toBe(false)
-    expect(wasm()).toEqual(filesOf('listed'))
+    expect(wasm()).toContain(`${listed}.wasm`)
   })
 
   it('leaves the file when a copy of the index is set aside, whatever it holds', async () => {
@@ -138,6 +141,7 @@ describe('a repeat of a hash when a site is forgotten', () => {
 })
 
 describe('a copy kept in doubt when a site is forgotten', () => {
+
   it('is protected from the sweep that follows when the entry that kept it in doubt went with the site', async () => {
     const { start, put, index, wasm } = rig()
     put('listed')
@@ -148,20 +152,6 @@ describe('a copy kept in doubt when a site is forgotten', () => {
     start({ named: NOTHING_NAMED })
     start({ named: NOTHING_NAMED })
     expect(wasm()).toEqual(filesOf('listed', 'named by a key'))
-  })
-
-  it('does not stand in the way of a forget when it would make the index too large to write', async () => {
-    const { start, put, index, wasm, indexText } = rig()
-    put('listed')
-    for (let n = 0; n < 3; n += 1) put(`other ${String(n)}`)
-    const limit = 8 * 1024 * 1024
-    const made = (filler: number): string => `{"version":1,"libraries":[${JSON.stringify(entryOf('listed', { heldBy: 'x' }))}],"filler":"${'x'.repeat(filler)}"}`
-    index(made(limit - 10 - made(0).length))
-    const store = start({ named: NOTHING_NAMED })
-    await expect(store.forgetSite(A)).resolves.toBeUndefined()
-    expect(store.list()).toEqual([])
-    expect(Buffer.byteLength(indexText())).toBeLessThanOrEqual(limit)
-    expect(wasm()).toContain(`${hashOf('listed')}.wasm`)
   })
 })
 

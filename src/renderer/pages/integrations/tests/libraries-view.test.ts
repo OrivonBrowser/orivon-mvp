@@ -49,16 +49,18 @@ const PLACE = { view: 'type', type: 'library' } as Place
 const OPEN: LibrariesStatus = { blocked: false, full: null, unlisted: { count: 0, bytes: 0 } }
 
 /** Draws the Libraries view against an answer of main, and gives back what it drew and what it asked main for. */
-async function drawn (answer: unknown): Promise<{ page: FakeNode, asked: Array<{ type: string, body?: object }>, press: (match: (node: FakeNode) => boolean) => void, again: () => Promise<FakeNode> }> {
+async function drawn (answer: unknown, removal: unknown = { ok: true }): Promise<{ page: FakeNode, asked: Array<{ type: string, body?: object }>, announced: string[], press: (match: (node: FakeNode) => boolean) => void, again: () => Promise<FakeNode> }> {
   const asked: Array<{ type: string, body?: object }> = []
+  const announced: string[] = []
   let repaint = (): void => {}
   const ctx = {
     snapshot: SNAPSHOT,
     isPrivate: false,
-    request: async (type: string, body?: object) => { asked.push({ type, ...body === undefined ? {} : { body } }); return await Promise.resolve(type === 'libraries' ? answer : { ok: true }) },
+    request: async (type: string, body?: object) => { asked.push({ type, ...body === undefined ? {} : { body } }); return await Promise.resolve(type === 'libraries' ? answer : removal) },
     repaint: () => { repaint() },
     refresh: () => {},
-    say: () => {}
+    say: () => {},
+    announce: (words: string) => { announced.push(words) }
   } as unknown as PageContext
   const view = librariesView()
   const root = new FakeNode('div')
@@ -69,6 +71,7 @@ async function drawn (answer: unknown): Promise<{ page: FakeNode, asked: Array<{
   return {
     page: root,
     asked,
+    announced,
     press: (match) => { root.find(match)?.onclick?.() },
     again: async () => { await Promise.resolve(); return root }
   }
@@ -112,6 +115,22 @@ describe('the Libraries list as main answers it', () => {
     expect(armed).toBeDefined()
     armed?.onclick?.()
     await vi.waitFor(() => { expect(page.asked.filter((each) => each.type === 'removeUnlistedLibraries')).toEqual([{ type: 'removeUnlistedLibraries', body: {} }]) })
+  })
+
+  it('says what the removal did, once the second press is answered, or why it did not, and says it for a screen reader too', async () => {
+    const pressTwice = async (removal: unknown): Promise<{ page: FakeNode, announced: string[] }> => {
+      const page = await drawn({ ok: true, libraries: [ROW], status: { ...OPEN, unlisted: { count: 3, bytes: 5000 } } }, removal)
+      page.press(buttonWith(/^Remove all 3$/))
+      ;(await page.again()).find(buttonWith(/^Press again to remove 3$/))?.onclick?.()
+      await vi.waitFor(() => { expect(page.announced.length).toBe(1) })
+      return { page: page.page, announced: page.announced }
+    }
+    const done = await pressTwice({ ok: true, removed: 3, failed: 0 })
+    expect(done.announced).toEqual(['Removed 3 copies that the list did not show.'])
+    expect(done.page.texts()).toContain('Removed 3 copies that the list did not show.')
+    expect((await pressTwice({ ok: true, removed: 2, failed: 1 })).announced[0]).toContain('1 could not be removed')
+    expect((await pressTwice({ ok: false, reason: 'wrong-state' })).announced).toEqual(['The list of libraries cannot be read, so nothing was removed.'])
+    expect((await pressTwice({ ok: false, reason: 'not-saved' })).announced).toEqual(['Nothing was removed: the list could not be saved without these copies.'])
   })
 
   it('offers no removal of the unlisted copies in a private window', async () => {

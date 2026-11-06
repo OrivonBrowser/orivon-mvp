@@ -221,7 +221,7 @@ function holding (): { storage: MemoryStorage, libraries: LibrarySource } {
     pathOf: (sha256) => sha256 === MODULE_SHA ? HELD_AT : undefined,
     keep: async () => ({ ok: true }),
     noteUse: async () => {},
-    remove: async () => false
+    markUnusable: async () => {}
   }
   return { storage: Object.assign(storage, { stageCopy }), libraries }
 }

@@ -7,7 +7,7 @@ import { lstatSync, readdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Kept, KeptLayout } from '../integrations/kept-list.js'
 import type { Names } from './hash-names.js'
-import { INDEX_FILE, hasUnknownKeys } from './library-index.js'
+import { INDEX_FILE, hasUnknownKeys, listedHashes } from './library-index.js'
 import type { LoadedIndex } from './library-index.js'
 
 export const COPY_FILE = /^([0-9a-f]{64})\.wasm$/
@@ -28,7 +28,7 @@ export const DOUBT_WORDS: Readonly<Record<Doubt, string>> = {
 
 /** What the sweep did, for the log and the report. */
 export interface Swept {
-  /** The copies in the folder that no readable entry lists and that are still there. */
+  /** The copies in the folder that no readable entry lists, one past the copies the store keeps included, and that are still there. */
   readonly leftInPlace: number
   /** Of those, the ones left only because something was in doubt. */
   readonly byDoubt: number
@@ -93,7 +93,7 @@ export function sweep (root: string, index: LoadedIndex, named: (() => Names | u
     if (copies.length > 0) log(`[libraries] the index could not be read as a whole; copies left in place: ${String(copies.length)}, and nothing is written`)
     return { leftInPlace: copies.length, byDoubt: copies.length, doubts: ['unreadable'] }
   }
-  const listed = new Set(index.records.map((record) => record.sha256))
+  const listed = listedHashes(index.records.map((record) => record.sha256), index.layout)
   const inherited = new Set(index.inherited)
   const unlisted = copies.filter((sha256) => !listed.has(sha256))
   const doubts: Doubt[] = [...index.state === 'absent' ? ['no-index' as const] : [], ...indexDoubts(index.layout, index.inheritedLayout), ...hasCopyOfIndex(root) ? ['index-copy' as const] : []]

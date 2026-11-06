@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { LIBRARIES_BLURB, isEmptyStore, librariesNotice, libraryFacts, removeLibraryWords, sizeWords, unlistedWords } from '../library-words.js'
+import { LIBRARIES_BLURB, isEmptyStore, librariesNotice, libraryFacts, removeLibraryWords, removedUnlistedWords, sizeWords, unlistedWords } from '../library-words.js'
 import type { LibrariesStatus } from '../library-words.js'
 
 const HASH = 'ab12'.padEnd(64, '0')
@@ -58,6 +58,7 @@ describe('the words that say the store cannot do its work', () => {
   it('say a full list that removing a copy frees little of it, and the one way out, which is outside this window', () => {
     const notice = librariesNotice({ ...OPEN, full: 'size' })
     expect(notice?.title).toBe('The list of libraries is full')
+    expect(notice?.text).toContain('nearly as large as this version of Orivon reads')
     expect(notice?.text).toContain('Removing a library below frees little of it')
     expect(notice?.text).toContain('nothing in this window empties the rest')
     expect(notice?.text).toContain('close Orivon, move index.json out of the libraries folder and start it again')
@@ -87,6 +88,30 @@ describe('the words that say copies lie in the folder that the list does not sho
     expect(words?.title).toBe('One copy is in the folder and not in the list')
     expect(words?.text).toContain('It takes 800 B')
     expect(words?.button(false)).toBe('Remove it')
+  })
+})
+
+describe('the words that say what Remove all did', () => {
+  it('say how many copies went, in the singular too', () => {
+    expect(removedUnlistedWords({ ok: true, removed: 3, failed: 0 })).toBe('Removed 3 copies that the list did not show.')
+    expect(removedUnlistedWords({ ok: true, removed: 1, failed: 0 })).toBe('Removed 1 copy that the list did not show.')
+  })
+
+  it('say that none was left, when none was', () => {
+    expect(removedUnlistedWords({ ok: true, removed: 0, failed: 0 })).toBe('No copy was left to remove.')
+  })
+
+  it('say how many stayed and what to do about it, whether some or all of them stayed', () => {
+    expect(removedUnlistedWords({ ok: true, removed: 2, failed: 1 })).toBe('Removed 2 of 3 copies. 1 could not be removed: check that no other program is using it, then press the button again.')
+    expect(removedUnlistedWords({ ok: true, removed: 0, failed: 1 })).toBe('The copy could not be removed: check that no other program is using it, then press the button again.')
+    expect(removedUnlistedWords({ ok: true, removed: 0, failed: 4 })).toBe('None of the 4 copies could be removed: check that no other program is using them, then press the button again.')
+  })
+
+  it('say why nothing was removed when main refused', () => {
+    expect(removedUnlistedWords({ ok: false, reason: 'wrong-state' })).toBe('The list of libraries cannot be read, so nothing was removed.')
+    expect(removedUnlistedWords({ ok: false, reason: 'not-saved' })).toBe('Nothing was removed: the list could not be saved without these copies.')
+    expect(removedUnlistedWords({ ok: false, reason: 'private-session' })).toBe('Nothing is removed in a private window.')
+    expect(removedUnlistedWords({ ok: false, reason: 'unavailable' })).toBe('Nothing was removed.')
   })
 })
 

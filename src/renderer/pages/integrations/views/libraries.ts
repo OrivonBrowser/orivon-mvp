@@ -3,7 +3,7 @@
 // use it, its size and the start of its hash, and is removed with two presses: a kept site keeps its linked file, and the copy is kept again at its next load.
 import { h, replaceChildren } from '../../shared/dom.js'
 import { serviceIcon } from '../../shared/service-icon.js'
-import { isEmptyStore, libraryFacts, librariesNotice, removeLibraryWords, unlistedWords } from '../library-words.js'
+import { isEmptyStore, libraryFacts, librariesNotice, removeLibraryWords, removedUnlistedWords, unlistedWords } from '../library-words.js'
 import type { LibrariesStatus, LibraryRow } from '../library-words.js'
 import type { PageContext, Reply, Snapshot, TypeInfo, TypeView } from '../types.js'
 import { command } from './command.js'
@@ -29,7 +29,7 @@ function removeButton (row: LibraryRow, ctx: PageContext, removed: () => void): 
 const UNLISTED_KEY = 'library:unlisted'
 
 /** The copies the list does not show, and the one button that removes them all, behind two presses. */
-function unlistedBlock (words: NonNullable<ReturnType<typeof unlistedWords>>, ctx: PageContext, removed: () => void): HTMLElement {
+function unlistedBlock (words: NonNullable<ReturnType<typeof unlistedWords>>, ctx: PageContext, removed: (reply: Reply) => void): HTMLElement {
   const armed = isArmed(UNLISTED_KEY)
   const button = h('button', {
     className: armed ? 'btn danger small armed' : 'btn danger small',
@@ -59,6 +59,8 @@ export function librariesView (): TypeView {
   /** The rows last drawn and the snapshot they were asked against: the same snapshot needs no new ask. */
   let held: { readonly snapshot: Snapshot, readonly rows: readonly LibraryRow[], readonly status: LibrariesStatus | undefined } | null = null
   let latest = 0
+  /** What the last Remove all did, said under the title until the person leaves the list. */
+  let removal: string | undefined
 
   function ask (ctx: PageContext): void {
     const turn = ++latest
@@ -85,7 +87,8 @@ export function librariesView (): TypeView {
           : h('div', { className: 'empty-state compact', role: 'status' },
             h('strong', { textContent: notice.title }),
             h('p', { className: 'muted', textContent: notice.text })),
-        unlisted === undefined ? null : unlistedBlock(unlisted, ctx, () => { ask(ctx) }),
+        removal === undefined ? null : h('p', { className: 'muted', role: 'status', textContent: removal }),
+        unlisted === undefined ? null : unlistedBlock(unlisted, ctx, (reply) => { removal = removedUnlistedWords(reply); ctx.announce(removal); ask(ctx) }),
         rows === undefined
           ? null
           : rows.length > 0
@@ -96,6 +99,6 @@ export function librariesView (): TypeView {
                 h('p', { className: 'muted', textContent: 'A library is kept the first time a Web3site you keep offline loads one.' }))
               : null)
     },
-    leave: () => { held = null; latest += 1 }
+    leave: () => { held = null; latest += 1; removal = undefined }
   }
 }

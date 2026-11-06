@@ -350,7 +350,8 @@ an entry it cannot read (a repeat of a hash, a number, a null and a list past th
 file it does not know and the elements of its `inherited` list it does not read, through every save. Only the entries it reads count against the 256 copies. A file that is not an index of
 this version is copied beside itself and never written over, and the store then keeps nothing and sweeps nothing. The store removes a `<sha256>.wasm` it was not asked to remove only
 when nothing is in doubt: a part of the index kept as written, a copy of the index set aside, no index, or a record of the integrations (`installed.json`, `grants.json` and their copies
-set aside) that this build keeps as written or that holds a value that could encode a hash, each keeps the file, however many forms of a hash `libraries/hash-names.ts` reads.
+set aside) that this build keeps as written or that holds a value that could encode a hash, each keeps the file, however many forms of a hash `libraries/hash-names.ts` reads. A deleted site
+never removes a copy the list inherited, and a copy found not to hash to its name is marked unusable and never removed.
 `libraries/README.md` has the rest.
 
 **Stores under `src/main` that still erase what they cannot read on the next save.** Each is an open item; none is changed by the stores above.

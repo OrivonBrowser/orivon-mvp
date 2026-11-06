@@ -3,7 +3,7 @@
 // values, from main: a change to one is made in both.
 import type { SubsystemContext } from '../registry.js'
 import { SQLITE_LIBRARY, SQLITE_LIBRARY_MARK } from './builtin-sqlite.js'
-import type { LibraryRecord } from './library-store.js'
+import type { LibraryRecord, UnlistedRemoval } from './library-store.js'
 
 export interface LibraryRow {
   /** The name without its `lib.` prefix: `sqlite3`. */
@@ -21,7 +21,7 @@ export interface LibraryRow {
 export interface LibrariesStatus {
   /** The list of the copies could not be read by this build: it is left as it is, and nothing is kept, listed or removed. */
   readonly blocked: boolean
-  /** Why no new copy is kept, when none is: the store holds as many as it keeps (`count`), or its list is as large as this build reads (`size`). */
+  /** Why no new copy is kept, when none is: the store holds as many as it keeps (`count`), or its list is within reach of the size this build reads (`size`). */
   readonly full: 'count' | 'size' | null
   /** The copies in the folder that the list does not show, and the space they take. */
   readonly unlisted: { readonly count: number, readonly bytes: number }
@@ -35,8 +35,8 @@ export interface LibrariesFacts {
   readonly status: () => LibrariesStatus
   /** Removes the copy with this hash; false when none is held. */
   readonly remove: (sha256: string) => Promise<boolean>
-  /** Removes every copy in the folder that the list does not show; how many went, or undefined when the list cannot be read and nothing is removed. */
-  readonly removeUnlisted: () => Promise<number | undefined>
+  /** Removes every copy in the folder that the list does not show; how many went and how many stayed, or why nothing was removed. */
+  readonly removeUnlisted: () => Promise<UnlistedRemoval>
 }
 
 /** The mark belongs to the copy the build ships, found by its hash: a site can name any library `lib.sqlite3`. */
@@ -57,9 +57,6 @@ export const librariesFacts = (ctx: Pick<SubsystemContext, 'libraries'>): { read
       return status === undefined ? NO_LIBRARIES_STATUS : { blocked: status.blocked, full: status.full, unlisted: status.unlisted }
     },
     remove: async (sha256) => await ctx.libraries?.remove(sha256) ?? false,
-    removeUnlisted: async () => {
-      const answer = await ctx.libraries?.removeUnlisted()
-      return answer?.ok === true ? answer.removed : undefined
-    }
+    removeUnlisted: async () => await ctx.libraries?.removeUnlisted() ?? { ok: false, reason: 'blocked' }
   }
 })
