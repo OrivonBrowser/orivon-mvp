@@ -4,6 +4,7 @@ import { secp256k1 } from '@noble/curves/secp256k1'
 import { p2tr, p2wpkh, SigHash, TaprootControlBlock, Transaction } from '@scure/btc-signer'
 import { describe, expect, it } from 'vitest'
 import { funding } from '../../../../wallet/btc/tests/psbt-fixtures.js'
+import { concat, hash160 } from '../../../../wallet/btc/btc-address.js'
 import { MAX_PROOF_INPUTS, spenderSigns } from '../spender-proof.js'
 
 const KEY = Uint8Array.from({ length: 32 }, (_, at) => at + 3)
@@ -33,6 +34,19 @@ function spend (coins: readonly { readonly coin: Coin, readonly sats: bigint, re
 }
 
 type Spender = ReturnType<typeof spend>
+
+/**
+ * A transaction that spends `coin`, an output to the key hash `program`, with a witness that carries `key` and a valid signature of `signer` over exactly the digest the proof
+ * computes for that program: the signature verifies under `key`, so only what the proof requires of the key itself can refuse it.
+ */
+function signedByWitnessKey (coin: Coin, program: Uint8Array, sats: bigint, signer: Uint8Array, key: Uint8Array): Spender {
+  const tx = new Transaction()
+  tx.addInput({ txid: coin.txid, index: coin.index, witnessUtxo: { script: concat(Uint8Array.of(0x00, 0x14), program), amount: sats } })
+  tx.addOutput({ script: p2wpkh(secp256k1.getPublicKey(STRANGER, true)).script, amount: 10_000n })
+  const digest = tx.preimageWitnessV0(0, concat(Uint8Array.of(0x76, 0xa9, 0x14), program, Uint8Array.of(0x88, 0xac)), SigHash.ALL, sats)
+  tx.updateInput(0, { finalScriptWitness: [Uint8Array.of(...secp256k1.sign(digest, signer, { lowS: true }).toDERRawBytes(), SigHash.ALL), key] }, true)
+  return { raw: tx.toBytes(true, true), txid: tx.id }
+}
 
 /** The same transaction with the witness of its first input changed after it was signed, so that a signature in it is still the key's and only the shape or the type of the witness is wrong. */
 function rewitnessed (spender: Spender, change: (witness: readonly Uint8Array[]) => readonly Uint8Array[]): Spender {
@@ -110,6 +124,23 @@ describe('a spender of a native SegWit coin', () => {
   it.each(TYPES_A_WALLET_DOES_NOT_MAKE)('is not proved by a signature of every input and output that names another type (%s) in its last byte', async (_name, type) => {
     const spender = rewitnessed(spend([entry]), ([signature, publicKey]) => [Uint8Array.of(...(signature as Uint8Array).subarray(0, -1), type), publicKey as Uint8Array])
     expect(await spenderSigns(spender.raw, spender.txid, coin, parentsOf(coin))).toBe(false)
+  })
+
+  it('is not proved by a valid signature of another key that the witness carries as its own: the key must hash to the coin\'s script', async () => {
+    const program = hash160(secp256k1.getPublicKey(KEY, true))
+    const spender = signedByWitnessKey(coin, program, 50_000n, OTHER_KEY, secp256k1.getPublicKey(OTHER_KEY, true))
+    expect(await spenderSigns(spender.raw, spender.txid, coin, parentsOf(coin))).toBe(false)
+    const own = signedByWitnessKey(coin, program, 50_000n, KEY, secp256k1.getPublicKey(KEY, true))
+    expect(await spenderSigns(own.raw, own.txid, coin, parentsOf(coin))).toBe(true)
+  })
+
+  it('is not proved by a key that is not a compressed one, though it hashes to the coin\'s script and signs validly: segwit pays only to compressed keys', async () => {
+    const uncompressed = secp256k1.getPublicKey(KEY, false)
+    const program = hash160(uncompressed)
+    const paid = coinOf(concat(Uint8Array.of(0x00, 0x14), program), 50_000n, 23)
+    const spender = signedByWitnessKey(paid, program, 50_000n, KEY, uncompressed)
+    expect(uncompressed.length).toBe(65)
+    expect(await spenderSigns(spender.raw, spender.txid, paid, parentsOf(paid))).toBe(false)
   })
 
   it('is not proved when the witness is not exactly a signature and the key', async () => {
