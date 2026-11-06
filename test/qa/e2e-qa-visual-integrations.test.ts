@@ -21,7 +21,7 @@ import { html, launchShell, QA_TEST_TIMEOUT_MS, startServer, visit, type Fixture
 import { captureState, checkState, prepareWindow, type Check, type Rect, type StateSpec } from '../support/qa-visual.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
-import type { QuestionSpec } from '../../src/main/shell/question/question-spec.js'
+import { DOUBLE_PRESS_MS, type QuestionSpec } from '../../src/main/shell/question/question-spec.js'
 import type { CodeGrantPlan } from '../../src/broker/use-contracts.js'
 import { manifestWith } from '../../src/broker/tests/index.test-helpers.js'
 import { codeGrantQuestion, describeCodeGrant } from '../../src/main/consent/code-grant-words.js'
@@ -79,9 +79,9 @@ async function state (check: Check, app: ElectronApplication, name: string, spec
 async function pressToAnswer (app: ElectronApplication, button: Locator, answers: number): Promise<boolean> {
   for (let attempt = 0; attempt < 3; attempt++) {
     await button.click().catch(() => undefined)
-    if (await waitFor(async () => (await devQuestionResults(app)).length === answers, 4_000)) return true
+    if (await waitFor(async () => (await devQuestionResults(app)).length === answers, Math.floor(DOUBLE_PRESS_MS / 3))) return true
   }
-  return false
+  return await waitFor(async () => (await devQuestionResults(app)).length === answers, 4_000)
 }
 
 /** The colour the badge's shield is drawn in, as the page computes it. */
