@@ -320,10 +320,20 @@ export class GrantStore {
     return new Set(this.#layout.unread.flatMap((kept) => kept.bundleHash === undefined ? [] : [kept.bundleHash]))
   }
 
-  /** The bundles the records kept for the site `origin` say they run from: the site's files cannot move to another while one is named. */
-  unreadBundlesOf (origin: string): ReadonlySet<string> {
+  /**
+   * The bundles the records kept for the site `origin` say they run from: the site's files cannot move to another while one is named. A record that writes
+   * its bundle in a form this build cannot read as text names the files the site is pinned to now, `current`, since nothing else can be told.
+   */
+  unreadBundlesOf (origin: string, current?: string): ReadonlySet<string> {
     this.#loaded()
-    return new Set(this.#layout.unread.flatMap((kept) => kept.bundleHash === undefined || !kept.origins.includes(origin) ? [] : [kept.bundleHash]))
+    const named = this.#layout.unread.filter((kept) => kept.origins.includes(origin)).flatMap((kept) => kept.bundleHash !== undefined ? [kept.bundleHash] : kept.bundleUnreadable && current !== undefined ? [current] : [])
+    return new Set(named)
+  }
+
+  /** Whether a record kept for the site `origin` says it runs from a bundle, whether or not this build can read which: the site's files cannot move for it. */
+  keepsBundleOf (origin: string): boolean {
+    this.#loaded()
+    return this.#layout.unread.some((kept) => kept.origins.includes(origin) && (kept.bundleHash !== undefined || kept.bundleUnreadable))
   }
 
   /** Called with the principal after every change. Returns the removal. */
