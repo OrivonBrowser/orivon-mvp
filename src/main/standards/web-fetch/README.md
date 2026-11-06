@@ -51,7 +51,8 @@ resolves it again for the request, so a name whose answer changes between the tw
 The session reports the `ip` of each response it received (`onResponseStarted`, and `onBeforeRedirect` for a redirect); `connection-watch.ts` keeps it by request address and judges it
 with `isPublicUnicast`, and a response from any other address is cancelled before its body is read and the read is `unavailable` (the record's word is `connected-inside`). A response
 that reports no address is refused alike (`unobserved`), since it cannot be told from one that came from inside. The listener is on only while a read is in flight. It does not apply
-to a request that left for a tunnel's front or a proxy: the address connected to is then the front's or the proxy's, and the far end resolves the name. The request itself, one
+to a request that left for a tunnel's front, or for a proxy (the session's proxy for the address is not `DIRECT`): the address connected to is then the front's or the proxy's, and the far end resolves the name.
+Through a tunnel that leaves only what the tunnel's exit can reach unjudged; through a proxy it leaves open whatever the proxy can reach, this computer or a local network when it sits there. The ADR for this code says why. The request itself, one
 `GET` with nothing of the person's, still reaches whatever listens at the address in that window; what is closed is that nothing of the answer is read or handed on.
 
 **A redirect is a new read.** `redirect: 'manual'` hands the response back, so the next address is judged, asked about and resolved like the first before a request is
