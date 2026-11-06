@@ -1,11 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import type { FunctionSpec, MeterSpec, StandardModule } from '../module-format.js'
-import { callBound, readPath, usageReported } from '../meter.js'
-import { meteredModuleJson } from './module-fixture.js'
+import { callBound, inputWeight, readPath, usageReported } from '../meter.js'
+import { meteredInputModuleJson, meteredModuleJson } from './module-fixture.js'
+import { createOfficialRegistry } from '../official/index.js'
 
 const module = meteredModuleJson() as StandardModule
 const meter = module.groups['spend']?.meter as MeterSpec
 const respond = module.functions['respond'] as FunctionSpec
+const withInput = meteredInputModuleJson() as StandardModule
+const inputMeter = withInput.groups['spend']?.meter as MeterSpec
+const asking = withInput.functions['respond'] as FunctionSpec
+const PICTURE = 5000
 
 describe('usageReported: what the provider says a call used', () => {
   it('adds the fields the meter names', () => {
@@ -57,5 +62,92 @@ describe('readPath', () => {
     expect(readPath({ a: [1] }, 'a.0')).toBeUndefined()
     expect(readPath({}, 'toString')).toBeUndefined()
     expect(readPath({ a: 1 }, 'a.b')).toBeUndefined()
+  })
+})
+
+describe('callBound: a call that no report ends also counts its input', () => {
+  const bytes = (request: unknown): number => inputWeight(request, PICTURE)
+
+  it('adds the request to the bound when the meter counts an input, so a cancel after the first item counts what the provider was sent', () => {
+    const request = { prompt: 'x'.repeat(900 * 1024), maxOutputTokens: 1 }
+    expect(callBound(inputMeter, asking, [request])).toBe(1 + bytes(request))
+    expect(callBound(inputMeter, asking, [request])).toBeGreaterThanOrEqual(900 * 1024 + 1)
+  })
+
+  it('counts a token for each byte of the text, not for each character', () => {
+    const wide = { prompt: '\u00e9'.repeat(1000) }
+    const narrow = { prompt: 'e'.repeat(1000) }
+    expect(bytes(wide) - bytes(narrow)).toBe(1000)
+    expect(bytes({ prompt: '\u{1F600}' }) - bytes({ prompt: '' })).toBe(4)
+  })
+
+  it('counts each picture at the ceiling, however long its bytes are', () => {
+    const none = { prompt: 'hi' }
+    const small = { prompt: 'hi', pictures: [new Uint8Array(10)] }
+    const large = { prompt: 'hi', pictures: [new Uint8Array(1_000_000)] }
+    const four = { prompt: 'hi', pictures: [new Uint8Array(10), new Uint8Array(10), new Uint8Array(10), new Uint8Array(10)] }
+    expect(bytes(small)).toBe(bytes(large))
+    expect(bytes(small) - bytes(none)).toBeGreaterThanOrEqual(PICTURE)
+    expect(bytes(small) - bytes(none)).toBeLessThan(PICTURE + 40)
+    expect(bytes(four) - bytes(none)).toBeGreaterThanOrEqual(4 * PICTURE)
+    expect(callBound(inputMeter, asking, [four])).toBe(inputMeter.boundDefault + bytes(four))
+  })
+
+  it('counts a Buffer as a picture too, and not as the numbers a JSON writer would make of it', () => {
+    expect(bytes({ pictures: [Buffer.alloc(1000)] })).toBe(bytes({ pictures: [new Uint8Array(3)] }))
+  })
+
+  it('weighs the names and separators, which stand for the framing a provider writes around each message', () => {
+    expect(bytes([])).toBe(2)
+    expect(bytes({ a: [{ role: 'user' }, { role: 'user' }] })).toBeGreaterThan(2 * 'user'.length)
+    expect(bytes('x')).toBe(3)
+    expect(bytes(undefined)).toBe(0)
+    expect(bytes(null)).toBe(4)
+  })
+
+  it('counts nothing for an argument the call left out', () => {
+    expect(callBound(inputMeter, asking, [])).toBe(inputMeter.boundDefault)
+  })
+
+  it('keeps the bound alone for a meter that counts no input', () => {
+    expect(callBound(meter, respond, [{ prompt: 'x'.repeat(900), maxOutputTokens: 7 }])).toBe(7)
+  })
+
+  it('is no more than a count can hold, and counts a value too deep to have been checked at the most', () => {
+    let deep: unknown = 'x'
+    for (let level = 0; level < 100; level += 1) deep = [deep]
+    expect(inputWeight(deep, PICTURE)).toBe(Number.MAX_SAFE_INTEGER)
+    expect(callBound(inputMeter, asking, [deep])).toBe(Number.MAX_SAFE_INTEGER)
+  })
+})
+
+describe('the meter of LLM_0_1', () => {
+  const registry = createOfficialRegistry()
+  const llm = registry.lookup('LLM_0_1')
+  const respondSpec = llm?.functions['respond'] as FunctionSpec
+  const llmMeter = registry.meterOf('LLM_0_1', 'respond') as MeterSpec
+  const request = (over: object = {}): unknown => ({ input: [{ role: 'user', parts: [{ type: 'text', text: 'hello' }] }], ...over })
+
+  it('counts a request that names an output limit of 1 and holds 900 KiB of text at no less than the text', () => {
+    const text = 'x'.repeat(900 * 1024)
+    expect(callBound(llmMeter, respondSpec, [request({ maxOutputTokens: 1, input: [{ role: 'user', parts: [{ type: 'text', text }] }] })])).toBeGreaterThanOrEqual(text.length + 1)
+  })
+
+  it('counts each image at the ceiling, whatever its length, and instructions and tool definitions as the text they are', () => {
+    const image = (length: number): unknown => ({ type: 'image', mediaType: 'image/png', data: new Uint8Array(length) })
+    const one = callBound(llmMeter, respondSpec, [request({ input: [{ role: 'user', parts: [image(100)] }] })])
+    const three = callBound(llmMeter, respondSpec, [request({ input: [{ role: 'user', parts: [image(100), image(5000), image(900_000)] }] })])
+    expect(three - one).toBeGreaterThanOrEqual(2 * (llmMeter.input?.perBlob ?? Infinity))
+    expect(three - one).toBeLessThan(2 * (llmMeter.input?.perBlob ?? 0) + 200)
+    const plain = callBound(llmMeter, respondSpec, [request()])
+    const told = callBound(llmMeter, respondSpec, [request({ instructions: 'y'.repeat(60_000), tools: [{ name: 'a', description: 'z'.repeat(2000), parameters: '{}' }] })])
+    expect(told - plain).toBeGreaterThanOrEqual(62_000)
+  })
+
+  it('counts a request that names no output limit at the 8192 the module states, besides its input', () => {
+    expect(llmMeter.boundDefault).toBe(8192)
+    const empty = callBound(llmMeter, respondSpec, [request()])
+    expect(empty).toBeGreaterThan(8192)
+    expect(empty).toBeLessThan(8192 + 200)
   })
 })

@@ -1,8 +1,8 @@
 // A metered group's grant carries a daily budget that the browser counts and enforces. The standard and the page that answers it are the
 // fixture of test/apps/integrations/meter-site/ (one group, `spend`, metered in tokens); each asker is a bare site of its own, granted the
 // group under a budget as an Allow would, so each starts the day with nothing spent. A call counts what the provider reports it used, else
-// what the request bounds it at, and a stream cancelled or cut off counts the bound in full; a call that finds the day's budget spent
-// is refused `limit` with the reason `budget` and never reaches the page that answers; a call under way when the budget is crossed finishes.
+// what the request bounds it at and the input it carries, and a stream cancelled or cut off counts that in full; a call that finds the day's
+// budget spent is refused `limit` with the reason `budget` and never reaches the page that answers; a call under way when the budget is crossed finishes.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-use-budget.test.ts
 import { afterAll, beforeAll, expect, it } from 'vitest'
@@ -51,8 +51,8 @@ it('[app:use-budget-counts-bound-without-usage] a call whose answer says nothing
   const quiet = await run.consumer('meter-quiet', 100)
 
   expect(await callMeter(quiet.site, quiet.view, 'silent', [{ maxTokens: 60 }])).toEqual({ ok: true, value: { text: 'done' } })
-  expect(await callMeter(quiet.site, quiet.view, 'silent', [{ maxTokens: 60 }]), 'sixty is under the budget, so this one is answered').toMatchObject({ ok: true })
-  expect(await callMeter(quiet.site, quiet.view, 'silent', [{ maxTokens: 60 }]), 'a hundred and twenty is not').toEqual(BUDGET_SPENT)
+  expect(await callMeter(quiet.site, quiet.view, 'silent', [{ maxTokens: 60 }]), 'the first counted its bound of sixty and a few bytes of request, under the budget, so this one is answered').toMatchObject({ ok: true })
+  expect(await callMeter(quiet.site, quiet.view, 'silent', [{ maxTokens: 60 }]), 'twice that is not').toEqual(BUDGET_SPENT)
   expect((await run.state()).asked).toEqual(['silent', 'silent'])
 }, QA_TEST_TIMEOUT_MS)
 
@@ -83,7 +83,28 @@ it('[app:use-budget-cancelled-stream-counts-in-full] a stream the page cancels c
   expect(cancelled.result).toEqual({ ok: false, code: 'closed' })
   await providerWhen(run, (state) => state.cancelled.includes('stream'))
 
-  expect(await callMeter(canceller.site, canceller.view, 'spend', [{ report: 1, maxTokens: 10 }]), 'two words are far under seventy, the eighty it could have used are not').toEqual(BUDGET_SPENT)
+  expect(await callMeter(canceller.site, canceller.view, 'spend', [{ report: 1, maxTokens: 10 }]), 'two words are far under seventy, the eighty it could have used and the request it carried are not').toEqual(BUDGET_SPENT)
   expect((await run.state()).asked, 'the provider was asked for the stream and for nothing after it').toEqual(['stream'])
   expect(unhandled(canceller.view)).toEqual([])
+}, QA_TEST_TIMEOUT_MS)
+
+it('[app:use-budget-cancelled-call-counts-its-input] a call that names one token of output and carries a large request, cancelled after its first item, counts the request it carried, so the next call finds the budget spent; the same call with a small request does not', async () => {
+  await run.reset()
+  const large = await run.consumer('meter-large', 50_000)
+  const small = await run.consumer('meter-small', 50_000)
+  const pad = 'x'.repeat(60_000)
+
+  for (const [who, request] of [[large, { report: 5, maxTokens: 1, items: 1000, everyMs: 50, pad }], [small, { report: 5, maxTokens: 1, items: 1000, everyMs: 50 }]] as const) {
+    await startRun(who.site, who.view, 'cancelled', METER_CODE, 'stream', [request], { watchResult: true })
+    await runWhen(who.site, who.view, 'cancelled', (seen) => seen.items.length >= 1)
+    await cancelRun(who.site, who.view, 'cancelled')
+    const cancelled = await runWhen(who.site, who.view, 'cancelled', (seen) => ended(seen) && seen.result !== 'pending')
+    expect(cancelled.result).toEqual({ ok: false, code: 'closed' })
+  }
+  await providerWhen(run, (state) => state.cancelled.length >= 2)
+
+  expect(await callMeter(large.site, large.view, 'spend', [{ report: 1, maxTokens: 10 }]), 'one token of output and sixty thousand bytes of request are over fifty thousand').toEqual(BUDGET_SPENT)
+  expect(await callMeter(small.site, small.view, 'spend', [{ report: 1, maxTokens: 10 }]), 'the same call with no request to speak of is nowhere near it').toMatchObject({ ok: true })
+  expect((await run.state()).asked, 'the provider was asked for the two streams and for the one call that was not refused').toEqual(['stream', 'stream', 'spend'])
+  expect(unhandled(large.view)).toEqual([])
 }, QA_TEST_TIMEOUT_MS)

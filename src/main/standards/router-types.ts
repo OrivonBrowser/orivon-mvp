@@ -45,6 +45,12 @@ export interface CodeProvider {
   readonly groups?: Readonly<Record<string, readonly string[]>>
   /** How the person pays for its answers; absent, nothing the router needs to weigh. */
   readonly billing?: Billing
+  /**
+   * For a metered group, what each call of this provider is counted for beyond what the request holds, in the unit of the group's meter: the instructions and
+   * framing a provider adds that the caller never sees (a program's own system prompt, a service's prompt for tools). A call that ends without the provider's
+   * report counts it besides the request's bound. Absent, nothing.
+   */
+  readonly meterOverhead?: number
   call (code: string, fn: string, args: readonly unknown[], context: ProviderContext): Promise<unknown>
 }
 
