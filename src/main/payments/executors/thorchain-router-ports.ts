@@ -145,8 +145,8 @@ export function createThorchainPorts (deps: RouterPortsDeps): (origin: string) =
         if (!(built?.psbt instanceof Uint8Array) || (changeAddress !== null && typeof changeAddress !== 'string')) throw unavailable()
         return { psbt: built.psbt, changeAddress }
       },
-      async code (address, signal) {
-        const answer = await deps.provenRead('getCode', [address, 'latest'], { caller: PAYMENTS_PRINCIPAL, onBehalfOf: origin, signal, deadlineMs: READ_MS }).catch(() => { throw unavailable() })
+      async code (address, signal, network) {
+        const answer = await deps.provenRead('getCode', [address, 'latest'], { caller: PAYMENTS_PRINCIPAL, onBehalfOf: origin, signal, deadlineMs: READ_MS, ...(network === undefined || network === 'mainnet' ? {} : { network }) }).catch(() => { throw unavailable() })
         // Whether a payout can reach an address rests on this answer, so one the light client did not check is no answer.
         if (!answer.proven || !(answer.value instanceof Uint8Array)) throw unavailable()
         return answer.value

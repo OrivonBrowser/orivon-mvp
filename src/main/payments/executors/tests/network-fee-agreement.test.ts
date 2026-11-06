@@ -1,8 +1,11 @@
 // The planner offers a route and the executor refuses it at the same holding: the two ask one question, so they may not differ at the boundary. For gas the planner reserves the
-// most the executor would sign, so a route that is offered is never refused at Pay for the fee, and the executor refuses before any transaction of the leg when it is not covered.
+// most the executor would sign, so a route that is offered is refused at Pay for the fee only when it has risen past what was reserved, and the executor refuses before any transaction of the leg when it is not covered.
 import { describe, expect, it } from 'vitest'
 import { BITCOIN_ASSET, directSupportedAssets, ethereumAsset } from '../../../../payments/assets.js'
 import { composeRoutes } from '../../../../payments/compose.js'
+import type { Facilitator } from '../../../../payments/facilitator.js'
+import { laterLegRate } from '../../../../payments/fees.js'
+import { pair, quoted, quoter } from '../../../../payments/tests/fixtures.js'
 import type { Holding, LegRequest, PaymentAsk } from '../../../../payments/types.js'
 import { encodeAddress } from '../../../../wallet/btc/btc-address.js'
 import { FeeNotCovered, LegError } from '../executor.js'
@@ -79,8 +82,9 @@ describe('Bitcoin: the planner and the executor agree on the fee', () => {
           r.btc.world.rate = rate
           if (payee === TAPROOT_PAYEE) r.btc.world.payTo = () => TAPROOT_SCRIPT
           const holding = holdSats(r, [held])
+          if (!await offered(r, [holding], bitcoinAsk)) continue
           const leg = await r.confirm(ask(BITCOIN_ASSET, AMOUNT), payee)
-          if (await offered(r, [holding], bitcoinAsk)) expect(await refusedFor(r.executor().start(leg, r.signal)), `${String(held)} sats at ${String(rate)} to ${payee}`).toBeUndefined()
+          expect(await refusedFor(r.executor().start(leg, r.signal)), `${String(held)} sats at ${String(rate)} to ${payee}`).toBeUndefined()
         }
       }
     }
@@ -95,6 +99,48 @@ describe('Bitcoin: the planner and the executor agree on the fee', () => {
     const holding = holdSats(r, [Number(small)])
     expect(await offered(r, [holding], bitcoinAsk)).toBe(false)
     expect(await refusedFor(r.executor().start(await r.confirm(ask(BITCOIN_ASSET, AMOUNT), BTC_PAYEE), r.signal))).toBeUndefined()
+  })
+})
+
+describe('Bitcoin after a swap: the planner reserves the payment at a rate above the one it read', () => {
+  const RATE = 10
+  const swap = quoter('swap', [pair(ETH, BITCOIN_ASSET)], (request) => [quoted(request, { input: 10n ** 16n, network: { kind: 'gas', asset: ETH, amount: 1_000n } })])
+  const offeredAfterSwap = async (r: Rig, own: readonly number[]): Promise<boolean> => {
+    r.btc.world.rate = RATE
+    const holding = holdSats(r, own)
+    const quoters = [swap as unknown as Facilitator, r.facilitator]
+    const routes = (await composeRoutes({ ask: bitcoinAsk, holdings: [{ asset: ETH, balance: 10n ** 18n }, holding], quoters, supported: SUPPORTED, now: NOW, payeeHasCode: async () => false })).routes
+    return routes.some((route) => route.legs.length === 2)
+  }
+
+  /** The least Bitcoin the person must hold beside the coin the swap delivers for the payment to be offered. */
+  async function least (): Promise<number> {
+    let low = 0
+    let high = 100_000
+    while (low < high) {
+      const middle = Math.floor((low + high) / 2)
+      if (await offeredAfterSwap(rig(), [middle])) high = middle
+      else low = middle + 1
+    }
+    return low
+  }
+
+  it('is paid by the executor at a rate that rose within the margin, and refused at one far above it, with that holding', async () => {
+    expect(laterLegRate(RATE), 'the payment is priced above the rate read').toBeGreaterThan(RATE)
+    const need = await least()
+    expect(need).toBeGreaterThan(0)
+    expect(await offeredAfterSwap(rig(), [need - 1])).toBe(false)
+    for (const [rate, paid] of [[RATE, true], [laterLegRate(RATE), true], [RATE * 4, false]] as const) {
+      const r = rig()
+      r.btc.world.rate = RATE
+      // The coin the swap delivered is the payment's amount, beside the coins the person held.
+      holdSats(r, [Number(AMOUNT), need])
+      const leg = await r.confirm(ask(BITCOIN_ASSET, AMOUNT), BTC_PAYEE)
+      r.btc.world.rate = rate
+      const refused = await refusedFor(r.executor().start(leg, r.signal))
+      expect(refused === undefined, `a rate of ${String(rate)} sat/vB`).toBe(paid)
+      if (!paid) expect(refused).toContain('network fee')
+    }
   })
 })
 
