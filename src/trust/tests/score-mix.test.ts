@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { mixedVerdict, mixVerdicts } from '../score-mix.js'
+import { integrationKnownOf, mixedVerdict, mixVerdicts } from '../score-mix.js'
 import type { Evaluation, ProviderVerdict, ScoreWarning } from '../score-provider.js'
 
-const evaluation = (level: number, extra: Pick<Evaluation, 'warnings' | 'security'> = {}): Evaluation => ({
+const evaluation = (level: number, extra: Pick<Evaluation, 'warnings' | 'security' | 'mark'> = {}): Evaluation => ({
   id: 'sha256:' + 'a'.repeat(64),
   name: 'App',
   version: undefined,
@@ -16,7 +16,7 @@ const evaluation = (level: number, extra: Pick<Evaluation, 'warnings' | 'securit
   ...extra
 })
 
-const judged = (by: string, level: number, extra: Pick<Evaluation, 'warnings' | 'security'> = {}): ProviderVerdict => ({ status: 'judged', provider: { name: by, address: `https://${by}.example/score` }, evaluation: evaluation(level, extra) })
+const judged = (by: string, level: number, extra: Pick<Evaluation, 'warnings' | 'security' | 'mark'> = {}): ProviderVerdict => ({ status: 'judged', provider: { name: by, address: `https://${by}.example/score` }, evaluation: evaluation(level, extra) })
 const warns = (...kinds: Array<ScoreWarning['kind']>): Pick<Evaluation, 'warnings'> => ({ warnings: kinds.map((kind) => ({ kind, note: undefined })) })
 const secure = (level: number, note?: string): Pick<Evaluation, 'security'> => ({ security: { level, note } })
 const noScore = (by: string): ProviderVerdict => ({ status: 'no-score', provider: { name: by, address: `https://${by}.example/score` } })
@@ -232,5 +232,39 @@ describe('mixedVerdict: the one verdict a surface shows', () => {
   it('keeps a page no provider could assess as not assessable', () => {
     const notAssessable: ProviderVerdict = { status: 'not-assessable', address: 'https://a.example/score' }
     expect(mixedVerdict([notAssessable, { status: 'not-assessable', address: 'https://b.example/score' }], true).verdict).toBe(notAssessable)
+  })
+})
+
+describe('integrationKnownOf: what the providers last settled about one integration', () => {
+  it('is the first provider in the order that judged it, named, whatever the later ones said', () => {
+    expect(integrationKnownOf([judged('Attila', 3), judged('Kann', 1)])).toMatchObject({ level: 3, by: 'Attila' })
+    expect(integrationKnownOf([judged('Attila', 3), judged('Kann', 1)])?.by).toBe('Attila')
+  })
+
+  it('falls to the next provider that judged it when the first settled nothing, and is nothing when none did', () => {
+    expect(integrationKnownOf([noScore('Attila'), unreachable('Kann'), judged('Third', 2)])).toMatchObject({ level: 2, by: 'Third' })
+    expect(integrationKnownOf([noScore('Attila'), unreachable('Kann'), pending('Third')])).toBeUndefined()
+    expect(integrationKnownOf([])).toBeUndefined()
+  })
+
+  it('carries the mark of the provider that is shown, never one a later provider named', () => {
+    expect(integrationKnownOf([judged('Attila', 4, { mark: 'audited' }), judged('Kann', 4, { mark: 'kann-seal' })])?.mark).toBe('audited')
+    expect(integrationKnownOf([judged('Attila', 4), judged('Kann', 4, { mark: 'kann-seal' })])).not.toHaveProperty('mark')
+  })
+
+  it('keeps every provider\'s warnings, each named, and the lowest Security level, as a website does', () => {
+    const known = integrationKnownOf([judged('Attila', 4, { ...warns('malware'), ...secure(3) }), judged('Kann', 3, { ...warns('drainer'), ...secure(1, 'reads keys') })])
+    expect(known?.warnings).toEqual([{ by: 'Attila', kind: 'malware' }, { by: 'Kann', kind: 'drainer' }])
+    expect(known?.security).toEqual({ by: 'Kann', level: 1, note: 'reads keys', answered: 2 })
+  })
+
+  it('has no warning and no Security level when no provider gave one', () => {
+    expect(integrationKnownOf([judged('Attila', 2)])).toEqual({ level: 2, by: 'Attila', warnings: [], security: null })
+  })
+
+  it('shows a warning from a provider that judged the integration lower than the one shown', () => {
+    const known = integrationKnownOf([judged('Attila', 4), judged('Kann', 1, warns('phishing'))])
+    expect(known).toMatchObject({ level: 4, by: 'Attila' })
+    expect(known?.warnings).toEqual([{ by: 'Kann', kind: 'phishing' }])
   })
 })

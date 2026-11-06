@@ -192,13 +192,21 @@ describe('a Bitcoin deposit held before it is sent', () => {
   it.each([
     ['the vault was retired', (r: Awaited<ReturnType<typeof held>>['r']) => { r.node.vaults = [vault('BTC', { address: 'bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq' }), vault('ETH')] }],
     ['trading was paused', (r: Awaited<ReturnType<typeof held>>['r']) => { r.node.vaults = [vault('BTC', { chainTradingPaused: true }), vault('ETH')] }],
-    ['the chain was halted', (r: Awaited<ReturnType<typeof held>>['r']) => { r.node.vaults = [vault('BTC', { halted: true }), vault('ETH')] }],
-    ['it was signed long ago', (r: Awaited<ReturnType<typeof held>>['r']) => { r.clock.now += 11 * 60_000 }]
-  ])('is not sent when %s', async (_name, change) => {
+    ['the chain was halted', (r: Awaited<ReturnType<typeof held>>['r']) => { r.node.vaults = [vault('BTC', { halted: true }), vault('ETH')] }]
+  ])('is not sent when %s, waits right after signing, and ends unsent once nothing could still be about to show', async (_name, change) => {
     const { r, executor, state } = await held()
     change(r)
-    const next = await executor.advance(state, r.signal)
-    expect(next.phase).toBe('failed')
+    // Right after signing nothing says the bytes were not sent (a crash can come between a first send and its save), so the leg waits.
+    expect(await executor.advance(state, r.signal)).toEqual(state)
+    r.clock.now = NOW + REFUSAL_GRACE_MS + 1
+    expect((await executor.advance(state, r.signal)).phase).toBe('failed')
+    expect(r.btc.world.sent).toHaveLength(0)
+  })
+
+  it('is not sent when it was signed long ago', async () => {
+    const { r, executor, state } = await held()
+    r.clock.now += 11 * 60_000
+    expect((await executor.advance(state, r.signal)).phase).toBe('failed')
     expect(r.btc.world.sent).toHaveLength(0)
   })
 

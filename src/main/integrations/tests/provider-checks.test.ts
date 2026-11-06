@@ -27,20 +27,29 @@ const FULL = {
   [`${BASE}/provider.json`]: served(descriptor),
   [`${BASE}/website/0.json`]: served(bucket('website')),
   [`${BASE}/operation/0.json`]: served(bucket('operation')),
-  [`${BASE}/connection/0.json`]: served(bucket('connection'))
+  [`${BASE}/connection/0.json`]: served(bucket('connection')),
+  [`${BASE}/integration/0.json`]: served(bucket('integration'))
 }
 
 describe('checkScoreProvider', () => {
   it('passes a provider that answers in the format, reading one bucket of each output', async () => {
     const asked: string[] = []
     expect(await checkScoreProvider(provider, depsOver(FULL, asked))).toEqual({ ok: true })
-    expect(asked).toEqual([`${BASE}/provider.json`, `${BASE}/website/0.json`, `${BASE}/operation/0.json`, `${BASE}/connection/0.json`])
+    expect(asked).toEqual([`${BASE}/provider.json`, `${BASE}/website/0.json`, `${BASE}/operation/0.json`, `${BASE}/connection/0.json`, `${BASE}/integration/0.json`])
   })
 
   it('reads only the outputs it declares', async () => {
     const asked: string[] = []
     await checkScoreProvider({ ...provider, outputs: ['website'] }, depsOver(FULL, asked))
     expect(asked).toEqual([`${BASE}/provider.json`, `${BASE}/website/0.json`])
+  })
+
+  it('refuses an integration bucket that is not in the format, naming the output, and reads it when the provider declares it', async () => {
+    const files = { ...FULL, [`${BASE}/integration/0.json`]: served({ standard: 'orivon-web3-score/1', subject: 'website', bucket: '0', entries: [] }) }
+    expect(await checkScoreProvider(provider, depsOver(files))).toMatchObject({ ok: false, refusal: { code: 'provider-malformed', words: expect.stringContaining('integration files') } })
+    const asked: string[] = []
+    await checkScoreProvider({ ...provider, outputs: ['integration'] }, depsOver(FULL, asked))
+    expect(asked).toEqual([`${BASE}/provider.json`, `${BASE}/integration/0.json`])
   })
 
   it('passes a provider that holds nothing in a bucket', async () => {

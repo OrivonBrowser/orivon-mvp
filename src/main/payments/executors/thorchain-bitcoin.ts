@@ -4,6 +4,7 @@
 // fee is the inputs less the outputs, never below THORChain's rate. The finished transaction is read once more before it is kept.
 
 import { bytesToHex } from '@noble/hashes/utils.js'
+import { heldDepositDoubt } from '../../../payments/facilitators/thorchain-checks.js'
 import { MAX_OP_RETURN_BYTES } from '../../../payments/facilitators/thorchain-memo.js'
 import { btcRateInBounds, MAX_BTC_FEE_RATE } from '../../../payments/fees.js'
 import { decodeAddress } from '../../../wallet/btc/btc-address.js'
@@ -14,7 +15,7 @@ import type { ConfirmedLeg } from './executor.js'
 import { LegError, refuse } from './executor.js'
 import type { Coin } from './ports.js'
 import type { ThorchainPorts } from './thorchain-ports.js'
-import { DEPOSIT_VALID_MS, THORCHAIN_EXECUTOR_ID } from './thorchain-state.js'
+import { DEPOSIT_VALID_MS, sentLately, THORCHAIN_EXECUTOR_ID } from './thorchain-state.js'
 import type { SwapPayout, ThorchainState } from './thorchain-state.js'
 
 /** The share of THORChain's fee rate a deposit must pay, in percent: the size of a transaction is estimated before it is signed, so a hair under the rate is not a refusal. */
@@ -84,22 +85,26 @@ export function checkDeposit (built: { readonly psbt: Uint8Array, readonly chang
 }
 
 /**
- * Whether a deposit still held, not yet known to the network, may be sent: the vault is read again, because one named long ago may be retired
- * since and funds sent to a retired vault are lost. `stop` says why not; `wait` is a read that failed, so nothing is decided now. A
- * transaction the network already knows is let through, which covers a crash between the send and the save.
+ * Whether a deposit still held, not yet known to the network, may be sent: the vault is read again from the operators, because one named long ago
+ * may be retired since and funds sent to a retired vault are lost, and it is sent only while they still name it. `stop` says why not; `wait` is a
+ * read that failed, operators that do not agree for now, or a stop inside the grace of a send that may have been made (the last one tried, or
+ * signing when none is recorded: the bytes may be about to show), so nothing is decided and nothing is sent. A transaction the network already knows is let through, which covers a crash between the send and the save.
  */
 export async function bitcoinDepositRefusal (deps: BitcoinDepositDeps, state: ThorchainState, signal: AbortSignal): Promise<{ readonly stop: string } | { readonly wait: true } | undefined> {
   if (state.phase !== 'signed') return undefined
   const seen = await deps.ports.btc.confirmations(state.txid, signal).catch(() => undefined)
   if (seen === undefined) return { wait: true }
   if (seen !== null) return undefined
+  const doubt = await heldDoubt(deps, state, signal)
+  return doubt !== undefined && 'stop' in doubt && sentLately(state, deps.now()) ? { wait: true } : doubt
+}
+
+async function heldDoubt (deps: BitcoinDepositDeps, state: ThorchainState, signal: AbortSignal): Promise<{ readonly stop: string } | { readonly wait: true } | undefined> {
+  // Waiting for the operators ends here too: a deposit signed too long ago is never sent.
+  if (deps.now() - state.signedAt > DEPOSIT_VALID_MS) return { stop: 'the deposit was signed too long ago to be sent' }
   const listed = await deps.ports.thornode.inboundAddresses(signal).catch(() => undefined)
   if (listed === undefined) return { wait: true }
-  const vault = listed.find((entry) => entry.chain === 'BTC')
-  if (vault === undefined || vault.address !== state.expected.to) return { stop: 'THORChain no longer lists the vault the deposit pays' }
-  if (vault.halted || vault.globalTradingPaused || vault.chainTradingPaused) return { stop: 'THORChain has paused trading on this chain' }
-  if (deps.now() - state.signedAt > DEPOSIT_VALID_MS) return { stop: 'the deposit was signed too long ago to be sent' }
-  return undefined
+  return heldDepositDoubt(listed, { chain: 'BTC', vault: state.expected.to, payoutChain: state.swap.payout.chain })
 }
 
 export async function startBitcoinDeposit (deps: BitcoinDepositDeps, input: ConfirmedLeg, plan: BitcoinDepositPlan, payout: SwapPayout, signal: AbortSignal): Promise<ThorchainState> {

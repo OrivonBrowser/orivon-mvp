@@ -59,8 +59,8 @@ export interface LibraryStore {
   list: () => readonly LibraryRecord[]
   /** Removes a copy and its file; false when none was held. */
   remove: (sha256: string) => Promise<boolean>
-  /** Takes a deleted site out of every copy's users; a copy no other site uses is removed with it. */
-  forgetSite: (origin: string) => Promise<void>
+  /** Takes a deleted site out of every copy's users; a copy no other site uses is removed with it. The copies in `spare` (by hash) stay in use by the site: a library of it is still installed. */
+  forgetSite: (origin: string, spare?: ReadonlySet<string>) => Promise<void>
 }
 
 export interface LibraryStoreOptions {
@@ -235,10 +235,10 @@ export function createLibraryStore (options: LibraryStoreOptions): LibraryStore 
       persist()
       return true
     }),
-    forgetSite: async (origin) => { await turn(async () => {
+    forgetSite: async (origin, spare) => { await turn(async () => {
       let changed = false
       for (const [sha256, record] of records) {
-        if (!record.usedBy.includes(origin)) continue
+        if (!record.usedBy.includes(origin) || spare?.has(sha256) === true) continue
         const usedBy = record.usedBy.filter((each) => each !== origin)
         if (usedBy.length === 0) {
           records.delete(sha256)
