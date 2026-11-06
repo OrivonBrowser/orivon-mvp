@@ -36,6 +36,22 @@ describe('the rules file that a version does not read, set aside', () => {
     return { ask, asked, path: paymentRulesPath(userData) }
   }
 
+  it('lists no opaque rule, and says which types hold rules it cannot read and whether the whole file is in doubt, only when one does', async () => {
+    const userData = profile()
+    mkdirSync(join(userData, 'payments'), { recursive: true })
+    writeFileSync(paymentRulesPath(userData), '{"version":1,"rules":{"ethereum":[{"kind":"never-custodial"},{"kind":"later"}],"lightning":"x"}}')
+    const service = createIntegrationsService({ userData, privateSession: false, log: quiet })
+    const store = createPaymentRulesStore({ path: paymentRulesPath(userData), log: quiet })
+    const ask = domainOver(service, { paymentRules: createPaymentRulesSettings({ store, facilitatorIds: () => [], shielding: () => [] }) })
+    expect(await ask({ type: 'paymentRules' })).toEqual({
+      ok: true,
+      rules: { ethereum: [never], 'bitcoin-onchain': [], lightning: [] },
+      shielding: [],
+      unread: { whole: false, canSetAside: false, aside: [], kept: { ethereum: 1, 'bitcoin-onchain': 0, lightning: 1 } }
+    })
+    expect(await ask({ type: 'setPaymentRule', paymentType: 'ethereum', kind: 'unread', rule: { kind: 'unread' } })).toEqual({ ok: false, reason: 'invalid-request' })
+  })
+
   it('says the file is in doubt and may be set aside, and lists the copy that was kept', async () => {
     const { ask } = blockedRules({ clicked: true, response: 1 })
     expect(await ask({ type: 'paymentRules' })).toMatchObject({ ok: true, unread: { whole: true, canSetAside: true, aside: [expect.stringMatching(/^rules\.json\.unreadable-/)] } })

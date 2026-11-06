@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { WebContents } from 'electron'
@@ -20,7 +20,7 @@ import { addExtension, addWidget } from '../../../integrations/registry-edit.js'
 import { entriesOf } from '../../../integrations/registry-model.js'
 import { DEFAULT_LOAD_ORDER } from '../../../protocols/resolution/load-order.js'
 import { createPaymentRulesSettings } from '../../payments/payment-rules-settings.js'
-import { createPaymentRulesStore, paymentRulesPath } from '../../payments/payment-rules-store.js'
+import { createPaymentRulesStore } from '../../payments/payment-rules-store.js'
 import { builtIn, cryptoDeclaration, grantFor, installed, nodeDeclaration, profile } from './support.js'
 
 const caller = { page: 'settings' as const, contents: {} as WebContents }
@@ -479,22 +479,6 @@ describe('the integrations domain: the rules for each payment type', () => {
     const ask = rules()
     expect(await ask({ type: 'setPaymentRule', ...body })).toEqual({ ok: false, reason: 'invalid-request' })
     expect(await ask({ type: 'paymentRules' })).toMatchObject({ rules: { ethereum: [], 'bitcoin-onchain': [], lightning: [] } })
-  })
-
-  it('lists no opaque rule, and says which types hold rules it cannot read and whether the whole file is in doubt, only when one does', async () => {
-    const userData = profile()
-    mkdirSync(join(userData, 'payments'), { recursive: true })
-    writeFileSync(paymentRulesPath(userData), '{"version":1,"rules":{"ethereum":[{"kind":"never-custodial"},{"kind":"later"}],"lightning":"x"}}')
-    const service = createIntegrationsService({ userData, privateSession: false, log: quiet })
-    const store = createPaymentRulesStore({ path: paymentRulesPath(userData), log: quiet })
-    const ask = domainOver(service, { paymentRules: createPaymentRulesSettings({ store, facilitatorIds: () => [], shielding: () => [] }) })
-    expect(await ask({ type: 'paymentRules' })).toEqual({
-      ok: true,
-      rules: { ethereum: [never], 'bitcoin-onchain': [], lightning: [] },
-      shielding: [],
-      unread: { whole: false, canSetAside: false, aside: [], kept: { ethereum: 1, 'bitcoin-onchain': 0, lightning: 1 } }
-    })
-    expect(await ask({ type: 'setPaymentRule', paymentType: 'ethereum', kind: 'unread', rule: { kind: 'unread' } })).toEqual({ ok: false, reason: 'invalid-request' })
   })
 
   it('sets no rule in a private window, where no payment is made', async () => {
