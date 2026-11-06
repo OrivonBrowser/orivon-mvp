@@ -5,6 +5,7 @@ import { p2wpkh, Transaction } from '@scure/btc-signer'
 import { checkQuotedLeg } from '../../../../payments/check-quote.js'
 import { BITCOIN, createBoltzFacilitator, LIGHTNING } from '../../../../payments/facilitators/boltz.js'
 import type { BoltzSwapRecord, FreshRefund } from '../../../../payments/facilitators/boltz.js'
+import type { KeptSwap } from '../../swap-store.js'
 import { HASH, PREIMAGE, recordOf } from '../../../../payments/facilitators/tests/swap-builder.js'
 import { validInvoice } from '../../../../payments/lightning/tests/invoice-builder.js'
 import { decodeAddress, encodeAddress } from '../../../../wallet/btc/btc-address.js'
@@ -50,7 +51,7 @@ export interface World {
   now: number
   settled: string[]
   /** The kept swaps: the rig's one. */
-  kept: BoltzSwapRecord | undefined
+  kept: KeptSwap | undefined
   tip: number | undefined
   rate: number | null
   /** The service's word for the swap; `down` makes the call fail. */
