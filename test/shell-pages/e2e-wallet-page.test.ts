@@ -388,6 +388,55 @@ it('leaves a keystore of another version as it is, names the copy it kept, and m
   }
 }, QA_TEST_TIMEOUT_MS * 3)
 
+const SET_KEYS_ASIDE = 'Set the saved Account keys aside and start again...'
+
+it('leaves a file of saved Account keys of another version as it is, names the copy it kept, and moves it aside only after a double press', async () => {
+  const newer = '{"version":2,"pins":{"integration:https://future.example#keys":{}}}'
+  const { app, chrome } = await launchShell({
+    env: { ...FAKE_KEYRING, ...NO_TEST_PHRASE },
+    seedProfile: (dir) => {
+      mkdirSync(join(dir, 'wallet'), { recursive: true })
+      writeFileSync(join(dir, 'wallet', 'account-keys.json'), newer)
+    }
+  })
+  try {
+    const home = await userDataOf(app)
+    const file = join(home, 'wallet', 'account-keys.json')
+    const copies = (): string[] => readdirSync(join(home, 'wallet')).filter((name) => name.startsWith('account-keys.json.unreadable-'))
+    const page = await openWallet(app, chrome)
+    const banner = page.locator('.view .banner.error')
+    await banner.waitFor()
+    expect(copies()).toHaveLength(1)
+    expect(readFileSync(join(home, 'wallet', copies()[0] ?? ''), 'utf8')).toBe(newer)
+    expect(readFileSync(file, 'utf8')).toBe(newer)
+    const words = (await banner.locator('p').textContent()) ?? ''
+    expect(words).toContain('The file of keys saved for installed Accounts is not one this version of Orivon can read')
+    expect(words).toContain(`a copy was kept in the wallet folder of your profile as ${copies()[0] ?? ''}`)
+    // The accounts of the wallet are not blocked by it: the page still makes one.
+    expect(await page.getByRole('button', { name: 'Create account' }).count()).toBe(1)
+
+    await banner.getByRole('button', { name: SET_KEYS_ASIDE }).click()
+    const question = await waitQuestion(app)
+    const text = await readQuestion(question)
+    expect(text).toMatchObject({ title: 'Set the saved Account keys aside and start again?', buttons: ['Cancel', SET_ASIDE_PRESS], warning: true })
+    expect(text.message).toContain('first key it answers')
+    await answerQuestion(app, 'Cancel')
+    await delay(600)
+    expect(readFileSync(file, 'utf8')).toBe(newer)
+    expect(await banner.count()).toBe(1)
+
+    await banner.getByRole('button', { name: SET_KEYS_ASIDE }).click()
+    await answerQuestion(app, SET_ASIDE_PRESS)
+    await banner.waitFor({ state: 'detached' })
+    expect(existsSync(file)).toBe(false)
+    expect(copies()).toHaveLength(1)
+    expect(readFileSync(join(home, 'wallet', copies()[0] ?? ''), 'utf8')).toBe(newer)
+    expect(await page.locator('.banner.info').allTextContents()).toEqual([`A file of saved Account keys that this version of Orivon could not read is kept in the wallet folder of your profile as ${copies()[0] ?? ''}. A version that can read it can use it again.`])
+  } finally {
+    await closeElectron(app)
+  }
+}, QA_TEST_TIMEOUT_MS * 3)
+
 it('says how many saved keys of Accounts that are not installed are kept for now, while a copy of a file of the installed integrations stands set aside', async () => {
   const key = Array.from({ length: 33 }, (_unused, at) => (at + 1).toString(16).padStart(2, '0')).join('')
   const { app, chrome } = await launchShell({

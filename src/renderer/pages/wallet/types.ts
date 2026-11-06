@@ -25,6 +25,10 @@ export interface PageContext {
   readonly asides: readonly string[]
   /** How many Accounts that are no longer installed have their saved keys kept for now. */
   readonly sparedKeys: number
+  /** Set while the file of the keys saved for installed Accounts is left as it is: why, and the copy kept beside it. */
+  readonly keysBlocked: { readonly cause: 'form' | 'read', readonly copy?: string } | undefined
+  /** The files of saved Account keys that were set aside, by name. */
+  readonly keyAsides: readonly string[]
   /** Counts what main announced changed under the page: a view that fetched at an earlier count fetches again. */
   readonly version: number
   request: <T>(type: string, body?: object) => Promise<T>
