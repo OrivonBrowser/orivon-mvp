@@ -100,7 +100,7 @@ continued by a response id, and instructions go in the `instructions` field. It 
 
 **A spent plan is left alone, and no reset time is guessed.** The route's usage-limit codes, in the status or as the failed event of a stream, mark the connection `usage-limit`, and a plan that is paused sends
 nothing. The route states no time at which the limit lifts, so a request is let through at a spacing of ten minutes, and at once when the person asks. The other codes the route sends for a plan are read as the
-kinds the table in `failure-kinds.ts` names: a plan that is not eligible and a user it cannot validate are `auth`, usage it could not check is `connection`, an unsupported capability or route is `rejected`.
+kinds the table in `failure-kinds.ts` names: usage it could not check is `connection`; a plan that is not eligible, a user it cannot validate and an unsupported capability or route are `rejected`, since signing in again does not change them.
 
 **The models of the plan are the ones this build names.** The route serves `POST /v1/responses` and nothing else, so the account's list cannot be asked for. `plan-connection.ts` names the models; a model
 the account lacks is answered as `model-unavailable`. The list is provisional until a live sign-in confirms it (the practice tests name the check).
