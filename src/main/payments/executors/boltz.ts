@@ -22,6 +22,7 @@ import { abandonBitcoin, advanceBitcoin, BITCOIN_CONFIRMATIONS, SEEN_STEP_MS, si
 import type { BitcoinDeps } from './bitcoin-transfer.js'
 import type { BoltzPorts } from './boltz-ports.js'
 import { createLockupWatch } from './boltz-watch.js'
+import { createLabels } from './log-labels.js'
 import type { Kept, Spend } from './boltz-watch.js'
 import type { ConfirmedLeg, LegExecutor, LegState, Payer } from './executor.js'
 import { createGraces, endedAs, failed, isAbsorbing, LegError, RefundAccountError, refuse, sendRecorded, sentLately, undelivered } from './executor.js'
@@ -81,6 +82,7 @@ async function read<T> (work: () => Promise<T>, what: string): Promise<T> {
 
 export function createBoltzExecutor (deps: BoltzExecutorDeps): LegExecutor {
   const log = deps.log ?? ((message: string) => { console.warn(message) })
+  const label = createLabels('swap')
   /** The refunds signed in this launch, by the lockup's id, so that one whose broadcast failed is sent again and never asked for twice. */
   const signedRefunds = new Map<string, Uint8Array>()
   /** A fresh address the wallet kept and the swap's record could not, by swap id: asked for again, it is used again and no second index is taken. */
@@ -418,11 +420,11 @@ export function createBoltzExecutor (deps: BoltzExecutorDeps): LegExecutor {
           try {
             to = await payingAddress()
           } catch (error) {
-            log(`[payments] the refund of swap ${record.id} was to go to a new address of the person's own and could not (${taken}); the address to pay instead could not be read either, so nothing was signed`)
+            log(`[payments] the refund of ${label(record.id)} was to go to a new address of the person's own and could not (${taken}); the address to pay instead could not be read either, so nothing was signed`)
             throw error
           }
-          const where = to === state.from ? `${to}, the address that funded the lockup` : `${to}, the address the wallet pays from now and not ${state.from}, the one that funded the lockup`
-          log(`[payments] the refund of swap ${record.id} goes to ${where}, not to a new address of the person's own: ${taken}`)
+          const where = to === state.from ? 'the address that funded the lockup' : 'the address the wallet pays from now, which is not the one that funded the lockup'
+          log(`[payments] the refund of ${label(record.id)} goes to ${where}, not to a new address of the person's own: ${taken}`)
         } else {
           to = taken.address
           path = taken.path
@@ -485,6 +487,6 @@ export function createBoltzExecutor (deps: BoltzExecutorDeps): LegExecutor {
     release: (state) => { if (state.executor === BOLTZ_EXECUTOR_ID) unresolved.forget(state.txid) },
     abandon,
     refund,
-    watch: createLockupWatch({ portsFor: deps.portsFor, settle: (id) => { deps.swaps.settle(id) }, log, keptAt, lockupOf, spendOf, claimed, superseded: async (state, ports, signal) => await supersededSend(bitcoinOf(ports), state, signal) === true })
+    watch: createLockupWatch({ portsFor: deps.portsFor, settle: (id) => { deps.swaps.settle(id) }, log, label, keptAt, lockupOf, spendOf, claimed, superseded: async (state, ports, signal) => await supersededSend(bitcoinOf(ports), state, signal) === true })
   }
 }

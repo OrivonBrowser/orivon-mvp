@@ -75,8 +75,9 @@ describe('the address of the person\'s own that a refund pays', () => {
     expect(r.w.updates).toEqual([])
     expect(r.w.taken).toBe(kept)
     expect(r.w.logs).toHaveLength(1)
-    expect(r.w.logs[0]).toContain(r.w.record.id)
-    expect(r.w.logs[0]).toContain(`goes to ${OWN_ADDRESS}, the address that funded the lockup`)
+    expect(r.w.logs[0]).toContain('the refund of swap #1 goes to the address that funded the lockup')
+    expect(r.w.logs[0]).not.toContain(r.w.record.id)
+    expect(r.w.logs[0]).not.toContain(OWN_ADDRESS)
   })
 
   it('judges the address the wallet made before the wallet keeps its index: one that cannot be used is refused to the wallet by name', async () => {
@@ -122,8 +123,10 @@ describe('the address of the person\'s own that a refund pays', () => {
     expect((await executor.refund?.(state, PAYER, r.signal))?.phase).toBe('refunded')
     expect(paidTo(r)).toEqual(decodeAddress(STRANGER_ADDRESS)?.script)
     expect(r.w.logs).toHaveLength(1)
-    expect(r.w.logs[0]).toContain(`goes to ${STRANGER_ADDRESS}, the address the wallet pays from now and not ${OWN_ADDRESS}, the one that funded the lockup`)
+    expect(r.w.logs[0]).toContain('the refund of swap #1 goes to the address the wallet pays from now, which is not the one that funded the lockup')
     expect(r.w.logs[0]).not.toContain('goes to the address that funded')
+    expect(r.w.logs[0]).not.toContain(STRANGER_ADDRESS)
+    expect(r.w.logs[0]).not.toContain(OWN_ADDRESS)
   })
 
   it('says nothing was signed, and does not say where the refund goes, when no address is given and the one to pay instead cannot be read', async () => {
@@ -149,7 +152,8 @@ describe('the address of the person\'s own that a refund pays', () => {
       expect(r.w.refundPayeePaths).toEqual([undefined])
       expect(r.w.logs).toHaveLength(1)
       expect(r.w.logs[0]).toContain('did not answer in time')
-      expect(r.w.logs[0]).toContain(`goes to ${OWN_ADDRESS}, the address that funded the lockup`)
+      expect(r.w.logs[0]).toContain('goes to the address that funded the lockup')
+      expect(r.w.logs[0]).not.toContain(OWN_ADDRESS)
       expect([r.w.taken, r.w.updates]).toEqual([0, []])
     })
 

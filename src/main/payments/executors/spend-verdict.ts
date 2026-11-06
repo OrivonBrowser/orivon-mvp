@@ -1,5 +1,6 @@
 // What a node's word about the spender of a coin comes to. A coin spent by another transaction ends a send that spends it, so the word is believed only when the spender is proved:
-// it is one of the transactions this wallet signed, or its bytes carry the person's own signature for the coin (`spender-proof.ts`). Every other spender waits.
+// it is a transaction this wallet signed in this launch that spends the coin and whose leg stands, or one the launch does not know whose bytes carry the person's own signature
+// for the coin (`spender-proof.ts`). Every other spender waits, and so does a transaction of this launch that does not spend the coin or whose leg ended.
 
 import { SUPERSEDED_CONFIRMATIONS } from './executor.js'
 import type { BtcPort } from './ports.js'
@@ -23,7 +24,10 @@ export async function spendVerdict (deps: SpendReads, coin: { readonly txid: str
   if (!found.spent) return 'unspent'
   if (found.txid === send) return 'self'
   if (found.confirmations < SUPERSEDED_CONFIRMATIONS) return 'unproven'
-  if (deps.unresolved?.isOwn(found.txid) === true) return 'verified'
+  // A transaction of this launch is believed only when it spends the coin and its own leg stands; a spender the launch does not know carries the person's signature, or it is not believed.
+  const own = deps.unresolved?.spenderOf(found.txid, coin) ?? 'unknown'
+  if (own === 'proved') return 'verified'
+  if (own === 'refused') return 'unproven'
   const raw = await deps.btc.raw(found.txid, signal).catch((): null => null)
   return raw !== null && await spenderSigns(raw, found.txid, coin, async (txid) => await deps.btc.raw(txid, signal)) ? 'verified' : 'unproven'
 }

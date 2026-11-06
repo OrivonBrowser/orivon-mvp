@@ -17,7 +17,7 @@ import { openInProgressStore } from './in-progress-store.js'
 import { eventForPhase, isFinishedState, step } from './leg-states.js'
 import type { RunEvent, RunState } from './leg-states.js'
 import { prepareLater, stopOfWaitingLeg } from './prepare-later.js'
-import { paymentsViewOf } from './payments-view.js'
+import { isLatePaid, paymentsViewOf } from './payments-view.js'
 import { problemsOf } from './runner-problems.js'
 import { fireAt, afterMs } from './runner-timers.js'
 import { adoptEnded, createSwapWatch, keepsLeg, letGo } from './runner-watch.js'
@@ -114,6 +114,12 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
     return written
   }
 
+  /** Puts back a payment that a refused write was to change, in memory only: what is not on disk must not be acted on at the next poll. */
+  function restore (payment: StoredPayment): void {
+    payments = payments.map((each) => each.id === payment.id ? payment : each)
+    changed()
+  }
+
   const withLeg = (payment: StoredPayment, at: number, change: Partial<StoredLeg>): StoredPayment => ({ ...payment, legs: payment.legs.map((leg, index) => index === at ? { ...leg, ...change } : leg) })
 
   function move (payment: StoredPayment, at: number, event: RunEvent, change: Partial<StoredLeg> = {}): StoredPayment {
@@ -160,7 +166,10 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
     // dismisses it, and so does one that ended for want of an address or for an earlier send from it, which nothing else tells the person.
     const moved = payment.legs.some((leg) => leg.held !== undefined || leg.state === 'done' || leg.sent !== undefined)
     const told = payment.legs.some((leg) => leg.state === 'failed' && leg.stop !== undefined && TOLD_BY_RECORD.has(leg.stop))
-    if (isPaid(payment) || (!moved && !told)) remove(payment.id)
+    // A payment that was paid after the site was told it failed stays too: the site may ask again, and only the record tells the person it was paid.
+    const late = isPaid(payment) && payment.legs.some(isLatePaid)
+    if (late) log(`[payments] payment ${payment.id} was paid after the site was told it had failed: it stays in the panel until it is dismissed`)
+    if ((isPaid(payment) && !late) || (!moved && !told)) remove(payment.id)
     else changed()
   }
 
@@ -259,7 +268,7 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
         case 'refused':
           // An earlier send from the address that may still be mined stopped this payment: the kept legs are read at once, so that a send the network now shows goes on.
           if (error instanceof UnresolvedSendError) {
-            log(`[payments] payment ${payment.id} was not made: ${error.reason}`)
+            log(`[payments] payment ${payment.id}: ${error.reason}`)
             watching.nudge()
             return end(payment, at, error.arrived ? 'send-arrived' : 'send-unresolved')
           }
@@ -298,8 +307,10 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
     // The intent to send is on disk before the first send of a Bitcoin leg is tried: a launch that finds a leg with an intent and no stamp of a send cannot tell that nothing left.
     if (held.network === 'bitcoin' && held.phase === 'signed' && held.intentAt === undefined) {
       held = { ...held, intentAt: deps.now() }
+      const before = payment
       payment = withLeg(payment, at, { held })
-      if (!commit(payment)) return 'poll'
+      // A write the disk refused leaves nothing in memory either: the next poll meets a leg with no intent and asks again, and sends nothing until it is kept.
+      if (!commit(payment)) { restore(before); return 'poll' }
     }
     let next: LegState
     try {
@@ -394,7 +405,7 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
     signal: aborter.signal,
     payments: () => payments,
     commit,
-    restore: (payment) => { payments = payments.map((each) => each.id === payment.id ? payment : each); changed() },
+    restore,
     start,
     settle
   })

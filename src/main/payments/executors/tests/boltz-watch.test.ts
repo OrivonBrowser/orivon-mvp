@@ -3,7 +3,7 @@
 import { bytesToHex } from '@noble/hashes/utils.js'
 import { describe, expect, it } from 'vitest'
 import { readSpendingTransaction } from '../../../../wallet/btc/swap-spend.js'
-import { isWatchedLockup, LOCKUP_REFUNDED_FAILURE, LOCKUP_SPENT_ELSEWHERE_FAILURE, SPEND_READ_STEP_MS, SUPERSEDED_FAILURE, WATCH_ENDED_FAILURE, WATCHED_LOCKUP_FAILURE } from '../executor.js'
+import { isWatchedLockup, LOCKUP_REFUNDED_FAILURE, LOCKUP_SPENT_ELSEWHERE_FAILURE, SPEND_READ_STEP_MS, SUPERSEDED_FAILURE, SWAP_SETTLED_FAILURE, WATCH_ENDED_FAILURE, WATCHED_LOCKUP_FAILURE } from '../executor.js'
 import type { LegState } from '../executor.js'
 import { FRESH_OK, FRESH_PATH, FUNDING_COIN, PAYER, PREIMAGE, rig, spenderOf, TIMEOUT } from './boltz-rig.js'
 import { claim, givenUp, lockupVout, mine } from './boltz-steps.js'
@@ -25,7 +25,11 @@ describe('the watch of a lockup that was given up', () => {
     mine(r, state)
     r.w.tip = TIMEOUT - 1
     expect(await executor.watch?.(gone, r.signal)).toEqual(gone)
-    expect(r.w.logs.at(-1)).toMatch(new RegExp(`watch of swap ${r.w.record.id} .*the refund height has not been reached`))
+    expect(r.w.logs.at(-1)).toMatch(/^\[payments\] watch of swap #1 \(refund height \d+\): the refund height has not been reached$/)
+    // The report carries the log: no swap id, swap address or transaction id is in it.
+    expect(r.w.logs.join('\n')).not.toContain(r.w.record.id)
+    expect(r.w.logs.join('\n')).not.toContain(r.w.record.address)
+    expect(r.w.logs.join('\n')).not.toContain(state.txid)
   })
 
   it('says the same thing in the log once, however many times the chain is read and finds the same', async () => {
@@ -111,6 +115,13 @@ describe('the watch of a lockup that was given up', () => {
     expect(r.w.settled).toEqual([r.w.record.id])
   })
 
+  it('says, for a lockup spent some other way, what happened and what the person can do', () => {
+    expect(LOCKUP_SPENT_ELSEWHERE_FAILURE).toMatch(/neither the invoice's preimage nor this wallet's refund/)
+    expect(LOCKUP_SPENT_ELSEWHERE_FAILURE).toMatch(/look in your wallet's activity/)
+    expect(LOCKUP_SPENT_ELSEWHERE_FAILURE).toMatch(/ask the swap service/)
+    expect(LOCKUP_SPENT_ELSEWHERE_FAILURE.length).toBeLessThanOrEqual(300)
+  })
+
   it('does nothing for a leg that is not a watched lockup', async () => {
     const { r, state, gone, executor } = await givenUp()
     mine(r, state)
@@ -121,14 +132,16 @@ describe('the watch of a lockup that was given up', () => {
   })
 
   it.each([
-    ['a swap that is settled', (r: ReturnType<typeof rig>) => { r.w.kept = { ...r.w.record, settledAt: r.w.now } }],
-    ['a record that is gone', (r: ReturnType<typeof rig>) => { r.w.kept = undefined }]
-  ])('ends the watch, with words that say nothing reads the chain for the coins any more, for %s', async (_name, arrange) => {
+    ['a record that is gone', (r: ReturnType<typeof rig>) => { r.w.kept = undefined }, WATCH_ENDED_FAILURE, 'watch-ended', /dismiss this payment/],
+    ['a swap that is settled', (r: ReturnType<typeof rig>) => { r.w.kept = { ...r.w.record, settledAt: r.w.now } }, SWAP_SETTLED_FAILURE, 'swap-settled', /settled in Orivon's records/]
+  ])('ends the watch, with words of its own that say what happened and what the person can do, for %s', async (_name, arrange, failure, ending, words) => {
     const { r, state, gone, executor } = await givenUp()
     mine(r, state)
     arrange(r)
     const ended = await executor.watch?.(gone, r.signal)
-    expect(ended).toMatchObject({ phase: 'failed', failure: WATCH_ENDED_FAILURE, ending: 'watch-ended' })
+    expect(ended).toMatchObject({ phase: 'failed', failure, ending })
+    expect(failure).toMatch(words)
+    expect(failure).not.toBe(ending === 'watch-ended' ? SWAP_SETTLED_FAILURE : WATCH_ENDED_FAILURE)
     expect(isWatchedLockup(ended as LegState)).toBe(false)
     expect(r.w.logs.join('\n')).not.toMatch(/keeps watching/)
   })

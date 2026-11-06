@@ -13,7 +13,7 @@ import { endedAs, failed, isAbsorbing, isUnresolvedSend, LegError, NOT_SENT_FAIL
 import type { BtcPort, SignPort } from './ports.js'
 import { PortError } from './ports.js'
 import { spendVerdict } from './spend-verdict.js'
-import { buildAgainst, heldFor, psbtInputs } from './unresolved-sends.js'
+import { buildAgainst, heldFor, psbtInputs, spendsVetted } from './unresolved-sends.js'
 import type { UnresolvedSends } from './unresolved-sends.js'
 
 export const EXECUTOR_ID = 'direct-transfer'
@@ -100,7 +100,7 @@ export async function signPayment (deps: BitcoinDeps, request: { readonly payer:
   const raw = await deps.sign.bitcoin(built.psbt, payer, signal)
   const read = readSignedBitcoinTransaction(raw)
   const same = read !== null && read.outputs.length === outputs.length && outputs.every((output) => read.outputs.some((made) => made.amount === output.amount && sameBytes(made.script, output.script)))
-  if (read === null || !same) throw new LegError('refused', 'the signed transaction is not the payment that was confirmed')
+  if (read === null || !same || !spendsVetted(raw, views.map((view) => view.outpoint))) throw new LegError('refused', 'the signed transaction is not the payment that was confirmed')
   return { from, raw, txid: read.txid }
 }
 
@@ -148,11 +148,11 @@ export async function watchSend (deps: Pick<BitcoinDeps, 'now' | 'btc' | 'graces
   if (seen !== null) {
     const { failure: _words, ending: _end, ...open } = state
     deps.graces.spendReads.delete(state.txid)
-    return { ...open, phase: 'confirming', seenAt: deps.now() }
+    return { ...open, phase: 'confirming', seenAt: deps.now(), arrivedLate: true }
   }
   if (await supersededSend(deps, state, signal) !== true) return state
   deps.graces.spendReads.delete(state.txid)
-  deps.unresolved?.forget(state.txid)
+  deps.unresolved?.forget(state.txid, 'a coin it spends was spent by a payment of yours that blocks hold')
   return endedAs(state, 'superseded')
 }
 
@@ -184,14 +184,13 @@ async function advanceOnce (deps: BitcoinDeps, state: LegState, signal: AbortSig
         tried = true
         current = stampSend(deps.graces, current)
       } else {
+        // A refusal, from a router that relays to nodes of its own, does not say the bytes did not leave: the first answer is a send tried, stamped once, so that the coins are held
+        // and the leg is waited on like any send that is not shown. Answers after it stamp nothing, or the three days would never run out.
+        if (!sendRecorded(current, deps.graces)) current = stampSend(deps.graces, current)
         // The node may already hold these bytes (a restart between the send and the save).
         const known = await deps.btc.confirmations(current.txid, signal).catch(() => undefined)
         if (known === undefined) return current
-        if (known === null) {
-          // A send that was never tried is refused for good by the node that read it. One that was tried may have reached another node.
-          if (sendRecorded(current, deps.graces)) return await unshownSend(deps, current, signal)
-          return sentLately(current, deps.graces) ? current : failed(current, 'the network did not accept the payment')
-        }
+        if (known === null) return await unshownSend(deps, current, signal)
         current = { ...current, phase: 'broadcast', broadcastAt: current.broadcastAt ?? deps.now() }
       }
     }

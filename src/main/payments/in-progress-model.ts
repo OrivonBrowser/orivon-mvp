@@ -204,6 +204,7 @@ const LEGACY_ENDINGS: ReadonlyMap<string, Ending> = new Map([
   ['a coin it spends was spent by another transaction that a block has, so it can no longer be mined', 'superseded'],
   ['the network did not show the transaction for three days; it may still arrive, and if it does it is this payment', 'may-arrive'],
   ['the coins were not on the chain three days after they were last seen; the swap is kept and watched, and the coins are taken back if they appear', 'watched-lockup'],
+  ['the coins were not on the chain three days after they were last seen; the swap is kept, but Orivon no longer watches it', 'watched-lockup'],
   ['a refund signed with this wallet\'s key took the coins of the lockup back; the watch has ended', 'lockup-refunded'],
   ['the coins of the lockup were spent by a transaction that shows neither the preimage of the invoice nor this wallet\'s refund (the service may have taken them another way); the watch has ended', 'lockup-spent-elsewhere']
 ])
@@ -220,12 +221,13 @@ export function readHeld (value: unknown, knownExecutors: ReadonlySet<string>): 
   if (typeof txid !== 'string' || !TXID.test(txid) || !natural(signedAt)) return undefined
   const expected = readExpected(value['expected'])
   if (expected === undefined) return undefined
-  const { chainId, nonce, broadcastAt, seenAt, intentAt, ending, failure, delivered, confirmations, refundAfterBlock, preimage, refundHex, payout } = value
+  const { chainId, nonce, broadcastAt, seenAt, intentAt, arrivedLate, ending, failure, delivered, confirmations, refundAfterBlock, preimage, refundHex, payout } = value
   if (chainId !== undefined && !natural(chainId)) return undefined
   if (nonce !== undefined && !natural(nonce)) return undefined
   if (broadcastAt !== undefined && !natural(broadcastAt)) return undefined
   if (seenAt !== undefined && !natural(seenAt)) return undefined
   if (intentAt !== undefined && !natural(intentAt)) return undefined
+  if (arrivedLate !== undefined && arrivedLate !== true) return undefined
   if (ending !== undefined && !ENDINGS.includes(ending as never)) return undefined
   if (failure !== undefined && readText(failure, 300) === undefined) return undefined
   if (delivered !== undefined && (typeof delivered !== 'string' || !DECIMAL.test(delivered))) return undefined
@@ -251,6 +253,7 @@ export function readHeld (value: unknown, knownExecutors: ReadonlySet<string>): 
     ...(broadcastAt === undefined ? {} : { broadcastAt: broadcastAt as number }),
     ...(seenAt === undefined ? {} : { seenAt: seenAt as number }),
     ...(intentAt === undefined ? {} : { intentAt: intentAt as number }),
+    ...(arrivedLate === true ? { arrivedLate: true as const } : {}),
     ...(kept === undefined ? {} : { ending: kept }),
     ...(failure === undefined ? {} : { failure: failure as string }),
     ...(delivered === undefined ? {} : { delivered: delivered as string }),

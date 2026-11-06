@@ -1,8 +1,14 @@
 // A lockup that was sent is ended as never locked only when a block holds a transaction that spends a coin of it, and its swap is let go then.
+import { bytesToHex } from '@noble/hashes/utils.js'
 import { describe, expect, it } from 'vitest'
+import { readSignedBitcoinTransaction } from '../../../../wallet/btc/btc-signed.js'
+import { MEMPOOL_GIVE_UP_MS } from '../bitcoin-transfer.js'
+import { createBoltzExecutor } from '../boltz.js'
+import type { LegState } from '../executor.js'
 import { REFUSAL_GRACE_MS, SPEND_READ_STEP_MS, SUPERSEDED_CONFIRMATIONS, SUPERSEDED_FAILURE } from '../executor.js'
 import { PortError } from '../ports.js'
-import { FUNDING_COIN, NOW, rig, spenderOf } from './boltz-rig.js'
+import { createUnresolvedSends } from '../unresolved-sends.js'
+import { claimOf, FUNDING_COIN, NOW, OWN_ADDRESS, rig, spenderOf, TIMEOUT } from './boltz-rig.js'
 import type { Rig } from './boltz-rig.js'
 import { forgotten, sent } from './boltz-steps.js'
 
@@ -57,6 +63,42 @@ describe('a lockup the node and the swap address do not show, at the refund heig
     r.w.now += SPEND_READ_STEP_MS
     await executor.advance(state, r.signal)
     expect(r.w.outspendReads).toBe(2)
+  })
+})
+
+describe('a payment of this wallet that a node names as the spender of the coin of a lockup', () => {
+  /** A lockup sent, forgotten by the node, at the refund height, with another payment of this launch that spends other coins already in the ledger. */
+  async function withOther () {
+    const r = rig()
+    const unresolved = createUnresolvedSends()
+    const executor = createBoltzExecutor({ ...r.deps, unresolved })
+    const state = await executor.advance(await executor.start(await r.confirm(), r.signal), r.signal)
+    r.w.confirmations.delete(state.txid)
+    r.w.tip = TIMEOUT
+    const raw = claimOf(r.w, 'ab'.repeat(32), 0)
+    const made = readSignedBitcoinTransaction(raw)
+    const other: LegState = { ...state, phase: 'confirming', signedHex: bytesToHex(raw), txid: made?.txid ?? '', from: OWN_ADDRESS }
+    unresolved.track(other, true)
+    return { r, state, executor, other }
+  }
+
+  it('does not end the lockup or settle its swap when it does not spend a coin of the lockup', async () => {
+    const { r, state, executor, other } = await withOther()
+    r.w.outspends.set(FUNDING_COIN, { spent: true, txid: other.txid, confirmations: SUPERSEDED_CONFIRMATIONS })
+    r.w.now = NOW + REFUSAL_GRACE_MS + 1
+    expect(await executor.advance(state, r.signal)).toEqual(state)
+    expect(r.w.settled).toEqual([])
+  })
+
+  it('does not end the watch of a given-up lockup or settle its swap, whatever the node serves of it', async () => {
+    const { r, state, executor, other } = await withOther()
+    r.w.now = Math.max(state.broadcastAt ?? state.signedAt, state.seenAt ?? 0) + MEMPOOL_GIVE_UP_MS + 1
+    const gone = await executor.advance(state, r.signal)
+    expect(gone).toMatchObject({ phase: 'failed', ending: 'watched-lockup' })
+    r.w.outspends.set(FUNDING_COIN, { spent: true, txid: other.txid, confirmations: SUPERSEDED_CONFIRMATIONS })
+    r.w.now += SPEND_READ_STEP_MS
+    expect(await executor.watch?.(gone, r.signal)).toEqual(gone)
+    expect(r.w.settled).toEqual([])
   })
 })
 

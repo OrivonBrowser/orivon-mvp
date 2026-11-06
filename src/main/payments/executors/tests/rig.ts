@@ -149,12 +149,14 @@ export interface BtcWorld {
   changeAddress: string | null
   payTo: (script: Uint8Array) => Uint8Array
   tamperOutputs: (outputs: { script: Uint8Array, amount: bigint }[]) => { script: Uint8Array, amount: bigint }[]
+  /** The coins the wallet's signature spends, as `<txid>:<index>`, given those the PSBT it was handed names: the same unless a test says a wallet signs other coins. */
+  signInputs: (outpoints: string[]) => string[]
 }
 
 export function btcWorld (): { world: BtcWorld, port: BtcPort, sign: Pick<SignPort, 'bitcoin'> } {
   const world: BtcWorld = {
     rate: 12, coins: [fundedCoin(1)], pick: (coins) => coins.slice(0, 1), raws: new Map(), readDown: false, salts: new Map([[fundedCoin(1).txid, 1], [fundedCoin(2).txid, 2]]), feeSats: 2_000n, sent: [], attempts: [], signs: 0,
-    confirmations: new Map(), outspends: new Map(), outspendDown: false, outspendReads: 0, sendError: null, declines: false, changeAddress: BTC_ADDRESS, payTo: (script) => script, tamperOutputs: (outputs) => outputs
+    confirmations: new Map(), outspends: new Map(), outspendDown: false, outspendReads: 0, sendError: null, declines: false, changeAddress: BTC_ADDRESS, payTo: (script) => script, tamperOutputs: (outputs) => outputs, signInputs: (outpoints) => outpoints
   }
   const port: BtcPort = {
     address: async () => BTC_ADDRESS,
@@ -205,7 +207,11 @@ export function btcWorld (): { world: BtcWorld, port: BtcPort, sign: Pick<SignPo
       const read = readPsbt(psbt)
       const spent = read === null ? [] : viewInputsForFee(read)
       const tx = new Transaction()
-      for (const view of spent.length === 0 ? [undefined] : spent) tx.addInput({ txid: view?.outpoint.split(':')[0] ?? '11'.repeat(32), index: Number(view?.outpoint.split(':')[1] ?? 0), witnessUtxo: { script: own.script, amount: view?.amount ?? BTC_FUNDS } })
+      const outpoints: Array<string | undefined> = spent.length === 0 ? [undefined] : world.signInputs(spent.map((view) => view.outpoint))
+      for (const [at, outpoint] of outpoints.entries()) {
+        const view = spent[at] ?? spent[0]
+        tx.addInput({ txid: outpoint?.split(':')[0] ?? '11'.repeat(32), index: Number(outpoint?.split(':')[1] ?? 0), witnessUtxo: { script: own.script, amount: view?.amount ?? BTC_FUNDS } })
+      }
       for (const output of world.tamperOutputs(read === null ? [] : viewOutputs(read).map((view) => ({ script: view.script, amount: view.amount })))) tx.addOutput({ script: output.script, amount: output.amount })
       tx.sign(btcKey)
       tx.finalize()

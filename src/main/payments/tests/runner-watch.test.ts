@@ -73,6 +73,7 @@ describe('the watch of a lockup that was given up, driven by the runner', () => 
     ['lockup-spent-elsewhere' as const, /neither the service's claim nor your refund/, 'lockup-spent-elsewhere'],
     ['lockup-refunded' as const, /took the coins sent to the swap at .* back to your wallet/, 'lockup-refunded'],
     ['watch-ended' as const, /no longer reads the chain for its coins/, 'watch-ended'],
+    ['swap-settled' as const, /settled in Orivon's records, so Orivon no longer reads the chain for its coins/, 'swap-settled'],
     ['superseded' as const, /spent by another payment of yours that a block holds/, 'superseded']
   ])('keeps the leg failed as %s, with its own words and problem reason, and no longer watches it', async (ending, words, reason) => {
     const { runner, executor, hour, file, logs } = launch([paymentWith(watchedHeld())], { watch: (state) => endedAs(state, ending) })
@@ -85,6 +86,8 @@ describe('the watch of a lockup that was given up, driven by the runner', () => 
     expect(runner.view().items[0]?.now).toMatch(words)
     expect(runner.view().items[0]?.now).not.toMatch(/keeps watching/)
     expect(runner.view().items[0]?.now).not.toMatch(/the network did not carry a step/)
+    // Each end that is over tells the person what to do: dismiss the note, and where to look.
+    expect(runner.view().items[0]?.ifItStops).toMatch(/Dismiss|dismiss|Your funds are back|nothing is locked|Nothing was taken/)
     expect(logs.join('\n')).not.toMatch(/keeps watching/)
   })
 
@@ -140,7 +143,7 @@ describe('a Bitcoin send the network did not show for three days, kept by the ru
     expect(item?.now).toMatch(/may still arrive, and if it does it is this payment/)
     expect(item?.ifItStops).toMatch(/spends the same coins/)
     expect(runner.problems()).toMatchObject([{ paymentId: ID, reason: 'may-arrive' }])
-    expect(logs.join('\n')).toContain(`Bitcoin transaction ${TXID}`)
+    expect(logs.join('\n')).toContain(`payment ${ID} holds a Bitcoin send that the network did not show for three days`)
     expect(runner.dismiss(ID)).toBe(true)
     expect(executor.released.map((state) => state.txid)).toEqual([TXID])
   })

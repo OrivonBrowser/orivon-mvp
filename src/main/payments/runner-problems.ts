@@ -2,7 +2,7 @@
 import { DIRECT_TRANSFER_ID } from '../../payments/facilitators/direct-transfer.js'
 import type { StopReason, StoredPayment } from './in-progress-model.js'
 import { isFinishedState } from './leg-states.js'
-import { PROBLEM_OF_ENDING } from './payments-view.js'
+import { isLate, PROBLEM_OF_ENDING } from './payments-view.js'
 import type { ProblemReason } from './payments-view.js'
 
 /** A payment that cannot go on without the person or a fix, as the Health view and the panel tell it. */
@@ -32,10 +32,11 @@ export function problemsOf (sources: ProblemSources): readonly Problem[] {
   for (const payment of sources.payments) {
     const stoppedAt = payment.legs.findIndex((leg) => leg.state === 'failed')
     const current = stoppedAt !== -1 ? stoppedAt : payment.legs.findIndex((leg) => !isFinishedState(leg.state))
-    const stored = payment.legs[current]
+    const stored = payment.legs[current] ?? payment.legs.find(isLate)
     if (stored === undefined) continue
     const waiting = sources.parked.get(payment.id)
     if (waiting !== undefined) out.push({ paymentId: payment.id, facilitator: stored.leg.facilitator, reason: waiting, since: stored.since })
+    else if (isLate(stored)) out.push({ paymentId: payment.id, facilitator: stored.leg.facilitator, reason: 'paid-late', since: stored.since })
     else if (stored.state === 'failed' && stored.held?.ending !== undefined) out.push({ paymentId: payment.id, facilitator: stored.leg.facilitator, reason: PROBLEM_OF_ENDING[stored.held.ending], since: stored.since })
     else if (stored.state === 'failed' && stored.stop !== undefined && NOTABLE.includes(stored.stop)) out.push({ paymentId: payment.id, facilitator: stored.leg.facilitator, reason: stored.stop, since: stored.since })
     else if (sources.slow.has(payment.id)) out.push({ paymentId: payment.id, facilitator: stored.leg.facilitator, reason: 'slow', since: stored.since })

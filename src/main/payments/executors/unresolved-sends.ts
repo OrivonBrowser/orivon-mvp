@@ -6,16 +6,17 @@
 import { hexToBytes } from '@noble/hashes/utils.js'
 import { readPsbt, viewInputsForFee } from '../../../wallet/btc/psbt-inspect.js'
 import { readSpendingTransaction } from '../../../wallet/btc/swap-spend.js'
-import { isUnresolvedSend, LegError, UnresolvedSendError } from './executor.js'
+import { createLabels } from './log-labels.js'
+import { isLateArrival, isUnresolvedSend, LegError, UnresolvedSendError } from './executor.js'
 import type { LegState } from './executor.js'
 import type { BtcPort, Coin } from './ports.js'
 import { spendVerdict } from './spend-verdict.js'
 
 /** Why a payment is refused while an earlier send from the same coins is unresolved and those coins cannot pay it. */
-export const UNRESOLVED_REFUSAL = 'an earlier payment from this address was sent and the network has not shown it: it may still arrive, and the coins it spends cannot also pay this one'
+export const UNRESOLVED_REFUSAL = 'this payment was not made: an earlier payment from this address was sent and the network has not shown it, so it may still arrive, and the coins it spends cannot also pay this one'
 
 /** Why a payment is refused when what the wallet built does not spend a coin of every unresolved send it was bound to. */
-export const NOT_REPLACING_REFUSAL = 'the payment does not spend the coins of an earlier payment that the network has not shown, so both could be mined'
+export const NOT_REPLACING_REFUSAL = 'this payment was not made: the wallet would have paid it from other coins than an earlier payment that the network has not shown, and both could then be mined'
 
 /** Why a payment is refused when a node shows an earlier send whose coins are no longer listed: that payment is going on, and these coins are not free to pay again. */
 export const ARRIVED_REFUSAL = 'an earlier payment from this address has now been shown by the network, so this payment was not made: the earlier one is going on, and its coins are not free to pay again'
@@ -30,36 +31,72 @@ export interface HeldSend {
   readonly outpoints: readonly string[]
 }
 
+/**
+ * What the ledger says of a transaction a node names as the spender of a coin: `proved` when it is a transaction of this launch that spends the coin and whose leg is still standing,
+ * `refused` when it is one of this launch's that does not spend it or whose leg ended or is unresolved (never believed, whatever its bytes carry), `unknown` when it is none of this launch's.
+ */
+export type SpenderStanding = 'proved' | 'refused' | 'unknown'
+
 export interface UnresolvedSends {
   /**
-   * Notes where a Bitcoin leg is after a step. Its coins are held while a send of it was tried (`tried`) and it is `signed` or `broadcast` or was given up as one that may
-   * still arrive; they are let go once any node shows it, and when it is done or ended otherwise.
+   * Notes where a Bitcoin leg is after a step. Its coins are held while a send of it was tried (`tried`) and it is `signed` or `broadcast`, was given up as one that may
+   * still arrive, or was shown by a node after that and is not done yet; they are let go when it is done or ended otherwise.
    */
   track: (state: LegState, tried: boolean) => void
-  /** Lets go of the send of a leg the person dismissed, or that was proved dead. */
-  forget: (txid: string) => void
+  /** Lets go of the send of a leg the person dismissed, or that was proved dead; `why` is logged when a held send was let go. */
+  forget: (txid: string, why?: string) => void
   /** The sends held, with the coins each spends. */
   sends: () => readonly HeldSend[]
-  /** Whether this wallet signed the transaction: a spender of a coin that is one of these is proved to be the person's. */
-  isOwn: (txid: string) => boolean
+  /** What this launch's own record says of `txid` as the spender of `coin`. */
+  spenderOf: (txid: string, coin: { readonly txid: string, readonly index: number }) => SpenderStanding
+  /** A short name for a send that a log line may carry: `send #n`, an index local to this launch, never its transaction id. */
+  label: (txid: string) => string
 }
 
-export function createUnresolvedSends (): UnresolvedSends {
+interface Signed {
+  readonly outpoints: readonly string[]
+  /** False once the leg ended, was let go, or was never sent: such a transaction is not believed to have been mined. */
+  standing: boolean
+}
+
+const outpointOf = (input: { readonly txid: string, readonly index: number }): string => `${input.txid}:${String(input.index)}`
+
+/** The coins a signed transaction spends, as `<txid>:<index>`, or undefined for bytes that are not one. */
+export function signedInputs (raw: Uint8Array): readonly string[] | undefined {
+  return readSpendingTransaction(raw)?.inputs.map(outpointOf)
+}
+
+/** Whether the signed transaction spends exactly the coins the payment was vetted with (`<txid>:<index>`): the fee and the change were judged on those and no others. */
+export function spendsVetted (raw: Uint8Array, vetted: readonly string[]): boolean {
+  const spent = signedInputs(raw)
+  return spent !== undefined && spent.length === vetted.length && vetted.every((outpoint) => spent.includes(outpoint))
+}
+
+export function createUnresolvedSends (log: (message: string) => void = (message) => { console.warn(message) }): UnresolvedSends {
   const held = new Map<string, HeldSend>()
-  const own = new Set<string>()
+  const own = new Map<string, Signed>()
+  const label = createLabels('send')
   return {
     track (state, tried) {
       if (state.network !== 'bitcoin') return
-      own.add(state.txid)
-      const open = ((state.phase === 'signed' || state.phase === 'broadcast') && tried) || isUnresolvedSend(state)
+      const outpoints = own.get(state.txid)?.outpoints ?? signedInputs(hexToBytes(state.signedHex)) ?? []
+      own.set(state.txid, { outpoints, standing: state.phase !== 'failed' && (state.phase !== 'signed' || tried) })
+      const open = ((state.phase === 'signed' || state.phase === 'broadcast') && tried) || isUnresolvedSend(state) || isLateArrival(state)
       if (!open) { held.delete(state.txid); return }
-      if (held.has(state.txid)) return
-      const spends = readSpendingTransaction(hexToBytes(state.signedHex))
-      if (spends !== null) held.set(state.txid, { txid: state.txid, from: state.from, outpoints: spends.inputs.map((input) => `${input.txid}:${String(input.index)}`) })
+      if (!held.has(state.txid) && outpoints.length > 0) held.set(state.txid, { txid: state.txid, from: state.from, outpoints })
     },
-    forget: (txid) => { held.delete(txid) },
+    forget (txid, why) {
+      const signed = own.get(txid)
+      if (signed !== undefined) signed.standing = false
+      if (held.delete(txid) && why !== undefined) log(`[payments] ${label(txid)} no longer holds back the coins of a new payment: ${why}`)
+    },
     sends: () => [...held.values()],
-    isOwn: (txid) => own.has(txid)
+    spenderOf (txid, coin) {
+      const signed = own.get(txid)
+      if (signed === undefined) return 'unknown'
+      return signed.standing && signed.outpoints.includes(outpointOf(coin)) ? 'proved' : 'refused'
+    },
+    label
   }
 }
 
@@ -83,28 +120,31 @@ async function fateOf (btc: Pick<BtcPort, 'confirmations' | 'outspend' | 'raw'>,
 }
 
 /**
- * The coins of the sends held that a payment from `from` must be built against, by coin (`<txid>:<index>`) to the id of the send that spends it. A send whose coins are all
+ * The coins of the sends held that a payment from `from` must be built against, by coin (`<txid>:<index>`) to the ids of every send that spends it. A send whose coins are all
  * listed binds the payment to them. One with a coin that is not listed (a node has it, or an address could not be read) is read again by its id before anything is built:
  * shown by a node, it refuses the payment and says so (`arrived`); proved dead by a spender, it is let go; otherwise the payment is refused, for nothing proves it cannot be mined
  * and its coins cannot be spent to replace it. Throws `UnresolvedSendError` and signs nothing.
  */
-export async function heldFor (deps: { readonly btc: Pick<BtcPort, 'confirmations' | 'outspend' | 'raw'>, readonly unresolved?: UnresolvedSends }, from: string, coins: readonly Coin[], signal: AbortSignal): Promise<ReadonlyMap<string, string>> {
-  const held = new Map<string, string>()
+export async function heldFor (deps: { readonly btc: Pick<BtcPort, 'confirmations' | 'outspend' | 'raw'>, readonly unresolved?: UnresolvedSends }, from: string, coins: readonly Coin[], signal: AbortSignal): Promise<HeldCoins> {
+  const held = new Map<string, readonly string[]>()
   const ledger = deps.unresolved
   if (ledger === undefined) return held
   const listed = new Set(coins.map(keyOf))
   for (const send of ledger.sends().filter((each) => each.from === from)) {
     const missing = send.outpoints.filter((outpoint) => !listed.has(outpoint))
     if (missing.length === 0) {
-      for (const outpoint of send.outpoints) held.set(outpoint, send.txid)
+      for (const outpoint of send.outpoints) held.set(outpoint, [...held.get(outpoint) ?? [], send.txid])
       continue
     }
     const fate = await fateOf(deps.btc, ledger, send, missing, signal)
-    if (fate === 'dead') { ledger.forget(send.txid); continue }
+    if (fate === 'dead') { ledger.forget(send.txid, 'a coin it spends was spent by a payment of yours that blocks hold'); continue }
     throw new UnresolvedSendError(fate === 'arrived', fate === 'arrived' ? ARRIVED_REFUSAL : UNREADABLE_REFUSAL)
   }
   return held
 }
+
+/** The coins of the sends held, by coin (`<txid>:<index>`) to the id of every send that spends it: two sends can hold one coin. */
+export type HeldCoins = ReadonlyMap<string, readonly string[]>
 
 /** The coins a PSBT spends, as `<txid>:<index>`. */
 export function psbtInputs (psbt: Uint8Array): readonly string[] {
@@ -113,7 +153,7 @@ export function psbtInputs (psbt: Uint8Array): readonly string[] {
 }
 
 /** Whether a payment that spends `inputs` (`<txid>:<index>`) spends a coin of every send in `bound`. */
-export function spendsEvery (inputs: readonly string[], held: ReadonlyMap<string, string>, bound: ReadonlySet<string>): boolean {
+export function spendsEvery (inputs: readonly string[], held: HeldCoins, bound: ReadonlySet<string>): boolean {
   const reached = new Set(inputs.flatMap((outpoint) => held.get(outpoint) ?? []))
   return [...bound].every((txid) => reached.has(txid))
 }
@@ -126,10 +166,10 @@ const MAX_ROUNDS = 4
  * the wallet picked when it left a coin of a send out. Whatever is built spends a coin of every send held, so that at most one of the payment and those sends can be mined, or the
  * payment is refused with the reason. With no coin of a send listed, the wallet is asked once with every coin.
  */
-export async function buildAgainst<C extends Spendable, B> (coins: readonly C[], held: ReadonlyMap<string, string>, needed: bigint, build: (pool: readonly C[]) => Promise<B>, inputsOf: (built: B) => readonly string[]): Promise<{ readonly built: B, readonly pool: readonly C[] }> {
+export async function buildAgainst<C extends Spendable, B> (coins: readonly C[], held: HeldCoins, needed: bigint, build: (pool: readonly C[]) => Promise<B>, inputsOf: (built: B) => readonly string[]): Promise<{ readonly built: B, readonly pool: readonly C[] }> {
   const bound = coins.filter((coin) => held.has(keyOf(coin)))
   if (bound.length === 0) return { built: await build(coins), pool: coins }
-  const sends = new Set(bound.map((coin) => held.get(keyOf(coin)) as string))
+  const sends = new Set(bound.flatMap((coin) => held.get(keyOf(coin)) ?? []))
   let reason = UNRESOLVED_REFUSAL
   const refusedOrThrow = (error: unknown): void => { if (!(error instanceof LegError && error.kind === 'refused')) throw error }
   if (total(bound) >= needed) {
@@ -158,5 +198,5 @@ export async function buildAgainst<C extends Spendable, B> (coins: readonly C[],
     if (next.length === pool.length) break
     pool = next
   }
-  throw new LegError('refused', reason)
+  throw new UnresolvedSendError(false, reason)
 }

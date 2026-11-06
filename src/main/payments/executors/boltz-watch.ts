@@ -25,6 +25,8 @@ export interface LockupWatchContext {
   readonly portsFor: (origin: string) => BoltzPorts
   readonly settle: (swapId: string) => void
   readonly log: (message: string) => void
+  /** Names a swap or a lockup in a log line: an index local to this launch, never an identifier, an address or a transaction id. */
+  readonly label: (key: string) => string
   readonly keptAt: (address: string) => Kept | null
   readonly lockupOf: (state: LegState, kept: Kept) => Lockup | null
   readonly spendOf: (ports: BoltzPorts, kept: Kept, lockup: Lockup, signal: AbortSignal) => Promise<Spend>
@@ -50,7 +52,7 @@ export function createLockupWatch (c: LockupWatchContext): (state: LegState, sig
    * coins are unspent at the swap address, held by a block: the leg is `refund-pending`, and the refund the runner then runs signs the script-path refund to the person's
    * own fresh address, after the person confirms it (this asks for no signature itself). The chain shows the coins claimed for the invoice, taken back by this wallet's
    * refund (in a block), or spent some other way: the leg ends as that and the swap is settled, so nothing reads the chain for it again. A swap that is no longer kept, or
-   * whose record does not match the lockup, ends the watch as well, and so does a coin of the lockup spent by another of the person's transactions that a block holds: the
+   * whose record does not match the lockup, ends the watch as well, and so does one whose record is already settled (with words of its own), and so does a coin of the lockup spent by another of the person's transactions that a block holds: the
    * lockup can never be mined. Anything else, a coin no block holds yet or a read that failed, leaves the leg as it is for the next read.
    */
   async function watch (state: LegState, signal: AbortSignal): Promise<LegState> {
@@ -58,14 +60,18 @@ export function createLockupWatch (c: LockupWatchContext): (state: LegState, sig
     const { failure: _given, ending: _end, ...open } = state
     const kept = c.keptAt(state.expected.to)
     const lockup = kept === null ? null : c.lockupOf(state, kept)
-    if (kept === null || lockup === null || kept.record.settledAt !== undefined) {
-      c.log(`[payments] watch of the swap at ${state.expected.to} (lockup ${state.txid}): the swap is not kept or its record does not match the lockup, so the watch ends`)
+    if (kept === null || lockup === null) {
+      c.log(`[payments] watch of ${c.label(state.txid)}: the swap is not kept or its record does not match the lockup, so the watch ends`)
       return endedAs(open, 'watch-ended')
+    }
+    if (kept.record.settledAt !== undefined) {
+      c.log(`[payments] watch of ${c.label(kept.record.id)}: the swap is settled, so the watch ends`)
+      return endedAs(open, 'swap-settled')
     }
     const say = (what: string): void => {
       if (said.get(kept.record.id) === what) return
       said.set(kept.record.id, what)
-      c.log(`[payments] watch of swap ${kept.record.id} (address ${kept.record.address}, lockup ${lockup.txid}, refund height ${String(kept.record.timeoutBlockHeight)}): ${what}`)
+      c.log(`[payments] watch of ${c.label(kept.record.id)} (refund height ${String(kept.record.timeoutBlockHeight)}): ${what}`)
     }
     const ports = c.portsFor(state.payer)
     const tip = await ports.chain.tip(signal).catch(() => undefined)
