@@ -71,13 +71,14 @@ function icoSizeOk (bytes: Uint8Array): boolean {
 
 /** What an SVG may not hold, whatever it is drawn by: code, foreign content, and any reference to a file or an address. */
 const SVG_ACTIVE: readonly RegExp[] = [
-  /<\s*(?:[\w.-]+:)?(?:script|foreignobject|iframe|embed|object|applet|handler|listener|audio|video|canvas|link|meta|base|html|body)\b/i,
+  /<\s*(?:[^\s<>/:="']+:)?(?:script|foreignobject|iframe|embed|object|applet|handler|listener|audio|video|canvas|link|meta|base|html|body)\b/i,
   /\bon[a-z]+\s*=/i,
   /(?:\bhref|\bsrc)\s*=\s*["'](?!\s*#)/i,
   /url\s*\((?!\s*["']?\s*#)/i,
   /<!doctype[^>]*\b(?:system|public)\b/i,
   /@import|<!entity|<\?(?!xml[\s?])|expression\s*\(|-moz-binding|behavior\s*:|(?:javascript|vbscript):/i,
-  /attributename\s*=\s*["']?\s*(?:xlink:)?href/i,
+  /attributename\s*=\s*["']?\s*(?:[^\s"'>:]+:)?(?:href|src)\b/i,
+  /(?:-webkit-)?image-set\s*\(/i,
   // A CSS escape or a character reference can spell `url(` or `import` past the patterns above, and no real icon needs one.
   /\\|&#/
 ]

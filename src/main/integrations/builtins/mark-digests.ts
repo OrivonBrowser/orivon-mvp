@@ -1,6 +1,6 @@
 // The SHA-256 of each mark the build bundles (`src/renderer/assets/integrations/`, and the tunnel list's Nym logo), taken as
 // `digestOf` takes it, so an installed integration whose icon is one of them can be told from its own. A mark added to either
-// folder fails the unit test beside this file until its line is here.
+// folder fails the bundled-marks test in `../tests/icon-vetting.test.ts` until its line is here.
 export const BUILTIN_MARK_FILES: Readonly<Record<string, string>> = {
   'bitcoin.png': '27ee1afd5adbaa1f197c1b6a44e613721307bd9e37b079e99cf24576f02a8641',
   'boltz.svg': 'ce71ee9a1953ef1c9a381f6fed477dfb12b309b57d46cfd06629710150dc799c',

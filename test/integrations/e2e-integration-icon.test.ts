@@ -1,6 +1,6 @@
 // The icon a site gives an integration, in the real shell: the question that adds one engine draws a picture the browser vetted and
 // the Integrations page draws it beside the installed row, while a picture with a script in it, a copy of one of the browser's own
-// marks, a picture beside the name of a built-in and no picture at all are each drawn as the letter tile. The site is the fixture of
+// marks, a picture beside the name of a built-in and no picture at all are each left out of the question and drawn as the letter tile on the page. The site is the fixture of
 // test/apps/integrations/icon-site/, the install is the real one driven through the test hook, and the question is read in the panel.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-integration-icon.test.ts

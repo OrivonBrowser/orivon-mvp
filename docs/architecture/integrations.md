@@ -548,13 +548,13 @@ names a file it does not serve is refused as it is for `panel`.
   their kin), an event attribute, a link or `url()` that is not a `#fragment` of the file, an
   `@import`, an entity or a DOCTYPE that names a file, a processing instruction, a backslash or a
   character reference (either could spell the rest past the checks), or text that is not UTF-8. The browser refuses such an SVG rather
-  than rasterising it. A refused icon is not an error for the integration: it is added and drawn
-  as the letter tile. A value that is not a path inside the bundle refuses the manifest, as any
+  than rasterising it. A refused icon is not an error for the integration: it is added, the question
+  draws nothing beside its title and the Integrations page draws the letter tile. A value that is not a path inside the bundle refuses the manifest, as any
   other path does.
 - **It never takes a built-in's place.** An icon whose bytes equal a mark the browser bundles (an
   SVG is compared without its whitespace), and any icon beside a name that equals a built-in's
   name, the name of a service a mark stands for or a name the browser reads records from, is not
-  drawn: the letter tile is. Names are compared by their letters and digits, so capitals,
+  drawn: the page draws the letter tile and the question nothing. Names are compared by their letters and digits, so capitals,
   spacing and punctuation do not change the result. A picture that only looks like a built-in's
   mark, with other bytes, is not caught: the check is on content, not on appearance.
   `src/main/integrations/builtins/mark-digests.ts` holds the digests of the bundled marks, and a

@@ -103,6 +103,10 @@ describe('vetIcon: what is refused', () => {
     ['a character reference that spells a url', svgOf('<rect style="fill:&#117;rl(https://a.example/p.svg)" width="1" height="1"/>')],
     ['a hexadecimal character reference that spells a url', svgOf('<rect style="fill:&#x75;rl(https://a.example/p.svg)" width="1" height="1"/>')],
     ['a style sheet instruction', `<?xml version="1.0"?><?xml-stylesheet href="a.css"?>${svgOf()}`],
+    ['a script under a prefix that is not ASCII', '<svg xmlns="http://www.w3.org/2000/svg" xmlns:\u00e9="http://www.w3.org/2000/svg"><\u00e9:script>alert(1)</\u00e9:script></svg>'],
+    ['foreign content under a prefix that is not ASCII', '<svg xmlns="http://www.w3.org/2000/svg" xmlns:\u00e9="http://www.w3.org/2000/svg"><\u00e9:foreignObject/></svg>'],
+    ['an animation of a link under another prefix', svgOf('<image width="4" height="4"><set attributeName="x:href" to="https://a.example/p.png"/></image>')],
+    ['a style that fetches through a string', svgOf('<rect style="fill:image-set(\'https://a.example/p.png\' 1x)" width="1" height="1"/>')],
     ['an animation of a link', svgOf('<animate attributeName="href" to="https://a.example/"/>')],
     ['a DOCTYPE that names a file', `<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">${svgOf()}`],
     ['an entity', `<!DOCTYPE svg [ <!ENTITY a "aaaaaaaaaa"> <!ENTITY b "&a;&a;&a;&a;"> ]>${svgOf('<text>&b;</text>')}`]
