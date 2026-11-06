@@ -96,7 +96,7 @@ for (const scheme of SCHEMES) {
             faces.map((face) => face.mark).join() === 'Web3,Web2.5,Web2,Web2.5,Web?' && faces.find((face) => face.id === 'warned')?.warned === true)
           await chrome.mouse.move(1, 1)
           await state(check, app, `orivon-mark-page-${scheme}`, {
-            expected: 'A page headed "Marked page" with five rows, each a plain label and the browser\'s mark to its right: "Level 4, with a chip" shows a violet Web3 mark and a smaller blue chip reading Audited; "Level 3" an orange-yellow Web2.5 mark; "Level 1, small" a smaller Web2 mark; "A provider warns" a Web2.5 mark followed by a red "!"; "Not judged by anyone" a gray Web?. Every mark is whole, on one line with its label and the same height as its neighbours (the small one smaller), and none overlaps the label or is cut off.',
+            expected: 'A page headed "Marked page" with five rows, each a plain label and the browser\'s mark to its right: "Level 4, with a chip" shows a violet Web3 mark and a smaller blue chip reading Audited; "Level 3" a yellow Web2.5 mark; "Level 1, small" a smaller orange Web2 mark; "A provider warns" a Web2.5 mark followed by a red "!"; "Not judged by anyone" a gray Web?. Every mark is whole, on one line with its label and the same height as its neighbours (the small one smaller), and none overlaps the label or is cut off.',
             action: 'Visited a Web3site holding the trust.score grant whose providers judge four subjects, warn about one and have judged none for the last.',
             ignore: [FIXTURE_ADDRESS]
           })
@@ -109,7 +109,7 @@ for (const scheme of SCHEMES) {
             ignore: [FIXTURE_ADDRESS, CARD_ORIGIN]
           })
           const card = app.windows().find((page) => page.url().includes(CARD))
-          await card?.keyboard.press('Escape')
+          await card?.keyboard.press('Escape').catch(() => undefined)
           check('Escape closes the card', await waitFor(async () => !await popoverShown(app, CARD), 5_000))
 
           await press(view, 'warned')
@@ -119,7 +119,7 @@ for (const scheme of SCHEMES) {
             action: 'Pressed the mark a provider warns about.',
             ignore: [FIXTURE_ADDRESS, CARD_ORIGIN]
           })
-          await app.windows().find((page) => page.url().includes(CARD))?.keyboard.press('Escape')
+          await app.windows().find((page) => page.url().includes(CARD))?.keyboard.press('Escape').catch(() => undefined)
         })
       } finally {
         await closeElectron(app)

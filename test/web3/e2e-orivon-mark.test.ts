@@ -17,7 +17,7 @@ import { runPhase } from '../support/e2e-helpers.js'
 import { launchShell, visit } from '../support/qa-helpers.js'
 import { appManifest, grantApp, pageCall, startAppServer } from '../app-behaviours/app-behaviour-support.js'
 import { MARKS_FILE, bucketFile, bucketOf, listen } from './score-provider-support.js'
-import { facesWhen, pageOf } from './orivon-mark-support.js'
+import { facesWhen, pageOf, SCRIPT_ROUTES } from './orivon-mark-support.js'
 import type { FaceReading } from './orivon-mark-support.js'
 
 const PROVIDER_NAME = 'Mark e2e provider'
@@ -51,11 +51,12 @@ const MANY_PAGE = pageOf('many', [
 
 /** A page that gets in the way: a custom element of its own first, a page that empties the element, and an iframe. */
 const HOSTILE_PAGE = pageOf('hostile',
-  `<script>customElements.define('orivon-mark', class extends HTMLElement { constructor () { super(); this.internals = this.attachInternals() } })</script>${element('first', L4)}${element('emptied', L3)}<iframe id="inner" src="/inner" width="300" height="60"></iframe>`)
+  `<script src="/first.js"></script>${element('first', L4)}${element('emptied', L3)}<iframe id="inner" src="/inner" width="300" height="60"></iframe>`)
 
-const INNER_PAGE = pageOf('inner', element('inside', L4), '')
+const INNER_PAGE = pageOf('inner', element('inside', L4), [])
 
 const ROUTES = {
+  ...SCRIPT_ROUTES,
   '/': { type: 'text/html; charset=utf-8', body: MARKS_PAGE },
   '/many': { type: 'text/html; charset=utf-8', body: MANY_PAGE },
   '/hostile': { type: 'text/html; charset=utf-8', body: HOSTILE_PAGE },
@@ -198,7 +199,7 @@ it('[app:mark-element-draws-what-the-providers-judged] [app:mark-element-needs-t
         const cardText = card === undefined ? '' : await card.evaluate(() => document.body.innerText)
         check(`[app:mark-press-opens-the-browsers-card] it names the subject as written, the provider and the placing page (${cardText.replaceAll('\n', ' | ')})`,
           cardText.includes(L4) && cardText.includes(`${PROVIDER_NAME} judged this Level 4`) && cardText.includes(granted.origin))
-        await card?.keyboard.press('Escape')
+        await card?.keyboard.press('Escape').catch(() => undefined)
         check('[app:mark-press-opens-the-browsers-card] Escape closes it', await waitFor(async () => !await popoverShown(app, CARD), 5_000))
 
         await pressMark(view, 'unjudged')
@@ -206,7 +207,7 @@ it('[app:mark-element-draws-what-the-providers-judged] [app:mark-element-needs-t
         const neutralCard = app.windows().find((page) => page.url().includes(CARD))
         const neutralText = neutralCard === undefined ? '' : await neutralCard.evaluate(() => document.body.innerText)
         check(`[app:mark-press-opens-the-browsers-card] a gray Web? mark opens a card too, which says no provider judged it (${neutralText.replaceAll('\n', ' | ')})`, neutralText.includes('No Web3 Score provider has judged this subject'))
-        await neutralCard?.keyboard.press('Escape')
+        await neutralCard?.keyboard.press('Escape').catch(() => undefined)
         await waitFor(async () => !await popoverShown(app, CARD), 5_000)
 
         // A subject past the bound is drawn Web?, and a repeated subject costs nothing.

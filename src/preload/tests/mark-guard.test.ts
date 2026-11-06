@@ -16,7 +16,7 @@ describe('markGuardCss', () => {
   })
 
   it('leaves the size the page chose a default, not a command, and never rewrites an ancestor', () => {
-    expect(css).toMatch(/width:8rem;height:20px/)
+    expect(css).toMatch(/width:12rem;height:20px/)
     expect(css).toMatch(/\[size="s"\]\{[^}]*height:18px/)
     expect(css).not.toContain(':has(')
   })

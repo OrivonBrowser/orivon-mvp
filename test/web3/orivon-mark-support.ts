@@ -86,11 +86,16 @@ export async function facesWhen (page: Page, ready: (faces: FaceReading[]) => bo
   return faces
 }
 
-/** The script every fixture page runs: it records each `orivon-mark-change` its elements fire. */
-export const RECORD_EVENTS = `
-window.__events = [];
-document.addEventListener('orivon-mark-change', (event) => { window.__events.push({ id: event.target.id, detail: event.detail }) });
-`
+/**
+ * The scripts the fixture pages load. A page of an app has a content security policy that allows no inline script, so each is
+ * a file of the page's own origin: `/record.js` records each `orivon-mark-change` its elements fire, and `/first.js` defines
+ * the tag as a custom element of the page's own before any element is parsed.
+ */
+export const SCRIPT_ROUTES = {
+  '/record.js': { type: 'text/javascript', body: `window.__events = [];
+document.addEventListener('orivon-mark-change', (event) => { window.__events.push({ id: event.target.id, detail: event.detail }) });` },
+  '/first.js': { type: 'text/javascript', body: `customElements.define('orivon-mark', class extends HTMLElement { constructor () { super(); this.internals = this.attachInternals() } })` }
+} as const
 
-export const pageOf = (title: string, body: string, script = RECORD_EVENTS): string =>
-  `<!doctype html><meta charset="utf-8"><title>${title}</title><style>body{margin:0;padding:12px;font:14px sans-serif;background:#fff;color:#111}p{margin:8px 0}</style><body>${body}<script>${script}</script></body>`
+export const pageOf = (title: string, body: string, scripts: readonly string[] = ['/record.js']): string =>
+  `<!doctype html><meta charset="utf-8"><title>${title}</title><style>body{margin:0;padding:12px;font:14px sans-serif;background:#fff;color:#111}p{margin:8px 0}</style><body>${body}${scripts.map((src) => `<script src="${src}"></script>`).join('')}</body>`

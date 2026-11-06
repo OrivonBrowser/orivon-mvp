@@ -21,7 +21,7 @@ const important = (declarations: readonly string[]): string => declarations.map(
  */
 export function markGuardCss (attr: string): string {
   return [
-    `orivon-mark{${important(['display:inline-block', 'visibility:visible', 'overflow:hidden', 'font-size:0', 'line-height:0', ...GUARDED])};width:8rem;height:20px}`,
+    `orivon-mark{${important(['display:inline-block', 'visibility:visible', 'overflow:hidden', 'font-size:0', 'line-height:0', ...GUARDED])};width:12rem;height:20px}`,
     'orivon-mark[size="s"]{height:18px}',
     `orivon-mark>:not([${attr}]){${important(['display:none'])}}`,
     `orivon-mark>[${attr}]{${important(['display:block', 'visibility:visible', 'overflow:hidden', 'width:100%', 'height:100%', ...GUARDED])}}`
