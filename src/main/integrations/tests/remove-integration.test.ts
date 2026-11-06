@@ -375,7 +375,7 @@ describe('the last row of a site', () => {
     const uninstall = vi.fn(() => ({ ok: true as const }))
     const entries = [{ builtIn: true, id: 'builtin:sample', origin: ORIGIN, type: 'search', key: 'search', name: 'SAMPLE' }]
     const release = vi.fn(async () => {})
-    const result = await releaseIfLast({ integrations: { entries: () => entries, privateSession: false, loadedWholeFor: () => true, holdsUnreadable: () => false, uninstall } as never, bundles: { release, holdsFiles: async () => false }, use: { forgetPrincipal: () => {} } as never }, ORIGIN)
+    const result = await releaseIfLast({ integrations: { entries: () => entries, privateSession: false, loadedWholeFor: () => true, holdsUnreadable: () => false, blockedFiles: () => [], noteBlocked: () => undefined, uninstall } as never, bundles: { release, holdsFiles: async () => false }, use: { forgetPrincipal: () => {} } as never }, ORIGIN)
     expect(result).toBe('released')
     expect(uninstall).not.toHaveBeenCalled()
     expect(release).toHaveBeenCalledExactlyOnceWith(ORIGIN)
