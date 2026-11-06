@@ -181,6 +181,15 @@ export async function abandonEthereum (deps: EthereumDeps, state: LegState, sign
   return known ? state : dropped(deps, state, NOT_SENT_FAILURE)
 }
 
+/**
+ * The runner ended a leg whose bytes it kept signed and no send was ever tried for: its nonce goes back to the ledger, so the next payment from the address does
+ * not sign behind a gap. A leg a send was tried for may be known to the network, and keeps its nonce.
+ */
+export function releaseEthereum (nonces: NonceLedger, state: LegState): void {
+  if (state.network !== 'ethereum' || state.chainId === undefined || state.nonce === undefined || state.phase !== 'signed' || state.broadcastAt !== undefined) return
+  nonces.release(keyOf(state.chainId, state.from), state.nonce)
+}
+
 export function adoptEthereum (nonces: NonceLedger, state: LegState): void {
   if (state.network !== 'ethereum' || state.chainId === undefined || state.nonce === undefined || isAbsorbing(state.phase)) return
   nonces.take(keyOf(state.chainId, state.from), state.nonce)

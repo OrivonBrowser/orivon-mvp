@@ -55,18 +55,22 @@ const keyOf = (from: string): string => `${String(MAINNET_CHAIN_ID)}:${from.toLo
 export const HOLD_STEP_MARGIN_MS = 60_000
 
 /**
- * A deposit signed and not sent holds its address for as long as it can still be sent or waited on: a grace and a step's margin past the latest of its
- * validity, the last send tried and the time of this step, so a leg that stays signed because its reads fail keeps the address, and the hold is given again
- * after every step.
+ * A deposit signed and not in a block holds its address for as long as it can still be sent or waited on: a grace and a step's margin past the latest of its
+ * validity, the last send tried and the time of this step, so a leg that stays signed or sent because its reads fail keeps the address, and the hold is given
+ * again after every step.
  */
-const holdUnsent = (nonces: NonceLedger, key: string, nonce: number, leg: Pick<LegState, 'signedAt' | 'broadcastAt'>, now: number): void => {
+const holdDeposit = (nonces: NonceLedger, key: string, nonce: number, leg: Pick<LegState, 'signedAt' | 'broadcastAt'>, now: number): void => {
   nonces.hold(key, nonce, Math.max(leg.signedAt + DEPOSIT_VALID_MS, leg.broadcastAt ?? 0, now) + REFUSAL_GRACE_MS + HOLD_STEP_MARGIN_MS)
 }
 
-/** Holds the address of a deposit that is signed and not yet sent, and lets it go once the deposit is sent or has ended. */
+/**
+ * Holds the address of a deposit that is signed or sent and not yet in a block, and lets it go once the deposit is in a block or has ended. The ledger's
+ * readers ask for the balance at the latest block, which does not count a deposit that is only sent: a payment let in at the send would read a balance the
+ * deposit is still to take, sign behind it, and be refused by the node for want of funds.
+ */
 export function settleHold (nonces: NonceLedger, state: ThorchainState, now: number): void {
   if (state.network !== 'ethereum' || state.nonce === undefined) return
-  if (state.phase === 'signed') holdUnsent(nonces, keyOf(state.from), state.nonce, state, now)
+  if (state.phase === 'signed' || state.phase === 'broadcast') holdDeposit(nonces, keyOf(state.from), state.nonce, state, now)
   else nonces.unhold(keyOf(state.from), state.nonce)
 }
 
@@ -141,7 +145,7 @@ export async function startEthereumDeposit (deps: EthereumDepositDeps, input: Co
     if (deps.now() >= Number(plan.expiration) * 1000) throw new LegError('refused', 'the quote lapsed while the signatures were made')
     deps.nonces.take(keyOf(from), nonce)
     const signedAt = deps.now()
-    holdUnsent(deps.nonces, keyOf(from), nonce, { signedAt }, signedAt)
+    holdDeposit(deps.nonces, keyOf(from), nonce, { signedAt }, signedAt)
     return {
       executor: THORCHAIN_EXECUTOR_ID,
       phase: 'signed',

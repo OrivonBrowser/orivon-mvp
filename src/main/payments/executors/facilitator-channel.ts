@@ -18,7 +18,7 @@ import { isPinnedContract } from '../../../wallet/eth/tokens.js'
 import type { StepsMemo } from '../facilitator-channel.js'
 import { readStatus } from '../facilitator-channel.js'
 import type { PaymentPorts } from './direct-transfer.js'
-import { adoptEthereum, advanceEthereum } from './ethereum-transfer.js'
+import { adoptEthereum, advanceEthereum, releaseEthereum } from './ethereum-transfer.js'
 import type { EthereumDeps } from './ethereum-transfer.js'
 import type { ConfirmedLeg, LegExecutor, LegState, Payer } from './executor.js'
 import { failed, isAbsorbing, isConfirmedLeg, LegError, refuse } from './executor.js'
@@ -180,14 +180,13 @@ async function begin (deps: ChannelExecutorDeps, nonces: NonceLedger, facilitato
 
   const moved = read.steps.reduce((sum, step) => sum + step.value, 0n)
   const feeCap = STEP_GAS_ESTIMATE * BigInt(read.steps.length) * fees.maxFeePerGas
-  const [coin, held] = await Promise.all([ports.eth.balance(from, signal), asset.kind === 'token' ? ports.eth.tokenBalance(asset.token.contract, from, signal) : Promise.resolve(0n)])
-  if (asset.kind === 'token' ? held < leg.input || coin < feeCap : coin < moved + feeCap) return refuse('the paying address does not hold enough for this payment')
-
   const last = read.steps[read.steps.length - 1] as SignStep
-  // The steps are one turn of the ledger: a payment held unsent cannot be put between them, and a payment that waited for such a hold finds the quote's time
-  // checked again at its turn.
+  // The steps are one turn of the ledger: a payment held unsent cannot be put between them. The quote's time and the balance a payment that went before may
+  // have spent are read at the turn, after any wait for an earlier payment from the address.
   const signed = await nonces.exclusive(keyOf(run), async (floor) => {
     checkTime(run)
+    const [coin, held] = await Promise.all([ports.eth.balance(from, signal), asset.kind === 'token' ? ports.eth.tokenBalance(asset.token.contract, from, signal) : Promise.resolve(0n)])
+    if (asset.kind === 'token' ? held < leg.input || coin < feeCap : coin < moved + feeCap) return refuse('the paying address does not hold enough for this payment')
     const turn: Turn = { floor }
     for (const step of read.steps.slice(0, -1)) await sendAndWait(run, turn, step)
     checkTime(run)
@@ -291,6 +290,7 @@ export function createChannelExecutor (deps: ChannelExecutorDeps, facilitator: s
     adopt: (state) => {
       adoptEthereum(nonces, state)
       if (state.payout !== undefined) claims.add(state.payout)
-    }
+    },
+    release: (state) => { if (state.executor === CHANNEL_EXECUTOR_ID) releaseEthereum(nonces, state) }
   }
 }

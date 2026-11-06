@@ -6,7 +6,7 @@ import { DIRECT_TRANSFER_ID } from '../../../payments/facilitators/direct-transf
 import { sameAsset } from '../../../payments/types.js'
 import { abandonBitcoin, advanceBitcoin, startBitcoin } from './bitcoin-transfer.js'
 import type { BitcoinDeps } from './bitcoin-transfer.js'
-import { abandonEthereum, adoptEthereum, advanceEthereum, EXECUTOR_ID, startEthereum } from './ethereum-transfer.js'
+import { abandonEthereum, adoptEthereum, advanceEthereum, EXECUTOR_ID, releaseEthereum, startEthereum } from './ethereum-transfer.js'
 import type { EthereumDeps } from './ethereum-transfer.js'
 import type { ConfirmedLeg, LegExecutor, LegState } from './executor.js'
 import { isConfirmedLeg, LegError, refuse } from './executor.js'
@@ -80,6 +80,7 @@ export function createDirectTransferExecutor (deps: DirectExecutorDeps): LegExec
       }
     },
     adopt: (state) => { adoptEthereum(nonces, state) },
+    release: (state) => { if (state.executor === EXECUTOR_ID) releaseEthereum(nonces, state) },
     async abandon (state, signal) {
       if (state.executor !== EXECUTOR_ID) return undefined
       return state.network === 'bitcoin' ? await abandonBitcoin(bitcoinFor(state.payer), state, signal) : await abandonEthereum(ethereumFor(state.payer), state, signal)
