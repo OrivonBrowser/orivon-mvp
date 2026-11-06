@@ -6,7 +6,7 @@ import type { WebFetch } from './egress.js'
 
 /** What a load that watches a tunnel is told. */
 export interface TunnelWatch {
-  /** A request goes out through the tunnel while none has been answered: the load is going through it. */
+  /** A request goes out through the tunnel while none has been answered. The latch does not know whose request it is, so every watching load is told. */
   readonly asked: () => void
   /** The first response any request through the tunnel brought. */
   readonly answered: () => void

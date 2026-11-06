@@ -446,10 +446,11 @@ export class Sites {
   }
 
   /**
-   * Watches the tunnel for a load that goes through one nobody has used yet: the wait is listed as the load's first step when a request of the load
-   * goes out through the tunnel, and ended at the first answer, so a load that never uses the tunnel lists none. That request may be the mount's (a
-   * name, a record) or the document's own, which the server reads after the mount, so the watch lasts until the tunnel answers or the load ends. A
-   * joined mount shares the step of the load that began it; a table that is no tunnel's, a tunnel that has answered, and a load nobody watches list none.
+   * Watches the tunnel for a load that starts while nobody has used it yet: the wait is listed as the load's first step when a request goes out
+   * through the tunnel, and ended at the first answer. The request is not tied to the load, so a load watching a cold tunnel lists the step once any
+   * request of the table goes out through it, its own (a name, a record, the document the server reads after the mount) or another load's; a load
+   * that sends none before the tunnel answers lists none. The watch lasts until the tunnel answers or the load ends. A joined mount shares the step of
+   * the load that began it; a table that is no tunnel's, a tunnel that has answered, and a load nobody watches list none.
    */
   private listConnecting (progress: LoadProgress): void {
     const { tunnel } = this
