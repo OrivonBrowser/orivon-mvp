@@ -37,6 +37,13 @@ afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
 const aiSwitch = (page: Page) => page.locator('#row-ai-agent input[type=checkbox]')
 
+/** Opens Settings in front, where the switch can be pressed (a tab behind another cannot be clicked), and presses the switch of the AI agent row. */
+async function pressAgentSwitch (app: ElectronApplication, chrome: Page): Promise<void> {
+  const page = await openSettings(app, chrome, '/integrations')
+  await page.waitForSelector('#row-ai-agent .switch')
+  await page.locator('#row-ai-agent .switch').click()
+}
+
 /** Runs every attempt of the probe page in the page `run` evaluates in, against loopback probes of its own, and says which kinds reached one. */
 async function reached (run: (config: { kinds: readonly Kind[], ports: unknown, token: string }) => Promise<unknown>): Promise<{ report: Record<string, string>, reached: string[] }> {
   const probes = await startProbes()
@@ -143,6 +150,7 @@ it('[app:ai-agent-panel-beside-page-framed-by-browser] [app:ai-agent-off-by-defa
       expect(await waitFor(async () => { try { await sidePanel(running, 1); return true } catch { return false } }, 30_000)).toBe(true)
       await toggleAgent(app, 1)
       expect(await waitFor(() => panelPages(running).length === 2, 30_000)).toBe(true)
+      expect(await waitFor(async () => (await sidePanel(running, 1)).guest?.frame?.name === NAME_A, 30_000)).toBe(true)
       const second = await sidePanel(app, 1)
       check(`the second window's panel shows the agent too (${JSON.stringify(second.guest)})`, second.open && second.view === 'ai:agent' && second.guest?.frame?.name === NAME_A)
       check('and no second host starts for it', (await live(app)).join() === PRINCIPAL_A && (await hostPages(app)).filter((host) => host.url === `${ORIGIN_A}/index.html`).length === 1)
@@ -177,8 +185,7 @@ it('[app:ai-agent-panel-beside-page-framed-by-browser] [app:ai-agent-off-by-defa
       const before = (await scoreCalls(app)).filter((call) => call.address === SLOW_SITE).length
       await holdCall(app, SLOW_SITE)
       check('the fresh agent has a call in flight', await waitFor(async () => (await scoreCalls(running)).filter((call) => call.address === SLOW_SITE && !call.aborted).length > 0 && (await scoreCalls(running)).filter((call) => call.address === SLOW_SITE).length > before, 30_000))
-      await settings.bringToFront()
-      await settings.locator('#row-ai-agent .switch').click()
+      await pressAgentSwitch(running, chrome)
       check('the switch off is stored', await waitFor(() => storedSetting(userData, 'ai.agent') === false, 20_000))
       check('it withdraws the request at the router', await slowCallsWithdrawn(app))
       check('and ends the agent\'s host and its panel', await waitFor(async () => (await live(running)).length === 0 && (await hostPages(running)).length === 0 && panelPages(running).length === 0, 30_000))
@@ -190,8 +197,7 @@ it('[app:ai-agent-panel-beside-page-framed-by-browser] [app:ai-agent-off-by-defa
       check('nothing starts the host again while the switch is off', (await live(app)).length === 0)
 
       // ---- 9. the switch on again brings the agent back, fresh ----
-      await settings.bringToFront()
-      await settings.locator('#row-ai-agent .switch').click()
+      await pressAgentSwitch(running, chrome)
       check('the switch on is stored', await waitFor(() => storedSetting(userData, 'ai.agent') === true, 20_000))
       check('the panel on the entry opens the agent again', await waitFor(async () => panelPages(running).length === 1 && (await live(running)).join() === PRINCIPAL_A, 30_000))
 
@@ -220,7 +226,7 @@ it('[app:ai-agent-panel-beside-page-framed-by-browser] [app:ai-agent-off-by-defa
         check('an agent allowed in private windows is offered there', await waitFor(async () => (await sidePanel(allowed.app)).accepts, 30_000))
         check('with its toolbar button', await waitFor(async () => await allowed.chrome.locator('#ai-agent').isVisible(), 20_000))
       } finally {
-        await closeElectron(allowed.app, { keepProfile: true })
+        await closeElectron(allowed.app)
       }
     } finally {
       if (app !== undefined) await closeElectron(app)
