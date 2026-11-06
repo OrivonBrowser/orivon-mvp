@@ -158,7 +158,9 @@ would settle the bounds.
 **A route is offered only when what the person holds also covers the network fee.** A facilitator never sees the holdings, so a leg states what the network will charge for it
 (`Leg.network`: a Bitcoin rate and the size of a memo output, or an amount of gas in the asset the gas is paid in), and `composeRoutes` holds the route back after the quotes return
 when the holding covers the input and not the charge of every leg on top (`fundingOf` in [`../../payments/network-fee.ts`](../../payments/network-fee.ts)). The person holds the gas of a later
-leg in that leg's own asset, beside the first input where they share one, because what an earlier leg delivers is the input of the next and no more. Only the browser's own facilitators
+leg in that leg's own asset, with a margin above the fee read at plan (below), beside the first input where they share one, because what an earlier leg delivers is the input of the next and no more.
+The Ether and the tokens counted are those of the one address every Ethereum executor pays from, the first address of the main group (`ethereumPaying` in `holdings.ts`), since an executor pays from that address
+alone and compares its balance there at its turn: Ether at another of the person's addresses is not counted, and what an earlier leg delivers goes to the paying address. Only the browser's own facilitators
 state one: the wire reading of an installed facilitator's quote carries none, and the adapter of an installed row (`facilitator-channel.ts`) states the gas of its steps itself from the
 person's node (`ethereumFees`), and states none, so the leg is not offered, while that fee cannot be read or is above what the browser pays. A Bitcoin leg is checked by the wallet's own coin
 selection (`selectSpend` in `src/wallet/btc/btc-build.ts`) over the coins the holding carries, at the quote's rate rounded up to a whole satoshi per virtual byte and with the payee priced as the
@@ -169,8 +171,10 @@ earlier leg delivered and the coins the person already holds. The build refuses 
 **The Ether a leg reserves is the most its executor would ever sign.** The rule is one function, `gasReserve` (`../../payments/gas-reserve.ts`; its figures are in `../../payments/fees.ts`), and is
 *provisional*: a season of real payments would settle the caps. Nothing is sent to a node about a payment before the person presses Pay, so the planner never estimates a payment's gas: it reserves the
 cap each executor signs under, at the fee cap, and the executor, which estimates after Pay, refuses before any transaction of the leg (an allowance included) when what the paying address holds does not
-cover the whole leg at what it will sign. A way to pay that was offered is therefore never refused at Pay for its fee, and no allowance or step is paid for when the leg cannot be finished. What each
-row signs, and what the planner reserves:
+cover the whole leg at what it will sign. A way to pay that was offered is therefore refused at Pay for its fee only when the fee has risen since, and no allowance or step is paid for when the leg cannot be finished. The planner reserves a leg
+after the first at a margin above the fee it read (`LATER_LEG_FEE_MARGIN_PERCENT`, 50 percent and *provisional*: the legs before it take from a minute to an hour or two, and `fees.ts` gives the reason), for
+Ether and for Bitcoin, and the leg's executor accepts any fee its balance covers, so a rise within the margin is paid; above it the payment is parked, not ended (`fee-not-covered`, below), and the first
+leg, refused before anything has moved, is reserved at the fee as read. What each row signs, and what the planner reserves:
 
 | Leg | The planner reserves, on top of the input, at the fee cap | The executor signs, and requires before the first transaction |
 |---|---|---|
@@ -184,15 +188,17 @@ row signs, and what the planner reserves:
 | THORChain, from Bitcoin | A Bitcoin leg at the higher of the wallet's rate and the vault's, rounded up, with the 80-byte memo output the deposit may carry | The same selection, with the memo it builds |
 | An installed row | 500,000 gas for each transaction it signs, only while the fee can be read | 500,000 gas for each step, all required before the first is sent |
 
-The payee is known to the planner only through the offer. The one read made for it before Pay is the code at its address on the person's own Ethereum node (`eth_getCode`, which carries the
-payee's address and not the paying address or the amount), asked once for each asset the payee is paid in, and only for a route whose last leg is a plain transfer of Ether: a route of one leg
+The payee is known to the planner only through the offer. The one read made for it before Pay is the code at its address (`eth_getCode`, which carries the
+payee's address and not the paying address or the amount), asked once for each asset the payee is paid in, through the light client's proven read on the network that asset is on (a payee paid on Sepolia is read from Sepolia's own servers, a payee paid on mainnet from the servers of row 4 of `docs/privacy/outbound-requests.md`), and only for a route whose last leg is a plain transfer of Ether: a route of one leg
 reserves the contract figure for a payee that holds code, and a route of several legs to a payee that holds code, or whose code cannot be read, is not offered (`ComposeResult.unpriced`), because
 the earlier legs would move the funds before the last could be reserved. The `fee` line of a row on the sheet is the estimate of what the legs will cost, which is lower than what they reserve.
 
 When a way to pay is not offered for the fee alone, the sheet says so (`feeShortWords`): beside the ways that are offered, beside the words for rules that dim every row or a deadline that has
 passed, and as the notice when none is; when the fee is paid in an asset other than the one the way leaves from, it names that asset. When no way to pay is offered because the fee could not be
 read, or a payee's code could not be, the sheet says that in its place (`unpricedWords`), and the log records the reason whether or not a way is offered. A payment the executor refuses at Pay for
-its fee stops with `fee-not-covered`: the person is told which asset falls short, and the reason reaches the log and orivon://report.
+its fee stops with `fee-not-covered`, and the person is told which asset falls short. When it is the first leg, nothing has moved and the payment ends; its record is the person's own business and is not listed
+against a service. When it is a later leg, the earlier legs have moved the funds to the paying address, so the payment is parked as `address-held` is: the sheet says the paying address does not hold enough for the
+fee, paid in that asset, and that adding some or waiting for the fee to fall and then using Ask again carries on. The reason reaches the log and orivon://report, and the log says that the steps before it were sent.
 
 **Nothing is signed twice.** `LegState` holds the signed bytes and the transaction id before anything is sent. `advance` never signs: it sends the
 same bytes again while the network does not know them, and reads what became of them. Ethereum nonces are given out one at a time for each paying
@@ -246,12 +252,13 @@ runner raises its slow-payment card for a leg that does not end. The payouts tha
 included, before any leg is carried on. A facilitator that pays by a contract of its own writes the deposit's id when it pays; one that pays from an account puts it
 in the payout's input.
 
-**A payment is made from the first address of the main group.** The holdings count the Ether and the tokens of the first 20 main addresses of the chain, and the Bitcoin
+**A payment is made from the first address of the main group.** The holdings count the Ether and the tokens of that address alone (read by the reads an executor makes at its turn, on the network of the payment, and
+none while the wallet's Ethereum reads answer on another chain), and the Bitcoin
 of the paying address, its change address and the addresses the wallet took for the person's own receiving (a Boltz refund's, unless a separate group holds the index),
 which is all a payment can build from, so the planner offers no route it could not pay and a refunded coin funds the next payment. The payment that spends a
 refund's coin names its index to the sealed signer, which derives the key and signs only when it is the key the input's script pays to; the change still goes to the
-change address of the paying address. The holdings do not ask the balance reader for Bitcoin at
-all (`BalanceQuery.chains` names Ethereum alone): only the spendable reader reads Bitcoin, and it reads the paying address, its change address and those refund addresses and no other. The coins counted are the largest ones one payment can prove and fit: the
+change address of the paying address. The holdings do not ask the balance reader for Ether or for Bitcoin
+at all: only the paying address's reads and the spendable reader do, and the balance reader is asked for neither, and it reads the paying address, its change address and those refund addresses and no other. The coins counted are the largest ones one payment can prove and fit: the
 funding transaction of each P2WPKH input is read for the build, at most 25 of them (the bound counts a Taproot input's transaction too, though the build reads none for it), and a transaction has at most 100 inputs, so the holdings and the
 executor take the same set (`buildableCoins`) and count no coin that one build cannot prove or fit. Each Bitcoin holding carries those coins (`Holding.coins`, when they are all at addresses of one kind a build pays from), because whether the network fee is also covered depends on how many inputs the amount takes (see "A route is offered only when what the person holds also covers the network fee"). A refund address that cannot be read, because the node did
 not answer, the limit on the paying site's reads was reached or the 16 reads in flight that the payments share across sites were taken, holds nothing in that read; the paying address and its change address must be read or the read fails.

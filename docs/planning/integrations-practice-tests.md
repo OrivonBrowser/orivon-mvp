@@ -5464,6 +5464,43 @@ PT-FX-89-3  An Ether payment to a contract is offered only when the Account also
   Evidence:  A screenshot of the sheet at steps 2 and 3 on each system, the node's log at steps 1 and 3, the gas used and the fee cap of the transaction on the explorer at step 3
   Status:    open
 ````
+### FX-106 A payment offered is paid from what the paying address holds, and a later step is not stopped by a fee rise with nothing said
+
+````
+PT-FX-106-1  Ether at an address of the Account that a payment is not paid from is not counted, and the sheet says the network fee is not covered, on Windows and macOS
+  Added:     2026-11-06, FX-106, branch wip/int-FX-106
+  Check:     That the Ether and the tokens the sheet counts as held are those of the one address every payment is paid from, so a payment whose gas sits at another address of the Account is not offered, the sheet says what is true of it, and it is offered, and paid, once the gas is at the paying address
+  Why here:  The unit tests give the planner and the executor each a fake node and pin that they count the same address. Only a real profile with a real second address shows that the wallet pays from the address the sheet counted, and that the popover's sum over the Account's addresses, which a person reads, does not change what the sheet offers
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile whose built-in Account holds 30 USDC at its first address and 0.01 Ether at its second address only (mainnet with small sums, or a test network with test networks switched on in the developer setting); a page of the tester's own that asks the browser to pay 25 USDC to an address of the tester's
+  Steps:     1. Open the wallet's popover and read the Ether it shows, then ask for the payment and read the sheet. 2. Send 0.01 Ether from the second address to the first, wait for the popover to show it at the first, and ask for the payment again. 3. Confirm the payment and read the transaction on a block explorer
+  Expected:  Step 1: the popover shows the 0.01 Ether, the sheet offers no way to pay with USDC, and its notice reads that what is held in USDC (Ethereum) covers the amount but not the network fee, paid in ETH (Ethereum). Step 2: the sheet offers the payment with a network fee in Ether. Step 3: the transfer is mined, the payee holds 25 USDC, and the gas was paid from the first address
+  Failure:   A USDC way offered at step 1 and refused after Pay for want of Ether: the sheet counted Ether the payment cannot take. No way offered at step 2 although the first address holds the Ether: the Ether is read for another address than the one the payment uses
+  Evidence:  A screenshot of the popover and the sheet at step 1, and of the sheet at step 2, on each system, and the explorer's page of the transaction at step 3
+  Status:    open
+
+PT-FX-106-2  A later step whose network fee rose a little is paid, and one whose fee rose a lot waits and is carried on after a top-up, on Windows and macOS
+  Added:     2026-11-06, FX-106, branch wip/int-FX-106
+  Check:     That a payment of several steps reserves the network fee of every step after the first at a margin above the fee read when the sheet was drawn, so a rise within the margin does not stop it, and that a rise past the margin parks the payment with words that say what to do instead of ending it with the earlier steps' funds left at the paying address, and that Ask again then carries it on
+  Why here:  The unit tests move the fee by hand between two steps of a fake world. Only a real route through a swap that takes minutes, over a node whose fee answer the tester sets, shows that the fee read at the later step is the one compared with the reserve, that the panel's words are readable, and that the payment resumes and pays the payee once
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile whose built-in Account holds a Bitcoin coin worth a few dollars and Ether worth the network fee of two Ether transfers at the going fee and no more, a node of the tester's own first in the person's order whose answer to the going fee the tester can set, and a page of the tester's own that asks the browser to pay 0.001 Ether to an address of the tester's, so that the only way offered is Bitcoin into Ether through THORChain and then the Ether to the payee
+  Steps:     1. Ask for the payment, read the sheet and note the network fees it shows. 2. Confirm it and, before the swap pays out, set the node's going fee to 1.4 times what it answered at step 1; wait for the last step. 3. Repeat steps 1 and 2 with the going fee set to 2.5 times; when the swap has paid out, read the payment's card in the panel and orivon://report. 4. Send Ether to the paying address, press Ask again on the card and wait
+  Expected:  Step 2: the last step is signed and paid, and the payee holds the 0.001 Ether. Step 3: the card reads that a step is waiting because the paying address does not hold enough for its network fee, paid in Ether, and that adding some or waiting for the fee to fall and then using Ask again carries on; the payment is not listed against THORChain; the report says the steps before were sent and what they delivered is at the paying address. Step 4: the payment carries on from the step that waited and pays the payee once
+  Failure:   The last step refused at step 2 with the Ether left at the paying address: the reserve is not above the fee by the margin. The card at step 3 reading that the payment failed or ended, or THORChain named as stuck: the stop ends the payment or is counted against the service. A second payment of the payee at step 4: the step was sent again
+  Evidence:  A screenshot of the sheet at step 1 and of the card at step 3 on each system, the report's line, the node's log of the fee answers, and the explorer's page of the payee's address after step 4
+  Status:    open
+
+PT-FX-106-3  The code of a payee paid on a test network is read on that network, on Windows and macOS
+  Added:     2026-11-06, FX-106, branch wip/int-FX-106
+  Check:     That the code at a payee's address is read on the network of the asset the payee is paid in, so a contract deployed only on Sepolia is reserved as a contract and the payment to it is offered only when the Account holds the contract's gas, as steps 2 and 3 of PT-FX-89-3 expect, and that the address of a Sepolia payee does not reach the servers that answer for mainnet
+  Why here:  The unit tests pin the network the read is made on. Only a run with a contract that exists on Sepolia alone, and a capture of which servers the browser asked, shows that the sheet's reserve follows the contract and that a test network's payee is not told to the mainnet servers
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile whose built-in Account holds a small sum of Ether on Sepolia with test networks switched on in the developer setting, and a network capture of the browser's requests; a contract of the tester's own deployed on Sepolia only (a Safe wallet does), and a page of the tester's own that asks the browser to pay 0.001 Ether on Sepolia to it
+  Steps:     1. Fund the Account with exactly the amount and 26,250 gas at the fee cap, ask for the payment and read the sheet. 2. Fund it to 150,000 gas at that cap, ask again, confirm and read the transaction on Sepolia's block explorer. 3. Search the capture for the contract's address
+  Expected:  Step 1: no way to pay, and the notice names the Ether held on Sepolia as covering the amount and not the network fee. Step 2: the sheet offers the payment, the transfer is mined and the contract holds the 0.001 Ether. Step 3: the address appears in requests to the servers that answer for Sepolia and in none to the servers that answer for mainnet
+  Failure:   A way offered at step 1 and refused after Pay: the contract was read as an account. The address in a request to a mainnet server at step 3: the read was made on the wrong network
+  Evidence:  A screenshot of the sheet at steps 1 and 2 on each system, the capture's lines with the contract's address, and the explorer's page of the transaction at step 2
+  Status:    open
+````
+
 ### IX-03 Every group of Integrations lists the rows that serve its code
 
 ````

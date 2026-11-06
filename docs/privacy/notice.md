@@ -257,10 +257,13 @@ Search suggestions as you type send nothing until you switch them on in Settings
 text goes to your search engine; never in a private window). Checking a site against a second
 source sends nothing until you switch it on for that site: Orivon then reads each file of the page
 again from the next source in your order that is On, never one set to Ask, so that source learns
-which site you opened. Opening the wallet or a payment sheet sends your first 20 addresses per chain, and for a payment the same addresses once for each
-token Orivon names (USDC, USDT, DAI and WETH), to your Bitcoin and Ethereum nodes, through your route; a payment's reads are made for the
-site that asked and leave by that site's route. A payment sheet also asks your Ethereum node what the network fee is, and, when a way to pay ends in a plain transfer of
-Ether, what code is at the address the site asks to be paid at; that read carries the payee's address, and nothing of the payment, the amount included, goes to any node before you press Pay. Addresses kept separate for a site are not sent. Ethereum test networks (Sepolia and Hoodi) in the wallet send nothing until you
+which site you opened. Opening the wallet sends your first 20 addresses per chain to your Bitcoin and Ethereum nodes, through your route. A payment sheet sends fewer: the one
+address a payment would be paid from, for its Ether and once for each token Orivon names (USDC, USDT, DAI and WETH), and, for Bitcoin, that address, its change address and the
+addresses kept for refunds; a payment's reads are made for the site that asked and leave by that site's route. The same sheet asks your Ethereum node what the network fee is; when a way to
+pay ends in a plain transfer of Ether, what code is at the address the site asks to be paid at (the payee's address alone); and, when the site accepts a token or Ether that a swap on Uniswap
+could pay it with, what that swap would cost, which names the two tokens and the amount the site asks for. No one of these requests carries the paying address together with the payee or
+the amount, and the gas of the payment itself is never estimated before you press Pay; but they leave in one burst, and the node that answers them (one server, with the built-in light client)
+can put them together: this address, looking at a payment of that amount to that site. Addresses kept separate for a site are not sent. Ethereum test networks (Sepolia and Hoodi) in the wallet send nothing until you
 switch them on in Settings, Developer; Orivon then reads those networks from their own public servers,
 which see the accounts your wallet reads and the transactions you send on them, and nothing about the sites you visit. The Do Not Track
 and Global Privacy Control signals send no data of their own; Global Privacy Control is on by default.
