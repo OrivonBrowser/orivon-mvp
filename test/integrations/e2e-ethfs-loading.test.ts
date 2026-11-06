@@ -20,7 +20,7 @@ import { formatEthUrl } from '../../src/protocols/ethfs/eth-url.js'
 import { FakeChain } from '../../src/protocols/ethfs/tests/chain.test-helpers.js'
 import { ROW_WORDS } from '../../src/protocols/resolution/load-order.js'
 import { assertNoElectronSurvivors, closeElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
-import { findChrome, findViewShowing, evaluateRetrying, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
+import { findChrome, evaluateRetrying, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, runPhase } from '../support/e2e-helpers.js'
 import { openIntegrations } from '../support/integrations-page-support.js'
 import { answerQuestion, noNativeDialogs, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
@@ -137,9 +137,10 @@ it('[app:eth-address-loads-a-file-from-ethereum] loads a file stored on Ethereum
       await clickAddressBarRetrying(chrome, url(chain.plain))
       const typed = await waitForTab(chrome, { title: 'on chain' }, LOAD_TIMEOUT_MS)
       check(`the typed address loads the page, shown as ${url(chain.plain)}/ (${JSON.stringify(typed)})`, typed.ok && (typed as unknown as { info?: { address?: string } }).info?.address === `${url(chain.plain)}/`)
-      const view = findViewShowing(running, chrome, `https://${chain.plain}.eth.orivon/`)
-      const served = view === undefined ? undefined : await evaluateRetrying(view, () => document.body.dataset['chain'])
-      check(`and serves it at the origin of its pointer (${JSON.stringify(served)} in ${view === undefined ? 'no view' : (await view.content()).slice(0, 200)})`, served === 'on chain')
+      // The tab the address opened while no node answered still shows its error page at this origin, so every view of it is asked.
+      const served: Array<string | undefined> = []
+      for (const view of running.windows().filter((each) => each.url() === `https://${chain.plain}.eth.orivon/`)) served.push(await evaluateRetrying(view, () => document.body?.dataset['chain']))
+      check(`and serves it at the origin of its pointer (${JSON.stringify(served)})`, served.includes('on chain'))
       const typedInfo = await siteInfoText(running, chrome)
       check(`the site info names the EthFS row as the source (${typedInfo.slice(0, 300).replaceAll('\n', ' | ')})`, typedInfo.includes('Loaded from') && typedInfo.includes(ROW_WORDS.ethfs.name))
 
