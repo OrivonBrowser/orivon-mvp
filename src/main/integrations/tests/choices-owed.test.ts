@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -48,6 +48,46 @@ describe('the forgets a store of choices owes', () => {
     owed.owe('a')
     owed.owe('b')
     owed.clear()
+    expect(listOf(path)).toEqual([])
+  })
+
+  it('are told as made but kept when the list could not be written after one was made, and are made again at the next start', () => {
+    const path = pathIn()
+    const lines: string[] = []
+    const owed = createChoicesOwed(path, WORDS, (line) => { lines.push(line) })
+    owed.owe('first')
+    owed.owe('second')
+    const stuck = join(path, '..', `${WORDS.file}.${String(process.pid)}.tmp`)
+    mkdirSync(stuck)
+    const made: string[] = []
+
+    const paid = owed.pay((entry) => { made.push(entry) })
+
+    expect(paid).toEqual({ made: 0, stuck: 2 })
+    expect(lines.join('\n')).toContain('could not be taken off the list')
+    rmSync(stuck, { recursive: true })
+    expect(listOf(path)).toEqual(['first', 'second'])
+    expect(createChoicesOwed(path, WORDS, () => {}).pay((entry) => { made.push(entry) })).toEqual({ made: 2, stuck: 0 })
+    expect(made).toEqual(['first', 'second', 'first', 'second'])
+    expect(listOf(path)).toEqual([])
+  })
+
+  it('count only the entries a clear took off the list', () => {
+    const path = pathIn()
+    const lines: string[] = []
+    const owed = createChoicesOwed(path, WORDS, (line) => { lines.push(line) })
+    owed.owe('a')
+    owed.owe('b')
+    const stuck = join(path, '..', `${WORDS.file}.${String(process.pid)}.tmp`)
+    mkdirSync(stuck)
+
+    expect(owed.clear()).toBe(0)
+    expect(owed.count()).toBe(2)
+    expect(lines.join('\n')).toContain('2 of the forgets owed to the things could not be taken off the list')
+    rmSync(stuck, { recursive: true })
+
+    expect(owed.clear()).toBe(2)
+    expect(owed.count()).toBe(0)
     expect(listOf(path)).toEqual([])
   })
 

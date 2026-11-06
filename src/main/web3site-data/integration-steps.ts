@@ -11,7 +11,7 @@ import type { IntegrationInstall } from '../integrations/integration-install.js'
 import type { IntegrationsService } from '../integrations/integrations-service.js'
 import { NoRoomToProtect } from '../libraries/library-store.js'
 import type { LibraryStore } from '../libraries/library-store.js'
-import { ConnectionsNotRead } from '../wallet/connections.js'
+import { ConnectionsNotRead, ConnectionsOwed } from '../wallet/connections.js'
 import type { Connections } from '../wallet/connections.js'
 import { Told, dashboardHeldStep, integrationsStep, keptDashboardStep, keptFilesStep, releasedStep, removedConnectionsStep, removedFilesStep, walletConnectionsStep } from './delete-site-data.js'
 import type { DeleteStep, IntegrationRemoval } from './delete-site-data.js'
@@ -19,13 +19,17 @@ import type { Release } from '../integrations/remove-integration.js'
 import { noteDeleteSpared } from '../integrations/unread-problems.js'
 
 /** What a Delete says when the wallet could not read the file it forgets from: a second Delete cannot do better until the file is set aside, so it is not told to try again. */
-export const CONNECTIONS_NOT_READ_WORDS = 'Orivon could not read the file that says which wallet connections you switched off, so it did not forget the wallet connections and address choices of the site. Set the file aside under Wallet > Connections first; a Delete of the site after that, or Clear data with site settings, forgets them.'
+export const CONNECTIONS_NOT_READ_WORDS = 'Orivon could not read the file that says which wallet connections you switched off, and could not write the forget down for later, so it did not forget the wallet connections and address choices of what you deleted. Set the file aside under Wallet > Connections first; a Delete after that, or Clear data with site settings, forgets them.'
 
-/** Runs a forget of the wallet's; a file it could not read is told as the sentence above. Anything else fails the step by its name, as before. */
+/** What a Delete says when the wallet could not read that file but wrote the forget down: what was forgotten, what is owed, and what setting the file aside does to it. */
+export const CONNECTIONS_OWED_DELETE_WORDS = 'Orivon could not read the file that says which wallet connections you switched off. It forgot the address choices of what you deleted and wrote down that its wallet connections are to be forgotten from the file at the first start that can read it. Setting the file aside under Wallet > Connections leaves them only in the copy kept beside it.'
+
+/** Runs a forget of the wallet's; a file it could not read is told as one of the sentences above. Anything else fails the step by its name. */
 function untilSetAside (forget: () => void): void {
   try {
     forget()
   } catch (error) {
+    if (error instanceof ConnectionsOwed) throw new Told(CONNECTIONS_OWED_DELETE_WORDS)
     if (error instanceof ConnectionsNotRead) throw new Told(CONNECTIONS_NOT_READ_WORDS)
     throw error
   }
