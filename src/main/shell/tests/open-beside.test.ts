@@ -40,12 +40,12 @@ describe('openBeside', () => {
     expect(focused.createTab).toHaveBeenCalledTimes(2)
   })
 
-  it('opens an address of the shell\'s own pages as that page, in the window of the tab it is for, and never as a web tab', () => {
+  it('opens an address of the shell\'s own pages (Integrations is a section of Settings) as that page, in the window of the tab it is for, and never as a web tab', () => {
     const holder = shellWindow({ t1: 'nym' })
     const windows: BesideWindows = { findTab: () => ({ window: holder.entry, tabId: 't1' }), focused: () => undefined }
     openBeside(windows, 'orivon://integrations', {})
     openBeside(windows, 'orivon://wallet/import', {})
-    expect(holder.openInternal.mock.calls).toEqual([['integrations', '/'], ['wallet', '/import']])
+    expect(holder.openInternal.mock.calls).toEqual([['settings', '/integrations'], ['wallet', '/import']])
     expect(holder.createTab).not.toHaveBeenCalled()
   })
 

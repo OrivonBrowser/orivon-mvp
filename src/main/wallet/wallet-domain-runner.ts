@@ -83,7 +83,7 @@ export function walletDomainFor (ctx: SubsystemContext, services: Pick<ShellServ
         const moved = accountKeyPinsOf(ctx).startAgain()
         // The rows of the Accounts say why they need setup from these keys, and the wallet page draws the banner from them.
         if (moved.ok || moved.reason === 'not-blocked') {
-          services.internalPages.publish('integrations.changed', undefined, ['integrations'])
+          services.internalPages.publish('integrations.changed', undefined, ['settings'])
           services.internalPages.publish('wallet.changed', undefined, ['wallet'])
         }
         return moved
