@@ -10,7 +10,7 @@ import type { RunnerDeps } from '../runner.js'
 import { fakeExecutor, fakeFacilitator, legOf, NOW } from './payments-fixture.js'
 import type { Fake } from './payments-fixture.js'
 
-export function rig (options: { dir?: string, executors?: Fake[], rules?: PaymentRules, live?: () => boolean, privateSession?: boolean, facilitator?: ReturnType<typeof fakeFacilitator>, facilitatorOff?: boolean, after?: RunnerDeps['after'], logs?: string[] } = {}) {
+export function rig (options: { dir?: string, executors?: Fake[], rules?: PaymentRules, live?: () => boolean, privateSession?: boolean, facilitator?: ReturnType<typeof fakeFacilitator>, facilitatorOff?: boolean, after?: RunnerDeps['after'], delay?: RunnerDeps['delay'], logs?: string[] } = {}) {
   const dir = options.dir ?? mkdtempSync(join(tmpdir(), 'orivon-payments-'))
   const executors = options.executors ?? [fakeExecutor()]
   const facilitator = options.facilitator ?? fakeFacilitator()
@@ -28,7 +28,7 @@ export function rig (options: { dir?: string, executors?: Fake[], rules?: Paymen
     ruleContext: (unit) => ({ unit, priceFee: (fee) => fee.amount }),
     tabIsLive: () => live(),
     now: () => clock.at,
-    delay: async () => { await Promise.resolve() },
+    delay: options.delay ?? (async () => { await Promise.resolve() }),
     ...(options.after === undefined ? {} : { after: options.after }),
     log: (message) => { options.logs?.push(message) }
   }

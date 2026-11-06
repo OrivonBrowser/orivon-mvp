@@ -393,7 +393,8 @@ export function createPaymentSheet (deps: AskPaymentDeps): PaymentSheet {
 
   /**
    * The hold on the tab ends at the last leg's signature, with the payment, or when the runner no longer has it. A payment that waits for the person to do something else than sign on
-   * this tab (a network fee to cover) leaves the tab free, so the page's next request is shown, and takes it again when the payment goes on.
+   * this tab (a network fee to cover) leaves the tab free, so the page's next request is shown, and takes it again when the payment goes on, if the tab is still on the site that paid:
+   * a page opened there since is not held behind the step.
    */
   function releaseWhenSigned (runner: PaymentRunner, id: string, outcome: Promise<unknown>, hold: PaymentHold, retake: () => PaymentHold | undefined): void {
     let held: PaymentHold | undefined = hold
@@ -411,12 +412,12 @@ export function createPaymentSheet (deps: AskPaymentDeps): PaymentSheet {
     outcome.then(release, release)
   }
 
-  /** The words over the signature the runner asks for now, from the leg the payment is at. */
+  /** The words over the signature the runner asks for now, from the leg the payment is at; none while it asks for none, so a sheet of another payment on the tab is not given its step. */
   function currentStep (runner: PaymentRunner | undefined, id: string, legs: readonly Leg[]): string | undefined {
     const item = runner?.view().items.find((candidate) => candidate.id === id)
     if (item?.now === ADDRESS_WAIT_NOW) return 'Waiting for an earlier payment from this address to be sent'
     const at = item?.legs.findIndex((leg) => leg.icon === 'asking') ?? -1
-    return stepWords(legs, at === -1 ? 0 : at)
+    return at === -1 ? undefined : stepWords(legs, at)
   }
 
   return {
@@ -466,7 +467,7 @@ export function createPaymentSheet (deps: AskPaymentDeps): PaymentSheet {
           const { begun, accept, legs } = outcome
           started = { id: begun.id, legs }
           handedOver = true
-          releaseWhenSigned(deps.runner() as PaymentRunner, begun.id, begun.outcome, hold, () => deps.shell.hold(target.window, target.tabId, holdOptions))
+          releaseWhenSigned(deps.runner() as PaymentRunner, begun.id, begun.outcome, hold, () => deps.shell.stillOn(input.tab, origin) ? deps.shell.hold(target.window, target.tabId, holdOptions) : undefined)
           const completion: Promise<PaymentEnd> = (async () => {
             const result = await begun.outcome
             const [txid, preimage] = [await begun.txid, await begun.preimage]
