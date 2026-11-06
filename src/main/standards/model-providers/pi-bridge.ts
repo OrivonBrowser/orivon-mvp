@@ -1,10 +1,9 @@
 // The one file that imports the model library. It builds a collection that holds the providers of this browser's connections and no others (the
 // library's own catalogue, its sign-in flows and the providers that borrow another program's client id are never registered), turns an
 // `LLM_0_1` request into the library's conversation, and hands back the library's events for `stream-mapping.ts`. Every request the library makes
-// goes through the `fetch` it is given; it reads no environment variable, no file and no stored credential of its own.
-import { InMemoryCredentialStore, createModels, createProvider, isContextOverflow } from '@earendil-works/pi-ai'
+// goes through the `fetch` it is given; it reads no environment variable, no file and no stored credential of its own. The library is loaded when
+// a connection is first asked, not when the browser starts (README.md's Design notes).
 import type { Context, ImageContent, Message, Model, MutableModels, TextContent, Tool, ToolCall, ToolResultMessage } from '@earendil-works/pi-ai'
-import { openAICompletionsApi } from '@earendil-works/pi-ai/api/openai-completions.lazy'
 import type { LibraryFetch } from './guarded-fetch.js'
 import type { ModelConnection } from './connection.js'
 import type { ModelEntry, ModelMessage, ModelRequest } from './model-types.js'
@@ -94,14 +93,34 @@ export function conversationOf (request: ModelRequest, model: Model<'openai-comp
   return { ...(request.instructions === undefined ? {} : { systemPrompt: request.instructions }), messages, ...(tools.length === 0 ? {} : { tools }) }
 }
 
+interface Library {
+  readonly pi: typeof import('@earendil-works/pi-ai')
+  readonly models: MutableModels
+  readonly openAICompletionsApi: typeof import('@earendil-works/pi-ai/api/openai-completions.lazy').openAICompletionsApi
+}
+
 export function createPiRunner (): PiRunner {
-  const models: MutableModels = createModels({ credentials: new InMemoryCredentialStore(), authContext: NO_AMBIENT, identity: IDENTITY })
+  /** Made the first time a connection is asked: the library is not read from disk, let alone parsed, before then. A failed load is tried again at the next call. */
+  let library: Promise<Library> | undefined
+  const known = new Set<string>()
+
+  async function loaded (): Promise<Library> {
+    library ??= (async (): Promise<Library> => {
+      const pi = await import('@earendil-works/pi-ai')
+      const { openAICompletionsApi } = await import('@earendil-works/pi-ai/api/openai-completions.lazy')
+      return { pi, openAICompletionsApi, models: pi.createModels({ credentials: new pi.InMemoryCredentialStore(), authContext: NO_AMBIENT, identity: IDENTITY }) }
+    })().catch((error: unknown) => {
+      library = undefined
+      throw error
+    })
+    return await library
+  }
 
   /** One provider for each connection, made when it is first called and kept while the connection stands. */
-  function providerFor (connection: ModelConnection): void {
-    const known = models.getProvider(connection.id)
-    if (known?.baseUrl === connection.baseUrl && known.getModels().length === connection.models.length) return
-    models.setProvider(createProvider({
+  function providerFor ({ pi, models, openAICompletionsApi }: Library, connection: ModelConnection): void {
+    const existing = models.getProvider(connection.id)
+    if (existing?.baseUrl === connection.baseUrl && existing.getModels().length === connection.models.length) return
+    models.setProvider(pi.createProvider({
       id: connection.id,
       name: connection.name,
       baseUrl: connection.baseUrl,
@@ -109,14 +128,16 @@ export function createPiRunner (): PiRunner {
       models: connection.models.map((entry) => modelOf(connection, entry)),
       api: openAICompletionsApi()
     }))
+    known.add(connection.id)
   }
 
   return {
     stream: (call) => (async function * () {
-      providerFor(call.connection)
+      const lib = await loaded()
+      providerFor(lib, call.connection)
       const model = modelOf(call.connection, call.entry)
       const maxTokens = Math.min(call.request.maxOutputTokens ?? call.entry.outputTokens, call.entry.outputTokens)
-      const events = models.stream(model, conversationOf(call.request, model), {
+      const events = lib.models.stream(model, conversationOf(call.request, model), {
         apiKey: call.apiKey,
         fetch: call.fetch,
         signal: call.signal,
@@ -125,10 +146,13 @@ export function createPiRunner (): PiRunner {
         ...(call.request.conversationId === undefined ? {} : { sessionId: call.request.conversationId })
       })
       for await (const event of events) {
-        yield event.type === 'error' ? { ...event, overflow: isContextOverflow(event.error, call.entry.contextTokens) } : event
+        yield event.type === 'error' ? { ...event, overflow: lib.pi.isContextOverflow(event.error, call.entry.contextTokens) } : event
       }
     })(),
-    forget: (connectionId) => { models.deleteProvider(connectionId) },
-    providers: () => models.getProviders().map((provider) => provider.id)
+    forget: (connectionId) => {
+      known.delete(connectionId)
+      void library?.then(({ models }) => { models.deleteProvider(connectionId) }, () => undefined)
+    },
+    providers: () => [...known]
   }
 }
