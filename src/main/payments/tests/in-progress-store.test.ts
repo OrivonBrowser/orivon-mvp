@@ -40,6 +40,11 @@ describe('the file of payments in progress', () => {
     expect(readFile(JSON.stringify(text), KNOWN)).toMatchObject({ payments: [], unreadable: [expect.any(String)] })
   })
 
+  it('reads back a leg that stopped for a network fee its address could not cover', () => {
+    const stopped = paymentOf({ legs: [storedLeg({ state: 'failed', stop: 'fee-not-covered' }), storedLeg({ leg: legOf(true) })] })
+    expect(readFile(fileText([stopped], []), KNOWN).payments).toEqual([stopped])
+  })
+
   it('keeps a record it cannot read as text, with the rest of the file intact', () => {
     const text = JSON.parse(fileText([broadcast], []))
     text.payments.push({ id: 'not-hex', legs: [] })
