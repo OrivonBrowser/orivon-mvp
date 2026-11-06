@@ -65,6 +65,8 @@ export interface StandardsService {
   readonly served: ServedNotes
   /** Tells `outcomes` which provider answered each call and which missed its deadline. The router asks at each call; none until this is called. */
   observe (outcomes: ProviderOutcomes | undefined): void
+  /** Tells the router whether a call that missed a provider paid by subscription may go on to one paid per request. The router asks at each call; until this is called, it may not. */
+  allowPerRequestFallback (allowed: (() => boolean) | undefined): void
 }
 
 export interface StandardsServiceOptions {
@@ -127,7 +129,8 @@ export function createStandardsService ({ registry = liveRegistry(), now = Date.
   const tracker = createCallTracker({ now })
   const providers = createProviderBook(registry.view)
   let watching: ProviderOutcomes | undefined
-  const router = createStandardRouter({ registry: registry.view, providers, now, tracker, outcomes: () => watching })
+  let perRequest: (() => boolean) | undefined
+  const router = createStandardRouter({ registry: registry.view, providers, now, tracker, outcomes: () => watching, fallbackToPerRequest: () => perRequest?.() === true })
   return {
     registry,
     view: registry.view,
@@ -137,6 +140,7 @@ export function createStandardsService ({ registry = liveRegistry(), now = Date.
     connectionLevels: createConnectionLevels(),
     providers,
     served: createServedNotes(),
-    observe: (outcomes) => { watching = outcomes }
+    observe: (outcomes) => { watching = outcomes },
+    allowPerRequestFallback: (allowed) => { perRequest = allowed }
   }
 }
