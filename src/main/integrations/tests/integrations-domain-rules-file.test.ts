@@ -101,3 +101,77 @@ describe('the rules file that a version does not read, set aside', () => {
     expect(readFileSync(path, 'utf8')).toBe(NEWER)
   })
 })
+
+describe('a rule this version cannot read, when the person sets another', () => {
+  /** A file whose ethereum member holds no list, so it may hold a never-custodial rule this version cannot read; and a second rule of a kind in lightning. */
+  const TEXT = '{"version":1,"rules":{"ethereum":{"never-custodial":true},"lightning":[{"kind":"max-fee","limit":"4.50","unit":"USD"},{"kind":"max-fee","limit":"9","unit":"USD"}]}}'
+
+  function keptRules (answer: { clicked: boolean, response?: number }, privateSession = false) {
+    const userData = profile()
+    mkdirSync(join(userData, 'payments'), { recursive: true })
+    writeFileSync(paymentRulesPath(userData), TEXT)
+    const service = createIntegrationsService({ userData, privateSession, log: quiet })
+    const store = createPaymentRulesStore({ path: paymentRulesPath(userData), log: quiet })
+    const asked: Array<Record<string, unknown>> = []
+    const ask = domainOver(service, {
+      paymentRules: createPaymentRulesSettings({ store, facilitatorIds: () => [], shielding: () => [] }),
+      ask: async (_caller, spec) => { asked.push(spec as unknown as Record<string, unknown>); return { response: answer.response ?? 0, clicked: answer.clicked } as never }
+    })
+    return { ask, asked, path: paymentRulesPath(userData) }
+  }
+  const prefer = { type: 'setPaymentRule', paymentType: 'ethereum', kind: 'prefer-lightning', rule: { kind: 'prefer-lightning' } }
+
+  it('asks first, and Keep leaves the bytes of the type as they were', async () => {
+    const { ask, asked, path } = keptRules({ clicked: true, response: 0 })
+    expect(await ask(prefer)).toEqual({ ok: false, reason: 'declined' })
+    expect(asked).toHaveLength(1)
+    expect(asked[0]).toMatchObject({ kind: 'confirm', warning: true, buttons: ['Keep', expect.stringContaining('Replace')], cancelId: 0, guarded: [1], doublePress: [1] })
+    expect(String(asked[0]?.message)).toContain('Ethereum payments')
+    expect(String(asked[0]?.message)).toContain('Prefer Lightning')
+    expect(readFileSync(path, 'utf8')).toBe(TEXT)
+  })
+
+  it.each([{ clicked: false, response: 1 }, { clicked: false, response: 0 }])('leaves the file alone when the question is closed or answered by a script', async (answer) => {
+    const { ask, path } = keptRules(answer)
+    expect(await ask(prefer)).toEqual({ ok: false, reason: 'declined' })
+    expect(readFileSync(path, 'utf8')).toBe(TEXT)
+  })
+
+  it('replaces only when the person presses Replace, and then the rule is the type\'s', async () => {
+    const { ask, asked, path } = keptRules({ clicked: true, response: 1 })
+    expect(await ask(prefer)).toEqual({ ok: true })
+    expect(asked).toHaveLength(1)
+    expect(JSON.parse(readFileSync(path, 'utf8'))).toMatchObject({ rules: { ethereum: [{ kind: 'prefer-lightning' }] } })
+  })
+
+  it('asks for a clear that takes a second rule of the kind with it, and names it in words', async () => {
+    const { ask, asked, path } = keptRules({ clicked: true, response: 0 })
+    expect(await ask({ type: 'setPaymentRule', paymentType: 'lightning', kind: 'max-fee', rule: null })).toEqual({ ok: false, reason: 'declined' })
+    expect(String(asked[0]?.message)).toContain('a rule of that kind')
+    expect(readFileSync(path, 'utf8')).toBe(TEXT)
+  })
+
+  it('asks nothing for a choice that replaces nothing it cannot read', async () => {
+    const { ask, asked } = keptRules({ clicked: true, response: 1 })
+    expect(await ask({ type: 'setPaymentRule', paymentType: 'bitcoin-onchain', kind: 'never-custodial', rule: never })).toEqual({ ok: true })
+    expect(asked).toEqual([])
+  })
+
+  it('asks nothing and changes nothing in a private window', async () => {
+    const { ask, asked, path } = keptRules({ clicked: true, response: 1 }, true)
+    expect(await ask(prefer)).toEqual({ ok: false, reason: 'private-session' })
+    expect(asked).toEqual([])
+    expect(readFileSync(path, 'utf8')).toBe(TEXT)
+  })
+
+  it('is unavailable, and changes nothing, when the build cannot ask', async () => {
+    const userData = profile()
+    mkdirSync(join(userData, 'payments'), { recursive: true })
+    writeFileSync(paymentRulesPath(userData), TEXT)
+    const service = createIntegrationsService({ userData, privateSession: false, log: quiet })
+    const store = createPaymentRulesStore({ path: paymentRulesPath(userData), log: quiet })
+    const ask = domainOver(service, { paymentRules: createPaymentRulesSettings({ store, facilitatorIds: () => [], shielding: () => [] }) })
+    expect(await ask(prefer)).toEqual({ ok: false, reason: 'unavailable' })
+    expect(readFileSync(paymentRulesPath(userData), 'utf8')).toBe(TEXT)
+  })
+})

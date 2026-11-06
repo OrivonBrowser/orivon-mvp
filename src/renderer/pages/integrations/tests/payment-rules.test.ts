@@ -62,6 +62,7 @@ describe('the rules this version cannot read', () => {
     expect(words).toContain('2 rules')
     expect(words).toContain('Ethereum payments')
     expect(words).toContain('pay without the rule once')
+    expect(words).toMatch(/Turning a rule on or off here replaces an unread one of its kind.*Orivon asks you first/)
     expect(unreadWords({ ...unread, kept: { ...unread.kept, ethereum: 1 } }, 'ethereum')).toContain('1 rule ')
     expect(unreadWords({ ...unread, kept: { ...unread.kept, ethereum: 2 } }, 'lightning')).toBeUndefined()
   })

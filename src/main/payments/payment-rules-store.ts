@@ -42,7 +42,14 @@ const FEE_LIMIT = /^(?:0|[1-9]\d{0,8})(?:\.\d{1,2})?$/
 export const FEE_LIMIT_UNIT = 'USD'
 const PROTOCOL = /^[a-z][a-z0-9-]{0,31}$/
 
-export type RuleChange = 'saved' | 'invalid' | 'not-saved'
+/** `replaces-unread`: the change would take out something of the file this version cannot read, and nothing changed because the person was not asked. */
+export type RuleChange = 'saved' | 'invalid' | 'not-saved' | 'replaces-unread'
+
+/** What a change of one rule would take out of the file that this version cannot read: the rules of that kind it keeps, and the type's member that holds no list. */
+export interface RuleReplaces {
+  readonly rules: number
+  readonly typeKept: boolean
+}
 
 /** Where the file holds rules this version cannot read, for the page that shows the rules. */
 export interface RulesDoubt {
@@ -63,9 +70,12 @@ export interface PaymentRulesStore {
   unread: () => RulesDoubt
   /**
    * Sets the rule of `kind` for `paymentType`, or clears it when `rule` is undefined. Nothing changes unless the answer is
-   * `saved`: `invalid` for a rule this store would not read back, `not-saved` when the file could not be written.
+   * `saved`: `invalid` for a rule this store would not read back, `not-saved` when the file could not be written, and `replaces-unread`
+   * when the change would take out a rule this version cannot read (`replaces` says what) and `replacing` is not true: the person is asked first.
    */
-  set: (paymentType: PaymentType, kind: RuleKind, rule: unknown) => RuleChange
+  set: (paymentType: PaymentType, kind: RuleKind, rule: unknown, replacing?: boolean) => RuleChange
+  /** What setting (or, with `clearing`, clearing) the rule of `kind` for `paymentType` takes out of the file that this version cannot read. */
+  replaces: (paymentType: PaymentType, kind: RuleKind, clearing: boolean) => RuleReplaces
   /** The person's choice to move a file this version does not read aside, keeping it under a name of its own, and go on with no rules. */
   setAside: () => SetAsideResult
 }
@@ -329,16 +339,25 @@ export function createPaymentRulesStore (options: PaymentRulesStoreOptions): Pay
   const unreadIn = (type: PaymentType): number => layouts[type].kept.length + (junk.has(type) ? 1 : 0)
   const withDoubt = (type: PaymentType, list: readonly Rule[]): readonly Rule[] => whole() || unreadIn(type) > 0 ? [...list, UNREAD] : list
 
+  const replaces = (paymentType: PaymentType, kind: RuleKind, clearing: boolean): RuleReplaces => ({
+    rules: layouts[paymentType].kept.filter((each) => each.name === kind).length,
+    // A clear leaves a type kept as written alone: only a rule set in it takes its place.
+    typeKept: !clearing && junk.has(paymentType)
+  })
+
   return {
     rules () {
       const held = copyOf(lists)
       return { ethereum: withDoubt('ethereum', held.ethereum), 'bitcoin-onchain': withDoubt('bitcoin-onchain', held['bitcoin-onchain']), lightning: withDoubt('lightning', held.lightning) }
     },
     unread: () => ({ whole: whole(), canSetAside: blocked?.foreign === true, aside: copies(), kept: { ethereum: unreadIn('ethereum'), 'bitcoin-onchain': unreadIn('bitcoin-onchain'), lightning: unreadIn('lightning') } }),
-    set (paymentType, kind, rule) {
+    replaces,
+    set (paymentType, kind, rule, replacing = false) {
       if (!PAYMENT_TYPES.includes(paymentType) || !SETTABLE_RULE_KINDS.includes(kind)) return 'invalid'
       const parsed = rule === undefined ? undefined : parseRule(rule)
       if (rule !== undefined && (parsed === undefined || parsed.kind !== kind)) return 'invalid'
+      const taken = replaces(paymentType, kind, parsed === undefined)
+      if (!replacing && (taken.rules > 0 || taken.typeKept)) return 'replaces-unread'
       const kept = lists[paymentType].filter((held) => held.kind !== kind)
       const next: Lists = { ...lists }
       next[paymentType] = (parsed === undefined ? kept : [...kept, parsed]).sort(byKind)

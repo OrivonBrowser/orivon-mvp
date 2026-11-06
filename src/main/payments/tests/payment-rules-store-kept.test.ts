@@ -50,12 +50,12 @@ describe('the rules a build cannot read', () => {
     expect(store.rules().ethereum).toEqual([fee, UNREAD])
     store.set('lightning', 'never-custodial', never)
     expect(readFileSync(paymentRulesPath(userData), 'utf8')).toContain('"9"')
-    expect(store.set('ethereum', 'max-fee', undefined)).toBe('saved')
+    expect(store.set('ethereum', 'max-fee', undefined, true)).toBe('saved')
     expect(readFileSync(paymentRulesPath(userData), 'utf8')).not.toContain('"9"')
     expect(open(userData).rules().ethereum).toEqual([])
     write(userData, '{"version":1,"rules":{"ethereum":[{"kind":"max-fee","limit":"4.50","unit":"USD"},{"kind":"max-fee","limit":"9","unit":"USD"}]}}')
     const again = open(userData)
-    expect(again.set('ethereum', 'max-fee', { kind: 'max-fee', limit: '2', unit: 'USD' })).toBe('saved')
+    expect(again.set('ethereum', 'max-fee', { kind: 'max-fee', limit: '2', unit: 'USD' }, true)).toBe('saved')
     expect(open(userData).rules().ethereum).toEqual([{ kind: 'max-fee', limit: '2', unit: 'USD' }])
     expect(fileOf(userData).rules['ethereum']).toHaveLength(1)
   })
@@ -64,7 +64,7 @@ describe('the rules a build cannot read', () => {
     const userData = profile()
     write(userData, '{"version":1,"rules":{"ethereum":[{"kind":"max-fee","limit":"1e3","unit":"USD"},{"kind":"max-slippage","limit":"1"}]}}')
     const store = open(userData)
-    expect(store.set('ethereum', 'max-fee', fee)).toBe('saved')
+    expect(store.set('ethereum', 'max-fee', fee, true)).toBe('saved')
     expect(fileOf(userData).rules['ethereum']).toEqual([{ kind: 'max-slippage', limit: '1' }, fee].sort((a) => a.kind === 'max-fee' ? 1 : -1))
   })
 
@@ -76,7 +76,7 @@ describe('the rules a build cannot read', () => {
     expect(store.rules().ethereum).toEqual([UNREAD])
     store.set('lightning', 'never-custodial', never)
     expect(readFileSync(paymentRulesPath(userData), 'utf8')).toContain(per)
-    expect(store.set('ethereum', 'max-fee', { kind: 'max-fee', limit: '5', unit: 'USD' })).toBe('saved')
+    expect(store.set('ethereum', 'max-fee', { kind: 'max-fee', limit: '5', unit: 'USD' }, true)).toBe('saved')
     expect(readFileSync(paymentRulesPath(userData), 'utf8')).not.toContain('"per"')
     expect(open(userData).rules().ethereum).toEqual([{ kind: 'max-fee', limit: '5', unit: 'USD' }])
   })
@@ -97,7 +97,7 @@ describe('the rules a build cannot read', () => {
     const store = open(userData)
     expect(store.set('lightning', 'never-custodial', undefined)).toBe('saved')
     expect(readFileSync(paymentRulesPath(userData), 'utf8')).toContain('"lightning":{"newer":true}')
-    expect(store.set('lightning', 'never-custodial', never)).toBe('saved')
+    expect(store.set('lightning', 'never-custodial', never, true)).toBe('saved')
     expect(fileOf(userData).rules['lightning']).toEqual([never])
   })
 
@@ -127,6 +127,40 @@ describe('the rules a build cannot read', () => {
     expect(store.set('lightning', 'never-custodial', never)).toBe('not-saved')
     expect(readFileSync(path, 'utf8')).toBe(text)
     expect(notes.map((note) => note.code)).toEqual(['rules-full'])
+  })
+})
+
+describe('a rule this version cannot read', () => {
+  const bytesOf = (userData: string): string => readFileSync(paymentRulesPath(userData), 'utf8')
+
+  it.each([
+    ['a type kept as written (it holds no list, so it may hold a never-custodial rule)', '{"version":1,"rules":{"ethereum":{"never-custodial":true},"lightning":[]}}', 'ethereum', 'prefer-lightning', { kind: 'prefer-lightning' }, { rules: 0, typeKept: true }],
+    ['a rule of the same kind in a form it cannot read', '{"version":1,"rules":{"ethereum":[{"kind":"never-custodial","except":["x"]}]}}', 'ethereum', 'never-custodial', { kind: 'never-custodial' }, { rules: 1, typeKept: false }],
+    ['a second rule of the kind, which a clear would take with it', '{"version":1,"rules":{"ethereum":[{"kind":"max-fee","limit":"4.50","unit":"USD"},{"kind":"max-fee","limit":"9","unit":"USD"}]}}', 'ethereum', 'max-fee', undefined, { rules: 1, typeKept: false }]
+  ])('is not replaced by a choice until the person says so: %s', (_name, text, type, kind, rule, taken) => {
+    const userData = profile()
+    write(userData, text)
+    const store = open(userData)
+    const before = bytesOf(userData)
+    expect(store.replaces(type as 'ethereum', kind as 'max-fee', rule === undefined)).toEqual(taken)
+    expect(store.set(type as 'ethereum', kind as 'max-fee', rule)).toBe('replaces-unread')
+    expect(bytesOf(userData)).toBe(before)
+    expect(open(userData).rules()).toEqual(store.rules())
+    expect(store.rules()[type as 'ethereum'].at(-1)).toEqual(UNREAD)
+    expect(store.set(type as 'ethereum', kind as 'max-fee', rule, true)).toBe('saved')
+    expect(bytesOf(userData)).not.toBe(before)
+  })
+
+  it('does not ask for a choice that replaces nothing it cannot read: another kind in a type that keeps a list, and a clear of a type kept as written', () => {
+    const userData = profile()
+    write(userData, '{"version":1,"rules":{"ethereum":[{"kind":"never-custodial","except":["x"]}],"lightning":{"newer":true}}}')
+    const store = open(userData)
+    expect(store.replaces('ethereum', 'prefer-lightning', false)).toEqual({ rules: 0, typeKept: false })
+    expect(store.set('ethereum', 'prefer-lightning', { kind: 'prefer-lightning' })).toBe('saved')
+    expect(bytesOf(userData)).toContain('"except":["x"]')
+    expect(store.rules().ethereum).toEqual([{ kind: 'prefer-lightning' }, UNREAD])
+    expect(store.set('lightning', 'never-custodial', undefined)).toBe('saved')
+    expect(bytesOf(userData)).toContain('"lightning":{"newer":true}')
   })
 })
 
@@ -204,9 +238,9 @@ describe('a type whose rules this version cannot all read', () => {
     write(userData, '{"version":1,"rules":{"ethereum":[{"kind":"max-fee","limit":"1e3","unit":"USD"}],"lightning":[{"kind":"max-fee","limit":"1e3","unit":"USD"},{"kind":"later"}]}}')
     const store = open(userData)
     expect(store.rules().ethereum).toEqual([UNREAD])
-    expect(store.set('ethereum', 'max-fee', fee)).toBe('saved')
+    expect(store.set('ethereum', 'max-fee', fee, true)).toBe('saved')
     expect(store.rules().ethereum).toEqual([fee])
-    expect(store.set('lightning', 'max-fee', fee)).toBe('saved')
+    expect(store.set('lightning', 'max-fee', fee, true)).toBe('saved')
     expect(store.rules().lightning).toEqual([fee, UNREAD])
     expect(open(userData).rules()).toEqual({ ethereum: [fee], 'bitcoin-onchain': [], lightning: [fee, UNREAD] })
   })

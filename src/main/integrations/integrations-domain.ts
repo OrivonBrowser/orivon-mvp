@@ -14,7 +14,7 @@ import type { RegistryEdit, RegistryReplacement } from '../../integrations/regis
 import { DEFAULTED_TYPES, ENTRY_STATES, findEntry, groupOf, isWidgetKey } from '../../integrations/registry-model.js'
 import { loadTableOf } from '../../protocols/resolution/load-order.js'
 import type { PaymentRulesSettings } from '../payments/payment-rules-settings.js'
-import { paymentRulesReply, SET_ASIDE_BUTTON, setAsideRulesQuestion } from './payment-rules-reply.js'
+import { paymentRulesReply, setAsidePaymentRules, setPaymentRule } from './payment-rules-reply.js'
 import { recordTypeDefinition } from '../../standards/record-types/index.js'
 import type { LoadMode, LoadRow } from '../../protocols/resolution/load-order.js'
 import type { EntryRef, EntryState, IntegrationEntry } from '../../integrations/registry-model.js'
@@ -258,25 +258,10 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
         }
         case 'paymentRules':
           return deps.paymentRules === undefined ? { ok: false, reason: 'unavailable' } : paymentRulesReply(deps.paymentRules)
-        case 'setPaymentRule': {
-          // Payments are not available in a private window, so a rule set there would be for nothing.
-          if (service.privateSession) return reply('private-session')
-          if (deps.paymentRules === undefined) return { ok: false, reason: 'unavailable' }
-          // Clearing a rule is said as `rule: null`; a request with no `rule` at all is a malformed one, not a clearing.
-          if (request.rule === undefined) return INVALID
-          const changed = deps.paymentRules.set(request.paymentType, request.kind, request.rule === null ? undefined : request.rule)
-          return changed === 'saved' ? { ok: true } : changed === 'invalid' ? INVALID : reply('not-saved')
-        }
-        case 'setAsidePaymentRules': {
-          // The file is moved aside only after a question with two presses, which main asks and a page cannot answer.
-          if (service.privateSession) return reply('private-session')
-          if (deps.paymentRules === undefined || deps.ask === undefined) return { ok: false, reason: 'unavailable' }
-          if (!deps.paymentRules.unread().canSetAside) return { ok: false, reason: 'unavailable' }
-          const answer = await deps.ask(caller, setAsideRulesQuestion())
-          if (!(answer.clicked === true && answer.response === SET_ASIDE_BUTTON)) return { ok: false, reason: 'declined' }
-          const moved = deps.paymentRules.setAside()
-          return moved.ok ? { ok: true } : { ok: false, reason: 'failed' }
-        }
+        case 'setPaymentRule':
+          return await setPaymentRule(request, { settings: deps.paymentRules, ask: deps.ask, caller, privateSession: service.privateSession })
+        case 'setAsidePaymentRules':
+          return await setAsidePaymentRules({ settings: deps.paymentRules, ask: deps.ask, caller, privateSession: service.privateSession })
         case 'move': {
           const ref = refOf(request)
           if (ref === undefined || !isPosition(request.toIndex)) return INVALID

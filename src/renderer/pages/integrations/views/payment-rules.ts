@@ -39,7 +39,8 @@ const focusKey = (type: PaymentType, kind: RuleKind, part: string): string => `r
 function send (lines: Lines, type: PaymentType, kind: RuleKind, rule: Rule | null, done?: () => void): void {
   void lines.ctx.request<Reply | undefined>('setPaymentRule', { paymentType: type, kind, rule }).then((reply) => {
     const answer: Reply = reply ?? { ok: false, reason: 'invalid-request' }
-    lines.ctx.say(answer.ok ? null : refusalWords(answer.reason, answer.detail))
+    // A person who pressed Keep has done nothing wrong: the switch goes back to what is kept.
+    lines.ctx.say(answer.ok || answer.reason === 'declined' ? null : refusalWords(answer.reason, answer.detail))
     done?.()
     lines.reload()
   })
