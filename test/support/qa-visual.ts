@@ -207,6 +207,19 @@ const asHex = (rgb: string): string | undefined => {
   return `#${[m[1], m[2], m[3]].map((n) => Number(n).toString(16).padStart(2, '0')).join('')}`
 }
 
+const READ_MS = 3_000
+
+/** `read`'s answer, or `fallback` when it fails or does not come within `READ_MS`: a tab that is still loading its document, with the loading screen over it, answers no read until the document commits. */
+async function answered<T> (read: Promise<T>, fallback: T): Promise<T> {
+  let timer: NodeJS.Timeout | undefined
+  const late = new Promise<T>((resolve) => { timer = setTimeout(() => { resolve(fallback) }, READ_MS) })
+  try {
+    return await Promise.race([read.catch(() => fallback), late])
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 /**
  * The colour main paints behind each shown shell view before its page has, against the colour that page paints
  * (the root element's, else the body's). A mismatch is the frame a person sees between the two, in whichever
@@ -234,10 +247,10 @@ export async function backingFindings (app: ElectronApplication, pages: Page[]):
     // A view backed fully transparent (the wash of a confirmation) shows what is under it until its page has drawn: no frame of another colour is possible.
     if (page === undefined || sameAddress.length > 1 || recorded.filter((v) => v.url === view.url).length > 1 || view.color === undefined || view.color.toLowerCase() === '#00000000' || isContent(view.url)) continue
     // A page that paints a gradient (the internal pages) starts it in the colour main backs the view with: its first stop.
-    const painted = await page.evaluate(() => [document.documentElement, document.body].flatMap((el) => {
+    const painted = await answered(page.evaluate(() => [document.documentElement, document.body].flatMap((el) => {
       const style = getComputedStyle(el)
       return [style.backgroundColor, /rgba?\([^)]*\)/.exec(style.backgroundImage)?.[0] ?? '']
-    })).catch(() => [])
+    })), [])
     const pageColor = painted.map(asHex).find((c) => c !== undefined)
     if (pageColor !== undefined && pageColor !== view.color.toLowerCase()) found.push({ url: view.url, recorded: view.color.toLowerCase(), page: pageColor })
   }
