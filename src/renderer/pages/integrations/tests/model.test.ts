@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { countOf, dropIndex, groupsOf, healthCard, healthWords, loadSources, mixDetail, movedWords, needsAttention, nudgedIndex, offersControls, placeKey, problemRows, refusalWords, rowKey, rowsOf, servedRowsOf, showsRemove, turnedOffWords, typeNoun } from '../model.js'
+import { countOf, dropIndex, groupsOf, healthCard, healthWords, loadSources, mixDetail, movedWords, needsAttention, nudgedIndex, offersControls, placeKey, problemRows, refusalWords, rowKey, rowsOf, servedRowsOf, showsRemove, turnedOffWords, typeNoun, withIcons } from '../model.js'
 import type { IntegrationGroup, IntegrationRow, Snapshot } from '../types.js'
 
 function row (id: string, key: string, order: number, extra: Partial<IntegrationRow> = {}): IntegrationRow {
@@ -264,5 +264,29 @@ describe('mixDetail: what the Scores switch changes', () => {
 
   it('says only the first is asked, and that the others learn nothing, while it is off', () => {
     expect(mixDetail(false)).toBe('Only the first provider is asked, so the others learn nothing about the sites you visit. Softer colours and automatic connection need the first provider and no warnings.')
+  })
+})
+
+describe('withIcons', () => {
+  const icons = { a: 'data:image/png;base64,AAAA', 'builtin:x': 'data:image/png;base64,BBBB', toString: 'data:image/png;base64,CCCC' }
+
+  it('sets the icon main vetted on every row of the integration it belongs to, and no other', () => {
+    const rows = withIcons({ ...SNAPSHOT, icons }).rows
+    expect(rows.filter((each) => each.iconUrl !== undefined).map((each) => `${each.id}/${each.key}`)).toEqual(['a/IPFS_0_1', 'a/SWARM_0_1'])
+    expect(rows.find((each) => each.id === 'b')).not.toHaveProperty('iconUrl')
+  })
+
+  it('never sets one on a built-in, whatever the list says', () => {
+    const list: Snapshot = { ...SNAPSHOT, rows: [row('builtin:x', 'IPFS_0_1', 0)], icons }
+    expect(withIcons(list).rows[0]).not.toHaveProperty('iconUrl')
+  })
+
+  it('reads only the ids the list names, not what every object inherits', () => {
+    const list: Snapshot = { ...SNAPSHOT, rows: [row('toString', 'k', 0), row('constructor', 'k', 0)], icons: {} }
+    expect(withIcons(list).rows.some((each) => each.iconUrl !== undefined)).toBe(false)
+  })
+
+  it('is the snapshot itself when main sent no icons', () => {
+    expect(withIcons(SNAPSHOT)).toBe(SNAPSHOT)
   })
 })
