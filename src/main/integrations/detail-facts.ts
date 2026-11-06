@@ -20,6 +20,8 @@ export interface DetailFactsSources {
   readonly broker?: Pick<Broker, 'app' | 'use'> | undefined
   readonly softeningFor?: SofteningLookup | undefined
   readonly restarts: ReadonlyMap<string, () => Promise<void>>
+  /** Whether the router passes over the host of this principal now; read at each ask, since the hosts start after the pages. */
+  readonly skipped?: DetailFacts['skipped']
   /** The names of the USB devices approved for an installed Account; read at each ask, since the device feature starts after the pages. */
   readonly approvedDevices?: DetailFacts['approvedDevices']
   /** Whether an installed Account answered another key for an address it gave before. */
@@ -65,6 +67,8 @@ export function detailFactsOf (sources: DetailFactsSources): DetailFacts {
         broker.use.granted(origin).map((held) => ({ origin, code: held.code, grantedAt: held.grantedAt })))
     },
     restarts: sources.restarts,
+    isCoreAnswered: (code, group) => standards.view.isCoreAnswered(code, group),
+    ...(sources.skipped === undefined ? {} : { skipped: sources.skipped }),
     ...(sources.approvedDevices === undefined ? {} : { approvedDevices: sources.approvedDevices }),
     ...(sources.keyChanged === undefined ? {} : { keyChanged: sources.keyChanged }),
     ...(sources.updateHeldBack === undefined ? {} : { updateHeldBack: sources.updateHeldBack }),

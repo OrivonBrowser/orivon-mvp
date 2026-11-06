@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { countOf, dropIndex, groupsOf, healthCard, healthWords, loadSources, mixDetail, movedWords, needsAttention, nudgedIndex, offersControls, problemRows, refusalWords, rowKey, rowsOf, setAsideRefusalWords, setAsideWords, showsRemove, turnedOffWords, typeNoun } from '../model.js'
+import { countOf, dropIndex, groupsOf, healthCard, healthWords, loadSources, mixDetail, movedWords, needsAttention, nudgedIndex, offersControls, placeKey, problemRows, refusalWords, rowKey, rowsOf, servedRowsOf, setAsideRefusalWords, setAsideWords, showsRemove, turnedOffWords, typeNoun } from '../model.js'
 import type { IntegrationGroup, IntegrationRow, Snapshot } from '../types.js'
 
 function row (id: string, key: string, order: number, extra: Partial<IntegrationRow> = {}): IntegrationRow {
@@ -7,7 +7,7 @@ function row (id: string, key: string, order: number, extra: Partial<Integration
 }
 
 function group (key: string, extra: Partial<IntegrationGroup> = {}): IntegrationGroup {
-  return { type: 'network-node', key, kind: 'ordered', keepsDefault: false, heading: key, empty: false, canGoBack: false, backWords: 'Back to built-in', ...extra }
+  return { type: 'network-node', key, kind: 'ordered', keepsDefault: false, heading: key, empty: false, servedBy: [], canGoBack: false, backWords: 'Back to built-in', ...extra }
 }
 
 const SNAPSHOT: Snapshot = {
@@ -30,6 +30,44 @@ describe('the sidebar counts and the groups of a type', () => {
 
   it('tells the rows of one integration apart by their key', () => {
     expect(rowKey(row('a', 'IPFS_0_1', 0))).not.toBe(rowKey(row('a', 'SWARM_0_1', 0)))
+  })
+})
+
+describe('a row listed under a key it serves', () => {
+  const helios = row('builtin:helios', 'ETH_NET_0_1_READONLY', 0)
+  const snapshot: Snapshot = {
+    rows: [helios, row('mine', 'ETH_NET_0_1', 0), row('other', 'ETH_NET_0_1_READONLY', 1)],
+    groups: [
+      group('ETH_NET_0_1', { servedBy: [{ id: 'builtin:helios', key: 'ETH_NET_0_1_READONLY' }, { id: 'gone', key: 'ETH_NET_0_1_READONLY' }] }),
+      group('ETH_NET_0_1_READONLY', { servedBy: [{ id: 'mine', key: 'ETH_NET_0_1' }] })
+    ],
+    gaps: []
+  }
+
+  it('is found among the rows of the page by the id and the stored key main sent, in the order main sent them, and left out when the page no longer holds it', () => {
+    expect(servedRowsOf(snapshot, snapshot.groups[0] as IntegrationGroup).map((each) => [each.id, each.key])).toEqual([['builtin:helios', 'ETH_NET_0_1_READONLY']])
+    expect(servedRowsOf(snapshot, snapshot.groups[1] as IntegrationGroup).map((each) => each.id)).toEqual(['mine'])
+    expect(servedRowsOf(snapshot, group('IPFS_0_1'))).toEqual([])
+  })
+
+  it('is drawn under its own key by its stored key, and under another by a key of its own, so the keyboard and a drag find one element', () => {
+    expect(placeKey(helios, { key: 'ETH_NET_0_1_READONLY' })).toBe(rowKey(helios))
+    const shown = placeKey(helios, { key: 'ETH_NET_0_1' })
+    expect(shown).not.toBe(rowKey(helios))
+    expect(placeKey(helios, { key: 'BTC_NET_0_1' })).not.toBe(shown)
+    expect(shown.startsWith(rowKey(helios))).toBe(true)
+  })
+
+  it('never takes a place that another stored row has under its own key', () => {
+    const places = new Set<string>()
+    for (const each of snapshot.groups) {
+      for (const shown of [...rowsOf(snapshot, each), ...servedRowsOf(snapshot, each)]) {
+        const place = placeKey(shown, each)
+        expect(places.has(place), place).toBe(false)
+        places.add(place)
+      }
+    }
+    expect(places.size).toBe(5)
   })
 })
 

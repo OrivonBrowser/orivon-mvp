@@ -23,6 +23,7 @@ export function detailDeps (ctx: SubsystemContext): Pick<IntegrationsDomainDeps,
       keyChanged: (principal) => accountKeyPinsOf(ctx).changed(principal),
       updateHeldBack: (origin) => ctx.integrationInstall?.updates?.heldBack(origin),
       keptFiles: (origin) => ctx.integrations?.keptHoldOf(origin).bundle === true,
+      skipped: (principal) => ctx.integrationHost?.lifetime.skipped(principal) === true,
       // Published after the pages start, so it is read at each ask.
       softeningFor: async (origin, badge) => ctx.scoreSofteningFor === undefined ? { level: undefined, badge: undefined } : await ctx.scoreSofteningFor(origin, badge),
       restarts: new Map([

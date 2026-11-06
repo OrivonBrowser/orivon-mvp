@@ -9,6 +9,8 @@ import { entryProvides, entryUses } from '../../integrations/dependency-graph.js
 import { isVerifiedImplementation } from '../../integrations/grant-record.js'
 import type { IntegrationGrant } from '../../integrations/grant-record.js'
 import type { IntegrationHealth } from '../../integrations/health.js'
+import { onePerIntegration, servingRows } from '../../integrations/serving.js'
+import type { ServingFilter } from '../../integrations/serving.js'
 import { KEY_KIND_BY_TYPE, allowedInPrivateWindows } from '../../integrations/registry-model.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { connectionLine } from '../standards/connection-levels.js'
@@ -44,6 +46,10 @@ export interface DetailFacts {
   readonly siteGrants: () => readonly SiteCodeGrant[]
   /** Why Orivon turned the row off, if it did. */
   readonly revocationOf?: (entry: IntegrationEntry) => string | undefined
+  /** Whether the router passes over the host of this principal now, because it keeps failing. */
+  readonly skipped?: (principal: Principal) => boolean
+  /** Whether the browser itself answers the group of a code, so that no row does. */
+  readonly isCoreAnswered?: (code: string, group: string) => boolean
   /** What restarts a built-in node, by the id of its row. */
   readonly restarts: ReadonlyMap<string, () => Promise<void>>
   /** The names of the USB devices the person approved for an installed Account. */
@@ -204,18 +210,25 @@ function providesOf (rows: readonly IntegrationEntry[]): DetailProvides[] {
   return lines.filter((line) => line.values.length > 0)
 }
 
-/** The rows that answer `code` and are on, in the person's order, one for each integration, `except` left out. */
-export function optionsFor (all: readonly IntegrationEntry[], code: string, except: string): DetailOption[] {
-  const rows = all.filter((row) => row.state === 'on' && row.id !== except && entryProvides(row).some((provided) => satisfiesCode(provided, code)))
-  const ordered = rows.map((row, at) => ({ row, at })).sort((a, b) => a.row.order - b.row.order || a.at - b.at)
-  const seen = new Set<string>()
-  const options: DetailOption[] = []
-  for (const { row } of ordered) {
-    if (seen.has(row.id)) continue
-    seen.add(row.id)
-    options.push({ id: row.id, name: row.name })
-  }
-  return options
+/** The rows that serve `code`, in the person's order, one for each integration, `except` left out. */
+export function optionsFor (all: readonly IntegrationEntry[], code: string, except: string, filter: ServingFilter = {}): DetailOption[] {
+  return onePerIntegration(servingRows(all.filter((row) => row.id !== except), code, filter)).map(({ id, name }) => ({ id, name }))
+}
+
+/** What the router passes over, as the browser's facts say it now. */
+const filterOf = (facts: DetailFacts | undefined): ServingFilter => ({
+  revoked: (row) => facts?.revocationOf?.(row) !== undefined,
+  skipped: (row) => row.principal !== undefined && facts?.skipped?.(row.principal) === true
+})
+
+/**
+ * The rows that can answer a use of `code` for the integration `id`: those `optionsFor` names that the router would ask, and none
+ * when the browser itself answers every group the integration was granted, because the router asks no row for those.
+ */
+export function optionsOfUse (all: readonly IntegrationEntry[], id: string, code: string, grant: IntegrationGrant | undefined, facts: DetailFacts | undefined): DetailOption[] {
+  const groups = grant?.uses.find((granted) => granted.code === code)?.groups ?? []
+  if (groups.length > 0 && groups.every((group) => facts?.isCoreAnswered?.(code, group) === true)) return []
+  return optionsFor(all, code, id, filterOf(facts))
 }
 
 /** The row chosen for `code` for this integration alone, if it still is one of `options`. */
@@ -229,17 +242,17 @@ function useWords (title: string | undefined, code: string, groups: readonly str
   return groups.length === 0 ? title : `${title} (${groups.join(', ')})`
 }
 
-function usesOf (first: IntegrationEntry, all: readonly IntegrationEntry[], grant: IntegrationGrant | undefined, titleOf: DetailFacts['titleOf']): DetailUse[] {
+function usesOf (first: IntegrationEntry, all: readonly IntegrationEntry[], grant: IntegrationGrant | undefined, facts: DetailFacts): DetailUse[] {
   const declared = first.declaration?.uses ?? []
   return entryUses(first).map((use): DetailUse => {
-    const options = optionsFor(all, use.code, first.id)
+    const options = optionsOfUse(all, first.id, use.code, grant, facts)
     const chosen = chosenFor(grant, use.code, options)
     const answering = chosen ?? options[0]
     const groups = grant?.uses.find((granted) => granted.code === use.code)?.groups ?? []
     const why = declared.find((each) => each.code === use.code)?.why
     return {
       code: use.code,
-      words: useWords(titleOf(use.code), use.code, groups),
+      words: useWords(facts.titleOf(use.code), use.code, groups),
       optional: use.optional === true,
       ...(why === undefined ? {} : { why }),
       ...(answering === undefined ? {} : { answeredBy: answering.name }),
@@ -334,7 +347,7 @@ export function entryDetail (request: DetailRequest): EntryDetail | undefined {
     health: healthOf(rows, facts),
     canRestart: facts.restarts.has(id) && rows.some((row) => row.state !== 'off'),
     grants: grantsOf(first, grant, facts),
-    uses: usesOf(first, all, grant, facts.titleOf),
+    uses: usesOf(first, all, grant, facts),
     usedBy: rows.every((row) => row.state === 'off') ? [] : sitesUsing(provided, facts.siteGrants()),
     update: { ...(first.declarationHash === undefined ? {} : { hash: first.declarationHash }), installedAt: first.installedAt, ...(heldBack === undefined ? {} : { heldBack }) },
     privateWindows: { settable: first.type !== 'payment' && first.type !== 'extension', allowed: allowedInPrivateWindows(first), words: first.widget === undefined ? privateWindowsWords(first) : WIDGET_PRIVATE },

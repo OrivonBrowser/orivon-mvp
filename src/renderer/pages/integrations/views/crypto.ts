@@ -7,9 +7,9 @@ import { typeList } from './type-list.js'
 
 export const cryptoView = typeList({
   controlWidth: 140,
-  control: (row, _group, ctx) => {
+  control: (row, _group, ctx, place) => {
     const end = cryptoEnd(row)
     if (end === 'default') return [defaultBadge()]
-    return [end === 'idle' ? h('span', { className: 'row-idle muted', textContent: IDLE_WORDS }) : null, defaultButton(row, ctx)]
+    return [end === 'idle' ? h('span', { className: 'row-idle muted', textContent: IDLE_WORDS }) : null, defaultButton(row, ctx, place)]
   }
 })
