@@ -6,6 +6,7 @@ import { ProtocolRegistry } from '../../../registry.js'
 import { defineProtocol } from '../../../protocol.js'
 import { ENS } from '../../../ens/descriptor.js'
 import { SITE_TTL_MS, Sites, STALE_SERVE_MS } from '../sites.js'
+import { JUST_OVER_MS } from '../page-load-steps.js'
 import type { TunnelOfTable } from '../sites.js'
 import type { TunnelWatch } from '../../tunnel-latch.js'
 
@@ -79,14 +80,52 @@ describe('Sites: the steps of a load', () => {
     expect(second.progress?.snapshot().ended).toBeUndefined()
   })
 
-  it('ends the load of a mount nobody claimed when the mount is over, and tells nothing of it', async () => {
+  it('leaves the load of a mount nobody claimed open when the mount is over, and tells nothing of it', async () => {
     const { sites, made } = table()
     const read = await sites.latest('a.eth', P)
-    expect(read.progress?.snapshot().ended).toBe('loaded')
+    expect(read.progress?.snapshot().ended).toBeUndefined()
     expect(made).toEqual([])
   })
 
-  it('gives a page load served from a mount a shell read made and finished within the freshness window a load of its own, with the page step only, started with the page load', async () => {
+  it('has the page load that comes just after a shell read\'s mount is over claim its steps, name and content done', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(1_000_000)
+    const { sites, made } = table()
+    const read = await sites.latest('a.eth', P)
+    vi.setSystemTime(1_000_000 + JUST_OVER_MS)
+    const document = await sites.get('a.eth', P, false, true)
+    expect(made).toHaveLength(1)
+    expect(document.progress).toBe(read.progress)
+    expect(made[0]?.stepsAtClaim).toEqual(['name', 'content'])
+  })
+
+  it('keeps sharing a load a page load claimed just after the mount was over with the page loads that follow while it goes', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(1_000_000)
+    const { sites, made } = table()
+    const read = await sites.latest('a.eth', P)
+    vi.setSystemTime(1_000_000 + 1_000)
+    await sites.get('a.eth', P, false, true)
+    vi.setSystemTime(1_000_000 + 2 * JUST_OVER_MS)
+    const again = await sites.get('a.eth', P, false, true)
+    expect(made).toHaveLength(1)
+    expect(again.progress).toBe(read.progress)
+  })
+
+  it('gives a page load that comes more than a moment after a shell read\'s mount is over a load of its own, with the page step only, started with the page load', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(1_000_000)
+    const { sites, made } = table()
+    const read = await sites.latest('a.eth', P)
+    vi.setSystemTime(1_000_000 + JUST_OVER_MS + 1)
+    const document = await sites.get('a.eth', P, false, true)
+    expect(made).toHaveLength(1)
+    expect(document.progress).not.toBe(read.progress)
+    expect(made[0]?.stepsAtClaim).toEqual([])
+    expect(document.progress?.snapshot().startedAt).toBe(1_000_000 + JUST_OVER_MS + 1)
+  })
+
+  it('gives a page load served from a mount a shell read made and finished long before, within the freshness window, a load of its own, with the page step only, started with the page load', async () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(1_000_000)
     const { sites, made, clock } = table()

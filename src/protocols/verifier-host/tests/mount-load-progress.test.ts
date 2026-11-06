@@ -1,6 +1,5 @@
-// The mount the shell asks for when a tab opens a page records its steps and tells no one; the page's own document request claims them when it
-// joins that mount while it goes. A mount nobody claims posts nothing, and a document served from a kept mount, or one the shell's mount was over
-// before, lists its page only.
+// The mount the shell asks for when a tab opens a page records its steps and tells no one; the page's own document request, which can reach the
+// host after it and joins that mount, claims them. A mount nobody claims posts nothing, and a document served from a kept mount lists its page only.
 
 import { afterEach, describe, expect, it } from 'vitest'
 import { request } from 'node:https'
@@ -83,14 +82,15 @@ describe('the steps a mount asked for by the shell records', () => {
     expect(posted.filter((message) => message.type === 'load-progress')).toEqual([])
   })
 
-  it('lists the page only, when the tab\'s document comes after the mount the shell asked for is over', async () => {
+  it('lists the name, the content and then the page, when the tab\'s document joins the mount the shell asked for', async () => {
     const posted: FromHost[] = []
     const host = await startHost(config(), deps(posted))
     running.push(host)
-    await host.answer({ kind: 'mount', host: 'tab.eth', partition: TAB })
+    const asked = host.answer({ kind: 'mount', host: 'tab.eth', partition: TAB })
     expect(await documentOf(host, 'tab.eth')).toBe(200)
+    await asked
     await endedFor(posted, 'tab.eth', TAB)
-    expect(told(posted, 'tab.eth', TAB).stages).toEqual(['page'])
+    expect(told(posted, 'tab.eth', TAB).stages).toEqual(['name', 'content', 'page'])
   })
 
   it('lists the page only when the tab\'s document is served from a mount that was kept', async () => {
