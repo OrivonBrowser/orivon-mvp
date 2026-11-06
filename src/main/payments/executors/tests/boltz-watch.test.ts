@@ -3,17 +3,21 @@
 import { bytesToHex } from '@noble/hashes/utils.js'
 import { describe, expect, it } from 'vitest'
 import { readSpendingTransaction } from '../../../../wallet/btc/swap-spend.js'
-import { isWatchedLockup, LOCKUP_REFUNDED_FAILURE, LOCKUP_SPENT_ELSEWHERE_FAILURE, WATCHED_LOCKUP_FAILURE } from '../executor.js'
+import { isWatchedLockup, LOCKUP_REFUNDED_FAILURE, LOCKUP_SPENT_ELSEWHERE_FAILURE, SPEND_READ_STEP_MS, SUPERSEDED_FAILURE, WATCH_ENDED_FAILURE, WATCHED_LOCKUP_FAILURE } from '../executor.js'
 import type { LegState } from '../executor.js'
-import { FRESH_OK, FRESH_PATH, PAYER, PREIMAGE, rig, TIMEOUT } from './boltz-rig.js'
+import { FRESH_OK, FRESH_PATH, FUNDING_COIN, PAYER, PREIMAGE, rig, spenderOf, TIMEOUT } from './boltz-rig.js'
 import { claim, givenUp, lockupVout, mine } from './boltz-steps.js'
 
 describe('the watch of a lockup that was given up', () => {
   it('is given up with words that say the swap is watched, and a leg that holds them is a watched lockup', async () => {
     const { gone } = await givenUp()
     expect(gone.failure).toBe(WATCHED_LOCKUP_FAILURE)
+    expect(gone.ending).toBe('watched-lockup')
     expect(isWatchedLockup(gone)).toBe(true)
-    expect(isWatchedLockup({ ...gone, failure: 'the swap lapsed before the coins were locked' })).toBe(false)
+    // What makes a leg a watched lockup is the code it ended with, not the words it shows.
+    const { ending: _code, ...uncoded } = gone
+    expect(isWatchedLockup(uncoded)).toBe(false)
+    expect(isWatchedLockup({ ...gone, ending: 'may-arrive' })).toBe(false)
   })
 
   it('leaves the leg as it is, saying why in the log, while the chain is below the refund height', async () => {
@@ -21,7 +25,20 @@ describe('the watch of a lockup that was given up', () => {
     mine(r, state)
     r.w.tip = TIMEOUT - 1
     expect(await executor.watch?.(gone, r.signal)).toEqual(gone)
-    expect(r.w.logs.at(-1)).toMatch(new RegExp(`watch of swap ${r.w.record.id} .*refund is not due`))
+    expect(r.w.logs.at(-1)).toMatch(new RegExp(`watch of swap ${r.w.record.id} .*the refund height has not been reached`))
+  })
+
+  it('says the same thing in the log once, however many times the chain is read and finds the same', async () => {
+    const { r, state, gone, executor } = await givenUp()
+    mine(r, state)
+    r.w.tip = TIMEOUT - 1
+    for (let read = 0; read < 5; read += 1) await executor.watch?.(gone, r.signal)
+    expect(r.w.logs.filter((line) => line.includes('the refund height has not been reached'))).toHaveLength(1)
+    r.w.tip = undefined
+    await executor.watch?.(gone, r.signal)
+    r.w.tip = TIMEOUT - 1
+    await executor.watch?.(gone, r.signal)
+    expect(r.w.logs.filter((line) => line.includes('the refund height has not been reached'))).toHaveLength(2)
   })
 
   it('opens the refund, asking for no signature, when a block holds the lockup unspent at the refund height', async () => {
@@ -69,7 +86,7 @@ describe('the watch of a lockup that was given up', () => {
     mine(r, state)
     claim(r, state, new Uint8Array(32).fill(3))
     const ended = await executor.watch?.(gone, r.signal)
-    expect(ended).toMatchObject({ phase: 'failed', failure: LOCKUP_SPENT_ELSEWHERE_FAILURE })
+    expect(ended).toMatchObject({ phase: 'failed', failure: LOCKUP_SPENT_ELSEWHERE_FAILURE, ending: 'lockup-spent-elsewhere' })
     expect(isWatchedLockup(ended as LegState)).toBe(false)
     expect(r.w.settled).toEqual([r.w.record.id])
   })
@@ -90,20 +107,49 @@ describe('the watch of a lockup that was given up', () => {
     expect(await executor.watch?.(gone, r.signal)).toEqual(gone)
     expect(r.w.settled).toEqual([])
     r.w.confirmations.set(id, 1)
-    expect(await executor.watch?.(gone, r.signal)).toMatchObject({ phase: 'failed', failure: LOCKUP_REFUNDED_FAILURE })
+    expect(await executor.watch?.(gone, r.signal)).toMatchObject({ phase: 'failed', failure: LOCKUP_REFUNDED_FAILURE, ending: 'lockup-refunded' })
     expect(r.w.settled).toEqual([r.w.record.id])
   })
 
-  it('does nothing for a swap that is settled, a record that is gone, or a leg that is not a watched lockup', async () => {
+  it('does nothing for a leg that is not a watched lockup', async () => {
     const { r, state, gone, executor } = await givenUp()
     mine(r, state)
     expect(await executor.watch?.({ ...state }, r.signal)).toEqual(state)
-    expect(await executor.watch?.({ ...gone, failure: 'the swap lapsed before the coins were locked' }, r.signal)).toMatchObject({ phase: 'failed', failure: 'the swap lapsed before the coins were locked' })
-    r.w.kept = { ...r.w.record, settledAt: r.w.now }
-    expect(await executor.watch?.(gone, r.signal)).toEqual(gone)
-    r.w.kept = undefined
-    expect(await executor.watch?.(gone, r.signal)).toEqual(gone)
+    const { ending: _code, ...lapsed } = { ...gone, failure: 'the swap lapsed before the coins were locked' }
+    expect(await executor.watch?.(lapsed, r.signal)).toEqual(lapsed)
     expect(lockupVout(r, state)).toBeGreaterThanOrEqual(0)
+  })
+
+  it.each([
+    ['a swap that is settled', (r: ReturnType<typeof rig>) => { r.w.kept = { ...r.w.record, settledAt: r.w.now } }],
+    ['a record that is gone', (r: ReturnType<typeof rig>) => { r.w.kept = undefined }]
+  ])('ends the watch, with words that say nothing reads the chain for the coins any more, for %s', async (_name, arrange) => {
+    const { r, state, gone, executor } = await givenUp()
+    mine(r, state)
+    arrange(r)
+    const ended = await executor.watch?.(gone, r.signal)
+    expect(ended).toMatchObject({ phase: 'failed', failure: WATCH_ENDED_FAILURE, ending: 'watch-ended' })
+    expect(isWatchedLockup(ended as LegState)).toBe(false)
+    expect(r.w.logs.join('\n')).not.toMatch(/keeps watching/)
+  })
+
+  it('ends the watch, and lets the swap go, when a block holds a transaction the person\'s key signed that spends a coin of the lockup, which the chain never had', async () => {
+    const { r, gone, executor } = await givenUp()
+    expect(await executor.watch?.(gone, r.signal)).toEqual(gone)
+    r.w.now += SPEND_READ_STEP_MS
+    r.w.outspends.set(FUNDING_COIN, { spent: true, txid: spenderOf(r.w).txid, confirmations: 6 })
+    expect(await executor.watch?.(gone, r.signal)).toMatchObject({ phase: 'failed', failure: SUPERSEDED_FAILURE, ending: 'superseded' })
+    expect(r.w.settled).toEqual([r.w.record.id])
+  })
+
+  it('keeps the watch while the spender of a coin of the lockup is not proved to be the person\'s', async () => {
+    const { r, gone, executor } = await givenUp()
+    r.w.outspends.set(FUNDING_COIN, { spent: true, txid: 'aa'.repeat(32), confirmations: 6 })
+    expect(await executor.watch?.(gone, r.signal)).toEqual(gone)
+    r.w.now += SPEND_READ_STEP_MS
+    r.w.outspends.set(FUNDING_COIN, { spent: true, txid: spenderOf(r.w, { key: Uint8Array.from({ length: 32 }, (_, at) => at + 90) }).txid, confirmations: 6 })
+    expect(await executor.watch?.(gone, r.signal)).toEqual(gone)
+    expect(r.w.settled).toEqual([])
   })
 
   it('signs a refund to a fresh address of the person\'s own, once, when the opened leg is refunded', async () => {

@@ -215,7 +215,7 @@ export function createPaymentsServices (options: PaymentsOptions): PaymentsServi
     rules: rules.rules,
     priority: registry.priority,
     ruleSettings,
-    heldSends: () => new Set(unresolved.coins().values())
+    heldSends: () => new Set(unresolved.sends().map((send) => send.txid))
   }
 }
 

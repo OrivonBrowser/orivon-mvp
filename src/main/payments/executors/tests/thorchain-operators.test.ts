@@ -14,7 +14,7 @@ import { PortError } from '../ports.js'
 import { HOLD_STEP_MARGIN_MS, settleHold } from '../thorchain-ethereum.js'
 import { DEPOSIT_VALID_MS } from '../thorchain-state.js'
 import type { ThorchainState } from '../thorchain-state.js'
-import { ask, ETH_ADDRESS, fundedCoin, PAYEE, rig } from './rig.js'
+import { ask, ETH_ADDRESS, fundedCoin, PAYEE, rig, spenderOf } from './rig.js'
 import { NOW, routerReceipt, takenLog, thorRig } from './thorchain-rig.js'
 
 const ETH = ethereumAsset('mainnet', 'ETH')
@@ -284,7 +284,7 @@ describe('a Bitcoin deposit held before it is sent, over two operators', () => {
     r.clock.now = NOW + REFUSAL_GRACE_MS + 1
     expect(await executor.advance(tried, r.signal)).toEqual(tried)
     r.clock.now += SPEND_READ_STEP_MS
-    r.btc.world.outspends.set(`${fundedCoin(1).txid}:0`, { spent: true, txid: 'aa'.repeat(32), confirmations: SUPERSEDED_CONFIRMATIONS })
+    r.btc.world.outspends.set(`${fundedCoin(1).txid}:0`, { spent: true, txid: spenderOf(r.btc.world, fundedCoin(1)).txid, confirmations: SUPERSEDED_CONFIRMATIONS })
     expect(await executor.advance(tried, r.signal)).toMatchObject({ phase: 'failed', failure: SUPERSEDED_FAILURE })
     expect(r.btc.world.sent).toHaveLength(0)
   })

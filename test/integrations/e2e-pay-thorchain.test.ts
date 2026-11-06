@@ -290,6 +290,7 @@ const btcPorts: BtcPort = {
   build: async () => { throw new Error('a deposit is built by buildDeposit') },
   send: async (raw) => await (esplora as EsploraClient).broadcast(raw).catch((error: { failure?: string }) => { throw new PortError(error.failure === 'invalid' ? 'rejected' : 'unavailable') }),
   confirmations: async (txid) => await confirmationsOf(txid),
+  raw: async (txid) => await (esplora as EsploraClient).txHex(txid),
   outspend: async (txid, index) => await outspendOf(esplora as EsploraClient)(txid, index, new AbortController().signal)
 }
 

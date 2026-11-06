@@ -44,6 +44,8 @@ export const PRICE_CHANGED_WORDS = 'The price changed while you decided. Check t
 export const AMOUNTS_CHANGED_WORDS = 'The amounts changed when the payment was prepared. Check the row, then pay.'
 export const NOT_PREPARED_WORDS = 'Orivon could not prepare this payment. Nothing was sent.'
 export const NOT_STARTED_WORDS = 'Orivon could not start this payment. Nothing was sent.'
+/** Why a payment does not start when every payment in the file keeps a send or a swap that Orivon still reads the chain for: none can be dropped to make room. */
+export const KEPT_FULL_WORDS = 'Orivon is keeping too many stopped payments that it still reads the chain for, and none can be dropped to make room. Dismiss one in the Payments panel, then try again. Nothing was sent.'
 export const TOO_LATE_WORDS = 'No route can finish before the deadline the site set.'
 export const DEADLINE_PASSED_WORDS = 'The deadline the site set for this payment has passed. Nothing was sent.'
 
@@ -357,7 +359,7 @@ export function createPaymentSheet (deps: AskPaymentDeps): PaymentSheet {
     }))
     if (!begun.ok) {
       log(`[pay] the payment for ${origin} was not started: ${begun.reason}`)
-      return { kind: 'reshow', notice: NOT_STARTED_WORDS }
+      return { kind: 'reshow', notice: begun.kept === true ? KEPT_FULL_WORDS : NOT_STARTED_WORDS }
     }
     return { kind: 'started', begun, legs: route.legs, accept }
   }

@@ -87,6 +87,8 @@ export interface BtcPort {
   confirmations: (txid: string, signal: AbortSignal) => Promise<number | null>
   /** What spends output `index` of transaction `txid`, or null while the node does not know that transaction. */
   outspend: (txid: string, index: number, signal: AbortSignal) => Promise<Outspend | null>
+  /** The bytes of a transaction, or null while the node does not know it. They are checked against the id before they are believed. */
+  raw: (txid: string, signal: AbortSignal) => Promise<Uint8Array | null>
 }
 
 export interface SignPort {

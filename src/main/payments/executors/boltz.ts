@@ -24,7 +24,7 @@ import type { BoltzPorts } from './boltz-ports.js'
 import { createLockupWatch } from './boltz-watch.js'
 import type { Kept, Spend } from './boltz-watch.js'
 import type { ConfirmedLeg, LegExecutor, LegState, Payer } from './executor.js'
-import { createGraces, failed, isAbsorbing, LegError, RefundAccountError, refuse, sendRecorded, sentLately, SUPERSEDED_FAILURE, undelivered, WATCHED_LOCKUP_FAILURE } from './executor.js'
+import { createGraces, endedAs, failed, isAbsorbing, LegError, RefundAccountError, refuse, sendRecorded, sentLately, undelivered } from './executor.js'
 import { createUnresolvedSends } from './unresolved-sends.js'
 import type { UnresolvedSends } from './unresolved-sends.js'
 
@@ -262,7 +262,7 @@ export function createBoltzExecutor (deps: BoltzExecutorDeps): LegExecutor {
       // Once the bytes may have gone out, a missed read of the chain never ends the leg: coins may be locked in it, and the refund height decides.
       if (stepped.phase === 'failed') {
         // Except when a block holds a transaction that spends a coin of the lockup: it can never be mined, no coin is locked to the swap, and the swap is let go.
-        if (stepped.failure === SUPERSEDED_FAILURE) { deps.swaps.settle(kept.record.id); return stepped }
+        if (stepped.ending === 'superseded') { deps.swaps.settle(kept.record.id); return stepped }
         return current.phase === 'signed' && !sendRecorded(current, graces) ? stepped : current
       }
       locked = stepped.phase === 'done'
@@ -292,8 +292,8 @@ export function createBoltzExecutor (deps: BoltzExecutorDeps): LegExecutor {
   async function lockupGone (current: LegState, kept: Kept, ports: BoltzPorts, signal: AbortSignal): Promise<LegState> {
     const ended = await unshownSend(bitcoinOf(ports), current, signal)
     if (ended.phase !== 'failed') return ended
-    if (ended.failure === SUPERSEDED_FAILURE) { deps.swaps.settle(kept.record.id); return ended }
-    return failed(current, WATCHED_LOCKUP_FAILURE)
+    if (ended.ending === 'superseded') { deps.swaps.settle(kept.record.id); return ended }
+    return endedAs(current, 'watched-lockup')
   }
 
   /**
@@ -320,7 +320,7 @@ export function createBoltzExecutor (deps: BoltzExecutorDeps): LegExecutor {
     const kept = keptAt(state.expected.to)
     if (kept !== null && await supersededSend(bitcoinOf(ports), state, signal) === true) {
       deps.swaps.settle(kept.record.id)
-      return failed(state, SUPERSEDED_FAILURE)
+      return endedAs(state, 'superseded')
     }
     const tip = kept === null ? undefined : await ports.chain.tip(signal).catch(() => undefined)
     return kept !== null && tip !== undefined && tip >= kept.record.timeoutBlockHeight ? state : undefined
@@ -485,6 +485,6 @@ export function createBoltzExecutor (deps: BoltzExecutorDeps): LegExecutor {
     release: (state) => { if (state.executor === BOLTZ_EXECUTOR_ID) unresolved.forget(state.txid) },
     abandon,
     refund,
-    watch: createLockupWatch({ portsFor: deps.portsFor, settle: (id) => { deps.swaps.settle(id) }, log, keptAt, lockupOf, spendOf, claimed })
+    watch: createLockupWatch({ portsFor: deps.portsFor, settle: (id) => { deps.swaps.settle(id) }, log, keptAt, lockupOf, spendOf, claimed, superseded: async (state, ports, signal) => await supersededSend(bitcoinOf(ports), state, signal) === true })
   }
 }

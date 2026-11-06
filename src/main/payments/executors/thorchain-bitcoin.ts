@@ -12,11 +12,10 @@ import { dataScriptOf } from '../../../wallet/btc/btc-build.js'
 import { readSignedBitcoinTransaction } from '../../../wallet/btc/btc-signed.js'
 import { estimateVSize, readPsbt, viewInputsForFee, viewOutputs } from '../../../wallet/btc/psbt-inspect.js'
 import { advanceBitcoin, unshownSend } from './bitcoin-transfer.js'
-import type { ConfirmedLeg, Graces } from './executor.js'
-import { LegError, refuse, sendRecorded, sentLately, stampSend } from './executor.js'
-import { PortError } from './ports.js'
+import type { ConfirmedLeg, Ending, Graces } from './executor.js'
+import { LegError, refuse, sendRecorded, sentLately } from './executor.js'
 import type { Coin } from './ports.js'
-import { NOT_REPLACING_REFUSAL, poolFor, spendsEvery, UNRESOLVED_REFUSAL } from './unresolved-sends.js'
+import { buildAgainst, heldFor, psbtInputs } from './unresolved-sends.js'
 import type { UnresolvedSends } from './unresolved-sends.js'
 import type { ThorchainPorts } from './thorchain-ports.js'
 import { DEPOSIT_VALID_MS, THORCHAIN_EXECUTOR_ID } from './thorchain-state.js'
@@ -100,7 +99,7 @@ export function checkDeposit (built: { readonly psbt: Uint8Array, readonly chang
  * read that failed, operators that do not agree for now, or a stop inside the grace of a send that may have been made (a grace after the last send
  * recorded, or after signing when none is, and after the executor began: the bytes may be about to show), so nothing is decided and nothing is sent. A transaction the network already knows is let through, which covers a crash between the send and the save.
  */
-export async function bitcoinDepositRefusal (deps: BitcoinDepositDeps, state: ThorchainState, signal: AbortSignal): Promise<{ readonly stop: string } | { readonly wait: true } | undefined> {
+export async function bitcoinDepositRefusal (deps: BitcoinDepositDeps, state: ThorchainState, signal: AbortSignal): Promise<{ readonly stop: string, readonly ending?: Ending } | { readonly wait: true } | undefined> {
   if (state.phase !== 'signed') return undefined
   const seen = await deps.ports.btc.confirmations(state.txid, signal).catch(() => undefined)
   if (seen === undefined) return { wait: true }
@@ -110,11 +109,11 @@ export async function bitcoinDepositRefusal (deps: BitcoinDepositDeps, state: Th
   if (sentLately(state, deps.graces)) return { wait: true }
   // A deposit that was sent is not sent again to a vault that is no longer named, but it may still be mined: it is ended only as a send that was tried is.
   if (!sendRecorded(state, deps.graces)) return doubt
-  const kept = await unshownSend({ now: deps.now, graces: deps.graces, btc: deps.ports.btc }, state, signal)
-  return kept.phase === 'failed' && kept.failure !== undefined ? { stop: kept.failure } : { wait: true }
+  const kept = await unshownSend({ now: deps.now, graces: deps.graces, btc: deps.ports.btc, ...(deps.unresolved === undefined ? {} : { unresolved: deps.unresolved }) }, state, signal)
+  return kept.phase === 'failed' && kept.failure !== undefined ? { stop: kept.failure, ...(kept.ending === undefined ? {} : { ending: kept.ending }) } : { wait: true }
 }
 
-async function heldDoubt (deps: BitcoinDepositDeps, state: ThorchainState, signal: AbortSignal): Promise<{ readonly stop: string } | { readonly wait: true } | undefined> {
+async function heldDoubt (deps: BitcoinDepositDeps, state: ThorchainState, signal: AbortSignal): Promise<{ readonly stop: string, readonly ending?: Ending } | { readonly wait: true } | undefined> {
   // Waiting for the operators ends here too: a deposit signed too long ago is never sent.
   if (deps.now() - state.signedAt > DEPOSIT_VALID_MS) return { stop: 'the deposit was signed too long ago to be sent' }
   const listed = await deps.ports.thornode.inboundAddresses(signal).catch(() => undefined)
@@ -134,18 +133,13 @@ export async function startBitcoinDeposit (deps: BitcoinDepositDeps, input: Conf
   const rate = Math.max(wallet, plan.gasRate)
   if (!btcRateInBounds(rate)) return refuse('THORChain asks a fee rate above what Orivon pays')
   const coins = await ports.btc.coins(from, signal)
+  // Before anything is built: an earlier send of these coins whose coin is no longer listed is read again, and a deposit from other coins is not built while it may be mined.
+  const held = await heldFor({ btc: ports.btc, ...(deps.unresolved === undefined ? {} : { unresolved: deps.unresolved }) }, from, coins, signal)
   if (coins.reduce((sum, coin) => sum + BigInt(coin.sats), 0n) < plan.amountSats) return refuse('the paying address does not hold enough for this payment')
 
-  const held = deps.unresolved?.coins() ?? new Map<string, string>()
-  const pool = poolFor(coins, held, plan.amountSats)
-  if (!pool.ok) return refuse(pool.reason)
-
-  const built = await ports.buildDeposit([{ address: plan.vault, amountSats: Number(plan.amountSats) }, { data: bytesToHex(memo) }], rate, pool.coins, payer, signal).catch((error: unknown) => {
-    throw pool.bound.size > 0 && error instanceof LegError && error.kind === 'refused' ? new LegError('refused', UNRESOLVED_REFUSAL) : error
-  })
-  const checked = checkDeposit(built, plan, pool.coins)
+  const { built, pool } = await buildAgainst(coins, held, plan.amountSats, async (spendable) => await ports.buildDeposit([{ address: plan.vault, amountSats: Number(plan.amountSats) }, { data: bytesToHex(memo) }], rate, spendable, payer, signal), (made) => psbtInputs(made.psbt))
+  const checked = checkDeposit(built, plan, pool)
   if (typeof checked === 'string') return refuse(checked)
-  if (!spendsEvery(checked.inputs, held, pool.bound)) return refuse(NOT_REPLACING_REFUSAL)
 
   const raw = await ports.sign.bitcoin(built.psbt, payer, signal)
   const read = readSignedBitcoinTransaction(raw)
@@ -166,15 +160,10 @@ export async function startBitcoinDeposit (deps: BitcoinDepositDeps, input: Conf
 }
 
 /**
- * One step forward of a Bitcoin deposit the network may not know yet. `advanceBitcoin` stamps a send that timed out or that the node took, and a later doubt
- * waits out the grace after that stamp. A send that failed any other way but a refusal (`unavailable` sent nothing, by the router's account) is stamped here
- * as well, as the Ethereum deposit's allowance is: the stamp only makes a later doubt wait one grace before it ends the deposit unsent. A send the node refused
- * is no send and stamps nothing, so a deposit it keeps refusing is ended unsent a grace after its signature.
+ * One step forward of a Bitcoin deposit the network may not know yet: the steps of a Bitcoin send (`advanceBitcoin`), which stamp a send that timed out, that the node took, or that
+ * answered `unavailable`, since any of those may have left. A send the node refused is no send and stamps nothing, so a deposit it keeps refusing is ended unsent a grace after its signature.
  */
 export async function advanceBitcoinDeposit (deps: BitcoinDepositDeps, state: ThorchainState, signal: AbortSignal): Promise<ThorchainState> {
-  let refused = false
-  const send = deps.ports.btc.send
-  const btc = { ...deps.ports.btc, send: async (raw: Uint8Array, at: AbortSignal) => await send(raw, at).catch((error: unknown) => { refused = error instanceof PortError && error.kind === 'rejected'; throw error }) }
-  const stepped = await advanceBitcoin({ now: deps.now, graces: deps.graces, btc, sign: deps.ports.sign, ...(deps.unresolved === undefined ? {} : { unresolved: deps.unresolved }) }, state, signal)
-  return { ...(stepped.phase === 'signed' && !refused ? stampSend(deps.graces, stepped) : stepped), swap: state.swap }
+  const stepped = await advanceBitcoin({ now: deps.now, graces: deps.graces, btc: deps.ports.btc, sign: deps.ports.sign, ...(deps.unresolved === undefined ? {} : { unresolved: deps.unresolved }) }, state, signal)
+  return { ...stepped, swap: state.swap }
 }

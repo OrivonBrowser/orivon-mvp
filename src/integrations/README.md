@@ -3,7 +3,7 @@
 **What lives here.** The registry of one profile as plain data and the changes made to it
 (`registry-model.ts`, `registry-edit.ts`, and `registry-identity.ts`, who a new row is: the fields it takes from its description), what an integration reports about itself (`health.ts`), the record of
 what a person accepted when an integration was installed or updated (`grant-record.ts`) and the check that no
-integration needs one that needs it (`dependency-graph.ts`) and the catalogue feed: its format, how an untrusted file
+integration needs one that needs it (`dependency-graph.ts`), which rows serve a code, by the router's rule (`serving.ts`) and the catalogue feed: its format, how an untrusted file
 is read, and how a need is matched and ranked (`catalogue-feed.ts`). The kill switch is here as data: the format and parsing of the
 revocation list and what it names (`revocations.ts`), the rows it turns off (`revoked-rows.ts`), and the namespaces and
 codes no integration may claim (`reserved.ts`). The messages a hosted integration and the browser exchange over a host's channel, and

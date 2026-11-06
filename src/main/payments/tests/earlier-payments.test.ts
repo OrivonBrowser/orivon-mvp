@@ -41,7 +41,7 @@ describe('what the sheet says of earlier payments that may still arrive', () => 
 
   it('says only one of the two can be mined when the payment is a Bitcoin payment from the address that sent the earlier one', () => {
     const said = earlierPayments([earlier({ from: ACCOUNT_B })], paying())
-    expect(said.lines[0]).toContain('This payment is built on the same coins, so only one of the two can be mined and you cannot pay twice.')
+    expect(said.lines[0]).toContain('This payment is built on the same coins, so only one of the two can be mined and you cannot pay twice. If that cannot be done, the payment is not made.')
   })
 
   it('says a payment to someone else is built on the coins of a pending one, and that the pending one never arrives if this is mined', () => {

@@ -31,7 +31,7 @@ const named = (payment: PendingPayment): string => `${payment.amount} ${payment.
 function lineOf (payment: PendingPayment, same: boolean, bound: boolean | undefined): string {
   if (!same) return `This payment is built on the coins of an earlier payment (${named(payment)}) that the network has not shown. Only one of the two can be mined: if this one is, that payment never arrives.`
   const earlier = `An earlier payment (${named(payment)}) was sent and the network has not shown it, so it may still arrive.`
-  if (bound === true) return `${earlier} This payment is built on the same coins, so only one of the two can be mined and you cannot pay twice.`
+  if (bound === true) return `${earlier} This payment is built on the same coins, so only one of the two can be mined and you cannot pay twice. If that cannot be done, the payment is not made.`
   if (bound === false) return `${earlier} This payment is not built on the same coins, so both could be mined and you would pay twice.`
   return `${earlier} A payment now could be mined beside it.`
 }

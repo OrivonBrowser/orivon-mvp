@@ -2,15 +2,14 @@
 import { describe, expect, it } from 'vitest'
 import { REFUSAL_GRACE_MS, SPEND_READ_STEP_MS, SUPERSEDED_CONFIRMATIONS, SUPERSEDED_FAILURE } from '../executor.js'
 import { PortError } from '../ports.js'
-import { NOW, rig } from './boltz-rig.js'
+import { FUNDING_COIN, NOW, rig, spenderOf } from './boltz-rig.js'
 import type { Rig } from './boltz-rig.js'
 import { forgotten, sent } from './boltz-steps.js'
 
-/** The coin the signed lockup spends, as the rig's wallet funds it. */
-const FUNDING = `${'11'.repeat(32)}:0`
 const OTHER = 'aa'.repeat(32)
 
-const spentBy = (r: Rig, confirmations: number): void => { r.w.outspends.set(FUNDING, { spent: true, txid: OTHER, confirmations }) }
+/** A block-held transaction that the person's key signed spends the coin the lockup is funded from. */
+const spentBy = (r: Rig, confirmations: number): void => { r.w.outspends.set(FUNDING_COIN, { spent: true, txid: spenderOf(r.w).txid, confirmations }) }
 
 describe('a lockup the node and the swap address do not show, at the refund height', () => {
   it('is ended, its swap settled and nothing sent, when a block holds another transaction that spends its coin', async () => {
@@ -18,7 +17,7 @@ describe('a lockup the node and the swap address do not show, at the refund heig
     spentBy(r, SUPERSEDED_CONFIRMATIONS)
     r.w.now = NOW + REFUSAL_GRACE_MS + 1
     const ended = await executor.advance(state, r.signal)
-    expect(ended).toMatchObject({ phase: 'failed', failure: SUPERSEDED_FAILURE })
+    expect(ended).toMatchObject({ phase: 'failed', failure: SUPERSEDED_FAILURE, ending: 'superseded' })
     expect(ended.failure).toMatch(/can no longer be mined/)
     expect(r.w.settled).toEqual([r.w.record.id])
     expect(r.w.sent).toHaveLength(1)
@@ -27,7 +26,9 @@ describe('a lockup the node and the swap address do not show, at the refund heig
   it.each([
     ['a block holds the other transaction with too few blocks on it', (r: Rig) => { spentBy(r, SUPERSEDED_CONFIRMATIONS - 1) }],
     ['the other transaction is only in a mempool', (r: Rig) => { spentBy(r, 0) }],
-    ['the node does not know the transaction the coin is in', (r: Rig) => { r.w.outspends.set(FUNDING, null) }],
+    ['the node does not know the transaction the coin is in', (r: Rig) => { r.w.outspends.set(FUNDING_COIN, null) }],
+    ['nothing proves the spender: its bytes are not served', (r: Rig) => { r.w.outspends.set(FUNDING_COIN, { spent: true, txid: OTHER, confirmations: SUPERSEDED_CONFIRMATIONS }) }],
+    ['the spender is signed with another key', (r: Rig) => { r.w.outspends.set(FUNDING_COIN, { spent: true, txid: spenderOf(r.w, { key: Uint8Array.from({ length: 32 }, (_, at) => at + 90) }).txid, confirmations: SUPERSEDED_CONFIRMATIONS }) }],
     ['the node cannot say what spends the coin', (r: Rig) => { r.w.outspendDown = true }],
     ['the coin is unspent', () => {}]
   ])('waits, its swap kept, when %s', async (_name, arrange) => {

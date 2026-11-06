@@ -1,5 +1,6 @@
-// What the runner keeps reading for after a leg failed: a Bitcoin lockup whose swap is kept and watched, read at the start of the launch and every `WATCH_INTERVAL_MS`
-// with no time limit, and a Bitcoin send that may still be mined, which holds back the coins of a new payment until the person dismisses it.
+// What the runner keeps reading for after a leg failed: a Bitcoin lockup whose swap is kept and watched, and a Bitcoin send that may still be mined, which holds back the
+// coins of a new payment until the person dismisses it. Each is read at the start of the launch and every `WATCH_INTERVAL_MS` with no time limit, and a payment that was refused
+// for one of them reads them at once. A payment that keeps one is never dropped to make room for another.
 import { isUnresolvedSend, isWatchedLockup, WATCH_INTERVAL_MS } from './executors/executor.js'
 import type { LegExecutor, LegState } from './executors/executor.js'
 import type { StoredLeg, StoredPayment } from './in-progress-model.js'
@@ -10,6 +11,12 @@ export const isWatched = (stored: StoredLeg): boolean => stored.state === 'faile
 
 /** Whether the leg failed as a Bitcoin send the network did not show, which may still be mined. */
 export const isUnresolved = (stored: StoredLeg): boolean => stored.state === 'failed' && stored.held !== undefined && isUnresolvedSend(stored.held)
+
+/** Whether the leg is kept and read again after it failed. */
+export const isKept = (stored: StoredLeg): boolean => isWatched(stored) || isUnresolved(stored)
+
+/** Whether the payment keeps a leg that is read again: it stays in the file until the person dismisses it. */
+export const keepsLeg = (payment: StoredPayment): boolean => payment.legs.some(isKept)
 
 /**
  * Tells each executor of what ended a leg that it must go on knowing at this launch: a payout (finished legs included), and a Bitcoin send that may still be mined, which holds
@@ -27,7 +34,7 @@ export function adoptEnded (payments: readonly StoredPayment[], executorFor: (fa
 /** A dismissed payment lets go of what it kept: a send that may still be mined no longer holds back the coins of a new payment, and a watched swap is no longer read. */
 export function letGo (payment: StoredPayment, executorFor: (facilitatorId: string) => LegExecutor | undefined, log: (message: string) => void): void {
   for (const stored of payment.legs) {
-    if (stored.held === undefined || !(isUnresolved(stored) || isWatched(stored))) continue
+    if (stored.held === undefined || !isKept(stored)) continue
     executorFor(stored.leg.facilitator)?.release?.(stored.held)
     log(`[payments] payment ${payment.id} was dismissed: ${isWatched(stored) ? `the watch of the swap at ${stored.held.expected.to} ends` : `Bitcoin transaction ${stored.held.txid} no longer holds back the coins of a new payment`}`)
   }
@@ -52,6 +59,8 @@ export interface SwapWatchContext {
 export interface SwapWatch {
   /** Reads the chain now, and again every `WATCH_INTERVAL_MS`. */
   start: () => void
+  /** Reads the chain now for the legs that are kept, unless a read is under way. */
+  nudge: () => void
   stop: () => void
   /** The read that is under way, if any. */
   reading: () => Promise<void> | undefined
@@ -80,29 +89,30 @@ export function createSwapWatch (context: SwapWatchContext): SwapWatch {
     const payment = find(id)
     const now = payment?.legs[at]
     // The person may have dismissed the payment while the chain was read.
-    if (signal.aborted || payment === undefined || now === undefined || !isWatched(now) || now.held !== held) return
+    if (signal.aborted || payment === undefined || now === undefined || !isKept(now) || now.held !== held) return
     const event = eventForWatchedPhase(next.phase)
     if (event === undefined) {
-      if (next.phase === 'failed' && next.failure !== held.failure) context.commit({ ...payment, legs: payment.legs.map((leg, index) => index === at ? { ...leg, held: next } : leg) })
+      if (next.phase === 'failed' && next.ending !== held.ending) {
+        if (context.commit({ ...payment, legs: payment.legs.map((leg, index) => index === at ? { ...leg, held: next } : leg) })) log(`[payments] payment ${id}: ${next.failure ?? 'the leg ended'}`)
+      }
       return
     }
     const { stop: _stopped, ...rest } = now
     const reopened: StoredPayment = { ...payment, legs: payment.legs.map((leg, index) => index === at ? { ...rest, state: stepWatched(event), held: next, since: context.now() } : leg) }
     if (!context.commit(reopened)) { context.restore(payment); return }
-    log(`[payments] payment ${id}: the watch found ${event === 'finished' ? 'the swap paid' : 'the coins of the lockup on the chain, and their refund is due'}`)
+    log(`[payments] payment ${id}: ${event === 'finished' ? 'the watch found the swap paid' : event === 'seen' ? `the network shows Bitcoin transaction ${held.txid}, so the payment goes on` : 'the watch found the coins of the lockup on the chain, and their refund is due'}`)
     if (event === 'finished') context.settle(reopened)
     else context.start(id)
   }
 
-  /** Reads the chain for every watched leg, one after the other. A read still under way is not started twice. */
+  /** Reads the chain for every kept leg, one after the other. A read still under way is not started twice. */
   function read (): void {
     if (under !== undefined || signal.aborted) return
     under = (async () => {
       for (const payment of [...context.payments()]) {
-        payment.legs.forEach((stored) => { if (isWatched(stored)) log(`[payments] payment ${payment.id} keeps watching the swap at ${stored.held?.expected.to ?? ''} (lockup ${stored.held?.txid ?? ''}): the coins are taken back if they appear`) })
-        for (const [at, stored] of payment.legs.entries()) if (isWatched(stored)) await watchLeg(payment.id, at)
+        for (const [at, stored] of payment.legs.entries()) if (isKept(stored)) await watchLeg(payment.id, at)
       }
-    })().catch((error: unknown) => { log(`[payments] the watch of the kept swaps failed: ${String(error)}`) }).finally(() => { under = undefined })
+    })().catch((error: unknown) => { log(`[payments] the watch of the kept legs failed: ${String(error)}`) }).finally(() => { under = undefined })
   }
 
   function arm (): void {
@@ -110,5 +120,5 @@ export function createSwapWatch (context: SwapWatchContext): SwapWatch {
     cancel = context.after(WATCH_INTERVAL_MS, () => { read(); arm() })
   }
 
-  return { start: () => { read(); arm() }, stop: () => { cancel() }, reading: () => under }
+  return { start: () => { read(); arm() }, nudge: read, stop: () => { cancel() }, reading: () => under }
 }

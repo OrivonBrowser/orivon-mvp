@@ -10,7 +10,7 @@ import { confirmedLeg, LegError, MAY_ARRIVE_FAILURE, REFUSAL_GRACE_MS, SPEND_REA
 import { dataOutputText } from '../thorchain-bitcoin.js'
 import type { ThorchainState } from '../thorchain-state.js'
 import { PortError } from '../ports.js'
-import { BTC_ADDRESS, fundedCoin } from './rig.js'
+import { BTC_ADDRESS, fundedCoin, spenderOf } from './rig.js'
 import { NOW, thorRig } from './thorchain-rig.js'
 
 const ETH = ethereumAsset('mainnet', 'ETH')
@@ -261,10 +261,10 @@ describe('a Bitcoin deposit whose sends the node refuses or leaves unanswered', 
     const tried = await executor.advance(state, r.signal)
     r.btc.world.sendError = new PortError('rejected')
     r.clock.now = NOW + REFUSAL_GRACE_MS + 1
-    r.btc.world.outspends.set(`${fundedCoin(1).txid}:0`, { spent: true, txid: 'aa'.repeat(32), confirmations: SUPERSEDED_CONFIRMATIONS - 1 })
+    r.btc.world.outspends.set(`${fundedCoin(1).txid}:0`, { spent: true, txid: spenderOf(r.btc.world, fundedCoin(1)).txid, confirmations: SUPERSEDED_CONFIRMATIONS - 1 })
     expect(await executor.advance(tried, r.signal)).toEqual(tried)
     r.clock.now += SPEND_READ_STEP_MS
-    r.btc.world.outspends.set(`${fundedCoin(1).txid}:0`, { spent: true, txid: 'aa'.repeat(32), confirmations: SUPERSEDED_CONFIRMATIONS })
+    r.btc.world.outspends.set(`${fundedCoin(1).txid}:0`, { spent: true, txid: spenderOf(r.btc.world, fundedCoin(1)).txid, confirmations: SUPERSEDED_CONFIRMATIONS })
     expect(await executor.advance(tried, r.signal)).toMatchObject({ phase: 'failed', failure: SUPERSEDED_FAILURE, swap: state.swap })
   })
 
@@ -286,7 +286,7 @@ describe('a Bitcoin deposit whose sends the node refuses or leaves unanswered', 
     expect(await executor.advance(tried, r.signal)).toEqual(tried)
     expect(r.btc.world.sent).toHaveLength(0)
     r.clock.now += SPEND_READ_STEP_MS
-    r.btc.world.outspends.set(`${fundedCoin(1).txid}:0`, { spent: true, txid: 'aa'.repeat(32), confirmations: SUPERSEDED_CONFIRMATIONS })
+    r.btc.world.outspends.set(`${fundedCoin(1).txid}:0`, { spent: true, txid: spenderOf(r.btc.world, fundedCoin(1)).txid, confirmations: SUPERSEDED_CONFIRMATIONS })
     expect(await executor.advance(tried, r.signal)).toMatchObject({ phase: 'failed', failure: SUPERSEDED_FAILURE })
   })
 })

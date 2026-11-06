@@ -4,7 +4,7 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { Transaction } from '@scure/btc-signer'
 import { hexToBytes } from '@noble/hashes/utils.js'
-import { MAY_ARRIVE_FAILURE } from '../../src/main/payments/executors/executor.js'
+import { endedAs } from '../../src/main/payments/executors/executor.js'
 import type { StoredPayment } from '../../src/main/payments/in-progress-model.js'
 import { fileText } from '../../src/main/payments/in-progress-model.js'
 import { BITCOIN_ASSET } from '../../src/payments/assets.js'
@@ -52,10 +52,10 @@ export function earlierPayment (payee: string = BITCOIN_PAYEE): StoredPayment {
       },
       destination: payee,
       state: 'failed',
-      held: {
-        executor: 'direct-transfer', phase: 'failed', network: 'bitcoin', payer: EARLIER_SITE, from: BITCOIN_SENDER, signedHex: SIGNED_HEX, txid: EARLIER_TXID,
-        expected: { kind: 'bitcoin', to: payee, amount: '10000' }, signedAt: NOW, broadcastAt: NOW, failure: MAY_ARRIVE_FAILURE
-      },
+      held: endedAs({
+        executor: 'direct-transfer', phase: 'broadcast', network: 'bitcoin', payer: EARLIER_SITE, from: BITCOIN_SENDER, signedHex: SIGNED_HEX, txid: EARLIER_TXID,
+        expected: { kind: 'bitcoin', to: payee, amount: '10000' }, signedAt: NOW, broadcastAt: NOW
+      }, 'may-arrive'),
       since: NOW
     }]
   }

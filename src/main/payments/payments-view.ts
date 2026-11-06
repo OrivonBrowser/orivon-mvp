@@ -3,12 +3,12 @@
 import type { Leg } from '../../payments/types.js'
 import { shown } from '../wallet/wallet-popover-view.js'
 import type { PaymentItemView, PaymentLegView, PaymentsView } from '../wallet/wallet-popover-view.js'
-import { isUnresolvedSend, isWatchedLockup, NOT_SENT_FAILURE } from './executors/executor.js'
-import type { SentStep } from './executors/executor.js'
+import { NOT_SENT_FAILURE } from './executors/executor.js'
+import type { Ending, SentStep } from './executors/executor.js'
 import type { StopReason, StoredLeg, StoredPayment } from './in-progress-model.js'
 import { isFinishedState } from './leg-states.js'
 
-export type ProblemReason = StopReason | 'slow' | 'unreadable' | 'may-arrive' | 'watched-swap'
+export type ProblemReason = StopReason | 'slow' | 'unreadable' | 'may-arrive' | 'watched-swap' | 'superseded' | 'lockup-refunded' | 'lockup-spent-elsewhere' | 'watch-ended'
 
 const REASON_WORDS: Readonly<Record<ProblemReason, string>> = {
   rejected: 'you declined a step',
@@ -26,9 +26,25 @@ const REASON_WORDS: Readonly<Record<ProblemReason, string>> = {
   'waiting-refund-account': 'your refund waits for the Account the swap was made with to be the main Account',
   'address-held': 'another payment from the same address was not sent yet, so this one did not begin',
   slow: 'a step is taking longer than expected',
+  'send-arrived': 'an earlier payment from the same address has since been shown by the network, so this one was not made',
+  'send-unresolved': 'an earlier payment from the same address was sent and nothing proves what became of it, so this one was not made',
   unreadable: 'a saved payment could not be read',
   'may-arrive': 'the network has not shown a Bitcoin transaction that was sent, and it may still arrive',
-  'watched-swap': 'the coins sent to a swap were not on the chain, and Orivon keeps watching it to take them back if they appear'
+  'watched-swap': 'the coins sent to a swap were not on the chain, and Orivon keeps watching it to take them back if they appear',
+  superseded: 'a coin a Bitcoin transaction spends was spent by another payment of yours that a block holds, so it can no longer be mined',
+  'lockup-refunded': 'a refund signed with your key took the coins sent to a swap back to your wallet',
+  'lockup-spent-elsewhere': 'the coins sent to a swap were spent by a transaction that is neither the service\'s claim nor your refund',
+  'watch-ended': 'the record of a swap is gone or does not match, so Orivon no longer reads the chain for its coins'
+}
+
+/** The reason a leg that ended as one of the kept or watched ends is listed under as a problem. */
+export const PROBLEM_OF_ENDING: Readonly<Record<Ending, ProblemReason>> = {
+  superseded: 'superseded',
+  'may-arrive': 'may-arrive',
+  'watched-lockup': 'watched-swap',
+  'lockup-refunded': 'lockup-refunded',
+  'lockup-spent-elsewhere': 'lockup-spent-elsewhere',
+  'watch-ended': 'watch-ended'
 }
 
 export const reasonWords = (reason: ProblemReason): string => REASON_WORDS[reason]
@@ -133,26 +149,42 @@ function refundAccountWords (name: string | undefined): string {
 const shortened = (value: string): string => value.length <= 24 ? value : `${value.slice(0, 12)}...${value.slice(-8)}`
 
 /**
- * What the panel says of a leg that failed and is still kept: a Bitcoin send the network did not show, which may still be mined, or a lockup whose swap is watched. Both
- * name what they keep, say what happens if the coins show up, and say what dismissing does.
+ * What the panel says of a leg that failed as one of the ends that are kept or watched: a Bitcoin send the network did not show, which may still be mined, or a lockup whose swap is
+ * watched, and how each of those ended. Each names what it keeps, says what happens if the coins show up, and says what dismissing does; an end that is over says only that.
  */
 function keptWords (stored: StoredLeg): { readonly now: string, readonly ifItStops: string } | undefined {
   const held = stored.held
-  if (held === undefined || stored.state !== 'failed') return undefined
-  if (isUnresolvedSend(held)) {
-    return {
-      now: `It stopped: the network has not shown Bitcoin transaction ${shortened(held.txid)} for three days. It may still arrive, and if it does it is this payment.`,
-      ifItStops: 'A new payment from the same address spends the same coins, so that only one of the two can be mined, and is refused when those coins cannot pay it. Dismissing this stops that: a payment after it may be mined beside this one.'
+  if (held === undefined || stored.state !== 'failed' || held.ending === undefined) return undefined
+  const swap = shortened(held.expected.to)
+  switch (held.ending) {
+    case 'may-arrive': return {
+      now: `It stopped: the network has not shown Bitcoin transaction ${shortened(held.txid)} for three days. It may still arrive, and if it does it is this payment: Orivon reads for it at every start and once an hour, and goes on with this payment when the network shows it.`,
+      ifItStops: 'A new payment from the same address spends the same coins, so that only one of the two can be mined, and is refused when those coins cannot pay it or when the network now shows this one. Dismissing this stops that: a payment after it may be mined beside this one.'
+    }
+    case 'watched-lockup': {
+      const block = held.refundAfterBlock === undefined ? '' : ` after block ${String(held.refundAfterBlock)}`
+      return {
+        now: `It stopped: the coins sent to the swap at ${swap} were not on the chain three days after they were last seen. Orivon keeps watching it, at every start and once an hour, with no end date.`,
+        ifItStops: `If the coins appear, a refund${block} to a new address of your own is asked of you to sign, and if the service claimed them the payment is done. Dismissing this ends the watch: coins that appear later are not taken back.`
+      }
+    }
+    case 'superseded': return {
+      now: `It stopped: a coin Bitcoin transaction ${shortened(held.txid)} spends was spent by another payment of yours that a block holds, so it can no longer be mined.`,
+      ifItStops: 'Nothing was taken from your wallet by this transaction, and nothing is locked by it.'
+    }
+    case 'lockup-refunded': return {
+      now: `It stopped: a refund signed with your key took the coins sent to the swap at ${swap} back to your wallet. The watch has ended.`,
+      ifItStops: 'Your funds are back in your wallet.'
+    }
+    case 'lockup-spent-elsewhere': return {
+      now: `It stopped: the coins sent to the swap at ${swap} were spent by a transaction that is neither the service's claim nor your refund. The watch has ended.`,
+      ifItStops: 'Orivon cannot say where they went: the service may have taken them another way.'
+    }
+    case 'watch-ended': return {
+      now: `It stopped: the record of the swap at ${swap} is gone or does not match the payment, so Orivon no longer reads the chain for its coins. The watch has ended.`,
+      ifItStops: 'Coins that appear at the swap address are not taken back by Orivon.'
     }
   }
-  if (isWatchedLockup(held)) {
-    const block = held.refundAfterBlock === undefined ? '' : ` after block ${String(held.refundAfterBlock)}`
-    return {
-      now: `It stopped: the coins sent to the swap at ${shortened(held.expected.to)} were not on the chain three days after they were last seen. Orivon keeps watching it, at every start and once an hour, with no end date.`,
-      ifItStops: `If the coins appear, a refund${block} to a new address of your own is asked of you to sign, and if the service claimed them the payment is done. Dismissing this ends the watch: coins that appear later are not taken back.`
-    }
-  }
-  return undefined
 }
 
 export interface ViewContext {

@@ -2,7 +2,7 @@
 // failing. A built-in's own condition comes first: its switch in Settings, then what its node or tunnel says. A row that
 // works on its own but uses a code nothing can answer needs setup for that code, so the Health view can offer to find one.
 import type { StandardCode } from '../../contracts/index.js'
-import { parseStandardCode, satisfiesCode } from '../../broker/policy/standard-code.js'
+import { parseStandardCode } from '../../broker/policy/standard-code.js'
 import type { Principal } from '../../broker/policy/principal.js'
 import type { IntegrationHealth } from '../../integrations/health.js'
 import type { HostedCondition } from '../../integrations/lifetime.js'
@@ -10,6 +10,7 @@ import { entryProvides, entryUses } from '../../integrations/dependency-graph.js
 import { entriesOf } from '../../integrations/registry-model.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { STOP_WORDS } from '../../integrations/publisher.js'
+import { servingRows } from '../../integrations/serving.js'
 import type { PublisherStop } from '../../integrations/publisher.js'
 import { turnedOffWords } from '../../integrations/revoked-rows.js'
 import type { LocalNodeState } from '../../protocols/local-node/protocol.js'
@@ -195,7 +196,7 @@ function hostedHealth (entry: IntegrationEntry, sources: HealthSources): Own {
 
 /** Whether something can answer `code` now: a row that is on and itself works, else, when no row stands for it, whatever the router has. */
 function answered (code: string, caller: Principal, sources: HealthSources): boolean {
-  const rows = sources.entries().filter((row) => row.state === 'on' && entryProvides(row).some((provided) => satisfiesCode(provided, code)))
+  const rows = servingRows(sources.entries(), code, { revoked: (row) => sources.revocationOf(row) !== undefined })
   if (rows.length === 0) return sources.hasProvider(code, caller)
   return rows.some((row) => {
     const { status } = ownHealth(row, sources)

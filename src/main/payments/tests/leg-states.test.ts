@@ -99,11 +99,12 @@ describe('the state table of a leg', () => {
 })
 
 describe('the one way out of failed: a lockup that is watched', () => {
-  it('leaves failed absorbing for every event of the table, and opens only two moves for a leg whose lockup is watched', () => {
+  it('leaves failed absorbing for every event of the table, and opens only three moves for a leg whose lockup or send is watched', () => {
     for (const event of RUN_EVENTS) {
       expect(canStep('failed', event)).toBe(false)
       if (event === 'refund-due') expect(stepWatched(event)).toBe('refund-pending')
       else if (event === 'finished') expect(stepWatched(event)).toBe('done')
+      else if (event === 'seen') expect(stepWatched(event)).toBe('confirming')
       else expect(() => stepWatched(event), event).toThrow(IllegalMove)
     }
   })
@@ -111,6 +112,7 @@ describe('the one way out of failed: a lockup that is watched', () => {
   it('reads a phase of the executor as the event a watched leg takes, and as nothing from any other phase', () => {
     expect(eventForWatchedPhase('refund-pending')).toBe('refund-due')
     expect(eventForWatchedPhase('done')).toBe('finished')
-    for (const phase of ['signed', 'broadcast', 'confirming', 'failed', 'refunded']) expect(eventForWatchedPhase(phase), phase).toBeUndefined()
+    expect(eventForWatchedPhase('confirming')).toBe('seen')
+    for (const phase of ['signed', 'broadcast', 'failed', 'refunded']) expect(eventForWatchedPhase(phase), phase).toBeUndefined()
   })
 })

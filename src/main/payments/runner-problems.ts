@@ -1,8 +1,8 @@
 // What the runner lists as a payment that cannot go on without the person or a fix: the Health view and the panel tell it from this.
 import { DIRECT_TRANSFER_ID } from '../../payments/facilitators/direct-transfer.js'
-import { isUnresolvedSend, isWatchedLockup } from './executors/executor.js'
 import type { StopReason, StoredPayment } from './in-progress-model.js'
 import { isFinishedState } from './leg-states.js'
+import { PROBLEM_OF_ENDING } from './payments-view.js'
 import type { ProblemReason } from './payments-view.js'
 
 export { pendingPayments } from './pending-payments.js'
@@ -18,7 +18,7 @@ export interface Problem {
 }
 
 /** The reasons a failed leg is listed as a problem: a leg that ended for want of its address is no fault of a service, and its record tells the person. */
-const NOTABLE: readonly StopReason[] = ['check-failed', 'rule-broken', 'pays-less', 'deadline-passed', 'delivered-less', 'quote-unavailable', 'network-failed', 'no-executor']
+const NOTABLE: readonly StopReason[] = ['check-failed', 'rule-broken', 'pays-less', 'deadline-passed', 'delivered-less', 'quote-unavailable', 'network-failed', 'no-executor', 'send-arrived', 'send-unresolved']
 
 export interface ProblemSources {
   readonly payments: readonly StoredPayment[]
@@ -39,7 +39,7 @@ export function problemsOf (sources: ProblemSources): readonly Problem[] {
     if (stored === undefined) continue
     const waiting = sources.parked.get(payment.id)
     if (waiting !== undefined) out.push({ paymentId: payment.id, facilitator: stored.leg.facilitator, reason: waiting, since: stored.since })
-    else if (stored.state === 'failed' && stored.held !== undefined && (isUnresolvedSend(stored.held) || isWatchedLockup(stored.held))) out.push({ paymentId: payment.id, facilitator: stored.leg.facilitator, reason: isWatchedLockup(stored.held) ? 'watched-swap' : 'may-arrive', since: stored.since })
+    else if (stored.state === 'failed' && stored.held?.ending !== undefined) out.push({ paymentId: payment.id, facilitator: stored.leg.facilitator, reason: PROBLEM_OF_ENDING[stored.held.ending], since: stored.since })
     else if (stored.state === 'failed' && stored.stop !== undefined && NOTABLE.includes(stored.stop)) out.push({ paymentId: payment.id, facilitator: stored.leg.facilitator, reason: stored.stop, since: stored.since })
     else if (sources.slow.has(payment.id)) out.push({ paymentId: payment.id, facilitator: stored.leg.facilitator, reason: 'slow', since: stored.since })
   }
