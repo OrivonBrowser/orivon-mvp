@@ -5567,3 +5567,82 @@ PT-FX-88-4  A row the browser cannot read that names no site holds every site th
   Evidence:  The report in step 1 as a screenshot, and both rows' text and the list of copies after step 3 on each system
   Status:    open
 ````
+### FX-90 A grant record this build cannot read is kept, byte for byte, through every save of grants.json, and holds its site and its principal
+
+````
+PT-FX-90-1  A record of what the person accepted that this build cannot read is still in grants.json after the browser changed the registry, and its site's files stay when the site is deleted, on Windows and macOS
+  Added:     2026-11-06, FX-90, branch wip/int-FX-90
+  Check:     After the record of an integration in the profile's grants.json is made unreadable to this build, installing, switching off and removing other integrations leaves the record in the file exactly as it was, and deleting its site does not remove the site's files.
+  Why here:  The unit tests change the stores over a temporary folder; only a real profile on each system, written by two runs of the browser, shows the file still holds the record after the first run saved, and that the second run, which reads the file again, leaves the site's files where they are.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; a .eth name (or a test fixture name) whose manifest declares one integration that asks for a permission (a Web3 Score provider), the site opened once and given a permission, so that Settings > Web3sites lists it, and its integration added to the browser, then the browser quit. In the profile folder keep a copy of integrations/installed.json and replace its rows with an empty list ("entries": []). In integrations/grants.json change the number after "grantedAt" in the site's record to the word "yesterday" in quotes, and add after it the key "future": {"a": [1.0, 2]}, keeping a copy of the record's text.
+  Steps:     1. Start the browser and open the Integrations page. 2. Install a second integration from another site, switch it off and remove it. 3. Quit the browser and read grants.json. 4. Start the browser, open Settings > Web3sites, open the first site's row and press Delete with every box unticked. 5. Quit the browser and read grants.json and the folder integrations/bundles. 6. Put the copy of installed.json back and the number back after "grantedAt", and start the browser.
+  Expected:  Step 1: the first site's integration is not listed. Step 3: the file holds the record exactly as it was typed, with its spacing, the word "yesterday" and the key "future". Step 4: the Delete finishes and says nothing about libraries or files. Step 5: the record is still in the file, and the first site's folder is still under integrations/bundles. Step 6: the first site's integration is listed, on, with every permission it had.
+  Failure:   The record missing from the file after step 3 or 5: a save wrote only the records it could read. The site's folder gone after step 4: the Delete treated the site as one that holds nothing. The integration listed with fewer permissions in step 6: the record was rewritten, not kept.
+  Evidence:  The record's text before step 1 and after steps 3 and 5 on each system, and a screenshot of the Integrations page in step 6
+  Status:    open
+````
+
+````
+PT-FX-90-2  A site cannot add the integration whose record the browser cannot read, and the record is not changed, on Windows and macOS
+  Added:     2026-11-06, FX-90, branch wip/int-FX-90
+  Check:     With a record in grants.json that the browser cannot read and no row for it, the site's offer of the same integration is refused in words that say the browser cannot read what it holds, and the file is left as it was.
+  Why here:  The unit tests refuse in the store and in the install plan over a temporary folder; only a real site offering the integration on each system shows the words the person reads and that no second record is written beside the first.
+  Setup:     The setup of PT-FX-90-1, with the browser quit.
+  Steps:     1. Start the browser and open the .eth name so that it offers its integration. 2. Open the Integrations page and press Add from a site for the same name. 3. Read the notice. 4. Quit the browser and read grants.json.
+  Expected:  Step 2: the integration is not offered for adding, or is refused. Step 3: the notice says that this version of Orivon cannot read the entry it holds for the integration's name, and that the entry is left as it is. Step 4: the record is exactly as typed in the setup and no second record is beside it.
+  Failure:   A second record in step 4, or the first gone: the install wrote over the record it could not read. An integration listed after step 2: it was added without the record that grants its permissions.
+  Evidence:  A screenshot of the notice on each system, and the text of grants.json after step 4
+  Status:    open
+````
+
+````
+PT-FX-90-3  A site that offers other files is not updated or added to while the browser holds a record it cannot read that runs from the files now pinned, on Windows and macOS
+  Added:     2026-11-06, FX-90, branch wip/int-FX-90
+  Check:     With a record in grants.json that the browser cannot read and that names the bundle the site's integrations run from, an update of the site to other files, and the adding of another of its integrations from other files, are refused in words that say an integration the browser cannot read runs another version of the files, and the pinned files and the record are left as they were.
+  Why here:  The unit tests refuse in the install and the update over a temporary folder and a stub of the site; only a real site that changes its files between two visits, on each system, shows the words the person reads and that the files on disk under the profile are the same afterwards.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; a .eth name (or a test fixture name) whose manifest declares two integrations that run from its files, the first added to the browser and the browser quit. In integrations/grants.json add after the first record a copy of it with a new "principal" and "declarationId", the word "yesterday" in quotes after "grantedAt", and the key "future": 1. Then change one file of the site and its version, so that the site offers other files.
+  Steps:     1. Start the browser, open the Integrations page and wait for the update check of the site, or press Check for updates. 2. Read the notice. 3. Press Add from a site for the second integration. 4. Read the notice. 5. Quit the browser and compare integrations/bundles and grants.json with their copies from before step 1.
+  Expected:  Steps 2 and 4: the notice says that an integration of the site that this version of Orivon cannot read runs another version of its files, so the files are left as they are. Step 5: the folder of the site under integrations/bundles and the file grants.json are the same as before.
+  Failure:   The site's files replaced in step 5: the pin moved under a record that runs from the old files, so after an upgrade that integration would be refused. The second integration listed after step 3.
+  Evidence:  A screenshot of each notice on each system, and the listing of integrations/bundles before and after
+  Status:    open
+````
+
+````
+PT-FX-90-4  A file of Lightning swaps that the browser can neither read nor set aside is not written over, is named in the report, and is read again once it can be, on Windows and macOS
+  Added:     2026-11-06, FX-90, branch wip/int-FX-90
+  Check:     When the profile's payments/boltz-swaps.json is not one the browser reads and the browser cannot move it aside (or cannot open it at all), the report page says so and the file is not written over; a refund that falls due says the same cause; and once the file can be read again, within a minute and without a restart, Lightning payments work.
+  Why here:  The unit tests refuse the read and the rename with a folder in the file's place and a folder whose mode forbids it; only a real system shows the failure a locked file gives on Windows and macOS, that the report page lists it, and that releasing the lock is enough.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile and a Lightning payment ready to make, the browser quit. Replace payments/boltz-swaps.json with the text {"version":9 and lock it: on Windows keep it open in a program that does not share it (the browser then cannot read it either), on macOS lock it with chflags uchg (the browser reads it but cannot rename it).
+  Steps:     1. Start the browser. 2. Open the page orivon://report and read the entries for payments. 3. Ask for a Lightning payment that needs a swap. 4. Release the lock and, after a minute, ask for the payment again. 5. Quit the browser and read the file.
+  Expected:  Step 2: an entry says that Orivon could not read or set aside its file of Lightning swaps, that it writes nothing over it, and that Lightning payments and refunds wait. Step 3: the payment is not started and says the swaps could not be kept. Step 4: with the lock released on macOS the file is set aside and the payment starts; on Windows the file is read, is not a file of swaps, and is set aside. Step 5: nothing of {"version":9 was written over; a copy of it is beside the swaps file.
+  Failure:   The file holds a new swaps file in step 5 while it was locked: the browser wrote over what it could not read, and a refund of an earlier swap could not be found. The payment still refused after step 4: the read was not tried again. The entry missing from the report page: the cause is known only to the console.
+  Evidence:  The report entry and the text of the file after step 5, on each system
+  Status:    open
+````
+
+````
+PT-FX-90-5  While the file of site connections cannot be read, a connect is asked and holds for this time only, and Delete and Clear data say they failed, on Windows and macOS
+  Added:     2026-11-06, FX-90, branch wip/int-FX-90
+  Check:     With the profile's wallet/connections.json neither readable nor movable aside, a site rated Level 4 that asks for a wallet code is asked about it (not connected without a question), the question offers only Only this time, a Delete of the site and Clear data's site settings report the wallet step as failed and forget nothing, and the file is the same afterwards.
+  Why here:  The unit tests put a folder where the file is, which fails the read on every system; only a real locked file on each system shows the question the person is asked, the buttons it draws and the report of the Delete.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; a site rated Level 4 by the first Web3 Score provider that asks for an Ethereum address and signing, connected once with the automatic connection on, and then the group Sign switched off for it in the site info; the browser quit. Lock wallet/connections.json as in PT-FX-90-4 and keep a copy of it.
+  Steps:     1. Start the browser and open the site so that it asks for the Ethereum code. 2. Read the question. 3. Press Only this time. 4. In Settings > Web3sites press Delete for the site with every box unticked and read the result. 5. In Settings > Clear data choose Site settings and permissions and read the result. 6. Quit the browser, release the lock and compare the file with its copy.
+  Expected:  Step 2: the question is drawn, says Orivon could not read which connections were switched off and that an answer holds for this time only, and has only Not now and Only this time. Step 3: the site is connected for this visit, and not at the next one. Steps 4 and 5: each says the wallet connections were not forgotten and names the step; neither says it is done. Step 6: the file is the same as the copy; after a restart without the lock the group Sign is still off for the site.
+  Failure:   The site connected without a question in step 1: the switch-off was taken as not set. A button that remembers the answer in step 2. A Delete or Clear data that says it is done in step 4 or 5, and the site connecting again after a restart: its records were never removed.
+  Evidence:  A screenshot of the question and of each result on each system, and the file before and after
+  Status:    open
+````
+
+````
+PT-FX-90-6  An update of a site whose integration the browser cannot read is held back without a question, and says so once, and a record whose bundle hash is in a new form still stops the files from moving, on Windows and macOS
+  Added:     2026-11-06, FX-90, branch wip/int-FX-90
+  Check:     With a record in grants.json that the browser cannot read and that names the bundle the site's integrations run from, the update check of the site asks nothing, the site's entry on the Integrations page says the update is held back, orivon://report has one entry for it, and the same holds when the record's bundle hash is not text; adding another integration of the site from other files is refused.
+  Why here:  The unit tests plan the update and the install over a temporary folder; only a real site that changes its files, on each system, shows that no question is drawn on each check, the line on the entry, the one report entry and the files on disk afterwards.
+  Setup:     The setup of PT-FX-90-3. For a second run, change the record's "bundleHash" to an object such as {"cid": "bafy"}.
+  Steps:     1. Start the browser and wait for the update check of the site, or press Check for updates, three times. 2. Open the site's entry on the Integrations page and read the Updates section. 3. Open orivon://report and read the entries for integrations. 4. Add another integration of the site. 5. Quit the browser and compare integrations/bundles and grants.json with their copies from before step 1.
+  Expected:  Step 1: no question is drawn. Step 2: the section says the update is held back because an integration this version cannot read runs the files now kept. Step 3: one entry for it, however many checks ran. Step 4: refused in the words of PT-FX-90-3. Step 5: the same files and the same grants.json.
+  Failure:   A question on any check, accepted and then refused: the person is asked again every time. No line on the entry and no report entry: nobody can tell why the site did not update. The files moved in the second run: a hash in a form this version does not read was taken as naming no files.
+  Evidence:  A screenshot of the entry and of the report on each system, and the listing of integrations/bundles before and after
+  Status:    open
+````

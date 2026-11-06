@@ -34,6 +34,7 @@ export type RefusalCode =
   | 'not-proven'
   | 'unreadable-entry'
   | 'too-many-rows'
+  | 'kept-bundle'
 
 export interface Refusal {
   readonly code: RefusalCode
@@ -84,6 +85,9 @@ export const unreadableEntry = (name: string): Refusal =>
 
 export const tooManyRows = (name: string): Refusal =>
   refusal('too-many-rows', `This browser holds as many integrations as Orivon keeps, so it does not add ${name}.`)
+
+export const keptBundle = (origin: string): Refusal =>
+  refusal('kept-bundle', `An integration of ${origin} that this version of Orivon cannot read runs another version of the site's files, so this version leaves the files as they are. They change once a version of Orivon that can read it is installed.`)
 
 export const noIntegrations = (origin: string): Refusal =>
   refusal('no-integrations', `${origin} does not offer any integrations.`)
