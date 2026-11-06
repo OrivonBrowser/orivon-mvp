@@ -6,7 +6,7 @@ import { compressedPublicKey, signSchnorr } from '../keys/secp256k1.js'
 import { decodeAddress, hash160, scriptKind, scriptOfKey, xOnlyOf } from '../btc/btc-address.js'
 import { signSimple } from '../btc/bip322.js'
 import { readMessagePayload } from '../btc/message-frame.js'
-import { btcPath, coinOf, ECDSA_SCHEME, KIND_OF_PURPOSE, parseBtcPath, sameAccount, SCHNORR_SCHEME, type BtcPath } from '../btc/btc-paths.js'
+import { btcPath, coinOf, ECDSA_SCHEME, KIND_OF_PURPOSE, parseBtcPath, readOwnIndexes, sameAccount, SCHNORR_SCHEME, type BtcPath } from '../btc/btc-paths.js'
 import { derivationsOf, readPsbt, viewInputs, type Derivation, type InputView } from '../btc/psbt-inspect.js'
 import { BTC_SWAP_REFUND, finishRefund, inspectSwapRefund, parseSwapRefundPath, payeeIsKey, readRefundPayee, refundDigest } from '../btc/swap-refund.js'
 import type { InspectedRefund } from '../btc/swap-refund.js'
@@ -71,14 +71,15 @@ function sighashAllowed (kind: 'p2wpkh' | 'p2tr', type: number | undefined): boo
 
 /**
  * Whether `entry` names a key of this seed that controls the input: its fingerprint is this seed's or zero (a filter),
- * its path is the receive or change key of the request's own index (the two scripts the sheet counts as the person's),
- * and the key derived at that path is the key the entry names and pays to the input's own script. Returns the private
- * key to sign with, or null.
+ * its path is the receive or change key of the request's own index (the two scripts the sheet counts as the person's) or
+ * the receive key of an index the request names in `refunds`, and the key derived at that path is the key the entry names
+ * and pays to the input's own script. Returns the private key to sign with, or null.
  */
-function ownKey (entry: Derivation, view: InputView, kind: 'p2wpkh' | 'p2tr', request: BtcPath, signer: BtcSigner): Uint8Array | null {
+function ownKey (entry: Derivation, view: InputView, kind: 'p2wpkh' | 'p2tr', request: BtcPath, refunds: ReadonlySet<number>, signer: BtcSigner): Uint8Array | null {
   if (entry.fingerprint !== 0 && entry.fingerprint !== signer.fingerprint) return null
   const parts = parseBtcPath(entry.path)
-  if (parts === null || !sameAccount(parts, request) || parts.index !== request.index || view.script === null) return null
+  if (parts === null || !sameAccount(parts, request) || view.script === null) return null
+  if (parts.index !== request.index && !(parts.chain === 0 && refunds.has(parts.index))) return null
   const key = signer.privateKeyAt(btcPath(parts))
   if (key === null) return null
   const publicKey = compressedPublicKey(key)
@@ -92,7 +93,9 @@ function ownKey (entry: Derivation, view: InputView, kind: 'p2wpkh' | 'p2tr', re
 function signPsbt (request: SignRequest, signer: BtcSigner): BtcSignResult {
   const tx = readPsbt(request.payload)
   const requested = parseBtcPath(request.path)
-  if (requested === null || !SCHEMES.has(request.scheme)) return refuse('path')
+  const named = readOwnIndexes(request.ownIndexes)
+  if (requested === null || !SCHEMES.has(request.scheme) || named === null) return refuse('path')
+  const refunds = new Set(named)
   const kind = KIND_OF_PURPOSE[requested.purpose]
   if (tx === null) return refuse('unreadable')
   // A script-path spend is the swap refund's alone: the keys of the Account's addresses sign by the key path, whatever leaf a PSBT carries.
@@ -110,7 +113,7 @@ function signPsbt (request: SignRequest, signer: BtcSigner): BtcSignResult {
       const input = tx.getInput(view.index)
       const origins = derivationsOf(input)
       for (const entry of kind === 'p2wpkh' ? origins.ecdsa : origins.taproot) {
-        const key = ownKey(entry, view, kind, requested, signer)
+        const key = ownKey(entry, view, kind, requested, refunds, signer)
         if (key === null) continue
         if (!sighashAllowed(kind, view.sighashType)) { key.fill(0); zeroAll(); return refuse('sighash') }
         if (view.proof !== 'previous-transaction' && !(kind === 'p2tr' && view.proof === 'taproot-commitment')) { key.fill(0); zeroAll(); return refuse('unproven') }
