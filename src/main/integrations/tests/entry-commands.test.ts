@@ -230,7 +230,7 @@ describe('a built-in survives every way a person has to remove an integration', 
     const before = service.entries().map((row) => row.id)
     const remove = (id: string) => removeInstalled({
       integrations: service,
-      bundles: { release: vi.fn(async () => {}) },
+      bundles: { release: vi.fn(async () => {}), holdsFiles: vi.fn(async () => false) },
       registry: { uninstall: vi.fn() },
       use: { forgetPrincipal: vi.fn(), forgetCodeEverywhere: vi.fn() },
       endHost: async () => {},

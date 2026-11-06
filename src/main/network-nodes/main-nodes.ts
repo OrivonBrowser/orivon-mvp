@@ -3,11 +3,11 @@
 
 import { net } from 'electron'
 import { BOLTZ_ENDPOINT } from '../../payments/clients/boltz.js'
-import { THORNODE_ENDPOINT } from '../../payments/clients/thornode.js'
+import { thornodeOperators } from '../../payments/clients/thornode-operators.js'
 import { esploraEndpoints } from '../../protocols/esplora/endpoints.js'
 import { onOwnNodeRouteMoved, ownDirectFetch, ownNodeEndpoint, ownRequestsSettled, ownRequestsTunnelled } from '../route/own-requests.js'
 import { nodesMayServeTunnelSites, nodesRunThroughTunnel } from '../verifier/node-route.js'
-import { boltzTestUrl, esploraTestUrls, thornodeTestUrl } from '../verifier/test-seam.js'
+import { boltzTestUrl, esploraTestUrls, thornodeTestUrls } from '../verifier/test-seam.js'
 import type { NodeSources } from './builtins.js'
 import { createNodeFetch } from './node-fetch.js'
 
@@ -24,7 +24,7 @@ export function mainNodeSources (): NodeSources {
     }),
     mayServeTunnelSite: nodesMayServeTunnelSites,
     esplora: esploraEndpoints(esploraTestUrls()),
-    thornode: thornodeTestUrl() ?? THORNODE_ENDPOINT,
+    thornode: thornodeOperators(thornodeTestUrls()),
     boltz: boltzTestUrl() ?? BOLTZ_ENDPOINT
   }
 }

@@ -144,7 +144,7 @@ export function createPaymentsServices (options: PaymentsOptions): PaymentsServi
     }
   }
   const refundAddress = refundAddressOf(options.readers)
-  const nonces = createNonceLedger()
+  const nonces = createNonceLedger(options.now)
   const direct = { now: options.now, testNetworks: options.testNetworks, receiptsProvable: options.receiptsProvable, portsFor, nonces }
   const swaps = {
     now: options.now,

@@ -4,7 +4,8 @@
 // Ethereum address, taken only from an answer the light client checked.
 
 import { PAYMENTS_PRINCIPAL } from '../../../broker/policy/principal.js'
-import type { DepositStatus, InboundAddress, OutTx, PlannedOutTx, SwapQuote } from '../../../payments/clients/thornode.js'
+import type { DepositStatus, OutTx, PlannedOutTx, SwapQuote } from '../../../payments/clients/thornode.js'
+import type { AgreedVault } from '../../../payments/clients/thornode-quorum.js'
 import { readSignedBitcoinTransaction } from '../../../wallet/btc/btc-signed.js'
 import { createRouterPorts, signFailed } from './router-ports.js'
 import type { RouterPortsDeps } from './router-ports.js'
@@ -74,7 +75,7 @@ function quoteOf (value: unknown): SwapQuote {
   }
 }
 
-function vaultOf (value: unknown): InboundAddress {
+function vaultOf (value: unknown): AgreedVault {
   const vault = body(value)
   return {
     chain: text(vault['chain']),
@@ -87,7 +88,8 @@ function vaultOf (value: unknown): InboundAddress {
     gasRate: optionalUnits(vault['gasRate']),
     gasRateUnits: optionalText(vault['gasRateUnits']),
     outboundFee: optionalUnits(vault['outboundFee']),
-    dustThreshold: optionalUnits(vault['dustThreshold'])
+    dustThreshold: optionalUnits(vault['dustThreshold']),
+    agreedBy: list(vault['agreedBy']).map(text)
   }
 }
 

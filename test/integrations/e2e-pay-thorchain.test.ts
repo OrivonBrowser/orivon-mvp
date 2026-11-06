@@ -1,10 +1,10 @@
-// A THORChain leg end to end, against the unchanged THORNode mock and, opt-in, against real chains. The executor and the facilitator run
+// A THORChain leg end to end, against the THORNode mock's two operators and, opt-in, against real chains. The executor and the facilitator run
 // over the real THORNode client talking HTTP to the mock; the chains are in memory for the unskipped spec, a Bitcoin regtest node for the
 // Bitcoin deposit and a Bitcoin payout, and anvil for the Ether and USDC deposits and the router's payout.
 // The mock's two addresses are not ones the browser can use (a vault that is no Bitcoin address, a router that is not the pinned one):
 // the unskipped spec first shows that both are refused, then answers the same requests with a real vault and the pinned router, as a
-// node that is behaving would. A vault that is well formed is taken on the node's word, and the spec does not claim otherwise: it shows
-// the refusal of a malformed vault and of a router that is not pinned.
+// node that is behaving would. A vault is deposited to only when both operators name it: the spec shows the refusal of a malformed vault, of
+// a router that is not pinned, and of two operators that name different vaults, a different router, or one that does not answer.
 // The devnet parts are opt-in and skipped, with the reason printed, unless ORIVON_DEVNETS=1 is set and Docker answers
 // (test/support/devnets/README.md).
 //
@@ -17,8 +17,8 @@ import { bytesToHex as viemHex, encodeFunctionData, parseAbi } from 'viem'
 import { privateKeyToAccount } from 'viem/accounts'
 import { BITCOIN_ASSET, ethereumAsset } from '../../src/payments/assets.js'
 import { checkQuotedLeg } from '../../src/payments/check-quote.js'
-import { createThornodeClient } from '../../src/payments/clients/thornode.js'
 import type { ThornodeFetch } from '../../src/payments/clients/thornode.js'
+import { createThornodeQuorum } from '../../src/payments/clients/thornode-quorum.js'
 import { createThorchainFacilitator } from '../../src/payments/facilitators/thorchain.js'
 import type { LegRequest } from '../../src/payments/types.js'
 import { confirmedLeg, LegError } from '../../src/main/payments/executors/executor.js'
@@ -83,7 +83,7 @@ afterAll(async () => {
 })
 
 /**
- * THORNode over HTTP through the real client, with the mock's addresses answered as `swaps` says and, in a request, the names in `asked`
+ * THORNode over HTTP through the real client, asked of the mock's two operators, with the mock's addresses answered as `swaps` says and, in a request, the names in `asked`
  * put in the place of the ones the mock prices (the mock offers Bitcoin against Ether only).
  */
 function thornodeOver (swaps: Readonly<Record<string, string>>, asked: Readonly<Record<string, string>> = {}): ThornodePort {
@@ -92,7 +92,7 @@ function thornodeOver (swaps: Readonly<Record<string, string>>, asked: Readonly<
     const text = Object.entries(swaps).reduce((body, [from, to]) => body.replaceAll(from, to), await response.text())
     return new Response(text, { status: response.status, headers: { 'content-type': 'application/json' } })
   }
-  const client = createThornodeClient({ fetch: swapped, endpoint: `http://127.0.0.1:${String(mock.port)}` })
+  const client = createThornodeQuorum({ fetch: swapped, operators: mock.urls.map((endpoint, at) => ({ operator: `operator-${String(at + 1)}`, endpoint })) })
   return {
     quote: async (request, stop) => await client.quote(request, stop === undefined ? {} : { signal: stop }),
     inboundAddresses: async (stop) => await client.inboundAddresses(stop === undefined ? {} : { signal: stop }),
@@ -223,6 +223,62 @@ it('refuses to sign a deposit when the node swaps the vault or the router since 
   expect(error).toBeInstanceOf(LegError)
   expect((error as LegError).kind).toBe('refused')
 })
+
+it('[app:pay-thorchain-needs-two-operators-on-the-vault] offers no route and signs nothing while the two operators name different vaults, a different router, or one does not answer, and goes on once they agree', async () => {
+  const [, second] = mock.operators
+  const facilitator = facilitatorOver(thornodeOver(REAL_NODE(MAINNET_VAULT)))
+  const request = { from: ETH, to: BITCOIN_ASSET, amount: 2_000_000n }
+  const eth = memoryEth()
+  const signs = { count: 0 }
+  const ports: ThorchainPorts = {
+    eth: eth.port,
+    btc: {} as BtcPort,
+    sign: { ethereum: async (transaction) => { signs.count += 1; return await signEth(transaction) }, bitcoin: async () => { throw new Error('signed') } },
+    thornode: thornodeOver(REAL_NODE(MAINNET_VAULT)),
+    buildDeposit: async () => { throw new Error('built') },
+    bitcoinTransaction: async () => null,
+    code: async () => new Uint8Array()
+  }
+  const run = createThorchainExecutor({ now: Date.now, receiptsProvable: () => true, portsFor: () => ports })
+  const leg = await confirm(facilitator, request, MAINNET_PAYEE, account.address)
+  const outcome = async (): Promise<string> => await run.start(leg, signal).then(() => 'signed', (caught: unknown) => caught instanceof LegError ? caught.kind : 'thrown')
+  try {
+    // The second operator names another Bitcoin vault, the chain the swap pays out on: no route is offered and a leg quoted earlier is not signed.
+    second.btcVault = MAINNET_PAYEE
+    expect(await facilitator.quote(request)).toEqual([])
+    expect(await outcome()).toBe('refused')
+    second.btcVault = undefined
+    // Another Ethereum vault, and another router: the chain the deposit goes to.
+    second.ethVault = '0x5555555555555555555555555555555555555555'
+    expect(await facilitator.quote(request), 'a different vault').toEqual([])
+    expect(await outcome(), 'a different vault').toBe('refused')
+    second.ethVault = undefined
+    second.router = '0x6666666666666666666666666666666666666666'
+    expect(await facilitator.quote(request), 'a different router').toEqual([])
+    expect(await outcome(), 'a different router').toBe('refused')
+    second.router = undefined
+    // One operator that is down (the leg is not started, to be asked again), and one that says the chain is halted.
+    second.down = true
+    expect(await facilitator.quote(request)).toEqual([])
+    expect(await outcome()).toBe('unavailable')
+    second.down = false
+    second.haltBitcoin = true
+    expect(await facilitator.quote(request)).toEqual([])
+    expect(await outcome(), 'a chain reported halted').toBe('refused')
+    second.haltBitcoin = false
+    expect(signs.count).toBe(0)
+    // They agree again: the same request is a route, and the leg is signed.
+    expect(await facilitator.quote(request)).toHaveLength(1)
+    expect((await run.start(leg, signal)).phase).toBe('signed')
+    expect(signs.count).toBe(1)
+  } finally {
+    second.btcVault = undefined
+    second.ethVault = undefined
+    second.router = undefined
+    second.down = false
+    second.haltBitcoin = false
+  }
+}, 120_000)
 
 // ---- a Bitcoin regtest node: the deposit and a payout
 
