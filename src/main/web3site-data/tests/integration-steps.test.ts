@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CodeGrantPlan } from '../../../broker/use-contracts.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { INTEGRATION_LIST_CODE } from '../../dashboard/dashboard-commands.js'
@@ -10,7 +10,9 @@ import type { ConnectionsOwed } from '../../integrations/connections-owed.js'
 import { deleteSiteData, permissionsStep } from '../delete-site-data.js'
 import type { DeletePlan, IntegrationRemoval, SetAsideDone } from '../delete-site-data.js'
 import { deleteStepsOf } from '../delete-plan.js'
-import { installBackedDeps, integrationSteps, namedLibraries, sharedLibrariesStep, sparedCopies } from '../integration-steps.js'
+import { setProblemNoter } from '../../diagnostics/problem-hook.js'
+import type { NewProblem } from '../../diagnostics/problem-notes.js'
+import { installBackedDeps, integrationSteps, namedLibraries, noteSparedByKeptRows, sharedLibrariesStep, sparedCopies } from '../integration-steps.js'
 
 // How a Delete spares what stays: the steps the runner builds for the integrations of a site, over fakes. A site added a score
 // and a dashboard (in use as the new tab), the person ticked some of them, and what the plan forgets per site must leave the others whole.
@@ -388,8 +390,31 @@ describe('what a Delete forgets of an integration whose row this build cannot re
     expect(forgetCodeFiles.mock.calls.map(([principal]) => principal)).toEqual([ORIGIN])
     expect(connections.forget).not.toHaveBeenCalled()
     expect(connections.forgetPrincipals).toHaveBeenCalledExactlyOnceWith([ORIGIN])
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining('cannot read'))
+    expect(warn).not.toHaveBeenCalled()
     warn.mockRestore()
+  })
+
+  describe('is noted for the report, once for each Delete of the site', () => {
+    const noted: NewProblem[] = []
+    beforeEach(() => { noted.length = 0; setProblemNoter((problem) => { noted.push(problem); return 'note' }) })
+    afterEach(() => { setProblemNoter(() => undefined) })
+
+    it('when the site holds a row this build cannot read, and not when it holds none', () => {
+      noteSparedByKeptRows({ holdsUnreadable: () => false }, ORIGIN)
+      noteSparedByKeptRows(undefined, ORIGIN)
+      expect(noted).toEqual([])
+      noteSparedByKeptRows({ holdsUnreadable: (origin) => origin === ORIGIN }, ORIGIN)
+      expect(noted).toEqual([{ area: 'integration', code: 'delete-spared', summary: 'A Delete left the libraries, shared copies, files and wallet choices of a site alone because an entry this version of Orivon cannot read may be theirs.', detail: ORIGIN }])
+    })
+
+    it('by the call that opens the Delete, not by its steps: the files and the wallet step say nothing of it each', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => {})
+      const { plan } = rig({ unread: { principals: [], unnamed: true } })
+      expect(await deleteSiteData(plan, ORIGIN)).toEqual({ ok: true, failed: [] })
+      expect(noted).toEqual([])
+      expect(console.warn).not.toHaveBeenCalled()
+      vi.restoreAllMocks()
+    })
   })
 
   it('does the same at every Delete of that site, so the site\'s own choices are never held by the row', async () => {

@@ -50,6 +50,7 @@ export const FACTS: DiagnosticsFacts = {
     { row: 'builtin:ethfs', type: 'data-gathering', filedBy: 'builtin', outcome: 'judged', lead: 1, level: 3, at: '2026-11-05T20:00:00Z' },
     { row: 'installed', type: 'catalogue', filedBy: 'declaration', outcome: 'no-score', at: '2026-11-05T20:00:01Z' }
   ],
+  loads: [{ namespace: '.eth', outcome: 'failed', ms: 6400, steps: [{ stage: 'name', by: 'ENS', state: 'done', ms: 800 }, { stage: 'content', by: "Orivon's IPFS node", state: 'failed', ms: 5600 }] }],
   crashes: [CRASH],
   problems: [PROBLEM, OTHER_PROBLEM]
 }

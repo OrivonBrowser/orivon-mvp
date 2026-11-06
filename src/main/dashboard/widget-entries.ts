@@ -10,7 +10,8 @@ import type { Loader } from '../../loader/index.js'
 import { formatOriginForDisplay } from '../consent/grant-prompt-origin.js'
 import type { DialogCaller } from '../consent/request-grant.js'
 import { setAsideFrees } from '../integrations/held-principal.js'
-import { privateWindow, unreadableEntry } from '../integrations/install-refusals.js'
+import { privateWindow, tooManyRows, unreadableEntry } from '../integrations/install-refusals.js'
+import { noteRefusedForKeptRows } from '../integrations/unread-problems.js'
 import type { AddOneReply } from '../integrations/install-entry-points.js'
 import type { IntegrationsService } from '../integrations/integrations-service.js'
 import type { QuestionResult, QuestionSpec } from '../shell/question/question-spec.js'
@@ -62,7 +63,7 @@ export function widgetQuestion (widget: IntegrationWidget, origin: string): Ques
 
 export interface WidgetAdderDeps {
   readonly loader: Pick<Loader, 'readManifest'>
-  readonly integrations: Pick<IntegrationsService, 'change' | 'entries' | 'privateSession' | 'holdsUnreadableId'> & Partial<Pick<IntegrationsService, 'keptHoldsAlone'>>
+  readonly integrations: Pick<IntegrationsService, 'change' | 'entries' | 'privateSession' | 'holdsUnreadableId' | 'roomForRows'> & Partial<Pick<IntegrationsService, 'keptHoldsAlone'>>
   readonly ask: (caller: DialogCaller | undefined, spec: QuestionSpec) => Promise<QuestionResult>
   readonly now: () => number
 }
@@ -73,6 +74,12 @@ export interface WidgetAdder {
 }
 
 const refused = (words: string): AddOneReply => ({ outcome: 'refused', words })
+
+/** A refusal that a row this build cannot read, or the rows it keeps, is the cause of: noted for the report as well as returned. */
+function keptRefusal (why: { readonly code: string, readonly words: string }): AddOneReply {
+  noteRefusedForKeptRows(why.code)
+  return refused(why.words)
+}
 
 export function createWidgetAdder (deps: WidgetAdderDeps): WidgetAdder {
   return {
@@ -85,11 +92,13 @@ export function createWidgetAdder (deps: WidgetAdderDeps): WidgetAdder {
       if (widget === undefined) return refused('This site does not bring that.')
       const id = `${read.canonicalOrigin}#${rowId}`
       if (deps.integrations.entries().some((entry) => entry.id === id)) return refused(`${widget.name} is already added.`)
-      if (deps.integrations.holdsUnreadableId(id)) return refused(unreadableEntry(widget.name, setAsideFrees(deps.integrations, id)).words)
+      if (deps.integrations.holdsUnreadableId(id)) return keptRefusal(unreadableEntry(widget.name, setAsideFrees(deps.integrations, id)))
+      if (deps.integrations.roomForRows() < 1) return keptRefusal(tooManyRows(widget.name))
       const answer = await deps.ask(caller, widgetQuestion(widget, read.canonicalOrigin))
       if (answer.response !== ADD) return { outcome: 'cancelled' }
       const added = deps.integrations.change((entries) => addWidget(entries, { origin: read.canonicalOrigin, widget, installedAt: deps.now() }))
-      return added.ok ? { outcome: 'installed' } : refused('Orivon could not add it.')
+      if (added.ok) return { outcome: 'installed' }
+      return added.reason === 'full' ? keptRefusal(tooManyRows(widget.name)) : refused('Orivon could not add it.')
     }
   }
 }

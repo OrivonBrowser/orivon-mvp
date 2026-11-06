@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { PaymentRules } from '../../../payments/rules.js'
 import { NO_RULES } from '../../../payments/rules.js'
 import type { Leg, Route } from '../../../payments/types.js'
-import { assetWords, brokenWords, legView, routeView, ruleLine, scoreWords, stepWords, timeWords } from '../payment-routes.js'
+import { assetWords, brokenWords, feeShortWords, legView, routeView, ruleLine, scoreWords, stepWords, timeWords } from '../payment-routes.js'
 import type { RouteWords } from '../payment-routes.js'
 
 const ETH = { code: 'ETH_0_1', asset: 'ETH' }
@@ -110,5 +110,26 @@ describe('the step over a signature', () => {
     expect(stepWords(legs, 1)).toBe('Step 2 of 2: sign the payment')
     expect(stepWords([leg()], 0)).toBeUndefined()
     expect(stepWords(legs, 5)).toBeUndefined()
+  })
+})
+
+describe('the words for ways left out for the network fee', () => {
+  const ETH = { code: 'ETH_0_1', asset: 'ETH' }
+  const USDC = { code: 'ETH_0_1', asset: 'USDC' }
+  const BTC = { code: 'BTC_0_1', asset: 'BTC' }
+
+  it('says nothing when no way was left out', () => {
+    expect(feeShortWords([], true)).toBeUndefined()
+    expect(feeShortWords([], false)).toBeUndefined()
+  })
+
+  it('names the asset a way starts from when it pays its own fee', () => {
+    expect(feeShortWords([{ asset: BTC, feeAsset: BTC }, { asset: ETH, feeAsset: ETH }], false)).toBe('Nothing you hold can pay this and its network fee right now. What you hold in BTC (Bitcoin), ETH (Ethereum) covers the amount but not the fee.')
+    expect(feeShortWords([{ asset: BTC, feeAsset: BTC }], true)).toBe('Not offered, because what you hold would not also cover the network fee: BTC (Bitcoin).')
+  })
+
+  it('names the asset the fee is paid in when it is not the one the way starts from', () => {
+    expect(feeShortWords([{ asset: USDC, feeAsset: ETH }], false)).toBe('Nothing you hold can pay this and its network fee right now. What you hold in USDC (Ethereum) covers the amount, but not the network fee, paid in ETH (Ethereum).')
+    expect(feeShortWords([{ asset: BTC, feeAsset: BTC }, { asset: USDC, feeAsset: ETH }], true)).toBe('Not offered, because what you hold would not also cover the network fee: BTC (Bitcoin); USDC (Ethereum), for which the network fee, paid in ETH (Ethereum), is not covered.')
   })
 })

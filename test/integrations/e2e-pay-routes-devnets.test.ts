@@ -228,7 +228,7 @@ describe('Bitcoin into Ether into the payee: a Bitcoin regtest, a THORNode and a
       code
     }
     const facilitators = [
-      createThorchainFacilitator({ now: Date.now, receiptsProvable: () => true, ethereumChain: async () => 1, bitcoinNetwork: 'regtest', code, thornode }),
+      createThorchainFacilitator({ now: Date.now, receiptsProvable: () => true, ethereumChain: async () => 1, ethereumFees: async () => await reads.eth.fees(signal), bitcoinFeeRate: async () => await wallet.btc.feeRate(signal), bitcoinNetwork: 'regtest', code, thornode }),
       createDirectTransferFacilitator({ now: Date.now, testNetworks: () => false, receiptsProvable: () => true, ethereumChain: async () => 1, ethereumFees: async () => await reads.eth.fees(signal), bitcoinFeeRate: async () => null })
     ]
     const nonces = createNonceLedger()
@@ -237,7 +237,8 @@ describe('Bitcoin into Ether into the payee: a Bitcoin regtest, a THORNode and a
       [DIRECT_TRANSFER_ID]: createDirectTransferExecutor({ now: Date.now, monotonic: () => performance.now(), testNetworks: () => false, receiptsProvable: () => true, portsFor: () => ports, nonces })
     }
     const ask: PaymentAsk = { unit: { symbol: 'ETH', decimals: 18 }, accepts: [{ asset: ETH, amount: '0.1' }] }
-    const routes = await plannedRoutes(ask, [{ asset: BITCOIN_ASSET, balance: 600_000n }], facilitators, [{ asset: BITCOIN_ASSET, decimals: 8 }, { asset: ETH, decimals: 18 }])
+    // The second leg's gas is paid in Ether the person already holds, so the holding is the Bitcoin and the account's Ether.
+    const routes = await plannedRoutes(ask, [{ asset: BITCOIN_ASSET, balance: 600_000n }, { asset: ETH, balance: 10n * WEI }], facilitators, [{ asset: BITCOIN_ASSET, decimals: 8 }, { asset: ETH, decimals: 18 }], async () => (await code(payee)).length > 0)
     const route = routes.find((candidate) => candidate.legs.length === 2)
     if (route === undefined) throw new Error(`the planner composed no route of two legs: ${JSON.stringify(routes.map((candidate) => candidate.legs.map((leg) => leg.facilitator)))}`)
     expect(route.legs.map((leg) => [leg.facilitator, leg.mechanism, leg.from.asset, leg.to.asset])).toEqual([[THORCHAIN_ID, 'swap', 'BTC', 'ETH'], [DIRECT_TRANSFER_ID, 'transfer', 'ETH', 'ETH']])

@@ -302,14 +302,21 @@ function itemOf (declaration: Integration, others: readonly Integration[], read:
   }
 }
 
-/** `items` with a refusal on each installable item whose rows would not fit among the `room` rows the registry has left, in the order of the plan. */
+/**
+ * `items` with a refusal on each installable item whose rows would not fit among the `room` rows the registry has left, in the order of the plan. A
+ * component and the libraries it links stand or fall together: a component without its library does not run, and a library without its component is
+ * never added alone, so when either does not fit, none of them is taken.
+ */
 function withRoomFor (items: readonly PlanItem[], room: number): PlanItem[] {
+  const together = (item: PlanItem): boolean => item.declaration.type === 'library' || effectiveHosting(item.declaration) === 'component'
   let used = 0
-  return items.map((item) => {
-    if (item.refusals.length > 0) return item
+  const over = items.map((item) => {
+    if (item.refusals.length > 0) return false
     used += item.entries.length
-    return used > room ? { ...item, refusals: [tooManyRows(item.declaration.name)] } : item
+    return used > room
   })
+  const groupOver = items.some((item, index) => together(item) && over[index] === true)
+  return items.map((item, index) => item.refusals.length === 0 && (over[index] === true || (groupOver && together(item))) ? { ...item, refusals: [tooManyRows(item.declaration.name)] } : item)
 }
 
 async function scoreOf (deps: InstallPlanDeps, origin: string): Promise<SofteningAnswer> {

@@ -44,7 +44,7 @@ import type { DeleteChoice, DeletePlan, DeleteRefusal, DeleteStep } from './dele
 import { createExporter } from './export-site.js'
 import { replaceFilesFolder } from './files-swap.js'
 import { copyImportFolder, walkImportFolder } from './import-folder.js'
-import { installBackedDeps, integrationSteps, namedLibraries, sharedLibrariesStep } from './integration-steps.js'
+import { installBackedDeps, integrationSteps, namedLibraries, noteSparedByKeptRows, sharedLibrariesStep } from './integration-steps.js'
 import { readSiteArchive } from './site-archive-reader.js'
 import { createImporter } from './import-site.js'
 import type { PermissionRow } from './import-site.js'
@@ -104,6 +104,7 @@ export function web3siteDataDomainFor (services: ShellServices, ctx: SubsystemCo
   const stepsFor = (choice: DeleteChoice, origin: string): DeleteStep[] => {
     // Bounded when the request arrives, to the libraries the site holds: a page cannot name one the browser did not show for it.
     const libraries = namedLibraries(ctx.integrations, origin, choice.libraries)
+    noteSparedByKeptRows(ctx.integrations, origin)
     const integration = integrationSteps({
       chosen: choice.integrations,
       integrations: () => ctx.integrations,

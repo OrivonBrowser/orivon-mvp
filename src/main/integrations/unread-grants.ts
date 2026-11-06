@@ -20,7 +20,7 @@ const FILE_KEYS: ReadonlySet<string> = new Set(['version', LIST_KEY])
 /** A record kept as the file had it. `position` is how many readable records stood before it. */
 export interface UnreadGrant {
   readonly text: string
-  /** The sites it names, by its origin and by the origin its principal gives, as written and as the registry spells a site. */
+  /** The sites it names, by its origin and by the origin its principal gives, as the registry spells a site and, when it differs, as written. A name that parses to no origin names no site. */
   readonly origins: readonly string[]
   /** The integration principals it names: its `principal` as written, and the one its origin and declaration id make. */
   readonly principals: readonly Principal[]
