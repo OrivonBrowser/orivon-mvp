@@ -1,11 +1,13 @@
 // What a request connected to, judged before its page is read. The fence of `target.ts` judges the addresses a name resolves to; the network stack then
 // resolves the name again for the request, and a name whose answer changes between the two (a record with no lifetime) can pass the first and connect to
 // this computer or a local network in the second. The browser reports the address each response came from, and this judges it with the same rule as the
-// fence: a response that came from anywhere but a public address is cancelled unread and the read is `unavailable`. Electron-free: what reports an
-// address, and which requests it can speak for, are handed in by `install-web-fetch.ts`.
+// fence: a response that came from anywhere but a public address is cancelled unread and the read is `unavailable`. A request that leaves by a proxy is
+// told by its road (`proxy-road.ts`): refused before it is sent when the proxy is inside, and otherwise judged as far as the proxy's own address allows.
+// Electron-free: what reports an address, and the road of a request, are handed in by `install-web-fetch.ts`.
 import { isPublicUnicast } from '../../../broker/policy/address.js'
 import type { OwnFetch } from '../../route/own-requests.js'
 import type { ReadOutcome } from './fetch-record.js'
+import type { ReadRoad } from './proxy-road.js'
 
 /** How long a response waits for the browser to say where it came from, before it is taken as not said. */
 const OBSERVE_MS = 3_000
@@ -112,24 +114,52 @@ export class ConnectedInside extends Error {
   }
 }
 
+/** The read is refused because the proxy it would leave by is on this computer or a local network: raised before any request is made. */
+export class ProxyInside extends Error {
+  readonly outcome = 'proxy' as const
+  constructor () {
+    super('proxy')
+    this.name = 'ProxyInside'
+  }
+}
+
 export interface ConnectionCheck {
   readonly ledger: ConnectLedger
   /**
-   * Whether the connection of the response is the page's own: false when the request left for a tunnel's front or a proxy, which is the address the
-   * browser connected to and which resolves the name at its far end, so no address of the page's server is there to judge.
+   * The road the request for `url` leaves by, asked once before it is sent. `server`: the response's address is the page's own and is judged. `proxied`: it is a
+   * proxy's on a public host, so only a response from an inside address is refused. `unjudged`: a tunnel's front, whose far end resolves the name. `inside-proxy`:
+   * the request is not sent.
    */
-  readonly applies: (url: string) => Promise<boolean>
+  readonly road: (url: string) => Promise<ReadRoad>
 }
 
-/** `send`, with each response judged by the address it came from before it is handed on; a response that came from inside is cancelled and raises `ConnectedInside`. */
-export function connectionChecked (send: OwnFetch, { ledger, applies }: ConnectionCheck): OwnFetch {
+/** `pending`, or the reason `signal` fired when it fires first. */
+async function until<T> (pending: Promise<T>, signal: AbortSignal | undefined): Promise<T> {
+  if (signal === undefined) return await pending
+  if (signal.aborted) throw signal.reason
+  let leave: (() => void) | undefined
+  const left = new Promise<never>((_resolve, reject) => {
+    leave = () => { reject(signal.reason) }
+    signal.addEventListener('abort', leave, { once: true })
+  })
+  try {
+    return await Promise.race([pending, left])
+  } finally {
+    if (leave !== undefined) signal.removeEventListener('abort', leave)
+  }
+}
+
+/** `send`, with each response judged by the address it came from before it is handed on; a response that came from inside is cancelled and raises `ConnectedInside`, and a proxy inside raises `ProxyInside` with nothing sent. */
+export function connectionChecked (send: OwnFetch, { ledger, road }: ConnectionCheck): OwnFetch {
   return async (url, init) => {
+    const leaves = await until(road(url), init?.signal ?? undefined)
+    if (leaves === 'inside-proxy') throw new ProxyInside()
     const watch = ledger.watch(url)
     try {
       const response = await send(url, init)
-      if (!await applies(url)) return response
+      if (leaves === 'unjudged') return response
       const verdict = await watch.verdict(init?.signal ?? undefined)
-      if (verdict.kind === 'public') return response
+      if (verdict.kind === 'public' || (leaves === 'proxied' && verdict.kind === 'unobserved')) return response
       await response.body?.cancel().catch(() => undefined)
       throw new ConnectedInside(verdict.kind === 'inside' ? 'connected-inside' : 'unobserved')
     } finally {
