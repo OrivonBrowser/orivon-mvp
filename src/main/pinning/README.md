@@ -10,8 +10,12 @@ after the person said yes to publishing that folder and the announce succeeded.
 | `pin-wire.ts` | The API as one service speaks it over an injected `fetch`: check the address and token, list the pins of content ids, add, remove. Every answer is read for its shape, capped in size, and ends in a value or a failure kind with fixed words; the service's text reaches the person only as a plain error code or the cut detail of a failed pin |
 | `pinning-connection.ts` | The one connection: address, optional gateway address and token, as a single sealed record in the credential vault. The view for the settings page names the host, never the token |
 | `gateway-check.ts` | Whether the service's gateway serves the folder's first block and whether its SHA-256 is the one the content id names |
-| `pinning-service.ts` | `keep`, `release`, `states`: the three acts, each ending in a word and never a throw |
+| `pinning-service.ts` | `keep`, `release`, `releaseMany`, `states`: the acts, each ending in a word and never a throw |
+| `pinning-setup.ts` | Connect (shape checks, then one request to the service to see whether it takes the token, then keep) and forget; the replies carry a host name or a reason, never the token |
+| `pinning-domain.ts` | What the Settings page may ask: `view`, `connect`, `forget` |
 | `pinning-stats.ts` | What the report and the log say: counts by outcome and fixed words |
+| `release-hook.ts` | How Delete asks the service to let go of the folders a site kept, without importing the service |
+| `install-pinning.ts` | Builds the process's service and setup over the profile's credential file and the browser's own routes; the one file here that imports `electron` |
 
 ## What `pinned` means
 
@@ -30,6 +34,13 @@ page learns `service` as a host name and each folder's state as a word.
 
 A hosted service goes through the network stack the person's proxy and certificate settings apply to; a service on this computer or a home network (`local`)
 goes direct, as the connection check allows only that for plain `http`.
+
+## Which acts, and when
+
+`keep` is asked after a folder is announced and never before: the announcer calls it once `provide` has succeeded, for a service the sheet named. `releaseMany` is
+asked when a site is deleted (for the folders it kept) and `release` when the page stops announcing a folder. `states` is what `published()` reads. A service that
+refuses a `keep` is remembered, in words, until the next ask, so the folder reads `failed` with the service's reason rather than as never asked. Delete reports a
+service it could not ask or that refused, since the copy there stays until the person removes it at the service.
 
 **Tied to Electron?** Only `install-pinning.ts`. The rest is durable: it takes a `fetch`, the vault, the log and a clock, so a test hands it fakes or the
 fixture service in `test/apps/pinning-service/`.

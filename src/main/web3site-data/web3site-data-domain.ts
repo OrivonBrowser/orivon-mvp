@@ -23,6 +23,21 @@ export interface ProvidedLibrary {
   readonly name: string
 }
 
+/** A folder the site published from this computer, as the panel words it: the short form of its content id, whether it is announced and what the pinning service holds of it. */
+export interface PublishedFolder {
+  readonly folder: string
+  readonly announced: 'no' | 'pending' | 'yes'
+  /** `none`: no service is set, or it holds nothing of this folder and was not refused; `unknown`: the service could not be asked, and `reason` says why. */
+  readonly pin: 'none' | 'queued' | 'pinning' | 'pinned' | 'failed' | 'unknown'
+  readonly reason?: string
+}
+
+/** What the site published from this computer, and the host of the pinning service a copy is kept at, when one is set. */
+export interface PublishedStatus {
+  readonly service?: string
+  readonly folders: readonly PublishedFolder[]
+}
+
 export interface SiteDataStatus {
   readonly busy: SiteBusy
   readonly filesFolder: FilesFolderState
@@ -33,6 +48,8 @@ export interface SiteDataStatus {
   readonly providedExtensions: readonly ProvidedItem[]
   /** The libraries the site added: no item of their own, they go with the last of its integrations. The question names them, and the Delete releases only the ones it named. */
   readonly libraries: readonly ProvidedLibrary[]
+  /** The folders the site published from this computer; absent when it published none, or from an older answer. */
+  readonly published?: PublishedStatus
 }
 
 export type OpenFolderReply = { readonly ok: true } | { readonly ok: false, readonly reason: string }
