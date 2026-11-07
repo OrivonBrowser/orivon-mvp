@@ -70,14 +70,14 @@ describe('a change of the contenthash of a name this browser knows', () => {
     const facts = line(call(NAME, hashOf(IPFS)), context({ published: [IPFS.replace('bafybei', 'bafybez')] }))
     expect(row(facts, 'New')).toBe(IPFS)
     expect(row(facts, 'Published here')).toBeUndefined()
-    expect(facts).toContain('Warning: This address was not published from this browser for this site')
+    expect(facts).toContain('Warning: Not published here for this site')
   })
 
   it('warns, without refusing, that a value this browser did not publish is not one', () => {
     for (const address of [IPFS, `ipns://${OTHER_KEY}`, `bzz://${'cd'.repeat(32)}`]) {
       const facts = line(call(NAME, hashOf(address)), context())
       expect(row(facts, 'Published here'), address).toBeUndefined()
-      expect(facts, address).toMatch(/Warning: This address was not published from this browser for this site: make sure you control it/)
+      expect(facts, address).toMatch(/Warning: Not published here for this site: make sure you control it/)
       expect(readEthPayload(payload(call(NAME, hashOf(address))), context())?.severe).toBeUndefined()
     }
   })
@@ -90,7 +90,7 @@ describe('a change of the contenthash of a name this browser knows', () => {
   it('says a published address is not one when the list holds none', () => {
     const facts = line(call(NAME, hashOf(`ipns://${KEY}`)), context({ published: [] }))
     expect(row(facts, 'Published here')).toBeUndefined()
-    expect(facts).toContain('Warning: This address was not published from this browser')
+    expect(facts).toContain('Warning: Not published here')
   })
 
   it('says what a name pointed at before when it pointed nowhere, and when that was not checked by the node', () => {
@@ -137,7 +137,7 @@ describe('a change of the contenthash of a name this browser knows', () => {
     const screening = screenPayload({ payloadType: 'eth-transaction', payload: payload(data), origin: 'https://site.example' })
     expect(screening.risk).toBe('high')
     const facts = factsFromLine(line(data, context()), 'parts')
-    expect(facts.chips.map((chip) => chip.text).join(' ')).toContain('This address was not published from this browser for this site')
+    expect(facts.chips.map((chip) => chip.text).join(' ')).toContain('Not published here for this site')
     expect(facts.rows.map((one) => one.label)).toEqual(expect.arrayContaining(['Name', 'Now', 'New', 'Fee', 'Resolver', 'Network']))
   })
 })

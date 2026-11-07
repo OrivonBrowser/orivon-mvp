@@ -81,7 +81,7 @@ export function readNameRecordCall (contract: string, chainId: bigint, data: Uin
       kind: 'contract-call', contract,
       headline: 'Change where a name points, which name the browser cannot tell',
       rows: [{ label: 'New', value: next.text }, fee, { label: 'Node', value: `0x${bytesToHex(call.node)}` }, resolver, network],
-      warnings: ['The browser cannot tell which name this changes, or whether this contract is its resolver']
+      warnings: ['The browser cannot tell which name this changes']
     }
   }
   const before = wordsOf(context.previous).text
@@ -90,7 +90,7 @@ export function readNameRecordCall (contract: string, chainId: bigint, data: Uin
   const warnings: string[] = []
   if (call.value.length === 0) warnings.push('This removes where the name points')
   else if (address === null) warnings.push('The browser cannot read the new value')
-  else if (!published) warnings.push('This address was not published from this browser for this site: make sure you control it')
+  else if (!published) warnings.push('Not published here for this site: make sure you control it')
   const rows: FactRow[] = [
     { label: 'Name', value: visible(context.name) },
     { label: 'Now', value: context.previousProven ? before : `${before} (not verified)` },

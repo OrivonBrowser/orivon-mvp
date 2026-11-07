@@ -1,6 +1,7 @@
 // Builds the change of a name's record the process runs over the standards, the light client's reads, the announcer and the wallet's book, and hands the
 // report the reader of what it did.
 import { setNameChangeReader } from '../diagnostics/name-change-hook.js'
+import { exposeNameChangesForTests } from '../dev/dev-name-changes.js'
 import type { Announcer } from '../announce/announcer.js'
 import { createEthProvenRead } from '../standards/builtin-providers/eth-net.js'
 import type { BuiltinVerifier } from '../standards/builtin-providers/environment.js'
@@ -35,6 +36,7 @@ function wait (ms: number, signal: AbortSignal): Promise<void> {
 export function installNameRecords ({ callInternal, verifier, announcer, now, log = (line) => { console.log(line) } }: NameRecordsInputs): NameRecords {
   const stats = new NameChangeStats(log)
   setNameChangeReader(() => stats.reading())
+  exposeNameChangesForTests()
   return createNameRecords({
     callInternal,
     provenRead: createEthProvenRead(verifier),

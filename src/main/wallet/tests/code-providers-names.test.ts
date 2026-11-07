@@ -5,6 +5,7 @@ import { namehash } from 'viem/ens'
 import { describe, expect, it } from 'vitest'
 import { NAMES_PRINCIPAL, PAYMENTS_PRINCIPAL } from '../../../broker/policy/principal.js'
 import { encodeContenthash } from '../../../protocols/ens/contenthash-encode.js'
+import { MAX_CHIP } from '../../shell/confirm-sheet/confirm-spec.js'
 import { createNameChangeBook } from '../name-change-book.js'
 import { codeOf, ETH_ADDRESS_0, INTEGRATION, SITE, walletFixture } from './wallet-fixture.js'
 import type { WalletFixture } from './wallet-fixture.js'
@@ -46,8 +47,11 @@ describe('a name change signing through the wallet', () => {
     const facts = JSON.stringify(fixture.sheets[0]?.spec.facts)
     expect(facts).toContain('site.eth')
     expect(facts).toContain('Now')
-    expect(facts).toContain('This address was not published from this browser for this site')
+    expect(facts).toContain('Not published here for this site')
     expect(facts).toContain(`ipns://${KEY}`)
+    // The sheet cuts a chip at its limit with an ellipsis, so a warning longer than that would reach the person unfinished.
+    expect(fixture.sheets[0]?.spec.facts.chips.length).toBeGreaterThan(0)
+    for (const chip of fixture.sheets[0]?.spec.facts.chips ?? []) expect(chip.text.length).toBeLessThanOrEqual(MAX_CHIP)
     expect(fixture.log.recent()[0]).toMatchObject({ principal: SITE, outcome: 'signed' })
     expect(await fixture.router.callInternal(NAMES_PRINCIPAL, 'ETH_0_1', 'getAddresses', [], { onBehalfOf: SITE, sender: 4 })).toEqual([ETH_ADDRESS_0])
   })
@@ -107,6 +111,7 @@ describe('a name change signing through the wallet', () => {
     for (const sheet of fixture.sheets) {
       expect(JSON.stringify(sheet.spec.facts)).not.toContain('site.eth')
       expect(JSON.stringify(sheet.spec.facts)).toContain('The browser cannot tell which name this changes')
+      for (const chip of sheet.spec.facts.chips) expect(chip.text.length).toBeLessThanOrEqual(MAX_CHIP)
     }
   })
 

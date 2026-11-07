@@ -91,6 +91,25 @@ The groups were built after this draft. These are the places the build showed th
   pinned an announce is answered `unavailable`.
 - An announce cannot be proven against a real relay or a real second node from this repository's test suite, which publishes
   to no network; a fixture node and a shared fixture network stand in, and the live path is a practice test.
+- `setRecord` moves the `contenthash` record only, to an `ipfs://`, `ipns://` or `bzz://` address; a text record, another
+  namespace's resolver, a registration and a renewal are not in this group. Its answer is a value for every ending that is not
+  a failure of the browser's: `sent`, `seen`, `declined`, `not-manager`, `no-resolver` and `failed`.
+- The browser judges a name before it asks the wallet: the resolver from the registry, and whether the main address may
+  change the record by the resolver's own `isAuthorised` (an owner, a wrapped owner or an approved account), told from a
+  stranger by the call simulated from the account. A name it cannot judge is `unavailable` in one of three fixed sentences,
+  which the router passes on as a closed set, since it fixes one wording per code. A name owned by an address other than the
+  main one is `not-manager`: the change is signed as the main address, with no chooser.
+- The wallet draws its own sheet for the transaction. The browser holds the change it built, keyed by the site, the resolver
+  and the exact data, and the decoder reads the name, the value held and the new value from the transaction's own bytes, using
+  the held context only when the bytes prove it fits. The caller is an internal one, `internal:names`, which the wallet answers
+  for `getAddresses` and for a held change alone. A confirmation chip is cut at 60 characters, so the warning for an address
+  this browser did not publish for the site is short: "Not published here for this site: make sure you control it".
+- After the send the answer waits, for the time the call has, for a receipt in a block the light client verified and for the
+  name to read the new value from a block at or after it, drops the cached resolution of the name, and then says `seen` with
+  the block and whether it was proven. A fixture chain is never proven, so the end-to-end tests cannot show `proven: true`; a
+  change of a real name is a practice test.
+- When a Swarm feed is published by the browser, its manifest is an address published here for the same caller; until then the
+  warning shows for a `bzz://` value.
 
 ## Reversibility
 
