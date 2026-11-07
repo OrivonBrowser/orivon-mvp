@@ -1,5 +1,6 @@
 // A Bitcoin send that was tried and that no node shows yet can be let go by the person while its payment goes on: Dismiss is offered from the first send, the site is told the payment
 // failed, and the refusal of a later payment that names Dismiss is true. A refusal of a check keeps a record and says why in the log, and the lines of the log name the payment.
+import { chmodSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { LegError, UnresolvedSendError } from '../executors/executor.js'
 import type { LegState } from '../executors/executor.js'
@@ -33,9 +34,48 @@ describe('a payment whose Bitcoin send was tried and that no node shows', () => 
     expect(run.runner.view().items[0]).toMatchObject({ status: 'active', actions: ['dismiss'], dismissRisk: SEND_DISMISS_RISK })
     expect(run.runner.dismiss(ID)).toBe(true)
     expect(run.executor.released.map((state) => state.txid)).toEqual([TXID])
+    expect(run.executor.dismissed).toEqual(run.executor.released)
     expect(run.file().payments).toEqual([])
     expect(run.runner.view().items).toEqual([])
     run.runner.stop()
+  })
+
+  it('stops the step that waits on a node when it is dismissed: the step is let go again when it answers, and nothing of it is kept', async () => {
+    let open: () => void = () => {}
+    const answer = new Promise<void>((resolve) => { open = resolve })
+    let reach: () => void = () => {}
+    const reached = new Promise<void>((resolve) => { reach = resolve })
+    const run = launch([live()], {})
+    let given: AbortSignal | undefined
+    run.executor.advance = async (state, signal) => {
+      run.executor.advanced.push(state)
+      given = signal
+      reach()
+      await answer
+      return { ...state, phase: 'broadcast', broadcastAt: NOW + 1 }
+    }
+    run.runner.resume()
+    await reached
+    expect(given?.aborted).toBe(false)
+    expect(run.runner.dismiss(ID)).toBe(true)
+    expect(given?.aborted).toBe(true)
+    open()
+    await run.runner.settled()
+    expect(run.executor.advanced).toHaveLength(1)
+    expect(run.executor.released.map((state) => state.broadcastAt)).toEqual([NOW, NOW + 1])
+    expect(run.file().payments).toEqual([])
+    expect(run.runner.view().items).toEqual([])
+  })
+
+  it('logs the reason when a step is refused, without anything that could trace the payment, and ends the payment with a record', async () => {
+    const run = launch([live()], { advance: () => { throw new LegError('refused', `the signed transaction is not the one that was sent (${TXID})`) } })
+    run.runner.resume()
+    await run.runner.settled()
+    expect(run.logs).toContain(`[payments] payment ${ID}: a check refused it: the signed transaction is not the one that was sent ((left out))`)
+    expect(run.logs.join('\n')).not.toContain(TXID)
+    expect(run.executor.released.map((state) => state.txid)).toEqual([TXID])
+    expect(run.executor.dismissed).toEqual([])
+    expect(run.runner.problems()).toMatchObject([{ reason: 'check-failed' }])
   })
 
   it('tells the site the payment failed when it is dismissed', async () => {
@@ -49,6 +89,83 @@ describe('a payment whose Bitcoin send was tried and that no node shows', () => 
     expect(await begun.outcome).toBe('failed')
     expect(await begun.txid).toBeUndefined()
     run.runner.stop()
+  })
+
+  it('does nothing when the disk refuses the file without the payment: the payment, its hold and its site stay as they were, and the file still holds it', async () => {
+    if (process.platform === 'win32' || process.getuid?.() === 0) return
+    const wait = standing()
+    const run = launch([], { held: () => tried({ executor: 'fake' }), advance: (state) => state }, { delay: wait.delay })
+    const begun = run.runner.begin(planOf([legOf(true)]))
+    if (!begun.ok) throw new Error('the payment was not begun')
+    let told: string | undefined
+    void begun.outcome.then((outcome) => { told = outcome })
+    await wait.reached
+    const before = run.file()
+    chmodSync(run.dir, 0o500)
+    try {
+      expect(run.runner.dismiss(begun.id)).toBe(false)
+    } finally {
+      chmodSync(run.dir, 0o700)
+    }
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(told).toBeUndefined()
+    expect(run.executor.released).toEqual([])
+    expect(run.runner.view().items).toHaveLength(1)
+    expect(run.runner.view().items[0]).toMatchObject({ status: 'active', actions: ['dismiss'] })
+    expect(run.file()).toEqual(before)
+    expect(run.logs.join('\n')).toContain(`[payments] payment ${begun.id}: Dismiss did nothing, because the file could not be saved`)
+    // The disk takes the write again: the same Dismiss goes through, and the site is told then.
+    expect(run.runner.dismiss(begun.id)).toBe(true)
+    expect(await begun.outcome).toBe('failed')
+    expect(run.executor.released).toHaveLength(1)
+    expect(run.executor.dismissed).toHaveLength(1)
+    expect(run.file().payments).toEqual([])
+    run.runner.stop()
+  })
+
+  it.each([
+    ['a send a node now shows', 'confirming', 'dismissed while a step found its send shown'],
+    ['a payment that is done', 'done', 'dismissed while a step found its send shown'],
+    ['a lockup that is mined and whose refund is due', 'refund-pending', 'dismissed while a step found its refund due']
+  ] as const)('says in the log that a step which outlasted the Dismiss found %s, and lets the step go', async (_name, phase, words) => {
+    const run = launch([live()], {})
+    let open: () => void = () => {}
+    const answer = new Promise<void>((resolve) => { open = resolve })
+    let reach: () => void = () => {}
+    const reached = new Promise<void>((resolve) => { reach = resolve })
+    run.executor.advance = async (state) => {
+      reach()
+      await answer
+      return { ...state, phase }
+    }
+    run.runner.resume()
+    await reached
+    expect(run.runner.dismiss(ID)).toBe(true)
+    open()
+    await run.runner.settled()
+    expect(run.logs).toContain(`[payments] payment ${ID}: ${words}`)
+    expect(run.executor.released.map((state) => state.phase)).toEqual(['signed', phase])
+    expect(run.executor.dismissed).toEqual(run.executor.released)
+    expect(run.file().payments).toEqual([])
+  })
+
+  it('logs nothing of the kind when the step that outlasted the Dismiss found nothing new', async () => {
+    const run = launch([live()], {})
+    let open: () => void = () => {}
+    const answer = new Promise<void>((resolve) => { open = resolve })
+    let reach: () => void = () => {}
+    const reached = new Promise<void>((resolve) => { reach = resolve })
+    run.executor.advance = async (state) => {
+      reach()
+      await answer
+      return { ...state, phase: 'broadcast' }
+    }
+    run.runner.resume()
+    await reached
+    expect(run.runner.dismiss(ID)).toBe(true)
+    open()
+    await run.runner.settled()
+    expect(run.logs.filter((line) => /dismissed while a step/.test(line))).toEqual([])
   })
 
   it.each([

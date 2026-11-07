@@ -91,6 +91,19 @@ describe('the watch of a lockup that was given up, driven by the runner', () => 
     expect(logs.join('\n')).not.toMatch(/keeps watching/)
   })
 
+  it('tells the executor of a leg the watch reopened, and of one it ended after a refund took its coins back, so that the coins they spent are known to be spent', async () => {
+    const reopened = launch([paymentWith(watchedHeld())], { watch: (state) => moved(state), refund: () => { throw new LegError('declined', 'no') } })
+    reopened.runner.resume()
+    await reopened.runner.settled()
+    expect(reopened.executor.adopted.at(-1)).toMatchObject({ phase: 'refund-pending' })
+    expect(reopened.executor.adopted).toHaveLength(2)
+    const refunded = launch([paymentWith(watchedHeld())], { watch: (state) => endedAs(state, 'lockup-refunded') })
+    refunded.runner.resume()
+    await refunded.runner.settled()
+    expect(refunded.executor.adopted.at(-1)).toMatchObject({ phase: 'failed', ending: 'lockup-refunded' })
+    expect(refunded.executor.adopted).toHaveLength(2)
+  })
+
   it('does not watch a failed leg that was not given up as a watched lockup', async () => {
     const other = bitcoinHeld({ failure: 'the network did not accept the payment' })
     const { runner, executor } = launch([paymentWith(other)], { watch: (state) => state })

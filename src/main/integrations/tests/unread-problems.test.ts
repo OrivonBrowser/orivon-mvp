@@ -7,6 +7,7 @@ import { add } from '../../../integrations/registry-edit.js'
 import { MAX_ROWS } from '../entry-codec.js'
 import { createIntegrationsService } from '../integrations-service.js'
 import { RegistryStore } from '../registry-store.js'
+import { noteDeleteSpared, noteRefusedAdd } from '../unread-problems.js'
 import { ORIGIN, createRig, searchDeclaration } from './install-rig.js'
 import type { Rig } from './install-rig.js'
 import { OTHER_ORIGIN, installed as installedRow, profile, widgetRows } from './support.js'
@@ -77,5 +78,16 @@ describe('the rows of installed.json this build cannot read', () => {
     noted.length = 0
     expect(filled.change((rows) => add(rows, installedRow(searchDeclaration(), 'search', ORIGIN)))).toEqual({ ok: false, reason: 'full' })
     expect(codes()).toEqual(['too-many-rows'])
+  })
+})
+
+describe('an integration not updated for the entry that holds its id', () => {
+  it('is noted under the code of an update, and a Delete that spared for entries past the cap under one of its own', () => {
+    noteRefusedAdd('update-unreadable-entry')
+    noteDeleteSpared('https://site.example', true)
+    expect(noted).toEqual([
+      { area: 'integration', code: 'update-unreadable-entry', summary: 'An integration was not updated because this version of Orivon holds an entry for it that it cannot read.' },
+      { area: 'integration', code: 'delete-spared-past-cap', summary: 'A Delete left the libraries, shared copies, files and wallet choices of a site alone because an older entry past the most this version of Orivon reads may be theirs.', detail: 'https://site.example' }
+    ])
   })
 })

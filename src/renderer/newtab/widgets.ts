@@ -1,5 +1,5 @@
 import { path, svg } from '../icons.js'
-import { bodyHeight, boxOf, cellStep, NO_WIDGETS, readPlacement, readWidgets, spansBothColumns } from './widgets-model.js'
+import { bodyHeight, boxOf, cellStep, movesOf, NO_WIDGETS, readPlacement, readWidgets, spansBothColumns } from './widgets-model.js'
 import type { Box, WidgetInfo, WidgetList } from './widgets-model.js'
 
 // The "Widgets" row: a cell for each widget the person added, each with a header (the widget, its site, a menu) and an empty place
@@ -103,7 +103,8 @@ function makeSlot (info: WidgetInfo): Slot {
 }
 
 /** Fits a cell to what main last said of its widget and of the list. */
-function refit (slot: Slot, info: WidgetInfo, editable: boolean, first: boolean, last: boolean): void {
+function refit (slot: Slot, info: WidgetInfo, list: WidgetList, index: number): void {
+  const { editable } = list
   slot.info = info
   slot.title.textContent = info.name
   slot.origin.textContent = info.origin
@@ -112,8 +113,11 @@ function refit (slot: Slot, info: WidgetInfo, editable: boolean, first: boolean,
   slot.menuButton.title = `${info.name} menu`
   slot.menuButton.hidden = !editable
   if (!editable) closeMenu(slot, false)
-  slot.up.disabled = first
-  slot.down.disabled = last
+  const moves = movesOf(list, index)
+  slot.up.disabled = !moves.up
+  slot.down.disabled = !moves.down
+  // A move that main will not take says why, where the person would press it.
+  for (const button of [slot.up, slot.down]) button.title = moves.why ?? ''
   slot.cell.classList.toggle('wide', spansBothColumns(info))
   slot.body.style.height = `${String(bodyHeight(info))}px`
 }
@@ -217,7 +221,7 @@ export async function startWidgets (shell: WidgetsShell, parts: WidgetsParts, af
     }
     const cells = list.widgets.map((info, index) => {
       const slot = slots.get(info.id) ?? connect(makeSlot(info))
-      refit(slot, info, list.editable, index === 0, index === list.widgets.length - 1)
+      refit(slot, info, list, index)
       return slot.cell
     })
     // Moved only when the order changed: taking a cell out of the page costs it the keyboard.

@@ -18,7 +18,7 @@ describe('isHostReplyValue for a name\'s records', () => {
   it('accepts an answer with a default, with none, and with records of every listed type', () => {
     expect(valid(answer)).toBe(true)
     expect(valid({ ...answer, ownerDefault: null, records: [], provenance: { by: 'Orivon', proven: false } })).toBe(true)
-    const types = ['ipfs', 'bzz', 'arw', 'magnet', 'https', 'http', 'ddoc']
+    const types = ['ipfs', 'bzz', 'arw', 'magnet', 'ethfs', 'https', 'http', 'ddoc']
     expect(valid({ ...answer, records: types.map((type) => ({ type, value: 'x' })) })).toBe(true)
   })
 

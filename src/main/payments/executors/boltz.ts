@@ -206,9 +206,11 @@ export function createBoltzExecutor (deps: BoltzExecutorDeps): LegExecutor {
     return { ...rest, phase: 'done', preimage: bytesToHex(preimage), delivered: kept.record.invoiceSats.toString() }
   }
 
+  const settleKept = (to: string): void => { const kept = keptAt(to); if (kept !== null) deps.swaps.settle(kept.record.id) } // a lockup the runner lets go is no longer refunded: see README.md's Design notes
+
   async function advance (state: LegState, signal: AbortSignal): Promise<LegState> {
     const next = await step(state, signal)
-    unresolved.track(next, sendRecorded(next, graces))
+    unresolved.track(next, sendRecorded(next, graces), signal)
     return next
   }
 
@@ -490,7 +492,7 @@ export function createBoltzExecutor (deps: BoltzExecutorDeps): LegExecutor {
     start,
     advance,
     adopt: (state) => { if (state.executor === BOLTZ_EXECUTOR_ID) unresolved.track(state, sendRecorded(state, graces)) },
-    release: (state) => { if (state.executor === BOLTZ_EXECUTOR_ID) unresolved.forget(state.txid) },
+    release: (state, dismissed) => { if (state.executor === BOLTZ_EXECUTOR_ID) { unresolved.forget(state.txid); if (dismissed === true || !sendRecorded(state, graces)) settleKept(state.expected.to) } },
     abandon,
     refund,
     watch: createLockupWatch({ portsFor: deps.portsFor, settle: (id) => { deps.swaps.settle(id) }, log, label, keptAt, lockupOf, spendOf, claimed, superseded: async (state, ports, signal) => await supersededSend(bitcoinOf(ports), state, signal) === true })

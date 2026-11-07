@@ -9,7 +9,7 @@ import { globeIcon } from '../../shared/globe-icon.js'
 import { grantIcon } from '../../shared/grant-icons.js'
 import { downloadIcon, folderOpenIcon, importIcon, trashIcon } from '../../shared/icons.js'
 import type { GrantIconKind } from '../../shared/grant-icons.js'
-import { armedDeleteWords, capabilityFailure, dataBusyWords, deleteItems, domainOf, libraryWords, keptWords, noExportWords, noFolderWords, noImportWords, OPEN_SITE_FIRST, routeOptions, routeWords, storedWords } from './web3sites-model.js'
+import { armedDeleteWords, capabilityFailure, dataBusyWords, deleteItems, domainOf, keptRecordsWords, libraryWords, keptWords, noExportWords, noFolderWords, noImportWords, OPEN_SITE_FIRST, routeOptions, routeWords, storedWords } from './web3sites-model.js'
 import type { CapabilityRow, SiteRow } from './web3sites-model.js'
 import type { Web3sitesPart } from './web3sites-part.js'
 
@@ -54,14 +54,17 @@ function permissionRows (site: SiteRow, part: Web3sitesPart): HTMLElement[] {
     ...site.capabilityRows.map((row) => capabilityRow(site, row, part)),
     ...site.pickedPathRows.map((row) => switchRow(grantIcon(row.kind === 'directory' ? 'directory' : 'file'), row.message, { ...taken, warning: row.warning, focusKey: `${site.origin}|pick|${row.pickId}` }, () => { void part.revokePickedPath(site.origin, row.pickId) })),
     ...site.deviceRows.map((row) => switchRow(grantIcon('devices.hid'), `Can use ${row.label}.`, { ...taken, focusKey: `${site.origin}|device|${row.key}` }, () => { void part.forgetDevice(site.origin, row.key) })),
-    ...site.linkSchemes.map((scheme) => switchRow(globeIcon(), `Opens ${scheme} links.`, { ...taken, focusKey: `${site.origin}|link|${scheme}` }, () => { void part.forgetLink(site.origin, scheme) }))
+    ...site.linkSchemes.map((scheme) => {
+      const refused = part.linkRefused.get(`${site.origin}|${scheme}`)
+      return switchRow(globeIcon(), `Opens ${scheme} links.`, { ...taken, focusKey: `${site.origin}|link|${scheme}`, ...(refused === undefined ? {} : { problem: refused }) }, () => { void part.forgetLink(site.origin, scheme) })
+    })
   ]
 }
 
 /** For a site chosen to open some kind of link: where that choice is made for every site. */
 function linkSchemesNote (site: SiteRow, part: Web3sitesPart): HTMLElement | null {
   if (site.linkSchemes.length === 0) return null
-  const open = h('button', { className: 'link-btn', type: 'button', textContent: 'Integrations, under Link schemes', onclick: () => { void part.openLinkSchemes() } })
+  const open = h('button', { className: 'link-btn', type: 'button', textContent: 'Integrations, under Link schemes', onclick: () => { part.openLinkSchemes() } })
   open.dataset['focusKey'] = `${site.origin}|link-schemes`
   open.dataset['action'] = 'open-link-schemes'
   return h('p', { className: 'muted w3s-links' }, 'Which app opens each kind of link is set in ', open, '.')
@@ -138,9 +141,11 @@ function actionStatus (site: SiteRow, part: Web3sitesPart): HTMLElement | null {
   if (armed !== undefined) {
     const status = part.dataStatus.get(site.origin)
     const libraries = libraryWords(site, status, part.ticked.get(site.origin))
+    const kept = keptRecordsWords(site, status, part.ticked.get(site.origin))
     return h('div', { className: 'w3s-status-block' },
       h('p', { className: 'w3s-status problem', role: 'status', id: 'w3s-armed-integrations', textContent: armed }),
       deleteItems(status).length === 0 ? null : deleteChoices(site, part),
+      kept === undefined ? null : h('p', { className: 'w3s-status muted', role: 'status', id: 'w3s-armed-kept', textContent: kept }),
       libraries === undefined ? null : h('p', { className: 'w3s-status muted', role: 'status', id: 'w3s-armed-libraries', textContent: libraries }))
   }
   const problem = part.dataProblem.get(site.origin)

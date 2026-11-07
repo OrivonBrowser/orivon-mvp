@@ -134,6 +134,8 @@ export function mixedVerdict (ordered: readonly ProviderVerdict[], mixOn: boolea
 export interface IntegrationKnown {
   readonly level: number
   readonly by: string
+  /** The address the shown provider's files are read from, which is where its marks are looked up. */
+  readonly address: string
   /** The id of the shown provider's own mark, when its evaluation names one; never another provider's. */
   readonly mark?: string
   /** Every provider's warnings, each named, as for a website. */
@@ -142,13 +144,18 @@ export interface IntegrationKnown {
   readonly security: MixSecurity | null
 }
 
-/** The first provider in the order that judged the integration, with every provider's warnings and the lowest Security level; undefined when none did. `settled` are the verdicts the providers last settled, in the person's order. */
-export function integrationKnownOf (settled: readonly ProviderVerdict[]): IntegrationKnown | undefined {
+/**
+ * The first provider in the order that judged the integration, with every provider's warnings and the lowest Security level; undefined when none did.
+ * `settled` are the verdicts the providers last settled, in the person's order. `firstAsking`: the first provider in the order is being asked and has
+ * settled nothing yet, so a later provider's word stands only until it answers, as `Mix.pendingFirst` says of a page: nothing is known yet.
+ */
+export function integrationKnownOf (settled: readonly ProviderVerdict[], firstAsking = false): IntegrationKnown | undefined {
+  if (firstAsking) return undefined
   const judged = settled.filter(isJudged)
   const lead = judged[0]
   if (lead === undefined) return undefined
   const { shown, warnings, security } = mixVerdicts(judged, true)
   if (shown === null) return undefined
   const mark = lead.evaluation.mark
-  return { level: shown.level, by: shown.by, ...(mark === undefined ? {} : { mark }), warnings, security }
+  return { level: shown.level, by: shown.by, address: lead.provider.address, ...(mark === undefined ? {} : { mark }), warnings, security }
 }

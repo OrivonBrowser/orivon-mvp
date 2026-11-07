@@ -18,6 +18,7 @@ interface OrivonWallet {
   back: () => Promise<PopoverView | null>
   askAgain: (payment: string) => Promise<PopoverView | null>
   dismiss: (payment: string) => Promise<PopoverView | null>
+  armDismiss: (payment: string) => Promise<PopoverView | null>
   close: () => void
   reportHeight: (height: number) => void
 }
@@ -38,11 +39,11 @@ const page = must(document.querySelector<HTMLElement>('#page'), '#page missing')
 
 closeOnEscape(document, () => { wallet.close() })
 
-/** Measured from where the content ends, not from any element's own height: `.page` fills the popover, so its own height can grow but never shrink. */
+/** Measured from where the content ends, not from any element's own height: `.page` fills the popover, so its own height can grow but never shrink. `.page` is what scrolls, so its scroll offset is added back: a focus that scrolled the page to a button below the fold would otherwise measure the viewport it is already in. */
 function reportContentHeight (): void {
   let bottom = 0
   for (const child of page.children) bottom = Math.max(bottom, child.getBoundingClientRect().bottom)
-  wallet.reportHeight(Math.ceil(bottom + parseFloat(getComputedStyle(page).paddingBottom)))
+  wallet.reportHeight(Math.ceil(bottom + page.scrollTop + parseFloat(getComputedStyle(page).paddingBottom)))
 }
 
 function show (view: PopoverView): void {
@@ -62,7 +63,7 @@ function show (view: PopoverView): void {
     backToWallet: () => { void wallet.back().then(showIf) },
     askAgain: (payment) => { void wallet.askAgain(payment).then(showIf) },
     dismiss: (payment) => { void wallet.dismiss(payment).then(showIf) },
-    resized: reportContentHeight
+    armDismiss: (payment) => { void wallet.armDismiss(payment).then(showIf) }
   }))
   if (kept !== undefined) page.querySelector<HTMLElement>(`[data-key="${CSS.escape(kept)}"]`)?.focus()
   reportContentHeight()

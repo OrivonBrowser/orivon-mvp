@@ -10,7 +10,7 @@ index file and keeps what the file holds that this build does not understand (se
 the integrations' own records, and `library-problems.ts` words what diagnostics is told. `pathOf` names the file of a held copy, which
 the loader links a pinned module to. `libraries-subsystem.ts` starts the store for a normal window and publishes it as
 `ctx.libraries`, for the loader's library route and the install runner; a private session starts none and publishes
-none. `library-rows.ts` is what `orivon://integrations`, Libraries, is sent (a row for each copy, with the sites that use
+none. `library-rows.ts` is what the Libraries list of `orivon://settings/integrations` is sent (a row for each copy, with the sites that use
 it and its size) and the facts the page's `libraries` and `removeLibrary` commands read.
 
 **Tied to Electron?** Only `libraries-subsystem.ts`, which reads `userData` and publishes into the subsystem context.
@@ -71,12 +71,20 @@ it is the person's choice, so a set-aside copy or a record of the integrations t
 written still names the hash in a part it keeps as written. The last use of a copy by a deleted site is judged otherwise: the site is taken out of every entry
 that names the hash, a repeat of the hash that names another site is never dropped, and the copy goes only when no entry of the hash names any site, no
 repeat holds keys this build does not know, the list did not inherit it, and nothing is in doubt. Otherwise the file stays on disk, listed nowhere, and the
-Libraries page shows it (below). The sites that remain are written to the record the store keeps, never more than a record is read with.
+Libraries page shows it (below). The sites that remain are written to the record the store keeps, never more than a record is read with. A removal whose
+protection the file has no room for rejects with `NoRoomToProtect`, having changed nothing, and the Libraries page says nothing was removed and how to make room. A deletion in
+that case still takes the site out of every entry: the entries only it used stay as they were with no site (`usedBy` empty, which the index reads), so the index only
+shrinks and nothing has to be written down first, and their copies stay listed for the person to remove (the report carries a note with the count). Only when that
+cannot be written either does the deletion reject, and the Delete says where the copies are listed (`sharedLibrariesStep`). The store's own log lines and report notes name no hash and no
+path, only counts, fixed words and the system's error code or the kind of the error; reading `index.json` is done by the reader shared by every store, which logs the file it set aside.
 
 **A copy that fails its hash is marked, never removed.** The loader hashes a shared copy before it serves it. A copy that reads to its end and does not hash to its
-name is marked unusable for the rest of the run (`markUnusable`): it is not served or linked, its entry, its repeats and its keys are not touched, and the file
-stays. The next site that brings bytes which do hash to the name replaces the file and the mark. A copy that cannot be read to its end changes nothing at all, since
-the failure may be the disk's. Only the person removes a copy that is wrong, from the Libraries list; the report carries a note that one was found.
+name is marked unusable for the rest of the run (`markUnusable`, given the identity of the file that was hashed, so that bytes which replaced the file while the hash
+ran are not marked): it is not served or linked, its entry, its repeats and its keys are not touched, and the file
+stays. The next site that brings bytes which do hash to the name replaces the file and the mark; if the list has no room to record that site's use, the copy is still
+replaced and the report says the use was not recorded. A copy that cannot be read to its end changes nothing at all, since
+the failure may be the disk's. Only the person removes a copy that is wrong, from the Libraries list, whose row says in words that the copy is damaged or missing
+(`isUnusable`: found not to hash to its name, its file gone, or its file not the size recorded); the report carries a note that one was found.
 
 **What the person and the report see.** A copy the store refuses to keep (`blocked`: the list cannot be read; `store-full`: the store holds as many copies as it
 keeps, or its file would pass 8 MB) is logged with its reason, and so is a use that could not be recorded. At start, and at a refusal, `library-problems.ts`

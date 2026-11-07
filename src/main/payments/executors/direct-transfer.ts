@@ -54,8 +54,8 @@ export function createDirectTransferExecutor (deps: DirectExecutorDeps): LegExec
     const { btc, sign } = deps.portsFor(origin)
     return { now: deps.now, graces, btc, sign, unresolved }
   }
-  const tracked = <T extends LegState>(state: T): T => {
-    if (state.network === 'bitcoin') unresolved.track(state, sendRecorded(state, graces))
+  const tracked = <T extends LegState>(state: T, signal?: AbortSignal): T => {
+    if (state.network === 'bitcoin') unresolved.track(state, sendRecorded(state, graces), signal)
     return state
   }
 
@@ -71,7 +71,7 @@ export function createDirectTransferExecutor (deps: DirectExecutorDeps): LegExec
 
   async function step (state: LegState, signal: AbortSignal): Promise<LegState> {
     if (state.executor !== EXECUTOR_ID) return refuse('not a leg of the direct transfer')
-    return state.network === 'bitcoin' ? tracked(await advanceBitcoin(bitcoinFor(state.payer), state, signal)) : await advanceEthereum(ethereumFor(state.payer), state, signal)
+    return state.network === 'bitcoin' ? tracked(await advanceBitcoin(bitcoinFor(state.payer), state, signal), signal) : await advanceEthereum(ethereumFor(state.payer), state, signal)
   }
 
   return {
@@ -102,7 +102,7 @@ export function createDirectTransferExecutor (deps: DirectExecutorDeps): LegExec
       if (state.executor !== EXECUTOR_ID) return undefined
       if (state.network !== 'bitcoin') return await abandonEthereum(ethereumFor(state.payer), state, signal)
       const gone = await abandonBitcoin(bitcoinFor(state.payer), state, signal)
-      return gone === undefined ? undefined : tracked(gone)
+      return gone === undefined ? undefined : tracked(gone, signal)
     },
     async watch (state, signal) {
       return state.executor === EXECUTOR_ID && state.network === 'bitcoin' ? await watchSend(bitcoinFor(state.payer), state, signal) : state

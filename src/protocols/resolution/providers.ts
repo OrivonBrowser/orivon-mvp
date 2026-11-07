@@ -107,8 +107,13 @@ export interface MountedSite {
    * again, or another tab's page load of the site replaces it, an open page's later requests read the newer version.
    */
   hasNewer?: () => boolean
-  /** `/` and a directory serve its `index.html` (a protocol may list a directory that has none). Throws a ResolutionError; `not-found` for a missing path. */
-  open: (path: string, range?: GatherRange, signal?: AbortSignal) => Promise<GatheredFile>
+  /**
+   * `/` and a directory serve its `index.html` (a protocol may list a directory that has none). Throws a ResolutionError; `not-found` for a missing path.
+   * `report` is handed only to the read of a page the person asked to open, and says what the gatherer is doing now (blocks checked, bytes, from which source)
+   * on the step that lists that read, until the read ends. A gatherer that says anything owns the step's line from its first word; one that says nothing leaves
+   * the server's bytes-sent line. Absent for every other file, and for a load nobody watches.
+   */
+  open: (path: string, range?: GatherRange, signal?: AbortSignal, report?: StepReport) => Promise<GatheredFile>
   ddoc: () => DdocReport
 }
 

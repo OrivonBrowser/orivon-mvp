@@ -8,10 +8,11 @@ import { integrationsDomain } from '../integrations-domain.js'
 import type { IntegrationsDomainDeps } from '../integrations-domain.js'
 import { createIntegrationsService } from '../integrations-service.js'
 import type { IntegrationsService } from '../integrations-service.js'
+import { ARM_MIN_MS } from '../new-list-desk.js'
 import type { PageList } from '../page-rows.js'
 import { builtIn, installed, nodeDeclaration, profile } from './support.js'
 
-const caller = { page: 'integrations' as const, contents: {} as WebContents }
+const caller = { page: 'settings' as const, contents: {} as WebContents }
 const IPFS = builtIn('ipfs-node', 'network-node', 'IPFS_0_1')
 const NEWER_ROWS = JSON.stringify({ version: 2, entries: [{ id: 'https://newer.example#thing', origin: 'https://newer.example', future: true }] })
 const NEWER_GRANTS = JSON.stringify({ version: 2, grants: [{ principal: 'integration:https://newer.example#thing', future: true }] })
@@ -76,6 +77,12 @@ describe('the integrations page while a file of the registry cannot be used', ()
     expect(readFileSync(join(userData, 'integrations', 'grants.json'), 'utf8')).toBe(NEWER_GRANTS)
   })
 
+  it('gives the page the words a removal was refused with, which say when a row added for this run only goes', async () => {
+    const service = startedOver({ 'installed.json': NEWER_ROWS })
+    const ask = askOver(service, { remove: async () => ({ ok: false, reason: 'list-unreadable', words: 'It goes when Orivon starts again.' }) })
+    expect(await ask({ type: 'remove', id: 'http://127.0.0.1:8080#mine' })).toEqual({ ok: false, reason: 'list-unreadable', detail: 'It goes when Orivon starts again.' })
+  })
+
   it('opens a report about the note main made, and about nothing when no file is blocked', async () => {
     setProblemNoter(() => 'abc123')
     const opened: string[] = []
@@ -84,5 +91,63 @@ describe('the integrations page while a file of the registry cannot be used', ()
     expect(opened).toEqual(['/problem/abc123'])
     expect(await askOver(startedOver({}), deps)({ type: 'reportBlocked' })).toEqual({ ok: false, reason: 'wrong-state', detail: undefined })
     expect(opened).toEqual(['/problem/abc123'])
+  })
+})
+
+describe('the integrations page and "Start with a new list"', () => {
+  const NOW = Date.UTC(2026, 10, 6, 17, 0, 0)
+
+  it('moves nothing for a second press that no first press preceded, and tells the person to press first', async () => {
+    const userData = profileWith({ 'installed.json': NEWER_ROWS })
+    const service = createIntegrationsService({ userData, privateSession: false, log: () => {} })
+    const ask = askOver(service, { now: () => NOW })
+    expect(await ask({ type: 'startNewList', file: 'installed.json' })).toMatchObject({ ok: false, reason: 'failed', detail: expect.stringContaining('Press "Start with a new list…" first') as string })
+    expect(readFileSync(join(userData, 'integrations', 'installed.json'), 'utf8')).toBe(NEWER_ROWS)
+  })
+
+  it('moves the file on the second press, and a cancelled first press does not count', async () => {
+    const userData = profileWith({ 'installed.json': NEWER_ROWS })
+    const service = createIntegrationsService({ userData, privateSession: false, log: () => {} })
+    let now = NOW
+    const ask = askOver(service, { now: () => now })
+    expect(await ask({ type: 'armNewList', file: 'installed.json' })).toEqual({ ok: true })
+    expect(await ask({ type: 'cancelNewList' })).toEqual({ ok: true })
+    now = NOW + ARM_MIN_MS
+    expect(await ask({ type: 'startNewList', file: 'installed.json' })).toMatchObject({ ok: false })
+    expect(await ask({ type: 'armNewList', file: 'installed.json' })).toEqual({ ok: true })
+    // A person reads what a new list costs first: a second press at the very moment of the first moves nothing.
+    expect(await ask({ type: 'startNewList', file: 'installed.json' })).toMatchObject({ ok: false, reason: 'failed' })
+    expect(await ask({ type: 'armNewList', file: 'installed.json' })).toEqual({ ok: true })
+    now += ARM_MIN_MS
+    expect(await ask({ type: 'startNewList', file: 'installed.json' })).toEqual({ ok: true, movedTo: 'installed.json.set-aside-20261106T170001Z' })
+  })
+
+  it('arms nothing for a file that is not blocked, or not a file of the registry', async () => {
+    const ask = askOver(startedOver({ 'installed.json': NEWER_ROWS }))
+    expect(await ask({ type: 'armNewList', file: 'grants.json' })).toMatchObject({ ok: false, reason: 'wrong-state' })
+    expect(await ask({ type: 'armNewList', file: '../installed.json' })).toEqual({ ok: false, reason: 'invalid-request' })
+    expect(await ask({ type: 'startNewList', file: 'nothing.json' })).toEqual({ ok: false, reason: 'invalid-request' })
+  })
+
+  it('lists the files set aside, with their copy, once the next start uses a new list, and shows one only by a name the folder holds', async () => {
+    const userData = profileWith({ 'installed.json': NEWER_ROWS })
+    let now = NOW
+    const first = askOver(createIntegrationsService({ userData, privateSession: false, log: () => {} }), { now: () => now })
+    await first({ type: 'armNewList', file: 'installed.json' })
+    now += ARM_MIN_MS
+    await first({ type: 'startNewList', file: 'installed.json' })
+
+    const shown: string[] = []
+    const next = askOver(createIntegrationsService({ userData, privateSession: false, log: () => {} }), { showFile: (path) => { shown.push(path) } })
+    const listed = await next({ type: 'list' }) as { blocked?: string, setAside?: unknown }
+    expect(listed.blocked).toBeUndefined()
+    expect(listed.setAside).toEqual([{ file: 'installed.json', name: 'installed.json.set-aside-20261106T170000Z', copy: 'installed.json.corrupt', canShow: true }])
+    expect(await next({ type: 'showSetAside', name: 'installed.json.set-aside-20261106T170000Z' })).toEqual({ ok: true })
+    expect(shown).toEqual([join(userData, 'integrations', 'installed.json.set-aside-20261106T170000Z')])
+    expect(await next({ type: 'showSetAside', name: 'installed.json.corrupt' })).toMatchObject({ ok: false, reason: 'wrong-state' })
+    expect(await next({ type: 'showSetAside', name: 5 })).toEqual({ ok: false, reason: 'invalid-request' })
+    expect(shown).toHaveLength(1)
+    const fresh = await askOver(startedOver({}))({ type: 'list' }) as { setAside?: unknown }
+    expect(fresh.setAside).toBeUndefined()
   })
 })

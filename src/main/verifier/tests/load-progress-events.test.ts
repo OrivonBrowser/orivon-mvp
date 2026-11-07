@@ -13,8 +13,8 @@ describe('loadProgressEvents', () => {
   it('gives the steps the host reports to the store the loading screen reads', () => {
     const { loadProgress } = loadProgressEvents()
     const heard: LoadSteps[] = []
-    const off = onLoadProgress('wired.eth', 'https://wired.eth', (steps) => { heard.push(steps) })
-    loadProgress?.('wired.eth', 'https://wired.eth', ENDED)
+    const off = onLoadProgress('wired.eth', 'https://wired.eth', 'direct', (steps) => { heard.push(steps) })
+    loadProgress?.('wired.eth', 'https://wired.eth', 'direct', ENDED)
     off()
     expect(heard).toEqual([ENDED])
   })
@@ -22,7 +22,7 @@ describe('loadProgressEvents', () => {
   it('fills the report\'s reader, which then tells the load that ended in a report\'s words', () => {
     expect(loadReadings()).toEqual([])
     const { loadProgress } = loadProgressEvents()
-    loadProgress?.('reported.eth', 'https://reported.eth', { ...ENDED, startedAt: ENDED.startedAt + 1 })
+    loadProgress?.('reported.eth', 'https://reported.eth', 'direct', { ...ENDED, startedAt: ENDED.startedAt + 1 })
     expect(loadReadings()[0]).toEqual({ namespace: '.eth', outcome: 'failed', ms: 900, steps: [{ stage: 'name', by: 'ENS', state: 'failed', ms: 900 }] })
     expect(JSON.stringify(loadReadings())).not.toMatch(/reported|not synced|Finding/)
   })
@@ -39,8 +39,8 @@ describe('stoppingLoads', () => {
     const { loadProgress } = loadProgressEvents()
     const events = stoppingLoads(down())
     const heard: LoadSteps[] = []
-    const off = onLoadProgress('crash.eth', 'https://crash.eth', (steps) => { heard.push(steps) })
-    loadProgress?.('crash.eth', 'https://crash.eth', GOING)
+    const off = onLoadProgress('crash.eth', 'https://crash.eth', 'direct', (steps) => { heard.push(steps) })
+    loadProgress?.('crash.eth', 'https://crash.eth', 'direct', GOING)
     events.down('the verifier host exited', true)
     off()
     expect(heard.at(-1)).toMatchObject({ ended: 'failed', steps: [{ state: 'failed', detail: 'stopped' }] })
@@ -51,7 +51,7 @@ describe('stoppingLoads', () => {
   it('ends them when the host is put to sleep too', () => {
     const { loadProgress } = loadProgressEvents()
     const events = stoppingLoads(down())
-    loadProgress?.('sleep.eth', 'https://sleep.eth', { ...GOING, startedAt: GOING.startedAt + 1 })
+    loadProgress?.('sleep.eth', 'https://sleep.eth', 'direct', { ...GOING, startedAt: GOING.startedAt + 1 })
     events.idle?.()
     expect(events.calls).toEqual(['idle'])
     expect(loadReadings()[0]).toMatchObject({ outcome: 'failed' })

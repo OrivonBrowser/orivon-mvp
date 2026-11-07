@@ -17,7 +17,9 @@ import type { ItemAnswer } from './install-prompt.js'
 import type { PublisherReader } from './publisher-reader.js'
 import type { PlanItem, Refusal } from './install-plan.js'
 import { nameNotProven } from './install-refusals.js'
+import { keptBundleOf } from './kept-bundle.js'
 import { offerRestart, resolversAddedBy } from './restart-offer.js'
+import { noteRefusedAdds } from './unread-problems.js'
 import type { Turns } from './turns.js'
 import type { UpdateKept } from './update-kept.js'
 import { installedOf, planUpdate } from './update-plan.js'
@@ -199,7 +201,7 @@ export function createIntegrationUpdates (deps: IntegrationUpdatesDeps, turns: T
 
   async function plan (origin: string, hintedUrl: string): Promise<UpdatePlan | undefined> {
     const planned = await buildInstallPlan(planDeps, { hintedUrl, boundMs: BOUND_MS })
-    return planned.ok && planned.plan.origin === origin ? planUpdate(deps, heldAt(origin), planned.plan, deps.integrations.grants.keepsBundleOf(origin)) : undefined
+    return planned.ok && planned.plan.origin === origin ? planUpdate(deps, heldAt(origin), planned.plan, await keptBundleOf(deps, origin)) : undefined
   }
 
   /** Records that a record this version cannot read holds the site's integrations back, and notes it once for the version offered, where the person and a report can read it. */
@@ -211,7 +213,9 @@ export function createIntegrationUpdates (deps: IntegrationUpdatesDeps, turns: T
   async function offer (origin: string, caller: DialogCaller | undefined, signal: AbortSignal | undefined): Promise<UpdateOutcome> {
     for (let round = 0; round < ROUNDS; round += 1) {
       const update = await plan(origin, origin)
-      if (update === undefined || !update.asks) {
+      // A site that cannot be read now says nothing about a hold a record keeps: the line stays until a plan that was made says otherwise.
+      if (update === undefined) return { outcome: 'none' }
+      if (!update.asks) {
         heldBack.delete(origin)
         return { outcome: 'none' }
       }
@@ -220,6 +224,7 @@ export function createIntegrationUpdates (deps: IntegrationUpdatesDeps, turns: T
       else holdBack(update, kept.words)
       if (update.refusals.length > 0) {
         console.warn(`[integrations] ${origin} offers a version that is not offered to the person: ${update.refusals.map((refusal) => refusal.words).join(' ')}`)
+        noteRefusedAdds(update.refusals.map((refusal) => refusal.code))
         return { outcome: 'refused', words: update.refusals.map((refusal) => refusal.words) }
       }
       if (deps.kept.has(origin, update.offeredKey)) return { outcome: 'kept' }
@@ -301,7 +306,7 @@ export function createIntegrationUpdates (deps: IntegrationUpdatesDeps, turns: T
   return {
     check,
     review,
-    heldBack: (origin) => heldBack.get(origin),
+    heldBack: (origin) => deps.integrations.grants.keepsBundleOf(origin) ? heldBack.get(origin) : undefined,
     forgetKept: (origin) => { deps.kept.forget(origin) },
     forgetAllKept: () => { deps.kept.forgetAll() },
     origins: () => [...new Set(deps.integrations.entries().flatMap((entry) => entry.builtIn || entry.origin === undefined ? [] : [entry.origin]))],
@@ -314,8 +319,11 @@ export function createIntegrationUpdates (deps: IntegrationUpdatesDeps, turns: T
       const looked = await checkPublisher(origin, held, signal)
       if (looked === 'unproven') return { refused: nameNotProven(NOT_PROVEN) }
       if (looked !== 'ok') return 'none'
-      const update = planUpdate(deps, held, planned.plan, deps.integrations.grants.keepsBundleOf(origin))
-      if (update.refusals[0] !== undefined) return { refused: update.refusals[0] }
+      const update = planUpdate(deps, held, planned.plan, await keptBundleOf(deps, origin))
+      if (update.refusals[0] !== undefined) {
+        noteRefusedAdds(update.refusals.map((refusal) => refusal.code))
+        return { refused: update.refusals[0] }
+      }
       if (nameUnproven(update)) {
         console.warn(`[integrations] ${origin} was not updated before the add: ${NOT_PROVEN}`)
         return { refused: nameNotProven(NOT_PROVEN) }

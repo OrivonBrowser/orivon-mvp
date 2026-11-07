@@ -1,7 +1,8 @@
 // The Ether a leg is reserved at plan time: the most gas its executor would ever sign for it, at the fee cap. The planner reserves this and an executor refuses, before any
-// transaction of the leg, when what the address holds does not cover what it will sign, so a way to pay that was offered is never refused at Pay for the fee, and nothing is
-// paid for a step the rest cannot follow. Every figure of the rule is here and in `fees.ts`, and *provisional*: a season of real payments would settle the caps, and the
-// owner may choose to reserve estimates read when the sheet opens instead, which changes this function and nothing that calls it.
+// transaction of the leg, when what the address holds does not cover what it will sign, so a way to pay that was offered is refused at Pay for the fee only when the fee has
+// risen past what was reserved, and nothing is paid for a step the rest cannot follow (a leg after the first is reserved above the fee read: `LATER_LEG_FEE_MARGIN_PERCENT`).
+// Every figure of the rule is here and in `fees.ts`, and *provisional*: a season of real payments would settle the caps, and the owner may choose to reserve estimates read when
+// the sheet opens instead, which changes this function and nothing that calls it.
 
 import type { EthFees } from './fees.js'
 import { APPROVAL_GAS, APPROVAL_GAS_LIMIT, DEPOSIT_GAS_LIMIT, ETHER_TRANSFER_GAS, gasLimitOf, STEP_GAS_LIMIT, SWAP_GAS_LIMIT, TOKEN_DEPOSIT_GAS, TOKEN_TRANSFER_GAS_LIMIT } from './fees.js'

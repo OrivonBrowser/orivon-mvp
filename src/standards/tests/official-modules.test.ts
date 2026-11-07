@@ -304,7 +304,7 @@ describe('NAMES_0_1', () => {
 
   it('knows the record types a site can be loaded from, and the ddoc one, and no other', () => {
     expect(result(1, { records: [{ type: 'gopher', value: 'x' }] })).toBe(false)
-    for (const type of ['contentHash', 'ipfs', 'bzz', 'arw', 'magnet', 'https', 'http', 'ddoc']) {
+    for (const type of ['contentHash', 'ipfs', 'bzz', 'arw', 'magnet', 'ethfs', 'https', 'http', 'ddoc']) {
       expect(result(0, { records: [{ type, value: 'x' }] }), type).toBe(true)
     }
   })
@@ -383,5 +383,77 @@ describe('PASSWORD_0_1', () => {
     expect(registry.checkResult(code, 'save', 'l1').ok).toBe(true)
     expect(registry.checkResult(code, 'save', null).ok).toBe(true)
     expect(registry.checkResult(code, 'remove', true).ok).toBe(true)
+  })
+})
+
+describe('ETH_0_1 series', () => {
+  it('signs a planned series in a group of its own that only the browser can ask, so a page never reaches it', () => {
+    expect([...registry.groupsFor('ETH_0_1')].sort()).toEqual(['addresses', 'plan', 'sign'])
+    expect(registry.isBrowserOnly('ETH_0_1', 'plan')).toBe(true)
+    expect(registry.isBrowserOnly('ETH_0_1', 'sign')).toBe(false)
+    expect([...registry.functionsFor('ETH_0_1', ['plan'])]).toEqual(['signTransactions'])
+    expect(registry.riskOf('ETH_0_1', 'plan')).toBe(registry.riskOf('ETH_0_1', 'sign'))
+  })
+
+  it('takes up to 256 transactions of a destination, a gas limit and a chain, and answers one signed transaction for each', () => {
+    const member = { to: '0x914d7fec6aac8cd542e72bca78b30650d45643d7', data: new Uint8Array(10), value: '0x0', gas: 90_000, chainId: 1 }
+    const check = (transactions: unknown): boolean => registry.checkCall('ETH_0_1', 'signTransactions', [transactions]).ok
+    expect(check([member])).toBe(true)
+    expect(check([{ to: member.to, gas: 21_000, chainId: 1 }])).toBe(true)
+    expect(check(Array.from({ length: 256 }, () => member))).toBe(true)
+    expect(check(Array.from({ length: 257 }, () => member))).toBe(false)
+    expect(check([{ ...member, gas: 20_999 }])).toBe(false)
+    expect(check([{ ...member, nonce: 5 }])).toBe(false)
+    expect(check([{ ...member, data: new Uint8Array(65_537) }])).toBe(false)
+    expect(registry.checkResult('ETH_0_1', 'signTransactions', [new Uint8Array(100)]).ok).toBe(true)
+    expect(registry.checkResult('ETH_0_1', 'signTransactions', ['0x00']).ok).toBe(false)
+  })
+})
+
+describe('ETHFS_0_1', () => {
+  const code = 'ETHFS_0_1'
+  const progress = {
+    id: 'a1',
+    state: 'sending',
+    chainId: 1,
+    files: [{ filename: 'a/b.txt', pointer: '0x582e9098be7d5e2808e94e1217a41bcdb2e41925', url: 'eth://0x582e9098be7d5e2808e94e1217a41bcdb2e41925', published: 'new' }],
+    steps: [{ kind: 'chunk', pointer: '0x582e9098be7d5e2808e94e1217a41bcdb2e41925', hash: null, state: 'waiting', error: null }]
+  }
+
+  it('is a network node with a read group and a write group, and every function in the group that fits what it does', () => {
+    expect(byCode(code)?.kind).toBe('network-node')
+    expect([...registry.groupsFor(code)].sort()).toEqual(['read', 'write'])
+    expect([...registry.functionsFor(code, ['read'])].sort()).toEqual(['fileExists', 'pointerOf', 'readFile'])
+    expect([...registry.functionsFor(code, ['write'])].sort()).toEqual(['uploadCancel', 'uploadFile', 'uploadFolder', 'uploadStatus'])
+    const [reading, writing] = [registry.riskOf(code, 'read'), registry.riskOf(code, 'write')]
+    expect(reading).not.toBeNull()
+    expect(writing).not.toBeNull()
+    expect(reading as number).toBeLessThan(writing as number)
+    for (const group of registry.groupsFor(code)) expect(registry.isBrowserOnly(code, group), group).toBe(false)
+  })
+
+  it('takes a filename, a pointer or an address to read, and bounds a name, a file and a folder', () => {
+    const check = (fn: string, ...args: unknown[]): boolean => registry.checkCall(code, fn, args).ok
+    expect(check('fileExists', 'snake.svg')).toBe(true)
+    expect(check('fileExists', 'a'.repeat(1025))).toBe(false)
+    expect(check('readFile', 'eth://0x582e9098be7d5e2808e94e1217a41bcdb2e41925', 'stored')).toBe(true)
+    expect(check('readFile', 'x', 'gzip')).toBe(false)
+    expect(check('uploadFile', 'a.txt', new Uint8Array(1_000_000), { type: 'text/plain', license: 'MIT', gzip: true })).toBe(true)
+    expect(check('uploadFile', 'a.txt', new Uint8Array(1_000_001))).toBe(false)
+    expect(check('uploadFolder', 'site', [{ path: 'a.txt', bytes: new Uint8Array(3) }])).toBe(true)
+    expect(check('uploadFolder', 'site', Array.from({ length: 257 }, (_, i) => ({ path: `f${String(i)}`, bytes: new Uint8Array(1) })))).toBe(false)
+    expect(check('uploadStatus', 'a'.repeat(65))).toBe(false)
+  })
+
+  it('answers a file of up to 4 MiB, an address or null, and the progress of an upload with its files and steps', () => {
+    expect(registry.checkResult(code, 'readFile', new Uint8Array(4_194_304)).ok).toBe(true)
+    expect(registry.checkResult(code, 'readFile', new Uint8Array(4_194_305)).ok).toBe(false)
+    expect(registry.checkResult(code, 'pointerOf', null).ok).toBe(true)
+    expect(registry.checkResult(code, 'uploadFile', progress).ok).toBe(true)
+    expect(registry.checkResult(code, 'uploadStatus', { ...progress, state: 'done' }).ok).toBe(true)
+    expect(registry.checkResult(code, 'uploadFile', { ...progress, state: 'paused' }).ok).toBe(false)
+    expect(registry.checkResult(code, 'uploadFile', { ...progress, steps: [{ ...progress.steps[0], kind: 'nonce' }] }).ok).toBe(false)
+    expect(registry.checkResult(code, 'uploadFile', { ...progress, steps: Array.from({ length: 257 }, () => progress.steps[0]) }).ok).toBe(false)
+    expect(registry.checkResult(code, 'uploadCancel', true).ok).toBe(true)
   })
 })

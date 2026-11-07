@@ -36,6 +36,7 @@ function written (pointer: ContentPointer): { readonly protocol: string, readonl
     }
     case 'arweave': return { protocol: 'arw', value: `ar://${pointer.id}` }
     case 'magnet': return { protocol: 'magnet', value: pointer.version === 1 ? `magnet:?xt=urn:btih:${pointer.infohash}` : `magnet:?xt=urn:btmh:1220${pointer.infohash}` }
+    case 'ethfs': return { protocol: 'eth', value: `eth://${pointer.pointer}` }
     case 'url': return { protocol: pointer.scheme, value: pointer.url }
     case 'ddoc-root': return { protocol: 'ddoc', value: pointer.bundleHash }
     case 'link': case 'unsupported': return undefined

@@ -27,17 +27,23 @@ const profileWith = (grants: string): string => {
 function stepsOver (grants: string) {
   const service = createIntegrationsService({ userData: profileWith(grants), privateSession: false, log: () => {} })
   const forgetCodeFiles = vi.fn(async (_origin: string) => {})
-  const connections = { forget: vi.fn(), forgetPrincipals: vi.fn() }
+  const connections = { forget: vi.fn(), forgetPrincipals: vi.fn(), list: () => [] }
   const steps = integrationSteps({
     chosen: [],
     integrations: () => service,
     principalsKeepingFor: () => [ORIGIN, KEPT, RAN],
     forgetCodeFiles,
     connections: () => connections,
+    owed: new Map(),
+    setAsideChosen: false,
+    setAside: async () => ({ ok: true }),
+    choicePrincipals: () => [],
     permissionsFailed: new Set(),
     broker: () => undefined,
+    spared: () => {},
     remove: async () => ({ ok: true }),
-    releaseIfLast: async () => 'stays'
+    releaseIfLast: async () => 'stays',
+    holdsFiles: async () => false
   })
   return { steps, forgetCodeFiles, connections }
 }
@@ -84,8 +90,22 @@ describe('what a Delete does with the libraries of a site that holds a record th
     const named = namedLibraries(service, ORIGIN, [`${ORIGIN}#adder`])
     expect([...named]).toEqual([])
     const forgetSite = vi.fn(async () => {})
-    await sharedLibrariesStep({ integrations: () => service, libraries: () => ({ forgetSite }), chosen: [], named }).run(ORIGIN)
+    await sharedLibrariesStep({ integrations: () => service, libraries: () => ({ forgetSite, list: () => [] }), chosen: [], named, spared: () => {} }).run(ORIGIN)
     expect(forgetSite).not.toHaveBeenCalled()
+  })
+
+  it.each(['builtins.json', 'grants.json'])('spares the copies of the libraries that stay installed, whatever the question named, and no others, while %s cannot be used at all', async (blocked) => {
+    const userData = profileWith('{"version":1,"grants":[]}')
+    expect(createIntegrationsService({ userData, privateSession: false, log: () => {} }).change((rows) => add(rows, installed(adder, keysOf(adder)[0] ?? '', ORIGIN))).ok).toBe(true)
+    writeFileSync(join(userData, 'integrations', blocked), '{"version":2}')
+    const service = createIntegrationsService({ userData, privateSession: false, log: () => {} })
+    expect(service.blockedFiles()).toEqual([blocked])
+    expect(service.holdsUnreadable(ORIGIN)).toBe(false)
+    const named = namedLibraries(service, ORIGIN, [`${ORIGIN}#adder`])
+    const forgetSite = vi.fn(async () => {})
+    await sharedLibrariesStep({ integrations: () => service, libraries: () => ({ forgetSite, list: () => [] }), chosen: [`${ORIGIN}#adder`], named, spared: () => {} }).run(ORIGIN)
+    // The removal the question asked for is refused while the file cannot be used, so the library stays and so does its copy.
+    expect(forgetSite).toHaveBeenCalledExactlyOnceWith(ORIGIN, new Set(['a'.repeat(64)]))
   })
 
   it('names it and lets go of its copy once no record is kept', async () => {
@@ -93,7 +113,7 @@ describe('what a Delete does with the libraries of a site that holds a record th
     const named = namedLibraries(service, ORIGIN, [`${ORIGIN}#adder`])
     expect([...named]).toEqual([`${ORIGIN}#adder`])
     const forgetSite = vi.fn(async () => {})
-    await sharedLibrariesStep({ integrations: () => service, libraries: () => ({ forgetSite }), chosen: [], named }).run(ORIGIN)
+    await sharedLibrariesStep({ integrations: () => service, libraries: () => ({ forgetSite, list: () => [] }), chosen: [], named, spared: () => {} }).run(ORIGIN)
     expect(forgetSite).toHaveBeenCalledOnce()
   })
 })

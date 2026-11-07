@@ -21,6 +21,9 @@ import type { BrowserTunnels } from './site-info-browser.js'
 import { createBrowserTunnelController } from './site-info-browser-controller.js'
 import type { TabTunnels } from './site-info-tab.js'
 import { turnOffCapability, turnOnCapability } from './site-switches.js'
+import { integrationPrincipal } from '../../broker/policy/principal.js'
+import { keptPrincipal } from '../integrations/held-principal.js'
+import { onTheFlyHeldWords } from '../integrations/kept-words.js'
 import { bringsRows, carriedIds, chosenRowsFor, codeUseRows, useFactsOf } from './site-uses.js'
 import { accountLabelOf, chooseWalletAddress, revokeAccountSpecific, walletRowsFor, walletSwitched } from './site-wallet-access.js'
 import type { AddressPick } from '../wallet/site-choice.js'
@@ -153,6 +156,14 @@ export interface SiteInfoController {
 }
 
 export function createSiteInfoController (ctx: SubsystemContext, trustSources: SiteTrustSources, deleteLocalFile: (key: string) => Promise<boolean> = async () => false, entry: AppEntry = NO_ENTRY, proxySetup: ProxySetup = NO_PROXY_SETUP, tabTunnels: TabTunnels = NO_TABS, browser: BrowserTunnels = NO_BROWSER): SiteInfoController {
+  /** `stored`, after telling the person why the store did not keep a choice it refused for a reason of its own: the switch goes back, and without words it would look like nothing happened. */
+  function keptOrTold (origin: string, stored: boolean): boolean {
+    if (stored) return true
+    const why = trustSources.loadChoices?.refusalOf?.(origin)
+    if (why !== undefined) ctx.showNotice?.({ title: 'Choice not kept', message: why })
+    return false
+  }
+
   // The extensions disclosure (docs/planning/extensions-exploration.md) -- see
   // README.md's Design notes for why this is computed once, ahead of the
   // registered/unregistered branch `siteInfoFor` makes below.
@@ -260,7 +271,11 @@ export function createSiteInfoController (ctx: SubsystemContext, trustSources: S
     const integrations = ctx.integrations
     if (integrations === undefined || (manifest.integrations === undefined && manifest.widgets === undefined)) return info
     const held = new Set([...integrations.entries().filter((entry) => !entry.builtIn).map((entry) => entry.id), ...carriedIds(info.origin, ctx.extensions?.list().map((entry) => entry.source) ?? [])])
-    const brings = bringsRows(info.origin, manifest.integrations, held, !integrations.privateSession, manifest.widgets, (id) => accountLabelOf(info.origin, id))
+    const heldOf = (id: string): string | undefined => {
+      const principal = integrationPrincipal(info.origin, id)
+      return principal !== null && keptPrincipal(integrations, principal) ? onTheFlyHeldWords(integrations.keptHoldOf(info.origin), integrations.holdsUnreadableId(`${info.origin}#${id}`)) : undefined
+    }
+    const brings = bringsRows(info.origin, manifest.integrations, held, !integrations.privateSession, manifest.widgets, (id) => accountLabelOf(info.origin, id), heldOf)
     return brings.length === 0 ? info : { ...info, brings }
   }
 
@@ -421,11 +436,11 @@ export function createSiteInfoController (ctx: SubsystemContext, trustSources: S
     },
 
     setLoadFrom (origin, row) {
-      return servedByVerifier(origin) && trustSources.loadChoices?.setFrom(origin, row ?? undefined) === true
+      return servedByVerifier(origin) && keptOrTold(origin, trustSources.loadChoices?.setFrom(origin, row ?? undefined) === true)
     },
 
     setCrossCheck (origin, on) {
-      return servedByVerifier(origin) && trustSources.loadChoices?.setCrossCheck(origin, on) === true
+      return servedByVerifier(origin) && keptOrTold(origin, trustSources.loadChoices?.setCrossCheck(origin, on) === true)
     },
 
     async afterLoadChoice (origin, front) {

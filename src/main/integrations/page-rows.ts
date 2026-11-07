@@ -8,11 +8,14 @@ import { INSTALLABLE_CRYPTO_CODES, LISTABLE_CODES } from '../../integrations/dep
 import { backToBuiltIn } from '../../integrations/registry-edit.js'
 import { onePerIntegration, servingRows } from '../../integrations/serving.js'
 import { RECORD_TYPES } from '../../standards/record-types/index.js'
+import type { IntegrationMark } from '../../trust/integration-mark.js'
 import { accountKeyWords } from './account-words.js'
 import { askEachTimeId } from './builtins/link-schemes.js'
 import type { IntegrationHealth } from '../../integrations/health.js'
 import { BROWSER_SCOPE, DEFAULTED_TYPES, KEY_KIND_BY_TYPE, entriesOf, allowedInPrivateWindows, groupOf as kindOf } from '../../integrations/registry-model.js'
 import type { EntryState, GroupKind, IntegrationEntry } from '../../integrations/registry-model.js'
+import { usesFactsOf } from './uses-facts.js'
+import type { UseVia, UsesSource } from './uses-facts.js'
 
 /** What the page needs of a standard module to head a group: its title, and the codes a node may answer under it. */
 export interface ModuleFacts {
@@ -33,6 +36,17 @@ export interface PageHealth {
   readonly since?: number
   /** Set on a row that needs setup because Orivon could not start it, which no action of the person's would change. */
   readonly startFailed?: true
+}
+
+/** One code a row uses, and whether anything answers it for the row: through the browser-wide order, or the one integration named for it. */
+export interface PageUse {
+  /** The code as the row declares it, profile included. */
+  readonly code: string
+  readonly optional: boolean
+  readonly via: UseVia
+  readonly answered: boolean
+  /** The name of a row chosen for this one alone that the router passes over now, so the browser-wide order answers. */
+  readonly notAnswering?: string
 }
 
 export interface PageRow {
@@ -60,10 +74,14 @@ export interface PageRow {
   readonly note?: string
   /** The id of the bundled mark a built-in shows beside its name; never set on an installed row. */
   readonly icon?: string
+  /** The codes the row uses, each with who answers it for the row; absent for a row that uses none. */
+  readonly uses?: readonly PageUse[]
   /** A Web3 Score provider's block list, when this build has the switch: whether it is used, and what the browser holds of it. Set by the domain, not by `pageList`. */
   readonly blockList?: PageBlockList
   /** An installed Crypto or Address list whose tests at install all passed, with at least one that expected an answer. Set by the domain, not by `pageList`. */
   readonly verified?: true
+  /** What the Web3 Score providers say of the integration, drawn as a Web3, Web2.5, Web2 or Web? mark; absent for a row that is no integration's code to judge. Set by the domain (`./integration-marks.ts`), not by `pageList`. */
+  readonly mark?: IntegrationMark
 }
 
 export interface PageBlockList {
@@ -138,6 +156,27 @@ export interface PageList {
   readonly gaps: readonly PageGap[]
   /** `web3.scoreMix`, when this build has the switch: whether every Web3 Score provider that is on is asked. Set by the domain, not by `pageList`. */
   readonly scoreMix?: boolean
+  /** The vetted icon of each installed integration that has a good one, as a `data:` URL, by row id: one copy for the rows of an integration that lists several keys. Set by the domain, not by `pageList`. */
+  readonly icons?: Readonly<Record<string, string>>
+  /** The sites records this version cannot read are kept for, with the words that say what they hold and the way out. Set by the domain; absent when none is kept. */
+  readonly kept?: readonly KeptSiteFacts[]
+  /** The copies of grants.json that set-asides kept, the newest first, up to the most the view lists; absent when there are none. */
+  readonly copies?: readonly SetAsideCopyFacts[]
+  /** How many older copies the list leaves out. */
+  readonly copiesMore?: number
+}
+
+export interface KeptSiteFacts {
+  readonly origin: string
+  readonly records: number
+  readonly words: string
+  /** What the second press says it does. */
+  readonly confirm: string
+}
+
+export interface SetAsideCopyFacts {
+  readonly name: string
+  readonly at: number
 }
 
 /** The words for a row's health when nothing reports it: a switched-off row is off, any other works. */
@@ -233,7 +272,8 @@ export function pageList (
   all: readonly IntegrationEntry[],
   modules: readonly ModuleFacts[],
   healthOf: (entry: IntegrationEntry) => IntegrationHealth = defaultHealth,
-  turnedOffOf: (entry: IntegrationEntry) => string | undefined = () => undefined
+  turnedOffOf: (entry: IntegrationEntry) => string | undefined = () => undefined,
+  usesSource: UsesSource = { grantOf: () => undefined }
 ): PageList {
   const entries = all.filter((entry) => entry.placeholder !== true)
   const seen = new Map<string, { type: IntegrationType, key: string }>()
@@ -247,6 +287,13 @@ export function pageList (
     const health = healthOf(entry)
     const turnedOff = turnedOffOf(entry)
     const note = entry.note ?? accountKeyWords(entry.declaration)
+    const uses = entry.type === 'extension' ? [] : usesFactsOf(entry, entries, usesSource.grantOf(entry), usesSource.browser).map((fact): PageUse => ({
+      code: fact.code,
+      optional: fact.optional,
+      via: fact.via,
+      answered: fact.answered,
+      ...(fact.notAnswering === undefined ? {} : { notAnswering: fact.notAnswering.name })
+    }))
     return {
       id: entry.id,
       key: entry.key,
@@ -263,7 +310,8 @@ export function pageList (
       ...(entry.widget === undefined ? {} : { widget: true as const }),
       ...(turnedOff === undefined ? {} : { turnedOff }),
       ...(note === undefined ? {} : { note }),
-      ...(entry.builtIn && entry.icon !== undefined ? { icon: entry.icon } : {})
+      ...(entry.builtIn && entry.icon !== undefined ? { icon: entry.icon } : {}),
+      ...(uses.length === 0 ? {} : { uses })
     }
   })
   const gaps = all.filter((entry) => entry.placeholder === true).map((entry): PageGap => ({ id: entry.id, key: entry.key, order: entry.order }))

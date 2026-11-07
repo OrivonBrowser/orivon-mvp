@@ -107,6 +107,18 @@ describe('the copies in the folder that the list does not show', () => {
     expect(start({ named: NOTHING_NAMED }).status().unlisted.count).toBe(0)
   })
 
+  it('take with them a repeat of a hash in the inherited list whose file is no longer there, so that none comes back at a restart', async () => {
+    const { start, put, index, indexText } = rig()
+    put('listed')
+    const gone = hashOf('long gone')
+    const old = put('old')
+    index(indexOf([entryOf('listed')], { inherited: [gone, old, gone] }))
+    const store = start({ named: NOTHING_NAMED })
+    expect(await store.removeUnlisted()).toMatchObject({ ok: true, removed: 1 })
+    expect(indexText()).not.toContain(gone)
+    expect(start({ named: NOTHING_NAMED }).status().doubts).not.toContain('inherited')
+  })
+
   it('drop from the inherited list a hash whose file is no longer there', async () => {
     const { start, put, index, indexText } = rig()
     put('listed')

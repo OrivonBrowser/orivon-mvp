@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { add } from '../../../integrations/registry-edit.js'
@@ -179,6 +179,48 @@ describe('the unknown keys of a record that is taken out of a write', () => {
   })
 })
 
+describe('the unknown keys of records taken out of a write, when more than the 256 carried are', () => {
+  const KEYS = ',"future":{"n":1.0}}'
+  /** A profile of 301 records with unknown keys, the first 300 replaced in place (a new `grantedAt`) in this session; the store, the records as read, the records now, and the last record. */
+  function replacedInPlace (): { readonly userData: string, readonly store: GrantStore, readonly all: readonly IntegrationGrant[], readonly now: readonly IntegrationGrant[], readonly last: IntegrationGrant } {
+    const userData = profile()
+    const all = Array.from({ length: 301 }, (_, index) => grantFor(cryptoDeclaration(`c${String(index)}`)))
+    writeGrants(userData, `{"version":1,"grants":[${all.map((grant) => `${JSON.stringify(grant).slice(0, -1)}${KEYS}`).join(',')}]}`)
+    const store = openStore(userData)
+    const last = all[300]
+    if (last === undefined) throw new Error('no record')
+    let now = all
+    for (let from = 0; from < 300; from += 100) {
+      now = now.map((grant, index) => index >= from && index < from + 100 ? { ...grant, grantedAt: grant.grantedAt + 1 } : grant)
+      store.putAll(now.slice(from, from + 100))
+    }
+    expect(textOf(userData).split('"future"')).toHaveLength(2)
+    return { userData, store, all, now, last }
+  }
+
+  it('keep the record that has just left as the newest, for the undo of its replacement', () => {
+    const { userData, store, last } = replacedInPlace()
+    store.put({ ...last, grantedAt: last.grantedAt + 1 })
+    store.put(last)
+    expect(textOf(userData)).toContain(KEYS.slice(1, -1))
+    expect(textOf(userData).split('"future"')).toHaveLength(2)
+  })
+
+  it('keep the record that has just left as the newest, for the undo of its removal', () => {
+    const { userData, store, last } = replacedInPlace()
+    store.delete(last.principal)
+    store.put(last)
+    expect(textOf(userData)).toContain(KEYS.slice(1, -1))
+  })
+
+  it('keep the keys of the newest 256 records that left, and let go of the oldest', () => {
+    const { userData, store, all } = replacedInPlace()
+    store.putAll(all)
+    const withKey = (JSON.parse(textOf(userData)) as { grants: Array<{ future?: unknown }> }).grants.flatMap((record, index) => record.future === undefined ? [] : [index])
+    expect(withKey).toEqual([...Array.from({ length: 256 }, (_, index) => 44 + index), 300])
+  })
+})
+
 describe('whether grants.json held every record of a site when it was read', () => {
   const wholeWith = (grants: string): GrantStore => {
     const userData = profile()
@@ -346,6 +388,35 @@ describe('what a store says it holds for a kept record', () => {
   })
 })
 
+describe('a kept record that names no site', () => {
+  const NAMELESS = '{"type":"teleport"}'
+  const nameless = (...records: string[]): GrantStore => {
+    const userData = profile()
+    writeGrants(userData, `{"version":1,"grants":[${[...records, JSON.stringify(monero)].join(',')}]}`)
+    return openStore(userData)
+  }
+
+  it('may be anyone\'s, so every site holds it and the principals of every site cannot be told, as a row that names no site', () => {
+    const store = nameless(NAMELESS)
+    for (const origin of [ORIGIN, OTHER_ORIGIN, 'https://nothing.example']) {
+      expect(store.holdsUnreadable(origin)).toBe(true)
+      expect(store.unreadPrincipalsOf(origin)).toEqual({ principals: [], unnamed: true })
+    }
+  })
+
+  it('adds the principals of the records that do name the site, to the doubt about the rest', () => {
+    const store = nameless(NAMELESS, UNREAD)
+    expect(store.unreadPrincipalsOf(ORIGIN)).toEqual({ principals: [FUTURE], unnamed: true })
+    expect(store.unreadPrincipalsOf(OTHER_ORIGIN)).toEqual({ principals: [], unnamed: true })
+  })
+
+  it('stays out of the way of a file whose kept records all name a site', () => {
+    const store = nameless(UNREAD)
+    expect(store.holdsUnreadable(OTHER_ORIGIN)).toBe(false)
+    expect(store.unreadPrincipalsOf(OTHER_ORIGIN)).toEqual({ principals: [], unnamed: false })
+  })
+})
+
 describe('a principal a kept record writes that is not exactly the one of an integration', () => {
   it('names no principal, as in a row, so the site it names holds every integration it has', () => {
     const userData = profile()
@@ -421,5 +492,167 @@ describe('a kept grant record', () => {
     expect(service.grants.list()).toEqual([])
     expect(textOf(userData)).toBe(before)
     expect(existsSync(`${pathOf(userData)}.corrupt`)).toBe(false)
+  })
+})
+
+describe('the sites a kept record is kept for', () => {
+  const OTHER = `{"principal":"integration:${OTHER_ORIGIN}#far","origin":"${OTHER_ORIGIN}/","declarationId":"far","type":"teleport"}`
+
+  it('are listed once each, by the origin the registry spells, with how many records and whether one says it runs from a bundle', () => {
+    const userData = profileWith([monero], [0, UNREAD], [1, SECOND], [2, OTHER])
+    expect(openStore(userData).keptSites()).toEqual([
+      { origin: OTHER_ORIGIN, records: 1, bundle: false, alsoFor: [] },
+      { origin: ORIGIN, records: 2, bundle: true, alsoFor: [] }
+    ].sort((a, b) => a.origin < b.origin ? -1 : 1))
+    expect(openStore(userData).keptNamingFor(ORIGIN).length).toBe(2)
+    expect(openStore(userData).keptNamingFor('https://none.example').length).toBe(0)
+  })
+
+  it('are none when nothing is kept', () => {
+    expect(openStore(profileWith([monero])).keptSites()).toEqual([])
+  })
+})
+
+describe('setting aside the records kept for a site', () => {
+  const copiesIn = (userData: string): string[] => readdirSync(join(userData, 'integrations')).filter((name) => name.startsWith('grants.set-aside-'))
+  const OTHER = `{"principal":"integration:${OTHER_ORIGIN}#far","origin":"${OTHER_ORIGIN}","declarationId":"far","type":"teleport"}`
+
+  it('copies the file as it is, then writes it without the records kept for that site and with everything else as it was', () => {
+    const userData = profileWith([monero, sol], [1, UNREAD], [2, OTHER])
+    const before = textOf(userData)
+    const store = openStore(userData)
+    expect(store.setAsideKept(ORIGIN, 1234)).toEqual({ records: 1, copy: 'grants.set-aside-1234.json' })
+    expect(readFileSync(join(userData, 'integrations', 'grants.set-aside-1234.json'), 'utf8')).toBe(before)
+    expect(textOf(userData)).not.toContain(UNREAD)
+    expect(textOf(userData)).toContain(OTHER)
+    expect(principalsOf(userData)).toEqual([monero.principal, `integration:${OTHER_ORIGIN}#far`, sol.principal])
+    const reopened = openStore(userData)
+    expect(reopened.holdsUnreadable(ORIGIN)).toBe(false)
+    expect(reopened.keepsBundleOf(ORIGIN)).toBe(false)
+    expect(reopened.unreadPrincipalsOf(ORIGIN)).toEqual({ principals: [], unnamed: false })
+    expect(reopened.holdsUnreadable(OTHER_ORIGIN)).toBe(true)
+    expect(reopened.readWholeFor(ORIGIN)).toBe(true)
+  })
+
+  it('frees the site in the open store at once, and a file that is whole again reads as whole', () => {
+    const userData = profileWith([monero], [1, UNREAD])
+    const store = openStore(userData)
+    expect(store.readWholeFor(OTHER_ORIGIN)).toBe(true)
+    store.setAsideKept(ORIGIN, 1)
+    expect(store.holdsUnreadable(ORIGIN)).toBe(false)
+    expect(store.keptSites()).toEqual([])
+    expect(store.roomForRecords()).toBe(1023)
+  })
+
+  it('keeps the unknown keys of a readable record and of the file as the file has them', () => {
+    const userData = profile()
+    writeGrants(userData, `{"version":1,"grants":[${UNREAD}],"future":{"a":1.0}}`)
+    openStore(userData).setAsideKept(ORIGIN, 2)
+    expect(textOf(userData)).toBe('{"version":1,"grants":[],"future":{"a":1.0}}')
+  })
+
+  it('writes nothing and makes no copy for a site that has no kept record', () => {
+    const userData = profileWith([monero], [1, UNREAD])
+    const before = textOf(userData)
+    expect(() => openStore(userData).setAsideKept(OTHER_ORIGIN, 3)).toThrow(GrantStoreError)
+    expect(textOf(userData)).toBe(before)
+    expect(copiesIn(userData)).toEqual([])
+  })
+
+  it('writes nothing in a private session, which holds its records in memory', () => {
+    const userData = profileWith([monero], [1, UNREAD])
+    const before = textOf(userData)
+    const store = new GrantStore(userData, { writable: false, log: quiet })
+    expect(() => store.setAsideKept(ORIGIN, 4)).toThrow(GrantStoreError)
+    expect(store.holdsUnreadable(ORIGIN)).toBe(true)
+    expect(textOf(userData)).toBe(before)
+    expect(copiesIn(userData)).toEqual([])
+  })
+
+  it('leaves the records alone when the copy cannot be made: nothing is set aside without a copy', () => {
+    const userData = profileWith([monero], [1, UNREAD])
+    const before = textOf(userData)
+    mkdirSync(join(userData, 'integrations', 'grants.set-aside-5.json'))
+    const store = openStore(userData)
+    expect(() => store.setAsideKept(ORIGIN, 5)).toThrow(GrantStoreError)
+    expect(textOf(userData)).toBe(before)
+    expect(store.holdsUnreadable(ORIGIN)).toBe(true)
+  })
+})
+
+describe('a kept record that names two sites', () => {
+  const TWO = `{"principal":"integration:${OTHER_ORIGIN}#two","origin":"${ORIGIN}","declarationId":"zzz","type":"teleport"}`
+
+  it('counts for each site and tells each the other, so the card of one can say what setting aside does to the other', () => {
+    const userData = profileWith([monero], [0, TWO])
+    expect(openStore(userData).keptSites()).toEqual([
+      { origin: OTHER_ORIGIN, records: 1, bundle: false, alsoFor: [ORIGIN] },
+      { origin: ORIGIN, records: 1, bundle: false, alsoFor: [OTHER_ORIGIN] }
+    ].sort((a, b) => a.origin < b.origin ? -1 : 1))
+  })
+
+  it('is set aside for both sites by setting it aside for one, and the principal it names is held by no record afterwards', () => {
+    const userData = profileWith([monero], [0, TWO])
+    const store = openStore(userData)
+    expect(store.keptNamingFor(ORIGIN)).toEqual([{ origins: expect.arrayContaining([ORIGIN, OTHER_ORIGIN]) as string[], principals: [`integration:${OTHER_ORIGIN}#two`, `integration:${ORIGIN}#zzz`], unnamed: false }])
+    store.setAsideKept(ORIGIN, 9)
+    expect(store.holdsUnreadable(OTHER_ORIGIN)).toBe(false)
+    expect(store.keptSites()).toEqual([])
+  })
+})
+
+describe('which kept records would still hold a principal once the records of one site are set aside', () => {
+  const NAMING_SAME = `{"principal":"integration:${OTHER_ORIGIN}#two","origin":"${OTHER_ORIGIN}","declarationId":"two","type":"teleport"}`
+  const TWO = `{"principal":"integration:${OTHER_ORIGIN}#two","origin":"${ORIGIN}","declarationId":"zzz","type":"teleport"}`
+  const UNNAMED_OTHER = `{"origin":"${OTHER_ORIGIN}","type":"teleport"}`
+
+  it('counts a record that names the principal and not the site being set aside, and a record of its site that names none', () => {
+    const named = openStore(profileWith([monero], [0, TWO], [1, NAMING_SAME]))
+    expect(named.heldBesides(ORIGIN, `integration:${OTHER_ORIGIN}#two`)).toBe(true)
+    expect(named.heldBesides(ORIGIN, `integration:${OTHER_ORIGIN}#three`)).toBe(false)
+    const unnamed = openStore(profileWith([monero], [0, TWO], [1, UNNAMED_OTHER]))
+    expect(unnamed.heldBesides(ORIGIN, `integration:${OTHER_ORIGIN}#three`)).toBe(true)
+    expect(openStore(profileWith([monero], [0, TWO])).heldBesides(ORIGIN, `integration:${OTHER_ORIGIN}#two`)).toBe(false)
+  })
+})
+
+describe('the copy and the write of a set-aside', () => {
+  const copiesIn = (userData: string): string[] => readdirSync(join(userData, 'integrations')).filter((name) => name.startsWith('grants.set-aside-'))
+
+  it('runs what the caller asked between the copy and the write, with the copy there and the file unchanged', () => {
+    const userData = profileWith([monero], [1, UNREAD])
+    const before = textOf(userData)
+    const seen: Array<{ copies: string[], text: string }> = []
+    openStore(userData).setAsideKept(ORIGIN, 11, () => { seen.push({ copies: copiesIn(userData), text: textOf(userData) }) })
+    expect(seen).toEqual([{ copies: ['grants.set-aside-11.json'], text: before }])
+  })
+
+  it('takes the copy away and keeps the records when what the caller asked for fails: nothing was set aside', () => {
+    const userData = profileWith([monero], [1, UNREAD])
+    const before = textOf(userData)
+    const store = openStore(userData)
+    expect(() => store.setAsideKept(ORIGIN, 12, () => { throw new Error('the grants of the principal could not be removed') })).toThrow(GrantStoreError)
+    expect(copiesIn(userData)).toEqual([])
+    expect(textOf(userData)).toBe(before)
+    expect(store.holdsUnreadable(ORIGIN)).toBe(true)
+  })
+
+  it('takes the stray copy away and keeps the records when the write fails after the copy was made', () => {
+    const userData = profileWith([monero], [1, UNREAD])
+    const store = openStore(userData)
+    expect(() => store.setAsideKept(ORIGIN, 13, () => { rmSync(pathOf(userData)); mkdirSync(pathOf(userData)) })).toThrow()
+    expect(copiesIn(userData)).toEqual([])
+    expect(store.holdsUnreadable(ORIGIN)).toBe(true)
+    expect(store.keptSites().map((site) => site.origin)).toEqual([ORIGIN])
+  })
+
+  it('lists the copies it kept, the newest first, and not the other files of the folder', () => {
+    const userData = profileWith([monero], [1, UNREAD], [2, LAST])
+    const store = openStore(userData)
+    expect(store.setAsideCopies()).toEqual([])
+    store.setAsideKept(ORIGIN, 1000)
+    store.setAsideKept(OTHER_ORIGIN, 2000)
+    writeFileSync(join(userData, 'integrations', 'grants.set-aside-notes.json'), '{}')
+    expect(store.setAsideCopies()).toEqual([{ name: 'grants.set-aside-2000.json', at: 2000 }, { name: 'grants.set-aside-1000.json', at: 1000 }])
   })
 })

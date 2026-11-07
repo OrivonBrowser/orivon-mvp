@@ -84,6 +84,10 @@ const failing = (reason: string): Own => ({ status: 'failing', reason })
 const NOUNS: Readonly<Record<string, string>> = {
   ETH_NET: 'Ethereum node',
   BTC_NET: 'Bitcoin node',
+  BOLTZ_NET: 'Boltz node',
+  THORNODE_NET: 'THORChain node',
+  ETH: 'Ethereum wallet',
+  BTC: 'Bitcoin wallet',
   IPFS: 'IPFS node',
   SWARM: 'Swarm node',
   NAMES: 'name resolver',

@@ -100,7 +100,7 @@ async function nostrRows (launched: Launched): Promise<{ names: string[], isDefa
       isDefault: (await group.locator('.irow', { has: page.locator('.default-badge') }).locator('.row-name').textContent()) ?? ''
     }
   } finally {
-    await closeSiteTab(launched.app, launched.chrome, tab, 'orivon://integrations')
+    await closeSiteTab(launched.app, launched.chrome, tab, 'orivon://settings')
   }
 }
 
@@ -133,7 +133,7 @@ it('answers from the built-in Crypto in a private window when the one made the d
   await page.locator('.irow', { hasText: 'Test Nostr' }).getByRole('button', { name: 'Make Test Nostr the default' }).click()
   await answerQuestion(normal.app, 'Replace')
   expect(await waitFor(async () => (await page.locator('.irow', { hasText: 'Test Nostr' }).locator('.default-badge').count()) === 1)).toBe(true)
-  await closeSiteTab(normal.app, normal.chrome, tab, 'orivon://integrations')
+  await closeSiteTab(normal.app, normal.chrome, tab, 'orivon://settings')
   const key = keyOf(await connect(normal, 1))
   expect(key).toMatch(/^[0-9a-f]{64}$/)
   const home = await leave(normal)

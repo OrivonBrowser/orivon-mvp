@@ -175,7 +175,8 @@ async function attempt (deps: ApplyDeps, update: UpdatePlan, answers: ReadonlyMa
   const missing = staged === undefined ? undefined : needed.find((path) => !deps.bundles.hasFetched(staged, path))
   if (missing !== undefined) return { ok: false, refusal: fileMissing(origin, missing) }
   // A record this build cannot read that runs from the files now pinned would find other files under it after the update.
-  if (staged !== undefined && await movesKeptBundle(deps, origin, staged.tree.root)) return { ok: false, refusal: keptOtherBundle(origin) }
+  const moved = staged === undefined ? undefined : await movesKeptBundle(deps, origin, staged.tree.root)
+  if (moved !== undefined) return { ok: false, refusal: keptOtherBundle(origin, moved) }
   const moving = items.flatMap((item) => item.next === undefined ? [] : [item.next])
   const checked = await checkAll(deps, plan, moving, staged, pin, true)
   // A host that would not stop is what kept a page integration from being tested, whatever the refusal says.

@@ -1,20 +1,22 @@
-// The Health view of orivon://integrations in the running shell: a card for each integration that is not working, with
+// The Health view of orivon://settings/integrations in the running shell: a card for each integration that is not working, with
 // its name, its type, how it is doing and the buttons that fit it; the amber dot of the sidebar; the IPFS node turned Off
 // in the Loading view, which makes a card with Details; an installed integration that cannot answer, with 'Use the
 // built-in instead' on a second press; one Orivon turned off, with the reason and Remove and no way to switch it on; and
 // the words when nothing is wrong; and, on the card of an installed integration that failed, a Report this problem
-// button that opens the report page at that failure. The rows are described through the dev hook, under a code the browser ships no
+// button that opens the report page at that failure; and a site that a record this version of Orivon cannot read is kept for, listed with
+// what the record holds and a button that sets it aside after two presses, keeping a copy of grants.json. The rows are described through the dev hook, under a code the browser ships no
 // provider of, so the specs' rows stand alone in their group.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-integrations-health.test.ts
 import type { ElectronApplication, Page } from 'playwright'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterAll, expect, it } from 'vitest'
 import type { Integration } from '../../src/contracts/index.js'
 import { serializeRevocations } from '../../src/integrations/revocations.js'
 import { hostPartition } from '../../src/main/integration-host/host-partition.js'
 import { blockedItem, blockedWords } from '../../src/main/integrations/blocked-lists.js'
+import { ARM_MIN_MS } from '../../src/main/integrations/new-list-desk.js'
 import { assertNoElectronSurvivors, closeElectron, mainOutput, profileDirOf } from '../support/launch-electron.mjs'
 import { ALL_BUILT_INS, CODE, MINE, SITE, describeBuiltIns, installedRow, namesUnder, openIntegrations, redraw, seedInstalled, turnOff } from '../support/integrations-page-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
@@ -51,7 +53,7 @@ const cardIds = async (page: Page): Promise<string[]> => await page.locator('.he
 
 /** Opens the Health view by its sidebar item, as a person does. */
 async function openHealth (page: Page): Promise<void> {
-  await page.locator('.side-item', { hasText: 'Health' }).click()
+  await page.locator('.nav-sub', { hasText: 'Health' }).click()
   await page.waitForSelector('h2.type-title:has-text("Health")')
 }
 
@@ -69,7 +71,7 @@ it('makes a card for the IPFS node when its row is Off in Loading, with Details,
 
     await openHealth(page)
     expect(await waitFor(async () => (await cardIds(page)).includes(IPFS_NODE))).toBe(true)
-    expect(await page.locator('.side-item', { hasText: 'Health' }).locator('.dot.warn').count()).toBe(1)
+    expect(await page.locator('.nav-sub', { hasText: 'Health' }).locator('.dot.warn').count()).toBe(1)
     const ipfs = card(page, IPFS_NODE)
     expect(await ipfs.locator('.card-name').textContent()).toBe("Orivon's IPFS node")
     expect(await ipfs.locator('.card-type').textContent()).toBe('Network node · Built in')
@@ -77,10 +79,10 @@ it('makes a card for the IPFS node when its row is Off in Loading, with Details,
     expect(await buttons(page, IPFS_NODE)).toEqual(['Details'])
 
     await ipfs.getByRole('button', { name: /^Details/ }).click()
-    expect(await waitFor(() => new URL(page.url()).pathname === `/entry/${encodeURIComponent(IPFS_NODE)}`)).toBe(true)
+    expect(await waitFor(() => new URL(page.url()).pathname === `/integrations/entry/${encodeURIComponent(IPFS_NODE)}`)).toBe(true)
     expect(await page.locator('h2.type-title').textContent()).toBe("Orivon's IPFS node")
 
-    await page.locator('.side-item', { hasText: 'Loading' }).click()
+    await page.locator('.nav-sub', { hasText: 'Loading' }).click()
     await page.locator('.load-order .lo-row[data-id="ipfs-node"] .segmented button', { hasText: /^On$/ }).click()
     await openHealth(page)
     expect(await waitFor(async () => !(await cardIds(page)).includes(IPFS_NODE))).toBe(true)
@@ -108,7 +110,7 @@ it('offers an installed integration that cannot answer the built-in instead, on 
     await card(page, NEEDY_ID).locator('.btn.armed').click()
     // The built-ins are above it again, so the way back is gone and the card stays: it still cannot answer.
     expect(await waitFor(async () => (await buttons(page, NEEDY_ID)).join() === 'Details,Find one')).toBe(true)
-    await page.locator('.side-item', { hasText: 'Network nodes' }).click()
+    await page.locator('.nav-sub', { hasText: 'Network nodes' }).click()
     await page.waitForSelector('section.group')
     const names = await namesUnder(page, CODE)
     expect(names).toEqual(['Alpha feed', 'Beta feed', 'Gamma feed', 'My feed'])
@@ -207,7 +209,7 @@ it('says everything is working once nothing is wrong, and a row the person switc
     expect(await waitFor(async () => (await page.locator('.health-ok').count()) === 1)).toBe(true)
     expect(await page.locator('.health-ok').textContent()).toBe('Everything is working.')
     expect(await page.locator('.health-card').count()).toBe(0)
-    expect(await page.locator('.side-item', { hasText: 'Health' }).locator('.dot.warn').count()).toBe(0)
+    expect(await page.locator('.nav-sub', { hasText: 'Health' }).locator('.dot.warn').count()).toBe(0)
     expect(mainOutput(app)).not.toContain('uncaught exception')
   } finally {
     await closeElectron(app)
@@ -268,6 +270,62 @@ it('says which node answers in place of an installed node whose page lacks a fun
   }
 }, QA_TEST_TIMEOUT_MS * 3)
 
+/** A record a newer version of Orivon wrote: the site and the files it runs from are named, and a number this version cannot hold is in it. */
+const KEPT_SITE = 'https://kept.example'
+const KEPT_RECORD = `{ "principal": "integration:${KEPT_SITE}#future", "origin": "${KEPT_SITE}", "declarationId": "future", "type": "teleport", "bundleHash": "sha256:feed", "big": 12345678901234567890 }`
+
+function seedKept (dir: string): void {
+  mkdirSync(join(dir, 'integrations'), { recursive: true })
+  writeFileSync(join(dir, 'integrations', 'grants.json'), `{"version":1,"grants":[${KEPT_RECORD}]}`)
+}
+
+it('lists the site a record this version cannot read is kept for, with what it holds, and sets it aside after two presses, keeping a copy of the file', async () => {
+  const { app, chrome } = await launch({ seedProfile: seedKept })
+  try {
+    const dir = profileDirOf(app) as string
+    const grants = join(dir, 'integrations', 'grants.json')
+    const before = readFileSync(grants, 'utf8')
+    const page = await openIntegrations(app, chrome, '/health')
+    const kept = page.locator(`.kept-card[data-kept="${KEPT_SITE}"]`)
+    await kept.waitFor()
+    expect(await page.locator('.nav-sub', { hasText: 'Health' }).locator('.dot.warn').count()).toBe(1)
+    expect(await page.locator('.health-ok').count()).toBe(0)
+    expect(await kept.locator('.card-name').textContent()).toBe(KEPT_SITE)
+    const words = await kept.locator('.card-words').textContent() ?? ''
+    expect(words).toContain('1 record that this version of Orivon cannot read is kept for this site')
+    expect(words).toContain('the files the site runs from stay as they are')
+    expect(words).toContain('a copy of grants.json is kept first')
+
+    await kept.getByRole('button', { name: /^Set aside the records kept for/ }).click()
+    expect(await kept.locator('.btn.armed').textContent()).toBe('Press again to set aside')
+    const confirm = await kept.locator('.card-confirm').textContent() ?? ''
+    expect(confirm).toContain('It ends what the integrations it held were given')
+    expect(confirm).toContain('a newer version of Orivon will no longer find it in grants.json')
+    expect(readFileSync(grants, 'utf8')).toBe(before)
+    await kept.locator('.btn.armed').click()
+
+    await page.locator('.health-done').waitFor()
+    const said = await page.locator('.health-done').textContent() ?? ''
+    expect(said).toMatch(/^Set aside 1 record kept for https:\/\/kept\.example, and took back what the integrations it held were given\. A copy of the file that held it is kept as grants\.set-aside-\d+\.json in the integrations folder of your profile\.$/)
+    expect(await waitFor(async () => (await page.locator('.kept-card').count()) === 0)).toBe(true)
+    // What else is not working is not the record's to say: the words of a clean page and the dot follow the cards that remain.
+    const others = await page.locator('.health-card').count()
+    expect(await page.locator('.health-ok').count()).toBe(others === 0 ? 1 : 0)
+    expect(await page.locator('.nav-sub', { hasText: 'Health' }).locator('.dot.warn').count()).toBe(others === 0 ? 0 : 1)
+
+    const copy = readdirSync(join(dir, 'integrations')).find((name) => /^grants\.set-aside-\d+\.json$/.test(name))
+    expect(copy).toBeDefined()
+    expect(said).toContain(copy as string)
+    // The copy is listed afterwards, so the person can find it later and delete it by hand.
+    expect(await page.locator('.health-copies-list li').allTextContents()).toEqual([expect.stringContaining(copy as string)])
+    expect(readFileSync(join(dir, 'integrations', copy as string), 'utf8')).toBe(before)
+    expect(readFileSync(grants, 'utf8')).not.toContain('future')
+    expect(mainOutput(app)).not.toContain('uncaught exception')
+  } finally {
+    await closeElectron(app)
+  }
+}, QA_TEST_TIMEOUT_MS)
+
 /** What a newer Orivon wrote: a list of a version this build does not read, holding one entry. */
 const NEWER_INSTALLED = JSON.stringify({ version: 2, entries: [{ id: `${SITE}#newer`, origin: SITE, future: true }] })
 const seedNewerList = (dir: string): void => {
@@ -284,9 +342,9 @@ it('keeps a list another version wrote: says so over a view and in a card of Hea
     const banner = page.locator('.banner.error.blocked')
     expect(await waitFor(async () => await banner.isVisible())).toBe(true)
     expect(await banner.textContent()).toBe(words)
-    expect(words).toContain('"Start with a new list"')
+    expect(words).toContain('Integrations, Health says how')
     expect(words).not.toContain('Try again')
-    expect(await page.locator('.side-item', { hasText: 'Health' }).locator('.dot.warn').count()).toBe(1)
+    expect(await page.locator('.nav-sub', { hasText: 'Health' }).locator('.dot.warn').count()).toBe(1)
 
     // Health says it in its first card, with the report button, and not twice.
     await openHealth(page)
@@ -353,18 +411,34 @@ it('starts with a new list on a second press: the confirmation says what it cost
     expect(await line.locator('code').textContent()).toBe('integrations/installed.json')
     expect(await line.locator('.blocked-file-confirm').count()).toBe(0)
 
-    // The first press shows what it costs and moves nothing; Cancel takes it away.
+    // Main holds the two presses: a single request that no first press preceded moves nothing.
+    expect(await request(page, { type: 'startNewList', file: 'installed.json' })).toMatchObject({ ok: false, reason: 'failed' })
+    expect(readFileSync(file, 'utf8')).toBe(NEWER_INSTALLED)
+
+    // The first press shows what it costs and moves nothing; Cancel takes it away, and the second press that follows is not one.
     await line.getByRole('button', { name: /^Start with a new list…/ }).click()
     expect(await waitFor(async () => (await line.locator('.blocked-file-confirm').textContent()) === item.confirm)).toBe(true)
     expect(item.confirm).toContain('Account key pins')
     expect(readFileSync(file, 'utf8')).toBe(NEWER_INSTALLED)
     await line.getByRole('button', { name: /^Cancel/ }).click()
     expect(await waitFor(async () => (await line.locator('.blocked-file-confirm').count()) === 0)).toBe(true)
+    expect(await request(page, { type: 'startNewList', file: 'installed.json' })).toMatchObject({ ok: false })
     expect(readFileSync(file, 'utf8')).toBe(NEWER_INSTALLED)
 
-    // The second press moves the file.
+    // A double press comes before a person could have read what a new list costs: main answers it with nothing moved, and the first press is used up.
+    const twice = await page.evaluate(async () => {
+      const ask = async (body: object): Promise<unknown> => await (window as unknown as { orivonInternal: { request: (domain: string, command: unknown) => Promise<unknown> } }).orivonInternal.request('integrations', body)
+      return [await ask({ type: 'armNewList', file: 'installed.json' }), await ask({ type: 'startNewList', file: 'installed.json' })]
+    })
+    expect(twice).toEqual([{ ok: true }, expect.objectContaining({ ok: false, reason: 'failed' })])
+    expect(readFileSync(file, 'utf8')).toBe(NEWER_INSTALLED)
+
+    // The second press moves the file, once a person has had time to read.
     await line.getByRole('button', { name: /^Start with a new list…/ }).click()
-    await line.getByRole('button', { name: /^Start with a new list:/ }).click()
+    const confirm = line.getByRole('button', { name: /^Start with a new list:/ })
+    await confirm.waitFor()
+    await page.waitForTimeout(ARM_MIN_MS + 100)
+    await confirm.click()
     expect(await waitFor(async () => (await line.locator('.blocked-file-moved').count()) === 1)).toBe(true)
     const moved = await line.locator('.blocked-file-moved').textContent() ?? ''
     movedTo = /called (installed\.json\.set-aside-\S+)\. Quit/.exec(moved)?.[1] ?? ''
@@ -387,12 +461,44 @@ it('starts with a new list on a second press: the confirmation says what it cost
   const second = await launch({ reuseProfile: profile })
   try {
     const page = await openIntegrations(second.app, second.chrome, '/health')
-    expect(await page.locator('.blocked-file').count()).toBe(0)
+    expect(await page.locator('.health-card .blocked-file').count()).toBe(0)
     expect(await page.locator('.banner.error.blocked').isVisible()).toBe(false)
     expect(((await request(page, { type: 'list' })) as { blocked?: string }).blocked).toBeUndefined()
     expect(readFileSync(join(profile, 'integrations', movedTo), 'utf8')).toBe(NEWER_INSTALLED)
+    // The file set aside and its copy are listed, so they can be found and named back.
+    const listed = page.locator(`.set-aside .blocked-file[data-set-aside="${movedTo}"]`)
+    expect(await waitFor(async () => await listed.isVisible())).toBe(true)
+    expect(await listed.locator('code').first().textContent()).toBe(`integrations/${movedTo}`)
+    expect(await listed.textContent()).toContain('A copy of it stands beside it: installed.json.corrupt')
+    expect(await page.locator('.set-aside > p').first().textContent()).not.toContain('with a copy beside it')
+    expect(await listed.getByRole('button', { name: /^Show the file/ }).count()).toBe(1)
     expect(mainOutput(second.app)).not.toContain('uncaught exception')
   } finally {
     await closeElectron(second.app)
   }
 }, QA_TEST_TIMEOUT_MS * 3)
+
+it('offers no new list for a file Orivon cannot copy: it says to quit Orivon and move the file by hand, shows the file, and moves nothing', async () => {
+  const seedLarge = (dir: string): void => {
+    mkdirSync(join(dir, 'integrations'), { recursive: true })
+    writeFileSync(join(dir, 'integrations', 'installed.json'), ' '.repeat(8 * 1024 * 1024 + 1))
+  }
+  const item = blockedItem('installed.json', undefined, 'too-large')
+  const { app, chrome } = await launch({ seedProfile: seedLarge })
+  const profile = profileDirOf(app) ?? ''
+  try {
+    const page = await openIntegrations(app, chrome, '/health')
+    const line = page.locator('.blocked-file[data-file="installed.json"]')
+    expect(await waitFor(async () => await line.isVisible())).toBe(true)
+    expect(await line.locator('.blocked-file-by-hand').textContent()).toBe(item.byHand)
+    expect(item.byHand).toContain('larger than 8 MB')
+    expect(await line.getByRole('button').allTextContents()).toEqual(['Show the file'])
+    expect(await request(page, { type: 'armNewList', file: 'installed.json' })).toMatchObject({ ok: false })
+    expect(await request(page, { type: 'startNewList', file: 'installed.json' })).toMatchObject({ ok: false })
+    expect(existsSync(join(profile, 'integrations', 'installed.json'))).toBe(true)
+    expect(existsSync(join(profile, 'integrations', 'installed.json.corrupt'))).toBe(false)
+    expect(mainOutput(app)).not.toContain('uncaught exception')
+  } finally {
+    await closeElectron(app)
+  }
+}, QA_TEST_TIMEOUT_MS * 2)

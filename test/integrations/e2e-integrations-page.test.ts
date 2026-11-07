@@ -1,4 +1,4 @@
-// orivon://integrations in the running shell: the types down the left with their counts, the built-ins listed under their key
+// orivon://settings/integrations in the running shell: the types down the left with their counts, the built-ins listed under their key
 // and in their order with no way to remove one, a drag by the grip that keeps the order across a relaunch, Escape in the
 // middle of a drag, a change from elsewhere that waits for the drop, Alt+Up / Alt+Down on a grip, Make default, back to the
 // built-in, the two presses a removal takes, and a private window, which lists what runs there and moves rows for itself
@@ -37,7 +37,7 @@ const withMineGranted = {
   }
 }
 
-const sideLabels = async (page: Page): Promise<string[]> => await page.locator('.side-item .side-label').allTextContents()
+const sideLabels = async (page: Page): Promise<string[]> => await page.locator('.nav-sub .nav-label').allTextContents()
 const feedsGroup = (page: Page) => page.locator('section.group', { has: page.locator('h3.group-head', { hasText: FEEDS }) })
 const positions = async (page: Page): Promise<string[]> => await feedsGroup(page).locator('.irow .row-pos').allTextContents()
 const saidTo = async (page: Page): Promise<string> => (await page.locator('p[aria-live="polite"]').textContent()) ?? ''
@@ -59,11 +59,11 @@ it('lists the types with their counts and the built-ins under their key, in thei
   try {
     const page = await openIntegrations(app, chrome)
     expect(await sideLabels(page)).toEqual(['Network nodes', 'Name resolution', 'Loading', 'Scores', 'Tunnel', 'Catalogue', 'Search', 'Dashboard', 'Link schemes', 'Payments', 'Standards', 'Accounts', 'Crypto', 'Address lists', 'Extensions', 'Libraries', 'Health'])
-    expect(await page.locator('.side-item[aria-current="page"] .side-label').textContent()).toBe('Network nodes')
-    expect(await page.locator('.side-item', { hasText: 'Network nodes' }).locator('.side-count').textContent()).toBe(String(await countHeld(app, 'network-node')))
-    expect(await page.locator('.side-item', { hasText: 'Dashboard' }).locator('.side-count').textContent()).toBe(String(await countHeld(app, 'dashboard')))
-    expect(await page.locator('h1').textContent()).toBe('Integrations')
-    expect(await page.locator('.subtitle').textContent()).toBe('What your browser uses for each job. Sites ask for these; you choose who answers.')
+    expect(await page.locator('.nav-sub[aria-current="page"] .nav-label').textContent()).toBe('Network nodes')
+    expect(await page.locator('.nav-sub', { hasText: 'Network nodes' }).locator('.nav-count').textContent()).toBe(String(await countHeld(app, 'network-node')))
+    expect(await page.locator('.nav-sub', { hasText: 'Dashboard' }).locator('.nav-count').textContent()).toBe(String(await countHeld(app, 'dashboard')))
+    expect(await page.locator('.integrations-head h2').textContent()).toBe('Integrations')
+    expect(await page.locator('.integrations-head .intro').textContent()).toBe('What your browser uses for each job. Sites ask for these; you choose who answers.')
     expect(await page.locator('.type-title').textContent()).toBe('Network nodes')
     expect(await page.locator('.type-blurb').textContent()).toBe('Network nodes reach blockchains and storage networks for your sites. The first one that answers is used.')
 
@@ -207,9 +207,9 @@ it('switches a row off and on, goes back to the built-in on a second press, and 
     expect(await waitFor(async () => (await row(page, 'Alpha feed').locator('.row-health').textContent()) === 'Working')).toBe(true)
     expect(await feedsGroup(page).locator('.back-to').count()).toBe(0)
 
-    await page.locator('.side-item', { hasText: 'Dashboard' }).click()
+    await page.locator('.nav-sub', { hasText: 'Dashboard' }).click()
     expect(await page.locator('.type-title').textContent()).toBe('Dashboard')
-    expect(new URL(page.url()).pathname).toBe('/type/dashboard')
+    expect(new URL(page.url()).pathname).toBe('/integrations/type/dashboard')
     expect(await row(page, 'Calm tab').getByRole('button', { name: 'Make Calm tab the default' }).count()).toBe(1)
     await row(page, 'Calm tab').getByRole('button', { name: 'Make Calm tab the default' }).click()
     expect(await waitFor(async () => (await row(page, 'Calm tab').locator('.default-badge').count()) === 1)).toBe(true)
@@ -375,6 +375,22 @@ it('draws the mark a built-in names beside its name, on its row and on its own p
     await row(page, 'Alpha feed').locator('a.row-name').click()
     await page.waitForSelector('.entry-title')
     expect(await drawn(page.locator('.entry-title img.row-tile.service-mark'))).toBe(true)
+    expect(mainOutput(app)).not.toContain('uncaught exception')
+  } finally {
+    await closeElectron(app)
+  }
+}, QA_TEST_TIMEOUT_MS)
+
+it('draws the uses line on the name resolver and on the Crypto rows as it does under Network nodes', async () => {
+  const { app, chrome } = await launch()
+  try {
+    const names = await openIntegrations(app, chrome, '/type/name-resolution')
+    expect(await row(names, "Orivon's ENS resolver").locator('.row-uses').allTextContents()).toEqual(['Uses ETH_NET_0_1_READONLY'])
+    await names.close()
+    const crypto = await openIntegrations(app, chrome, '/type/crypto')
+    await crypto.waitForSelector('.irow')
+    expect(await row(crypto, 'Orivon Ethereum').locator('.row-uses').allTextContents()).toEqual(['Uses ETH_NET_0_1_READONLY'])
+    expect(await row(crypto, 'Orivon Bitcoin').locator('.row-uses').allTextContents()).toEqual(['Uses BTC_NET_0_1_READONLY when there is one'])
     expect(mainOutput(app)).not.toContain('uncaught exception')
   } finally {
     await closeElectron(app)

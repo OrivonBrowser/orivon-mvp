@@ -8,8 +8,13 @@ import type { HealthSettingKey, HealthSources } from '../builtin-health.js'
 import { describeBuiltins } from '../builtins/index.js'
 import { HELIOS_ID, IPFS_NODE_ID, SWARM_NODE_ID } from '../builtins/network-nodes.js'
 import { ENS_ID } from '../builtins/name-resolution.js'
+import { loadEntryId } from '../../../protocols/resolution/load-order.js'
 import { NYM_ID, SOCKS5_ID } from '../builtins/tunnels.js'
-import { ESPLORA_NODE_ID, PRICE_NODE_ID, THORNODE_NODE_ID } from '../../network-nodes/builtins.js'
+import { BOLTZ_NODE_ID, ESPLORA_NODE_ID, PRICE_NODE_ID, THORNODE_NODE_ID } from '../../network-nodes/builtins.js'
+import { BOLTZ_FACILITATOR_ID } from '../../../payments/facilitators/boltz.js'
+import { DIRECT_TRANSFER_ID } from '../../../payments/facilitators/direct-transfer.js'
+import { THORCHAIN_ID } from '../../../payments/facilitators/thorchain.js'
+import { UNISWAP_ID } from '../../../payments/facilitators/uniswap.js'
 import { installed, nodeDeclaration, ORIGIN, OTHER_ORIGIN, resolverDeclaration, seeded } from './support.js'
 import type { HostedCondition } from '../../../integrations/lifetime.js'
 import { MNEMONIC_ACCOUNT_ID } from '../../wallet/builtins.js'
@@ -251,6 +256,38 @@ describe('what a row uses', () => {
     expect(of(ENS_ID)).toEqual({ status: 'needs-setup', reason: 'no Ethereum node', code: 'ETH_NET_0_1_READONLY' })
   })
 
+  it('has the EthFS row of the load order need an Ethereum node, as the .eth resolver does', () => {
+    const w = world()
+    const of = healthOver(w)
+    const ethfs = loadEntryId('ethfs')
+    expect(of(ethfs)).toEqual({ status: 'working' })
+    w.settings['web3.lightClient'] = false
+    expect(of(ethfs)).toEqual({ status: 'needs-setup', reason: 'no Ethereum node', code: 'ETH_NET_0_1_READONLY' })
+    expect(of(loadEntryId('swarm-node'))).not.toMatchObject({ code: 'ETH_NET_0_1_READONLY' })
+  })
+
+  it('has each payment facilitator need the node and the service its executors ask, so a node that is off shows on the facilitators that rest on it and on no other', () => {
+    const w = world()
+    const of = healthOver(w)
+    const off = (id: string, key: string): void => { w.entries = (setState(w.entries, { id, key }, 'off') as { entries: readonly IntegrationEntry[] }).entries }
+    for (const id of [UNISWAP_ID, DIRECT_TRANSFER_ID, BOLTZ_FACILITATOR_ID, THORCHAIN_ID]) expect(of(id)).toEqual({ status: 'working' })
+    w.settings['web3.lightClient'] = false
+    expect(of(UNISWAP_ID)).toEqual({ status: 'needs-setup', reason: 'no Ethereum node', code: 'ETH_NET_0_1_READONLY' })
+    expect(of(DIRECT_TRANSFER_ID)).toEqual({ status: 'needs-setup', reason: 'no Ethereum node', code: 'ETH_NET_0_1_READONLY' })
+    expect(of(THORCHAIN_ID)).toEqual({ status: 'needs-setup', reason: 'no Ethereum node', code: 'ETH_NET_0_1_READONLY' })
+    expect(of(BOLTZ_FACILITATOR_ID)).toEqual({ status: 'working' })
+    w.settings['web3.lightClient'] = true
+    off(ESPLORA_NODE_ID, 'BTC_NET_0_1')
+    expect(of(BOLTZ_FACILITATOR_ID)).toEqual({ status: 'needs-setup', reason: 'no Bitcoin node', code: 'BTC_NET_0_1_READONLY' })
+    expect(of(UNISWAP_ID)).toEqual({ status: 'working' })
+    w.entries = (setState(w.entries, { id: ESPLORA_NODE_ID, key: 'BTC_NET_0_1' }, 'on') as { entries: readonly IntegrationEntry[] }).entries
+    off(BOLTZ_NODE_ID, 'BOLTZ_NET_0_1')
+    expect(of(BOLTZ_FACILITATOR_ID)).toEqual({ status: 'needs-setup', reason: 'no Boltz node', code: 'BOLTZ_NET_0_1' })
+    expect(of(THORCHAIN_ID)).toEqual({ status: 'working' })
+    off(THORNODE_NODE_ID, 'THORNODE_NET_0_1')
+    expect(of(THORCHAIN_ID)).toEqual({ status: 'needs-setup', reason: 'no THORChain node', code: 'THORNODE_NET_0_1' })
+  })
+
   it('asks the router when no row stands for the code, and does not mind a use the row can do without', () => {
     const w = world()
     const of = healthOver(w)
@@ -267,6 +304,10 @@ describe('what a row uses', () => {
     expect(nounFor('ETH_NET_0_1_READONLY')).toBe('Ethereum node')
     expect(nounFor('BTC_NET_0_1')).toBe('Bitcoin node')
     expect(nounFor('NAMES_0_1')).toBe('name resolver')
+    expect(nounFor('BOLTZ_NET_0_1')).toBe('Boltz node')
+    expect(nounFor('THORNODE_NET_0_1')).toBe('THORChain node')
+    expect(nounFor('ETH_0_1')).toBe('Ethereum wallet')
+    expect(nounFor('BTC_0_1')).toBe('Bitcoin wallet')
     expect(nounFor('XMR_0_1')).toBe('provider of XMR_0_1')
   })
 })

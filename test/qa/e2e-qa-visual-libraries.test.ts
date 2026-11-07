@@ -1,5 +1,6 @@
-// Visual QA of the Libraries page of orivon://integrations when the shared-library store cannot do its work as usual: the list of libraries cannot be
-// read, its file is nearly as large as this version reads, and copies lie in the folder that the list does not show. Each profile is seeded with the files
+// Visual QA of the Libraries page of orivon://settings/integrations when the shared-library store cannot do its work as usual: the list of libraries cannot be
+// read, its file is nearly as large as this version reads, copies lie in the folder that the list does not show, a listed copy is damaged, and a
+// Remove is refused for want of room. Each profile is seeded with the files
 // of the state, the page is opened as a person does, and the state is audited, compared with a machine-local pixel baseline and written to
 // qa-artifacts/latest/states/ for a reader (npm run qa:report lists them), in light and in dark.
 //
@@ -54,6 +55,8 @@ const HASHER = moduleOf('h', 90_000)
 const LEFT_A = moduleOf('a', 400_000)
 const LEFT_B = moduleOf('b', 2_100_000)
 const LEFT_C = moduleOf('c', 6_000)
+const LEFT_D = moduleOf('d', 3_000)
+const LEFT_E = moduleOf('e', 2_000)
 
 const openLibraries = async (app: ElectronApplication, chrome: Page): Promise<Page> => {
   const page = await openIntegrations(app, chrome, '/type/library')
@@ -73,7 +76,7 @@ for (const scheme of SCHEMES) {
         check('the page never says nothing is here', !words.join(' ').includes('Nothing here yet'))
         check('no Remove button is offered while the list cannot be read', (await page.getByRole('button', { name: /^Remove/ }).count()) === 0)
         await state(check, app, `libraries-unreadable-${scheme}`, {
-          expected: 'orivon://integrations is open on "Libraries", selected in the column at the left. The pane shows the title "Libraries", a sentence that says what a library is, and one notice box with the bold title "The list of libraries cannot be read" over grey sentences that say the browser leaves that file and the copies beside it as they are, keeps no new library, and that closing Orivon and mending the file or moving it out of the folder leaves the copies either way. There is no list of rows, no "Nothing here yet" and no button. The box is inside the pane, not cut, with its text readable in light and in dark',
+          expected: 'orivon://settings/integrations is open on "Libraries", selected among the types nested under Integrations in the Settings sidebar. The pane shows the title "Libraries", a sentence that says what a library is, and one notice box with the bold title "The list of libraries cannot be read" over grey sentences that say the browser leaves that file and the copies beside it as they are, keeps no new library, and that closing Orivon and mending the file or moving it out of the folder leaves the copies either way. There is no list of rows, no "Nothing here yet" and no button. The box is inside the pane, not cut, with its text readable in light and in dark',
           action: 'Started a profile whose libraries folder holds one module and an index.json of another version, and opened Libraries.'
         })
       })
@@ -94,7 +97,7 @@ for (const scheme of SCHEMES) {
         check('the page says removing a library frees little of it and names the way out', words.includes('frees little of it') && words.includes('move index.json out of the libraries folder'), words)
         check('the copy that is listed is still listed', (await page.locator('.irow.library-row').count()) === 1)
         await state(check, app, `libraries-full-by-size-${scheme}`, {
-          expected: 'orivon://integrations is open on "Libraries". Above the list is one notice box with the bold title "The list of libraries is full" over grey sentences that say removing a library below frees little of it, that nothing in this window empties the rest, and that the way out is to close Orivon, move index.json out of the libraries folder and start it again. Under it is one row, "sqlite3 3.46.0", with a coloured letter tile, the grey line "used by 2 Web3sites · 1.2 MB · sha256:" followed by four characters and two dots, and a red "Remove" button at the right. Nothing overlaps and nothing is cut',
+          expected: 'orivon://settings/integrations is open on "Libraries". Above the list is one notice box with the bold title "The list of libraries is full" over grey sentences that say removing a library below frees little of it, that nothing in this window empties the rest, and that the way out is to close Orivon, move index.json out of the libraries folder of the profile and start it again. Under it is one row, "sqlite3 3.46.0", with a coloured letter tile, the grey line "used by 2 Web3sites · 1.2 MB · sha256:" followed by four characters and two dots, and a red "Remove" button at the right. Nothing overlaps and nothing is cut',
           action: 'Started a profile whose index.json lists one library and is 100 bytes short of the size this version reads, and opened Libraries.'
         })
       })
@@ -124,7 +127,7 @@ for (const scheme of SCHEMES) {
         check('the first press removes nothing: all five copies are in the folder', folder().join() === named(SQLITE, HASHER, LEFT_A, LEFT_B, LEFT_C).join(), folder().join())
         await page.mouse.move(1230, 420)
         await state(check, app, `libraries-unlisted-armed-${scheme}`, {
-          expected: 'orivon://integrations is open on "Libraries". Above the list is one box with the bold title "3 copies are in the folder and not in the list" over grey sentences that give their size (2.5 MB), say the browser could not be sure that nothing needs them, and say removing them frees the space and cannot be undone; under the sentences is a red button that reads "Press again to remove 3", drawn in its pressed-once look. Under the box are two rows, "hasher 1.0.2" (used by 2 Web3sites, 90 kB) and "sqlite3 3.46.0" (used by 1 Web3site, 1.2 MB), each with a red "Remove" button. Nothing overlaps and nothing is cut',
+          expected: 'orivon://settings/integrations is open on "Libraries". Above the list is one box with the bold title "3 copies are in the folder and not in the list" over grey sentences that give their size (2.5 MB), say the browser could not be sure that nothing needs them, and say removing them frees the space and cannot be undone; under the sentences is a red button that reads "Press again to remove 3", drawn in its pressed-once look. Under the box are two rows, "hasher 1.0.2" (used by 2 Web3sites, 90 kB) and "sqlite3 3.46.0" (used by 1 Web3site, 1.2 MB), each with a red "Remove" button. Nothing overlaps and nothing is cut',
           action: 'Started a profile whose libraries folder holds two listed modules and three the list does not show, with a member in index.json of a later version, opened Libraries and pressed Remove all once.'
         })
         await page.getByRole('button', { name: 'Press again to remove 3' }).click()
@@ -133,8 +136,77 @@ for (const scheme of SCHEMES) {
         check('the two listed copies stay, on the page and in the folder', (await page.locator('.irow.library-row').count()) === 2 && folder().join() === named(SQLITE, HASHER).join(), folder().join())
         await page.mouse.move(1230, 420)
         await state(check, app, `libraries-unlisted-removed-${scheme}`, {
-          expected: 'orivon://integrations is open on "Libraries". Under the title and the sentence that says what a library is, one grey line reads "Removed 3 copies that the list did not show." The two rows stay under it, "hasher 1.0.2" and "sqlite3 3.46.0", each with a red "Remove" button. The box about copies in the folder is gone and so is "Nothing here yet". Nothing overlaps and nothing is cut',
+          expected: 'orivon://settings/integrations is open on "Libraries". Under the title and the sentence that says what a library is, one grey line reads "Removed 3 copies that the list did not show." The two rows stay under it, "hasher 1.0.2" and "sqlite3 3.46.0", each with a red "Remove" button. The box about copies in the folder is gone and so is "Nothing here yet". Nothing overlaps and nothing is cut',
           action: 'Pressed Remove all a second time, within the time the first press stays armed.'
+        })
+        check('the line on the page is no live region, so that a screen reader is told once', (await page.locator('p.muted[role="status"]').count()) === 0)
+        await page.getByRole('button', { name: 'Remove hasher' }).click()
+        check('the next press on the list clears what the removal said', await waitFor(async () => (await page.locator('p.muted').filter({ hasText: 'Removed 3 copies' }).count()) === 0))
+      })
+    } finally {
+      await closeElectron(app)
+    }
+  }, QA_TEST_TIMEOUT_MS)
+}
+
+for (const scheme of SCHEMES) {
+  it(`the Libraries page marks, on its own row, a listed copy that is damaged, and marks no other (${scheme})`, async () => {
+    const index = JSON.stringify({ version: 1, libraries: [entryFor('sqlite3', '3.46.0', SQLITE, ['https://a.example']), entryFor('hasher', '1.0.2', HASHER, ['https://a.example', 'https://b.example'])] })
+    const { app, chrome } = await launchShell({
+      scheme,
+      seedProfile: (dir: string) => {
+        seedLibraries(dir, [SQLITE], index)
+        writeFileSync(join(dir, 'libraries', `${HASHER.sha256}.wasm`), HASHER.body.subarray(0, 40_000))
+      }
+    })
+    try {
+      await runPhase('visual state of the Libraries page with a damaged copy', async (check) => {
+        const page = await openLibraries(app, chrome)
+        await page.waitForSelector('.irow.library-row')
+        const rows = page.locator('.irow.library-row')
+        check('both listed copies are drawn as rows', (await rows.count()) === 2)
+        const damaged = page.locator('.irow.library-row', { hasText: 'hasher 1.0.2' })
+        const whole = page.locator('.irow.library-row', { hasText: 'sqlite3 3.46.0' })
+        check('the damaged copy says so in words', (await damaged.innerText()).includes('This copy is damaged or missing, so no Web3site uses it'), await damaged.innerText())
+        check('the whole copy says nothing of it', !(await whole.innerText()).includes('damaged'), await whole.innerText())
+        check('the damaged copy can be removed from its own row', (await damaged.getByRole('button', { name: 'Remove hasher' }).count()) === 1)
+        await page.mouse.move(1230, 420)
+        await state(check, app, `libraries-damaged-copy-${scheme}`, {
+          expected: 'orivon://settings/integrations is open on "Libraries". Under the title and the sentence that says what a library is, two rows. "hasher 1.0.2" has a coloured letter tile, the grey line "used by 2 Web3sites · 90 kB · sha256:" followed by four characters and two dots, and under it a third line in a warm orange-brown ink that reads "This copy is damaged or missing, so no Web3site uses it. A kept Web3site that loads this library with a good copy of its own puts it back; you can also remove it." The line wraps inside the row and is not cut. "sqlite3 3.46.0" has a coloured letter tile and its grey line "used by 1 Web3site · 1.2 MB · sha256:" followed by four characters and two dots, and no third line. Each row has a red "Remove" button at the right. There is no notice box',
+          action: 'Started a profile whose index.json lists two libraries and whose libraries folder holds the whole file of one and a file of the other cut short, and opened Libraries.'
+        })
+      })
+    } finally {
+      await closeElectron(app)
+    }
+  }, QA_TEST_TIMEOUT_MS)
+
+  it(`the Libraries page says a Remove was refused for want of room in the list, that nothing was removed, and how to make room (${scheme})`, async () => {
+    const entry = { ...entryFor('sqlite3', '3.46.0', SQLITE, ['https://a.example']), mirror: 7 }
+    const made = (filler: number): string => `{"version":1,"libraries":${JSON.stringify([entry])},"filler":"${'x'.repeat(filler)}"}`
+    const beside = [LEFT_A, LEFT_B, LEFT_C, LEFT_D, LEFT_E]
+    let profile = ''
+    const { app, chrome } = await launchShell({ scheme, seedProfile: (dir: string) => { profile = dir; seedLibraries(dir, [SQLITE, ...beside], made(LIMIT - 60 - made(0).length)) } })
+    const folder = (): string[] => readdirSync(join(profile, 'libraries')).filter((name) => name.endsWith('.wasm')).sort()
+    const everything = [SQLITE, ...beside].map((module) => `${module.sha256}.wasm`).sort()
+    try {
+      await runPhase('visual state of the Libraries page with a Remove refused for want of room', async (check) => {
+        const page = await openLibraries(app, chrome)
+        await page.waitForSelector('.irow.library-row')
+        await page.getByRole('button', { name: 'Remove sqlite3' }).click()
+        check('the first press arms the button', await waitFor(async () => (await page.getByRole('button', { name: 'Confirm removing sqlite3' }).count()) === 1))
+        await page.getByRole('button', { name: 'Confirm removing sqlite3' }).click()
+        const banner = page.getByRole('alert').filter({ hasText: 'Nothing was removed' })
+        check('the page says nothing was removed and that the list has no room', await waitFor(async () => (await banner.isVisible()) && (await banner.innerText()).includes('Nothing was removed: the list of libraries has no room left to keep safe the copies beside this one')), await banner.innerText())
+        const words = await banner.innerText()
+        check('the page says how to make room', words.includes('not in the list may make room') && words.includes('move index.json out of the libraries folder of the profile and start it again'), words)
+        check('the page does not stop at "could not be saved"', !words.includes('could not be saved'), words)
+        check('the library is still listed', (await page.locator('.irow.library-row').count()) === 1)
+        check('every copy is still in the folder', folder().join() === everything.join(), folder().join())
+        await page.mouse.move(1230, 420)
+        await state(check, app, `libraries-remove-no-room-${scheme}`, {
+          expected: 'orivon://settings/integrations is open on "Libraries". At the top of the pane is a red error bar that reads "Nothing was removed: the list of libraries has no room left to keep safe the copies beside this one. Removing copies this page shows as not in the list may make room. Otherwise close Orivon, move index.json out of the libraries folder of the profile and start it again: the copies stay, and are then listed here as not in the list." Under it are the title "Libraries", the sentence that says what a library is, a notice box with the bold title "The list of libraries is full", and a box about "5 copies are in the folder and not in the list" with a red button "Remove all 5". Last, one row, "sqlite3 3.46.0", with a red "Remove" button (not pressed). Nothing overlaps and nothing is cut, and the error bar wraps inside the pane',
+          action: 'Started a profile whose index.json lists one library with a key this version does not know, is 60 bytes short of the size this version reads and has five more copies beside it, opened Libraries and pressed Remove twice on the row.'
         })
       })
     } finally {

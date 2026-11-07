@@ -1,6 +1,8 @@
 // The one place a feature plugs into the Integrations page: a line in the sidebar, a view for a type that needs more
 // than the generic list, a section on an integration's page, a view for the places that are not a type's list. Add a
 // line to the list that fits, in order; no other file changes.
+import { activityIcon, bookOpenIcon, puzzleIcon, searchGlassIcon, tunnelIcon } from '../shared/icons.js'
+import { atSignIcon, badgeCheckIcon, bookUserIcon, coinsIcon, creditCardIcon, keyRoundIcon, layoutDashboardIcon, libraryIcon, linkIcon, listOrderedIcon, networkTreeIcon, shieldTickIcon } from '../shared/integration-icons.js'
 import { LIBRARIES_BLURB } from './library-words.js'
 import { countOf, needsAttention } from './model.js'
 import type { Place } from './router.js'
@@ -50,32 +52,32 @@ export const TYPES: readonly TypeInfo[] = [
   { type: 'library', label: 'Libraries', blurb: LIBRARIES_BLURB }
 ]
 
-const typeLine = (type: IntegrationType): SidebarItem => {
+const typeLine = (type: IntegrationType, icon: SidebarItem['icon']): SidebarItem => {
   const info = TYPES.find((each) => each.type === type) as TypeInfo
-  return { id: type, label: info.label, place: { view: 'type', type }, count: (snapshot) => countOf(snapshot, type) }
+  return { id: type, label: info.label, place: { view: 'type', type }, icon, count: (snapshot) => countOf(snapshot, type) }
 }
 
 /** One per line, top to bottom; 'separator' draws a hairline. */
 export const SIDEBAR: ReadonlyArray<SidebarItem | 'separator'> = [
-  typeLine('network-node'),
-  typeLine('name-resolution'),
-  { id: 'loading', label: 'Loading', place: { view: 'loading' } },
-  typeLine('web3-score'),
-  typeLine('tunnel'),
-  typeLine('catalogue'),
-  typeLine('search'),
-  typeLine('dashboard'),
-  typeLine('link-scheme'),
-  typeLine('payment'),
-  typeLine('standard'),
-  typeLine('account'),
-  typeLine('crypto'),
-  typeLine('address-list'),
-  typeLine('extension'),
+  typeLine('network-node', networkTreeIcon),
+  typeLine('name-resolution', atSignIcon),
+  { id: 'loading', label: 'Loading', place: { view: 'loading' }, icon: listOrderedIcon },
+  typeLine('web3-score', shieldTickIcon),
+  typeLine('tunnel', tunnelIcon),
+  typeLine('catalogue', bookOpenIcon),
+  typeLine('search', searchGlassIcon),
+  typeLine('dashboard', layoutDashboardIcon),
+  typeLine('link-scheme', linkIcon),
+  typeLine('payment', creditCardIcon),
+  typeLine('standard', badgeCheckIcon),
+  typeLine('account', keyRoundIcon),
+  typeLine('crypto', coinsIcon),
+  typeLine('address-list', bookUserIcon),
+  typeLine('extension', puzzleIcon),
   // Its rows are the copies the store holds, not the registry's, so the line carries no count.
-  { id: 'library', label: 'Libraries', place: { view: 'type', type: 'library' } },
+  { id: 'library', label: 'Libraries', place: { view: 'type', type: 'library' }, icon: libraryIcon },
   'separator',
-  { id: 'health', label: 'Health', place: { view: 'health' }, attention: needsAttention }
+  { id: 'health', label: 'Health', place: { view: 'health' }, icon: activityIcon, attention: needsAttention }
 ]
 
 /** A type that needs more than the generic list gets its own view here, one line each. */

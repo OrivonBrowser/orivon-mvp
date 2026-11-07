@@ -1,5 +1,5 @@
 // Visual QA of the payments in progress: the wallet popover with its "Payments in progress" line and the page behind it (a lock whose
-// refund is due and was answered no, with the Ask again button; a Bitcoin send that may still arrive, whose Dismiss asks for a second press), and the card on orivon://integrations/health for a saved payment the
+// refund is due and was answered no, with the Ask again button; a Bitcoin send that may still arrive, whose Dismiss asks for a second press), and the card on orivon://settings/integrations/health for a saved payment the
 // browser could not read, and the payment sheet of orivon.pay: the routes ranked with one dimmed for the person's rule, a route's steps opened, the
 // signature of the first step, the state with no route that meets the rule, the sheet that names an earlier Bitcoin payment the network has not shown, and the sheet of a page whose files a plain-HTTP server sent, which
 // wears the red Unprotected mark and asks for two presses. Light and dark, audited, compared with a machine-local pixel baseline and written to qa-artifacts/latest/states/
@@ -20,7 +20,7 @@ import { pressConfirm, pressConfirmOnce, pressReject, waitConfirm } from '../sup
 import { openIntegrations } from '../support/integrations-page-support.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
-import { captureState, checkState, popupSized, prepareWindow, type Check, type Rect, type StateSpec } from '../support/qa-visual.js'
+import { captureState, checkState, popupSized, prepareWindow, type Check, type Rect, type StateReport, type StateSpec } from '../support/qa-visual.js'
 import { findViewShowing, popoverShown, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { startRecordServer } from '../web3/record-server-support.js'
 import type { AppServer } from '../integrations/code-support.js'
@@ -39,8 +39,8 @@ if (SCHEMES.length === 0 || SCHEMES.length !== requested.length) {
 const PART = '/wallet-popover/'
 /** The paying site's port changes between runs, and so do the digits it draws. */
 const NAMES_A_PORT = 0.002
-/** The time after "since" on a failing card is the clock's. */
-const SINCE_TIME: Rect = { x: 855, y: 290, width: 100, height: 20 }
+/** The time after "since" on a failing card is the clock's: its digits stand at x 852 to 883 and y 309 to 317 of the window, and this covers them with a margin on each side, ending before the word "since" (x 817 to 847). */
+const SINCE_TIME: Rect = { x: 849, y: 305, width: 102, height: 18 }
 const servers: AppServer[] = []
 let rpc: RunningEthRpcFixture
 
@@ -121,26 +121,62 @@ for (const scheme of SCHEMES) {
         expect(await popupSized(app, PART)).toBe(true)
         expect(await dismiss.textContent()).toBe('Dismiss')
         expect(await popover.locator('.payment-risk').isHidden()).toBe(true)
-        /** The popover is as tall as its content: the button is inside it, with no scrolling to reach it. */
-        const buttonFits = async (): Promise<boolean> => await dismiss.evaluate((node) => node.getBoundingClientRect().bottom <= window.innerHeight)
-        expect(await buttonFits()).toBe(true)
+        /** One look at the button: whether it asks for the second press, and whether the popover is as tall as its content (the button is inside it and the page has nothing to scroll to, so no header is pushed out of view). */
+        const look = async (): Promise<{ armed: boolean, fits: boolean }> => await dismiss.evaluate((node) => {
+          const page = document.querySelector('#page')
+          return {
+            armed: node.textContent === 'Press again to dismiss',
+            fits: node.getBoundingClientRect().bottom <= window.innerHeight && page !== null && page.scrollHeight <= page.clientHeight
+          }
+        })
+        const asked = async (): Promise<boolean> => (await look()).armed
+        expect((await look()).fits).toBe(true)
         await state(check, app, `payments-popover-send-${scheme}`, {
           expected: 'The wallet popover shows the page "Payments in progress" with one framed payment: a title "25.00 USD to 127.0.0.1:" followed by a port number, one step line, the line that says where the payment is now, the line "If it stops:" and one button, "Dismiss". Between the "If it stops" line and the button there is no other text. The words are whole and nothing overlaps or is cut off.',
           action: 'Started a payment whose one step is a Bitcoin send that was tried and that no node shows, confirmed its signature, and opened the "Payments in progress" page of the wallet popover.',
           maxDiffRatio: NAMES_A_PORT
         })
-        await dismiss.click()
-        expect(await dismiss.textContent()).toBe('Press again to dismiss')
-        expect(await popover.locator('.payment-risk').textContent()).toMatch(/you will have paid twice/)
-        expect(await waitFor(buttonFits, 10_000)).toBe(true)
-        expect(await popupSized(app, PART)).toBe(true)
+        // Main keeps the first press: a Dismiss that no first press came before is refused, whatever the page sends.
+        await popover.evaluate(async (payment) => { await (window as unknown as { orivonWallet: { dismiss: (id: string) => Promise<unknown> } }).orivonWallet.dismiss(payment) }, begun.id ?? '')
         expect((await view(app)).items).toHaveLength(1)
-        await state(check, app, `payments-popover-send-armed-${scheme}`, {
-          expected: 'The same payment, and above its button a line in the warning colour that reads "If it still arrives, you will have paid twice: dismissing this lets a new payment from this address spend other coins." The button now reads "Press again to dismiss". The warning wraps inside the frame, the popover is as wide as before and nothing overlaps or is cut off.',
+        expect(await dismiss.textContent()).toBe('Dismiss')
+        // The first press arms the button for a few seconds and a capture can take longer: a capture of the button as it was at first is thrown away, and the pair is made again.
+        const armedSpec: StateSpec = {
+          expected: 'The same payment, and above its button a line in the warning colour that reads "If it still arrives, you will have paid twice: dismissing this lets a new payment from this address spend other coins." The button now reads "Press again to dismiss". The warning wraps inside the frame, the popover is as wide as before, as tall as its content and nothing overlaps or is cut off: the header "Back" and "Payments in progress" is in view, with no scroll bar.',
           action: 'Pressed "Dismiss" once.',
           maxDiffRatio: NAMES_A_PORT
-        })
-        await dismiss.click()
+        }
+        let armedShot: StateReport | undefined
+        for (let tries = 0; tries < 3 && armedShot === undefined; tries++) {
+          if (!await asked()) {
+            await dismiss.click()
+            expect(await waitFor(asked, 10_000)).toBe(true)
+          }
+          const sized = await waitFor(async () => { const now = await look(); return now.armed && now.fits }, 2_000)
+          // A popover that is armed and not as tall as its content is the defect; one that is no longer armed is only a press that came too late.
+          if (!sized) {
+            expect((await look()).armed).toBe(false)
+            continue
+          }
+          expect(await popupSized(app, PART)).toBe(true)
+          expect((await view(app)).items).toHaveLength(1)
+          await prepareWindow(app)
+          const shot = await captureState(app, `payments-popover-send-armed-${scheme}`, armedSpec)
+          if (shot.ariaExcerpt.includes('Press again to dismiss')) armedShot = shot
+        }
+        expect(armedShot).toBeDefined()
+        expect(armedShot?.ariaExcerpt).toMatch(/you will have paid twice/)
+        if (armedShot !== undefined) checkState(check, armedShot)
+        // The second press counts after a gap since the first and before the arm times out. A screenshot that took longer finds the button as it was at first, and the pair is made again.
+        for (let tries = 0; tries < 3 && (await view(app)).items.length > 0; tries++) {
+          if (!await asked()) {
+            await dismiss.click()
+            expect(await waitFor(asked, 10_000)).toBe(true)
+          }
+          await new Promise((resolve) => setTimeout(resolve, 700))
+          await dismiss.click()
+          await waitFor(async () => (await view(app)).items.length === 0, 5_000)
+        }
         expect(await waitFor(async () => (await view(app)).items.length === 0, 30_000)).toBe(true)
         expect(await waitFor(async () => (await outcomes(app)).some((outcome) => outcome.id === begun.id && outcome.outcome === 'failed'), 30_000)).toBe(true)
       })
@@ -149,7 +185,7 @@ for (const scheme of SCHEMES) {
     }
   }, QA_TEST_TIMEOUT_MS)
 
-  it(`orivon://integrations/health has a card for the direct transfer when a saved payment could not be read (${scheme})`, async () => {
+  it(`orivon://settings/integrations/health has a card for the direct transfer when a saved payment could not be read (${scheme})`, async () => {
     const { app, chrome } = await launchShell({
       scheme,
       seedProfile: async (dir: string) => {
@@ -161,11 +197,11 @@ for (const scheme of SCHEMES) {
       await runPhase('visual state of the Health view with a payment that could not be read', async (check) => {
         const page = await openIntegrations(app, chrome, '/health')
         check('the direct transfer has a card', await waitFor(async () => (await page.locator('.health-card[data-id="builtin:direct-transfer"]').count()) === 1, 30_000))
-        await page.evaluate(() => { window.scrollTo(0, 0) })
+        await page.evaluate(() => { document.querySelector('.content')?.scrollTo(0, 0) })
         await page.mouse.move(1270, 20)
         await state(check, app, `payments-health-unreadable-${scheme}`, {
-          expected: 'orivon://integrations/health is open with "Health" selected and an amber dot after its name. A framed card is named "Direct transfer (built in)" with a small grey line "Payment · Built in", and its status line reads "Failing: a payment is stuck: a saved payment could not be read" (the first word may be set apart from the rest) followed by a small grey "since" and a clock time, with the small buttons "Details" and "Report this problem". Other built-in integrations may have cards of their own. Cards share the same left and right edges, the words wrap inside the card and nothing overlaps or is cut.',
-          action: 'Started a profile whose saved payments file holds one record the browser cannot read, and opened orivon://integrations/health.',
+          expected: 'orivon://settings/integrations/health is open with "Health" selected and an amber dot after its name. A framed card is named "Direct transfer (built in)" with a small grey line "Payment · Built in", and its status line reads "Failing: a payment is stuck: a saved payment could not be read" (the first word may be set apart from the rest) followed by a small grey "since" and a clock time, with the small buttons "Details" and "Report this problem". Other built-in integrations may have cards of their own. Cards share the same left and right edges, the words wrap inside the card and nothing overlaps or is cut.',
+          action: 'Started a profile whose saved payments file holds one record the browser cannot read, and opened orivon://settings/integrations/health.',
           ignore: [SINCE_TIME]
         })
       })

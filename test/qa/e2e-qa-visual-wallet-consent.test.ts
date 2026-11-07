@@ -17,6 +17,7 @@ import type { ElectronApplication, Page } from 'playwright'
 import { PHRASE } from '../../src/wallet/btc/tests/psbt-fixtures.js'
 import { accountSpecificQuestion } from '../../src/main/consent/account-specific-words.js'
 import { codeGrantQuestion } from '../../src/main/consent/code-grant-words.js'
+import { NEEDS_SETUP_WORDS, noticeSpec } from '../../src/main/wallet/wallet-notice.js'
 import type { CodeGrantContent, WalletAdditions } from '../../src/main/consent/code-grant-words.js'
 import { askUseTracked, closeSiteInfo, openSiteInfo, registerBareSite, startAppServer } from '../integrations/use-support.js'
 import { verifierListening } from '../integrations/code-support.js'
@@ -55,7 +56,7 @@ async function panelFits (panel: Page): Promise<{ fits: boolean, detail: string 
 }
 
 /** The question a site is asked for one wallet code, as the prompt composes it from the rows of the plan and the wallet's offer. */
-function walletQuestion (code: string, title: string, coin: string, wallet: WalletAdditions): ReturnType<typeof codeGrantQuestion> {
+function walletQuestion (code: string, title: string, coin: string, wallet: WalletAdditions, thisTimeOnly = false): ReturnType<typeof codeGrantQuestion> {
   const content: CodeGrantContent = {
     title: `shop.example wants to use your ${title}`,
     message: 'Switch off anything you do not want it to use.',
@@ -66,7 +67,7 @@ function walletQuestion (code: string, title: string, coin: string, wallet: Wall
     rows: [{ code, group: 'addresses' }, { code, group: 'sign' }],
     softened: false
   }
-  return codeGrantQuestion('shop.example', content, { level: undefined, badge: undefined }, [], wallet)
+  return codeGrantQuestion('shop.example', content, { level: undefined, badge: undefined }, [], wallet, thisTimeOnly)
 }
 
 for (const scheme of SCHEMES) {
@@ -87,6 +88,35 @@ for (const scheme of SCHEMES) {
         await state(check, app, `wallet-grant-prompt-address-${scheme}`, {
           expected: 'A question panel floats under the address pill. Its heading reads "shop.example wants to use your Bitcoin account" with the grey sentence "Switch off anything you do not want it to use." Under it, one grey line "Address: bc1qcr8t…306fyu (Main account)". Then two rounded rows with a switch each, both on: "See your Bitcoin address" with a Low chip and "Ask you to sign Bitcoin messages and transactions" with a High chip, each with its code BTC_0_1 and a dim line. Under the rows a checkbox, not ticked, with "Use a separate address for this site". Not now, Only this time and Allow on this site sit at the bottom; the last two ask for a second press because a High row is on. Nothing is cut or scrolled.',
           action: 'Asked the panel the question the wallet code prompt draws for one Bitcoin code, through the test hook.',
+          pointer: 'keep',
+          ignore: [FIXTURE_ADDRESS]
+        })
+        await answerQuestion(app, 'Not now')
+        expect(await waitFor(async () => (await devQuestionResults(app)).length === 1)).toBe(true)
+        check('no native message box was opened', (await noNativeDialogs(app)).length === 0)
+      })
+    } finally {
+      await closeElectron(app)
+    }
+  }, QA_TEST_TIMEOUT_MS)
+
+  it(`the question for a wallet code while the switch-offs are not known has no Allow on this site and says why (${scheme})`, async () => {
+    const { app } = await launchShell({ scheme })
+    try {
+      await stubNativeDialogs(app)
+      await runPhase('visual state of the wallet question while what the person switched off is not known', async (check) => {
+        const wallet: WalletAdditions = { lines: [`Address: ${BTC_ADDRESS_0} (Main account)`], separateLabel: 'Use a separate address for this site' }
+        await askDevQuestion(app, walletQuestion('BTC_0_1', 'Bitcoin account', 'Bitcoin', wallet, true))
+        const panel = await waitQuestion(app)
+        await panel.waitForSelector('.q:not(.arming)')
+        const said = await readQuestion(panel)
+        check('the note says why, that the connection holds for this time only, that an address picked is kept, and where to look', ['cannot tell which connections you switched off for this site', 'holds for this time only', 'An address you pick here is kept all the same', 'Wallet > Connections'].every((words) => said.detail.includes(words)), said.detail)
+        check('only Not now and Only this time are offered', said.buttons.join('|') === 'Not now|Only this time', said.buttons.join('|'))
+        const fit = await panelFits(panel)
+        check('the card sits inside its view, uncut and unscrolled', fit.fits, fit.detail)
+        await state(check, app, `wallet-grant-prompt-this-time-only-${scheme}`, {
+          expected: 'A question panel floats under the address pill. Its heading reads "shop.example wants to use your Bitcoin account" with the grey sentence "Switch off anything you do not want it to use." Under it, one grey line "Address: bc1qcr8t…306fyu (Main account)". Then two rounded rows with a switch each, both on, a Low chip and a High chip. Under the rows a checkbox, not ticked, "Use a separate address for this site", and a dim note "Orivon cannot tell which connections you switched off for this site, so the connection holds for this time only. An address you pick here is kept all the same. Wallet > Connections says why." A red line "Press Only this time twice: a high-risk row is on." sits above the buttons, and only two buttons sit at the bottom, Not now and Only this time; there is no Allow on this site. Nothing is cut or scrolled.',
+          action: 'Asked the panel the question the wallet code prompt draws for one Bitcoin code while the wallet cannot tell which connections the person switched off for the site, through the test hook.',
           pointer: 'keep',
           ignore: [FIXTURE_ADDRESS]
         })
@@ -254,4 +284,32 @@ for (const scheme of SCHEMES) {
       }
     }, QA_TEST_TIMEOUT_MS)
   }
+
+  it(`the notice a site is shown when the Account it asked to sign with needs setup says the request was not carried out and points to the Integrations page (${scheme})`, async () => {
+    const { app } = await launchShell({ scheme })
+    try {
+      await stubNativeDialogs(app)
+      await runPhase('visual state of the notice for an Account that needs setup', async (check) => {
+        await askDevQuestion(app, noticeSpec('needs-setup', 'https://shop.example'))
+        const panel = await waitQuestion(app)
+        await panel.waitForSelector('.q:not(.arming)')
+        const said = await readQuestion(panel)
+        check('the message says the request was not carried out and the detail points to the Integrations page', said.message === NEEDS_SETUP_WORDS && said.detail.includes('Integrations page'), JSON.stringify(said))
+        check('the buttons are Close and Open Integrations, and neither asks for a second press', [...said.buttons].sort().join('|') === 'Close|Open Integrations' && said.doubleNote === '', JSON.stringify(said.buttons))
+        const fit = await panelFits(panel)
+        check('the card sits inside its view, uncut and unscrolled', fit.fits, fit.detail)
+        await state(check, app, `wallet-needs-setup-notice-${scheme}`, {
+          expected: 'A small question panel floats under the address pill at the left of the window, over the new tab page. Its first line, small and bold, reads "https://shop.example". Under it, in bold, "An Account this site asked to use needs setup, so its request was not carried out." Under that, one grey sentence "Open the Integrations page and read the row of the Account to see why." At the bottom right sit two buttons: a plain Close and, to its right, a filled accent button Open Integrations with a focus ring. Neither asks for a second press, and nothing is cut or scrolled.',
+          action: 'Asked the panel the notice a site is shown when the Account it asked to sign with needs setup, through the test hook.',
+          pointer: 'keep',
+          ignore: [FIXTURE_ADDRESS]
+        })
+        await answerQuestion(app, 'Close')
+        expect(await waitFor(async () => (await devQuestionResults(app)).length === 1)).toBe(true)
+        check('no native message box was opened', (await noNativeDialogs(app)).length === 0)
+      })
+    } finally {
+      await closeElectron(app)
+    }
+  }, QA_TEST_TIMEOUT_MS)
 }

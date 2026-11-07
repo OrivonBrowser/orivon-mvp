@@ -1,11 +1,11 @@
 // What the runner keeps reading for after a leg failed: a Bitcoin lockup whose swap is kept and watched, and a Bitcoin send that may still be mined, which holds back the
 // coins of a new payment until the person dismisses it. Each is read at the start of the launch and every `WATCH_INTERVAL_MS` with no time limit, and a payment that was refused
 // for one of them reads them at once. A payment that keeps one is never dropped to make room for another.
-import { FeeNotCovered, isUnresolvedSend, isWatchedLockup, UnresolvedSendError, WATCH_INTERVAL_MS } from './executors/executor.js'
+import { isUnresolvedSend, isWatchedLockup, UnresolvedSendError, WATCH_INTERVAL_MS } from './executors/executor.js'
 import type { LegExecutor, LegState } from './executors/executor.js'
 import type { StopReason, StoredLeg, StoredPayment } from './in-progress-model.js'
 import { eventForWatchedPhase, isFinishedState, stepWatched } from './leg-states.js'
-import { feeAssetWords, isLatePaid, isTriedSend } from './payments-view.js'
+import { isLatePaid, isTriedSend } from './payments-view.js'
 
 /** Whether a leg of the payment failed, or every leg is over: nothing more is done for it, and it stays only as a record. */
 export const isEnded = (payment: StoredPayment): boolean => payment.legs.some((leg) => leg.state === 'failed') || payment.legs.every((leg) => isFinishedState(leg.state))
@@ -29,17 +29,13 @@ const TOLD_BY_RECORD: ReadonlySet<StopReason> = new Set(['address-held', 'check-
 export const refusalLine = (paymentId: string, error: unknown): string =>
   `[payments] payment ${paymentId}: a check refused it: ${(error instanceof Error ? error.message : 'no reason was given').replace(/\b(?:0x)?[0-9a-fA-F]{16,}\b|\b(?:bc1|tb1|bcrt1)[0-9a-z]{8,}\b/g, '(left out)')}`
 
-/** What a refused leg ends as, with the reason in the log: an earlier send that may still be mined, a fee the address cannot cover (named with the coin it is paid in), or a check that failed. */
-export function refusedAs (error: unknown, payment: StoredPayment, at: number, log: (message: string) => void): StopReason {
+/** What a refused leg ends as, with the reason in the log: an earlier send that may still be mined, or a check that failed. A refusal about the network fee is told by `feeStopOf`. */
+export function refusedAs (error: unknown, paymentId: string, log: (message: string) => void): StopReason {
   if (error instanceof UnresolvedSendError) {
-    log(`[payments] payment ${payment.id}: ${error.reason}`)
+    log(`[payments] payment ${paymentId}: ${error.reason}`)
     return error.arrived ? 'send-arrived' : 'send-unresolved'
   }
-  if (error instanceof FeeNotCovered) {
-    log(`[payments] payment ${payment.id}: stopped before anything was sent: ${error.reason}; the network fee is paid in ${feeAssetWords((payment.legs[at] as StoredLeg).leg)}`)
-    return 'fee-not-covered'
-  }
-  log(refusalLine(payment.id, error))
+  log(refusalLine(paymentId, error))
   return 'check-failed'
 }
 
@@ -54,12 +50,12 @@ export function roomFor (payments: readonly StoredPayment[], log: (message: stri
 /**
  * What stays of a payment that ended. Nothing, when it moved nothing or was paid. Its record, until the person dismisses it, when it stopped after funds moved or a
  * transaction was sent, when it ended for want of an address or for an earlier send from it, and when it was paid after the site was told it failed (`late`): the site may
- * ask again, and only the record tells the person it was paid.
+ * ask again, and only the record tells the person it was paid. `silent` is a payment whose stop is told by the log alone: its reason does not keep a record.
  */
-export function recordAfterEnd (payment: StoredPayment, paid: boolean): 'late' | 'kept' | 'none' {
+export function recordAfterEnd (payment: StoredPayment, paid: boolean, silent = false): 'late' | 'kept' | 'none' {
   if (paid) return payment.legs.some(isLatePaid) ? 'late' : 'none'
   const moved = payment.legs.some((leg) => leg.held !== undefined || leg.state === 'done' || leg.sent !== undefined)
-  const told = payment.legs.some((leg) => leg.state === 'failed' && leg.stop !== undefined && TOLD_BY_RECORD.has(leg.stop))
+  const told = !silent && payment.legs.some((leg) => leg.state === 'failed' && leg.stop !== undefined && TOLD_BY_RECORD.has(leg.stop))
   return moved || told ? 'kept' : 'none'
 }
 
@@ -84,9 +80,15 @@ export function adoptEnded (payments: readonly StoredPayment[], executorFor: (fa
 export function letGo (payment: StoredPayment, executorFor: (facilitatorId: string, paymentId: string) => LegExecutor | undefined, log: (message: string) => void): void {
   for (const stored of payment.legs) {
     if (stored.held === undefined || !(isKept(stored) || isTriedSend(stored))) continue
-    executorFor(stored.leg.facilitator, payment.id)?.release?.(stored.held)
+    executorFor(stored.leg.facilitator, payment.id)?.release?.(stored.held, true)
     log(`[payments] payment ${payment.id} was dismissed: ${isWatched(stored) ? 'the watch of its swap ends' : 'its Bitcoin send no longer holds back the coins of a new payment'}`)
   }
+}
+
+/** What a step that outlasted the Dismiss of its payment found, for the log, since the payment is gone: a send a node shows, or a refund that is due. The step is let go either way. */
+export function logOutlasted (paymentId: string, next: LegState, log: (message: string) => void): void {
+  if (next.phase === 'confirming' || next.phase === 'done') log(`[payments] payment ${paymentId}: dismissed while a step found its send shown`)
+  else if (next.phase === 'refund-pending') log(`[payments] payment ${paymentId}: dismissed while a step found its refund due`)
 }
 
 export interface SwapWatchContext {
@@ -142,13 +144,19 @@ export function createSwapWatch (context: SwapWatchContext): SwapWatch {
     const event = eventForWatchedPhase(next.phase)
     if (event === undefined) {
       if (next.phase === 'failed' && next.ending !== held.ending) {
-        if (context.commit({ ...payment, legs: payment.legs.map((leg, index) => index === at ? { ...leg, held: next } : leg) })) log(`[payments] payment ${id}: ${next.failure ?? 'the leg ended'}`)
+        if (context.commit({ ...payment, legs: payment.legs.map((leg, index) => index === at ? { ...leg, held: next } : leg) })) {
+          // The executor is told of what the chain showed, as it is of a leg at the start of a launch: a lockup a refund took back was mined, and the coins it spent are spent.
+          executor.adopt(next)
+          log(`[payments] payment ${id}: ${next.failure ?? 'the leg ended'}`)
+        }
       }
       return
     }
     const { stop: _stopped, ...rest } = now
     const reopened: StoredPayment = { ...payment, legs: payment.legs.map((leg, index) => index === at ? { ...rest, state: stepWatched(event), held: next, since: context.now() } : leg) }
     if (!context.commit(reopened)) { context.restore(payment); return }
+    // The reopened leg is told to the executor at once: a node shows the transaction of the lockup now, and a send that shares a coin with it can never be mined.
+    executor.adopt(next)
     log(`[payments] payment ${id}: ${event === 'finished' ? 'the watch found the swap paid' : event === 'seen' ? 'a node now shows its Bitcoin transaction, which the site was told had failed, so the payment goes on' : 'the watch found the coins of the lockup on the chain, and their refund is due'}`)
     if (event === 'finished') context.settle(reopened)
     else context.start(id)

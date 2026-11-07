@@ -6,10 +6,13 @@ import type { LoadSteps } from '../../protocols/resolution/progress.js'
 import { MAX_ADDRESS_NAME } from '../../protocols/address.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import { MAX_LOAD_PARTITION } from '../../protocols/verifier-host/load-notices-protocol.js'
+import type { FetchRoute } from '../../protocols/verifier-host/protocol.js'
 
 const STEP_KEYS: ReadonlySet<string> = new Set(['stage', 'by', 'label', 'state', 'detail', 'fraction', 'startedMs', 'endedMs', 'limitMs'])
 const STEPS_KEYS: ReadonlySet<string> = new Set(['startedAt', 'steps', 'folded', 'ended'])
-const MESSAGE_KEYS: ReadonlySet<string> = new Set(['type', 'host', 'partition', 'steps'])
+const MESSAGE_KEYS: ReadonlySet<string> = new Set(['type', 'host', 'partition', 'route', 'steps'])
+/** How a load's fetches leave: direct, or through one of the tunnels. */
+export const LOAD_ROUTES: ReadonlySet<unknown> = new Set<FetchRoute>(['direct', 'nym', 'socks5', 'integration'])
 const RUNNING_STATES: ReadonlySet<unknown> = new Set(['running', 'asking'])
 const ENDED_STATES: ReadonlySet<unknown> = new Set(['done', 'failed', 'skipped'])
 /** The host of a request as the verifier host reads it (every printable character but the colon of a port), at the longest an address's name is. */
@@ -54,11 +57,11 @@ function isLoadSteps (value: unknown): boolean {
   return true
 }
 
-/** Whether `message` is a `load-progress` for a host the verifier serves, in the space of a page's origin, with steps `isLoadSteps` accepts. */
+/** Whether `message` is a `load-progress` for a host the verifier serves, in the space of a page's origin, over a route the host knows, with steps `isLoadSteps` accepts. */
 export function isLoadProgress (message: Record<string, unknown>): boolean {
   const { host, partition } = message
   return hasOnly(message, MESSAGE_KEYS) && typeof host === 'string' && HOST.test(host) && host === host.toLowerCase() && BUILTIN_ADDRESSES.servedName(host) !== undefined &&
-    typeof partition === 'string' && partition.length <= MAX_LOAD_PARTITION && PARTITION.test(partition) && isLoadSteps(message['steps'])
+    typeof partition === 'string' && partition.length <= MAX_LOAD_PARTITION && PARTITION.test(partition) && LOAD_ROUTES.has(message['route']) && isLoadSteps(message['steps'])
 }
 
 /**

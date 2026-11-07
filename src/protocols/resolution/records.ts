@@ -23,6 +23,8 @@ export type ContentPointer =
   | { readonly kind: 'arweave', readonly id: string }
   /** A torrent, by its info-hash in hex: 40 characters for version 1, 64 for version 2. */
   | { readonly kind: 'magnet', readonly infohash: string, readonly version: 1 | 2 }
+  /** An EthFS file, named by the pointer of its File: `0x` and 40 hexadecimal digits, in lower case. */
+  | { readonly kind: 'ethfs', readonly pointer: string }
   /** A DDOC bundle, by the hash of its tree (ADR-0029). It names what a check is made against; no bytes can be fetched from it. */
   | { readonly kind: 'ddoc-root', readonly bundleHash: string }
   /** A link a name offers a person to follow. It never loads. */
@@ -64,8 +66,11 @@ export const RESOLVER_TITLES = { ens: 'ENS', ipfs: 'IPFS', ipns: 'IPNS', swarm: 
 
 const BUILTIN_RESOLVER_TITLES: ReadonlySet<string> = new Set(Object.values(RESOLVER_TITLES).map(comparable))
 
+/** What follows the name of an installed resolver that would read as one of Orivon's own. */
+const RESOLVER_QUALIFIER = ' (installed resolver)'
+
 /** The longest name the registry row of an installed resolver is shown by in the words of a record's source, before the qualifier is added. */
-const MAX_RESOLVER_NAME = MAX_NODE_NAME - ' (installed resolver)'.length
+const MAX_RESOLVER_NAME = MAX_NODE_NAME - RESOLVER_QUALIFIER.length
 
 /** Printable text without control or format characters (bidi overrides, zero-width joiners). */
 const UNSHOWABLE_TEXT = /[\p{Cc}\p{Cf}]/gu
@@ -78,10 +83,8 @@ const UNSHOWABLE_TEXT = /[\p{Cc}\p{Cf}]/gu
 export function integrationSourceName (name: string): string {
   const shown = name.replace(UNSHOWABLE_TEXT, '').trim().slice(0, MAX_RESOLVER_NAME).trim()
   const base = shown === '' ? 'Name resolver' : shown
-  return isBuiltinSourceName(base) ? `${base} (installed resolver)` : base
+  return isBuiltinSourceName(base) ? `${base}${RESOLVER_QUALIFIER}` : base
 }
-
-const TITLE_QUALIFIER = ' (installed resolver)'
 
 /**
  * The name an installed resolver's step goes by: its row's name, cleaned, and qualified when it would read as a resolver of Orivon's own (the title of a built-in
@@ -91,7 +94,7 @@ export function installedResolverTitle (name: string): string {
   const shown = name.replace(UNSHOWABLE_TEXT, '').replace(/\s+/gu, ' ').trim()
   const base = shown === '' ? 'Name resolver' : shown
   if (!isBuiltinSourceName(base) && !BUILTIN_RESOLVER_TITLES.has(comparable(base))) return base
-  return `${base.slice(0, MAX_STEP_BY - TITLE_QUALIFIER.length).trim()}${TITLE_QUALIFIER}`
+  return `${base.slice(0, MAX_STEP_BY - RESOLVER_QUALIFIER.length).trim()}${RESOLVER_QUALIFIER}`
 }
 
 const NODE_QUALIFIER = ' (installed node)'
@@ -130,9 +133,9 @@ export const unprovenSourceOf = (provenance: Provenance): string | undefined =>
  * What a record is, which decides the rows that may load it. `contenthash` is the Site Owner Default: the one record a name's owner
  * set to say where the site is.
  */
-export type RecordType = 'contenthash' | 'ipfs' | 'bzz' | 'arw' | 'magnet' | 'https' | 'http' | 'ddoc' | 'link'
+export type RecordType = 'contenthash' | 'ipfs' | 'bzz' | 'arw' | 'magnet' | 'ethfs' | 'https' | 'http' | 'ddoc' | 'link'
 
-const RECORD_TYPE_SET = { contenthash: true, ipfs: true, bzz: true, arw: true, magnet: true, https: true, http: true, ddoc: true, link: true } satisfies Record<RecordType, true>
+const RECORD_TYPE_SET = { contenthash: true, ipfs: true, bzz: true, arw: true, magnet: true, ethfs: true, https: true, http: true, ddoc: true, link: true } satisfies Record<RecordType, true>
 
 /** Every record type, kept exhaustive by the compiler: a type added to the union and not to the set does not compile. */
 export const RECORD_TYPES = Object.keys(RECORD_TYPE_SET) as readonly RecordType[]

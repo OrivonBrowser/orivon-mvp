@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { MixWarning } from '../score-mix.js'
+import { providerNameShown } from '../provider-name.js'
 import { isWarningLine, securityLine, warningLine, warningNote, warningWord } from '../warning-words.js'
 
 const warning = (by: string, kind: MixWarning['kind'] = 'phishing'): MixWarning => ({ by, kind })
@@ -23,6 +24,10 @@ describe('warningLine', () => {
     const long = 'A provider with a very long name indeed'
     expect(warningLine([warning(long)])).toBe(`Warning from ${[...long].slice(0, 15).join('')}…: phishing`)
     expect(warningLine([warning(long)], 60)).toBe(`Warning from ${long}: phishing`)
+  })
+
+  it('keeps the qualifier of a name that passes for the browser\'s when it cuts the name', () => {
+    expect(warningLine([warning(providerNameShown('Orivon Security Team', []))])).toMatch(/\(self-named\): phishing$/)
   })
 
   it('words every kind', () => {

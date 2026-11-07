@@ -5,6 +5,7 @@ import { createIntegrationsService } from '../../integrations/integrations-servi
 import { profile } from '../../integrations/tests/support.js'
 import { SQLITE_LIBRARY, SQLITE_LIBRARY_MARK } from '../builtin-sqlite.js'
 import { librariesFacts, libraryRows } from '../library-rows.js'
+import { NoRoomToProtect } from '../library-store.js'
 import type { LibraryRecord, LibraryStatus, LibraryStore } from '../library-store.js'
 
 const HASH = 'ab'.repeat(32)
@@ -12,11 +13,12 @@ const record: LibraryRecord = { id: 'lib.sqlite3', version: '3.46.0', sha256: HA
 const NONE = { count: 0, bytes: 0 }
 const OPEN: LibraryStatus = { blocked: false, full: null, kept: 0, leftInPlace: 0, byDoubt: 0, doubts: [], unlisted: NONE }
 const WIRE = { blocked: false, full: null, unlisted: NONE }
-const caller = { page: 'integrations' as const, contents: {} as WebContents }
+const OTHER_HASH = 'cd'.repeat(32)
+const caller = { page: 'settings' as const, contents: {} as WebContents }
 
 function domainWith (store: Partial<LibraryStore> | undefined, privateSession = false): (command: unknown) => Promise<unknown> {
   const service = createIntegrationsService({ userData: profile(), privateSession, log: () => {} })
-  const facts = store === undefined ? {} : librariesFacts({ libraries: { status: () => OPEN, ...store } as LibraryStore })
+  const facts = store === undefined ? {} : librariesFacts({ libraries: { status: () => OPEN, isUnusable: () => false, ...store } as LibraryStore })
   const domain = integrationsDomain({ service, modules: [], ...facts })
   return async (command) => await domain.handle(command, caller)
 }
@@ -24,6 +26,12 @@ function domainWith (store: Partial<LibraryStore> | undefined, privateSession = 
 describe('the rows of the Libraries list', () => {
   it('name a copy without its prefix and count the sites that use it', () => {
     expect(libraryRows([record])).toEqual([{ name: 'sqlite3', version: '3.46.0', sha256: HASH, bytes: 1_200_000, sites: 2 }])
+  })
+
+  it('mark a copy that cannot be used, and only that one', () => {
+    const other: LibraryRecord = { ...record, sha256: OTHER_HASH }
+    expect(libraryRows([record, other], (sha256) => sha256 === OTHER_HASH).map((row) => row.unusable)).toEqual([undefined, true])
+    expect(libraryRows([record, other]).map((row) => 'unusable' in row)).toEqual([false, false])
   })
 
   it('give the copy this build ships its mark, found by its hash and not by its name', () => {
@@ -70,9 +78,17 @@ describe('what the Integrations page asks of the shared copies', () => {
     expect(await domainWith(undefined)({ type: 'removeUnlistedLibraries' })).toEqual({ ok: false, reason: 'unavailable' })
   })
 
-  it('says a removal could not be saved when the store cannot write the list that keeps the copies beside it safe', async () => {
-    const remove = vi.fn(async () => { throw new Error('the list has no room') })
-    expect(await domainWith({ list: () => [], remove })({ type: 'removeLibrary', sha256: HASH })).toEqual({ ok: false, reason: 'not-saved' })
+  it('lists a copy the store cannot use as one that cannot be used', async () => {
+    const other: LibraryRecord = { ...record, sha256: OTHER_HASH }
+    const answer = await domainWith({ list: () => [record, other], isUnusable: (sha256) => sha256 === OTHER_HASH })({ type: 'libraries' }) as { libraries: Array<{ sha256: string, unusable?: true }> }
+    expect(answer.libraries.map((row) => [row.sha256, row.unusable])).toEqual([[HASH, undefined], [OTHER_HASH, true]])
+  })
+
+  it('says a removal could not be saved when the list cannot be written, and that it has no room when it cannot keep the copies beside it safe', async () => {
+    const failed = vi.fn(async () => { throw new Error('the disk would not take it') })
+    expect(await domainWith({ list: () => [], remove: failed })({ type: 'removeLibrary', sha256: HASH })).toEqual({ ok: false, reason: 'not-saved' })
+    const noRoom = vi.fn(async () => { throw new NoRoomToProtect('the list has no room') })
+    expect(await domainWith({ list: () => [], remove: noRoom })({ type: 'removeLibrary', sha256: HASH })).toEqual({ ok: false, reason: 'no-room' })
   })
 
   it.each([[undefined], ['short'], [HASH.toUpperCase()], [`${HASH}0`], [7], [null]])('refuses a removal named by %j', async (sha256) => {

@@ -104,6 +104,24 @@ describe('an Account (specific) grant record this build cannot read', () => {
     expect(readFileSync(path, 'utf8')).not.toContain(FUTURE)
   })
 
+  it('goes with the integration the person set aside the record that held it of: forgetPrincipal takes the grants and the records that name it, at any site, and no other', async () => {
+    silence()
+    const path = fileIn()
+    const AT_OTHER = `{ "principal": "${FUTURE}", "origin": "${OTHER}", "scope": "all" }`
+    const NAMES_NO_SITE = `{ "principal": "${FUTURE}", "kdf": "v2" }`
+    const NAMES_OTHER_INTEGRATION = `{ "principal": "integration:${SITE}#other", "origin": "${SITE}", "scope": "all" }`
+    writeGrants(path, [recordText(grant()), recordText(grant({ principal: FUTURE })), UNREAD, AT_OTHER, NAMES_NO_SITE, NAMES_OTHER_INTEGRATION, NOT_AN_OBJECT])
+    const store = createAccountSpecificGrants(path)
+    store.forgetPrincipal(FUTURE)
+    await store.flush()
+    expect(store.all().map((each) => each.principal)).toEqual([TOKEN])
+    const text = readFileSync(path, 'utf8')
+    for (const gone of [UNREAD, AT_OTHER]) expect(text).not.toContain(gone)
+    expect(text).not.toContain(`"principal":"${FUTURE}"`)
+    for (const stays of [NAMES_OTHER_INTEGRATION, NOT_AN_OBJECT, NAMES_NO_SITE]) expect(text).toContain(stays)
+    expect(createAccountSpecificGrants(path).all().map((each) => each.principal)).toEqual([TOKEN])
+  })
+
   it('stays when what is taken back is another site or another integration, and when it names no site or no integration', async () => {
     silence()
     const path = fileIn()
@@ -211,22 +229,82 @@ describe('an Account (specific) grant record this build cannot read', () => {
 })
 
 describe('an Account (specific) grants file this build cannot read as a whole', () => {
-  it.each([
-    ['is not JSON', '{ not json'],
-    ['is another version', JSON.stringify({ version: 9, grants: [grant()] })],
-    ['holds no list of grants', JSON.stringify({ version: 1, grants: {} })]
-  ])('is copied beside itself when it %s, and the grants start empty', async (_name, text) => {
-    silence()
+  const notes: Array<{ area: string, code?: string, summary: string, detail?: string }> = []
+  afterEach(() => { setProblemNoter(() => undefined); notes.length = 0 })
+  const watchNotes = (): void => { setProblemNoter((problem) => { notes.push(problem); return 'id' }) }
+  const seed = (text: string): string => {
     const path = fileIn()
     mkdirSync(dirname(path), { recursive: true })
     writeFileSync(path, text)
+    return path
+  }
+
+  it('that is not JSON is copied beside itself and the grants start empty; the copy read back, a grant given writes the file anew and the copy keeps the old bytes', async () => {
+    silence()
+    watchNotes()
+    const path = seed('{ not json')
     const store = createAccountSpecificGrants(path)
     expect(store.all()).toEqual([])
+    expect(readFileSync(`${path}.corrupt`, 'utf8')).toBe('{ not json')
+    expect(store.grant(grant())).toBe(true)
+    await store.flush()
+    expect(readFileSync(`${path}.corrupt`, 'utf8')).toBe('{ not json')
+    expect(createAccountSpecificGrants(path).all()).toHaveLength(1)
+    expect(notes).toEqual([expect.objectContaining({ area: 'wallet', code: 'set-aside', detail: 'account-specific.json' })])
+  })
+
+  it.each([
+    ['is another version', JSON.stringify({ version: 9, grants: [grant()] })],
+    ['holds no list of grants', JSON.stringify({ version: 1, grants: {} })],
+    ['is not an object', '[1]']
+  ])('that %s is copied beside itself and left as it is: no grant is read, a grant given holds for this run only, and the file is the bytes it was after every save and a restart', async (_name, text) => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(quiet)
+    vi.spyOn(console, 'error').mockImplementation(quiet)
+    watchNotes()
+    const path = seed(text)
+    const store = createAccountSpecificGrants(path)
+    expect(store.all()).toEqual([])
+    expect(store.grant(grant())).toBe(true)
+    expect(store.get(TOKEN, SITE, HASH)).toBeDefined()
+    expect(store.revoke(OTHER_GRANT.principal, OTHER)).toBe(false)
+    await store.flush()
+    expect(readFileSync(path, 'utf8')).toBe(text)
     expect(readFileSync(`${path}.corrupt`, 'utf8')).toBe(text)
+    expect(readdirSync(dirname(path)).sort()).toEqual(['account-specific.json', 'account-specific.json.corrupt'])
+    expect(warn.mock.calls.map((call) => String(call[0])).join('\n')).toContain('nothing is written over it')
+    expect(notes).toEqual([expect.objectContaining({ area: 'wallet', code: 'blocked', detail: 'account-specific.json' })])
+    expect(notes[0]?.summary).toContain('version or a form this build does not read')
+    expect(notes[0]?.summary).toContain('left as it is')
+    const again = createAccountSpecificGrants(path)
+    expect(again.all()).toEqual([])
+    again.grant(grant())
+    await again.flush()
+    expect(readFileSync(path, 'utf8')).toBe(text)
+  })
+
+  it('that was left as it is is read and written again once the person has mended it', async () => {
+    silence()
+    const path = seed(JSON.stringify({ version: 9, grants: [] }))
+    expect(createAccountSpecificGrants(path).all()).toEqual([])
+    writeGrants(path, [recordText(grant())])
+    const store = createAccountSpecificGrants(path)
+    expect(store.all().map((each) => each.principal)).toEqual([TOKEN])
+    store.grant(OTHER_GRANT)
+    await store.flush()
+    expect(createAccountSpecificGrants(path).all()).toHaveLength(2)
+  })
+
+  it('that could not be copied stays left as it is for the run, also once it is mended: a store opened later does not write it', async () => {
+    silence()
+    const path = seed(JSON.stringify({ version: 9, grants: [] }))
+    for (let n = 0; n < 64; n += 1) writeFileSync(`${path}.corrupt${n === 0 ? '' : `-${String(n)}`}`, `taken ${String(n)}`)
+    expect(createAccountSpecificGrants(path).all()).toEqual([])
+    const mended = JSON.stringify({ version: 1, grants: [] })
+    writeFileSync(path, mended)
+    const store = createAccountSpecificGrants(path)
     store.grant(grant())
     await store.flush()
-    expect(readFileSync(`${path}.corrupt`, 'utf8')).toBe(text)
-    expect(createAccountSpecificGrants(path).all()).toHaveLength(1)
+    expect(readFileSync(path, 'utf8')).toBe(mended)
   })
 
   it('is not written over when no copy can be made: a grant holds for this run, and the file is as it was', async () => {
@@ -373,7 +451,7 @@ describe('what a report is told of the Account (specific) grants file', () => {
       setProblemNoter(() => undefined)
     }
     expect(own).toEqual([])
-    expect(reported.map((note) => note.code)).toEqual(['stored-file-blocked'])
+    expect(reported.map((note) => note.code)).toEqual(['blocked'])
     expect(reported[0]?.detail).toContain('account-specific')
   })
 })

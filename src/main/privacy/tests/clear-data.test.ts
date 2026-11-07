@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
@@ -215,7 +215,7 @@ describe('clearing browsing data', () => {
     expect(siteSettings.resetAll).toHaveBeenCalledTimes(1)
   })
 
-  it('names the wallet connections, and forgets nothing, while the file that holds them could not be read', async () => {
+  it('names the wallet connections, and writes the forget down, while the file that holds them could not be read', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'orivon-clear-connections-'))
     try {
       mkdirSync(join(dir, CONNECTIONS_FILE))
@@ -224,10 +224,19 @@ describe('clearing browsing data', () => {
       const { deps } = setup()
       vi.spyOn(console, 'error').mockImplementation(() => {})
       expect(await clearBrowsingData({ ...NOTHING, siteSettings: true }, { ...deps, forgetCodeGrants: async () => {}, forgetWalletConnections: () => { connections.forgetAllSites() } })).toEqual({ ok: false, failed: ['walletConnections'] })
-      expect(connections.list()).toHaveLength(1)
+      expect(connections.list()).toHaveLength(0)
+      expect(readdirSync(dir)).toContain('connections-owed.json')
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }
+  })
+
+  it('names the unread file of connections as the cause, not the wallet connections as such, when the wallet says it could not read it', async () => {
+    const { deps } = setup()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const failing = { ...deps, forgetCodeGrants: async () => {}, forgetWalletConnections: () => { throw new Error('the site connections could not be read, so nothing was forgotten') } }
+    expect(await clearBrowsingData({ ...NOTHING, siteSettings: true }, { ...failing, walletConnectionsBlocked: () => true })).toEqual({ ok: false, failed: ['walletConnectionsBlocked'] })
+    expect(await clearBrowsingData({ ...NOTHING, siteSettings: true }, { ...failing, walletConnectionsBlocked: () => false })).toEqual({ ok: false, failed: ['walletConnections'] })
   })
 
   it('reports the node\'s data when forgetting it fails, and still clears the rest', async () => {

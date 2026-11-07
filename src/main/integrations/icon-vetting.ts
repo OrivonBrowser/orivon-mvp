@@ -1,0 +1,211 @@
+// What an installed integration's icon file has to be before the browser draws it beside the integration's name. The
+// file is the site's: untrusted bytes shown next to a trusted name, so they are judged by content, never by extension,
+// and leave main only as a `data:` URL of a type the build draws.
+import { createHash } from 'node:crypto'
+import { INTEGRATION_LIMITS } from '../../contracts/index.js'
+import { isBuiltinSourceName } from '../../protocols/resolution/records.js'
+import { skeletonOf } from '../../trust/confusables.js'
+import { sniffImageType, toDataUrl } from '../browsing/favicon-format.js'
+import type { SniffedImageType } from '../browsing/favicon-format.js'
+import { BUILTIN_MARK_DIGESTS } from './builtins/mark-digests.js'
+
+/** The formats the contract names; the sniffer knows more (JPEG, GIF, BMP, AVIF), which an icon may not be. */
+const DRAWN: ReadonlySet<SniffedImageType> = new Set(['image/png', 'image/webp', 'image/x-icon', 'image/svg+xml'])
+
+/** A bitmap past this on a side is refused: a few KiB of PNG can declare a picture that takes gigabytes to decode. */
+const MAX_SIDE = 1024
+
+export type IconRefusal = 'too-large' | 'not-an-image' | 'active-content' | 'too-many-pixels' | 'too-complex'
+
+export type IconVerdict =
+  | { readonly ok: true, readonly url: string, readonly digest: string }
+  | { readonly ok: false, readonly reason: IconRefusal }
+
+const refuse = (reason: IconRefusal): IconVerdict => ({ ok: false, reason })
+
+const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]
+const PNG_IHDR_END = 24
+
+const isPng = (bytes: Uint8Array): boolean => bytes.length >= PNG_SIGNATURE.length && PNG_SIGNATURE.every((byte, at) => bytes[at] === byte)
+const ascii = (bytes: Uint8Array, at: number, length: number): string => String.fromCharCode(...bytes.subarray(at, at + length))
+const le24 = (bytes: Uint8Array, at: number): number => (bytes[at] ?? 0) | ((bytes[at + 1] ?? 0) << 8) | ((bytes[at + 2] ?? 0) << 16)
+
+/** The width and height a PNG's header declares, or undefined when it has none. */
+function pngSize (bytes: Uint8Array): readonly [number, number] | undefined {
+  if (bytes.length < PNG_IHDR_END || ascii(bytes, 12, 4) !== 'IHDR') return undefined
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+  return [view.getUint32(16), view.getUint32(20)]
+}
+
+/** The width and height a WebP's header declares, in whichever of its three layouts, or undefined when it has none. */
+function webpSize (bytes: Uint8Array): readonly [number, number] | undefined {
+  const layout = ascii(bytes, 12, 4)
+  if (layout === 'VP8X' && bytes.length >= 30) return [le24(bytes, 24) + 1, le24(bytes, 27) + 1]
+  if (layout === 'VP8L' && bytes.length >= 25 && bytes[20] === 0x2f) {
+    const bits = (bytes[21] ?? 0) | ((bytes[22] ?? 0) << 8) | ((bytes[23] ?? 0) << 16) | ((bytes[24] ?? 0) << 24)
+    return [(bits & 0x3fff) + 1, ((bits >>> 14) & 0x3fff) + 1]
+  }
+  if (layout === 'VP8 ' && bytes.length >= 30 && bytes[23] === 0x9d && bytes[24] === 0x01 && bytes[25] === 0x2a) {
+    return [((bytes[26] ?? 0) | ((bytes[27] ?? 0) << 8)) & 0x3fff, ((bytes[28] ?? 0) | ((bytes[29] ?? 0) << 8)) & 0x3fff]
+  }
+  return undefined
+}
+
+const sizeOk = (size: readonly [number, number] | undefined): boolean => size !== undefined && size[0] > 0 && size[1] > 0 && size[0] <= MAX_SIDE && size[1] <= MAX_SIDE
+
+/** Whether every image of an ICO lies inside the file and, when it is a PNG, declares a size that can be drawn. */
+function icoSizeOk (bytes: Uint8Array): boolean {
+  if (bytes.length < 6) return false
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+  const count = view.getUint16(4, true)
+  if (count === 0 || bytes.length < 6 + count * 16) return false
+  for (let at = 0; at < count; at++) {
+    const entry = 6 + at * 16
+    const length = view.getUint32(entry + 8, true)
+    const offset = view.getUint32(entry + 12, true)
+    if (length === 0 || offset + length > bytes.length) return false
+    const image = bytes.subarray(offset, offset + length)
+    if (isPng(image) && !sizeOk(pngSize(image))) return false
+  }
+  return true
+}
+
+/** What an SVG may not hold, whatever it is drawn by: code, foreign content, and any reference to a file or an address. */
+const SVG_ACTIVE: readonly RegExp[] = [
+  /<\s*(?:[^\s<>/:="']+:)?(?:script|foreignobject|iframe|embed|object|applet|handler|listener|audio|video|canvas|link|meta|base|html|body)\b/i,
+  /\bon[a-z]+\s*=/i,
+  /(?:\bhref|\bsrc)\s*=\s*["'](?!\s*#)/i,
+  /url\s*\((?!\s*["']?\s*#)/i,
+  /<!doctype[^>]*\b(?:system|public)\b/i,
+  /@import|<!entity|<\?(?!xml[\s?])|expression\s*\(|-moz-binding|behavior\s*:|(?:javascript|vbscript):/i,
+  /attributename\s*=\s*["']?\s*(?:[^\s"'>:]+:)?(?:href|src)\b/i,
+  /(?:-webkit-)?image-set\s*\(/i,
+  // A CSS escape or a character reference can spell `url(` or `import` past the patterns above, and no real icon needs one.
+  /\\|&#/
+]
+
+/**
+ * How many things in its own file an SVG may name (`href="#a"`, `url(#a)`). A name is an edge along which one drawing is repeated inside
+ * another, and the work of drawing grows as the product of the repeats along a chain of them, so a bound on the edges is a bound on
+ * the work: with this many, the product stays in the hundreds, whatever the size of the file.
+ */
+export const MAX_FRAGMENT_REFERENCES = 16
+
+/** The elements that draw their content again for each element that names them, and that may name others in turn: a file with one is refused, whatever its size. */
+const SVG_FANOUT = /<\s*(?:[^\s<>/:="']+:)?(?:pattern|filter|mask|marker|image)\b/i
+
+/** What names something in the file: a link to a fragment, or a `url()` of one. */
+const SVG_REFERENCE = /(?:\b(?:href|src)\s*=\s*["']\s*#|url\s*\(\s*["']?\s*#)/gi
+
+/** The opening of a style sheet; everything after it is read for a name, in one pass, so the work stays linear in the size of the file. */
+const SVG_STYLE_OPEN = /<\s*(?:[^\s<>/:="']+:)?style\b/i
+
+/**
+ * Whether drawing `svg` could take more work than a picture the size of an icon needs. The vetting of what it may hold (`SVG_ACTIVE`) lets it name
+ * shapes of its own, and a chain of such names repeats a drawing inside a drawing: ten groups of ten `<use>` make ten billion shapes in two KiB.
+ * A style sheet that names a shape is refused outright, because one rule names it for every element the selector matches, which no count of the
+ * text can bound.
+ */
+function svgTooComplex (svg: string): boolean {
+  if (SVG_FANOUT.test(svg)) return true
+  const opened = svg.search(SVG_STYLE_OPEN)
+  if (opened >= 0 && /url\s*\(/i.test(svg.slice(opened))) return true
+  return (svg.match(SVG_REFERENCE) ?? []).length > MAX_FRAGMENT_REFERENCES
+}
+
+/** The text of an SVG, or undefined when it is not UTF-8. */
+function svgText (bytes: Uint8Array): string | undefined {
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes)
+  } catch {
+    return undefined
+  }
+}
+
+/** The bytes a mark is compared by: an SVG without its whitespace, anything else as it is. */
+export function digestOf (bytes: Uint8Array): string {
+  const text = sniffImageType(bytes) === 'image/svg+xml' ? svgText(bytes) : undefined
+  const canonical = text === undefined ? bytes : new TextEncoder().encode(text.replace(/\s+/g, ''))
+  return createHash('sha256').update(canonical).digest('hex')
+}
+
+/**
+ * The `data:` URL `bytes` may be drawn as, or why not. Never a type the contract does not name, never a file over the
+ * contract's size, never an SVG that holds anything active or could take more work to draw than an icon needs, never a bitmap
+ * too large to decode.
+ */
+export function vetIcon (bytes: Uint8Array): IconVerdict {
+  if (bytes.byteLength > INTEGRATION_LIMITS.iconBytes) return refuse('too-large')
+  const type = sniffImageType(bytes)
+  if (type === null || !DRAWN.has(type)) return refuse('not-an-image')
+  if (type === 'image/svg+xml') {
+    const text = svgText(bytes)
+    if (text === undefined) return refuse('not-an-image')
+    if (SVG_ACTIVE.some((pattern) => pattern.test(text))) return refuse('active-content')
+    if (svgTooComplex(text)) return refuse('too-complex')
+  } else if (type === 'image/png' ? !sizeOk(pngSize(bytes)) : type === 'image/webp' ? !sizeOk(webpSize(bytes)) : !icoSizeOk(bytes)) {
+    return refuse('too-many-pixels')
+  }
+  const url = toDataUrl(bytes)
+  return url === null ? refuse('not-an-image') : { ok: true, url, digest: digestOf(bytes) }
+}
+
+/** What `text` draws as, cut into words: its skeleton (Unicode's table of lookalikes) without accents, in lower case, cut at anything that is not a letter or a digit. */
+const wordsDrawn = (text: string): string[] => skeletonOf(text).replace(/\p{M}/gu, '').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((word) => word !== '')
+
+/** The table is case-sensitive (a capital I reads as an l), so a name is read as it is and in lower case, and either reading may be the one a person sees. */
+const readingsOf = (name: string): readonly [string[], string[]] => {
+  const typed = name.normalize('NFKC')
+  return [wordsDrawn(typed), wordsDrawn(typed.toLowerCase())]
+}
+
+/**
+ * Every name `name` could be taken for: what it draws as, and what each run of its words draws as, in either reading. A run of words joins
+ * them with nothing between, so "Led ger" and "L.e.d.g.e.r Pro" hold "ledger" as "Ledger Connect" does. A word ends at anything that is not
+ * a letter or a digit once the table has read the name, so "Lens" holds no "ens", and a "|" that draws as an "l" is one.
+ */
+function namesWithin (name: string): ReadonlySet<string> {
+  const within = new Set<string>()
+  for (const words of readingsOf(name)) {
+    for (let from = 0; from < words.length; from++) {
+      let run = ''
+      for (let to = from; to < words.length; to++) {
+        run += words[to]
+        within.add(run)
+      }
+    }
+  }
+  return within
+}
+
+/** The names an installed integration may not carry beside its own icon: `whole` holds the ones it may not equal, `words` the ones it may not hold as a word or a run of words either. */
+export interface BuiltInNames {
+  readonly whole: ReadonlySet<string>
+  readonly words: ReadonlySet<string>
+}
+
+const keysOf = (names: Iterable<string>): string[] => [...names].flatMap((name) => readingsOf(name).map((words) => words.join(''))).filter((key) => key !== '')
+
+/**
+ * The names an installed integration may not carry beside its own icon, each as it draws. A built-in row's name is a title that ordinary words
+ * share ("Account", "Names", "Torrent"), so only a name that draws as the whole of it is refused; the services the marks stand for are refused
+ * as a word or a run too.
+ */
+export function builtInNamesOf (builtIns: readonly { readonly name: string }[], markIds: Iterable<string>): BuiltInNames {
+  return { whole: new Set(keysOf(builtIns.map((row) => row.name))), words: new Set(keysOf(markIds)) }
+}
+
+/**
+ * Whether drawing `digest` beside `name` would put a built-in's identity on an installed integration: its icon is a built-in's mark, or its name
+ * draws as a built-in's, or holds the name of a service a mark stands for as a word. The icon is not judged by how it looks: a mark with one byte
+ * changed has another digest, so it is the name that has to stand in the way.
+ */
+export function takesBuiltInPlace (name: string, digest: string, builtIn: BuiltInNames): boolean {
+  if (BUILTIN_MARK_DIGESTS.has(digest)) return true
+  const named = (key: string): boolean => builtIn.words.has(key) || isBuiltinSourceName(key)
+  if (keysOf([name]).some((key) => builtIn.whole.has(key) || named(key))) return true
+  for (const key of namesWithin(name)) {
+    if (named(key)) return true
+  }
+  return false
+}

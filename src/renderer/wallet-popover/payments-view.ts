@@ -7,13 +7,10 @@ export interface PaymentsHandlers {
   readonly back: () => void
   readonly askAgain: (payment: string) => void
   readonly dismiss: (payment: string) => void
-  readonly resized: () => void
+  readonly armDismiss: (payment: string) => void
 }
 
 type PaymentsPage = Extract<PopoverView, { state: 'payments' }>
-
-/** The payments whose Dismiss was pressed once. The page is drawn again whenever main pushes, so a press that waits for its second is kept here, for as long as this popover is open. */
-const armed = new Set<string>()
 
 const ICONS: Readonly<Record<PaymentLegIcon, { readonly mark: string, readonly label: string }>> = {
   waiting: { mark: '○', label: 'Waiting' },
@@ -62,19 +59,14 @@ function itemNode (item: PaymentItemView, handlers: PaymentsHandlers): HTMLEleme
     const actions = element('div', 'payment-actions')
     if (item.actions.includes('ask-again')) actions.append(button('action', 'Ask again', `ask-again-${item.id}`, () => { handlers.askAgain(item.id) }))
     if (item.actions.includes('dismiss')) {
-      const risk = element('p', 'payment-risk')
-      const dismiss = button('action', 'Dismiss', `dismiss-${item.id}`, () => {
-        if (pressDismiss(armed, item) === 'dismiss') { handlers.dismiss(item.id); return }
-        draw()
-        handlers.resized()
+      // Main keeps the first press: it says when an item is armed, and honours the second press only some time after it and not too long after.
+      const asked = item.dismissArmed === true
+      const risk = element('p', 'payment-risk', asked ? item.dismissRisk ?? '' : '')
+      risk.hidden = !asked
+      const dismiss = button('action', asked ? 'Press again to dismiss' : 'Dismiss', `dismiss-${item.id}`, () => {
+        if (pressDismiss(item) === 'dismiss') handlers.dismiss(item.id)
+        else handlers.armDismiss(item.id)
       })
-      const draw = (): void => {
-        const asked = armed.has(item.id)
-        dismiss.textContent = asked ? 'Press again to dismiss' : 'Dismiss'
-        risk.textContent = asked ? item.dismissRisk ?? '' : ''
-        risk.hidden = !asked
-      }
-      draw()
       root.append(risk)
       actions.append(dismiss)
     }

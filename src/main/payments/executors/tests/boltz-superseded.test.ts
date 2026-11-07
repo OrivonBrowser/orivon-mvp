@@ -104,7 +104,7 @@ describe('a payment of this wallet that a node names as the spender of the coin 
 
 describe('a payment of this wallet that spends the coin of a lockup and that its own record does not show to a node', () => {
   /** A lockup sent and forgotten by the node at the refund height, and a payment of this launch that spends its coin, in the phase given. */
-  async function withSpender (phase: LegState['phase']) {
+  async function withSpender (phase: LegState['phase'], over: Partial<LegState> = {}) {
     const r = rig()
     const unresolved = createUnresolvedSends()
     const executor = createBoltzExecutor({ ...r.deps, unresolved })
@@ -112,7 +112,7 @@ describe('a payment of this wallet that spends the coin of a lockup and that its
     r.w.confirmations.delete(state.txid)
     r.w.tip = TIMEOUT
     const spender = spenderOf(r.w)
-    const other: LegState = { ...state, phase, signedHex: bytesToHex(spender.raw), txid: spender.txid, from: OWN_ADDRESS }
+    const other: LegState = { ...state, phase, ...over, signedHex: bytesToHex(spender.raw), txid: spender.txid, from: OWN_ADDRESS }
     unresolved.track(other, true)
     r.w.outspends.set(FUNDING_COIN, { spent: true, txid: spender.txid, confirmations: SUPERSEDED_CONFIRMATIONS })
     r.w.now = NOW + REFUSAL_GRACE_MS + 1
@@ -139,6 +139,17 @@ describe('a payment of this wallet that spends the coin of a lockup and that its
     const { r, state, executor } = await withSpender('confirming')
     expect(await executor.advance(state, r.signal)).toMatchObject({ phase: 'failed', ending: 'superseded' })
     expect(r.w.settled).toEqual([r.w.record.id])
+  })
+
+  it.each([
+    ['lockup-refunded', true],
+    ['watched-lockup', false],
+    ['lockup-spent-elsewhere', false],
+    ['superseded', false]
+  ] as const)('counts that payment, whose leg ended as %s, as shown to a node only when a refund took its coins back (%s)', async (ending, counts) => {
+    const { r, state, executor } = await withSpender('failed', { ending })
+    expect(await executor.advance(state, r.signal)).toMatchObject(counts ? { phase: 'failed', ending: 'superseded' } : { phase: state.phase })
+    expect(r.w.settled).toEqual(counts ? [r.w.record.id] : [])
   })
 })
 
