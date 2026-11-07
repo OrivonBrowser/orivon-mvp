@@ -210,6 +210,9 @@ export const PERMISSION_QUERY_CHANNEL = 'orivon-permission-query'
 /** A top frame's preload -> main, `ipcRenderer.invoke`: `{ adapter }`, whether Chromium gave the page's `requestAdapter()` an adapter. Main answers `true` only when the page may have it, from the sender's own frame (src/main/site-settings/webgpu-ask-ipc.ts). */
 export const WEBGPU_ASK_CHANNEL = 'orivon-webgpu-ask'
 
+/** A Web3site tab's preload -> main, `ipcRenderer.send`: one word counted for the report, a session made or how a prompt through `LanguageModel` ended (`src/main/diagnostics/prompt-api-hook.ts`). No site, model or content goes with it. */
+export const PROMPT_API_COUNT_CHANNEL = 'orivon-prompt-api-count'
+
 /** Main -> a tab's top frame: `hidden`, a boolean, whether the tab is out of the person's sight (behind another tab, or its window minimized or hidden). The ordinary-tab preload turns it into the page's `document.visibilityState` and a `visibilitychange` event (src/preload/page-visibility.ts). */
 export const TAB_VISIBILITY_CHANNEL = 'orivon-tab:visibility'
 

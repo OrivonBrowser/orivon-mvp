@@ -181,7 +181,7 @@ public name, never the site or integration, and never what a call asked or answe
 times you set a daily budget this session, as a count for each kind of holder (a site, an installed
 integration or an extension), never which one or what number; for the AI agent, whether you switched AI agents on, the short id the
 agent's site gave it when one is in use, whether its panel is open, and how its work last ended (Stop or the switch, how many calls that cut off and how
-many seconds ago); for the agent that comes with Orivon, whether its files are the ones Orivon was built with, how many conversations it keeps and how many bytes they take (counts only); never what it was asked or answered, and never what a conversation says; the values of a few settings that change how Orivon behaves (theme, cookies,
+many seconds ago); for the agent that comes with Orivon, whether its files are the ones Orivon was built with, how many conversations it keeps and how many bytes they take (counts only); never what it was asked or answered, and never what a conversation says; how many sessions sites opened through the browser's `LanguageModel` and how many of their prompts were answered, were too long for the model, ran into the daily limit you set, failed or were stopped (counts only, never which site, which model or what was asked or answered); the values of a few settings that change how Orivon behaves (theme, cookies,
 Global Privacy Control, Do Not Track, HTTPS-only, the secure DNS mode, memory and energy saver, the WebGPU choice for X11,
 start-up mode, spell checking, developer tools, extension developer mode, update checks, whether a call may move from a model you
 pay for by plan to one you pay for by request, the

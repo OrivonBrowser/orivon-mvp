@@ -11,6 +11,7 @@ import type { ProblemNote } from './problem-notes.js'
 import { gpuDevicesOf, gpuFeaturesOf } from './gpu-reading.js'
 import { publishingStated, publishScanStated, swarmPublishingStated } from './publishing-stated.js'
 import type { SwarmPublishingReading } from './publishing-stated.js'
+import type { PromptApiReading } from './prompt-api-hook.js'
 import { webGpuState, x11VulkanReadingOf } from './webgpu-state.js'
 import type { AdapterReading, WebGpuReason, WebGpuStateName } from './webgpu-state.js'
 
@@ -324,6 +325,8 @@ export interface DiagnosticsFacts {
     readonly ownServers: OwnServers
     /** How the reads of logs over a range of blocks ended in this run, by chain: counts only, never an address, a topic or a range. */
     readonly logReads: LogReads
+    /** What sites did through `LanguageModel` in this run: sessions made and prompts by how they ended, counts only, never a site, a model or content. */
+    readonly promptApi: PromptApiReading
   }
   readonly networks: readonly NetworkReading[]
   readonly integrationScores: readonly IntegrationScoreReading[]
