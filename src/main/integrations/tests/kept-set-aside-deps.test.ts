@@ -30,7 +30,7 @@ describe('setting aside the records kept for a site, from the Health view', () =
     const accounts = createAccountSpecificGrants(accountFile)
     wallet.services = { accountSpecific: accounts }
     const forgotten: string[] = []
-    const ctx = { integrations: createIntegrationsService({ userData, privateSession: false, log: quiet }), broker: { use: { forgetPrincipal: (principal: string) => { forgotten.push(principal) } } } } as unknown as SubsystemContext
+    const ctx = { integrations: createIntegrationsService({ userData, privateSession: false, log: quiet }), broker: { use: { forgetPrincipal: (principal: string) => { forgotten.push(principal) }, integrationPrincipals: () => [] } } } as unknown as SubsystemContext
 
     expect(await setAsideKept(keptSetAsideDeps(ctx), ORIGIN, { release: false })).toMatchObject({ ok: true, freed: 1 })
     await accounts.flush()
@@ -51,7 +51,7 @@ describe('setting aside the records kept for a site, from the Health view', () =
     const accounts = createAccountSpecificGrants(accountFile)
     wallet.services = { accountSpecific: accounts }
     const forgotten: string[] = []
-    const ctx = { integrations: createIntegrationsService({ userData, privateSession: false, log: quiet }), broker: { use: { forgetPrincipal: (principal: string) => { forgotten.push(principal) } } } } as unknown as SubsystemContext
+    const ctx = { integrations: createIntegrationsService({ userData, privateSession: false, log: quiet }), broker: { use: { forgetPrincipal: (principal: string) => { forgotten.push(principal) }, integrationPrincipals: () => [] } } } as unknown as SubsystemContext
 
     expect(await setAsideKept(keptSetAsideDeps(ctx), ORIGIN, { release: false })).toMatchObject({ ok: true, freed: 1 })
     await accounts.flush()
@@ -59,5 +59,71 @@ describe('setting aside the records kept for a site, from the Health view', () =
     const after = readFileSync(accountFile, 'utf8')
     expect(after).not.toContain(OTHER)
     expect(after).toContain(ELSEWHERE)
+  })
+})
+
+describe('which integrations a set-aside frees through the stores other than the records', () => {
+  const OTHER_SITE = 'https://elsewhere.example'
+  const unread = (principal: string, origin: string): string => `{ "principal": "${principal}",  "origin": "${origin}", "declarationHash": "${HASH}", "account": { "id": 7.0 }, "scope": "all" }`
+
+  /** The registry over a profile whose grants.json holds `records`, the Account file over `accountRecords`, and a broker that holds code grants for `ledger`. */
+  function wired (records: string, accountRecords: readonly string[], ledger: readonly string[]) {
+    const userData = profile()
+    mkdirSync(join(userData, 'integrations'), { recursive: true })
+    writeFileSync(join(userData, 'integrations', 'grants.json'), `{"version":1,"grants":[${records}]}`)
+    const accountFile = join(mkdtempSync(join(tmpdir(), 'orivon-set-aside-')), 'integrations', 'account-specific.json')
+    mkdirSync(dirname(accountFile), { recursive: true })
+    writeFileSync(accountFile, `{"version":1,\n "grants":[${accountRecords.join(',')}]}`)
+    const accounts = createAccountSpecificGrants(accountFile)
+    wallet.services = { accountSpecific: accounts }
+    const seen = { forgotten: [] as string[], owed: [] as string[], released: [] as string[] }
+    const ctx = {
+      integrations: createIntegrationsService({ userData, privateSession: false, log: quiet }),
+      broker: { use: { forgetPrincipal: (principal: string) => { seen.forgotten.push(principal) }, integrationPrincipals: () => ledger } },
+      integrationInstall: {
+        oweBeforeSetAside: (site: string) => { seen.owed.push(site); return () => {} },
+        releaseIfLast: async (site: string) => { seen.released.push(site); return 'released' }
+      }
+    } as unknown as SubsystemContext
+    return { ctx, seen, accounts }
+  }
+
+  it('frees no integration of another site because an Account record this version cannot read, kept for this site, names it', async () => {
+    const T = `integration:${OTHER_SITE}#other`
+    const { ctx, seen, accounts } = wired(`{"origin":"${ORIGIN}","type":"teleport"}`, [unread(T, ORIGIN)], [T])
+
+    expect(await setAsideKept(keptSetAsideDeps(ctx), ORIGIN, { release: true })).toMatchObject({ ok: true, freed: 0 })
+    await accounts.flush()
+    expect(seen.forgotten).toEqual([])
+    expect(seen.owed).toEqual([ORIGIN])
+    expect(seen.released).toEqual([ORIGIN])
+  })
+
+  it('takes the code grants of an integration of the site that only the broker holds, when the record it sets aside names the site and no integration', async () => {
+    const CODE = `integration:${ORIGIN}#code-only`
+    const { ctx, seen } = wired(`{"origin":"${ORIGIN}","type":"teleport"}`, [], [CODE, `integration:${OTHER_SITE}#far`])
+
+    expect(await setAsideKept(keptSetAsideDeps(ctx), ORIGIN, { release: true })).toMatchObject({ ok: true, freed: 1 })
+    expect(seen.forgotten).toEqual([CODE])
+  })
+
+  it('frees, for records that name no site, the integration only a code grant traces, owes its site and lets go of it', async () => {
+    const CODE = `integration:${OTHER_SITE}#code-only`
+    const { ctx, seen } = wired('{"type":"teleport","note":"names nobody"}', [], [CODE])
+
+    expect(await setAsideKept(keptSetAsideDeps(ctx), null, { release: true })).toMatchObject({ ok: true, freed: 1, release: 'released' })
+    expect(seen.forgotten).toEqual([CODE])
+    expect(seen.owed).toEqual([OTHER_SITE])
+    expect(seen.released).toEqual([OTHER_SITE])
+  })
+
+  it('refuses the set-aside, with the records as they were, when the broker cannot say which integrations hold code grants', async () => {
+    const { ctx, seen } = wired('{"type":"teleport","note":"names nobody"}', [], [])
+    const broker = ctx.broker as unknown as { use: { integrationPrincipals: () => never } }
+    broker.use.integrationPrincipals = () => { throw new Error('the stored code grants could not be listed') }
+
+    expect(await setAsideKept(keptSetAsideDeps(ctx), null, { release: false })).toMatchObject({ ok: false, reason: 'not-saved' })
+    expect(seen.forgotten).toEqual([])
+    expect(ctx.integrations?.keptHoldOf(null).records).toBe(1)
   })
 })
