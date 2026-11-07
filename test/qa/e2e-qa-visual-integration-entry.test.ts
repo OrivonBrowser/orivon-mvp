@@ -43,7 +43,8 @@ for (const scheme of SCHEMES) {
       uses: [{ code: 'ETH_NET_0_1_READONLY', why: 'Reads balances to price things' }, { code: 'BTC_NET_0_1_READONLY', optional: true, why: 'Reads bitcoin balances' }]
     }
     const spare = { ...builtIn('Spare node', 'network-node', 'ETH_NET_0_1_READONLY'), provides: ['ETH_NET_0_1_READONLY' as const] }
-    const builtIns = [...ALL_BUILT_INS, spare]
+    const first = { ...builtIn('First node', 'network-node', 'ETH_NET_0_1_READONLY'), provides: ['ETH_NET_0_1_READONLY' as const] }
+    const builtIns = [...ALL_BUILT_INS, first, spare]
     const { app, chrome } = await launchShell({
       scheme,
       seedProfile: (dir: string) => {
@@ -65,14 +66,15 @@ for (const scheme of SCHEMES) {
         check('its health is Working', await page.locator('.health-words').textContent() === 'Working', String(await page.locator('.health-words').textContent()))
         await page.mouse.move(1230, 420)
         await state(check, app, `integrations-entry-${scheme}`, {
-          expected: 'orivon://settings/integrations is open on the page of "Price desk"; the window, its tab strip and the address stay as they are. In the Settings sidebar the same types under Integrations as the list shows. At the top of the pane a link "All integrations of this kind", then a large round-cornered coloured tile with the letter P at the left of the name "Price desk" in large type and, right after the name, a small grey "Web?" mark (a grey dot before the word), under it the small grey words "From site.example" with the site as a link, and under that a row of small chips: grey "Network node", grey "BTC_PRICE_0_1" and a green "Verified implementation". Below, one block under another, each with a small grey heading: "What it does" with one sentence; "What it provides" with the label "Codes" and its code, then in green bold "Verified implementation \u00b7 12 tests passed at install" and in grey "Connection not rated"; "Health" with a green dot and "Working" and, at the right, a switch that is on; "What it may do" inside one boxed list of two rows, "Connects to the network on its own" with a small grey "Required" chip at the right end of its row, and "Runs while the browser runs" with a switch at the right end that is on. The page is cut at the bottom of the window inside the first row of the next block, "Uses from your browser", whose first line reads "Ethereum network (read) \u00b7 answered by Helios" with a link "Change" at the right end. Nothing overlaps or is cut at a side, the dim text is readable in this colour scheme, and no row is lit as if the pointer were on it.',
+          expected: 'orivon://settings/integrations is open on the page of "Price desk"; the window, its tab strip and the address stay as they are. In the Settings sidebar the same types under Integrations as the list shows. At the top of the pane a link "All integrations of this kind", then a large round-cornered coloured tile with the letter P at the left of the name "Price desk" in large type and, right after the name, a small grey "Web?" mark (a grey dot before the word), under it the small grey words "From site.example" with the site as a link, and under that a row of small chips: grey "Network node", grey "BTC_PRICE_0_1" and a green "Verified implementation". Below, one block under another, each with a small grey heading: "What it does" with one sentence; "What it provides" with the label "Codes" and its code, then in green bold "Verified implementation \u00b7 12 tests passed at install" and in grey "Connection not rated"; "Health" with a green dot and "Working" and, at the right, a switch that is on; "What it may do" inside one boxed list of two rows, "Connects to the network on its own" with a small grey "Required" chip at the right end of its row, and "Runs while the browser runs" with a switch at the right end that is on. The page is cut at the bottom of the window inside the first row of the next block, "Uses from your browser", whose first line reads "Ethereum network (read) \u00b7 answered by First node" with a link "Change" at the right end. Nothing overlaps or is cut at a side, the dim text is readable in this colour scheme, and no row is lit as if the pointer were on it.',
           action: 'Described a built-in node for the Ethereum code, started with an installed network node that has a verified install record, two grants and two uses, and opened its page.'
         })
-        await page.locator('#section-uses').evaluate((section) => { section.scrollIntoView({ block: 'start' }); document.querySelector('.content')?.scrollBy(0, -24) })
+        await page.locator('.content').evaluate((column) => { column.scrollTo(0, column.scrollHeight) })
+        check('the content column scrolled and the document did not', await page.evaluate(() => (document.scrollingElement?.scrollTop ?? 0) === 0 && (document.querySelector('.content')?.scrollTop ?? 0) > 0))
         await page.mouse.move(1230, 420)
         await state(check, app, `integrations-entry-lower-${scheme}`, {
-          expected: 'The same page scrolled down to its end, the first lines being "Health" and "What it may do" as before. "Uses from your browser" heads one boxed list of two rows: "Ethereum network (read) \u00b7 answered by Helios" with a link "Change" after it and the dim reason "Reads balances to price things" under it; and "Bitcoin network \u00b7 answered by mempool.space (Bitcoin)" followed by a small grey "Optional" chip, with the dim reason "Reads bitcoin balances" under it and no "Change". Then "Used by" with the dim words "No site uses it yet."; "Updates" with "Version", eight hexadecimal characters, "\u00b7 added 1 Jan 1970"; "Private windows" with an unchecked box and the words "Allow in private windows" in bold, and under it two dim sentences ending "A private window that is already open is not changed."; and at the foot a small button "Remove" with a red outline and red words. Nothing overlaps or is cut at a side, the dim text is readable in this colour scheme, and no row is lit as if the pointer were on it.',
-          action: 'Scrolled the page of the installed network node down to what it uses.'
+          expected: 'The same page with its content column scrolled to its end: the Settings sidebar stays whole at the left (the heading "Settings", the search box and the list, with Integrations lit at its foot) and there is one scrollbar at the right edge, the column\'s. The first line at the top of the pane is the Health row, a green dot with "Working" and, at the right, a switch that is on, its heading scrolled out above; "What it may do" follows as before. "Uses from your browser" heads one boxed list of two rows: "Ethereum network (read) \u00b7 answered by First node" with a link "Change" after it and the dim reason "Reads balances to price things" under it; and "Bitcoin network \u00b7 answered by mempool.space (Bitcoin)" followed by a small grey "Optional" chip, with the dim reason "Reads bitcoin balances" under it and no "Change". Then "Used by" with the dim words "No site uses it yet."; "Updates" with "Version", eight hexadecimal characters, "\u00b7 added 1 Jan 1970"; "Private windows" with an unchecked box and the words "Allow in private windows" in bold, and under it two dim sentences ending "A private window that is already open is not changed."; and at the foot a small button "Remove" with a red outline and red words. Nothing overlaps or is cut at a side, the dim text is readable in this colour scheme, and no row is lit as if the pointer were on it.',
+          action: 'Scrolled the content column of the installed network node\'s page to its end.'
         })
       })
     } finally {
@@ -111,3 +113,45 @@ for (const scheme of SCHEMES) {
     }
   }, QA_TEST_TIMEOUT_MS)
 }
+
+it('a narrow window zoomed to 300% and to 400% scrolls the page as one, strip included, and reaches the last row', async () => {
+  const desk: Integration = { type: 'network-node', id: 'desk', name: 'Price desk', codes: [CODE], background: true, uses: [{ code: 'ETH_NET_0_1_READONLY', why: 'Reads balances to price things' }] }
+  const { app, chrome } = await launchShell({
+    scheme: 'light',
+    seedProfile: (dir: string) => {
+      seedInstalled(dir, [installedRow(desk, CODE)], [], ALL_BUILT_INS)
+      seedGrant(dir, desk, { grants: [{ id: 'network-node', risk: 5, optional: false, on: true }], uses: [], conformance: { passed: 1, answered: 1, ran: 1, skipped: 0, failed: [], at: Date.UTC(2026, 9, 3) } })
+    }
+  })
+  try {
+    await runPhase('zoomed narrow window of the page of an installed integration', async (check) => {
+      await describeBuiltIns(app, ALL_BUILT_INS)
+      const page = await openIntegrations(app, chrome, entryPath(`${SITE}#desk`))
+      await page.waitForSelector('#section-actions')
+      for (const factor of [3, 4]) {
+        await app.evaluate(({ webContents }, zoom) => {
+          for (const contents of webContents.getAllWebContents()) if (contents.getURL().startsWith('orivon://settings')) contents.setZoomFactor(zoom)
+        }, factor)
+        await page.waitForFunction(() => window.innerWidth <= 760)
+        const read = await page.evaluate(async () => {
+          const frame = document.querySelector('.layout') as HTMLElement
+          const column = document.querySelector('.content') as HTMLElement
+          frame.scrollTop = frame.scrollHeight
+          await new Promise((resolve) => requestAnimationFrame(resolve))
+          const last = (document.querySelector('#section-actions') as HTMLElement).getBoundingClientRect()
+          return {
+            narrow: window.innerWidth <= 760,
+            frameScrolls: frame.scrollHeight > frame.clientHeight,
+            columnScrolls: column.scrollHeight > column.clientHeight + 1,
+            documentScrolls: (document.scrollingElement?.scrollHeight ?? 0) > window.innerHeight,
+            lastRowVisible: last.bottom <= window.innerHeight + 1
+          }
+        })
+        check(`at ${factor * 100}% the window is narrow and the frame is the one scroller, the strip with it`, read.narrow && read.frameScrolls && !read.columnScrolls && !read.documentScrolls, JSON.stringify(read))
+        check(`at ${factor * 100}% the last section can be scrolled into view`, read.lastRowVisible, JSON.stringify(read))
+      }
+    })
+  } finally {
+    await closeElectron(app)
+  }
+}, QA_TEST_TIMEOUT_MS)

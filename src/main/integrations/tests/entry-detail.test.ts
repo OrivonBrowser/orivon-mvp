@@ -226,6 +226,9 @@ describe('what a row in the list and the page of the integration say it uses', (
     ['a chosen host that keeps failing', (rows) => rows, { providerOverrides: { [READ]: nodeId } }, { skipped: () => true }],
     ['a chosen row Orivon turned off', (rows) => rows, { providerOverrides: { [READ]: nodeId } }, { revocationOf: (row: IntegrationEntry) => row.id === nodeId ? 'It sent addresses away.' : undefined }],
     ['nothing that answers', (rows) => rows.filter((row) => row.id === id), {}, {}],
+    ['a node that is on and cannot answer', (rows) => rows, {}, { serves: (row: IntegrationEntry) => row.id !== 'builtin:helios' }],
+    ['a chosen row that is on and cannot answer', (rows) => rows, { providerOverrides: { [READ]: 'builtin:spare' } }, { serves: (row: IntegrationEntry) => row.id !== 'builtin:spare' }],
+    ['no node that can answer', (rows) => rows, {}, { serves: () => false }],
     ['the browser answering itself', (rows) => rows, { providerOverrides: { [READ]: 'builtin:spare' } }, { isCoreAnswered: () => true }]
   ]
 

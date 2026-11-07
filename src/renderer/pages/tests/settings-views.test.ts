@@ -318,6 +318,16 @@ describe('what Clear data says', () => {
     expect(words).not.toContain('accountSpecificGrants')
   })
 
+  it('says, for a clear that left a forget unfinished, that the choices are cleared, why a choice is still refused, and the two files to move', () => {
+    const loads = clearWords({ kind: 'failed', names: ['loadChoicesStuck'] })
+    expect(loads).toContain('where each site loads from')
+    expect(loads).toContain('Restart Orivon')
+    expect(loads).toContain('move load-choices.json and load-choices-owed.json')
+    const fly = clearWords({ kind: 'failed', names: ['onTheFlyStuck'] })
+    expect(fly).toContain('the integrations sites run for themselves')
+    expect(fly).toContain('move on-the-fly.json and on-the-fly-owed.json')
+  })
+
   it('says what failed, then what was written down', () => {
     const words = clearWords({ kind: 'failed', names: ['cache'], owed: ['loadChoices', 'walletConnections'] })
     expect(words.startsWith('Could not clear cached files.')).toBe(true)

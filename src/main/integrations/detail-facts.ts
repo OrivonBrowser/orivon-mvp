@@ -26,6 +26,8 @@ export interface DetailFactsSources {
   readonly clears?: ReadonlyMap<string, () => Promise<void>>
   /** Whether the router passes over the host of this principal now; read at each ask, since the hosts start after the pages. */
   readonly skipped?: DetailFacts['skipped']
+  /** Whether a row that is on can answer now; read at each ask, since Health starts after the pages. */
+  readonly serves?: DetailFacts['serves']
   /** The names of the USB devices approved for an installed Account; read at each ask, since the device feature starts after the pages. */
   readonly approvedDevices?: DetailFacts['approvedDevices']
   /** Whether an installed Account answered another key for an address it gave before. */
@@ -75,6 +77,7 @@ export function detailFactsOf (sources: DetailFactsSources): DetailFacts {
     ...(sources.clears === undefined ? {} : { clears: sources.clears }),
     isCoreAnswered: (code, group) => standards.view.isCoreAnswered(code, group),
     ...(sources.skipped === undefined ? {} : { skipped: sources.skipped }),
+    ...(sources.serves === undefined ? {} : { serves: sources.serves }),
     ...(sources.approvedDevices === undefined ? {} : { approvedDevices: sources.approvedDevices }),
     ...(sources.keyChanged === undefined ? {} : { keyChanged: sources.keyChanged }),
     ...(sources.updateHeldBack === undefined ? {} : { updateHeldBack: sources.updateHeldBack }),

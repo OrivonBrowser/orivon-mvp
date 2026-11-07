@@ -37,6 +37,8 @@ const FAILED_WORDS: Readonly<Record<string, string>> = {
   onTheFly: 'the integrations sites run for themselves',
   keptVersions: 'which new versions of a site\'s integrations you turned down',
   codeGrants: 'what sites may use from your browser',
+  loadChoicesStuck: 'where each site loads from: the choices are cleared, but a forget written down earlier could not be finished, so a choice for some sites is still refused. Restart Orivon; if this stays, move load-choices.json and load-choices-owed.json out of your profile folder',
+  onTheFlyStuck: 'the integrations sites run for themselves: they are cleared, but a forget written down earlier could not be finished, so a choice to run one is still refused. Restart Orivon; if this stays, move on-the-fly.json and on-the-fly-owed.json out of your profile folder',
   walletConnections: 'which sites are connected to your wallet and the addresses they were given',
   walletConnectionsBlocked: 'which sites are connected to your wallet and the addresses they were given: Orivon could not read the file that holds them, so set it aside under Wallet > Connections and clear again',
   accountSpecificGrants: 'what the integrations sites run for themselves may use of your account',

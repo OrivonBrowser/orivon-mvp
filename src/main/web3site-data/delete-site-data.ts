@@ -42,11 +42,16 @@ export function keptRecordsStep (chosen: boolean, setAside: (origin: string) => 
     run: async (origin) => {
       if (!chosen) return
       const done = await setAside(origin)
+      if (!done.ok && done.reason === 'half-set-aside') throw new Told(HALF_SET_ASIDE_DELETE_WORDS)
+      if (!done.ok && done.reason === 'list-unreadable') throw new Told(`Nothing was set aside of the records this version of Orivon cannot read. ${done.detail ?? ''}`.trim())
       if (!done.ok && done.reason !== 'unknown-entry' && done.reason !== 'private-session') throw new Error(`the records were not set aside (${done.reason}${done.detail === undefined ? '' : `: ${done.detail}`})`)
       if (done.ok && done.leftover !== undefined) throw new Error(`the records were set aside, but not everything they held was forgotten: ${done.leftover}`)
     }
   }
 }
+
+/** What a Delete says when the rows this version cannot read were set aside and the records were not: the rows have their copy, the records are as they were. */
+export const HALF_SET_ASIDE_DELETE_WORDS = 'Orivon set aside the rows of installed.json that this version cannot read, and kept a copy of the file, but could not set aside the records of grants.json, so they stay as they were. Integrations, Health sets them aside.'
 
 /** The step that forgets where the person chose the site loads from; `forget` is the store's own. */
 export function loadChoicesStep (forget: (origin: string) => void): DeleteStep {

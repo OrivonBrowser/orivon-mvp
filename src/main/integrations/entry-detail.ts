@@ -51,6 +51,8 @@ export interface DetailFacts {
   readonly skipped?: (principal: Principal) => boolean
   /** Whether the browser itself answers the group of a code, so that no row does. */
   readonly isCoreAnswered?: (code: string, group: string) => boolean
+  /** Whether a row that is on can answer now (`BuiltinHealth.serves`), so a use is answered only by a row that works. */
+  readonly serves?: (entry: IntegrationEntry) => boolean
   /** What restarts a built-in node, by the id of its row. */
   readonly restarts: ReadonlyMap<string, () => Promise<void>>
   /** What deletes the data a built-in that keeps data of its own holds, by the id of its row. */

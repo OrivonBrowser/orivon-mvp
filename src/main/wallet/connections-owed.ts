@@ -2,7 +2,7 @@
 // first start that reads it. The list is the one the other stores of the person's choices keep (`../integrations/choices-owed.ts`); what is written in it is a
 // forget in the words of `Forget` and the time it was written down, and nothing else. A forget that is made more than once (a payment whose write did not land,
 // an entry that could not be taken off the list) takes only the records made at or before that time, so a connection or a switch-off made after the Delete is
-// never taken back; a start that read no file drops the list (`connections.ts`), since what the forgets were to take out is not there. An entry with no time is
+// never taken back; a set-aside of the file and a Clear data of every site drop the list (`connections.ts`), since what the forgets were to take out is gone, and a start that finds no file keeps it for a file put back. An entry with no time is
 // none this build wrote: it stays on the list, takes nothing and is told to a report. The time is the system clock's: a record connected while the clock was
 // ahead has a `connectedAt` later than the time of a Delete made after it, and survives the first payment.
 import { createChoicesOwed, stampOf, stamped } from '../integrations/choices-owed.js'
@@ -93,7 +93,7 @@ export function forgetOf (entry: string): Owed | undefined {
 
 /** The list kept beside the connections file at `file`, read when first used. */
 export function createConnectionsOwed (file: string, log: Log): ConnectionsOwedList {
-  const list = createChoicesOwed(file, { store: 'connections-owed', what: 'The forgets owed to the wallet connections', file: CONNECTIONS_OWED_FILE, maxEntry: MAX_ENTRY }, log)
+  const list = createChoicesOwed(file, { store: 'connections-owed', what: 'The forgets owed to the wallet connections', file: CONNECTIONS_OWED_FILE, maxEntry: MAX_ENTRY, storeFile: 'connections.json' }, log)
   return {
     owe: (forget, at) => {
       if (forget.kind === 'principals' && forget.principals.length === 0) return true

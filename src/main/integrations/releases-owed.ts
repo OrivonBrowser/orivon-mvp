@@ -40,7 +40,12 @@ export interface OwedWords {
   readonly file: string
   /** The longest entry the list takes, in characters. Left out, the length of an origin. */
   readonly maxEntry?: number
+  /** The file of the store the list is owed to, beside the list's own. */
+  readonly storeFile?: string
 }
+
+/** The files a way out moves out of the profile folder when a list cannot be finished or read: the store's and the list's. Moving the list alone brings back a choice that was deleted. */
+export const filesOf = (words: OwedWords): string => words.storeFile === undefined ? words.file : `${words.storeFile} and ${words.file}`
 
 const RELEASES_WORDS: OwedWords = { store: 'releases-owed', what: 'The releases owed', file: RELEASES_OWED_FILE }
 
@@ -97,7 +102,7 @@ function readOwed (path: string, log: Log, words: OwedWords): Opened {
   const read = readStoredFile(path, VERSION, log, { list: LIST_KEY, ownNote: true })
   const noted = { area: words.store, what: words.what }
   if (read.kind !== 'read') {
-    noteStore(noted, read, 0, words.file)
+    noteStore(noted, read, 0, filesOf(words))
     return { owed: new Set(), layout: NO_KEPT, blocked: mustLeave(read) || isStoredFileBlocked(path) }
   }
   const shape = shapeOf(words)

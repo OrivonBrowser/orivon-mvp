@@ -86,6 +86,9 @@ export function parseClearRequest (value: unknown): ClearRequest | null {
 /** Whether a step threw because what it was to forget could not be forgotten yet and was written down to be forgotten later (an error with `owed` true), which is not a failure. */
 const wasWrittenDown = (error: unknown): boolean => error instanceof Error && (error as { owed?: unknown }).owed === true
 
+/** Whether a step cleared what it holds but still owes a forget it could not finish, or a list it cannot read (an error with `stuck` true): the page names the cause and the way out. */
+const wasStuck = (error: unknown): boolean => error instanceof Error && (error as { stuck?: unknown }).stuck === true
+
 export async function clearBrowsingData (request: ClearRequest, deps: ClearDeps): Promise<ClearResult> {
   const failed: string[] = []
   const owed: string[] = []
@@ -101,7 +104,7 @@ export async function clearBrowsingData (request: ClearRequest, deps: ClearDeps)
         return true
       }
       console.error(`[orivon] clearing ${name} failed:`, error)
-      failed.push(name)
+      failed.push(wasStuck(error) ? `${name}Stuck` : name)
       return false
     }
   }

@@ -323,7 +323,12 @@ read their switch first ('Turned off in Settings'; the IPFS node's is its row in
 while it has not caught up). A row that works on its own but uses a code that nothing which is on and works can
 answer needs setup for that code: ENS reads 'no Ethereum node' while Helios is off, and the Health view
 offers to find one for the code. A payment facilitator reads the same way for the node or service its
-executors ask through the router (Uniswap 'no Ethereum node', Boltz 'no Bitcoin node' or 'no Boltz node'). The
+executors ask through the router (Uniswap 'no Ethereum node', Boltz 'no Bitcoin node' or 'no Boltz node'). The direct
+transfer pays in the coin it is asked to pay, so it lists its Ether uses and its Bitcoin uses as two families and needs
+setup only when neither family is answered whole: a person who pays in Ether only, with the Bitcoin node off, sees it
+working. THORChain swaps between the two chains, so every swap has a side on each and it needs both. A use counts as
+answered only by a row that is on and that itself works or is starting, so Helios switched off in Settings, off for
+the run, or still syncing answers nothing and the Uses lines of the rows that use it read as the status does. The
 reading only informs: a facilitator whose row is on is still asked, because a payment on the other coin does not
 need that node.
 
@@ -519,7 +524,11 @@ integration instead when the person chose one for that integration alone and the
 are joined with commas, an optional one ends 'when there is one', and a code the row needs and no row answers reads
 'ETH_NET_0_1_READONLY: nothing answers it' in the warning colour. A chosen integration the router passes over (off, failing,
 turned off by Orivon) leaves the row reading the code, with a warning line that names the integration. A built-in always
-reads the code, because it runs as the browser and has no record of grants to name another in. Main works the facts out once
+reads the code, because it runs as the browser and has no record of grants to name another in. A code of a row that
+lists its uses in families (the direct transfer) which nothing answers, while another family is answered whole, reads
+'when there is one' and not as a warning, because the row works without it. A row that is on answers a code only while
+it works or is starting, as Health counts it, so the line is in the warning colour exactly when the status of the row
+says it lacks the node. Main works the facts out once
 (`src/main/integrations/uses-facts.ts`) for the list and for the 'Uses from your browser' section of the integration's page,
 so the two cannot say different things; the page only words them (`uses-words.ts`).
 

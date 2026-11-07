@@ -31,7 +31,7 @@ import { planRoutes, rankPlanned, sameSheet } from './payment-plan.js'
 import type { PlanServices } from './payment-plan.js'
 import { feeShortWords, payingAddressWords, priceWords, routeView, ruleLine, stepWords, UNPRICED_LOG, unpricedWords } from './payment-routes.js'
 import { laterFeeRise } from './fee-recheck.js'
-import { ADDRESS_WAIT_NOW } from './payments-view.js'
+import { isAddressWait } from './payments-view.js'
 import type { RouteWords } from './payment-routes.js'
 import { confirmedPayment } from './runner.js'
 import type { BeginResult, PaymentRunner } from './runner.js'
@@ -47,6 +47,8 @@ export const AMOUNTS_CHANGED_WORDS = 'The amounts changed when the payment was p
 export const NOT_PREPARED_WORDS = 'Orivon could not prepare this payment. Nothing was sent.'
 export const FEE_ROSE_WORDS = 'The network fee of a later step rose while you decided, so the rows are read again. Check them, then pay. Nothing was sent.'
 export const NOT_STARTED_WORDS = 'Orivon could not start this payment. Nothing was sent.'
+export const FULL_WORDS = 'Orivon keeps as many payments as it can and has no room for this one. Nothing was sent. Dismiss a payment that stopped in the payments in progress, or wait for one that is still going to end, then pay again.'
+export const BUSY_WORDS = 'Orivon is already running as many payments at once as it can. Nothing was sent. Wait for one to finish, then pay again.'
 /** Why a payment does not start when every payment in the file keeps a send or a swap that Orivon still reads the chain for: none can be dropped to make room. */
 export const KEPT_FULL_WORDS = 'Orivon is keeping too many stopped payments that it still reads the chain for, and none can be dropped to make room. Dismiss one in the Payments panel, then try again. Nothing was sent.'
 export const TOO_LATE_WORDS = 'No route can finish before the deadline the site set.'
@@ -373,7 +375,7 @@ export function createPaymentSheet (deps: AskPaymentDeps): PaymentSheet {
     }))
     if (!begun.ok) {
       log(`[pay] the payment for ${origin} was not started: ${begun.reason}`)
-      return { kind: 'reshow', notice: begun.kept === true ? KEPT_FULL_WORDS : NOT_STARTED_WORDS }
+      return { kind: 'reshow', notice: begun.kept === true ? KEPT_FULL_WORDS : begun.reason === 'full' ? FULL_WORDS : begun.reason === 'busy' ? BUSY_WORDS : NOT_STARTED_WORDS }
     }
     return { kind: 'started', begun, legs: route.legs, accept }
   }
@@ -402,7 +404,7 @@ export function createPaymentSheet (deps: AskPaymentDeps): PaymentSheet {
   /** The words over the signature the runner asks for now, from the leg the payment is at; none while it asks for none, so a sheet of another payment on the tab is not given its step. */
   function currentStep (runner: PaymentRunner | undefined, id: string, legs: readonly Leg[]): string | undefined {
     const item = runner?.view().items.find((candidate) => candidate.id === id)
-    if (item?.now === ADDRESS_WAIT_NOW) return 'Waiting for an earlier payment from this address to be sent'
+    if (isAddressWait(item?.now)) return 'Waiting for an earlier payment from this address to go through'
     const at = item?.legs.findIndex((leg) => leg.icon === 'asking') ?? -1
     return at === -1 ? undefined : stepWords(legs, at)
   }

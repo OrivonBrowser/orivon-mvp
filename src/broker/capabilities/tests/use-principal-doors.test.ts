@@ -85,6 +85,19 @@ describe('the doors that take the principal of an integration', () => {
     expect(ledger.has(INTEGRATION, NET, 'read')).toBe(true)
   })
 
+  it('lists the integrations that hold a row now, remembered or this time, and no site, extension or integration that holds none', () => {
+    const { use } = build()
+    const other = integrationPrincipal('https://other.eth', 'node') ?? ''
+    const idle = integrationPrincipal(SITE, 'idle') ?? ''
+    use.grant(SITE, use.plan(SITE, [NET]), allowRead)
+    use.grantPrincipal(INTEGRATION, use.plan(SITE, [NET]), allowRead)
+    use.grantPrincipal(other, use.plan(SITE, [NET]), { decision: 'this-time', groups: [{ code: NET, groups: ['read'] }] })
+    use.grantPrincipal(idle, use.plan(SITE, [NET]), { decision: 'not-now', groups: [] })
+    expect([...use.integrationPrincipals()].sort()).toEqual([INTEGRATION, other].sort())
+    use.forgetPrincipal(INTEGRATION)
+    expect(use.integrationPrincipals()).toEqual([other])
+  })
+
   it.each([SITE, 'internal:browser', 'internal:verifier', 'internal:passwords', 'internal:wallet', 'internal:payments', 'internal:ethfs', 'integration:not-an-origin#x', '', 'chrome-extension://abc'])('throws internal for %j, in both doors', (principal) => {
     const { use } = build()
     const plan = use.plan(SITE, [NET])
@@ -218,7 +231,7 @@ describe('who may open them', () => {
     const transport = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'transport')
     const files = sources(transport)
     expect(files.length).toBeGreaterThan(5)
-    const offenders = files.filter((file) => /\b(?:grantPrincipal|forgetPrincipal|endIntegrationVisit|forgetCodeEverywhere|holders|handleForPrincipal|authorizePrincipal)\b/.test(readFileSync(file, 'utf8')))
+    const offenders = files.filter((file) => /\b(?:grantPrincipal|forgetPrincipal|endIntegrationVisit|forgetCodeEverywhere|holders|integrationPrincipals|handleForPrincipal|authorizePrincipal)\b/.test(readFileSync(file, 'utf8')))
     expect(offenders).toEqual([])
   })
 })

@@ -93,16 +93,15 @@ describe('a payment begun when the file is full', () => {
     const begun = run.runner.begin(planOf([legOf(true)]))
     expect(begun).toEqual({ ok: false, reason: 'busy', kept: true })
     expect(run.file().payments).toHaveLength(MAX_PAYMENTS)
-    expect(run.logs.join('\n')).toMatch(/each keeps a send or a swap that is still read, so none can be dropped/)
+    expect(run.logs.join('\n')).toMatch(/none can be dropped to make room: each is running, was let go, keeps a send or a swap that is still read, or tells the person something/)
     expect(KEPT_FULL_WORDS).toMatch(/Dismiss one in the Payments panel/)
   })
 
   it('drops the oldest payment that keeps nothing, and says so in the log, when there is one', async () => {
-    const plain = paymentOf({ id: idAt(0), legs: [storedLeg({ leg: legOf(true), destination: PAYEE, state: 'failed', stop: 'rejected', sent: 'allowance' })] })
+    const plain = paymentOf({ id: idAt(0), legs: [storedLeg({ leg: legOf(true), destination: PAYEE, state: 'failed', stop: 'rejected' })] })
     const kept = Array.from({ length: MAX_PAYMENTS - 1 }, (_, at) => keptAt(at + 1, unresolvedHeld()))
+    // Not resumed: a record that tells nothing is removed when it is settled at the launch, so one that is still in the file at this moment is one that nothing has settled yet.
     const run = launch([plain, ...kept], { watch: (state) => state })
-    run.runner.resume()
-    await run.runner.settled()
     const begun = run.runner.begin(planOf([legOf(true)]))
     expect(begun.ok).toBe(true)
     expect(run.file().payments.some((payment) => (payment as unknown as { id: string }).id === idAt(0))).toBe(false)

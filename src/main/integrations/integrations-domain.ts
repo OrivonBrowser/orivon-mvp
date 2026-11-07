@@ -147,11 +147,7 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
   const turnedOff = (row: IntegrationEntry): boolean => deps.revocationOf?.(row) !== undefined
 
   /** What the list reads to say who answers each row's uses: the same record and facts the page of one integration reads. */
-  const browser: UsesBrowser = {
-    ...(deps.detail?.skipped === undefined ? {} : { skipped: deps.detail.skipped }),
-    ...(deps.detail?.isCoreAnswered === undefined ? {} : { isCoreAnswered: deps.detail.isCoreAnswered }),
-    ...(deps.revocationOf === undefined ? {} : { revocationOf: deps.revocationOf })
-  }
+  const browser: UsesBrowser = { ...deps.detail, ...(deps.revocationOf === undefined ? {} : { revocationOf: deps.revocationOf }) }
   const usesSource: UsesSource = { grantOf: (row) => row.principal === undefined ? undefined : service.grants.get(row.principal), browser }
 
   function makeDefaultOf (request: Request): DomainReply {

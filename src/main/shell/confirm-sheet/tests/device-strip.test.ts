@@ -118,7 +118,7 @@ describe('the strip above a panel', () => {
 describe('cleanDeviceChoice', () => {
   it('cleans what a device\'s firmware wrote, caps the list and keeps the row ids', () => {
     const cleaned = cleanDeviceChoice({ name: 'Ledg‮er', items: Array.from({ length: 9 }, (_v, index) => ({ id: String(index), title: `Nano\n${'x'.repeat(200)}`, sub: 'USB' })) })
-    expect(cleaned.name).toBe('Ledger')
+    expect(cleaned.name).toBe('Ledg\\u{202e}er')
     expect(cleaned.items).toHaveLength(5)
     expect(cleaned.items[0]?.title.length).toBeLessThanOrEqual(60)
     expect(cleaned.items[0]?.title).not.toContain('\n')

@@ -384,12 +384,14 @@ it('draws the mark a built-in names beside its name, on its row and on its own p
 it('draws the uses line on the name resolver and on the Crypto rows as it does under Network nodes', async () => {
   const { app, chrome } = await launch()
   try {
+    // The e2e build keeps the light client off, so Helios is on and answers nothing, and the line says so as the status of the row does.
     const names = await openIntegrations(app, chrome, '/type/name-resolution')
-    expect(await row(names, "Orivon's ENS resolver").locator('.row-uses').allTextContents()).toEqual(['Uses ETH_NET_0_1_READONLY'])
+    expect(await row(names, "Orivon's ENS resolver").locator('.row-uses').allTextContents()).toEqual(['Uses ETH_NET_0_1_READONLY: nothing answers it'])
+    expect(await row(names, "Orivon's ENS resolver").locator('.row-uses .uses-warn').count()).toBe(1)
     await names.close()
     const crypto = await openIntegrations(app, chrome, '/type/crypto')
     await crypto.waitForSelector('.irow')
-    expect(await row(crypto, 'Orivon Ethereum').locator('.row-uses').allTextContents()).toEqual(['Uses ETH_NET_0_1_READONLY'])
+    expect(await row(crypto, 'Orivon Ethereum').locator('.row-uses').allTextContents()).toEqual(['Uses ETH_NET_0_1_READONLY: nothing answers it'])
     expect(await row(crypto, 'Orivon Bitcoin').locator('.row-uses').allTextContents()).toEqual(['Uses BTC_NET_0_1_READONLY when there is one'])
     expect(mainOutput(app)).not.toContain('uncaught exception')
   } finally {

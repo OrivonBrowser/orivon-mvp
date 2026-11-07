@@ -19,16 +19,16 @@ import { isPinnedContract } from '../../../wallet/eth/tokens.js'
 import type { StepsMemo } from '../facilitator-channel.js'
 import { readStatus } from '../facilitator-channel.js'
 import type { PaymentPorts } from './direct-transfer.js'
-import { adoptEthereum, advanceEthereum } from './ethereum-transfer.js'
+import { abandonEthereum, adoptEthereum, advanceEthereum } from './ethereum-transfer.js'
 import type { EthereumDeps } from './ethereum-transfer.js'
-import type { ConfirmedLeg, LegExecutor, LegState, Payer, SentStep } from './executor.js'
-import { createGraces, failed, isAbsorbing, isConfirmedLeg, LegError, refuse, refuseFee, refuseFeeBounds } from './executor.js'
+import type { ConfirmedLeg, Graces, LegExecutor, LegState, Payer, PendingStep, SentReport } from './executor.js'
+import { createGraces, failed, isAbsorbing, isConfirmedLeg, LegError, refuse, refuseFee, refuseFeeBounds, reportSent } from './executor.js'
+import { adoptStep, holdLeg, holdStep, releaseHold, settleHold, stepHeld, unholdStep } from './ethereum-holds.js'
 import type { NonceLedger } from './nonce-ledger.js'
 import { createNonceLedger } from './nonce-ledger.js'
 import { containsBytes, logsCarry, transfersTo } from './facilitator-payout.js'
 import type { EthLog, EthPort, EthReceipt } from './ports.js'
 import { PortError } from './ports.js'
-import { releaseHold } from './thorchain-ethereum.js'
 
 /** The executor id every installed facilitator's legs are stored under. */
 export const CHANNEL_EXECUTOR_ID = 'facilitator-channel'
@@ -78,6 +78,7 @@ export function paidTo (logs: readonly EthLog[], token: string, to: string): big
 interface Run {
   readonly deps: ChannelExecutorDeps
   readonly nonces: NonceLedger
+  readonly graces: Graces
   readonly ports: Pick<PaymentPorts, 'eth' | 'sign'>
   readonly payer: Payer
   readonly chainId: number
@@ -85,8 +86,8 @@ interface Run {
   readonly fees: EthFees
   readonly leg: Leg
   readonly signal: AbortSignal
-  /** Told when a step before the last goes to the network. */
-  readonly sent?: (step: SentStep) => void
+  /** Tells the runner of a step before the last before it goes to the network. */
+  readonly report: SentReport
 }
 
 const keyOf = (run: Run): string => `${String(run.chainId)}:${run.from.toLowerCase()}`
@@ -115,7 +116,7 @@ interface Turn { floor: number }
 /** Signs one transaction at the sequence's turn of the nonce ledger and checks the bytes that came back are that transaction and no other. */
 async function signStep (run: Run, turn: Turn, step: SignStep, gas: bigint): Promise<{ readonly raw: Uint8Array, readonly txid: string, readonly nonce: number }> {
   if (run.signal.aborted) throw new LegError('unavailable', 'the payment was cancelled before it was signed')
-  const nonce = Math.max(await run.ports.eth.transactionCount(run.from, run.signal), turn.floor)
+  const nonce = run.nonces.free(keyOf(run), Math.max(await run.ports.eth.transactionCount(run.from, run.signal), turn.floor))
   const raw = await run.ports.sign.ethereum({
     from: run.from, to: step.to, ...(step.value === 0n ? {} : { value: hexOf(step.value) }), data: step.data, nonce, gas: Number(gas),
     maxFeePerGas: hexOf(run.fees.maxFeePerGas), maxPriorityFeePerGas: hexOf(run.fees.maxPriorityFeePerGas), chainId: run.chainId
@@ -126,29 +127,45 @@ async function signStep (run: Run, turn: Turn, step: SignStep, gas: bigint): Pro
     read.maxFeePerGas === run.fees.maxFeePerGas && sameBytes(read.data, step.data)
   if (!is) throw new LegError('refused', 'the signed transaction is not the one that was confirmed')
   run.nonces.take(keyOf(run), nonce)
-  turn.floor = nonce + 1
+  turn.floor = run.nonces.free(keyOf(run), nonce + 1)
   return { raw, txid: read.txid, nonce }
 }
 
-/** A transaction the next one depends on: signed, sent once and waited for until a verified receipt shows it went through. */
+/**
+ * A transaction the next one depends on: signed, sent once and waited for until a verified receipt shows it went through. From its send it holds the address, and it
+ * goes on holding it when the quote ends before a block has it: the leg ends, its record keeps the transaction, and a payment from the address waits until the chain
+ * shows it gone.
+ */
 async function sendAndWait (run: Run, turn: Turn, step: SignStep): Promise<void> {
   checkTime(run)
   const signed = await signStep(run, turn, step, await gasFor(run, step))
+  const pending: PendingStep = { chainId: run.chainId, from: run.from, nonce: signed.nonce, txid: signed.txid, sentAt: run.deps.now() }
+  const unsent = (why: string, kind: 'unavailable' | 'refused' = 'unavailable'): never => {
+    unholdStep(run.nonces, pending)
+    run.nonces.release(keyOf(run), signed.nonce)
+    turn.floor = signed.nonce
+    throw new LegError(kind, why)
+  }
+  // Recorded before the send: a quit inside a send whose outcome is not known must leave the record, and a record that cannot be kept sends nothing, and ends the
+  // payment at once: asking the person to sign again would fail the same way.
+  if (!run.report.announce('step', pending)) return unsent('the payment could not be saved before a transaction it needs was sent', 'refused')
+  holdStep(run.nonces, run.ports.eth, run.graces, pending, true)
   try {
     await run.ports.eth.send(signed.raw, run.signal)
   } catch (error) {
     // A send whose outcome is not known may still be mined: the receipt decides. One the network refused, or never took, ends the payment.
     if (!(error instanceof PortError) || error.kind !== 'unknown') {
-      run.nonces.release(keyOf(run), signed.nonce)
-      turn.floor = signed.nonce
-      throw new LegError('unavailable', 'the network did not take a transaction the payment needs')
+      run.report.refused()
+      return unsent('the network did not take a transaction the payment needs')
     }
   }
-  run.sent?.('step')
+  run.report.went('step')
   const sleep = run.deps.sleep ?? wait
   while (!run.signal.aborted && run.deps.now() < run.leg.expiresAt) {
     const found = await run.ports.eth.receipt(signed.txid, run.chainId, run.signal).catch(() => null)
     if (found !== null && found.verified && found.receipt.transactionHash.toLowerCase() === signed.txid) {
+      run.report.mined()
+      unholdStep(run.nonces, pending)
       if (found.receipt.status === 1) return
       return refuse('a transaction the payment needs did not go through')
     }
@@ -157,7 +174,7 @@ async function sendAndWait (run: Run, turn: Turn, step: SignStep): Promise<void>
   throw new LegError('unavailable', 'a transaction the payment needs was not mined before the quote ended')
 }
 
-async function begin (deps: ChannelExecutorDeps, nonces: NonceLedger, facilitator: string, input: ConfirmedLeg, signal: AbortSignal): Promise<LegState> {
+async function begin (deps: ChannelExecutorDeps, nonces: NonceLedger, graces: Graces, facilitator: string, input: ConfirmedLeg, signal: AbortSignal): Promise<LegState> {
   if (!isConfirmedLeg(input)) return refuse('a payment starts only from a route the person confirmed')
   const { leg, prepared, payer } = input
   const asset = readDirectAsset(leg.from)
@@ -178,7 +195,7 @@ async function begin (deps: ChannelExecutorDeps, nonces: NonceLedger, facilitato
   const from = await ports.eth.address(payer, signal)
   const fees = await ports.eth.fees(signal)
   if (!ethFeesInBounds(fees)) return refuseFeeBounds(fees)
-  const run: Run = { deps, nonces, ports, payer, chainId: asset.chainId, from, fees, leg, signal, ...(input.sent === undefined ? {} : { sent: input.sent }) }
+  const run: Run = { deps, nonces, graces, ports, payer, chainId: asset.chainId, from, fees, leg, signal, report: reportSent(input.sent) }
   checkTime(run)
 
   const moved = read.steps.reduce((sum, step) => sum + step.value, 0n)
@@ -195,7 +212,10 @@ async function begin (deps: ChannelExecutorDeps, nonces: NonceLedger, facilitato
     const turn: Turn = { floor }
     for (const step of read.steps.slice(0, -1)) await sendAndWait(run, turn, step)
     checkTime(run)
-    return await signStep(run, turn, last, await gasFor(run, last))
+    const final = await signStep(run, turn, last, await gasFor(run, last))
+    // Held from the signature to a block, still inside the turn: no payment is let in between.
+    holdLeg(nonces, { chainId: asset.chainId, from, nonce: final.nonce, signedAt: deps.now(), txid: final.txid }, deps.now())
+    return final
   }, signal, input.waiting)
   return {
     executor: CHANNEL_EXECUTOR_ID,
@@ -258,7 +278,7 @@ async function payout (deps: ChannelExecutorDeps, claims: Set<string>, facilitat
 
 /** The executor of one installed facilitator's legs. */
 export function createChannelExecutor (deps: ChannelExecutorDeps, facilitator: string): LegExecutor {
-  const nonces = deps.nonces ?? createNonceLedger(deps.now)
+  const nonces = deps.nonces ?? createNonceLedger(deps.monotonic)
   const claims = deps.claims ?? new Set<string>()
   const graces = createGraces(deps.now, deps.monotonic)
   const ethereumFor = (origin: string): EthereumDeps => {
@@ -269,7 +289,7 @@ export function createChannelExecutor (deps: ChannelExecutorDeps, facilitator: s
     id: CHANNEL_EXECUTOR_ID,
     async start (input, signal) {
       try {
-        return await begin(deps, nonces, facilitator, input, signal)
+        return await begin(deps, nonces, graces, facilitator, input, signal)
       } catch (error) {
         throw asLegError(error)
       }
@@ -277,26 +297,31 @@ export function createChannelExecutor (deps: ChannelExecutorDeps, facilitator: s
     async advance (state, signal) {
       if (state.executor !== CHANNEL_EXECUTOR_ID) return refuse('not a leg of an installed facilitator')
       if (isAbsorbing(state.phase)) return state
-      try {
+      const ethereum = ethereumFor(state.payer)
+      return await stepHeld({ nonces, now: deps.now, eth: ethereum.eth }, state, async () => {
         // The send and the person's own receipt are the direct transfer's; it is shown the leg as a plain Ether send so that a mined
         // transaction is all it judges, and what the leg is for is judged here, from the payout.
-        const mined = await advanceEthereum(ethereumFor(state.payer), { ...state, expected: { kind: 'ether', to: state.expected.to, amount: '0' } }, signal)
+        const mined = await advanceEthereum(ethereum, { ...state, expected: { kind: 'ether', to: state.expected.to, amount: '0' } }, signal)
         const next: LegState = { ...mined, expected: state.expected }
         if (next.phase !== 'done') return next
         const paid = await payout(deps, claims, facilitator, next, signal)
         if (paid.outcome === 'paid') return { ...next, phase: 'done', delivered: paid.amount.toString(), ...(paid.ref === undefined ? {} : { payout: paid.ref }) }
         if (paid.outcome === 'failed') return failed(next, 'the facilitator could not finish the payment')
         return { ...next, phase: 'confirming' }
-      } catch (error) {
-        // A step that could not read leaves the state as it was: the runner asks again, and the bytes held are the same.
-        if (error instanceof LegError && error.kind === 'refused') throw error
-        return state
-      }
+      }, signal)
+    },
+    async abandon (state, signal) {
+      if (state.executor !== CHANNEL_EXECUTOR_ID) return refuse('not a leg of an installed facilitator')
+      const ended = await abandonEthereum(ethereumFor(state.payer), state, signal)
+      settleHold(nonces, ended ?? state, deps.now())
+      return ended
     },
     adopt: (state) => {
       adoptEthereum(nonces, state)
+      settleHold(nonces, state, deps.now())
       if (state.payout !== undefined) claims.add(state.payout)
     },
+    adoptStep: (step, payer) => { adoptStep(nonces, ethereumFor(payer).eth, graces, step) },
     release: (state) => { if (state.executor === CHANNEL_EXECUTOR_ID) releaseHold(nonces, state, graces) }
   }
 }

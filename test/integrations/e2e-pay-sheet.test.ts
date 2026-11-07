@@ -7,6 +7,7 @@
 // real (the Account holds the published BIP-39 test phrase); nothing is sent.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-pay-sheet.test.ts
+import type { Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { ConfirmSpec } from '../../src/main/shell/confirm-sheet/confirm-spec.js'
 import { PRIVATE_WORDS } from '../../src/main/wallet/bitcoin-link-plan.js'
@@ -16,6 +17,7 @@ import type { RunningEthRpcFixture } from '../support/eth-rpc-fixture.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { answerQuestion, noNativeDialogs, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
+import { prepareWindow } from '../support/qa-visual.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
 import { armButton, click, DENIED_MESSAGE, ETH_TO, settled, statusOf, waitNotice } from './pay-support.js'
 import { BITCOIN_PAYEE, seedEarlierPayment } from './earlier-payment-support.js'
@@ -47,6 +49,15 @@ const FOREIGN: ConfirmSpec = {
   risk: 'high',
   body: { kind: 'shell' }
 }
+
+/** Whether the element can be scrolled into view with a height, inside the window. */
+const reachable = async (sheet: Page, selector: string): Promise<boolean> => await sheet.evaluate((css) => {
+  const element = document.querySelector<HTMLElement>(css)
+  if (element === null) return false
+  element.scrollIntoView({ block: 'center' })
+  const box = element.getBoundingClientRect()
+  return box.height > 0 && box.top >= 0 && box.bottom <= window.innerHeight + 1
+}, selector)
 
 it('[app:pay-shows-ranked-routes] lists the routes ranked with the rule over them, dims the row that breaks it, opens a row\'s steps and Details, and a Cancel ends denied', async () => {
   const { app, chrome } = await launchShell({ env: rulesEnv([{ kind: 'never-custodial' }]) })
@@ -99,7 +110,17 @@ it('[app:pay-shows-ranked-routes] lists the routes ranked with the rule over the
     await sheet.locator('.cs-details-toggle').click()
     expect(await textOf(sheet, '.cs-pay .cs-details')).toContain(ETH_TO)
 
-    await pressReject(sheet)
+    // A laptop-sized window leaves the routes a readable height.
+    try {
+      await prepareWindow(app, { width: 900, height: 560 })
+      expect(await sheet.evaluate(() => document.querySelector('.cs-pay')?.clientHeight ?? 0)).toBeGreaterThanOrEqual(120)
+    } finally {
+      await prepareWindow(app)
+    }
+    const resized = await waitConfirm(app)
+    await settledSheet(resized)
+
+    await pressReject(resized)
     const ended = await settled(site, view, 0)
     expect(ended.ended).toEqual({ error: 'denied', message: DENIED_MESSAGE })
     expect(await statusOf(site, view)).toBe('denied')
@@ -168,7 +189,19 @@ it('[app:pay-shows-ranked-routes] says no route meets the rules when every row b
   try {
     await stubNativeDialogs(app)
     const { site, view } = await newPaySite(app, chrome, servers, 'pay-sheet-waive')
-    const sheet = await askPay(app, site, view, true)
+    let sheet = await askPay(app, site, view, true)
+
+    // The shortest window leaves a payment sheet no height to share: it scrolls as a whole, and the last route, the way to pay anyway and Pay can each be reached.
+    try {
+      await prepareWindow(app, { width: 500, height: 400 })
+      expect(await reachable(sheet, '.cs-route:last-child')).toBe(true)
+      expect(await reachable(sheet, '.cs-waive')).toBe(true)
+      expect(await reachable(sheet, '.cs-confirm')).toBe(true)
+    } finally {
+      await prepareWindow(app)
+    }
+    sheet = await waitConfirm(app)
+    await settledSheet(sheet)
 
     const rows = await rowsOf(sheet)
     expect(rows.length).toBeGreaterThanOrEqual(1)

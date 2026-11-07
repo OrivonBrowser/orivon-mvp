@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { setProblemNoter } from '../../diagnostics/problem-hook.js'
 import type { NewProblem } from '../../diagnostics/problem-notes.js'
+import { blockedWords } from '../blocked-lists.js'
 import { createIntegrationsService } from '../integrations-service.js'
 import type { IntegrationsService } from '../integrations-service.js'
 import { setAsideKept } from '../kept-set-aside.js'
@@ -61,7 +62,7 @@ describe('the refusal that comes before a set-aside touches anything', () => {
     const forgetGrants = vi.fn()
     const noted: NewProblem[] = []
     setProblemNoter((problem) => { if (problem.code !== 'grants-kept') noted.push(problem); return 'note' })
-    expect(await setAsideKept(depsOf(integrations, owed, { forgetGrants }), ORIGIN, { release: true })).toEqual({ ok: false, reason: 'list-unreadable' })
+    expect(await setAsideKept(depsOf(integrations, owed, { forgetGrants }), ORIGIN, { release: true })).toEqual({ ok: false, reason: 'list-unreadable', detail: blockedWords(['builtins.json']) })
     expect(forgetGrants).not.toHaveBeenCalled()
     expect(noted).toHaveLength(1)
     expect(noted[0]).toMatchObject({ code: 'grants-set-aside-failed' })
