@@ -180,7 +180,8 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
         if (prepared.retry && tries < MAX_TRIES) return 'retry'
         return end(payment, at, prepared.reason)
       }
-      commit(move(withLeg(payment, at, { leg: prepared.leg, prepared: prepared.prepared }), at, 'ask'))
+      // A leg the next start would not read back is not asked: a signature given for it would be thrown away, and asked again at every launch.
+      if (!commit(move(withLeg(payment, at, { leg: prepared.leg, prepared: prepared.prepared }), at, 'ask'))) return end(payment, at, 'check-failed')
       return 'next'
     }
     commit(move(payment, at, 'ask'))
@@ -203,7 +204,7 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
           return again.retry && tries < MAX_TRIES ? 'retry' : end(waiting, at, again.reason)
         }
         payment = withLeg(waiting, at, { leg: again.leg, prepared: again.prepared })
-        commit(payment)
+        if (!commit(payment)) return end(waiting, at, 'check-failed')
       } else {
         const stopped = stopOfWaitingLeg(deps, waiting, at)
         if (stopped !== undefined) return end(waiting, at, stopped)

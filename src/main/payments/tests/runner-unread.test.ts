@@ -22,12 +22,13 @@ const idOf = (n: number): string => (900 + n).toString(16).padStart(16, '0')
 const future = (n: number): string => `{ "id": "${idOf(n)}",  "legs": "newer", "amount": 25.00 , "extra": [ 1.0 ] }`
 const TOP = ', "newer": { "x": [1, 2.0] }'
 
-function rig (options: { dir?: string, executors?: Fake[], swapsFile?: RunnerDeps['swapsFile'], delay?: RunnerDeps['delay'], rules?: () => PaymentRules } = {}) {
+function rig (options: { dir?: string, executors?: Fake[], swapsFile?: RunnerDeps['swapsFile'], delay?: RunnerDeps['delay'], rules?: () => PaymentRules, facilitator?: ReturnType<typeof fakeFacilitator>, clock?: { at: number } } = {}) {
   const dir = options.dir ?? mkdtempSync(join(tmpdir(), 'orivon-runner-unread-'))
   const executors = options.executors ?? [fakeExecutor()]
   const notes: StoreProblem[] = []
   const logs: string[] = []
-  const facilitator = fakeFacilitator()
+  const facilitator = options.facilitator ?? fakeFacilitator()
+  const clock = options.clock ?? { at: NOW }
   const deps: RunnerDeps = {
     dir,
     privateSession: false,
@@ -37,14 +38,14 @@ function rig (options: { dir?: string, executors?: Fake[], swapsFile?: RunnerDep
     rules: options.rules ?? (() => NO_RULES),
     ruleContext: (unit) => ({ unit, priceFee: (fee) => fee.amount }),
     tabIsLive: () => true,
-    now: () => NOW,
+    now: () => clock.at,
     delay: options.delay ?? (async () => { await Promise.resolve() }),
     log: (message) => { logs.push(message) },
     noteProblem: (problem) => { notes.push(problem) },
     ...(options.swapsFile === undefined ? {} : { swapsFile: options.swapsFile })
   }
   const runner = createPaymentRunner(deps)
-  return { runner, dir, executors, notes, logs, file: (): string => readFileSync(join(dir, IN_PROGRESS_FILE), 'utf8') }
+  return { runner, dir, executors, notes, logs, facilitator, file: (): string => readFileSync(join(dir, IN_PROGRESS_FILE), 'utf8') }
 }
 
 function seed (dir: string, rows: readonly string[], top = ''): void {
@@ -226,6 +227,52 @@ describe('a state the next start would not read back', () => {
     await ctx.runner.settled()
     expect(answers).toEqual([false])
     expect(ctx.file()).not.toContain('not a transaction id')
+  })
+
+  describe('a later leg prepared again, whose state the next start would not read back', () => {
+    /** A facilitator whose answer from its `from`th call on names a target too long to be read back. */
+    const answering = (from: number) => {
+      let calls = 0
+      return fakeFacilitator({ prepare: async (leg, details) => ({ input: leg.input, output: leg.output, fee: leg.fee, target: ++calls >= from ? `${details.destination}${'0'.repeat(200)}` : details.destination }) })
+    }
+    const legOfFile = (file: string): Record<string, unknown> => (JSON.parse(file) as { payments: Array<{ legs: Array<Record<string, unknown>> }> }).payments[0]?.legs[1] ?? {}
+
+    it('shows no sheet when it is first prepared, ends as a check that failed, and is asked at no later launch', async () => {
+      const executor = fakeExecutor()
+      const ctx = rig({ executors: [executor], facilitator: answering(1) })
+      const begun = ctx.runner.begin(planOf([legOf(false), legOf(true)]))
+      await ctx.runner.settled()
+      expect(begun.ok && await begun.outcome).toBe('failed')
+      expect(executor.started).toHaveLength(1)
+      expect(ctx.runner.problems()).toMatchObject([{ reason: 'check-failed' }])
+      expect(legOfFile(ctx.file())).toMatchObject({ state: 'failed', stop: 'check-failed' })
+      const later = fakeExecutor()
+      const next = rig({ dir: ctx.dir, executors: [later], facilitator: answering(1) })
+      next.runner.resume()
+      await next.runner.settled()
+      expect(later.started).toEqual([])
+      expect(next.facilitator.prepared).toEqual([])
+    })
+
+    it('shows no sheet when its quote ran out while it waited, and is asked at no later launch', async () => {
+      const clock = { at: NOW }
+      const executor = fakeExecutor('fake', { start: (_input, call) => { if (call === 2 || call === 3) closes() } })
+      const ctx = rig({ executors: [executor], facilitator: answering(2), clock })
+      const begun = ctx.runner.begin(planOf([legOf(false), legOf(true, 'fake', { expiresAt: NOW + 300_000 })]))
+      await ctx.runner.settled()
+      expect(executor.started).toHaveLength(3)
+      clock.at = NOW + 300_001
+      expect(ctx.runner.askAgain(ctx.runner.view().items[0]?.id as string)).toBe(true)
+      await ctx.runner.settled()
+      expect(executor.started).toHaveLength(3)
+      expect(begun.ok && await begun.outcome).toBe('failed')
+      expect(legOfFile(ctx.file())).toMatchObject({ state: 'failed', stop: 'check-failed' })
+      const later = fakeExecutor()
+      const next = rig({ dir: ctx.dir, executors: [later], facilitator: answering(1), clock })
+      next.runner.resume()
+      await next.runner.settled()
+      expect(later.started).toEqual([])
+    })
   })
 })
 
