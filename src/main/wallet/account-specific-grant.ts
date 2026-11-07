@@ -74,6 +74,10 @@ export interface AccountSpecificGrants {
   dropPrincipal: (principal: string) => void
   /** The person set aside the record that held the integration: every grant of it, and the records of the file this build cannot read that name it, at any site. Written down while the file cannot be used. */
   forgetPrincipal: (principal: string) => void
+  /** The principals the records of the file that this build cannot read name for the site `origin`: they grant nothing, and a set-aside that frees the site's integrations takes them with the rest. */
+  unreadPrincipalsOf: (origin: string) => readonly string[]
+  /** The sites those records name: the integrations of each have a trace in the file that nothing in this build reads. */
+  unreadSites: () => readonly string[]
   /** Delete: every grant of an integration of this origin, whatever its duration, except those of the principals `keeps` names (held by a record this build cannot read). How many. Throws `ForgetOwed` when the file cannot be used and the forget was written down. */
   forgetOrigin: (origin: string, keeps?: (principal: string) => boolean) => number
   /** Clear data: every grant, except those of the principals `keeps` names. How many. Throws `ForgetOwed` as `forgetOrigin` does. */
@@ -349,6 +353,20 @@ export function createAccountSpecificGrants (filePath: string | null, options: A
       for (const key of [...declines]) if (key.startsWith(`${principal}\n`)) declines.delete(key)
       remove((grant) => grant.principal === principal, (named) => named === principal)
       oweWhileBlocked({ kind: 'principal', principal })
+    },
+
+    unreadPrincipalsOf (origin) {
+      load()
+      return layout.kept.flatMap((each) => {
+        if (each.record !== undefined || each.name === undefined) return []
+        const [principal, site] = partsOf(each.name)
+        return site === origin ? [principal] : []
+      })
+    },
+
+    unreadSites () {
+      load()
+      return [...new Set(layout.kept.flatMap((each) => each.record === undefined && each.name !== undefined ? [partsOf(each.name)[1]] : []))]
     },
 
     forgetOrigin (origin, keeps) {

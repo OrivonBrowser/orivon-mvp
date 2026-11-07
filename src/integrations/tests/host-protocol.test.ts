@@ -26,6 +26,13 @@ describe('what the integration may say', () => {
     expect(parseFromIntegration({ type: 'background-ended', restarts: 4 })).toMatchObject({ ok: false })
   })
 
+  it('reads lacks, which names a code and the functions its implementation was built without, and nothing more', () => {
+    expect(parseFromIntegration({ type: 'lacks', code: CODE, missing: ['getOutspend'] })).toEqual({ ok: true, message: { type: 'lacks', code: CODE, missing: ['getOutspend'] } })
+    for (const bad of [{ code: 'x', missing: ['a'] }, { code: CODE, missing: [] }, { code: CODE, missing: ['a b'] }, { code: CODE, missing: 'a' }, { code: CODE }, { code: CODE, missing: ['a'], extra: 1 }]) {
+      expect(parseFromIntegration({ type: 'lacks', ...bad }), JSON.stringify(bad)).toMatchObject({ ok: false })
+    }
+  })
+
   it('reads a ready that says the tunnel opener is registered, and refuses any other value of that field', () => {
     expect(parseFromIntegration({ type: 'ready', provides: [], tunnel: true })).toEqual({ ok: true, message: { type: 'ready', provides: [], tunnel: true } })
     expect(parseFromIntegration({ type: 'ready', provides: [], tunnel: false })).toMatchObject({ ok: false })

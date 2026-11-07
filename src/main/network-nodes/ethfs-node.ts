@@ -26,7 +26,7 @@ import { chainName } from '../../wallet/eth/eth-known.js'
 import { servedForHost } from '../standards/builtin-providers/environment.js'
 import type { BuiltinEnvironment } from '../standards/builtin-providers/environment.js'
 import type { CodeProvider, InternalCallOptions, ServedParties, StandardRouter } from '../standards/standard-router.js'
-import { MAX_KEPT_PER_OWNER, createUploadStore } from './ethfs-uploads.js'
+import { MAX_KEPT_PER_OWNER, MINE_TIMEOUT_MS, createUploadStore } from './ethfs-uploads.js'
 import type { StepKind, UploadFile, UploadProgress, UploadWire } from './ethfs-uploads.js'
 
 export const ETHFS_PROVIDER_ID = 'builtin-ethfs'
@@ -207,7 +207,17 @@ export function createEthfsProvider (deps: EthfsNodeDeps): CodeProvider {
 
   /** A series takes the account's next nonces, so a second one signed while the first is awaiting its confirmation or being sent would take the same ones. */
   function mustBeFree (signer: string): void {
-    if (uploads.holds(signer)) throw new EthfsRefused('too-large', 'another upload from this account is being confirmed or sent, and each one takes the account\'s next transaction numbers; wait for it to end or cancel it')
+    if (!uploads.holds(signer)) return
+    // The upload the person stopped cannot be stopped again, so the words that tell them to cancel it would send them to nothing.
+    if (uploads.stopping(signer)) {
+      const minutes = Math.max(1, Math.round((deps.mineTimeoutMs ?? MINE_TIMEOUT_MS) / 60_000))
+      throw new EthfsRefused('too-large', `an upload from this account that was stopped still has a transaction waiting to be mined; try again once it is mined, in at most ${String(minutes)} minutes`)
+    }
+    if (uploads.unanswered(signer)) {
+      const minutes = Math.max(1, Math.round((deps.mineTimeoutMs ?? MINE_TIMEOUT_MS) / 60_000))
+      throw new EthfsRefused('too-large', `an upload from this account failed on a transaction the Ethereum node never answered for, and it may still be mined; try again in at most ${String(minutes)} minutes`)
+    }
+    throw new EthfsRefused('too-large', 'another upload from this account is being confirmed or sent, and each one takes the account\'s next transaction numbers; wait for it to end or cancel it')
   }
 
   /** The series, once planned: its record is made, and the person asked for it and the sending started by that record, after this call has answered. */

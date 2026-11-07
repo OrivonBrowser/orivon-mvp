@@ -126,7 +126,7 @@ function rig (options: Options = {}) {
     integrations: () => ({
       entries: () => entries,
       privateSession: options.privateSession === true,
-      unreadPrincipalsOf: () => options.unread ?? { principals: [], unnamed: false },
+      namedUnreadPrincipalsOf: () => options.unread ?? { principals: [], unnamed: false },
       holdsUnreadable: () => (options.unread?.principals.length ?? 0) > 0 || options.unread?.unnamed === true
     }),
     principalsKeepingFor: () => [ORIGIN, principalOf(SCORE), principalOf(DASH), principalOf(FEED), ...options.keeping ?? []],
@@ -697,7 +697,7 @@ describe('the steps the runner builds', () => {
 
   const copy: LibraryRecord = { id: 'adder', version: '1', sha256: 'a'.repeat(64), bytes: 1, firstFetchMs: 1, usedBy: [ORIGIN] }
   const built = (unnamed: boolean, usedBy: readonly string[], pastCap = false) => {
-    const registry = { entries: profile, privateSession: false, unreadPrincipalsOf: () => ({ principals: [], unnamed }), holdsUnreadable: () => unnamed, blockedFiles: () => [] }
+    const registry = { entries: profile, privateSession: false, namedUnreadPrincipalsOf: () => ({ principals: [], unnamed }), holdsUnreadable: () => unnamed, blockedFiles: () => [] }
     const { integration, sharedLibraries } = stepsThatSpare({
       chosen: [],
       integrations: () => registry,

@@ -372,7 +372,9 @@ that tunnel.
   took, and on Confirm signs exactly those transactions with `ETH_0_1.signTransactions` and sends them in the background, each after the one before
   was mined (`sending`); a rejection leaves it `cancelled` and a wallet that cannot sign leaves it `failed`, with nothing sent. One account holds one
   series at a time, from its sheet to its last transaction, because the series takes the account's next nonces: the node asks the wallet for the
-  address it signs from (`ETH_0_1.getAddresses`, the only other call it makes of the wallet) and refuses another upload from it with `limit`.
+  address it signs from (`ETH_0_1.getAddresses`, the only other call it makes of the wallet; an Account that needs setup is told on the tab at that call)
+  and refuses another upload from it with `limit`. A cancel that finds a transaction handed to the node or sent leaves the upload `stopping`, with the
+  account still held, until that transaction is mined or its wait ends, and then `cancelled`.
   `uploadStatus` and `uploadCancel` answer to the site that started the upload only. A folder keeps a `.ethfs-folder.json` beside its entries, for each
   folder. An upload is held in memory: a quit loses the record, not what was sent.
 - **`NAMES_0_1`** serves the `.eth` namespace while the ENS row of the person's registry is on: `resolve` asks the verifier host for the name's records, read as a load of

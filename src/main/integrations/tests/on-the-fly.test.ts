@@ -559,6 +559,15 @@ describe('forgetting', () => {
     expect(r.choices.ofSite(ORIGIN)).toEqual([])
   })
 
+  it.each(['forget', 'forgetAll'] as const)('%s leaves what a record holds when the caller says only that a record holds it, since which record cannot be told', async (which) => {
+    const r = rig({ isKept: () => true })
+    await chosen(r)
+    r.site.installed.add(NODE)
+    await (which === 'forget' ? r.otf.forget(ORIGIN) : r.otf.forgetAll())
+    expect(r.choices.ofSite(ORIGIN).map((choice) => choice.declarationId)).toEqual(['price'])
+    expect(r.calls).not.toContain(`forget ${NODE}`)
+  })
+
   it.each(['forget', 'forgetAll'] as const)('%s takes the choice and the grants of an integration that only a record naming no site holds: it keeps the integration from running, and is no site\'s to wait on', async (which) => {
     const r = rig({ isKept: () => true, isKeptByName: () => false })
     await chosen(r)
