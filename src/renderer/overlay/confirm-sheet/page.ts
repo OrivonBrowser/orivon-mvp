@@ -101,7 +101,7 @@ function panelBody (view: ConfirmView, slot: HTMLElement, strips: HTMLElement): 
 function body (view: ConfirmView): HTMLElement {
   const detail = (label: string, value: string): HTMLElement[] => [h('dt', null, label), h('dd', null, value)]
   const who = view.asker.kind === 'site' ? view.asker.origin : view.asker.label
-  return h('section', { className: 'cs-body', ariaLabel: 'Details' },
+  return h('section', { className: 'cs-body cs-body-details', ariaLabel: 'Details' },
     h('h2', { className: 'cs-body-title' }, 'Details'),
     h('dl', { className: 'cs-details' }, ...detail('Asked by', who), ...(view.onBehalfOf === undefined ? [] : detail('For', view.onBehalfOf)), ...detail('Through', view.code)))
 }

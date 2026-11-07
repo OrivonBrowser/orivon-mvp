@@ -20,13 +20,15 @@ body[data-overlay='confirm-sheet'] .cs-asks { font-size: 13.5px; color: var(--wi
 body[data-overlay='confirm-sheet'] .cs-onbehalf { font-size: 12.5px; color: var(--wink-dim); overflow-wrap: anywhere; }
 body[data-overlay='confirm-sheet'] .cs-op { flex: none; font-size: 12.5px; font-weight: 600; color: var(--wink-dim); white-space: nowrap; }
 
-/* The facts strip: a 4px stripe in the risk colour, the headline, the risk in words, the rows. */
+/* The facts strip: a 4px stripe in the risk colour, the headline, the risk in words, the rows. When they are longer than the room the sheet
+   leaves them, the rows scroll inside the strip, beside a stripe that stays, and the two buttons below never move. */
 body[data-overlay='confirm-sheet'] .cs-facts { display: flex; margin: 0 18px; border-radius: 8px; background: var(--wsurface); overflow: hidden; }
 body[data-overlay='confirm-sheet'] .cs-stripe { flex: none; width: 4px; background: var(--wrisk-low-fg); }
 body[data-overlay='confirm-sheet'] .cs-facts[data-risk='medium'] .cs-stripe { background: var(--wrisk-medium-fg); }
 body[data-overlay='confirm-sheet'] .cs-facts[data-risk='high'] .cs-stripe { background: var(--wrisk-high-fg); }
 body[data-overlay='confirm-sheet'] .cs-facts[data-risk='severe'] .cs-stripe { background: var(--wrisk-severe-bg); }
-body[data-overlay='confirm-sheet'] .cs-facts-main { flex: 1; min-width: 0; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
+body[data-overlay='confirm-sheet'] .cs-facts-main { flex: 1; min-width: 0; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; overflow-y: auto; }
+body[data-overlay='confirm-sheet'] .cs-facts-main > * { flex: none; }
 body[data-overlay='confirm-sheet'] .cs-headline-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 body[data-overlay='confirm-sheet'] .cs-headline { margin: 0; font-size: 16px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
 body[data-overlay='confirm-sheet'] .cs-risk { flex: none; display: inline-flex; align-items: center; gap: 4px; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; white-space: nowrap; background: var(--wrisk-low-bg); color: var(--wrisk-low-fg); }
@@ -56,6 +58,8 @@ body[data-overlay='confirm-sheet'] .cs-chip.danger { background: var(--wrisk-sev
 body[data-overlay='confirm-sheet'] .cs-chip.caution { background: var(--wrisk-medium-bg); color: var(--wrisk-medium-fg); }
 
 body[data-overlay='confirm-sheet'] .cs-body { margin: 12px 18px 0; min-height: 0; }
+/* The shell's own lines about who asks keep their room: when the facts are longer than the sheet, the facts scroll and these do not shrink. */
+body[data-overlay='confirm-sheet'] .cs-body-details { flex-shrink: 0; }
 body[data-overlay='confirm-sheet'] .cs-body-title { margin: 0 0 6px; font-size: 12px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--wink-dim); }
 body[data-overlay='confirm-sheet'] .cs-details { margin: 0; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 3px 14px; font-size: 12.5px; }
 body[data-overlay='confirm-sheet'] .cs-details dt { color: var(--wink-dim); }
