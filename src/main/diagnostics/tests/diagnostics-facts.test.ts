@@ -74,6 +74,15 @@ describe('buildDiagnostics', () => {
     expect(JSON.stringify(stated)).not.toMatch(/My plan|example\.test|sk-secret/)
   })
 
+  it('states how the calls of sites ended by fixed words and counts, and copies nothing else of them', () => {
+    const reading = { kind: 'anthropic', billing: 'per-request', local: false, models: 7, state: 'connected', reason: '', calls: 5, outcomes: { end: 4, auth: 1 }, siteCalls: { end: 3 }, inputTokens: 120, outputTokens: 40 }
+    const wider = { ...reading, siteCalls: { end: 3 }, sites: ['https://bisq.eth'], modelsAsked: ['gpt-5'] }
+    const stated = buildDiagnostics({ ...FACTS, models: [wider] }).models
+    expect(stated).toEqual([reading])
+    expect(Object.keys(stated[0] ?? {})).toEqual(['kind', 'billing', 'local', 'models', 'state', 'reason', 'calls', 'outcomes', 'siteCalls', 'inputTokens', 'outputTokens'])
+    expect(JSON.stringify(stated)).not.toMatch(/bisq\.eth|gpt-5/)
+  })
+
   it('states where a connection stands in the order, whether its row is on and whether its key outlives this run, and copies no other field', () => {
     const reading = { kind: 'anthropic', billing: 'per-request', local: false, models: 7, state: 'connected', reason: '', calls: 0, outcomes: {}, inputTokens: 0, outputTokens: 0, position: 2, on: false, keys: 'this-run' }
     const wider = { ...reading, id: 'conn-1', name: 'My plan', order: 4 }

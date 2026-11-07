@@ -185,9 +185,10 @@ describe('what a report may say', () => {
     if (!added.ok) throw new Error('refused')
     const id = added.connection.id
     for (const outcome of ['end', 'end', 'usage-limit'] as const) r.ledger.record({ at: NOW, caller: 'https://bisq.eth', provider: id, model: 'small', destination: 'https://api.example.test', inputTokens: 10, outputTokens: 3, outcome })
+    r.ledger.record({ at: NOW, caller: 'integration:https://bisq.eth#assistant', provider: id, model: 'small', destination: 'https://api.example.test', inputTokens: 10, outputTokens: 3, outcome: 'end' })
     r.health.failed(id, 'usage-limit')
     const [status] = r.service.statuses()
-    expect(status).toEqual({ kind: 'openai-compatible', billing: 'per-request', local: false, models: 1, state: 'usage-limit', reason: 'usage-limit', calls: 3, outcomes: { end: 2, 'usage-limit': 1 }, inputTokens: 30, outputTokens: 9 })
+    expect(status).toEqual({ kind: 'openai-compatible', billing: 'per-request', local: false, models: 1, state: 'usage-limit', reason: 'usage-limit', calls: 4, outcomes: { end: 3, 'usage-limit': 1 }, siteCalls: { end: 2, 'usage-limit': 1 }, inputTokens: 40, outputTokens: 12 })
     const text = JSON.stringify(r.service.statuses())
     for (const secret of [KEY, 'My service', 'api.example.test', 'small', id, 'bisq.eth']) expect(text).not.toContain(secret)
   })
