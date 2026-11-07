@@ -6,6 +6,7 @@ import type { Principal } from '../../broker/policy/principal.js'
 import type { IntegrationHealth } from '../../integrations/health.js'
 import type { HostedCondition } from '../../integrations/lifetime.js'
 import { entryUses } from '../../integrations/dependency-graph.js'
+import { neededUses } from '../../integrations/needed-uses.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { STOP_WORDS } from '../../integrations/publisher.js'
 import { servingRows } from '../../integrations/serving.js'
@@ -56,6 +57,11 @@ export interface HealthSources {
 export interface BuiltinHealth {
   /** The health of a row, built-in or not: a row with nothing to report works. */
   readonly healthOf: (entry: IntegrationEntry) => IntegrationHealth
+  /**
+   * Whether the row can answer a use now: its own condition works or is starting, whatever it uses itself. `healthOf` counts a use answered
+   * by exactly such a row, so the Uses lines that read this are amber exactly when a status says "no <node>".
+   */
+  readonly serves: (entry: IntegrationEntry) => boolean
   /**
    * `healthOf` without the payments in progress: what a site that may list the integrations is told. A payment stuck at a facilitator belongs to the
    * person and the site they paid, so it stays on the pages of the browser (`healthOf`) and out of what any site reads.
@@ -176,14 +182,17 @@ function hostedHealth (entry: IntegrationEntry, sources: HealthSources): Own {
   return { status: 'failing', reason: condition.reason, since: condition.since, strikes: condition.strikes }
 }
 
+/** Whether the row's own condition lets it answer: it works or is starting. */
+function serves (row: IntegrationEntry, sources: HealthSources): boolean {
+  const { status } = ownHealth(row, sources)
+  return status === 'working' || status === 'starting'
+}
+
 /** Whether something can answer `code` now: a row that is on and itself works, else, when no row stands for it, whatever the router has. */
 function answered (code: string, caller: Principal, sources: HealthSources): boolean {
   const rows = servingRows(sources.entries(), code, { revoked: (row) => sources.revocationOf(row) !== undefined })
   if (rows.length === 0) return sources.hasProvider(code, caller)
-  return rows.some((row) => {
-    const { status } = ownHealth(row, sources)
-    return status === 'working' || status === 'starting'
-  })
+  return rows.some((row) => serves(row, sources))
 }
 
 /** The health of the rows over `sources`, each failing row keeping the moment it was first seen failing. */
@@ -217,11 +226,16 @@ function healthReader (sources: HealthSources): BuiltinHealth['healthOf'] {
     if (own.status === 'needs-setup') return own
     if (own.status === 'starting') return own
     const caller = entry.principal ?? 'internal:browser'
-    const unmet = entryUses(entry).find((use) => use.optional !== true && !answered(use.code, caller, sources))
+    const { unmet } = neededUses(entryUses(entry), (code) => answered(code, caller, sources))
     return unmet === undefined ? own : { status: 'needs-setup', reason: `no ${nounFor(unmet.code)}`, code: unmet.code }
   }
 }
 
 export function createBuiltinHealth (sources: HealthSources): BuiltinHealth {
-  return { onChange: sources.onChange, healthOf: healthReader(sources), listedHealthOf: healthReader({ ...sources, paymentCondition: () => undefined }) }
+  return {
+    onChange: sources.onChange,
+    healthOf: healthReader(sources),
+    listedHealthOf: healthReader({ ...sources, paymentCondition: () => undefined }),
+    serves: (entry) => serves(entry, sources)
+  }
 }

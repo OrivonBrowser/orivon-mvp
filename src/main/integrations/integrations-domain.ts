@@ -182,6 +182,7 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
   const browser: UsesBrowser = {
     ...(deps.detail?.skipped === undefined ? {} : { skipped: deps.detail.skipped }),
     ...(deps.detail?.isCoreAnswered === undefined ? {} : { isCoreAnswered: deps.detail.isCoreAnswered }),
+    ...(deps.detail?.serves === undefined ? {} : { serves: deps.detail.serves }),
     ...(deps.revocationOf === undefined ? {} : { revocationOf: deps.revocationOf })
   }
   const usesSource: UsesSource = { grantOf: (row) => row.principal === undefined ? undefined : service.grants.get(row.principal), browser }

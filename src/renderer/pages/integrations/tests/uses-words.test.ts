@@ -16,6 +16,12 @@ describe('what a row says it uses', () => {
     expect(usesWords([browser('ETH_NET_0_1_READONLY'), browser('BTC_NET_0_1_READONLY', { optional: true })])).toBe('Uses ETH_NET_0_1_READONLY, BTC_NET_0_1_READONLY when there is one')
   })
 
+  it('says a code nothing answers is used when there is one, with no warning, while the row works on another family of its uses', () => {
+    const uses = [browser('ETH_NET_0_1_READONLY'), browser('BTC_NET_0_1_READONLY', { answered: false, spared: true }), browser('BTC_0_1')]
+    expect(usesWords(uses)).toBe('Uses ETH_NET_0_1_READONLY, BTC_NET_0_1_READONLY when there is one, BTC_0_1')
+    expect(usesSegments(uses).some((segment) => segment.warn === true)).toBe(false)
+  })
+
   it('marks a needed code nothing answers as a warning, and nothing else', () => {
     expect(usesSegments([browser('ETH_NET_0_1_READONLY', { answered: false })])).toEqual([{ text: 'Uses ' }, { text: 'ETH_NET_0_1_READONLY: nothing answers it', warn: true }])
     expect(usesWords([browser('ETH_NET_0_1_READONLY', { answered: false })])).toBe('Uses ETH_NET_0_1_READONLY: nothing answers it')

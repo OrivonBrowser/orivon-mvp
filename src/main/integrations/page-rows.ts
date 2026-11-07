@@ -292,6 +292,7 @@ export function pageList (
       optional: fact.optional,
       via: fact.via,
       answered: fact.answered,
+      ...(fact.spared ? { spared: true as const } : {}),
       ...(fact.notAnswering === undefined ? {} : { notAnswering: fact.notAnswering.name })
     }))
     return {
