@@ -7,7 +7,7 @@ import type { GateContext, PublishVerdict } from '../publish-scan/gate.js'
 import type { FindingKind } from '../publish-scan/types.js'
 import type { ScanSource } from '../publish-scan/types.js'
 import type { QuestionResult, QuestionSpec } from '../shell/question/question-spec.js'
-import type { YesBook } from '../announce/yes-book.js'
+import type { YesBook, YesNetwork } from '../announce/yes-book.js'
 import type { FeedKeys } from './feed-keys.js'
 import type { NodeApi } from './node-api.js'
 import type { SwarmPublishStats } from './stats.js'
@@ -18,10 +18,38 @@ export type PublishCall = AnnounceCall
 /** What is left of a call's time for the node to answer in, after the reply itself. */
 export const REPLY_MARGIN_MS = 5_000
 
-export interface PublisherDeps {
+/** Which node publishes: the browser's own, or the one the person named. */
+export type NodeKind = 'builtin' | 'own'
+
+/** The node the person named, as the publisher asks it. */
+export interface OwnNodeHandle {
   readonly node: NodeApi
-  /** Words that say why the node cannot take a request now, or undefined when it can: it starts the node when nothing has. */
+  /** Words that say why the node cannot take a request now, or undefined when it can. */
+  readonly ready: () => Promise<string | undefined>
+  /** The node's address as it may be shown: a key-like part of it hidden. */
+  readonly shown: string
+}
+
+/** The node one call goes to, fixed when the call begins: a change of the person's choice meanwhile moves the next call and not this one. */
+export interface NodeTarget {
+  readonly kind: NodeKind
+  readonly node: NodeApi
+  readonly ready: () => Promise<string | undefined>
+  /** The book a yes to uploading through this node is kept in. */
+  readonly network: YesNetwork
+  /** The node's address as it may be shown on a sheet, for a node the person named. */
+  readonly shown: string | undefined
+}
+
+export interface PublisherDeps {
+  /** The browser's own node. */
+  readonly node: NodeApi
+  /** Words that say why the browser's own node cannot take a request now, or undefined when it can: it starts the node when nothing has. */
   readonly nodeReady: () => Promise<string | undefined>
+  /** Which node publishes; the browser's own unless the person chose theirs. */
+  readonly chosen?: () => NodeKind
+  /** The node the person named, once they have; none until then. */
+  readonly own?: () => OwnNodeHandle | undefined
   /** Whether `cid` is a root `call.caller` keeps in its own space. A host that cannot say rejects: that is `unavailable`, never "not kept". */
   readonly keeps: (call: PublishCall, cid: string) => Promise<boolean>
   /** How the folder `cid` that `call.caller` keeps is listed and read. */

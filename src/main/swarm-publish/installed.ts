@@ -2,6 +2,7 @@
 // the Delete of a site (its feed keys). Set once, when the standards install; before that, and in a unit test, nothing is published.
 
 import type { FeedKeys } from './feed-keys.js'
+import type { OwnNode } from './own-node/service.js'
 import type { SwarmPublisher } from './ports.js'
 import type { UploadJobs } from './uploads.js'
 
@@ -9,6 +10,8 @@ export interface InstalledPublisher {
   readonly publisher: SwarmPublisher
   readonly jobs: UploadJobs
   readonly feeds: FeedKeys
+  /** The node the person named, which Settings names, checks, chooses and forgets. */
+  readonly ownNode: OwnNode
 }
 
 let installed: InstalledPublisher | undefined

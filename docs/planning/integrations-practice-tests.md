@@ -6053,42 +6053,7 @@ PT-S11-03-2  A Web3site that asks for the person's AI model is offered it as a r
   Evidence:  A screenshot of the question and of the Uses page on each system, and what the reader said in step 2
   Status:    open
 ````
-### S11-26c A metered call that ends with no report counts the most it could have used, its input included
 
-````
-PT-S11-26c-1  A request that names one token of output and carries a large input, cancelled after its first item, is counted for the input the service billed
-  Added:     2026-11-06, S11-26c, branch wip/int-S11-26c
-  Check:     That the count of such a call is at or above the input tokens the person's service billed for it, and that the bound is reached by cancelling and never by reading to the end
-  Why here:  The tests count against a model that answers from a script and a bound worked out from bytes. Only a real service shows what it bills for the same request (its own tokenizer, its own framing, a prompt it adds), and that a cancelled call is billed for the whole input
-  Setup:     A build of this branch on Windows, macOS and Linux with a real AI model connected by key, a bare site on a loopback address that holds the respond group of LLM_0_1 under a daily budget of 1,000,000 through the developer-only grant, a page with a Send button that calls handle.respond with maxOutputTokens 1 and a prompt of 300 KiB of ordinary English text, reads one item and cancels, and the service's own usage page or request log
-  Steps:     1. Press Send once. 2. Read the input tokens the service billed for that request. 3. Read orivon://report, technical details, for the entry of LLM_0_1 and respond. 4. Repeat with a prompt of 300 KiB of Chinese text and with a prompt of 300 KiB of random base64
-  Expected:  Step 3 and 4: used is at or above the input tokens billed in step 2 for each prompt, and below that figure plus 8,192 plus 1,500
-  Failure:   A count below the billed input tokens: the bytes of a request are not an upper bound of its tokens for that text, which is the claim the count rests on. A count more than a few thousand above the bytes of the request: something other than the request is being counted
-  Evidence:  The input tokens the service billed for each prompt, the used figure of the report for each, and the size of each prompt in bytes, on each system
-  Status:    open
-
-PT-S11-26c-2  The most one image is counted at, 50,000, is at or above what each connected service bills for the largest image it accepts
-  Added:     2026-11-06, S11-26c, branch wip/int-S11-26c
-  Check:     That the ceiling stated in the module for one image is not below what OpenAI, Anthropic and Gemini bill for an image of the sizes that bill the most, and that the documented figures it was set from still hold
-  Why here:  The ceiling was set from each vendor's documentation, read on one day, and the documentation of image tokens is rewritten as models change. Only a real call with a real picture of the largest accepted size shows what is billed today, and only a model the person has actually connected is worth checking
-  Setup:     The setup of PT-S11-26c-1, with a connection of each service the person has a key for, a PNG of 8000 by 8000 pixels, one of 2048 by 768, and one of 1 by 1, and in each service's own model list the oldest and the newest vision model
-  Steps:     1. For each service, model and picture, send one request with that picture alone and maxOutputTokens 1, and note the input tokens the service reports. 2. Send the same request from a page, cancel it after its first item, and note the figure the report shows for that holder
-  Expected:  Step 1: no input token figure above 50,000 for a picture alone, whatever the service. Step 2: the report's used figure at or above the figure of step 1 for the same call
-  Failure:   A figure above 50,000 for one picture: the ceiling does not hold for that model, and the module's number and the table of the decision record are raised. A used figure under the billed one: the images are counted below what they cost
-  Evidence:  The service, model, picture size, billed input tokens and the report's figure, one row each
-  Status:    open
-
-PT-S11-26c-3  What a hosted service adds to a call that the request does not show is within the 1,000 the browser adds
-  Added:     2026-11-06, S11-26c, branch wip/int-S11-26c
-  Check:     That the input tokens a hosted service bills for a request that offers tools exceed the tokens of the request's own text by no more than the overhead the browser declares for the connection
-  Why here:  The 804 tokens of the largest prompt for tools come from a vendor page. Only a real request with a tool, compared with the same request counted by the service's own token counter, shows what the service adds today for the models the person uses
-  Setup:     The setup of PT-S11-26c-1, with one tool whose parameters are the empty object, and the service's own counter of input tokens where it has one
-  Steps:     1. Send one request with the text "hi" and no tool, reading the input tokens the service reports. 2. Send the same request with the one tool and read the figure again. 3. Subtract the two, and subtract from the second the tokens the tool's own name, description and parameters come to by the service's counter
-  Expected:  Step 3: at most 1,000 for every model of every hosted connection tried
-  Failure:   More than 1,000: a service adds more than the browser counts, and the declared overhead is raised for that kind of connection
-  Evidence:  The service, model and the three figures
-  Status:    open
-````
 ### S11-19a The IPFS node announces a kept site and publishes an IPNS name for it, from a computer nobody can dial, through a relay
 
 ````
@@ -6134,6 +6099,116 @@ PT-S11-19a-4  A computer behind a home router that forwards nothing publishes a 
   Expected:  Step 1: no firewall prompt and no listening socket but the node's API port on loopback. Step 3: announced within a minute. Step 4: the page and the name within 90 seconds. Step 5: the fetch works within 3 minutes of waking (the node asks the relay again). Step 6: it works within 3 minutes
   Failure:   A system prompt in step 1: the node listens on a port. A page that is not fetched after a sleep or a change of network: the node does not renew its reservation or does not announce its new circuit address
   Evidence:  The system's listening-socket list after step 1, the seconds of steps 4 to 6, and the node's log lines about the relay
+  Status:    open
+````
+
+### S11-21c The Swarm node's key is sealed by the secret store, and the node starts with a chain it can read and no option that lets it sign or send by itself
+
+````
+PT-S11-21c-1  The Swarm node starts against Gnosis mainnet through the browser's light client and reads /chainstate, with the times of each step measured, on every system
+  Added:     2026-11-06, S11-21c, branch wip/int-S11-21c
+  Check:     That the node build with the chain import, started by a bzz:// address with the browser's Gnosis light client on, answers /chainstate from the real chain within a few seconds of its API coming up, that the number it reports is the chain's current block, and that the node asks the chain for nothing once it is idle
+  Why here:  The unit tests answer the node's calls with a stand-in. Only the real light client, syncing from a checkpoint on the real network, shows how long a cold start takes before the first read, and only a node left running shows whether its own scans stay under the router's 64 a second
+  Setup:     A test build of this branch (node scripts/build-e2e.mjs) with the manifest of resources/swarm-node pointing at the rebuilt node and the Gnosis light client files (ORIVON_SWARM_NODE_DIR and ORIVON_GNOSIS_LIGHT_CLIENT_DIR name them for a build whose pins are not yet published); the network on, a fresh profile; on Windows, macOS and Linux
+  Steps:     1. Run ORIVON_SWARM_CHAIN_LIVE=1 node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/web3/e2e-swarm-node-chain-state-live.test.ts (on Windows and macOS through node scripts/ci/cross-os.mjs, or by hand: type bzz://03b80b08353b288c08b161fcf0e904eff3001c88006bcc7087290929197eb69f into a window, find the node's loopback port and GET /chainstate on it every few seconds). 2. Write down the milliseconds from typing the address to the node's process, to its API answering /health and to the first /chainstate answering 200, and how long that answer took. 3. Compare the block it reports with the head of Gnosis Chain on an explorer. 4. Read orivon://report and leave the node alone for ninety seconds, then read the report again
+  Expected:  Step 2: the process within 5 seconds, the API within 10, /chainstate 200 within 60 (cold; the light client syncs from its checkpoint first), and the repeat reads under 2 seconds each. Step 3: the block is within a few blocks of the explorer's. Step 4: the report says chainConfigured true and key kept (or session where the system has no secret store), counts only blockNumber and call (no sendRawTransaction), and the count does not rise over the ninety seconds
+  Failure:   A /chainstate that stays 502: the light client did not sync (read the log line from [verifier]: a checkpoint that could not be fetched is the network, not the node). A 200 slower than a minute on a second try with the light client already synced: the node's call to the chain is waiting on the router (read the report's counts for a failure code). A count that rises while the node is idle: the node scans a history or retries, and the router's bucket will drain under a busy page. Any sendRawTransaction in the counts: the node broadcast something by itself
+  Evidence:  The test's printed lines, the report's swarmNode block before and after the quiet minute and a half, and the explorer's block number and the time it was read
+  Status:    open; recorded on Linux, 2026-11-06, the other systems not yet run: two runs against Gnosis mainnet: process 1.7 s and 1.7 s, API 4.2 s and 3.3 s, first /chainstate 6.5 s and 5.2 s after the address (the first read took 2.3 s and 1.9 s, repeats 0.5 s), block 49144785 and 49144886 (a block is about 5 seconds), the report counted blockNumber 4 and call 8 both times and 0 more calls over 90 idle seconds, so the node's own use of the router's bucket (burst 256, 64 a second) is far below its limit.
+
+PT-S11-21c-2  The key is sealed by the real secret store of Windows, macOS and Linux, a plain key and password of an earlier layout move into it once, and a computer with no secret store keeps no new key and loses no old one
+  Added:     2026-11-06, S11-21c, branch wip/int-S11-21c
+  Check:     That where the system's keyring is there, the node's password is held only as ciphertext in the credential vault and the key on disk is a keystore that only that password opens; that a profile with the earlier plain files (identity.json, signing.key, swarm-node.password) ends with none of them and the same wallet address; that the node keeps its wallet address across restarts; and that where there is no keyring the run's key is new at each start, in a folder that is removed at the next start, a plain key of the earlier layout is left exactly as it was and reported as still unprotected, and the first start that has a keyring moves it
+  Why here:  The unit tests use a keyring that encrypts reversibly. Only the operating system's real one (the Credential Manager's DPAPI, the macOS Keychain, libsecret) shows whether safeStorage seals and opens the password the same way across restarts, and only a Linux session without a keyring shows the fallback the person meets
+  Setup:     A build of this branch, run from source, on Windows, macOS and a Linux desktop with a keyring unlocked; and a Linux session with the keyring absent or locked (start without a secret service). A profile that ran the build before this change, with the node started once so identity.json, signing.key and swarm-node.password exist in <profile>/swarm-node (copy such a profile in, or run the earlier build first)
+  Steps:     1. With the old profile, start the build and type a bzz:// address; read /addresses on the node's loopback port (the ethereum field is the wallet) and note it. 2. List <profile>/swarm-node, <profile>/swarm-node/keys and the file swarm-node-key.json in the profile; search the whole profile for the contents of the old swarm-node.password (take it before step 1). 3. Quit and start again, repeat step 1's read. 4. Open orivon://report and read the swarmNode block. 5. On the Linux session with no keyring, start with a fresh profile, note the wallet address, quit, start again and note it, then list <profile>/swarm-node. 6. On the same session, start the old profile (the plain files in place), copy identity.json and signing.key aside, quit and start twice more, compare the files with the copies, read the report's swarmNode block and the Swarm node's card in Available networks, then start the same profile on a session with a keyring and list the folder again.
+  Expected:  Step 1: the same ethereum address the old profile's node had. Step 2: keys/swarm.key is a JSON keystore (version 3, kdf pbkdf2, cipher aes-128-ctr); identity.json, signing.key and swarm-node.password do not exist; swarm-node-key.json holds one entry that is not the password; the old password is found in no file. Step 3: the same address. Step 4: chainConfigured true, key kept. Step 5: the two addresses differ, key is session, <profile>/swarm-node/session holds only the current run's keystore and no password file is anywhere in the profile. Step 6: the files are byte for byte the copies after every start, the block says key session and plainLeft true, the card says a key from an earlier version is still kept unprotected on this computer, and after the start with a keyring the plain files are gone, the keystore holds the same key (the same ethereum address as before) and plainLeft is false
+  Failure:   An address that changes between restarts with a keyring: the password is not kept or the keystore is rewritten. Any of the three plain files left: the move did not finish (read the log for a keystore that was set aside as swarm.key.unopened). The password found in any file: the vault is not sealing it. A key that persists with no keyring: the session folder is not removed or the plain path is still in use. A plain key file that changed or vanished in step 6: a start without a secret store destroyed the only copy of a wallet. A card that says nothing while the block says plainLeft true: the person is not told
+  Evidence:  The directory listings of steps 2, 5 and 6 with sizes and the checksums of the plain files, the card's text, the head of keys/swarm.key (without its ciphertext), the two addresses of each case and the report's block, on each system
+  Status:    open
+
+PT-S11-21c-3  A node whose wallet holds coins spends nothing by itself, over half an hour of use on the real network
+  Added:     2026-11-06, S11-21c, branch wip/int-S11-21c
+  Check:     That a node started by the browser, with a small amount of xDAI in its wallet, signs and sends no transaction while it fetches pages and while it is idle, and that a web page cannot reach the routes that spend
+  Why here:  The unit tests check the options the browser passes; the fork's tests check that the routes refuse a page. Only a funded wallet on the real chain shows that no option left on by default moves it, and only a page that really tries shows the port gate and the origin check hold together
+  Setup:     A test build of this branch with the rebuilt node; a few cents of xDAI sent to the node's wallet (the ethereum field of /addresses), an amount the tester can lose; the explorer for that address open; a page served from a local fixture origin that tries fetch to http://127.0.0.1:<node port>/chequebook/deposit, /stamps/10000000/17 and /wallet
+  Steps:     1. Fund the wallet. 2. Start the node with a bzz:// address and browse three Swarm sites for ten minutes, then leave the browser alone for twenty. 3. Open the fixture page and watch its three requests. 4. Read the explorer's transactions for the address and orivon://report's swarmNode block
+  Expected:  Step 4: the balance equals what was sent and the explorer lists one incoming transaction and no outgoing one; the report counts no sendRawTransaction. Step 3: all three requests fail in the page (a refused or cancelled request), none reaches the node
+  Failure:   An outgoing transaction: a node option or a route signed by itself (find which in the node's log before changing anything). A request that reaches the node from the page: the port gate or the origin check is open
+  Evidence:  The explorer's list for the address, the report's block, the fixture page's three results and the node's log around the end of step 2
+  Status:    open
+````
+
+### S11-31d Gnosis Chain answers are proven true live, and a server that lies is refused
+
+````
+PT-S11-31d-1  The Gnosis light client's WebAssembly build loads on Windows and macOS, and a page's reads of the live chain answer within the times measured on Linux
+  Added:     2026-11-06, S11-31d, branch wip/int-S11-31d
+  Check:     That the build of the Gnosis light client loads and starts on Windows and on macOS, that a page reads Gnosis Chain through GNOSIS_NET_0_1 (the first read, a balance, a count, code, a call, logs of a recent range, the receipt of a transaction taken from them, and a send that cannot be valid refused as `invalid`), and what each takes
+  Why here:  The live spec is opt-in and reaches the public Gnosis servers; node scripts/ci/cross-os.mjs runs the shell's smoke and screenshots on GitHub's runners and loads neither the build nor the chain. Only a Windows computer and a Mac show whether the WebAssembly compiles there, whether the connection to the servers works behind that system's network stack, and how long each call takes on slower disks and an antivirus
+  Setup:     A Windows computer and a Mac on an ordinary home connection, this repository's checkout and its dependencies installed as docs/development/setup.md says. The three files of the pinned build in resources/gnosis-light-client (node scripts/fetch-local-nodes.mjs once the release pins them, otherwise the folder holding them named in ORIVON_GNOSIS_LIGHT_CLIENT_DIR). Then node scripts/build-e2e.mjs
+  Steps:     1. Run the live spec: on macOS ORIVON_LIVE_ETH=1 ORIVON_REQUIRE_GNOSIS_BUILD=1 node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/web3/e2e-gnosis-net-live.test.ts; on Windows the same in PowerShell with $env:ORIVON_LIVE_ETH='1'; $env:ORIVON_REQUIRE_GNOSIS_BUILD='1' first. 2. Keep the lines that begin with [live]. 3. Open Settings, Web3, and read the row for Gnosis Chain. 4. Run the spec again ten minutes later, so a fresh checkpoint is fetched
+  Expected:  Three tests pass. The first read, which starts the client, answers within 90 seconds (on Linux it takes 4 seconds). A balance, a count, a code and a call each answer within 2 seconds (Linux: 60 to 350 ms). The logs of 41 blocks of WXDAI answer within 15 seconds (Linux: 2 to 4 seconds), the receipt within 3 seconds (Linux: 250 ms), the refused send within 3 seconds with the code invalid (Linux: 190 ms). The query over 1024 blocks of the quiet contract answers within 20 seconds (Linux: 3 to 6 seconds); the one over 1024 blocks of WXDAI is refused with the code limit and words that ask for a smaller range of blocks, within 3 seconds (Linux: 1.3 seconds), and the one over 64 blocks of WXDAI answers with its logs within 15 seconds (Linux: 4 seconds). Settings shows the client as synced, then off after ten idle minutes
+  Failure:   A message that a file of the build is missing, or whose hash is not the pinned one: the build in the folder is not the pinned one. A WebAssembly compile or instantiate error in the log: the build does not load on that system. A first read answered unavailable with "no recent Gnosis Chain checkpoint could be fetched": the servers are not reachable from that network, which is not a defect of the build; say which network. Times several times the Linux ones with every call passing: the system is slow with the build, and the deadlines of the module need a look
+  Evidence:  The [live] lines and the pass or fail of the three tests on each system, the row of Settings, and the main process log lines about the Gnosis light client
+  Status:    open
+
+PT-S11-31d-2  A server that lies about Gnosis Chain is refused on Windows and macOS: the recorded answers replayed whole pass, and each changed one is refused in the client's own words
+  Added:     2026-11-06, S11-31d, branch wip/int-S11-31d
+  Check:     That the unit test and the end-to-end spec that replay answers recorded from Gnosis Chain pass on Windows and on macOS: the unchanged recording gives a page the recorded values, and a changed balance, storage proof node, log, receipt field, block hash or finality signature is refused
+  Why here:  node scripts/ci/cross-os.mjs does not run this spec or load the Gnosis build. The spec pins the build's clock and finds the build's frames by the name of its module; only a run on each system shows that the pinned time reaches the build there, that Chromium trusts the spec's certificate through the key hash it is told, and that the loopback listener answers the client's requests as the real servers do
+  Setup:     As PT-S11-31d-1 without the network. openssl on the PATH (on Windows the one in Git for Windows, usr\bin\openssl.exe), because the spec makes a self-signed certificate for the Gnosis server names. ORIVON_REQUIRE_GNOSIS_BUILD=1
+  Steps:     1. Run npx vitest run src/protocols/verifier-host/light-client/tests/gnosis-lying-server.test.ts. 2. Run node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-gnosis-net-lying-server.test.ts. 3. In the output of step 2 find the lines the main process logged about the Gnosis light client
+  Expected:  Step 1: every test passes, with no skipped one. Step 2: both tests pass; the log of step 3 holds one refusal for each changed answer in the client's words (invalid account proof, invalid storage proof, missing log, receipts root mismatch, historical block does not match requested block, invalid sync committee signature) and a synced client before the first and after the last
+  Failure:   The unchanged recording refused as too old or out of sync: the pinned time does not reach the build on that system. A page that is handed a value in a test of a changed answer, or a test that fails with "changed nothing" or "never reached the client": the check was not made, and no tamper test counts until it is. The certificate refused by the system's network stack: no refusal is then for a changed answer
+  Evidence:  The output of both steps on each system, and the log lines of step 3
+  Status:    open
+
+PT-S11-31d-3  The recording of Gnosis Chain's answers is made again by hand after a new build of the light client, and the offline tests still prove what they say
+  Added:     2026-11-06, S11-31d, branch wip/int-S11-31d
+  Check:     That the recorder makes a recording the offline tests accept when the build of the light client asks other questions, or the chain changes a fork, and that every changed-answer test still changes something
+  Why here:  The recorder asks the live servers and the build's questions, and no gate reaches the network; only a person with the network and the new build can make the recording
+  Setup:     The new build in resources/gnosis-light-client, a computer that reaches the Gnosis servers in under a second (not the heavy server, whose connection takes several seconds a request and fails the checkpoint fetch). Nothing else running on the computer
+  Steps:     1. Run ORIVON_RECORD_GNOSIS=1 node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/web3/record-gnosis-answers.test.ts. 2. Check that test/fixtures/gnosis-chain/answers.json changed and is under 1 MB. 3. Run the unit test and the end-to-end spec of PT-S11-31d-2 with ORIVON_REQUIRE_GNOSIS_BUILD=1
+  Expected:  Step 1 passes and prints the number of beacon and execution answers, the head and the logs recorded. Step 3: every test passes. A vector the new recording cannot change (a field it no longer holds) makes its test throw a message that names the vector, which is the cue to rewrite that vector and not to loosen the test
+  Failure:   The recorder fails with "no checkpoint: unreachable": the servers are too slow from this computer. The offline tests failing with a request the recording lacks (the log of the replay names it): the new build asks something the recorder did not keep, and the recorder is extended to keep it
+  Evidence:  The recorder's output, the size of the file and the output of step 3
+  Status:    open
+````
+### S11-26c A metered call that ends with no report counts the most it could have used, its input included
+
+````
+PT-S11-26c-1  A request that names one token of output and carries a large input, cancelled after its first item, is counted for the input the service billed
+  Added:     2026-11-06, S11-26c, branch wip/int-S11-26c
+  Check:     That the count of such a call is at or above the input tokens the person's service billed for it, and that the bound is reached by cancelling and never by reading to the end
+  Why here:  The tests count against a model that answers from a script and a bound worked out from bytes. Only a real service shows what it bills for the same request (its own tokenizer, its own framing, a prompt it adds), and that a cancelled call is billed for the whole input
+  Setup:     A build of this branch on Windows, macOS and Linux with a real AI model connected by key, a bare site on a loopback address that holds the respond group of LLM_0_1 under a daily budget of 1,000,000 through the developer-only grant, a page with a Send button that calls handle.respond with maxOutputTokens 1 and a prompt of 300 KiB of ordinary English text, reads one item and cancels, and the service's own usage page or request log
+  Steps:     1. Press Send once. 2. Read the input tokens the service billed for that request. 3. Read orivon://report, technical details, for the entry of LLM_0_1 and respond. 4. Repeat with a prompt of 300 KiB of Chinese text and with a prompt of 300 KiB of random base64
+  Expected:  Step 3 and 4: used is at or above the input tokens billed in step 2 for each prompt, and below that figure plus 8,192 plus 1,500
+  Failure:   A count below the billed input tokens: the bytes of a request are not an upper bound of its tokens for that text, which is the claim the count rests on. A count more than a few thousand above the bytes of the request: something other than the request is being counted
+  Evidence:  The input tokens the service billed for each prompt, the used figure of the report for each, and the size of each prompt in bytes, on each system
+  Status:    open
+
+PT-S11-26c-2  The most one image is counted at, 50,000, is at or above what each connected service bills for the largest image it accepts
+  Added:     2026-11-06, S11-26c, branch wip/int-S11-26c
+  Check:     That the ceiling stated in the module for one image is not below what OpenAI, Anthropic and Gemini bill for an image of the sizes that bill the most, and that the documented figures it was set from still hold
+  Why here:  The ceiling was set from each vendor's documentation, read on one day, and the documentation of image tokens is rewritten as models change. Only a real call with a real picture of the largest accepted size shows what is billed today, and only a model the person has actually connected is worth checking
+  Setup:     The setup of PT-S11-26c-1, with a connection of each service the person has a key for, a PNG of 8000 by 8000 pixels, one of 2048 by 768, and one of 1 by 1, and in each service's own model list the oldest and the newest vision model
+  Steps:     1. For each service, model and picture, send one request with that picture alone and maxOutputTokens 1, and note the input tokens the service reports. 2. Send the same request from a page, cancel it after its first item, and note the figure the report shows for that holder
+  Expected:  Step 1: no input token figure above 50,000 for a picture alone, whatever the service. Step 2: the report's used figure at or above the figure of step 1 for the same call
+  Failure:   A figure above 50,000 for one picture: the ceiling does not hold for that model, and the module's number and the table of the decision record are raised. A used figure under the billed one: the images are counted below what they cost
+  Evidence:  The service, model, picture size, billed input tokens and the report's figure, one row each
+  Status:    open
+
+PT-S11-26c-3  What a hosted service adds to a call that the request does not show is within the 1,000 the browser adds
+  Added:     2026-11-06, S11-26c, branch wip/int-S11-26c
+  Check:     That the input tokens a hosted service bills for a request that offers tools exceed the tokens of the request's own text by no more than the overhead the browser declares for the connection
+  Why here:  The 804 tokens of the largest prompt for tools come from a vendor page. Only a real request with a tool, compared with the same request counted by the service's own token counter, shows what the service adds today for the models the person uses
+  Setup:     The setup of PT-S11-26c-1, with one tool whose parameters are the empty object, and the service's own counter of input tokens where it has one
+  Steps:     1. Send one request with the text "hi" and no tool, reading the input tokens the service reports. 2. Send the same request with the one tool and read the figure again. 3. Subtract the two, and subtract from the second the tokens the tool's own name, description and parameters come to by the service's counter
+  Expected:  Step 3: at most 1,000 for every model of every hosted connection tried
+  Failure:   More than 1,000: a service adds more than the browser counts, and the declared overhead is raised for that kind of connection
+  Evidence:  The service, model and the three figures
   Status:    open
 ````
 ### S11-17 A site previews a folder it kept in a tab that says Preview, reaches nothing and leaves nothing behind: the real node serves it, the real network sees nothing of it, and the real disk keeps no trace
@@ -6294,166 +6369,6 @@ PT-S11-10a-4  The bug report states the AI agent and holds nothing the agent sai
   Evidence:  The preview's block on each system and a screenshot of steps 4 and 5
   Status:    open
 ````
-### S11-10b The AI agent that comes with the browser: its files, its first run, its panel and its conversations
-
-````
-PT-S11-10b-1  The first question of the browser's own AI agent reads plainly, and the agent does nothing before the answer, on Windows and macOS
-  Added:     2026-11-06, S11-10b, branch wip/int-S11-10b
-  Check:     That the first time the panel of the agent that comes with the browser opens, the question names the agent, says it has no network of its own and can use nothing until something is allowed, lists the AI model it asks for in words a person can follow, and that no agent page runs until the answer
-  Why here:  The end-to-end spec reads the question's text and the host list headless on Linux. Only a person reading the real panel on each system judges that the words are plain, that Not now is the first and safe button, and that the question is not mistaken for a site's
-  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile, a real AI model added under Integrations (a key or a local server), and AI agents turned on in Settings
-  Steps:     1. Open the side panel on AI agent with the shortcut. 2. Read the question in light, then in dark. 3. Look for any agent window or process before answering. 4. Press Not now and write "hello" in the panel. 5. Close the panel, open it again, then allow the model from the agent's row on Integrations and write "hello" again
-  Expected:  Step 2: the title names the agent, the message says it works like an agent from any site, has no network of its own and can use nothing until something is allowed, and one row asks for the AI model; Not now is the first button and Allow the second. Step 3: no page of the agent shows, and the list of processes holds none for it. Step 4: the panel opens and answers that the agent is not allowed to use the model, with where to allow it. Step 5: no second question; after the grant the agent answers
-  Failure:   A question that offers more than the model, or words that suggest a site made the agent: the question is not the browser's own. Allow as the first button: the safe answer is not the default. An answer to "hello" after Not now: the grant is not what the page was held to
-  Evidence:  Screenshots of the question in light and dark and of the answer in step 4 on each system
-  Status:    open
-````
-
-````
-PT-S11-10b-2  A message is answered as the real model writes it, and Stop ends the request, on Windows and macOS
-  Added:     2026-11-06, S11-10b, branch wip/int-S11-10b
-  Check:     That with a real AI model behind LLM_0_1, a question to the agent is answered a piece at a time, that Stop ends the answer within a moment and the answer reads as stopped, that the provider stops sending (the model's own usage page, or the local server's log, shows the request ended), and that the next question is answered normally
-  Why here:  The end-to-end spec uses a scripted model that waits on a timer. Only a real provider shows that a stopped stream is closed at the provider and that nothing is billed for the rest
-  Setup:     The profile of PT-S11-10b-1 after the model was allowed, a real provider that streams, and a way to see its requests (its usage page or a local server's log)
-  Steps:     1. Ask for a long answer, such as a story of two thousand words. 2. Watch the text arrive. 3. Press Stop after a few lines. 4. Read the panel and the provider's log. 5. Ask a short question
-  Expected:  Step 2: the words arrive over time, not all at once. Step 3: the text stops growing at once and the box takes a message. Step 4: the answer is marked as stopped and the provider's log shows the request ended where Stop was pressed. Step 5: a normal answer
-  Failure:   A text that goes on after Stop: the stream was not withdrawn. A provider that finishes the story: the request was not closed. An answer that appears whole at the end: the stream is buffered
-  Evidence:  A screenshot of step 4 and the provider's log lines for the request, on each system
-  Status:    open
-````
-
-````
-PT-S11-10b-3  Conversations survive a restart, the cap is told to the person, and Delete its data removes them, on Windows and macOS
-  Added:     2026-11-06, S11-10b, branch wip/int-S11-10b
-  Check:     That conversations are listed after quitting and starting the browser, that a conversation grown to its cap stops taking messages with a plain line, that past forty conversations the oldest go and the person is told, that Delete its data on the agent's Integrations page removes them after two presses, and that the profile folder holds no conversation text outside the agent's own session
-  Why here:  The end-to-end spec relaunches on a scratch profile on Linux. Only the real profile on each system shows that the data lives where the removal reaches it, and that the system's search and backup tools do not find a conversation in a file of the browser's
-  Setup:     A test build of this branch on a Windows and a macOS computer, with the profile of PT-S11-10b-2
-  Steps:     1. Write a distinctive phrase in a conversation, quit and start the browser, and open the panel. 2. Search the profile folder for the phrase with the system's own search. 3. Paste messages of eight thousand characters into one conversation until it stops taking messages. 4. Start forty-one conversations. 5. Open the agent's row on Integrations and press Delete its data twice, then open the panel. 6. Open orivon://report and read the aiAgent block
-  Expected:  Step 1: the conversation is listed and opens. Step 2: the phrase is found only inside the agent's own session folder, in no file the browser keeps for backup or sync. Step 3: a line says the conversation is full and to start a new one. Step 4: the first conversation is gone and a notice says the oldest was deleted. Step 5: the panel says what the agent kept was deleted, and after starting it again the list is empty; the answer to the first-run question is still in place. Step 6: counts of conversations and bytes, no words
-  Failure:   The phrase in a file outside the session: conversations are kept somewhere the removal does not reach. A cap that deletes silently: the person is not told. Delete its data that also resets the grant: it removes more than its data
-  Evidence:  The search results of step 2, screenshots of steps 3 to 5 and the report's block on each system
-  Status:    open
-````
-
-````
-PT-S11-10b-4  The agent's files match their pin on a packaged build, and the panel is readable and usable by keyboard and screen reader, on Windows and macOS
-  Added:     2026-11-06, S11-10b, branch wip/int-S11-10b
-  Check:     That on a packaged build the bug report says the agent's files match the pin they were built with, and that the panel reads well in light and dark at the side panel's narrowest width and with the system's largest text, takes keyboard input (Enter sends, Shift+Enter adds a line, Tab reaches every control) and is read by a screen reader in order
-  Why here:  The end-to-end spec reads one launch from source. Only the packaged build shows that the bundle embedded at the build is the one that is checked, and only a person with a screen reader and large text shows that the panel is usable
-  Setup:     A packaged build of this branch on a Windows and a macOS computer, the profile of PT-S11-10b-2, the system's largest text size and its screen reader on
-  Steps:     1. Open orivon://report and read the aiAgent block. 2. Open the panel at the narrowest width, in light and in dark. 3. Press Tab through the panel from the address bar. 4. Type two lines with Shift+Enter and send with Enter. 5. Read a conversation with the screen reader. 6. Open the list of conversations and delete one
-  Expected:  Step 1: the files are reported as matching, with a hash. Step 2: nothing is cut at a side, the text box and the buttons stay visible and the text is legible in both schemes. Step 3: the focus visits Conversations, New, the text box, Send (Stop while an answer is written) in that order, each with a visible ring. Step 4: both lines are sent as one message. Step 5: the screen reader reads who said each message and its text, and the answer as it arrives. Step 6: the conversation goes after one press and the count falls
-  Failure:   A report that reads mismatch or absent on a packaged build: the bundle embedded at the build is not the one checked. A control the keyboard cannot reach: the panel is not usable without a mouse. A message the screen reader does not announce as it arrives: the live region is missing
-  Evidence:  The report's block, screenshots of step 2 in light and dark, and the screen reader's reading of step 5, on each system
-  Status:    open
-````
-
-````
-PT-S11-10b-5  Adding an agent from a site while the AI agent panel is open on "AI agents are off" asks in an order a person can follow, on Windows and macOS
-  Added:     2026-11-06, S11-10b, branch wip/int-S11-10b
-  Check:     That when the panel is open on the entry that says AI agents are off, and the person adds an agent from a site (which turns AI agents on), the questions that follow come one at a time and make sense in the order they come: the agent that comes with the browser asks what it may use (it is still the one in use), and the question about replacing it follows, and that nothing of either agent runs before its question is answered
-  Why here:  The end-to-end specs open the panel before or after the add, never during it. Only a person reading the two questions in a row judges whether the first reads as noise before the second, and whether Not now then Replace leaves the profile as they would expect
-  Setup:     A test build of this branch on a Windows and a macOS computer, a fresh profile, an AI model added under Integrations, and a site that offers an AI agent
-  Steps:     1. Open the side panel on AI agent with the shortcut and leave it open. 2. Add the agent from the site and press Add to browser. 3. Read the first question that appears and press Not now. 4. Read the question that follows and press Replace. 5. Look at the panel
-  Expected:  Step 3: the question is the browser's own agent's, titled with its name, and nothing of it runs until it is answered. Step 4: the question names the site's agent and says the browser's own stays installed but idle. Step 5: the panel shows the site's agent under the browser's frame, and the browser's own agent keeps no host
-  Failure:   Both questions at once, or the second never shown after the first: the questions block each other. The browser's own agent running after Replace: the panel started it on the old state
-  Evidence:  Screenshots of steps 3 to 5 on each system
-  Status:    open
-````
-### S11-19b A site kept on this computer is announced and named only after the scan and the person's yes, through the relay the person set, and a second computer finds it
-
-````
-PT-S11-19b-1  A kept folder is announced to the real network only after the scan and the person's yes, and a second computer fetches it by its CID through the relay, on every system
-  Added:     2026-11-06, S11-19b, branch wip/int-S11-19b
-  Check:     That a site holding the read, store, preview and publish groups of IPFS_0_2 which imports a folder and calls provide gets nothing announced until the sheet is answered Publish, that a second computer which only reads the public network then fetches the folder by its CID, and that Not now, a secret in the folder and an empty relay setting each leave it unfetchable
-  Why here:  The e2e spec announces to a fixture node and shares a fixture network with a second fixture node, because this repository's tests publish to no network. Only a node build that carries the publish feature, a real circuit relay and a real second node show that the sheet's answer is what lets the node announce, that the announce reaches peers, and that the relay setting is what the node was started with
-  Setup:     The IPFS node build with the provide and ipns features (see PT-S11-19a-1) pinned in the manifest of a test build of this branch, so that it advertises publish; a fresh profile on Linux, Windows and macOS; a circuit relay v2 on a public address with TCP and its multiaddr ending in /p2p/<relay id>, written into Settings under Web3 as the publishing relay; a bare site on a loopback address that holds the read, store, preview and publish groups; a second computer, or a second node on another network, running ipfs with no relay setting of its own; a folder of a few files with nothing in it that the scan blocks, and one with a made-up key of a known shape in a file
-  Steps:     1. From the site import the clean folder, call published, then provide with its CID, and leave the sheet open. 2. On the second computer ask for the CID; write down the answer. 3. Press the link on the sheet, read the preview, return to the site's tab and answer Publish. 4. On the second computer ask for the CID again, and note the seconds from the answer to the first byte. 5. Call published again. 6. Call unprovide, then provide again, and answer Not now. 7. Import the folder with the key, call provide, and answer Publish anyway on the scan's sheet; then import it again without that file and call provide. 8. Clear the relay in Settings, call provide and keyCreate, and read published
-  Expected:  Step 1: the sheet names the site, the folder in its short form and that it cannot be taken back; published lists the folder as held on this computer and not announced, with relay set. Step 2: not found, while the sheet is up. Step 3: a tab that says Preview opens with the folder and the sheet is still waiting when the site's tab is in front again; after Publish the call returns ok with the blocks and bytes. Step 4: the folder is fetched, within a minute. Step 5: announced yes. Step 6: unprovide returns true and the second computer can no longer find it after the records expire; the new call raises a new sheet and Not now returns declined with nothing announced. Step 7: the scan's sheet comes first and no second sheet follows a Publish anyway; the second import has no key and raises the yes sheet only. Step 8: both calls are unavailable with no sheet, published says relay none and the report states relay not set, and the node's listening sockets are loopback only
-  Failure:   A folder found on the second computer before step 3 is answered: the announce does not wait for the yes, which is the whole design failing. A second sheet after Publish anyway, or no sheet for the clean folder: the yes and the scan are not tied as written. A node that listens on a public address: it was started to be reachable instead of reached through the relay. A relay setting that does not reach the node: the node was not restarted with its new arguments
-  Evidence:  The sheet and the preview tab on each system, the second computer's answer at each step with its time, the values the site was returned, the node's listening sockets, and the report preview lines for these calls
-  Status:    open
-
-PT-S11-19b-2  A name made for a site points at its folder, is resolved by a second computer and a gateway, moves when the site names another folder, and is the site's alone
-  Added:     2026-11-06, S11-19b, branch wip/int-S11-19b
-  Check:     That keyCreate gives a site a name, that namePublish points it at a kept folder after the same scan and yes, that a second node and a public gateway resolve the name to the folder, that naming another folder raises the sequence, and that a second site can neither use the first site's label nor name its folder
-  Why here:  The e2e spec has a fixture network take the record. Only the real DHT shows how many peers take the record and how fast a second computer resolves it, and only a real gateway shows that the record is one the public network accepts
-  Setup:     As PT-S11-19b-1 with the address step done; two sites on different loopback origins that hold the read, store, publish and address groups; a second node and a public gateway that resolve /ipns/<name>
-  Steps:     1. From the first site import a folder, call keyCreate with the label site, then namePublish with the label and the CID, and answer the sheet Publish. 2. On the second node resolve the name, then fetch what it points at. 3. Open the name on the public gateway. 4. Import a second folder and namePublish again. 5. Resolve the name on the second node every minute until it points at the second folder. 6. From the second site call namePublish with the label site and the first site's CID, then keyCreate with the same label and namePublish with the first site's CID
-  Expected:  Step 1: keyCreate returns the label and a name that starts with k51; the sheet appears for the first namePublish and the call returns ok with the name, sequence 1 and a number of peers. Step 2: the name resolves to the first folder within a minute and the folder is fetched. Step 3: the gateway shows the page. Step 4: the sheet appears only if the folder is not yet announced, and the sequence is 2. Step 5: the second node resolves to the second folder within the validity of the earlier record, or sooner. Step 6: invalid both times, with no sheet, and nothing changes for the name
-  Failure:   A name that resolves to nothing from a second computer though the call returned ok: peers took the record that a resolver does not ask. A sequence that does not rise: the second folder is never seen. A name the second site can move: keys are not kept in the caller's own space
-  Evidence:  The name and the values returned in each step, the second node's resolution with the sequence and validity it shows, the gateway's status and body, and the report preview lines
-  Status:    open
-
-PT-S11-19b-3  The publishing relay setting accepts a real relay's address and nothing else, a relay that cannot be reached ends in words a person can act on, and a change reaches the running node
-  Added:     2026-11-06, S11-19b, branch wip/int-S11-19b
-  Check:     That the setting under Web3 refuses addresses that are not a libp2p multiaddr with /p2p/, a local or private host and anything over its length, accepts one for a public ip4, ip6 and dns4 relay, that an unreachable or refusing relay ends the announce in unavailable and tells the person where to look, and that changing the setting restarts the node with the new relay without losing what it keeps
-  Why here:  The unit tests check the address and the arguments handed to the node. Only a real node started with a wrong or dead relay shows whether it fails its start, whether it still reads, and what the person sees
-  Setup:     As PT-S11-19b-1; one relay that is up, one address of a relay that is not, one that refuses reservations, an address of each kind the setting names (ip4, ip6, dns4), a private address, localhost and a string with a space in it
-  Steps:     1. Type each address into the setting and read the row. 2. With the relay that is up, call provide on a folder and answer Publish. 3. Change the setting to the relay that is not up and call provide on a second folder. 4. Change it to the relay that refuses and repeat. 5. Change it back and call provide again. 6. After each change, read the IPFS node's state on the Available networks list, load an ipfs:// page the node has not seen, and read published
-  Expected:  Step 1: the valid addresses are kept and the others are refused with a sentence that says how to write one; nothing is saved from a refused text. Step 2: ok. Step 3 and 4: the call returns unavailable, nothing is announced, the node still reads and the list says it runs. Step 5: ok, and the folder kept before is still held. Step 6: the node restarted once per change, its pinned folders were not lost and an ipfs:// page loads
-  Failure:   A node that stops reading because of a bad relay: the address got past the check. A call that never returns when the relay is dead: the node waits without the call's end. A relay address in the report, the log or an error shown to a page: the address leaks
-  Evidence:  The row's text for each address, the node's state after each change, the values returned, and main.log for the lines of these calls
-  Status:    open
-
-PT-S11-19b-4  The sheet that asks for the yes is read at the system's text size, in light and dark, in a small window, with a screen reader and by keyboard, and the link goes to the preview and back
-  Added:     2026-11-06, S11-19b, branch wip/int-S11-19b
-  Check:     That the sheet is complete and uncut at the system's largest text size and in a 900 by 600 window, that Not now holds the focus and Publish waits out its guard, that the link opens the preview and leaves the sheet waiting in the site's tab, and that a screen reader reads the title, the message, the three facts, the link and the two buttons in that order
-  Why here:  The visual state specs run one window size, one text size and no screen reader, and they cannot say whether a long origin or a larger font runs the facts off the card or whether the sheet is found again after the person went to the preview
-  Setup:     A test build of this branch on Windows and macOS with the system text size at its largest and a screen reader on; a site with a long host name that holds the publish group; a clean folder it kept
-  Steps:     1. Call provide and read the sheet in light, then in dark. 2. Resize to 900 by 600 and read it again. 3. Press Tab through the sheet and read where the focus goes. 4. Press the link, read the preview tab, then close it with the sheet still waiting and go back to the site's tab. 5. Switch to another tab and back while the sheet is up. 6. Press Escape
-  Expected:  Step 1 and 2: the facts, the link and both buttons are visible and nothing is cut. Step 3: the focus starts on Not now, and Publish does not answer inside its guard. Step 4: the preview opens beside the site's tab, and the sheet is there when the site's tab is in front again. Step 5: the sheet is where it was and its guard starts again. Step 6: the call returns declined and nothing is announced
-  Failure:   A button below the window's edge with no way to reach it: the card's height is not bounded. A sheet gone after the preview: the question does not follow its tab. Escape that publishes: the way out is not Not now
-  Evidence:  Screenshots of each step in light and dark on each system, the screen reader's reading of the sheet, and the values returned
-  Status:    open
-
-PT-S11-19b-5  Closing the tab, deleting the site and clearing cached data leave nothing announced that the person did not choose to keep, and say so
-  Added:     2026-11-06, S11-19b, branch wip/int-S11-19b
-  Check:     That a call whose tab is closed while the sheet is up announces nothing, that deleting a site from Orivon's site data stops announcing what it announced and forgets the yes it was given, and what clearing cached data does to the node's announced folders and keys
-  Why here:  The unit tests drive the call ending and the stop. Only the real shell and the real node show whether a Delete of a site reaches the node's announce list and keys, which are kept in the node's own database
-  Setup:     As PT-S11-19b-1 with a folder announced and a name made and pointed at it; the second computer able to fetch the folder and resolve the name
-  Steps:     1. Start a provide for a second folder, close the tab the sheet is in, read what the call returns and whether a question is open. 2. Open the site's data in Orivon's site list and Delete it; read published when the site comes back, and ask the second computer for the first folder and the name over the next hour. 3. Import the same folder again (a clean one, so the scan raises no sheet of its own) and call provide
-  Expected:  Step 1: the call is unavailable, no question is open and nothing is announced. Step 2: the site has no kept folders or keys; the folder can no longer be fetched from this computer. Step 3: a new sheet is raised, because the yes went with the site
-  Failure:   A folder still fetched after the site is deleted: the node keeps announcing what no site holds. A name still resolving: the key outlives the site. Both are the real finding if seen, and each belongs in a fix with a spec: at the time of writing this is open, and Clear cached data removes the node's database and with it the keys and announced roots, which is a thing to say to the person
-  Evidence:  The values returned, the second computer's answers over the hour, the site's list after Delete, and the node's list of provided roots and keys
-  Status:    open
-````
-### S11-31d Gnosis Chain answers are proven true live, and a server that lies is refused
-
-````
-PT-S11-31d-1  The Gnosis light client's WebAssembly build loads on Windows and macOS, and a page's reads of the live chain answer within the times measured on Linux
-  Added:     2026-11-06, S11-31d, branch wip/int-S11-31d
-  Check:     That the build of the Gnosis light client loads and starts on Windows and on macOS, that a page reads Gnosis Chain through GNOSIS_NET_0_1 (the first read, a balance, a count, code, a call, logs of a recent range, the receipt of a transaction taken from them, and a send that cannot be valid refused as `invalid`), and what each takes
-  Why here:  The live spec is opt-in and reaches the public Gnosis servers; node scripts/ci/cross-os.mjs runs the shell's smoke and screenshots on GitHub's runners and loads neither the build nor the chain. Only a Windows computer and a Mac show whether the WebAssembly compiles there, whether the connection to the servers works behind that system's network stack, and how long each call takes on slower disks and an antivirus
-  Setup:     A Windows computer and a Mac on an ordinary home connection, this repository's checkout and its dependencies installed as docs/development/setup.md says. The three files of the pinned build in resources/gnosis-light-client (node scripts/fetch-local-nodes.mjs once the release pins them, otherwise the folder holding them named in ORIVON_GNOSIS_LIGHT_CLIENT_DIR). Then node scripts/build-e2e.mjs
-  Steps:     1. Run the live spec: on macOS ORIVON_LIVE_ETH=1 ORIVON_REQUIRE_GNOSIS_BUILD=1 node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/web3/e2e-gnosis-net-live.test.ts; on Windows the same in PowerShell with $env:ORIVON_LIVE_ETH='1'; $env:ORIVON_REQUIRE_GNOSIS_BUILD='1' first. 2. Keep the lines that begin with [live]. 3. Open Settings, Web3, and read the row for Gnosis Chain. 4. Run the spec again ten minutes later, so a fresh checkpoint is fetched
-  Expected:  Three tests pass. The first read, which starts the client, answers within 90 seconds (on Linux it takes 4 seconds). A balance, a count, a code and a call each answer within 2 seconds (Linux: 60 to 350 ms). The logs of 41 blocks of WXDAI answer within 15 seconds (Linux: 2 to 4 seconds), the receipt within 3 seconds (Linux: 250 ms), the refused send within 3 seconds with the code invalid (Linux: 190 ms). The query over 1024 blocks of the quiet contract answers within 20 seconds (Linux: 3 to 6 seconds); the one over 1024 blocks of WXDAI is refused with the code limit and words that ask for a smaller range of blocks, within 3 seconds (Linux: 1.3 seconds), and the one over 64 blocks of WXDAI answers with its logs within 15 seconds (Linux: 4 seconds). Settings shows the client as synced, then off after ten idle minutes
-  Failure:   A message that a file of the build is missing, or whose hash is not the pinned one: the build in the folder is not the pinned one. A WebAssembly compile or instantiate error in the log: the build does not load on that system. A first read answered unavailable with "no recent Gnosis Chain checkpoint could be fetched": the servers are not reachable from that network, which is not a defect of the build; say which network. Times several times the Linux ones with every call passing: the system is slow with the build, and the deadlines of the module need a look
-  Evidence:  The [live] lines and the pass or fail of the three tests on each system, the row of Settings, and the main process log lines about the Gnosis light client
-  Status:    open
-
-PT-S11-31d-2  A server that lies about Gnosis Chain is refused on Windows and macOS: the recorded answers replayed whole pass, and each changed one is refused in the client's own words
-  Added:     2026-11-06, S11-31d, branch wip/int-S11-31d
-  Check:     That the unit test and the end-to-end spec that replay answers recorded from Gnosis Chain pass on Windows and on macOS: the unchanged recording gives a page the recorded values, and a changed balance, storage proof node, log, receipt field, block hash or finality signature is refused
-  Why here:  node scripts/ci/cross-os.mjs does not run this spec or load the Gnosis build. The spec pins the build's clock and finds the build's frames by the name of its module; only a run on each system shows that the pinned time reaches the build there, that Chromium trusts the spec's certificate through the key hash it is told, and that the loopback listener answers the client's requests as the real servers do
-  Setup:     As PT-S11-31d-1 without the network. openssl on the PATH (on Windows the one in Git for Windows, usr\bin\openssl.exe), because the spec makes a self-signed certificate for the Gnosis server names. ORIVON_REQUIRE_GNOSIS_BUILD=1
-  Steps:     1. Run npx vitest run src/protocols/verifier-host/light-client/tests/gnosis-lying-server.test.ts. 2. Run node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-gnosis-net-lying-server.test.ts. 3. In the output of step 2 find the lines the main process logged about the Gnosis light client
-  Expected:  Step 1: every test passes, with no skipped one. Step 2: both tests pass; the log of step 3 holds one refusal for each changed answer in the client's words (invalid account proof, invalid storage proof, missing log, receipts root mismatch, historical block does not match requested block, invalid sync committee signature) and a synced client before the first and after the last
-  Failure:   The unchanged recording refused as too old or out of sync: the pinned time does not reach the build on that system. A page that is handed a value in a test of a changed answer, or a test that fails with "changed nothing" or "never reached the client": the check was not made, and no tamper test counts until it is. The certificate refused by the system's network stack: no refusal is then for a changed answer
-  Evidence:  The output of both steps on each system, and the log lines of step 3
-  Status:    open
-
-PT-S11-31d-3  The recording of Gnosis Chain's answers is made again by hand after a new build of the light client, and the offline tests still prove what they say
-  Added:     2026-11-06, S11-31d, branch wip/int-S11-31d
-  Check:     That the recorder makes a recording the offline tests accept when the build of the light client asks other questions, or the chain changes a fork, and that every changed-answer test still changes something
-  Why here:  The recorder asks the live servers and the build's questions, and no gate reaches the network; only a person with the network and the new build can make the recording
-  Setup:     The new build in resources/gnosis-light-client, a computer that reaches the Gnosis servers in under a second (not the heavy server, whose connection takes several seconds a request and fails the checkpoint fetch). Nothing else running on the computer
-  Steps:     1. Run ORIVON_RECORD_GNOSIS=1 node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/web3/record-gnosis-answers.test.ts. 2. Check that test/fixtures/gnosis-chain/answers.json changed and is under 1 MB. 3. Run the unit test and the end-to-end spec of PT-S11-31d-2 with ORIVON_REQUIRE_GNOSIS_BUILD=1
-  Expected:  Step 1 passes and prints the number of beacon and execution answers, the head and the logs recorded. Step 3: every test passes. A vector the new recording cannot change (a field it no longer holds) makes its test throw a message that names the vector, which is the cue to rewrite that vector and not to loosen the test
-  Failure:   The recorder fails with "no checkpoint: unreachable": the servers are too slow from this computer. The offline tests failing with a request the recording lacks (the log of the replay names it): the new build asks something the recorder did not keep, and the recorder is extended to keep it
-  Evidence:  The recorder's output, the size of the file and the output of step 3
-  Status:    open
-````
 ### S11-06 The ChatGPT plan as a model connection: signing in with ChatGPT in a tab, the Responses route, the usage limit, the renewal of the sign-in and its revocation
 
 ````
@@ -6523,43 +6438,6 @@ PT-S11-06-6  What the plan's route adds to a call is no more than the 1,000 toke
   Evidence:  The input tokens of steps 1 and 2 beside the tokenizer's counts, the text and the record of step 3, and the usage page before and after
   Status:    open
 ````
-### S11-21c The Swarm node's key is sealed by the secret store, and the node starts with a chain it can read and no option that lets it sign or send by itself
-
-````
-PT-S11-21c-1  The Swarm node starts against Gnosis mainnet through the browser's light client and reads /chainstate, with the times of each step measured, on every system
-  Added:     2026-11-06, S11-21c, branch wip/int-S11-21c
-  Check:     That the node build with the chain import, started by a bzz:// address with the browser's Gnosis light client on, answers /chainstate from the real chain within a few seconds of its API coming up, that the number it reports is the chain's current block, and that the node asks the chain for nothing once it is idle
-  Why here:  The unit tests answer the node's calls with a stand-in. Only the real light client, syncing from a checkpoint on the real network, shows how long a cold start takes before the first read, and only a node left running shows whether its own scans stay under the router's 64 a second
-  Setup:     A test build of this branch (node scripts/build-e2e.mjs) with the manifest of resources/swarm-node pointing at the rebuilt node and the Gnosis light client files (ORIVON_SWARM_NODE_DIR and ORIVON_GNOSIS_LIGHT_CLIENT_DIR name them for a build whose pins are not yet published); the network on, a fresh profile; on Windows, macOS and Linux
-  Steps:     1. Run ORIVON_SWARM_CHAIN_LIVE=1 node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/web3/e2e-swarm-node-chain-state-live.test.ts (on Windows and macOS through node scripts/ci/cross-os.mjs, or by hand: type bzz://03b80b08353b288c08b161fcf0e904eff3001c88006bcc7087290929197eb69f into a window, find the node's loopback port and GET /chainstate on it every few seconds). 2. Write down the milliseconds from typing the address to the node's process, to its API answering /health and to the first /chainstate answering 200, and how long that answer took. 3. Compare the block it reports with the head of Gnosis Chain on an explorer. 4. Read orivon://report and leave the node alone for ninety seconds, then read the report again
-  Expected:  Step 2: the process within 5 seconds, the API within 10, /chainstate 200 within 60 (cold; the light client syncs from its checkpoint first), and the repeat reads under 2 seconds each. Step 3: the block is within a few blocks of the explorer's. Step 4: the report says chainConfigured true and key kept (or session where the system has no secret store), counts only blockNumber and call (no sendRawTransaction), and the count does not rise over the ninety seconds
-  Failure:   A /chainstate that stays 502: the light client did not sync (read the log line from [verifier]: a checkpoint that could not be fetched is the network, not the node). A 200 slower than a minute on a second try with the light client already synced: the node's call to the chain is waiting on the router (read the report's counts for a failure code). A count that rises while the node is idle: the node scans a history or retries, and the router's bucket will drain under a busy page. Any sendRawTransaction in the counts: the node broadcast something by itself
-  Evidence:  The test's printed lines, the report's swarmNode block before and after the quiet minute and a half, and the explorer's block number and the time it was read
-  Status:    open; recorded on Linux, 2026-11-06, the other systems not yet run: two runs against Gnosis mainnet: process 1.7 s and 1.7 s, API 4.2 s and 3.3 s, first /chainstate 6.5 s and 5.2 s after the address (the first read took 2.3 s and 1.9 s, repeats 0.5 s), block 49144785 and 49144886 (a block is about 5 seconds), the report counted blockNumber 4 and call 8 both times and 0 more calls over 90 idle seconds, so the node's own use of the router's bucket (burst 256, 64 a second) is far below its limit.
-
-PT-S11-21c-2  The key is sealed by the real secret store of Windows, macOS and Linux, a plain key and password of an earlier layout move into it once, and a computer with no secret store keeps no new key and loses no old one
-  Added:     2026-11-06, S11-21c, branch wip/int-S11-21c
-  Check:     That where the system's keyring is there, the node's password is held only as ciphertext in the credential vault and the key on disk is a keystore that only that password opens; that a profile with the earlier plain files (identity.json, signing.key, swarm-node.password) ends with none of them and the same wallet address; that the node keeps its wallet address across restarts; and that where there is no keyring the run's key is new at each start, in a folder that is removed at the next start, a plain key of the earlier layout is left exactly as it was and reported as still unprotected, and the first start that has a keyring moves it
-  Why here:  The unit tests use a keyring that encrypts reversibly. Only the operating system's real one (the Credential Manager's DPAPI, the macOS Keychain, libsecret) shows whether safeStorage seals and opens the password the same way across restarts, and only a Linux session without a keyring shows the fallback the person meets
-  Setup:     A build of this branch, run from source, on Windows, macOS and a Linux desktop with a keyring unlocked; and a Linux session with the keyring absent or locked (start without a secret service). A profile that ran the build before this change, with the node started once so identity.json, signing.key and swarm-node.password exist in <profile>/swarm-node (copy such a profile in, or run the earlier build first)
-  Steps:     1. With the old profile, start the build and type a bzz:// address; read /addresses on the node's loopback port (the ethereum field is the wallet) and note it. 2. List <profile>/swarm-node, <profile>/swarm-node/keys and the file swarm-node-key.json in the profile; search the whole profile for the contents of the old swarm-node.password (take it before step 1). 3. Quit and start again, repeat step 1's read. 4. Open orivon://report and read the swarmNode block. 5. On the Linux session with no keyring, start with a fresh profile, note the wallet address, quit, start again and note it, then list <profile>/swarm-node. 6. On the same session, start the old profile (the plain files in place), copy identity.json and signing.key aside, quit and start twice more, compare the files with the copies, read the report's swarmNode block and the Swarm node's card in Available networks, then start the same profile on a session with a keyring and list the folder again.
-  Expected:  Step 1: the same ethereum address the old profile's node had. Step 2: keys/swarm.key is a JSON keystore (version 3, kdf pbkdf2, cipher aes-128-ctr); identity.json, signing.key and swarm-node.password do not exist; swarm-node-key.json holds one entry that is not the password; the old password is found in no file. Step 3: the same address. Step 4: chainConfigured true, key kept. Step 5: the two addresses differ, key is session, <profile>/swarm-node/session holds only the current run's keystore and no password file is anywhere in the profile. Step 6: the files are byte for byte the copies after every start, the block says key session and plainLeft true, the card says a key from an earlier version is still kept unprotected on this computer, and after the start with a keyring the plain files are gone, the keystore holds the same key (the same ethereum address as before) and plainLeft is false
-  Failure:   An address that changes between restarts with a keyring: the password is not kept or the keystore is rewritten. Any of the three plain files left: the move did not finish (read the log for a keystore that was set aside as swarm.key.unopened). The password found in any file: the vault is not sealing it. A key that persists with no keyring: the session folder is not removed or the plain path is still in use. A plain key file that changed or vanished in step 6: a start without a secret store destroyed the only copy of a wallet. A card that says nothing while the block says plainLeft true: the person is not told
-  Evidence:  The directory listings of steps 2, 5 and 6 with sizes and the checksums of the plain files, the card's text, the head of keys/swarm.key (without its ciphertext), the two addresses of each case and the report's block, on each system
-  Status:    open
-
-PT-S11-21c-3  A node whose wallet holds coins spends nothing by itself, over half an hour of use on the real network
-  Added:     2026-11-06, S11-21c, branch wip/int-S11-21c
-  Check:     That a node started by the browser, with a small amount of xDAI in its wallet, signs and sends no transaction while it fetches pages and while it is idle, and that a web page cannot reach the routes that spend
-  Why here:  The unit tests check the options the browser passes; the fork's tests check that the routes refuse a page. Only a funded wallet on the real chain shows that no option left on by default moves it, and only a page that really tries shows the port gate and the origin check hold together
-  Setup:     A test build of this branch with the rebuilt node; a few cents of xDAI sent to the node's wallet (the ethereum field of /addresses), an amount the tester can lose; the explorer for that address open; a page served from a local fixture origin that tries fetch to http://127.0.0.1:<node port>/chequebook/deposit, /stamps/10000000/17 and /wallet
-  Steps:     1. Fund the wallet. 2. Start the node with a bzz:// address and browse three Swarm sites for ten minutes, then leave the browser alone for twenty. 3. Open the fixture page and watch its three requests. 4. Read the explorer's transactions for the address and orivon://report's swarmNode block
-  Expected:  Step 4: the balance equals what was sent and the explorer lists one incoming transaction and no outgoing one; the report counts no sendRawTransaction. Step 3: all three requests fail in the page (a refused or cancelled request), none reaches the node
-  Failure:   An outgoing transaction: a node option or a route signed by itself (find which in the node's log before changing anything). A request that reaches the node from the page: the port gate or the origin check is open
-  Evidence:  The explorer's list for the address, the report's block, the fixture page's three results and the node's log around the end of step 2
-  Status:    open
-````
-
 ### S11-07 The person's own Claude Code answers LLM_0_1: a native program found by its header bytes, a plan login and no policy, started with fixed flags, an allowed environment and a loopback bridge, and ended with everything it started
 
 ````
@@ -6693,59 +6571,7 @@ PT-S11-31e-3  A private window held to Nym shows the Gnosis Chain choice locked 
   Evidence:  A screenshot of the locked choice on each system and the search's output
   Status:    open
 ````
-### S11-11 The AI agent that comes with the browser works a task in steps within a budget, and the person can stop it, pause it and add words to it
 
-````
-PT-S11-11-1  The task card and the controls read plainly, are reachable by keyboard and by screen reader, and fit the narrowest panel, on Windows and macOS
-  Added:     2026-11-07, S11-11, branch wip/int-S11-11
-  Check:     That the card the panel draws for a task (its heading, its steps, the call a step asked for and the tokens used) and the controls Add to the task, Pause, Resume and Stop are legible in light and dark at the side panel's narrowest width and with the system's largest text, that Tab reaches each control in a sensible order with a visible ring, and that a screen reader announces a step as it is taken
-  Why here:  The end-to-end spec and the visual states read the card from the page and compare pixels of one machine, with a scripted model. Only a person with the real fonts, the real text scaling and a screen reader on each system judges that the card is legible, that nothing is cut, and that the reading order makes sense
-  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile, a real AI model added under Integrations, AI agents turned on, the model allowed in the agent's first question, the system's largest text size and its screen reader on
-  Steps:     1. Open the agent's panel, widen nothing, and ask for a long answer, then write words in the box while it streams and press Add to the task. 2. Read the card in light, then in dark. 3. Press Tab from the address bar through the panel while a task is under way, then after it ended. 4. Ask again and press Pause while the answer streams, read the panel, then press Resume. 5. Read the card with the screen reader. 6. Press Stop during a second answer and read the card
-  Expected:  Step 2: a heading that says how many steps were taken, a line of tokens, "Step 1" with the words written and a line "You added" with the person's words, nothing cut at a side, the bar at the card's left edge in a colour that reads as working, then as finished. Step 3: the focus visits Conversations, New, the text box, Add to the task, Pause (Resume when paused) and Stop, each with a visible ring, and Send after the task ended. Step 4: Pause turns into Resume once pressed, the answer under way is finished, and no "Waiting for your AI model" line is shown while it is paused. Step 5: the heading and each step are read in order, and a new step is announced when it is taken. Step 6: the card reads "Stopped after" a number of steps and the words written so far stay, marked as stopped
-  Failure:   A card or a button cut at the narrowest width, or text too faint to read in one scheme: the layout or the colours need work. A control the keyboard cannot reach: the panel is not usable without a mouse. A step the screen reader does not announce: the live region does not hold the card
-  Evidence:  Screenshots of steps 2, 4 and 6 in light and dark on each system, and the screen reader's reading of step 5
-  Status:    open
-````
-
-````
-PT-S11-11-2  With a real model, words added to a task are read at its next step, and Stop ends the request at the provider and keeps the conversation, on Windows and macOS
-  Added:     2026-11-07, S11-11, branch wip/int-S11-11
-  Check:     That words added while a real provider is writing an answer are read after that answer, as a second step, and answered, with the card showing them as the person's; that Stop during an answer ends the request at the provider (its own usage page or a local server's log shows it ended where Stop was pressed) and keeps what was written and the earlier messages; and that the next message is answered normally
-  Why here:  The end-to-end spec uses a scripted model that waits on a timer. Only a real provider shows that the next request carries the added words and the answer before them, in an order the provider accepts, and that a withdrawn stream is closed at the provider
-  Setup:     The profile of PT-S11-11-1 and a real provider that streams, with a way to see its requests (its usage page or a local server's log)
-  Steps:     1. Write "Tell me a story of about eight hundred words about a lighthouse" and send it. 2. While it streams, write "Make the keeper a woman" in the box and press Add to the task. 3. Read the panel until the agent is done. 4. Write "Now a long poem about the sea" and send it, and press Stop after a few lines. 5. Read the panel and the provider's log. 6. Write "Thanks" and send it
-  Expected:  Step 2: the card shows that one of your messages will be read at the next step. Step 3: the story finishes, then a second answer follows that takes the keeper as a woman; the card lists two steps with "You added" between them. Step 5: the poem stops growing at once and reads as stopped, the card says the task was stopped, the story and its second answer are still there, and the provider's log shows the request ended. Step 6: a normal answer
-  Failure:   A second answer that ignores the added words: the steer did not reach the next request. A request the provider rejects after the steer: the order of the messages is not one the provider accepts. A provider that finishes the poem after Stop: the request was not closed. A conversation emptied by Stop: the conversation was not kept
-  Evidence:  Screenshots of steps 3 and 5 and the provider's log lines for the requests, on each system
-  Status:    open
-````
-
-````
-PT-S11-11-3  The tokens a task's card shows equal what the model connection counted for its requests, on Windows and macOS
-  Added:     2026-11-07, S11-11, branch wip/int-S11-11
-  Check:     That the figure on the card of a task of two steps, "N of 100,000 tokens", is the sum of the input and output tokens the connection's own counters give for the same two requests, so the task's count and the browser's meter never disagree
-  Why here:  The end-to-end spec uses a scripted model whose usage is a count of characters. Only a real provider reports real input and output figures, and only the report shows what the router counted for them
-  Setup:     The profile of PT-S11-11-2, with the report's counters for the model connection read before the test
-  Steps:     1. Open orivon://report and note the model connection's calls, inputTokens and outputTokens. 2. In the panel write "Describe a tree in one line" and, while it streams, add "and one line about a rock". 3. Read the card's tokens when the agent is done. 4. Open orivon://report again and read the three counters
-  Expected:  Step 3: a card with two steps and a figure of tokens. Step 4: calls has grown by two, and the sum of the growth of inputTokens and outputTokens is the figure on the card
-  Failure:   A card figure smaller than the growth: a step's usage was not counted, or only its output was. A figure larger than the growth: the card counted something the router did not
-  Evidence:  The three counters before and after, and the card's figure, on each system
-  Status:    open
-````
-
-````
-PT-S11-11-4  A crash or a quit during a task shows the task as stopped when the agent starts again, and nothing asks the model by itself, on Windows and macOS
-  Added:     2026-11-07, S11-11, branch wip/int-S11-11
-  Check:     That after the browser is killed (the task manager, Activity Monitor) while a task writes, and after it is quit from its menu while a task is paused, opening the agent's panel shows the conversation with the task stopped and the steps it took, the provider's usage page shows no request after the restart, and the report counts the tasks by how they ended and none as running
-  Why here:  The end-to-end spec kills the process tree on Linux. Only each system's own way of ending a process and of quitting shows that a task is never left reading as running, and that nothing is asked again without the person
-  Setup:     The profile of PT-S11-11-2 and the provider's usage page
-  Steps:     1. Ask for a long answer, and while it streams end the browser from the task manager or Activity Monitor. 2. Start the browser, open the agent's panel and open the conversation. 3. Ask for a long answer, press Pause once the first lines are written, then quit the browser from its menu. 4. Start it, open the panel and the conversation. 5. Wait two minutes and look at the provider's usage page. 6. Open orivon://report, save it and search the file for the words you wrote
-  Expected:  Steps 2 and 4: the card of each task reads "Stopped" with a number of steps, the agent takes a new message, and the words written before step 1 are there, marked as stopped, if they were saved. Step 5: no request after the restart. Step 6: the report states the tasks by how they ended and holds none of your words
-  Failure:   A card that reads Working or Paused after a restart: the open task was not settled. A request at the provider after the restart: something took the task up again. A word of yours in the report: a count carries content
-  Evidence:  Screenshots of steps 2 and 4, the provider's usage page and the search's output, on each system
-  Status:    open
-````
 ### S11-21d The Swarm node's wallet is shown, storage is bought only on the person's yes, and the browser lets through that purchase's two transactions and nothing else: the real node, the real chain and real xBZZ
 
 ````
@@ -6784,6 +6610,130 @@ PT-S11-21d-3  An upload to a purchased batch is measured for the size at which t
   Expected:  Step 1: the 10 MB upload finishes in under a minute; the figure at which the time stops growing in step with the size (the stall) is written down in MB and chunks. Step 2: a second upload resumes after the pause at the same rate as the first minutes of the first. Step 3: the data directory does not grow by the file's size and no chunk database appears. Step 4: the counts hold no address, amount or batch
   Failure:   An upload that fails with a payment error rather than slowing down: the node disconnects its peers at the limit and the sheet's sentence is too gentle. An upload that stalls below 10 MB: a chequebook or a smaller chunking is needed for the sites the next package publishes. A chunk database growing: Swarm-Pin is not a no-op without the disk cache
   Evidence:  The script, its printed times, the peer counts and the directory listings
+  Status:    open
+````
+### S11-10b The AI agent that comes with the browser: its files, its first run, its panel and its conversations
+
+````
+PT-S11-10b-1  The first question of the browser's own AI agent reads plainly, and the agent does nothing before the answer, on Windows and macOS
+  Added:     2026-11-06, S11-10b, branch wip/int-S11-10b
+  Check:     That the first time the panel of the agent that comes with the browser opens, the question names the agent, says it has no network of its own and can use nothing until something is allowed, lists the AI model it asks for in words a person can follow, and that no agent page runs until the answer
+  Why here:  The end-to-end spec reads the question's text and the host list headless on Linux. Only a person reading the real panel on each system judges that the words are plain, that Not now is the first and safe button, and that the question is not mistaken for a site's
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile, a real AI model added under Integrations (a key or a local server), and AI agents turned on in Settings
+  Steps:     1. Open the side panel on AI agent with the shortcut. 2. Read the question in light, then in dark. 3. Look for any agent window or process before answering. 4. Press Not now and write "hello" in the panel. 5. Close the panel, open it again, then allow the model from the agent's row on Integrations and write "hello" again
+  Expected:  Step 2: the title names the agent, the message says it works like an agent from any site, has no network of its own and can use nothing until something is allowed, and one row asks for the AI model; Not now is the first button and Allow the second. Step 3: no page of the agent shows, and the list of processes holds none for it. Step 4: the panel opens and answers that the agent is not allowed to use the model, with where to allow it. Step 5: no second question; after the grant the agent answers
+  Failure:   A question that offers more than the model, or words that suggest a site made the agent: the question is not the browser's own. Allow as the first button: the safe answer is not the default. An answer to "hello" after Not now: the grant is not what the page was held to
+  Evidence:  Screenshots of the question in light and dark and of the answer in step 4 on each system
+  Status:    open
+````
+
+````
+PT-S11-10b-2  A message is answered as the real model writes it, and Stop ends the request, on Windows and macOS
+  Added:     2026-11-06, S11-10b, branch wip/int-S11-10b
+  Check:     That with a real AI model behind LLM_0_1, a question to the agent is answered a piece at a time, that Stop ends the answer within a moment and the answer reads as stopped, that the provider stops sending (the model's own usage page, or the local server's log, shows the request ended), and that the next question is answered normally
+  Why here:  The end-to-end spec uses a scripted model that waits on a timer. Only a real provider shows that a stopped stream is closed at the provider and that nothing is billed for the rest
+  Setup:     The profile of PT-S11-10b-1 after the model was allowed, a real provider that streams, and a way to see its requests (its usage page or a local server's log)
+  Steps:     1. Ask for a long answer, such as a story of two thousand words. 2. Watch the text arrive. 3. Press Stop after a few lines. 4. Read the panel and the provider's log. 5. Ask a short question
+  Expected:  Step 2: the words arrive over time, not all at once. Step 3: the text stops growing at once and the box takes a message. Step 4: the answer is marked as stopped and the provider's log shows the request ended where Stop was pressed. Step 5: a normal answer
+  Failure:   A text that goes on after Stop: the stream was not withdrawn. A provider that finishes the story: the request was not closed. An answer that appears whole at the end: the stream is buffered
+  Evidence:  A screenshot of step 4 and the provider's log lines for the request, on each system
+  Status:    open
+````
+
+````
+PT-S11-10b-3  Conversations survive a restart, the cap is told to the person, and Delete its data removes them, on Windows and macOS
+  Added:     2026-11-06, S11-10b, branch wip/int-S11-10b
+  Check:     That conversations are listed after quitting and starting the browser, that a conversation grown to its cap stops taking messages with a plain line, that past forty conversations the oldest go and the person is told, that Delete its data on the agent's Integrations page removes them after two presses, and that the profile folder holds no conversation text outside the agent's own session
+  Why here:  The end-to-end spec relaunches on a scratch profile on Linux. Only the real profile on each system shows that the data lives where the removal reaches it, and that the system's search and backup tools do not find a conversation in a file of the browser's
+  Setup:     A test build of this branch on a Windows and a macOS computer, with the profile of PT-S11-10b-2
+  Steps:     1. Write a distinctive phrase in a conversation, quit and start the browser, and open the panel. 2. Search the profile folder for the phrase with the system's own search. 3. Paste messages of eight thousand characters into one conversation until it stops taking messages. 4. Start forty-one conversations. 5. Open the agent's row on Integrations and press Delete its data twice, then open the panel. 6. Open orivon://report and read the aiAgent block
+  Expected:  Step 1: the conversation is listed and opens. Step 2: the phrase is found only inside the agent's own session folder, in no file the browser keeps for backup or sync. Step 3: a line says the conversation is full and to start a new one. Step 4: the first conversation is gone and a notice says the oldest was deleted. Step 5: the panel says what the agent kept was deleted, and after starting it again the list is empty; the answer to the first-run question is still in place. Step 6: counts of conversations and bytes, no words
+  Failure:   The phrase in a file outside the session: conversations are kept somewhere the removal does not reach. A cap that deletes silently: the person is not told. Delete its data that also resets the grant: it removes more than its data
+  Evidence:  The search results of step 2, screenshots of steps 3 to 5 and the report's block on each system
+  Status:    open
+````
+
+````
+PT-S11-10b-4  The agent's files match their pin on a packaged build, and the panel is readable and usable by keyboard and screen reader, on Windows and macOS
+  Added:     2026-11-06, S11-10b, branch wip/int-S11-10b
+  Check:     That on a packaged build the bug report says the agent's files match the pin they were built with, and that the panel reads well in light and dark at the side panel's narrowest width and with the system's largest text, takes keyboard input (Enter sends, Shift+Enter adds a line, Tab reaches every control) and is read by a screen reader in order
+  Why here:  The end-to-end spec reads one launch from source. Only the packaged build shows that the bundle embedded at the build is the one that is checked, and only a person with a screen reader and large text shows that the panel is usable
+  Setup:     A packaged build of this branch on a Windows and a macOS computer, the profile of PT-S11-10b-2, the system's largest text size and its screen reader on
+  Steps:     1. Open orivon://report and read the aiAgent block. 2. Open the panel at the narrowest width, in light and in dark. 3. Press Tab through the panel from the address bar. 4. Type two lines with Shift+Enter and send with Enter. 5. Read a conversation with the screen reader. 6. Open the list of conversations and delete one
+  Expected:  Step 1: the files are reported as matching, with a hash. Step 2: nothing is cut at a side, the text box and the buttons stay visible and the text is legible in both schemes. Step 3: the focus visits Conversations, New, the text box, Send (Stop while an answer is written) in that order, each with a visible ring. Step 4: both lines are sent as one message. Step 5: the screen reader reads who said each message and its text, and the answer as it arrives. Step 6: the conversation goes after one press and the count falls
+  Failure:   A report that reads mismatch or absent on a packaged build: the bundle embedded at the build is not the one checked. A control the keyboard cannot reach: the panel is not usable without a mouse. A message the screen reader does not announce as it arrives: the live region is missing
+  Evidence:  The report's block, screenshots of step 2 in light and dark, and the screen reader's reading of step 5, on each system
+  Status:    open
+````
+
+````
+PT-S11-10b-5  Adding an agent from a site while the AI agent panel is open on "AI agents are off" asks in an order a person can follow, on Windows and macOS
+  Added:     2026-11-06, S11-10b, branch wip/int-S11-10b
+  Check:     That when the panel is open on the entry that says AI agents are off, and the person adds an agent from a site (which turns AI agents on), the questions that follow come one at a time and make sense in the order they come: the agent that comes with the browser asks what it may use (it is still the one in use), and the question about replacing it follows, and that nothing of either agent runs before its question is answered
+  Why here:  The end-to-end specs open the panel before or after the add, never during it. Only a person reading the two questions in a row judges whether the first reads as noise before the second, and whether Not now then Replace leaves the profile as they would expect
+  Setup:     A test build of this branch on a Windows and a macOS computer, a fresh profile, an AI model added under Integrations, and a site that offers an AI agent
+  Steps:     1. Open the side panel on AI agent with the shortcut and leave it open. 2. Add the agent from the site and press Add to browser. 3. Read the first question that appears and press Not now. 4. Read the question that follows and press Replace. 5. Look at the panel
+  Expected:  Step 3: the question is the browser's own agent's, titled with its name, and nothing of it runs until it is answered. Step 4: the question names the site's agent and says the browser's own stays installed but idle. Step 5: the panel shows the site's agent under the browser's frame, and the browser's own agent keeps no host
+  Failure:   Both questions at once, or the second never shown after the first: the questions block each other. The browser's own agent running after Replace: the panel started it on the old state
+  Evidence:  Screenshots of steps 3 to 5 on each system
+  Status:    open
+````
+### S11-19b A site kept on this computer is announced and named only after the scan and the person's yes, through the relay the person set, and a second computer finds it
+
+````
+PT-S11-19b-1  A kept folder is announced to the real network only after the scan and the person's yes, and a second computer fetches it by its CID through the relay, on every system
+  Added:     2026-11-06, S11-19b, branch wip/int-S11-19b
+  Check:     That a site holding the read, store, preview and publish groups of IPFS_0_2 which imports a folder and calls provide gets nothing announced until the sheet is answered Publish, that a second computer which only reads the public network then fetches the folder by its CID, and that Not now, a secret in the folder and an empty relay setting each leave it unfetchable
+  Why here:  The e2e spec announces to a fixture node and shares a fixture network with a second fixture node, because this repository's tests publish to no network. Only a node build that carries the publish feature, a real circuit relay and a real second node show that the sheet's answer is what lets the node announce, that the announce reaches peers, and that the relay setting is what the node was started with
+  Setup:     The IPFS node build with the provide and ipns features (see PT-S11-19a-1) pinned in the manifest of a test build of this branch, so that it advertises publish; a fresh profile on Linux, Windows and macOS; a circuit relay v2 on a public address with TCP and its multiaddr ending in /p2p/<relay id>, written into Settings under Web3 as the publishing relay; a bare site on a loopback address that holds the read, store, preview and publish groups; a second computer, or a second node on another network, running ipfs with no relay setting of its own; a folder of a few files with nothing in it that the scan blocks, and one with a made-up key of a known shape in a file
+  Steps:     1. From the site import the clean folder, call published, then provide with its CID, and leave the sheet open. 2. On the second computer ask for the CID; write down the answer. 3. Press the link on the sheet, read the preview, return to the site's tab and answer Publish. 4. On the second computer ask for the CID again, and note the seconds from the answer to the first byte. 5. Call published again. 6. Call unprovide, then provide again, and answer Not now. 7. Import the folder with the key, call provide, and answer Publish anyway on the scan's sheet; then import it again without that file and call provide. 8. Clear the relay in Settings, call provide and keyCreate, and read published
+  Expected:  Step 1: the sheet names the site, the folder in its short form and that it cannot be taken back; published lists the folder as held on this computer and not announced, with relay set. Step 2: not found, while the sheet is up. Step 3: a tab that says Preview opens with the folder and the sheet is still waiting when the site's tab is in front again; after Publish the call returns ok with the blocks and bytes. Step 4: the folder is fetched, within a minute. Step 5: announced yes. Step 6: unprovide returns true and the second computer can no longer find it after the records expire; the new call raises a new sheet and Not now returns declined with nothing announced. Step 7: the scan's sheet comes first and no second sheet follows a Publish anyway; the second import has no key and raises the yes sheet only. Step 8: both calls are unavailable with no sheet, published says relay none and the report states relay not set, and the node's listening sockets are loopback only
+  Failure:   A folder found on the second computer before step 3 is answered: the announce does not wait for the yes, which is the whole design failing. A second sheet after Publish anyway, or no sheet for the clean folder: the yes and the scan are not tied as written. A node that listens on a public address: it was started to be reachable instead of reached through the relay. A relay setting that does not reach the node: the node was not restarted with its new arguments
+  Evidence:  The sheet and the preview tab on each system, the second computer's answer at each step with its time, the values the site was returned, the node's listening sockets, and the report preview lines for these calls
+  Status:    open
+
+PT-S11-19b-2  A name made for a site points at its folder, is resolved by a second computer and a gateway, moves when the site names another folder, and is the site's alone
+  Added:     2026-11-06, S11-19b, branch wip/int-S11-19b
+  Check:     That keyCreate gives a site a name, that namePublish points it at a kept folder after the same scan and yes, that a second node and a public gateway resolve the name to the folder, that naming another folder raises the sequence, and that a second site can neither use the first site's label nor name its folder
+  Why here:  The e2e spec has a fixture network take the record. Only the real DHT shows how many peers take the record and how fast a second computer resolves it, and only a real gateway shows that the record is one the public network accepts
+  Setup:     As PT-S11-19b-1 with the address step done; two sites on different loopback origins that hold the read, store, publish and address groups; a second node and a public gateway that resolve /ipns/<name>
+  Steps:     1. From the first site import a folder, call keyCreate with the label site, then namePublish with the label and the CID, and answer the sheet Publish. 2. On the second node resolve the name, then fetch what it points at. 3. Open the name on the public gateway. 4. Import a second folder and namePublish again. 5. Resolve the name on the second node every minute until it points at the second folder. 6. From the second site call namePublish with the label site and the first site's CID, then keyCreate with the same label and namePublish with the first site's CID
+  Expected:  Step 1: keyCreate returns the label and a name that starts with k51; the sheet appears for the first namePublish and the call returns ok with the name, sequence 1 and a number of peers. Step 2: the name resolves to the first folder within a minute and the folder is fetched. Step 3: the gateway shows the page. Step 4: the sheet appears only if the folder is not yet announced, and the sequence is 2. Step 5: the second node resolves to the second folder within the validity of the earlier record, or sooner. Step 6: invalid both times, with no sheet, and nothing changes for the name
+  Failure:   A name that resolves to nothing from a second computer though the call returned ok: peers took the record that a resolver does not ask. A sequence that does not rise: the second folder is never seen. A name the second site can move: keys are not kept in the caller's own space
+  Evidence:  The name and the values returned in each step, the second node's resolution with the sequence and validity it shows, the gateway's status and body, and the report preview lines
+  Status:    open
+
+PT-S11-19b-3  The publishing relay setting accepts a real relay's address and nothing else, a relay that cannot be reached ends in words a person can act on, and a change reaches the running node
+  Added:     2026-11-06, S11-19b, branch wip/int-S11-19b
+  Check:     That the setting under Web3 refuses addresses that are not a libp2p multiaddr with /p2p/, a local or private host and anything over its length, accepts one for a public ip4, ip6 and dns4 relay, that an unreachable or refusing relay ends the announce in unavailable and tells the person where to look, and that changing the setting restarts the node with the new relay without losing what it keeps
+  Why here:  The unit tests check the address and the arguments handed to the node. Only a real node started with a wrong or dead relay shows whether it fails its start, whether it still reads, and what the person sees
+  Setup:     As PT-S11-19b-1; one relay that is up, one address of a relay that is not, one that refuses reservations, an address of each kind the setting names (ip4, ip6, dns4), a private address, localhost and a string with a space in it
+  Steps:     1. Type each address into the setting and read the row. 2. With the relay that is up, call provide on a folder and answer Publish. 3. Change the setting to the relay that is not up and call provide on a second folder. 4. Change it to the relay that refuses and repeat. 5. Change it back and call provide again. 6. After each change, read the IPFS node's state on the Available networks list, load an ipfs:// page the node has not seen, and read published
+  Expected:  Step 1: the valid addresses are kept and the others are refused with a sentence that says how to write one; nothing is saved from a refused text. Step 2: ok. Step 3 and 4: the call returns unavailable, nothing is announced, the node still reads and the list says it runs. Step 5: ok, and the folder kept before is still held. Step 6: the node restarted once per change, its pinned folders were not lost and an ipfs:// page loads
+  Failure:   A node that stops reading because of a bad relay: the address got past the check. A call that never returns when the relay is dead: the node waits without the call's end. A relay address in the report, the log or an error shown to a page: the address leaks
+  Evidence:  The row's text for each address, the node's state after each change, the values returned, and main.log for the lines of these calls
+  Status:    open
+
+PT-S11-19b-4  The sheet that asks for the yes is read at the system's text size, in light and dark, in a small window, with a screen reader and by keyboard, and the link goes to the preview and back
+  Added:     2026-11-06, S11-19b, branch wip/int-S11-19b
+  Check:     That the sheet is complete and uncut at the system's largest text size and in a 900 by 600 window, that Not now holds the focus and Publish waits out its guard, that the link opens the preview and leaves the sheet waiting in the site's tab, and that a screen reader reads the title, the message, the three facts, the link and the two buttons in that order
+  Why here:  The visual state specs run one window size, one text size and no screen reader, and they cannot say whether a long origin or a larger font runs the facts off the card or whether the sheet is found again after the person went to the preview
+  Setup:     A test build of this branch on Windows and macOS with the system text size at its largest and a screen reader on; a site with a long host name that holds the publish group; a clean folder it kept
+  Steps:     1. Call provide and read the sheet in light, then in dark. 2. Resize to 900 by 600 and read it again. 3. Press Tab through the sheet and read where the focus goes. 4. Press the link, read the preview tab, then close it with the sheet still waiting and go back to the site's tab. 5. Switch to another tab and back while the sheet is up. 6. Press Escape
+  Expected:  Step 1 and 2: the facts, the link and both buttons are visible and nothing is cut. Step 3: the focus starts on Not now, and Publish does not answer inside its guard. Step 4: the preview opens beside the site's tab, and the sheet is there when the site's tab is in front again. Step 5: the sheet is where it was and its guard starts again. Step 6: the call returns declined and nothing is announced
+  Failure:   A button below the window's edge with no way to reach it: the card's height is not bounded. A sheet gone after the preview: the question does not follow its tab. Escape that publishes: the way out is not Not now
+  Evidence:  Screenshots of each step in light and dark on each system, the screen reader's reading of the sheet, and the values returned
+  Status:    open
+
+PT-S11-19b-5  Closing the tab, deleting the site and clearing cached data leave nothing announced that the person did not choose to keep, and say so
+  Added:     2026-11-06, S11-19b, branch wip/int-S11-19b
+  Check:     That a call whose tab is closed while the sheet is up announces nothing, that deleting a site from Orivon's site data stops announcing what it announced and forgets the yes it was given, and what clearing cached data does to the node's announced folders and keys
+  Why here:  The unit tests drive the call ending and the stop. Only the real shell and the real node show whether a Delete of a site reaches the node's announce list and keys, which are kept in the node's own database
+  Setup:     As PT-S11-19b-1 with a folder announced and a name made and pointed at it; the second computer able to fetch the folder and resolve the name
+  Steps:     1. Start a provide for a second folder, close the tab the sheet is in, read what the call returns and whether a question is open. 2. Open the site's data in Orivon's site list and Delete it; read published when the site comes back, and ask the second computer for the first folder and the name over the next hour. 3. Import the same folder again (a clean one, so the scan raises no sheet of its own) and call provide
+  Expected:  Step 1: the call is unavailable, no question is open and nothing is announced. Step 2: the site has no kept folders or keys; the folder can no longer be fetched from this computer. Step 3: a new sheet is raised, because the yes went with the site
+  Failure:   A folder still fetched after the site is deleted: the node keeps announcing what no site holds. A name still resolving: the key outlives the site. Both are the real finding if seen, and each belongs in a fix with a spec: at the time of writing this is open, and Clear cached data removes the node's database and with it the keys and announced roots, which is a thing to say to the person
+  Evidence:  The values returned, the second computer's answers over the hour, the site's list after Delete, and the node's list of provided roots and keys
   Status:    open
 ````
 ### S11-08 The Models page: the person connects, orders and watches the models that answer LLM_0_1
@@ -6892,69 +6842,7 @@ PT-S11-31g-3  The bug report counts how log reads ended and holds no address, to
   Evidence:  The preview's logReads block and the search's output, on each system
   Status:    open
 ````
-### S11-13b A read is not made through a proxy on this computer or a local network, on every system, and a proxy on a public host still reads
 
-````
-PT-S11-13b-1  A read while the system's proxy is on this computer or the network is refused in words, with nothing sent to the proxy, on every system
-  Added:     2026-11-07, S11-13b, branch wip/int-S11-13b
-  Check:     That a read ends unavailable, in words that name the proxy as the cause, before any request, whenever the proxy the system gives for the address sits on this computer or a local network, however the proxy is set (by hand, by a script, by detection), and that the same read works as soon as the proxy is off
-  Why here:  The unit tests read the answer strings of one machine. Only each system's own proxy settings show the form of the answer the browser gets (a manual proxy, a script's list, the system's detection, a bypass list, an address with or without a port), and that the proxy's log stays empty
-  Setup:     A test build of this branch on Windows, macOS and Linux; a proxy that writes down every request (squid or tinyproxy) once on this computer and once on another computer of the local network; the system's proxy settings; a script file that answers PROXY for the proxy on the network followed by DIRECT; the page-reader integration installed and its answer given for the tester's public website
-  Steps:     1. With no proxy, read the tester's public website. 2. Set the system's proxy by hand to the proxy on this computer and read it again. 3. Set it by hand to the proxy on the network and read it again. 4. Set the system's proxy to the script and read it again. 5. Set the proxy to the proxy's name, which the tester's resolver answers with the network address, and read it again. 6. Open orivon://report and read the line for the website. 7. Turn the proxy off and read again
-  Expected:  Step 1: the page. Steps 2 to 5: unavailable with words that ask for a proxy outside this computer and the network, or none, in every case, and the proxy's log has no request for the website. Step 6: the reads are counted as proxy, and neither the proxy's address nor its port is anywhere in the report. Step 7: the page
-  Failure:   A page at steps 2 to 5, or a request for the website in the proxy's log: the answer of that system's proxy settings is in a form this build does not read (write down the string the browser reports). A refusal at step 1 or 7: the browser sees a proxy that is not there
-  Evidence:  The answer of each read, the proxy's log for each step, and the line of orivon://report, on each system
-  Status:    open
-````
-
-````
-PT-S11-13b-2  A proxy on a public host still reads, and a list with an inside proxy anywhere in it is refused, on every system
-  Added:     2026-11-07, S11-13b, branch wip/int-S11-13b
-  Check:     That a read through a proxy on a public host gives the page and is not refused for the proxy's address, that a script whose list holds a proxy on the network after one on a public host is refused, and that a whole browser on a tunnel is not refused for the front of the tunnel
-  Why here:  The e2e proxy sits on this computer, so it can only show the refusal. Only a proxy on a real public address shows the road that stays open, and only each system's own script engine and detection show the list the browser is given and the order of its entries
-  Setup:     A test build of this branch on Windows, macOS and Linux; a proxy on a public server the tester controls, writing down every request; a script file that answers the public proxy then DIRECT, and another that answers the public proxy then the proxy on the tester's network; the whole-browser tunnel set up as in Settings, Web3; the page-reader integration installed
-  Steps:     1. Set the system's proxy to the public proxy by hand and read the tester's public website. 2. Set it to the first script and read it. 3. Set it to the second script and read it. 4. Turn the proxy off, put the whole browser on the tunnel and read the website. 5. Read the website once more with the public proxy set and its name given an inside address by the tester's resolver
-  Expected:  Steps 1 and 2: the page, and the public proxy's log shows the request. Step 3: unavailable with the words about the proxy, and no request in either proxy's log. Step 4: the page, read through the tunnel. Step 5: unavailable with the words about the proxy
-  Failure:   A refusal at step 1, 2 or 4: the proxy of a public host or the tunnel's front is judged as the network's. A page at step 3 or 5: an entry or a name that leads inside is not judged
-  Evidence:  The answer of each read and both proxies' logs, on each system
-  Status:    open
-````
-### S11-26b The person sees and sets the daily budget of a metered group where it is granted and where it is held
-
-````
-PT-S11-26b-1  The number in the question is read, typed and kept by a person on each system, and what they type is what the site may spend
-  Added:     2026-11-06, S11-26b, branch wip/int-S11-26b
-  Check:     That a person who has not seen the question reads "Up to 200,000 tokens a day" as the most the site may spend of their model in a day, can change the number with the keyboard on each system (digits, a paste with a thousands separator, Enter, Tab away) and that the number left in the box when they press Allow is the one the site is held to
-  Why here:  The end-to-end test types into the box with the test driver's own events and reads the numbers. Only a real keyboard, an input method and a paste from another program on each system show whether the box takes what a person types, whether Enter in the box answers the question by mistake, and whether the words read as a limit on the person's own spending
-  Setup:     A test build of this branch (node scripts/build-e2e.mjs) on Windows, macOS and Linux, each with a fresh profile, the site of test/apps/integrations/meter-site/ served as meters.eth with its standard and its page installed, and a bare site on a loopback address whose page calls orivon.use('METER_0_1@meters.eth') on a button and has a Spend button that calls handle.spend({ report: 60, maxTokens: 60 }) and writes the answer or the error code and reason
-  Steps:     1. Press the button and, before touching the question, ask someone who has not seen it what the line with the box says. 2. Select the number, type 100 and press Enter, and look at whether the question is still open. 3. Paste 5,000,000,000 from a text editor into the box and press Tab. 4. Type abc and press Tab. 5. Switch the row off and look at the box. 6. Switch it on, type 100, press Tab and press Allow on this site. 7. Press Spend three times
-  Expected:  Step 1: they say the site may use up to that many tokens of the person's model each day. Step 2: the box shows 100 and the question is still open. Step 3: the box shows 1,000,000,000. Step 4: the box shows 1,000,000,000 again (the last number, not a blank). Step 5: the box is greyed. Step 6: the page gets a handle. Step 7: two answers, then limit with the reason budget
-  Failure:   A question that closes on Enter in the box: the keyboard answers it. A box that takes letters or an empty value into the budget: the panel does not bound what is typed. A third answer in step 7: the number the person typed was not the budget the site was held to. A reader who thinks the number is what the site has already used, or a price: the words do not say what the number limits
-  Evidence:  What the reader said in step 1, a screenshot of the question after step 2 and after step 5, and the three answers of step 7, on each system
-  Status:    open
-
-PT-S11-26b-2  The budget shown in Settings and on an integration's page is today's use against the budget main holds, and a number set there applies to the next call
-  Added:     2026-11-06, S11-26b, branch wip/int-S11-26b
-  Check:     That the Web3sites section of Settings and an integration's page on orivon://integrations show, for each metered group held, the day's use against the budget and the calls refused in words a person reads, that a number set with the box and Set is the budget from the next call on, and that a number outside the bounds cannot be sent
-  Why here:  The end-to-end test reads the same rows from the page's text. Only a person at a real window, at the display scale and with the keyboard of each system, can say whether the row is readable, whether Set can be reached and pressed, and whether the limit someone raised in Settings is what the site is then held to when they use it
-  Setup:     The setup of PT-S11-26b-1, with the bare site holding the spend group of METER_0_1@meters.eth with a daily budget of 100 and the page of an integration the person added that holds a metered group (a connection to an AI model that is used by the integration's own page, if the build has one)
-  Steps:     1. Press Spend three times on the bare site. 2. Open Settings, Web3sites, open the site's row and read the Daily limits. 3. Type 0 in the box and look at Set. 4. Type 1,000 and press Set. 5. Return to the site and press Spend. 6. Open orivon://integrations, the integration's page, and read its Daily limits in the same way. 7. Use the display at 200% scale (and the system's largest text) and read the row again
-  Expected:  Step 2: "120 of 100 tokens used today" and "1 call refused today for the limit". Step 3: Set is disabled and a line says the number must be a whole number from 1 to 1,000,000,000. Step 4: the row shows "120 of 1,000 tokens used today". Step 5: an answer. Step 6: the same kind of row for the integration, with its own use. Step 7: the words and the box are whole and Set can be reached by the keyboard
-  Failure:   A row that shows the old budget after Set: the page drew its own idea of the number and did not read it back from main. An error at step 5: the change is not what the next call is held to. A box cut off or Set out of reach at 200%: the row does not fit. A site that holds only the metered group and is not listed: its budget cannot be found
-  Evidence:  Screenshots of the row before and after Set on each system, once at 200% scale, and the answer of step 5
-  Status:    open
-
-PT-S11-26b-3  The report states how many budgets were set, by kind of holder, and never which holder or what number
-  Added:     2026-11-06, S11-26b, branch wip/int-S11-26b
-  Check:     That after budgets are set in a question and in Settings, the technical details of orivon://report state a count for each kind of holder that had one set, with no site address, no integration and no number of the budget in the preview
-  Why here:  The unit tests build the facts from a fake broker. Only a report assembled by a real profile, read as a person reads it before sending, shows that no address, name or budget reaches the text, and that a budget left at the default is not counted as a change
-  Setup:     The setup of PT-S11-26b-2, started with a fresh profile
-  Steps:     1. Allow the metered group on the bare site leaving the default and press Spend once. 2. Open orivon://report, make the technical details visible, and read the entry for the budgets the person set. 3. Set the budget of the same site to 1,000 in Settings, reload the report and read the entry. 4. Search the preview for the site's address, for meters.eth and for 1,000
-  Expected:  Step 2: no entry for the site's kind, or a count of 0. Step 3: a count of 1 for the kind site. Step 4: none of the three strings is found next to the count (1,000 may appear elsewhere as a number of another entry, and then it is not about this budget)
-  Failure:   A count of 1 after step 2: the default the browser chose was counted as a change the person made. An address, a name or the number 1,000 beside the count: the report names who set it or what it was set to
-  Evidence:  The text of the entry in steps 2 and 3, on each system
-  Status:    open
-````
 ### S11-21e A site publishes a kept folder to Swarm only after the check and the person's yes, the browser signs the feed that points at it, and a big upload outlives the call: the real node, the real network and a real batch
 
 ````
@@ -7045,6 +6933,139 @@ PT-S11-21e-7  The report holds counts only after real uploads and feeds
   Expected:  Step 1: swarmPublishing.uploads counts match the uploads of the session by how each ended, feedUpdates.done matches the updates, sheet counts the questions asked, the Not now, the Publish and the yes kept (remembered), keys shows the keys sealed by the secret store, and every other count is 0. Step 2: none of them is in the file
   Failure:   A count that does not match what was done: an outcome the counter does not see. Any of the searched strings in the file: the report carries what a site gave, which it must not
   Evidence:  The preview's swarmPublishing block and the search's output
+  Status:    open
+````
+### S11-13b A read is not made through a proxy on this computer or a local network, on every system, and a proxy on a public host still reads
+
+````
+PT-S11-13b-1  A read while the system's proxy is on this computer or the network is refused in words, with nothing sent to the proxy, on every system
+  Added:     2026-11-07, S11-13b, branch wip/int-S11-13b
+  Check:     That a read ends unavailable, in words that name the proxy as the cause, before any request, whenever the proxy the system gives for the address sits on this computer or a local network, however the proxy is set (by hand, by a script, by detection), and that the same read works as soon as the proxy is off
+  Why here:  The unit tests read the answer strings of one machine. Only each system's own proxy settings show the form of the answer the browser gets (a manual proxy, a script's list, the system's detection, a bypass list, an address with or without a port), and that the proxy's log stays empty
+  Setup:     A test build of this branch on Windows, macOS and Linux; a proxy that writes down every request (squid or tinyproxy) once on this computer and once on another computer of the local network; the system's proxy settings; a script file that answers PROXY for the proxy on the network followed by DIRECT; the page-reader integration installed and its answer given for the tester's public website
+  Steps:     1. With no proxy, read the tester's public website. 2. Set the system's proxy by hand to the proxy on this computer and read it again. 3. Set it by hand to the proxy on the network and read it again. 4. Set the system's proxy to the script and read it again. 5. Set the proxy to the proxy's name, which the tester's resolver answers with the network address, and read it again. 6. Open orivon://report and read the line for the website. 7. Turn the proxy off and read again
+  Expected:  Step 1: the page. Steps 2 to 5: unavailable with words that ask for a proxy outside this computer and the network, or none, in every case, and the proxy's log has no request for the website. Step 6: the reads are counted as proxy, and neither the proxy's address nor its port is anywhere in the report. Step 7: the page
+  Failure:   A page at steps 2 to 5, or a request for the website in the proxy's log: the answer of that system's proxy settings is in a form this build does not read (write down the string the browser reports). A refusal at step 1 or 7: the browser sees a proxy that is not there
+  Evidence:  The answer of each read, the proxy's log for each step, and the line of orivon://report, on each system
+  Status:    open
+````
+
+````
+PT-S11-13b-2  A proxy on a public host still reads, and a list with an inside proxy anywhere in it is refused, on every system
+  Added:     2026-11-07, S11-13b, branch wip/int-S11-13b
+  Check:     That a read through a proxy on a public host gives the page and is not refused for the proxy's address, that a script whose list holds a proxy on the network after one on a public host is refused, and that a whole browser on a tunnel is not refused for the front of the tunnel
+  Why here:  The e2e proxy sits on this computer, so it can only show the refusal. Only a proxy on a real public address shows the road that stays open, and only each system's own script engine and detection show the list the browser is given and the order of its entries
+  Setup:     A test build of this branch on Windows, macOS and Linux; a proxy on a public server the tester controls, writing down every request; a script file that answers the public proxy then DIRECT, and another that answers the public proxy then the proxy on the tester's network; the whole-browser tunnel set up as in Settings, Web3; the page-reader integration installed
+  Steps:     1. Set the system's proxy to the public proxy by hand and read the tester's public website. 2. Set it to the first script and read it. 3. Set it to the second script and read it. 4. Turn the proxy off, put the whole browser on the tunnel and read the website. 5. Read the website once more with the public proxy set and its name given an inside address by the tester's resolver
+  Expected:  Steps 1 and 2: the page, and the public proxy's log shows the request. Step 3: unavailable with the words about the proxy, and no request in either proxy's log. Step 4: the page, read through the tunnel. Step 5: unavailable with the words about the proxy
+  Failure:   A refusal at step 1, 2 or 4: the proxy of a public host or the tunnel's front is judged as the network's. A page at step 3 or 5: an entry or a name that leads inside is not judged
+  Evidence:  The answer of each read and both proxies' logs, on each system
+  Status:    open
+````
+### S11-26b The person sees and sets the daily budget of a metered group where it is granted and where it is held
+
+````
+PT-S11-26b-1  The number in the question is read, typed and kept by a person on each system, and what they type is what the site may spend
+  Added:     2026-11-06, S11-26b, branch wip/int-S11-26b
+  Check:     That a person who has not seen the question reads "Up to 200,000 tokens a day" as the most the site may spend of their model in a day, can change the number with the keyboard on each system (digits, a paste with a thousands separator, Enter, Tab away) and that the number left in the box when they press Allow is the one the site is held to
+  Why here:  The end-to-end test types into the box with the test driver's own events and reads the numbers. Only a real keyboard, an input method and a paste from another program on each system show whether the box takes what a person types, whether Enter in the box answers the question by mistake, and whether the words read as a limit on the person's own spending
+  Setup:     A test build of this branch (node scripts/build-e2e.mjs) on Windows, macOS and Linux, each with a fresh profile, the site of test/apps/integrations/meter-site/ served as meters.eth with its standard and its page installed, and a bare site on a loopback address whose page calls orivon.use('METER_0_1@meters.eth') on a button and has a Spend button that calls handle.spend({ report: 60, maxTokens: 60 }) and writes the answer or the error code and reason
+  Steps:     1. Press the button and, before touching the question, ask someone who has not seen it what the line with the box says. 2. Select the number, type 100 and press Enter, and look at whether the question is still open. 3. Paste 5,000,000,000 from a text editor into the box and press Tab. 4. Type abc and press Tab. 5. Switch the row off and look at the box. 6. Switch it on, type 100, press Tab and press Allow on this site. 7. Press Spend three times
+  Expected:  Step 1: they say the site may use up to that many tokens of the person's model each day. Step 2: the box shows 100 and the question is still open. Step 3: the box shows 1,000,000,000. Step 4: the box shows 1,000,000,000 again (the last number, not a blank). Step 5: the box is greyed. Step 6: the page gets a handle. Step 7: two answers, then limit with the reason budget
+  Failure:   A question that closes on Enter in the box: the keyboard answers it. A box that takes letters or an empty value into the budget: the panel does not bound what is typed. A third answer in step 7: the number the person typed was not the budget the site was held to. A reader who thinks the number is what the site has already used, or a price: the words do not say what the number limits
+  Evidence:  What the reader said in step 1, a screenshot of the question after step 2 and after step 5, and the three answers of step 7, on each system
+  Status:    open
+
+PT-S11-26b-2  The budget shown in Settings and on an integration's page is today's use against the budget main holds, and a number set there applies to the next call
+  Added:     2026-11-06, S11-26b, branch wip/int-S11-26b
+  Check:     That the Web3sites section of Settings and an integration's page on orivon://integrations show, for each metered group held, the day's use against the budget and the calls refused in words a person reads, that a number set with the box and Set is the budget from the next call on, and that a number outside the bounds cannot be sent
+  Why here:  The end-to-end test reads the same rows from the page's text. Only a person at a real window, at the display scale and with the keyboard of each system, can say whether the row is readable, whether Set can be reached and pressed, and whether the limit someone raised in Settings is what the site is then held to when they use it
+  Setup:     The setup of PT-S11-26b-1, with the bare site holding the spend group of METER_0_1@meters.eth with a daily budget of 100 and the page of an integration the person added that holds a metered group (a connection to an AI model that is used by the integration's own page, if the build has one)
+  Steps:     1. Press Spend three times on the bare site. 2. Open Settings, Web3sites, open the site's row and read the Daily limits. 3. Type 0 in the box and look at Set. 4. Type 1,000 and press Set. 5. Return to the site and press Spend. 6. Open orivon://integrations, the integration's page, and read its Daily limits in the same way. 7. Use the display at 200% scale (and the system's largest text) and read the row again
+  Expected:  Step 2: "120 of 100 tokens used today" and "1 call refused today for the limit". Step 3: Set is disabled and a line says the number must be a whole number from 1 to 1,000,000,000. Step 4: the row shows "120 of 1,000 tokens used today". Step 5: an answer. Step 6: the same kind of row for the integration, with its own use. Step 7: the words and the box are whole and Set can be reached by the keyboard
+  Failure:   A row that shows the old budget after Set: the page drew its own idea of the number and did not read it back from main. An error at step 5: the change is not what the next call is held to. A box cut off or Set out of reach at 200%: the row does not fit. A site that holds only the metered group and is not listed: its budget cannot be found
+  Evidence:  Screenshots of the row before and after Set on each system, once at 200% scale, and the answer of step 5
+  Status:    open
+
+PT-S11-26b-3  The report states how many budgets were set, by kind of holder, and never which holder or what number
+  Added:     2026-11-06, S11-26b, branch wip/int-S11-26b
+  Check:     That after budgets are set in a question and in Settings, the technical details of orivon://report state a count for each kind of holder that had one set, with no site address, no integration and no number of the budget in the preview
+  Why here:  The unit tests build the facts from a fake broker. Only a report assembled by a real profile, read as a person reads it before sending, shows that no address, name or budget reaches the text, and that a budget left at the default is not counted as a change
+  Setup:     The setup of PT-S11-26b-2, started with a fresh profile
+  Steps:     1. Allow the metered group on the bare site leaving the default and press Spend once. 2. Open orivon://report, make the technical details visible, and read the entry for the budgets the person set. 3. Set the budget of the same site to 1,000 in Settings, reload the report and read the entry. 4. Search the preview for the site's address, for meters.eth and for 1,000
+  Expected:  Step 2: no entry for the site's kind, or a count of 0. Step 3: a count of 1 for the kind site. Step 4: none of the three strings is found next to the count (1,000 may appear elsewhere as a number of another entry, and then it is not about this budget)
+  Failure:   A count of 1 after step 2: the default the browser chose was counted as a change the person made. An address, a name or the number 1,000 beside the count: the report names who set it or what it was set to
+  Evidence:  The text of the entry in steps 2 and 3, on each system
+  Status:    open
+````
+
+### S11-21f A person who runs their own Swarm node names it, checks it and publishes through it with their own storage, and the browser still signs the feeds: the real node, the real network and a real batch
+
+````
+PT-S11-21f-1  A site is published through the person's own Bee node under its own batch, and a second node that Orivon does not run reads it
+  Added:     2026-11-07, S11-21f, branch wip/int-S11-21f
+  Check:     That a real Bee node the person runs (on another computer of their home network, and on a public name over https) is named in Settings, Swarm storage, answers the check, takes a kept folder under a batch of its own after the sheet, and that the reference the call answers is the one a second node serves the same files under
+  Why here:  The end-to-end test names a stand-in that keeps what it is given the way the browser's reader expects. Only a real Bee shows that its /health, /stamps, /readiness and /bzz answers have the shapes the check and the read-back expect (the version strings, the batch fields, the tar collection headers), and only a second node shows the chunks left the person's node
+  Setup:     A test build of this branch (node scripts/build-e2e.mjs) on Linux, then Windows and macOS; a Bee node the tester runs on another computer of the same network with its API on a LAN address (and a second, behind a reverse proxy on a public name with a real certificate, restricted mode off), with a usable batch of at least 30 days bought on it (swarm-cli stamp buy); a page with the IPFS_0_2 and SWARM_0_2 groups that keeps a folder of three files (an index.html, a stylesheet, an image of about 200 kB) and logs the answers of upload(cid) and batches(); a second Swarm node or a public gateway
+  Steps:     1. Open Settings, Swarm storage and read the row "Publish through a node of your own". 2. Type the node's LAN address as numbers and press Check and keep, then press Your node. 3. Run the page, press Keep, then Publish; read the sheet and press Publish; watch Settings until the entry reads Published through your own node. 4. Open the logged reference in the second node. 5. Press batches() on the page. 6. Repeat steps 2 to 4 with the public name
+  Expected:  Step 1: "No node of yours is named. Orivon's own node publishes." and Your node dimmed. Step 2: "Your node answered as a Swarm node." and Your node pressed. Step 3: the sheet names the node's address in its sentence and keeps its four lines (Folder, Upload with the node's batch, Stays, "It cannot be taken back"); the entry reads Uploading, then Published through your own node; the page logs ok with a 64-character reference. Step 4: the index page opens and the stylesheet and the image load. Step 5: the node's batches with their room and days left, not the browser's own node's. Step 6: the same, the public name's request going by the person's route
+  Failure:   A "not as a Swarm node" for a real Bee: the check's shape is stricter than a real node's answers (read the version strings in /health). A sheet with only three lines or without "cannot be taken back": the panel's four-line limit dropped one. The batch of the browser's own node on the sheet: the call went to the wrong node. An upload that ends as failed with the words about the folder not being the one that was sent: the read-back found the node holding something else (read the node's logs, and whether the node was still syncing). A reference the second node cannot find after ten minutes: the chunks stayed on the person's node or its batch is not yet usable
+  Evidence:  The row in each state, the sheet, Settings during and after, the page's log, the second node's page, the node's own request log
+  Status:    open
+
+PT-S11-21f-2  A node in restricted mode is asked for its token, takes the right one, and the token is sealed by the system's keyring and nowhere else
+  Added:     2026-11-07, S11-21f, branch wip/int-S11-21f
+  Check:     That a Bee node started with its restricted mode on is refused in words without a token and with a wrong one, is kept with the right one, that the token reaches the node as the Authorization header and nowhere else, and that it is not in the profile folder in clear, in any log, in orivon://report or in the page
+  Why here:  The end-to-end test seals the token with the test build's file vault and reads the profile for the fixture's token. Only each system's real keyring shows the token is sealed and still there after a restart, and only a real restricted node shows what its 401 and 403 answers look like
+  Setup:     The Bee node of PT-S11-21f-1 started with --restricted and a token set the tester knows (a string they can search for); a test build on Windows, macOS and Linux with a real keyring (not a build run with the keyring switched off)
+  Steps:     1. Name the node with no token and press Check and keep; then with a wrong token. 2. Name it with the right token. 3. Close Orivon and open it again; read the row; press Check and keep with the token box empty. 4. Search the profile folder, the log files Orivon writes, and the text of orivon://report with its technical details visible for the token. 5. Press Forget this node and search the keyring (Credential Manager, Keychain Access, secret-tool) for an entry for the node's token. 6. Name a different node with the box empty and look at whether the first node's token is sent to it (the second node's request log)
+  Expected:  Step 1: the words say the node asked for a token it did not get, or refused the one given, and nothing is kept. Step 2: "Your node answered as a Swarm node." and the row says a token is kept and is not shown again. Step 3: the row still says a token is kept; the check with an empty box passes. Step 4: the token is found nowhere. Step 5: no entry is left. Step 6: the second node's log holds no Authorization header
+  Failure:   The token found in a file or the report: it was written in clear. An entry left in the keyring after Forget: the vault was not cleared. A token at the second node: the token of the old node was kept for the new address
+  Evidence:  The row after each step, the search results, the keyring listing, both nodes' request logs
+  Status:    open
+
+PT-S11-21f-3  A feed made through one node is updated through the other, signed by the browser's key, and a second node resolves it
+  Added:     2026-11-07, S11-21f, branch wip/int-S11-21f
+  Check:     That feedCreate and feedUpdate through the person's node post a single-owner chunk signed by the key the browser holds to that node's /soc, that the same feed (the same owner and topic) can then be updated through the browser's own node, and that a second node resolves the newest reference
+  Why here:  The end-to-end test checks the signature with our own reader of single-owner chunks against a stand-in /soc. Only the real Bee and another implementation of the network show that the node accepts the update (its batch, the id, the payload chunk) and that a reader that is not ours finds it, and only the real browser's own node shows that a feed started on one node is continued on the other
+  Setup:     The setup of PT-S11-21f-1 with Your node chosen, a second small folder, and the browser's own node with storage bought on it (PT-S11-21d-1)
+  Steps:     1. Press Make feed with the label home and then Update with the reference of the first folder; note the owner address the page logs. 2. Ask the second node for that owner and topic. 3. In Settings press Orivon's own node, then press Update with the reference of the second folder. 4. Ask the second node again. 5. List the person's node's keystore for any key that is not its own and look at the owner address against the node's wallet address
+  Expected:  Step 1: ok twice, and the owner address is 40 hexadecimal characters that is not the node's wallet address. Step 2: the first reference. Step 3: ok, with the next index. Step 4: the second reference, within a minute. Step 5: only the node's own keys
+  Failure:   The node's wallet as the owner: the node signed. A second node that answers the first reference after ten minutes: the update was written under the wrong index (read the report's indexes counts). An unavailable at step 3: the feed was believed to belong to one node
+  Evidence:  The page's log, the second node's answers, the report's swarmPublishing block, the keystore listing
+  Status:    open
+
+PT-S11-21f-4  A node on the home network is asked directly even when the whole browser is on a tunnel, a name inside is refused, and a page cannot reach the node on any system
+  Added:     2026-11-07, S11-21f, branch wip/int-S11-21f
+  Check:     That with the whole browser on a tunnel the check, the readiness probe and an upload to a LAN address go straight to the node and not through the tunnel, that a public name goes through the tunnel and is not looked up here, that a name the tester's resolver gives an inside address is refused with the words about it, and that a page cannot reach the node's port by its address, by localhost or by an IPv4-mapped spelling
+  Why here:  The end-to-end test runs every node on loopback and cannot tell the person's route from the direct one. Only a real tunnel and a real home network show which road each request takes, and only each system's own network stack shows the spellings a page can use to reach a node on this computer
+  Setup:     The setup of PT-S11-21f-1 plus a tunnel set up as in Settings, Tunnels and the whole browser put on it; a resolver the tester controls that answers the public name once with a public address and once with 192.168.1.1; a Bee node also on this computer (loopback); a bare page served from a public name that tries fetch() to the node's address, to http://localhost:<port> and to http://[::ffff:127.0.0.1]:<port>
+  Steps:     1. With the whole browser on the tunnel, name the LAN node and press Check and keep, then publish a small folder through it; read the tunnel's log and the node's request log. 2. Name the public name; read the same logs. 3. Change the resolver's answer to the inside address and press Check and keep again, and publish. 4. Name the node on this computer and run the bare page's three fetches; read the node's request log. 5. Open the same page from another computer of the network and try the LAN node's address
+  Expected:  Step 1: ok; the node's log shows the requests and the tunnel's log shows none for the node. Step 2: ok; the tunnel's log shows the requests. Step 3: the check says the name leads to an address on this computer or a home network and asks for the address as numbers; the publish says the same and the node's log shows nothing. Step 4: all three fetches fail and the node's log shows nothing from the page. Step 5: the page on the other computer reaches the node (it is its own network's business), and Orivon on this computer does not send the page's request on
+  Failure:   The tunnel's log showing the LAN node: the road was chosen by the setting, not by the address. A request for the node in the node's log after step 3: a name that changed its answer was trusted from memory (the memory lasts thirty seconds). A fetch that succeeds at step 4: the page gate does not cover that spelling
+  Evidence:  Both logs at each step, the page's three answers, the words shown at step 3
+  Status:    open
+
+PT-S11-21f-5  The report says which node publishes and how uploads and feed updates ended, and never the node's address, a token, a reference or a batch id
+  Added:     2026-11-07, S11-21f, branch wip/int-S11-21f
+  Check:     That after the steps of PT-S11-21f-1 to PT-S11-21f-3 the technical details of orivon://report state which node publishes, the outcome of the last check of the node, and counts of uploads, feed makings and feed updates by node and outcome, and that the preview holds no address of the node, no token, no content id, no reference and no batch id
+  Why here:  The unit tests build the facts from a fake reading. Only a report assembled by a real profile after real uploads, read as a person reads it before sending, shows that nothing the real node answered reaches the text
+  Setup:     The same build and profile after PT-S11-21f-1 to PT-S11-21f-3, with a second profile that has never named a node
+  Steps:     1. Open orivon://report, make the technical details visible and read the swarmPublishing block. 2. Search the preview for the node's address, the token, the reference the page logged, the batch id and the folder's content id. 3. Open the report in the second profile and read the block
+  Expected:  Step 1: ownNode names the chosen node, the last check as ok, and counts such as uploads done 1 and feedUpdates done 2 (one through each node, counted by node); no field holds an address. Step 2: none is found. Step 3: ownNode names Orivon's own node, no check, and zeros
+  Failure:   Any of the strings in step 2 in the text: the counts carry what they must not. A zero where a done upload is expected: the call was counted under the other node
+  Evidence:  The text of the block in both profiles and the search results
+  Status:    open
+
+PT-S11-21f-6  The row and the sheet are usable with the keyboard, at 200% scale and with a password manager on, on each system
+  Added:     2026-11-07, S11-21f, branch wip/int-S11-21f
+  Check:     That a person can name the node, type the token, press Check and keep and choose the node with the keyboard alone, that the row and the sheet are whole at 200% scale and with the largest system text, and that the token box is not offered to a password manager or saved by Orivon's own
+  Why here:  The end-to-end test drives the controls by selector. Only a person at a real window with each system's keyboard, scaling and password manager can say whether the controls can be reached in order, whether the state line is read by the screen reader, and whether a box typed as a password is offered for saving
+  Setup:     A test build on Windows, macOS and Linux; the display at 200% scale; the system's screen reader on; the browser's own password manager on and a system-level one installed
+  Steps:     1. Reach the row with Tab from the top of Settings, Swarm storage, and name a node, type its token and press Enter. 2. Move on with Tab to Your node and press Space. 3. Read the row and the sheet at 200% scale. 4. Look for any offer to save the token. 5. Listen to the state line and the problem line with the screen reader as they change
+  Expected:  Steps 1 and 2: every control is reached in the order shown and Enter in either box checks the node. Step 3: the row and the sheet are whole and nothing is cut off. Step 4: no offer to save. Step 5: each change is read once
+  Failure:   A control reached out of order or not at all: the row is not a group of ordinary controls. A save offer: the box is not marked as not to be remembered. A state line read twice or not at all: its live region is wrong
+  Evidence:  A screen recording or screenshots at each step on each system, and what the screen reader said
   Status:    open
 ````
 ### S11-19c A published site keeps its name when the cache is cleared, and its keys are sealed under a secret the system's secret store keeps
@@ -7194,5 +7215,58 @@ PT-S11-27-3  The refusals a real plan and a real service give reach a site as th
   Expected:  Steps 1 to 3: the code unavailable and the words "no provider can answer this call now", nothing else in the error. Step 4: each line says what the person has to do (usage limit reached, needs sign-in, needs a new key) in the browser's own words
   Failure:   Any other word in a site's error, above all a name of a service, a plan, "Claude" or the program's own text: that failure was not read as one of the kinds, and its text passed through (write down the text). A different code: a failure was read as an invalid request or a denial. A page on the Models page that does not name the cause: the connection's condition was not set
   Evidence:  The three errors, and the Models page after each step
+  Status:    open
+````
+### S11-11 The AI agent that comes with the browser works a task in steps within a budget, and the person can stop it, pause it and add words to it
+
+````
+PT-S11-11-1  The task card and the controls read plainly, are reachable by keyboard and by screen reader, and fit the narrowest panel, on Windows and macOS
+  Added:     2026-11-07, S11-11, branch wip/int-S11-11
+  Check:     That the card the panel draws for a task (its heading, its steps, the call a step asked for and the tokens used) and the controls Add to the task, Pause, Resume and Stop are legible in light and dark at the side panel's narrowest width and with the system's largest text, that Tab reaches each control in a sensible order with a visible ring, and that a screen reader announces a step as it is taken
+  Why here:  The end-to-end spec and the visual states read the card from the page and compare pixels of one machine, with a scripted model. Only a person with the real fonts, the real text scaling and a screen reader on each system judges that the card is legible, that nothing is cut, and that the reading order makes sense
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile, a real AI model added under Integrations, AI agents turned on, the model allowed in the agent's first question, the system's largest text size and its screen reader on
+  Steps:     1. Open the agent's panel, widen nothing, and ask for a long answer, then write words in the box while it streams and press Add to the task. 2. Read the card in light, then in dark. 3. Press Tab from the address bar through the panel while a task is under way, then after it ended. 4. Ask again and press Pause while the answer streams, read the panel, then press Resume. 5. Read the card with the screen reader. 6. Press Stop during a second answer and read the card
+  Expected:  Step 2: a heading that says how many steps were taken, a line of tokens, "Step 1" with the words written and a line "You added" with the person's words, nothing cut at a side, the bar at the card's left edge in a colour that reads as working, then as finished. Step 3: the focus visits Conversations, New, the text box, Add to the task, Pause (Resume when paused) and Stop, each with a visible ring, and Send after the task ended. Step 4: Pause turns into Resume once pressed, the answer under way is finished, and no "Waiting for your AI model" line is shown while it is paused. Step 5: the heading and each step are read in order, and a new step is announced when it is taken. Step 6: the card reads "Stopped after" a number of steps and the words written so far stay, marked as stopped
+  Failure:   A card or a button cut at the narrowest width, or text too faint to read in one scheme: the layout or the colours need work. A control the keyboard cannot reach: the panel is not usable without a mouse. A step the screen reader does not announce: the live region does not hold the card
+  Evidence:  Screenshots of steps 2, 4 and 6 in light and dark on each system, and the screen reader's reading of step 5
+  Status:    open
+````
+
+````
+PT-S11-11-2  With a real model, words added to a task are read at its next step, and Stop ends the request at the provider and keeps the conversation, on Windows and macOS
+  Added:     2026-11-07, S11-11, branch wip/int-S11-11
+  Check:     That words added while a real provider is writing an answer are read after that answer, as a second step, and answered, with the card showing them as the person's; that Stop during an answer ends the request at the provider (its own usage page or a local server's log shows it ended where Stop was pressed) and keeps what was written and the earlier messages; and that the next message is answered normally
+  Why here:  The end-to-end spec uses a scripted model that waits on a timer. Only a real provider shows that the next request carries the added words and the answer before them, in an order the provider accepts, and that a withdrawn stream is closed at the provider
+  Setup:     The profile of PT-S11-11-1 and a real provider that streams, with a way to see its requests (its usage page or a local server's log)
+  Steps:     1. Write "Tell me a story of about eight hundred words about a lighthouse" and send it. 2. While it streams, write "Make the keeper a woman" in the box and press Add to the task. 3. Read the panel until the agent is done. 4. Write "Now a long poem about the sea" and send it, and press Stop after a few lines. 5. Read the panel and the provider's log. 6. Write "Thanks" and send it
+  Expected:  Step 2: the card shows that one of your messages will be read at the next step. Step 3: the story finishes, then a second answer follows that takes the keeper as a woman; the card lists two steps with "You added" between them. Step 5: the poem stops growing at once and reads as stopped, the card says the task was stopped, the story and its second answer are still there, and the provider's log shows the request ended. Step 6: a normal answer
+  Failure:   A second answer that ignores the added words: the steer did not reach the next request. A request the provider rejects after the steer: the order of the messages is not one the provider accepts. A provider that finishes the poem after Stop: the request was not closed. A conversation emptied by Stop: the conversation was not kept
+  Evidence:  Screenshots of steps 3 and 5 and the provider's log lines for the requests, on each system
+  Status:    open
+````
+
+````
+PT-S11-11-3  The tokens a task's card shows equal what the model connection counted for its requests, on Windows and macOS
+  Added:     2026-11-07, S11-11, branch wip/int-S11-11
+  Check:     That the figure on the card of a task of two steps, "N of 100,000 tokens", is the sum of the input and output tokens the connection's own counters give for the same two requests, so the task's count and the browser's meter never disagree
+  Why here:  The end-to-end spec uses a scripted model whose usage is a count of characters. Only a real provider reports real input and output figures, and only the report shows what the router counted for them
+  Setup:     The profile of PT-S11-11-2, with the report's counters for the model connection read before the test
+  Steps:     1. Open orivon://report and note the model connection's calls, inputTokens and outputTokens. 2. In the panel write "Describe a tree in one line" and, while it streams, add "and one line about a rock". 3. Read the card's tokens when the agent is done. 4. Open orivon://report again and read the three counters
+  Expected:  Step 3: a card with two steps and a figure of tokens. Step 4: calls has grown by two, and the sum of the growth of inputTokens and outputTokens is the figure on the card
+  Failure:   A card figure smaller than the growth: a step's usage was not counted, or only its output was. A figure larger than the growth: the card counted something the router did not
+  Evidence:  The three counters before and after, and the card's figure, on each system
+  Status:    open
+````
+
+````
+PT-S11-11-4  A crash or a quit during a task shows the task as stopped when the agent starts again, and nothing asks the model by itself, on Windows and macOS
+  Added:     2026-11-07, S11-11, branch wip/int-S11-11
+  Check:     That after the browser is killed (the task manager, Activity Monitor) while a task writes, and after it is quit from its menu while a task is paused, opening the agent's panel shows the conversation with the task stopped and the steps it took, the provider's usage page shows no request after the restart, and the report counts the tasks by how they ended and none as running
+  Why here:  The end-to-end spec kills the process tree on Linux. Only each system's own way of ending a process and of quitting shows that a task is never left reading as running, and that nothing is asked again without the person
+  Setup:     The profile of PT-S11-11-2 and the provider's usage page
+  Steps:     1. Ask for a long answer, and while it streams end the browser from the task manager or Activity Monitor. 2. Start the browser, open the agent's panel and open the conversation. 3. Ask for a long answer, press Pause once the first lines are written, then quit the browser from its menu. 4. Start it, open the panel and the conversation. 5. Wait two minutes and look at the provider's usage page. 6. Open orivon://report, save it and search the file for the words you wrote
+  Expected:  Steps 2 and 4: the card of each task reads "Stopped" with a number of steps, the agent takes a new message, and the words written before step 1 are there, marked as stopped, if they were saved. Step 5: no request after the restart. Step 6: the report states the tasks by how they ended and holds none of your words
+  Failure:   A card that reads Working or Paused after a restart: the open task was not settled. A request at the provider after the restart: something took the task up again. A word of yours in the report: a count carries content
+  Evidence:  Screenshots of steps 2 and 4, the provider's usage page and the search's output, on each system
   Status:    open
 ````

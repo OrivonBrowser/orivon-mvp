@@ -13,7 +13,7 @@ import type { QuestionResult, QuestionSpec } from '../../shell/question/question
 import { createFeedKeys } from '../feed-keys.js'
 import type { FeedKeys, FeedVault } from '../feed-keys.js'
 import type { NodeApi, Posted, PostedReference, UploadRequest } from '../node-api.js'
-import type { PublishCall, PublisherDeps } from '../ports.js'
+import type { NodeKind, PublishCall, PublisherDeps } from '../ports.js'
 import { createSwarmPublisher } from '../publisher.js'
 import { SwarmPublishStats } from '../stats.js'
 import { UploadJobs } from '../uploads.js'
@@ -26,6 +26,8 @@ export const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
 export const OTHER_CID = 'bafkreibm6jg3ux5qumhcn2b3flc3tyu6dmlb4xa7u5bf44yegnrjhc4yeq'
 export const SITE = 'code:https://garden.example'
 export const DAY = 86_400
+/** How the node the person named is shown on the sheet. */
+export const OWN_SHOWN = 'http://192.168.1.20:1633'
 
 export const stamp = (over: Partial<Stamp> = {}): Stamp => ({ batchId: BATCH, usable: true, propagating: false, exists: true, depth: 20, bucketDepth: 16, utilization: 0, ttlSeconds: 41 * DAY, ...over })
 
@@ -61,6 +63,8 @@ export interface FakeNode extends NodeApi {
   readonly manifests: Array<{ readonly owner: string, readonly topic: string, readonly batchId: string }>
   stampsNow: Stamp[]
   stampsOk: boolean
+  /** Why the next listing fails when `stampsOk` is false: a node that refuses the token says so. */
+  stampsBecause: 'unauthorized' | undefined
   /** How the next upload ends; the default is a reference. A promise the test settles holds the upload open. */
   uploadAnswer: () => Promise<PostedReference>
   updateAnswer: () => Promise<Posted>
@@ -78,13 +82,14 @@ export function fakeNode (): FakeNode {
     manifests: [],
     stampsNow: [stamp()],
     stampsOk: true,
+    stampsBecause: undefined,
     held: new Set(),
     existsThrows: false,
     hint: undefined,
     uploadAnswer: async () => ({ ok: true, reference: REFERENCE }),
     updateAnswer: async () => ({ ok: true }),
     manifestAnswer: async () => ({ ok: true, reference: 'aa'.repeat(32) }),
-    async stamps () { return node.stampsOk ? { ok: true, stamps: node.stampsNow } : { ok: false } },
+    async stamps () { return node.stampsOk ? { ok: true, stamps: node.stampsNow } : { ok: false, ...(node.stampsBecause === undefined ? {} : { because: node.stampsBecause }) } },
     async upload (request) { node.uploads.push(request); return await node.uploadAnswer() },
     async postUpdate (update, batchId) {
       node.updates.push({ update, batchId })
@@ -105,6 +110,8 @@ export function fakeNode (): FakeNode {
 export interface Kit {
   readonly publisher: ReturnType<typeof createSwarmPublisher>
   readonly node: FakeNode
+  /** The node the person named: reached only while `chosen` is `'own'` and `ownNamed` is set. */
+  readonly ownNode: FakeNode
   readonly feeds: FeedKeys
   readonly vault: FeedVault
   readonly yes: YesBook
@@ -121,6 +128,9 @@ export interface Kit {
   kept: Set<string>
   tree: Tree
   nodeWords: string | undefined
+  chosen: NodeKind
+  ownNamed: boolean
+  ownWords: string | undefined
   retirements: number
   askBefore: boolean
 }
@@ -129,31 +139,38 @@ export interface KitOptions {
   readonly vault?: FeedVault
   readonly yes?: YesBook
   readonly node?: FakeNode
+  readonly ownNode?: FakeNode
 }
 
 export function kit (options: KitOptions = {}): Kit {
   const node = options.node ?? fakeNode()
+  const ownNode = options.ownNode ?? fakeNode()
   const vault = options.vault ?? createCredentialVault({ path: '/nonexistent/never-written.json', storage: createFakeKeyring() })
   const feeds = createFeedKeys(vault)
   const yes = options.yes ?? new YesBook()
   const clock = { now: 1_700_000_000_000 }
-  const stats = new SwarmPublishStats()
+  const stats = new SwarmPublishStats(() => {}, () => state.chosen)
   const jobs = new UploadJobs({ now: () => clock.now })
   const state: Kit = {
     publisher: undefined as unknown as Kit['publisher'],
-    node, feeds, vault, yes, jobs, stats, asked: [], checked: [], clock,
+    node, ownNode, feeds, vault, yes, jobs, stats, asked: [], checked: [], clock,
     answer: PUBLISH,
     verdict: { ok: true, via: 'clean', warnings: [] } as PublishVerdict,
     checkThrows: false,
     kept: new Set([CID]),
     tree: SITE_TREE,
     nodeWords: undefined,
+    chosen: 'builtin',
+    ownNamed: true,
+    ownWords: undefined,
     retirements: 0,
     askBefore: true
   }
   const deps: PublisherDeps = {
     node,
     nodeReady: async () => state.nodeWords,
+    chosen: () => state.chosen,
+    own: () => state.ownNamed ? { node: ownNode, ready: async () => state.ownWords, shown: OWN_SHOWN } : undefined,
     keeps: async (_call, cid) => state.kept.has(cid),
     sourceOf: () => treeSource(state.tree),
     check: async (_caller, cid) => {

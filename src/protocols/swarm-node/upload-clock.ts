@@ -44,7 +44,7 @@ export function pausedWords (): string {
   return 'Paused while the network gives credit back before it takes more. A large folder can wait a few minutes. Nothing is lost, and the upload carries on by itself.'
 }
 
-export type FailedBecause = 'no-peer' | 'ceiling' | 'refused' | 'too-big' | 'unreachable'
+export type FailedBecause = 'no-peer' | 'ceiling' | 'refused' | 'too-big' | 'unreachable' | 'unauthorized' | 'unverified'
 
 export function failedWords (because: FailedBecause): string {
   switch (because) {
@@ -53,5 +53,7 @@ export function failedWords (because: FailedBecause): string {
     case 'refused': return 'The node refused the upload: the storage cannot take it. Open Settings, Swarm storage to see the batch.'
     case 'too-big': return 'The node cannot list this many files side by side in its index, so nothing was uploaded. Put the files in folders and try again.'
     case 'unreachable': return 'Orivon\'s Swarm node did not answer. Check Settings, Swarm storage, then try again.'
+    case 'unauthorized': return 'The node refused the request. Check Settings, Swarm storage, then try again.'
+    case 'unverified': return 'The node answered, but what it holds under that reference is not the folder that was sent, so Orivon did not accept it.'
   }
 }
