@@ -2,7 +2,8 @@
 import type { IntegrationType, StandardCode } from '../../contracts/index.js'
 import type { LegRefusal } from '../../payments/declared-legs.js'
 import type { ModuleKind } from '../../standards/module-format.js'
-import type { UnreadHold } from './entry-codec.js'
+import { SET_ASIDE_WAY, keptBundleWords } from './kept-words.js'
+import type { KeptBundleKind } from './kept-words.js'
 
 export type RefusalCode =
   | 'private-window'
@@ -85,25 +86,25 @@ export const privateWindow = (): Refusal =>
 export const unreadable = (origin: string, reason: string): Refusal =>
   refusal('unreadable', `Orivon could not read what ${origin} offers: ${reason}`)
 
-export const unreadableEntry = (name: string): Refusal =>
-  refusal('unreadable-entry', `This version of Orivon cannot read the entry it holds for ${name}, so it leaves that entry as it is and does not add ${name} again. The entry stays until a version of Orivon that can read it changes it.`)
+export const unreadableEntry = (name: string, setAside = false): Refusal =>
+  refusal('unreadable-entry', `This version of Orivon cannot read the entry it holds for ${name}, so it leaves that entry as it is and does not add ${name} again. ${setAside ? `A version of Orivon that can read it may change it. Otherwise ${SET_ASIDE_WAY}.` : 'The entry stays until a version of Orivon that can read it changes it.'}`)
 
 /** The same entry, for an update of the integration: it is left at the declaration the person accepted. */
-export const updateUnreadableEntry = (name: string): Refusal =>
-  refusal('update-unreadable-entry', `This version of Orivon cannot read the entry it holds for ${name}, so it leaves that entry as it is and does not update ${name}. The entry stays until a version of Orivon that can read it changes it.`)
+export const updateUnreadableEntry = (name: string, setAside = false): Refusal =>
+  refusal('update-unreadable-entry', `This version of Orivon cannot read the entry it holds for ${name}, so it leaves that entry as it is and does not update ${name}. ${setAside ? `A version of Orivon that can read it may change it. Otherwise ${SET_ASIDE_WAY}.` : 'The entry stays until a version of Orivon that can read it changes it.'}`)
 
 /** An entry that is readable but stands past the most this version reads: it acts for nothing, and is read again once the browser holds fewer. */
 export const entryPastCap = (name: string): Refusal =>
   refusal('entry-past-cap', `Orivon keeps an older entry for ${name} that is past the most this version reads, so it leaves that entry as it is and does not add or update ${name}. The entry is read again at a start after the browser holds fewer integrations.`)
 
 /** What an id held by an entry this build does not act on is refused with: the reason the entry is not acted on, said as it is. */
-export function heldEntryRefusal (held: { readonly holdsPastCapId: (id: string) => boolean }, id: string, name: string): Refusal {
-  return held.holdsPastCapId(id) ? entryPastCap(name) : unreadableEntry(name)
+export function heldEntryRefusal (held: { readonly holdsPastCapId: (id: string) => boolean, readonly keptHoldsAlone?: (id: string) => boolean }, id: string, name: string): Refusal {
+  return held.holdsPastCapId(id) ? entryPastCap(name) : unreadableEntry(name, held.keptHoldsAlone?.(id) === true)
 }
 
 /** What an update is refused with when an entry this build does not act on holds the id; `entryPastCap` already says it of an add or an update. */
-export function heldUpdateRefusal (held: { readonly holdsPastCapId: (id: string) => boolean }, id: string, name: string): Refusal {
-  return held.holdsPastCapId(id) ? entryPastCap(name) : updateUnreadableEntry(name)
+export function heldUpdateRefusal (held: { readonly holdsPastCapId: (id: string) => boolean, readonly keptHoldsAlone?: (id: string) => boolean }, id: string, name: string): Refusal {
+  return held.holdsPastCapId(id) ? entryPastCap(name) : updateUnreadableEntry(name, held.keptHoldsAlone?.(id) === true)
 }
 
 export const tooManyRows = (name: string): Refusal =>
@@ -113,11 +114,8 @@ export const tooManyRows = (name: string): Refusal =>
 export const updateTooManyRows = (name: string): Refusal =>
   refusal('update-too-many-rows', `This browser holds as many integrations as Orivon keeps, and the new version of ${name} adds entries, so it does not update ${name}.`)
 
-/** `hold` is how the records that run from the files hold them: one this build cannot read, or only readable ones past the most it reads. */
-export const keptBundle = (origin: string, hold: UnreadHold = 'unreadable'): Refusal =>
-  refusal('kept-bundle', hold === 'past-cap'
-    ? `An older integration of ${origin} that is past the most this version reads runs another version of the site's files, so this version leaves the files as they are. They change at a start after the browser holds fewer integrations.`
-    : `An integration of ${origin} that this version of Orivon cannot read runs another version of the site's files, so this version leaves the files as they are. They change once a version of Orivon that can read it is installed.`)
+export const keptBundle = (origin: string, kind: KeptBundleKind): Refusal =>
+  refusal('kept-bundle', keptBundleWords(origin, kind))
 
 /** `words` are `blockedWords`: what Orivon cannot use, what that stops and the way out. */
 export const listUnreadable = (words: string): Refusal =>

@@ -12,14 +12,18 @@ import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { EMPTY_REVOCATIONS, indexRevocations } from '../../integrations/revocations.js'
 import type { RevocationList, RevocationSubject } from '../../integrations/revocations.js'
 import { leavesRevokedRowRunning, revocationReasonOf, turnOffRevoked } from '../../integrations/revoked-rows.js'
-import { blockedItem, noteBlocked } from './blocked-lists.js'
+import { noteBlocked } from './blocked-lists.js'
 import type { BlockedFile, BlockedItem } from './blocked-lists.js'
 import type { BuiltInChoice, UnreadHold } from './entry-codec.js'
 import { GrantStore } from './grant-store.js'
+import type { SetAsideCopy } from './kept-grants.js'
+import { keptMethods } from './kept-service.js'
+import type { KeptSiteAll } from './kept-rows.js'
 import { choiceKey, choicesToKeep, privateView, repaired, withBuiltIns } from './registry-assembly.js'
 import { RegistryStore, isKept } from './registry-store.js'
-import { setAsideList } from './set-aside-list.js'
-import type { SetAsideResult } from './set-aside-list.js'
+import { NewListDesk } from './new-list-desk.js'
+import type { NewListResult } from './new-list-desk.js'
+import type { SetAsideFile } from './set-aside-list.js'
 import { GRANTS_FILE, INTEGRATIONS_DIR } from './stored-file.js'
 import type { Log } from './stored-file.js'
 import { noteRefusedAdd } from './unread-problems.js'
@@ -33,6 +37,46 @@ export type ChangeRefusal = RegistryRefusal | 'private-session' | 'not-saved' | 
 export type ChangeResult =
   | { readonly ok: true, readonly entries: readonly IntegrationEntry[], readonly replaced?: IntegrationEntry | undefined }
   | { readonly ok: false, readonly reason: ChangeRefusal }
+
+/**
+ * What records this build cannot read hold of a site. `records` counts the rows of installed.json and the records of grants.json that a set-aside for the site takes, `rows` the rows among
+ * them. `stays` says that something a set-aside leaves alone holds the site too: a row or a record past the cap, one that names no site, or a list this build cannot use. `bundle` says
+ * whether a record says it runs from a bundle of the site's files.
+ */
+export interface KeptHold {
+  readonly records: number
+  readonly rows: number
+  readonly stays: boolean
+  readonly bundle: boolean
+}
+
+/**
+ * What setting aside the records kept for a site frees, worked out before the file is written: the principals the records name that nothing else holds, the
+ * sites a record that names no principal is set aside for (every integration principal of such a site that `stillHeld` does not hold is freed), and what
+ * still holds a principal once the records are gone: an installed row, or a kept row or record that is not set aside with them.
+ */
+export interface Freed {
+  readonly principals: readonly Principal[]
+  readonly sites: readonly string[]
+  /** Whether the records set aside name no site, and so held every integration of every site: each one something has recorded that `stillHeld` does not hold is freed. */
+  readonly everySite: boolean
+  readonly stillHeld: (principal: Principal) => boolean
+}
+
+/** What a caller does around the write of a set-aside: `freeing` before the file is written (it may throw, and then nothing is set aside), `freed` after, in the same turn. */
+export interface SetAsideAround {
+  readonly freeing?: (freed: Freed) => void
+  readonly freed?: (freed: Freed) => void
+}
+
+/**
+ * What a set-aside answers. `list-unreadable` is a file of the registry that cannot be used while a row is kept for the site, refused before anything was copied or taken back.
+ * `half-set-aside` is the rows of installed.json set aside, with their copy, and records that could not be written and rows that could not be put back: the records are as they were.
+ */
+export type SetAsideResult =
+  | { readonly ok: true, readonly records: number, readonly copy: string, readonly copies: readonly string[], readonly freed: Freed, readonly leftover?: string }
+  | { readonly ok: false, readonly reason: 'private-session' | 'not-saved' | 'unknown-entry' | 'list-unreadable', readonly detail?: string }
+  | { readonly ok: false, readonly reason: 'half-set-aside', readonly copy: string, readonly detail: string }
 
 export type RegistryChange = (entries: readonly IntegrationEntry[]) => RegistryEdit | RegistryReplacement
 
@@ -61,6 +105,22 @@ export interface IntegrationsService {
   holdsPastCapId: (id: string) => boolean
   /** The principals the rows (a row that names no site is every site's) and grant records kept for the site `origin` name, and whether one of them names none although it should: then which principals of the site are not installed cannot be told. */
   unreadPrincipalsOf: (origin: string) => { readonly principals: readonly string[], readonly unnamed: boolean }
+  /** `unreadPrincipalsOf` without the grant records and the rows of installed.json that name no site: those stand for no site's integrations, so a Delete of a site or Clear data leaves nothing alone for them. */
+  namedUnreadPrincipalsOf: (origin: string) => { readonly principals: readonly string[], readonly unnamed: boolean }
+  /** What records this build cannot read hold of the site `origin`; with `null`, what the ones that name no site hold, which no site's card counts. */
+  keptHoldOf: (origin: string | null) => KeptHold
+  /** The sites rows of installed.json and records of grants.json this build cannot read are kept for. */
+  keptSites: () => readonly KeptSiteAll[]
+  /**
+   * Sets aside the rows of installed.json and the records of grants.json kept for the site `origin`, on the person's say: each file is copied first and written without them,
+   * the listeners hear of it, and the site holds nothing here any more that they held. `around` is how the caller forgets what they held (the grants, the Account use and the
+   * on-the-fly choice of each principal freed), as a removal does. Refused in a private session, which writes nothing. When one file cannot be written, the other is as it was.
+   */
+  setAsideKept: (origin: string | null, around?: SetAsideAround) => SetAsideResult
+  /** The copies of installed.json and of grants.json that earlier set-asides kept, the newest first. */
+  setAsideCopies: () => readonly SetAsideCopy[]
+  /** Whether setting aside what is kept for the site of the id `<origin>#<declarationId>` frees it: a row or a record that names the site holds it, and nothing the set-aside leaves does: not an installed row, another kept row or record, nor one that names no site. */
+  keptHoldsAlone: (id: string) => boolean
   /** What the person accepted for each installed integration. In a private session it changes in memory only. */
   readonly grants: GrantStore
   /**
@@ -75,8 +135,16 @@ export interface IntegrationsService {
   blockedItems: () => readonly BlockedItem[]
   /** Where a blocked file is, absolute (under its new name once it was set aside): for the control that shows the file. Undefined for a file that is not blocked. */
   blockedPath: (file: BlockedFile) => string | undefined
-  /** Sets a blocked file aside (`set-aside-list.ts`) so the next start begins a new one; nothing in this run changes. */
-  startNewList: (file: BlockedFile, at: number) => SetAsideResult | { readonly ok: false, readonly reason: 'not-blocked', readonly detail: string }
+  /** The first press of "Start with a new list": false when the file is not blocked, or there is nothing to confirm because Orivon has no copy of it to keep. */
+  armNewList: (file: BlockedFile, at: number) => boolean
+  /** Cancel after the first press. */
+  cancelNewList: () => void
+  /** The second press: sets a blocked file aside (`set-aside-list.ts`) so the next start begins a new one; nothing in this run changes. A press no first press preceded moves nothing. */
+  startNewList: (file: BlockedFile, at: number) => NewListResult | { readonly ok: false, readonly reason: 'not-blocked', readonly detail: string }
+  /** The files set aside in the profile folder, by this run or an earlier start, each with its copy: they stay there and are listed, so the person can name one back. */
+  setAsideFiles: () => readonly SetAsideFile[]
+  /** Where the set-aside file named is, absolute; undefined for a name the profile folder does not hold as one. */
+  setAsidePath: (name: string) => string | undefined
   /** Why `edit` would be refused, without making it and without asking anything; undefined when `change` would make it. For a question that must not be asked for a change that cannot be made. */
   wouldRefuse: (edit: RegistryChange) => ChangeRefusal | undefined
   /** The rows as everything else reads them: a row of an integration that waits for the person to accept its publisher is off whatever state the person left it in, and is back in that state once they accept. */
@@ -153,8 +221,8 @@ export function createIntegrationsService (options: IntegrationsOptions): Integr
     return files
   }
   const noted = (): string | undefined => noteBlocked(blockedFiles())
-  /** The name each blocked file was moved to in this run. */
-  const movedAside = new Map<BlockedFile, string>()
+  /** What the page may do about a blocked file: the two presses of a new list, and what was set aside. */
+  const desk = new NewListDesk(options.userData)
   if (blockedFiles().length > 0) {
     log(`[integrations] ${blockedFiles().join(', ')} cannot be used, so nothing is written over it and no integration is changed in this run`)
     noted()
@@ -238,6 +306,12 @@ export function createIntegrationsService (options: IntegrationsOptions): Integr
     announce()
   })
 
+  const unreadPrincipals = (origin: string, named: boolean): { readonly principals: readonly string[], readonly unnamed: boolean } => {
+    const rows = store.unreadPrincipalsOf(origin, named)
+    const records = grants.unreadPrincipalsOf(origin, named)
+    return { principals: [...rows.principals, ...records.principals], unnamed: rows.unnamed || records.unnamed }
+  }
+
   return {
     privateSession,
     loadedWholeFor: (origin) => store.readWholeFor(origin) && grants.readWholeFor(origin),
@@ -247,22 +321,19 @@ export function createIntegrationsService (options: IntegrationsOptions): Integr
     holdsUnreadableId: holdsId,
     holdsPastCapId: (id) => holdFor(id) === 'past-cap',
     holdsPastCapOrigin: (origin) => strongest([store.holdForOrigin(origin), grants.holdForOrigin(origin)]) === 'past-cap',
-    unreadPrincipalsOf: (origin) => {
-      const rows = store.unreadPrincipalsOf(origin)
-      const records = grants.unreadPrincipalsOf(origin)
-      return { principals: [...rows.principals, ...records.principals], unnamed: rows.unnamed || records.unnamed }
-    },
+    unreadPrincipalsOf: (origin) => unreadPrincipals(origin, false),
+    namedUnreadPrincipalsOf: (origin) => unreadPrincipals(origin, true),
+    ...keptMethods({ folder: join(options.userData, INTEGRATIONS_DIR), privateSession, grants, store, entries: visible, rows: () => rows, announce, log }),
     grants,
     blockedFiles,
     noteBlocked: noted,
-    blockedItems: () => blockedFiles().map((file) => blockedItem(file, movedAside.get(file))),
-    blockedPath: (file) => blockedFiles().includes(file) ? join(options.userData, INTEGRATIONS_DIR, movedAside.get(file) ?? file) : undefined,
-    startNewList: (file, at) => {
-      if (!blockedFiles().includes(file)) return { ok: false, reason: 'not-blocked', detail: `${file} can be used, so it is not moved.` }
-      const done = movedAside.has(file) ? { ok: true as const, movedTo: movedAside.get(file) ?? '' } : setAsideList(options.userData, file, at)
-      if (done.ok) movedAside.set(file, done.movedTo)
-      return done
-    },
+    blockedItems: () => blockedFiles().map((file) => desk.item(file)),
+    blockedPath: (file) => blockedFiles().includes(file) ? desk.pathOf(file) : undefined,
+    armNewList: (file, at) => blockedFiles().includes(file) && desk.arm(file, at),
+    cancelNewList: () => { desk.disarm() },
+    startNewList: (file, at) => blockedFiles().includes(file) ? desk.start(file, at) : { ok: false, reason: 'not-blocked', detail: `${file} can be used, so it is not moved.` },
+    setAsideFiles: () => desk.asideFiles(),
+    setAsidePath: (name) => desk.asidePath(name),
     wouldRefuse: (edit) => {
       const why = refusalOf(edit(rows))
       if (why?.reason === 'list-unreadable') noted()

@@ -1,4 +1,5 @@
 // What a view, a details section and a card badge are, and what the page hands them.
+import type { IntegrationMark } from '../../../../../trust/integration-mark.js'
 import type { DetailsPayload, ExtensionRow } from './state.js'
 
 export interface PageContext {
@@ -18,6 +19,8 @@ export interface PageContext {
   turnOnBuiltIn: (id: string, key: string) => void
   /** Why Orivon turned that row off, when it did. */
   turnedOff: (id: string, key: string) => string | undefined
+  /** What the Web3 Score providers say of the integration whose registry row is `id`, as the mark its card wears; undefined when the row has none. */
+  markOf: (id: string) => IntegrationMark | undefined
 }
 
 export interface ExtensionView {

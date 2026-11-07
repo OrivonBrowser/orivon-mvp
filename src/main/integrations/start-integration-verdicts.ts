@@ -6,7 +6,7 @@ import { createIntegrationVerdicts } from './integration-verdicts.js'
 import type { IntegrationVerdicts } from './integration-verdicts.js'
 import type { IntegrationsService } from './integrations-service.js'
 
-export function startIntegrationVerdicts (integrations: Pick<IntegrationsService, 'entries' | 'grants'>, scores: Pick<MixedScoreClient, 'integrationFor' | 'integrationKnown'>, onChange: () => void): IntegrationVerdicts {
+export function startIntegrationVerdicts (integrations: Pick<IntegrationsService, 'entries' | 'grants'>, scores: Pick<MixedScoreClient, 'integrationFor' | 'integrationKnown' | 'integrationWarnings'>, onChange: () => void): IntegrationVerdicts {
   const verdicts = createIntegrationVerdicts({ scores, entries: () => integrations.entries(), grantOf: (principal) => integrations.grants.get(principal), onChange })
   setIntegrationScoreReader(() => verdicts.readings())
   return verdicts

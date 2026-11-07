@@ -7,9 +7,10 @@ import { thorchainSupportedAssets } from '../../payments/facilitators/thorchain-
 import type { ThorchainPorts } from './executors/thorchain-ports.js'
 import type { FacilitatorSource } from './facilitator-registry.js'
 import { PAYMENT_KEY } from './facilitator-registry.js'
+import { BITCOIN_USES, ETHEREUM_USES } from './facilitator-uses.js'
 
 /** The row the registry lists for the built-in THORChain facilitator. */
-export const thorchainRow = (): NewBuiltIn => ({ builtIn: true, id: THORCHAIN_ID, type: 'payment', key: PAYMENT_KEY, name: THORCHAIN_NAME, installedAt: 0 })
+export const thorchainRow = (): NewBuiltIn => ({ builtIn: true, id: THORCHAIN_ID, type: 'payment', key: PAYMENT_KEY, name: THORCHAIN_NAME, uses: [...ETHEREUM_USES, ...BITCOIN_USES, { code: 'THORNODE_NET_0_1' }], installedAt: 0 })
 
 export interface ThorchainSourceDeps {
   readonly now: () => number

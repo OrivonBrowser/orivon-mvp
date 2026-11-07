@@ -125,3 +125,14 @@ describe('a file of keys this build cannot read, set aside by the person', () =>
     expect(existsSync(join(dir, ACCOUNT_KEYS_FILE))).toBe(false)
   })
 })
+
+describe('the copies of a file of keys that are listed', () => {
+  it('are the finished ones: a copy a stop cut short is not named to the person', () => {
+    const dir = folderWith(NEWER)
+    const pins = createAccountKeyPins({ dir, log: () => {} })
+    const [copy] = copiesIn(dir)
+    writeFileSync(join(dir, `${PINS_ASIDE_PREFIX}1000-ab12cd34.partial`), 'cut')
+
+    expect(pins.asides()).toEqual([copy])
+  })
+})

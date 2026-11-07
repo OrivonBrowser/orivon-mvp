@@ -253,6 +253,10 @@ person gave it, and a row can be switched off but never removed.
 | `builtin:thornode` | Network node (ordered), `THORNODE_NET_0_1` | provides `THORNODE_NET_0_1` | its row in the registry |
 | `builtin:boltz` | Network node (ordered), `BOLTZ_NET_0_1` | provides `BOLTZ_NET_0_1` | its row in the registry |
 | `builtin:ens` | Name resolution (ordered), `.eth` | provides `NAMES_0_1`, uses `ETH_NET_0_1_READONLY` | its row in the registry |
+| `builtin:direct-transfer` | Payment (additive), `payment` | provides nothing, uses `ETH_NET_0_1_READONLY`, `ETH_NET_0_1`, `ETH_0_1`, `BTC_NET_0_1_READONLY`, `BTC_NET_0_1` and `BTC_0_1` | its row in the registry |
+| `builtin:uniswap` | Payment (additive), `payment` | provides nothing, uses `ETH_NET_0_1_READONLY`, `ETH_NET_0_1` and `ETH_0_1` | its row in the registry |
+| `builtin:boltz-swap` | Payment (additive), `payment` | provides nothing, uses `BTC_NET_0_1_READONLY`, `BTC_NET_0_1`, `BTC_0_1` and `BOLTZ_NET_0_1` | its row in the registry |
+| `builtin:thorchain` | Payment (additive), `payment` | provides nothing, uses the Ethereum and Bitcoin codes of the direct transfer and `THORNODE_NET_0_1` | its row in the registry |
 | `builtin:nym`, `builtin:socks5` | Tunnel (exclusive), `browser` | none | `network.route.kind`, which Settings under Tunnels alone writes |
 | `builtin:load-<source>`, one for each source of 'Load sites from' | Data gathering (ordered), the record type the source loads | none, except `builtin:load-ethfs`, which uses `ETH_NET_0_1_READONLY` | its row in the registry, written by the Loading view, the IPFS switch of Available networks and the migration of `web3.loadOrder` |
 | `builtin:newtab` | Dashboard (exclusive), `dashboard` | none | its row in the registry |
@@ -267,12 +271,17 @@ for a row that names none. An installed row has no mark: the icon its declaratio
 the site's own files, and never takes a built-in's mark (section The icon), so a site cannot show the mark of a built-in
 beside its own name.
 
-**The Web3 mark.** Between its name and how it is doing, every row, built-in or installed, wears the Web3 mark the Web3 Score providers earned the
+**The Web3 mark.** Every row of every list of integrations, built-in or installed, wears the Web3 mark the Web3 Score providers earned the
 integration (`src/main/integrations/integration-marks.ts`): the graded mark of the level the first provider that judged it gave,
 in that provider's look of it, with the mark the evaluation names beside it and the red "!" when a provider warns; Web? while the
-providers are being asked and when none judged it. A placeholder row and a widget wear none, for neither is an integration's
-code; nor does a card of the Extensions type or a shared copy under Libraries, whose lists the extensions domain draws, in this build. The mark rides on each row `list` answers and the page draws it again when an answer lands, so opening the section never
-waits on a provider. The page of an integration shows the same mark beside its name, with the offering site's own score
+providers are being asked and when none judged it; while the first provider in the person's order has yet to answer, the Web? of a
+row keeps the red "!" of a warning a later provider gave. It stands between a row's name and how it is doing; in the Loading table, which
+says nothing of health, between the source's note and its mode; and on the card of an extension and of an integration in the Health view,
+after its name. A placeholder row
+and a widget wear none, for neither is an integration's code; nor does a shared copy under Libraries, a file kept by its hash that
+is no row of the registry, so no provider is asked about it. The mark rides on each row `list` answers; the Loading table and the
+cards of the Extensions type read it from the rows the page holds (a card names its row, `parts.integration`), and the page draws it
+again when an answer lands, so opening the section never waits on a provider. The page of an integration shows the same mark beside its name, with the offering site's own score
 below it, worded as the site's. The rule is that of [the Web3 Score provider](web3-score-provider.md): no built-in is
 exempt.
 
@@ -289,7 +298,15 @@ the person's order answers, as it always does for a built-in, which has no recor
 read their switch first ('Turned off in Settings'; the IPFS node's is its row in Integrations, under Loading), then what the node says ('still syncing' for Helios
 while it has not caught up). A row that works on its own but uses a code that nothing which is on and works can
 answer needs setup for that code: ENS reads 'no Ethereum node' while Helios is off, and the Health view
-offers to find one for the code.
+offers to find one for the code. A payment facilitator reads the same way for the node or service its
+executors ask through the router (Uniswap 'no Ethereum node', Boltz 'no Bitcoin node' or 'no Boltz node'). The direct
+transfer pays in the coin it is asked to pay, so it lists its Ether uses and its Bitcoin uses as two families and needs
+setup only when neither family is answered whole: a person who pays in Ether only, with the Bitcoin node off, sees it
+working. THORChain swaps between the two chains, so every swap has a side on each and it needs both. A use counts as
+answered only by a row that is on and that itself works or is starting, so Helios switched off in Settings, off for
+the run, or still syncing answers nothing and the Uses lines of the rows that use it read as the status does. The
+reading only informs: a facilitator whose row is on is still asked, because a payment on the other coin does not
+need that node.
 
 ## Install checks
 
@@ -480,7 +497,11 @@ integration instead when the person chose one for that integration alone and the
 are joined with commas, an optional one ends 'when there is one', and a code the row needs and no row answers reads
 'ETH_NET_0_1_READONLY: nothing answers it' in the warning colour. A chosen integration the router passes over (off, failing,
 turned off by Orivon) leaves the row reading the code, with a warning line that names the integration. A built-in always
-reads the code, because it runs as the browser and has no record of grants to name another in. Main works the facts out once
+reads the code, because it runs as the browser and has no record of grants to name another in. A code of a row that
+lists its uses in families (the direct transfer) which nothing answers, while another family is answered whole, reads
+'when there is one' and not as a warning, because the row works without it. A row that is on answers a code only while
+it works or is starting, as Health counts it, so the line is in the warning colour exactly when the status of the row
+says it lacks the node. Main works the facts out once
 (`src/main/integrations/uses-facts.ts`) for the list and for the 'Uses from your browser' section of the integration's page,
 so the two cannot say different things; the page only words them (`uses-words.ts`).
 
@@ -597,7 +618,9 @@ names a file it does not serve is refused as it is for `panel`.
   drawn: the page draws the letter tile and the question nothing. Names are read as Unicode's table of
   lookalikes reads them (`src/trust/confusables.ts`), in lower case and as typed, and compared by their letters and digits, so capitals,
   accents, spacing, punctuation, another alphabet's letter that draws the same (a Cyrillic "e" in "Helios") and a width of letter
-  do not change the result; "Lens" holds no "ENS", for a word is cut at anything that is not a letter or a digit. A picture that only looks like a built-in's
+  do not change the result; "Lens" holds no "ENS", for a word is cut at anything that is not a letter or a digit, at a trade mark sign
+  or a raised letter ("Ledger" followed by a trade mark sign holds "Ledger"), where a lower-case letter meets a capital ("LedgerConnect", "MyLedger") and where a letter
+  meets a digit ("UniswapV4"). A picture that only looks like a built-in's
   mark, with other bytes, is not caught under a name of its own: the check on the picture is on content, not on appearance, and
   it is the name that stands in the way.
   `src/main/integrations/builtins/mark-digests.ts` holds the digests of the bundled marks, and a

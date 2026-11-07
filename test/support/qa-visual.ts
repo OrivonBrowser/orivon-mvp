@@ -51,9 +51,16 @@ export function applyAllowlist (findings: LayoutFinding[], allow: AllowedFinding
   return { findings: kept, allowed }
 }
 
-export async function auditLayout (page: Page, options: { verticalScroll?: 'allow' | 'forbid', allow?: AllowedFinding[] } = {}): Promise<ReturnType<typeof applyAllowlist>> {
+export interface AuditOptions { verticalScroll?: 'allow' | 'forbid', allow?: AllowedFinding[] }
+
+export async function auditLayout (page: Page, options: AuditOptions = {}): Promise<ReturnType<typeof applyAllowlist>> {
   const raw = await page.evaluate(layoutAudit, { verticalScroll: options.verticalScroll ?? 'allow' })
   return applyAllowlist(raw, options.allow)
+}
+
+/** A Settings page lays out one window-tall frame whose content column scrolls, so its document never does: a state of it fails when the document is taller than the window, whatever its spec asked for. */
+export function auditOptionsFor (url: string, options: AuditOptions = {}): AuditOptions {
+  return url.startsWith('orivon://settings') ? { ...options, verticalScroll: 'forbid' } : options
 }
 
 export function baselineDir (): string {
@@ -196,7 +203,7 @@ export interface StateReport {
   audit: ReturnType<typeof applyAllowlist>
   /** Shown shell views whose recorded backing differs from the page's own root background, in this scheme. */
   backing: BackingFinding[]
-  /** Shown views whose backing was not compared because their tab was still loading and its page did not answer. */
+  /** Shown views whose backing was not compared because their tab was still loading and its page did not answer, or failed the read. */
   backingSkipped: BackingSkip[]
   errors: Array<{ kind: string, url: string, text: string }>
   blank: boolean
@@ -215,12 +222,13 @@ const asHex = (rgb: string): string | undefined => {
 /** How long the page of a tab that is still loading is given to answer a read. */
 const READ_MS = 3_000
 
-/** `read`'s answer, or undefined when it fails or does not come within `READ_MS`: a tab that is still loading its document, with the loading screen over it, answers no read until the document commits. */
-async function answeredInTime<T> (read: Promise<T>): Promise<T | undefined> {
+/** `read`'s answer, or why there is none: it did not come within `READ_MS` (a tab still loading its document, with the loading screen over it, answers no read until the document commits), or it failed at once (the page's context is destroyed under a navigation), in the failure's own first line. */
+async function answeredInTime<T> (read: Promise<T>): Promise<{ answer: T } | { why: string }> {
   let timer: NodeJS.Timeout | undefined
-  const late = new Promise<undefined>((resolve) => { timer = setTimeout(() => { resolve(undefined) }, READ_MS) })
+  const late = new Promise<{ why: string }>((resolve) => { timer = setTimeout(() => { resolve({ why: `its page did not answer within ${String(READ_MS / 1000)} s` }) }, READ_MS) })
+  const failed = (error: unknown): { why: string } => ({ why: `reading its page failed: ${(error instanceof Error ? error.message : String(error)).split('\n')[0] ?? ''}` })
   try {
-    return await Promise.race([read.catch(() => undefined), late])
+    return await Promise.race([read.then((answer) => ({ answer }), failed), late])
   } finally {
     clearTimeout(timer)
   }
@@ -231,7 +239,7 @@ async function answeredInTime<T> (read: Promise<T>): Promise<T | undefined> {
  * (the root element's, else the body's). A mismatch is the frame a person sees between the two, in whichever
  * scheme the run is in. A page that paints no background of its own, and a view main records no colour for,
  * has nothing to compare and is left out, as is an address two views or pages share. The page of a view whose tab is
- * still loading its main frame is given `READ_MS` to answer; one that does not is listed as skipped, never as a pass.
+ * still loading its main frame is given `READ_MS` to answer; one that does not, or whose read fails, is listed as skipped with the reason, never as a pass.
  * Any other page is waited for, and its failure is the caller's.
  */
 export async function backingFindings (app: ElectronApplication, pages: Page[]): Promise<{ found: BackingFinding[], skipped: BackingSkip[] }> {
@@ -260,12 +268,12 @@ export async function backingFindings (app: ElectronApplication, pages: Page[]):
       const style = getComputedStyle(el)
       return [style.backgroundColor, /rgba?\([^)]*\)/.exec(style.backgroundImage)?.[0] ?? '']
     }))
-    const painted = view.loading ? await answeredInTime(read) : await read
-    if (painted === undefined) {
-      skipped.push({ url: view.url, why: `the tab was still loading and its page did not answer within ${String(READ_MS / 1000)} s` })
+    const painted = view.loading ? await answeredInTime(read) : { answer: await read }
+    if ('why' in painted) {
+      skipped.push({ url: view.url, why: `the tab was still loading and ${painted.why}` })
       continue
     }
-    const pageColor = painted.map(asHex).find((c) => c !== undefined)
+    const pageColor = painted.answer.map(asHex).find((c) => c !== undefined)
     if (pageColor !== undefined && pageColor !== view.color.toLowerCase()) found.push({ url: view.url, recorded: view.color.toLowerCase(), page: pageColor })
   }
   return { found, skipped }
@@ -314,7 +322,7 @@ export async function captureState (app: ElectronApplication, name: string, spec
   const targets = spec.audit?.pages ?? pages.filter((p) => shownUrls.includes(p.url()) && !isContent(p.url()))
   const audit: ReturnType<typeof applyAllowlist> = { findings: [], allowed: [] }
   for (const page of targets) {
-    const one = await auditLayout(page, { ...spec.audit })
+    const one = await auditLayout(page, auditOptionsFor(page.url(), spec.audit))
     const tag = (f: LayoutFinding): LayoutFinding => ({ ...f, selector: `[${page.url().slice(-40)}] ${f.selector}` })
     audit.findings.push(...one.findings.map(tag))
     audit.allowed.push(...one.allowed.map((f) => ({ ...tag(f), reason: f.reason })))

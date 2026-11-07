@@ -3,8 +3,10 @@
 // by an unlock prompt.
 import { safeStorage } from 'electron'
 import { join } from 'node:path'
+import type { Principal } from '../../broker/policy/principal.js'
 import type { AccountProvider } from '../../wallet/account.js'
 import { noteProblem } from '../diagnostics/problem-hook.js'
+import { keptByNamedRecord } from '../integrations/held-principal.js'
 import { devPasswordStorage } from '../passwords/dev-password-storage.js'
 import type { SafeStorageLike } from '../keyring/seed-store.js'
 import type { Subsystem, SubsystemContext } from '../registry.js'
@@ -77,7 +79,9 @@ export function createWalletSubsystem (options: WalletSubsystemOptions = {}): Su
         allowedInPrivate: () => ctx.integrations?.entries().some((entry) => entry.id === MNEMONIC_ACCOUNT_ID) ?? false
       })
       const triage = createTriageStore(ctx.privateSession ? { separateFrom: privateSeparateStart() } : { dir })
-      started = { keystore, account, signer, signingLog: new SigningLog(ctx.privateSession ? {} : { dir }), triage, connections: createConnections({ ...(ctx.privateSession ? {} : { dir }), triage, noteProblem: (problem) => { noteProblem({ area: 'wallet', ...problem }) } }), accountSpecific: createAccountSpecificGrants(ctx.privateSession ? null : join(ctx.app.getPath('userData'), 'integrations', 'account-specific.json'), { noteProblem: (problem) => { noteProblem({ area: 'wallet', ...problem }) } }) }
+      // A forget written down while the grants file could not be used spares what a record this build cannot read holds, as the registry says when the forget is made.
+      const keeps = (principal: string): boolean => ctx.integrations !== undefined && keptByNamedRecord(ctx.integrations, principal as Principal)
+      started = { keystore, account, signer, signingLog: new SigningLog(ctx.privateSession ? {} : { dir }), triage, connections: createConnections({ ...(ctx.privateSession ? {} : { dir }), triage, noteProblem: (problem) => { noteProblem({ area: 'wallet', ...problem }) } }), accountSpecific: createAccountSpecificGrants(ctx.privateSession ? null : join(ctx.app.getPath('userData'), 'integrations', 'account-specific.json'), { noteProblem: (problem) => { noteProblem({ area: 'wallet', ...problem }) }, keeps }) }
       publishAccountSpecific(started.accountSpecific)
       const first = createFirstLaunch({ keystore, privateSession: ctx.privateSession, testPhrase: options.testPhrase ?? testWalletPhrase })
       walletHealth.publish(() => {

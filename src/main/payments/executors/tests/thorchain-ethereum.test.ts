@@ -11,8 +11,9 @@ import { createNonceLedger } from '../nonce-ledger.js'
 import type { NonceLedger } from '../nonce-ledger.js'
 import { PortError } from '../ports.js'
 import type { ThorchainState } from '../thorchain-state.js'
-import { ask, ETH_ADDRESS, PAYEE, rig } from './rig.js'
-import { HOLD_STEP_MARGIN_MS, SHEET_DEADLINE_MS } from '../thorchain-ethereum.js'
+import { ask, ETH_ADDRESS, PAYEE, receiptOf, rig } from './rig.js'
+import { HOLD_STEP_MARGIN_MS } from '../ethereum-holds.js'
+import { SHEET_DEADLINE_MS } from '../thorchain-ethereum.js'
 import { createThorchainExecutor } from '../thorchain.js'
 import { NOW, routerReceipt, takenLog, thorRig } from './thorchain-rig.js'
 
@@ -309,6 +310,8 @@ describe('a deposit given up when the site stops accepting the payment', () => {
     const gone = await executor.abandon?.(state, r.signal)
     expect(gone?.phase).toBe('failed')
     expect(gone?.failure).toBe(ALLOWANCE_SENT_FAILURE)
+    // The allowance holds the address until a block shows it (`thorchain-allowance-hold.test.ts`); then the next payment takes the nonce after it, not the allowance's own.
+    r.eth.world.count = (state.swap.approval?.nonce ?? 0) + 1
     expect(await nonces.exclusive('1:' + ETH_ADDRESS.toLowerCase(), async (floor) => floor)).toBe(state.nonce)
   })
 
@@ -334,8 +337,27 @@ describe('the nonces of an address', () => {
     const direct = createDirectTransferExecutor({ now: () => NOW, monotonic: () => NOW, testNetworks: () => false, receiptsProvable: () => true, portsFor: () => r.ports, nonces })
     const held = await direct.start(await plain.confirm(ask(ETH, 10n ** 17n), PAYEE), r.signal)
     expect(held.nonce).toBe(5)
-    const state = await r.executor(nonces).start(await r.confirm(request(), BTC_DESTINATION), r.signal)
-    expect(state.nonce).toBe(6)
+    const begun = r.executor(nonces).start(await r.confirm(request(), BTC_DESTINATION), r.signal)
+    await new Promise((resolve) => setTimeout(resolve, 30))
+    expect(r.eth.world.signs).toBe(1)
+    r.eth.world.count = 6
+    r.eth.world.receipts.set(held.txid, { receipt: receiptOf(held.txid, 1), verified: true })
+    await direct.advance(held, r.signal)
+    expect((await begun).nonce).toBe(6)
+  })
+
+  it('are never signed below the ledger\'s floor: a deposit signs after a direct transfer in a block when the network still shows the count before it', async () => {
+    const r = thorRig()
+    const nonces = createNonceLedger(() => r.clock.now)
+    const plain = rig()
+    const direct = createDirectTransferExecutor({ now: () => NOW, monotonic: () => NOW, testNetworks: () => false, receiptsProvable: () => true, portsFor: () => r.ports, nonces })
+    const held = await direct.start(await plain.confirm(ask(ETH, 10n ** 17n), PAYEE), r.signal)
+    const begun = r.executor(nonces).start(await r.confirm(request(), BTC_DESTINATION), r.signal)
+    await new Promise((resolve) => setTimeout(resolve, 30))
+    r.eth.world.receipts.set(held.txid, { receipt: receiptOf(held.txid, 1), verified: true })
+    await direct.advance(held, r.signal)
+    expect(r.eth.world.count).toBe(held.nonce)
+    expect((await begun).nonce).toBe((held.nonce ?? 0) + 1)
   })
 
   it('go back to the ledger when the allowance is dropped, so the next leg reuses the first', async () => {

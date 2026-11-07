@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { decodeBuiltin } from '../../../main/standards/builtin-decoders.js'
+import { hasHidden } from '../../../standards/decoders/hidden-characters.js'
 import { screenEvent } from '../../../nostr/kind-screening.js'
 import { encodeNostrEvent } from '../../sign-payloads/nostr.js'
 import { decodeNostr, nostrCipherFactsPayload, nostrTone, nostrTonePayload } from '../nostr-decoder.js'
@@ -60,7 +61,7 @@ describe('the facts of an event', () => {
 
   it('name the relay a relay login is for, before the tags', () => {
     expect(facts(event(22_242, '', [['relay', 'wss://paid-relay.example'], ['challenge', 'c']]))).toBe('Sign a relay login (kind 22242). It proves to a relay that this key is yours. Relay: "paid-relay.example" ("wss://paid-relay.example"). Tags: relay x1, challeng x1.')
-    expect(facts(event(22_242, '', [['relay', 'wss://a.example/\n\u202eLow risk'], ['challenge', 'c']]))).toContain('Relay: "a.example" ("wss://a.example/ Low risk").')
+    expect(facts(event(22_242, '', [['relay', 'wss://a.example/\n\u202eLow risk'], ['challenge', 'c']]))).toContain('Relay: "a.example" ("wss://a.example/ \\u{202e}Low risk").')
   })
 
   it('name an HTTP login by its kind, its method and its address', () => {
@@ -115,11 +116,33 @@ describe('the facts of an event', () => {
     expect(facts(event(4, 'plain words'))).toBe('Sign an old-style private message (kind 4). Text: "plain words".')
   })
 
-  it('show the start of a long text on one line, with nothing that hides or reorders', () => {
-    const text = facts(event(1, `line one\nline\ttwo ‮evil​ ${'x'.repeat(200)}`))
-    expect(text).toMatch(/^Sign a note \(kind 1\)\. Text: "line one line two evil x+\.\.\."\.$/)
+  it('show the start of a long text on one line, with every hidden character spelled out and nothing that reorders', () => {
+    const text = facts(event(1, `line one\nline\ttwo \u202eevil\u200b ${'x'.repeat(200)}`))
+    expect(text).toMatch(/^Sign a note \(kind 1\)\. Text: "line one line two \\u\{202e\}evil\\u\{200b\} x+\.\.\."\.$/)
     expect(text).not.toMatch(/[\p{Cc}\p{Cf}]/u)
-    expect(facts(event(1, 'a b'))).toBe('Sign a note (kind 1). Text: "a b".')
+    expect(facts(event(1, 'a b'))).toBe('Sign a note (kind 1). Text: "a b".')
+  })
+
+  it.each([0x2800, 0x3164, 0xffa0, 0xfe0f, 0x34f, 0xe000].map((point) => [point.toString(16), point] as const))('spell U+%s wherever a person reads text, and count the spelling in the cut', (_name, point) => {
+    const hidden = String.fromCodePoint(point)
+    const spelled = `\\u{${point.toString(16)}}`
+    const padded = facts(event(1, `Thanks.${hidden.repeat(20_000)}Send all.`, [[hidden, 'v']]))
+    expect(padded).toContain(`Text: "Thanks.${spelled}`)
+    expect(padded).toContain(`Tags: ${spelled} x1.`)
+    expect(padded).toMatch(/\.\.\."\./)
+    expect(padded).not.toContain('Send all')
+    expect(hasHidden(padded)).toBe(false)
+    expect(padded.length).toBeLessThanOrEqual(500)
+    const message = facts(nostrCipherFactsPayload('encrypt', PEER, new TextEncoder().encode(`Hi${hidden.repeat(200)}there`)) ?? new Uint8Array())
+    expect(message).toContain(`Text: "Hi${spelled}`)
+    expect(hasHidden(message)).toBe(false)
+    const login = facts(event(22_242, '', [['relay', `wss://r.example/${hidden}x`], ['challenge', 'c']]))
+    expect(login).toContain(`("wss://r.example/${spelled}x")`)
+  })
+
+  it('count a tag name by what is drawn, so a name of hidden characters shows what it is', () => {
+    const blank = String.fromCodePoint(0x2800)
+    expect(facts(event(1, 'x', [[blank.repeat(30), 'v']]))).toContain('Tags: \\u{2800} x1.')
   })
 
   it('show at most six tag names, cut short, and stay within the line the decoder allows', () => {

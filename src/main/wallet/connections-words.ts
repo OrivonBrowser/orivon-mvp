@@ -10,14 +10,20 @@ export const CONNECTIONS_UNSAVED_WORDS = 'Orivon could not save a change to the 
 /** The words of a report when a Delete or Clear data of wallet connections met a file that is left as it is: the address choices went, the rest is written down. */
 export const CONNECTIONS_OWED_WORDS = 'A Delete or Clear data of wallet connections met a file Orivon cannot read. The address choices were forgotten; the connections are forgotten from the file at the first start that can read it.'
 
-/** The words of a report when what a Delete or Clear data wrote down was dropped without being made: the file it was to forget from is gone or was set aside. */
-export const CONNECTIONS_OWED_DROPPED_WORDS = 'A written-down Delete or Clear data of wallet connections was dropped: the file it was to forget from is gone or was set aside. A copy made by a set-aside still holds what that file did.'
+/** The words of a report when what a Delete or Clear data wrote down was dropped without being made: the file it was to forget from was set aside, or every site was forgotten. */
+export const CONNECTIONS_OWED_DROPPED_WORDS = 'A written-down Delete or Clear data of wallet connections was dropped: its file was set aside, or every site was forgotten. A copy made by a set-aside still holds what that file did.'
 
 /** The words of a report when what a Delete or Clear data wrote down could not be finished at a start that read the file: it was not made, or it was and could not be taken off the list. */
 export const CONNECTIONS_OWED_UNPAID_WORDS = 'A Delete or Clear data of wallet connections that was written down could not be finished at this start, and is tried again at the next. It takes nothing made since. See Wallet > Connections.'
 
 /** What the wallet page says when a change to the file could not be saved. */
 export const UNSAVED_PAGE_WORDS = 'Orivon could not save a change to the wallet connections file: the disk refused it, or the file would be larger than a start of Orivon reads. The change holds until Orivon restarts.'
+
+/** The words of a report when a switch-off could not be remembered, because the file holds the most it can for the site. */
+export const CONNECTIONS_FULL_WORDS = 'Orivon could not remember a switch-off: the wallet connections file is full for it. The connection ended, but a site that rates Level 4 may connect again. See Wallet > Connections.'
+
+/** What the wallet page says when a switch-off could not be remembered. */
+export const FULL_PAGE_WORDS = 'Orivon could not remember a switch-off: the connections file holds the most records it can, or the most switched-off groups for that site. The connection ended, but a site that rates Level 4 may connect again. Make room by deleting a site you no longer use, then switch this one off again.'
 
 /** The words of a report when the file holds items this build does not use: how many, whom they may name, and where the way out is. */
 export function connectionsKeptWords (count: number, everySite: boolean): string {
@@ -68,4 +74,7 @@ export type SetAsideResult =
 export class ConnectionsNotRead extends Error {}
 
 /** Thrown by a Delete or Clear data step when the file was not read but the forget was written down: the address choices and what this run holds are forgotten, the file's part is made at the first start that reads it. */
-export class ConnectionsOwed extends ConnectionsNotRead {}
+export class ConnectionsOwed extends ConnectionsNotRead {
+  /** What Clear data looks for in an error to tell a forget written down from one that failed. */
+  readonly owed = true
+}

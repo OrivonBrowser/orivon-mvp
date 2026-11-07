@@ -6,6 +6,7 @@ import type { Principal } from '../../broker/policy/principal.js'
 import { moduleCodeOf } from '../../broker/policy/standard-code.js'
 import { entryUses } from '../../integrations/dependency-graph.js'
 import type { IntegrationGrant } from '../../integrations/grant-record.js'
+import { neededUses } from '../../integrations/needed-uses.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { onePerIntegration, servingRows } from '../../integrations/serving.js'
 import type { ServingFilter } from '../../integrations/serving.js'
@@ -24,6 +25,8 @@ export interface UsesBrowser {
   readonly skipped?: (principal: Principal) => boolean
   /** Whether the browser itself answers the group of a code, so that no row does. */
   readonly isCoreAnswered?: (code: string, group: string) => boolean
+  /** Whether a row that is on can answer now (`BuiltinHealth.serves`): a node switched off by a setting, or still syncing, is on and answers nothing. Absent, every row that is on does. */
+  readonly serves?: (entry: IntegrationEntry) => boolean
 }
 
 /** What a list of rows is told of their uses: the record of the grants of each row, and what the browser knows. */
@@ -42,8 +45,10 @@ export interface UseFact {
   readonly code: string
   readonly optional: boolean
   readonly via: UseVia
-  /** Whether anything answers it now: a row that is on, or the browser itself. */
+  /** Whether anything answers it now: a row that is on and works, or the browser itself. */
   readonly answered: boolean
+  /** Nothing answers it, and the row does without: another family of its uses is answered whole (`needed-uses.ts`). */
+  readonly spared: boolean
   /** The browser itself answers every group the integration was granted of the code, so no row is asked. */
   readonly byBrowser: boolean
   /** The rows the router would ask for the code, in the person's order, the integration's own left out. */
@@ -63,10 +68,10 @@ export function optionsFor (all: readonly IntegrationEntry[], code: string, exce
   return onePerIntegration(servingRows(all.filter((row) => row.id !== except), code, filter)).map(({ id, name }) => ({ id, name }))
 }
 
-/** What the router passes over, as the browser's facts say it now. */
+/** What the router passes over, as the browser's facts say it now, and a row that is on but cannot answer, which Health counts as no answer either. */
 const servingFilterOf = (browser: UsesBrowser | undefined): ServingFilter => ({
   revoked: (row) => browser?.revocationOf?.(row) !== undefined,
-  skipped: (row) => row.principal !== undefined && browser?.skipped?.(row.principal) === true
+  skipped: (row) => (row.principal !== undefined && browser?.skipped?.(row.principal) === true) || browser?.serves?.(row) === false
 })
 
 /** Whether the browser itself answers every group the integration was granted of `code`, so the router asks no row. */
@@ -94,7 +99,8 @@ function pinnedFor (grant: IntegrationGrant | undefined, code: string): string |
 
 /** Each code `entry` uses with who answers it for the integration: its grant and the browser decide, never the words of a row. */
 export function usesFactsOf (entry: IntegrationEntry, all: readonly IntegrationEntry[], grant: IntegrationGrant | undefined, browser: UsesBrowser | undefined): UseFact[] {
-  return entryUses(entry).map((use): UseFact => {
+  const uses = entryUses(entry)
+  const facts = uses.map((use): Omit<UseFact, 'spared'> => {
     const byBrowser = answeredByBrowser(use.code, grant, browser)
     const options = optionsOfUse(all, entry.id, use.code, grant, browser)
     const pinned = pinnedFor(grant, use.code)
@@ -113,4 +119,6 @@ export function usesFactsOf (entry: IntegrationEntry, all: readonly IntegrationE
       ...(passedOver === undefined ? {} : { notAnswering: { id: passedOver.id, name: passedOver.name } })
     }
   })
+  const { spared } = neededUses(uses, (code) => facts.some((fact) => fact.code === code && fact.answered))
+  return facts.map((fact) => ({ ...fact, spared: spared.has(fact.code) }))
 }

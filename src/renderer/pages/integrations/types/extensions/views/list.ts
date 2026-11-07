@@ -9,6 +9,7 @@ import { letterTile } from '../../../../shared/letter-tile.js'
 import type { AbsentBuiltIn, ExtensionRow, InstallReply } from '../state.js'
 import type { CardBadge, ExtensionView, PageContext } from '../types.js'
 import { pathFor } from '../router.js'
+import { markCell } from './mark.js'
 import { removeButton } from './remove-button.js'
 import { enabledSwitch } from './switch.js'
 
@@ -59,6 +60,7 @@ function absentCard (item: AbsentBuiltIn, ctx: PageContext): HTMLElement {
       h('div', { className: 'ext-main' },
         h('div', { className: 'ext-name-line' },
           h('strong', { className: 'ext-name', textContent: item.name }),
+          markCell(ctx.markOf(item.id)),
           h('span', { className: 'ext-chips' }, h('span', { className: 'ext-chip badge', textContent: 'Built in' }))),
         h('p', { className: 'ext-desc', textContent: turnedOff === undefined ? 'Off.' : `Turned off by Orivon: ${turnedOff}` })),
       turnOn))

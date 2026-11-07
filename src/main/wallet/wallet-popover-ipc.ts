@@ -10,6 +10,7 @@ import { isNetwork, parseRef, refOf } from './wallet-summary.js'
 import { FAILED_MS } from './balances.js'
 import type { PopoverChain, PopoverView, WalletTarget } from './wallet-popover-view.js'
 import type { PaymentsFeedDoor } from './payments-feed.js'
+import { createDismissArm } from './dismiss-arm.js'
 
 export type WalletPopoverCommand =
   | { type: 'summary' }
@@ -28,6 +29,8 @@ export type WalletPopoverCommand =
   /** A button of one payment of the view last sent, named by the id that view gave it. */
   | { type: 'askAgain', payment: string }
   | { type: 'dismiss', payment: string }
+  /** The first of the two presses of a Dismiss that carries a risk: main arms the item, and honours `dismiss` for it only some time after and not too long after. */
+  | { type: 'armDismiss', payment: string }
   | { type: 'close' }
 
 const CHAINS: readonly unknown[] = ['ethereum', 'bitcoin', 'nostr']
@@ -51,13 +54,15 @@ function isFromWalletPopover (event: IpcMainInvokeEvent, panel: WebContents, pan
   return event.senderFrame !== null && event.senderFrame === panel.mainFrame && event.senderFrame.url === panelUrl
 }
 
-export function registerWalletPopoverIpc (panel: WebContents, panelUrl: string, actions: WalletPopoverActions, onContentHeight: (height: number) => void): () => void {
+export function registerWalletPopoverIpc (panel: WebContents, panelUrl: string, actions: WalletPopoverActions, onContentHeight: (height: number) => void, now: () => number = Date.now): () => void {
   let selection: Selection = {}
   let last: Built | undefined
   let generation = 0
 
   let page: 'wallet' | 'payments' = 'wallet'
-  const paymentsView = (): PopoverView => ({ state: 'payments', payments: actions.payments.view() })
+  const arms = createDismissArm(now)
+  let expiry: ReturnType<typeof setTimeout> | undefined
+  const paymentsView = (): PopoverView => ({ state: 'payments', payments: arms.mark(actions.payments.view()) })
   /** The wallet's view with the line that leads to the payments, when there are any to show. */
   function walletView (view: PopoverView): PopoverView {
     const count = view.state === 'ready' ? actions.payments.view().items.length : 0
@@ -113,16 +118,39 @@ export function registerWalletPopoverIpc (panel: WebContents, panelUrl: string, 
     })
   })
 
+  /** The page is drawn again once the first arm times out, so that it shows Dismiss as it is and not as it was. */
+  function watchExpiry (): void {
+    clearTimeout(expiry)
+    expiry = undefined
+    const due = arms.nextExpiry()
+    if (closed || due === undefined) return
+    expiry = setTimeout(() => {
+      expiry = undefined
+      if (closed) return
+      if (page === 'payments' && !panel.isDestroyed()) panel.send(WALLET_POPOVER_CHANGED_CHANNEL, paymentsView())
+      else arms.sync(actions.payments.view().items)
+      watchExpiry()
+    }, Math.max(due - now(), 0) + 1)
+    expiry.unref?.()
+  }
+
   const stopPayments = actions.payments.onChange(() => {
     if (closed) return
+    arms.sync(actions.payments.view().items)
     if (page === 'payments') { if (!panel.isDestroyed()) panel.send(WALLET_POPOVER_CHANGED_CHANNEL, paymentsView()) } else refresh(false)
   })
 
-  /** A button of a payment is honoured only for the payment and the action the view last sent offered. */
-  function paymentAction (id: unknown, action: 'ask-again' | 'dismiss'): boolean {
+  /**
+   * A button of a payment is honoured only for the payment and the action the view offers now. A Dismiss that carries a risk is honoured only for an item armed by `armDismiss`
+   * at least `DISMISS_GAP_MS` ago and less than `DISMISS_ARM_MS` ago, and unchanged since: a press that comes too soon starts the pair over, and one with no arm does nothing.
+   */
+  function paymentAction (id: unknown, action: 'ask-again' | 'dismiss' | 'arm-dismiss'): boolean {
     if (typeof id !== 'string') return false
-    const offered = actions.payments.view().items.find((item) => item.id === id)?.actions.includes(action) === true
-    return offered && (action === 'ask-again' ? actions.payments.askAgain(id) : actions.payments.dismiss(id))
+    const item = actions.payments.view().items.find((candidate) => candidate.id === id)
+    if (item === undefined) return false
+    if (action === 'arm-dismiss') return arms.arm(item)
+    if (!item.actions.includes(action)) return false
+    return action === 'ask-again' ? actions.payments.askAgain(id) : arms.press(item) === 'dismiss' && actions.payments.dismiss(id)
   }
 
   panel.ipc.handle(WALLET_POPOVER_COMMAND_CHANNEL, async (event: IpcMainInvokeEvent, command: WalletPopoverCommand): Promise<PopoverView | boolean | undefined> => {
@@ -142,7 +170,9 @@ export function registerWalletPopoverIpc (panel: WebContents, panelUrl: string, 
       }
       case 'askAgain':
       case 'dismiss':
-        paymentAction(command.payment, command.type === 'askAgain' ? 'ask-again' : 'dismiss')
+      case 'armDismiss':
+        paymentAction(command.payment, command.type === 'askAgain' ? 'ask-again' : command.type === 'dismiss' ? 'dismiss' : 'arm-dismiss')
+        watchExpiry()
         return paymentsView()
       case 'copyAddress': {
         const shown = last?.shown
@@ -181,5 +211,5 @@ export function registerWalletPopoverIpc (panel: WebContents, panelUrl: string, 
     }
     return undefined
   })
-  return () => { closed = true; clearTimeout(retry); stopListening(); stopPayments(); generation += 1 }
+  return () => { closed = true; clearTimeout(retry); clearTimeout(expiry); stopListening(); stopPayments(); generation += 1 }
 }

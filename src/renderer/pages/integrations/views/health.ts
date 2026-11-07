@@ -1,19 +1,26 @@
-// 'Health': a card for each integration that is not working, with what the person can do about it. An integration that
+// 'Health': a card for each integration that is not working, with the Web3 mark it wears in every list and what the person can do about it. An integration that
 // works has no card; with none, the page says everything is working. What a card offers is worked out in `model.ts`
-// (`healthCard`); this file only draws it.
+// (`healthCard`); this file only draws it. Above the cards, a site that records this version of Orivon cannot read are kept for says
+// what they hold and offers to set them aside, which main does after copying the file.
 import { h, replaceChildren } from '../../shared/dom.js'
 import { serviceIcon } from '../../shared/service-icon.js'
 import { sinceWords } from '../entry-words.js'
-import { healthCard, problemRows } from '../model.js'
+import { copyWords, healthCard, problemRows, setAsideRefusalWords, setAsideWords } from '../model.js'
 import type { HealthCard } from '../model.js'
 import { pathFor } from '../router.js'
-import type { BlockedFileInfo, PageContext, PageView } from '../types.js'
+import type { BlockedFileInfo, KeptSite, PageContext, PageView, SetAsideInfo, Snapshot } from '../types.js'
 import { command } from './command.js'
-import { removeKey } from './row.js'
+import { markCell, removeKey } from './row.js'
 import { isArmed, press } from './two-press.js'
 
 const DOT_BY_STATUS = { working: 'ok', starting: 'idle', 'needs-setup': 'warn', 'needs-ok': 'warn', failing: 'danger', off: 'idle' } as const
 const backKey = (id: string): string => `health-back:${id}`
+/** What the records and rows that name no site are asked for under: no origin is this. */
+const NO_SITE = 'no site'
+const asideKey = (origin: string | null): string => `set-aside:${origin ?? NO_SITE}`
+
+/** What the last set-aside said, kept until the person leaves the view so the redraw that drops the site's card does not drop the words with it. */
+let asideDone: string | undefined
 
 function stateLine (card: HealthCard): HTMLElement {
   const { row } = card
@@ -67,6 +74,7 @@ function cardItem (card: HealthCard, ctx: PageContext): HTMLElement {
     h('div', { className: 'card-main' },
       h('div', { className: 'card-title' },
         h('span', { className: 'card-name', textContent: row.name }),
+        markCell(row),
         h('span', { className: 'muted card-type', textContent: origin === '' ? card.typeWords : `${card.typeWords} · ${origin}` })),
       stateLine(card),
       h('div', { className: 'card-actions' },
@@ -77,6 +85,69 @@ function cardItem (card: HealthCard, ctx: PageContext): HTMLElement {
         card.remove ? remove(card, ctx) : null)))
   item.dataset['id'] = row.id
   return item
+}
+
+/** What a card of kept records stands for: a site, or (`origin` null) the records and rows that name none. */
+interface KeptTarget extends Pick<KeptSite, 'records' | 'words' | 'confirm'> {
+  readonly origin: string | null
+}
+
+/** 'Set aside' keeps a copy of the file first, in main, and the second press asks for it. */
+function setAside (site: KeptTarget, ctx: PageContext): HTMLElement {
+  const armed = isArmed(asideKey(site.origin))
+  const made = h('button', {
+    className: armed ? 'btn danger small armed' : 'btn danger small',
+    type: 'button',
+    textContent: armed ? 'Press again to set aside' : 'Set aside, keeping a copy',
+    onclick: () => {
+      press(asideKey(site.origin), () => {
+        command(ctx, site.origin === null ? 'setAsideNoSite' : 'setAsideKept', site.origin === null ? {} : { origin: site.origin }, (reply) => {
+          if (reply.ok) {
+            const { copy, copies, records, release, leftover } = reply as { copy?: string, copies?: string[], records?: number, release?: string, leftover?: string }
+            asideDone = setAsideWords(site.origin, records ?? site.records, copies ?? [copy ?? 'a file beside grants.json'], { ...(release === undefined ? {} : { release }), ...(leftover === undefined ? {} : { leftover }) })
+            ctx.announce(asideDone)
+          } else {
+            asideDone = undefined
+            ctx.say(setAsideRefusalWords(reply.reason, reply.detail))
+          }
+          ctx.repaint()
+        })
+      })
+    }
+  })
+  made.setAttribute('aria-label', site.origin === null ? 'Set aside the records and rows that name no site' : `Set aside the records kept for ${site.origin}`)
+  made.dataset['focus'] = `${site.origin ?? NO_SITE}:set-aside`
+  return made
+}
+
+function keptItem (site: KeptTarget, ctx: PageContext): HTMLElement {
+  const item = h('li', { className: site.origin === null ? 'health-card kept-card kept-no-site' : 'health-card kept-card' },
+    h('div', { className: 'card-main' },
+      h('div', { className: 'card-title' },
+        h('span', { className: 'card-name', textContent: site.origin ?? 'Records that name no site' }),
+        h('span', { className: 'muted card-type', textContent: 'Records this version cannot read' })),
+      h('p', { className: 'card-state' },
+        h('span', { className: 'dot warn' }),
+        h('span', { className: 'card-words', textContent: site.words })),
+      isArmed(asideKey(site.origin)) ? h('p', { className: 'card-confirm', textContent: site.confirm }) : null,
+      h('div', { className: 'card-actions' },
+        ctx.isPrivate
+          ? h('span', { className: 'muted', textContent: 'Records are set aside in a normal window.' })
+          : setAside(site, ctx))))
+  item.dataset['kept'] = site.origin ?? NO_SITE
+  return item
+}
+
+/** The copies of grants.json and installed.json that set-asides kept, so the person can find them and delete them by hand when they no longer want them. */
+function copiesSection (snapshot: Snapshot): HTMLElement | null {
+  const copies = snapshot.copies ?? []
+  if (copies.length === 0) return null
+  const more = snapshot.copiesMore ?? 0
+  return h('section', { className: 'health-copies' },
+    h('h3', { className: 'health-copies-title', textContent: 'Copies kept' }),
+    h('p', { className: 'muted', textContent: `Setting records aside keeps a copy of ${copies.some((copy) => copy.name.startsWith('installed.')) ? 'grants.json or installed.json' : 'grants.json'} in the integrations folder of your profile. Delete a copy there when you no longer want it.` }),
+    h('ul', { className: 'health-copies-list', role: 'list' }, ...copies.map((copy) => h('li', { textContent: copyWords(copy) }))),
+    more === 0 ? null : h('p', { className: 'muted', textContent: `${String(more)} older ${more === 1 ? 'copy' : 'copies'} are kept there too.` }))
 }
 
 const BLOCKED_TITLE = 'Your integrations are kept as they are'
@@ -91,22 +162,27 @@ function fileButton (file: BlockedFileInfo, name: string, className: string, lab
   return made
 }
 
-/** One blocked file: where it is, what it holds, and the two ways out the page can take: showing it, and starting with a new list on a second press. */
+/**
+ * One blocked file: where it is, what it holds, and the ways out the page can take: showing it, and starting with a new list on a second press, which main
+ * will not act on without the first. A file Orivon has no copy of is moved by hand, so it offers no new list.
+ */
 function blockedFileItem (file: BlockedFileInfo, ctx: PageContext): HTMLElement {
   const show = file.canShow ? fileButton(file, 'show', 'btn small', 'Show the file', () => { command(ctx, 'showBlockedFile', { file: file.file }) }) : null
   const lines: Array<HTMLElement | null> = [h('p', { className: 'blocked-file-line' }, h('code', { textContent: file.path }), h('span', { className: 'muted', textContent: ` · ${file.what}` }))]
   if (file.moved !== undefined) {
     lines.push(h('p', { className: 'blocked-file-moved', textContent: file.moved }), h('div', { className: 'card-actions' }, show))
+  } else if (file.byHand !== undefined || file.confirm === undefined) {
+    lines.push(h('p', { className: 'blocked-file-by-hand', textContent: file.byHand ?? '' }), h('div', { className: 'card-actions' }, show))
   } else if (confirming === file.file) {
     lines.push(
       h('p', { className: 'blocked-file-confirm', role: 'alert', textContent: file.confirm }),
       h('div', { className: 'card-actions' },
         fileButton(file, 'confirm', 'btn danger small armed', 'Start with a new list', () => { confirming = null; command(ctx, 'startNewList', { file: file.file }) }),
-        fileButton(file, 'cancel', 'btn small', 'Cancel', () => { confirming = null; ctx.repaint() }),
+        fileButton(file, 'cancel', 'btn small', 'Cancel', () => { confirming = null; command(ctx, 'cancelNewList', {}); ctx.repaint() }),
         show))
   } else {
     lines.push(h('div', { className: 'card-actions' },
-      fileButton(file, 'new-list', 'btn small', 'Start with a new list…', () => { confirming = file.file; ctx.repaint() }),
+      fileButton(file, 'new-list', 'btn small', 'Start with a new list…', () => { command(ctx, 'armNewList', { file: file.file }, (reply) => { if (reply.ok) { confirming = file.file; ctx.repaint() } }) }),
       show))
   }
   const item = h('li', { className: 'blocked-file' }, ...lines)
@@ -129,15 +205,45 @@ function blockedCard (words: string, files: readonly BlockedFileInfo[], ctx: Pag
   return item
 }
 
+/** One file that a new list set aside, with the copy beside it: kept, so the version of Orivon that can read it can use it again once it is named back. */
+function setAsideItem (file: SetAsideInfo, ctx: PageContext): HTMLElement {
+  const show = file.canShow ? h('button', { className: 'btn small', type: 'button', textContent: 'Show the file', onclick: () => { command(ctx, 'showSetAside', { name: file.name }) } }) : null
+  show?.setAttribute('aria-label', `Show the file: integrations/${file.name}`)
+  const item = h('li', { className: 'blocked-file' },
+    h('p', { className: 'blocked-file-line' }, h('code', { textContent: `integrations/${file.name}` })),
+    h('p', { className: 'muted' }, file.copy === undefined ? 'No copy of it stands beside it.' : 'A copy of it stands beside it: ', file.copy === undefined ? null : h('code', { textContent: file.copy })),
+    h('div', { className: 'card-actions' }, show))
+  item.dataset['setAside'] = file.name
+  return item
+}
+
+/** The files a new list set aside, listed on every visit to Health after Orivon starts again, as long as they stay in the folder. */
+function setAsideSection (files: readonly SetAsideInfo[], ctx: PageContext): HTMLElement | null {
+  if (files.length === 0) return null
+  return h('section', { className: 'set-aside' },
+    h('h3', { className: 'set-aside-title', textContent: 'Lists you started over from' }),
+    h('p', { className: 'muted', textContent: 'Orivon kept each of these files when you started with a new list. The version of Orivon that can read one can use it again once you name it back. Orivon never deletes them.' }),
+    h('ul', { className: 'blocked-files', role: 'list' }, ...files.map((file) => setAsideItem(file, ctx))))
+}
+
 export const healthView: PageView = {
   render: (root, _place, ctx) => {
     const cards = problemRows(ctx.snapshot).map((row) => healthCard(row, ctx.snapshot, ctx.isPrivate, ctx.canFindOne, ctx.canReportProblem))
+    const none = ctx.snapshot.keptNoSite
+    const kept: readonly KeptTarget[] = [...none === undefined ? [] : [{ ...none, origin: null }], ...ctx.snapshot.kept ?? []]
     const blocked = ctx.snapshot.blocked
     replaceChildren(root,
       h('h2', { className: 'type-title', textContent: 'Health' }),
       h('p', { className: 'type-blurb', textContent: 'What is not working, and what you can do about it.' }),
-      cards.length === 0 && blocked === undefined
+      asideDone === undefined ? null : h('p', { className: 'health-done', role: 'status', textContent: asideDone }),
+      cards.length === 0 && kept.length === 0 && blocked === undefined
         ? h('p', { className: 'health-ok', textContent: 'Everything is working.' })
-        : h('ul', { className: 'health-cards', role: 'list' }, blocked === undefined ? null : blockedCard(blocked, ctx.snapshot.blockedFiles ?? [], ctx), ...cards.map((card) => cardItem(card, ctx))))
-  }
+        : null,
+      blocked === undefined ? null : h('ul', { className: 'health-cards', role: 'list' }, blockedCard(blocked, ctx.snapshot.blockedFiles ?? [], ctx)),
+      kept.length === 0 ? null : h('ul', { className: 'health-cards health-kept', role: 'list' }, ...kept.map((site) => keptItem(site, ctx))),
+      cards.length === 0 ? null : h('ul', { className: 'health-cards', role: 'list' }, ...cards.map((card) => cardItem(card, ctx))),
+      copiesSection(ctx.snapshot),
+      setAsideSection(ctx.snapshot.setAside ?? [], ctx))
+  },
+  leave: () => { asideDone = undefined }
 }

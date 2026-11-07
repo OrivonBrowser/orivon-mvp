@@ -92,6 +92,29 @@ describe('BTC_NET_0_1 over Esplora', () => {
     expect(await call('getTransaction', TXID)).toEqual({ raw: new Uint8Array([2, 0, 0xaa]), height: null, confirmations: 0 })
   })
 
+  it('answers what spends an output in the shape the module declares, with the spender\'s confirmations, and null for a transaction no server knows', async () => {
+    const spender = 'd'.repeat(64)
+    const { call } = rig({
+      ...answers,
+      [`${FIRST}/tx/${TXID}/outspend/0`]: json({ spent: false }),
+      [`${FIRST}/tx/${TXID}/outspend/1`]: json({ spent: true, txid: spender, vin: 0, status: { confirmed: true, block_height: 849_995 } }),
+      [`${FIRST}/tx/${TXID}/outspend/2`]: json({ spent: true, txid: spender, vin: 0, status: { confirmed: false } })
+    })
+    const unspent = await call('getOutspend', TXID, 0)
+    const mined = await call('getOutspend', TXID, 1)
+    const pooled = await call('getOutspend', TXID, 2)
+    expect([unspent, mined, pooled, await call('getOutspend', 'b'.repeat(64), 0)]).toEqual([
+      { spent: false, txid: null, height: null, confirmations: 0 },
+      { spent: true, txid: spender, height: 849_995, confirmations: 6 },
+      { spent: true, txid: spender, height: null, confirmations: 0 },
+      null
+    ])
+    for (const value of [unspent, mined, pooled, null]) expect(declared('getOutspend', value)).toBe(true)
+    expect(registry.checkCall('BTC_NET_0_1', 'getOutspend', [TXID, 0]).ok).toBe(true)
+    expect(registry.checkCall('BTC_NET_0_1', 'getOutspend', [TXID, -1]).ok).toBe(false)
+    expect(await code(call('getOutspend', TXID, -1))).toBe('invalid')
+  })
+
   it('reads from blockstream.info when mempool.space cannot answer', async () => {
     const { call, requests } = rig({ [`${FIRST}/blocks/tip/height`]: new Error('offline'), [`${SECOND}/blocks/tip/height`]: text('850001') })
     expect(await call('getBlockHeight')).toBe(850_001)

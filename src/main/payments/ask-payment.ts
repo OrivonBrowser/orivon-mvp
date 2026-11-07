@@ -7,7 +7,7 @@
 //   - Pay is no signature: each leg's sheet is its own, asked by the runner with the facts of its bytes. The tab is held for the payment
 //     from here to the last leg's signature, so no other sheet of the page can slip in between and be confirmed as the next step.
 import type { PaymentReceipt } from '../../contracts/index.js'
-import { ETHEREUM_CODE, NATIVE_SYMBOL } from '../../payments/assets.js'
+import { BITCOIN_ASSET, BITCOIN_CODE, ETHEREUM_CODE, NATIVE_SYMBOL } from '../../payments/assets.js'
 import { changesOnPrepare } from '../../payments/facilitator.js'
 import { LIGHTNING } from '../../payments/facilitators/boltz.js'
 import type { PreparedLeg } from '../../payments/facilitator.js'
@@ -23,12 +23,15 @@ import type { ShellWindow } from '../shell/window-registry.js'
 import type { Payer } from './executors/executor.js'
 import type { OfferAccept, PayOffer } from './pay-offer.js'
 import type { PaymentEnd, PaymentSheet, PaymentSheetInput, PaymentSheetResult } from './pay-sheet.js'
+import { earlierPayments } from './earlier-payments.js'
+import type { EarlierPayments } from './earlier-payments.js'
+import type { PendingPayment } from './pending-payments.js'
+import { specOf } from './ask-payment-spec.js'
 import { planRoutes, rankPlanned, sameSheet } from './payment-plan.js'
 import type { PlanServices } from './payment-plan.js'
 import { feeShortWords, payingAddressWords, priceWords, routeView, ruleLine, stepWords, UNPRICED_LOG, unpricedWords } from './payment-routes.js'
 import { laterFeeRise } from './fee-recheck.js'
-import type { ProviderLook } from '../../trust/provider-look.js'
-import { ADDRESS_WAIT_NOW } from './payments-view.js'
+import { isAddressWait } from './payments-view.js'
 import type { RouteWords } from './payment-routes.js'
 import { confirmedPayment } from './runner.js'
 import type { BeginResult, PaymentRunner } from './runner.js'
@@ -44,6 +47,10 @@ export const AMOUNTS_CHANGED_WORDS = 'The amounts changed when the payment was p
 export const NOT_PREPARED_WORDS = 'Orivon could not prepare this payment. Nothing was sent.'
 export const FEE_ROSE_WORDS = 'The network fee of a later step rose while you decided, so the rows are read again. Check them, then pay. Nothing was sent.'
 export const NOT_STARTED_WORDS = 'Orivon could not start this payment. Nothing was sent.'
+export const FULL_WORDS = 'Orivon keeps as many payments as it can and has no room for this one. Nothing was sent. Dismiss a payment that stopped in the payments in progress, or wait for one that is still going to end, then pay again.'
+export const BUSY_WORDS = 'Orivon is already running as many payments at once as it can. Nothing was sent. Wait for one to finish, then pay again.'
+/** Why a payment does not start when every payment in the file keeps a send or a swap that Orivon still reads the chain for: none can be dropped to make room. */
+export const KEPT_FULL_WORDS = 'Orivon is keeping too many stopped payments that it still reads the chain for, and none can be dropped to make room. Dismiss one in the Payments panel, then try again. Nothing was sent.'
 export const TOO_LATE_WORDS = 'No route can finish before the deadline the site set.'
 export const DEADLINE_PASSED_WORDS = 'The deadline the site set for this payment has passed. Nothing was sent.'
 
@@ -67,6 +74,8 @@ export interface AskPaymentDeps {
   readonly facilitatorName: (facilitatorId: string) => string
   /** The Account that pays, named as the person sees it. */
   readonly account: () => Promise<string | undefined>
+  /** The earlier payments whose Bitcoin transaction the network has not shown, which the sheet names when one is to the same payee or for the same site, or is what the new payment is built on. */
+  readonly pending: () => readonly PendingPayment[]
   readonly log?: ((message: string) => void) | undefined
 }
 
@@ -160,7 +169,7 @@ function selectRow (session: Session, prefer: string | undefined): void {
 }
 
 /** One show of the sheet: the frame it is drawn from and the answers its page may give. */
-function createControl (deps: AskPaymentDeps, services: PlanServices, input: PaymentSheetInput, session: Session, ids: ReturnType<typeof createIds>, account: string | undefined): PaymentControl {
+function createControl (deps: AskPaymentDeps, services: PlanServices, input: PaymentSheetInput, session: Session, ids: ReturnType<typeof createIds>, account: string | undefined, bitcoinFrom: string | undefined): PaymentControl {
   const { origin, offer, ask } = input
   const log = deps.log ?? warn
   const source = services.rules()
@@ -174,7 +183,15 @@ function createControl (deps: AskPaymentDeps, services: PlanServices, input: Pay
     const plannerId = ids.named(sheetId)
     return plannerId === undefined ? undefined : session.ranked.find((entry) => entry.route.id === plannerId)
   }
-  const body = (): PaymentBody => {
+  const pending = deps.pending()
+  const addresses = offer.accepts.flatMap((accept) => accept.lightning === undefined ? [accept.to] : [accept.to, accept.lightning])
+  /** What is said of the earlier payments that matter to the route selected now. */
+  const earlierOf = (): EarlierPayments => {
+    if (pending.length === 0) return { lines: [], warns: false }
+    const route = session.ranked.find((entry) => entry.route.id === session.selected)?.route
+    return earlierPayments(pending, { origin, addresses, bitcoin: route === undefined ? undefined : { spends: route.legs.some((leg) => leg.from.code === BITCOIN_CODE), from: bitcoinFrom } })
+  }
+  const body = (earlier: EarlierPayments): PaymentBody => {
     const rules = source.rules()
     return {
       kind: 'payment',
@@ -184,18 +201,20 @@ function createControl (deps: AskPaymentDeps, services: PlanServices, input: Pay
       selected: session.selected === undefined ? undefined : ids.of(session.selected),
       notice: session.notice ?? noticeOf(session, session.routes.some((route) => !finishesBefore(route, offer.deadlineAt, services.now()))),
       canWaive: session.waived.length === 0 && session.ranked.some((entry) => !payableRow(entry)),
-      waived: session.waived.length > 0
+      waived: session.waived.length > 0,
+      earlier: earlier.lines
     }
   }
   return {
     frame: (): PaymentFrame => {
       const at = session.ranked.findIndex((entry) => entry.route.id === session.selected)
       const score = at === -1 ? undefined : session.ranked[at]?.route.score
+      const earlier = earlierOf()
       return {
-        body: body(),
+        body: body(earlier),
         confirmLabel: at === -1 ? 'Pay' : `Pay with ${String(at + 1)}`,
-        // The Unprotected mark is red, and a red sheet takes the two presses a high risk takes: the same rule as for a rule set aside.
-        risk: session.waived.length > 0 || input.unprotected ? 'high' : 'medium',
+        // The Unprotected mark is red, and a red sheet takes the two presses a high risk takes: the same rule as for a rule set aside, and for an earlier payment that may still arrive.
+        risk: session.waived.length > 0 || input.unprotected || earlier.warns ? 'high' : 'medium',
         operationScore: typeof score === 'number' ? { level: score as ScoreLevel } : 'not rated'
       }
     },
@@ -229,36 +248,6 @@ type PayOutcome =
   | { readonly kind: 'reshow', readonly notice: string }
   | { readonly kind: 'closed' }
   | { readonly kind: 'started', readonly begun: Extract<BeginResult, { ok: true }>, readonly legs: readonly Leg[], readonly accept: OfferAccept }
-
-const lightningOnly = (offer: PayOffer): boolean => offer.amount.unit === 'BTC' && offer.accepts.length > 0 && offer.accepts.every((accept) => sameAsset(accept.asset, LIGHTNING))
-
-/** A BTC amount written as whole satoshis in groups of three: `0.00002100` is `2,100`. */
-function groupedSats (value: string): string {
-  const [whole = '0', fraction = ''] = value.split('.')
-  const sats = BigInt(whole) * 100_000_000n + BigInt(fraction.padEnd(8, '0').slice(0, 8))
-  return sats.toString().replace(/\B(?=(\d{3})+$)/g, ',')
-}
-
-/** The spec the sheet is asked with: who asks and for how much (read by the browser, not by the page), whether the page's files were checked, and the frame of the rows. */
-function specOf (origin: string, site: { readonly level: ScoreLevel | null, readonly provider?: string, readonly look?: ProviderLook }, offer: PayOffer, unprotected: boolean, frame: PaymentFrame): ConfirmSpec {
-  const amount = priceWords(offer.amount.value, offer.amount.unit)
-  const rows = [
-    { label: 'Amount', value: amount },
-    ...(offer.reference === undefined ? [] : [{ label: 'The page says', value: offer.reference, payload: true }]),
-    ...(offer.deadlineAt === undefined ? [] : [{ label: 'Pay by', value: new Date(offer.deadlineAt).toISOString(), payload: true }])
-  ]
-  return {
-    asker: { kind: 'site', origin, scoreLevel: site.level, ...(site.provider === undefined ? {} : { provider: site.provider }), ...(site.look === undefined ? {} : { look: site.look }) },
-    verb: lightningOnly(offer) ? `pay ${groupedSats(offer.amount.value)} sats (Lightning)` : `pay ${amount}`,
-    code: 'PAY_0_1',
-    facts: { headline: `Pay ${amount}`, rows, chips: [] },
-    operationScore: frame.operationScore,
-    risk: frame.risk,
-    body: frame.body,
-    confirmLabel: frame.confirmLabel,
-    ...(unprotected ? { unprotected: true as const } : {})
-  }
-}
 
 export function createPaymentSheet (deps: AskPaymentDeps): PaymentSheet {
   const log = deps.log ?? warn
@@ -386,7 +375,7 @@ export function createPaymentSheet (deps: AskPaymentDeps): PaymentSheet {
     }))
     if (!begun.ok) {
       log(`[pay] the payment for ${origin} was not started: ${begun.reason}`)
-      return { kind: 'reshow', notice: NOT_STARTED_WORDS }
+      return { kind: 'reshow', notice: begun.kept === true ? KEPT_FULL_WORDS : begun.reason === 'full' ? FULL_WORDS : begun.reason === 'busy' ? BUSY_WORDS : NOT_STARTED_WORDS }
     }
     return { kind: 'started', begun, legs: route.legs, accept }
   }
@@ -415,7 +404,7 @@ export function createPaymentSheet (deps: AskPaymentDeps): PaymentSheet {
   /** The words over the signature the runner asks for now, from the leg the payment is at; none while it asks for none, so a sheet of another payment on the tab is not given its step. */
   function currentStep (runner: PaymentRunner | undefined, id: string, legs: readonly Leg[]): string | undefined {
     const item = runner?.view().items.find((candidate) => candidate.id === id)
-    if (item?.now === ADDRESS_WAIT_NOW) return 'Waiting for an earlier payment from this address to be sent'
+    if (isAddressWait(item?.now)) return 'Waiting for an earlier payment from this address to go through'
     const at = item?.legs.findIndex((leg) => leg.icon === 'asking') ?? -1
     return at === -1 ? undefined : stepWords(legs, at)
   }
@@ -448,11 +437,13 @@ export function createPaymentSheet (deps: AskPaymentDeps): PaymentSheet {
         const ids = createIds()
         const account = await deps.account().catch(() => undefined)
         const site = await deps.siteScore(input.tab, origin).catch(() => ({ level: null as ScoreLevel | null }))
+        // Read for the one fact the sheet needs of it: whether a Bitcoin payment from this address is built on an earlier payment's coins.
+        const bitcoinFrom = deps.pending().length === 0 ? undefined : await deps.ownAddress(BITCOIN_ASSET, { origin, sender: target.sender }, signal).catch(() => undefined)
         for (;;) {
           // The routes, the account and the score were awaited: the page may have left, or given way to another document of the tab whose
           // reply this sheet would be, in between, and nothing is drawn for it.
           if (signal.aborted || hold.navigated() || !deps.shell.stillOn(input.tab, origin)) return CLOSED
-          const control = createControl(deps, services, input, session, ids, account)
+          const control = createControl(deps, services, input, session, ids, account, bitcoinFrom)
           const next = deps.shell.open(target.window, target.tabId, specOf(origin, site, offer, input.unprotected, control.frame()), { signal, payment: control })
           // The new sheet is asked before the old one is closed, so the page behind them is never left without one.
           confirmation?.finish()

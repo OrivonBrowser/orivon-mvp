@@ -10,7 +10,7 @@ import { readKnownCall, selectorOf } from './eth-calldata.js'
 import { readEthfsCall } from './decoders/ethfs.js'
 import { readThorchainRouterCall } from './decoders/thorchain-router.js'
 import { readUniversalRouterCall } from './decoders/universal-router.js'
-import { clip, factsLine, shortAddress } from './eth-facts.js'
+import { clip, factsLine, MAX_SIGN_IN_LINE, shortAddress } from './eth-facts.js'
 import type { EthReading, FactRow } from './eth-facts.js'
 import { chainName, nativeAmount } from './eth-known.js'
 import { parseSignIn, signInReading } from './eth-siwe.js'
@@ -112,5 +112,5 @@ export function readEthPayload (payload: Uint8Array): EthReading | null {
 /** The decoder registered as `eth-0-1`: one line of facts, or null for a payload that cannot be read. */
 export function decodeEth (payload: Uint8Array): string | null {
   const reading = readEthPayload(payload)
-  return reading === null ? null : factsLine(reading)
+  return reading === null ? null : reading.kind === 'sign-in' ? factsLine(reading, MAX_SIGN_IN_LINE) : factsLine(reading)
 }

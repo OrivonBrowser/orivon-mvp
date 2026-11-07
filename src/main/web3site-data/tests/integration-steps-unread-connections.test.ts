@@ -24,7 +24,10 @@ function stepsOver (connections: { forget: (origin: string, keeping?: readonly s
     spared: () => {},
     remove: async () => ({ ok: true }),
     releaseIfLast: async () => 'stays',
-    holdsFiles: async () => false
+    holdsFiles: async () => false,
+    owed: new Map(),
+    setAsideChosen: false,
+    setAside: async () => ({ ok: true })
   })
 }
 
@@ -74,5 +77,11 @@ describe('a Delete while the wallet cannot read its connections file', () => {
 
     writeFileSync(join(dir, CONNECTIONS_FILE), JSON.stringify({ version: 1, records: [{ principal: ORIGIN, code: 'ETH_0_1', connectedAt: 1, how: 'asked', switchedOff: ['sign'] }] }))
     expect(createConnections({ dir, triage, log: () => {} }).get(ORIGIN, 'ETH_0_1')).toBeUndefined()
+  })
+
+  it('says only what a later Delete and Clear data do: Clear data forgets the sites\' own and keeps the integrations\' records', () => {
+    expect(CONNECTIONS_NOT_READ_WORDS).toContain('a Delete of the site after that forgets them')
+    expect(CONNECTIONS_NOT_READ_WORDS).toContain("Clear data with site settings forgets the site's own")
+    expect(CONNECTIONS_NOT_READ_WORDS).not.toContain('or Clear data with site settings, forgets them')
   })
 })

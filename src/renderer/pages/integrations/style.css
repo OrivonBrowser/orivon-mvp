@@ -68,7 +68,8 @@
   .row-lead .drag-grip svg { width: 16px; height: 16px; }
   .row-pos { min-width: 14px; color: var(--wink-dim); font-size: 12.5px; font-variant-numeric: tabular-nums; text-align: right; }
   .row-tile { width: 32px; height: 32px; border-radius: 8px; font-size: 15px; }
-  .row-main { display: grid; min-width: 0; flex: 1 1 auto; }
+  /* Its basis is nothing: a long Uses line is cut by its own ellipsis and never takes the room of the health words beside it. */
+  .row-main { display: grid; min-width: 0; flex: 1 1 0; }
   .row-name { overflow: hidden; color: var(--wink-strong); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; text-decoration: none; }
   .row-name:hover { text-decoration: underline; }
   .row-origin { color: var(--wink-dim); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -138,10 +139,19 @@
   .provider-list { display: grid; gap: 8px; padding: 6px 0 2px; }
   .private-switch { font-size: 14px; font-weight: 600; }
   .entry-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+  .entry-actions .entry-remove-warning { flex: 1 1 100%; margin: 0; color: var(--wink-dim); }
   .entry-actions .btn.armed { border-color: var(--wdanger); color: var(--wdanger-text); font-weight: 600; }
 
   /* Health: a card for each integration that is not working. */
   .health-ok { margin-top: 18px; color: var(--wink-dim); font-size: 14px; }
+  .kept-card .card-state { flex-wrap: nowrap; align-items: flex-start; }
+  .kept-card .card-state .dot { margin-top: 7px; }
+  .kept-card .card-words { flex: 1 1 auto; min-width: 0; line-height: 1.45; }
+  .kept-card .card-confirm { margin: 8px 0 0; color: var(--wink-dim); font-size: 13px; line-height: 1.45; }
+  .health-copies { margin-top: 24px; }
+  .health-copies-title { margin: 0 0 6px; font-size: 14px; font-weight: 600; }
+  .health-copies-list { margin: 6px 0 0; padding-left: 18px; font-size: 13px; overflow-wrap: anywhere; }
+  .health-done { margin-top: 18px; color: var(--wink); font-size: 14px; overflow-wrap: anywhere; }
   .health-cards { list-style: none; display: grid; gap: 10px; margin: 18px 0 0; padding: 0; }
   .health-card { display: flex; align-items: flex-start; gap: 12px; padding: 12px 14px; border: 1px solid var(--wborder); border-radius: var(--wradius); background: var(--wpanel); }
   .health-card .row-tile { flex: none; }
@@ -160,6 +170,11 @@
   .blocked-file p { margin: 0; overflow-wrap: anywhere; }
   .blocked-file code { font-size: 13px; }
   .blocked-file-confirm { color: var(--wink-strong); }
+  /* The files a new list set aside, below the cards: kept, and listed. */
+  .set-aside { display: grid; gap: 8px; margin-top: 26px; }
+  .set-aside-title { margin: 0; font-size: 15px; font-weight: 600; }
+  .set-aside p { margin: 0; font-size: 14px; }
+  .set-aside .blocked-files { margin-top: 2px; }
 
   /* Add from a site, top right. */
   .add-from-site { display: grid; justify-items: end; gap: 6px; }

@@ -9,6 +9,10 @@ import { extensionsDomain } from '../extensions/extensions-domain.js'
 import { extensionHost } from '../extensions/extension-host.js'
 import { devTurnedOffOf } from '../dev/dev-integrations.js'
 import { detailDeps } from '../integrations/detail-deps.js'
+import { keptByNamedRecord } from '../integrations/held-principal.js'
+import { setAsideKept } from '../integrations/kept-set-aside.js'
+import { keptSetAsideDeps } from '../integrations/kept-set-aside-deps.js'
+import type { Principal } from '../../broker/policy/principal.js'
 import { loadOrderFacts, watchLoadOrder } from '../integrations/builtins/loading.js'
 import { dialogCallerFor } from '../install/dialog-caller.js'
 import { askCaller } from '../consent/ask-caller.js'
@@ -272,6 +276,7 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
       },
       accountSetup: { accounts: async (id) => await setupAccounts(accountSetup, id), open: (id, caller) => openAccountSetup(accountSetup, caller.contents, id) },
       revocationOf: (entry) => integrations.revocationOf(entry) ?? devTurnedOffOf(entry),
+      setAside: async (origin) => await setAsideKept(keptSetAsideDeps(ctx), origin, { release: true }),
       iconsOf: async (entries) => await ctx.integrationInstall?.icons.urlsFor(entries) ?? new Map(),
       paymentRules: livePaymentRules,
       scoreMix: { get: () => services.settings.get('web3.scoreMix'), set: (on) => services.settings.set('web3.scoreMix', on).ok },
@@ -349,7 +354,8 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
         .filter((app) => isOriginServedFromCacheSync(app.origin))
         .map((app) => session.fromPartition(partitionFor(app.origin))),
       forgetNameSchemes,
-      forgetLoadChoices: () => { loadChoices().forgetAll(); siteDataForgotten() },
+      // The held answers go whether or not the forget could be finished: a forget written down for later leaves them as stale as one made.
+      forgetLoadChoices: () => { try { loadChoices().forgetAll() } finally { siteDataForgotten() } },
       // Thrown rather than skipped: with no broker the grants were not forgotten, and the page must say so.
       forgetCodeGrants: async () => {
         if (ctx.broker === undefined) throw new Error('the broker is not published')
@@ -357,7 +363,8 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
       },
       // Sites only; throws when the address choices could not be kept, which the page then names.
       forgetWalletConnections: () => { walletServices()?.connections.forgetAllSites() },
-      forgetAccountSpecificGrants: () => { walletServices()?.accountSpecific.forgetAll() },
+      walletConnectionsBlocked: () => walletServices()?.connections.unread()?.kind === 'file',
+      forgetAccountSpecificGrants: () => { walletServices()?.accountSpecific.forgetAll((principal) => keptByNamedRecord(integrations, principal as Principal)) },
       forgetOnTheFly: async () => { await ctx.onTheFly?.forgetAll() },
       forgetKeptVersions: () => { ctx.integrationInstall?.updates?.forgetAllKept() },
       endOnTheFlyHosts: async () => { await ctx.onTheFly?.endAll() },

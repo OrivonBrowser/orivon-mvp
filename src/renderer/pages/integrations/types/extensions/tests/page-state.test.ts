@@ -2,6 +2,8 @@ import { describe, expect, it, vi } from 'vitest'
 import type { OrivonInternal } from '../../../../shared/bridge.js'
 import { PageState } from '../state.js'
 import { CARD_BADGES, DETAIL_SECTIONS, EXTENSION_VIEWS } from '../registry.js'
+import { chipsBadge } from '../views/chips.js'
+import { markBadge } from '../views/mark.js'
 
 function fake (replies: Record<string, unknown>): { bridge: OrivonInternal, requests: unknown[], emit: (topic: string, payload: unknown) => void } {
   const requests: unknown[] = []
@@ -61,6 +63,6 @@ describe('the registry', () => {
   it('starts the details view with the about section at order 10, with unique ids', () => {
     expect(DETAIL_SECTIONS[0]).toMatchObject({ id: 'about', order: 10 })
     expect(new Set(DETAIL_SECTIONS.map((section) => section.id)).size).toBe(DETAIL_SECTIONS.length)
-    expect(CARD_BADGES).toHaveLength(1)
+    expect(CARD_BADGES).toEqual([markBadge, chipsBadge])
   })
 })

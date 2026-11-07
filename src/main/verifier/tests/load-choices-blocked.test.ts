@@ -3,13 +3,15 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { setProblemNoter } from '../../diagnostics/problem-hook.js'
+import type { NewProblem } from '../../diagnostics/problem-notes.js'
 import { LoadChoicesStore } from '../load-choices.js'
 
 const dirs: string[] = []
 const SITE = 'https://pick.eth'
 const OTHER = 'https://other.eth'
-setProblemNoter(() => 'note')
-afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }) })
+const noted: NewProblem[] = []
+setProblemNoter((problem) => { noted.push(problem); return 'note' })
+afterEach(() => { noted.length = 0; for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }) })
 
 /** A profile folder with a load-choices.json that holds `text`. */
 function seeded (text: string): string {
@@ -119,6 +121,87 @@ describe('a store whose file is left as it is', () => {
     expect(lines.join('\n')).toContain('could not be taken off the list')
     expect(lines.join('\n')).not.toContain('dropped')
     expect(JSON.parse(textOf(owedOf(file)))).toEqual({ version: 1, origins: [SITE] })
+  })
+
+  it('keeps a forget it made but could not take off the list from being made again over a choice made since: the choice is refused until the forget is finished', async () => {
+    const file = seeded(NEWER)
+    expect(() => { open(file).forget(SITE) }).toThrow()
+    writeFileSync(file, READABLE)
+    const stuck = `${owedOf(file)}.${String(process.pid)}.tmp`
+    mkdirSync(stuck)
+    const lines: string[] = []
+
+    const second = new LoadChoicesStore(file, undefined, (line) => { lines.push(line) })
+    expect(second.get(SITE)).toEqual({ crossCheck: false })
+
+    expect(lines.join('\n')).toContain('could not be taken off the list')
+    expect(noted).toContainEqual(expect.objectContaining({ area: 'load-choices-owed', code: 'owed-unpaid', detail: 'load-choices.json and load-choices-owed.json' }))
+    expect(second.refusalOf(SITE)).toContain('could not be finished')
+    expect(second.setFrom(SITE, 'swarm-node')).toBe(false)
+    expect(second.setCrossCheck(SITE, true)).toBe(false)
+    expect(second.setFrom(OTHER, 'https')).toBe(true)
+    expect(second.get(SITE)).toEqual({ crossCheck: false })
+    expect(JSON.parse(textOf(owedOf(file)))).toEqual({ version: 1, origins: [SITE] })
+
+    rmSync(stuck, { recursive: true })
+    expect(second.setFrom(SITE, 'swarm-node')).toBe(true)
+    await second.flush()
+
+    expect(JSON.parse(textOf(owedOf(file)))).toEqual({ version: 1, origins: [] })
+    expect(open(file).get(SITE)).toEqual({ from: 'swarm-node', crossCheck: false })
+  })
+
+  it('refuses every choice while the list of forgets it owes cannot be read, since one it holds may be for the site', () => {
+    const file = seeded(READABLE)
+    writeFileSync(owedOf(file), '{"version":2,"origins":[]}')
+    const store = open(file)
+
+    expect(store.refusalOf(SITE)).toContain('could not be read')
+    expect(noted).toContainEqual(expect.objectContaining({ area: 'load-choices-owed', code: 'blocked', detail: 'load-choices.json and load-choices-owed.json' }))
+    expect(store.setFrom(SITE, 'swarm-node')).toBe(false)
+    expect(store.get(SITE)).toEqual({ from: 'https', crossCheck: true })
+  })
+
+  it('tells the person how to get out of a refusal that lasts: restart, and move both the file of the choices and the list of forgets', () => {
+    const restart = 'Restart Orivon; if this stays, move both load-choices.json and load-choices-owed.json out of your profile folder.'
+    const unread = seeded(READABLE)
+    writeFileSync(owedOf(unread), '{"version":2,"origins":[]}')
+    expect(open(unread).refusalOf(SITE)).toContain(restart)
+
+    const file = seeded(NEWER)
+    expect(() => { open(file).forget(SITE) }).toThrow()
+    writeFileSync(file, READABLE)
+    mkdirSync(`${owedOf(file)}.${String(process.pid)}.tmp`)
+    const unfinished = open(file).refusalOf(SITE)
+    expect(unfinished).toContain('could not be finished')
+    expect(unfinished).toContain(restart)
+  })
+
+  it('is not a clear that finished while the list of forgets it owes cannot be read, since every choice stays refused', () => {
+    const file = seeded(READABLE)
+    writeFileSync(owedOf(file), '{"version":2,"origins":[]}')
+    const store = open(file)
+
+    expect(() => { store.forgetAll() }).toThrow('still owes')
+
+    expect(store.get(SITE)).toEqual({ crossCheck: false })
+    expect(store.setFrom(SITE, 'swarm-node')).toBe(false)
+  })
+
+  it('is not a clear that finished while a forget of every site stays on the list, and is one once the list can be cleared', () => {
+    const file = seeded(NEWER)
+    expect(() => { open(file).forgetAll() }).toThrow('written down')
+    writeFileSync(file, READABLE)
+    const stuck = `${owedOf(file)}.${String(process.pid)}.tmp`
+    mkdirSync(stuck)
+    const store = open(file)
+    expect(store.setFrom(SITE, 'swarm-node')).toBe(false)
+
+    expect(() => { store.forgetAll() }).toThrow('still owes')
+
+    rmSync(stuck, { recursive: true })
+    expect(() => { store.forgetAll() }).not.toThrow()
+    expect(store.setFrom(SITE, 'swarm-node')).toBe(true)
   })
 
   it('leaves a store that reads its file, and a private session, with nothing owed and nothing refused', () => {

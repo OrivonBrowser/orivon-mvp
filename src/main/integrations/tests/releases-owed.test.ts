@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { writeFileAtomic } from '../../../broker/adapters/atomic-write.js'
 import { setProblemNoter } from '../../diagnostics/problem-hook.js'
 import type { NewProblem } from '../../diagnostics/problem-notes.js'
-import { RELEASES_OWED_FILE, createReleasesOwed } from '../releases-owed.js'
+import { RELEASES_OWED_FILE, createOwedList, createReleasesOwed } from '../releases-owed.js'
 
 vi.mock('../../../broker/adapters/atomic-write.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../broker/adapters/atomic-write.js')>()
@@ -233,6 +233,36 @@ describe('an entry of the list this build cannot read', () => {
       expect(originsOf(userData)).not.toContain(sites[0])
       expect(originsOf(userData)).toHaveLength(502)
       expect(owed.holds(sites[0] ?? '')).toBe(false)
+    })
+
+    it('is told to a report, in words that name no site, when an entry is given up for room', () => {
+      const userData = folder()
+      seed(userData, JSON.stringify({ version: 1, origins: sites.slice(0, 500) }))
+      const owed = createReleasesOwed({ userData, log: () => {} })
+      expect(noted).toEqual([])
+
+      expect(owed.add('https://one-more.example')).toBe(true)
+
+      expect(owed.list()).not.toContain(sites[0])
+      expect(noted).toEqual([expect.objectContaining({ area: 'releases-owed', code: 'owed-evicted', detail: RELEASES_OWED_FILE })])
+      expect(JSON.stringify(noted)).not.toContain('example')
+    })
+
+    it('is not told to a report when the write was refused: nothing was given up, and the list is as it was', () => {
+      const userData = folder()
+      seed(userData, JSON.stringify({ version: 1, origins: sites.slice(0, 500) }))
+      const lines: string[] = []
+      const owed = createReleasesOwed({ userData, log: (line) => { lines.push(line) } })
+      const refuse = (): never => { throw new Error('read only') }
+      vi.mocked(writeFileAtomic).mockImplementationOnce(refuse).mockImplementationOnce(refuse)
+
+      expect(owed.add('https://one-more.example')).toBe(false)
+
+      expect(noted).toEqual([])
+      expect(lines.join('\n')).not.toContain('past the room the list has')
+      expect(owed.list()).toHaveLength(500)
+      expect(owed.list()).toContain(sites[0])
+      expect(originsOf(userData)).toContain(sites[0])
     })
 
     it('is replaced by the site when it is owed anew', () => {
@@ -466,5 +496,82 @@ describe('what the list does when it is full or keeps a repeat', () => {
     expect(restarted.holds('https://site0.example')).toBe(false)
     expect(restarted.list()).toHaveLength(500)
     expect(restarted.list().at(-1)).toBe('https://new.example')
+  })
+})
+
+describe('a list with a longer entry', () => {
+  const words = { store: 'long-owed', what: 'The long forgets', file: 'long-owed.json', maxEntry: 1024 } as const
+
+  it('takes an entry up to its limit and none past it, where the sites list takes 300 characters', () => {
+    const userData = folder()
+    const path = join(userData, 'long-owed.json')
+    const owed = createOwedList(path, words, () => {})
+    expect(owed.add('x'.repeat(1024))).toBe(true)
+    expect(owed.add('x'.repeat(1025))).toBe(false)
+    expect(createOwedList(path, words, () => {}).list()).toEqual(['x'.repeat(1024)])
+    expect(createReleasesOwed({ userData: undefined }).add('x'.repeat(301))).toBe(false)
+  })
+
+  it('reads an entry past 300 characters back as an entry, and keeps one past its limit as the file has it', () => {
+    const userData = folder()
+    const path = join(userData, 'long-owed.json')
+    writeFileSync(path, JSON.stringify({ version: 1, origins: ['y'.repeat(700), 'z'.repeat(2000)] }))
+    const owed = createOwedList(path, words, () => {})
+    expect(owed.list()).toEqual(['y'.repeat(700)])
+    expect(owed.add('w')).toBe(true)
+    expect(readFileSync(path, 'utf8')).toContain('z'.repeat(2000))
+  })
+})
+
+describe('a list that replaces older entries by a newer one', () => {
+  const words = { store: 'replacing-owed', what: 'The replacing forgets', file: 'replacing-owed.json' } as const
+
+  it('does it in one write, so an older entry is never lost to a newer one the file does not hold', () => {
+    const userData = folder()
+    const path = join(userData, 'replacing-owed.json')
+    const owed = createOwedList(path, words, () => {})
+    owed.add('a')
+    owed.add('b')
+    owed.add('c')
+
+    expect(owed.replace(['a', 'c'], 'd')).toBe(true)
+    expect(createOwedList(path, words, () => {}).list()).toEqual(['b', 'd'])
+
+    rmSync(path)
+    mkdirSync(path)
+    expect(owed.replace(['b'], 'e')).toBe(false)
+    expect(owed.list()).toEqual(['b', 'd'])
+  })
+
+  it('takes no room from the entry on a full list, which an add then a drop would', () => {
+    const userData = folder()
+    const path = join(userData, 'replacing-owed.json')
+    writeFileSync(path, JSON.stringify({ version: 1, origins: Array.from({ length: 500 }, (_, at) => `entry-${String(at)}`) }))
+    const owed = createOwedList(path, words, () => {})
+
+    expect(owed.replace(['entry-499'], 'entry-new')).toBe(true)
+
+    expect(owed.list()).toHaveLength(500)
+    expect(owed.list()[0]).toBe('entry-0')
+    expect(noted).toEqual([])
+  })
+})
+
+describe('a list that cannot be read', () => {
+  const words = { store: 'releases-owed', what: 'The releases owed', file: RELEASES_OWED_FILE } as const
+
+  it('says so, and holds and drops on the side of doubt, while a list that is there says it can be read', () => {
+    const userData = folder()
+    const owed = createOwedList(fileOf(userData), words, () => {})
+    owed.add('https://a.example')
+    expect(createOwedList(fileOf(userData), words, () => {}).unreadable()).toBe(false)
+    expect(createOwedList(undefined, words, () => {}).unreadable()).toBe(false)
+    writeFileSync(fileOf(userData), '{"version":2,"origins":["https://a.example"]}')
+
+    const later = createOwedList(fileOf(userData), words, () => {})
+
+    expect(later.unreadable()).toBe(true)
+    expect(later.holds('https://never.example')).toBe(true)
+    expect(later.drop('https://a.example')).toBe(false)
   })
 })

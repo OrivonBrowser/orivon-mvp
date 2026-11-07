@@ -31,7 +31,10 @@ It never names a node, so a person who orders their Ethereum nodes, or tunnels a
   midway leaves nonces unsent that a later one would wait behind for ever. The node asks the wallet for the address a
   site's series is signed from and refuses another upload from it (`limit`) from the plan until the last transaction is
   mined, on the chain the person's node serves. The count the series starts from is the mined one: a light client proves
-  no pending block, so a transaction the person sent from another page and that is not mined yet is not seen.
+  no pending block, so a transaction the person sent from another page and that is not mined yet is not seen. A cancel
+  cannot take a transaction back: while one the node was handed, or one sent, may still be mined, the upload reads
+  `stopping` and the account stays held, up to the time one transaction is waited for, and a stopped upload is not
+  cancelled again. A hand-over the node never answered holds the account for that time too.
 - **The series is signed by the plan group of `ETH_0_1`.** `signTransactions` takes at most 256 transactions
   (`{ to, data, value, gas, chainId }`) and answers their signed bytes. It sits in a group no page can be given
   (browser-only), and the provider refuses every caller but `internal:ethfs`, which for its part may call nothing else

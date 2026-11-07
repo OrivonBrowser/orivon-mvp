@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { Facilitator } from '../../../payments/facilitator.js'
 import type { Leg } from '../../../payments/types.js'
-import { AMOUNTS_CHANGED_WORDS, DEADLINE_PASSED_WORDS, NO_ROUTE_WORDS, NOT_PREPARED_WORDS, NOT_READY_WORDS, NOT_STARTED_WORDS, PRICE_CHANGED_WORDS, REFRESH_MARGIN_MS, TOO_LATE_WORDS } from '../ask-payment.js'
+import { AMOUNTS_CHANGED_WORDS, BUSY_WORDS, DEADLINE_PASSED_WORDS, FULL_WORDS, KEPT_FULL_WORDS, NO_ROUTE_WORDS, NOT_PREPARED_WORDS, NOT_READY_WORDS, NOT_STARTED_WORDS, PRICE_CHANGED_WORDS, REFRESH_MARGIN_MS, TOO_LATE_WORDS } from '../ask-payment.js'
 import { ADDRESS_WAIT_NOW } from '../payments-view.js'
 import type { ConfirmedPayment } from '../runner.js'
 import { NOW, SITE, PAYEE, OWN, ETH, USDC, DAI, hop, setup, NEVER_CUSTODIAL, asked, PAYING_WORDS } from './ask-payment-rig.js'
@@ -270,14 +270,37 @@ describe('Pay', () => {
     expect(made.opens).toHaveLength(1)
   })
 
-  it('draws the sheet again when the runner cannot start the payment', async () => {
+  it.each([
+    ['private', NOT_STARTED_WORDS],
+    ['busy', BUSY_WORDS],
+    ['full', FULL_WORDS]
+  ] as const)('draws the sheet again with words that fit why the runner cannot start the payment (%s)', async (reason, words) => {
     const made = setup()
     made.state.beginFails = true
+    made.state.beginReason = reason
     const { result, pay } = await asked(made)
     ;(made.opens[0] as Opened).payment.pay(pay)
     made.opens[0]?.answer('confirm')
     await made.until(() => made.opens.length > 1)
-    expect(made.opens[1]?.payment.frame().body.notice).toBe(NOT_STARTED_WORDS)
+    expect(made.opens[1]?.payment.frame().body.notice).toBe(words)
+    made.opens[1]?.answer('reject')
+    await result
+  })
+
+  it('does not send the person to dismiss a payment that was let go, which has no Dismiss: the words say that a payment still going ends by itself', () => {
+    expect(FULL_WORDS).toMatch(/Dismiss a payment that stopped.*wait for one that is still going to end/)
+  })
+
+  it('says that no stopped payment can be dropped, and what to dismiss, when the file is full of payments that keep a send or a swap', async () => {
+    const made = setup()
+    made.state.beginFails = true
+    made.state.beginKept = true
+    const { result, pay } = await asked(made)
+    ;(made.opens[0] as Opened).payment.pay(pay)
+    made.opens[0]?.answer('confirm')
+    await made.until(() => made.opens.length > 1)
+    expect(made.opens[1]?.payment.frame().body.notice).toBe(KEPT_FULL_WORDS)
+    expect(KEPT_FULL_WORDS).not.toBe(NOT_STARTED_WORDS)
     made.opens[1]?.answer('reject')
     await result
   })
@@ -381,7 +404,7 @@ describe('the tab\'s hold', () => {
     const words = made.holds[0]?.stepWords as () => string | undefined
     expect(words()).toBeUndefined()
     made.state.now = ADDRESS_WAIT_NOW
-    expect(words()).toBe('Waiting for an earlier payment from this address to be sent')
+    expect(words()).toBe('Waiting for an earlier payment from this address to go through')
     made.state.now = undefined
     expect(words()).toBeUndefined()
   })

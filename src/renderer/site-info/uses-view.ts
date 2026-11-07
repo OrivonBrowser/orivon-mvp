@@ -101,6 +101,7 @@ function renderBringsRow (row: BringsRow, callbacks: Pick<UsesPageCallbacks, 'on
     uses.append(span('brings-account-words', accountWords(account)))
     text.append(uses)
   }
+  if (row.held !== undefined) text.append(span('brings-held', row.held))
   li.append(text)
   if (account !== undefined) {
     const toggle = createSwitch(true, false, () => { callbacks.onAccountOff(row) })

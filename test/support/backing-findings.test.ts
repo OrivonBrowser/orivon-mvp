@@ -32,6 +32,15 @@ describe('backingFindings', () => {
     expect(await result).toEqual({ found: [], skipped: [{ url: ADDRESS, why: expect.stringContaining('loading') }] })
   })
 
+  it('says why it did not compare the view of a tab still loading whose page fails the read at once, in the failure\'s words, and does not wait', async () => {
+    const result = backingFindings(appOf([{ url: ADDRESS, color: BACKED, loading: true }]), [pageOf(async () => { throw new Error('Execution context was destroyed, most likely because of a navigation\n  at call log') })])
+    const { found, skipped } = await result
+    expect(found).toEqual([])
+    expect(skipped).toEqual([{ url: ADDRESS, why: expect.stringContaining('Execution context was destroyed, most likely because of a navigation') }])
+    expect(skipped[0]?.why).not.toContain('did not answer')
+    expect(skipped[0]?.why).not.toContain('call log')
+  })
+
   it('waits as long as a page that is not loading takes, and passes its failure on', async () => {
     let settled = false
     const result = backingFindings(appOf([{ url: ADDRESS, color: BACKED, loading: false }]), [pageOf(async () => await new Promise(() => {}))])

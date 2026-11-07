@@ -108,7 +108,7 @@ export interface NetworkFacts {
     readonly process?: ProcessFacts
   }
   /** `enabled` is the node being the IPFS source; `gatewaysOn` is the gateways row being On, which is what an Off node means for the person. */
-  readonly ipfs: NodeFacts & { readonly enabled: boolean, readonly gatewaysOn: boolean }
+  readonly ipfs: NodeFacts & { readonly enabled: boolean, readonly gatewaysOn: boolean, readonly unusable?: boolean }
   readonly swarm: NodeFacts & { readonly enabled: boolean }
   readonly nym: {
     /** The person's switch (`network.nym.enabled`). */
@@ -209,8 +209,17 @@ function ipfsOffNote (gatewaysOn: boolean): string {
     : `Switched off: ipfs:// pages load from the next IPFS row in ${LOAD_ORDER_PLACE.words}.`
 }
 
+/** What a switch that cannot move says while a file of the registry cannot be used: the switch changes a built-in's choice, which that file would have to record. */
+const FILE_UNUSABLE = 'A file of your integrations cannot be used, so this switch cannot be changed. Integrations, Health says which file and how to go on.'
+
+/** The card of an IPFS or Swarm node, and its switch held while a file of the registry cannot be used. */
+function nodeCard (kind: 'ipfs' | 'swarm', facts: NodeFacts & { readonly enabled: boolean, readonly gatewaysOn?: boolean, readonly unusable?: boolean }, now: number): NetworkCard {
+  const card = nodeCardOf(kind, facts, now)
+  return facts.unusable === true ? { ...card, disabled: true, note: card.note === undefined ? FILE_UNUSABLE : `${card.note} ${FILE_UNUSABLE}` } : card
+}
+
 /** The card of an IPFS or Swarm node: the two differ in their words, their switch and whether they count peers. */
-function nodeCard (kind: 'ipfs' | 'swarm', facts: NodeFacts & { readonly enabled: boolean, readonly gatewaysOn?: boolean }, now: number): NetworkCard {
+function nodeCardOf (kind: 'ipfs' | 'swarm', facts: NodeFacts & { readonly enabled: boolean, readonly gatewaysOn?: boolean }, now: number): NetworkCard {
   const ipfs = kind === 'ipfs'
   const base = {
     id: kind,

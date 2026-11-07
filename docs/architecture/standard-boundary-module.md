@@ -317,8 +317,8 @@ and fails with the new ones; `createLiveRegistry` throws on a module that differ
 | `SWARM_0_1` | network-node | `read` (risk 2): `get` | |
 | `ETHFS_0_1` | network-node | `read` (risk 2): `fileExists`, `pointerOf`, `readFile`; `write` (risk 6): `uploadFile`, `uploadFolder`, `uploadStatus`, `uploadCancel` | answered over `ETH_NET_0_1` and `ETH_0_1` as the principal `internal:ethfs`; a folder upload is signed after one confirmation |
 | `ETH_NET_0_1` | network-node | `read` (risk 2): `chainId` to `getProof`; `broadcast` (write, risk 4): `sendRawTransaction` | profile `READONLY` keeps `read` |
+| `BTC_NET_0_1` | network-node | `read` (risk 2): `getUTXOs`, `getTransaction`, `getAddressHistory`, `estimateFees`, `getBlockHeight`, `getOutspend`, `addressActivity`; `broadcast` (write, risk 4): `broadcastTransaction` | profile `READONLY` keeps `read` |
 | `ETH_0_1` `plan` group | wallet | `plan` (section account, risk 8, browser only): `signTransactions` | signs a series of at most 256 transactions after one confirmation; only `internal:ethfs` may call it, and a handle never lists it |
-| `BTC_NET_0_1` | network-node | `read` (risk 2): `getUTXOs`, `getTransaction`, `getAddressHistory`, `estimateFees`, `getBlockHeight`, `addressActivity`; `broadcast` (write, risk 4): `broadcastTransaction` | profile `READONLY` keeps `read` |
 | `BTC_PRICE_0_1`, `ETH_PRICE_0_1` | network-node | `read` (risk 2): `price` | |
 | `BOLTZ_NET_0_1` | network-node | `quote` (read, risk 2): `pairs`; `swap` (write, risk 4): `createSubmarine`; `status` (read, risk 2): `swapStatus` | `browserOnly`: only the browser's own payments call it; amounts are whole satoshis |
 | `THORNODE_NET_0_1` | network-node | `quote` (read, risk 2): `quote`; `status` (read, risk 2): `inboundAddresses`, `depositStatus` | `browserOnly`: only the browser's own payments call it; amounts are strings in THORChain's eight decimals |
@@ -372,7 +372,9 @@ that tunnel.
   took, and on Confirm signs exactly those transactions with `ETH_0_1.signTransactions` and sends them in the background, each after the one before
   was mined (`sending`); a rejection leaves it `cancelled` and a wallet that cannot sign leaves it `failed`, with nothing sent. One account holds one
   series at a time, from its sheet to its last transaction, because the series takes the account's next nonces: the node asks the wallet for the
-  address it signs from (`ETH_0_1.getAddresses`, the only other call it makes of the wallet) and refuses another upload from it with `limit`.
+  address it signs from (`ETH_0_1.getAddresses`, the only other call it makes of the wallet; an Account that needs setup is told on the tab at that call)
+  and refuses another upload from it with `limit`. A cancel that finds a transaction handed to the node or sent leaves the upload `stopping`, with the
+  account still held, until that transaction is mined or its wait ends, and then `cancelled`.
   `uploadStatus` and `uploadCancel` answer to the site that started the upload only. A folder keeps a `.ethfs-folder.json` beside its entries, for each
   folder. An upload is held in memory: a quit loses the record, not what was sent.
 - **`NAMES_0_1`** serves the `.eth` namespace while the ENS row of the person's registry is on: `resolve` asks the verifier host for the name's records, read as a load of
@@ -475,7 +477,8 @@ A builtin decoder is a function registered under its id in `src/main/standards/b
 imports the pure decoder file of each coin in `src/wallet/`; `src/standards` never imports either, and a test
 checks that every builtin id an official module names is registered. A decoder takes the
 payload bytes and answers the facts as one line of at most 500 characters with no control or format
-character, or null for a payload it does not understand, which is shown as unreadable. A WebAssembly decoder
+character, or null for a payload it does not understand, which is shown as unreadable. A registration may
+name a longer line for its decoder: `eth-0-1` alone does, for a sign-in, whose parts are each bounded and each shown whole. A WebAssembly decoder
 answers up to 8 lines of at most 200 characters, which the host cleans and the facts join with a line feed.
 
 `ipfs-store` reads the payload of the store group: one byte for the action (1 add, 2 pin, 3 unpin), then for

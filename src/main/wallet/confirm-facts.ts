@@ -2,6 +2,7 @@
 // splits it and nothing more: it adds no word of its own to the payload's, and never reads a line as the decoder's own
 // structure unless the code writes its lines that way. Pure.
 import type { ConfirmChip, ConfirmFacts, ConfirmRow } from '../shell/confirm-sheet/confirm-spec.js'
+import { TORN_SPELLING } from '../../standards/decoders/hidden-characters.js'
 
 /** How a code writes its line: Ethereum as parts joined by ` | `, the others as sentences. A line is never read in the other style, because a quoted message can hold either. */
 export type FactsStyle = 'parts' | 'sentences'
@@ -37,11 +38,13 @@ function fromParts (line: string): ConfirmFacts {
   return { headline: first, rows, chips }
 }
 
-/** The start of `text` up to `max` characters, cut at a space when one is near, and what is left of it. */
+
+/** The start of `text` up to `max` characters, cut at a space when one is near and never inside a spelled character, and what is left of it. */
 function chunk (text: string, max: number): [string, string] {
   if (text.length <= max) return [text, '']
   const space = text.lastIndexOf(' ', max)
-  const at = space > max / 2 ? space : max
+  const torn = space > max / 2 ? null : TORN_SPELLING.exec(text.slice(0, max))
+  const at = space > max / 2 ? space : torn !== null && torn.index > 0 ? torn.index : max
   return [text.slice(0, at).trimEnd(), text.slice(at).trimStart()]
 }
 

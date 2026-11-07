@@ -34,6 +34,8 @@ export interface ChannelHubDeps {
   readonly strike: (principal: Principal, reason: string) => void
   /** The background instance of the component hosted for `principal` ended by itself. */
   readonly backgroundEnded?: (principal: Principal, failure: OrivonErrorCode | undefined) => void
+  /** The document of `principal` refused a declared code because its implementation lacks `missing`, functions of the standard. */
+  readonly lacks?: (principal: Principal, code: string, missing: readonly string[]) => void
   /** The Account's door, read at every request: the wallet starts after the standards. */
   readonly accountDoor?: () => AccountDoorSeat | undefined
 }
@@ -87,6 +89,7 @@ export function createChannelHub (deps: ChannelHubDeps): ChannelHub {
       moduleOf: moduleCodeOf,
       strike: (reason) => { deps.strike(principal, reason) },
       backgroundEnded: (failure) => { deps.backgroundEnded?.(principal, failure) },
+      lacks: (code, missing) => { deps.lacks?.(principal, code, missing) },
       connected: adapter.opened,
       account: {
         offers: () => deps.accountDoor?.()?.offers(principal) ?? null,

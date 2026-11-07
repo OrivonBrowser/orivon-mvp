@@ -63,7 +63,7 @@ export function widgetQuestion (widget: IntegrationWidget, origin: string): Ques
 
 export interface WidgetAdderDeps {
   readonly loader: Pick<Loader, 'readManifest'>
-  readonly integrations: Pick<IntegrationsService, 'change' | 'entries' | 'privateSession' | 'holdsUnreadableId' | 'holdsPastCapId' | 'roomForRows' | 'wouldRefuse' | 'blockedFiles'>
+  readonly integrations: Pick<IntegrationsService, 'change' | 'entries' | 'privateSession' | 'holdsUnreadableId' | 'holdsPastCapId' | 'roomForRows' | 'wouldRefuse' | 'blockedFiles'> & Partial<Pick<IntegrationsService, 'keptHoldsAlone'>>
   readonly ask: (caller: DialogCaller | undefined, spec: QuestionSpec) => Promise<QuestionResult>
   readonly now: () => number
 }

@@ -14,6 +14,7 @@
 import { mkdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
+import { noteProblem } from '../diagnostics/problem-hook.js'
 import { INTEGRATIONS_DIR, isStoredFileBlocked, mustLeave, readStoredFile } from './stored-file.js'
 import type { Log } from './stored-file.js'
 import { composeReplacing, countKept, fileText, noteStore, prefixed, withoutNamed, withoutRepeats } from './kept-stores.js'
@@ -25,6 +26,7 @@ export const RELEASES_OWED_FILE = 'releases-owed.json'
 
 const VERSION = 1
 const MAX_SITES = 500
+/** The longest entry a list takes unless its words say another: an origin is no longer. */
 const MAX_ORIGIN = 300
 /** The longest text taken as the site an entry that is not read names. */
 const MAX_NAME = 2048
@@ -36,7 +38,14 @@ export interface OwedWords {
   readonly store: string
   readonly what: string
   readonly file: string
+  /** The longest entry the list takes, in characters. Left out, the length of an origin. */
+  readonly maxEntry?: number
+  /** The file of the store the list is owed to, beside the list's own. */
+  readonly storeFile?: string
 }
+
+/** The files a way out moves out of the profile folder when a list cannot be finished or read: the store's and the list's. Moving the list alone brings back a choice that was deleted. */
+export const filesOf = (words: OwedWords): string => words.storeFile === undefined ? words.file : `${words.storeFile} and ${words.file}`
 
 const RELEASES_WORDS: OwedWords = { store: 'releases-owed', what: 'The releases owed', file: RELEASES_OWED_FILE }
 
@@ -46,14 +55,16 @@ function siteOf (value: unknown): string | undefined {
   return typeof named === 'string' && named.length > 0 && named.length <= MAX_NAME ? named : undefined
 }
 
-/** A site is an entry that is a text of the length of an origin; the other entries of the list are kept as written. The newest are read, the oldest kept. */
-const shape: KeptShape<string> = {
-  read: (value) => typeof value === 'string' && value.length > 0 && value.length <= MAX_ORIGIN ? value : undefined,
+const entryLimit = (words: OwedWords): number => words.maxEntry ?? MAX_ORIGIN
+
+/** A site is an entry that is a text up to the longest the list takes; the other entries of the list are kept as written. The newest are read, the oldest kept. */
+const shapeOf = (words: OwedWords): KeptShape<string> => ({
+  read: (value) => typeof value === 'string' && value.length > 0 && value.length <= entryLimit(words) ? value : undefined,
   keyOf: (origin) => origin,
   nameOf: siteOf,
   write: (origin) => JSON.stringify(origin),
   limit: { max: MAX_SITES, keep: 'last' }
-}
+})
 
 export interface ReleasesOwed {
   /** The sites owed a release, the oldest first. */
@@ -64,6 +75,14 @@ export interface ReleasesOwed {
   drop: (origin: string) => boolean
   /** Whether the file holds an entry that names `origin`, one this build reads (it is then in `list`) or one it keeps and never releases. True for every site while the file is left as it is, since it may hold one. */
   holds: (origin: string) => boolean
+}
+
+/** A list of texts owed something, as `createOwedList` keeps it. */
+export interface OwedList extends ReleasesOwed {
+  /** Records that `entry` is owed in the place of the `older` ones, in one write: the older ones stay owed unless the entry is written, and they do not take room from the entry. False when the entry is not on the list afterwards. */
+  replace: (older: readonly string[], entry: string) => boolean
+  /** Whether the file could not be read at this start, so that it may hold entries `list` does not show: whatever was written before it is then not known to be owed or paid. */
+  unreadable: () => boolean
 }
 
 export interface ReleasesOwedOptions {
@@ -83,9 +102,10 @@ function readOwed (path: string, log: Log, words: OwedWords): Opened {
   const read = readStoredFile(path, VERSION, log, { list: LIST_KEY, ownNote: true })
   const noted = { area: words.store, what: words.what }
   if (read.kind !== 'read') {
-    noteStore(noted, read, 0, words.file)
+    noteStore(noted, read, 0, filesOf(words))
     return { owed: new Set(), layout: NO_KEPT, blocked: mustLeave(read) || isStoredFileBlocked(path) }
   }
+  const shape = shapeOf(words)
   const items = withoutRepeats(shape, writtenList(read.file[LIST_KEY] as unknown[], read.text, LIST_KEY))
   const { records, layout } = scanKept(shape, items, unknownMembers(undefined, read.text, FILE_KEYS))
   if (layout.kept.length > 0) log(`[${words.store}] ${String(layout.kept.length)} entries cannot be read by this build, or are past the room it has, and are kept as the file has them`)
@@ -98,9 +118,10 @@ export function createReleasesOwed (options: ReleasesOwedOptions): ReleasesOwed 
 }
 
 /** A list of texts owed something, kept in the file at `path` (absent: in memory only) as `createReleasesOwed` keeps the sites owed a release; `words` say what the list is called. */
-export function createOwedList (path: string | undefined, words: OwedWords, logTo?: Log): ReleasesOwed {
+export function createOwedList (path: string | undefined, words: OwedWords, logTo?: Log): OwedList {
   const log = prefixed(logTo ?? ((message: string) => { console.warn(message) }), words.store)
   const opened = path === undefined ? undefined : readOwed(path, log, words)
+  const shape = shapeOf(words)
   let owed: Set<string> = opened?.owed ?? new Set<string>()
   let layout: KeptLayout = opened?.layout ?? NO_KEPT
   const write = (next: ReadonlySet<string>, base: KeptLayout): boolean => {
@@ -127,22 +148,32 @@ export function createOwedList (path: string | undefined, words: OwedWords, logT
     owed = next
     return true
   }
+  const put = (origin: string, older: readonly string[]): boolean => {
+    if (origin.length === 0 || origin.length > entryLimit(words)) return false
+    const next = new Set(owed)
+    for (const each of older) next.delete(each)
+    next.add(origin)
+    // An entry the room has no longer for goes with whatever the file kept under its name, so that it does not come back as a live one at the next start.
+    let base = older.length === 0 ? layout : withoutNamed(layout, (name) => older.includes(name))
+    let evicted = 0
+    while (next.size > MAX_SITES) {
+      const oldest = next.values().next().value as string
+      next.delete(oldest)
+      base = withoutNamed(base, (name) => name === oldest)
+      evicted += 1
+    }
+    // Told only once the file holds the change: a refused write gives nothing up.
+    if (!commit(next, base)) return false
+    for (let each = 0; each < evicted; each += 1) {
+      log(`[${words.store}] ${words.what.toLowerCase()} are past the room the list has, so the one owed longest is dropped from it`)
+      noteProblem({ area: words.store, summary: `${words.what}: the list holds the most it can, so the one written down longest was dropped without being made.`, code: 'owed-evicted', detail: words.file })
+    }
+    return true
+  }
   return {
     list: () => [...owed],
-    add: (origin) => {
-      if (owed.has(origin)) return true
-      if (origin.length === 0 || origin.length > MAX_ORIGIN) return false
-      const next = new Set(owed).add(origin)
-      // An entry the room has no longer for goes with whatever the file kept under its name, so that it does not come back as a live one at the next start.
-      let base = layout
-      while (next.size > MAX_SITES) {
-        const oldest = next.values().next().value as string
-        next.delete(oldest)
-        base = withoutNamed(base, (name) => name === oldest)
-        log(`[${words.store}] ${words.what.toLowerCase()} are past the room the list has, so the one owed longest is dropped from it`)
-      }
-      return commit(next, base)
-    },
+    add: (origin) => owed.has(origin) || put(origin, []),
+    replace: (older, entry) => put(entry, older),
     drop: (origin) => {
       // A file that is left as it is may hold an entry for the site, which only a start that reads it can release: it does not come off the list, so whoever asks cannot go on as if it had.
       if (blocked) {
@@ -155,6 +186,7 @@ export function createOwedList (path: string | undefined, words: OwedWords, logT
       next.delete(origin)
       return commit(next, withoutNamed(layout, (name) => name === origin))
     },
-    holds: (origin) => blocked || owed.has(origin) || keepsName(layout, origin)
+    holds: (origin) => blocked || owed.has(origin) || keepsName(layout, origin),
+    unreadable: () => blocked
   }
 }

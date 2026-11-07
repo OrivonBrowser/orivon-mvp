@@ -30,6 +30,8 @@ import type { ChangeRefusal, IntegrationsService } from './integrations-service.
 import type { RemoveRefusal, RemoveResult } from './remove-integration.js'
 import { typeWords } from './install-refusals.js'
 import { integrationNotes, integrationProblem } from './integration-problems.js'
+import { keptCommands } from './kept-commands.js'
+import type { KeptCommandDeps } from './kept-commands.js'
 import { forgetHandler, sweepIdleChoices } from './link-scheme-rows.js'
 import { isVerifiedImplementation } from '../../integrations/grant-record.js'
 import { withMarks } from './integration-marks.js'
@@ -47,13 +49,13 @@ const MAX_ADDRESS_LENGTH = 2048
  * Why a request did not change anything. `unavailable` is a control whose feature this build does not have, and
  * `turned-off` a row Orivon switched off, which a person cannot switch on or make the default.
  */
-export type DomainRefusal = ChangeRefusal | RemoveRefusal | 'invalid-request' | 'unavailable' | 'turned-off' | 'failed' | 'declined'
+export type DomainRefusal = ChangeRefusal | RemoveRefusal | 'invalid-request' | 'unavailable' | 'turned-off' | 'failed' | 'declined' | 'half-set-aside'
 
 export type DomainReply =
-  | { readonly ok: true }
+  | { readonly ok: true, readonly copy?: string, readonly records?: number, readonly release?: string, readonly leftover?: string }
   | { readonly ok: false, readonly reason: DomainRefusal, readonly detail?: string }
 
-export interface IntegrationsDomainDeps {
+export interface IntegrationsDomainDeps extends KeptCommandDeps {
   readonly service: IntegrationsService
   /** The standard modules the browser ships, to head a group with the title of its code. */
   readonly modules: readonly ModuleFacts[]
@@ -150,6 +152,7 @@ const TURNED_OFF: DomainReply = { ok: false, reason: 'turned-off' }
 
 export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomain {
   const { service } = deps
+  const kept = keptCommands(service, deps)
   // The reason Orivon turned a row off is the one the list reads, so the page of the row and its line in the list agree.
   const entry = entryCommands(service, deps.detail === undefined ? undefined : { ...deps.detail, ...(deps.revocationOf === undefined ? {} : { revocationOf: deps.revocationOf }) })
 
@@ -176,11 +179,7 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
   const turnedOff = (row: IntegrationEntry): boolean => deps.revocationOf?.(row) !== undefined
 
   /** What the list reads to say who answers each row's uses: the same record and facts the page of one integration reads. */
-  const browser: UsesBrowser = {
-    ...(deps.detail?.skipped === undefined ? {} : { skipped: deps.detail.skipped }),
-    ...(deps.detail?.isCoreAnswered === undefined ? {} : { isCoreAnswered: deps.detail.isCoreAnswered }),
-    ...(deps.revocationOf === undefined ? {} : { revocationOf: deps.revocationOf })
-  }
+  const browser: UsesBrowser = { ...deps.detail, ...(deps.revocationOf === undefined ? {} : { revocationOf: deps.revocationOf }) }
   const usesSource: UsesSource = { grantOf: (row) => row.principal === undefined ? undefined : service.grants.get(row.principal), browser }
 
   function makeDefaultOf (request: Request): DomainReply {
@@ -228,12 +227,15 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
           const listed = withVerified(pageList(entries, deps.modules, deps.healthOf ?? defaultHealth, deps.revocationOf, usesSource), (id) => verified.has(id))
           const marked = deps.marks === undefined ? listed : withMarks(listed, entries, deps.marks)
           const blocked = service.blockedFiles()
+          const aside = service.setAsideFiles()
           const icons = await iconsOf(entries)
           return {
             ...(deps.scoreFilters === undefined ? marked : withBlockLists(marked, deps.scoreFilters)),
             ...(deps.scoreMix === undefined ? {} : { scoreMix: deps.scoreMix.get() }),
             ...(icons.size === 0 ? {} : { icons: Object.fromEntries(icons) }),
-            ...(blocked.length === 0 ? {} : { blocked: blockedWords(blocked), blockedFiles: service.blockedItems().map((item) => ({ ...item, canShow: deps.showFile !== undefined })) })
+            ...kept.fields(),
+            ...(blocked.length === 0 ? {} : { blocked: blockedWords(blocked), blockedFiles: service.blockedItems().map((item) => ({ ...item, canShow: deps.showFile !== undefined })) }),
+            ...(aside.length === 0 ? {} : { setAside: aside.map((each) => ({ ...each, canShow: deps.showFile !== undefined })) })
           }
         }
         case 'setScoreMix': {
@@ -359,7 +361,8 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
           const result = await deps.remove(request.id)
           if (result.ok) return { ok: true }
           if (result.reason === 'unavailable') return { ok: false, reason: 'unavailable' }
-          return result.reason === 'unknown' ? reply('unknown-entry') : { ok: false, reason: result.reason }
+          // `words` are set for a refusal a blocked file caused: they say which file and, for a row held for this run only, when it goes.
+          return result.reason === 'unknown' ? reply('unknown-entry') : { ok: false, reason: result.reason, ...('words' in result && result.words !== undefined ? { detail: result.words } : {}) }
         }
         case 'installFrom': {
           if (!isText(request.address, MAX_ADDRESS_LENGTH)) return INVALID
@@ -446,11 +449,27 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
           deps.openReport(problemReportPath(note), caller)
           return { ok: true }
         }
+        case 'armNewList': {
+          if (!isBlockedFile(request.file)) return INVALID
+          return service.armNewList(request.file, (deps.now ?? Date.now)()) ? { ok: true } : reply('wrong-state')
+        }
+        case 'cancelNewList':
+          service.cancelNewList()
+          return { ok: true }
         case 'startNewList': {
           if (!isBlockedFile(request.file)) return INVALID
           const done = service.startNewList(request.file, (deps.now ?? Date.now)())
           if (done.ok) return { ok: true, movedTo: done.movedTo }
           return done.reason === 'not-blocked' ? { ok: false, reason: 'wrong-state', detail: done.detail } : { ok: false, reason: 'failed', detail: done.detail }
+        }
+        case 'showSetAside': {
+          if (typeof request.name !== 'string') return INVALID
+          if (deps.showFile === undefined) return { ok: false, reason: 'unavailable' }
+          // The page names the file it was told of; main knows whether the folder holds it and where.
+          const path = service.setAsidePath(request.name)
+          if (path === undefined) return reply('wrong-state')
+          deps.showFile(path)
+          return { ok: true }
         }
         case 'showBlockedFile': {
           if (!isBlockedFile(request.file)) return INVALID
@@ -469,7 +488,7 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
           return { ok: true }
         }
         default:
-          return undefined
+          return await kept.handle(request)
       }
     }
   }

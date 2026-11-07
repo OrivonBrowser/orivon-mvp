@@ -16,6 +16,7 @@ import type { CodeProvider } from '../../standards/standard-router.js'
 import { holdsPrincipal } from '../held-principal.js'
 import type { IntegrationBundles } from '../integration-bundles.js'
 import { createIntegrationsService } from '../integrations-service.js'
+import { ForgetOwed } from '../choices-owed.js'
 import { createOnTheFlyChoices } from '../on-the-fly-choices.js'
 import type { OnTheFlyChoice, OnTheFlyChoices } from '../on-the-fly-choices.js'
 import { SCORE_WAIT_MS, createOnTheFly, declarationCheck } from '../on-the-fly.js'
@@ -453,6 +454,25 @@ describe('forgetting', () => {
     expect(r.otf.providersFor('BTC_PRICE_0_1', SITE, none)).toEqual([])
   })
 
+  describe('when the store wrote its forget down and another part failed', () => {
+    const owedForget = (): OnTheFlyChoices => ({ ...createOnTheFlyChoices(null), forget: () => { throw new ForgetOwed('written down') }, forgetAll: () => { throw new ForgetOwed('written down') } })
+    const broken = (): never => { throw new Error('the broker is gone') }
+
+    it('reports the failure that was not written down ahead of the one that was, so a clear is not told written down for grants it did not take back', async () => {
+      const r = rig({ choices: owedForget(), forgetGrants: broken })
+      await chosen(r)
+      await expect(r.otf.forget(ORIGIN)).rejects.toThrow('the broker is gone')
+      await expect(r.otf.forgetAll()).rejects.toThrow('the broker is gone')
+    })
+
+    it('still reports it as written down when nothing else failed', async () => {
+      const r = rig({ choices: owedForget() })
+      await chosen(r)
+      await expect(r.otf.forget(ORIGIN)).rejects.toMatchObject({ owed: true })
+      await expect(r.otf.forgetAll()).rejects.toMatchObject({ owed: true })
+    })
+  })
+
   it('forget takes back the grants of a chosen integration that never ran, and leaves an installed one\'s alone', async () => {
     const r = rig()
     await chosen(r)
@@ -519,6 +539,42 @@ describe('forgetting', () => {
       expect(r.calls).toContain(`end ${NODE}`)
       expect(r.calls).toContain(`forget ${NODE}`)
     })
+  })
+
+  it('forget and forgetAll leave the choice of an integration that a record this build cannot read holds, as they leave its grants, and take the others', async () => {
+    const kept = new Set<string>([NODE])
+    const r = rig({ isKept: (principal) => kept.has(principal), isKeptByName: (principal) => kept.has(principal) })
+    const other = integrationPrincipal(ORIGIN, 'price2') ?? ''
+    r.site.integrations = [PRICE, { ...PRICE, id: 'price2' }]
+    for (const offer of await r.otf.offersFor(ORIGIN, 'BTC_PRICE_0_1')) r.otf.choose(ORIGIN, offer)
+    r.site.installed.add(NODE)
+    await r.otf.forget(ORIGIN)
+    expect(r.choices.ofSite(ORIGIN).map((choice) => choice.declarationId)).toEqual(['price'])
+    expect(r.calls.filter((call) => call.startsWith('forget'))).toEqual([`forget ${other}`])
+    await r.otf.forgetAll()
+    expect(r.choices.ofSite(ORIGIN).map((choice) => choice.declarationId)).toEqual(['price'])
+    kept.clear()
+    r.site.installed.delete(NODE)
+    await r.otf.forgetAll()
+    expect(r.choices.ofSite(ORIGIN)).toEqual([])
+  })
+
+  it.each(['forget', 'forgetAll'] as const)('%s leaves what a record holds when the caller says only that a record holds it, since which record cannot be told', async (which) => {
+    const r = rig({ isKept: () => true })
+    await chosen(r)
+    r.site.installed.add(NODE)
+    await (which === 'forget' ? r.otf.forget(ORIGIN) : r.otf.forgetAll())
+    expect(r.choices.ofSite(ORIGIN).map((choice) => choice.declarationId)).toEqual(['price'])
+    expect(r.calls).not.toContain(`forget ${NODE}`)
+  })
+
+  it.each(['forget', 'forgetAll'] as const)('%s takes the choice and the grants of an integration that only a record naming no site holds: it keeps the integration from running, and is no site\'s to wait on', async (which) => {
+    const r = rig({ isKept: () => true, isKeptByName: () => false })
+    await chosen(r)
+    r.site.installed.add(NODE)
+    await (which === 'forget' ? r.otf.forget(ORIGIN) : r.otf.forgetAll())
+    expect(r.choices.ofSite(ORIGIN)).toEqual([])
+    expect(r.calls).toContain(`forget ${NODE}`)
   })
 
   it('forgetAll takes every site\'s choices and endAll keeps them', async () => {
@@ -600,6 +656,48 @@ describe('a running host whose declaration the checks refuse after it started', 
     await r.otf.recheck()
     expect(r.otf.hostSpecOf(NODE)).toBeNull()
     expect(r.otf.hostSpecOf(other)).not.toBeNull()
+  })
+})
+
+describe('an integration a record this build cannot read holds', () => {
+  const heldRig = (): { r: Rig, held: Array<[string, string]> } => {
+    const held: Array<[string, string]> = []
+    const r = rig({ isKept: () => true, held: (origin, principal) => { held.push([origin, principal]) } })
+    r.site.installed.add(NODE)
+    return { r, held }
+  }
+
+  it('is not offered, and the hook that logs and notes it is told which site and which integration', async () => {
+    const { r, held } = heldRig()
+    expect(await r.otf.offersFor(ORIGIN, 'BTC_PRICE_0_1')).toEqual([])
+    expect(held).toEqual([[ORIGIN, NODE]])
+  })
+
+  it('does not start for a choice made before, and says a record holds it instead of that it was not chosen', async () => {
+    const { r, held } = heldRig()
+    r.site.installed.delete(NODE)
+    await chosen(r)
+    r.site.installed.add(NODE)
+    await expect(r.otf.prepare(NODE)).rejects.toThrow('a record this version of Orivon cannot read holds it')
+    expect(held).toEqual([[ORIGIN, NODE]])
+    expect(r.calls).not.toContain('stage')
+  })
+
+  it('answers nobody with a choice made before: the provider is not handed out and the hook is told', async () => {
+    const { r, held } = heldRig()
+    r.site.installed.delete(NODE)
+    await chosen(r)
+    r.site.installed.add(NODE)
+    expect(r.otf.providersFor('BTC_PRICE_0_1', SITE, none)).toEqual([])
+    expect(held).toEqual([[ORIGIN, NODE]])
+  })
+
+  it('is not reported as held when an installed row is what holds it', async () => {
+    const held: Array<[string, string]> = []
+    const r = rig({ isKept: () => false, held: (origin, principal) => { held.push([origin, principal]) } })
+    r.site.installed.add(NODE)
+    expect(await r.otf.offersFor(ORIGIN, 'BTC_PRICE_0_1')).toEqual([])
+    expect(held).toEqual([])
   })
 })
 

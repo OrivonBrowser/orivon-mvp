@@ -8,6 +8,7 @@ import { FILE_STORE_ADDRESS, SINGLETON_FACTORY } from '../../../protocols/ethfs/
 import { FakeChain } from '../../../protocols/ethfs/tests/chain.test-helpers.js'
 import type { PlannedTransaction } from '../../../protocols/ethfs/write.js'
 import type { ProviderContext, ServedParties, StandardRouter } from '../../standards/standard-router.js'
+import { ETHFS_NODE_ID, networkNodeRows } from '../builtins.js'
 import { ETHFS_PROVIDER_ID, createEthfsProvider } from '../ethfs-node.js'
 import type { EthfsNodeDeps } from '../ethfs-node.js'
 
@@ -33,6 +34,8 @@ interface Options {
   sign?: (transactions: unknown[]) => Promise<unknown>
   /** The address the wallet gives a site, by the site the call serves; one account for every site by default. */
   addressOf?: (site: string | undefined) => string
+  /** Holds each sendRawTransaction until it resolves, as a node that answers slowly does. */
+  beforeSend?: () => Promise<void>
   delayMs?: number
   deps?: Partial<EthfsNodeDeps>
 }
@@ -70,6 +73,7 @@ function rig (options: Options = {}) {
       case 'getCode': return await reader.getCode(args[0] as string)
       case 'getStorageAt': return await reader.getStorageAt(args[0] as string, args[1] as string)
       case 'sendRawTransaction': {
+        await options.beforeSend?.()
         const step = sent.length
         const failing = options.failSend?.(step)
         if (failing !== undefined) throw fail(failing as 'invalid', 'refused')
@@ -432,10 +436,50 @@ describe('ETHFS_0_1 uploads', () => {
     await vi.waitFor(async () => { expect((await call('uploadStatus', progress.id)).steps[0].state).toBe('sent') })
     expect(await call('uploadCancel', progress.id)).toBe(true)
     const status = await call('uploadStatus', progress.id)
-    expect(status.state).toBe('cancelled')
+    expect(status.state).toBe('stopping')
     expect(status.steps.map((step: { state: string }) => step.state)).toEqual(['sent', 'skipped'])
     expect(await call('uploadCancel', progress.id)).toBe(false)
     expect(sent).toHaveLength(1)
+  })
+
+  it('keeps the account held when the upload is stopped while a transaction is being handed to the node, and sends nothing after it', async () => {
+    let release: () => void = () => {}
+    let mined = false
+    const gate = new Promise<void>((resolve) => { release = resolve })
+    const { call, made, sent, logs } = rig({ beforeSend: async () => { await gate }, receipt: () => mined ? { status: 1 } : null })
+    const progress = await call('uploadFile', 'a.txt', new TextEncoder().encode('a'))
+    await vi.waitFor(() => { expect(made.some(([, , fn]) => fn === 'sendRawTransaction')).toBe(true) })
+    expect(await call('uploadCancel', progress.id)).toBe(true)
+    expect((await call('uploadStatus', progress.id)).state).toBe('stopping')
+    expect(await code(call('uploadFile', 'b.txt', new TextEncoder().encode('b')))).toBe('limit')
+    expect(logs.at(-1)).toContain('that was stopped still has a transaction waiting to be mined')
+    release()
+    await vi.waitFor(async () => { expect((await call('uploadStatus', progress.id)).steps[0].state).toBe('sent') })
+    expect(await code(call('uploadFile', 'b.txt', new TextEncoder().encode('b')))).toBe('limit')
+    mined = true
+    await vi.waitFor(async () => { expect((await call('uploadStatus', progress.id)).state).toBe('cancelled') })
+    expect(sent).toHaveLength(1)
+    expect((await call('uploadFile', 'b.txt', new TextEncoder().encode('b'))).state).toBe('awaiting-confirmation')
+  })
+
+  it('says why a stopped upload still holds the account, in the report, and ends it cancelled once its transaction is mined', async () => {
+    let mined = false
+    const { call, logs } = rig({ receipt: () => mined ? { status: 1 } : null })
+    const progress = await call('uploadFile', 'a.txt', new TextEncoder().encode('a'))
+    await vi.waitFor(async () => { expect((await call('uploadStatus', progress.id)).steps[0].state).toBe('sent') })
+    // While it runs, the person is told to wait for it or cancel it.
+    expect(await code(call('uploadFile', 'b.txt', new TextEncoder().encode('b')))).toBe('limit')
+    expect(logs.at(-1)).toContain('wait for it to end or cancel it')
+    await call('uploadCancel', progress.id)
+    // Cancelled already, so there is nothing left to cancel: the words say the transaction is what is waited for.
+    expect(await code(call('uploadFile', 'b.txt', new TextEncoder().encode('b')))).toBe('limit')
+    expect(logs.at(-1)).toContain('that was stopped still has a transaction waiting to be mined')
+    expect(logs.at(-1)).not.toContain('cancel it')
+    expect(await code(call('uploadFolder', 'site', [{ path: 'c.txt', bytes: new TextEncoder().encode('c') }]))).toBe('limit')
+    expect((await call('uploadStatus', progress.id)).state).toBe('stopping')
+    mined = true
+    await vi.waitFor(async () => { expect((await call('uploadStatus', progress.id)).state).toBe('cancelled') })
+    expect((await call('uploadFile', 'b.txt', new TextEncoder().encode('b'))).state).toBe('awaiting-confirmation')
   })
 
   it('answers status and cancel to the party that started the upload alone', async () => {
@@ -532,5 +576,13 @@ describe('ETHFS_0_1 uploads', () => {
     expect(await code(call('uploadFolder', 'site', [{ path: 'index.html', bytes: new TextEncoder().encode('<h1/>') }, { path: 'data/app.js.gz', bytes: new Uint8Array([0x1f, 0x8b]) }]))).toBe('invalid')
     expect(logs.find((each) => each.includes('bad-name'))).toContain('data/app.js.gz ends in .gz')
     expect(made).toEqual([])
+  })
+})
+
+describe('the EthFS row of the Network nodes list', () => {
+  it('says what it uses on the line every row has, and carries no hand-written note beside it', () => {
+    expect(networkNodeRows().filter((row) => row.id === ETHFS_NODE_ID)).toEqual([
+      { builtIn: true, id: ETHFS_NODE_ID, type: 'network-node', key: 'ETHFS_0_1', name: 'EthFS', provides: ['ETHFS_0_1'], uses: [{ code: 'ETH_NET_0_1' }, { code: 'ETH_0_1' }], installedAt: 0 }
+    ])
   })
 })

@@ -33,9 +33,11 @@ const DESK: Integration = {
 }
 const DESK_ID = `${SITE}#desk`
 const DESK_PRINCIPAL = integrationPrincipal(SITE, 'desk') ?? ''
+// The e2e build keeps the light client off, so Helios is on and answers nothing; the first node that works is the browser's default.
+const FIRST: NewBuiltIn = { ...builtIn('First node', 'network-node', READ), provides: [READ] }
 const SPARE: NewBuiltIn = { ...builtIn('Spare node', 'network-node', READ), provides: [READ] }
 const HELIOS = 'builtin:helios'
-const BUILT_INS: readonly NewBuiltIn[] = [...ALL_BUILT_INS, SPARE]
+const BUILT_INS: readonly NewBuiltIn[] = [...ALL_BUILT_INS, FIRST, SPARE]
 const RAN = { passed: 12, answered: 7, ran: 12, skipped: 3, failed: [], at: Date.UTC(2026, 9, 3) }
 
 const seedDesk = (dir: string, extra: Parameters<typeof seedGrant>[2] = {}, privateWindows: readonly string[] = []): void => {
@@ -118,7 +120,7 @@ it('shows who an installed integration is, what it earned at install, what it ma
     expect(grantsOf(app).grants.find((item) => item.id === 'network-node')?.on).toBe(true)
 
     // What it uses: answered by the first provider the person ordered, a code nobody answers said so.
-    expect(await useLines(page)).toEqual(['Ethereum network (read) · answered by Helios', 'Bitcoin network · no provider yet'])
+    expect(await useLines(page)).toEqual(['Ethereum network (read) · answered by First node', 'Bitcoin network · no provider yet'])
     expect(await page.locator('#section-uses .entry-use').first().locator('.link-btn').textContent()).toBe('Change')
     expect(await page.locator('#section-uses .entry-use').nth(1).locator('.link-btn').count()).toBe(0)
     expect(await texts(page, '#section-uses .badge')).toEqual(['Optional'])
@@ -129,7 +131,7 @@ it('shows who an installed integration is, what it earned at install, what it ma
 
     // [Change] opens the list: the browser's choice first, then the others.
     await page.locator('#section-uses .entry-use').first().locator('.link-btn').click()
-    expect(await texts(page, '#section-uses .provider-choice')).toEqual(['Browser default (Helios)', 'Spare node'])
+    expect(await texts(page, '#section-uses .provider-choice')).toEqual(['Browser default (First node)', 'Spare node'])
     expect(await page.locator('#section-uses .provider-choice input').first().isChecked()).toBe(true)
     await page.locator('#section-uses .provider-choice', { hasText: 'Spare node' }).click()
     expect(await waitFor(async () => (await useLines(page))[0] === 'Ethereum network (read) · answered by Spare node')).toBe(true)
@@ -145,7 +147,7 @@ it('shows who an installed integration is, what it earned at install, what it ma
     await page.locator('#section-uses .entry-use').first().locator('.link-btn').click()
     expect(await page.locator('#section-uses .provider-choice input').nth(1).isChecked()).toBe(true)
     await page.locator('#section-uses .provider-choice', { hasText: 'Browser default' }).click()
-    expect(await waitFor(async () => (await useLines(page))[0] === 'Ethereum network (read) · answered by Helios')).toBe(true)
+    expect(await waitFor(async () => (await useLines(page))[0] === 'Ethereum network (read) · answered by First node')).toBe(true)
     expect(grantsOf(app).providerOverrides).toEqual({})
     expect(await answering(app, DESK_PRINCIPAL)).toEqual(callerBefore)
     expect(mainOutput(app)).not.toContain('uncaught exception')
@@ -172,8 +174,33 @@ it('says on the row in the list what the page of the integration says it uses: t
 
     // The page of the integration reads the same facts.
     const page = await openEntry(app, chrome, DESK_ID)
-    expect(await useLines(page)).toEqual(['Ethereum network (read) · answered by Helios', 'Bitcoin network · no provider yet'])
+    expect(await useLines(page)).toEqual(['Ethereum network (read) · answered by First node', 'Bitcoin network · no provider yet'])
     expect(await texts(page, '#section-uses .uses-warn')).toEqual(["Spare node is chosen for ETH_NET_0_1_READONLY but is not answering. The browser's order answers it instead."])
+    expect(mainOutput(app)).not.toContain('uncaught exception')
+  } finally {
+    await closeElectron(app)
+  }
+}, QA_TEST_TIMEOUT_MS * 2)
+
+it('counts a node that is on as an answer only while it works: Helios, off in Settings for this run, leaves the row and the page of an integration with nothing that answers', async () => {
+  const { app, chrome } = await launch({ seedProfile: (dir: string) => { seedDesk(dir) } })
+  try {
+    const list = await openIntegrations(app, chrome, '/type/network-node')
+    const desk = list.locator('.irow', { hasText: 'Price desk' }).first()
+    const uses = async (): Promise<string[]> => await texts(desk, '.row-uses')
+    const warned = async (): Promise<string[]> => await texts(desk, '.row-uses .uses-warn')
+    // Helios stays on in the list of nodes, yet reads Needs setup: the e2e build keeps the light client off.
+    expect(await request(list, { type: 'setState', id: 'builtin:first-node', key: READ, state: 'off' })).toEqual({ ok: true })
+    expect(await request(list, { type: 'setState', id: 'builtin:spare-node', key: READ, state: 'off' })).toEqual({ ok: true })
+    expect(await waitFor(async () => (await uses())[0] === 'Uses ETH_NET_0_1_READONLY: nothing answers it, BTC_NET_0_1_READONLY when there is one')).toBe(true)
+    expect(await warned()).toEqual(['ETH_NET_0_1_READONLY: nothing answers it'])
+    const page = await openEntry(app, chrome, DESK_ID)
+    expect(await useLines(page)).toEqual(['Ethereum network (read) · no provider yet', 'Bitcoin network · no provider yet'])
+    // A node that works answers again, and the line is grey.
+    await openIntegrations(app, chrome, '/type/network-node')
+    expect(await request(list, { type: 'setState', id: 'builtin:first-node', key: READ, state: 'on' })).toEqual({ ok: true })
+    expect(await waitFor(async () => (await uses())[0] === 'Uses ETH_NET_0_1_READONLY, BTC_NET_0_1_READONLY when there is one')).toBe(true)
+    expect(await warned()).toEqual([])
     expect(mainOutput(app)).not.toContain('uncaught exception')
   } finally {
     await closeElectron(app)
