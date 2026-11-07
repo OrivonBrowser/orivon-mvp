@@ -93,9 +93,14 @@ export function copyGrantsAside (path: string, at: number, failed: (message: str
   return { copy, remove: () => { try { unlinkSync(copyPath) } catch { /* The copy stays beside the file, listed with the others. */ } } }
 }
 
-/** Whether a record in `unread` that is not kept for the site `besides` still holds `principal`: it names it, or names its site and no principal, or names no site at all and so holds every integration. With `null` the records that name no site are the ones going. */
-export function heldBesides (unread: readonly UnreadGrant[], besides: string | null, principal: Principal): boolean {
+/** Whether a record in `kept` holds `principal`: it names it, or names its site and no principal, or names no site at all and so holds every integration. */
+export function heldAmong (kept: readonly KeptNaming[], principal: Principal): boolean {
   const parsed = parsePrincipal(principal)
   const site = parsed?.kind === 'integration' ? parsed.origin : undefined
-  return site !== undefined && unread.some((kept) => !namesSite(kept, besides) && (kept.origins.length === 0 || (kept.origins.includes(site) && (kept.unnamed || kept.principals.includes(principal)))))
+  return site !== undefined && kept.some((each) => each.origins.length === 0 || (each.origins.includes(site) && (each.unnamed || each.principals.includes(principal))))
+}
+
+/** Whether a record in `unread` that is not kept for the site `besides` still holds `principal` (`heldAmong`). With `null` the records that name no site are the ones going. */
+export function heldBesides (unread: readonly UnreadGrant[], besides: string | null, principal: Principal): boolean {
+  return heldAmong(unread.filter((kept) => !namesSite(kept, besides)), principal)
 }

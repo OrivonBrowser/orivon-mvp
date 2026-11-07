@@ -10,7 +10,7 @@ import { copyRowsAside } from '../kept-rows.js'
 import { setAsideKept } from '../kept-set-aside.js'
 import type { KeptSetAsideDeps } from '../kept-set-aside.js'
 import { createReleasesOwed } from '../releases-owed.js'
-import { ORIGIN, profile } from './support.js'
+import { ORIGIN, OTHER_ORIGIN, profile } from './support.js'
 
 // What a set-aside of a row and a record does when a step after the rows are written fails: nothing the person was told is set aside is put back after it was written, and when
 // the rows cannot be put back the person is told what stays set aside.
@@ -103,5 +103,37 @@ describe('a set-aside of a row and a record whose last step fails', () => {
     expect(noted).toHaveLength(1)
     expect(noted[0]).toMatchObject({ area: 'integration', code: 'grants-set-aside-half' })
     expect(noted[0]?.summary).not.toContain('site.example')
+  })
+
+  it.skipIf(process.getuid?.() === 0)('takes back the Account use and choice of an integration only the rows held, and of none a record that stays holds', async () => {
+    const userData = profile()
+    mkdirSync(dirOf(userData), { recursive: true })
+    const rowOfTwoSites = `{"id":"${ORIGIN}#lib","origin":"${ORIGIN}","principal":"integration:${OTHER_ORIGIN}#far","type":"teleport"}`
+    writeFileSync(installedPath(userData), `{"version":1,"entries":[${rowOfTwoSites}]}`)
+    writeFileSync(grantsPath(userData), `{"version":1,"grants":[${record}]}`)
+    const service = createIntegrationsService({ userData, privateSession: false, log: () => {} })
+    const spy = vi.spyOn(service.grants, 'setAsideKept').mockImplementation((_origin, _at, beforeWrite) => {
+      beforeWrite?.()
+      chmodSync(dirOf(userData), 0o500)
+      throw new GrantStoreError('grants.json could not be written')
+    })
+    const seen: string[] = []
+    const deps: KeptSetAsideDeps = {
+      integrations: () => service,
+      forgetGrants: (principal) => { seen.push(`grants ${principal}`) },
+      dropAccountUse: (principal) => { seen.push(`account ${principal}`) },
+      forgetChoice: (principal) => { seen.push(`choice ${principal}`) },
+      principalsOf: () => []
+    }
+    try {
+      expect(await setAsideKept(deps, ORIGIN, { release: false })).toMatchObject({ ok: false, reason: 'half-set-aside' })
+    } finally {
+      chmodSync(dirOf(userData), 0o700)
+      spy.mockRestore()
+    }
+    const stays = `integration:${ORIGIN}#g`
+    const rowsOnly = [`integration:${ORIGIN}#lib`, `integration:${OTHER_ORIGIN}#far`]
+    expect(seen.filter((line) => line.startsWith('grants')).sort()).toEqual([stays, ...rowsOnly].map((principal) => `grants ${principal}`).sort())
+    expect(seen.filter((line) => !line.startsWith('grants')).sort()).toEqual(rowsOnly.flatMap((principal) => [`account ${principal}`, `choice ${principal}`]).sort())
   })
 })

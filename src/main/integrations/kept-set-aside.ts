@@ -107,8 +107,10 @@ export async function setAsideKept (deps: KeptSetAsideDeps, origin: string | nul
       }
       for (const principal of going) deps.forgetGrants(principal)
     },
-    freed: () => {
+    freed: (freed) => {
+      // Those a record that stays still holds keep their Account use and choice: only after a half set-aside can one be held.
       for (const principal of going) {
+        if (freed.stillHeld(principal)) continue
         deps.dropAccountUse(principal)
         deps.forgetChoice(principal)
       }
