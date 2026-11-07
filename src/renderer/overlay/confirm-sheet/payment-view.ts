@@ -73,7 +73,7 @@ export function paymentBody (view: ConfirmView, body: PaymentBody, state: Paymen
     : null
   if (waive !== null) waive.dataset['key'] = 'waive'
   return h('section', { className: 'cs-body cs-pay', ariaLabel: 'Ways to pay' },
-    body.waived ? h('p', { className: 'cs-waived' }, 'Your rule is set aside for this payment only.') : null,
+    body.waived ? h('p', { className: 'cs-waived' }, body.setAside === undefined ? 'Your rule is set aside for this payment only.' : `Set aside for this payment only: ${body.setAside}.`) : null,
     body.notice === undefined ? null : h('p', { className: 'cs-notice', role: 'status' }, body.notice),
     body.earlier.length === 0 ? null : h('ul', { className: 'cs-earlier', ariaLabel: 'Earlier payments' }, ...body.earlier.map((words) => h('li', null, words))),
     waive,

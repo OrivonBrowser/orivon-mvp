@@ -1,4 +1,4 @@
-// The two presses of a Dismiss that drops a hold against paying twice, or a watch that takes coins back, decided in main as the confirm sheet decides its pair
+// The two presses of a Dismiss that drops a hold against paying twice (a send that may still arrive, a payment that holds its address), or a watch that takes coins back, decided in main as the confirm sheet decides its pair
 // (`confirm-gate.ts`): a page that sends `dismiss` alone, a double-click or a held key never reaches the second. Pure over a clock, so it is tested without a window.
 //
 // The first press arms one item. A second press counts only once `DISMISS_GAP_MS` has passed since the arm, so that a person who has not stopped clicking never reaches

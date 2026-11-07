@@ -154,9 +154,9 @@ export function createThorchainExecutor (deps: ThorchainExecutorDeps): LegExecut
       adoptEthereum(nonces, state)
       if (isThorchainState(state)) { settleHold(nonces, state, deps.now(), DEPOSIT_VALID_MS); tracked(state) }
     },
-    release: (state) => {
+    release: (state, dismissed) => {
       if (!isThorchainState(state)) return
-      if (state.network === 'bitcoin') unresolved.forget(state.txid)
+      if (state.network === 'bitcoin' && (dismissed === true || !sendRecorded(state, graces))) unresolved.forget(state.txid)
       releaseDeposit(nonces, state, graces)
     },
     async watch (state, signal) {

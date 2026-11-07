@@ -14,11 +14,13 @@ import type { RegistryEdit, RegistryReplacement } from '../../integrations/regis
 import { DEFAULTED_TYPES, ENTRY_STATES, findEntry, groupOf, isWidgetKey } from '../../integrations/registry-model.js'
 import { loadTableOf } from '../../protocols/resolution/load-order.js'
 import type { PaymentRulesSettings } from '../payments/payment-rules-settings.js'
+import { paymentRulesReply, setAsidePaymentRules, setPaymentRule } from './payment-rules-reply.js'
 import { recordTypeDefinition } from '../../standards/record-types/index.js'
 import type { LoadMode, LoadRow } from '../../protocols/resolution/load-order.js'
 import type { EntryRef, EntryState, IntegrationEntry } from '../../integrations/registry-model.js'
 import type { IntegrationHealth } from '../../integrations/health.js'
 import type { InternalCaller, InternalDomain } from '../pages/internal-ipc.js'
+import type { QuestionResult, QuestionSpec } from '../shell/question/question-spec.js'
 import { problemReportPath } from '../diagnostics/problem-hook.js'
 import { blockedWords, isBlockedFile } from './blocked-lists.js'
 import { builtInExtensionIdOf } from './builtins/extensions.js'
@@ -109,6 +111,8 @@ export interface IntegrationsDomainDeps extends KeptCommandDeps {
   readonly libraries?: LibrariesFacts
   /** The rules a person sets for each payment type. Without it the Payments list has none. */
   readonly paymentRules?: PaymentRulesSettings
+  /** Asks the person on the tab the page is in; a way out of the question answers with its cancel button. Without it nothing that needs a question is done. */
+  readonly ask?: (caller: InternalCaller, spec: QuestionSpec) => Promise<QuestionResult>
   /** The icons the offering sites gave the installed rows, vetted: row id to `data:` URL. Without it every installed row is drawn with its letter tile. */
   readonly iconsOf?: (entries: readonly IntegrationEntry[]) => Promise<ReadonlyMap<string, string>>
   /** The per-provider switch "Use its block list". `set` answers whether the setting took it. Without it the rows have no switch. */
@@ -148,6 +152,7 @@ function loadRowsOf (value: unknown): LoadRow[] | undefined {
 
 const INVALID: DomainReply = { ok: false, reason: 'invalid-request' }
 const reply = (refusal: ChangeRefusal): DomainReply => ({ ok: false, reason: refusal })
+
 const TURNED_OFF: DomainReply = { ok: false, reason: 'turned-off' }
 
 export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomain {
@@ -179,11 +184,7 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
   const turnedOff = (row: IntegrationEntry): boolean => deps.revocationOf?.(row) !== undefined
 
   /** What the list reads to say who answers each row's uses: the same record and facts the page of one integration reads. */
-  const browser: UsesBrowser = {
-    ...(deps.detail?.skipped === undefined ? {} : { skipped: deps.detail.skipped }),
-    ...(deps.detail?.isCoreAnswered === undefined ? {} : { isCoreAnswered: deps.detail.isCoreAnswered }),
-    ...(deps.revocationOf === undefined ? {} : { revocationOf: deps.revocationOf })
-  }
+  const browser: UsesBrowser = { ...deps.detail, ...(deps.revocationOf === undefined ? {} : { revocationOf: deps.revocationOf }) }
   const usesSource: UsesSource = { grantOf: (row) => row.principal === undefined ? undefined : service.grants.get(row.principal), browser }
 
   function makeDefaultOf (request: Request): DomainReply {
@@ -256,16 +257,11 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
           return deps.scoreFilters.set(id, on) ? { ok: true } : { ok: false, reason: 'failed' }
         }
         case 'paymentRules':
-          return deps.paymentRules === undefined ? { ok: false, reason: 'unavailable' } : { ok: true, rules: deps.paymentRules.rules(), shielding: deps.paymentRules.shielding() }
-        case 'setPaymentRule': {
-          // Payments are not available in a private window, so a rule set there would be for nothing.
-          if (service.privateSession) return reply('private-session')
-          if (deps.paymentRules === undefined) return { ok: false, reason: 'unavailable' }
-          // Clearing a rule is said as `rule: null`; a request with no `rule` at all is a malformed one, not a clearing.
-          if (request.rule === undefined) return INVALID
-          const changed = deps.paymentRules.set(request.paymentType, request.kind, request.rule === null ? undefined : request.rule)
-          return changed === 'saved' ? { ok: true } : changed === 'invalid' ? INVALID : reply('not-saved')
-        }
+          return deps.paymentRules === undefined ? { ok: false, reason: 'unavailable' } : paymentRulesReply(deps.paymentRules)
+        case 'setPaymentRule':
+          return await setPaymentRule(request, { settings: deps.paymentRules, ask: deps.ask, caller, privateSession: service.privateSession })
+        case 'setAsidePaymentRules':
+          return await setAsidePaymentRules({ settings: deps.paymentRules, ask: deps.ask, caller, privateSession: service.privateSession })
         case 'move': {
           const ref = refOf(request)
           if (ref === undefined || !isPosition(request.toIndex)) return INVALID

@@ -26,7 +26,7 @@ export interface Timer { readonly ms: number, readonly fire: () => void, done: b
 /** A runner started over a file that holds `payments`, with the hour's timer in the test's hands. */
 export function launch (payments: ReturnType<typeof paymentOf>[], script: Script = {}, options: { readonly delay?: (ms: number, signal: AbortSignal) => Promise<void>, readonly holds?: Pick<NonceLedger, 'holdOn' | 'letGo'> } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'orivon-runner-watch-'))
-  writeFileSync(join(dir, IN_PROGRESS_FILE), fileText(payments, []))
+  writeFileSync(join(dir, IN_PROGRESS_FILE), fileText(payments))
   const executor = fakeExecutor('fake', script)
   const facilitator = fakeFacilitator()
   const timers: Timer[] = []

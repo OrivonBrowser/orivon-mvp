@@ -23,7 +23,7 @@ const USDC = ethereumAsset('mainnet', 'USDC')
 const KNOWN = new Set([THORCHAIN_EXECUTOR_ID])
 const OUT_ID = 'ab'.repeat(32)
 const dirOf = (): string => mkdtempSync(join(tmpdir(), 'orivon-thorchain-run-'))
-const stored = (dir: string): { payments: { legs: { state: string, held?: { txid: string, swap?: { stage: string } } }[] }[], unreadable: string[] } => JSON.parse(readFileSync(join(dir, IN_PROGRESS_FILE), 'utf8'))
+const stored = (dir: string): { payments: { legs: { state: string, held?: { txid: string, swap?: { stage: string } } }[] }[] } => JSON.parse(readFileSync(join(dir, IN_PROGRESS_FILE), 'utf8'))
 
 /** A runner that is still polling after this many waits is stopped, so a payment that never ends fails its test instead of spinning. */
 const RUNAWAY_TICKS = 200
@@ -77,7 +77,7 @@ describe('a THORChain leg carried by the runner across a restart', () => {
     expect(r.chain.statusFor).toContain(txid)
     expect(second.problems()).toEqual([])
     expect(second.view().items).toEqual([])
-    expect(stored(dir)).toEqual({ version: 1, payments: [], unreadable: [] })
+    expect(stored(dir)).toEqual({ version: 1, payments: [] })
   })
 })
 
@@ -124,8 +124,8 @@ describe('the held state of a THORChain leg in the file', () => {
     const r = thorRig()
     const { state } = await deposited(r, request, destination)
     const payment = paymentOf({ legs: [storedLeg({ leg: legOf(false, THORCHAIN_ID), state: 'confirming', held: state })] })
-    const read = readFile(fileText([payment], []), KNOWN)
-    expect(read.unreadable).toEqual([])
+    const read = readFile(fileText([payment]), KNOWN)
+    expect(read.layout.kept).toEqual([])
     expect(read.payments[0]?.legs[0]?.held).toEqual(state)
   })
 
@@ -161,8 +161,8 @@ describe('the held state of a THORChain leg in the file', () => {
     ]
     for (const [name, held] of bad) {
       const payment = paymentOf({ legs: [storedLeg({ leg: legOf(false, THORCHAIN_ID), state: 'confirming', held: held as ThorchainState })] })
-      const read = readFile(fileText([payment], []), KNOWN)
-      expect({ name, payments: read.payments.length, unreadable: read.unreadable.length }).toEqual({ name, payments: 0, unreadable: 1 })
+      const read = readFile(fileText([payment]), KNOWN)
+      expect({ name, payments: read.payments.length, unreadable: read.layout.kept.length }).toEqual({ name, payments: 0, unreadable: 1 })
     }
     expect(readHeld(text(state), KNOWN)).toBeDefined()
   })

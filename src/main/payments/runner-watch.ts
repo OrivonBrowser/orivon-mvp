@@ -3,12 +3,10 @@
 // for one of them reads them at once. A payment that keeps one is never dropped to make room for another.
 import { isUnresolvedSend, isWatchedLockup, UnresolvedSendError, WATCH_INTERVAL_MS } from './executors/executor.js'
 import type { LegExecutor, LegState } from './executors/executor.js'
+import { isEnded } from './in-progress-model.js'
 import type { StopReason, StoredLeg, StoredPayment } from './in-progress-model.js'
-import { eventForWatchedPhase, isFinishedState, stepWatched } from './leg-states.js'
+import { eventForWatchedPhase, stepWatched } from './leg-states.js'
 import { isLatePaid, isTriedSend } from './payments-view.js'
-
-/** Whether a leg of the payment failed, or every leg is over: nothing more is done for it, and it stays only as a record. */
-export const isEnded = (payment: StoredPayment): boolean => payment.legs.some((leg) => leg.state === 'failed') || payment.legs.every((leg) => isFinishedState(leg.state))
 
 /** Whether the leg failed as a Bitcoin lockup that is kept and watched. */
 export const isWatched = (stored: StoredLeg): boolean => stored.state === 'failed' && stored.held !== undefined && isWatchedLockup(stored.held)
@@ -142,7 +140,8 @@ export function createSwapWatch (context: SwapWatchContext): SwapWatch {
     }
     const payment = find(id)
     const now = payment?.legs[at]
-    // The person may have dismissed the payment while the chain was read.
+    // The person may have dismissed the payment while the chain was read: what the read found is acted on by no one, so the log says it.
+    if (payment === undefined && !signal.aborted && eventForWatchedPhase(next.phase) !== undefined) logOutlasted(id, next, log)
     if (signal.aborted || payment === undefined || now === undefined || !isKept(now) || now.held !== held) return
     const event = eventForWatchedPhase(next.phase)
     if (event === undefined) {

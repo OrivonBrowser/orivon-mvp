@@ -8,6 +8,7 @@ export interface PaymentsHandlers {
   readonly askAgain: (payment: string) => void
   readonly dismiss: (payment: string) => void
   readonly letGo: (payment: string) => void
+  readonly setAside: (payment: string) => void
   readonly armDismiss: (payment: string) => void
 }
 
@@ -72,6 +73,7 @@ function itemNode (item: PaymentItemView, handlers: PaymentsHandlers): HTMLEleme
       root.append(risk)
       actions.append(dismiss)
     }
+    if (item.actions.includes('set-aside')) actions.append(button('action', item.armed === true ? 'Press again to set it aside' : 'Set it aside (press twice)', `set-aside-${item.id}`, () => { handlers.setAside(item.id) }))
     root.append(actions)
   }
   return root

@@ -1,11 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import { ALLOWANCE_SENT_FAILURE, NOT_SENT_FAILURE } from '../executors/executor.js'
-import { ADDRESS_WAIT_NOW, feeAssetWords, ifItStopsWords, LOCKUP_DISMISS_RISK, nowWords, paymentsViewOf, reasonWords, SEND_DISMISS_RISK, stopWords, WATCH_DISMISS_RISK } from '../payments-view.js'
+import { ADDRESS_WAIT_NOW, feeAssetWords, ifItStopsWords, LOCKUP_DISMISS_RISK, MAX_UNREADABLE_SHOWN, nowWords, paymentsViewOf, PAYMENTS_FILE_WORDS, PAYMENTS_FOREIGN_WORDS, reasonWords, ROOM_PAYMENT_IF_IT_STOPS, ROOM_PAYMENT_WORDS, SEND_DISMISS_RISK, stopWords, SWAP_LOST_WORDS, SWAP_NOT_FOUND_WORDS, SWAPS_BLOCKED_NOTE, SWAPS_FOREIGN_WORDS, SWAPS_WAIT_WORDS, swapInCopyWords, UNREAD_PAYMENT_IF_IT_STOPS, UNREAD_PAYMENT_WORDS, WATCH_DISMISS_RISK } from '../payments-view.js'
+import type { PendingStep } from '../executors/executor.js'
+import type { HoldNote } from '../executors/nonce-ledger.js'
 import type { StopReason } from '../in-progress-model.js'
+import type { ParkReason } from '../payments-view.js'
+import { IN_PROGRESS_ASIDE_WORDS } from '../in-progress-store.js'
+import { swapsAsideCopiesWords } from '../swap-store.js'
 import { bitcoinHeld, unresolvedHeld, watchedHeld } from './runner-launch.js'
-import { heldOf, legOf, NOW, paymentOf, storedLeg } from './payments-fixture.js'
+import { heldOf, legOf, NOW, OWN, paymentOf, storedLeg } from './payments-fixture.js'
 
-const none = { parked: new Map<string, StopReason>(), unreadable: [] as string[] }
+const none = { parked: new Map<string, StopReason>(), unreadable: 0 }
 const ID = 'a1b2c3d4e5f60718'
 
 describe('the words of a payment in progress', () => {
@@ -89,9 +94,86 @@ describe('the words of a payment in progress', () => {
   })
 
   it('shows a record it could not read as a card to dismiss, and shows nothing of what it held', () => {
-    const view = paymentsViewOf([], { ...none, unreadable: ['{"secret":"x"}'] })
-    expect(view.items).toEqual([{ id: 'unreadable-0', title: 'A saved payment', status: 'stopped', legs: [], now: 'Orivon could not read this saved payment, so it did nothing with it.', ifItStops: 'Nothing was done with it.', actions: ['dismiss'] }])
+    const view = paymentsViewOf([], { ...none, unreadable: 1 })
+    expect(view.items).toEqual([{ id: 'unreadable-0', title: 'A saved payment (1)', status: 'stopped', legs: [], now: UNREAD_PAYMENT_WORDS, ifItStops: UNREAD_PAYMENT_IF_IT_STOPS, actions: ['dismiss'] }])
     expect(JSON.stringify(view)).not.toContain('secret')
+  })
+
+  it('tells the saved payments it cannot read apart by their place and, when they say one, the start of their id, and never says what they hold', () => {
+    const view = paymentsViewOf([], { ...none, unreadable: 3, unreadableNames: ['00000000000003e8', undefined, 'secret-words-that-are-no-id'] })
+    expect(view.items.map((item) => item.title)).toEqual(['A saved payment (1, id 00000000)', 'A saved payment (2)', 'A saved payment (3)'])
+    expect(JSON.stringify(view)).not.toContain('secret')
+  })
+
+  it('says what dismissing a saved payment it cannot read does, and that no version of Orivon follows it afterwards', () => {
+    expect(UNREAD_PAYMENT_IF_IT_STOPS).toContain('Dismiss deletes it')
+    expect(UNREAD_PAYMENT_IF_IT_STOPS).toContain('no version of Orivon can follow or refund it afterwards')
+    expect(UNREAD_PAYMENT_WORDS).not.toContain('could not read')
+  })
+
+  it('shows a file set aside as a whole last, after the payments kept, with the name of the copy and an honest way out', () => {
+    const view = paymentsViewOf([], { ...none, unreadable: 3, unreadableNames: ['00000000000003e8', undefined], setAside: 'in-progress.json.unreadable-1800000000000' })
+    expect(view.items.map((item) => item.title)).toEqual(['A saved payment (1, id 00000000)', 'A saved payment (2)', 'Saved payments'])
+    expect(view.items[2]?.now).toContain('in-progress.json.unreadable-1800000000000')
+    expect(view.items[2]?.ifItStops).toContain('Keep the copy')
+    expect(view.items[2]?.ifItStops).not.toMatch(/newer version|can read it\./)
+    expect(view.items[2]?.ifItStops).toContain('only takes this note away')
+  })
+
+  it('tells the person not to delete a file of payments it cannot read: it may hold a payment or a refund under way', () => {
+    const [row] = paymentsViewOf([], { ...none, fileBlocked: true }).items
+    expect(row).toMatchObject({ id: 'payments-file', now: PAYMENTS_FILE_WORDS, actions: [] })
+    expect(PAYMENTS_FILE_WORDS).toContain('Do not delete the file')
+    expect(PAYMENTS_FILE_WORDS).not.toMatch(/remove|mend/)
+    expect(PAYMENTS_FILE_WORDS).toContain('refunds included')
+  })
+
+  it('says a refund cannot find its swap, offers no Ask again that could not succeed, and says who can refund it', () => {
+    const due = paymentOf({ legs: [storedLeg({ state: 'refund-pending', held: heldOf({ phase: 'refund-pending', refundAfterBlock: 870_123 }) })] })
+    const parked = new Map<string, ParkReason>([[ID, 'swap-not-found']])
+    expect(paymentsViewOf([due], { ...none, parked }).items[0]).toMatchObject({ status: 'waiting', now: SWAP_NOT_FOUND_WORDS, actions: [] })
+    expect(SWAP_NOT_FOUND_WORDS).toContain('boltz-swaps.json')
+    expect(SWAP_NOT_FOUND_WORDS).not.toContain('signature')
+  })
+
+  it('says a refund waits for a swap that may be in the copy of the swaps file that was set aside, and names the copy', () => {
+    const due = paymentOf({ legs: [storedLeg({ state: 'refund-pending', held: heldOf({ phase: 'refund-pending', refundAfterBlock: 870_123 }) })] })
+    const item = paymentsViewOf([due], { ...none, swapInCopy: new Set([ID]), asideSwaps: ['boltz-swaps.json.unreadable-0', 'boltz-swaps.json.unreadable-1'] }).items[0]
+    expect(item).toMatchObject({ status: 'waiting', now: swapInCopyWords('boltz-swaps.json.unreadable-1', true, 2), actions: [] })
+    expect(item?.now).toContain('boltz-swaps.json.unreadable-1')
+  })
+
+  it('says to keep every copy of the swaps file when more than one is kept, since the swap may be in an older one, and to keep that copy when there is one', () => {
+    expect(swapInCopyWords('boltz-swaps.json.unreadable-2', true, 2)).toMatch(/copies of that file are kept beside it, the latest as boltz-swaps\.json\.unreadable-2\. Keep every copy: the swap may be in any of them/)
+    expect(swapInCopyWords('boltz-swaps.json.unreadable-2', false, 2)).toContain('Keep every copy')
+    expect(swapInCopyWords('boltz-swaps.json.unreadable-2')).toMatch(/a copy of that file is kept beside it as boltz-swaps\.json\.unreadable-2\. Keep that copy: the swap may be in it/)
+  })
+
+  it('names the copy of a swaps file that is left where it is in the row of that file only, since the copies row says what the file no longer holds', () => {
+    const view = paymentsViewOf([], { ...none, swapsBlocked: true, swapsCanSetAside: true, asideSwaps: ['boltz-swaps.json.unreadable-1'] })
+    expect(view.items.map((item) => [item.id, item.actions])).toEqual([['swaps-file', ['set-aside']]])
+    expect(view.items[0]?.now).toContain('copy beside it')
+  })
+
+  it('names the copies of the swaps file that were set aside, once, with nothing to press and without promising a refund', () => {
+    const view = paymentsViewOf([], { ...none, asideSwaps: ['boltz-swaps.json.unreadable-1', 'boltz-swaps.json.unreadable-2'] })
+    expect(view.items.map((item) => [item.id, item.actions])).toEqual([['swaps-aside', []]])
+    expect(view.items[0]?.now).toContain('boltz-swaps.json.unreadable-2')
+    expect(view.items[0]?.now).toContain('2 copies')
+    expect(view.items[0]?.ifItStops).toContain('keep the copy')
+  })
+
+  it('says, wherever a copy is to be put back under the name of its file, to rename the file that is there now first and keep both', () => {
+    const due = paymentOf({ legs: [storedLeg({ state: 'refund-pending', held: heldOf({ phase: 'refund-pending', refundAfterBlock: 870_123 }) })] })
+    const swaps = /rename the boltz-swaps\.json that is there now \(it holds the swaps made since\) to a name that starts with boltz-swaps\.json\.unreadable- \(such as boltz-swaps\.json\.unreadable-mine\) first, so both are kept and listed, then put the copy back as boltz-swaps\.json/
+    const payments = /rename the in-progress\.json that is there now \(it holds the payments made since\) to a name that starts with in-progress\.json\.unreadable- \(such as in-progress\.json\.unreadable-mine\) first, so both are kept and listed, then put the copy back as (?:payments\/)?in-progress\.json/
+    expect(swapInCopyWords('boltz-swaps.json.unreadable-1')).toMatch(swaps)
+    expect(paymentsViewOf([], { ...none, asideSwaps: ['boltz-swaps.json.unreadable-1'] }).items[0]?.ifItStops).toMatch(swaps)
+    expect(paymentsViewOf([due], { ...none, swapsBlocked: true, swapsCanSetAside: true }).items.find((item) => item.id === 'swaps-file')?.ifItStops).toMatch(swaps)
+    expect(paymentsViewOf([], { ...none, fileBlocked: true, fileCanSetAside: true }).items.find((item) => item.id === 'payments-file')?.ifItStops).toMatch(payments)
+    expect(paymentsViewOf([], { ...none, unreadable: 1, setAside: 'in-progress.json.unreadable-1' }).items.at(-1)?.ifItStops).toMatch(payments)
+    expect(IN_PROGRESS_ASIDE_WORDS).toMatch(payments)
+    expect(swapsAsideCopiesWords(2)).toMatch(swaps)
   })
 
   it('names the Account a refund waits for, bounded and on one line, and says to make it the main Account', () => {
@@ -136,8 +218,57 @@ describe('the words of a payment in progress', () => {
     expect(view({ letGoArmed: new Set(['ffffffffffffffff']) })?.now).toMatch(/^It is waiting:/)
   })
 
+  it('names the first saved payments it cannot read and counts the rest in the last, so a file of thousands is a short list', () => {
+    const view = paymentsViewOf([], { ...none, unreadable: 500 })
+    expect(view.items).toHaveLength(MAX_UNREADABLE_SHOWN)
+    expect(view.items.map((item) => item.id)).toEqual(Array.from({ length: MAX_UNREADABLE_SHOWN }, (_, at) => `unreadable-${String(at)}`))
+    expect(view.items.slice(0, -1).every((item) => !item.now.includes('500'))).toBe(true)
+    expect(view.items.at(-1)?.now).toContain('500 could not be read in all')
+  })
+
+  it('says a payment waits for the file of Lightning swaps instead of offering Ask again, because nothing the person does reads that file', () => {
+    const due = paymentOf({ legs: [storedLeg({ state: 'refund-pending', held: heldOf({ phase: 'refund-pending', refundAfterBlock: 870_123 }) })] })
+    expect(paymentsViewOf([due], { ...none, swapsWait: new Set([ID]) }).items[0]).toMatchObject({ status: 'waiting', now: SWAPS_WAIT_WORDS, ifItStops: 'If it stops: refund after block 870123', actions: [] })
+    expect(paymentsViewOf([due], { ...none, swapsWait: new Set() }).items[0]?.now).not.toBe(SWAPS_WAIT_WORDS)
+  })
+
+  it('names a file of payments left as it is, and swaps kept unread, each once and with nothing to press', () => {
+    const view = paymentsViewOf([], { ...none, fileBlocked: true, keptSwaps: 1 })
+    expect(view.items.map((item) => [item.id, item.actions])).toEqual([['payments-file', []], ['kept-swaps', []]])
+    expect(view.items[1]?.now).toContain('1 record')
+    expect(view.items[1]?.now).not.toContain('records')
+    expect(view.items[1]?.now).toContain('stays in boltz-swaps.json as written and Orivon makes no refund from it')
+    expect(view.items[1]?.ifItStops).toContain('a version of Orivon that reads it can refund it')
+    expect(paymentsViewOf([], { ...none, keptSwaps: 3 }).items[0]?.now).toContain('3 records')
+    expect(paymentsViewOf([], none).items).toEqual([])
+  })
+
+  it('offers to set aside a file of payments or of swaps that a version does not read, with words that promise no version reads the copy', () => {
+    const view = paymentsViewOf([], { ...none, fileBlocked: true, fileCanSetAside: true, swapsBlocked: true, swapsCanSetAside: true })
+    expect(view.items.map((item) => [item.id, item.actions])).toEqual([['payments-file', ['set-aside']], ['swaps-file', ['set-aside']]])
+    expect(view.items[0]?.now).toBe(PAYMENTS_FOREIGN_WORDS)
+    expect(view.items[1]?.now).toBe(SWAPS_FOREIGN_WORDS)
+    for (const item of view.items) {
+      expect(item.ifItStops).toMatch(/^Setting it aside moves the file/)
+      expect(item.ifItStops).toContain('No version reads it there')
+    }
+  })
+
+  it('offers nothing to press for a swaps file that could not be read, and says it reads it again', () => {
+    const [row] = paymentsViewOf([], { ...none, swapsBlocked: true, swapsCanSetAside: false }).items
+    expect(row).toMatchObject({ id: 'swaps-file', now: SWAPS_BLOCKED_NOTE, actions: [] })
+  })
+
+  it('tells a saved payment that was kept only for want of room as that, and not as one it cannot read', () => {
+    const view = paymentsViewOf([], { ...none, unreadable: 2, unreadableKinds: ['unread', 'room'] })
+    expect(view.items.map((item) => item.now)).toEqual([UNREAD_PAYMENT_WORDS, ROOM_PAYMENT_WORDS])
+    expect(view.items[1]?.now).not.toContain('cannot read')
+    expect(view.items[1]?.ifItStops).toBe(ROOM_PAYMENT_IF_IT_STOPS)
+    expect(view.items[1]?.ifItStops).toContain('read again at the next start')
+  })
+
   it('has Orivon\'s own sentence for every reason and every state, and never a service\'s text', () => {
-    for (const reason of ['rejected', 'interrupted', 'check-failed', 'fee-not-covered', 'rule-broken', 'pays-less', 'deadline-passed', 'delivered-less', 'quote-unavailable', 'network-failed', 'no-executor', 'waiting-signature', 'waiting-refund', 'waiting-refund-account', 'address-held', 'given-up', 'slow', 'unreadable'] as const) expect(reasonWords(reason)).toMatch(/^[a-z]/)
+    for (const reason of ['rejected', 'interrupted', 'check-failed', 'fee-not-covered', 'rule-broken', 'pays-less', 'deadline-passed', 'delivered-less', 'quote-unavailable', 'network-failed', 'no-executor', 'waiting-signature', 'waiting-refund', 'waiting-refund-account', 'address-held', 'given-up', 'slow', 'unreadable', 'waiting-swaps-file', 'swap-not-found', 'swap-in-copy'] as const) expect(reasonWords(reason)).toMatch(/^[a-z]/)
     for (const state of ['quoted', 'awaiting-signature', 'broadcast', 'confirming', 'done', 'failed', 'refund-pending', 'refunded'] as const) expect(nowWords(storedLeg({ state }), 0).length).toBeGreaterThan(0)
   })
 
@@ -169,6 +300,26 @@ describe('a Bitcoin send that was tried and that no node shows, while its paymen
     expect(LOCKUP_DISMISS_RISK).toMatch(/you will have paid twice/)
   })
 
+  it('offers Dismiss, with the risk of a lockup, to a lockup whose swap is not in the file of swaps, which parks it as lost', () => {
+    const parked = new Map<string, ParkReason>([[ID, 'swap-not-found']])
+    const [item] = paymentsViewOf([tried({}, legOf(true, 'fake', { mechanism: 'lightning' }))], { ...none, parked }).items
+    expect(item).toMatchObject({ status: 'waiting', now: SWAP_LOST_WORDS, actions: ['dismiss'], dismissRisk: LOCKUP_DISMISS_RISK })
+  })
+
+  it('offers a lost lockup that the nonce ledger lets go of no action at all, as it does any payment let go', () => {
+    const parked = new Map<string, ParkReason>([[ID, 'swap-not-found']])
+    const [item] = paymentsViewOf([tried({}, legOf(true, 'fake', { mechanism: 'lightning' }))], { ...none, parked, holds: { holdOn: () => ({ letGo: 3 }) } }).items
+    expect(item?.actions).toEqual([])
+    expect(item?.dismissRisk).toBeUndefined()
+  })
+
+  it('offers a send parked for another reason a second asking, and no Dismiss', () => {
+    const parked = new Map<string, ParkReason>([[ID, 'waiting-signature']])
+    const [item] = paymentsViewOf([tried()], { ...none, parked }).items
+    expect(item?.actions).toEqual(['ask-again'])
+    expect(item?.dismissRisk).toBeUndefined()
+  })
+
   it.each([
     ['not tried yet', () => goingOn(bitcoinHeld({ phase: 'signed' }))],
     ['shown by a node', () => tried({ phase: 'confirming' })],
@@ -187,6 +338,45 @@ describe('a Bitcoin send that was tried and that no node shows, while its paymen
   it('asks no second press of a dismissal that drops no hold', () => {
     const stopped = paymentOf({ id: ID, legs: [storedLeg({ leg: legOf(true), state: 'failed', stop: 'rejected' })] })
     expect(paymentsViewOf([stopped], none).items[0]?.dismissRisk).toBeUndefined()
+  })
+})
+
+describe('a payment that holds its address for a transaction no block has shown', () => {
+  const EARLIER: PendingStep = { chainId: 1, from: OWN, nonce: 7, txid: `0x${'cd'.repeat(32)}`, sentAt: NOW }
+  const holdsOf = (note: HoldNote | undefined) => ({ holdOn: (txid: string) => txid === EARLIER.txid || txid === heldOf().txid ? note : undefined })
+  const ended = (over: Partial<ReturnType<typeof storedLeg>> = {}) => paymentOf({ id: ID, legs: [storedLeg({ state: 'failed', stop: 'network-failed', pending: EARLIER, ...over })] })
+
+  it('carries the words of what dismissing does as the risk to be read between the two presses of a Dismiss that lets it go', () => {
+    const [item] = paymentsViewOf([ended()], { ...none, holds: holdsOf({}) }).items
+    expect(item).toMatchObject({ status: 'stopped', actions: ['dismiss'], now: 'It stopped: the network did not carry a step.' })
+    expect(item?.dismissRisk).toMatch(/^Dismissing this stops the wait for it\. Orivon will no longer follow it, and it may still be mined later\.$/)
+  })
+
+  it('joins the risk of a kept send to it, so that both are read before the second press', () => {
+    const payment = paymentOf({ id: ID, legs: [storedLeg({ leg: legOf(true), state: 'failed', stop: 'network-failed', held: unresolvedHeld(), pending: EARLIER })] })
+    const [item] = paymentsViewOf([payment], { ...none, holds: holdsOf({}) }).items
+    expect(item?.dismissRisk).toBe(`${SEND_DISMISS_RISK} Dismissing this stops the wait for it. Orivon will no longer follow it, and it may still be mined later.`)
+  })
+
+  it('carries it for a payment that is over and paid late or refunded, which Dismiss removes with its hold', () => {
+    const refunded = paymentOf({ id: ID, legs: [storedLeg({ state: 'refunded', held: heldOf({ phase: 'refunded' }), pending: EARLIER })] })
+    const [item] = paymentsViewOf([refunded], { ...none, holds: holdsOf({}) }).items
+    expect(item).toMatchObject({ status: 'stopped', actions: ['dismiss'] })
+    expect(item?.dismissRisk).toMatch(/stops the wait for it/)
+    expect(paymentsViewOf([refunded], none).items[0]?.dismissRisk).toBeUndefined()
+  })
+
+  it('carries none once the person let it go, or when the ledger knows nothing of it, as a Dismiss of it drops no hold', () => {
+    expect(paymentsViewOf([ended()], { ...none, holds: holdsOf({ letGo: 5 }) }).items[0]?.dismissRisk).toBeUndefined()
+    expect(paymentsViewOf([ended()], { ...none, holds: holdsOf(undefined) }).items[0]?.dismissRisk).toBeUndefined()
+    expect(paymentsViewOf([ended()], none).items[0]?.dismissRisk).toBeUndefined()
+  })
+
+  it('carries the words of what letting go does for a payment stuck behind a missing transaction, whose own words stay as they are', () => {
+    const stuck = paymentOf({ id: ID, legs: [storedLeg({ state: 'broadcast', held: heldOf({ phase: 'broadcast' }) })] })
+    const [item] = paymentsViewOf([stuck], { ...none, holds: holdsOf({ missing: 4 }) }).items
+    expect(item).toMatchObject({ status: 'active', actions: ['dismiss'], now: expect.stringMatching(/^Now: stuck\. It cannot go on without a transaction numbered 4/) })
+    expect(item?.dismissRisk).toBe('Dismissing this lets go of this address. Orivon goes on following this payment. If any payment from this address takes number 4, this one will most likely be paid too, so paying this site again may pay twice.')
   })
 })
 

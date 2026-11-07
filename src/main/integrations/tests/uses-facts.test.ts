@@ -96,6 +96,45 @@ describe('who answers what an integration uses', () => {
     expect(factsOf(all(), walletId, grant)[0]?.options).toEqual(optionsOfUse(all(), walletId, READ, grant, undefined))
   })
 
+  it('counts a row that is on as an answer only while it can answer, so a node its setting switched off answers nothing', () => {
+    const rows = seeded(helios, builtIn('shop', 'crypto', 'XMR_0_1', { uses: [{ code: READ }] }))
+    const settingOff: UsesBrowser = { serves: (row) => row.id !== 'builtin:helios' }
+    const [read] = factsOf(rows, 'builtin:shop', undefined, settingOff)
+    expect(read).toMatchObject({ code: READ, answered: false, options: [], via: { kind: 'browser' } })
+    expect(read?.answering).toBeUndefined()
+    expect(factsOf(rows, 'builtin:shop', undefined, { serves: () => true })[0]).toMatchObject({ answered: true, answering: { id: 'builtin:helios' } })
+    expect(factsOf(rows, 'builtin:shop')[0]).toMatchObject({ answered: true, answering: { id: 'builtin:helios' } })
+  })
+
+  it('names the row that can answer when the first in the order cannot, and says a chosen row that cannot answer is not answering', () => {
+    const rows = seeded(helios, spare, installed(WALLET, 'XMR_0_1'))
+    const settingOff: UsesBrowser = { serves: (row) => row.id !== 'builtin:helios' }
+    expect(factsOf(rows, walletId, grantFor(WALLET), settingOff)[0]).toMatchObject({ answered: true, answering: { id: 'builtin:spare' }, options: [{ id: 'builtin:spare', name: 'Spare' }] })
+    const named = grantFor(WALLET, ORIGIN, { providerOverrides: { [READ]: 'builtin:helios' } })
+    const [read] = factsOf(rows, walletId, named, settingOff)
+    expect(read).toMatchObject({ via: { kind: 'browser' }, answered: true, answering: { id: 'builtin:spare' }, notAnswering: { id: 'builtin:helios', name: 'Helios' } })
+    expect(read?.chosen).toBeUndefined()
+  })
+
+  it('refuses to choose a row that cannot answer, as it refuses one the router passes over', () => {
+    const rows = seeded(helios, spare, installed(WALLET, 'XMR_0_1'))
+    const settingOff: UsesBrowser = { serves: (row) => row.id !== 'builtin:helios' }
+    expect(optionsOfUse(rows, walletId, READ, grantFor(WALLET), settingOff).map((option) => option.id)).toEqual(['builtin:spare'])
+  })
+
+  it('spares an unanswered use of a family while another family of the row is answered whole, and no other', () => {
+    const ethereum = [{ code: READ, family: 'ethereum' }, { code: 'ETH_0_1', family: 'ethereum' }]
+    const bitcoin = [{ code: BTC_READ, family: 'bitcoin' }, { code: 'BTC_0_1', family: 'bitcoin' }]
+    const pay = builtIn('pay', 'payment', 'payment', { uses: [...ethereum, ...bitcoin] })
+    const ether = builtIn('ether', 'network-node', READ, { provides: [READ, 'ETH_0_1'], name: 'Ether' })
+    const coin = builtIn('coin', 'network-node', BTC_READ, { provides: [BTC_READ, 'BTC_0_1'], name: 'Coin' })
+    const spared = (rows: readonly IntegrationEntry[]): Array<[string, boolean, boolean]> => factsOf(rows, 'builtin:pay').map((fact) => [fact.code, fact.answered, fact.spared])
+    expect(spared(seeded(pay, ether, coin))).toEqual([[READ, true, false], ['ETH_0_1', true, false], [BTC_READ, true, false], ['BTC_0_1', true, false]])
+    expect(spared(seeded(pay, ether))).toEqual([[READ, true, false], ['ETH_0_1', true, false], [BTC_READ, false, true], ['BTC_0_1', false, true]])
+    expect(spared(seeded(pay, coin))).toEqual([[READ, false, true], ['ETH_0_1', false, true], [BTC_READ, true, false], ['BTC_0_1', true, false]])
+    expect(spared(seeded(pay))).toEqual([[READ, false, false], ['ETH_0_1', false, false], [BTC_READ, false, false], ['BTC_0_1', false, false]])
+  })
+
   it('has nothing to say about an integration that uses nothing', () => {
     expect(factsOf(all(), 'builtin:helios')).toEqual([])
   })

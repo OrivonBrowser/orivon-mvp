@@ -36,6 +36,13 @@ describe('what the built-in payment rows say they use', () => {
     expect(asked.size).toBeGreaterThanOrEqual(8)
   })
 
+  it('makes the Ether and the Bitcoin uses of the direct transfer two families, one of which it needs whole, and no other row\'s', () => {
+    const families = (id: string): Array<string | undefined> => (describeBuiltins({ modules: [] }).find((row) => row.id === id)?.uses ?? []).map((use) => use.family)
+    expect(families(DIRECT_TRANSFER_ID)).toEqual(['ethereum', 'ethereum', 'ethereum', 'bitcoin', 'bitcoin', 'bitcoin'])
+    // A swap of THORChain has a side on each chain, so it needs the nodes of both coins, and Uniswap and Boltz rest on one coin.
+    for (const id of [THORCHAIN_ID, UNISWAP_ID, BOLTZ_FACILITATOR_ID]) expect(families(id).every((family) => family === undefined)).toBe(true)
+  })
+
   it('declares no use a row is able to do without, so the Health view and the line agree that the code is needed', () => {
     const optional = describeBuiltins({ modules: [] }).filter((row) => row.type === 'payment').flatMap((row) => row.uses ?? []).filter((use) => use.optional === true)
     expect(optional).toEqual([])
