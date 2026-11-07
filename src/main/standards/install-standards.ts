@@ -21,6 +21,10 @@ import { installNameRecords } from '../names/install-name-records.js'
 import { installAnnouncer, installPublishingHold } from '../announce/install-announcer.js'
 import type { PublishingHold } from '../announce/publishing-hold.js'
 import type { ForgetNotices, PublishingInputs } from '../announce/install-announcer.js'
+import { installPinning } from '../pinning/install-pinning.js'
+import { setServiceRelease } from '../pinning/release-hook.js'
+import { stillHeldWords } from '../pinning/pinning-service.js'
+import { publishPinning } from '../registry-pinning.js'
 import { installSwarmPublisher } from '../swarm-publish/install-publisher.js'
 import { installPublishGate } from '../publish-scan/check-before-publish.js'
 import { nodeConditions } from '../network-nodes/node-conditions.js'
@@ -106,7 +110,10 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, connect
   // The check before a publish is built here, beside the providers that keep content, and the announcer that calls it after it.
   installPublishGate(verifier, retirementsOf)
   const hold = publishing === undefined ? undefined : installPublishingHold({ ...publishing, folder: profileFolder, privateSession: ctx.privateSession, relaySet: publishRelaySet })
-  const announcer = installAnnouncer({ verifier, previews, relaySet: publishRelaySet, ...(announcing !== undefined && { announcing }), ...(retirementsOf !== undefined && { retirementsOf }), ...(hold !== undefined && { publishing: hold }), ...(forgets !== undefined && { forgets }), ...(deletes !== undefined && { deletes }) })
+  const pinning = installPinning({ folder: profileFolder, isPrivate: ctx.privateSession })
+  publishPinning(ctx, pinning)
+  setServiceRelease(async (cids) => stillHeldWords(await pinning.service.releaseMany(cids)))
+  const announcer = installAnnouncer({ verifier, previews, relaySet: publishRelaySet, pinning: pinning.service, ...(announcing !== undefined && { announcing }), ...(retirementsOf !== undefined && { retirementsOf }), ...(hold !== undefined && { publishing: hold }), ...(forgets !== undefined && { forgets }), ...(deletes !== undefined && { deletes }) })
   // The keys of the feeds a site publishes under are sealed in the profile folder: without one there is nothing to seal them in, and nothing is published.
   const swarmPublishing = profileFolder === undefined ? undefined : installSwarmPublisher({ verifier, yes: announcer.yes, previews, ...(retirementsOf !== undefined && { retirementsOf }), folder: profileFolder, privateSession: ctx.privateSession })
   // A name's record is changed with the person's wallet and Ethereum network code, which the router reaches at each call.

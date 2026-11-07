@@ -50,7 +50,7 @@ both codes. The agent, the Site Launcher and any Web3site call the same function
   reachable for as long as the browser runs and no longer. `published()` says the folder is held on this computer and
   whether peers can reach the node now; with announcing switched off it answers as it does with no relay, and the
   settings and the publish sheet say what a visitor needs: a computer that is running Orivon. A person who needs a site
-  reachable while this computer is off needs a pinning provider, which is a separate decision.
+  reachable while this computer is off names a pinning service (below), and `published()` says, for each folder, what that service holds.
 - **One transaction for a lasting address.** The name points at an IPNS key or a Swarm feed, so updates need no new
   transaction.
 - **Swarm from Orivon's own node.** The built-in node answers `SWARM_0_2`.
@@ -100,8 +100,7 @@ resolve.
   - the upload path proven under WebAssembly.
 
   A sustained upload past about 80 MB stalls without a chequebook, so site-sized uploads are what is offered.
-- Persistence beyond this computer needs a pinning provider, settled by a spike: the Pinning Service API with
-  `origins`, or a CAR-upload provider.
+- A site can be kept reachable while this computer is off by a pinning service the person chooses and pays, over the Pinning Service API (below).
 - A Delete of a site withdraws each root its code announced, in every profile it ran in, before it lets go of the pins under them. The keys stay unless the
   person ticks them on the Delete question, and a node that cannot be asked keeps them until it can.
 
@@ -200,6 +199,36 @@ and the browser starts it at launch, without a page asking, when it held somethi
   with no secret store on the computer a name lasts only until Orivon quits.
 - **What a report says.** Whether announcing is on, where the secret that seals the keys stands, how the node says it keeps its keys, whether a plain key is left,
   whether the node is held, the counts of roots and names, and the renewals by outcome: counts and fixed words only.
+
+## Keeping a copy at a pinning service
+
+A folder announced from this computer is reachable while Orivon runs. A person who needs it reachable while this computer is off names a pinning
+service in Settings, under Pinning service, by its API address and a token made at the service, and the browser asks that service to keep a copy.
+
+- **One protocol and one opaque token.** The Pinning Service API is a published OpenAPI document that more than one service serves, and a bearer token fits the
+  credential vault as it is. A CAR upload is a different protocol at each service (a multipart form, a signed S3 request, a UCAN invocation), so building one would
+  mean choosing a service for the person. Orivon names no service and has no default; the setting's help names two as examples.
+- **After the announce, and only then.** Once `provide` has succeeded, the browser asks the service once to keep the folder: the content identifier, and the
+  addresses to fetch it from when the node gives them. A folder the person said Not now to, an announce that failed, and a person with no service are asked of
+  nothing. The person's yes covers it: the publish sheet names the service, says it keeps everything in the folder and that the person pays it. A yes given on a
+  sheet that named no service does not cover one, so the person is asked again, on the sheet that names it.
+- **The service fetches from this computer.** It finds the folder through the provider record the announce made, and reaches this computer through the relay,
+  which must send no limit while it does. So this computer stays on until the site shows `pinned`. Whether a given service's own nodes can dial a circuit address is
+  only learned with a real service, which is a practice test and never the gate.
+- **The token** is sealed in the credential vault in one record with the service's address and gateway address, so it cannot be sent to an address it was not saved
+  with. It goes in the `Authorization` header of the requests to the API address, to no other address (the gateway never receives it), through a fetch that follows no
+  redirect. The settings page is told the host and whether the connection outlives this run, never the token, and the page that typed it is not handed it back. A leaked
+  token lets its holder list, add and remove pins in that account and use its quota, so the help tells the person to make one for this use.
+- **The states are the browser's reading.** `published()` and the site's row say, for each folder, `none` (not asked), `queued`, `pinning`, `pinned`, `failed` or
+  `unknown`, with a reason in words from a fixed set. `pinned` is said only when the service lists a pin of exactly that folder's content identifier as pinned and,
+  when the person gave the service's gateway, the first block the gateway serves for the folder hashes to that identifier. A service that answers about another
+  content identifier reads `unknown` and says so; a gateway that answers other bytes reads `failed`; a service that refused the request reads `failed` with its
+  reason as a plain code. Nothing else of the service's text is shown, and the page is never told which service it is.
+- **Letting go.** Stopping an announce (`unprovide`) and deleting a site ask the service to remove its requests for those folders, by content identifier, and only
+  for folders the node confirmed this site announced; a pin of another folder, made by hand, stays. A service that cannot be reached then keeps its copy, and the
+  Delete says so. A folder two sites announce under one identifier is let go when either stops.
+- **What a report says.** Whether a service is set, and the requests to it by outcome (asked, already held, refused, no funds, token refused, unreachable), the
+  readings by state, the checks of a gateway by outcome and the releases by outcome: counts only, never an identifier, the service's address or the token.
 
 ## What publishing reveals
 

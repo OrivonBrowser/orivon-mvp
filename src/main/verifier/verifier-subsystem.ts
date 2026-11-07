@@ -18,6 +18,7 @@ import { installDocumentLoadWatch, installFileFailureWatch, installPartitionStam
 import { forEachWebsiteSession, websiteSessions } from '../sessions/website-sessions.js'
 import { createVerifierRequests } from './verifier-requests.js'
 import { createKeptInTheNode } from './kept-in-the-node.js'
+import { releaseAtService } from '../pinning/release-hook.js'
 import { hostFieldsOf, LoadChoicesStore, rowKnownIn } from './load-choices.js'
 import { createChoiceWorkers } from './choice-workers.js'
 import type { ChoiceWorkers } from './choice-workers.js'
@@ -316,10 +317,10 @@ const { requestHost, verifierContentAddress, verifierEthContentCid, verifierEthR
   noteKeyed: (principal) => { verifierStore().keyedPrincipals.note(principal) },
   noteAnnounced: (principal) => { verifierStore().codePartitions.noteAnnounced(principal) }
 })
-export { requestHost, verifierContentAddress, verifierEthContentCid, verifierEthRpc, verifierNameRecords, verifierNameOwner, verifierDnslinkValues, verifierIpfsGet, verifierIpfsFolder, verifierIpfsAdd, verifierIpfsImport, verifierIpfsPin, verifierIpfsPins, verifierIpfsPublish, verifierIpfsPublishing, verifierHostAwake, verifierSwarmGet, verifierNameForget, verifierRecordFetch }
+export { requestHost, verifierContentAddress, verifierEthContentCid, verifierEthRpc, verifierNameRecords, verifierNameOwner, verifierDnslinkValues, verifierIpfsGet, verifierIpfsFolder, verifierIpfsAdd, verifierIpfsImport, verifierIpfsPin, verifierIpfsPins, verifierIpfsPinsIn, verifierIpfsPublish, verifierIpfsPublishIn, verifierIpfsPublishing, verifierHostAwake, verifierSwarmGet, verifierRecordFetch, verifierNameForget }
 
 /** What Delete and the removal of a profile's storage let go of in the IPFS node and the Swarm chunk store. */
-const kept = createKeptInTheNode({ partitions: () => verifierStore().codePartitions, listening: () => fingerprint !== undefined, pins: verifierIpfsPinsIn, unpin: verifierIpfsUnpinIn, send: verifierSwarmForget, publish: verifierIpfsPublishIn, announcing: () => ipfsPublishRelaySet() && ipfsKeepAnnounced(), nodeReady: ipfsPublishingNode.ready, keyed: () => verifierStore().keyedPrincipals, stats: forgetStats, changed: () => { forgetEvents.changed() } })
+const kept = createKeptInTheNode({ partitions: () => verifierStore().codePartitions, listening: () => fingerprint !== undefined, pins: verifierIpfsPinsIn, unpin: verifierIpfsUnpinIn, send: verifierSwarmForget, release: releaseAtService, publish: verifierIpfsPublishIn, announcing: () => ipfsPublishRelaySet() && ipfsKeepAnnounced(), nodeReady: ipfsPublishingNode.ready, keyed: () => verifierStore().keyedPrincipals, stats: forgetStats, changed: () => { forgetEvents.changed() } })
 export const { principalsKeepingFor, forgetCodeFiles, forgetKeptFilesInProfile, retirementsOf: codeRetirementsOf, keys: lastingAddresses } = kept
 
 /** What the verifier host has read from each local node this session (`traffic-ledger.ts`): reads in flight now, and bytes in all, those of earlier hosts included. */

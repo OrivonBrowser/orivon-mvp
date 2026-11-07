@@ -4,7 +4,11 @@
 
 import { fail } from '../../broker/errors.js'
 import type { OrivonError } from '../../contracts/index.js'
+import { failedWords } from '../../protocols/swarm-node/upload-clock.js'
+import type { FailedBecause } from '../../protocols/swarm-node/upload-clock.js'
 import type { PostFailure } from './node-api.js'
+import { NODE_WORDS } from './own-node/words.js'
+import type { NodeKind } from './ports.js'
 
 export const REFUSED = 'the request was refused'
 export const TO_SETTINGS = 'Open Settings, Swarm storage'
@@ -27,12 +31,33 @@ export function asOrivonError (error: unknown): OrivonError {
 }
 
 /** What a failed feed post means to the person, in words that say what to do. */
-export function feedFailedWords (because: PostFailure): string {
+export function feedFailedWords (because: PostFailure, node: NodeKind = 'builtin'): string {
+  if (node === 'own') return ownFailedWords(because, 'update')
   switch (because) {
     case 'refused': return `The node refused the update: the storage cannot take it. ${TO_SETTINGS} to see the batch.`
     case 'too-big': return 'The node could not take the update.'
     case 'no-peer': return 'No peer took the update in time. Nothing was lost: try again in a while.'
     case 'ceiling': return 'The update did not finish in the time a call is given. Try again in a while; it carries on from where the feed ends.'
     case 'unreachable': return `Orivon's Swarm node did not answer. Check Settings, Swarm storage, then try again.`
+    case 'unauthorized': return 'The node refused the update.'
+    case 'unverified': return 'The node answered, but not as it was asked to, so Orivon did not accept it.'
+  }
+}
+
+/** What a failed upload means to the person, for the node it went to. */
+export function uploadFailedWords (because: FailedBecause, node: NodeKind = 'builtin'): string {
+  return node === 'own' ? ownFailedWords(because, 'upload') : failedWords(because)
+}
+
+/** The failure of a request to the node the person named: every sentence names that node, never the browser's own, and says what to do about it. */
+function ownFailedWords (because: FailedBecause, what: 'upload' | 'update'): string {
+  switch (because) {
+    case 'refused': return `Your Swarm node refused the ${what}: its storage cannot take it. Check the batch on your node.`
+    case 'too-big': return what === 'upload' ? 'Your Swarm node cannot list this many files side by side in its index, so nothing was uploaded. Put the files in folders and try again.' : 'Your Swarm node could not take the update.'
+    case 'no-peer': return `No peer took the ${what} from your Swarm node in time. Nothing of it is promised to stay. Try again in a while.`
+    case 'ceiling': return `The ${what} did not finish in the time Orivon waits for a node. Nothing of it is promised to stay. Try again in a while${what === 'upload' ? ', or with a smaller folder' : ''}.`
+    case 'unreachable': return NODE_WORDS.unreachable
+    case 'unauthorized': return NODE_WORDS.token
+    case 'unverified': return NODE_WORDS.notAgain
   }
 }

@@ -1,0 +1,78 @@
+// What the specs of the built-in agent's tasks share: the scripts the scripted model is queued with, the task cards the panel draws read back
+// through the page, and the first run that gets the agent allowed and its panel open.
+import type { Page } from 'playwright'
+import { AGENT_PANEL_URL, connected, pressAgentSwitch } from './builtin-agent-support.js'
+import { panelPage, toggleAgent } from './ai-agent-panel-support.js'
+import { storedSetting } from './ai-agent-support.js'
+import { principalOf, seam } from './model-support.js'
+import type { ModelRun } from './model-support.js'
+import { answerQuestion, waitQuestion } from '../support/question-support.js'
+import { profileOf } from '../web3/app-update-support.js'
+import { waitFor } from '../support/smoke-helpers.mjs'
+
+/** A script in the format of the scripted model (test/apps/integrations/scripted-model/README.md). */
+export interface Script {
+  readonly steps: ReadonlyArray<Record<string, unknown>>
+  readonly stop: 'end' | 'tool'
+  readonly usage: { readonly inputTokens: number, readonly outputTokens: number }
+}
+
+const USAGE = { inputTokens: 100, outputTokens: 10 }
+
+/** A step that writes `text` and then asks for a tool the agent was not given, after `wait` milliseconds. */
+export const toolStep = (id: string, text = 'Working.', wait = 0): Script =>
+  ({ steps: [{ text }, ...(wait > 0 ? [{ wait }] : []), { toolCall: { id, name: 'get_time', arguments: '{}' } }], stop: 'tool', usage: USAGE })
+
+/** The last step of a task: the words it ends with. */
+export const finalStep = (text: string): Script => ({ steps: [{ text }], stop: 'end', usage: USAGE })
+
+/** A step that writes `Starting` and goes on until the browser withdraws the call. */
+export const hangStep: Script = { steps: [{ text: 'Starting' }, { wait: 600_000 }], stop: 'end', usage: USAGE }
+
+/** The scripts the next calls of the first scripted model answer from, replacing any not yet used. */
+export async function queueScripts (run: ModelRun, scripts: readonly Script[]): Promise<void> {
+  await seam(run.app, 'call', principalOf('a'), 'queueScripts', scripts)
+}
+
+export interface Card {
+  readonly state: string
+  readonly heading: string
+  readonly tokens: string
+  readonly wait: string
+  readonly steps: ReadonlyArray<{ readonly kind: string, readonly label: string, readonly text: string, readonly calls: readonly string[] }>
+}
+
+/** The task cards of the conversation on show, in order. */
+export const cardsOf = async (panel: Page): Promise<Card[]> =>
+  await panel.locator('#messages .task').evaluateAll((items) => items.map((item) => ({
+    state: (item as HTMLElement).dataset.state ?? '',
+    heading: item.querySelector('.task-heading')?.textContent ?? '',
+    tokens: item.querySelector('.task-tokens')?.textContent ?? '',
+    wait: item.querySelector('.task-wait')?.textContent ?? '',
+    steps: [...item.querySelectorAll(':scope > .task-steps > .step')].map((step) => ({
+      kind: (step as HTMLElement).dataset.kind ?? '',
+      label: step.querySelector('.step-label')?.textContent ?? '',
+      text: step.querySelector(':scope > .step-text')?.textContent ?? '',
+      calls: [...step.querySelectorAll('.call')].map((call) => `${call.querySelector('.call-name')?.textContent ?? ''} ${call.querySelector('.call-summary')?.textContent ?? ''}`.trim())
+    }))
+  })))
+
+export const lastCard = async (panel: Page): Promise<Card | undefined> => (await cardsOf(panel)).at(-1)
+
+/** Waits until the last card is in `state`, and gives it. */
+export async function cardIn (panel: Page, state: string, timeoutMs = 30_000): Promise<Card | undefined> {
+  await waitFor(async () => (await lastCard(panel))?.state === state, timeoutMs)
+  return await lastCard(panel)
+}
+
+/** With AI agents on, opens the agent's panel, allows the model code, and gives the panel once it is connected. */
+export async function startAgent (run: ModelRun): Promise<Page> {
+  await pressAgentSwitch(run.app, run.chrome)
+  if (!(await waitFor(() => storedSetting(profileOf(run.app), 'ai.agent') === true, 20_000))) throw new Error('AI agents did not turn on')
+  await toggleAgent(run.app)
+  await waitQuestion(run.app)
+  await answerQuestion(run.app, 'Allow')
+  const panel = await panelPage(run.app, AGENT_PANEL_URL)
+  if (!(await connected(panel))) throw new Error('the panel did not connect')
+  return panel
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { MAX_MESSAGE_CHARS } from '../bounds.js'
+import { MAX_MESSAGE_CHARS, NO_TASKS } from '../bounds.js'
 import { parseHostMessage, parsePanelMessage } from '../protocol.js'
 
 describe('what the two pages of the built-in agent say to each other', () => {
@@ -32,5 +32,48 @@ describe('what the two pages of the built-in agent say to each other', () => {
     expect(parseHostMessage({ type: 'list', conversations: [{ id: 'a' }], usage: { conversations: 1, bytes: 10 } })).toBeNull()
     expect(parseHostMessage({ type: 'failed', id: null, code: 'no-model', message: 'm' })).toEqual({ type: 'failed', id: null, code: 'no-model', message: 'm' })
     expect(parseHostMessage({ type: 'failed', id: null, code: 'other', message: 'm' })).toBeNull()
+  })
+
+  it('reads Pause, Resume and the words the person adds to a task, and refuses words that are none or too many', () => {
+    expect(parsePanelMessage({ type: 'pause' })).toEqual({ type: 'pause' })
+    expect(parsePanelMessage({ type: 'resume' })).toEqual({ type: 'resume' })
+    expect(parsePanelMessage({ type: 'steer', text: 'use the second page' })).toEqual({ type: 'steer', text: 'use the second page' })
+    expect(parsePanelMessage({ type: 'steer', text: '  ' })).toBeNull()
+    expect(parsePanelMessage({ type: 'steer', text: 'x'.repeat(MAX_MESSAGE_CHARS + 1) })).toBeNull()
+    expect(parsePanelMessage({ type: 'steer' })).toBeNull()
+    expect(parsePanelMessage({ type: 'steer', text: 4 })).toBeNull()
+  })
+
+  it('reads the counts of the tasks in a list, and takes a list without them as no tasks', () => {
+    const conversations = [{ id: 'a', title: 't', updatedAt: 1, messages: 2 }]
+    const tasks = { done: 1, stopped: 2, paused: 0, stepLimit: 1, tokenLimit: 0, failed: 0, running: 0, steps: 9, tokens: 400 }
+    expect(parseHostMessage({ type: 'list', conversations, usage: { conversations: 1, bytes: 10, tasks } })).toMatchObject({ usage: { tasks } })
+    expect(parseHostMessage({ type: 'list', conversations, usage: { conversations: 1, bytes: 10 } })).toMatchObject({ usage: { tasks: NO_TASKS } })
+    expect(parseHostMessage({ type: 'list', conversations, usage: { conversations: 1, bytes: 10, tasks: { done: 1 } } })).toBeNull()
+    expect(parseHostMessage({ type: 'list', conversations, usage: { conversations: 1, bytes: 10, tasks: { ...tasks, steps: 'many' } } })).toBeNull()
+  })
+
+  describe('a conversation with tasks', () => {
+    const call = { id: 'c1', name: 'read_page', outcome: 'ok', summary: 'A page' }
+    const task = { id: 't1', after: 0, state: 'done', startedAt: 1, tokens: 20, steps: [{ kind: 'model', text: 'Hi', calls: [call], tokens: 20 }, { kind: 'steer', text: 'and then' }] }
+    const conversation = { id: 'a', title: 't', createdAt: 1, updatedAt: 2, messages: [{ role: 'user', text: 'hi' }], tasks: [task] }
+    const parsed = (value: unknown): unknown => parseHostMessage({ type: 'conversation', conversation: value, streaming: '' })
+
+    it('is read with its tasks, steps and calls', () => {
+      expect(parsed(conversation)).toMatchObject({ type: 'conversation', conversation: { tasks: [{ id: 't1', state: 'done' }] } })
+      expect(parsed({ ...conversation, tasks: undefined })).not.toBeNull()
+    })
+
+    it('is read in each of the seven states a task can be in', () => {
+      for (const state of ['running', 'paused', 'done', 'stopped', 'step-limit', 'token-limit', 'failed']) expect(parsed({ ...conversation, tasks: [{ ...task, state }] }), state).not.toBeNull()
+    })
+
+    it('is refused when a task, a step or a call is of the wrong shape, or a state is not one of the seven', () => {
+      expect(parsed({ ...conversation, tasks: [{ ...task, state: 'sleeping' }] })).toBeNull()
+      expect(parsed({ ...conversation, tasks: [{ ...task, steps: [{ kind: 'think', text: 'x' }] }] })).toBeNull()
+      expect(parsed({ ...conversation, tasks: [{ ...task, steps: [{ kind: 'model', text: 'x', tokens: 1, calls: [{ ...call, outcome: 'maybe' }] }] }] })).toBeNull()
+      expect(parsed({ ...conversation, tasks: [{ ...task, tokens: 'many' }] })).toBeNull()
+      expect(parsed({ ...conversation, tasks: 'none' })).toBeNull()
+    })
   })
 })

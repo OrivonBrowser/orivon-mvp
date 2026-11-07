@@ -56,6 +56,23 @@ describe('the sheet that asks for the person\'s yes to a Swarm upload', () => {
   })
 })
 
+describe('the sheet for an upload through a node of the person\'s own', () => {
+  const spec = swarmYesSheet({ cid: CID, origin: 'garden.example', files: 12, ...BATCH, ownNode: 'http://192.168.1.20:1633' })
+
+  it('names the node and its address in the sentence in the warning colour, and says whose storage pays', () => {
+    expect(spec.message).toContain('through your own Swarm node at http://192.168.1.20:1633')
+    expect(spec.message).toContain('storage on your node')
+  })
+
+  it('keeps every line the browser\'s own node\'s sheet has, among the four the panel draws, so that "cannot be taken back" is on screen', () => {
+    const own = normaliseSpec(spec)
+    const builtin = normaliseSpec(swarmYesSheet({ cid: CID, origin: 'garden.example', files: 12, ...BATCH }))
+    expect(own.facts).toEqual(builtin.facts)
+    expect((own.facts ?? []).some((fact) => /cannot be taken back/.test(fact))).toBe(true)
+    expect(normaliseSpec(spec).message).toBe(spec.message)
+  })
+})
+
 describe('the notice that says why nothing was uploaded', () => {
   it('shows the words it is given, in a notice with one way out', () => {
     const words = 'No Swarm storage has been bought yet. Open Settings, Swarm storage to buy some, then publish again.'

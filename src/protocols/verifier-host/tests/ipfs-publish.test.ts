@@ -4,7 +4,7 @@
 
 import { afterEach, describe, expect, it } from 'vitest'
 import { unmarshalIPNSRecord } from 'ipns'
-import { createFixtureNetwork, startFixtureGateway } from '../../../../test/apps/ipfs-gateway/gateway.mjs'
+import { createFixtureNetwork, FIXTURE_ORIGIN, startFixtureGateway } from '../../../../test/apps/ipfs-gateway/gateway.mjs'
 import type { CodeReply, HostConfig } from '../protocol.js'
 import { INTERNAL_PARTITION } from '../keep-protocol.js'
 import type { IpfsPublishOp, IpfsPublished } from '../keep-protocol.js'
@@ -82,6 +82,19 @@ describe('announcing a root the principal keeps', () => {
     expect(network.announced.has(cid)).toBe(true)
     const listed = succeeded(await ask(host, { op: 'provided' }))
     expect(listed).toMatchObject({ op: 'provided', reachable: true, provided: [{ cid, announced: expect.any(Number) }] })
+  })
+
+  it('lists the addresses the node says a root can be fetched from, and leaves out what is no address without refusing the list', async () => {
+    const network = createFixtureNetwork()
+    const { host } = await started({
+      network,
+      intercept: (url) => url.pathname === '/orivon/provided'
+        ? new Response(JSON.stringify({ provided: [{ cid: network.announced.keys().next().value ?? '', announced: 1, origins: [FIXTURE_ORIGIN, 'http://not-an-address', 7, '/x'.repeat(400)] }], reachable: true }), { headers: { 'content-type': 'application/json' } })
+        : undefined
+    })
+    const cid = await keeps(host)
+    succeeded(await ask(host, { op: 'provide', cid }))
+    expect(succeeded(await ask(host, { op: 'provided' }))).toMatchObject({ provided: [{ cid, origins: [FIXTURE_ORIGIN] }] })
   })
 
   it('does not announce a root the principal does not keep, one another partition keeps, or text that is no content id', async () => {

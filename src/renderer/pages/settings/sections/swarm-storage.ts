@@ -1,8 +1,10 @@
 import type { Section } from '../model.js'
+import type { SwarmOwnNodePart } from '../swarm-own-node-part.js'
+import { renderOwnNode } from '../swarm-own-node-view.js'
 import type { SwarmStoragePart } from '../swarm-storage-part.js'
 import { renderBatches, renderBuy, renderUploads, renderWallet } from '../swarm-storage-view.js'
 
-const hidden = (state: Parameters<NonNullable<Section['rows'][number]['visible']>>[0]): boolean => state.part<SwarmStoragePart>('swarmStorage').isPrivate
+const hidden = (state: Parameters<NonNullable<Section['rows'][number]['visible']>>[0]): boolean => state.part<SwarmStoragePart>('swarmStorage').isPrivate || state.part<SwarmOwnNodePart>('swarmOwnNode').isPrivate
 const publishing = (state: Parameters<NonNullable<Section['rows'][number]['visible']>>[0]): boolean => (state.part<SwarmStoragePart>('swarmStorage').view?.uploads.length ?? 0) > 0
 
 export const swarmStorage: Section = {
@@ -49,6 +51,14 @@ export const swarmStorage: Section = {
       keywords: ['swarm', 'upload', 'publish', 'progress', 'stalled', 'waiting', 'site'],
       control: { type: 'custom', wide: true, render: renderUploads },
       visible: (state) => !hidden(state) && publishing(state)
+    },
+    {
+      id: 'swarm-own-node',
+      label: 'Publish through a node of your own',
+      help: 'If you run a Swarm node (Bee) yourself, name its address here and choose it: a site published from this browser is then uploaded through your node and paid for with the storage you bought on it, and not through the browser\'s own node. The browser still holds every feed key and signs every feed update. Buying and topping up storage is done on your node. A node on this computer or your home network is asked directly, never through a tunnel; any other address goes by your route. The browser asks the node whether it is a Swarm node before it keeps the address.',
+      keywords: ['swarm', 'bee', 'node', 'own', 'my', 'publish', 'upload', 'address', 'token', 'api', 'restricted', 'stamp', 'batch', 'feed'],
+      control: { type: 'custom', wide: true, render: renderOwnNode },
+      visible: (state) => !hidden(state)
     },
     {
       id: 'swarm-storage-uploads',

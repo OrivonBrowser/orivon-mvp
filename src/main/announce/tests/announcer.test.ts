@@ -451,8 +451,8 @@ describe('published', () => {
       relay: 'set',
       reachable: true,
       sites: [
-        { cid: CID, held: 'this-computer', announced: 'yes', names: [NAME] },
-        { cid: OTHER, held: 'this-computer', announced: 'pending', names: [] }
+        { cid: CID, held: 'this-computer', announced: 'yes', names: [NAME], pin: { state: 'none' } },
+        { cid: OTHER, held: 'this-computer', announced: 'pending', names: [], pin: { state: 'none' } }
       ]
     })
   })
@@ -465,7 +465,7 @@ describe('published', () => {
 
   it('says every folder is held here and announced nowhere while no relay is set, without asking the node about announcing', async () => {
     const { announcer, sent } = setup({ relay: false })
-    expect(await announcer.published(callOf())).toEqual({ relay: 'none', reachable: false, sites: [{ cid: CID, held: 'this-computer', announced: 'no', names: [] }] })
+    expect(await announcer.published(callOf())).toEqual({ relay: 'none', reachable: false, sites: [{ cid: CID, held: 'this-computer', announced: 'no', names: [], pin: { state: 'none' } }] })
     expect(sent).toEqual([])
   })
 
@@ -473,7 +473,7 @@ describe('published', () => {
     const { announcer, sent, state } = setup({ announcing: false })
     state.provided[SITE] = [{ cid: CID, announced: 1_700_000_000_000 }]
     state.keys[SITE] = [{ label: 'site', name: NAME, cid: CID, sequence: 2, published: 1 }]
-    expect(await announcer.published(callOf())).toEqual({ relay: 'none', reachable: false, sites: [{ cid: CID, held: 'this-computer', announced: 'no', names: [] }] })
+    expect(await announcer.published(callOf())).toEqual({ relay: 'none', reachable: false, sites: [{ cid: CID, held: 'this-computer', announced: 'no', names: [], pin: { state: 'none' } }] })
     expect(sent).toEqual([])
   })
 
