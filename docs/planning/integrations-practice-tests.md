@@ -7321,3 +7321,17 @@ PT-LP-05-1  A real installed data-gathering integration's line is on the loading
   Evidence:  A screenshot of steps 1 and 2 in each theme on each system, and the source's row name
   Status:    open
 ````
+### DN-02 Orivon maps every installed resolver's namespaces and a curated known list at launch, so adding one needs no restart
+
+````
+PT-DN-02-1  A resolver for a known namespace is installed while the browser runs, and a name under the namespace opens with no restart, on Windows and macOS
+  Added:     2026-11-07, DN-02, branch wip/int-DN-02
+  Check:     That in an ordinary build a resolver Web3site for .orv, installed while the browser runs, is added with no restart offered, and that a name under .orv answers "Nothing here" before the install, opens from what the resolver says after it, answers "Nothing here" when the row is switched off, opens when it is switched on, and answers "Nothing here" when the row is removed, all in one run of the browser
+  Why here:  The end-to-end spec names the namespace through a test-only variable that an ordinary build does not carry. Only a build with no such variable shows that the release's own list maps .orv before any resolver exists, and only a real Windows and macOS system shows that those names never go to the system's DNS or a system proxy in between.
+  Setup:     An ordinary build of this branch on a Windows and a macOS computer, each with a fresh profile and no system proxy, and a Web3site whose resolver serves a name under .orv from a name the build reaches (the one in test/apps/integrations/fixturens-resolver/ with its namespace set to .orv, or the Orivon ID site's resolver once it is published)
+  Steps:     1. Start the browser and open a name under .orv. 2. Add the resolver Web3site from Settings, Integrations, "Add from a site...", and answer the question that lists it. 3. Open the name again. 4. In Integrations, switch the resolver's row off and open the name again. 5. Switch it on and open the name again. 6. Remove the resolver and open the name again. 7. Open a name under a namespace nobody maps, such as .nothingmapped, and read the page.
+  Expected:  Step 1: the page reads "Nothing here" and says no resolver handles the name, over a certificate the browser accepts. Step 2: the row is added and no question about restarting the browser is asked. Step 3: the page the resolver names opens. Step 4: "Nothing here". Step 5: the page opens again. Step 6: "Nothing here". Step 7: the browser asks the system's DNS as for any name, so it fails to resolve as usual.
+  Failure:   A restart question at step 2. A name that fails to resolve, or a certificate warning, at step 1 or 6: the namespace was not taken from DNS. A name that still opens at step 4 or 6, or "Nothing here" at step 3 or 5: the registry change did not reach the verifier.
+  Evidence:  A screenshot of the page at steps 1, 3, 4 and 6 on each system, and the log's line "namespaces routed at launch" after step 1
+  Status:    open
+````

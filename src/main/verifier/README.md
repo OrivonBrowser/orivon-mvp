@@ -100,21 +100,28 @@ and `verifier-subsystem.ts` re-exports all three. The reads and keeps for a prin
 siblings), `verifierEthRpc` and `verifierNameRecords` (a name's records for a page's `NAMES_0_1` call, on the route of the page's origin) take the signal of the call that asked: when it fires, or the request's deadline passes,
 `host-supervisor.ts` sends the host a `cancel` for that request. The request stays open until the host answers that the work has stopped, or until its deadline, when a reply that comes later is dropped.
 
-[`launch-rules.ts`](launch-rules.ts) is what the verifier fixes before ready: it maps the namespaces of the profile's installed name
-resolvers (`registry-store.ts`'s `readInstalledNamespacesBeforeReady`, which drops each row `routableResolverRow` refuses: off or of a stopped integration, revoked,
-reserved or not routable) into the address table once (`mapNamespaces`), then sets `--host-resolver-rules` from the table's routed
-suffixes. The host config hands the host the same list. Chromium reads those rules only at launch, so the table keeps a second set:
+[`launch-rules.ts`](launch-rules.ts) is what the verifier fixes before ready: it maps into the address table, once
+(`mapNamespaces`), the release's known namespaces (`../../protocols/known-namespaces.ts`: `.orv`, the namespace of the Orivon ID
+site's resolver, is the one entry), the ones a test build names ([`namespace-test-seam.ts`](namespace-test-seam.ts):
+`ORIVON_TEST_KNOWN_NAMESPACES`, compiled out of an ordinary build and listed in `check:dev-grant-absent`) and the namespaces of
+the profile's installed resolvers (`registry-store.ts`'s `readInstalledNamespacesBeforeReady`), then sets
+`--host-resolver-rules` from the table's routed suffixes. An installed row is mapped in any state, off included, and dropped only
+when `routableResolverRow` refuses it (revoked, reserved, not routable): Chromium reads the rules once, so a resolver added or
+switched on for a mapped namespace works at once and one for any other waits for the next start. The host config hands the host
+the same list. The table keeps a second set for what Chromium cannot be told later:
 [`namespace-claims.ts`](namespace-claims.ts) claims, at start and at every change of the registry (`claimNamespacesFrom`, which `index.ts`
 calls once `ctx.integrations` exists), the namespaces of the rows that pass the same `routableResolverRow` (`claimedNamespacesOf`).
 `claimedByVerifier(host)`, true for a mapped host and for one under a claimed namespace, is what `session-hooks.ts`'s certificate check
 reads: a name under a namespace installed since launch, which Chromium does not send to the verifier, is accepted only with this run's
-certificate, with one exception: a certificate Chromium verified for that host before it was claimed keeps its verdict for as long as
-the network service caches one (up to 30 minutes), because Electron has no call that forgets it. A claim that adds a namespace ends the
+certificate, with one exception: a pending host (under a namespace outside the launch map) whose certificate Chromium verified before it was
+claimed keeps its verdict for as long as the network service caches one (up to 30 minutes), because Electron has no call that forgets it;
+a host under a mapped namespace has none, since Chromium has sent it to the verifier since the start. A claim that adds a namespace ends the
 pooled connections of every session the check is on (`closePooledConnections`), so no socket opened before it carries a name it now guards;
 the cached verdict stays until a guard that cancels a request to a pending name before it connects is built. `claimedByVerifier` ignores one
 trailing dot, which Chromium's rules do not map (`vitalik.eth.` reaches DNS), so that spelling is held to the run's certificate too.
 `routesToVerifier` stays the mapped set, and `pendingNamespaces()` lists the claimed ones that were not mapped: they open
-after the next start (`docs/decisions/ADR-TBD-live-namespaces.md`).
+after the next start (`docs/decisions/ADR-TBD-live-namespaces.md`). The install's offer to restart
+(`../integrations/restart-offer.ts`) is asked only for a namespace outside the mapped set.
 
 Each file's own header covers its rule (one owner of `--host-resolver-rules`, the synchronous
 port probe, `.localhost` names to IPv4 loopback so a local-pattern page cannot reach a server on `[::1]`, fingerprint-only certificates, request deadlines and backoff, the checkpoint's age).

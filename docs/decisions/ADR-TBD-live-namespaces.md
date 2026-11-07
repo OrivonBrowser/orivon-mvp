@@ -1,6 +1,6 @@
 # ADR-TBD: The namespaces Chromium maps are fixed at launch; which of them are served changes at once
 
-- **Status:** accepted. The two sets, the one row check and the certificate check are built; the row check passing a row in any state, the list of known namespaces and the hold on a pending name are decided here and built after them (*provisional* until each lands)
+- **Status:** accepted. The two sets, the one row check, the certificate check, the launch map (installed rows in any state, the known list) and the restart offer asked only outside the map are built; the hold on a pending name is decided here and built after them (*provisional* until it lands)
 - **Date:** 2026-11-07
 - **Type:** architecture / security
 - **Decided by:** owner (the curated launch list over a proxy auto-config script, after a measured comparison of the two); AI recommendation for the shape below
@@ -19,27 +19,35 @@ this name to the verifier" and "a resolver serves this name" stopped being one f
   name-resolution rows that pass `routableResolverRow`, read again at every change of the registry. A claim never adds a
   scheme or a top-level domain a protocol already serves (`.eth`), and never changes what is mapped.
   `claimedByVerifier(host)` is true for a mapped host and for one under a claimed namespace.
-- **Pending** is claimed and not mapped (`pendingNamespaces()`): a namespace whose resolver was installed or switched on
-  after launch. It opens at the next start.
+- **Pending** is claimed and not mapped (`pendingNamespaces()`): a namespace whose resolver was installed
+  after launch, and that the known list does not hold. It opens at the next start.
 - **One row check.** `routableResolverRow` is the single test a row passes to be mapped at launch or claimed in the run,
-  so that what the next launch would map is what this run claims. In this build it passes a resolver row that is not built
-  in, not off (a row of a stopped integration reads as off in both reads), has a publisher to check, is not revoked, whose
-  name is not reserved (a special-use name, a delegated top-level domain, or any two-letter label, which ICANN keeps for
-  country codes) and which Orivon can route. Decided and not yet built: it passes an installed row in any state.
+  so that what the next launch would map is what this run claims. It passes a resolver row that is not built in, in any state
+  (a row that is off is mapped; a row of a stopped integration reads as off in the running browser and is passed like any
+  off row), has a publisher to check, is not revoked, whose name is not reserved (a special-use name, a delegated top-level
+  domain, or any two-letter label, which ICANN keeps for country codes) and which Orivon can route.
 - **The certificate check reads `claimedByVerifier`.** A host that is mapped or claimed is accepted only with the
   verifier's certificate of this run, never one the system trusts, whether or not Chromium sent it to the verifier. A
   process that answers for a pending name over DNS cannot present it. One trailing dot is ignored by this check alone
   (`vitalik.eth.` is judged as `vitalik.eth`): Chromium does not map that spelling, so it reaches DNS.
-  Residual: Electron has no call that forgets a certificate verdict, so a host whose certificate Chromium verified before
-  the claim keeps that verdict for as long as the network service caches it (up to 30 minutes), and the HTTP cache may serve
-  its pages as well. A claim that gains a namespace ends every pooled connection and every request in flight on the sessions
+  Residual: Electron has no call that forgets a certificate verdict, so a host under a pending namespace whose certificate
+  Chromium verified before the claim keeps that verdict for as long as the network service caches it (up to 30 minutes), and the
+  HTTP cache may serve its pages as well. A host under a mapped namespace has none: Chromium has sent it to the verifier since
+  the start. A claim that gains a namespace ends every pooled connection and every request in flight on the sessions
   the check is installed on, so no open socket survives it; the cached verdict stays until the guard named below lands.
-- **The list of known namespaces and the hold on a pending name (decided, not yet built).** The launch maps, besides the
-  installed rows in any state that are not revoked, a release list of well-known Web3 namespaces (`.orv` among them), each of
-  which is checked against the reserved names and the ICANN list. A resolver for one of these is installed, reordered, switched and removed with no restart. A namespace
-  nobody mapped needs the next start, and is held (pending) until then in every session: a page for it is not loaded and a
-  tunnel does not carry it. The hold cancels a request to a pending name before any connection is made, which is what ends
-  the residual above.
+- **The list of known namespaces.** The launch maps, besides the installed rows in any state that are not revoked, the
+  release's list of well-known Web3 namespaces (`src/protocols/known-namespaces.ts`). It has one entry in this build, `.orv`,
+  the namespace of the Orivon ID site's resolver, an official Orivon site. A namespace is listed when an integration Orivon's
+  own catalogue offers serves it, and each entry is neither reserved, nor a top-level domain ICANN delegates, and fits the
+  namespace grammar (a unit test checks all three over every entry). A resolver for a mapped namespace is installed, reordered,
+  switched and removed with no restart, and the install asks for none.
+- **Off rows are mapped.** `routableResolverRow` does not refuse a row for being off: a row switched on after launch works at
+  once only if its namespace was mapped while it was off. Revoked, reserved and unroutable rows are still refused, each on its
+  own. A test build may name more namespaces to map (`ORIVON_TEST_KNOWN_NAMESPACES`), which `check:dev-grant-absent` proves
+  absent from an ordinary build.
+- **The hold on a pending name (decided, not yet built).** A namespace nobody mapped needs the next start, and is held (pending)
+  until then in every session: a page for it is not loaded and a tunnel does not carry it. The hold cancels a request to a
+  pending name before any connection is made, which is what ends the residual above.
 
 ## Context
 
@@ -84,8 +92,9 @@ the verifier's, so that, once those are built, waiting for a restart leaks nowhe
   reaches whatever DNS answers for it, which cannot present the run's certificate.
 - The known list is Orivon's decision about which top-level domains to take from DNS. Each leaves the list when ICANN delegates
   it. The cost is borne by the people who use one of them for something else.
-- Once the row check passes a row in any state, Off no longer gives a namespace back to DNS; removing the last row does, from
-  the next start.
+- Off gives no namespace back to DNS, and neither does a stop; removing the last row does, from the next start. A stopped
+  integration (its publisher changed, or none was recorded, and the person has yet to accept it) is mapped like an off row: it
+  answers nothing, so a name under its namespace is answered "Nothing here" and never reaches DNS or a resolver nobody checked.
 - The certificate check is wider: a host the system would have trusted is refused when it is under a namespace a resolver
   claims. Amends the verifier's README, which says so. It also amends the security model's row for the verifier socket (T35),
   which still reads "answers only `.eth` hosts": that row is owed to the change that builds the hold on a pending name, and is

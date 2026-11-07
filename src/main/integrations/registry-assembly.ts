@@ -122,8 +122,8 @@ export function privateView (entries: readonly IntegrationEntry[], handBack: rea
 
 /**
  * `rows` with each row of a stopped integration (one whose publisher the person has yet to accept) switched off, as everything
- * that reads the registry sees it; the same array when none is stopped. The launch applies it to the file's rows too, so what
- * it maps is what the running browser claims.
+ * that reads the registry sees it; the same array when none is stopped. The launch's read of the file does not apply it: a
+ * row that is off is mapped, so a stop changes no namespace the launch maps.
  */
 export function withStops (rows: readonly IntegrationEntry[], stops: ReadonlySet<Principal>): readonly IntegrationEntry[] {
   if (stops.size === 0 || !rows.some((entry) => entry.principal !== undefined && stops.has(entry.principal) && entry.state !== 'off')) return rows
