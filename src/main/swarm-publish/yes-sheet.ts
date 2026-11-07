@@ -24,19 +24,25 @@ export interface UploadSheet {
   readonly roomBytes: number
   /** Seconds the batch lasts, -1 for no end. */
   readonly secondsLeft: number
+  /** The address of the node the person named, as it may be shown, when the upload goes through it. */
+  readonly ownNode?: string
 }
 
 /** The sheet for the folder `cid`, asked on behalf of the page at `origin` (the panel names it in its header). */
 export function swarmYesSheet (sheet: UploadSheet): QuestionSpec {
   const upload = decodeSwarmPublish(uploadPayload(sheet)) ?? 'Upload to Swarm'
+  const own = sheet.ownNode !== undefined
   return {
     kind: 'consent',
     warning: true,
     title: TITLE,
     ...(sheet.origin === undefined ? {} : { origin: sheet.origin }),
-    message: 'This site wants to upload a folder it keeps on this computer to the Swarm network, so anyone with its reference can fetch it. It is paid for with the storage you bought.',
+    message: own
+      ? 'This site wants to upload a folder it keeps on this computer to the Swarm network through your own Swarm node, so anyone with its reference can fetch it. It is paid for with the storage on your node.'
+      : 'This site wants to upload a folder it keeps on this computer to the Swarm network, so anyone with its reference can fetch it. It is paid for with the storage you bought.',
     facts: [
       `Folder: ${shortCid(sheet.cid)}, ${String(sheet.files)} ${sheet.files === 1 ? 'file' : 'files'}`,
+      ...(sheet.ownNode === undefined ? [] : [`Node: your own, at ${sheet.ownNode}`]),
       `Upload: ${upload.replace(/^Upload /, '')}`,
       'Stays: fetchable by anyone with the reference at least until the batch expires',
       'It cannot be taken back: copies other people fetch stay with them'
