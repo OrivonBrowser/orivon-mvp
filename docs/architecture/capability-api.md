@@ -442,7 +442,8 @@ orivon.web.setEmbedScript(source)    // => Promise<void>  the script that runs f
 > id (`web2`, `web25`, `web3`, or an id a provider's marks define) the page would like drawn beside the
 > graded one: it is honoured only when the resolution yields exactly that mark (a matching graded id draws the resolution unchanged; a matching added id draws that added mark alone beside the graded one), and otherwise the
 > element draws what the resolution yields, never the requested one. The page sets nothing else about
-> the mark: its colours, label and shape are the browser's and the provider's. The element works in a
+> the mark: its colours, label, shape, font, text fill, case and spacing are the browser's and the provider's,
+> and the mark is as wide with a warning as without. The element works in a
 > tab's top frame only (a frame inside a page, a `<webview>` guest and an extension's page leave it as
 > written); its own content is for a browser that does not know it, and Orivon does not draw it. At
 > most 64 distinct subjects of a document are resolved; an element past them draws the neutral mark. A

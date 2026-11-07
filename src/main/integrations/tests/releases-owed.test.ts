@@ -248,6 +248,23 @@ describe('an entry of the list this build cannot read', () => {
       expect(JSON.stringify(noted)).not.toContain('example')
     })
 
+    it('is not told to a report when the write was refused: nothing was given up, and the list is as it was', () => {
+      const userData = folder()
+      seed(userData, JSON.stringify({ version: 1, origins: sites.slice(0, 500) }))
+      const lines: string[] = []
+      const owed = createReleasesOwed({ userData, log: (line) => { lines.push(line) } })
+      const refuse = (): never => { throw new Error('read only') }
+      vi.mocked(writeFileAtomic).mockImplementationOnce(refuse).mockImplementationOnce(refuse)
+
+      expect(owed.add('https://one-more.example')).toBe(false)
+
+      expect(noted).toEqual([])
+      expect(lines.join('\n')).not.toContain('past the room the list has')
+      expect(owed.list()).toHaveLength(500)
+      expect(owed.list()).toContain(sites[0])
+      expect(originsOf(userData)).toContain(sites[0])
+    })
+
     it('is replaced by the site when it is owed anew', () => {
       const userData = folder()
       seed(userData, JSON.stringify({ version: 1, origins: sites }))

@@ -18,6 +18,7 @@ vi.mock('../webgpu-ask.js', () => ({ installWebGpuAsk: () => { order.push('webgp
 vi.mock('../hid-announce.js', () => ({ installHidAnnounce: () => { order.push('hid-announce') } }))
 vi.mock('../page-visibility.js', () => ({ installPageVisibility: () => { order.push('page-visibility') } }))
 vi.mock('../no-drag-regions.js', () => ({ installNoDragRegions: () => { order.push('no-drag-regions') } }))
+vi.mock('../mark-watch.js', () => ({ installMarkWatch: () => { order.push('mark-watch') } }))
 vi.mock('../manifest-hint.js', () => ({ installManifestHintWatcher: () => { order.push('manifest-hint') } }))
 
 it('installs the children bridge after window.orivon and before the routed installers release the slot', async () => {
@@ -69,6 +70,10 @@ it('wraps the page\'s permission query for every ordinary tab', async () => {
 
 it('asks the person before a page keeps a WebGPU adapter, in every ordinary tab', async () => {
   expect(order).toContain('webgpu-ask')
+})
+
+it('draws the page\'s Web3 marks in every ordinary tab', async () => {
+  expect(order).toContain('mark-watch')
 })
 
 it('keeps a page from declaring window drag regions in every ordinary tab', async () => {

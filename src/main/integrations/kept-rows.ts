@@ -28,14 +28,14 @@ export const asGrants = (rows: readonly UnreadRow[]): readonly UnreadGrant[] => 
 
 /**
  * Copies the file at `path` beside itself as a set-aside copy made at `at`, forced to disk and read back, and holds the bytes it copied so a set-aside that fails later can put them back.
- * Throws when it cannot, and when a copy of that name is there already: nothing is ever written over a copy. `remove` takes the copy away again.
+ * Throws when it cannot, and when a copy of that name is there already: nothing is ever written over a copy. `remove` takes the copy away again, and leaves it where it is when the disk refuses.
  */
 export function copyRowsAside (path: string, at: number): { readonly copy: string, readonly bytes: Buffer, readonly remove: () => void } {
   const copy = setAsideRowsCopyName(at)
   const copyPath = join(dirname(path), copy)
   const bytes = readFileSync(path)
   writeCopy(copyPath, bytes)
-  return { copy, bytes, remove: () => { rmSync(copyPath, { force: true }) } }
+  return { copy, bytes, remove: () => { try { rmSync(copyPath, { force: true }) } catch { /* The copy stays beside the file, listed with the others. */ } } }
 }
 
 /** The copies of installed.json in `folder`, the newest first and at most the newest fifty. */

@@ -6,7 +6,7 @@ import type { ConfirmedPayment } from './confirmed-payment.js'
 import type { LegExecutor } from './executors/executor.js'
 import type { StoredPayment } from './in-progress-model.js'
 import type { StoreProblem } from './kept-file.js'
-import type { Problem } from './runner-problems.js'
+import type { PendingPayment, Problem } from './runner-problems.js'
 import type { BoltzSwapStore } from './swap-store.js'
 
 export type BeginResult =
@@ -27,6 +27,8 @@ export interface RunnerDeps {
   readonly now: () => number
   readonly delay: (ms: number, signal: AbortSignal) => Promise<void>
   readonly pollMs?: number
+  /** The ids of the Bitcoin transactions the ledger of sends holds. */
+  readonly heldSends?: () => ReadonlySet<string>
   /** Calls `fire` after `ms` and returns what cancels it; left out, a timer. */
   readonly after?: (ms: number, fire: () => void) => () => void
   readonly log?: (message: string) => void
@@ -49,6 +51,8 @@ export interface PaymentRunner {
   /** The person's choice to set aside the file of payments in progress (`payments-file`) or the file of Lightning swaps (`swaps-file`) that this version does not read. True when it was moved. */
   setAside: (id: string) => boolean
   problems: () => readonly Problem[]
+  /** The payments whose Bitcoin transaction the network has not shown and the ledger of sends holds, for the payment sheet to name. */
+  pending: () => readonly PendingPayment[]
   onChange: (listener: () => void) => () => void
   /** Settles when no payment has anything to do until the person or the clock moves. For tests. */
   settled: () => Promise<void>

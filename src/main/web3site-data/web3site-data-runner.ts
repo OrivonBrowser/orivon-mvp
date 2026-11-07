@@ -133,7 +133,7 @@ export function web3siteDataDomainFor (services: ShellServices, ctx: SubsystemCo
         resetSettings: (origin) => { siteSettings.resetSite(origin) }
       }),
       loadChoices: loadChoicesStep((origin) => { loadChoices().forget(origin) }),
-      confirmedGrants: confirmedGrantsStep((origin) => { loadChoices().forgetConfirmedGrants(origin); siteDataForgotten() }),
+      confirmedGrants: confirmedGrantsStep((origin) => { try { loadChoices().forgetConfirmedGrants(origin) } finally { siteDataForgotten() } }),
       accountSpecific: accountSpecificGrantsStep((origin) => { walletServices()?.accountSpecific.forgetOrigin(origin, keptByRecord) }),
       onTheFly: onTheFlyStep(async (origin) => { await ctx.onTheFly?.forget(origin) }),
       extensions: extensionsStep({ carriedBy, chosen: choice.extensions, remove: async (id) => { await ctx.extensions?.uninstall(id); services.internalPages.publish('extensions.changed', undefined, ['settings']) } }),

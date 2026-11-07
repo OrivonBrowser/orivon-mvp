@@ -90,6 +90,8 @@ export interface PaymentsServices {
   readonly swapsFile: SwapsFile
   /** Takes the next refund key index of the file of Lightning swaps, which rewrites the file. Only a test build has it, for its seam to have the real file written. */
   readonly takeRefundIndex?: () => number
+  /** The ids of the Bitcoin transactions the ledger of sends holds: sent, and not shown by the network. */
+  readonly heldSends: () => ReadonlySet<string>
 }
 
 export interface PaymentsOptions {
@@ -235,7 +237,8 @@ export function createPaymentsServices (options: PaymentsOptions): PaymentsServi
     priority: registry.priority,
     ruleSettings,
     swapsFile: { blocked: boltzSwaps.blocked, kept: boltzSwaps.kept, aside: boltzSwaps.aside, canSetAside: boltzSwaps.canSetAside, setAside: boltzSwaps.setAside },
-    ...(devSeamEnabled ? { takeRefundIndex: boltzSwaps.takeIndex } : {})
+    ...(devSeamEnabled ? { takeRefundIndex: boltzSwaps.takeIndex } : {}),
+    heldSends: () => new Set(unresolved.sends().map((send) => send.txid))
   }
 }
 
@@ -330,6 +333,7 @@ export const paymentsSubsystem: Subsystem = {
       rules: () => rulesSource.rules(),
       ruleContext: (unit) => rulesSource.ruleContext(unit),
       tabIsLive: (sender, origin) => environment?.tabIsLive(sender, origin) ?? false,
+      heldSends: services.heldSends,
       now: Date.now,
       delay: realDelay,
       swapsFile: services.swapsFile,

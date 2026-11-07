@@ -21,10 +21,9 @@ import type { FeeWait, ParkReason } from './payments-view.js'
 import { feeStopOf } from './runner-fee-stop.js'
 import { createLapses } from './runner-lapse.js'
 import { createFileNotes } from './runner-files.js'
-import { problemsOf } from './runner-problems.js'
+import { pendingPayments, problemsOf } from './runner-problems.js'
 import { afterMs, fireAt } from './deadline-timer.js'
 import { adoptEnded, createSwapWatch, letGo, logOutlasted, recordAfterEnd, refusalLine, refusedAs, roomFor } from './runner-watch.js'
-import type { Problem } from './runner-problems.js'
 import type { BeginResult, PaymentRunner, RunnerDeps } from './runner-types.js'
 
 export { confirmedPayment, isConfirmedPayment } from './confirmed-payment.js'
@@ -67,9 +66,7 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
   const aborter = new AbortController()
 
   const changed = (): void => {
-    for (const listener of [...listeners]) {
-      try { listener() } catch (error) { log(`[payments] a listener failed: ${String(error)}`) }
-    }
+    for (const listener of [...listeners]) try { listener() } catch (error) { log(`[payments] a listener failed: ${String(error)}`) }
   }
   const find = (id: string): StoredPayment | undefined => payments.find((payment) => payment.id === id)
   const files = createFileNotes(deps, store, inert, changed)
@@ -447,9 +444,8 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
     adoptEnded(payments, executorFor, log)
     for (const payment of [...payments]) {
       const first = payment.legs[0] as StoredLeg
-      // A first signature that was never given is not asked for at a later launch: nothing has moved.
+      // A first signature that was never given is not asked for at a later launch (nothing has moved); one that sent an allowance first is ended and kept, saying so, and not signed late.
       if ((first.state === 'quoted' || first.state === 'awaiting-signature') && first.sent === undefined) { remove(payment.id); continue }
-      // One that sent an allowance before it was signed is ended and kept, saying so; it is not signed late.
       if (first.state === 'quoted' || first.state === 'awaiting-signature') { end(payment, 0, 'interrupted'); settle(find(payment.id) as StoredPayment); continue }
       // A payment that ended in the run that stopped before it was settled is settled now: a paid one leaves no record.
       if (isEnded(payment)) { settle(payment); continue }
@@ -459,8 +455,6 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
     changed()
     watching.start()
   }
-
-  const problems = (): readonly Problem[] => problemsOf({ payments, parked, slow, ...files.problems(payments) })
 
   return {
     begin,
@@ -489,7 +483,8 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
       return true
     },
     setAside: files.setAside,
-    problems,
+    problems: () => problemsOf({ payments, parked, slow, ...files.problems(payments) }),
+    pending: () => pendingPayments(payments, deps.heldSends?.() ?? new Set<string>()),
     onChange: (listener) => {
       listeners.add(listener)
       return () => { listeners.delete(listener) }

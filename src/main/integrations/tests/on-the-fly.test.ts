@@ -16,6 +16,7 @@ import type { CodeProvider } from '../../standards/standard-router.js'
 import { holdsPrincipal } from '../held-principal.js'
 import type { IntegrationBundles } from '../integration-bundles.js'
 import { createIntegrationsService } from '../integrations-service.js'
+import { ForgetOwed } from '../choices-owed.js'
 import { createOnTheFlyChoices } from '../on-the-fly-choices.js'
 import type { OnTheFlyChoice, OnTheFlyChoices } from '../on-the-fly-choices.js'
 import { SCORE_WAIT_MS, createOnTheFly, declarationCheck } from '../on-the-fly.js'
@@ -453,6 +454,25 @@ describe('forgetting', () => {
     expect(r.otf.providersFor('BTC_PRICE_0_1', SITE, none)).toEqual([])
   })
 
+  describe('when the store wrote its forget down and another part failed', () => {
+    const owedForget = (): OnTheFlyChoices => ({ ...createOnTheFlyChoices(null), forget: () => { throw new ForgetOwed('written down') }, forgetAll: () => { throw new ForgetOwed('written down') } })
+    const broken = (): never => { throw new Error('the broker is gone') }
+
+    it('reports the failure that was not written down ahead of the one that was, so a clear is not told written down for grants it did not take back', async () => {
+      const r = rig({ choices: owedForget(), forgetGrants: broken })
+      await chosen(r)
+      await expect(r.otf.forget(ORIGIN)).rejects.toThrow('the broker is gone')
+      await expect(r.otf.forgetAll()).rejects.toThrow('the broker is gone')
+    })
+
+    it('still reports it as written down when nothing else failed', async () => {
+      const r = rig({ choices: owedForget() })
+      await chosen(r)
+      await expect(r.otf.forget(ORIGIN)).rejects.toMatchObject({ owed: true })
+      await expect(r.otf.forgetAll()).rejects.toMatchObject({ owed: true })
+    })
+  })
+
   it('forget takes back the grants of a chosen integration that never ran, and leaves an installed one\'s alone', async () => {
     const r = rig()
     await chosen(r)
@@ -537,6 +557,15 @@ describe('forgetting', () => {
     r.site.installed.delete(NODE)
     await r.otf.forgetAll()
     expect(r.choices.ofSite(ORIGIN)).toEqual([])
+  })
+
+  it.each(['forget', 'forgetAll'] as const)('%s leaves what a record holds when the caller says only that a record holds it, since which record cannot be told', async (which) => {
+    const r = rig({ isKept: () => true })
+    await chosen(r)
+    r.site.installed.add(NODE)
+    await (which === 'forget' ? r.otf.forget(ORIGIN) : r.otf.forgetAll())
+    expect(r.choices.ofSite(ORIGIN).map((choice) => choice.declarationId)).toEqual(['price'])
+    expect(r.calls).not.toContain(`forget ${NODE}`)
   })
 
   it.each(['forget', 'forgetAll'] as const)('%s takes the choice and the grants of an integration that only a record naming no site holds: it keeps the integration from running, and is no site\'s to wait on', async (which) => {

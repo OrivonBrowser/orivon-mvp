@@ -355,7 +355,8 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
         .filter((app) => isOriginServedFromCacheSync(app.origin))
         .map((app) => session.fromPartition(partitionFor(app.origin))),
       forgetNameSchemes,
-      forgetLoadChoices: () => { loadChoices().forgetAll(); siteDataForgotten() },
+      // The held answers go whether or not the forget could be finished: a forget written down for later leaves them as stale as one made.
+      forgetLoadChoices: () => { try { loadChoices().forgetAll() } finally { siteDataForgotten() } },
       // Thrown rather than skipped: with no broker the grants were not forgotten, and the page must say so.
       forgetCodeGrants: async () => {
         if (ctx.broker === undefined) throw new Error('the broker is not published')

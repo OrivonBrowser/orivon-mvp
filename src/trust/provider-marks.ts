@@ -4,7 +4,7 @@
 
 import { MAX_NOTE, colourOf, iconPathOf, isMarkId, isReadable, markLabel, plainText } from './mark-values.js'
 import type { MarkStyle, ProviderLook } from './provider-look.js'
-import { reservedWordsIn } from './reserved-words.js'
+import { drawsAs, reservedWordsIn } from './reserved-words.js'
 import { SCORE_STANDARD } from './score-provider.js'
 import { siteClassOfLevel } from './site-class.js'
 import type { SiteClass } from './site-class.js'
@@ -21,7 +21,7 @@ export const GRADED_MARKS: readonly SiteClass[] = ['web2', 'web25', 'web3']
 export interface ProviderMark extends MarkStyle {
   /** The graded mark this one is the look of, for the verdicts of that class; undefined for a mark a provider adds. */
   readonly restyles: SiteClass | undefined
-  /** Whether its ink reaches 4.5:1 on its plate in both themes. A mark that does not is never drawn as given. */
+  /** Whether it reads: its ink reaches 4.5:1 on its plate in both themes and, for a restyle, its label is the word of its grade and nothing more. A mark that does not is never drawn as given. */
   readonly readable: boolean
 }
 
@@ -71,13 +71,15 @@ function readMark (item: unknown): MarkRead {
   const own = restyles === undefined ? undefined : OWN_WORD[restyles]
   if (reservedWordsIn(label).some((word) => word !== own)) return { broken: `has a label that is, or contains, a word Orivon draws itself (${id})` }
   const inks = { light: inkLight, dark: inkDark }
-  return { mark: { id, label, tone, ink: inks, icon: path, note: note === '' ? undefined : note, restyles, readable: isReadable(tone, inks) } }
+  const isGradesWord = own === undefined || drawsAs(label, own)
+  return { mark: { id, label, tone, ink: inks, icon: path, note: note === '' ? undefined : note, restyles, readable: isGradesWord && isReadable(tone, inks) } }
 }
 
 /**
  * A provider's `marks.json`. A file that breaks the standard, or lists more than MAX_MARKS, is not used at all: a set read
  * in part would draw a verdict with a mark the provider meant to stand with others. A field the standard does not name is
- * ignored. Ink that does not read on its plate leaves the mark in the set, unreadable, for `resolveMark` to leave out.
+ * ignored. Ink that does not read on its plate, or a restyle whose label is not the word of its grade, leaves the mark in the
+ * set, unreadable, for `resolveMark` to leave out.
  */
 export function parseMarks (file: unknown): MarksParse {
   if (!isFields(file) || file['standard'] !== SCORE_STANDARD) return { kind: 'malformed', reason: `not an ${SCORE_STANDARD} file` }

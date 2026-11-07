@@ -2,8 +2,9 @@
 // the path of the assets, the address the row ends at, the fee and the time, a row dimmed for the rule it breaks, a row's steps opened under
 // it, and Details; the person's pick of a row, a payment of two steps whose every signature is its own sheet (`Step 1 of 2`), a sheet that is
 // not the payment's held back from the tab until the route's last signature has been asked, and the receipt the page reads; no row that meets
-// the person's rule, and paying without the rule this once, which leaves the rule as it was; and a private window, which pays nothing. The
-// signatures are real (the Account holds the published BIP-39 test phrase); nothing is sent.
+// the person's rule, and paying without the rule this once, which leaves the rule as it was; a Bitcoin payment the network has not shown, which
+// the sheet names to a page that asks at its address and asks two presses for; and a private window, which pays nothing. The signatures are
+// real (the Account holds the published BIP-39 test phrase); nothing is sent.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-pay-sheet.test.ts
 import { afterAll, beforeAll, expect, it } from 'vitest'
@@ -17,6 +18,7 @@ import { answerQuestion, noNativeDialogs, stubNativeDialogs, waitQuestion } from
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
 import { armButton, click, DENIED_MESSAGE, ETH_TO, settled, statusOf, waitNotice } from './pay-support.js'
+import { BITCOIN_PAYEE, seedEarlierPayment } from './earlier-payment-support.js'
 import { answer, hostOf, paymentsEnv } from './payments-support.js'
 import { askPay, newPaySite, pickRow, rowsOf, settledSheet, textOf } from './pay-sheet-support.js'
 import type { AppServer } from './use-support.js'
@@ -250,6 +252,41 @@ it('[app:pay-shows-ranked-routes] pays nothing in a private window: the person i
     expect(await confirmGone(app)).toBe(true)
     await answerQuestion(app, 'Close')
     expect((await settled(site, view, 0)).ended).toEqual({ error: 'denied', message: DENIED_MESSAGE })
+  } finally {
+    await closeElectron(app).catch(() => {})
+  }
+}, QA_TEST_TIMEOUT_MS)
+
+it('[app:pay-shows-ranked-routes] names an earlier Bitcoin payment the network has not shown to a page that asks at its address, whichever route pays, asks two presses for it, and pays what the person confirms', async () => {
+  const { app, chrome } = await launchShell({ env: paymentsEnv(rpc.url), seedProfile: async (dir: string) => { await seedEarlierPayment(dir) } })
+  try {
+    await stubNativeDialogs(app)
+    const { site, view } = await newPaySite(app, chrome, servers, 'pay-sheet-earlier')
+
+    // A page that asks at no address the earlier payment paid, for another site, hears nothing of it.
+    const plain = await askPay(app, site, view, true)
+    expect(await plain.locator('.cs-earlier').count()).toBe(0)
+    expect(await textOf(plain, '.cs-confirm')).toBe('Pay with 1')
+    await pressReject(plain)
+    expect((await settled(site, view, 0)).ended).toEqual({ error: 'denied', message: DENIED_MESSAGE })
+
+    // A page that accepts the same Bitcoin address is told, though the route that pays now is an Ethereum one.
+    const sheet = await askPay(app, site, view, false, { accepts: [{ code: 'ETH_0_1', asset: 'USDC', to: ETH_TO }, { code: 'BTC_0_1', to: BITCOIN_PAYEE }] })
+    const said = await textOf(sheet, '.cs-earlier')
+    expect(said).toContain('An earlier payment (25.00 USD for shop.example, to bc1qw508d6qe...7kv8f3t4) was sent and the network has not shown it, so it may still arrive.')
+    expect(said).toContain('This payment is not built on the same coins, so both could be mined and you would pay twice.')
+    expect(await textOf(sheet, '.cs-facts')).toContain('High risk')
+    expect(await textOf(sheet, '.cs-confirm')).toBe('Pay with 1 (press twice)')
+
+    // Nothing is refused: the person who confirms twice pays.
+    const steps = (await rowsOf(sheet))[0]?.steps ?? 1
+    await pressConfirm(sheet)
+    for (let step = 1; step <= steps; step += 1) {
+      const leg = await waitConfirm(app, true, 60_000)
+      await (step === steps ? pressConfirm(leg) : answer(app, leg, 'confirm'))
+    }
+    expect((await settled(site, view, 0)).ended?.receipt).toMatchObject({ accepted: 0 })
+    expect(await waitFor(async () => await confirmGone(app))).toBe(true)
   } finally {
     await closeElectron(app).catch(() => {})
   }

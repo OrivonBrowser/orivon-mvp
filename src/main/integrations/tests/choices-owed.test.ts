@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { setProblemNoter } from '../../diagnostics/problem-hook.js'
 import type { NewProblem } from '../../diagnostics/problem-notes.js'
-import { ALL_SITES, createChoicesOwed, noteUnpaid } from '../choices-owed.js'
+import { ALL_SITES, createChoicesOwed, noteUnpaid, stampOf, stamped } from '../choices-owed.js'
 
 const dirs: string[] = []
 const noted: NewProblem[] = []
@@ -164,14 +164,37 @@ describe('a list that cannot be read', () => {
 
 describe('what a payment that could not finish says to a report', () => {
   it('is nothing when every forget was made and taken off the list', () => {
-    noteUnpaid({ made: 3, stuck: 0, failed: 0 }, WORDS)
+    noteUnpaid({ made: 3, stuck: 0, failed: 0 }, WORDS, 'It stays.')
     expect(noted).toEqual([])
   })
 
   it('is one note in fixed words, with a count, for forgets that were made but stay and for ones that could not be made', () => {
-    noteUnpaid({ made: 1, stuck: 2, failed: 1 }, WORDS)
+    noteUnpaid({ made: 1, stuck: 2, failed: 1 }, WORDS, 'A grant they name is taken back at the next start.')
     expect(noted).toHaveLength(1)
     expect(noted[0]).toMatchObject({ area: 'things-owed', code: 'owed-unpaid', detail: WORDS.file })
     expect(noted[0]?.summary).toContain('3')
+  })
+
+  it('ends with the sentence the store that pays them gives, not one that is about another kind of store', () => {
+    noteUnpaid({ made: 0, stuck: 1, failed: 0 }, WORDS, 'A grant they name is taken back at the next start.')
+    expect(noted[0]?.summary).toContain('A grant they name is taken back at the next start.')
+    expect(noted[0]?.summary).not.toContain('A choice for a site')
+  })
+})
+
+describe('the time an entry was written down at', () => {
+  it('is the second word, @ and milliseconds, and the entry without it is what the other entries are told apart by', () => {
+    expect(stampOf('site @100 https://a.example #feed')).toEqual({ at: 100, rest: 'site https://a.example #feed' })
+    expect(stampOf('every-site @7')).toEqual({ at: 7, rest: 'every-site' })
+  })
+
+  it('is none for an entry that says no time, or says one that is not milliseconds', () => {
+    for (const entry of ['plain', 'site https://a.example', 'site @ https://a.example', 'site @-5 x', 'site @12x x', 'site @1234567890123456 x', '']) expect(stampOf(entry)).toBeUndefined()
+  })
+
+  it('is written by stamped after the first word, and read back by stampOf', () => {
+    expect(stamped(['site', 'https://a.example', '#feed'], 100)).toBe('site @100 https://a.example #feed')
+    expect(stamped(['every-site'], 7)).toBe('every-site @7')
+    expect(stampOf(stamped(['grant', 'https://a.example', '#feed'], 42))).toEqual({ at: 42, rest: 'grant https://a.example #feed' })
   })
 })

@@ -8,6 +8,7 @@ import { providerNameShown } from '../../trust/provider-name.js'
 import { integrationKnownOf, mixedVerdict } from '../../trust/score-mix.js'
 import type { IntegrationKnown, MixedVerdict, ScoreSource } from '../../trust/score-mix.js'
 import type { ProviderVerdict } from '../../trust/score-provider.js'
+import { ATTILA_ADDRESS, ATTILA_ID } from '../integrations/builtins/scores.js'
 import { createScoreProviderClient } from './score-provider-client.js'
 import type { ScoreProviderClient, ScoreProviderDeps } from './score-provider-client.js'
 
@@ -39,9 +40,18 @@ export interface MixedScoreClient {
   readonly forget: () => void
 }
 
-/** `verdict` with the name its provider gave itself written as `providerNameShown` says, given the names of the other providers that are on. */
-function shownAs (verdict: ProviderVerdict, others: readonly string[], qualify: boolean): ProviderVerdict {
-  return qualify && 'provider' in verdict ? { ...verdict, provider: { ...verdict.provider, name: providerNameShown(verdict.provider.name, others) } } : verdict
+/**
+ * Whether `source` is the provider Orivon ships, told by its row's id and the address it is read from together and never by
+ * the name it gives itself: the official provider's name holds the browser's own, and a row's name is whatever its site chose.
+ */
+const isBrowsersOwn = (source: ScoreSource | undefined): boolean => source?.id === ATTILA_ID && source.address === ATTILA_ADDRESS
+
+/**
+ * `verdict` with the name its provider gave itself written as `providerNameShown` says, given the names of the other providers
+ * that are on. `others` is undefined for the browser's own provider, which is shown by the name it gives.
+ */
+function shownAs (verdict: ProviderVerdict, others: readonly string[] | undefined, qualify: boolean): ProviderVerdict {
+  return qualify && others !== undefined && 'provider' in verdict ? { ...verdict, provider: { ...verdict.provider, name: providerNameShown(verdict.provider.name, others) } } : verdict
 }
 
 export function createMixedScoreClient (deps: MixedScoreDeps): MixedScoreClient {
@@ -65,20 +75,21 @@ export function createMixedScoreClient (deps: MixedScoreDeps): MixedScoreClient 
 
   /**
    * The providers to ask, each with its client: every one in the person's order, or only the first when mixing is off. `others`
-   * are, for each, the names of the other providers that are on, which a verdict's provider is shown against (`shown`); asked at
-   * each read, so a verdict kept from an earlier lookup follows the registry.
+   * are, for each, the names of the browser's own provider when it is on (an installed row's name is its site's choice and qualifies no one), which a verdict's provider is shown against (`shown`), and none
+   * for the browser's own provider, which is compared with no one; asked at each read, so a verdict kept from an earlier lookup
+   * follows the registry.
    */
-  function asked (mixing: boolean): { readonly clients: ScoreProviderClient[], readonly names: string[], readonly others: string[][] } {
+  function asked (mixing: boolean): { readonly clients: ScoreProviderClient[], readonly names: string[], readonly others: (string[] | undefined)[] } {
     const listed = sources()
     const everyClient = clientsFor(listed)
     const count = mixing ? everyClient.length : 1
     const kept = listed.slice(0, count)
-    return { clients: everyClient.slice(0, count), names: kept.map((source) => source.name), others: kept.map((_, index) => listed.flatMap((other, at) => at === index ? [] : [other.name])) }
+    return { clients: everyClient.slice(0, count), names: kept.map((source) => source.name), others: kept.map((source, index) => isBrowsersOwn(source) ? undefined : listed.flatMap((other, at) => at === index || !isBrowsersOwn(other) ? [] : [other.name])) }
   }
 
   /** The verdicts of the providers `asked` gave, each written by the name its provider is shown by. */
-  const shown = (verdicts: readonly (ProviderVerdict | undefined)[], others: readonly string[][]): ProviderVerdict[] =>
-    verdicts.flatMap((verdict, index) => verdict === undefined ? [] : [shownAs(verdict, others[index] ?? [], qualifyNames)])
+  const shown = (verdicts: readonly (ProviderVerdict | undefined)[], others: readonly (readonly string[] | undefined)[]): ProviderVerdict[] =>
+    verdicts.flatMap((verdict, index) => verdict === undefined ? [] : [shownAs(verdict, others[index], qualifyNames)])
 
   return {
     forget: () => { for (const client of clients.values()) client.forget() },
@@ -86,7 +97,7 @@ export function createMixedScoreClient (deps: MixedScoreDeps): MixedScoreClient 
       const listed = sources()
       const named = await clientsFor(listed)[0]?.providerName(origin)
       // The address stands in for a name that could not be read, and is the person's own text, not a name a provider gave.
-      return named === undefined || named === listed[0]?.address || !qualifyNames ? named : providerNameShown(named, listed.slice(1).map((other) => other.name))
+      return named === undefined || named === listed[0]?.address || !qualifyNames || isBrowsersOwn(listed[0]) ? named : providerNameShown(named, listed.slice(1).filter(isBrowsersOwn).map((other) => other.name))
     },
     async verdictFor (id, waitMs, origin) {
       const mixing = mixOn()

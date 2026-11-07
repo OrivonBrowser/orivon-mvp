@@ -11,6 +11,7 @@ import { exposeWebln } from './expose-webln.js'
 import { installEmbedEventRelay } from './embed-event-relay.js'
 import { installFormWatch } from './form-watch.js'
 import { installManifestHintWatcher } from './manifest-hint.js'
+import { installMarkWatch } from './mark-watch.js'
 import { installNoDragRegions } from './no-drag-regions.js'
 import { installPermissionQuery } from './permission-query.js'
 import { installWebGpuAsk } from './webgpu-ask.js'
@@ -83,6 +84,8 @@ export function exposeOrdinaryTabSurface (): void {
   // Saving and filling passwords: inert until main says the vault can keep logins, and it
   // exposes nothing to the page. Never reaches a subframe.
   installFormWatch()
+  // A Web3site's `<orivon-mark>` elements, drawn by the browser: inert until main says, and it exposes nothing to the page. Never reaches a subframe.
+  installMarkWatch()
   // A registered app's Ctrl+F that the app did not use: the browser's find bar opens. Exposes nothing.
   installPageKeys()
   // ADR-0047: the popups and downloads of a page this tab shows in a

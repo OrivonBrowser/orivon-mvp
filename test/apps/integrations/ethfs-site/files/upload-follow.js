@@ -6,8 +6,20 @@
 export const POLL_MS = 2000
 export const POLL_RETRIES = 4
 
-/** The states in which the series is not over: it waits for the person's confirmation, or it is being sent. */
-const GOING = new Set(['sending', 'awaiting-confirmation'])
+/** The states in which the series is not over: it waits for the person's confirmation, it is being sent, or the person stopped it and a transaction it sent is still to be mined. */
+const GOING = new Set(['sending', 'awaiting-confirmation', 'stopping'])
+
+/** The states that show the person confirmed the series, or that it needed no confirmation: from them on the upload may be on the chain. */
+const CONFIRMED = new Set(['sending', 'stopping', 'done', 'nothing-to-send'])
+
+/**
+ * Whether the upload has left its confirmation behind: a series the person turned down, or never signed, has put nothing on the chain and is not worth remembering.
+ * A state read late can have missed `sending`, so a step with a hash shows it too.
+ * @param {{ state: string, steps?: Array<{ hash?: string | null }> }} state
+ */
+export function confirmed (state) {
+  return CONFIRMED.has(state.state) || (state.steps ?? []).some((step) => typeof step.hash === 'string')
+}
 
 /**
  * @typedef {{ id: string, state: string, [field: string]: any }} UploadState

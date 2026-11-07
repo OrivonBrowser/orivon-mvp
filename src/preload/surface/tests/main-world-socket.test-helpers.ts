@@ -202,6 +202,7 @@ export function fakeBridge (
   secretsEncrypt: (plaintext: Uint8Array) => Promise<Uint8Array>
   secretsDecrypt: (ciphertext: Uint8Array) => Promise<Uint8Array>
   trustWebsiteScore: (address: string) => Promise<{ provider: string | null, level: 1 | 2 | 3 | 4 | null }>
+  trustMark: (of: string) => Promise<{ graded: 'web3' | 'web25' | 'web2' | 'unscored', level?: 1 | 2 | 3 | 4, provider?: string }>
   webOpenContext: (opts: { origin: string, width?: number, height?: number }) => Promise<MainWorldWebContextBridge>
   webSetEmbedScript: (source: string) => Promise<void>
   netConnect: (opts: { host: string, port: number }, onAbandon?: (listener: () => void) => void) => Promise<ReturnType<typeof fakeSocketBridgeResult>>
@@ -244,6 +245,7 @@ export function fakeBridge (
     secretsEncrypt: async () => new Uint8Array(),
     secretsDecrypt: async () => new Uint8Array(),
     trustWebsiteScore: async () => ({ provider: null, level: null }),
+    trustMark: async () => ({ graded: 'unscored' }),
     // Present so this fake still satisfies installOrivon's bridge shape --
     // no test in this file drives web.openContext (main-world-socket-web.
     // test.ts, this lane's own sibling, does).

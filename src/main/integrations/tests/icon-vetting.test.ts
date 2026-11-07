@@ -230,6 +230,34 @@ describe('takesBuiltInPlace', () => {
     }
   })
 
+  it('keeps the name of a service a mark stands for when a trade mark, a modifier letter, a case change or a digit is all that joins it to the rest', () => {
+    const marked = ['Ledger\u2122', 'ledger\u2122', 'LEDGER\u2120', 'Ledger\u2120', 'Ledger\u00ae', 'Ledger\u1d39', 'Ledger\u1d40\u1d39', 'Helios\u1d39', 'Helios\u02b0', 'Helios\u2122 Pro', 'Heli\u2122os']
+    const joined = ['LedgerConnect', 'MyLedger', 'UniswapV4', 'Ledger2', 'Uniswap4', 'LEDGERConnect', 'ENSTools', 'MyENS', 'MyHeliosApp', '\uff2c\uff45\uff44\uff47\uff45\uff52\uff23\uff4f\uff4e\uff4e\uff45\uff43\uff54', 'L\u0435dgerConnect']
+    const letters = ['Hel\u2071os', 'He\u02e1ios', 'Ledg\u1d49r', 'Ledge\u02b3', 'Ledg\u1d31r', 'L\u1d31dger', 'Ledg\u2091r']
+    const unseen = ['Ledger\u00adConnect', 'Uniswap\u00adV4', 'Ledger\ufe0fConnect']
+    for (const name of [...marked, ...joined, ...letters, ...unseen]) expect(takesBuiltInPlace(name, own, builtIns), name).toBe(true)
+  })
+
+  it('keeps a symbol that draws as a letter inside its word, in whatever width it is typed', () => {
+    for (const name of ['He|ios', 'He\uff5cios', 'He|ios\u2122']) expect(takesBuiltInPlace(name, own, builtIns), name).toBe(true)
+  })
+
+  it('reads a circled or a parenthesised letter as the letter, and not as a mark beside the word', () => {
+    for (const name of ['\u24bd\u24ba\u24c1\u24be\u24c4\u24c8', '\u24a3\u24a0\u24a7\u24a4\u24aa\u24ae', 'Ledg\u24d4r']) expect(takesBuiltInPlace(name, own, builtIns), name).toBe(true)
+  })
+
+  it('does not take a word for a built-in\'s because of the case or the digits around the letters of another', () => {
+    for (const name of ['EnsembleApp', 'MyLensApp', 'iPhone', 'Hello2', 'DenseNet', 'Dnsmasq2', 'Heliosphere\u2122', 'Lens\u2122']) {
+      expect(takesBuiltInPlace(name, own, builtIns), name).toBe(false)
+    }
+  })
+
+  it('holds a built-in row\'s whole name however a mark or a modifier letter is added to it, and no other', () => {
+    const rows = builtInNamesOf([{ name: 'Account' }, { name: 'Torrent' }], MARK_IDS)
+    for (const name of ['Account\u2122', 'Torrent\u1d39', 'Account\u00ae']) expect(takesBuiltInPlace(name, own, rows), name).toBe(true)
+    for (const name of ['TrezorAccount', 'Trezor Account\u2122', 'TorrentSearch', 'Torrent2', 'HandshakeNames', 'ArweaveGateway']) expect(takesBuiltInPlace(name, own, rows), name).toBe(false)
+  })
+
   it('keeps its own icon for a name that only shares a word with the title of a built-in row', () => {
     const rows = builtInNamesOf([{ name: 'Account' }, { name: 'Names' }, { name: 'Torrent' }], MARK_IDS)
     for (const name of ['Trezor Account', 'Handshake Names', 'Torrent search', 'Arweave gateway']) expect(takesBuiltInPlace(name, own, rows), name).toBe(false)

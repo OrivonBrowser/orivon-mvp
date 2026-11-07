@@ -5,6 +5,9 @@ import { isFinishedState } from './leg-states.js'
 import { isLate, MAX_UNREADABLE_SHOWN, PROBLEM_OF_ENDING } from './payments-view.js'
 import type { ParkReason, ProblemReason } from './payments-view.js'
 
+export { pendingPayments } from './pending-payments.js'
+export type { PendingPayment } from './pending-payments.js'
+
 /** A payment that cannot go on without the person or a fix, as the Health view and the panel tell it. */
 export interface Problem {
   readonly paymentId: string

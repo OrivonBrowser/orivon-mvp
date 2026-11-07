@@ -161,6 +161,48 @@ describe('a store whose file is left as it is', () => {
     expect(store.get(SITE)).toEqual({ from: 'https', crossCheck: true })
   })
 
+  it('tells the person how to get out of a refusal that lasts: restart, and the report names the file to move', () => {
+    const restart = 'Restart Orivon; if this stays, orivon://report names the file to move out of your profile folder.'
+    const unread = seeded(READABLE)
+    writeFileSync(owedOf(unread), '{"version":2,"origins":[]}')
+    expect(open(unread).refusalOf(SITE)).toContain(restart)
+
+    const file = seeded(NEWER)
+    expect(() => { open(file).forget(SITE) }).toThrow()
+    writeFileSync(file, READABLE)
+    mkdirSync(`${owedOf(file)}.${String(process.pid)}.tmp`)
+    const unfinished = open(file).refusalOf(SITE)
+    expect(unfinished).toContain('could not be finished')
+    expect(unfinished).toContain(restart)
+  })
+
+  it('is not a clear that finished while the list of forgets it owes cannot be read, since every choice stays refused', () => {
+    const file = seeded(READABLE)
+    writeFileSync(owedOf(file), '{"version":2,"origins":[]}')
+    const store = open(file)
+
+    expect(() => { store.forgetAll() }).toThrow('still owes')
+
+    expect(store.get(SITE)).toEqual({ crossCheck: false })
+    expect(store.setFrom(SITE, 'swarm-node')).toBe(false)
+  })
+
+  it('is not a clear that finished while a forget of every site stays on the list, and is one once the list can be cleared', () => {
+    const file = seeded(NEWER)
+    expect(() => { open(file).forgetAll() }).toThrow('written down')
+    writeFileSync(file, READABLE)
+    const stuck = `${owedOf(file)}.${String(process.pid)}.tmp`
+    mkdirSync(stuck)
+    const store = open(file)
+    expect(store.setFrom(SITE, 'swarm-node')).toBe(false)
+
+    expect(() => { store.forgetAll() }).toThrow('still owes')
+
+    rmSync(stuck, { recursive: true })
+    expect(() => { store.forgetAll() }).not.toThrow()
+    expect(store.setFrom(SITE, 'swarm-node')).toBe(true)
+  })
+
   it('leaves a store that reads its file, and a private session, with nothing owed and nothing refused', () => {
     const file = seeded(READABLE)
     const store = open(file)
