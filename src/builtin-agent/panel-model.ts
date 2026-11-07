@@ -5,9 +5,18 @@ import type { ConversationSummary, StoredConversation, StoredStep, StoredTask, T
 import { MAX_TASK_STEPS, MAX_TASK_TOKENS } from './budget.js'
 import type { HostMessage } from './protocol.js'
 import type { Usage } from './store.js'
+import { MAX_WORKSPACE_BYTES, MAX_WORKSPACE_FILES } from './workspace/bounds.js'
+import type { CheckpointInfo, FileInfo } from './workspace/store.js'
+
+/** What the panel shows of the workspace. */
+export interface WorkspaceView {
+  readonly files: readonly FileInfo[]
+  /** Newest first. */
+  readonly checkpoints: readonly CheckpointInfo[]
+}
 
 export interface PanelState {
-  readonly view: 'chat' | 'list'
+  readonly view: 'chat' | 'list' | 'files'
   readonly connected: boolean
   readonly conversations: readonly ConversationSummary[]
   readonly usage: Usage | null
@@ -19,6 +28,14 @@ export interface PanelState {
   readonly busy: boolean
   /** How many times the person has added words to the task under way. */
   readonly steered: number
+  /** The agent's files and checkpoints, or null while it has not said. */
+  readonly workspace: WorkspaceView | null
+  /** The checkpoint the person is being asked about restoring. */
+  readonly restoring: number | null
+  /** The panel asked for the files to save them as a folder, and has not been answered by the browser yet. */
+  readonly exporting: boolean
+  /** How the last save as a folder ended, in words. */
+  readonly exported: string | null
   readonly notice: string | null
   readonly error: string | null
 }
@@ -28,10 +45,17 @@ export type PanelEvent =
   | { readonly kind: 'sent' }
   | { readonly kind: 'steered' }
   | { readonly kind: 'new' }
-  | { readonly kind: 'show', readonly view: 'chat' | 'list' }
+  | { readonly kind: 'show', readonly view: 'chat' | 'list' | 'files' }
+  | { readonly kind: 'ask-restore', readonly seq: number }
+  | { readonly kind: 'drop-restore' }
+  | { readonly kind: 'exporting' }
+  | { readonly kind: 'exported', readonly words: string }
   | { readonly kind: 'dismiss' }
 
-export const INITIAL: PanelState = { view: 'chat', connected: false, conversations: [], usage: null, current: null, streaming: null, busy: false, steered: 0, notice: null, error: null }
+export const INITIAL: PanelState = {
+  view: 'chat', connected: false, conversations: [], usage: null, current: null, streaming: null, busy: false, steered: 0,
+  workspace: null, restoring: null, exporting: false, exported: null, notice: null, error: null
+}
 
 function fromHost (state: PanelState, message: HostMessage): PanelState {
   switch (message.type) {
@@ -54,7 +78,13 @@ function fromHost (state: PanelState, message: HostMessage): PanelState {
       return { ...state, streaming: { id: message.id, text: `${state.streaming?.id === message.id ? state.streaming.text : ''}${message.text}` } }
     case 'done': return { ...state, busy: false, steered: 0, streaming: state.streaming?.id === message.id ? null : state.streaming }
     case 'failed': return { ...state, busy: false, steered: 0, error: message.message, streaming: message.id !== null && state.streaming?.id === message.id ? null : state.streaming }
-    case 'notice': return { ...state, notice: message.text }
+    case 'notice': return { ...state, notice: message.text, exporting: false }
+    case 'workspace': return {
+      ...state,
+      workspace: { files: message.files, checkpoints: message.checkpoints },
+      restoring: message.checkpoints.some((each) => each.seq === state.restoring) ? state.restoring : null
+    }
+    case 'export-files': return state
   }
 }
 
@@ -64,7 +94,11 @@ export function reduce (state: PanelState, event: PanelEvent): PanelState {
     case 'sent': return { ...state, busy: true, steered: 0, error: null }
     case 'steered': return { ...state, steered: state.steered + 1 }
     case 'new': return { ...state, view: 'chat', current: null, streaming: null, error: null }
-    case 'show': return { ...state, view: event.view }
+    case 'show': return { ...state, view: event.view, restoring: null }
+    case 'ask-restore': return { ...state, restoring: event.seq }
+    case 'drop-restore': return { ...state, restoring: null }
+    case 'exporting': return { ...state, exporting: true, exported: null }
+    case 'exported': return { ...state, exporting: false, exported: event.words }
     case 'dismiss': return { ...state, notice: null, error: null }
   }
 }
@@ -115,7 +149,7 @@ export interface ShownCall {
 
 export type ShownStep =
   | { readonly kind: 'model', readonly label: string, readonly text: string, readonly calls: readonly ShownCall[] }
-  | { readonly kind: 'steer', readonly label: string, readonly text: string }
+  | { readonly kind: 'steer' | 'restore', readonly label: string, readonly text: string }
 
 export interface ShownTask {
   readonly id: string
@@ -145,7 +179,7 @@ const hasCalls = (step: StoredStep): boolean => step.kind === 'model' && step.ca
 
 /** Whether a task is worth a card: a plain answer to a message needs none, and the answer itself says if it was stopped. A task the person has added words to gets one at once, to show them waiting. */
 export function worthShowing (task: StoredTask): boolean {
-  return task.steps.length >= 2 || task.steps.some((step) => step.kind === 'steer' || hasCalls(step)) ||
+  return task.steps.length >= 2 || task.steps.some((step) => step.kind !== 'model' || hasCalls(step)) ||
     task.state === 'paused' || task.state === 'step-limit' || task.state === 'token-limit' || task.interrupted === true
 }
 
@@ -153,6 +187,7 @@ function shownTask (task: StoredTask, steered: number): ShownTask {
   let number = 0
   const steps = task.steps.map((step): ShownStep => {
     if (step.kind === 'steer') return { kind: 'steer', label: 'You added', text: step.text }
+    if (step.kind === 'restore') return { kind: 'restore', label: 'You restored', text: step.text }
     number += 1
     return { kind: 'model', label: `Step ${String(number)}`, text: step.text, calls: step.calls.map((call) => ({ name: call.name, outcome: call.outcome, summary: call.summary })) }
   })
@@ -172,4 +207,42 @@ export function shownItems (state: PanelState): readonly ShownItem[] {
     { kind: 'message', message },
     ...tasks.filter((task) => task.after === index && (worthShowing(task) || (task === tasks.at(-1) && state.steered > 0 && isOpen(task.state)))).map((task): ShownItem => ({ kind: 'task', task: shownTask(task, task === tasks.at(-1) ? state.steered : 0) }))
   ])
+}
+
+const mib = (bytes: number): string => `${String(bytes / (1024 * 1024))} MiB`
+
+/** How much the workspace holds, against what it may hold. */
+export function workspaceLine (workspace: WorkspaceView | null): string {
+  if (workspace === null) return ''
+  const bytes = workspace.files.reduce((sum, file) => sum + file.bytes, 0)
+  return `${String(workspace.files.length)} of ${String(MAX_WORKSPACE_FILES)} files, ${kib(bytes)} of ${mib(MAX_WORKSPACE_BYTES)}`
+}
+
+/** The first words of a checkpoint: what it was taken before. */
+export const checkpointTitle = (info: CheckpointInfo): string =>
+  info.kind === 'restore' ? 'Before a restore' : `Before step ${String(info.step)} of ${info.note === '' ? 'a task' : `"${info.note}"`}`
+
+const named = (count: number, paths: readonly string[], word: string): string =>
+  `${word} ${String(count)} (${paths.join(', ')}${count > paths.length ? ', ...' : ''})`
+
+/** What the step after a checkpoint (or the restore) changed, by files added, changed and removed. */
+export function checkpointChanges (info: CheckpointInfo): string {
+  const parts = [
+    ...(info.added > 0 ? [named(info.added, info.paths.added, 'Added')] : []),
+    ...(info.changed > 0 ? [named(info.changed, info.paths.changed, 'Changed')] : []),
+    ...(info.removed > 0 ? [named(info.removed, info.paths.removed, 'Removed')] : [])
+  ]
+  return parts.length === 0 ? 'No file changed.' : `${parts.join('; ')}.`
+}
+
+/** The question before a restore: where to, what it does to the files now, and that it can be undone. */
+export function restoreQuestion (info: CheckpointInfo): string {
+  const { removed, restored, reverted } = info.effect
+  const does = [
+    ...(removed > 0 ? [`${plural(removed, 'file')} will be removed`] : []),
+    ...(restored > 0 ? [`${plural(restored, 'file')} will come back`] : []),
+    ...(reverted > 0 ? [`${plural(reverted, 'file')} will go back to the earlier text`] : [])
+  ]
+  const to = info.kind === 'restore' ? 'how it was before that restore' : `how it was ${checkpointTitle(info).replace(/^Before/, 'before')}`
+  return `Put the workspace back to ${to}? ${does.length === 0 ? 'Nothing would change.' : `${does.join(', ')}.`} What it holds now is kept as a checkpoint, so you can undo this.`
 }

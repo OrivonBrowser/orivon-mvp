@@ -38,10 +38,12 @@ export interface StoredCall {
   readonly summary: string
 }
 
-/** One entry of a task: a request to the model and the tool calls it asked for, or words the person added while the task ran. */
+/** One entry of a task: a request to the model and the tool calls it asked for, words the person added while the task ran, or a restore of the workspace. */
 export type StoredStep =
   | { readonly kind: 'model', readonly text: string, readonly calls: readonly StoredCall[], readonly tokens: number }
   | { readonly kind: 'steer', readonly text: string }
+  /** The person put the agent's workspace back to an earlier checkpoint, and `text` says to which. */
+  | { readonly kind: 'restore', readonly text: string }
 
 export interface StoredTask {
   readonly id: string
@@ -99,7 +101,7 @@ export interface ConversationSummary {
 const encoder = new TextEncoder()
 const bytesOf = (text: string): number => encoder.encode(text).length
 
-const stepBytes = (step: StoredStep): number => STEP_OVERHEAD_BYTES + bytesOf(step.text) + (step.kind === 'steer' ? 0 : step.calls.reduce((sum, call) => sum + bytesOf(call.id) + bytesOf(call.name) + bytesOf(call.summary) + STEP_OVERHEAD_BYTES, 0))
+const stepBytes = (step: StoredStep): number => STEP_OVERHEAD_BYTES + bytesOf(step.text) + (step.kind !== 'model' ? 0 : step.calls.reduce((sum, call) => sum + bytesOf(call.id) + bytesOf(call.name) + bytesOf(call.summary) + STEP_OVERHEAD_BYTES, 0))
 const taskBytes = (task: StoredTask): number => TASK_OVERHEAD_BYTES + bytesOf(task.error ?? '') + task.steps.reduce((sum, step) => sum + stepBytes(step), 0)
 
 export function conversationBytes (conversation: StoredConversation): number {

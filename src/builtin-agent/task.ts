@@ -27,6 +27,8 @@ export interface TaskDeps {
   readonly delta: (piece: string) => void
   /** The record of the task, after every change to it. */
   readonly changed: (task: StoredTask) => void
+  /** A step of the model has just been recorded, counted from 1, and its tool calls are about to run. */
+  readonly stepped?: (step: number) => void
 }
 
 export interface TaskResult {
@@ -50,6 +52,8 @@ export interface RunningTask {
   resume: () => boolean
   /** Adds the person's words to the conversation, read at the next step. False when the task is not open. */
   steer: (text: string) => boolean
+  /** Records at once that the person put the workspace back, and tells the model in `forModel` at its next step. False when the task is not open. */
+  restored: (shown: string, forModel: string) => boolean
   /** The words of the step being written. */
   live: () => string
   tokens: () => number
@@ -64,6 +68,8 @@ export function startTask (deps: TaskDeps, prompt: string): RunningTask {
   const startedAt = deps.now()
   const steps: StoredStep[] = []
   const unread: string[] = []
+  /** Words to the model about a restore, already recorded as a step when they were given. */
+  const notes: string[] = []
   let state: TaskState = 'running'
   let tokens = 0
   let live = ''
@@ -104,6 +110,7 @@ export function startTask (deps: TaskDeps, prompt: string): RunningTask {
     tokens += spent
     const calls: StoredCall[] = message.content.flatMap((block) => block.type === 'toolCall' ? [{ id: block.id, name: block.name, outcome: 'pending' as const, summary: '' }] : []).slice(0, MAX_CALLS_PER_STEP)
     steps.push({ kind: 'model', text: textOf(message).slice(0, MAX_STEP_TEXT_CHARS), calls, tokens: spent })
+    deps.stepped?.(modelSteps())
     emit()
   }
 
@@ -121,6 +128,8 @@ export function startTask (deps: TaskDeps, prompt: string): RunningTask {
     if (message.role !== 'user') return
     if (!prompted) { prompted = true; return }
     const text = typeof message.content === 'string' ? message.content : contentText(message.content, '\n')
+    const note = notes.indexOf(text)
+    if (note >= 0) { notes.splice(note, 1); return }
     const at = unread.indexOf(text)
     if (at >= 0) unread.splice(at, 1)
     steps.push({ kind: 'steer', text: text.slice(0, MAX_STEP_TEXT_CHARS) })
@@ -204,6 +213,14 @@ export function startTask (deps: TaskDeps, prompt: string): RunningTask {
       if (finished || stopRequested || !isOpen(state)) return false
       unread.push(text)
       agent.steer({ role: 'user', content: text, timestamp: deps.now() })
+      return true
+    },
+    restored: (shown, forModel) => {
+      if (finished || stopRequested || !isOpen(state)) return false
+      steps.push({ kind: 'restore', text: shown.slice(0, MAX_STEP_TEXT_CHARS) })
+      notes.push(forModel)
+      agent.steer({ role: 'user', content: forModel, timestamp: deps.now() })
+      emit()
       return true
     },
     live: () => live,

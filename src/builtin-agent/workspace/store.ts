@@ -19,6 +19,16 @@ export interface FileInfo {
   readonly bytes: number
 }
 
+/** What putting the workspace back to a checkpoint would do to the files there are now. */
+export interface Effect {
+  /** Files held now that the checkpoint has not: they go. */
+  readonly removed: number
+  /** Files the checkpoint has that are gone now: they come back. */
+  readonly restored: number
+  /** Files held in both with other text: they go back to the checkpoint's text. */
+  readonly reverted: number
+}
+
 export interface CheckpointInfo extends Summary {
   readonly seq: number
   readonly kind: 'step' | 'restore'
@@ -26,6 +36,8 @@ export interface CheckpointInfo extends Summary {
   readonly step: number
   readonly note: string
   readonly at: number
+  /** A restore to this one, from the files there are now. */
+  readonly effect: Effect
 }
 
 export interface WorkspaceCounts {
@@ -109,10 +121,14 @@ async function open (factory: IDBFactory): Promise<IDBDatabase> {
 const byPath = (a: HeldEntry, b: HeldEntry): number => a.path < b.path ? -1 : a.path > b.path ? 1 : 0
 const bySeq = (a: Checkpoint, b: Checkpoint): number => a.seq - b.seq
 
-const infoOf = (checkpoint: Checkpoint, next: readonly HeldEntry[]): CheckpointInfo => ({
-  seq: checkpoint.seq, kind: checkpoint.kind, task: checkpoint.task, step: checkpoint.step, note: checkpoint.note, at: checkpoint.at,
-  ...summarise(diffManifests(checkpoint.files, next))
-})
+function infoOf (checkpoint: Checkpoint, next: readonly HeldEntry[], current: readonly HeldEntry[]): CheckpointInfo {
+  const now = diffManifests(checkpoint.files, current)
+  return {
+    seq: checkpoint.seq, kind: checkpoint.kind, task: checkpoint.task, step: checkpoint.step, note: checkpoint.note, at: checkpoint.at,
+    ...summarise(diffManifests(checkpoint.files, next)),
+    effect: { removed: now.added.length, restored: now.removed.length, reverted: now.changed.length }
+  }
+}
 
 export async function openWorkspaceStore (factory: IDBFactory = indexedDB, now: () => number = Date.now): Promise<WorkspaceStore> {
   const database = await open(factory)
@@ -176,7 +192,7 @@ export async function openWorkspaceStore (factory: IDBFactory = indexedDB, now: 
       const transaction = database.transaction([FILES, CHECKPOINTS])
       const current = await entriesOf(transaction.objectStore(FILES))
       const all = await checkpointsOf(transaction.objectStore(CHECKPOINTS))
-      return all.map((checkpoint, index) => infoOf(checkpoint, all[index + 1]?.files ?? current)).reverse()
+      return all.map((checkpoint, index) => infoOf(checkpoint, all[index + 1]?.files ?? current, current)).reverse()
     },
     restore: async (seq) => {
       const transaction = database.transaction([FILES, VERSIONS, CHECKPOINTS, META], 'readwrite')
@@ -196,7 +212,7 @@ export async function openWorkspaceStore (factory: IDBFactory = indexedDB, now: 
       await trim(transaction, [...checkpoints, { ...taken, seq: takenSeq }], target.files)
       await finished(transaction)
       tell()
-      return { ok: true, files: target.files.length, restored: infoOf(target, current) }
+      return { ok: true, files: target.files.length, restored: infoOf(target, current, current) }
     },
     count: async (tool, outcome) => {
       const transaction = database.transaction(META, 'readwrite')

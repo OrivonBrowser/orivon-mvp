@@ -76,4 +76,43 @@ describe('what the two pages of the built-in agent say to each other', () => {
       expect(parsed({ ...conversation, tasks: 'none' })).toBeNull()
     })
   })
+
+  describe('the workspace', () => {
+    const point = { seq: 3, kind: 'step', task: 't1', step: 2, note: 'Build a page', at: 5, added: 1, changed: 0, removed: 0, paths: { added: ['a.txt'], changed: [], removed: [] }, effect: { removed: 1, restored: 0, reverted: 0 } }
+
+    it('reads the panel asking for the workspace, for a restore and for the files', () => {
+      expect(parsePanelMessage({ type: 'workspace' })).toEqual({ type: 'workspace' })
+      expect(parsePanelMessage({ type: 'export' })).toEqual({ type: 'export' })
+      expect(parsePanelMessage({ type: 'restore', seq: 3, id: null })).toEqual({ type: 'restore', seq: 3, id: null })
+      expect(parsePanelMessage({ type: 'restore', seq: 3, id: 'a' })).toEqual({ type: 'restore', seq: 3, id: 'a' })
+    })
+
+    it('refuses a restore of a checkpoint that is not a whole number, or of a conversation that is not an id', () => {
+      for (const seq of [-1, 1.5, '3', null, undefined, Number.NaN, Infinity]) expect(parsePanelMessage({ type: 'restore', seq, id: null }), String(seq)).toBeNull()
+      expect(parsePanelMessage({ type: 'restore', seq: 1, id: 7 })).toBeNull()
+      expect(parsePanelMessage({ type: 'restore', seq: 1 })).toBeNull()
+    })
+
+    it('reads the workspace the hidden page sends, and refuses one of the wrong shape', () => {
+      const files = [{ path: 'a.txt', bytes: 3 }]
+      expect(parseHostMessage({ type: 'workspace', files, checkpoints: [point] })).toEqual({ type: 'workspace', files, checkpoints: [point] })
+      expect(parseHostMessage({ type: 'workspace', files: [{ path: 'a.txt', bytes: -1 }], checkpoints: [] })).toBeNull()
+      expect(parseHostMessage({ type: 'workspace', files, checkpoints: [{ ...point, kind: 'other' }] })).toBeNull()
+      expect(parseHostMessage({ type: 'workspace', files, checkpoints: [{ ...point, paths: { added: [1], changed: [], removed: [] } }] })).toBeNull()
+      expect(parseHostMessage({ type: 'workspace', files, checkpoints: [{ ...point, effect: undefined }] })).toBeNull()
+      expect(parseHostMessage({ type: 'workspace', files: 'none', checkpoints: [] })).toBeNull()
+    })
+
+    it('reads the files sent for a folder, keeping only their path and text, and refuses a file of the wrong shape', () => {
+      expect(parseHostMessage({ type: 'export-files', files: [{ path: 'a.txt', text: 'hi', extra: 1 }] })).toEqual({ type: 'export-files', files: [{ path: 'a.txt', text: 'hi' }] })
+      expect(parseHostMessage({ type: 'export-files', files: [{ path: 'a.txt' }] })).toBeNull()
+      expect(parseHostMessage({ type: 'export-files' })).toBeNull()
+    })
+
+    it('reads a restore as a step of a task', () => {
+      const task = { id: 't1', after: 0, state: 'paused', startedAt: 1, tokens: 20, steps: [{ kind: 'restore', text: 'Put the workspace back.' }] }
+      const conversation = { id: 'a', title: 't', createdAt: 1, updatedAt: 2, messages: [{ role: 'user', text: 'hi' }], tasks: [task] }
+      expect(parseHostMessage({ type: 'conversation', conversation, streaming: '' })).not.toBeNull()
+    })
+  })
 })

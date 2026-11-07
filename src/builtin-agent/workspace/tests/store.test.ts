@@ -228,3 +228,21 @@ describe('the workspace of the agent, in the IndexedDB of its own session', () =
     expect(clock.now).toBeGreaterThan(1000)
   })
 })
+
+describe('what a restore would do, told with each checkpoint', () => {
+  it('counts the files a restore removes, brings back and reverts, from the files there are now', async () => {
+    const { store } = await opened()
+    await store.change('keep.txt', put('1'), step('t1', 1))
+    await store.change('change.txt', put('old'), step('t1', 1))
+    await store.change('gone.txt', put('x'), step('t1', 1))
+    await store.change('change.txt', put('new'), step('t1', 2))
+    await store.change('added.txt', put('y'), step('t1', 2))
+    const second = (await store.checkpoints()).find((each) => each.step === 2)
+    expect(second?.effect).toEqual({ removed: 1, restored: 0, reverted: 1 })
+    const first = (await store.checkpoints()).find((each) => each.step === 1)
+    expect(first?.effect).toEqual({ removed: 4, restored: 0, reverted: 0 })
+    await store.restore(first?.seq as number)
+    const undo = (await store.checkpoints()).find((each) => each.kind === 'restore')
+    expect(undo?.effect).toEqual({ removed: 0, restored: 4, reverted: 0 })
+  })
+})
