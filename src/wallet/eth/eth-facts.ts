@@ -2,6 +2,7 @@
 // decoder returns. Every piece of text that came from the payload goes through `visible` or `quoted`: a request can
 // carry line breaks, right-to-left overrides and lines that read like the browser's own, and none of that may reach the
 // screen as anything but visible characters.
+import { HIDDEN_CHARACTERS } from '../hidden-characters.js'
 import { MAX_MESSAGE_BYTES } from '../sign-payloads/eth.js'
 
 export interface FactRow {
@@ -31,6 +32,8 @@ export interface EthReading extends Facts {
   readonly unlimited?: true
   /** True when the request does something the browser cannot name in full or hands out power it did not mean to: rated at the top whatever its kind. */
   readonly severe?: true
+  /** True when a sign-in's statement is longer than a person reads at a glance (`LONG_STATEMENT` drawn characters): rated High, with a chip that names its length. */
+  readonly longStatement?: true
   /** The domain a sign-in message names, as the message writes it. */
   readonly signInDomain?: string
   readonly chainId?: number
@@ -40,8 +43,10 @@ export interface EthReading extends Facts {
 export const MAX_FACTS_LINE = 500
 /**
  * The most a message can draw for one part. A message holds at most `MAX_MESSAGE_BYTES` bytes, and a byte is drawn as five characters at
- * the most (a control byte spelled `\u{1}`; a sign-in with one is not read at all, and the longest a readable one comes to is three), so no part of a message a wallet accepts reaches this: a sign-in is shown whole, and a part past it (only a caller
- * that skipped the message cap can send one) is cut with the cut shown and the request rated at the top.
+ * the most: a sign-in may hold a tab or a carriage return, which `visible` spells `\u{9}` and `\u{d}`, and every other control byte makes the
+ * message unreadable; a character of two bytes or more is spelled in fewer than five per byte (a soft hyphen takes six for two bytes). So no part
+ * of a message a wallet accepts reaches this: a sign-in is shown whole, and a part past it (only a caller that skipped the message cap can send
+ * one) is cut with the cut shown and the request rated at the top.
  */
 export const MAX_DRAWN = MAX_MESSAGE_BYTES * 5
 /**
@@ -50,10 +55,10 @@ export const MAX_DRAWN = MAX_MESSAGE_BYTES * 5
  */
 export const MAX_SIGN_IN_LINE = MAX_DRAWN + 10_000
 
-const UNSAFE = /[\p{Cc}\p{Cf}\u2028\u2029]/gu
+const UNSAFE = new RegExp(`[${HIDDEN_CHARACTERS}]`, 'gu')
 const SEPARATOR = ' | '
 
-/** `text` with every control and format character spelled out as \u{...}, so it shows as what it is. */
+/** `text` with every character that draws as nothing or as a blank (`HIDDEN_CHARACTERS`) spelled out as \u{...}, so it shows as what it is. */
 export function visible (text: string): string {
   return text.replace(UNSAFE, (char) => `\\u{${(char.codePointAt(0) ?? 0).toString(16)}}`)
 }

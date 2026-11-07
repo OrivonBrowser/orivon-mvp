@@ -5,7 +5,7 @@ import { decodeEth } from '../eth-decoder.js'
 import { MAX_SIGN_IN_LINE } from '../eth-facts.js'
 import { MAX_MESSAGE_BYTES } from '../../sign-payloads/eth.js'
 import type { EthReading } from '../eth-facts.js'
-import { MAX_RESOURCES, parseSignIn, SIGN_IN_BOUNDS, signInReading, signInUriIsOnDomain } from '../eth-siwe.js'
+import { LONG_STATEMENT, MAX_RESOURCES, parseSignIn, SIGN_IN_BOUNDS, signInReading, signInUriIsOnDomain } from '../eth-siwe.js'
 import type { SignIn } from '../eth-siwe.js'
 
 const ADDRESS = '0x1111111111111111111111111111111111111111'
@@ -63,11 +63,11 @@ describe('the statement of a sign-in', () => {
     expect(value).not.toContain('...')
   })
 
-  it('is shown whole up to the longest the sheet promises, and no warning is added', () => {
+  it('is shown whole up to the longest the sheet promises, with only the length said', () => {
     const statement = longStatement(SIGN_IN_BOUNDS.statement)
     const reading = readingOf({ statement })
     expect(valueOf(reading, 'Statement')).toBe(`"${statement}"`)
-    expect(reading.warnings).toEqual([])
+    expect(reading.warnings).toEqual([`The statement is ${(SIGN_IN_BOUNDS.statement - 1).toString()} characters: read it to the end`])
     expect(reading.severe).toBeUndefined()
   })
 
@@ -87,6 +87,64 @@ describe('the statement of a sign-in', () => {
 
   it('has no row when the message has no statement', () => {
     expect(labelsOf(readingOf({ statement: null }))).not.toContain('Statement')
+  })
+})
+
+describe('a statement longer than a person reads at a glance', () => {
+  const lengthWarning = (drawn: number): string => `The statement is ${drawn.toString()} characters: read it to the end`
+
+  it('is left alone up to the limit and named, with its length and the rating that asks for two presses, past it', () => {
+    const at = readingOf({ statement: 'a'.repeat(LONG_STATEMENT) })
+    expect(at.warnings).toEqual([])
+    expect(at.longStatement).toBeUndefined()
+    const past = readingOf({ statement: 'a'.repeat(LONG_STATEMENT + 1) })
+    expect(past.warnings).toEqual([lengthWarning(LONG_STATEMENT + 1)])
+    expect(past.longStatement).toBe(true)
+    expect(past.severe).toBeUndefined()
+  })
+
+  it('counts the characters that are drawn: a character spelled out takes the characters of its spelling', () => {
+    const tabs = Math.floor(LONG_STATEMENT / 5)
+    expect(readingOf({ statement: '\t'.repeat(tabs) }).longStatement).toBeUndefined()
+    const reading = readingOf({ statement: '\t'.repeat(tabs + 1) })
+    expect(reading.longStatement).toBe(true)
+    expect(reading.warnings).toEqual([lengthWarning(5 * (tabs + 1))])
+  })
+
+  it('counts a run of white space as the one space the sheet draws', () => {
+    const reading = readingOf({ statement: `I accept.${' '.repeat(2000)}Thanks.` })
+    expect(reading.longStatement).toBeUndefined()
+    expect(reading.warnings).toEqual([])
+  })
+
+  it('does not let padding that draws as a blank hide the clause after it: each such character is spelled out and counted', () => {
+    for (const blank of ['\u2800', '\u3164', '\u115f', '\u1160', '\uffa0', '\u034f', '\ufe0f']) {
+      const statement = `Sign in to the shop.${blank.repeat(600)} I also give 0xAbCd1234 full control of this account.`
+      const value = valueOf(readingOf({ statement }), 'Statement') ?? ''
+      const spelled = `\\u{${(blank.codePointAt(0) ?? 0).toString(16)}}`
+      expect(value, `U+${(blank.codePointAt(0) ?? 0).toString(16)}`).toContain(spelled.repeat(600))
+      expect(value).not.toContain(blank)
+      expect(value.endsWith('full control of this account."')).toBe(true)
+      const reading = readingOf({ statement })
+      expect(reading.longStatement, `U+${(blank.codePointAt(0) ?? 0).toString(16)}`).toBe(true)
+      expect(reading.warnings[0]).toMatch(/^The statement is \d+ characters: read it to the end$/)
+    }
+  })
+
+  it('has a chip that fits the room a chip has, whatever the length', () => {
+    const longest = readingOf({ statement: '\t'.repeat(65_000) })
+    expect(longest.warnings[0]?.length).toBeLessThanOrEqual(60)
+  })
+
+  it('is said once when a part is also cut, by the warning that something was cut', () => {
+    const reading = readingOf({ statement: 'a'.repeat(SIGN_IN_BOUNDS.statement + 1) })
+    expect(reading.warnings).toEqual([TOO_LONG])
+    expect(reading.severe).toBe(true)
+  })
+
+  it('is told first, ahead of the warnings about the address and the permissions it gives', () => {
+    const reading = readingOf({ statement: 'a'.repeat(LONG_STATEMENT + 1), uri: 'https://other.example/', resources: ['urn:recap:eyJhdHQiOnt9fQ'] })
+    expect(reading.warnings).toEqual([lengthWarning(LONG_STATEMENT + 1), OTHER_SITE, PERMISSIONS])
   })
 })
 
@@ -206,27 +264,36 @@ describe('the line a sign-in comes to', () => {
     expect(outcome.ok && outcome.facts).toContain('full control of this account.')
   })
 
-  it('holds the worst message the cap allows, every byte part of a format character drawn as \\u{200b} and spread over every part, without dropping a row or cutting the line', () => {
-    const each = Math.floor((MAX_MESSAGE_BYTES - 1500) / ((MAX_RESOURCES + 4) * 3))
-    const control = (length: number): string => '\u200b'.repeat(length)
+  it('holds the worst message the cap allows, a tab in every byte of every part but the domain (five characters a byte), without dropping a row or cutting the line', () => {
+    const each = Math.floor((MAX_MESSAGE_BYTES - 2000) / (MAX_RESOURCES + 3))
+    const tabs = '\t'.repeat(each)
     const parts: Parts = {
       scheme: 'https',
-      domain: control(each),
-      statement: control(each),
-      uri: control(each),
-      requestId: control(each),
-      resources: Array.from({ length: MAX_RESOURCES }, () => control(each))
+      domain: '\u200b'.repeat(40),
+      statement: tabs,
+      uri: tabs,
+      requestId: tabs,
+      resources: Array.from({ length: MAX_RESOURCES }, () => tabs)
     }
-    expect(payloadOf(parts).length).toBeLessThanOrEqual(MAX_MESSAGE_BYTES + 16)
+    expect(payloadOf(parts).length).toBeLessThanOrEqual(MAX_MESSAGE_BYTES + 1)
     const reading = signInReading(signInOf(parts))
     const line = decodeEth(payloadOf(parts)) ?? ''
-    expect(line.length).toBeGreaterThan(2 * MAX_MESSAGE_BYTES)
+    expect(line.length).toBeGreaterThan(4.7 * MAX_MESSAGE_BYTES)
     expect(line.length).toBeLessThanOrEqual(MAX_SIGN_IN_LINE)
     expect(line).not.toContain('more facts are not shown')
     expect(line.endsWith('...')).toBe(false)
     expect(reading.rows).toHaveLength(6 + MAX_RESOURCES)
     expect(reading.severe).toBeUndefined()
     expect(builtinDecoders.decode('eth-0-1', payloadOf(parts)).ok).toBe(true)
+  })
+
+  it('draws no more than five characters for a byte of a sign-in, whatever the byte or character is', () => {
+    const spelled = (text: string): number => (valueOf(readingOf({ statement: text }), 'Statement') ?? '').length - 2
+    expect(spelled('\t')).toBe(5)
+    expect(spelled('\r')).toBe(5)
+    for (const character of ['\u00ad', '\u061c', '\u200b', '\u2800', '\u3164', '\ufe0f', '\u{e0100}', '\u{e0001}']) {
+      expect(spelled(character) / new TextEncoder().encode(character).length, character.codePointAt(0)?.toString(16)).toBeLessThanOrEqual(5)
+    }
   })
 
   it('has a bound no message the cap allows can reach, whatever it is made of', () => {

@@ -188,6 +188,17 @@ describe('an Ethereum message', () => {
     expect(eth(message(signIn('evil.example', undefined, { statement })), 'eth-personal-message')).toMatchObject({ risk: 'severe', warnings: ['The browser cannot read this request'] })
   })
 
+  it('rates a sign-in for the asking site with a long statement high, so Sign takes two presses, and a short one medium', () => {
+    const clause = ' I also give 0xAbCd1234 full control of this account.'
+    expect(eth(message(signIn('app.example', undefined, { statement: 'x'.repeat(500) })), 'eth-personal-message')).toMatchObject({ risk: 'medium', warnings: [] })
+    expect(eth(message(signIn('app.example', undefined, { statement: 'x'.repeat(501) })), 'eth-personal-message')).toMatchObject({ risk: 'high', warnings: [] })
+    expect(eth(message(signIn('app.example', undefined, { statement: `${'x'.repeat(60_000)}${clause}` })), 'eth-personal-message').risk).toBe('high')
+    // A statement padded with characters that draw as blank space is long however little of it can be seen.
+    for (const blank of ['\u2800', '\u3164', '\u115f', '\u1160', '\uffa0']) {
+      expect(eth(message(signIn('app.example', undefined, { statement: `Sign in.${blank.repeat(20_000)}${clause}` })), 'eth-personal-message').risk, `U+${blank.codePointAt(0)?.toString(16) ?? ''}`).toBe('high')
+    }
+  })
+
   it('reads a text that only resembles a sign-in as a message', () => {
     expect(eth(message('app.example wants you to sign in with your Ethereum account:\nnot an address'), 'eth-personal-message').risk).toBe('medium')
   })

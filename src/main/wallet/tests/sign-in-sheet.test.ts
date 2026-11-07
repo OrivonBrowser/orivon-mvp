@@ -53,7 +53,7 @@ describe('the sheet of a sign-in', () => {
     expect(rowOf(spec, 'URI')).toBe('"https://other.example/login"')
     expect(resources.map((_, at) => rowOf(spec, `Resource ${(at + 1).toString()}`))).toEqual(resources.map((resource) => `"${resource}"`))
     expect(spec.facts.rows.filter((row) => row.label !== 'Network').every((row) => row.payload === true)).toBe(true)
-    expect(spec.facts.chips.map((chip) => chip.text)).toEqual(['The address it is for is not on the site it names', 'It also gives the site permissions to act for you'])
+    expect(spec.facts.chips.map((chip) => chip.text)).toEqual(['The statement is 600 characters: read it to the end', 'The address it is for is not on the site it names', 'It also gives the site permissions to act for you'])
     expect(spec.risk).toBe('high')
   })
 
@@ -74,7 +74,8 @@ describe('the sheet of a sign-in', () => {
   it('holds the most a message may carry, a statement of most of the 65,536 bytes and then every resource, without losing or cutting a row', async () => {
     const big = await sheetFor({ statement: statementOf(60_000) })
     expect(rowOf(big, 'Statement')).toBe(`"${statementOf(60_000)}"`)
-    expect(big.facts.chips).toEqual([])
+    expect(big.facts.chips).toEqual([{ kind: 'caution', text: 'The statement is 60000 characters: read it to the end' }])
+    expect(big.risk).toBe('high')
     const resources = Array.from({ length: MAX_RESOURCES }, (_, at) => `https://r${at.toString()}.example/${'p'.repeat(600)}`)
     const requestId = 'q'.repeat(300)
     const spec = await sheetFor({ statement: statementOf(8000), resources, requestId })
@@ -82,7 +83,29 @@ describe('the sheet of a sign-in', () => {
     expect(rowOf(spec, 'Request ID')).toBe(`"${requestId}"`)
     expect(rowOf(spec, `Resource ${MAX_RESOURCES.toString()}`)).toBe(`"${resources[MAX_RESOURCES - 1] as string}"`)
     expect(spec.facts.rows.some((row) => row.value.endsWith('..."'))).toBe(false)
+    expect(spec.facts.chips.map((chip) => chip.text)).toEqual([`The statement is ${statementOf(8000).replace(/\s+/g, ' ').length.toString()} characters: read it to the end`])
+    expect(spec.risk).toBe('high')
+  })
+
+  it('does not let a statement padded with what draws as blank space show only its first sentence: the padding is spelled out, counted, and the rating is High', async () => {
+    for (const blank of ['\u2800', '\u3164', '\u115f', '\u1160', '\uffa0']) {
+      const spelled = `\\u{${blank.codePointAt(0)?.toString(16) ?? ''}}`
+      const statement = `Sign in to the shop.${blank.repeat(20_000)}${grant}`
+      const spec = await sheetFor({ statement })
+      const value = rowOf(spec, 'Statement') ?? ''
+      expect(value.startsWith(`"Sign in to the shop.${spelled}`), `U+${spelled}`).toBe(true)
+      expect(value).not.toContain(blank)
+      expect(value.endsWith(`${grant.trim()}"`)).toBe(true)
+      expect(spec.facts.chips.map((chip) => chip.text)).toEqual([`The statement is ${(20_000 * spelled.length + 'Sign in to the shop.'.length + grant.length).toString()} characters: read it to the end`])
+      expect(spec.risk, spelled).toBe('high')
+    }
+  })
+
+  it('draws a statement of white space between its words as the one space the sheet shows, and is calm about it', async () => {
+    const spec = await sheetFor({ statement: `Sign in to the shop.${' '.repeat(20_000)}Thanks.` })
+    expect(rowOf(spec, 'Statement')).toBe('"Sign in to the shop. Thanks."')
     expect(spec.risk).toBe('medium')
+    expect(spec.facts.chips).toEqual([])
   })
 
   it('shows when a signature only becomes valid', async () => {
