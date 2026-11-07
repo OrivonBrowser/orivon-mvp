@@ -289,6 +289,13 @@ export async function startFixtureGateway (sites, options = {}) {
         return
       }
     }
+    const removal = /^\/orivon\/ipns\/keys\/([^/]+)$/.exec(url.pathname)
+    if (removal !== null && req.method === 'DELETE' && features.includes('ipns')) {
+      const label = decodeURIComponent(removal[1])
+      if (scopeKeys.get(scope)?.delete(label) !== true) { res.writeHead(404).end('no such key'); return }
+      json(200, { label, deleted: true })
+      return
+    }
     if (url.pathname === '/orivon/ipns/publish' && req.method === 'POST' && features.includes('ipns')) {
       const { label, cid: asked } = JSON.parse(body.toString('utf8'))
       const row = scopeKeys.get(scope)?.get(label)

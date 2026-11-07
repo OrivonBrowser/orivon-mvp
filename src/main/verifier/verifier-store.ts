@@ -15,6 +15,7 @@ import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import { MAX_ADDRESS_NAME } from '../../protocols/address.js'
 import { CodePartitions } from './code-partitions.js'
 import { FloorFile } from './floor-file.js'
+import { KeyedPrincipals } from './keyed-principals.js'
 import { FUTURE_TOLERANCE_SECONDS, parseCheckpoint, parseStoredCheckpoint } from './checkpoint.js'
 import type { Checkpoint, StoredCheckpoint } from './checkpoint.js'
 
@@ -81,6 +82,8 @@ export class VerifierStore {
   private readonly nameSchemes: FloorFile
   /** What main remembers about the partitions it names for sites' code: their generations, and who asked the node to keep something. Emptied with the salt. */
   readonly codePartitions: CodePartitions
+  /** Who made an IPNS key in the node: a site's lasting address is not cache, so neither is this, and clearing cached data leaves it. */
+  readonly keyedPrincipals: KeyedPrincipals
 
   /** The directory in the profile everything this keeps, and the verifier host's Swarm chunk files, are in. */
   get directory (): string {
@@ -96,6 +99,7 @@ export class VerifierStore {
     this.feeds = new FloorFile(dir, join(dir, 'swarm-feed-indexes.json'), isFeedKey, MAX_FEEDS, 'Swarm feed indexes')
     this.nameSchemes = new FloorFile(dir, join(dir, 'name-schemes.json'), isTopLevelDomainName, MAX_NAME_SCHEMES, 'name schemes', SERVED_SCHEME)
     this.codePartitions = new CodePartitions(dir, () => this.partitionSalt())
+    this.keyedPrincipals = new KeyedPrincipals(dir)
   }
 
   checkpoint (): StoredCheckpoint | undefined {

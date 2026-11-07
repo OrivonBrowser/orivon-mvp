@@ -310,18 +310,15 @@ const { requestHost, verifierContentAddress, verifierEthContentCid, verifierEthR
   throughTunnel: () => hostThroughTunnel,
   generationOf: (principal, profile) => verifierStore().codePartitions.generationOf(principal, profile),
   noteKept: (principal) => { verifierStore().codePartitions.noteKept(principal) },
-  noteRead: (principal) => { verifierStore().codePartitions.noteRead(principal) }
+  noteRead: (principal) => { verifierStore().codePartitions.noteRead(principal) },
+  noteKeyed: (principal) => { verifierStore().keyedPrincipals.note(principal) },
+  noteAnnounced: (principal) => { verifierStore().codePartitions.noteAnnounced(principal) }
 })
 export { requestHost, verifierContentAddress, verifierEthContentCid, verifierEthRpc, verifierNameRecords, verifierNameOwner, verifierDnslinkValues, verifierIpfsGet, verifierIpfsFolder, verifierIpfsAdd, verifierIpfsImport, verifierIpfsPin, verifierIpfsPins, verifierIpfsPublish, verifierIpfsPublishing, verifierSwarmGet, verifierRecordFetch }
 
 /** What Delete and the removal of a profile's storage let go of in the IPFS node and the Swarm chunk store. */
 const kept = createKeptInTheNode({ partitions: () => verifierStore().codePartitions, listening: () => fingerprint !== undefined, pins: verifierIpfsPinsIn, unpin: verifierIpfsUnpinIn, send: verifierSwarmForget })
-export const { principalsKeepingFor, forgetCodeFiles, forgetKeptFilesInProfile } = kept
-
-/** How many times any partition of `principal` has been retired. What the person said yes to belongs to the folder as it was before a Delete, so it is kept with this number. */
-export function codeRetirementsOf (principal: string): number {
-  return verifierStore().codePartitions.retirementsOf(principal)
-}
+export const { principalsKeepingFor, forgetCodeFiles, forgetKeptFilesInProfile, retirementsOf: codeRetirementsOf } = kept
 
 /** What the verifier host has read from each local node this session (`traffic-ledger.ts`): reads in flight now, and bytes in all, those of earlier hosts included. */
 const ledger = new TrafficLedger(new Set(NODES.keys()))

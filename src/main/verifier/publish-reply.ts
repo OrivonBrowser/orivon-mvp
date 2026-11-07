@@ -26,6 +26,7 @@ export function isPublished (value: unknown): boolean {
     case 'provided': return typeof value['reachable'] === 'boolean' && Array.isArray(value['provided']) && value['provided'].length <= MAX_PROVIDED && value['provided'].every(isProvided)
     case 'key-create': return typeof value['label'] === 'string' && KEY_LABEL.test(value['label']) && typeof value['name'] === 'string' && IPNS_NAME.test(value['name'])
     case 'keys': return Array.isArray(value['keys']) && value['keys'].length <= MAX_KEYS && value['keys'].every(isKey)
+    case 'key-delete': return typeof value['label'] === 'string' && KEY_LABEL.test(value['label'])
     case 'name-publish': return typeof value['name'] === 'string' && IPNS_NAME.test(value['name']) && typeof value['cid'] === 'string' && CID_TEXT.test(value['cid']) && isCount(value['sequence']) && isCount(value['peers'])
     case 'publishing': {
       const { republishes } = value

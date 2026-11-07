@@ -171,6 +171,74 @@ describe('who asked the node to keep something', () => {
   })
 })
 
+describe('who asked the node to announce a root', () => {
+  it('records a site and an integration, and no internal caller or text that is no principal', () => {
+    const { parts } = fresh()
+    parts.noteAnnounced(SITE)
+    parts.noteAnnounced(INTEGRATION)
+    parts.noteAnnounced('internal:browser')
+    parts.noteAnnounced('not a principal#1')
+    expect(parts.hasAnnounced(SITE)).toBe(true)
+    expect(parts.hasAnnounced(INTEGRATION)).toBe(true)
+    expect(parts.hasAnnounced('internal:browser')).toBe(false)
+    expect(parts.hasAnnounced('not a principal#1')).toBe(false)
+    expect(parts.hasAnnounced('https://never-announced.example')).toBe(false)
+  })
+
+  it('is kept between runs, and is not what asking to keep records', () => {
+    const { dir, parts } = fresh()
+    parts.noteAnnounced(SITE)
+    expect(parts.hasKept(SITE)).toBe(false)
+    expect(new CodePartitions(dir, () => 'a'.repeat(64)).hasAnnounced(SITE)).toBe(true)
+    parts.noteKept(INTEGRATION)
+    expect(new CodePartitions(dir, () => 'a'.repeat(64)).hasAnnounced(INTEGRATION)).toBe(false)
+  })
+
+  it('ends with the principal\'s retirement in the shared partition, and not with one inside a profile', () => {
+    const { dir, parts } = fresh()
+    parts.noteAnnounced(SITE)
+    parts.retire(SITE, 'nym')
+    expect(parts.hasAnnounced(SITE)).toBe(true)
+    parts.retire(SITE)
+    expect(parts.hasAnnounced(SITE)).toBe(false)
+    expect(new CodePartitions(dir, () => 'a'.repeat(64)).hasAnnounced(SITE)).toBe(false)
+  })
+
+  it('is emptied with the rest when cached data is cleared', () => {
+    const { parts } = fresh()
+    parts.noteAnnounced(SITE)
+    parts.clear()
+    expect(parts.hasAnnounced(SITE)).toBe(false)
+  })
+
+  it('throws when it cannot be written, so an announce the Delete could not find again is never asked for', () => {
+    const { dir, parts } = fresh()
+    mkdirSync(dir, { recursive: true })
+    mkdirSync(join(dir, `code-partitions.json.${String(process.pid)}.tmp`))
+    expect(() => { parts.noteAnnounced(SITE) }).toThrow()
+  })
+
+  it('reads a file written before the set existed as having none, and a damaged member as none', () => {
+    const { dir } = fresh()
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(join(dir, 'code-partitions.json'), JSON.stringify({ generations: {}, kept: [SITE] }))
+    expect(new CodePartitions(dir, () => 'a'.repeat(64)).hasAnnounced(SITE)).toBe(false)
+    writeFileSync(join(dir, 'code-partitions.json'), JSON.stringify({ announced: [SITE, 7, 'internal:browser', { a: 1 }] }))
+    const parts = new CodePartitions(dir, () => 'a'.repeat(64))
+    expect(parts.hasAnnounced(SITE)).toBe(true)
+    expect(parts.hasAnnounced('internal:browser')).toBe(false)
+  })
+
+  it('keeps the newest past its cap', () => {
+    const { parts } = fresh()
+    for (let at = 0; at < MAX_KEEPING_PRINCIPALS + 2; at++) parts.noteAnnounced(`https://site${String(at)}.example`)
+    expect(parts.hasAnnounced('https://site0.example')).toBe(false)
+    expect(parts.hasAnnounced('https://site1.example')).toBe(false)
+    expect(parts.hasAnnounced('https://site2.example')).toBe(true)
+    expect(parts.hasAnnounced(`https://site${String(MAX_KEEPING_PRINCIPALS + 1)}.example`)).toBe(true)
+  })
+})
+
 /** A node as the host reaches it: pins per partition name (the profile, when there is one, then the principal and its generation, read from the store). */
 function fakeNode (parts: CodePartitions, held: Map<string, Set<string>>) {
   const nameOf = (principal: string, profile?: Profile): string => `${profile === undefined ? '' : `${profile}:`}${principal}@${String(parts.generationOf(principal, profile))}`

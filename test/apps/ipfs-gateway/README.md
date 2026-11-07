@@ -15,7 +15,7 @@ seeds them, so a test can start the browser with pins an earlier run left. With 
 also takes a CAR whole (`/orivon/import`: every block checked against its content id and the blocks the DAG under the
 root, answered `400` otherwise, and `507` past `importCapBytes`), `lieOnNextImport` makes the next import name another
 root, and `setFeatures` changes what `/health` advertises while the node runs. With `provide` and `ipns` among them it answers as a node that publishes: `/health` also names
-`sealed-keys`, the key routes (`/orivon/ipns/keys`, `/orivon/ipns/publish`) need the scope in `x-orivon-keys` and keep each scope's keys apart from the partition's pins,
+`sealed-keys`, the key routes (`/orivon/ipns/keys`, `/orivon/ipns/keys/<label>` to delete one, `/orivon/ipns/publish`) need the scope in `x-orivon-keys` and keep each scope's keys apart from the partition's pins,
 `GET /orivon/publishing` counts what it holds, and `keysLocked` makes every key route answer `503 {"error":"keys-locked"}` as a node whose key file the secret does not open does;
 `calls` lists the method, path and the two headers of every request, for a test of what a kind of request sends. Given a `tls` certificate and key it serves
 HTTPS instead (`url` starts with `https://`), for a gateway an installed integration names, which must be an `https:` address;

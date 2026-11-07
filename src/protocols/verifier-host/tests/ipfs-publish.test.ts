@@ -329,6 +329,59 @@ describe('a node whose key file is locked', () => {
   })
 })
 
+describe('removing a key', () => {
+  it('deletes the principal\'s key in its scope: the node lists it no more, and the name stops being its own to publish', async () => {
+    const network = createFixtureNetwork()
+    const { host, node } = await started({ network })
+    const cid = await keeps(host)
+    succeeded(await ask(host, { op: 'key-create', label: 'site' }))
+    succeeded(await ask(host, { op: 'key-create', label: 'other' }))
+    expect(succeeded(await ask(host, { op: 'key-delete', label: 'site' }))).toEqual({ op: 'key-delete', label: 'site' })
+    expect(succeeded(await ask(host, { op: 'keys' }))).toMatchObject({ keys: [{ label: 'other' }] })
+    expect(failure(await ask(host, { op: 'name-publish', label: 'site', cid }))).toMatchObject({ failure: 'not-found' })
+    const [removal] = sent(node, '/orivon/ipns/keys/')
+    expect(removal).toMatchObject({ method: 'DELETE', path: '/orivon/ipns/keys/site', keys: keyScopeOf(KEY_SALT, PARTITION) })
+  })
+
+  it('is not found for a key the scope does not hold, and cannot reach the key of another principal', async () => {
+    const { host } = await started({ network: createFixtureNetwork() })
+    succeeded(await ask(host, { op: 'key-create', label: 'site' }))
+    expect(failure(await ask(host, { op: 'key-delete', label: 'never-made' }))).toMatchObject({ failure: 'not-found' })
+    expect(failure(await ask(host, { op: 'key-delete', label: 'site' }, OTHER))).toMatchObject({ failure: 'not-found' })
+    expect(succeeded(await ask(host, { op: 'keys' }))).toMatchObject({ keys: [{ label: 'site' }] })
+    expect(succeeded(await ask(host, { op: 'key-delete', label: 'site' }))).toEqual({ op: 'key-delete', label: 'site' })
+    expect(failure(await ask(host, { op: 'key-delete', label: 'site' }))).toMatchObject({ failure: 'not-found' })
+  })
+
+  it('is refused for a label that is no key label, and for a scope that is no principal\'s, before the node is asked', async () => {
+    const { host, node } = await started()
+    for (const label of ['', 'a/b', '.', '..', 'has space', 'x'.repeat(65)]) expect(failure(await ask(host, { op: 'key-delete', label })), label).toMatchObject({ failure: 'refused' })
+    expect(failure(await ask(host, { op: 'key-delete', label: 'site' }, PARTITION, undefined, 'site:app.example'))).toMatchObject({ failure: 'refused' })
+    expect(sent(node, '/orivon/ipns/')).toHaveLength(0)
+  })
+
+  it('answers unavailable, with one request, for a node whose key file is locked, one that does not keep its keys sealed and a host with no key scope salt', async () => {
+    const locked = await started({ network: createFixtureNetwork(), keysLocked: true })
+    expect(failure(await ask(locked.host, { op: 'key-delete', label: 'site' }))).toMatchObject({ failure: 'unavailable', reason: 'the node cannot open the keys it keeps' })
+    expect(sent(locked.node, '/orivon/ipns/keys/')).toHaveLength(1)
+    const plain = await started({ features: 'add,pin,car,provide' })
+    expect(failure(await ask(plain.host, { op: 'key-delete', label: 'site' }))).toMatchObject({ failure: 'unavailable' })
+    expect(sent(plain.node, '/orivon/ipns/')).toHaveLength(0)
+    const unsalted = await started({ network: createFixtureNetwork(), keyScopeSalt: null })
+    expect(failure(await ask(unsalted.host, { op: 'key-delete', label: 'site' }))).toMatchObject({ failure: 'unavailable' })
+    expect(sent(unsalted.node, '/orivon/ipns/')).toHaveLength(0)
+  })
+
+  it.each([
+    ['a body that is not an answer', 'not json'],
+    ['another label', JSON.stringify({ label: 'elsewhere', deleted: true })],
+    ['not deleted', JSON.stringify({ label: 'site', deleted: false })]
+  ])('does not take %s for a removal', async (_what, body) => {
+    const { host } = await started({ network: createFixtureNetwork(), intercept: (url) => url.pathname === '/orivon/ipns/keys/site' ? new Response(body, { status: 200 }) : undefined })
+    expect(failure(await ask(host, { op: 'key-delete', label: 'site' }))).toMatchObject({ failure: 'unavailable' })
+  })
+})
+
 describe('what the node says of its publishing', () => {
   const answer = { keys: 'sealed', plainLeft: false, roots: 3, names: 2, republishes: { ok: 5, 'no-peer': 1, failed: 0, skipped: 2 } }
   const saying = (body: unknown, status = 200): { intercept: (url: URL) => Response | undefined } => ({

@@ -44,8 +44,19 @@ export type IpfsPageOp =
   | { readonly op: 'keys' }
   | { readonly op: 'name-publish', readonly label: string, readonly cid: string }
 
-/** What a page's code can ask (`IpfsPageOp`) and the browser's own question about the node, which no page reaches: how its keys are kept and what it holds. */
-export type IpfsPublishOp = IpfsPageOp | { readonly op: 'publishing' }
+/**
+ * What only the browser asks of the node, which no page reaches: how its keys are kept and what it holds, and the removal of a key. A page's call is
+ * typed `IpfsPageOp` and refused at run time for any other operation, so a site can never delete a key, its own included.
+ */
+export type IpfsMainOp =
+  | { readonly op: 'publishing' }
+  | { readonly op: 'key-delete', readonly label: string }
+
+/** What the host is asked: a page's operation (`IpfsPageOp`), or one of the browser's own (`IpfsMainOp`). */
+export type IpfsPublishOp = IpfsPageOp | IpfsMainOp
+
+/** What a Delete asks of the node for a principal it forgets: what the partition announces, withdrawing one root, and listing and removing the principal's keys. */
+export type IpfsForgetOp = Extract<IpfsPublishOp, { readonly op: 'provided' | 'unprovide' | 'keys' | 'key-delete' }>
 
 /** How a node that publishes keeps its keys: sealed under a secret, in memory for the run, or in a file it cannot open with the secret it was given. */
 export const KEY_MODES = ['sealed', 'memory', 'locked'] as const
@@ -94,4 +105,5 @@ export type IpfsPublished =
   | { readonly op: 'key-create', readonly label: string, readonly name: string }
   | { readonly op: 'keys', readonly keys: readonly IpfsKey[] }
   | { readonly op: 'name-publish', readonly name: string, readonly cid: string, readonly sequence: number, readonly peers: number }
+  | { readonly op: 'key-delete', readonly label: string }
   | IpfsPublishing

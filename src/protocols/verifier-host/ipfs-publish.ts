@@ -1,10 +1,10 @@
 // What a page's code asks Orivon's own IPFS node to announce and to name (`IPFS_0_2`'s `provide`, `unprovide`, `published`, `keyCreate` and
 // `namePublish`): a root the asking principal keeps, announced to the network from this computer, and an IPNS name that points at it. A root is
-// the partition of the principal that asked, a key its key scope (`x-orivon-keys`, which only the three key operations send), and the node refuses
+// the partition of the principal that asked, a key its key scope (`x-orivon-keys`, which only the key operations send), and the node refuses
 // a root or a key that partition or scope does not hold. The host trusts the node for announcing and for nothing else: it checks the shape of
 // every answer, and a node that does not advertise `provide`, or `ipns` and `sealed-keys` for a key (it was started with no relay to be reached
-// through, or is a build that keeps keys in plain) in `x-orivon-node-features` answers `unavailable`. Also here is the browser's own question
-// of the node, what it holds and how its keys are kept, which no page can ask: it names no partition's keys and sends no scope.
+// through, or is a build that keeps keys in plain) in `x-orivon-node-features` answers `unavailable`. Also here are the browser's own operations, which no
+// page can ask: its question of the node, what it holds and how its keys are kept (it names no partition's keys and sends no scope), and the removal of a key.
 
 import { readCapped } from '../gateways/gateways.js'
 import { KEYS_HEADER } from '../ipfs-node/protocol.js'
@@ -33,11 +33,13 @@ function refusal (request: Publish): string | undefined {
   if (typeof request.keys !== 'string' || !CODE_PARTITION.test(request.keys)) return 'keys are kept only in the scope of the code that asks'
   if ('cid' in publish && canonicalCid(publish.cid) === undefined) return 'the CID is not a base32 CIDv1'
   if ('label' in publish && !KEY_LABEL.test(publish.label)) return 'a key label is 1 to 64 letters, digits, dots, hyphens or underscores'
+  // A key is removed by its label in the path of the request, where these two are not a name but a step up.
+  if (publish.op === 'key-delete' && (publish.label === '.' || publish.label === '..')) return 'a key with that label cannot be removed by name'
   return undefined
 }
 
-/** The operations that make, list or use a key: the only ones that send the key scope, and that need a node which keeps its keys sealed. */
-const isKeyOperation = (publish: IpfsPublishOp): boolean => publish.op === 'key-create' || publish.op === 'keys' || publish.op === 'name-publish'
+/** The operations that make, list, use or delete a key: the only ones that send the key scope, and that need a node which keeps its keys sealed. */
+const isKeyOperation = (publish: IpfsPublishOp): boolean => publish.op === 'key-create' || publish.op === 'keys' || publish.op === 'name-publish' || publish.op === 'key-delete'
 
 /** The most of a node's 503 that is read to see whether it says its keys are locked. */
 const MAX_LOCKED_BYTES = 1024
@@ -128,6 +130,13 @@ async function send (publish: IpfsPublishOp, ready: Prepared): Promise<CodeReply
       const keys = isRecord(answer) ? listOf(answer['keys'], keyOf, MAX_KEYS) : undefined
       if (keys === undefined) return unexpected('the list of keys')
       return { ok: true, published: { op: 'keys', keys } }
+    }
+    case 'key-delete': {
+      const response = await ready.write(`${ready.endpoint}/orivon/ipns/keys/${encodeURIComponent(publish.label)}`, { method: 'DELETE', headers: ready.headers, signal: ready.signal })
+      if (!response.ok) return await keyFailure(response, 'the key')
+      const answer = await jsonOf(response).catch(() => undefined)
+      if (!isRecord(answer) || answer['label'] !== publish.label || answer['deleted'] !== true) return unexpected('a key removal')
+      return { ok: true, published: { op: 'key-delete', label: publish.label } }
     }
     case 'name-publish': {
       const cid = canonicalCid(publish.cid) ?? ''
