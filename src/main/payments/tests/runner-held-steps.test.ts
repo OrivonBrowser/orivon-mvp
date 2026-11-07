@@ -15,6 +15,7 @@ import { channelRig, ROW } from '../executors/tests/channel-rig.js'
 import type { ChannelRig } from '../executors/tests/channel-rig.js'
 import { ETH_ADDRESS, PAYEE as RIG_PAYEE, PAYER } from '../executors/tests/rig.js'
 import { createNonceLedger } from '../executors/nonce-ledger.js'
+import { DISMISS_ARM_MS, DISMISS_GAP_MS } from '../../wallet/dismiss-arm.js'
 import type { HoldNote, NonceLedger } from '../executors/nonce-ledger.js'
 import { IN_PROGRESS_FILE } from '../in-progress-store.js'
 import { confirmedPayment, createPaymentRunner } from '../runner.js'
@@ -42,7 +43,7 @@ interface Made {
 }
 
 /** A runner over `executors` on a folder, whose polling payments take a turn of the clock between steps. */
-function runnerOf (executors: Fake[], options: { dir?: string, holds?: Pick<NonceLedger, 'holdOn' | 'letGo'>, logs?: string[], known?: readonly string[], after?: (ms: number, fire: () => void) => () => void } = {}): Made {
+function runnerOf (executors: Fake[], options: { dir?: string, holds?: Pick<NonceLedger, 'holdOn' | 'letGo'>, logs?: string[], known?: readonly string[], after?: (ms: number, fire: () => void) => () => void, now?: () => number } = {}): Made {
   const dir = options.dir ?? mkdtempSync(join(tmpdir(), 'orivon-held-steps-'))
   const facilitator = fakeFacilitator()
   const runner = createPaymentRunner({
@@ -54,7 +55,7 @@ function runnerOf (executors: Fake[], options: { dir?: string, holds?: Pick<Nonc
     rules: () => NO_RULES,
     ruleContext: (unit) => ({ unit, priceFee: (fee) => fee.amount }),
     tabIsLive: () => true,
-    now: () => NOW,
+    now: options.now ?? (() => NOW),
     delay: async () => { await new Promise((resolve) => setTimeout(resolve, 1)) },
     ...options.holds === undefined ? {} : { holds: options.holds },
     ...options.after === undefined ? {} : { after: options.after },
@@ -269,7 +270,8 @@ describe('a payment refused for its address by a transaction a site sent', () =>
     const live = new Map<string, HoldNote>([[SITE_TX, {}]])
     const { holds, letGone, behinds } = fakeHolds(live)
     const logs: string[] = []
-    const made = runnerOf([refusedBy(SITE_TX)], { holds, logs })
+    const time = { at: NOW }
+    const made = runnerOf([refusedBy(SITE_TX)], { holds, logs, now: () => time.at })
     const begun = made.runner.begin(planOf([legOf(true)]))
     await made.runner.settled()
     const id = begun.ok ? begun.id : ''
@@ -281,6 +283,7 @@ describe('a payment refused for its address by a transaction a site sent', () =>
     expect(made.runner.letGo(id)).toBe(true)
     expect(letGone).toEqual([])
     expect(made.runner.view().items[0]?.now).toMatch(/^Press Let go again/)
+    time.at += DISMISS_GAP_MS
     expect(made.runner.letGo(id)).toBe(true)
     expect(letGone).toEqual([SITE_TX])
     // A site's transaction has no gap to wait behind: it is let go of with none, so the ledger hands its nonce back and does not go on following it.
@@ -292,11 +295,50 @@ describe('a payment refused for its address by a transaction a site sent', () =>
     made.runner.stop()
   })
 
+  it('does not let go on a second press that comes at once after the first, as a double-click does: it starts the pair over, and a press after the gap lets go', async () => {
+    const live = new Map<string, HoldNote>([[SITE_TX, {}]])
+    const { holds, letGone } = fakeHolds(live)
+    const time = { at: NOW }
+    const made = runnerOf([refusedBy(SITE_TX)], { holds, now: () => time.at })
+    const begun = made.runner.begin(planOf([legOf(true)]))
+    await made.runner.settled()
+    const id = begun.ok ? begun.id : ''
+    expect(made.runner.letGo(id)).toBe(true)
+    time.at += 40
+    expect(made.runner.letGo(id)).toBe(true)
+    expect(letGone).toEqual([])
+    expect(made.runner.view().items[0]?.now).toMatch(/^Press Let go again/)
+    time.at += DISMISS_GAP_MS - 1
+    expect(made.runner.letGo(id)).toBe(true)
+    expect(letGone).toEqual([])
+    time.at += DISMISS_GAP_MS
+    expect(made.runner.letGo(id)).toBe(true)
+    expect(letGone).toEqual([SITE_TX])
+    made.runner.stop()
+  })
+
+  it('takes a second press for a first one when the first was left long enough', async () => {
+    const live = new Map<string, HoldNote>([[SITE_TX, {}]])
+    const { holds, letGone } = fakeHolds(live)
+    const time = { at: NOW }
+    const made = runnerOf([refusedBy(SITE_TX)], { holds, now: () => time.at })
+    const begun = made.runner.begin(planOf([legOf(true)]))
+    await made.runner.settled()
+    const id = begun.ok ? begun.id : ''
+    made.runner.letGo(id)
+    time.at += DISMISS_ARM_MS
+    expect(made.runner.letGo(id)).toBe(true)
+    expect(letGone).toEqual([])
+    expect(made.runner.view().items[0]?.now).toMatch(/^Press Let go again/)
+    made.runner.stop()
+  })
+
   it('forgets a first press of Let go after a while, tells the panel, and takes the next press for a first one', async () => {
     const live = new Map<string, HoldNote>([[SITE_TX, {}]])
     const { holds, letGone } = fakeHolds(live)
     const timers: Array<{ ms: number, fire: () => void, cancelled: boolean }> = []
-    const made = runnerOf([refusedBy(SITE_TX)], { holds, after: (ms, fire) => { const timer = { ms, fire, cancelled: false }; timers.push(timer); return () => { timer.cancelled = true } } })
+    const time = { at: NOW }
+    const made = runnerOf([refusedBy(SITE_TX)], { holds, now: () => time.at, after: (ms, fire) => { const timer = { ms, fire, cancelled: false }; timers.push(timer); return () => { timer.cancelled = true } } })
     let redraws = 0
     made.runner.onChange(() => { redraws += 1 })
     const begun = made.runner.begin(planOf([legOf(true)]))
@@ -306,7 +348,7 @@ describe('a payment refused for its address by a transaction a site sent', () =>
     expect(made.runner.view().items[0]?.now).toMatch(/^Press Let go again/)
     const armed = timers.filter((timer) => !timer.cancelled)
     expect(armed).toHaveLength(1)
-    expect(armed[0]?.ms).toBe(30_000)
+    expect(armed[0]?.ms).toBe(DISMISS_ARM_MS)
     const before = redraws
     armed[0]?.fire()
     expect(redraws).toBe(before + 1)
@@ -314,6 +356,7 @@ describe('a payment refused for its address by a transaction a site sent', () =>
     expect(made.runner.letGo(id)).toBe(true)
     expect(letGone).toEqual([])
     expect(made.runner.view().items[0]?.now).toMatch(/^Press Let go again/)
+    time.at += DISMISS_GAP_MS
     expect(made.runner.letGo(id)).toBe(true)
     expect(letGone).toEqual([SITE_TX])
     expect(timers.filter((timer) => !timer.cancelled)).toHaveLength(0)
