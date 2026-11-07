@@ -7305,6 +7305,8 @@ PT-IXF-26-1  Settings' one line for Integrations opens an index of the section's
   Expected:  Step 1: Integrations is one line, with no lines nested under it, and wears the amber dot. Step 2: the heading Integrations and Add from a site, then the types and Libraries as rows in one list and Health alone in a second, each with its icon, its count where it has one and a chevron, and a dot on Health; no link back. Step 3: Payments opens with the link "Integrations" over its title, the link returns to the index with the keyboard on the Payments row, Libraries opens, and Back returns to the index. Step 4: the focus ring is visible on every row and on the link, and after each return the keyboard stands on the row that was left. Step 5: the dot on the line and on Health is gone once nothing needs the person. Step 6: the strip holds the one line, the index is one column with every row whole, and the link and Back work as at 1280 px.
   Failure:   Lines nested under Integrations in the sidebar: the old layout was kept. A dot that stays after nothing needs the person, or is missing while it does: the line is not told when the section changes. A Back that leaves the section, or lands on the wrong place: the link did not use the window's history. A focus ring that is invisible in the dark theme, or a keyboard that returns to the top of the page after the link: the row left was not found again.
   Evidence:  A screenshot of the index and of a place under its link in each theme, wide and narrow, on each system, and a recording of step 4
+  Status:    open
+````
 ### FX-103d The choices' owed lists survive a start that finds no file
 
 ````
