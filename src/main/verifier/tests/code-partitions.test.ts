@@ -230,12 +230,17 @@ describe('who asked the node to announce a root', () => {
   })
 
   it('keeps the newest past its cap', () => {
-    const { parts } = fresh()
-    for (let at = 0; at < MAX_KEEPING_PRINCIPALS + 2; at++) parts.noteAnnounced(`https://site${String(at)}.example`)
+    const { dir } = fresh()
+    mkdirSync(dir, { recursive: true })
+    const announced = Array.from({ length: MAX_KEEPING_PRINCIPALS }, (_, at) => `https://site${String(at)}.example`)
+    writeFileSync(join(dir, 'code-partitions.json'), JSON.stringify({ announced }))
+    const parts = new CodePartitions(dir, () => 'a'.repeat(64))
+    parts.noteAnnounced('https://newest.example')
     expect(parts.hasAnnounced('https://site0.example')).toBe(false)
-    expect(parts.hasAnnounced('https://site1.example')).toBe(false)
-    expect(parts.hasAnnounced('https://site2.example')).toBe(true)
-    expect(parts.hasAnnounced(`https://site${String(MAX_KEEPING_PRINCIPALS + 1)}.example`)).toBe(true)
+    expect(parts.hasAnnounced('https://site1.example')).toBe(true)
+    expect(parts.hasAnnounced('https://newest.example')).toBe(true)
+    const stored = JSON.parse(readFileSync(join(dir, 'code-partitions.json'), 'utf8')) as { announced: string[] }
+    expect(stored.announced).toHaveLength(MAX_KEEPING_PRINCIPALS)
   })
 })
 
