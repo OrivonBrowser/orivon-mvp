@@ -13,8 +13,8 @@ import { NoRoomToProtect } from '../libraries/library-store.js'
 import type { LibraryStore } from '../libraries/library-store.js'
 import { ConnectionsNotRead, ConnectionsOwed } from '../wallet/connections.js'
 import type { Connections } from '../wallet/connections.js'
-import { Told, dashboardHeldStep, integrationsStep, keptDashboardStep, keptFilesStep, releasedStep, removedConnectionsStep, removedFilesStep, walletConnectionsStep } from './delete-site-data.js'
-import type { DeleteStep, IntegrationRemoval } from './delete-site-data.js'
+import { Told, dashboardHeldStep, integrationsStep, keptDashboardStep, keptFilesStep, keptRecordsStep, releasedStep, removedConnectionsStep, removedFilesStep, walletConnectionsStep } from './delete-site-data.js'
+import type { DeleteStep, IntegrationRemoval, SetAsideDone } from './delete-site-data.js'
 import type { Release } from '../integrations/remove-integration.js'
 import { noteDeleteSpared } from '../integrations/unread-problems.js'
 
@@ -24,16 +24,22 @@ export const CONNECTIONS_NOT_READ_WORDS = 'Orivon could not read the file that s
 /** What a Delete says when the wallet could not read that file but wrote the forget down: what was forgotten, what is owed, and what setting the file aside does to it. */
 export const CONNECTIONS_OWED_DELETE_WORDS = 'Orivon could not read the file that says which wallet connections you switched off. It forgot the address choices of what you deleted and wrote down that its wallet connections are to be forgotten from the file at the first start that can read it. Setting the file aside under Wallet > Connections leaves them only in the copy kept beside it.'
 
-/** Runs a forget of the wallet's; a file it could not read is told as one of the sentences above. Anything else fails the step by its name. */
-function untilSetAside (forget: () => void): void {
+/** Runs a forget of the wallet's; a file it could not read is told as one of the sentences above, after `owed` ran when the wallet wrote the forget down. Anything else fails the step by its name. */
+function untilSetAside (forget: () => void, owed: () => void = () => {}): void {
   try {
     forget()
   } catch (error) {
-    if (error instanceof ConnectionsOwed) throw new Told(CONNECTIONS_OWED_DELETE_WORDS)
+    if (error instanceof ConnectionsOwed) {
+      owed()
+      throw new Told(CONNECTIONS_OWED_DELETE_WORDS)
+    }
     if (error instanceof ConnectionsNotRead) throw new Told(CONNECTIONS_NOT_READ_WORDS)
     throw error
   }
 }
+
+/** The principals of integrations a Delete removed whose connections and address choices are not forgotten yet, by site. */
+export type OwedPrincipals = Map<string, string[]>
 
 export interface IntegrationStepsDeps {
   /** The ids of the integrations the person ticked to remove. */
@@ -44,6 +50,17 @@ export interface IntegrationStepsDeps {
   readonly principalsKeepingFor: (origin: string) => readonly string[]
   readonly forgetCodeFiles: (principal: string) => Promise<void>
   readonly connections: () => Pick<Connections, 'forget' | 'forgetPrincipals' | 'list'> | undefined
+  /**
+   * What this run still owes the wallet, kept by the caller beyond one Delete and in memory only. An entry goes once the wallet forgot the principals or wrote the
+   * forget down (`ConnectionsOwed`: the wallet owns the debt then, pays it at the first start that reads its file and drops it when the file is set aside, so a record
+   * made since is never forgotten by it). A file it could neither read nor write the forget down for, a failure of any other kind and a wallet not started yet leave
+   * the entry to the next Delete of the site in this run, which forgets every principal of it but one installed again since: that one is the person's new integration.
+   */
+  readonly owed: OwedPrincipals
+  /** Whether the person left the records of the site this version cannot read ticked: they are set aside, with a copy kept, before anything else is forgotten. */
+  readonly setAsideChosen: boolean
+  /** Sets the records kept for a site aside, taking back what they held. Without the release: the steps of the Delete do that. */
+  readonly setAside: (origin: string) => Promise<SetAsideDone>
   /** The principals that hold a per-site address choice: `forget` keeps those of the principals it is told to keep, as it keeps their connections. */
   readonly choicePrincipals: () => readonly string[]
   /** The origins whose permissions step failed in this delete: their address choices stay with the grants. */
@@ -157,6 +174,8 @@ export function sharedLibrariesStep (deps: SharedLibrariesDeps): DeleteStep {
 }
 
 export interface IntegrationSteps {
+  /** Sets aside the records of the site this version cannot read, when the question left them ticked. Runs first: every step after it reads what the records hold. */
+  readonly keptRecords: DeleteStep
   /** Notes whether the site held the list its dashboard reads, before the permissions step takes the site's grants: only what it held is given back. Runs first. */
   readonly dashboardHeld: DeleteStep
   /** Forgets what the site's own code kept in the IPFS node, never what an installed integration kept: its removal lets go of that. */
@@ -202,10 +221,10 @@ export function integrationSteps (deps: IntegrationStepsDeps): IntegrationSteps 
     const registry = deps.integrations()
     return registry === undefined ? [] : providedBy(registry, origin)
   }
-  const gone = new Map<string, string[]>()
   const filesRemain = new Set<string>()
   const listHeld = new Set<string>()
   return {
+    keptRecords: keptRecordsStep(deps.setAsideChosen, deps.setAside),
     dashboardHeld: dashboardHeldStep((origin) => {
       const broker = deps.broker()
       if (broker !== undefined && holdsListGrant(broker.use.granted(origin))) listHeld.add(origin)
@@ -237,7 +256,7 @@ export function integrationSteps (deps: IntegrationStepsDeps): IntegrationSteps 
       chosen: deps.chosen,
       remove: deps.remove,
       removed: (origin, { principal }, result) => {
-        if (principal !== undefined) gone.set(origin, [...gone.get(origin) ?? [], principal])
+        if (principal !== undefined) deps.owed.set(origin, [...new Set([...deps.owed.get(origin) ?? [], principal])])
         if (result.keptFilesRemain === true) filesRemain.add(origin)
       }
     }),
@@ -247,9 +266,14 @@ export function integrationSteps (deps: IntegrationStepsDeps): IntegrationSteps 
       return released
     }),
     removedConnections: removedConnectionsStep((origin) => {
-      const principals = gone.get(origin) ?? []
-      gone.delete(origin)
-      if (principals.length > 0) untilSetAside(() => { deps.connections()?.forgetPrincipals(principals) })
+      const owed = deps.owed.get(origin) ?? []
+      const connections = deps.connections()
+      if (owed.length === 0 || connections === undefined) return
+      // An integration installed again since is the person's new one: what its connections hold is not what the removal before owed.
+      const installedNow = installedPrincipals(origin)
+      const principals = owed.filter((principal) => !installedNow.includes(principal))
+      if (principals.length > 0) untilSetAside(() => { connections.forgetPrincipals(principals) }, () => { deps.owed.delete(origin) })
+      deps.owed.delete(origin)
     }),
     removedFiles: removedFilesStep(filesRemain),
     keptDashboard: keptDashboardStep((origin) => {

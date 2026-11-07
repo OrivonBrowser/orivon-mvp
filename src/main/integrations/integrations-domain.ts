@@ -30,6 +30,8 @@ import type { ChangeRefusal, IntegrationsService } from './integrations-service.
 import type { RemoveRefusal, RemoveResult } from './remove-integration.js'
 import { typeWords } from './install-refusals.js'
 import { integrationNotes, integrationProblem } from './integration-problems.js'
+import { keptCommands } from './kept-commands.js'
+import type { KeptCommandDeps } from './kept-commands.js'
 import { forgetHandler, sweepIdleChoices } from './link-scheme-rows.js'
 import { isVerifiedImplementation } from '../../integrations/grant-record.js'
 import { withMarks } from './integration-marks.js'
@@ -50,10 +52,10 @@ const MAX_ADDRESS_LENGTH = 2048
 export type DomainRefusal = ChangeRefusal | RemoveRefusal | 'invalid-request' | 'unavailable' | 'turned-off' | 'failed' | 'declined'
 
 export type DomainReply =
-  | { readonly ok: true }
+  | { readonly ok: true, readonly copy?: string, readonly records?: number, readonly release?: string, readonly leftover?: string }
   | { readonly ok: false, readonly reason: DomainRefusal, readonly detail?: string }
 
-export interface IntegrationsDomainDeps {
+export interface IntegrationsDomainDeps extends KeptCommandDeps {
   readonly service: IntegrationsService
   /** The standard modules the browser ships, to head a group with the title of its code. */
   readonly modules: readonly ModuleFacts[]
@@ -150,6 +152,7 @@ const TURNED_OFF: DomainReply = { ok: false, reason: 'turned-off' }
 
 export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomain {
   const { service } = deps
+  const kept = keptCommands(service, deps)
   // The reason Orivon turned a row off is the one the list reads, so the page of the row and its line in the list agree.
   const entry = entryCommands(service, deps.detail === undefined ? undefined : { ...deps.detail, ...(deps.revocationOf === undefined ? {} : { revocationOf: deps.revocationOf }) })
 
@@ -234,6 +237,7 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
             ...(deps.scoreFilters === undefined ? marked : withBlockLists(marked, deps.scoreFilters)),
             ...(deps.scoreMix === undefined ? {} : { scoreMix: deps.scoreMix.get() }),
             ...(icons.size === 0 ? {} : { icons: Object.fromEntries(icons) }),
+            ...kept.fields(),
             ...(blocked.length === 0 ? {} : { blocked: blockedWords(blocked), blockedFiles: service.blockedItems().map((item) => ({ ...item, canShow: deps.showFile !== undefined })) }),
             ...(aside.length === 0 ? {} : { setAside: aside.map((each) => ({ ...each, canShow: deps.showFile !== undefined })) })
           }
@@ -488,7 +492,7 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
           return { ok: true }
         }
         default:
-          return undefined
+          return await kept.handle(request)
       }
     }
   }

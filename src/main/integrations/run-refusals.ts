@@ -1,8 +1,8 @@
 // The words of every refusal an install makes after the plan: what the checks of a declaration found, and what stopped
 // the run. Each has a stable code, as the plan's refusals (`./install-refusals.ts`) do.
 import type { StandardCode } from '../../contracts/index.js'
-import type { UnreadHold } from './entry-codec.js'
 import { keptBundle, tooManyRows as tooManyRowsPlanned } from './install-refusals.js'
+import type { KeptBundleKind } from './kept-words.js'
 
 export type RunRefusalCode =
   | 'not-runnable'
@@ -103,8 +103,8 @@ export const nodeNotStopped = (name: string): RunRefusal =>
 export const otherBundle = (origin: string): RunRefusal =>
   refusal('other-bundle', `Update the integrations of ${origin} first: they run another version of its files.`)
 
-export const keptOtherBundle = (origin: string, hold: UnreadHold): RunRefusal =>
-  refusal('other-bundle', keptBundle(origin, hold).words)
+export const keptOtherBundle = (origin: string, kind: KeptBundleKind): RunRefusal =>
+  refusal('other-bundle', keptBundle(origin, kind).words)
 
 export const alreadyAdded = (name: string): RunRefusal =>
   refusal('already-added', `${name} is added already.`)

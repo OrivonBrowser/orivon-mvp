@@ -139,10 +139,19 @@
   .provider-list { display: grid; gap: 8px; padding: 6px 0 2px; }
   .private-switch { font-size: 14px; font-weight: 600; }
   .entry-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+  .entry-actions .entry-remove-warning { flex: 1 1 100%; margin: 0; color: var(--wink-dim); }
   .entry-actions .btn.armed { border-color: var(--wdanger); color: var(--wdanger-text); font-weight: 600; }
 
   /* Health: a card for each integration that is not working. */
   .health-ok { margin-top: 18px; color: var(--wink-dim); font-size: 14px; }
+  .kept-card .card-state { flex-wrap: nowrap; align-items: flex-start; }
+  .kept-card .card-state .dot { margin-top: 7px; }
+  .kept-card .card-words { flex: 1 1 auto; min-width: 0; line-height: 1.45; }
+  .kept-card .card-confirm { margin: 8px 0 0; color: var(--wink-dim); font-size: 13px; line-height: 1.45; }
+  .health-copies { margin-top: 24px; }
+  .health-copies-title { margin: 0 0 6px; font-size: 14px; font-weight: 600; }
+  .health-copies-list { margin: 6px 0 0; padding-left: 18px; font-size: 13px; overflow-wrap: anywhere; }
+  .health-done { margin-top: 18px; color: var(--wink); font-size: 14px; overflow-wrap: anywhere; }
   .health-cards { list-style: none; display: grid; gap: 10px; margin: 18px 0 0; padding: 0; }
   .health-card { display: flex; align-items: flex-start; gap: 12px; padding: 12px 14px; border: 1px solid var(--wborder); border-radius: var(--wradius); background: var(--wpanel); }
   .health-card .row-tile { flex: none; }

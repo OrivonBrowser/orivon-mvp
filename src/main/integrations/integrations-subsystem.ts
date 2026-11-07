@@ -4,8 +4,10 @@
 import { exposeIntegrationsForTests } from '../dev/dev-integrations.js'
 import { publishIntegrations } from '../registry.js'
 import type { Subsystem, SubsystemContext } from '../registry.js'
+import { noteProblem } from '../diagnostics/problem-hook.js'
 import { createIntegrationsService } from './integrations-service.js'
 import type { IntegrationsService } from './integrations-service.js'
+import { KEPT_RECORDS_NOTE } from './kept-words.js'
 import { FOLLOW_INTERVAL_MS, followProfile } from './private-follow.js'
 import { bundledRevocations } from './bundled-revocations.js'
 import { revocationsInForce } from './revocation-store.js'
@@ -25,6 +27,9 @@ export function createIntegrationsSubsystem (make: (ctx: SubsystemContext) => In
       publishIntegrations(ctx, service)
       seedBuiltins(service, builtinEnv(service))
       exposeIntegrationsForTests(service)
+      // Records this version cannot read are kept as the file has them and hold their sites; the report hears of them at the start, and the Health view says which.
+      const kept = service.keptSites()
+      if (kept.length > 0) noteProblem({ area: 'integration', summary: KEPT_RECORDS_NOTE, code: 'grants-kept', detail: `${String(kept.reduce((all, site) => all + site.records, 0))} record(s) of grants.json that this version cannot read are kept for ${String(kept.length)} site(s)` })
       // A private session's copies end when the profile ends the originals; the unref'd timer ends with the process.
       const follow = ctx.privateSession ? followProfile({ userData: ctx.app.getPath('userData'), integrations: service }) : undefined
       if (follow !== undefined) {

@@ -122,10 +122,10 @@ describe('the files of a site that a record past the cap runs from', () => {
     expect(await movesKeptBundle(deps, OTHER_ORIGIN, 'sha256:other')).toBeUndefined()
     const unreadable = profile()
     writeGrants(unreadable, { grants: [{ ...FUTURE_SEARCH, bundleHash: 'sha256:feed' }] })
-    expect(await movesKeptBundle({ ...deps, integrations: { grants: open(unreadable).integrations.grants } }, ORIGIN, 'sha256:other')).toBe('unreadable')
+    expect(await movesKeptBundle({ ...deps, integrations: { grants: open(unreadable).integrations.grants } }, ORIGIN, 'sha256:other')).toBe('named')
     const both = profile()
     writeGrants(both, { grants: [{ ...FUTURE_SEARCH, bundleHash: 'sha256:feed' }, OLD, ...fillers(MAX_ROWS)] })
-    expect(await movesKeptBundle({ ...deps, integrations: { grants: open(both).integrations.grants } }, ORIGIN, 'sha256:other')).toBe('unreadable')
+    expect(await movesKeptBundle({ ...deps, integrations: { grants: open(both).integrations.grants } }, ORIGIN, 'sha256:other')).toBe('named')
   })
 
   it('are not moved by an update either, and the person is told so in the same words', async () => {
