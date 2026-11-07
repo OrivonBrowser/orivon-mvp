@@ -88,6 +88,17 @@ export function formatUnits (value: bigint, decimals: number): string {
   return fraction === '' ? whole : `${whole}.${fraction}`
 }
 
+/**
+ * A ceiling of `decimals` places for a person to read: rounded up, never down, to `digits` significant digits, and never below the whole part, so a
+ * fee of 0.000068959649266112 reads 0.000069 and 12345.68 reads 12346. A ceiling written below what it caps would promise less than the request can
+ * charge, and a value that is not zero never reads as nothing.
+ */
+export function formatCeiling (value: bigint, decimals: number, digits: number): string {
+  const dropped = BigInt(Math.min(decimals, Math.max(0, value.toString().length - digits)))
+  const step = 10n ** dropped
+  return formatUnits((value + step - 1n) / step * step, decimals)
+}
+
 /** An address short enough for a headline. The rows carry the whole address. */
 export function shortAddress (address: string): string {
   return `${address.slice(0, 6)}...${address.slice(-4)}`

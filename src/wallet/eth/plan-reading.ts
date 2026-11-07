@@ -8,7 +8,7 @@ import type { EthTransaction } from '../sign-payloads/eth-transaction.js'
 import { parseChunkCreation, parseCreateFile, ETHFS_FACTORY, ETHFS_FILE_STORE } from './decoders/ethfs.js'
 import { clip, shortAddress } from './eth-facts.js'
 import type { FactRow } from './eth-facts.js'
-import { chainName, chargesDataFee, nativeAmount } from './eth-known.js'
+import { chainName, chargesDataFee, nativeAmount, nativeFee } from './eth-known.js'
 import { readEthPayload } from './eth-decoder.js'
 
 /** A network fee at or above this many wei (0.1 of the coin) is called out. */
@@ -120,7 +120,7 @@ export function readEthPlan (payloads: readonly Uint8Array[], from: string): Pla
   if (value > 0n) rows.push({ label: 'Amount', value: nativeAmount(first.chainId, value) })
   // On a rollup the data of every transaction is charged apart from its gas, and grows with the data and with Ethereum's own fee, so the bound is of the gas alone and the sheet says what it leaves out.
   const dataFee = chargesDataFee(first.chainId)
-  rows.push({ label: 'Fee', value: `up to ${nativeAmount(first.chainId, fee)} in all${dataFee ? ' for gas' : ''}` })
+  rows.push({ label: 'Fee', value: `up to ${nativeFee(first.chainId, fee)} in all${dataFee ? ' for gas' : ''}` })
   if (dataFee) rows.push({ label: 'Data fee', value: 'Extra: this network charges for the data these carry on top of the fee above, and the sheet cannot say how much' })
   rows.push({ label: 'Nonces', value: count === 1 ? first.nonce.toString() : `${first.nonce.toString()} to ${lastNonce.toString()}` })
   if (allEthfs) rows.push({ label: 'Kept', value: 'Public and for ever: anyone can read it and it cannot be removed' })
