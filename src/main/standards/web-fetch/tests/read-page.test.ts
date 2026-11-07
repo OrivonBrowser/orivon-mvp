@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ConnectedInside } from '../connection-watch.js'
+import { ConnectedInside, ProxyInside } from '../connection-watch.js'
 import { MAX_PAGE_BYTES, MAX_PAGE_TEXT, MAX_REDIRECTS } from '../limits.js'
 import { LONE_SURROGATE } from '../page-text.js'
 import { PageFailure, readPage } from '../read-page.js'
@@ -98,6 +98,15 @@ describe('reading a page', () => {
     web.serve(PAGE, new ConnectedInside('unobserved'))
     expect(await failureOf(web, PAGE)).toMatchObject({ code: 'unavailable', outcome: 'unobserved' })
     expect(web.sent).toHaveLength(2)
+  })
+
+  it('answers unavailable, with the outcome the record keeps, when the proxy the request would leave by is inside, and a redirect leaves by the proxy of its own address', async () => {
+    const web = fakeWeb()
+    web.serve(PAGE, new ProxyInside())
+    expect(await failureOf(web, PAGE)).toMatchObject({ code: 'unavailable', outcome: 'proxy', origin: 'https://pages.example' })
+    web.serve(PAGE, { status: 302, headers: { location: 'https://elsewhere.example/x' } })
+    web.serve('https://elsewhere.example/x', new ProxyInside())
+    expect(await failureOf(web, PAGE)).toMatchObject({ code: 'unavailable', outcome: 'proxy', origin: 'https://elsewhere.example' })
   })
 
   it('stops at a redirect whose next website answered from inside, and goes no further', async () => {
