@@ -50,7 +50,8 @@ this name to the verifier" and "a resolver serves this name" stopped being one f
   connection that was already open when the claim was made (a WebSocket, a stream), and a request already past the guard,
   are not ended: the claim ends none. The loopback front answers
   `403` to a `CONNECT` or a forwarded request for a claimed host, so no tunnel carries one. The verifier host claims the
-  namespaces main sends it, and its URL fence refuses a claimed host as a mapped one.
+  namespaces of the resolvers main tells it of (the rows that are on), and its URL fence refuses a claimed host as a mapped one;
+  a pending namespace whose rows are all off is known to main alone.
 
 ## Context
 
