@@ -23,6 +23,7 @@ import { MNEMONIC_ACCOUNT_ID } from '../builtins.js'
 import { createWalletProviders } from '../code-providers.js'
 import { createMnemonicAccount } from '../mnemonic-account.js'
 import { createNeedsSetupNotice } from '../needs-setup-notice.js'
+import type { NameChangeBook } from '../name-change-book.js'
 import { createNetReads } from '../net-reads.js'
 import type { SignFlowDeps } from '../sign-flow.js'
 import { createTriageStore } from '../triage-store.js'
@@ -73,7 +74,7 @@ export interface CallOptions {
   readonly deadlineMs?: number
 }
 
-export async function walletFixture () {
+export async function walletFixture (extra: { readonly nameChanges?: NameChangeBook } = {}) {
   const made = make()
   const created = await made.keystore.importPhrase({ phrase: PHRASE_A, label: 'Main account' })
   if (!created.ok) throw new Error(created.reason)
@@ -172,7 +173,8 @@ export async function walletFixture () {
       }
     }),
     reads: createNetReads({ callInternal: (...call) => router.callInternal(...call), now: Date.now, routedApp: () => false }),
-    flow
+    flow,
+    ...extra
   })
   const byCode = (code: string): CodeProvider[] => [...wallet, ethNet, btcNet].filter((provider) => provider.codes.includes(code))
   holder.table = { providersFor: byCode, coreFor: () => [] }

@@ -22,6 +22,7 @@ import { readDumpBase64 } from './dump-files.js'
 import { integrationScoreReadings } from './integration-score-hook.js'
 import { logReadReading } from './log-read-hook.js'
 import { loadReadings } from './load-hook.js'
+import { nameChangeReading } from './name-change-hook.js'
 import { networkReadings } from './network-hook.js'
 import { modelReadings } from './model-hook.js'
 import { webFetchReading } from './web-fetch-hook.js'
@@ -122,7 +123,8 @@ async function readFacts (services: ShellServices, ctx: SubsystemContext): Promi
       aiAgent: agentReading(),
       settings: reportedSettings((key) => services.settings.get(key)),
       ownServers: reportedOwnServers((key) => services.settings.get(key)),
-      logReads: logReadReading()
+      logReads: logReadReading(),
+      nameChanges: nameChangeReading()
     },
     networks: networkReadings(),
     integrationScores: integrationScoreReadings(),

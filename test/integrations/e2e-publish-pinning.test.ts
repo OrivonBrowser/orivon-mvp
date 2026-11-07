@@ -1,7 +1,8 @@
 // A site published from the browser is kept at the pinning service the person connected, and the page is told how far that got: a page granted `publish`
 // keeps a folder and announces it, the person's yes covers the service as well and the sheet names it, and only then is the service asked to keep the
 // folder. `published()` says queued, pinning or pinned for it, and says pinned only once the service's own answer and its gateway both name the folder.
-// A service that answers about another content id never reads pinned. Stopping the announce and deleting the site ask the service to let the folder go.
+// A service that answers about another content id never reads pinned. Stopping the announce and deleting the site ask the service to let the folder go,
+// unless another site still keeps or announces the same folder, which is one copy at the service: that copy stays while it is relied on, and goes with the last.
 // Nothing is asked of the service before the announce, on Not now, or with no service connected.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-publish-pinning.test.ts
@@ -16,8 +17,8 @@ import { startFixturePinningService } from '../apps/pinning-service/service.mjs'
 import { runCommand } from '../support/auth-support.js'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { answerQuestion, noNativeDialogs, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
-import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
-import { waitFor } from '../support/smoke-helpers.mjs'
+import { launchShell, QA_TEST_TIMEOUT_MS, visit } from '../support/qa-helpers.js'
+import { activeTabInfo, waitFor } from '../support/smoke-helpers.mjs'
 import { activeTabId, closeSiteTab, deleteButton } from '../support/web3site-data-support.js'
 import { openWeb3site } from '../support/web3sites-support.js'
 import { openSettings } from '../support/web3sites-kept-support.js'
@@ -76,6 +77,8 @@ async function leaveSettings (): Promise<void> {
 async function connectService (): Promise<void> {
   const page = await openSettings(app, chrome, '/pinning')
   await page.waitForSelector('#pinning-connect')
+  // The rail draws an icon beside Swarm storage and the pinning service, as it does beside every other entry.
+  for (const entry of ['Swarm storage', 'Pinning service']) expect(await page.locator('.nav-item', { hasText: entry }).locator('svg.icon').count(), entry).toBe(1)
   await page.fill('#pinning-url', service.url)
   await page.fill('#pinning-gateway-url', service.url)
   await page.fill('#pinning-token', service.token)
@@ -147,6 +150,35 @@ async function until (site: AppServer, view: Page, cid: string, wanted: string):
   expect(reached, `the pin never read ${wanted}: ${JSON.stringify(seen)}`).toBe(true)
   return seen
 }
+
+/** What the report says of the requests to let a folder go, by outcome: counts only; the tab the report opened in is closed again. */
+async function releaseCounts (): Promise<Record<string, number>> {
+  const open = (): Page[] => app.windows().filter((window) => window.url().startsWith('orivon://report') && !window.isClosed())
+  await runCommand(chrome, 'report.open')
+  expect(await waitFor(() => open().length > 0)).toBe(true)
+  const page = open()[0] as Page
+  const tab = (await activeTabInfo(chrome)).activeId as string
+  await page.waitForSelector('#report-preview', { state: 'attached' })
+  let text = ''
+  expect(await waitFor(async () => { text = await page.locator('#report-preview').textContent() ?? ''; return text.includes('"pinning"') }), text.slice(0, 300)).toBe(true)
+  await chrome.evaluate((id) => { (window as unknown as { orivonShell: { closeTab: (id: string) => void } }).orivonShell.closeTab(id) }, tab)
+  expect(await waitFor(() => open().length === 0)).toBe(true)
+  const releases = (JSON.parse(text) as { diagnostics: { publishing: { pinning: { releases: Record<string, number> } } } }).diagnostics.publishing.pinning.releases
+  expect(Object.values(releases).every((count) => Number.isInteger(count))).toBe(true)
+  return releases
+}
+
+/** Deletes the Web3site row named `title` from the Settings page, arming the button and pressing it again, and waits until the row is gone. */
+async function deleteWeb3site (page: Page, title: string): Promise<void> {
+  const row = await openWeb3site(page, title)
+  await row.locator('.w3s-actions').waitFor()
+  await deleteButton(row).click()
+  await waitFor(async () => (await deleteButton(row).textContent()) === ARMED)
+  await deleteButton(row).click()
+  expect(await waitFor(async () => await page.locator('li.w3s-site', { hasText: title }).count() === 0, 30_000)).toBe(true)
+}
+
+const deletes = (): number => service.requests.filter((request) => request.method === 'DELETE').length
 
 const posts = (): Array<{ cid: string, origins?: string[] }> => service.requests.filter((request) => request.method === 'POST').map((request) => JSON.parse(request.body) as { cid: string, origins?: string[] })
 
@@ -302,6 +334,115 @@ it('[app:ipfs-code-published-pin-at-service] asks the service to let a folder go
   expect(await waitFor(async () => await page.locator('li.w3s-site', { hasText: 'Behaviour pin-delete' }).count() === 0, 30_000)).toBe(true)
   expect(service.held().some((pin) => pin.cid === second)).toBe(false)
   expect(service.held().map((pin) => pin.cid)).toContain(byHand)
+  await leaveSettings()
+  expect(await noNativeDialogs(app)).toEqual([])
+}, QA_TEST_TIMEOUT_MS)
+
+it('[app:ipfs-code-published-pin-at-service] keeps the copy at the service while another site still keeps or announces the same folder, and a site that never kept it cannot make the service let go of it', async () => {
+  const SHARED = { 'index.html': '<!doctype html><title>two sites, one folder</title>' }
+  const one = await newSite('pin-shared-a')
+  const cid = await keeps(one.site, one.view, SHARED)
+  await callAnswering(one.site, one.view, 'provide', [cid], 'Publish')
+  await until(one.site, one.view, cid, 'pinned')
+  const two = await newSite('pin-shared-b')
+  expect(await keeps(two.site, two.view, SHARED)).toBe(cid)
+  await callAnswering(two.site, two.view, 'provide', [cid], 'Publish')
+  await until(two.site, two.view, cid, 'pinned')
+  // One folder is one copy at the service, however many sites published it.
+  expect(posts().filter((post) => post.cid === cid)).toHaveLength(1)
+  expect(service.held().filter((pin) => pin.cid === cid)).toHaveLength(1)
+
+  // A site that never kept the folder is told it announced nothing, and the service is not asked.
+  const stranger = await newSite('pin-shared-c')
+  const before = deletes()
+  const counted = (await releaseCounts())['kept-for-another'] ?? 0
+  expect(await callOnce(stranger.site, stranger.view, 'unprovide', [cid])).toEqual({ ok: true, value: false })
+
+  // The first site stops announcing it: the second still does, so the copy stays and the report counts it, by number.
+  const viewOne = await visit(app, chrome, `${one.site.origin}/`)
+  expect(await callOnce(one.site, viewOne, 'unprovide', [cid])).toEqual({ ok: true, value: true })
+  expect(await waitFor(async () => ((await releaseCounts())['kept-for-another'] ?? 0) >= counted + 1, 20_000)).toBe(true)
+  // The stranger's call counted nothing: a release it caused would have been counted as well, a moment after.
+  await new Promise((resolve) => setTimeout(resolve, 2_000))
+  expect((await releaseCounts())['kept-for-another'] ?? 0).toBe(counted + 1)
+  expect(deletes()).toBe(before)
+  expect(service.held().map((pin) => pin.cid)).toContain(cid)
+  // The second site still reads it pinned, and is not told a thing about the first.
+  const viewTwo = await visit(app, chrome, `${two.site.origin}/`)
+  expect(await pinOf(two.site, viewTwo, cid)).toEqual({ state: 'pinned' })
+  expect(await noNativeDialogs(app)).toEqual([])
+}, QA_TEST_TIMEOUT_MS)
+
+it('[app:ipfs-code-published-pin-at-service] keeps the copy when one of two sites that published the same folder is deleted, and lets go of it when the other is', async () => {
+  const SHARED = { 'index.html': '<!doctype html><title>two deleted sites, one folder</title>' }
+  const gone = await newSite('pin-del-a')
+  const cid = await keeps(gone.site, gone.view, SHARED)
+  await callAnswering(gone.site, gone.view, 'provide', [cid], 'Publish')
+  await until(gone.site, gone.view, cid, 'pinned')
+  const last = await newSite('pin-del-b')
+  expect(await keeps(last.site, last.view, SHARED)).toBe(cid)
+  await callAnswering(last.site, last.view, 'provide', [cid], 'Publish')
+  await until(last.site, last.view, cid, 'pinned')
+  const before = deletes()
+  const counted = (await releaseCounts())['kept-for-another'] ?? 0
+
+  // The first site is deleted: its tab is the second's now, so it has none open. The copy stays for the second.
+  const page = await openSettings(app, chrome, '/apps')
+  const first = await openWeb3site(page, 'Behaviour pin-del-a')
+  await first.locator('.w3s-actions').waitFor()
+  await deleteButton(first).click()
+  await waitFor(async () => (await deleteButton(first).textContent()) === ARMED)
+  await deleteButton(first).click()
+  expect(await waitFor(async () => await page.locator('li.w3s-site', { hasText: 'Behaviour pin-del-a' }).count() === 0, 30_000)).toBe(true)
+  expect(deletes()).toBe(before)
+  expect(service.held().map((pin) => pin.cid)).toContain(cid)
+  await leaveSettings()
+  expect(((await releaseCounts())['kept-for-another'] ?? 0)).toBe(counted + 1)
+
+  // The second site is deleted: no other site keeps the folder, so the service is asked to let go of it.
+  const tab = await activeTabId(chrome)
+  await runCommand(chrome, 'tab.new')
+  await closeSiteTab(app, chrome, tab, last.site.origin)
+  const again = await openSettings(app, chrome, '/apps')
+  const second = await openWeb3site(again, 'Behaviour pin-del-b')
+  await second.locator('.w3s-actions').waitFor()
+  await deleteButton(second).click()
+  await waitFor(async () => (await deleteButton(second).textContent()) === ARMED)
+  await deleteButton(second).click()
+  expect(await waitFor(async () => await again.locator('li.w3s-site', { hasText: 'Behaviour pin-del-b' }).count() === 0, 30_000)).toBe(true)
+  expect(service.held().some((pin) => pin.cid === cid)).toBe(false)
+  expect(deletes()).toBe(before + 1)
+  await leaveSettings()
+  expect(await noNativeDialogs(app)).toEqual([])
+}, QA_TEST_TIMEOUT_MS)
+
+it('[app:ipfs-code-published-pin-at-service] keeps the copy while another site only keeps the same folder without announcing it, and lets go of it when that site is deleted', async () => {
+  const SHARED = { 'index.html': '<!doctype html><title>one announces, one only keeps</title>' }
+  const announcing = await newSite('pin-hold-a')
+  const cid = await keeps(announcing.site, announcing.view, SHARED)
+  await callAnswering(announcing.site, announcing.view, 'provide', [cid], 'Publish')
+  await until(announcing.site, announcing.view, cid, 'pinned')
+  const holder = await newSite('pin-hold-b')
+  expect(await keeps(holder.site, holder.view, SHARED)).toBe(cid)
+  const before = deletes()
+  const counted = (await releaseCounts())['kept-for-another'] ?? 0
+
+  // The announcing site is deleted: the other still pins the folder in the node, so the copy at the service stays for it.
+  const page = await openSettings(app, chrome, '/apps')
+  await deleteWeb3site(page, 'Behaviour pin-hold-a')
+  expect(deletes()).toBe(before)
+  expect(service.held().map((pin) => pin.cid)).toContain(cid)
+  await leaveSettings()
+  expect((await releaseCounts())['kept-for-another'] ?? 0).toBe(counted + 1)
+
+  // The site that only kept it is deleted: nothing else keeps the folder, so the service is asked to let go of it.
+  const tab = await activeTabId(chrome)
+  await runCommand(chrome, 'tab.new')
+  await closeSiteTab(app, chrome, tab, holder.site.origin)
+  const again = await openSettings(app, chrome, '/apps')
+  await deleteWeb3site(again, 'Behaviour pin-hold-b')
+  expect(service.held().some((pin) => pin.cid === cid)).toBe(false)
+  expect(deletes()).toBe(before + 1)
   await leaveSettings()
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS)

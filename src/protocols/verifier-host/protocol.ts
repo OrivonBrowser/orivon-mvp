@@ -56,6 +56,8 @@ export const MAX_CODE_READ_BYTES = 4 * 1024 * 1024
 export const MAX_CONTENT_TYPE = 128
 /** The most partition keys one `swarm-forget` names: a partition has a key for the direct route and one for each tunnel. */
 export const MAX_FORGET_SITES = 256
+/** The longest host name a request names: a DNS name is at most 253 characters. */
+export const MAX_HOST_CHARS = 253
 /** What a name's records answer may hold: the records, the longest value and protocol, and the longest name of the node that answered. */
 export const MAX_NAME_RECORDS = 16
 export const MAX_NAME_RECORD_VALUE = 2048
@@ -385,6 +387,8 @@ export type HostRequest =
   | { readonly kind: 'swarm-get', readonly reference: string, readonly path?: string, readonly partition: string, readonly route?: TunnelRoute, readonly maxBytes: number }
   /** Deletes the Swarm chunks and followed feed updates the host keeps on disk under the partition keys `sites` (at most `MAX_FORGET_SITES`; `chunkStoreKeys` makes them): a Delete of a site. Answered once the rows are gone. */
   | { readonly kind: 'swarm-forget', readonly sites: readonly string[] }
+  /** Drops every mount of the name `host` the host keeps, in each partition and route, so the next request for it proves the name again: after the person's own change of where it points. Answered with how many mounts were kept. */
+  | { readonly kind: 'name-forget', readonly host: string }
   /** A read of Ethereum a page asked for, answered by the light client of the route, or `eth_sendRawTransaction`, sent once to one execution server of that route and never retried (`light-client/single-send.ts`). `ccipRead` false: an `eth_call` that needs an offchain lookup answers its revert data instead of following it. `network`: absent is mainnet; a test network is answered by its own light client, and only while test networks are on, and `gnosis` by Gnosis Chain's. */
   | { readonly kind: 'eth-rpc', readonly method: string, readonly params: readonly unknown[], readonly route?: TunnelRoute, readonly ccipRead?: boolean, readonly network?: LightClientNetwork, readonly deadlineMs?: number }
   /** The records of a top-level-domain name (`vitalik.eth`) a page asked for, read the way a load of the name reads them and never more: a name's resolver and its records, not an Ethereum call a page chooses. */
@@ -412,6 +416,8 @@ export interface HostReplies {
   'swarm-get': CodeReply<{ readonly bytes: Uint8Array }>
   /** `removed`: the chunk rows deleted. */
   'swarm-forget': { readonly removed: number }
+  /** `forgotten`: the mounts dropped. */
+  'name-forget': { readonly forgotten: number }
   'name-records': CodeReply<NameRecordsAnswer>
   'name-owner': CodeReply<NameOwnerAnswer>
   'dnslink-values': CodeReply<DnslinkValuesAnswer>

@@ -8,6 +8,8 @@ import { parseUnsignedTransaction, type EthTransaction } from '../sign-payloads/
 import { readTypedData } from '../sign-payloads/eth-typed-data.js'
 import { readKnownCall, selectorOf } from './eth-calldata.js'
 import { readEthfsCall } from './decoders/ethfs.js'
+import { readNameRecordCall } from './decoders/ens-resolver.js'
+import type { NameChangeContext } from './decoders/ens-resolver.js'
 import { readThorchainRouterCall } from './decoders/thorchain-router.js'
 import { readUniversalRouterCall } from './decoders/universal-router.js'
 import { clip, factsLine, MAX_SIGN_IN_LINE, shortAddress } from './eth-facts.js'
@@ -15,6 +17,11 @@ import type { EthReading, FactRow } from './eth-facts.js'
 import { chainName, nativeAmount } from './eth-known.js'
 import { parseSignIn, signInReading } from './eth-siwe.js'
 import { typedDataReading } from './eth-typed-facts.js'
+
+/** What only the wallet knows about the request in hand. Each part is used only when the payload proves it fits. */
+export interface EthDecoderContext {
+  readonly nameChange?: NameChangeContext
+}
 
 const MAX_TEXT_SHOWN = 200
 const MAX_BYTES_SHOWN = 32
@@ -39,7 +46,7 @@ function transactionRows (tx: EthTransaction, to: string | null): FactRow[] {
   return rows
 }
 
-function transactionReading (tx: EthTransaction): EthReading {
+function transactionReading (tx: EthTransaction, context: EthDecoderContext): EthReading {
   const to = tx.to === null ? null : toChecksumAddress(tx.to)
   const rows = transactionRows(tx, to)
   const warnings = tx.gasLimit * tx.maxFeePerGas >= HIGH_FEE ? ['The network fee is very high'] : []
@@ -50,6 +57,8 @@ function transactionReading (tx: EthTransaction): EthReading {
   if (tx.data.length === 0) {
     return { kind: 'transfer', headline: `Send ${nativeAmount(tx.chainId, tx.value)} to ${shortAddress(to)}`, rows, warnings, ...chain }
   }
+  const renamed = readNameRecordCall(to, tx.chainId, tx.data, tx.value, feeRow(tx), context.nameChange)
+  if (renamed !== null) return { ...renamed, warnings: [...renamed.warnings, ...warnings], ...chain }
   const routed = ROUTER_READERS.reduce<EthReading | null>((found, read) => found ?? read(to, tx.chainId, tx.data, tx.value), null)
   if (routed !== null) return { ...routed, rows: [...routed.rows, feeRow(tx)], warnings: [...routed.warnings, ...warnings], ...chain }
   const call = readKnownCall(to, tx.chainId, tx.data)
@@ -91,12 +100,12 @@ function messageReading (message: Uint8Array): EthReading | null {
 }
 
 /** The facts of `payload`, or null when it is not a payload of the ETH_0_1 Crypto. */
-export function readEthPayload (payload: Uint8Array): EthReading | null {
+export function readEthPayload (payload: Uint8Array, context: EthDecoderContext = {}): EthReading | null {
   const body = payload.subarray(1)
   switch (payload[0]) {
     case ETH_PAYLOAD_TAGS['eth-transaction']: {
       const tx = parseUnsignedTransaction(body)
-      return tx === null ? null : transactionReading(tx)
+      return tx === null ? null : transactionReading(tx, context)
     }
     case ETH_PAYLOAD_TAGS['eth-personal-message']:
       return messageReading(body)
@@ -109,8 +118,13 @@ export function readEthPayload (payload: Uint8Array): EthReading | null {
   }
 }
 
-/** The decoder registered as `eth-0-1`: one line of facts, or null for a payload that cannot be read. */
-export function decodeEth (payload: Uint8Array): string | null {
-  const reading = readEthPayload(payload)
-  return reading === null ? null : reading.kind === 'sign-in' ? factsLine(reading, MAX_SIGN_IN_LINE) : factsLine(reading)
+/** The decoder of `eth-0-1` for one request, with what the wallet knows about it: one line of facts, or null for a payload that cannot be read. */
+export function createEthDecoder (context: EthDecoderContext): (payload: Uint8Array) => string | null {
+  return (payload) => {
+    const reading = readEthPayload(payload, context)
+    return reading === null ? null : reading.kind === 'sign-in' ? factsLine(reading, MAX_SIGN_IN_LINE) : factsLine(reading)
+  }
 }
+
+/** The decoder registered as `eth-0-1`, for a request the wallet knows nothing more about. */
+export const decodeEth = createEthDecoder({})

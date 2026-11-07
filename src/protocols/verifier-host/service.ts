@@ -18,7 +18,7 @@ import { createEthNodes } from './eth-nodes.js'
 import { startTunnelProtocols } from './tunnel-protocols.js'
 import { NodeLinks } from './node-link.js'
 import { SourceConsent } from './gateway-consent.js'
-import { ETH_TEST_NETWORKS, MAX_FORGET_SITES, MAX_LOAD_ROWS } from './protocol.js'
+import { ETH_TEST_NETWORKS, MAX_FORGET_SITES, MAX_HOST_CHARS, MAX_LOAD_ROWS } from './protocol.js'
 import type { EthProviderEntry, FetchRoute, FromHost, HostLoadChoice, LoadChoice, NameResolverEntry, NodeNotice, HostConfig, HostReplies, HostRequest, LightClientConfig, LightClientState, SiteProvenance, ToHost, TunnelRoute } from './protocol.js'
 import { createVerifierServer } from './serve/server.js'
 import type { CheckpointRenewal, ClientLane } from './light-client/light-client.js'
@@ -250,6 +250,10 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
       case 'swarm-forget':
         if (request.sites.length > MAX_FORGET_SITES) throw new Error(`more than ${String(MAX_FORGET_SITES)} partitions to forget at once`)
         return { removed: stores.swarmChunks?.forget(request.sites) ?? 0 }
+      case 'name-forget': {
+        if (typeof request.host !== 'string' || request.host.length === 0 || request.host.length > MAX_HOST_CHARS) throw new Error('not a host name')
+        return { forgotten: everySites.reduce((total, kept) => total + kept.sites.forgetHost(request.host), 0) }
+      }
       case 'ipfs-add': return await ipfsAdd(request, keep, cancelled)
       case 'ipfs-import': return await ipfsImport(request, keep, cancelled)
       case 'ipfs-pin': return await ipfsPin(request, keep, cancelled)

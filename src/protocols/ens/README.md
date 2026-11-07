@@ -5,7 +5,7 @@ domain), and the `NameResolver` ([`../resolution/`](../resolution/)) for it: a h
 against ENSIP-15 normalisation, the name's contenthash read through ENS's Universal Resolver with
 CCIP-Read on, and the contenthash decoded (ENSIP-7) into an IPFS CID, a Swarm reference, an IPNS key, a DNSLink
 domain, an Arweave id, an EthFS file (a contenthash that starts with the bytes of `eth://`, followed by the text of the
-address; any other `eth://` prefix is refused as malformed), or a kind this build does not load. The name's text records are read with it: the
+address; any other `eth://` prefix is refused as malformed), or a kind this build does not load. [`contenthash-encode.ts`](contenthash-encode.ts) writes the other way: an `ipfs://`, `ipns://` (a key, never a DNS name) or `bzz://` address, with no path, as the bytes a resolver stores, and spells a stored value as one of the three. The name's text records are read with it: the
 `content.*` keys and ENSIP-5's `url`, spelled in one place ([`record-keys.ts`](record-keys.ts)) and parsed by
 [`text-records.ts`](text-records.ts).
 
@@ -49,6 +49,8 @@ record"; [`resolver.ts`](resolver.ts) tells a proven absence (`not-found`) from 
 gateway or resolver (`unavailable`).
 
 **[`owner.ts`](owner.ts) reads who controls a name at the one block the light client has verified.** The registry's `owner(namehash)`, and, when that is the NameWrapper, the wrapper's `ownerOf(uint256)`, since a wrapped name keeps the wrapper as its registry owner when it is sold; the nodes are tried in the person's order as the name's records are, and a node that does not answer passes the name on while an answer about the name, or a failed proof, ends it. A name nobody owns is `not-found`, never an empty owner.
+
+**[`manager.ts`](manager.ts) judges whether an account may change where a name points, and builds the change.** It owns no connection: the caller hands it a `ChainRead`, one call at the newest verified block, and it reads the registry's owner (the wrapper's for a wrapped name), the registry's resolver and the resolver's contenthash, then runs `setContenthash` against the resolver as the account without sending it. Approvals differ between resolvers, so the resolver's own answer to that call is what tells an approved manager from a stranger; a resolver that refuses the owner's change is `unjudged`, with words (`manager-words.ts`: three fixed sentences, which the router passes on to the page), and never a guess. A name nobody owns, or an account that is neither the owner nor accepted, is `not-manager`; the owner of a name with no resolver gets `no-resolver`; a resolver that does not give the contenthash it holds is `unjudged`, because the old value is what the person reads before signing.
 
 **The contenthash and the text records are one call, at one block.** [`resolver.ts`](resolver.ts) asks the Universal
 Resolver for a `multicall` of the contenthash and every key of `RECORD_KEYS`, on the client pinned to the proven block, so

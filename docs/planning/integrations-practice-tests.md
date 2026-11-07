@@ -6686,9 +6686,9 @@ PT-S11-19b-1  A kept folder is announced to the real network only after the scan
   Check:     That a site holding the read, store, preview and publish groups of IPFS_0_2 which imports a folder and calls provide gets nothing announced until the sheet is answered Publish, that a second computer which only reads the public network then fetches the folder by its CID, and that Not now, a secret in the folder and an empty relay setting each leave it unfetchable
   Why here:  The e2e spec announces to a fixture node and shares a fixture network with a second fixture node, because this repository's tests publish to no network. Only a node build that carries the publish feature, a real circuit relay and a real second node show that the sheet's answer is what lets the node announce, that the announce reaches peers, and that the relay setting is what the node was started with
   Setup:     The IPFS node build with the provide and ipns features (see PT-S11-19a-1) pinned in the manifest of a test build of this branch, so that it advertises publish; a fresh profile on Linux, Windows and macOS; a circuit relay v2 on a public address with TCP and its multiaddr ending in /p2p/<relay id>, written into Settings under Web3 as the publishing relay; a bare site on a loopback address that holds the read, store, preview and publish groups; a second computer, or a second node on another network, running ipfs with no relay setting of its own; a folder of a few files with nothing in it that the scan blocks, and one with a made-up key of a known shape in a file
-  Steps:     1. From the site import the clean folder, call published, then provide with its CID, and leave the sheet open. 2. On the second computer ask for the CID; write down the answer. 3. Press the link on the sheet, read the preview, return to the site's tab and answer Publish. 4. On the second computer ask for the CID again, and note the seconds from the answer to the first byte. 5. Call published again. 6. Call unprovide, then provide again, and answer Not now. 7. Import the folder with the key, call provide, and answer Publish anyway on the scan's sheet; then import it again without that file and call provide. 8. Clear the relay in Settings, call provide and keyCreate, and read published
-  Expected:  Step 1: the sheet names the site, the folder in its short form and that it cannot be taken back; published lists the folder as held on this computer and not announced, with relay set. Step 2: not found, while the sheet is up. Step 3: a tab that says Preview opens with the folder and the sheet is still waiting when the site's tab is in front again; after Publish the call returns ok with the blocks and bytes. Step 4: the folder is fetched, within a minute. Step 5: announced yes. Step 6: unprovide returns true and the second computer can no longer find it after the records expire; the new call raises a new sheet and Not now returns declined with nothing announced. Step 7: the scan's sheet comes first and no second sheet follows a Publish anyway; the second import has no key and raises the yes sheet only. Step 8: both calls are unavailable with no sheet, published says relay none and the report states relay not set, and the node's listening sockets are loopback only
-  Failure:   A folder found on the second computer before step 3 is answered: the announce does not wait for the yes, which is the whole design failing. A second sheet after Publish anyway, or no sheet for the clean folder: the yes and the scan are not tied as written. A node that listens on a public address: it was started to be reachable instead of reached through the relay. A relay setting that does not reach the node: the node was not restarted with its new arguments
+  Steps:     1. From the site import the clean folder, call published, then provide with its CID, and leave the sheet open. 2. On the second computer ask for the CID; write down the answer. 3. Press the link on the sheet, read the preview, return to the site's tab and answer Publish. 4. On the second computer ask for the CID again, and note the seconds from the answer to the first byte. 5. Call published again. 6. Call unprovide, then provide again, and answer Not now. 7. Import the folder with the key, call provide, answer Publish anyway on the scan's sheet, read the sheet that follows and answer Publish; then import it again without that file and call provide. 8. Clear the relay in Settings, call provide and keyCreate, and read published
+  Expected:  Step 1: the sheet names the site, the folder in its short form and that it cannot be taken back; published lists the folder as held on this computer and not announced, with relay set. Step 2: not found, while the sheet is up. Step 3: a tab that says Preview opens with the folder and the sheet is still waiting when the site's tab is in front again; after Publish the call returns ok with the blocks and bytes. Step 4: the folder is fetched, within a minute. Step 5: announced yes. Step 6: unprovide returns true and the second computer can no longer find it after the records expire; the new call raises a new sheet and Not now returns declined with nothing announced. Step 7: the scan's sheet comes first and the yes sheet follows a Publish anyway, with nothing announced until Publish on it; the second import has no key and raises the yes sheet only. Step 8: both calls are unavailable with no sheet, published says relay none and the report states relay not set, and the node's listening sockets are loopback only
+  Failure:   A folder found on the second computer before step 3 is answered: the announce does not wait for the yes, which is the whole design failing. No yes sheet after Publish anyway, or no sheet for the clean folder: the yes and the scan are not tied as written. A node that listens on a public address: it was started to be reachable instead of reached through the relay. A relay setting that does not reach the node: the node was not restarted with its new arguments
   Evidence:  The sheet and the preview tab on each system, the second computer's answer at each step with its time, the values the site was returned, the node's listening sockets, and the report preview lines for these calls
   Status:    open
 
@@ -8647,7 +8647,7 @@ PT-S11-19c-10  The scan's answer for a folder is asked again after a Delete of t
   Check:     That a folder that was scanned and answered Publish anyway (a folder with a finding) is checked and asked about again when the same site, added again after a Delete, offers the same bytes, and again after cached data is cleared; and that a folder answered once is not asked twice while nothing was deleted or cleared
   Why here:  The unit tests check the answer book against a count of retirements and a call that forgets it. Only the real flow shows that the sheet appears a second time and that nothing the person answered before the Delete is silently honoured
   Setup:     As PT-S11-19b-1, with a folder that has one finding the scan blocks (a file holding a sample secret of a known shape), for which the sheet offers Publish anyway; the site on a loopback origin with the publish group
-  Steps:     1. Import the folder, call provide with its CID, read the check's sheet, press Publish anyway twice, and note that the call returns. 2. Call provide with the same CID again. 3. Delete the site (all rows unticked) and add it again. 4. Import the same folder and call provide with the same CID. 5. Press Publish anyway twice. 6. Clear cached data (Cached files), import the same folder, call provide with the CID. 7. Read orivon://report
+  Steps:     1. Import the folder, call provide with its CID, read the check's sheet, press Publish anyway twice, answer Publish on the sheet that follows, and note that the call returns. 2. Call provide with the same CID again. 3. Delete the site (all rows unticked) and add it again. 4. Import the same folder and call provide with the same CID. 5. Press Publish anyway twice, and answer Publish on the sheet that follows. 6. Clear cached data (Cached files), import the same folder, call provide with the CID. 7. Read orivon://report
   Expected:  Step 2: no sheet, the call returns at once. Step 4: the check's sheet appears again with the same finding. Step 6: the sheet appears again. Step 7: the report counts one scan more than the number of times a sheet was shown, the sheet's answers by kind, and the Deletes done, with no path, finding text or CID
   Failure:   No sheet at step 4 or 6: an answer given before a Delete or a clear was honoured for bytes the person has not seen since. A sheet at step 2: the answer is not kept at all, which makes the check unusable
   Evidence:  The sheet at each step and the report's counts, on one system
@@ -9164,5 +9164,94 @@ PT-IXF-25-1  A row that needs setup reads its whole reason, and a Uses line read
   Expected:  Step 1: EthFS reads "Needs setup: no Ethereum node" and Helios reads "Needs setup: Turned off for this run", each in full, on two lines in the status column, with the orange dot level with the first line, the switch and the menu in line with the name. Step 2: each Uses line reads whole, wrapped onto as many lines as it needs, the words up to "nothing answers it" in amber. Step 3: the status of each row takes a line of its own under the name, whole, and the switch and the menu stay in the row. Step 4: the same, with the words readable.
   Failure:   A status or a Uses line that ends in "..." or loses its last words: the reason is still cut. A switch or a menu button outside its row's box, or a dot that sits against the last line of a reason.
   Evidence:  A screenshot of Network nodes and of Payments in the wide and the narrow window on each system
+  Status:    open
+````
+### S11-20b Two sites that published one folder share one copy at the pinning service, the announce sheet follows Publish anyway, and the Settings rail draws every entry
+
+````
+PT-S11-20b-1  Two sites that published the same folder leave one copy at a real pinning service, which stays until the last of them is deleted
+  Added:     2026-11-07, S11-20b, branch wip/int-S11-20b
+  Check:     That a folder two sites published (one content id) is one pin at the real service, that deleting one site or stopping its announce leaves the pin, that deleting the other removes it, and that the report counts the folder left for another by number
+  Why here:  The e2e spec uses a fixture service that deletes what it is told to. Only a real service shows whether a second ask for a content id it already holds is one pin or two, what a delete of that pin does to the copy the other site relies on, and what its dashboard lists
+  Setup:     The session of PT-S11-20-1 on any system, with a second Web3site that holds the publish group and keeps the same folder (the same files), so both sites hold one content id
+  Steps:     1. Publish the folder from the first site and wait until it is kept, then publish it from the second and answer Publish. 2. Read the dashboard. 3. Stop the first site's announce. 4. Read the dashboard and the report. 5. Delete the first site in Settings under Web3sites. 6. Read the dashboard. 7. Delete the second site. 8. Read the dashboard and the report
+  Expected:  Step 2: one pin for the folder, not two. Steps 4 and 6: the pin is still there; the report counts one folder left for another after each of steps 3 and 5, with no content id. Step 8: the pin is gone, and the report counts the removal
+  Failure:   A second pin at step 2: the second site asked the service again for what it holds. A pin gone after step 3 or 5: the first site let go of the copy the second relies on. A pin left after step 7: the last site did not ask for it to go, and the person keeps paying for a site that no longer exists
+  Evidence:  The dashboard after each step and the report's releases line after steps 4, 6 and 8, on one system
+  Status:    open
+
+PT-S11-20b-2  The announce sheet follows Publish anyway on the check's sheet, with and without a pinning service, and Not now on it announces nothing
+  Added:     2026-11-07, S11-20b, branch wip/int-S11-20b
+  Check:     That a folder with a finding is announced only after the person has pressed Publish on the announce sheet that comes after the check's sheet, that Not now there leaves it unannounced and the next call asks both again as far as the check's answer is kept, and that the second sheet says what the announce does
+  Why here:  The e2e spec reads the sheets in a test window. Only a person reading both in turn on screen can say whether the second reads as a new question and not as a repeat, and whether they would know from it what is sent to the relay
+  Setup:     The session of PT-S11-19b-1 on any system, a folder with a file the check blocks (a sample secret of a known shape), once with no pinning service connected and once with one
+  Steps:     1. Call provide for the folder, press Publish anyway on the check's sheet (twice, as it asks), and read the sheet that follows. 2. Answer Not now, and ask the second computer for the content id. 3. Call provide again, press Publish on the announce sheet, and ask the second computer again. 4. Connect a pinning service, delete the site, add it again, and repeat steps 1 and 3
+  Expected:  Step 1: a second sheet, titled Publish this site?, that names the relay, says the announce cannot be taken back and, in step 4, names the service and says you pay it. Step 2: the call returns declined and the second computer finds nothing. Step 3: only the announce sheet, as the check's answer is kept, and the second computer finds the folder. Step 4: both sheets again, in that order
+  Failure:   No second sheet after Publish anyway: the check's sheet was taken for the yes to a network it never named. A second computer that finds the folder after step 2: Not now did not stop the announce
+  Evidence:  Both sheets at each step in light and dark, the second computer's answer after steps 2 and 3, and the report's sheet counts
+  Status:    open
+
+PT-S11-20b-3  The Settings rail draws an icon beside Swarm storage and Pinning service, and a kept Swarm node is announced once
+  Added:     2026-11-07, S11-20b, branch wip/int-S11-20b
+  Check:     That every entry of the Settings sidebar has an icon that reads as what it holds, that the two new ones are told apart from their neighbours at a glance, and that the Swarm node row says its node answered once and not twice
+  Why here:  The unit test lists the entries and the e2e test counts the sentences. Only a person looking at the sidebar can say whether the stack of data reads as storage and the pin as a kept copy, in light and dark and at the larger text sizes of their own display
+  Setup:     A test build on any system, any profile; a Swarm node of yours as in PT-S11-21g-1
+  Steps:     1. Open Settings and look down the sidebar, in light and in dark. 2. Raise the system text size to the largest and look again. 3. Open Swarm storage, type your node's address, press Check and keep, and read the row
+  Expected:  Step 1 and 2: Swarm storage and Pinning service each have an icon of the size and weight of the others, and no label is cut. Step 3: "Your node answered as a Swarm node." appears once, above the address, and nothing repeats it under the buttons
+  Failure:   An entry with no icon, or an icon that reads as another entry's. The sentence twice
+  Evidence:  The sidebar in light and dark at both sizes and the Swarm node row after step 3, on one system
+  Status:    open
+````
+### S11-22 A site points the person's own .eth name at what it published, only on the person's confirmed transaction, on every system
+
+````
+PT-S11-22-1  A real change of a name's address, from a page, through the wallet's sheet, to a name the tester owns, on every system
+  Added:     2026-11-07, S11-22, branch wip/int-S11-22
+  Check:     That a site granted the manage group of NAMES_0_2 points a .eth name the main address owns at an IPNS name this browser made for the site, that the sheet shows the facts and signs only on Confirm, and that the name then loads the site from the new address
+  Why here:  The end-to-end tests send to a fixture node that mines at once and is never proven. Only a real name, a real resolver, a real fee and the real light client show the judgement of who may change the name, the fee on the sheet, the wait for a verified block, and that the cached name is dropped so the next load reads the new address
+  Setup:     A test build of this branch on Windows, macOS and Linux; the main address of the profile holding a few cents of ether and owning a .eth name the tester can spare, on a resolver of ENS's own (the public resolver); a Web3site built and published through the browser (the Site Launcher or a page calling IPFS_0_2 keyCreate, add and namePublish) and granted the manage group of NAMES_0_2; a second browser or the ENS app to read the name from outside
+  Steps:     1. From the site, call setRecord with the name, contenthash and the ipns:// address the site published, and read the sheet. 2. Press Reject (Not now) and read the answer. 3. Call it again and press Confirm twice. 4. Wait for the answer. 5. Open the name in a new tab. 6. Read the name's contenthash from the outside
+  Expected:  Step 1: a sheet on the site's tab with the name, the address it holds now (marked "not verified" only if the node could not prove it), the new address, "Published here: Yes, for this site", the resolver, the network and a fee near the network's price, and no amber chip. Step 2: the answer is declined and the chain has no transaction. Step 4: seen, with the transaction's hash and a block number, proven true, within a few minutes. Step 5: the site loads from the new address. Step 6: the contenthash is the new one
+  Failure:   A sheet that opens before the judgement, or at all for a name the main address does not manage. An answer that is seen while the outside reads the old address. A name that still loads the old address in step 5 (the cache was not dropped). A fee far from the network's. Proven false on a real chain
+  Evidence:  The sheet at step 1, the answers of steps 2 and 4, the transaction on a block explorer, and the name's loading, on each system
+  Status:    open
+````
+
+````
+PT-S11-22-2  A name the main address does not own, one it manages by approval and one with no resolver are told apart on the real chain, with no sheet and nothing signed for the first and the last
+  Added:     2026-11-07, S11-22, branch wip/int-S11-22
+  Check:     That setRecord answers not-manager for a name another address owns, no-resolver for a name with none, and goes on to the sheet for a name the main address was only approved to manage
+  Why here:  The unit tests use a fake chain where the resolver says who may change a record. Only the real registry, the real resolvers and a wrapped name show that the resolver's own check, simulated from the account, tells an owner, a wrapped owner and an approved account from a stranger
+  Setup:     The setup of PT-S11-22-1; a well-known name owned by someone else; a name the tester owns whose resolver is unset; a name owned by a second address of the tester, approved for the main address with setApprovalForAll on the registry; a wrapped name the main address owns
+  Steps:     1. Call setRecord for the name someone else owns. 2. Call it for the name with no resolver. 3. Call it for the approved name and press Reject. 4. Call it for the wrapped name and press Reject
+  Expected:  Step 1: not-manager, no sheet. Step 2: no-resolver, no sheet. Steps 3 and 4: a sheet, and declined after Reject. The wallet's signing log has no entry for steps 1 and 2
+  Failure:   A sheet at step 1 or 2. not-manager at step 3 or 4: the check does not see an approved or wrapped owner. A name judged as managed that the main address cannot change
+  Evidence:  The four answers and the wallet's signing log, on each system
+  Status:    open
+````
+
+````
+PT-S11-22-3  A resolver the browser cannot judge is unavailable in words, and nothing is signed
+  Added:     2026-11-07, S11-22, branch wip/int-S11-22
+  Check:     That a name whose resolver answers the simulated change in a way the browser cannot read as a yes or a no, such as an offchain or proxy resolver, ends unavailable with one of the three fixed sentences, with no sheet and nothing signed
+  Why here:  The fixture chain has one such resolver, which refuses on purpose. Only resolvers in use show which of them the check cannot judge, and that the sentence a person reads names the cause
+  Setup:     The setup of PT-S11-22-1; a name the tester owns whose resolver is an offchain (CCIP-Read) resolver, and a name whose resolver is an old resolver without setContenthash
+  Steps:     1. Call setRecord for each name. 2. Read the error's message
+  Expected:  Each call ends unavailable, with a sentence that says the browser cannot tell whether the account may change this name, and no sheet
+  Failure:   A sheet for a resolver the browser did not judge. A different message, or one that holds the resolver's address or the name
+  Evidence:  The two errors, on each system
+  Status:    open
+````
+
+````
+PT-S11-22-4  The bug report counts how name changes ended and holds no name, address, value or hash, on every system
+  Added:     2026-11-07, S11-22, branch wip/int-S11-22
+  Check:     That after PT-S11-22-1 to PT-S11-22-3 the preview of orivon://report shows, under browser.nameChanges, a count for each way a change ended, and that the saved report holds neither the names, the addresses nor the transaction's hash
+  Why here:  The unit tests check the counters and the report's fixed shape; only a saved report from a session that changed a real name shows the counts agreeing with what the person did, and that nothing a page asked leaves in the file
+  Setup:     The session of PT-S11-22-3, still open, after the steps of PT-S11-22-1, PT-S11-22-2 and PT-S11-22-3, each run once
+  Steps:     1. Open orivon://report in the same window, type a description and read the preview. 2. Save the report and search the file for each name used, the IPNS name, the resolver's address and the transaction's hash
+  Expected:  Step 1: seen 1, declined 3 (step 2 of PT-S11-22-1 and steps 3 and 4 of PT-S11-22-2), not-manager 1, no-resolver 1 and unjudged 2, and every other count 0 on a session that did nothing else. Step 2: none of them is in the file
+  Failure:   A count that does not match what was done: an ending the counter does not see. A name, an address or a hash in the file: the report carries what a page asked, which it must not
+  Evidence:  The preview's nameChanges block and the search's output, on each system
   Status:    open
 ````

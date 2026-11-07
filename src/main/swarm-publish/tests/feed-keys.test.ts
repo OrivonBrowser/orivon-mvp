@@ -122,6 +122,18 @@ describe('the index of the next update', () => {
     expect(found.state === 'ok' && found.record.manifest).toBe('ab'.repeat(32))
   })
 
+  it('lists the manifests of the feeds a caller made and no other caller\'s, and none that is not posted yet', async () => {
+    const keys = createFeedKeys(sealedVault())
+    await keys.create(SITE, 'site')
+    await keys.create(SITE, 'blog')
+    await keys.create(OTHER, 'shop')
+    await keys.setManifest(SITE, 'site', 'ab'.repeat(32))
+    await keys.setManifest(OTHER, 'shop', 'cd'.repeat(32))
+    expect(await keys.manifests(SITE)).toEqual(['ab'.repeat(32)])
+    expect(await keys.manifests(OTHER)).toEqual(['cd'.repeat(32)])
+    expect(await keys.manifests('code:https://nobody.example')).toEqual([])
+  })
+
   it('is set to a given index when the state was lost and the network says where the feed ends', async () => {
     const keys = createFeedKeys(sealedVault())
     await keys.create(SITE, 'site')

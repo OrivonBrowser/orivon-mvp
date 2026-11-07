@@ -63,7 +63,8 @@ export class SwarmOwnNodePart implements SettingsPart {
     }
     if (isReply(reply)) {
       this.view = reply.view
-      this.message = { ok: reply.ok, words: reply.words }
+      // The view's sentence is on the page already: a message that only repeats it would say it twice.
+      this.message = reply.ok && reply.words === reply.view.words ? undefined : { ok: reply.ok, words: reply.words }
       if (reply.ok) {
         this.address = undefined
         if (isCheck) this.token = ''
