@@ -6,6 +6,7 @@ import type { HoldNote } from '../executors/nonce-ledger.js'
 import type { StopReason } from '../in-progress-model.js'
 import type { ParkReason } from '../payments-view.js'
 import { IN_PROGRESS_ASIDE_WORDS } from '../in-progress-store.js'
+import { putBackWords } from '../kept-file.js'
 import { swapsAsideCopiesWords } from '../swap-store.js'
 import { bitcoinHeld, unresolvedHeld, watchedHeld } from './runner-launch.js'
 import { heldOf, legOf, NOW, OWN, paymentOf, storedLeg } from './payments-fixture.js'
@@ -165,8 +166,8 @@ describe('the words of a payment in progress', () => {
 
   it('says, wherever a copy is to be put back under the name of its file, to rename the file that is there now first and keep both', () => {
     const due = paymentOf({ legs: [storedLeg({ state: 'refund-pending', held: heldOf({ phase: 'refund-pending', refundAfterBlock: 870_123 }) })] })
-    const swaps = /rename the boltz-swaps\.json that is there now \(it holds the swaps made since\) to a name that starts with boltz-swaps\.json\.unreadable- \(such as boltz-swaps\.json\.unreadable-mine\) first, so both are kept and listed, then put the copy back as boltz-swaps\.json/
-    const payments = /rename the in-progress\.json that is there now \(it holds the payments made since\) to a name that starts with in-progress\.json\.unreadable- \(such as in-progress\.json\.unreadable-mine\) first, so both are kept and listed, then put the copy back as (?:payments\/)?in-progress\.json/
+    const swaps = /rename the boltz-swaps\.json that is there now \(it holds the swaps made since\) to a name that starts with boltz-swaps\.json\.unreadable- and that no file there has yet \(such as boltz-swaps\.json\.unreadable-mine-2\) first, so both are kept and listed, then put the copy back as boltz-swaps\.json/
+    const payments = /rename the in-progress\.json that is there now \(it holds the payments made since\) to a name that no file there has yet \(such as in-progress\.json\.unreadable-mine-2\) first, so both are kept, then put the copy back as (?:payments\/)?in-progress\.json/
     expect(swapInCopyWords('boltz-swaps.json.unreadable-1')).toMatch(swaps)
     expect(paymentsViewOf([], { ...none, asideSwaps: ['boltz-swaps.json.unreadable-1'] }).items[0]?.ifItStops).toMatch(swaps)
     expect(paymentsViewOf([due], { ...none, swapsBlocked: true, swapsCanSetAside: true }).items.find((item) => item.id === 'swaps-file')?.ifItStops).toMatch(swaps)
@@ -174,6 +175,27 @@ describe('the words of a payment in progress', () => {
     expect(paymentsViewOf([], { ...none, unreadable: 1, setAside: 'in-progress.json.unreadable-1' }).items.at(-1)?.ifItStops).toMatch(payments)
     expect(IN_PROGRESS_ASIDE_WORDS).toMatch(payments)
     expect(swapsAsideCopiesWords(2)).toMatch(swaps)
+  })
+
+  it('promises a listing of the renamed file only where the copies of that file are listed: the swaps file, never the file of payments in progress', () => {
+    const due = paymentOf({ legs: [storedLeg({ state: 'refund-pending', held: heldOf({ phase: 'refund-pending', refundAfterBlock: 870_123 }) })] })
+    const payments = [
+      IN_PROGRESS_ASIDE_WORDS,
+      paymentsViewOf([], { ...none, fileBlocked: true, fileCanSetAside: true }).items.find((item) => item.id === 'payments-file')?.ifItStops,
+      paymentsViewOf([], { ...none, unreadable: 1, setAside: 'in-progress.json.unreadable-1' }).items.at(-1)?.ifItStops
+    ]
+    for (const words of payments) {
+      expect(words).toContain('in-progress.json')
+      expect(words).not.toMatch(/listed/)
+    }
+    const swaps = [
+      swapInCopyWords('boltz-swaps.json.unreadable-1'),
+      swapsAsideCopiesWords(1),
+      paymentsViewOf([due], { ...none, swapsBlocked: true, swapsCanSetAside: true }).items.find((item) => item.id === 'swaps-file')?.ifItStops
+    ]
+    for (const words of swaps) expect(words).toContain('so both are kept and listed')
+    expect(putBackWords('in-progress.json', 'the payments made since')).not.toMatch(/listed/)
+    expect(putBackWords('boltz-swaps.json', 'the swaps made since', { listed: true })).toContain('so both are kept and listed')
   })
 
   it('names the Account a refund waits for, bounded and on one line, and says to make it the main Account', () => {

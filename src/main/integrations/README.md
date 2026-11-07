@@ -427,13 +427,13 @@ store is blocked, begins nothing and writes nothing, a payments file and a swaps
 refund that needs the swaps file waits (`waiting-swaps-file`) and signs nothing. Setting a file aside is the person's explicit choice: the popover asks for two
 presses (main arms the button, ignores a press within half a second of the first, and disarms it after ten seconds or on a click away), a private window
 cannot do it (its list offers no button), a press half made is dropped when the person leaves the list, and the rules page asks a question whose button takes two
-presses. The file then moves to its copy (or takes the place of an identical one), the store starts empty, the Payments view and the rules page list the copies,
+presses. The file then moves to its copy (or takes the place of an identical one), the store starts empty, the Payments view lists the swaps file's copies and names the payments file's copy in the run that set it aside, the rules page lists the rules file's copies,
 and the refund index counter is on disk the moment the file is set aside or goes away, starting past every index the file named and a long way past when no
 counter in it could be read, or when the file was never read (a skipped index costs nothing). At start the counter also goes past every index a swaps copy beside the
 file names (a copy past the size read, unreadable or half written is passed over), so a file deleted or renamed while Orivon was closed gives no index out twice. No
 build reads a `.unreadable-` or `.corrupt` copy where it stands, so no sentence promises that a version can: the copy can be mended by hand, or put back under the
-file's name while Orivon is closed, after the file there now is has been renamed to `<name>.unreadable-<a name>`, so it is listed as a copy, named on a payment that
-needs it and read for its indexes, both kept. A file blocked and neither readable nor copyable stays blocked for the run, also once mended (`isStoredFileBlocked`). A
+file's name while Orivon is closed, after the file there now is has been renamed to a name no file there has yet, so that both are kept (the swaps file's new name starts with
+`boltz-swaps.json.unreadable-`, so that it is listed as a copy, named on a payment that needs it and read for its indexes; the payments file's has no listing). A file blocked and neither readable nor copyable stays blocked for the run, also once mended (`isStoredFileBlocked`). A
 file blocked says so once in a report note, `blocked` while it stays and `set-aside` after the person's choice (area payments, file `rules.json`). Bytes that are no JSON at all are copied and the
 copy is read back before the store goes on with none (report notes `swaps-set-aside`, `in-progress-set-aside`, `rules-set-aside`); if the copy cannot be
 made, the file is left as it is. A file that can be neither read nor copied is left as it is, blocks writes, and says so; the swaps file is read again once a
