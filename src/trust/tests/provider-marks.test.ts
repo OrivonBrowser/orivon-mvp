@@ -204,7 +204,7 @@ describe('parseMarks: the words Orivon draws itself', () => {
 describe('parseMarks: a restyle names its grade in the provider\'s own words, and carries no word Orivon draws itself', () => {
   const web3Look = { tone: '#22c55e', ink: { light: '#166534', dark: '#86efac' } }
   /** Letters that draw as the W or the 3 of Web3 and that Unicode's table of look-alikes does not fold to them: the known limit of the rule. */
-  const OUTSIDE_THE_TABLE = ['ᗯeb3', 'Ⱳeb3', 'Webɜ']
+  const OUTSIDE_THE_TABLE = ['\u15EFeb3', '\u2C72eb3', 'Web\u025C']
   const restyle = (label: string, restyles: string, extra: Record<string, unknown> = {}): MarksParse => parseMarks(file([mark({ id: restyles, label, restyles, ...extra })]))
 
   it.each(['Legacy', 'Classic', 'Old school', '\u{1F9D3}', 'Web2 plus', 'Old Web2', 'Web 2 beta', 'Web2', 'WEB 2', 'Wéb2', 'VVeb2'])('draws a Web2 restyle labelled %j', (label) => {
