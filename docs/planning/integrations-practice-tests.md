@@ -7109,3 +7109,39 @@ PT-S11-26b-3  The report states how many budgets were set, by kind of holder, an
   Evidence:  The text of the entry in steps 2 and 3, on each system
   Status:    open
 ````
+### S11-27 A Web3site uses the person's models and never learns which provider answered or how it is paid for
+
+````
+PT-S11-27-1  The program's own names for models are read as the models of the catalogue they stand for, with the person's real Claude Code and a real key
+  Added:     2026-11-07, S11-27, branch wip/int-S11-27
+  Check:     That a site reads one entry for the model that the person's real Claude Code and a real API key both offer, with the catalogue's id and name, and that the model the program answers with is the one that entry names
+  Why here:  The fixture program answers whatever it is asked for. Only the real program says which model its alias `sonnet`, `opus` or `haiku` stands for today, and the browser reads an alias as the newest model of that family in the library's catalogue, which is a guess that lags when the program moves first
+  Setup:     A test build of this branch on one system, a fresh profile, a real Anthropic API key of the tester's and the tester's own Claude Code signed in with a plan (never an API key login), both connected on the Models page with the key first; a bare site on a loopback address granted respond of LLM_0_1 whose page calls models() and respond({ model, input }) on two buttons and writes the answers and the error codes
+  Steps:     1. Press the models button and read the entry for each family. 2. Ask respond for each id with the prompt "Say which model you are, in five words" and read the answer. 3. Move Claude Code first on the Models page and ask the same again. 4. In Claude Code itself, run /model and note the model its alias sonnet, opus and haiku name
+  Expected:  Step 1: one entry for each family, with the catalogue's id and name, and no entry that reads sonnet, opus or haiku. Steps 2 and 3: an answer from the same model whichever connection is first. Step 4: the model of each alias is the model of the entry
+  Failure:   Two entries for one model: the alias was not read as the catalogue's model (write down the id each connection lists). An entry whose model is not the one Claude Code names in step 4: the catalogue lags the program and the alias rule has to read the program's own answer instead
+  Evidence:  The two lists of step 1 and step 3, the answers of steps 2 and 3, and the output of /model
+  Status:    open
+
+PT-S11-27-2  A model the catalogue does not know keeps its id for a site across restarts on each system's keyring, and another site cannot match it
+  Added:     2026-11-07, S11-27, branch wip/int-S11-27
+  Check:     That a local model unknown to the catalogue is listed to a site under an id that is the same after the browser restarts, differs for a second site, and says nothing of the model's name or where it runs
+  Why here:  The ids are made from a key kept in the system's credential store. The end-to-end build replaces the store with a fake that encrypts, so only the real Windows, macOS and Linux stores show that the key is kept, and what happens to the ids where the store is locked or missing
+  Setup:     A test build of this branch on Windows, macOS and Linux, a fresh profile on each, a server on this computer (Ollama) with a model pulled that the catalogue does not list, connected on the Models page; two bare sites on different loopback addresses, each granted respond of LLM_0_1, whose page writes the answer of models()
+  Steps:     1. Read models() on the first site and note the entry for the local model. 2. Read it on the second site. 3. Ask respond with the first site's id on the first site. 4. Ask respond with the first site's id on the second site. 5. Quit the browser and start it again on the same profile, then read models() on the first site. 6. Lock the system's credential store (or remove the profile's key entry) and start the browser again, then read models() on the first site
+  Expected:  Step 1: an entry whose id is m- and 24 hex digits and whose name is "Chat model" with at most what it can do (tools, images). Step 2: another id. Step 3: an answer from the local model. Step 4: unavailable. Step 5: the same id as step 1. Step 6: either the same id (the store was readable) or another one (it was not), and in neither case an error or a model name
+  Failure:   The model's own name or the server's address anywhere in the list: the name of an unknown model is shown. The same id on both sites: ids are not per site. A different id at step 5: the key is not kept on that system
+  Evidence:  The four lists, the answers of steps 3 and 4, and for step 6 whether the store was locked, on each system
+  Status:    open
+
+PT-S11-27-3  The refusals a real plan and a real service give reach a site as the same plain words
+  Added:     2026-11-07, S11-27, branch wip/int-S11-27
+  Check:     That a usage limit of a real plan, a sign-in that has ended and a key the service no longer takes each reach a site's page as the error code unavailable with words that name no service, plan, program or key
+  Why here:  The fixtures send the texts the programs and services were recorded sending. Only a real plan at its limit, a real logged-out program and a real revoked key show the texts they send today, and so whether the browser still reads each one as the failure it is and replaces the text
+  Setup:     The setup of PT-S11-27-1 with a plan that is at its usage limit (or a second, spent account), Claude Code logged out in a terminal after the connection was made, and the API key revoked on the service's page; a bare site that writes error.code and error.message of each respond
+  Steps:     1. With the plan at its limit and first in the order, ask respond and read the error. 2. Log Claude Code out in a terminal, ask again and read the error. 3. Revoke the API key, move it first and ask again. 4. Open the Models page and read the line of each connection
+  Expected:  Steps 1 to 3: the code unavailable and the words "no provider can answer this call now", nothing else in the error. Step 4: each line says what the person has to do (usage limit reached, needs sign-in, needs a new key) in the browser's own words
+  Failure:   Any other word in a site's error, above all a name of a service, a plan, "Claude" or the program's own text: that failure was not read as one of the kinds, and its text passed through (write down the text). A different code: a failure was read as an invalid request or a denial. A page on the Models page that does not name the cause: the connection's condition was not set
+  Evidence:  The three errors, and the Models page after each step
+  Status:    open
+````
