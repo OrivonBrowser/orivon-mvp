@@ -1,0 +1,70 @@
+// What a site's own Ethereum transaction asks of the payments before it signs: a nonce no payment of the same address holds. The payments side provides the
+// door (`provideSiteNonces`), this side owns its shape, so the wallet never imports the payments and the nonce ledger never leaves them: the wallet is
+// handed a number, and the signer is handed that number in the transaction it is asked to sign.
+
+/** What holds an address a site transaction waits for: the transaction of a site that is not told over, or a payment or a turn ahead of it. */
+export type AddressHolder = 'site' | 'other'
+
+/** One site transaction's place in the queue of an address. */
+export interface SiteNonceRequest {
+  readonly chainId: number
+  /** The site the transaction is for, on whose behalf the door asks the node later whether a block shows it, when the call that made it is long over. */
+  readonly origin: string
+  /** The address, spelled as the Crypto spells it. */
+  readonly address: string
+  /** The node's count of the address at the latest block, read once the address is free of every payment in flight. */
+  readonly latest: () => Promise<number>
+  /**
+   * The nonce the page named. It does not wait for the site's own earlier transactions, because a page that names its nonce speeds up or cancels an earlier transaction, or sends the
+   * one after it, and waiting for the earlier one to go through would make that impossible. It waits for a payment of the address that is going on or that holds a nonce, which the page
+   * may name because the node does not show it yet. It is held like any other when it is the next free nonce or follows nonces that are all held, and it never lowers what the address has taken.
+   */
+  readonly given?: number
+  readonly signal: AbortSignal
+  /** Told `true` when the request starts to wait for the address, with what holds it when that is known, and `false` when it stops. */
+  readonly waiting: (waiting: boolean, heldBy?: AddressHolder) => void
+}
+
+export interface SiteNonceClaim {
+  readonly nonce: number
+  /** How many nonces above the node's count this one is: earlier transactions of the address are taken and not in a block yet, and this one goes after them. 0 when none. */
+  readonly ahead: number
+  /** Whether the nonce the page named is one an earlier transaction of the address, not in a block yet, already uses: this transaction replaces it. */
+  readonly replaces: boolean
+  /**
+   * The signature was made, and `raw` is the signed transaction when the answer was one. The address stays held until the send is told (`SiteNonces.sent`), a block shows the
+   * transaction, or the node does not know it a grace after the signature (a send that never came).
+   */
+  readonly signed: (raw?: Uint8Array) => void
+  /** Nothing was signed, or the bytes will not be sent: the address is let go and nothing stays taken. */
+  readonly unsigned: () => void
+}
+
+/** What became of the bytes a site's transaction was signed into: `not-sent` only when the network certainly did not take them. */
+export type SendOutcome = 'sent' | 'not-sent' | 'unknown'
+
+export interface SiteNonces {
+  /** Waits until nothing holds the address (a nonce the page names: until no payment does), then holds it for the sheet and names the nonce to sign at. Throws when `signal` aborts or the wait runs out. */
+  claim: (request: SiteNonceRequest) => Promise<SiteNonceClaim>
+  /** Tells how the send of a signed transaction ended: the nonce stays taken only for bytes the network took, and the address is let go; for bytes that may be in a pool it stays held until a block shows them or the node does not know them. */
+  sent: (address: string, raw: Uint8Array, outcome: SendOutcome) => void
+}
+
+/** Until the payments exist, nothing is held and nothing is taken: the node's own count. */
+const UNLEDGERED: SiteNonces = {
+  claim: async (request) => ({ nonce: request.given ?? await request.latest(), ahead: 0, replaces: false, signed: () => {}, unsigned: () => {} }),
+  sent: () => {}
+}
+
+let provided: SiteNonces | undefined
+
+/** Told once the payments exist; a second provision replaces the first. */
+export function provideSiteNonces (nonces: SiteNonces | undefined): void {
+  provided = nonces
+}
+
+/** The door the wallet's providers read at each call, because the payments start after the wallet does. */
+export const siteNonces: SiteNonces = {
+  claim: async (request) => await (provided ?? UNLEDGERED).claim(request),
+  sent: (address, raw, outcome) => { (provided ?? UNLEDGERED).sent(address, raw, outcome) }
+}

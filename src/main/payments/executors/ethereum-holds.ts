@@ -97,6 +97,9 @@ export async function watchGap (deps: HeldStep, state: LegState, signal: AbortSi
   const count = await deps.eth.transactionCount(state.from, signal).catch((): undefined => undefined)
   if (count === undefined) return
   const key = keyOfLeg(state)
+  // A site's transaction sent at the nonce the count stands at is tracked by a hold that no payment waits for, so nothing else asks whether the network dropped it: the leg that is
+  // stuck behind it does, or the nonce would read as held for as long as that hold lasts.
+  if (count < state.nonce) await deps.nonces.askPassive(key, count, signal)
   deps.nonces.behind(key, state.nonce, count < state.nonce && !also.includes(count) && !deps.nonces.heldAt(key, count) ? count : undefined, count >= Math.min(state.nonce, ...also))
 }
 

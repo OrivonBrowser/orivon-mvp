@@ -9,7 +9,7 @@ import type { HoldNote } from './executors/nonce-ledger.js'
 import type { StopReason, StoredLeg, StoredPayment } from './in-progress-model.js'
 import { isFinishedState } from './leg-states.js'
 import { putBackWords } from './kept-file.js'
-import { heldSteps, letGoOf, stuckBehind } from './payment-holds.js'
+import { heldSteps, letGoOf, siteHoldOf, stuckBehind } from './payment-holds.js'
 import type { HoldsRead } from './payment-holds.js'
 import { assetWords as networkAssetWords } from './payment-routes.js'
 
@@ -34,7 +34,7 @@ const REASON_WORDS: Readonly<Record<ProblemReason, string>> = {
   'waiting-signature': 'it is waiting for your signature',
   'waiting-refund': 'your refund is waiting for your signature',
   'waiting-refund-account': 'your refund waits for the Account the swap was made with to be the main Account',
-  'address-held': 'another payment from the same address had not gone through yet, so this step did not begin',
+  'address-held': 'another payment from the same address, or a transaction a site sent from it, had not gone through yet, so this step did not begin',
   'given-up': 'you let it go while it waited behind a missing transaction, and the network did not carry it',
   slow: 'a step is taking longer than expected',
   'send-arrived': 'an earlier payment from the same address has since been shown by the network, so this one was not made',
@@ -238,6 +238,10 @@ const STUCK_WORDS = (missing: number): string => `Now: stuck. It cannot go on wi
 const PAID_TOO = (missing: number): string => `If any payment from this address takes number ${String(missing)}, this one will most likely be paid too, so paying this site again may pay twice.`
 const STUCK_STOPS = (missing: number): string => `If you dismiss it: the next payment from this address takes number ${String(missing)}, and Orivon goes on following this one. ${PAID_TOO(missing)}`
 
+/** What a payment that stopped for a transaction a site sent from its address says of it and of what Let go does, and what the first press of Let go shows (the second does it). */
+const SITE_HOLD_WORDS = 'A transaction a site sent from this address was not in a block yet, so this payment did not begin. Let go stops waiting for it, and a payment from this address may then replace it, so the site\'s transaction may not be paid. Orivon keeps this wait in memory only: when it restarts, the wait ends the same way.'
+const SITE_SURE_WORDS = 'Press Let go again to stop waiting for the site\'s transaction. A payment from this address may then replace it, and it may not be paid.'
+
 /** What dismissing a payment that holds its address risks, read between the two presses of Dismiss (`dismissRisk`): the second press does it. */
 const SURE_WORDS = 'Dismissing this stops the wait for it. Orivon will no longer follow it, and it may still be mined later.'
 const SURE_STUCK_WORDS = (missing: number): string => `Dismissing this lets go of this address. Orivon goes on following this payment. ${PAID_TOO(missing)}`
@@ -363,6 +367,10 @@ export interface ViewContext {
   readonly waiting?: ReadonlyMap<string, string | undefined>
   /** What the nonce ledger knows of the transactions that hold an address. */
   readonly holds?: HoldsRead
+  /** The transaction that held the address of each payment that stopped for it, while main remembers it. */
+  readonly heldBy?: ReadonlyMap<string, string>
+  /** Payments whose Let go was pressed once and waits for the second press. */
+  readonly letGoArmed?: ReadonlySet<string>
   /** The Account a parked refund waits for, by payment id, for a swap that kept its name. */
   readonly accounts?: ReadonlyMap<string, string>
   /** How many saved payments could not be read, which the panel names by `unreadable-<n>`; a file set aside as a whole counts as one more, after them. */
@@ -414,6 +422,9 @@ function itemOf (payment: StoredPayment, context: ViewContext, payments: readonl
   const current = payment.legs[at] as StoredLeg
   const refunding = current.state === 'refund-pending'
   const waitsForAddress = context.waiting?.has(payment.id) === true && current.state === 'awaiting-signature'
+  // A payment that stopped for its address, or waits for it to be free, while a transaction of a site is what holds it can be let go of the wait.
+  const siteLetGo = siteHoldOf(payments, context.heldBy?.get(payment.id), context.holds) !== undefined && (failedAt !== -1 ? current.stop === 'address-held' : reason === 'address-held')
+  const siteSure = siteLetGo && context.letGoArmed?.has(payment.id) === true
   // A leg that waits for the network fee asks for no signature of the person's now, and holds nothing on the tab it was paid on: it reads as waiting, as one held for its address does.
   const waitsForFee = reason === 'fee-not-covered' && current.state === 'awaiting-signature'
   const legs = payment.legs.map((stored, index) => ({ icon: (waitsForAddress || waitsForFee) && index === at ? 'waiting' as const : icon(stored, parked), text: legText(stored.leg) }))
@@ -426,9 +437,9 @@ function itemOf (payment: StoredPayment, context: ViewContext, payments: readonl
       title,
       status: 'stopped',
       legs,
-      now: kept?.now ?? `It stopped: ${stopWords(current)}.`,
-      ifItStops: holding ? `${kept?.ifItStops ?? fundsWords(payment)} ${HELD_STEP_WORDS}` : kept?.ifItStops ?? fundsWords(payment),
-      actions: ['dismiss'],
+      now: kept?.now ?? (siteSure ? SITE_SURE_WORDS : `It stopped: ${stopWords(current)}.`),
+      ifItStops: [kept?.ifItStops ?? fundsWords(payment), ...holding ? [HELD_STEP_WORDS] : [], ...siteLetGo ? [SITE_HOLD_WORDS] : []].join(' '),
+      actions: siteLetGo ? ['dismiss', 'let-go'] : ['dismiss'],
       ...(risk === '' ? {} : { dismissRisk: risk })
     }
   }
@@ -453,9 +464,9 @@ function itemOf (payment: StoredPayment, context: ViewContext, payments: readonl
     title,
     status: finished ? (refunded ? 'stopped' : 'done') : parked || waitsOnFile || inCopy !== undefined ? 'waiting' : 'active',
     legs,
-    now: late?.now ?? (waitsOnFile ? SWAPS_WAIT_WORDS : inCopy !== undefined ? swapInCopyWords(inCopy, refunding, copiesKept) : lost ? (refunding ? SWAP_NOT_FOUND_WORDS : SWAP_LOST_WORDS) : finished ? nowWords(current, at) : lapsed ? DEADLINE_WAIT_NOW : reason === 'waiting-refund-account' ? refundAccountWords(context.accounts?.get(payment.id)) : reason === 'fee-not-covered' ? feeWaitWords(current, context.feeWaits?.get(payment.id)) : reason === 'waiting-signature' && refundAt === -1 ? 'Now: waiting for your signature' : waitsForAddress ? addressWaitWords(holderOf(payments, context.waiting?.get(payment.id)), context.holds) : parked && refundAt === -1 ? `It is waiting: ${reasonWords(reason)}.` : nowWords(current, at)),
-    ifItStops: late?.ifItStops ?? (reason === 'fee-not-covered' ? fundsWords(payment) : ifItStopsWords(current)),
-    actions: lapsed ? [] : parked && !lost ? ['ask-again'] : dismissable || tried ? ['dismiss'] : [],
+    now: late?.now ?? (waitsOnFile ? SWAPS_WAIT_WORDS : inCopy !== undefined ? swapInCopyWords(inCopy, refunding, copiesKept) : lost ? (refunding ? SWAP_NOT_FOUND_WORDS : SWAP_LOST_WORDS) : finished ? nowWords(current, at) : lapsed ? DEADLINE_WAIT_NOW : reason === 'waiting-refund-account' ? refundAccountWords(context.accounts?.get(payment.id)) : reason === 'fee-not-covered' ? feeWaitWords(current, context.feeWaits?.get(payment.id)) : reason === 'waiting-signature' && refundAt === -1 ? 'Now: waiting for your signature' : waitsForAddress ? addressWaitWords(holderOf(payments, context.waiting?.get(payment.id)), context.holds) : parked && refundAt === -1 ? (siteSure ? SITE_SURE_WORDS : `It is waiting: ${reasonWords(reason)}.`) : nowWords(current, at)),
+    ifItStops: late?.ifItStops ?? (reason === 'fee-not-covered' ? fundsWords(payment) : siteLetGo ? `${ifItStopsWords(current)} ${SITE_HOLD_WORDS}` : ifItStopsWords(current)),
+    actions: lapsed ? [] : parked && !lost ? ['ask-again', ...siteLetGo ? ['let-go' as const] : []] : dismissable || tried ? ['dismiss'] : [],
     ...(tried ? { dismissRisk: dismissRiskOf(current) } : dismissable && heldSteps(payment, context.holds).length > 0 ? { dismissRisk: SURE_WORDS } : {})
   }
 }

@@ -24,6 +24,7 @@ import { tellExecutors } from './runner-adopt.js'
 import { feeStopOf } from './runner-fee-stop.js'
 import { createDismiss } from './runner-dismiss.js'
 import { createGiveUps } from './runner-give-up.js'
+import { createSiteHolds } from './runner-site-holds.js'
 import { createLapses } from './runner-lapse.js'
 import { createFileNotes } from './runner-files.js'
 import { pendingPayments, problemsOf } from './runner-problems.js'
@@ -74,6 +75,7 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
     for (const listener of [...listeners]) try { listener() } catch (error) { log(`[payments] a listener failed: ${String(error)}`) }
   }
   const giveUps = createGiveUps({ holds: deps.holds, log, changed })
+  const siteHolds = createSiteHolds(deps.holds, log, changed, deps.now, deps.after)
   const find = (id: string): StoredPayment | undefined => payments.find((payment) => payment.id === id)
   const files = createFileNotes(deps, store, inert, changed)
   const swapGone = (id: string): Move => files.swapKept(id) ? 'poll' : park(id, 'swap-not-found')
@@ -123,14 +125,14 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
     return 'parked'
   }
 
+  /** Forgets what a payment was parked for: the park itself, the Account, swap copy and network fee it waited on, and the deadline that would have ended it. */
+  const unpark = (id: string): void => { parked.delete(id); refundAccounts.delete(id); files.swapInCopy.delete(id); feeWaits.delete(id); lapses.disarm(id) }
+
   function remove (id: string): void {
     payments = payments.filter((payment) => payment.id !== id)
-    parked.delete(id)
+    unpark(id)
     giveUps.forget(id)
-    refundAccounts.delete(id)
-    files.swapInCopy.delete(id)
-    feeWaits.delete(id)
-    lapses.disarm(id)
+    siteHolds.forget(id)
     slow.delete(id)
     tabs.delete(id)
     store.write(payments)
@@ -145,13 +147,9 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
     outcomes.get(payment.id)?.(isPaid(payment) ? 'paid' : 'failed')
     outcomes.delete(payment.id)
     tabs.delete(payment.id)
-    parked.delete(payment.id)
+    unpark(payment.id)
     addressWaits.delete(payment.id)
     giveUps.forget(payment.id)
-    refundAccounts.delete(payment.id)
-    files.swapInCopy.delete(payment.id)
-    feeWaits.delete(payment.id)
-    lapses.disarm(payment.id)
     slow.delete(payment.id)
     const after = recordAfterEnd(payment, isPaid(payment), silent.delete(payment.id))
     if (after === 'late') log(`[payments] payment ${payment.id} was paid after the site was told it had failed: it stays in the panel until it is dismissed`)
@@ -251,6 +249,7 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
       if (pastDeadline(payment)) return end(payment, at, 'deadline-passed')
       if (signal.aborted) return 'parked'
       // The ledger already waited as long as it does for an earlier payment from this address to go through: asking again would only wait again, with the person told nothing.
+      siteHolds.stopped(payment.id, error)
       if (error instanceof AddressHeldError) log(`[payments] a payment was not started: ${error.reason}`)
       // An earlier send from the address that may still be mined stopped this payment: the kept legs are read at once, so that a send the network now shows goes on.
       if (error instanceof UnresolvedSendError) watching.nudge()
@@ -400,11 +399,7 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
 
   function start (id: string): void {
     if (drivers.has(id) || aborter.signal.aborted) return
-    parked.delete(id)
-    refundAccounts.delete(id)
-    files.swapInCopy.delete(id)
-    feeWaits.delete(id)
-    lapses.disarm(id)
+    unpark(id)
     const running = drive(id).catch((error: unknown) => { log(`[payments] a payment could not go on: ${String(error)}`) }).finally(() => { drivers.delete(id); halts.delete(id); changed() })
     drivers.set(id, running)
   }
@@ -478,7 +473,7 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
   return {
     begin,
     resume,
-    view: () => paymentsViewOf(payments, { parked, accounts: refundAccounts, waiting: addressWaits, feeWaits, now: deps.now(), ...deps.holds === undefined ? {} : { holds: deps.holds }, ...files.view(payments) }),
+    view: () => paymentsViewOf(payments, { parked, accounts: refundAccounts, waiting: addressWaits, heldBy: siteHolds.heldBy, letGoArmed: siteHolds.armed, feeWaits, now: deps.now(), ...deps.holds === undefined ? {} : { holds: deps.holds }, ...files.view(payments) }),
     askAgain (id) {
       if (inert || !parked.has(id) || drivers.has(id) || find(id) === undefined) return false
       start(id)
@@ -486,6 +481,7 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
       changed()
       return true
     },
+    letGo: (id) => siteHolds.press(id, payments),
     dismiss,
     setAside: files.setAside,
     problems: () => problemsOf({ payments, parked, slow, ...files.problems(payments) }),
@@ -495,6 +491,6 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
       return () => { listeners.delete(listener) }
     },
     settled: async () => { while (drivers.size > 0 || watching.reading() !== undefined) await Promise.all([...drivers.values(), ...(watching.reading() === undefined ? [] : [watching.reading()])]) },
-    stop: () => { aborter.abort(); watching.stop(); lapses.cancelAll() }
+    stop: () => { aborter.abort(); watching.stop(); lapses.cancelAll(); siteHolds.stop() }
   }
 }

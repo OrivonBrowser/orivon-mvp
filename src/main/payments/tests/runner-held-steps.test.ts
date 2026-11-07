@@ -7,7 +7,6 @@ import { bytesToHex } from '@noble/hashes/utils.js'
 import { describe, expect, it } from 'vitest'
 import { DIRECT_TRANSFER_ID } from '../../../payments/facilitators/direct-transfer.js'
 import { NO_RULES } from '../../../payments/rules.js'
-import { DISMISS_GAP_MS } from '../../wallet/dismiss-arm.js'
 import { readSignedTransaction } from '../../../wallet/eth/eth-signed.js'
 import { AddressHeldError, LegError } from '../executors/executor.js'
 import type { PendingStep } from '../executors/executor.js'
@@ -16,6 +15,7 @@ import { channelRig, ROW } from '../executors/tests/channel-rig.js'
 import type { ChannelRig } from '../executors/tests/channel-rig.js'
 import { ETH_ADDRESS, PAYEE as RIG_PAYEE, PAYER } from '../executors/tests/rig.js'
 import { createNonceLedger } from '../executors/nonce-ledger.js'
+import { DISMISS_ARM_MS, DISMISS_GAP_MS } from '../../wallet/dismiss-arm.js'
 import type { HoldNote, NonceLedger } from '../executors/nonce-ledger.js'
 import { IN_PROGRESS_FILE } from '../in-progress-store.js'
 import { confirmedPayment, createPaymentRunner } from '../runner.js'
@@ -31,8 +31,10 @@ const unavailable = (): never => { throw new LegError('unavailable', 'the networ
 /** The ledger as the runner reads it: the transactions that hold an address, with what is known of each, and the ones the person let go. */
 function fakeHolds (live: Map<string, HoldNote>) {
   const letGone: string[] = []
-  const holds: Pick<NonceLedger, 'holdOn' | 'letGo'> = { holdOn: (txid) => live.get(txid), letGo: (txid) => { live.delete(txid); letGone.push(txid) } }
-  return { holds, letGone }
+  /** The number each let go named as the nonce it waits behind, in order: undefined for a transaction that is let go with no gap. */
+  const behinds: Array<number | undefined> = []
+  const holds: Pick<NonceLedger, 'holdOn' | 'letGo'> = { holdOn: (txid) => live.get(txid), letGo: (txid, behind) => { live.delete(txid); letGone.push(txid); behinds.push(behind) } }
+  return { holds, letGone, behinds }
 }
 
 interface Made {
@@ -42,7 +44,7 @@ interface Made {
 }
 
 /** A runner over `executors` on a folder, whose polling payments take a turn of the clock between steps. */
-function runnerOf (executors: Fake[], options: { dir?: string, holds?: Pick<NonceLedger, 'holdOn' | 'letGo'>, logs?: string[], known?: readonly string[] } = {}): Made {
+function runnerOf (executors: Fake[], options: { dir?: string, holds?: Pick<NonceLedger, 'holdOn' | 'letGo'>, logs?: string[], known?: readonly string[], after?: (ms: number, fire: () => void) => () => void, now?: () => number } = {}): Made {
   const dir = options.dir ?? mkdtempSync(join(tmpdir(), 'orivon-held-steps-'))
   const facilitator = fakeFacilitator()
   const runner = createPaymentRunner({
@@ -54,9 +56,10 @@ function runnerOf (executors: Fake[], options: { dir?: string, holds?: Pick<Nonc
     rules: () => NO_RULES,
     ruleContext: (unit) => ({ unit, priceFee: (fee) => fee.amount }),
     tabIsLive: () => true,
-    now: () => NOW,
+    now: options.now ?? (() => NOW),
     delay: async () => { await new Promise((resolve) => setTimeout(resolve, 1)) },
     ...options.holds === undefined ? {} : { holds: options.holds },
+    ...options.after === undefined ? {} : { after: options.after },
     log: (message) => { options.logs?.push(message) }
   })
   return { runner, dir, file: () => JSON.parse(readFileSync(join(dir, IN_PROGRESS_FILE), 'utf8')) }
@@ -292,6 +295,152 @@ describe('a payment refused for its address', () => {
     made.runner.begin(planOf([legOf(true)], { amount: '30.00' }))
     await made.runner.settled()
     expect(made.runner.view().items).toHaveLength(2)
+  })
+})
+
+describe('a payment refused for its address by a transaction a site sent', () => {
+  const SITE_TX = `0x${'5e'.repeat(32)}`
+  const refusedBy = (txid: string | undefined) => fakeExecutor('fake', { start: () => { throw new AddressHeldError(txid) } })
+
+  it('names the wait it stopped for, and lets it go on the second press of Let go, saying that a payment may then replace the transaction and that the wait ends at a restart', async () => {
+    const live = new Map<string, HoldNote>([[SITE_TX, {}]])
+    const { holds, letGone, behinds } = fakeHolds(live)
+    const logs: string[] = []
+    const time = { at: NOW }
+    const made = runnerOf([refusedBy(SITE_TX)], { holds, logs, now: () => time.at })
+    const begun = made.runner.begin(planOf([legOf(true)]))
+    await made.runner.settled()
+    const id = begun.ok ? begun.id : ''
+    const item = made.runner.view().items[0]
+    expect(item?.actions).toEqual(['dismiss', 'let-go'])
+    expect(item?.ifItStops).toMatch(/Let go stops waiting for it, and a payment from this address may then replace it/)
+    expect(item?.ifItStops).toMatch(/restarts, the wait ends the same way/)
+
+    expect(made.runner.letGo(id)).toBe(true)
+    expect(letGone).toEqual([])
+    expect(made.runner.view().items[0]?.now).toMatch(/^Press Let go again/)
+    time.at += DISMISS_GAP_MS
+    expect(made.runner.letGo(id)).toBe(true)
+    expect(letGone).toEqual([SITE_TX])
+    // A site's transaction has no gap to wait behind: it is let go of with none, so the ledger hands its nonce back and does not go on following it.
+    expect(behinds).toEqual([undefined])
+    expect(made.runner.view().items[0]?.actions).toEqual(['dismiss'])
+    expect(logs.filter((line) => line.includes('the person let go of the hold of a site transaction'))).toHaveLength(1)
+    expect(logs.join('\n')).not.toContain(SITE_TX)
+    expect(made.runner.letGo(id)).toBe(false)
+    made.runner.stop()
+  })
+
+  it('does not let go on a second press that comes at once after the first, as a double-click does: it starts the pair over, and a press after the gap lets go', async () => {
+    const live = new Map<string, HoldNote>([[SITE_TX, {}]])
+    const { holds, letGone } = fakeHolds(live)
+    const time = { at: NOW }
+    const made = runnerOf([refusedBy(SITE_TX)], { holds, now: () => time.at })
+    const begun = made.runner.begin(planOf([legOf(true)]))
+    await made.runner.settled()
+    const id = begun.ok ? begun.id : ''
+    expect(made.runner.letGo(id)).toBe(true)
+    time.at += 40
+    expect(made.runner.letGo(id)).toBe(true)
+    expect(letGone).toEqual([])
+    expect(made.runner.view().items[0]?.now).toMatch(/^Press Let go again/)
+    time.at += DISMISS_GAP_MS - 1
+    expect(made.runner.letGo(id)).toBe(true)
+    expect(letGone).toEqual([])
+    time.at += DISMISS_GAP_MS
+    expect(made.runner.letGo(id)).toBe(true)
+    expect(letGone).toEqual([SITE_TX])
+    made.runner.stop()
+  })
+
+  it('takes a second press for a first one when the first was left long enough', async () => {
+    const live = new Map<string, HoldNote>([[SITE_TX, {}]])
+    const { holds, letGone } = fakeHolds(live)
+    const time = { at: NOW }
+    const made = runnerOf([refusedBy(SITE_TX)], { holds, now: () => time.at })
+    const begun = made.runner.begin(planOf([legOf(true)]))
+    await made.runner.settled()
+    const id = begun.ok ? begun.id : ''
+    made.runner.letGo(id)
+    time.at += DISMISS_ARM_MS
+    expect(made.runner.letGo(id)).toBe(true)
+    expect(letGone).toEqual([])
+    expect(made.runner.view().items[0]?.now).toMatch(/^Press Let go again/)
+    made.runner.stop()
+  })
+
+  it('forgets a first press of Let go after a while, tells the panel, and takes the next press for a first one', async () => {
+    const live = new Map<string, HoldNote>([[SITE_TX, {}]])
+    const { holds, letGone } = fakeHolds(live)
+    const timers: Array<{ ms: number, fire: () => void, cancelled: boolean }> = []
+    const time = { at: NOW }
+    const made = runnerOf([refusedBy(SITE_TX)], { holds, now: () => time.at, after: (ms, fire) => { const timer = { ms, fire, cancelled: false }; timers.push(timer); return () => { timer.cancelled = true } } })
+    let redraws = 0
+    made.runner.onChange(() => { redraws += 1 })
+    const begun = made.runner.begin(planOf([legOf(true)]))
+    await made.runner.settled()
+    const id = begun.ok ? begun.id : ''
+    expect(made.runner.letGo(id)).toBe(true)
+    expect(made.runner.view().items[0]?.now).toMatch(/^Press Let go again/)
+    const armed = timers.filter((timer) => !timer.cancelled)
+    expect(armed).toHaveLength(1)
+    expect(armed[0]?.ms).toBe(DISMISS_ARM_MS)
+    const before = redraws
+    armed[0]?.fire()
+    expect(redraws).toBe(before + 1)
+    expect(made.runner.view().items[0]?.now).not.toMatch(/^Press Let go again/)
+    expect(made.runner.letGo(id)).toBe(true)
+    expect(letGone).toEqual([])
+    expect(made.runner.view().items[0]?.now).toMatch(/^Press Let go again/)
+    time.at += DISMISS_GAP_MS
+    expect(made.runner.letGo(id)).toBe(true)
+    expect(letGone).toEqual([SITE_TX])
+    expect(timers.filter((timer) => !timer.cancelled)).toHaveLength(0)
+    made.runner.stop()
+  })
+
+  it('cancels the timer of a first press of Let go when the runner stops', async () => {
+    const live = new Map<string, HoldNote>([[SITE_TX, {}]])
+    const timers: Array<{ cancelled: boolean }> = []
+    const made = runnerOf([refusedBy(SITE_TX)], { holds: fakeHolds(live).holds, after: (_ms, _fire) => { const timer = { cancelled: false }; timers.push(timer); return () => { timer.cancelled = true } } })
+    const begun = made.runner.begin(planOf([legOf(true)]))
+    await made.runner.settled()
+    expect(made.runner.letGo(begun.ok ? begun.id : '')).toBe(true)
+    expect(timers.filter((timer) => !timer.cancelled)).toHaveLength(1)
+    made.runner.stop()
+    expect(timers.filter((timer) => !timer.cancelled)).toHaveLength(0)
+  })
+
+  it('offers nothing to let go of when the hold is over, or when the ledger named none', async () => {
+    const ended = new Map<string, HoldNote>()
+    const over = runnerOf([refusedBy(SITE_TX)], { holds: fakeHolds(ended).holds })
+    const first = over.runner.begin(planOf([legOf(true)]))
+    await over.runner.settled()
+    expect(over.runner.view().items[0]?.actions).toEqual(['dismiss'])
+    expect(over.runner.letGo(first.ok ? first.id : '')).toBe(false)
+
+    const live = new Map<string, HoldNote>([[SITE_TX, {}]])
+    const unnamed = runnerOf([refusedBy(undefined)], { holds: fakeHolds(live).holds })
+    unnamed.runner.begin(planOf([legOf(true)]))
+    await unnamed.runner.settled()
+    expect(unnamed.runner.view().items[0]?.actions).toEqual(['dismiss'])
+  })
+
+  it('offers Let go beside Ask again to a later leg that waits for its address, and forgets the wait when it is asked again', async () => {
+    const live = new Map<string, HoldNote>([[SITE_TX, {}]])
+    const { holds, letGone } = fakeHolds(live)
+    const made = runnerOf([fakeExecutor('fake', { start: (_input, call) => { if (call >= 2) throw new AddressHeldError(call === 2 ? SITE_TX : undefined) } })], { holds })
+    const begun = made.runner.begin(planOf([legOf(false), legOf(true)]))
+    await made.runner.settled()
+    const id = begun.ok ? begun.id : ''
+    expect(made.runner.view().items[0]?.status).toBe('waiting')
+    expect(made.runner.view().items[0]?.actions).toEqual(['ask-again', 'let-go'])
+    expect(made.runner.askAgain(id)).toBe(true)
+    await made.runner.settled()
+    expect(made.runner.view().items[0]?.actions).toEqual(['ask-again'])
+    expect(made.runner.letGo(id)).toBe(false)
+    expect(letGone).toEqual([])
+    made.runner.stop()
   })
 })
 

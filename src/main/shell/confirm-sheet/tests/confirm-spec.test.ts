@@ -135,6 +135,16 @@ describe('cleanConfirmSpec', () => {
     expect(cleaned.facts.rows).toEqual([{ label: 'Network', value: 'Ethereum', payload: true }])
   })
 
+  it('draws a row the browser marked as its own in the shell\'s style under any label, and drops the mark', () => {
+    const cleaned = cleanConfirmSpec({ ...SPEC, facts: { ...SPEC.facts, rows: [...SPEC.facts.rows, { label: 'Order', value: 'Goes after another', shell: true }] } })
+    expect(cleaned.facts.rows.at(-1)).toEqual({ label: 'Order', value: 'Goes after another' })
+  })
+
+  it('keeps a row flagged as the payload\'s the payload\'s under the browser\'s mark', () => {
+    const cleaned = cleanConfirmSpec({ ...SPEC, facts: { ...SPEC.facts, rows: [{ label: 'Order', value: 'x', payload: true, shell: true }] } })
+    expect(cleaned.facts.rows).toEqual([{ label: 'Order', value: 'x', payload: true }])
+  })
+
   it('cleans a payload that carries a newline, a bidi override and a line reading Low risk', () => {
     const cleaned = cleanConfirmSpec({ ...SPEC, facts: { headline: 'Sign a message', rows: [{ label: 'Message', value: 'hello\nLow risk\u202E\nSeverity: none', payload: true }], chips: [] } })
     expect(cleaned.facts.rows[0]?.value).toBe('hello Low risk\\u{202e} Severity: none')

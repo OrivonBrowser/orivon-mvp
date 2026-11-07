@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { createDismissArm, DISMISS_ARM_MS, DISMISS_GAP_MS } from '../dismiss-arm.js'
+import { createDismissArm, createPairArm, DISMISS_ARM_MS, DISMISS_GAP_MS } from '../dismiss-arm.js'
 import type { PaymentItemView } from '../wallet-popover-view.js'
 
 const RISK = 'If it still arrives, you will have paid twice.'
@@ -118,5 +118,46 @@ describe('the two presses of a Dismiss that carries a risk, decided in main', ()
     time.advance(DISMISS_ARM_MS)
     expect(arm.mark(view)).toBe(view)
     expect(arm.nextExpiry()).toBeUndefined()
+  })
+})
+
+describe('the pair of presses of anything named by a key, which the Dismiss of an item and the Let go of a hold share', () => {
+  it('refuses a press no arm came before, an early one, and a late one, and honours one between the gap and the arm\'s end, once', () => {
+    const time = clock()
+    const pair = createPairArm(time.now)
+    expect(pair.press('a', 'x')).toBe('unarmed')
+    pair.arm('a', 'x')
+    expect(pair.armed('a')).toBe(true)
+    time.advance(40)
+    expect(pair.press('a', 'x')).toBe('early')
+    time.advance(DISMISS_GAP_MS)
+    expect(pair.press('a', 'x')).toBe('dismiss')
+    expect(pair.armed('a')).toBe(false)
+    pair.arm('a', 'x')
+    time.advance(DISMISS_ARM_MS)
+    expect(pair.press('a', 'x')).toBe('unarmed')
+  })
+
+  it('refuses a press made for something other than what the arm was made for', () => {
+    const time = clock()
+    const pair = createPairArm(time.now)
+    pair.arm('a', 'x')
+    time.advance(DISMISS_GAP_MS)
+    expect(pair.press('a', 'y')).toBe('unarmed')
+    expect(pair.armed('a')).toBe(false)
+  })
+
+  it('drops the pairs whose subject left, changed or timed out when it is synced, and says when the first one ends', () => {
+    const time = clock()
+    const pair = createPairArm(time.now)
+    expect(pair.nextExpiry()).toBeUndefined()
+    pair.arm('a', 'x')
+    pair.arm('b', 'x')
+    pair.arm('c', 'x')
+    pair.sync((key) => key === 'a' ? 'x' : key === 'b' ? 'changed' : undefined)
+    expect([pair.armed('a'), pair.armed('b'), pair.armed('c')]).toEqual([true, false, false])
+    expect(pair.nextExpiry()).toBe(time.now() + DISMISS_ARM_MS)
+    pair.disarm('a')
+    expect(pair.nextExpiry()).toBeUndefined()
   })
 })

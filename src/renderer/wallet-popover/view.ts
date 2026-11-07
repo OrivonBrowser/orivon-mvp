@@ -14,6 +14,7 @@ export interface PopoverHandlers {
   readonly backToWallet: () => void
   readonly askAgain: (payment: string) => void
   readonly dismiss: (payment: string) => void
+  readonly letGo: (payment: string) => void
   readonly setAside: (payment: string) => void
   readonly armDismiss: (payment: string) => void
 }
@@ -183,6 +184,6 @@ export function viewNodes (view: PopoverView, handlers: PopoverHandlers): HTMLEl
     case 'ready':
       return readyNodes(view, handlers)
     case 'payments':
-      return paymentsNodes(view, { back: handlers.backToWallet, askAgain: handlers.askAgain, dismiss: handlers.dismiss, setAside: handlers.setAside, armDismiss: handlers.armDismiss })
+      return paymentsNodes(view, { back: handlers.backToWallet, askAgain: handlers.askAgain, dismiss: handlers.dismiss, letGo: handlers.letGo, setAside: handlers.setAside, armDismiss: handlers.armDismiss })
   }
 }
