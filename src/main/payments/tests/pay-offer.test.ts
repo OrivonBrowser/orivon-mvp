@@ -120,9 +120,22 @@ describe('readOffer: the deadline and the reference', () => {
   })
 
   it('refuses a reference padded with a character that draws as a blank, by the one definition of those', () => {
-    for (const [name, blank] of [['the Braille blank', '\u2800'], ['the Hangul filler', '\u3164'], ['a left-to-right mark', '\u200e'], ['a right-to-left override', '\u202e'], ['a variation selector', '\ufe0f']] as const) {
+    for (const [name, blank] of [
+      ['the Braille blank', '\u2800'], ['the Hangul filler', '\u3164'], ['a zero-width space', '\u200b'], ['a left-to-right mark', '\u200e'],
+      ['a right-to-left override', '\u202e'], ['a zero-width joiner', '\u200d'], ['a private-use character', '\ue000']
+    ] as const) {
       expect(refusal(request({ reference: `order-1042${blank}` })), name).toMatch(/draws as nothing or as a blank/)
     }
     expect(refusal(request({ reference: 'order 1042: coffee, \u00e9 and \u4e2d' }))).toBeUndefined()
+  })
+
+  it('reads a reference that spells an emoji with a variation selector, and still refuses a blank beside it', () => {
+    for (const reference of ['Coffee \u2615\ufe0f', 'Thanks \u2764\ufe0f', 'text form \u2764\ufe0e', 'ideographic \u{e0100} and \u{e01ef}']) {
+      const read = readOffer(request({ reference }), NOW)
+      expect(read.ok && read.offer.reference, reference).toBe(reference)
+    }
+    for (const blank of ['\u2800', '\u3164', '\u200b', '\u200e', '\u200d', '\ue000']) {
+      expect(refusal(request({ reference: `Coffee \u2615\ufe0f${blank}` })), blank).toMatch(/draws as nothing or as a blank/)
+    }
   })
 })

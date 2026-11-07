@@ -12,6 +12,9 @@
  */
 export const HIDDEN_CHARACTERS = String.raw`\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Co}\p{Cn}\p{Default_Ignorable_Code_Point}\u2800`
 
+/** The body of a class (for the `u` flag) of the variation selectors, U+FE00-U+FE0F and U+E0100-U+E01EF: a reader that lets an emoji's presentation through removes these before `hasHidden`. */
+export const VARIATION_SELECTORS = String.raw`\uFE00-\uFE0F\u{E0100}-\u{E01EF}`
+
 /** The breaks of a line and the tab: a reader draws each as a space, and spells every other hidden character. */
 export const LINE_BREAKS = /[\n\r\t\u0085\u2028\u2029]/gu
 

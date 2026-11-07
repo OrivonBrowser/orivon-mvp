@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { clipDrawn, drawnLine, HIDDEN_CHARACTERS, SPELLING, TORN_SPELLING, hasHidden, spellHidden, spellQuoted } from '../decoders/hidden-characters.js'
+import { clipDrawn, drawnLine, HIDDEN_CHARACTERS, SPELLING, TORN_SPELLING, VARIATION_SELECTORS, hasHidden, spellHidden, spellQuoted } from '../decoders/hidden-characters.js'
 
 const hidden = new RegExp(`[${HIDDEN_CHARACTERS}]`, 'u')
 const named = (points: readonly number[]): Array<readonly [string, string]> => points.map((point) => [String.fromCodePoint(point), `U+${point.toString(16)}`] as const)
@@ -19,6 +19,23 @@ describe('the characters that draw as nothing or as a blank', () => {
     // a, Z, 0, a full stop, a double quote, a backslash, a space, a no-break space, an em space, an ideographic space, e acute, a CJK letter, a key emoji.
     for (const [character, name] of named([0x61, 0x5a, 0x30, 0x2e, 0x22, 0x5c, 0x20, 0xa0, 0x2003, 0x3000, 0xe9, 0x4e2d, 0x1f511])) {
       expect(hidden.test(character), name).toBe(false)
+    }
+  })
+})
+
+describe('the variation selectors', () => {
+  const selector = new RegExp(`[${VARIATION_SELECTORS}]`, 'u')
+  const points = [...Array.from({ length: 16 }, (_, i) => 0xfe00 + i), ...Array.from({ length: 240 }, (_, i) => 0xe0100 + i)]
+
+  it('name U+FE00-U+FE0F and U+E0100-U+E01EF and no neighbour', () => {
+    for (const [character, name] of named(points)) expect(selector.test(character), name).toBe(true)
+    for (const [character, name] of named([0xfdff, 0xfe10, 0xe00ff, 0xe01f0, 0xe0001, 0x200d, 0x2800, 0x3164])) expect(selector.test(character), name).toBe(false)
+  })
+
+  it('stay hidden characters: the definition still spells and finds them', () => {
+    for (const [character, name] of named(points)) {
+      expect(hasHidden(character), name).toBe(true)
+      expect(spellHidden(character), name).toMatch(SPELLING)
     }
   })
 })
