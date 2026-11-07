@@ -1,0 +1,201 @@
+import { describe, expect, it } from 'vitest'
+import type { AssistantMessage, AssistantMessageEvent, Message, TranscriptContext } from '@earendil-works/pi-ai'
+import { INSTRUCTIONS } from '../answer.js'
+import { MAX_ANSWER_CHARS, MAX_OUTPUT_TOKENS } from '../bounds.js'
+import { MAX_CALLS_PER_STEP } from '../budget.js'
+import { AGENT_MODEL, respondStreamFn } from '../model-stream.js'
+import { openModel, settled } from './fake-model.js'
+
+const transcript = (): TranscriptContext => ({ messages: [{ role: 'system', content: INSTRUCTIONS, timestamp: 0 }, { role: 'user', content: 'go', timestamp: 1 }] satisfies Message[] }) as unknown as TranscriptContext
+
+/** Starts one step and gathers the events and the final message as they come. */
+function begin (model: ReturnType<typeof openModel>, signal?: AbortSignal, limit = MAX_OUTPUT_TOKENS) {
+  const stream = respondStreamFn({ model: model.handle, conversationId: 'conv', outputLimit: () => limit })
+  const events: AssistantMessageEvent[] = []
+  const started = Promise.resolve(stream(AGENT_MODEL, transcript(), signal === undefined ? undefined : { signal })).then(async (each) => {
+    for await (const event of each) events.push(event)
+    return await each.result()
+  })
+  return { events, final: started as Promise<AssistantMessage> }
+}
+const kinds = (events: readonly AssistantMessageEvent[]): string[] => events.map((event) => event.type)
+
+describe('a step of the loop, answered by one request of the model code', () => {
+  it('asks once with the transcript and the bound it was given, and gives the words as they are written', async () => {
+    const model = openModel()
+    const { events, final } = begin(model, undefined, 500)
+    await settled()
+    expect(model.requests).toHaveLength(1)
+    expect(model.requests[0]).toMatchObject({ conversationId: 'conv', maxOutputTokens: 500, instructions: INSTRUCTIONS })
+    model.push({ type: 'text', text: 'Hel' })
+    model.push({ type: 'reasoning', text: 'thinking' })
+    model.push({ type: 'text', text: 'lo' })
+    model.finish({ stopReason: 'end', usage: { inputTokens: 40, outputTokens: 6 } })
+    const message = await final
+    expect(kinds(events)).toEqual(['start', 'text_start', 'text_delta', 'text_delta', 'text_end', 'done'])
+    expect(message.content).toEqual([{ type: 'text', text: 'Hello' }])
+    expect(message).toMatchObject({ stopReason: 'stop', rawStopReason: 'end', usage: { input: 40, output: 6, totalTokens: 46 } })
+  })
+
+  it('turns a call the model asks for into a tool call, with its arguments read as an object', async () => {
+    const model = openModel()
+    const { events, final } = begin(model)
+    await settled()
+    model.push({ type: 'text', text: 'Let me look.' })
+    model.push({ type: 'toolCall', id: 'call-1', name: 'read_page', arguments: '{"url":"a"}' })
+    model.finish({ stopReason: 'tool', usage: { inputTokens: 10, outputTokens: 5 } })
+    const message = await final
+    expect(kinds(events)).toEqual(['start', 'text_start', 'text_delta', 'text_end', 'toolcall_start', 'toolcall_delta', 'toolcall_end', 'done'])
+    expect(message.content[1]).toEqual({ type: 'toolCall', id: 'call-1', name: 'read_page', arguments: { url: 'a' } })
+    expect(message.stopReason).toBe('toolUse')
+  })
+
+  it('keeps arguments that are not an object out of the call and says so in the call', async () => {
+    const model = openModel()
+    const { final } = begin(model)
+    await settled()
+    model.push({ type: 'toolCall', id: 'a', name: 't', arguments: '[1,2]' })
+    model.push({ type: 'toolCall', id: 'b', name: 't', arguments: '{"cut' })
+    model.push({ type: 'toolCall', id: 'c', name: 't', arguments: '' })
+    model.finish({ stopReason: 'tool' })
+    const calls = (await final).content.flatMap((block) => block.type === 'toolCall' ? [block] : [])
+    expect(calls.map((call) => call.arguments)).toEqual([{}, {}, {}])
+    expect(calls[0]?.argumentsError).toContain('not a JSON object')
+    expect(calls[1]?.argumentsError).toContain('{"cut')
+    expect(calls[2]?.argumentsError).toBeUndefined()
+  })
+
+  it('gives every call an id of its own, makes one up when there is none, and takes no more calls than a step may make', async () => {
+    const model = openModel()
+    const { final } = begin(model)
+    await settled()
+    model.push({ type: 'toolCall', id: 'same', name: 't', arguments: '{}' })
+    model.push({ type: 'toolCall', id: 'same', name: 't', arguments: '{}' })
+    model.push({ type: 'toolCall', name: 't', arguments: '{}' })
+    for (let index = 0; index < MAX_CALLS_PER_STEP + 3; index++) model.push({ type: 'toolCall', id: `x${String(index)}`, name: 't', arguments: '{}' })
+    model.finish({ stopReason: 'tool' })
+    const calls = (await final).content.flatMap((block) => block.type === 'toolCall' ? [block] : [])
+    expect(calls).toHaveLength(MAX_CALLS_PER_STEP)
+    expect(new Set(calls.map((call) => call.id)).size).toBe(MAX_CALLS_PER_STEP)
+    expect(calls[2]?.id).toBe('call-3')
+  })
+
+  it('ignores an item it cannot read, and a call with no name', async () => {
+    const model = openModel()
+    const { final } = begin(model)
+    await settled()
+    model.push('text')
+    model.push({ type: 'text', text: 7 })
+    model.push({ type: 'toolCall', id: 'a', arguments: '{}' })
+    model.push({ type: 'wat' })
+    model.finish({ stopReason: 'end' })
+    expect((await final).content).toEqual([])
+  })
+
+  it('counts the tokens the final value reports, else the last usage item, else none', async () => {
+    const reported = openModel()
+    const one = begin(reported)
+    await settled()
+    reported.push({ type: 'usage', usage: { inputTokens: 5, outputTokens: 1 } })
+    reported.finish({ stopReason: 'end', usage: { inputTokens: 9, outputTokens: 3, cachedInputTokens: 4 } })
+    expect((await one.final).usage).toMatchObject({ input: 9, output: 3, cacheRead: 4, totalTokens: 12 })
+
+    const items = openModel()
+    const two = begin(items)
+    await settled()
+    items.push({ type: 'usage', usage: { inputTokens: 5, outputTokens: 1 } })
+    items.push({ type: 'usage', usage: { inputTokens: 5, outputTokens: 2 } })
+    items.finish({ stopReason: 'end' })
+    expect((await two.final).usage).toMatchObject({ input: 5, output: 2, totalTokens: 7 })
+
+    const none = openModel()
+    const three = begin(none)
+    await settled()
+    none.finish({ stopReason: 'end' })
+    expect((await three.final).usage).toMatchObject({ input: 0, output: 0, totalTokens: 0 })
+  })
+
+  it('reads a count that is not a whole non-negative number as none', async () => {
+    const model = openModel()
+    const { final } = begin(model)
+    await settled()
+    model.finish({ stopReason: 'end', usage: { inputTokens: -5, outputTokens: Number.NaN } })
+    expect((await final).usage).toMatchObject({ input: 0, output: 0 })
+  })
+
+  it('cuts an answer that runs past its cap, withdraws the request, and ends the step as cut short', async () => {
+    const model = openModel()
+    const { events, final } = begin(model)
+    await settled()
+    model.push({ type: 'text', text: 'x'.repeat(MAX_ANSWER_CHARS) })
+    model.push({ type: 'text', text: 'never read' })
+    const message = await final
+    expect(message.content).toEqual([{ type: 'text', text: 'x'.repeat(MAX_ANSWER_CHARS) }])
+    expect(message).toMatchObject({ stopReason: 'length', rawStopReason: 'length' })
+    expect(model.cancelled()).toBe(1)
+    expect(kinds(events).at(-1)).toBe('done')
+  })
+
+  it('ends as length when the model says the output ran out, and as an ordinary stop when it refused', async () => {
+    const out = openModel()
+    const a = begin(out)
+    await settled()
+    out.finish({ stopReason: 'length' })
+    expect(await a.final).toMatchObject({ stopReason: 'length' })
+    const refused = openModel()
+    const b = begin(refused)
+    await settled()
+    refused.finish({ stopReason: 'refused' })
+    expect(await b.final).toMatchObject({ stopReason: 'stop', rawStopReason: 'refused' })
+  })
+
+  it('withdraws the request when the loop aborts, and ends the step aborted with the words so far', async () => {
+    const model = openModel()
+    const controller = new AbortController()
+    const { events, final } = begin(model, controller.signal)
+    await settled()
+    model.push({ type: 'text', text: 'Part' })
+    await settled()
+    controller.abort()
+    const message = await final
+    expect(model.cancelled()).toBe(1)
+    expect(message).toMatchObject({ stopReason: 'aborted', errorMessage: 'cancelled', content: [{ type: 'text', text: 'Part' }] })
+    expect(kinds(events).at(-1)).toBe('error')
+  })
+
+  it('asks nothing when the loop was already aborted', async () => {
+    const model = openModel()
+    const controller = new AbortController()
+    controller.abort()
+    const { final } = begin(model, controller.signal)
+    expect(await final).toMatchObject({ stopReason: 'aborted' })
+    expect(model.requests).toHaveLength(0)
+  })
+
+  it('ends as an error with the code the browser gave, and the words that came before', async () => {
+    const model = openModel()
+    const { final } = begin(model)
+    await settled()
+    model.push({ type: 'text', text: 'Half' })
+    await settled()
+    model.fail(Object.assign(new Error('x'), { code: 'timeout' }))
+    expect(await final).toMatchObject({ stopReason: 'error', errorMessage: 'timeout', content: [{ type: 'text', text: 'Half' }] })
+  })
+
+  it('ends as aborted when the provider says it cancelled the call', async () => {
+    const model = openModel()
+    const { final } = begin(model)
+    await settled()
+    model.finish({ stopReason: 'cancelled' })
+    expect(await final).toMatchObject({ stopReason: 'aborted', errorMessage: 'cancelled' })
+  })
+
+  it('ends as an error, and does not throw, when asking fails at once', async () => {
+    const stream = respondStreamFn({ model: { respond: () => { throw Object.assign(new Error('x'), { code: 'denied' }) } }, conversationId: 'c', outputLimit: () => 10 })
+    const events = await stream(AGENT_MODEL, transcript())
+    const seen: string[] = []
+    for await (const event of events) seen.push(event.type)
+    expect(seen).toEqual(['error'])
+    expect(await events.result()).toMatchObject({ stopReason: 'error', errorMessage: 'denied' })
+  })
+})

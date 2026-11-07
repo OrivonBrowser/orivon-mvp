@@ -71,6 +71,8 @@ export interface TaskCounts {
   readonly tokens: number
 }
 
+export const NO_TASKS: TaskCounts = { done: 0, stopped: 0, paused: 0, stepLimit: 0, tokenLimit: 0, failed: 0, running: 0, steps: 0, tokens: 0 }
+
 export interface StoredMessage {
   readonly role: 'user' | 'assistant'
   readonly text: string
@@ -108,7 +110,7 @@ export function conversationBytes (conversation: StoredConversation): number {
 
 /** How the tasks of `all` stand and how much they did. Counts only: what a task was asked or answered is never in it. */
 export function countTasks (all: readonly StoredConversation[]): TaskCounts {
-  const counts = { done: 0, stopped: 0, paused: 0, stepLimit: 0, tokenLimit: 0, failed: 0, running: 0, steps: 0, tokens: 0 }
+  const counts = { ...NO_TASKS }
   for (const task of all.flatMap((conversation) => conversation.tasks ?? [])) {
     switch (task.state) {
       case 'done': counts.done += 1; break

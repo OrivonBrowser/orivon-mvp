@@ -236,7 +236,7 @@ export function appSocketReadings (usages: readonly AppSocketReading[]): AppSock
     .map(({ open, inFlight, allowance }) => ({ open, inFlight, allowance }))
 }
 
-/** The agent that comes with the browser: whether its files are the ones the build pinned, and how much it keeps (counts and bytes, never what is in them). */
+/** The agent that comes with the browser: whether its files are the ones the build pinned, how much it keeps, and how its tasks ended (counts and bytes, never what is in them). */
 export interface BuiltInAgentReading {
   /** `matched`: the files hash to the pinned bundle hash; `mismatch`: they do not, so the host refuses them; `absent`: the build carries none. */
   readonly bundle: 'matched' | 'mismatch' | 'absent'
@@ -244,6 +244,20 @@ export interface BuiltInAgentReading {
   /** Conversations kept, or null while its session has not said (the agent has not run). */
   readonly conversations: number | null
   readonly storageBytes: number | null
+  /** The tasks it keeps, by how they ended, with their steps and tokens; null while its session has not said or says nothing of tasks. */
+  readonly tasks: AgentTaskCounts | null
+}
+
+export interface AgentTaskCounts {
+  readonly done: number
+  readonly stopped: number
+  readonly paused: number
+  readonly stepLimit: number
+  readonly tokenLimit: number
+  readonly failed: number
+  readonly running: number
+  readonly steps: number
+  readonly tokens: number
 }
 
 /** The AI agent as a report states it: the Settings switch, the declaration id of the agent in use, whether a panel of it is open, and how its work last ended. Never what it was asked or answered. */
@@ -411,6 +425,11 @@ function publishingStated ({ relaySet, announces, withdrawals, keys, names, list
   return { relaySet, announces: counted(announces), withdrawals: counted(withdrawals), keys: counted(keys), names: counted(names), lists: counted(lists), verdicts: counted(verdicts), sheet: counted(sheet) }
 }
 
+/** The task counts, restated field by field: a reader that knows more cannot put it in a report. */
+function taskCountsStated ({ done, stopped, paused, stepLimit, tokenLimit, failed, running, steps, tokens }: AgentTaskCounts): AgentTaskCounts {
+  return { done, stopped, paused, stepLimit, tokenLimit, failed, running, steps, tokens }
+}
+
 /** The agent's fields and no others, so a reader that knows more cannot put it in a report. */
 function agentSummary (reading: AgentReading): AgentReading {
   const { switchOn, inUse, panelOpen, lastEnd, builtIn } = reading
@@ -419,7 +438,7 @@ function agentSummary (reading: AgentReading): AgentReading {
     inUse,
     panelOpen,
     lastEnd: lastEnd === null ? null : { by: lastEnd.by, calls: lastEnd.calls, secondsAgo: lastEnd.secondsAgo },
-    ...(builtIn === undefined ? {} : { builtIn: { bundle: builtIn.bundle, bundleHash: builtIn.bundleHash, conversations: builtIn.conversations, storageBytes: builtIn.storageBytes } })
+    ...(builtIn === undefined ? {} : { builtIn: { bundle: builtIn.bundle, bundleHash: builtIn.bundleHash, conversations: builtIn.conversations, storageBytes: builtIn.storageBytes, tasks: builtIn.tasks === null ? null : taskCountsStated(builtIn.tasks) } })
   }
 }
 

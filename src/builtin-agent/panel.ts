@@ -2,8 +2,8 @@
 // text box. It draws what panel-model.ts says and sends what the person does to the hidden page over a BroadcastChannel; it holds no
 // conversation of its own and reaches nothing else.
 import { MAX_MESSAGE_CHARS } from './bounds.js'
-import { INITIAL, reduce, shownMessages, usageLine, waiting } from './panel-model.js'
-import type { PanelEvent, PanelState } from './panel-model.js'
+import { INITIAL, reduce, shownItems, taskControl, usageLine, waiting } from './panel-model.js'
+import type { PanelEvent, PanelState, ShownTask } from './panel-model.js'
 import { CHANNEL, parseHostMessage } from './protocol.js'
 import type { PanelMessage } from './protocol.js'
 
@@ -25,6 +25,9 @@ const view = {
   messages: byId('messages'),
   field: byId<HTMLTextAreaElement>('field'),
   send: byId<HTMLButtonElement>('send'),
+  steer: byId<HTMLButtonElement>('steer'),
+  pause: byId<HTMLButtonElement>('pause'),
+  resume: byId<HTMLButtonElement>('resume'),
   stop: byId<HTMLButtonElement>('stop'),
   none: byId('none'),
   conversations: byId('conversations'),
@@ -39,11 +42,40 @@ function show (element: HTMLElement, text: string | null): void {
   element.textContent = text ?? ''
 }
 
+const element = (tag: string, className: string, text: string): HTMLElement => Object.assign(document.createElement(tag), { className, textContent: text })
+
+function drawTask (task: ShownTask): HTMLElement {
+  const item = element('li', 'task', '')
+  item.dataset.state = task.state
+  const steps = element('ol', 'task-steps', '')
+  for (const step of task.steps) {
+    const row = element('li', 'step', '')
+    row.dataset.kind = step.kind
+    row.append(element('span', 'step-label', step.label), ...(step.text === '' ? [] : [element('span', 'step-text', step.text)]))
+    if (step.kind === 'model' && step.calls.length > 0) {
+      const calls = element('ul', 'calls', '')
+      for (const call of step.calls) {
+        const line = element('li', 'call', '')
+        line.dataset.outcome = call.outcome
+        line.append(element('span', 'call-name', `${call.name}: ${call.outcome === 'pending' ? 'running' : call.outcome === 'ok' ? 'done' : 'failed'}`), ...(call.summary === '' ? [] : [element('span', 'call-summary', call.summary)]))
+        calls.append(line)
+      }
+      row.append(calls)
+    }
+    steps.append(row)
+  }
+  item.append(element('span', 'task-heading', task.heading), element('span', 'task-tokens', task.tokens), steps)
+  if (task.unread > 0) item.append(element('span', 'task-wait', `${String(task.unread)} of your messages will be read at the next step.`))
+  return item
+}
+
 function drawMessages (): void {
-  const shown = shownMessages(state)
+  const shown = shownItems(state)
   const pending = waiting(state)
   view.empty.hidden = shown.length > 0 || pending
-  view.messages.replaceChildren(...shown.map((message) => {
+  view.messages.replaceChildren(...shown.map((each) => {
+    if (each.kind === 'task') return drawTask(each.task)
+    const { message } = each
     const item = document.createElement('li')
     item.className = `message ${message.role}`
     const who = document.createElement('span')
@@ -91,8 +123,13 @@ function render (): void {
   view.chat.hidden = state.view !== 'chat'
   view.list.hidden = state.view !== 'list'
   view.history.textContent = state.view === 'list' ? 'Back' : 'Conversations'
+  const control = taskControl(state)
   view.send.hidden = state.busy
+  view.steer.hidden = !state.busy
+  view.pause.hidden = control !== 'running'
+  view.resume.hidden = control !== 'paused'
   view.stop.hidden = !state.busy
+  view.field.placeholder = state.busy ? 'Add words for the agent to read at its next step' : 'Write a message'
   view.field.disabled = !state.connected
   drawMessages()
   drawList()
@@ -105,8 +142,13 @@ function dispatch (event: PanelEvent): void {
 
 function submit (): void {
   const text = view.field.value
-  if (text.trim() === '' || state.busy || text.length > MAX_MESSAGE_CHARS) return
+  if (text.trim() === '' || text.length > MAX_MESSAGE_CHARS) return
   view.field.value = ''
+  if (state.busy) {
+    dispatch({ kind: 'steered' })
+    tell({ type: 'steer', text })
+    return
+  }
   dispatch({ kind: 'sent' })
   tell({ type: 'send', id: state.current?.id ?? null, text })
 }
@@ -122,6 +164,8 @@ view.field.addEventListener('keydown', (event) => {
   if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); submit() }
 })
 view.stop.addEventListener('click', () => { tell({ type: 'stop' }) })
+view.pause.addEventListener('click', () => { tell({ type: 'pause' }) })
+view.resume.addEventListener('click', () => { tell({ type: 'resume' }) })
 byId('new').addEventListener('click', () => { dispatch({ kind: 'new' }); view.field.focus() })
 view.history.addEventListener('click', () => { dispatch({ kind: 'show', view: state.view === 'list' ? 'chat' : 'list' }) })
 view.notice.addEventListener('click', () => { dispatch({ kind: 'dismiss' }) })
