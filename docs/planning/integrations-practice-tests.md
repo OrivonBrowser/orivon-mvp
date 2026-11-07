@@ -7023,3 +7023,17 @@ PT-FX-93b-1  A double-click on Dismiss of a stuck payment, or of an ended paymen
   Evidence:  A screenshot of both cards before the first press, between the presses and after the second press, on each system
   Status:    open
 ````
+### IXF-21 A Settings page scrolls only its content column, whatever a section appends
+
+````
+PT-IXF-21-1  Every page of Settings, in a wide window and in a narrow one, scrolls in its content column alone and keeps the sidebar whole, on Windows and macOS
+  Added:     2026-11-07, IXF-21, branch wip/int-IXF-21
+  Check:     That on a tall page of Settings (the page of an installed integration, Health with a record this version cannot read, Payments with rules, Network nodes with every built-in) the content column scrolls and nothing else does: one scrollbar at the right edge, the sidebar with its heading and search whole at every scroll position, no empty band under the sidebar, and no second scrollbar for the page itself, in a window of 1280 by 800 and in one narrower than 760 pixels, in light and in dark
+  Why here:  The tests read the document's height in a window of the e2e build on Linux. Only a real build on each system shows the scrollbar the system draws, that the page's own bar never appears beside the column's, and that the sidebar and the strip of a narrow window stay put as the column scrolls.
+  Setup:     A real build of this branch on a Windows and a macOS computer, each with a fresh profile and the built-in nodes on. Install an integration from a site so that its page has every section, and open orivon://settings/integrations.
+  Steps:     1. Open the page of the installed integration, scroll its column to the end with the wheel and with the keyboard (Page Down, End), and look at the right edge and the sidebar. 2. Open Health, Payments and Network nodes and scroll each to its end. 3. Make the window 700 pixels wide and repeat steps 1 and 2. 4. Open Appearance, Privacy and data and Web3sites and scroll each. 5. Switch the system between light and dark and repeat step 1.
+  Expected:  Every step: one scrollbar, the column's, at the right edge; the heading "Settings", the search box and the sidebar's list (or, in the narrow window, the strip) stay whole and in place while the column scrolls; nothing shows an empty band below the sidebar; the last row of a page can be reached and has room under it. End and Page Down scroll the column.
+  Failure:   A second scrollbar beside the column's: something the page appended is placed against the document. The sidebar header or search cut off after a scroll: the document scrolled. A last row that cannot be reached in the narrow window: the column does not take the window's height under the strip.
+  Evidence:  A screenshot of each page at the end of its scroll on each system, in the wide and the narrow window
+  Status:    open
+````
