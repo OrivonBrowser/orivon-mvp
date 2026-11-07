@@ -418,7 +418,7 @@ describe('one integration, mixed', () => {
     })
 
     it('gives the second provider\'s warning at once, though no level is known yet, and the first one\'s too once it answers', async () => {
-      const files = { ...judge(FIRST.address, 'Attila', { trustlessity: { level: 3 }, warnings: [{ kind: 'drainer' }] }), ...judge(SECOND.address, 'Kann', { trustlessity: { level: 4 }, warnings: [{ kind: 'malware' }] }) }
+      const files = { ...judge(OWN_BASE, 'Attila', { trustlessity: { level: 3 }, warnings: [{ kind: 'drainer' }] }), ...judge(SECOND.address, 'Kann', { trustlessity: { level: 4 }, warnings: [{ kind: 'malware' }] }) }
       const { client, hold, release } = slowFirst(files)
       expect(client.integrationWarnings(SWAP)).toEqual([])
       hold()
