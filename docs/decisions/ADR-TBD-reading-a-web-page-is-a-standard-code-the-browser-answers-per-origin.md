@@ -50,8 +50,23 @@ group, `read` ("Read web pages as text", risk 5), and one function, `fetchText(u
   - A name that does not resolve and one that resolves inside are both `unavailable`, so a caller cannot tell the two apart
     and cannot map a network by what a name does.
   - Through a tunnel the far end resolves the name, so none is resolved here, and the literal checks still hold.
-  - The window between the check and the connection is the one the other direct reads have (a name whose answer changes
-    between the two); it is not closed here.
+  - **The connection is judged as well as the name.** The network stack resolves the name again for the request, so a name
+    whose answer changes between the check and the connection could pass the first and connect inside. The session reports the
+    address each response came from, and a response from any address that is not public is cancelled before its body is read
+    and answered `unavailable`; one that reports no address is refused alike. The request itself, a bare GET, still reaches
+    what listens at that address; nothing of the answer is read or handed on. Two roads are not judged this way, because the
+    address the session reports on them is not the page's server, and the name and literal checks above still hold on both:
+    - **A tunnel**, the browser-wide one or a website's own. Its front is on this computer and its far end resolves the name
+      and connects, so the reported address is the front's and judging it would refuse every read. Safe for this computer and
+      the person's network: a name that changes can lead the far end only to what the tunnel's exit can reach, which is the
+      exit's network. Open: nothing here sees where the far end connected, so an address behind the exit's own local network is
+      not judged, and a tunnel the person pointed back into their own network reaches that network as any page they open does.
+    - **A proxy**, when the session's proxy for the address is anything but `DIRECT`. The proxy resolves the name and
+      connects, and the reported address is the proxy's, which may be this computer or the local network. Open, and not safe:
+      a name that answers a public address to the check and an inside one to the proxy reaches what the proxy can reach, which
+      is this computer or the local network when the proxy sits there, and the text goes to the caller. The proxy is the
+      person's own choice and carries every page they open, so the reach is the one they already gave it. The narrowest way to
+      close it, if the owner wants it closed, is to answer `unavailable` while the proxy for the address is not `DIRECT`.
 - **Redirects are followed by the browser, never by the network stack.** The request is made with redirects handed back, each
   `Location` is judged as an address of its own, and a website the person was not asked about is asked about before it is
   followed. More than five is `unavailable`.
