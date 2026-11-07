@@ -168,6 +168,16 @@ async function releaseCounts (): Promise<Record<string, number>> {
   return releases
 }
 
+/** Deletes the Web3site row named `title` from the Settings page, arming the button and pressing it again, and waits until the row is gone. */
+async function deleteWeb3site (page: Page, title: string): Promise<void> {
+  const row = await openWeb3site(page, title)
+  await row.locator('.w3s-actions').waitFor()
+  await deleteButton(row).click()
+  await waitFor(async () => (await deleteButton(row).textContent()) === ARMED)
+  await deleteButton(row).click()
+  expect(await waitFor(async () => await page.locator('li.w3s-site', { hasText: title }).count() === 0, 30_000)).toBe(true)
+}
+
 const deletes = (): number => service.requests.filter((request) => request.method === 'DELETE').length
 
 const posts = (): Array<{ cid: string, origins?: string[] }> => service.requests.filter((request) => request.method === 'POST').map((request) => JSON.parse(request.body) as { cid: string, origins?: string[] })
@@ -400,6 +410,37 @@ it('[app:ipfs-code-published-pin-at-service] keeps the copy when one of two site
   await waitFor(async () => (await deleteButton(second).textContent()) === ARMED)
   await deleteButton(second).click()
   expect(await waitFor(async () => await again.locator('li.w3s-site', { hasText: 'Behaviour pin-del-b' }).count() === 0, 30_000)).toBe(true)
+  expect(service.held().some((pin) => pin.cid === cid)).toBe(false)
+  expect(deletes()).toBe(before + 1)
+  await leaveSettings()
+  expect(await noNativeDialogs(app)).toEqual([])
+}, QA_TEST_TIMEOUT_MS)
+
+it('[app:ipfs-code-published-pin-at-service] keeps the copy while another site only keeps the same folder without announcing it, and lets go of it when that site is deleted', async () => {
+  const SHARED = { 'index.html': '<!doctype html><title>one announces, one only keeps</title>' }
+  const announcing = await newSite('pin-hold-a')
+  const cid = await keeps(announcing.site, announcing.view, SHARED)
+  await callAnswering(announcing.site, announcing.view, 'provide', [cid], 'Publish')
+  await until(announcing.site, announcing.view, cid, 'pinned')
+  const holder = await newSite('pin-hold-b')
+  expect(await keeps(holder.site, holder.view, SHARED)).toBe(cid)
+  const before = deletes()
+  const counted = (await releaseCounts())['kept-for-another'] ?? 0
+
+  // The announcing site is deleted: the other still pins the folder in the node, so the copy at the service stays for it.
+  const page = await openSettings(app, chrome, '/apps')
+  await deleteWeb3site(page, 'Behaviour pin-hold-a')
+  expect(deletes()).toBe(before)
+  expect(service.held().map((pin) => pin.cid)).toContain(cid)
+  await leaveSettings()
+  expect((await releaseCounts())['kept-for-another'] ?? 0).toBe(counted + 1)
+
+  // The site that only kept it is deleted: nothing else keeps the folder, so the service is asked to let go of it.
+  const tab = await activeTabId(chrome)
+  await runCommand(chrome, 'tab.new')
+  await closeSiteTab(app, chrome, tab, holder.site.origin)
+  const again = await openSettings(app, chrome, '/apps')
+  await deleteWeb3site(again, 'Behaviour pin-hold-b')
   expect(service.held().some((pin) => pin.cid === cid)).toBe(false)
   expect(deletes()).toBe(before + 1)
   await leaveSettings()
