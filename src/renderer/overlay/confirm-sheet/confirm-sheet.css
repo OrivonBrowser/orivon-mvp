@@ -14,16 +14,22 @@ body[data-overlay='confirm-sheet'] .cs-facts, body[data-overlay='confirm-sheet']
 body[data-overlay='confirm-sheet'] .cs-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 14px 18px 12px; }
 body[data-overlay='confirm-sheet'] .cs-head-main { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 body[data-overlay='confirm-sheet'] .cs-head p { margin: 0; }
-body[data-overlay='confirm-sheet'] .cs-asker { display: flex; align-items: center; gap: 8px; min-width: 0; }
+/* The asker is the mark and origin, then the badge. A badge that does not fit beside them takes a line of its own, so the origin never gives its room to a long name. */
+body[data-overlay='confirm-sheet'] .cs-asker { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
+body[data-overlay='confirm-sheet'] .cs-who { display: flex; align-items: center; gap: 8px; min-width: 0; max-width: 100%; }
 body[data-overlay='confirm-sheet'] .cs-mark { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 50%; background: var(--wborder); color: var(--wink); font-size: 11px; font-weight: 700; }
-body[data-overlay='confirm-sheet'] .cs-origin { font-size: 15px; font-weight: 700; color: var(--wink); overflow-wrap: anywhere; }
+body[data-overlay='confirm-sheet'] .cs-origin { min-width: 0; font-size: 15px; font-weight: 700; color: var(--wink); overflow-wrap: anywhere; }
 body[data-overlay='confirm-sheet'] .cs-internal { font-weight: 600; }
-body[data-overlay='confirm-sheet'] .cs-badge { flex: none; display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 600; color: var(--wink); white-space: nowrap; }
+/* The badge's words wrap inside the sheet, a provider's name before its qualifier, and the qualifier is never broken. */
+body[data-overlay='confirm-sheet'] .cs-badge { flex: 0 1 auto; min-width: 0; max-width: 100%; display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 600; color: var(--wink); overflow-wrap: anywhere; }
+body[data-overlay='confirm-sheet'] .cs-badge-text { min-width: 0; }
+body[data-overlay='confirm-sheet'] .cs-badge .provider-qualifier, body[data-overlay='confirm-sheet'] .cs-op .provider-qualifier { white-space: nowrap; }
+body[data-overlay='confirm-sheet'] .cs-badge .web3-mark { flex: none; }
 body[data-overlay='confirm-sheet'] .cs-badge .web3-shield { width: 16px; height: 16px; flex: none; }
 body[data-overlay='confirm-sheet'] .cs-badge .web3-shield:not([data-level]) { color: var(--wink-dim); }
 body[data-overlay='confirm-sheet'] .cs-asks { font-size: 13.5px; color: var(--wink); overflow-wrap: anywhere; }
 body[data-overlay='confirm-sheet'] .cs-onbehalf { font-size: 12.5px; color: var(--wink-dim); overflow-wrap: anywhere; }
-body[data-overlay='confirm-sheet'] .cs-op { flex: none; font-size: 12.5px; font-weight: 600; color: var(--wink-dim); white-space: nowrap; }
+body[data-overlay='confirm-sheet'] .cs-op { max-width: 100%; font-size: 12.5px; font-weight: 600; color: var(--wink-dim); overflow-wrap: anywhere; }
 
 /* The facts strip: a 4px stripe in the risk colour, the headline, the risk in words, the rows. When they are longer than the room the sheet
    leaves them, the rows scroll inside the strip, beside a stripe that stays, and the two buttons below never move. */
