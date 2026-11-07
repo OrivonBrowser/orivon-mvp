@@ -101,6 +101,7 @@ export function createHostedProviders (ctx: SubsystemContext, standards: Standar
     mayRun: (principal) => integrationNotOff(ctx.integrations?.entries() ?? [], principal, agentsOn()),
     strike: (principal, reason) => { strike(principal, reason) },
     backgroundEnded: (principal, failure) => { ctx.integrationHost?.lifetime.backgroundEnded(principal, failure) },
+    lacks: (principal, code, missing) => { ctx.integrationHost?.lifetime.noteLack(principal, code, missing) },
     accountDoor,
     log
   })

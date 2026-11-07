@@ -23,7 +23,7 @@ import { createPaymentRulesSettings } from '../../payments/payment-rules-setting
 import { createPaymentRulesStore } from '../../payments/payment-rules-store.js'
 import { builtIn, cryptoDeclaration, grantFor, installed, nodeDeclaration, profile } from './support.js'
 
-const caller = { page: 'integrations' as const, contents: {} as WebContents }
+const caller = { page: 'settings' as const, contents: {} as WebContents }
 const MODULES: readonly ModuleFacts[] = [{ code: 'IPFS_0_1', title: 'IPFS', kind: 'network-node' }]
 const quiet = (): void => {}
 
@@ -47,6 +47,8 @@ function domainOver (service: IntegrationsService, extra: Partial<IntegrationsDo
   return async (command: unknown): Promise<unknown> => await domain.handle(command, caller)
 }
 
+const pagesOf = (service: IntegrationsService): readonly string[] => integrationsDomain({ service, modules: MODULES, remove: async () => ({ ok: false, reason: 'unknown' }) }).pages
+
 const listOf = async (ask: (command: unknown) => Promise<unknown>): Promise<PageList> => await ask({ type: 'list' }) as PageList
 const namesIn = (list: PageList, key: string): string[] => list.rows.filter((row) => row.key === key).map((row) => row.name)
 const withMine = (): IntegrationsService => {
@@ -63,6 +65,10 @@ describe('the integrations domain: what it lists', () => {
     expect(await equipped({ type: 'context' })).toEqual({ isPrivate: false, canAddFromSite: true, canFindOne: true, canFindSource: true, canReportProblem: true })
   })
 
+  it('answers the Settings page and no other', () => {
+    expect(pagesOf(open())).toEqual(['settings'])
+  })
+
   it('offers no add from a site in a private window, whatever the build has', async () => {
     const ask = domainOver(open(profile(), true), { installFrom: async () => ({ ok: true }) })
     expect(await ask({ type: 'context' })).toMatchObject({ isPrivate: true, canAddFromSite: false })
@@ -72,6 +78,22 @@ describe('the integrations domain: what it lists', () => {
     const list = await listOf(domainOver(withMine()))
     expect(namesIn(list, 'IPFS_0_1')).toEqual(['IPFS-NODE', 'SWARM-NODE', 'MINE'])
     expect(list.groups.find((group) => group.key === 'IPFS_0_1')).toMatchObject({ heading: 'IPFS · IPFS_0_1', kind: 'ordered', empty: false })
+  })
+
+  it('sends the icons main vetted by row id, and none when there are none or the read fails', async () => {
+    const service = withMine()
+    const id = service.entries().find((row) => !row.builtIn)?.id ?? ''
+    const url = 'data:image/png;base64,iVBORw0KGgo='
+    const iconsOf = vi.fn(async () => new Map([[id, url]]))
+    expect((await listOf(domainOver(service, { iconsOf }))).icons).toEqual({ [id]: url })
+    expect(iconsOf).toHaveBeenCalledWith(service.entries())
+    expect(await listOf(domainOver(service))).not.toHaveProperty('icons')
+    expect(await listOf(domainOver(service, { iconsOf: async () => new Map() }))).not.toHaveProperty('icons')
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const failing = await listOf(domainOver(service, { iconsOf: async () => { throw new Error('disk gone') } }))
+    expect(failing).not.toHaveProperty('icons')
+    expect(failing.rows.length).toBeGreaterThan(0)
+    warn.mockRestore()
   })
 
   it('marks an installed Crypto or Address list whose tests at install all passed as verified, and nothing else', async () => {
@@ -455,6 +477,41 @@ describe('the integrations domain: mixing several Web3 Score providers', () => {
   })
 })
 
+describe('the integrations domain: the switch for AI agents', () => {
+  const switchOf = (on: boolean, accepts = true): NonNullable<IntegrationsDomainDeps['agentSwitch']> & { now: () => boolean } => {
+    const state = { on }
+    return { now: () => state.on, get: () => state.on, set: (next) => { if (accepts) state.on = next; return accepts } }
+  }
+
+  it('lists whether AI agents are on when the build has the switch, and says nothing of it when it has not', async () => {
+    expect(await listOf(domainOver(open(), { agentSwitch: switchOf(true) }))).toMatchObject({ agentsOn: true })
+    expect(await listOf(domainOver(open(), { agentSwitch: switchOf(false) }))).toMatchObject({ agentsOn: false })
+    expect('agentsOn' in await listOf(domainOver(open()))).toBe(false)
+  })
+
+  it('turns AI agents on and off, and lists them as they were set', async () => {
+    const agents = switchOf(false)
+    const ask = domainOver(open(), { agentSwitch: agents })
+    expect(await ask({ type: 'setAgentsOn', on: true })).toEqual({ ok: true })
+    expect(agents.now()).toBe(true)
+    expect(await listOf(ask)).toMatchObject({ agentsOn: true })
+    expect(await ask({ type: 'setAgentsOn', on: false })).toEqual({ ok: true })
+    expect(agents.now()).toBe(false)
+  })
+
+  it('refuses a value that is not true or false, and changes nothing', async () => {
+    const agents = switchOf(false)
+    const ask = domainOver(open(), { agentSwitch: agents })
+    for (const on of [undefined, 'true', 1, null, {}]) expect(await ask({ type: 'setAgentsOn', on })).toEqual({ ok: false, reason: 'invalid-request' })
+    expect(agents.now()).toBe(false)
+  })
+
+  it('says the control is unavailable in a build without the switch, and failed when the setting would not take it', async () => {
+    expect(await domainOver(open())({ type: 'setAgentsOn', on: true })).toEqual({ ok: false, reason: 'unavailable' })
+    expect(await domainOver(open(), { agentSwitch: switchOf(false, false) })({ type: 'setAgentsOn', on: true })).toEqual({ ok: false, reason: 'failed' })
+  })
+})
+
 describe('the integrations domain: the rules for each payment type', () => {
   const DIRECT = builtIn('direct-transfer', 'payment', 'payment')
   const OTHER = builtIn('other-payer', 'payment', 'payment')
@@ -609,7 +666,7 @@ describe('the integrations domain: the load order', () => {
     const service = seededLoading()
     const ask = domainOver(service)
     expect(await ask({ type: 'moveInList', id: 'builtin:load-https', key: 'https', toIndex: 1 })).toEqual({ ok: true })
-    expect(idsOf(service)).toEqual(['owner', 'https', 'ipfs-node', 'swarm-node', 'ipfs-gateways', 'http'])
+    expect(idsOf(service)).toEqual(['owner', 'https', 'ipfs-node', 'swarm-node', 'ethfs', 'ipfs-gateways', 'http'])
   })
 
   it('refuses a place that is no place, a row that is not there, and an id or key that is no text', async () => {
@@ -632,7 +689,7 @@ describe('the integrations domain: the load order', () => {
     const ask = domainOver(service)
     const rows = [{ id: 'http', mode: 'on' }, { id: 'owner', mode: 'on' }, { id: 'ipfs-node', mode: 'ask' }]
     expect(await ask({ type: 'arrangeLoading', rows })).toEqual({ ok: true })
-    expect(loadOrderOf(service.entries())).toEqual([{ id: 'http', mode: 'on' }, { id: 'owner', mode: 'on' }, { id: 'swarm-node', mode: 'on' }, { id: 'ipfs-gateways', mode: 'ask' }, { id: 'https', mode: 'on' }, { id: 'ipfs-node', mode: 'ask' }])
+    expect(loadOrderOf(service.entries())).toEqual([{ id: 'http', mode: 'on' }, { id: 'owner', mode: 'on' }, { id: 'swarm-node', mode: 'on' }, { id: 'ethfs', mode: 'on' }, { id: 'ipfs-gateways', mode: 'ask' }, { id: 'https', mode: 'on' }, { id: 'ipfs-node', mode: 'ask' }])
   })
 
   it('refuses to arrange a row that is not there, a mode its row does not allow, and a request that is no list of rows', async () => {

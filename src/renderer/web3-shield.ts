@@ -10,7 +10,10 @@
 // either element.
 
 import { differenceNote } from '../trust/mix-words.js'
+import { judgeOf } from '../trust/provider-look.js'
+import type { ProviderLook } from '../trust/provider-look.js'
 import { web3Mark } from '../trust/web3-mark.js'
+import type { Web3Mark } from '../trust/web3-mark.js'
 import { warningNote } from '../trust/warning-words.js'
 import type { ScoreLevel } from '../trust/website-level.js'
 import type { Web3Score } from '../main/browsing/site-trust.js'
@@ -21,6 +24,8 @@ const SHIELD_PATH = 'M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 1
 
 export { MARK_LABELS, markOfLevel, web3Mark } from '../trust/web3-mark.js'
 export type { MarkId, Web3Mark } from '../trust/web3-mark.js'
+export { paintAddedMark } from './pages/shared/mark-look.js'
+export { paintMark } from './pages/shared/mark-paint.js'
 
 /** Builds the shield element, in its "no level yet" state. */
 export function web3Shield (): SVGSVGElement {
@@ -34,22 +39,6 @@ export function web3Shield (): SVGSVGElement {
 export function paintShield (el: SVGSVGElement, level: ScoreLevel | null): void {
   if (level === null) delete el.dataset['level']
   else el.dataset['level'] = String(level)
-}
-
-/** Hidden with no level, so a new tab carries no mark at all. `warned` puts the red "!" after the mark (`web3-marks.css`), whatever the level. */
-export function paintMark (el: HTMLElement, level: ScoreLevel | null, unscored = false, unprotected = false, warned = false): void {
-  el.hidden = level === null
-  if (level === null) {
-    delete el.dataset['mark']
-    delete el.dataset['warned']
-    el.textContent = ''
-    return
-  }
-  const mark = web3Mark(level, unscored, unprotected)
-  el.dataset['mark'] = mark
-  if (warned) el.dataset['warned'] = 'true'
-  else delete el.dataset['warned']
-  el.textContent = mark
 }
 
 /** Why a Level 2 page reads "Web?": no provider, a provider that could not be asked, or a score not there yet. */
@@ -75,8 +64,23 @@ export function shieldLabel (score: Web3Score | null): string {
   const warning = warned === undefined ? '' : ` · ${warned}`
   if (score.overridden) return `${base} (developer override)${warning}`
   const others = differenceNote(score.disagreeing)
-  const judged = score.judgedBy === undefined ? base : `${base}, judged by ${score.judgedBy}`
+  // "Judged by" is said only of a level the provider gave; a mark it added at another level is named with the level it says.
+  const judgedBy = judgeOf(score.judgedBy, score.look, score.level)
+  const judged = judgedBy !== undefined ? `${base}, judged by ${judgedBy}${lookNote(score.look, mark)}` : `${base}${otherLevelNote(score.look)}`
   const capped = score.cappedBy === undefined ? judged : `${judged}, capped by its source (${score.cappedBy})`
   const shown = others === undefined ? capped : `${capped}; ${others}`
   return `${score.localDev ? `${shown} (developer mode)` : shown}${warning}`
+}
+
+/** The mark a provider added at a level it did not give, named with the level it did give. */
+function otherLevelNote (look: ProviderLook | undefined): string {
+  return look?.added === undefined ? '' : `, marked ${look.added.label} by ${look.by} (it says L${String(look.level)})`
+}
+
+/** What the provider's own marks add to the label: the wording it gave the graded mark when that differs, and the mark it added. */
+function lookNote (look: ProviderLook | undefined, mark: Web3Mark): string {
+  if (look === undefined) return ''
+  const graded = look.graded !== undefined && look.graded.label !== mark ? ` (its mark: ${look.graded.label})` : ''
+  const added = look.added === undefined ? '' : `, marked ${look.added.label}`
+  return `${graded}${added}`
 }

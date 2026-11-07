@@ -55,6 +55,7 @@ export const FACTS: DiagnosticsFacts = {
   publishScan: { scans: 2, files: 14, bytes: 9000, clean: 1, blocked: 1, incomplete: 0, notScanned: { 'not-kept': 1 }, findings: { secret: 1, location: 1 }, answers: { publish: 1 } },
   publishing: { relaySet: true, announces: { ok: 1, unscanned: 1 }, withdrawals: { withdrawn: 1 }, keys: { made: 1 }, names: { ok: 1 }, lists: { listed: 2 }, verdicts: { ok: 2, unscanned: 1 }, sheet: { asked: 1, publish: 1 } },
   swarmNode: { chainConfigured: true, key: 'kept', plainLeft: false, chainCalls: { blockNumber: { ok: 3 } }, broadcasts: { allowed: 2, refused: { 'other-contract': 1 } }, storage: { purchases: { bought: 1 }, batch: 'usable' } },
+  loads: [{ namespace: '.eth', outcome: 'failed', ms: 6400, steps: [{ stage: 'name', by: 'ENS', state: 'done', ms: 800 }, { stage: 'content', by: "Orivon's IPFS node", state: 'failed', ms: 5600 }] }],
   crashes: [CRASH],
   problems: [PROBLEM, OTHER_PROBLEM]
 }

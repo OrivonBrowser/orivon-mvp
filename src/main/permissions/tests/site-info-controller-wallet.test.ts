@@ -43,7 +43,7 @@ function fakeSite (overrides: Partial<WalletSite> = {}): { site: WalletSite, swi
 }
 
 function world (site: WalletSite) {
-  publishWallet({ connect: { offer: async () => undefined } satisfies WalletConnect, site })
+  publishWallet({ connect: { offer: async () => undefined, marksUnknown: () => false } satisfies WalletConnect, site })
   const standards = createStandardsService()
   const broker: Broker = createBroker(baseDeps({ standards: standards.view }))
   const ctx = { broker, standards } as unknown as SubsystemContext

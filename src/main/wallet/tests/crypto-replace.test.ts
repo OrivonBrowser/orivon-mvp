@@ -13,12 +13,13 @@ const ROW = { id: `${ORIGIN}#test-nostr`, key: 'NOSTR_0_1' }
 const BUILT_IN = { id: NOSTR_CRYPTO_ID, key: 'NOSTR_0_1' }
 const pressed = (response: number): QuestionResult => ({ response, checkboxChecked: false, clicked: true })
 
-function setup (extra: Partial<CryptoReplaceDeps> = {}, answer: QuestionResult = pressed(1), privateSession = false) {
+function setup (extra: Partial<CryptoReplaceDeps> = {}, answer: QuestionResult = pressed(1), privateSession = false, refusal: 'list-unreadable' | undefined = undefined) {
   let entries: readonly IntegrationEntry[] = seeded(...cryptoSource(), installed(nostr, 'NOSTR_0_1'))
   const asked: QuestionSpec[] = []
   const service: CryptoReplaceDeps['service'] = {
     entries: () => entries,
     privateSession,
+    wouldRefuse: () => refusal,
     change: (edit: (rows: readonly IntegrationEntry[]) => RegistryEdit | RegistryReplacement) => {
       const result = edit(entries)
       if (!result.ok) return { ok: false, reason: result.reason }
@@ -31,6 +32,16 @@ function setup (extra: Partial<CryptoReplaceDeps> = {}, answer: QuestionResult =
   const stateOf = (id: string, key: string): string | undefined => entries.find((row) => row.id === id && row.key === key)?.state
   return { replace, ask, asked, stateOf, set: (next: readonly IntegrationEntry[]) => { entries = next } }
 }
+
+describe('replacing the Crypto of a coin while a file of the registry cannot be used', () => {
+  it('is refused before the double-press question, and the Crypto in use stays', async () => {
+    const { replace, ask, asked, stateOf } = setup({}, pressed(1), false, 'list-unreadable')
+    expect(await replace.use(ROW, ask)).toEqual({ ok: false, reason: 'list-unreadable' })
+    expect(asked).toEqual([])
+    expect(stateOf(BUILT_IN.id, BUILT_IN.key)).toBe('on')
+    expect(stateOf(ROW.id, ROW.key)).toBe('idle')
+  })
+})
 
 describe('replacing the Crypto of a coin', () => {
   it('asks in the words of the coin, with the one that stays and a second press to replace', async () => {

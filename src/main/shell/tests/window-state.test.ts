@@ -10,6 +10,7 @@ function setup (): {
   send: ReturnType<typeof vi.fn>
   overlays: { tabSwitched: ReturnType<typeof vi.fn>, navigated: ReturnType<typeof vi.fn>, restack: ReturnType<typeof vi.fn>, relayout: ReturnType<typeof vi.fn> }
   changeBookmarks: (height: number) => void
+  changeMarks: () => void
   tabLayout: ReturnType<typeof vi.fn>
   closeSiteInfo: ReturnType<typeof vi.fn>
   fillMissingFavicon: ReturnType<typeof vi.fn>
@@ -34,11 +35,13 @@ function setup (): {
   const subscribe = () => unsubscribed
   let chromeHeight = 76
   let bookmarksChanged: () => void = () => {}
+  let marksChanged: () => void = () => {}
   const services = {
     bookmarks: { fillMissingFavicon, has: () => false, children: () => bar, onChange: (cb: () => void) => { bookmarksChanged = cb; return unsubscribed }, load: async () => {} },
     history: { setFavicon },
     zoom: { onChange: subscribe, percentFor: () => 100, defaultPercent: () => 100 },
     profiles: { onChange: subscribe, look: () => ({ name: 'p', color: '#000', isPrivate: false, shown: false }) },
+    scoreMarks: { onChange: (cb: () => void) => { marksChanged = cb; return unsubscribed } },
     settings: { onChange: subscribe },
     searchEngines: { onChange: subscribe }
   }
@@ -56,6 +59,7 @@ function setup (): {
   })
   return {
     push: (list, active) => { snapshot = { tabs: list as never, activeTabId: active }; notify() },
+    changeMarks: () => { marksChanged() },
     changeBookmarks: (height) => { chromeHeight = height; bookmarksChanged() },
     barItems: (items) => { bar = items }, tabLayout, send, overlays, closeSiteInfo, fillMissingFavicon, setFavicon, tabsChanged, stop: state.stop, unsubscribed
   }
@@ -97,6 +101,15 @@ describe('createWindowState', () => {
     push([tab('a', 'https://a.example/two')], 'a')
     expect(overlays.navigated).toHaveBeenCalledTimes(1)
     expect(overlays.restack).toHaveBeenCalledTimes(3)
+  })
+
+  it('sends the chrome the state again when a set of provider marks arrives, so the open page is drawn in it', () => {
+    const { push, changeMarks, send } = setup()
+    push([tab('a', 'https://a.example/one')], 'a')
+    const before = send.mock.calls.length
+
+    changeMarks()
+    expect(send.mock.calls.length).toBeGreaterThan(before)
   })
 
   it('repositions the overlays when the bookmarks bar changes the chrome height, and only then', () => {
@@ -234,7 +247,7 @@ describe('createWindowState', () => {
 
     stop()
 
-    // The bookmarks, zoom, profile and settings listeners, the settings and engine listeners of the address bar state part and the settings listener of the home one.
-    expect(unsubscribed).toHaveBeenCalledTimes(7)
+    // The bookmarks, zoom, profile, provider marks and settings listeners, the settings and engine listeners of the address bar state part and the settings listener of the home one.
+    expect(unsubscribed).toHaveBeenCalledTimes(8)
   })
 })

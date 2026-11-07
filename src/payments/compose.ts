@@ -1,8 +1,10 @@
 import type { DropReason, QuoteLimits } from './check-quote.js'
 import { checkQuotedLeg, DROP_REASONS } from './check-quote.js'
 import type { FacilitatorQuoter } from './facilitator.js'
-import type { AssetRef, Holding, Leg, LegRequest, PaymentAsk, Route, SupportedAsset } from './types.js'
+import { FeeUnreadable } from './facilitator.js'
+import type { AssetRef, FeeShortfall, Holding, Leg, LegRequest, PaymentAsk, Route, SupportedAsset, Unpriced } from './types.js'
 import { assetKey, paymentTypeOf, sameAsset } from './types.js'
+import { fundingOf } from './network-fee.js'
 import { parseUnits } from './units.js'
 import { weakestLeg } from './weakest-leg.js'
 
@@ -33,6 +35,12 @@ export interface ComposeInput {
   readonly limits?: Partial<ComposeLimits>
   /** Which routes survive the cap of twenty; the ranking comparator in practice. */
   readonly order?: (a: Route, b: Route) => number
+  /**
+   * Whether the address that is paid in `asset` holds code (a contract) rather than being a plain account: true or false, or null when that cannot be read. Asked, once the
+   * holdings are read, only about the payee of a route that ends in a plain transfer of Ether, which costs more gas to a contract. Nothing but that one address is read, and
+   * never the payer or the amount. Left out, it cannot be read.
+   */
+  readonly payeeHasCode?: (asset: AssetRef, signal?: AbortSignal) => Promise<boolean | null>
 }
 
 export type AcceptRefusal = 'unsupported-asset' | 'malformed' | 'too-precise' | 'zero' | 'too-large' | 'too-many' | 'duplicate'
@@ -44,6 +52,10 @@ export interface ComposeResult {
   /** The call cap stopped some requests from being asked. */
   readonly capped: boolean
   readonly refused: readonly { readonly asset: AssetRef; readonly reason: AcceptRefusal }[]
+  /** The assets a route would leave from that the person holds enough of for its input and not for the network fee of its legs, each with the asset that fee is paid in: routes held back for the fee, of assets no other route is offered from. */
+  readonly feeShort: readonly FeeShortfall[]
+  /** Why ways to pay that the holding covers were left out although nothing it holds is short, each reason once. */
+  readonly unpriced: readonly Unpriced[]
   readonly dropped: Readonly<Record<DropReason, number>>
 }
 
@@ -58,7 +70,7 @@ interface Node {
 const defaultOrder = (a: Route, b: Route): number => a.legs.length - b.legs.length || a.duration.expected - b.duration.expected || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
 
 /** A quoter that never answers cannot hold the ask past the caller's abort. */
-function untilAborted<T>(pending: Promise<T>, signal: AbortSignal | undefined): Promise<T> {
+export function untilAborted<T>(pending: Promise<T>, signal: AbortSignal | undefined): Promise<T> {
   if (signal === undefined) return pending
   return new Promise<T>((resolve, reject) => {
     const stop = (): void => reject(new Error('aborted'))
@@ -150,6 +162,8 @@ export async function composeRoutes(input: ComposeInput): Promise<ComposeResult>
   let frontier: readonly Node[] = roots
   let calls = 0
   let capped = false
+  /** The requests whose quoter could not read the going fee. */
+  const unreadable: LegRequest[] = []
 
   for (let depth = 1; depth <= MAX_LEGS && frontier.length > 0 && askable.length > 0; depth++) {
     const pending: { node: Node; request: LegRequest; quoter: FacilitatorQuoter }[] = []
@@ -174,8 +188,9 @@ export async function composeRoutes(input: ComposeInput): Promise<ComposeResult>
         try {
           if (input.signal?.aborted === true) throw new Error('aborted')
           raw = await untilAborted(quoter.quote(request, input.signal), input.signal)
-        } catch {
-          dropped['quoter-failed']++
+        } catch (error) {
+          if (error instanceof FeeUnreadable) unreadable.push(request)
+          dropped[error instanceof FeeUnreadable ? 'fee-unreadable' : 'quoter-failed']++
           return { node, legs }
         }
         if (!Array.isArray(raw)) {
@@ -200,17 +215,91 @@ export async function composeRoutes(input: ComposeInput): Promise<ComposeResult>
   }
 
   const byId = new Map<string, Route>()
+  const heldBack = new Map<string, FeeShortfall>()
+  const holdBack = (head: Leg, funding: Extract<ReturnType<typeof fundingOf>, { readonly kind: 'fee' }>): void => {
+    heldBack.set(`${assetKey(head.from)}>${assetKey(funding.feeAsset)}`, { asset: head.from, feeAsset: funding.feeAsset })
+  }
+  // A route is first tried at what its quotes state, which is the least its legs can cost: what is short there is short whatever the payee turns out to be.
   for (const node of nodes) {
     const head = node.legs[0]
     if (head === undefined) continue
     const paymentType = paymentTypeOf(head.from)
-    const funded = input.holdings.some((holding) => sameAsset(holding.asset, head.from) && holding.balance >= head.input)
-    if (paymentType === undefined || !funded) continue
+    if (paymentType === undefined) continue
+    const funding = fundingOf(node.legs, input.holdings)
+    if (funding.kind === 'fee') holdBack(head, funding)
+    if (funding.kind !== 'funded') continue
     const route = buildRoute(node.legs, paymentType)
     byId.set(route.id, route)
   }
-  const routes = [...byId.values()].sort(input.order ?? defaultOrder).slice(0, MAX_ROUTES)
-  return { routes, calls, capped, refused, dropped }
+  const ordered = [...byId.values()].sort(input.order ?? defaultOrder)
+  const unpriced = new Set<Unpriced>()
+  if (unreadable.some((request) => couldBeFunded(request, input.holdings))) unpriced.add('fee-unreadable')
+  const reserve = await payeeReserve(ordered, input)
+  const kept: Route[] = []
+  for (const route of ordered) {
+    const reserved = reserve(route.legs)
+    if ('refused' in reserved) {
+      unpriced.add(reserved.refused)
+      continue
+    }
+    const funding = fundingOf(reserved.legs, input.holdings)
+    if (funding.kind === 'fee') holdBack(reserved.legs[0] as Leg, funding)
+    if (funding.kind === 'funded') kept.push({ ...route, legs: reserved.legs })
+  }
+  const routes = kept.slice(0, MAX_ROUTES)
+  const offeredFrom = new Set(routes.map((route) => assetKey((route.legs[0] as Leg).from)))
+  const feeShort = [...heldBack.values()].filter((short) => !offeredFrom.has(assetKey(short.asset)))
+  return { routes, calls, capped, refused, feeShort, unpriced: [...unpriced], dropped }
+}
+
+/**
+ * Whether the person holds enough of what a request starts from for its fee, which could not be read, to be the reason no way is offered: some of it, and, for a request that
+ * moves an asset to itself, which is priced at the amount, at least the amount. A way whose fee was not read has no quote to measure the holding by, so any other is judged by
+ * whether the person holds the asset at all; one the person holds none of is no way they could pay with, whatever its fee.
+ */
+function couldBeFunded (request: LegRequest, holdings: readonly Holding[]): boolean {
+  const held = holdings.find((holding) => sameAsset(holding.asset, request.from))
+  if (held === undefined || held.balance <= 0n) return false
+  return !sameAsset(request.from, request.to) || held.balance >= request.amount
+}
+
+type Reserved = { readonly legs: readonly Leg[] } | { readonly refused: Extract<Unpriced, 'payee-contract' | 'payee-unreadable'> }
+
+/**
+ * What each route's legs reserve once its payee is known. A leg that states what it costs when its payee is a contract (a plain transfer of Ether) reserves that for a
+ * payee that is one, and the plain figure for a plain account. Only the last leg of a route pays the payee. A route of several legs is not offered to a payee that is a
+ * contract, or that cannot be read: the leg would be estimated after the earlier legs had moved the person's funds, and a payee that reverts or asks for more gas than
+ * the cap could not be paid then. A route of one leg that cannot be read reserves the contract figure, since nothing has moved when it is estimated and refused.
+ */
+async function payeeReserve (routes: readonly Route[], input: ComposeInput): Promise<(legs: readonly Leg[]) => Reserved> {
+  const wanted = new Map<string, AssetRef>()
+  for (const route of routes) {
+    const last = route.legs[route.legs.length - 1]
+    if (last?.network?.kind === 'gas' && last.network.contractAmount !== undefined) wanted.set(assetKey(last.to), last.to)
+  }
+  const codes = new Map<string, boolean | null>()
+  await Promise.all([...wanted].map(async ([key, asset]) => {
+    try {
+      const read = input.payeeHasCode === undefined ? null : await untilAborted(input.payeeHasCode(asset, input.signal), input.signal)
+      codes.set(key, typeof read === 'boolean' ? read : null)
+    } catch {
+      codes.set(key, null)
+    }
+  }))
+  return (legs) => {
+    const last = legs[legs.length - 1] as Leg
+    const withheld = legs.map((leg): Leg => {
+      if (leg.network?.kind !== 'gas' || leg.network.contractAmount === undefined) return leg
+      const { contractAmount: _contract, ...rest } = leg.network
+      return { ...leg, network: rest }
+    })
+    const cost = last.network
+    if (cost?.kind !== 'gas' || cost.contractAmount === undefined) return { legs: withheld }
+    const code = codes.get(assetKey(last.to)) ?? null
+    if (code === false) return { legs: withheld }
+    if (legs.length > 1) return { refused: code === true ? 'payee-contract' : 'payee-unreadable' }
+    return { legs: [{ ...last, network: { kind: 'gas', asset: cost.asset, amount: cost.contractAmount } }] }
+  }
 }
 
 /** Routes whose earliest leg has not expired. */

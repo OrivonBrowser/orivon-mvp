@@ -9,7 +9,7 @@ export const web3: Section = {
     {
       id: 'web3-score-provider',
       label: 'Web3 Score providers',
-      help: 'Where Orivon reads judged Web3 Score levels, such as whether a site\'s code is open source. Which providers it asks, and in which order, are set in Integrations (orivon://integrations/type/web3-score). Orivon asks each provider for a group of scores named by the start of a hash, one of at most 256, so a provider learns the group, never the site, though one that scores only a few sites can guess. Unless you change it, Orivon\'s own provider is used.',
+      help: 'Where Orivon reads judged Web3 Score levels, such as whether a site\'s code is open source. Which providers it asks, and in which order, are set in Integrations (orivon://settings/integrations/type/web3-score). Orivon asks each provider for a group of scores named by the start of a hash, one of at most 256, so a provider learns the group, never the site, though one that scores only a few sites can guess. Unless you change it, Orivon\'s own provider is used.',
       keywords: ['web3 score', 'score', 'provider', 'providers', 'trustlessity', 'judged', 'level', 'privacy', 'integrations', 'attila', 'mix'],
       control: { type: 'info', text: () => 'Change in Integrations, under Scores' }
     },
@@ -83,7 +83,7 @@ export const web3: Section = {
       label: 'Load sites from',
       help: "Orivon tries these sources in order and loads a site from the first that has it. The order, and what each source does (On, Ask or Off), is set in Integrations, under Loading. A change applies to the next page you open.",
       keywords: ['ipfs', 'swarm', 'https', 'http', 'gateways', 'order', 'source', 'record', 'contenthash', 'site owner default', 'priority', 'node', 'privacy', 'ipns', 'integrations', 'loading'],
-      control: { type: 'action', label: 'Change in Integrations', shows: (state) => loadOrderSummary(state.web3.loadOrder), wrap: true, run: async (state) => { await state.openPage('integrations', '/loading') } }
+      control: { type: 'action', label: 'Change in Integrations', shows: (state) => loadOrderSummary(state.web3.loadOrder), wrap: true, run: async (state) => { state.showSection('integrations', '/loading') } }
     },
     {
       id: 'web3-ipfs-lookup',

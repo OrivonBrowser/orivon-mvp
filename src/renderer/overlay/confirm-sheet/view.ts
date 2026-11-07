@@ -11,7 +11,7 @@ const optionalString = (value: unknown): boolean => value === undefined || typeo
 function isAsker (value: unknown): boolean {
   if (!isRecord(value)) return false
   if (value['kind'] === 'internal') return typeof value['label'] === 'string'
-  return value['kind'] === 'site' && typeof value['origin'] === 'string' && (value['scoreLevel'] === null || LEVELS.includes(value['scoreLevel'])) && optionalString(value['provider'])
+  return value['kind'] === 'site' && typeof value['origin'] === 'string' && (value['scoreLevel'] === null || LEVELS.includes(value['scoreLevel'])) && optionalString(value['provider']) && (value['look'] === undefined || isRecord(value['look']))
 }
 
 function isOperationScore (value: unknown): boolean {
@@ -38,7 +38,8 @@ function isRouteView (value: unknown): boolean {
 function isPaymentBody (value: Record<string, unknown>): boolean {
   const { routes } = value
   return typeof value['amount'] === 'string' && optionalString(value['rule']) && Array.isArray(routes) && routes.every(isRouteView) && optionalString(value['selected']) &&
-    optionalString(value['notice']) && typeof value['canWaive'] === 'boolean' && typeof value['waived'] === 'boolean'
+    optionalString(value['notice']) && typeof value['canWaive'] === 'boolean' && typeof value['waived'] === 'boolean' &&
+    Array.isArray(value['earlier']) && value['earlier'].every((each) => typeof each === 'string')
 }
 
 function isBody (value: unknown): boolean {

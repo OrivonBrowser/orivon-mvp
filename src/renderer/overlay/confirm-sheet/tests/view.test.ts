@@ -31,3 +31,13 @@ describe('isConfirmView and the Unprotected mark', () => {
     expect(UNPROTECTED_LINE).toContain('nothing could check')
   })
 })
+
+describe('isConfirmView and the sentences about earlier payments', () => {
+  const PAYMENT = { kind: 'payment', amount: '25.00 USD', routes: [], canWaive: false, waived: false, earlier: ['An earlier payment may still arrive.'] }
+
+  it('takes a payment body whose earlier payments are a list of text, empty or not, and nothing else', () => {
+    expect(isConfirmView({ ...VIEW, body: PAYMENT })).toBe(true)
+    expect(isConfirmView({ ...VIEW, body: { ...PAYMENT, earlier: [] } })).toBe(true)
+    for (const bad of [undefined, 'An earlier payment', [1], [null], {}]) expect(isConfirmView({ ...VIEW, body: { ...PAYMENT, earlier: bad } })).toBe(false)
+  })
+})

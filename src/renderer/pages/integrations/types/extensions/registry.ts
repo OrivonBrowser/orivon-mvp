@@ -13,6 +13,7 @@ import { privateWindowsSection } from './views/details-private-windows.js'
 import { siteAccessSection } from './views/details-site-access.js'
 import { chipsBadge } from './views/chips.js'
 import { listView } from './views/list.js'
+import { markBadge } from './views/mark.js'
 import { shortcutsView } from './views/shortcuts.js'
 
 export type { CardBadge, DetailSection, ExtensionView, PageContext } from './types.js'
@@ -29,7 +30,7 @@ export const DETAIL_SECTIONS: readonly DetailSection[] = [
 ]
 
 /** One per line. */
-export const CARD_BADGES: readonly CardBadge[] = [chipsBadge]
+export const CARD_BADGES: readonly CardBadge[] = [markBadge, chipsBadge]
 
 const sortedSections = [...DETAIL_SECTIONS].sort((a, b) => a.order - b.order)
 

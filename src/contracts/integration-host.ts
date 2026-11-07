@@ -14,10 +14,10 @@ import type { StandardCode, OrivonUse } from './standards.js'
 /**
  * What the browser hands a function of a provided code with each call, and
  * nothing more: how deep the chain of calls is, when the answer is no longer
- * wanted and a signal that fires then. It names neither the site, nor the
- * request the call serves, nor the code as the asker wrote it: an
- * integration learns what its own call carries and nothing of what the
- * person browses.
+ * wanted, a signal that fires then, the calls it may make and a way to say
+ * what it is doing. It names neither the site, nor the request the call
+ * serves, nor the code as the asker wrote it: an integration learns what its
+ * own call carries and nothing of what the person browses.
  */
 export interface IntegrationCallContext {
   /** 1 for a call a site or the browser made, one more for each call made inside it; past 4 the browser refuses it `'limit'`. */
@@ -37,6 +37,23 @@ export interface IntegrationCallContext {
    * integration's own behalf.
    */
   readonly use: OrivonUse
+  /**
+   * Says what this call is doing now, for the loading screen of the page load it serves. The rules bind every browser that
+   * hands out a context, and an integration may rely on each:
+   * - Always present. A call that serves no page load (a site's own `orivon.use`, a background task, a check the person does
+   *   not watch) gets one that does nothing, and the integration is never told which it has: it cannot behave differently
+   *   for a screen that is watched.
+   * - Never throws and returns nothing. A line that breaks a rule below, a line after the call ended and a flood of lines are
+   *   dropped without a word.
+   * - Plain text. The browser shows it attributed to this integration, under the row or resolver name the person knows it
+   *   by, never as the browser's own words; markup is shown as the characters it is written in and never rendered, and
+   *   control characters and direction overrides are removed.
+   * - At most 100 characters; a longer line is cut with an ellipsis. `detail` replaces the last line, so only the latest is
+   *   kept, and `fraction`, when given, is how far along the call is, between 0 and 1: any other number is ignored.
+   * - Merged to the screen's rate: lines come as often as the integration likes, the screen takes the latest a few times a
+   *   second, and a line replaced before it was shown is never shown.
+   */
+  readonly progress: (detail: string, fraction?: number) => void
 }
 
 /**

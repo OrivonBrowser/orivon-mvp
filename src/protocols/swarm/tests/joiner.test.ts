@@ -9,8 +9,8 @@ import { cacAddress, readSpan, verifyCac } from '../chunk.js'
 const LIMITS: JoinLimits = { maxBytes: 1024 * 1024 * 1024, maxTreeDepth: 8 }
 const LEAF = 4096
 const MAX_CHUNK = 8 + LEAF
-/** A test that hashes hundreds of leaves to build its file: a CI runner takes seconds over it. */
-const BUILDS_A_LARGE_FILE_MS = 30_000
+/** What a test of this file may take: each one hashes up to hundreds of leaves in JavaScript, which a CI runner does in seconds and a machine running many such files at idle priority in tens of seconds. */
+const HASHES_LEAVES_MS = 120_000
 
 const content = (size: number): Uint8Array => Uint8Array.from({ length: size }, (_, i) => (i * 31 + (i >> 8) * 7 + 1) & 255)
 
@@ -53,7 +53,7 @@ function fabricatedTree (depth: number, fanout: number): { store: Map<string, Ui
   return { store, root: address, size, leaf }
 }
 
-describe('openFile', () => {
+describe('openFile', { timeout: HASHES_LEAVES_MS }, () => {
   for (const size of [0, 1, 4095, LEAF, LEAF + 1, 128 * LEAF, 128 * LEAF + 1, 129 * LEAF, 130 * LEAF + 17]) {
     it(`joins a file of ${String(size)} bytes, knowing its size from the root chunk alone`, async () => {
       const store = new Map<string, Uint8Array>()
@@ -235,7 +235,7 @@ describe('openFile', () => {
     holding = false
     for (const release of held) release()
     expect(await reading).toEqual(bytes.subarray(120 * LEAF))
-  }, BUILDS_A_LARGE_FILE_MS)
+  })
 
   it('yields every byte before a malformed chunk further ahead, then refuses', async () => {
     const store = new Map<string, Uint8Array>()
@@ -261,7 +261,7 @@ describe('openFile', () => {
   })
 })
 
-describe('openFile, over zero-padded chunks', () => {
+describe('openFile, over zero-padded chunks', { timeout: HASHES_LEAVES_MS }, () => {
   const padTo4096 = (payload: Uint8Array): Uint8Array => concat([payload, new Uint8Array(LEAF - payload.length)])
   const hex = (chunk: Uint8Array): string => Buffer.from(cacAddress(chunk)).toString('hex')
 

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { DIRECT_LIGHT_CLIENT_PACE } from '../../pace.js'
 import type { LightClientConfig } from '../../protocol.js'
 import { CLIENT_FACTORIES } from '../client-factories.js'
 import type { ClientFactory, ClientOptions, Helios } from '../client-factories.js'
@@ -102,7 +103,7 @@ describe('startHeliosLightClient -- Gnosis Chain', () => {
     const factory = plugIn()
     let asked = 0
     const renewal = async (): Promise<string | undefined> => (++asked === 1 ? undefined : FRESH)
-    const client = startHeliosLightClient(GNOSIS, (async () => answerWith('0x64')) as never, () => {}, 'direct', { syncWaitMs: 20_000, startAfterMs: 0, releaseOnFailure: true }, renewal)
+    const client = startHeliosLightClient(GNOSIS, (async () => answerWith('0x64')) as never, () => {}, 'direct', { ...DIRECT_LIGHT_CLIENT_PACE, syncWaitMs: 20_000, startAfterMs: 0, releaseOnFailure: true }, renewal)
     const read = client.provider.request({ method: 'eth_blockNumber' }).catch((error: unknown) => error)
     expect(String(await read)).toContain('Helios failed: no recent Gnosis Chain checkpoint could be fetched')
     expect(factory).not.toHaveBeenCalled()
@@ -115,7 +116,7 @@ describe('startHeliosLightClient -- Gnosis Chain', () => {
     plugIn()
     let asked = 0
     const renewal = async (): Promise<string | undefined> => (++asked === 1 ? undefined : FRESH)
-    const client = startHeliosLightClient(GNOSIS, (async () => answerWith('0x64')) as never, () => {}, 'direct', { syncWaitMs: 20_000, startAfterMs: 0 }, renewal)
+    const client = startHeliosLightClient(GNOSIS, (async () => answerWith('0x64')) as never, () => {}, 'direct', { ...DIRECT_LIGHT_CLIENT_PACE, syncWaitMs: 20_000, startAfterMs: 0 }, renewal)
     let settledRead = false
     const read = client.provider.request({ method: 'eth_chainId' }).then(() => { settledRead = true }, () => { settledRead = true })
     await vi.advanceTimersByTimeAsync(500)

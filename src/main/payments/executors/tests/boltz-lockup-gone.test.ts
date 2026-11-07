@@ -1,18 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { createBoltzExecutor } from '../boltz.js'
 import { MEMPOOL_GIVE_UP_MS } from '../bitcoin-transfer.js'
-import { REFUSAL_GRACE_MS } from '../executor.js'
+import { REFUSAL_GRACE_MS, WATCHED_LOCKUP_FAILURE } from '../executor.js'
 import { NOW, rig, TIMEOUT } from './boltz-rig.js'
-import { claim, mine, sent } from './boltz-steps.js'
-
-/** A lockup that was sent and is at the refund height: neither the node nor the swap address shows it. */
-async function forgotten () {
-  const r = rig()
-  const { state, executor } = await sent(r)
-  r.w.confirmations.delete(state.txid)
-  r.w.tip = TIMEOUT
-  return { r, state, executor }
-}
+import { claim, forgotten, mine } from './boltz-steps.js'
 
 describe('a lockup of which a send was recorded, at the refund height, when neither the node nor the swap address shows it', () => {
   it('sends nothing, reads the swap address at every step, and goes on to its refund once a block has the lockup late', async () => {
@@ -38,7 +29,8 @@ describe('a lockup of which a send was recorded, at the refund height, when neit
     r.w.now += 1
     const gone = await executor.advance(state, r.signal)
     expect(gone).toMatchObject({ phase: 'failed' })
-    expect(gone.failure).toMatch(/swap is kept, but Orivon no longer watches it/)
+    expect(gone.failure).toBe(WATCHED_LOCKUP_FAILURE)
+    expect(gone.failure).toMatch(/kept and watched, and the coins are taken back if they appear/)
     expect(r.w.sent).toHaveLength(1)
     expect(r.w.settled).toEqual([])
   })

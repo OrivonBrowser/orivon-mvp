@@ -33,6 +33,12 @@ export interface SiteDataStatus {
   readonly providedExtensions: readonly ProvidedItem[]
   /** The libraries the site added: no item of their own, they go with the last of its integrations. The question names them, and the Delete releases only the ones it named. */
   readonly libraries: readonly ProvidedLibrary[]
+  /** How many rows of installed.json and records of grants.json this version of Orivon cannot read are kept for the site: the question lists them, ticked, and a Delete that leaves them ticked sets them aside with a copy. */
+  readonly keptRecords: number
+  /** How many of `keptRecords` are rows of installed.json, which the question says so, since a copy of that file is kept too. */
+  readonly keptRows: number
+  /** The other sites a record kept for the site names too: a Delete that sets it aside ends what their integrations were given as well, and the question says so. */
+  readonly alsoFor: readonly string[]
 }
 
 export type OpenFolderReply = { readonly ok: true } | { readonly ok: false, readonly reason: string }
@@ -55,11 +61,11 @@ const MAX_CHOSEN = 256
 const idsOf = (value: unknown): string[] =>
   Array.isArray(value) ? value.filter((id): id is string => typeof id === 'string' && id.length <= 2048).slice(0, MAX_CHOSEN) : []
 
-/** What a Delete request ticked, and the libraries it showed. Anything unreadable ticks nothing, which keeps every item and every library. */
+/** What a Delete request ticked, and the libraries it showed. Anything unreadable ticks nothing, which keeps every item, every library and the records this version cannot read. */
 export function choiceOf (value: unknown): DeleteChoice {
   if (typeof value !== 'object' || value === null) return KEEP_ALL
-  const { integrations, extensions, libraries } = value as { integrations?: unknown, extensions?: unknown, libraries?: unknown }
-  return { integrations: idsOf(integrations), extensions: idsOf(extensions), libraries: idsOf(libraries) }
+  const { integrations, extensions, libraries, keptRecords } = value as { integrations?: unknown, extensions?: unknown, libraries?: unknown, keptRecords?: unknown }
+  return { integrations: idsOf(integrations), extensions: idsOf(extensions), libraries: idsOf(libraries), keptRecords: keptRecords === true }
 }
 
 export function web3siteDataDomain (deps: Web3siteDataDeps): InternalDomain {

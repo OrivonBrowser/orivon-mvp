@@ -16,7 +16,7 @@ import { createIntegrationsService } from '../integrations-service.js'
 import type { IntegrationsService } from '../integrations-service.js'
 import { ORIGIN, builtIn, grantFor, installed, nodeDeclaration, profile } from './support.js'
 
-const caller = { page: 'integrations' as const, contents: {} as WebContents }
+const caller = { page: 'settings' as const, contents: {} as WebContents }
 const READ = 'ETH_NET_0_1_READONLY'
 const WALLET: Integration = { type: 'crypto', id: 'wallet', name: 'Wallet', codes: ['XMR_0_1'], background: true, uses: [{ code: READ, why: 'reads balances' }] }
 const WALLET_ID = `${ORIGIN}#wallet`

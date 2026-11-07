@@ -7,14 +7,14 @@ import { createThornodeQuorum } from '../../../../payments/clients/thornode-quor
 import type { SwapQuote, ThornodeFetch } from '../../../../payments/clients/thornode.js'
 import { BTC_DESTINATION, BTC_VAULT, ETH_DESTINATION, ETH_VAULT, ROUTER, vault } from '../../../../payments/facilitators/tests/thorchain-support.js'
 import { createDirectTransferExecutor } from '../direct-transfer.js'
-import { LegError, REFUSAL_GRACE_MS } from '../executor.js'
+import { LegError, REFUSAL_GRACE_MS, SPEND_READ_STEP_MS, SUPERSEDED_CONFIRMATIONS, SUPERSEDED_FAILURE } from '../executor.js'
 import { createNonceLedger } from '../nonce-ledger.js'
 import type { NonceLedger } from '../nonce-ledger.js'
 import { PortError } from '../ports.js'
 import { HOLD_STEP_MARGIN_MS, settleHold } from '../thorchain-ethereum.js'
 import { DEPOSIT_VALID_MS } from '../thorchain-state.js'
 import type { ThorchainState } from '../thorchain-state.js'
-import { ask, ETH_ADDRESS, PAYEE, rig } from './rig.js'
+import { ask, ETH_ADDRESS, fundedCoin, PAYEE, rig, spenderOf } from './rig.js'
 import { NOW, routerReceipt, takenLog, thorRig } from './thorchain-rig.js'
 
 const ETH = ethereumAsset('mainnet', 'ETH')
@@ -272,7 +272,7 @@ describe('a Bitcoin deposit held before it is sent, over two operators', () => {
     expect(r.btc.world.sent).toHaveLength(0)
   })
 
-  it('waits, and does not end the leg unsent, while a send it tried may still be about to show, and ends it unsent only after the grace', async () => {
+  it('waits, and does not end the leg unsent, while a send it tried may still be mined, and ends it only when a block holds another transaction that spends its coin', async () => {
     const { r, executor, state } = await held()
     r.btc.world.sendError = new PortError('unavailable')
     const tried = await executor.advance(state, r.signal) as ThorchainState
@@ -282,7 +282,10 @@ describe('a Bitcoin deposit held before it is sent, over two operators', () => {
     r.clock.now = NOW + 5 * 60_000
     expect(await executor.advance(tried, r.signal)).toEqual(tried)
     r.clock.now = NOW + REFUSAL_GRACE_MS + 1
-    expect(await executor.advance(tried, r.signal)).toMatchObject({ phase: 'failed' })
+    expect(await executor.advance(tried, r.signal)).toEqual(tried)
+    r.clock.now += SPEND_READ_STEP_MS
+    r.btc.world.outspends.set(`${fundedCoin(1).txid}:0`, { spent: true, txid: spenderOf(r.btc.world, fundedCoin(1)).txid, confirmations: SUPERSEDED_CONFIRMATIONS })
+    expect(await executor.advance(tried, r.signal)).toMatchObject({ phase: 'failed', failure: SUPERSEDED_FAILURE })
     expect(r.btc.world.sent).toHaveLength(0)
   })
 

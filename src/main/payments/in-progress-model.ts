@@ -9,15 +9,15 @@ import { RULE_KINDS } from '../../payments/rules.js'
 import type { Leg } from '../../payments/types.js'
 import { CUSTODIES, MECHANISMS } from '../../payments/types.js'
 import { isUnits, MAX_UNITS } from '../../payments/units.js'
-import type { Expected, LegPhase, LegState, SentStep } from './executors/executor.js'
-import { SENT_STEPS } from './executors/executor.js'
+import type { Ending, Expected, LegPhase, LegState, SentStep } from './executors/executor.js'
+import { ENDINGS, SENT_STEPS } from './executors/executor.js'
 import { THORCHAIN_EXECUTOR_ID } from './executors/thorchain-state.js'
 import type { SwapApproval, SwapChain, SwapDeposit, SwapPayout, SwapProgress, ThorchainState } from './executors/thorchain-state.js'
 import type { RunState } from './leg-states.js'
 import { RUN_STATES } from './leg-states.js'
 
 /** Why a leg ended or waits, as a fixed code. Each has Orivon's own words (`payments-view.ts`); a service's error text is never kept. */
-export const STOP_REASONS = ['rejected', 'interrupted', 'check-failed', 'rule-broken', 'pays-less', 'deadline-passed', 'delivered-less', 'quote-unavailable', 'network-failed', 'no-executor', 'waiting-signature', 'waiting-refund', 'waiting-refund-account', 'address-held'] as const
+export const STOP_REASONS = ['rejected', 'interrupted', 'check-failed', 'fee-not-covered', 'rule-broken', 'pays-less', 'deadline-passed', 'wait-lapsed', 'delivered-less', 'quote-unavailable', 'network-failed', 'no-executor', 'waiting-signature', 'waiting-refund', 'waiting-refund-account', 'address-held', 'send-arrived', 'send-unresolved'] as const
 export type StopReason = (typeof STOP_REASONS)[number]
 
 export interface StoredLeg {
@@ -196,6 +196,19 @@ function readSwap (value: unknown, network: LegState['network']): SwapProgress |
   return { stage, source: source as SwapChain, payout, refundTo: refundTo as string[], ...(deposit === undefined ? {} : { deposit }), ...(approval === undefined ? {} : { approval }) }
 }
 
+/**
+ * The ends a record kept before the end was a fixed code is known by: the words it was written with. A record that has these words and no code is read as that end, so that
+ * what is kept and watched survives the words being worded again. The words here are frozen, never edited with the live ones.
+ */
+const LEGACY_ENDINGS: ReadonlyMap<string, Ending> = new Map([
+  ['a coin it spends was spent by another transaction that a block has, so it can no longer be mined', 'superseded'],
+  ['the network did not show the transaction for three days; it may still arrive, and if it does it is this payment', 'may-arrive'],
+  ['the coins were not on the chain three days after they were last seen; the swap is kept and watched, and the coins are taken back if they appear', 'watched-lockup'],
+  ['the coins were not on the chain three days after they were last seen; the swap is kept, but Orivon no longer watches it', 'watched-lockup'],
+  ['a refund signed with this wallet\'s key took the coins of the lockup back; the watch has ended', 'lockup-refunded'],
+  ['the coins of the lockup were spent by a transaction that shows neither the preimage of the invoice nor this wallet\'s refund (the service may have taken them another way); the watch has ended', 'lockup-spent-elsewhere']
+])
+
 /** The executor's state, checked field by field against the shape the executors write. A field this version does not know is dropped, not kept. */
 export function readHeld (value: unknown, knownExecutors: ReadonlySet<string>): LegState | undefined {
   if (!isObject(value)) return undefined
@@ -208,11 +221,14 @@ export function readHeld (value: unknown, knownExecutors: ReadonlySet<string>): 
   if (typeof txid !== 'string' || !TXID.test(txid) || !natural(signedAt)) return undefined
   const expected = readExpected(value['expected'])
   if (expected === undefined) return undefined
-  const { chainId, nonce, broadcastAt, seenAt, failure, delivered, confirmations, refundAfterBlock, preimage, refundHex, payout } = value
+  const { chainId, nonce, broadcastAt, seenAt, intentAt, arrivedLate, ending, failure, delivered, confirmations, refundAfterBlock, preimage, refundHex, payout } = value
   if (chainId !== undefined && !natural(chainId)) return undefined
   if (nonce !== undefined && !natural(nonce)) return undefined
   if (broadcastAt !== undefined && !natural(broadcastAt)) return undefined
   if (seenAt !== undefined && !natural(seenAt)) return undefined
+  if (intentAt !== undefined && !natural(intentAt)) return undefined
+  if (arrivedLate !== undefined && arrivedLate !== true) return undefined
+  if (ending !== undefined && !ENDINGS.includes(ending as never)) return undefined
   if (failure !== undefined && readText(failure, 300) === undefined) return undefined
   if (delivered !== undefined && (typeof delivered !== 'string' || !DECIMAL.test(delivered))) return undefined
   if (refundAfterBlock !== undefined && !natural(refundAfterBlock)) return undefined
@@ -221,6 +237,7 @@ export function readHeld (value: unknown, knownExecutors: ReadonlySet<string>): 
   if (preimage !== undefined && (typeof preimage !== 'string' || !PREIMAGE.test(preimage))) return undefined
   const progress = isObject(confirmations) && natural(confirmations['have'], 1_000_000) && natural(confirmations['need'], 1_000_000) ? { have: confirmations['have'], need: confirmations['need'] } : undefined
   if (confirmations !== undefined && progress === undefined) return undefined
+  const kept: Ending | undefined = ending !== undefined ? ending as Ending : phase === 'failed' && typeof failure === 'string' ? LEGACY_ENDINGS.get(failure) : undefined
   const held: LegState = {
     executor,
     phase: phase as LegPhase,
@@ -235,6 +252,9 @@ export function readHeld (value: unknown, knownExecutors: ReadonlySet<string>): 
     signedAt,
     ...(broadcastAt === undefined ? {} : { broadcastAt: broadcastAt as number }),
     ...(seenAt === undefined ? {} : { seenAt: seenAt as number }),
+    ...(intentAt === undefined ? {} : { intentAt: intentAt as number }),
+    ...(arrivedLate === true ? { arrivedLate: true as const } : {}),
+    ...(kept === undefined ? {} : { ending: kept }),
     ...(failure === undefined ? {} : { failure: failure as string }),
     ...(delivered === undefined ? {} : { delivered: delivered as string }),
     ...(progress === undefined ? {} : { confirmations: progress }),
@@ -324,8 +344,9 @@ export function readFile (text: string, knownExecutors: ReadonlySet<string>): Re
 
 const bigintText = (value: bigint): string => value.toString()
 
+/** A kept leg is written without `network`: it is the planner's pricing of the leg, which a payment past Pay is not read against. */
 function legJson (leg: Leg): unknown {
-  return { ...leg, input: bigintText(leg.input), output: bigintText(leg.output), fee: { asset: leg.fee.asset, amount: bigintText(leg.fee.amount) } }
+  return { ...leg, network: undefined, input: bigintText(leg.input), output: bigintText(leg.output), fee: { asset: leg.fee.asset, amount: bigintText(leg.fee.amount) } }
 }
 
 export function fileText (payments: readonly StoredPayment[], unreadable: readonly string[]): string {

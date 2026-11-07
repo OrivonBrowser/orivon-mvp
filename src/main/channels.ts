@@ -30,6 +30,9 @@ export const NEWTAB_BACKGROUND_CHANGED_CHANNEL = 'orivon-newtab:background-chang
 /** Main -> a new-tab page: the widgets the person added changed, so it asks for the list again. */
 export const NEWTAB_WIDGETS_CHANGED_CHANNEL = 'orivon-newtab:widgets-changed'
 
+/** Main -> a new-tab page: how bright its picture is drawn changed, so it asks for the number again. */
+export const NEWTAB_BRIGHTNESS_CHANGED_CHANNEL = 'orivon-newtab:brightness-changed'
+
 /** Main -> a new-tab page: the release its update button names changed, or went, so it asks for it again. */
 export const NEWTAB_UPDATE_CHANGED_CHANNEL = 'orivon-newtab:update-changed'
 
@@ -283,3 +286,8 @@ export const INTEGRATION_PANEL_CHANNEL = 'orivon-integration-panel:message'
 
 /** The launch argument that names the address a confirmation's panel was opened at; its preload exposes `orivonPanel` at that address only. */
 export const INTEGRATION_PANEL_URL_ARGUMENT = '--orivon-panel-url='
+
+/** An `<orivon-mark>` element's watcher in a tab's top frame tells main which subjects its page names and which mark a person pressed (`src/main/marks/`). */
+export const MARK_WATCH_CHANNEL = 'orivon-marks:watch'
+/** Main tells that watcher what to draw in each element, and when to pulse them. */
+export const MARK_FEED_CHANNEL = 'orivon-marks:feed'

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { cleanConfirmSpec, cleanLine, cleanPanelName, needsTwoPresses, viewOf, type ConfirmSpec } from '../confirm-spec.js'
+import { MAX_EARLIER_LENGTH } from '../payment-body.js'
 
 const SPEC: ConfirmSpec = {
   asker: { kind: 'site', origin: 'https://bisq.eth', scoreLevel: 4, provider: 'Attila' },
@@ -18,6 +19,21 @@ const SPEC: ConfirmSpec = {
   risk: 'high',
   body: { kind: 'shell' }
 }
+
+describe('the asker\'s look', () => {
+  const style = { id: 'audited', label: 'Audited', tone: '#2563eb', ink: { light: '#1e3a8a', dark: '#bfdbfe' }, icon: undefined, note: undefined }
+  const look = { by: 'Attila', level: 4 as const, graded: undefined, added: style }
+
+  it('keeps a look that reads whole, and only for a level that is rated', () => {
+    expect(cleanConfirmSpec({ ...SPEC, asker: { kind: 'site', origin: 'https://a.eth', scoreLevel: 4, provider: 'Attila', look } }).asker).toEqual({ kind: 'site', origin: 'https://a.eth', scoreLevel: 4, provider: 'Attila', look })
+    expect(cleanConfirmSpec({ ...SPEC, asker: { kind: 'site', origin: 'https://a.eth', scoreLevel: null, look } }).asker).toEqual({ kind: 'site', origin: 'https://a.eth', scoreLevel: null })
+  })
+
+  it('drops a look altered in one field', () => {
+    const altered = { ...look, added: { ...style, tone: 'red' } }
+    expect(cleanConfirmSpec({ ...SPEC, asker: { kind: 'site', origin: 'https://a.eth', scoreLevel: 4, look: altered } }).asker).toEqual({ kind: 'site', origin: 'https://a.eth', scoreLevel: 4 })
+  })
+})
 
 describe('cleanLine', () => {
   it('turns every line break into a space, so a value can never hold a line of its own', () => {
@@ -167,7 +183,7 @@ describe('the body of a payment sheet', () => {
   const route = (id: string, over: Record<string, unknown> = {}) => ({ id, number: 9, account: 'Main account', path: 'ETH (Ethereum) -> USDC (dex-a)', to: '0x22..22', toFull: '0x2222222222222222222222222222222222222222', score: 'L4', fee: 'fee 0.40 USD', time: 'about 1 min', broken: undefined, legs: [leg], ...over })
   const payment = (over: Record<string, unknown> = {}): ConfirmSpec => ({
     ...SPEC,
-    body: { kind: 'payment', amount: '25.00 USD', rule: undefined, routes: [route('r1'), route('r2')], selected: 'r1', notice: undefined, canWaive: false, waived: false, ...over } as never
+    body: { kind: 'payment', amount: '25.00 USD', rule: undefined, routes: [route('r1'), route('r2')], selected: 'r1', notice: undefined, canWaive: false, waived: false, earlier: [], ...over } as never
   })
   const bodyOf = (spec: ConfirmSpec): Extract<ConfirmSpec['body'], { kind: 'payment' }> => cleanConfirmSpec(spec).body as never
 
@@ -208,6 +224,20 @@ describe('the body of a payment sheet', () => {
     const body = bodyOf(payment({ canWaive: 'yes', waived: 1 }))
     expect(body.canWaive).toBe(false)
     expect(body.waived).toBe(false)
+  })
+
+  it('keeps the sentences about earlier payments, cleaned and cut, no more of them than the sheet draws, and drops what is not text', () => {
+    const body = bodyOf(payment({ earlier: ['An earlier payment\nmay arrive.', 'x'.repeat(500), '', 5, 'a', 'b', 'c'] }))
+    expect(body.earlier).toHaveLength(4)
+    expect(body.earlier[0]).toBe('An earlier payment may arrive.')
+    expect(body.earlier[1]?.length).toBe(MAX_EARLIER_LENGTH)
+    expect(bodyOf(payment({ earlier: 'nope' })).earlier).toEqual([])
+  })
+
+  it('keeps a sentence about an earlier payment whole when it names a site of 60 characters', () => {
+    const sentence = `An earlier payment (0.000000000001 BTC for ${'s'.repeat(56)}.eth, to bc1qw508d6qe...7kv8f3t4) was sent and the network has not shown it, so it may still arrive. This payment is built on the same coins, so only one of the two can be mined and you cannot pay twice. If that cannot be done, the payment is not made.`
+    expect(sentence.length).toBeGreaterThan(320)
+    expect(bodyOf(payment({ earlier: [sentence] })).earlier).toEqual([sentence])
   })
 
   it('carries the step of a payment\'s signature into the view, cleaned and cut', () => {

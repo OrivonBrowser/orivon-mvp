@@ -3,6 +3,7 @@
 // to one contenthash, or to an object of its records. The host installs it only
 // when the dev-grant build flag is compiled in.
 
+import { parseEthUrl } from '../resolution/pointer-text.js'
 import { ResolutionError } from '../resolution/records.js'
 import type { ContentPointer, NameRecord } from '../resolution/records.js'
 import type { NameResolver } from '../resolution/providers.js'
@@ -23,8 +24,10 @@ export const FIXTURE_OWNER = `0x${'f1'.repeat(20)}`
 /** What a fixture name maps to: its contenthash as a string, or an object of `contenthash`, the text keys of `RECORD_KEYS`, `delayMs` and `owner`. */
 export type FixtureRecords = string | Readonly<Record<string, string>>
 
-/** `ipfs://<cid>`, `ipns://<key>`, `dnslink://<domain>` or `bzz://<reference>`. */
+/** `ipfs://<cid>`, `ipns://<key>`, `dnslink://<domain>`, `bzz://<reference>` or `eth://0x<pointer>`. */
 export function fixturePointer (value: string): ContentPointer | undefined {
+  const ethfs = parseEthUrl(value)
+  if (ethfs !== undefined) return { kind: 'ethfs', pointer: ethfs }
   const match = /^(ipfs|ipns|dnslink|bzz):\/\/([^/?#]+)$/.exec(value)
   if (match === null) return undefined
   const [, kind, name] = match as unknown as [string, 'ipfs' | 'ipns' | 'dnslink' | 'bzz', string]
@@ -75,7 +78,7 @@ function recordsOf (name: string, entry: FixtureRecords): NameRecord[] {
   const contenthash = values['contenthash']
   if (contenthash !== undefined) {
     const pointer = fixturePointer(contenthash)
-    if (pointer === undefined) throw new Error(`fixture name ${name} -> ${contenthash} is not a .eth name mapped to ipfs://, ipns://, dnslink:// or bzz://`)
+    if (pointer === undefined) throw new Error(`fixture name ${name} -> ${contenthash} is not a .eth name mapped to ipfs://, ipns://, dnslink://, bzz:// or eth://`)
     records.push({ type: 'contenthash', pointer, provenance })
   }
   for (const type of TEXT_RECORD_TYPES) {

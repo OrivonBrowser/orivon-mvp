@@ -3,22 +3,37 @@
 // this class is the small surface the rest of the shell reads it through. A private session has no registry to write to,
 // so it holds its choices in memory. Disposable: no state of its own beyond that map.
 import { originFromUrl } from '../../broker/policy/origin.js'
+import { blockedWords } from '../integrations/blocked-lists.js'
 import type { IntegrationsService } from '../integrations/integrations-service.js'
 import { choiceSchemesFor, chooseHandler, choicesSignature, chosenOrigin, forgetHandler, schemesChosenFor } from '../integrations/link-scheme-rows.js'
 import { isHandableScheme } from '../sessions/external-links.js'
 
 /** The part of the registry the choices go through. */
-export type SchemeRegistry = Pick<IntegrationsService, 'entries' | 'change' | 'onChange'>
+export type SchemeRegistry = Pick<IntegrationsService, 'entries' | 'change' | 'onChange' | 'wouldRefuse' | 'blockedFiles'>
+
+/** A choice the registry would not keep because a file of it cannot be used: `refused` says so, with the ways out, for the person. */
+export interface ChoiceRefused {
+  readonly refused: string
+}
 
 /** What a choice reads as in the registry until the app's own words are known: its address, without the scheme. */
 export const handlerName = (origin: string): string => new URL(origin).host
 
-/** Makes the app at `origin` the one `scheme`'s links go to. False when the scheme or the origin is not one a link may be routed by, or the registry refused. */
-export function rememberHandler (registry: SchemeRegistry, scheme: string, origin: string, now: () => number = Date.now): boolean {
+/** The words of a refusal that a file of the registry caused, and undefined for any other result. */
+function blockedRefusal (registry: SchemeRegistry, reason: string | undefined): ChoiceRefused | undefined {
+  return reason === 'list-unreadable' ? { refused: blockedWords(registry.blockedFiles()) } : undefined
+}
+
+/**
+ * Makes the app at `origin` the one `scheme`'s links go to. False when the scheme or the origin is not one a link may be routed by, or the registry
+ * refused; the words of the refusal when a file of the registry cannot be used.
+ */
+export function rememberHandler (registry: SchemeRegistry, scheme: string, origin: string, now: () => number = Date.now): boolean | ChoiceRefused {
   if (!isHandableScheme(scheme) || originFromUrl(origin) !== origin) return false
   const result = registry.change((entries) => chooseHandler(entries, { scheme, origin, name: handlerName(origin), now: now() }))
-  if (!result.ok) console.error(`[scheme-routing] could not keep ${origin} as the app for ${scheme} links: ${result.reason}`)
-  return result.ok
+  if (result.ok) return true
+  console.error(`[scheme-routing] could not keep ${origin} as the app for ${scheme} links: ${result.reason}`)
+  return blockedRefusal(registry, result.reason) ?? false
 }
 
 export class SchemeChoices {
@@ -41,18 +56,28 @@ export class SchemeChoices {
     return this.#registry === null ? this.#memory.get(scheme) : chosenOrigin(this.#registry.entries(), scheme)
   }
 
-  set (scheme: string, origin: string): void {
-    if (this.#registry !== null) {
-      if (this.get(scheme) !== origin) rememberHandler(this.#registry, scheme, origin, this.#now)
-      return
-    }
-    if (!isHandableScheme(scheme) || originFromUrl(origin) !== origin || this.#memory.get(scheme) === origin) return
-    this.#memory.set(scheme, origin)
-    for (const listener of [...this.#listeners]) listener()
+  /** The words that say why `set(scheme, origin)` would not keep the choice, when a file of the registry cannot be used; undefined when it would. Asked before the person is asked. */
+  refusalOf (scheme: string, origin: string): ChoiceRefused | undefined {
+    const registry = this.#registry
+    if (registry === null || !isHandableScheme(scheme) || originFromUrl(origin) !== origin) return undefined
+    return blockedRefusal(registry, registry.wouldRefuse((entries) => chooseHandler(entries, { scheme, origin, name: handlerName(origin), now: this.#now() })))
   }
 
-  /** Back to asking each time. False when nothing was chosen. */
-  forget (scheme: string): boolean {
+  /** Keeps the choice; the words of the refusal when a file of the registry cannot be used, so the person is told. */
+  set (scheme: string, origin: string): ChoiceRefused | undefined {
+    if (this.#registry !== null) {
+      if (this.get(scheme) === origin) return undefined
+      const done = rememberHandler(this.#registry, scheme, origin, this.#now)
+      return typeof done === 'object' ? done : undefined
+    }
+    if (!isHandableScheme(scheme) || originFromUrl(origin) !== origin || this.#memory.get(scheme) === origin) return undefined
+    this.#memory.set(scheme, origin)
+    for (const listener of [...this.#listeners]) listener()
+    return undefined
+  }
+
+  /** Back to asking each time. False when nothing was chosen or the registry refused; the words of the refusal when a file of it cannot be used. */
+  forget (scheme: string): boolean | ChoiceRefused {
     if (this.get(scheme) === undefined) return false
     if (this.#registry === null) {
       this.#memory.delete(scheme)
@@ -60,8 +85,9 @@ export class SchemeChoices {
       return true
     }
     const result = this.#registry.change((entries) => forgetHandler(entries, scheme))
-    if (!result.ok) console.error(`[scheme-routing] could not take ${scheme} links back to asking each time: ${result.reason}`)
-    return result.ok
+    if (result.ok) return true
+    console.error(`[scheme-routing] could not take ${scheme} links back to asking each time: ${result.reason}`)
+    return blockedRefusal(this.#registry, result.reason) ?? false
   }
 
   /** Every scheme `origin` was chosen for. */

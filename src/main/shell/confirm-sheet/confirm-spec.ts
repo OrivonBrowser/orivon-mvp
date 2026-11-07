@@ -4,12 +4,14 @@
 // Three parts: the frame (who asks, the asker's Web3 Score, the operation's score, the risk) and the facts strip are
 // the shell's; only the body between them can be an integration's, and the sheet's own buttons answer. Everything
 // here is read from what main holds, never from the page that asked or the integration that will sign.
+import { readLook } from '../../../trust/provider-look.js'
+import type { ProviderLook } from '../../../trust/provider-look.js'
 import type { ScoreLevel } from '../../../trust/website-level.js'
 import { needsDoublePress, type RiskLevel } from '../../consent/risk-scale.js'
 import { DOUBLE_PRESS_MS, GUARD_MS } from '../question/question-spec.js'
 import { MIN_SECOND_PRESS_MS } from './confirm-gate.js'
 import type { PanelBands } from './panel-layout.js'
-import { MAX_PAYMENT_LEGS, MAX_PAYMENT_ROUTES } from './payment-body.js'
+import { MAX_EARLIER_LENGTH, MAX_EARLIER_LINES, MAX_PAYMENT_LEGS, MAX_PAYMENT_ROUTES } from './payment-body.js'
 import type { PaymentBody, PaymentLegView, PaymentRouteView } from './payment-body.js'
 
 /** What a confirmation came to. `cancelled` is every way out that is not the person pressing Reject: a closed or navigated tab, a full queue, an abort. */
@@ -17,7 +19,7 @@ export type ConfirmAnswer = 'confirm' | 'reject' | 'cancelled'
 
 /** Who asks: a site, by the origin main read from the tab, or the browser's own work that has no site (a payment leg, a refund). */
 export type ConfirmAsker =
-  | { readonly kind: 'site', readonly origin: string, readonly scoreLevel: ScoreLevel | null, readonly provider?: string }
+  | { readonly kind: 'site', readonly origin: string, readonly scoreLevel: ScoreLevel | null, readonly provider?: string, readonly look?: ProviderLook }
   | { readonly kind: 'internal', readonly label: string }
 
 /** The score of the operation itself (the contract being called), or that none could be had in time. */
@@ -165,7 +167,8 @@ function cleanAsker (asker: ConfirmAsker): ConfirmAsker {
   if (asker.kind === 'internal') return { kind: 'internal', label: cleanLine(asker.label, MAX_ORIGIN) }
   const provider = cleanLine(asker.provider, MAX_PROVIDER)
   const scoreLevel = cleanLevel(asker.scoreLevel)
-  return { kind: 'site', origin: cleanLine(asker.origin, MAX_ORIGIN), scoreLevel, ...(provider === '' || scoreLevel === null ? {} : { provider }) }
+  const look = scoreLevel === null ? undefined : readLook(asker.look)
+  return { kind: 'site', origin: cleanLine(asker.origin, MAX_ORIGIN), scoreLevel, ...(provider === '' || scoreLevel === null ? {} : { provider }), ...(look === undefined ? {} : { look }) }
 }
 
 function cleanOperationScore (score: OperationScore): OperationScore {
@@ -244,7 +247,8 @@ function cleanPaymentBody (body: PaymentBody): PaymentBody {
     selected,
     notice: body.notice === undefined || cleanLine(body.notice, MAX_NOTICE) === '' ? undefined : cleanLine(body.notice, MAX_NOTICE),
     canWaive: body.canWaive === true,
-    waived: body.waived === true
+    waived: body.waived === true,
+    earlier: (Array.isArray(body.earlier) ? body.earlier : []).map((each) => cleanLine(each, MAX_EARLIER_LENGTH)).filter((each) => each !== '').slice(0, MAX_EARLIER_LINES)
   }
 }
 

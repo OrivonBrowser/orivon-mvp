@@ -143,8 +143,10 @@ export interface LinkRouting<W> {
   defaultAmong: (scheme: string, apps: readonly AppLinkOption[]) => string | undefined
   /** Draws the question with `apps` as choices beside the system's app. */
   choose: (window: W, question: ExternalLinkQuestion, apps: readonly AppLinkOption[], tab: PromptingTab) => Promise<LinkAnswer>
-  /** Makes `origin` the default for `scheme`. */
-  remember: (scheme: string, origin: string) => void
+  /** Makes `origin` the default for `scheme`. The words of why not, when the choice could not be kept. */
+  remember: (scheme: string, origin: string) => string | undefined
+  /** Draws a notice in `tab` saying why a choice was not kept. */
+  tell?: ((tab: PromptingTab, words: string) => Promise<void>) | undefined
   /** Hands `url` to the app: shows its tab, opening one if there is none, and queues the link for its page. */
   open: (origin: string, url: string, from: PromptingTab) => void
 }
@@ -187,7 +189,9 @@ export function createExternalLinks<W> (deps: ExternalLinkDeps<W>) {
       const answer: LinkAnswer = chosen === undefined ? await routing.choose(window, question, apps, tab) : { kind: 'app', origin: chosen, remember: false }
       if (answer.kind === 'system') return true
       if (answer.kind === 'app') {
-        if (answer.remember) routing.remember(scheme, answer.origin)
+        const unkept = answer.remember ? routing.remember(scheme, answer.origin) : undefined
+        // The link opens in the app all the same; the person hears first that the choice did not stay.
+        if (unkept !== undefined) await routing.tell?.(tab, unkept)
         routing.open(answer.origin, url, tab)
       }
       return false

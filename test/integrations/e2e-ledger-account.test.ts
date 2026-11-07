@@ -1,6 +1,6 @@
 // The Ledger Account fixture against a Nano X in software: Speculos running Ledger's Ethereum app 1.22.5 behind a virtual USB device with
 // Ledger's ids (test/support/speculos/). The Account is installed from a site, the device is connected to it in its panel (the strip in the
-// sheet is the approval), the Account is set up from its page in orivon://integrations (the panel in the sheet shares the host's session) to add an account, and the wallet's own requests are answered by the real app: a personal
+// sheet is the approval), the Account is set up from its page in orivon://settings/integrations (the panel in the sheet shares the host's session) to add an account, and the wallet's own requests are answered by the real app: a personal
 // message and an EIP-1559 transaction are signed with the buttons pressed on the emulated screen, the signatures recover to the address the
 // seed gives, and a rejection on the device reaches the wallet as a refusal and a dApp's `personal_sign` through window.ethereum as 4001.
 // The Ethereum app is built the first time (a few minutes).
@@ -114,7 +114,7 @@ suite(availability === true ? 'a Ledger Account over an emulated Nano X' : `skip
     await finishConfirm(app, n)
   }, QA_TEST_TIMEOUT_MS)
 
-  it('adds the account at the first address from the Account\'s setup in orivon://integrations, where the host\'s session and the USB grant are', async () => {
+  it('adds the account at the first address from the Account\'s setup in orivon://settings/integrations, where the host\'s session and the USB grant are', async () => {
     const page = await openIntegrations(app, run.chrome, '/type/account')
     await page.locator('.irow', { hasText: 'Ledger' }).getByRole('button', { name: 'Set up: Ledger' }).click()
     const sheet = await waitConfirm(app, false)

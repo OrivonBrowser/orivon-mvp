@@ -63,9 +63,9 @@ export interface VerifierRequests {
   /** Asks the IPFS node to announce a root `principal` keeps, stop announcing it, list what it announces, make or list its IPNS keys, or point a key's name at a root. */
   verifierIpfsPublish: (principal: string, publish: IpfsPublishOp, deadlineMs: number, origin?: string, signal?: AbortSignal, webContentsId?: number) => Promise<HostReplies['ipfs-publish']>
   /** The pins of `principal` in its partition of `profile` (undefined: the shared one), whatever profile its site runs in now: what a forget reaches, which has no page to follow. */
-  verifierIpfsPinsIn: (principal: string, profile: Profile | undefined, deadlineMs: number) => Promise<HostReplies['ipfs-pins']>
+  verifierIpfsPinsIn: (principal: string, profile: Profile | undefined, deadlineMs: number, beforeSettled?: boolean) => Promise<HostReplies['ipfs-pins']>
   /** Lets go of one pin in the same partition `verifierIpfsPinsIn` lists. */
-  verifierIpfsUnpinIn: (principal: string, profile: Profile | undefined, cid: string, deadlineMs: number) => Promise<HostReplies['ipfs-pin']>
+  verifierIpfsUnpinIn: (principal: string, profile: Profile | undefined, cid: string, deadlineMs: number, beforeSettled?: boolean) => Promise<HostReplies['ipfs-pin']>
   /** Has the host delete the Swarm chunk rows kept under these partition keys. It starts nothing: a host that is not listening rejects. */
   verifierSwarmForget: (sites: readonly string[], deadlineMs: number) => Promise<HostReplies['swarm-forget']>
   verifierSwarmGet: (principal: string, reference: string, path: string | undefined, maxBytes: number, deadlineMs: number, origin?: string, signal?: AbortSignal, webContentsId?: number) => Promise<HostReplies['swarm-get']>
@@ -236,19 +236,24 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
     return await supervisor.request({ kind: 'ipfs-pins', partition, ...route }, deadlineMs, signal)
   }
 
-  /** The partition of `principal` in `profile` at the generation it holds now, named before the wait like any other, and no route: the node is on this computer. */
-  async function inProfile (principal: string, profile: Profile | undefined): Promise<{ readonly supervisor: HostSupervisor, readonly partition: string }> {
+  /**
+   * The partition of `principal` in `profile` at the generation it holds now, named before the wait like any other, and no route: the node is on this computer. `beforeSettled` is for the
+   * forgets owed at a start, made before requests are let through: the host that just said it listens answers them without the wait, which would otherwise be for them.
+   */
+  async function inProfile (principal: string, profile: Profile | undefined, beforeSettled = false): Promise<{ readonly supervisor: HostSupervisor, readonly partition: string }> {
     const partition = codePartition(principal, inputs.generationOf(principal, profile), profile)
-    return { supervisor: await readySupervisor(), partition }
+    const supervisor = beforeSettled ? inputs.supervisor() : await readySupervisor()
+    if (supervisor === undefined) throw new Error('the verifier has not started')
+    return { supervisor, partition }
   }
 
-  async function verifierIpfsPinsIn (principal: string, profile: Profile | undefined, deadlineMs: number): Promise<HostReplies['ipfs-pins']> {
-    const { supervisor, partition } = await inProfile(principal, profile)
+  async function verifierIpfsPinsIn (principal: string, profile: Profile | undefined, deadlineMs: number, beforeSettled = false): Promise<HostReplies['ipfs-pins']> {
+    const { supervisor, partition } = await inProfile(principal, profile, beforeSettled)
     return await supervisor.request({ kind: 'ipfs-pins', partition }, deadlineMs)
   }
 
-  async function verifierIpfsUnpinIn (principal: string, profile: Profile | undefined, cid: string, deadlineMs: number): Promise<HostReplies['ipfs-pin']> {
-    const { supervisor, partition } = await inProfile(principal, profile)
+  async function verifierIpfsUnpinIn (principal: string, profile: Profile | undefined, cid: string, deadlineMs: number, beforeSettled = false): Promise<HostReplies['ipfs-pin']> {
+    const { supervisor, partition } = await inProfile(principal, profile, beforeSettled)
     return await supervisor.request({ kind: 'ipfs-pin', cid, partition, unpin: true, deadlineMs }, deadlineMs)
   }
 

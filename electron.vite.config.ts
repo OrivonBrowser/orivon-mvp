@@ -410,7 +410,6 @@ export default defineConfig({
           'page-downloads': resolve(root, 'src/renderer/pages/downloads/index.html'),
           'page-history': resolve(root, 'src/renderer/pages/history/index.html'),
           'page-import': resolve(root, 'src/renderer/pages/import/index.html'),
-          'page-integrations': resolve(root, 'src/renderer/pages/integrations/index.html'),
           'page-profiles': resolve(root, 'src/renderer/pages/profiles/index.html'),
           'page-private': resolve(root, 'src/renderer/pages/private/index.html'),
           'page-reader': resolve(root, 'src/renderer/pages/reader/index.html'),

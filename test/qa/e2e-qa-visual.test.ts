@@ -92,6 +92,11 @@ async function openInternal (app: ElectronApplication, chrome: Page, name: strin
 
 const dashboardOf = (app: ElectronApplication): Page | undefined => app.windows().find((w) => w.url().endsWith('/newtab/index.html'))
 
+/** A virtual display leaves its own pointer over the middle of the new tab, which lights the tile under it: park the page's pointer where nothing is drawn. */
+async function parkNewTabPointer (app: ElectronApplication): Promise<void> {
+  await (dashboardOf(app) as Page).mouse.move(1230, 420)
+}
+
 it('prepareWindow sets the size the window keeps even when called the moment the shell is up', async () => {
   const { app } = await launchShell()
   try {
@@ -128,8 +133,9 @@ for (const scheme of SCHEMES) {
         expect(await waitFor(() => dashboardOf(app) !== undefined)).toBe(true)
         await (dashboardOf(app) as Page).waitForLoadState('load')
         await (dashboardOf(app) as Page).waitForSelector('html[data-settled="1"]')
+        await parkNewTabPointer(app)
         await state(check, app, `dashboard-startup-${scheme}`, {
-          expected: 'New-tab dashboard: wallpaper, the Orivon mark and name, a search box, then an "Orivon Featured" row of five tiles (Explore, WebTorrent, ASGARDEX, Ledger Wallet, The Lounge) that have icons and labels, then a "Widgets" heading with the one dim sentence "No widgets yet. Web3sites can offer widgets: add one from the site\'s info panel." under it, and no other block under that; a small pill button with a bug icon and the text "Report a bug" in the bottom left corner of the page, under the rows and over none of them; in a window too short for the rows, the lower part is cut at the window edge and scrolls; one tab titled "New Tab" in the strip; toolbar with back, forward and reload dimmed.',
+          expected: 'New-tab dashboard: wallpaper, the Orivon mark and name, a search box, then an "Orivon Featured" row of five tiles (Explore, WebTorrent, ASGARDEX, Ledger Wallet, The Lounge) that have icons and labels, then a "Widgets" heading with the one dim sentence "No widgets yet. Web3sites can offer widgets: add one from the site\'s info panel." under it, and no other block under that; a small pill button with a bug icon and the text "Report a bug" in the bottom left corner of the page, under the rows and over none of them; in a window too short for the rows, the lower part is cut at the window edge and scrolls; one tab titled "New Tab" in the strip; toolbar with back and forward dimmed and reload enabled. No tile is lit as if the pointer were on it.',
           action: 'Launched a fresh profile and waited for the dashboard to load and draw its rows.'
         })
 
@@ -160,8 +166,9 @@ for (const scheme of SCHEMES) {
 
         await chrome.click('#web3-score-btn')
         expect(await popupSized(app, 'overlay=web3-score')).toBe(true)
+        await parkNewTabPointer(app)
         await state(check, app, `web3-score-card-${scheme}`, {
-          expected: 'A card under the shield at the left of the address bar, headed "Web3 Score" beside a grey shield: one sentence on what the shield shows, then four rows, Level 1 to Level 4, each with a shield in its colour (red, orange, yellow, green), a Web2, Web2.5, Web2.5 or Web3 mark and one line of meaning; a note led by a gray "Web?" mark on a Level 2 site no provider has scored yet; a note on which levels this computer checks, and two links, "Choose a score provider" and "How scores work". Nothing is cut and the card sits inside the window.',
+          expected: 'A card under the shield at the left of the address bar, headed "Web3 Score" beside a grey shield: one sentence on what the shield shows, then four rows, Level 1 to Level 4, each with a shield in its colour (red, orange, yellow, green), a Web2, Web2.5, Web2.5 or Web3 mark and one line of meaning; one note under the rows, "Orivon checks Levels 1 and 2 on this computer. Levels 3 and 4 come from the score provider you choose; until it has judged a site, the mark reads" followed by a small gray "Web?" mark and a full stop; and two links, "Choose a score provider" and "How scores work". Nothing is cut and the card sits inside the window. No tile of the row behind the card is lit as if the pointer were on it.',
           action: 'Clicked the shield button on the new tab.'
         })
         await chrome.click('#web3-score-btn')
@@ -196,7 +203,7 @@ for (const scheme of SCHEMES) {
         await settingsPage.waitForSelector('#row-new-tab-background select')
         await settingsPage.locator('#row-new-tab-background').scrollIntoViewIfNeeded()
         await state(check, app, `settings-appearance-${scheme}`, {
-          expected: 'The Appearance section of orivon://settings, the first one, scrolled to show, under a "New tab" heading, a row "New tab background" with a drop-down that reads "The Orivon picture", and no "Your picture" row, since no picture of the person\'s own is in use. Nothing is cut or overlapping.',
+          expected: 'The Appearance section of orivon://settings, the first one, scrolled to show, under a "New tab" heading, a row "New tab background" with a drop-down that reads "The Orivon picture", no "Your picture" row, since no picture of the person\'s own is in use, and below them a row "Background brightness" with the line "Make the picture behind a new tab darker or brighter.", a slider whose round thumb sits a little left of the middle of its track (at 80 of 20 to 180), filled with the accent colour up to it and plain beyond, and "80%" beside it. The slider reads clearly against the card in this colour scheme. Nothing is cut or overlapping.',
           action: 'Scrolled the Appearance section to the New tab background row.'
         })
         await openInternal(app, chrome, 'history')
@@ -204,11 +211,11 @@ for (const scheme of SCHEMES) {
           expected: 'orivon://history is open with its search box and buttons, and an empty-state message because nothing was visited.',
           action: 'Opened orivon://history on a fresh profile.'
         })
-        const extensionsPage = await openInternal(app, chrome, 'integrations', '/type/extension')
+        const extensionsPage = await openInternal(app, chrome, 'settings', '/integrations/type/extension')
         await extensionsPage.waitForSelector('.ext-view .ext-list')
         await state(check, app, `extensions-page-empty-${scheme}`, {
-          expected: 'The Extensions type of orivon://integrations is open: the sidebar of types with Extensions marked, the title "Extensions" and its line, the tabs "My extensions" and "Keyboard shortcuts", the "Developer mode" switch and the "Install from file" button, and one card for uBlock Origin with the chip "Built in", the line "Off." and a "Turn on" button, since no extension is installed on a fresh profile that has not been given the one Orivon ships.',
-          action: 'Opened the Extensions type of orivon://integrations on a fresh profile.'
+          expected: 'The Extensions type of orivon://settings/integrations is open: the Settings sidebar with Extensions marked under Integrations, the title "Extensions" and its line, the tabs "My extensions" and "Keyboard shortcuts", the "Developer mode" switch and the "Install from file" button, and one card for uBlock Origin with the chip "Built in", the line "Off." and a "Turn on" button, since no extension is installed on a fresh profile that has not been given the one Orivon ships.',
+          action: 'Opened the Extensions type of orivon://settings/integrations on a fresh profile.'
         })
 
         const view = await visit(app, chrome, `${server.origin}/`)
@@ -435,9 +442,11 @@ for (const scheme of SCHEMES) {
       await runPhase('visual state of a narrow window', async (check) => {
         expect(await waitFor(() => dashboardOf(app) !== undefined)).toBe(true)
         await (dashboardOf(app) as Page).waitForLoadState('load')
+        await (dashboardOf(app) as Page).waitForSelector('html[data-settled="1"]')
+        await parkNewTabPointer(app)
         expect(findChrome(app)).toBeDefined()
         await state(check, app, `dashboard-800x600-${scheme}`, {
-          expected: 'At 800x600 the toolbar controls and the address bar all fit on one row with nothing cut or overlapping, the dashboard content stays centred and inside the window.',
+          expected: 'At 800x600 the toolbar controls and the address bar all fit on one row with nothing cut or overlapping, the dashboard content stays centred and inside the window. No tile is lit as if the pointer were on it.',
           action: 'Resized the window content to 800x600 on the dashboard.'
         }, { width: 800, height: 600 })
         await state(check, app, `dashboard-500x400-${scheme}`, {

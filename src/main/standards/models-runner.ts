@@ -12,7 +12,7 @@ const FALLBACK = 'models.fallbackToPerRequest'
 export function modelsDomainFor (services: ShellServices, ctx: SubsystemContext): InternalDomain {
   const { integrations } = ctx
   if (integrations === undefined) throw new Error('the Models page needs the registry of integrations')
-  const changed = (): void => { services.internalPages.publish('models.changed', undefined, ['integrations']) }
+  const changed = (): void => { services.internalPages.publish('models.changed', undefined, ['settings']) }
   integrations.onChange(changed)
   services.settings.onChange((change) => { if (change.key === FALLBACK) changed() })
   // The services are published once, and may be after the pages start: each is listened to the first time it is found.

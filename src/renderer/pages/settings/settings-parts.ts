@@ -22,8 +22,8 @@ export interface SettingsPart {
 
 export interface SettingsPartDef<P extends SettingsPart = SettingsPart> {
   readonly name: string
-  /** `notify` redraws the page: call it when the part's state changed. */
-  create: (bridge: OrivonInternal, notify: () => void) => P
+  /** `notify` redraws the page: call it when the part's state changed. `show` takes the page to `rest` of a section, as a link inside Settings does. */
+  create: (bridge: OrivonInternal, notify: () => void, show: (section: string, rest: string) => void) => P
 }
 
 export const SETTINGS_PARTS: readonly SettingsPartDef[] = [
@@ -35,5 +35,5 @@ export const SETTINGS_PARTS: readonly SettingsPartDef[] = [
   { name: 'siteData', create: (bridge, notify) => new SiteDataPart(bridge, notify) },
   { name: 'sites', create: (bridge, notify) => new SitesPart(bridge, notify) },
   { name: 'swarmStorage', create: (bridge, notify) => new SwarmStoragePart(bridge, notify) },
-  { name: 'web3sites', create: (bridge, notify) => new Web3sitesPart(bridge, notify) }
+  { name: 'web3sites', create: (bridge, notify, show) => new Web3sitesPart(bridge, notify, show) }
 ]

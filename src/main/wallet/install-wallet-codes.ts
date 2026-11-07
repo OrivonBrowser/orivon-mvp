@@ -17,6 +17,7 @@ import type { LinkPayer } from './bitcoin-link-plan.js'
 import { MNEMONIC_ACCOUNT_ID } from './builtins.js'
 import { createWalletProviders } from './code-providers.js'
 import { installCompat, whyUnavailable } from './compat-slot.js'
+import { createNeedsSetupNotice } from './needs-setup-notice.js'
 import { createWalletNotice } from './wallet-notice.js'
 import { createConnectNotes } from './connect-notes.js'
 import { createNetReads } from './net-reads.js'
@@ -103,7 +104,8 @@ export function installWalletCodes (ctx: SubsystemContext, deps: WalletCodesDeps
     now
   }
   const reads = createNetReads({ callInternal: (...call) => standards.router.callInternal(...call), now, routedApp: (origin) => ctx.routes?.hub.isApp(origin) === true && ctx.routes.hub.isRouted(origin) })
-  const providers = createWalletProviders({ service, partiesOf: (context) => standards.router.partiesOf(context), reads, flow, cryptos })
+  const walletNotice = createWalletNotice({ ask: askCaller, openTab: (url, caller) => { ctx.openTabs?.open(url, caller?.contents?.()) } })
+  const providers = createWalletProviders({ service, partiesOf: (context) => standards.router.partiesOf(context), needsSetup: createNeedsSetupNotice({ places: deps.places, notice: walletNotice }), reads, flow, cryptos })
   const bitcoinLinks = createBitcoinLinks({ tell: deps.tell, pay: deps.payLink, stillOn: deps.places.stillOnContents, privateSession: ctx.privateSession, now })
 
   publishWalletReaders({ service, balances: balancesOverStandards(standards, deps.verifier, now) })
@@ -130,7 +132,6 @@ export function installWalletCodes (ctx: SubsystemContext, deps: WalletCodesDeps
   events.onChange(refresh)
   refresh()
   seatWalletService(service)
-  const walletNotice = createWalletNotice({ ask: askCaller, openTab: (url, caller) => { ctx.openTabs?.open(url, caller?.contents?.()) } })
   seatAccountDoor(createAccountSpecificSeat({
     grants: wallet.accountSpecific,
     running: (principal) => ctx.onTheFly?.runningOf(principal as never),

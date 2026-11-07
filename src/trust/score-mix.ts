@@ -101,6 +101,11 @@ function lowestSecurity (judged: readonly Judged[]): MixSecurity | null {
   return { by, level: security.level, ...(security.note === undefined ? {} : { note: security.note }), answered: given.length }
 }
 
+/** Every warning the `judged` providers gave, each named after the provider that gave it. */
+function warningsOf (judged: readonly Judged[]): MixWarning[] {
+  return judged.flatMap((verdict) => (verdict.evaluation.warnings ?? []).map((warning): MixWarning => ({ by: verdict.provider.name, kind: warning.kind, ...(warning.note === undefined ? {} : { note: warning.note }) })))
+}
+
 /** `names` are the registry's names of the providers, in the order of `ordered`; a provider that did not answer has no name of its own. */
 export function mixVerdicts (ordered: readonly ProviderVerdict[], mixOn: boolean, names: readonly string[] = []): Mix {
   const considered = consideredOf(ordered, mixOn)
@@ -109,7 +114,7 @@ export function mixVerdicts (ordered: readonly ProviderVerdict[], mixOn: boolean
   const lead = judged[0]
   const level = lead?.evaluation.trustlessity.level
   const others = judged.slice(1)
-  const warnings = judged.flatMap((verdict) => (verdict.evaluation.warnings ?? []).map((warning): MixWarning => ({ by: verdict.provider.name, kind: warning.kind, ...(warning.note === undefined ? {} : { note: warning.note }) })))
+  const warnings = warningsOf(judged)
   return {
     shown: lead === undefined || level === undefined ? null : { level, by: lead.provider.name },
     agreeing: others.filter((verdict) => verdict.evaluation.trustlessity.level === level).map((verdict) => verdict.provider.name),
@@ -134,6 +139,8 @@ export function mixedVerdict (ordered: readonly ProviderVerdict[], mixOn: boolea
 export interface IntegrationKnown {
   readonly level: number
   readonly by: string
+  /** The address the shown provider's files are read from, which is where its marks are looked up. */
+  readonly address: string
   /** The id of the shown provider's own mark, when its evaluation names one; never another provider's. */
   readonly mark?: string
   /** Every provider's warnings, each named, as for a website. */
@@ -142,13 +149,27 @@ export interface IntegrationKnown {
   readonly security: MixSecurity | null
 }
 
-/** The first provider in the order that judged the integration, with every provider's warnings and the lowest Security level; undefined when none did. `settled` are the verdicts the providers last settled, in the person's order. */
-export function integrationKnownOf (settled: readonly ProviderVerdict[]): IntegrationKnown | undefined {
+/**
+ * The first provider in the order that judged the integration, with every provider's warnings and the lowest Security level; undefined when none did.
+ * `settled` are the verdicts the providers last settled, in the person's order. `firstAsking`: the first provider in the order is being asked and has
+ * settled nothing yet, so the level a later provider gave stands only until it answers, as `Mix.pendingFirst` says of a page: no level is known yet.
+ * The warnings are not held back (`integrationWarningsOf`).
+ */
+export function integrationKnownOf (settled: readonly ProviderVerdict[], firstAsking = false): IntegrationKnown | undefined {
+  if (firstAsking) return undefined
   const judged = settled.filter(isJudged)
   const lead = judged[0]
   if (lead === undefined) return undefined
   const { shown, warnings, security } = mixVerdicts(judged, true)
   if (shown === null) return undefined
   const mark = lead.evaluation.mark
-  return { level: shown.level, by: shown.by, ...(mark === undefined ? {} : { mark }), warnings, security }
+  return { level: shown.level, by: shown.by, address: lead.provider.address, ...(mark === undefined ? {} : { mark }), warnings, security }
+}
+
+/**
+ * Every judged provider's warnings, each named, whether or not the first provider in the order has answered. Warnings are a union, so what the first
+ * provider says later can add to them and never take one back: a page keeps them while `Mix.pendingFirst` holds the level back, and so does an integration.
+ */
+export function integrationWarningsOf (settled: readonly ProviderVerdict[]): readonly MixWarning[] {
+  return warningsOf(settled.filter(isJudged))
 }
