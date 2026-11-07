@@ -189,10 +189,9 @@ export function loadOrderChanged (): void {
 }
 
 /**
- * The person changed an IPFS setting: applied at once. The source decides the host's config, so the host sleeps and its
- * next request rebuilds it. The lookup service, the relay and whether published sites are kept announced only decide the node's arguments, so only the node stops, and the
- * light client, the mounted sites and the Swarm node are left alone; the node's next start has the new arguments, and
- * a running host is told whether a name service may be asked for an IPNS record.
+ * The person changed an IPFS setting: applied at once. The source decides the host's config, so the host sleeps and its next
+ * request rebuilds it. The others only decide the node's arguments, so only the node stops (a held one starts again at once),
+ * and a running host is told whether a name service may be asked for an IPNS record.
  */
 export function ipfsSettingsChanged (setting: 'source' | 'lookupService' | 'relay' | 'announce'): void {
   // The node's controller reads its switch again: a node that must not run is stopped and says why, as the Swarm node does.
