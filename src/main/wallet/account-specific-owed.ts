@@ -13,7 +13,7 @@ import type { Log } from '../integrations/stored-file.js'
 export const ACCOUNT_SPECIFIC_OWED_FILE = 'account-specific-owed.json'
 
 /** The list's name in the log and in a report, and its file. A principal and a site written whole fit in an entry. */
-export const ACCOUNT_SPECIFIC_OWED_WORDS: OwedWords = { store: 'account-specific-owed', what: 'The forgets owed to the Account (specific) grants', file: ACCOUNT_SPECIFIC_OWED_FILE, maxEntry: 1024 }
+export const ACCOUNT_SPECIFIC_OWED_WORDS: OwedWords = { store: 'account-specific-owed', what: 'The forgets owed to the Account (specific) grants', file: ACCOUNT_SPECIFIC_OWED_FILE, maxEntry: 1024, storeFile: 'account-specific.json' }
 
 /** What a report is told, in fixed words that name no site and no principal. */
 export const ACCOUNT_SPECIFIC_OWED_NOTE = 'A Delete, Clear data, switch or removal of Account (specific) grants was written down: the file that keeps them is not one this version of Orivon can use, so it is made at the first start that can read the file, and a version of Orivon that reads it before then still finds them.'

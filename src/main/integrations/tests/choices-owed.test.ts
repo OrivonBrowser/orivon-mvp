@@ -175,6 +175,11 @@ describe('what a payment that could not finish says to a report', () => {
     expect(noted[0]?.summary).toContain('3')
   })
 
+  it('names the file of the store beside the list, so the way out moves both', () => {
+    noteUnpaid({ made: 0, stuck: 0, failed: 1 }, { ...WORDS, storeFile: 'things.json' }, 'It stays.')
+    expect(noted[0]?.detail).toBe('things.json and things-owed.json')
+  })
+
   it('ends with the sentence the store that pays them gives, not one that is about another kind of store', () => {
     noteUnpaid({ made: 0, stuck: 1, failed: 0 }, WORDS, 'A grant they name is taken back at the next start.')
     expect(noted[0]?.summary).toContain('A grant they name is taken back at the next start.')

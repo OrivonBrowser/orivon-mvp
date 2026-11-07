@@ -5,7 +5,7 @@
 
 import { dirname, join } from 'node:path'
 import { noteProblem } from '../diagnostics/problem-hook.js'
-import { createOwedList } from './releases-owed.js'
+import { createOwedList, filesOf } from './releases-owed.js'
 import type { OwedList, OwedWords } from './releases-owed.js'
 import type { Log } from './stored-file.js'
 
@@ -63,12 +63,13 @@ export interface ChoicesOwed {
   readonly unfinished: (names: (entry: string) => boolean, makeAgain: () => void) => 'owed' | 'unreadable' | undefined
 }
 
-/** What a person is told of a refusal that lasts until a forget this store owes is made, or the list of them can be read: the way out is a restart, and then the report. */
-export const RESTART_WORDS = 'Restart Orivon; if this stays, orivon://report names the file to move out of your profile folder.'
+/** What a person is told of a refusal that lasts until a forget this store owes is made, or the list of them can be read: the way out is a restart, and then both files. */
+export const restartWords = (words: OwedWords): string =>
+  `Restart Orivon; if this stays, move ${words.storeFile === undefined ? words.file : `both ${filesOf(words)}`} out of your profile folder.`
 
 /** Why a choice for a site is not kept while a forget of its choices is not finished (`ChoicesOwed.unfinished`), in words the person reads. */
-export const unfinishedWords = (why: 'owed' | 'unreadable'): string =>
-  `${why === 'owed' ? 'A Delete or Clear data of the choices for this site could not be finished' : 'The list of forgets this store still owes could not be read'}, so this choice was not kept. ${RESTART_WORDS}`
+export const unfinishedWords = (why: 'owed' | 'unreadable', words: OwedWords): string =>
+  `${why === 'owed' ? 'A Delete or Clear data of the choices for this site could not be finished' : 'The list of forgets this store still owes could not be read'}, so this choice was not kept. ${restartWords(words)}`
 
 /** What a clear that left a forget owed, or a list it cannot read, fails with: every choice for a site such a forget may name stays refused. */
 export const STILL_OWED_WORDS = 'the forgets this store still owes could not be cleared or read, so a choice for a site they may name is still refused'
@@ -80,7 +81,7 @@ export const UNPAID_REFUSES_CHOICES = 'A choice for a site they name is not kept
 export function noteUnpaid (paid: Paid, words: OwedWords, consequence: string): void {
   const unfinished = paid.stuck + paid.failed
   if (unfinished === 0) return
-  noteProblem({ area: words.store, summary: `${words.what}: ${String(unfinished)} could not be finished at this start and are tried again at the next. ${consequence}`, code: 'owed-unpaid', detail: words.file })
+  noteProblem({ area: words.store, summary: `${words.what}: ${String(unfinished)} could not be finished at this start and are tried again at the next. ${consequence}`, code: 'owed-unpaid', detail: filesOf(words) })
 }
 
 /** The list kept beside `filePath` in a file of its own (absent: in memory only), read when first used. */

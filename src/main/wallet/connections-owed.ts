@@ -93,7 +93,7 @@ export function forgetOf (entry: string): Owed | undefined {
 
 /** The list kept beside the connections file at `file`, read when first used. */
 export function createConnectionsOwed (file: string, log: Log): ConnectionsOwedList {
-  const list = createChoicesOwed(file, { store: 'connections-owed', what: 'The forgets owed to the wallet connections', file: CONNECTIONS_OWED_FILE, maxEntry: MAX_ENTRY }, log)
+  const list = createChoicesOwed(file, { store: 'connections-owed', what: 'The forgets owed to the wallet connections', file: CONNECTIONS_OWED_FILE, maxEntry: MAX_ENTRY, storeFile: 'connections.json' }, log)
   return {
     owe: (forget, at) => {
       if (forget.kind === 'principals' && forget.principals.length === 0) return true

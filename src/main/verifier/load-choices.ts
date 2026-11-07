@@ -49,7 +49,7 @@ const ENTRY_KEYS: ReadonlySet<string> = new Set(['from', 'crossCheck', 'confirme
 const FILE_KEYS: ReadonlySet<string> = new Set(['version', SITES_KEY])
 const STORE = 'load-choices'
 const LOAD_CHOICES_FILE = 'load-choices.json'
-const OWED_WORDS: OwedWords = { store: 'load-choices-owed', what: 'The forgets owed to the site load choices', file: 'load-choices-owed.json' }
+const OWED_WORDS: OwedWords = { store: 'load-choices-owed', what: 'The forgets owed to the site load choices', file: 'load-choices-owed.json', storeFile: LOAD_CHOICES_FILE }
 const WORDS = { area: STORE, what: 'The site load choices' } as const
 const GRANTS = 'confirmedGrants'
 
@@ -399,7 +399,7 @@ export class LoadChoicesStore {
   /** Why a choice for the site is not taken while a forget of its choices is not finished (`ChoicesOwed.unfinished`), or undefined when none is. */
   private unfinishedFor (origin: string): string | undefined {
     const why = this.filePath === null ? undefined : this.owed().unfinished((entry) => entry === ALL_SITES || entry === origin, () => { this.payOwed() })
-    return why === undefined ? undefined : unfinishedWords(why)
+    return why === undefined ? undefined : unfinishedWords(why, OWED_WORDS)
   }
 
   /** Why a choice for the site is not taken, in words the person reads, or undefined when it is: the file is left as it is, or it holds an entry for the site that this build cannot read and a new choice would replace. */

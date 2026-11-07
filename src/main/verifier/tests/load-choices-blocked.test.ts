@@ -135,7 +135,7 @@ describe('a store whose file is left as it is', () => {
     expect(second.get(SITE)).toEqual({ crossCheck: false })
 
     expect(lines.join('\n')).toContain('could not be taken off the list')
-    expect(noted).toContainEqual(expect.objectContaining({ area: 'load-choices-owed', code: 'owed-unpaid' }))
+    expect(noted).toContainEqual(expect.objectContaining({ area: 'load-choices-owed', code: 'owed-unpaid', detail: 'load-choices.json and load-choices-owed.json' }))
     expect(second.refusalOf(SITE)).toContain('could not be finished')
     expect(second.setFrom(SITE, 'swarm-node')).toBe(false)
     expect(second.setCrossCheck(SITE, true)).toBe(false)
@@ -157,12 +157,13 @@ describe('a store whose file is left as it is', () => {
     const store = open(file)
 
     expect(store.refusalOf(SITE)).toContain('could not be read')
+    expect(noted).toContainEqual(expect.objectContaining({ area: 'load-choices-owed', code: 'blocked', detail: 'load-choices.json and load-choices-owed.json' }))
     expect(store.setFrom(SITE, 'swarm-node')).toBe(false)
     expect(store.get(SITE)).toEqual({ from: 'https', crossCheck: true })
   })
 
-  it('tells the person how to get out of a refusal that lasts: restart, and the report names the file to move', () => {
-    const restart = 'Restart Orivon; if this stays, orivon://report names the file to move out of your profile folder.'
+  it('tells the person how to get out of a refusal that lasts: restart, and move both the file of the choices and the list of forgets', () => {
+    const restart = 'Restart Orivon; if this stays, move both load-choices.json and load-choices-owed.json out of your profile folder.'
     const unread = seeded(READABLE)
     writeFileSync(owedOf(unread), '{"version":2,"origins":[]}')
     expect(open(unread).refusalOf(SITE)).toContain(restart)
