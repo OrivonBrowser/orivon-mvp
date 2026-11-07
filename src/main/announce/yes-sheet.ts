@@ -18,17 +18,21 @@ export const ASK_BEFORE_ANNOUNCE = true
 export const TITLE = 'Publish this site?'
 export const PREVIEW_LINK = 'Open a preview of what will be published'
 
-/** The sheet for the folder `cid`, asked on behalf of the page at `origin` (the panel names it in its header). */
-export function yesSheet (cid: string, origin: string | undefined): QuestionSpec {
+/** What the sheet adds when the person has connected a pinning service: it is asked to keep a copy, and the person pays it. */
+export const SERVICE_MESSAGE = ' Your pinning service will also be asked to keep a copy, so the site stays reachable while this computer is off.'
+
+/** The sheet for the folder `cid`, asked on behalf of the page at `origin` (the panel names it in its header); `service` is the host of the pinning service a copy is kept at. */
+export function yesSheet (cid: string, origin: string | undefined, service?: string): QuestionSpec {
   return {
     kind: 'consent',
     warning: true,
     title: TITLE,
     ...(origin === undefined ? {} : { origin }),
-    message: `This site wants to announce a folder it keeps on this computer to the IPFS network, so anyone with its address can fetch it.`,
+    message: `This site wants to announce a folder it keeps on this computer to the IPFS network, so anyone with its address can fetch it.${service === undefined ? '' : SERVICE_MESSAGE}`,
     facts: [
       `Folder: ${shortCid(cid)}`,
       'Reachable: from this computer, through the relay you set, while Orivon is running',
+      ...(service === undefined ? [] : [`Copy kept at: ${service}, your pinning service. It holds everything in this folder, and you pay it`]),
       'It cannot be taken back: copies other people fetch stay with them'
     ],
     link: PREVIEW_LINK,

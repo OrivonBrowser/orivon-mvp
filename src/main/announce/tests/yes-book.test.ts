@@ -45,6 +45,28 @@ describe('the yes the person gave', () => {
     expect(book.has(A, CID, 3)).toBe(true)
   })
 
+  it('covers a pinning service only when the sheet named it, and a yes that named one covers announcing without one', () => {
+    const book = new YesBook()
+    book.remember(A, CID)
+    expect(book.has(A, CID)).toBe(true)
+    expect(book.has(A, CID, 0, 'pins.example')).toBe(false)
+    book.remember(A, CID, 0, 'pins.example')
+    expect(book.has(A, CID, 0, 'pins.example')).toBe(true)
+    expect(book.has(A, CID)).toBe(true)
+    expect(book.has(A, CID, 0, 'other.example')).toBe(false)
+    book.remember(A, CID, 0, 'other.example')
+    expect(book.has(A, CID, 0, 'pins.example')).toBe(true)
+    expect(book.has(A, CID, 0, 'other.example')).toBe(true)
+  })
+
+  it('does not carry a service over a retirement of the caller\'s partition', () => {
+    const book = new YesBook()
+    book.remember(A, CID, 0, 'pins.example')
+    book.remember(A, CID, 1)
+    expect(book.has(A, CID, 1)).toBe(true)
+    expect(book.has(A, CID, 1, 'pins.example')).toBe(false)
+  })
+
   it('keeps no more than its bound, and the oldest goes first', () => {
     const book = new YesBook()
     for (let i = 0; i <= MAX_YES_ANSWERS; i += 1) book.remember(A, `cid-${String(i)}`)

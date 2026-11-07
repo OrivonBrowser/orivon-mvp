@@ -24,6 +24,8 @@ export class PinningPart implements SettingsPart {
   problem: PinningProblem | undefined
   /** A connection is being checked: the service is being asked. */
   busy = false
+  /** What the person typed in the two address fields, kept so a refusal does not empty them. The token is never kept here. */
+  draft = { url: '', gateway: '' }
 
   constructor (private readonly bridge: OrivonInternal, private readonly notify: () => void) {}
 
@@ -41,6 +43,7 @@ export class PinningPart implements SettingsPart {
   async connect (url: string, gateway: string, token: string): Promise<void> {
     this.busy = true
     this.problem = undefined
+    this.draft = { url, gateway }
     this.notify()
     await this.send({ type: 'connect', url, gateway, token })
   }
@@ -55,7 +58,10 @@ export class PinningPart implements SettingsPart {
       const reply = await this.bridge.request('pinning', command)
       const problem = problemOf(reply)
       if (problem !== undefined) this.problem = problem
-      else if (typeof reply === 'object' && reply !== null && isView((reply as { view?: unknown }).view)) this.view = (reply as { view: PinningView }).view
+      else if (typeof reply === 'object' && reply !== null && isView((reply as { view?: unknown }).view)) {
+        this.view = (reply as { view: PinningView }).view
+        this.draft = { url: '', gateway: '' }
+      }
     } catch {
       this.problem = { field: 'service', reason: 'the browser did not answer' }
     }

@@ -19,6 +19,17 @@ describe('the sheet that asks for the person\'s yes', () => {
     expect(facts).toContain('It cannot be taken back')
   })
 
+  it('names the pinning service a copy is kept at, and says the person pays it, only when one is connected', () => {
+    const without = yesSheet(CID, 'garden.example')
+    expect(without.message).not.toMatch(/pinning service/)
+    expect((without.facts ?? []).join('\n')).not.toContain('Copy kept at')
+    const spec = yesSheet(CID, 'garden.example', 'pins.example')
+    expect(spec.message).toContain('Your pinning service will also be asked to keep a copy')
+    expect(spec.facts).toContain('Copy kept at: pins.example, your pinning service. It holds everything in this folder, and you pay it')
+    expect(spec.facts?.at(-1)).toMatch(/cannot be taken back/)
+    expect(normaliseSpec(spec).facts).toHaveLength(4)
+  })
+
   it('carries the link that opens the preview of the folder', () => {
     expect(yesSheet(CID, 'garden.example').link).toBe(PREVIEW_LINK)
   })

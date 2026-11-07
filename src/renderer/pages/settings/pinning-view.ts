@@ -15,8 +15,8 @@ function field (label: string, id: string, control: HTMLInputElement, problem: s
     problem === undefined ? null : h('span', { className: 'problem', role: 'alert', id: `${id}-problem`, textContent: problem }))
 }
 
-function input (id: string, label: string, placeholder: string, secret = false): HTMLInputElement {
-  return h('input', { className: 'text', id, type: secret ? 'password' : 'text', placeholder, ariaLabel: label, autocomplete: 'off', spellcheck: false, maxLength: secret ? 4096 : 512 })
+function input (id: string, label: string, placeholder: string, value = '', secret = false): HTMLInputElement {
+  return h('input', { className: 'text', id, type: secret ? 'password' : 'text', placeholder, ariaLabel: label, autocomplete: 'off', spellcheck: false, maxLength: secret ? 4096 : 512, value })
 }
 
 function connectedView (part: PinningPart, host: string, gatewayHost: string | undefined, persistent: boolean): HTMLElement {
@@ -30,9 +30,9 @@ function connectedView (part: PinningPart, host: string, gatewayHost: string | u
 }
 
 function connectForm (part: PinningPart): HTMLElement {
-  const url = input('pinning-url', 'Service address', 'https://api.example.com/psa')
-  const gateway = input('pinning-gateway-url', 'Gateway address', 'https://gateway.example.com')
-  const token = input('pinning-token', 'Access token', 'The token you made at the service', true)
+  const url = input('pinning-url', 'Service address', 'https://api.example.com/psa', part.draft.url)
+  const gateway = input('pinning-gateway-url', 'Gateway address', 'https://gateway.example.com', part.draft.gateway)
+  const token = input('pinning-token', 'Access token', 'The token you made at the service', '', true)
   const connect = h('button', { className: 'btn primary', type: 'button', id: 'pinning-connect', textContent: part.busy ? 'Checking…' : 'Connect', disabled: part.busy })
   const submit = (): void => {
     const sent = token.value

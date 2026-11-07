@@ -47,8 +47,10 @@ describe('the pinning service Settings part', () => {
 
   it('keeps what main refused it with, in words and with the field it is about, and holds no view it was not given', async () => {
     const { part: p } = part([{ ok: false, field: 'token', reason: 'the service did not accept the token' }])
-    await p.connect('https://pins.example/psa', '', 'tk-0123456789')
+    await p.connect('https://pins.example/psa', 'https://gw.example', 'tk-0123456789')
     expect(p.problem).toEqual({ field: 'token', reason: 'the service did not accept the token' })
+    expect(p.draft).toEqual({ url: 'https://pins.example/psa', gateway: 'https://gw.example' })
+    expect(JSON.stringify(p)).not.toContain('tk-0123456789')
     expect(p.view).toBeNull()
     expect(p.busy).toBe(false)
   })
