@@ -37,11 +37,11 @@ One JSON file of at most 1 MiB:
 | Field | Required | Meaning |
 |---|---|---|
 | `format` | yes | Exactly `orivon-catalogue/1` |
-| `name` | yes | 1 to 80 characters |
+| `name` | yes | 1 to 80 characters, counted as written (an emoji is one) |
 | `entries` | yes | At most 2000 entries; a longer list refuses the whole feed |
 | `entries[].address` | yes | The site that offers the integration, as an ENS name (`bitcoin-node.orivonstack.eth`) or `ipfs://<cid>`. `ipfs://name.eth` and `https://name.eth` are read as the name |
-| `entries[].name` | yes | 1 to 80 characters, one line |
-| `entries[].summary` | no | At most 280 characters, one line |
+| `entries[].name` | yes | 1 to 80 characters, counted as written, one line |
+| `entries[].summary` | no | At most 280 characters, counted as written, one line |
 | `entries[].provides` | no | What the entry answers. Each list holds at most 16 values and is optional |
 
 `provides` lists: `codes` (standard codes such as `BTC_NET_0_1`, matched by the rules of standard
@@ -68,6 +68,10 @@ its own declaration names ([integrations.md](integrations.md), section The icon)
   identifier; a row that declares another identifier is another file, fetched once. A file no row
   declares any more is deleted. A feed that could not be fetched is asked for again after ten
   minutes at the soonest, on a later read.
+- **Kept as written.** A name or a summary is stored as the feed wrote it, with a line break or a tab
+  read as a space and runs of white space shrunk, so a stored file reads back as the same feed. A
+  character that draws as nothing or as a blank is spelled `\u{...}` where a name is shown, and a
+  long name is cut there with a cut mark.
 - **Matched on this computer.** A need is answered from the files already held. Nothing is sent to
   any catalogue or to its publisher when a need arises, so a catalogue never learns what a person
   needed or which site asked.

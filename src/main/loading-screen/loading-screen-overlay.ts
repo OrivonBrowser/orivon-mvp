@@ -82,6 +82,20 @@ function loadOf (url: string): { host: string, partition: string } | undefined {
   }
 }
 
+/**
+ * Whether the screen shows `steps`, given the navigation it covers and the load it showed last. A load that began with the navigation is its own. One still going is
+ * the one the document is served from, however early it began (a reload joins the load the first navigation started). One the screen already follows is followed to the end it
+ * reaches by serving the page; a load that failed was cut short by the navigation that replaced it. A load that ended before the navigation, a kept mount's earlier visit, is not this navigation's.
+ */
+function followsLoad (steps: LoadSteps, since: { readonly cutoff: number | undefined, readonly from: number | undefined }): boolean {
+  return since.cutoff === undefined || steps.startedAt >= since.cutoff || steps.ended === undefined || (steps.ended === 'loaded' && steps.startedAt === since.from)
+}
+
+/** The site an ask shows, as the person reads its address: the scheme and the name, not the path. The endpoint a typed address leaves from and the origin it redirects to read the same. */
+function siteOf (ask: Ask): string | undefined {
+  return /^[a-z][a-z0-9+.-]*:\/\/[^/?#]+/i.exec(BUILTIN_ADDRESSES.displayUrl(ask.url))?.[0].toLowerCase()
+}
+
 export const loadingScreenOverlay: OverlayDef = {
   name: LOADING_SCREEN_OVERLAY,
   placement: { kind: 'pane' },
@@ -95,8 +109,9 @@ export const loadingScreenOverlay: OverlayDef = {
     /** What is on screen, so a scheme learned while it shows can word it again. */
     let shown: Ask | undefined
     let stopListening: (() => void) | undefined
-    /** The load whose steps the screen follows, the last of them as the screen words them, and the last the page was given. */
-    let following: { key: string, stop: () => void } | undefined
+    /** The load whose steps the screen follows: `cutoff`, when the navigation it covers began; `from`, when the load the last steps came from began. */
+    let following: { key: string, cutoff: number | undefined, from: number | undefined, stop: () => void } | undefined
+    /** The last steps of that load as the screen words them, and the last the page was given. */
     let latest: LoadSteps | undefined
     let given: LoadSteps | undefined
     const unfollow = (): void => {
@@ -106,21 +121,31 @@ export const loadingScreenOverlay: OverlayDef = {
       given = undefined
     }
     /**
-     * Follows the load of `ask`'s address: the same one keeps its subscription, a newer navigation (or another start of the same address) moves to its own. Words a caller brought have no load to follow.
+     * Follows the load of `ask`'s address: the same one keeps its subscription and the steps it was given, and a newer navigation to it (a reload) only moves the cutoff.
+     * Another host of the same site on the same route (the endpoint a typed address leaves from, then the origin it redirects to) moves the subscription and keeps the steps;
+     * another site or route moves to its own load, plain. Words a caller brought have no load to follow.
      * The store may tell what it holds before `onLoadProgress` returns or a moment after; either way it reaches the page after the show that opened the screen, not before it:
      * a page that is warm already would take an earlier report for the previous load's and start over.
      */
-    const follow = (ask: Ask): void => {
+    const follow = (ask: Ask, before: Ask | undefined): void => {
       const load = ask.text === undefined ? loadOf(ask.url) : undefined
-      const key = load === undefined ? undefined : `${load.host} ${load.partition} ${ask.route} ${String(ask.startedAt)}`
-      if (key === following?.key) return
+      const key = load === undefined ? undefined : `${load.host} ${load.partition} ${ask.route}`
+      if (key !== undefined && key === following?.key) {
+        following.cutoff = ask.startedAt
+        return
+      }
+      const site = siteOf(ask)
+      const kept = before !== undefined && before.text === undefined && ask.text === undefined && before.route === ask.route && site !== undefined && site === siteOf(before)
+        ? { steps: latest, told: given, from: following?.from }
+        : undefined
       unfollow()
       if (load === undefined || key === undefined) return
       let current = true
       let afterShow = false
+      const mine = { key, cutoff: ask.startedAt, from: kept?.from, stop: (): void => {} }
       const unsubscribe = onLoadProgress(load.host, load.partition, ask.route, (steps) => {
-        // A load that began before this navigation is a kept mount's earlier one: until a newer reports, the plain screen stands.
-        if (!current || (ask.startedAt !== undefined && steps.startedAt < ask.startedAt)) return
+        if (!current || !followsLoad(steps, mine)) return
+        mine.from = steps.startedAt
         latest = stepsForScreen(steps)
         if (!afterShow) return
         given = latest
@@ -133,7 +158,10 @@ export const loadingScreenOverlay: OverlayDef = {
           send({ type: 'steps', steps: latest })
         }
       }, 0)
-      following = { key, stop: () => { current = false; clearTimeout(turn); unsubscribe() } }
+      mine.stop = () => { current = false; clearTimeout(turn); unsubscribe() }
+      following = mine
+      latest = kept?.steps
+      given = kept?.told
     }
     const stop = (): void => {
       shown = undefined
@@ -146,12 +174,13 @@ export const loadingScreenOverlay: OverlayDef = {
         const ask = asAsk(payload)
         const view = ask === undefined ? undefined : viewOf(ask)
         if (ask === undefined || view === undefined) { stop(); close(); return undefined }
+        const before = shown
         shown = ask
         stopListening ??= onNameSchemeChange(() => {
           const again = shown === undefined ? undefined : viewOf(shown)
           if (again !== undefined) send({ type: 'view', view: again })
         })
-        follow(ask)
+        follow(ask, before)
         given = latest
         return latest === undefined ? view : { ...view, steps: latest }
       },

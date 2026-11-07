@@ -47,7 +47,7 @@ describe('the words of a page\'s own alert, confirm and prompt', () => {
   })
 
   it('removes a bidirectional override and every control but line feed and tab, as before, and keeps the other characters', () => {
-    expect(normaliseSpec(page('pay\u202e 1000\u0007 to\u0085 evil\u2066')).message).toBe('pay 1000 to evil')
+    expect(normaliseSpec(page('pay\u202e 1000\u0007 to\u0090 evil\u2066')).message).toBe('pay 1000 to evil')
     expect(sanitizePageText('a\u061cb\u200ec\u200fd\r\ne\tf\rg')).toBe('abcd\ne\tf\ng')
     expect(sanitizePageText('p\u2800q\u3164r\ufe0fs')).toBe('p\u2800q\u3164r\ufe0fs')
   })
@@ -164,6 +164,15 @@ describe('sanitizePageText', () => {
     const out = sanitizePageText(lines)
     expect(out.split('\n')).toHaveLength(12)
     expect(out.endsWith('\n...')).toBe(true)
+  })
+
+  it.each([
+    ['a line and paragraph separator', '\u2028'], ['a paragraph separator', '\u2029'], ['a next line', '\u0085'], ['a carriage return', '\r'], ['a carriage return and a line feed', '\r\n']
+  ])('counts %s as a line, so a page cannot hide the buttons behind one line of separators', (_name, end) => {
+    const out = sanitizePageText(`x${end.repeat(50)}y`)
+    expect(out.split('\n')).toHaveLength(12)
+    expect(out.endsWith('\n...')).toBe(true)
+    expect(sanitizePageText(`a${end}b${end}c`)).toBe('a\nb\nc')
   })
 
   it('caps the length, with the mark counted within it and a backslash of the page left alone', () => {
