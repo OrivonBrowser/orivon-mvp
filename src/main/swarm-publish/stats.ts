@@ -3,8 +3,8 @@
 // no place here, in the log line each outcome writes or in the report.
 
 import type { SwarmPublishingReading } from '../diagnostics/publishing-stated.js'
-import { CHECK_OUTCOMES } from './own-node/words.js'
-import type { CheckOutcome } from './own-node/words.js'
+import { CANCEL_KINDS, CHECK_OUTCOMES } from './own-node/words.js'
+import type { CancelKind, CheckOutcome } from './own-node/words.js'
 import type { ReadBack } from './own-node/read-back.js'
 import type { NodeKind } from './ports.js'
 
@@ -42,6 +42,7 @@ export class SwarmPublishStats {
   readonly #ownUpdates = zero(FEED_OUTCOMES)
   readonly #readBacks = zero(READ_BACKS)
   readonly #checks = zero(CHECK_OUTCOMES)
+  readonly #cancelled = zero(CANCEL_KINDS)
   #lastCheck: LastCheck = 'never'
 
   constructor (private readonly log: (line: string) => void = () => {}, private readonly chosen: () => NodeKind = () => 'builtin') {}
@@ -78,6 +79,12 @@ export class SwarmPublishStats {
     this.log(`[swarm-publish] own node check: ${outcome}`)
   }
 
+  /** A request to the node the person named, by its name, that was not made or whose answer was not read, for where the name connects. Its kind alone: never the address. */
+  cancelled (kind: CancelKind): void {
+    this.#cancelled[kind] += 1
+    this.log(`[swarm-publish] own node cancelled: ${kind}`)
+  }
+
   verdict (kind: SwarmVerdict): void {
     this.#verdicts[kind] += 1
   }
@@ -104,7 +111,7 @@ export class SwarmPublishStats {
       sheet: { ...this.#sheet },
       keys: { ...this.#keys },
       indexes: { ...this.#indexes },
-      ownNode: { chosen: this.chosen(), lastCheck: this.#lastCheck, checks: { ...this.#checks }, uploads: { ...this.#ownUploads }, feedCreates: { ...this.#ownCreates }, feedUpdates: { ...this.#ownUpdates }, readBacks: { ...this.#readBacks } }
+      ownNode: { chosen: this.chosen(), lastCheck: this.#lastCheck, checks: { ...this.#checks }, uploads: { ...this.#ownUploads }, feedCreates: { ...this.#ownCreates }, feedUpdates: { ...this.#ownUpdates }, readBacks: { ...this.#readBacks }, cancelled: { ...this.#cancelled } }
     }
   }
 }

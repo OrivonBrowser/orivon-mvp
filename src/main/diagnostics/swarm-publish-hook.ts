@@ -2,7 +2,7 @@
 // installed. Before that, and in a unit test, nothing has been published.
 import type { SwarmPublishingReading } from './publishing-stated.js'
 
-const NOTHING: SwarmPublishingReading = { uploads: {}, feedCreates: {}, feedUpdates: {}, verdicts: {}, sheet: {}, keys: {}, indexes: {}, ownNode: { chosen: 'builtin', lastCheck: 'never', checks: {}, uploads: {}, feedCreates: {}, feedUpdates: {}, readBacks: {} } }
+const NOTHING: SwarmPublishingReading = { uploads: {}, feedCreates: {}, feedUpdates: {}, verdicts: {}, sheet: {}, keys: {}, indexes: {}, ownNode: { chosen: 'builtin', lastCheck: 'never', checks: {}, uploads: {}, feedCreates: {}, feedUpdates: {}, readBacks: {}, cancelled: {} } }
 
 let reader: () => SwarmPublishingReading = () => NOTHING
 
