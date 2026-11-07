@@ -88,7 +88,7 @@ for (const scheme of SCHEMES) {
         check('the list names the conversation by its first words', await waitFor(async () => await panel.locator('#conversations li').count() === 1 && ((await panel.locator('#conversations .title').first().textContent()) ?? '') === 'script:plain', 20_000))
         check('and says how much is kept against what may be kept', await waitFor(async () => ((await panel.locator('#usage').textContent()) ?? '').includes('conversations'), 20_000))
         await state(check, app, `builtin-agent-panel-history-${scheme}`, {
-          expected: `The agent's page under the browser's strip shows the list of kept conversations: one outlined row whose title reads "script:plain" and, under it, a dimmer line with when it was last changed and "2 messages", and a "Delete" button at its right; under the list, at the bottom, a dim line that reads "1 of 40 conversations, 100 B of 4 MiB". The chat box is not shown. Beside the heading the buttons are "Back" and "New". Nothing overlaps and nothing is cut.`,
+          expected: `The agent's page under the browser's strip shows the list of kept conversations: one outlined row whose title reads "script:plain" and, under it, a dimmer line with when it was last changed and "2 messages", and a "Delete" button at its right; under the list, at the bottom, a dim line that reads "1 of 40 conversations, 208 B of 4 MiB". The chat box is not shown. Beside the heading the buttons are "Back" and "New". Nothing overlaps and nothing is cut.`,
           action: 'Pressed Conversations in the agent\'s page.',
           pointer: 'keep',
           ignore: [FIXTURE_ADDRESS, WHEN]

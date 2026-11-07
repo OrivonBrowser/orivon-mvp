@@ -5,6 +5,8 @@
 import type { X11Reading } from '../graphics/x11-vulkan.js'
 import { SETTINGS } from '../settings/schema.js'
 import type { SettingKey } from '../settings/schema.js'
+import { builtInStated } from './builtin-agent-reading.js'
+import type { BuiltInAgentReading } from './builtin-agent-reading.js'
 import { newest } from './crash-records.js'
 import type { CrashKind, CrashRecord } from './crash-records.js'
 import type { ProblemNote } from './problem-notes.js'
@@ -264,16 +266,6 @@ export function appSocketReadings (usages: readonly AppSocketReading[]): AppSock
     .map(({ open, inFlight, allowance }) => ({ open, inFlight, allowance }))
 }
 
-/** The agent that comes with the browser: whether its files are the ones the build pinned, and how much it keeps (counts and bytes, never what is in them). */
-export interface BuiltInAgentReading {
-  /** `matched`: the files hash to the pinned bundle hash; `mismatch`: they do not, so the host refuses them; `absent`: the build carries none. */
-  readonly bundle: 'matched' | 'mismatch' | 'absent'
-  readonly bundleHash: string | null
-  /** Conversations kept, or null while its session has not said (the agent has not run). */
-  readonly conversations: number | null
-  readonly storageBytes: number | null
-}
-
 /** The AI agent as a report states it: the Settings switch, the declaration id of the agent in use, whether a panel of it is open, and how its work last ended. Never what it was asked or answered. */
 export interface AgentReading {
   readonly switchOn: boolean
@@ -460,7 +452,7 @@ function agentSummary (reading: AgentReading): AgentReading {
     inUse,
     panelOpen,
     lastEnd: lastEnd === null ? null : { by: lastEnd.by, calls: lastEnd.calls, secondsAgo: lastEnd.secondsAgo },
-    ...(builtIn === undefined ? {} : { builtIn: { bundle: builtIn.bundle, bundleHash: builtIn.bundleHash, conversations: builtIn.conversations, storageBytes: builtIn.storageBytes } })
+    ...(builtIn === undefined ? {} : { builtIn: builtInStated(builtIn) })
   }
 }
 
