@@ -3,9 +3,10 @@
 // words Orivon itself showed for a failure it noted (problem-notes.ts) and the status word of each node it runs, and the
 // notice lists the groups (docs/privacy/notice.md, "Bug reports you send"). Pure, so the shape is tested.
 import type { X11Reading } from '../graphics/x11-vulkan.js'
+import { agentSummary } from './agent-summary.js'
+import type { AgentAsksReading } from './agent-summary.js'
 import { SETTINGS } from '../settings/schema.js'
 import type { SettingKey } from '../settings/schema.js'
-import { builtInStated } from './builtin-agent-reading.js'
 import type { BuiltInAgentReading } from './builtin-agent-reading.js'
 import { newest } from './crash-records.js'
 import type { CrashKind, CrashRecord } from './crash-records.js'
@@ -17,6 +18,7 @@ import type { ProblemNote } from './problem-notes.js'
 import { gpuDevicesOf, gpuFeaturesOf } from './gpu-reading.js'
 import { publishingStated, publishScanStated, swarmPublishingStated } from './publishing-stated.js'
 import type { KeepingReading, PinningReading, SwarmPublishingReading } from './publishing-stated.js'
+import type { PromptApiReading } from './prompt-api-hook.js'
 import { webGpuState, x11VulkanReadingOf } from './webgpu-state.js'
 import type { AdapterReading, WebGpuReason, WebGpuStateName } from './webgpu-state.js'
 
@@ -278,6 +280,8 @@ export interface AgentReading {
   readonly panelOpen: boolean
   readonly lastEnd: { readonly by: 'stop' | 'switch-off', readonly calls: number, readonly secondsAgo: number } | null
   readonly builtIn?: BuiltInAgentReading
+  /** How the questions the browser asked the person about an agent's plans and calls ended: counts by section, never a call, an argument or a word the agent wrote. */
+  readonly asks?: AgentAsksReading
 }
 
 export interface DiagnosticsFacts {
@@ -327,6 +331,8 @@ export interface DiagnosticsFacts {
     readonly logReads: LogReads
     /** How the changes of where a name points ended in this run: counts only, never a name, an address, a value or a transaction. */
     readonly nameChanges: NameChanges
+    /** What sites did through `LanguageModel` in this run: sessions made and prompts by how they ended, counts only, never a site, a model or content. */
+    readonly promptApi: PromptApiReading
   }
   readonly networks: readonly NetworkReading[]
   readonly integrationScores: readonly IntegrationScoreReading[]
@@ -411,18 +417,6 @@ function groupProcesses (readings: readonly ProcessReading[]): Diagnostics['proc
     groups.set(reading.type, { count: group.count + 1, kb: group.kb + reading.workingSetKb })
   }
   return [...groups].map(([type, { count, kb }]) => ({ type, count, memoryMb: Math.round(kb / 1024) }))
-}
-
-/** The agent's fields and no others, so a reader that knows more cannot put it in a report. */
-function agentSummary (reading: AgentReading): AgentReading {
-  const { switchOn, inUse, panelOpen, lastEnd, builtIn } = reading
-  return {
-    switchOn,
-    inUse,
-    panelOpen,
-    lastEnd: lastEnd === null ? null : { by: lastEnd.by, calls: lastEnd.calls, secondsAgo: lastEnd.secondsAgo },
-    ...(builtIn === undefined ? {} : { builtIn: builtInStated(builtIn) })
-  }
 }
 
 /** The counts above zero: a reason or an outcome that never happened is absent, as a function the node never called is in `chainCalls`. */

@@ -126,6 +126,7 @@ describe('installedHostSpec for an AI agent', () => {
       egress: false,
       provides: {},
       tunnel: false,
+      agent: true,
       entryUrl: `${ORIGIN}/agent.html`,
       source: { storage: BUNDLES, bundleHash: HASH }
     })

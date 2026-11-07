@@ -49,6 +49,7 @@ export function builtinAgentSpec (integrations: Pick<IntegrationsService, 'entri
       egress: false,
       provides: {},
       tunnel: false,
+      agent: true,
       entryUrl: `${AGENT_ORIGIN}${path}`,
       source: source()
     }

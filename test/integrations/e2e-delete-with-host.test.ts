@@ -57,7 +57,7 @@ const bundleDirectory = (userData: string): string => join(userData, 'integratio
 const hostsOf = async (app: ElectronApplication): Promise<Facts[]> => await seam<Facts[]>(app, 'hosts')
 const liveOf = async (app: ElectronApplication): Promise<string[]> => await seam<string[]>(app, 'live')
 
-it('a site whose integration runs with no tab open is not open for Delete or Export, and Delete ends its host and removes what the host stored', async () => {
+it('[app:ai-agent-plan-member-is-the-agents-alone] a site whose integration runs with no tab open is not open for Delete or Export, and Delete ends its host and removes what the host stored', async () => {
   await runPhase('delete-with-host', async (record) => {
     // Each result is also printed as it is made: a step that throws would otherwise take the earlier ones with it.
     const check = (name: string, pass: boolean, detail?: string): void => {

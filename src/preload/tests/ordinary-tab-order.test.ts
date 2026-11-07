@@ -1,5 +1,5 @@
 // exposeOrdinaryTabSurface's install order: the children bridge, window.ethereum, window.nostr, the Bitcoin provider and window.webln read the
-// internal-net slot exposeOrivon() creates, and exposeFetchRoute() releases that slot, so all five go between.
+// internal-net slot exposeOrivon() creates, and exposeFetchRoute() releases that slot, so all six go between (LanguageModel is the sixth).
 import { expect, it, vi } from 'vitest'
 
 const order = vi.hoisted(() => [] as string[])
@@ -9,6 +9,7 @@ vi.mock('../expose-ethereum.js', () => ({ exposeEthereum: () => { order.push('et
 vi.mock('../expose-nostr.js', () => ({ exposeNostr: () => { order.push('nostr') } }))
 vi.mock('../expose-bitcoin.js', () => ({ exposeBitcoinProvider: () => { order.push('bitcoin') } }))
 vi.mock('../expose-webln.js', () => ({ exposeWebln: () => { order.push('webln') } }))
+vi.mock('../expose-language-model.js', () => ({ exposeLanguageModel: () => { order.push('language-model') } }))
 vi.mock('../expose-fetch-route.js', () => ({ exposeFetchRoute: () => { order.push('fetch-route') } }))
 vi.mock('../expose-shim-globals.js', () => ({ exposeShimGlobals: () => { order.push('shim-globals') } }))
 vi.mock('../embed-event-relay.js', () => ({ installEmbedEventRelay: () => { order.push('embed-event-relay') } }))
@@ -53,6 +54,11 @@ it('installs the Bitcoin provider between window.orivon and the release of the s
 it('installs window.webln between window.orivon and the release of the slot it reads its page-caller check from', () => {
   expect(order.indexOf('webln')).toBeGreaterThan(order.indexOf('orivon'))
   expect(order.indexOf('webln')).toBeLessThan(order.indexOf('fetch-route'))
+})
+
+it('installs LanguageModel between window.orivon and the release of the slot it reads its page-caller check from', () => {
+  expect(order.indexOf('language-model')).toBeGreaterThan(order.indexOf('orivon'))
+  expect(order.indexOf('language-model')).toBeLessThan(order.indexOf('fetch-route'))
 })
 
 it('wraps the page\'s screen sharing for every ordinary tab', async () => {
