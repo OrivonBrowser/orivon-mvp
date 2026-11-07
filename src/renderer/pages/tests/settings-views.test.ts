@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { clearWords } from '../settings/clear-data.js'
 import { PrivacyState } from '../settings/privacy-state.js'
 import { UsageState } from '../settings/usage-state.js'
 import { UpdatesState } from '../settings/updates-state.js'
@@ -195,6 +196,20 @@ describe('PrivacyState.clear', () => {
     expect(privacy.lastClear).toEqual({ kind: 'failed', names: ['cache'] })
   })
 
+  it('records what was written down to be cleared later as owed, and apart from what failed', async () => {
+    const owedOnly = { request: async (domain: string, command: { type: string }) => domain === 'privacy' && command.type === 'clear' ? { ok: false, failed: [], owed: ['walletConnections'] } : STATUS } as unknown as OrivonInternal
+    const both = { request: async (domain: string, command: { type: string }) => domain === 'privacy' && command.type === 'clear' ? { ok: false, failed: ['cache'], owed: ['walletConnections'] } : STATUS } as unknown as OrivonInternal
+    const request = { history: 'none', siteData: false, cache: true, zoomLevels: false, appData: false, siteSettings: true } as const
+
+    const first = new PrivacyState(owedOnly, () => {})
+    await first.clear(request)
+    const second = new PrivacyState(both, () => {})
+    await second.clear(request)
+
+    expect(first.lastClear).toEqual({ kind: 'owed', names: ['walletConnections'] })
+    expect(second.lastClear).toEqual({ kind: 'failed', names: ['cache'], owed: ['walletConnections'] })
+  })
+
   it('records a refusal when main sends back nothing', async () => {
     const bridge = { request: async () => undefined } as unknown as OrivonInternal
     const privacy = new PrivacyState(bridge, () => {})
@@ -278,5 +293,28 @@ describe('UsageState actions', () => {
     usage.toggleNotice()
     expect(usage.noticeOpen).toBe(true)
     expect(changes()).toBe(before + 1)
+  })
+})
+
+describe('what Clear data says', () => {
+  it('says nothing before anything was asked, and names what could not be cleared', () => {
+    expect(clearWords(null)).toBe('')
+    expect(clearWords({ kind: 'failed', names: ['cache'] })).toBe('Could not clear cached files.')
+    expect(clearWords({ kind: 'ok' })).toBe('Cleared.')
+  })
+
+  it('says what was written down to be cleared later as written down, not as failed', () => {
+    const words = clearWords({ kind: 'owed', names: ['walletConnections'] })
+    expect(words).toMatch(/^Cleared\. /)
+    expect(words).toContain('Written down to be cleared at the first start that can read')
+    expect(words).toContain('which sites are connected to your wallet')
+    expect(words).not.toContain('Could not')
+  })
+
+  it('says what failed, then what was written down', () => {
+    const words = clearWords({ kind: 'failed', names: ['cache'], owed: ['loadChoices', 'walletConnections'] })
+    expect(words.startsWith('Could not clear cached files.')).toBe(true)
+    expect(words).toContain('Written down to be cleared')
+    expect(words).toContain('where each site loads from')
   })
 })

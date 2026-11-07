@@ -357,14 +357,161 @@ describe('a forget that is written down and made more than once', () => {
     expect(owedFile(dir)).toEqual([])
   })
 
-  it('still takes every record made before it, and an entry without a time is read as written at the start that finds it', () => {
+  it('still takes every record made at or before the time it was written down, and none made after', () => {
     const dir = folder()
-    readable(dir, [record(SITE, { connectedAt: 999 }), record(OTHER)])
-    writeFileSync(join(dir, CONNECTIONS_OWED_FILE), '{"version":1,"origins":["site https://shop.example"]}')
+    readable(dir, [record(SITE, { connectedAt: 999 }), record(FEED, { connectedAt: 1_000 }), record(SCORES, { connectedAt: 1_001 }), record(OTHER)])
+    writeFileSync(join(dir, CONNECTIONS_OWED_FILE), '{"version":1,"origins":["principals @1000 https://shop.example #feed #scores"]}')
 
-    start(dir, undefined, clock(1_000))
+    start(dir, undefined, clock(2_000))
+
+    expect(fileRecords(dir)).toEqual([SITE, SCORES, OTHER])
+    expect(owedFile(dir)).toEqual([])
+  })
+
+  it('does not read an entry with no time: it stays on the list, takes nothing, and is told to a report', () => {
+    const dir = folder()
+    readable(dir, [record(SITE, { connectedAt: 999 }), record(FEED, { connectedAt: 1 }), record(OTHER)])
+    const unstamped = ['site https://shop.example', 'principals integration:https://shop.example#feed', '*', 'every-site']
+    writeFileSync(join(dir, CONNECTIONS_OWED_FILE), JSON.stringify({ version: 1, origins: unstamped }))
+
+    const { problems, logged } = start(dir, undefined, clock(2_000))
+
+    expect(fileRecords(dir)).toEqual([SITE, FEED, OTHER])
+    expect(owedFile(dir)).toEqual(unstamped)
+    expect(codes(problems)).toContain('connections-owed-unpaid')
+    expect(logged.join('\n')).toContain('this version does not know how to make it')
+  })
+})
+
+describe('a forget written down, when the list of them cannot be read at one start', () => {
+  // The list is a file of a version this build does not read, standing where it was; the function returned puts the list back. A record made before the Delete is then live, and
+  // a change to it must carry the time of the change, so that the forget, read at a later start, does not take what the person did since.
+  function hideList (dir: string): () => void {
+    const text = readFileSync(join(dir, CONNECTIONS_OWED_FILE), 'utf8')
+    writeFileSync(join(dir, CONNECTIONS_OWED_FILE), '{"version":2,"origins":[]}')
+    return () => { writeFileSync(join(dir, CONNECTIONS_OWED_FILE), text) }
+  }
+  /** A Delete of SITE at 100 while the file cannot be read, then a start at 210 that reads the file but not the list. */
+  function laterStart (records: readonly unknown[]): { dir: string, time: ReturnType<typeof clock>, second: ReturnType<typeof start>, restore: () => void } {
+    const dir = folder()
+    const time = clock(100)
+    unreadable(dir)
+    expect(() => { start(dir, undefined, time).connections.forget(SITE) }).toThrow(ConnectionsOwed)
+    readable(dir, records)
+    const restore = hideList(dir)
+    time.set(210)
+    return { dir, time, second: start(dir, undefined, time), restore }
+  }
+
+  it('takes no switch-off made in place at that start', () => {
+    const { dir, time, second, restore } = laterStart([record(SITE, { connectedAt: 50 }), record(OTHER, { connectedAt: 50 })])
+    expect(second.connections.get(SITE, ETH)).toBeDefined()
+
+    second.connections.switchOff(SITE, ETH, 'sign')
+    restore()
+    time.set(300)
+    const third = start(dir, undefined, time)
+
+    expect(third.connections.get(SITE, ETH)).toMatchObject({ connectedAt: 210, switchedOff: ['sign'] })
+    expect(third.connections.get(OTHER, ETH)).toMatchObject({ connectedAt: 50 })
+    expect(owedFile(dir)).toEqual([])
+  })
+
+  it('takes no switch-on made in place at that start', () => {
+    const { dir, time, second, restore } = laterStart([record(SITE, { connectedAt: 50, switchedOff: ['sign', 'addresses'] })])
+
+    second.connections.switchOn(SITE, ETH, 'sign')
+    restore()
+    time.set(300)
+    const third = start(dir, undefined, time)
+
+    expect(third.connections.get(SITE, ETH)).toMatchObject({ connectedAt: 210, switchedOff: ['addresses'] })
+  })
+
+  it('takes no switch-off of a group the record already holds off, which is what a site disconnecting itself says', () => {
+    const { dir, time, second, restore } = laterStart([record(SITE, { connectedAt: 50, switchedOff: ['addresses', 'sign'] })])
+
+    second.connections.switchOff(SITE, ETH, 'addresses')
+    second.connections.switchOff(SITE, ETH, 'sign')
+    restore()
+    time.set(300)
+    const third = start(dir, undefined, time)
+
+    expect(third.connections.get(SITE, ETH)).toMatchObject({ connectedAt: 210, switchedOff: ['addresses', 'sign'] })
+  })
+
+  it('keeps the time a record was connected at when the list can be read, so the payment still takes what the Delete was for', () => {
+    const dir = folder()
+    const time = clock(100)
+    readable(dir, [record(OTHER, { connectedAt: 50 })])
+    const first = start(dir, undefined, time)
+    time.set(210)
+
+    first.connections.switchOff(OTHER, ETH, 'sign')
+
+    expect(first.connections.get(OTHER, ETH)).toMatchObject({ connectedAt: 50, switchedOff: ['sign'] })
+  })
+})
+
+describe('a forget written down again', () => {
+  it('is on the list once, with the newest time, however many times the person deletes the site while the file cannot be read', () => {
+    const dir = folder()
+    const time = clock(100)
+    unreadable(dir)
+    const { connections } = start(dir, undefined, time)
+    for (const at of [100, 200, 300]) {
+      time.set(at)
+      expect(() => { connections.forget(SITE) }).toThrow(ConnectionsOwed)
+      expect(() => { connections.forget(OTHER) }).toThrow(ConnectionsOwed)
+    }
+
+    expect(owedFile(dir)).toEqual(['site @300 https://shop.example', 'site @300 https://other.example'])
+  })
+
+  it('takes what was made before the newest time, which is everything the older writing took', () => {
+    const dir = folder()
+    const time = clock(100)
+    unreadable(dir)
+    const { connections } = start(dir, undefined, time)
+    expect(() => { connections.forget(SITE) }).toThrow(ConnectionsOwed)
+    time.set(200)
+    expect(() => { connections.forget(SITE) }).toThrow(ConnectionsOwed)
+    readable(dir, [record(SITE, { connectedAt: 150 }), record(OTHER, { connectedAt: 150 })])
+
+    start(dir, undefined, clock(300))
 
     expect(fileRecords(dir)).toEqual([OTHER])
+  })
+})
+
+describe('a Delete of the most integrations a site can have', () => {
+  // A manifest holds up to 16 integrations, each with an id of up to 40 characters.
+  const ids = Array.from({ length: 16 }, (_, at) => `${'i'.repeat(38)}${String(at).padStart(2, '0')}`)
+  const principals = ids.map((id) => `integration:${SITE}#${id}`)
+
+  it('is written down whole as the integrations that stay, and made at the first start that reads the file', () => {
+    const dir = folder()
+    unreadable(dir)
+    expect(() => { start(dir).connections.forget(SITE, principals.slice(0, 15)) }).toThrow(ConnectionsOwed)
+    expect(owedFile(dir)[0]?.length).toBeGreaterThan(300)
+    readable(dir, [record(SITE), ...principals.map((principal) => record(principal)), record(OTHER)])
+
+    start(dir)
+
+    expect(fileRecords(dir).sort()).toEqual([OTHER, ...principals.slice(0, 15)].sort())
+    expect(owedFile(dir)).toEqual([])
+  })
+
+  it('is written down whole as the integrations removed, and made at the first start that reads the file', () => {
+    const dir = folder()
+    unreadable(dir)
+    expect(() => { start(dir).connections.forgetPrincipals(principals) }).toThrow(ConnectionsOwed)
+    expect(owedFile(dir)[0]?.length).toBeGreaterThan(300)
+    readable(dir, [record(SITE), ...principals.map((principal) => record(principal))])
+
+    start(dir)
+
+    expect(fileRecords(dir)).toEqual([SITE])
     expect(owedFile(dir)).toEqual([])
   })
 })
@@ -411,7 +558,7 @@ describe('what is written down and cannot be made', () => {
     const dir = folder()
     unreadable(dir)
     const { connections } = start(dir)
-    const staying = Array.from({ length: 30 }, (_, at) => `integration:${SITE}#integration-number-${String(at)}`)
+    const staying = Array.from({ length: 90 }, (_, at) => `integration:${SITE}#integration-number-${String(at)}`)
 
     expect(() => { connections.forget(SITE, staying) }).toThrow(ConnectionsNotRead)
     expect(() => { connections.forget(SITE, staying) }).not.toThrow(ConnectionsOwed)
@@ -442,11 +589,12 @@ describe('what is written down and cannot be made', () => {
     readable(dir, [record(SITE)])
     writeFileSync(join(dir, CONNECTIONS_OWED_FILE), '{"version":1,"origins":["later-kind https://shop.example"]}')
 
-    const { connections, logged } = start(dir)
+    const { connections, logged, problems } = start(dir)
 
     expect(connections.get(SITE, ETH)).toBeDefined()
     expect(owedFile(dir)).toEqual(['later-kind https://shop.example'])
     expect(logged.join('\n')).toContain('this version does not know how to make it')
+    expect(codes(problems)).toContain('connections-owed-unpaid')
   })
 
   it('is dropped by a Clear data of every site that reads the file, after the attempt to make it', () => {
@@ -560,10 +708,11 @@ describe('the entry of a forget', () => {
     expect(entryOf({ kind: 'principals', principals: many, at: 1_000 })?.length).toBeLessThan(300)
   })
 
-  it('reads an entry with no time as a forget with none', () => {
-    expect(forgetOf('site https://shop.example #feed')).toEqual({ kind: 'site', origin: SITE, keeping: [FEED] })
-    expect(forgetOf(`principals ${SCORES} ${OTHER}`)).toEqual({ kind: 'principals', principals: [SCORES, OTHER] })
-    expect(forgetOf('*')).toEqual({ kind: 'every-site' })
+  it('is none for an entry with no time, which this version never wrote', () => {
+    expect(forgetOf('site https://shop.example #feed')).toBeUndefined()
+    expect(forgetOf(`principals ${SCORES} ${OTHER}`)).toBeUndefined()
+    expect(forgetOf('*')).toBeUndefined()
+    expect(forgetOf('every-site')).toBeUndefined()
   })
 
   it('is none for a forget that has a space in a part, and for words this version did not write', () => {
