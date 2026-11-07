@@ -37,6 +37,8 @@ class World {
   readonly provided = new Map<string, Set<string>>()
   readonly throwing = new Set<string>()
   readonly refusing = new Set<string>()
+  readonly unavailable = new Set<string>()
+  readonly strange = new Set<string>()
   readonly asked: string[] = []
   announcing = true
   clock = 0
@@ -59,6 +61,7 @@ class World {
     this.asked.push(`pins ${key}`)
     if (this.throwing.has(key)) throw new Error('the verifier host stopped')
     if (this.refusing.has(key)) return { ok: false, failure: 'refused', reason: 'that partition is not one the host keeps in' }
+    if (this.unavailable.has(key)) return { ok: false, failure: 'unavailable', reason: 'the verifier host is not listening' }
     return { ok: true, pins: [...(this.kept.get(key) ?? [])].map((cid) => ({ cid })) }
   }
 
@@ -71,6 +74,7 @@ class World {
     const key = this.key(principal, profile)
     this.asked.push(`${op.op} ${key}`)
     if (this.throwing.has(`publish ${key}`)) return { ok: false, failure: 'unavailable', reason: 'the node does not publish' }
+    if (this.strange.has(key)) return { ok: true, published: { op: 'unprovide', cid: X } }
     if (op.op === 'provided') return { ok: true, published: { op: 'provided', provided: [...(this.provided.get(key) ?? [])].map((cid) => ({ cid, announced: 1 })), reachable: true } }
     if (op.op === 'unprovide') { this.provided.get(key)?.delete(op.cid); return { ok: true, published: { op: 'unprovide', cid: op.cid } } }
     return { ok: false, failure: 'refused', reason: 'not asked here' }
@@ -153,6 +157,20 @@ describe('which folders another caller still keeps or announces', () => {
     failing.announces(B, undefined)
     failing.throwing.add(`publish ${failing.key(B, undefined)}`)
     expect(await failing.holders()({ principal: A, partitions: [undefined] }, [X])).toBeUndefined()
+  })
+
+  it('says it cannot tell when the host answers that a partition cannot be listed, or answers a list of another kind', async () => {
+    const down = new World()
+    down.keeps(A, undefined, X)
+    down.keeps(B, undefined, Y)
+    down.unavailable.add(down.key(B, undefined))
+    expect(await down.holders()({ principal: A, partitions: [undefined] }, [X])).toBeUndefined()
+    const odd = new World()
+    odd.keeps(A, undefined, X)
+    odd.keeps(B, undefined)
+    odd.announces(B, undefined, Y)
+    odd.strange.add(odd.key(B, undefined))
+    expect(await odd.holders()({ principal: A, partitions: [undefined] }, [X])).toBeUndefined()
   })
 
   it('says it cannot tell when the time it is given runs out before every partition was asked', async () => {
