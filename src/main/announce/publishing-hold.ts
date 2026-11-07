@@ -4,7 +4,10 @@
 // the node at launch to find out; it never holds anything by itself. Durable: the record, the node, the question and the switch come in.
 
 import type { IpfsPublishing } from '../../protocols/verifier-host/keep-protocol.js'
+import type { KeepingReading } from '../diagnostics/publishing-stated.js'
 import type { PublishingRecord } from './publishing-record.js'
+
+export type { KeepingReading }
 
 /** How long the browser is left alone after launch before a node nobody asked for is started. */
 export const RESUME_DELAY_MS = 15_000
@@ -40,24 +43,6 @@ export interface PublishingHoldDeps {
   readonly log: (line: string) => void
   /** Waits `ms`; the default is a timer that never keeps the process alive. */
   readonly sleep?: (ms: number) => Promise<void>
-}
-
-/** What a report says of keeping published sites reachable: counts and fixed words, never a content id, a key or a name. */
-export interface KeepingReading {
-  /** The person's switch. */
-  readonly announcing: 'on' | 'off'
-  readonly keyStorage: 'unused' | 'kept' | 'session'
-  /** How the node said it keeps its keys the last time it answered. */
-  readonly nodeKeys: 'sealed' | 'memory' | 'locked' | 'unknown'
-  /** Whether a key an earlier version left unsealed was still there when it last answered. */
-  readonly plainLeft: boolean
-  /** Whether the node is held running for what it publishes. */
-  readonly held: boolean
-  readonly roots: number
-  readonly names: number
-  readonly republishes: { readonly ok: number, readonly 'no-peer': number, readonly failed: number, readonly skipped: number }
-  /** `blocked`: a file this build cannot use is where the record is kept, and nothing is written over it. */
-  readonly record: 'ok' | 'blocked'
 }
 
 export interface PublishingHold {

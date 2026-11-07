@@ -10,7 +10,7 @@ import type { CrashKind, CrashRecord } from './crash-records.js'
 import type { ProblemNote } from './problem-notes.js'
 import { gpuDevicesOf, gpuFeaturesOf } from './gpu-reading.js'
 import { publishingStated, publishScanStated, swarmPublishingStated } from './publishing-stated.js'
-import type { SwarmPublishingReading } from './publishing-stated.js'
+import type { KeepingReading, SwarmPublishingReading } from './publishing-stated.js'
 import { webGpuState, x11VulkanReadingOf } from './webgpu-state.js'
 import type { AdapterReading, WebGpuReason, WebGpuStateName } from './webgpu-state.js'
 
@@ -130,27 +130,6 @@ export interface PublishingReading {
   readonly keeping: KeepingReading
   /** What a Delete did to the announces and lasting addresses of a site, by fixed word (`DELETE_WORDS` in `publishing-stated.ts`): counts only, never a key, a content id, a label or a name. */
   readonly delete: Readonly<Record<string, number>>
-}
-
-/** The node held for what it publishes, as a report states it: fixed words and whole counts, never a content id, a key, a name or a label. */
-export interface KeepingReading {
-  /** The person's switch for keeping published sites announced. */
-  readonly announcing: 'on' | 'off'
-  /** Where the secret that seals the node's keys stands: `kept` (the system's secret store), `session` (this run only) or `unused` (no start that publishes has asked yet). */
-  readonly keyStorage: 'kept' | 'session' | 'unused'
-  /** How the node said it keeps its keys the last time it answered, or `unknown` before it has. */
-  readonly nodeKeys: 'sealed' | 'memory' | 'locked' | 'unknown'
-  /** Whether a key an earlier version left unsealed was still in the node's cache when it last answered. */
-  readonly plainLeft: boolean
-  /** Whether the node is held running for what it publishes. */
-  readonly held: boolean
-  /** The roots it announces whose pin is still there, and the names whose root is, at the last answer. */
-  readonly roots: number
-  readonly names: number
-  /** Its renewals since it started, by how each ended. */
-  readonly republishes: { readonly ok: number, readonly 'no-peer': number, readonly failed: number, readonly skipped: number }
-  /** `blocked`: a file this build cannot use is where the held state is recorded, and nothing is written over it. */
-  readonly record: 'ok' | 'blocked'
 }
 
 /** One model connection, as a report states it: kinds, counts and fixed words, never a name, an address, a key or what was asked. */

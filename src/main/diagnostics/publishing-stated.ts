@@ -1,6 +1,27 @@
 // How the readings of publishing are restated for a report, field by field, so a reader that knows more cannot put it in one: the scan before
 // publishing, announcing and naming on IPFS, and uploading to Swarm. Counts and fixed words only, never a content id, a reference, a key or a name.
-import type { KeepingReading, PublishingReading, PublishScanReading } from './diagnostics-facts.js'
+import type { PublishingReading, PublishScanReading } from './diagnostics-facts.js'
+
+/** The node held for what it publishes, as a report states it: fixed words and whole counts, never a content id, a key, a name or a label. */
+export interface KeepingReading {
+  /** The person's switch for keeping published sites announced. */
+  readonly announcing: 'on' | 'off'
+  /** Where the secret that seals the node's keys stands: `kept` (the system's secret store), `session` (this run only) or `unused` (no start that publishes has asked yet). */
+  readonly keyStorage: 'kept' | 'session' | 'unused'
+  /** How the node said it keeps its keys the last time it answered, or `unknown` before it has. */
+  readonly nodeKeys: 'sealed' | 'memory' | 'locked' | 'unknown'
+  /** Whether a key an earlier version left unsealed was still in the node's cache when it last answered. */
+  readonly plainLeft: boolean
+  /** Whether the node is held running for what it publishes. */
+  readonly held: boolean
+  /** The roots it announces whose pin is still there, and the names whose root is, at the last answer. */
+  readonly roots: number
+  readonly names: number
+  /** Its renewals since it started, by how each ended. */
+  readonly republishes: { readonly ok: number, readonly 'no-peer': number, readonly failed: number, readonly skipped: number }
+  /** `blocked`: a file this build cannot use is where the held state is recorded, and nothing is written over it. */
+  readonly record: 'ok' | 'blocked'
+}
 
 /** What publishing to Swarm did in this run, as a report states it: counts and fixed words only, never a content id, a reference, a feed's owner or topic, a label or a batch. */
 export interface SwarmPublishingReading {
