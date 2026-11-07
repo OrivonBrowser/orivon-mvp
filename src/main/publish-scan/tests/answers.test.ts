@@ -34,4 +34,32 @@ describe('the answers kept for a caller and a content id', () => {
     expect(book.recall('site:a', 'cid-0')).toBeUndefined()
     expect(book.recall('site:a', `cid-${String(MAX_REMEMBERED_ANSWERS + 4)}`)).toBeDefined()
   })
+
+  it('recalls an answer only while the number of partitions the caller has had retired is the one it was given at, since a Delete of the site ends it', () => {
+    const book = new AnswerBook()
+    book.remember('site:a', 'cid-1', 'publish', passed, 2)
+    expect(book.recall('site:a', 'cid-1', 2)).toEqual({ answer: 'publish', verdict: passed })
+    expect(book.recall('site:a', 'cid-1', 3)).toBeUndefined()
+    expect(book.recall('site:a', 'cid-1')).toBeUndefined()
+    book.remember('site:a', 'cid-1', 'exclude', { ok: false, answer: 'exclude', findings: [], exclude: [] }, 3)
+    expect(book.recall('site:a', 'cid-1', 3)?.answer).toBe('exclude')
+    expect(book.recall('site:a', 'cid-1', 2)).toBeUndefined()
+  })
+
+  it('keeps answers given without a count as before: they are for a caller that was never retired', () => {
+    const book = new AnswerBook()
+    book.remember('site:a', 'cid-1', 'publish', passed)
+    expect(book.recall('site:a', 'cid-1')).toBeDefined()
+    expect(book.recall('site:a', 'cid-1', 0)).toBeDefined()
+  })
+
+  it('forgets every answer at once when cached data is cleared', () => {
+    const book = new AnswerBook()
+    book.remember('site:a', 'cid-1', 'publish', passed)
+    book.remember('site:b', 'cid-2', 'publish', passed, 4)
+    book.clear()
+    expect(book.size).toBe(0)
+    expect(book.recall('site:a', 'cid-1')).toBeUndefined()
+    expect(book.recall('site:b', 'cid-2', 4)).toBeUndefined()
+  })
 })

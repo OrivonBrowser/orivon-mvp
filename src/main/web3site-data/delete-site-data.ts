@@ -103,12 +103,14 @@ export interface DeleteChoice {
   readonly integrations: readonly string[]
   readonly extensions: readonly string[]
   readonly libraries: readonly string[]
+  /** Whether the lasting IPFS addresses the site made are deleted. They belong to the person's node, not to the site, so only a tick takes them. */
+  readonly addresses: boolean
   /** Whether the keys of the Swarm feeds the site publishes under go with it. Absent is no: without the key the address cannot be updated again. */
   readonly feedKeys?: boolean
 }
 
 /** Nothing ticked: the Delete of a site takes none of what it added to the browser. */
-export const KEEP_ALL: DeleteChoice = { integrations: [], extensions: [], libraries: [] }
+export const KEEP_ALL: DeleteChoice = { integrations: [], extensions: [], libraries: [], addresses: false }
 
 /** What the removal of one integration answers: it went, with a note when the IPFS node did not let go of what it kept; or it stayed, and why. */
 export type IntegrationRemoval = { readonly ok: true, readonly keptFilesRemain?: boolean } | { readonly ok: false, readonly reason: string }

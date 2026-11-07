@@ -9,6 +9,8 @@ import { installedFrom, libraryIdsOf, providedBy } from '../integrations/install
 import type { IntegrationInstall } from '../integrations/integration-install.js'
 import type { IntegrationsService } from '../integrations/integrations-service.js'
 import type { Connections } from '../wallet/connections.js'
+import { addressesStep } from './address-steps.js'
+import type { AddressesDeps } from './address-steps.js'
 import { dashboardHeldStep, integrationsStep, keptDashboardStep, keptFilesStep, releasedStep, removedConnectionsStep, removedFilesStep, walletConnectionsStep } from './delete-site-data.js'
 import type { DeleteStep, IntegrationRemoval } from './delete-site-data.js'
 import type { Release } from '../integrations/remove-integration.js'
@@ -29,6 +31,8 @@ export interface IntegrationStepsDeps {
   readonly remove: (id: string) => Promise<IntegrationRemoval>
   /** Lets go of what a site keeps only while it has an integration here, once none is left. */
   readonly releaseIfLast: (origin: string) => Promise<Release>
+  /** The lasting IPFS addresses the site and its integrations made: whether the person ticked them, and the verifier's side of deleting them. `principalsOf` is told the principals of installed integrations to spare. */
+  readonly lastingAddresses: Omit<AddressesDeps, 'principalsOf'> & { readonly principalsOf: (origin: string, spare: readonly string[]) => readonly string[] }
 }
 
 /**
@@ -64,6 +68,11 @@ export function sparedCopies (integrations: Pick<IntegrationsService, 'entries' 
   return new Set(copies)
 }
 
+/** The principals of the integrations of `origin` that are installed now. */
+export function installedPrincipalsOf (integrations: Pick<IntegrationsService, 'entries'> | undefined, origin: string): string[] {
+  return installedFrom(integrations?.entries() ?? [], origin).flatMap(({ principal }) => principal === undefined ? [] : [principal])
+}
+
 export interface IntegrationSteps {
   /** Notes whether the site held the list its dashboard reads, before the permissions step takes the site's grants: only what it held is given back. Runs first. */
   readonly dashboardHeld: DeleteStep
@@ -79,6 +88,8 @@ export interface IntegrationSteps {
   readonly removedConnections: DeleteStep
   /** Says so when the IPFS node did not let go of what a removed integration kept. */
   readonly removedFiles: DeleteStep
+  /** Deletes, when ticked, the lasting IPFS addresses of the site and of the integrations that went; an integration that stays keeps its own. */
+  readonly addresses: DeleteStep
   /** Gives the dashboard that stays in use the list the permissions step took from its origin, when the site held it. */
   readonly keptDashboard: DeleteStep
 }
@@ -89,8 +100,7 @@ export interface IntegrationSteps {
  * its choices too, and the Delete is reported as failed.
  */
 export function integrationSteps (deps: IntegrationStepsDeps): IntegrationSteps {
-  const installed = (origin: string) => installedFrom(deps.integrations()?.entries() ?? [], origin)
-  const installedPrincipals = (origin: string): string[] => installed(origin).flatMap(({ principal }) => principal === undefined ? [] : [principal])
+  const installedPrincipals = (origin: string): string[] => installedPrincipalsOf(deps.integrations(), origin)
   const listed = (origin: string) => {
     const registry = deps.integrations()
     return registry === undefined ? [] : providedBy(registry, origin)
@@ -126,6 +136,7 @@ export function integrationSteps (deps: IntegrationStepsDeps): IntegrationSteps 
       if (principals.length > 0) deps.connections()?.forgetPrincipals(principals)
     }),
     removedFiles: removedFilesStep(filesRemain),
+    addresses: addressesStep({ ...deps.lastingAddresses, principalsOf: (origin) => deps.lastingAddresses.principalsOf(origin, installedPrincipals(origin)) }),
     keptDashboard: keptDashboardStep((origin) => {
       const registry = deps.integrations()
       const broker = deps.broker()

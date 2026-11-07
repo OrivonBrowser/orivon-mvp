@@ -2,7 +2,18 @@
 // installed. Before that, and in a unit test, nothing has been announced and no relay is set.
 import type { PublishingReading } from './diagnostics-facts.js'
 
-const NOTHING: PublishingReading = { relaySet: false, announces: {}, withdrawals: {}, keys: {}, names: {}, lists: {}, verdicts: {}, sheet: {} }
+const NOTHING: PublishingReading = {
+  relaySet: false,
+  announces: {},
+  withdrawals: {},
+  keys: {},
+  names: {},
+  lists: {},
+  verdicts: {},
+  sheet: {},
+  keeping: { announcing: 'on', keyStorage: 'unused', nodeKeys: 'unknown', plainLeft: false, held: false, roots: 0, names: 0, republishes: { ok: 0, 'no-peer': 0, failed: 0, skipped: 0 }, record: 'ok' },
+  delete: {}
+}
 
 let reader: () => PublishingReading = () => NOTHING
 

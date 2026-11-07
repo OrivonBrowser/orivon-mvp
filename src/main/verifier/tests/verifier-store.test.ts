@@ -5,6 +5,9 @@ import { join } from 'node:path'
 import { CID } from 'multiformats/cid'
 import { identity } from 'multiformats/hashes/identity'
 import { base36 } from 'multiformats/bases/base36'
+import { keyScopeOf } from '../../../protocols/verifier-host/partition-key.js'
+import { forgetNodeData } from '../forget-node-data.js'
+import { codePartition } from '../code-partitions.js'
 import { MAX_FEEDS, MAX_IPNS_KEYS, MAX_NAME_SCHEMES, VerifierStore } from '../verifier-store.js'
 
 const dirs: string[] = []
@@ -302,6 +305,85 @@ describe('the partition salt', () => {
     kept.partitionSalt()
     writeFileSync(join(dir, 'ipfs-node-partition-salt.json'), '{"salt":"short"}')
     expect(kept.partitionSalt()).toMatch(/^[0-9a-f]{64}$/)
+  })
+})
+
+describe('the key scope salt', () => {
+  it('is 32 random bytes in hex in a file of its own, made once and the same for every later read and every new store on the folder', () => {
+    const { store: first, dir } = store()
+    const salt = first.keyScopeSalt()
+    expect(salt).toMatch(/^[0-9a-f]{64}$/)
+    expect(first.keyScopeSalt()).toBe(salt)
+    expect(new VerifierStore(dir).keyScopeSalt()).toBe(salt)
+    expect(readFileSync(join(dir, 'key-scope-salt'), 'utf8').trim()).toBe(salt)
+  })
+
+  it('differs from one profile to another, and from the partition salt of the same profile', () => {
+    const { store: first } = store()
+    expect(first.keyScopeSalt()).not.toBe(store().store.keyScopeSalt())
+    expect(first.keyScopeSalt()).not.toBe(first.partitionSalt())
+  })
+
+  it('does not change when the partition salt is replaced, which is what clearing cached data does', () => {
+    const { store: kept, dir } = store()
+    const before = kept.keyScopeSalt()
+    kept.rotatePartitionSalt()
+    expect(kept.keyScopeSalt()).toBe(before)
+    expect(new VerifierStore(dir).keyScopeSalt()).toBe(before)
+  })
+
+  it('is not replaced when its file makes no sense: a new salt would name every key the old one reached as another site\'s', () => {
+    const { store: kept, dir } = store()
+    const salt = kept.keyScopeSalt()
+    writeFileSync(join(dir, 'key-scope-salt'), 'short')
+    expect(() => kept.keyScopeSalt()).toThrow(/left as it is/)
+    expect(readFileSync(join(dir, 'key-scope-salt'), 'utf8')).toBe('short')
+    writeFileSync(join(dir, 'key-scope-salt'), salt)
+    expect(kept.keyScopeSalt()).toBe(salt)
+  })
+
+  it('is left by forgetting what the nodes kept, which deletes the node\'s store, replaces the partition salt and removes the Swarm chunk files', async () => {
+    const { store: kept, dir } = store()
+    const salt = kept.keyScopeSalt()
+    await forgetNodeData({
+      forgetIpfsNode: async () => {},
+      replaceSalt: () => { kept.rotatePartitionSalt() },
+      currentSalt: () => kept.partitionSalt(),
+      sleepHost: () => {},
+      hostGone: async () => {},
+      directory: () => dir
+    })
+    expect(readFileSync(join(dir, 'key-scope-salt'), 'utf8').trim()).toBe(salt)
+    expect(new VerifierStore(dir).keyScopeSalt()).toBe(salt)
+  })
+})
+
+describe('the scope a site\'s keys are kept under in the IPFS node', () => {
+  const scope = (kept: VerifierStore, principal: string, profile?: Parameters<typeof codePartition>[2]): string => keyScopeOf(kept.keyScopeSalt(), codePartition(principal, 0, profile))
+
+  it('is 43 characters of the alphabet the node takes for a scope', () => {
+    const { store: kept } = store()
+    expect(scope(kept, 'https://app.example')).toMatch(/^[A-Za-z0-9_-]{43}$/)
+  })
+
+  it('stays the same when cached data is cleared, so a site\'s name can still be updated, while the cache partition changes', () => {
+    const { store: kept, dir } = store()
+    const keys = scope(kept, 'https://app.example')
+    const cache = keyScopeOf(kept.partitionSalt(), codePartition('https://app.example', 0))
+    kept.codePartitions.noteKept('https://app.example')
+    kept.rotatePartitionSalt()
+    expect(scope(kept, 'https://app.example')).toBe(keys)
+    expect(scope(new VerifierStore(dir), 'https://app.example')).toBe(keys)
+    expect(keyScopeOf(kept.partitionSalt(), codePartition('https://app.example', 0))).not.toBe(cache)
+  })
+
+  it('differs for each site and for each profile the site runs in, and is not the cache partition\'s key', () => {
+    const { store: kept } = store()
+    const shared = scope(kept, 'https://app.example')
+    expect(scope(kept, 'https://other.example')).not.toBe(shared)
+    expect(scope(kept, 'https://app.example', 'nym')).not.toBe(shared)
+    expect(scope(kept, 'https://app.example', 'nym')).not.toBe(scope(kept, 'https://app.example', 'socks5'))
+    expect(keyScopeOf(kept.partitionSalt(), codePartition('https://app.example', 0))).not.toBe(shared)
   })
 })
 
