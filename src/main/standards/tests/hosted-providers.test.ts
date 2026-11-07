@@ -73,7 +73,11 @@ function setup (options: { ownerOfPort?: Principal | undefined, routes?: Routes 
     integrationHost: {
       onFork: (observer: (principal: Principal, adapter: HostProcessAdapter) => unknown) => { observers.push(observer) },
       functionsFrom: () => {},
-      lifetime: { noteLack: (principal: Principal, code: string, missing: readonly string[]) => { lacks.push({ principal, code, missing }) }, backgroundEnded: () => {} },
+      lifetime: {
+        noteLack: (principal: Principal, code: string, missing: readonly string[]) => { lacks.push({ principal, code, missing }) },
+        backgroundEnded: () => {},
+        strike: (principal: Principal, _kind: string, reason: string) => { log.push(`[integration-host] ${principal}: ${reason}`) }
+      },
       start: async (principal: Principal): Promise<AcquireResult> => { started.push(principal); return { ok: true, adapter: doc.adapter } },
       principalOfPort: () => 'ownerOfPort' in options ? options.ownerOfPort : PRINCIPAL
     }

@@ -180,6 +180,16 @@ async function deleteWeb3site (page: Page, title: string): Promise<void> {
 
 const deletes = (): number => service.requests.filter((request) => request.method === 'DELETE').length
 
+/** The row of a deleted site leaves the list once its grants go, before the node and the service are asked about its folders, so what the service holds is waited for, not read at once. */
+async function serviceLetGo (cid: string): Promise<void> {
+  expect(await waitFor(() => !service.held().some((pin) => pin.cid === cid), PIN_WAIT_MS), 'the service still holds the folder of the deleted site').toBe(true)
+}
+
+/** Waits until the report counts `count` folders left at the service for another site, which a Delete counts after its row has left the list. */
+async function keptForAnotherCounted (count: number): Promise<void> {
+  expect(await waitFor(async () => ((await releaseCounts())['kept-for-another'] ?? 0) >= count, 20_000), 'the report never counted the folder left for another site').toBe(true)
+}
+
 const posts = (): Array<{ cid: string, origins?: string[] }> => service.requests.filter((request) => request.method === 'POST').map((request) => JSON.parse(request.body) as { cid: string, origins?: string[] })
 
 it('[app:ipfs-code-published-pin-at-service] asks the service to keep a folder only after the announce and the yes, names the service on the sheet, and reads pinned only once the service and its gateway name the folder', async () => {
@@ -332,7 +342,7 @@ it('[app:ipfs-code-published-pin-at-service] asks the service to let a folder go
   await waitFor(async () => (await deleteButton(row).textContent()) === ARMED)
   await deleteButton(row).click()
   expect(await waitFor(async () => await page.locator('li.w3s-site', { hasText: 'Behaviour pin-delete' }).count() === 0, 30_000)).toBe(true)
-  expect(service.held().some((pin) => pin.cid === second)).toBe(false)
+  await serviceLetGo(second)
   expect(service.held().map((pin) => pin.cid)).toContain(byHand)
   await leaveSettings()
   expect(await noNativeDialogs(app)).toEqual([])
@@ -397,6 +407,7 @@ it('[app:ipfs-code-published-pin-at-service] keeps the copy when one of two site
   expect(deletes()).toBe(before)
   expect(service.held().map((pin) => pin.cid)).toContain(cid)
   await leaveSettings()
+  await keptForAnotherCounted(counted + 1)
   expect(((await releaseCounts())['kept-for-another'] ?? 0)).toBe(counted + 1)
 
   // The second site is deleted: no other site keeps the folder, so the service is asked to let go of it.
@@ -410,7 +421,7 @@ it('[app:ipfs-code-published-pin-at-service] keeps the copy when one of two site
   await waitFor(async () => (await deleteButton(second).textContent()) === ARMED)
   await deleteButton(second).click()
   expect(await waitFor(async () => await again.locator('li.w3s-site', { hasText: 'Behaviour pin-del-b' }).count() === 0, 30_000)).toBe(true)
-  expect(service.held().some((pin) => pin.cid === cid)).toBe(false)
+  await serviceLetGo(cid)
   expect(deletes()).toBe(before + 1)
   await leaveSettings()
   expect(await noNativeDialogs(app)).toEqual([])
@@ -433,6 +444,7 @@ it('[app:ipfs-code-published-pin-at-service] keeps the copy while another site o
   expect(deletes()).toBe(before)
   expect(service.held().map((pin) => pin.cid)).toContain(cid)
   await leaveSettings()
+  await keptForAnotherCounted(counted + 1)
   expect((await releaseCounts())['kept-for-another'] ?? 0).toBe(counted + 1)
 
   // The site that only kept it is deleted: nothing else keeps the folder, so the service is asked to let go of it.
@@ -441,7 +453,7 @@ it('[app:ipfs-code-published-pin-at-service] keeps the copy while another site o
   await closeSiteTab(app, chrome, tab, holder.site.origin)
   const again = await openSettings(app, chrome, '/apps')
   await deleteWeb3site(again, 'Behaviour pin-hold-b')
-  expect(service.held().some((pin) => pin.cid === cid)).toBe(false)
+  await serviceLetGo(cid)
   expect(deletes()).toBe(before + 1)
   await leaveSettings()
   expect(await noNativeDialogs(app)).toEqual([])
