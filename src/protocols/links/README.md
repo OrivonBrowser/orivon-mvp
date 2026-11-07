@@ -13,8 +13,9 @@ and nothing in between: a link that is not exactly the grammar is refused whole,
 [`src/main/sessions/external-links.ts`](../../main/sessions/external-links.ts) offers a link to a program or an app only when
 `isPlainBitcoinUri` (through `askableScheme`) or `isWellFormedNostrUri` accepts it, next to its `magnet:` grammar (T23 in
 [`security-model.md`](../../../docs/architecture/security-model.md)). `isPlainBitcoinUri` is the strict form: the link parses, and
-its label and message hold no control, bidirectional mark or other character that draws as nothing or as a blank, though a joiner and a
-variation selector stay, since a joined emoji and a Persian word are written with them. `isWellFormedBitcoinUri` is the lenient check,
+no parameter's value (the label, the message, `pop` or any other) holds a control, a bidirectional mark or another character that draws as
+nothing or as a blank. The two joiners and the variation selectors stay, since a joined emoji and a Persian word are written with them, but not
+first in a value and not three in a row. `isWellFormedBitcoinUri` is the lenient check,
 and it gates only the built-in wallet's own sheet (through `readableScheme`), which spells the label and the message character by
 character. A later consumer, such as a payment sheet, reads the same parsers rather than a second one.
 

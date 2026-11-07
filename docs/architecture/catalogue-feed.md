@@ -68,6 +68,10 @@ its own declaration names ([integrations.md](integrations.md), section The icon)
   identifier; a row that declares another identifier is another file, fetched once. A file no row
   declares any more is deleted. A feed that could not be fetched is asked for again after ten
   minutes at the soonest, on a later read.
+- **Kept as written.** A name or a summary is stored as the feed wrote it, with a line break or a tab
+  read as a space and runs of white space shrunk, so a stored file reads back as the same feed. A
+  character that draws as nothing or as a blank is spelled `\u{...}` where a name is shown, and a
+  long name is cut there with a cut mark.
 - **Matched on this computer.** A need is answered from the files already held. Nothing is sent to
   any catalogue or to its publisher when a need arises, so a catalogue never learns what a person
   needed or which site asked.

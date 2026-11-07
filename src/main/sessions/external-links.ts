@@ -112,8 +112,8 @@ function schemeOfLink (url: string, bitcoinAllowed: (uri: string) => boolean): s
 
 /**
  * The scheme to ask about, lower-cased and without its colon, or null for one the person is never asked about. This is the check for
- * a link given to a program or an app, so a `bitcoin:` link whose label or message holds a control, a bidirectional mark or any other
- * character that draws as nothing or as a blank is refused.
+ * a link given to a program or an app, so a `bitcoin:` link with a control, a bidirectional mark or any other character that draws as nothing or
+ * as a blank in any parameter's value is refused.
  */
 export function askableScheme (url: string): string | null {
   return schemeOfLink(url, isPlainBitcoinUri)

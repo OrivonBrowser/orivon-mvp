@@ -71,9 +71,9 @@ describe('askableScheme', () => {
     ]) expect(askableScheme(url), url).toBeNull()
   })
 
-  it('offers a program or an app a bitcoin: link only when its label and message hold no control or bidirectional character, which only the payment sheet reads', () => {
+  it('offers a program or an app a bitcoin: link only when no parameter holds a control, a bidirectional mark or another hidden character, which only the payment sheet reads', () => {
     const ADDRESS = 'bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq'
-    for (const query of ['message=Refund%20%E2%80%AE0001', 'label=Orivon%0AVerified', 'message=a%00b', 'label=a%E2%80%A8b', 'message=a%09b', 'message=a%E2%80%8Fb', 'label=a%E2%80%8Bb', 'message=a%EF%BB%BFb']) {
+    for (const query of ['message=Refund%20%E2%80%AE0001', 'label=Orivon%0AVerified', 'message=a%00b', 'label=a%E2%80%A8b', 'message=a%09b', 'message=a%E2%80%8Fb', 'label=a%E2%80%8Bb', 'message=a%EF%BB%BFb', 'pop=a%E2%80%8Fb', 'foo=a%D8%9Cb', 'message=a%E2%80%8C%E2%80%8D%E2%80%8C%E2%80%8Db']) {
       const url = `bitcoin:${ADDRESS}?amount=0.001&${query}`
       expect(askableScheme(url), url).toBeNull()
       expect(readableScheme(url), url).toBe('bitcoin')

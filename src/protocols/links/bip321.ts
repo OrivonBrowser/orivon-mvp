@@ -43,8 +43,15 @@ const AMOUNT = /^(0|[1-9]\d{0,7})(\.\d{1,8})?$/
 const SINGLE = new Set(['amount', 'label', 'message', 'pop'])
 const MAX_SATS = 21_000_000 * 100_000_000
 const UNSAFE_TEXT = /[\p{Cc}\u202a-\u202e\u2066-\u2069\u2028\u2029]/u
-/** What the hand-off refuses in a label or a message: every hidden character except the two joiners and the variation selectors, which a joined emoji or a Persian word is written with. */
-const HANDED_OFF_HIDDEN = new RegExp(String.raw`(?![\u200c\u200d${VARIATION_SELECTORS}])[${HIDDEN_CHARACTERS}]`, 'u')
+/** The two joiners and the variation selectors, among them the Mongolian free ones: what ordinary words (a joined emoji, a Persian word) are written with. */
+const JOINING = String.raw`\u200c\u200d${VARIATION_SELECTORS}\u180B-\u180D\u180F`
+/**
+ * What a program or an app is not handed in a parameter's value (a label, a message, `pop` or any other): every character that draws as nothing or as a
+ * blank (`HIDDEN_CHARACTERS`), and a joiner or variation selector that comes first or stands in a run of three or more, which would carry words of its
+ * own. A soft hyphen, U+0600-U+0605, the zero-width space a Khmer text may use and a code point this build does not assign (a newer emoji) stay refused
+ * here, though the built-in wallet's sheet reads them.
+ */
+const NOT_HANDED_OFF = new RegExp(String.raw`(?![${JOINING}])[${HIDDEN_CHARACTERS}]|^[${JOINING}]|[${JOINING}]{3}`, 'u')
 const LNO = /^lno1[qpzry9x8gf2tvdw0s3jn54khce6mua7l]{20,2000}$/
 const SEGWIT_HRP: Readonly<Record<string, BitcoinNetwork>> = { bc: 'mainnet', tb: 'testnet', bcrt: 'regtest' }
 const BOLT11_HRP = /^ln(bc|tbs|tb|bcrt)(?:\d+[munp]?)?$/
@@ -227,10 +234,12 @@ export function isWellFormedBitcoinUri (uri: string): boolean {
 }
 
 /**
- * Whether `uri` is well formed and neither its label nor its message holds a control, a bidirectional mark or any other character that draws as
- * nothing or as a blank (`HIDDEN_CHARACTERS`; the joiners and the variation selectors stay): the form a program or an app may be handed.
+ * Whether `uri` is well formed and no parameter's value holds a control, a bidirectional mark or any other character that draws as nothing or as a
+ * blank (`NOT_HANDED_OFF`): the form a program or an app may be handed.
  */
 export function isPlainBitcoinUri (uri: string): boolean {
   const link = parseBitcoinUri(uri)
-  return link.ok && !HANDED_OFF_HIDDEN.test(link.value.label ?? '') && !HANDED_OFF_HIDDEN.test(link.value.message ?? '')
+  if (!link.ok) return false
+  const { label, message, other } = link.value
+  return [label ?? '', message ?? '', ...Object.values(other).flat()].every((value) => !NOT_HANDED_OFF.test(value))
 }

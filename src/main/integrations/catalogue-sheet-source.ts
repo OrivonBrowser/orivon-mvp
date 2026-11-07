@@ -4,6 +4,7 @@
 import { addableUrl } from '../../integrations/catalogue-feed.js'
 import type { CatalogueQuery } from '../../integrations/catalogue-feed.js'
 import type { CodeGrantCaller } from '../../broker/use-contracts.js'
+import { drawnLine } from '../../standards/decoders/hidden-characters.js'
 import type { SheetEntry, SheetEntrySource } from '../consent/missing-provider-sheet.js'
 import type { SubsystemContext } from '../registry.js'
 import type { InstallRunResult } from './install-runner.js'
@@ -14,9 +15,15 @@ export interface CatalogueSheetDeps {
   readonly catalogue: () => Pick<CatalogueService, 'candidates'> | undefined
   /** Adds what a site offers (`ctx.integrationInstall.install`); read when a row is chosen. */
   readonly install: () => ((request: { readonly hintedUrl: string, readonly caller?: CodeGrantCaller | undefined }) => Promise<InstallRunResult>) | undefined
-  /** Tells the person why nothing was added. */
+  /** Tells the person why nothing was added; `name` is the entry's name as it is drawn (`shownName`). */
   readonly refused: (name: string, words: readonly string[]) => void
 }
+
+/** The most characters of an entry's name drawn in a row or a notice's title: the feed's own cap, so a plain name is whole and a spelled one cannot push the words around it out. */
+const MAX_SHOWN_NAME = 80
+
+/** An entry's name as the person reads it: a feed keeps it as written, so each hidden character is spelled here, and a name past the cap ends in a cut mark that never falls inside a spelling. */
+const shownName = (name: string): string => drawnLine(name, MAX_SHOWN_NAME)
 
 const levelWords = (level: OfferedCandidate['level']): string => level === undefined ? '' : level === null ? ' · Not rated' : ` · Score L${String(level)}`
 
@@ -24,10 +31,11 @@ const levelWords = (level: OfferedCandidate['level']): string => level === undef
 function entryOf (candidate: OfferedCandidate, index: number, deps: CatalogueSheetDeps): SheetEntry | undefined {
   const url = addableUrl(candidate.entry.address)
   if (url === undefined) return undefined
+  const name = shownName(candidate.entry.name)
   return {
     option: {
       id: `catalogue-${String(index)}`,
-      message: `Add ${candidate.entry.name} to the browser`,
+      message: `Add ${name} to the browser`,
       detail: `from ${candidate.catalogue.name}${levelWords(candidate.level)}`,
       ...(candidate.level === undefined ? {} : { score: candidate.level })
     },
@@ -35,7 +43,7 @@ function entryOf (candidate: OfferedCandidate, index: number, deps: CatalogueShe
       const install = deps.install()
       if (install === undefined) return
       const result = await install({ hintedUrl: url, caller })
-      if (result.outcome === 'refused') deps.refused(candidate.entry.name, result.refusals.map((refusal) => refusal.words))
+      if (result.outcome === 'refused') deps.refused(name, result.refusals.map((refusal) => refusal.words))
     }
   }
 }
