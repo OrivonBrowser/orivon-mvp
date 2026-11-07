@@ -3,7 +3,7 @@
 // behind a nonce that a Reject gives back, nor at the nonce of bytes that are in a pool. The floor rises only for bytes the network took. A hold is asked of the chain, as a
 // leg's is (`ethereum-holds.ts`): it goes when a block has the nonce, or when the node knows none of the transactions signed at it a grace after the last was signed or its
 // send ended, and it stays while the node knows one that no block has, so the next payment is told why it did not begin rather than replacing the transaction. Once the
-// send is told taken, the hold only tracks the transaction: the payments go on behind it, and its nonce is not handed to one. A page that
+// send at a nonce is told taken, the hold only tracks the transactions placed there: the payments go on behind them, and the nonce is not handed to one. A page that
 // names its nonce is let past the holds of this door alone: a payment that is going on or that holds a nonce is waited for like any other, because the page may name its nonce.
 // The floor rises for a nonce above the free one only once every nonce below it is taken or a block has it, so a transaction queued behind a gap leaves the gap for a payment.
 
