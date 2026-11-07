@@ -8,6 +8,7 @@ import { BIP84, buildPsbt, MASTER_FINGERPRINT, ownAddress, ownScript, type Spend
 import { ethPayload } from '../../sign-payloads/eth.js'
 import { encodeNostrEvent } from '../../sign-payloads/nostr.js'
 import { encodeDepositWithExpiry } from '../../eth/thorchain-calls.js'
+import { SIGN_IN_BOUNDS } from '../../eth/eth-siwe.js'
 import { screenPayload } from '../sign-screening.js'
 
 const SITE = 'https://app.example'
@@ -38,9 +39,10 @@ const permit = (verifyingContract: string, value: string) => ({
   message: { owner: OWNER, spender: SPENDER, value, nonce: 0, deadline: 1_893_456_000 }
 })
 
-const signIn = (domain: string, scheme?: string): string => [
+const signIn = (domain: string, scheme?: string, extra: { uri?: string, statement?: string, resources?: readonly string[] } = {}): string => [
   `${scheme === undefined ? '' : `${scheme}://`}${domain} wants you to sign in with your Ethereum account:`,
-  '0xCD2a3d9F938E13CD947Ec05AbC7FE734Df8DD826', '', 'Sign in.', '', 'URI: https://app.example/login', 'Version: 1', 'Chain ID: 1', 'Nonce: abcd1234efgh', 'Issued At: 2030-01-01T00:00:00.000Z'
+  '0xCD2a3d9F938E13CD947Ec05AbC7FE734Df8DD826', '', extra.statement ?? 'Sign in.', '', `URI: ${extra.uri ?? `${scheme ?? 'https'}://${domain}/login`}`, 'Version: 1', 'Chain ID: 1', 'Nonce: abcd1234efgh', 'Issued At: 2030-01-01T00:00:00.000Z',
+  ...(extra.resources === undefined ? [] : ['Resources:', ...extra.resources.map((resource) => `- ${resource}`)])
 ].join('\n')
 
 describe('an Ethereum transaction', () => {
@@ -160,6 +162,26 @@ describe('an Ethereum message', () => {
     expect(eth(message(signIn('app.example', 'https')), 'eth-personal-message', 'http://app.example').risk).toBe('high')
     expect(eth(message(signIn('app.example')), 'eth-personal-message', null).risk).toBe('high')
     expect(eth(message(signIn('app.example')), 'eth-personal-message', 'ipfs://bafy').risk).toBe('high')
+  })
+
+  it('rates a sign-in whose address is on another site than the one it names high, though it is written for the asking site', () => {
+    for (const uri of ['https://evil.example/login', 'https://api.app.example/', 'did:key:z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK', 'https://app.example@evil.example/']) {
+      const screening = eth(message(signIn('app.example', undefined, { uri })), 'eth-personal-message')
+      expect(screening, uri).toMatchObject({ risk: 'high', warnings: [] })
+    }
+    expect(eth(message(signIn('app.example', undefined, { uri: 'https://app.example/a/b?c=d' })), 'eth-personal-message').risk).toBe('medium')
+  })
+
+  it('rates a sign-in written for another site high with the warning, its address being elsewhere too', () => {
+    const screening = eth(message(signIn('evil.example', undefined, { uri: 'https://evil.example/' })), 'eth-personal-message')
+    expect(screening).toMatchObject({ risk: 'high', warnings: ['The sign-in is written for a different site than the one asking'] })
+  })
+
+  it('rates a sign-in the sheet cannot show whole severe, whether it is written for the asking site or not', () => {
+    const statement = 'x'.repeat(SIGN_IN_BOUNDS.statement + 1)
+    expect(eth(message(signIn('app.example', undefined, { statement })), 'eth-personal-message')).toMatchObject({ risk: 'severe', warnings: [] })
+    expect(eth(message(signIn('evil.example', undefined, { statement })), 'eth-personal-message')).toMatchObject({ risk: 'severe', warnings: ['The sign-in is written for a different site than the one asking'] })
+    expect(eth(message(signIn('app.example', undefined, { resources: [`urn:recap:${'A'.repeat(SIGN_IN_BOUNDS.resource)}`] })), 'eth-personal-message').risk).toBe('severe')
   })
 
   it('reads a text that only resembles a sign-in as a message', () => {

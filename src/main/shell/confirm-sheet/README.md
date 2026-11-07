@@ -9,7 +9,7 @@ A spec may carry `unprotected`, set by main from the browser's own record of the
 
 | File | Job |
 |---|---|
-| `confirm-spec.ts` | Pure: the `ConfirmSpec` a caller supplies, its cleaning (line breaks, control and bidirectional characters, runs of space, length), the payload style forced on a row the shell does not know, the risk to double press, and the view the sheet's page is sent |
+| `confirm-spec.ts` | Pure: the `ConfirmSpec` a caller supplies, its cleaning (line breaks, control and bidirectional characters, runs of space, length: a sheet lists 80 rows and a row holds 1600 characters, room for a sign-in's whole statement and each of its resources), the payload style forced on a row the shell does not know, the risk to double press, and the view the sheet's page is sent |
 | `payment-body.ts` | Pure: the payment body a sheet can carry (ranked rows with their steps, the rule line, the notice, whether the rule can be set aside), the frame and the control a payment hands the sheet, and the sheet page's three commands and the payment's press |
 | `confirm-gate.ts` | Pure: the guard (500 ms after the page reports itself drawn, and after a key), the pair of presses a high or severe risk needs and the minimum gap between them |
 | `confirm-sheet-overlay.ts` | `confirm-sheet`: the centred sheet that takes focus; what its page may send (drawn, press, close, and for a payment select and waive), the phases after Confirm, and the re-arming on a move, a focus, a restore and any change of what Pay would pay |

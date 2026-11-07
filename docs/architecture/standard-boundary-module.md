@@ -475,7 +475,8 @@ A builtin decoder is a function registered under its id in `src/main/standards/b
 imports the pure decoder file of each coin in `src/wallet/`; `src/standards` never imports either, and a test
 checks that every builtin id an official module names is registered. A decoder takes the
 payload bytes and answers the facts as one line of at most 500 characters with no control or format
-character, or null for a payload it does not understand, which is shown as unreadable. A WebAssembly decoder
+character, or null for a payload it does not understand, which is shown as unreadable. A registration may
+name a longer line for its decoder: `eth-0-1` alone does, for a sign-in, whose parts are each bounded and each shown whole. A WebAssembly decoder
 answers up to 8 lines of at most 200 characters, which the host cleans and the facts join with a line feed.
 
 `ipfs-store` reads the payload of the store group: one byte for the action (1 add, 2 pin, 3 unpin), then for

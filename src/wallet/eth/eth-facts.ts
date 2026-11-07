@@ -35,8 +35,13 @@ export interface EthReading extends Facts {
   readonly chainId?: number
 }
 
-/** The longest line a built-in decoder may return. */
+/** The longest line a built-in decoder may return, unless it is registered for more. */
 export const MAX_FACTS_LINE = 500
+/**
+ * The longest line the Ethereum decoder may return for a sign-in. A sign-in is read part by part with every part bounded (`SIGN_IN_BOUNDS`), and the
+ * line writes a bar twice, so this is room for the bounded parts and never a place a part is cut: a test holds the worst message under it.
+ */
+export const MAX_SIGN_IN_LINE = 100_000
 
 const UNSAFE = /[\p{Cc}\p{Cf}\u2028\u2029]/gu
 const SEPARATOR = ' | '
@@ -92,16 +97,16 @@ export function utcTime (seconds: bigint): string {
 
 /**
  * The facts as one line: the headline, the warnings, then the rows, joined by " | ". Rows are dropped from the end until
- * the line fits, and the headline is cut last, so a warning is never the part that falls off.
+ * the line fits `max`, and the headline is cut last, so a warning is never the part that falls off.
  */
-export function factsLine (facts: Facts): string {
+export function factsLine (facts: Facts, max = MAX_FACTS_LINE): string {
   const part = (text: string): string => text.replaceAll('|', '\\|')
   const lead = [facts.headline, ...facts.warnings.map((warning) => `Warning: ${warning}`)].map(part)
   const rows = facts.rows.map((row) => part(`${row.label}: ${row.value}`))
   const withNote = (): string[] => rows.length < facts.rows.length ? [...lead, part(`Warning: ${(facts.rows.length - rows.length).toString()} more facts are not shown`)] : lead
-  while (rows.length > 0 && [...withNote(), ...rows].join(SEPARATOR).length > MAX_FACTS_LINE) rows.pop()
+  while (rows.length > 0 && [...withNote(), ...rows].join(SEPARATOR).length > max) rows.pop()
   const line = [...withNote(), ...rows].join(SEPARATOR)
-  if (line.length <= MAX_FACTS_LINE) return line
-  const cut = line.slice(0, MAX_FACTS_LINE - 3)
+  if (line.length <= max) return line
+  const cut = line.slice(0, max - 3)
   return `${/[\ud800-\udbff]$/.test(cut) ? cut.slice(0, -1) : cut}...`
 }

@@ -113,11 +113,16 @@ export interface ConfirmView {
   readonly unprotected?: true
 }
 
-export const MAX_ROWS = 12
+/**
+ * What one sheet lists and how long a row may be. A sign-in lists every part of what it signs (its statement whole, one row for each of its
+ * resources: `SIGN_IN_BOUNDS` and `MAX_RESOURCES` in `src/wallet/eth/eth-siwe.ts`, which a test holds under these), so a row may hold a long statement
+ * and a sheet seventy rows. The facts strip scrolls and the two buttons never move, so the length is never a way to push them out of reach.
+ */
+export const MAX_ROWS = 80
+export const MAX_ROW_VALUE = 1600
 export const MAX_CHIPS = 4
 const MAX_HEADLINE = 160
 const MAX_LABEL = 40
-const MAX_VALUE = 200
 const MAX_CHIP = 60
 const MAX_VERB = 80
 const MAX_ORIGIN = 300
@@ -190,7 +195,7 @@ function cleanRows (rows: readonly ConfirmRow[]): readonly ConfirmRow[] {
   for (const row of rows) {
     if (kept.length >= MAX_ROWS) break
     const label = cleanLine(row.label, MAX_LABEL)
-    const value = cleanLine(row.value, MAX_VALUE)
+    const value = cleanLine(row.value, MAX_ROW_VALUE)
     if (label === '' && value === '') continue
     const shell = SHELL_LABELS.has(label) && !taken.has(label) && row.payload !== true
     if (SHELL_LABELS.has(label)) taken.add(label)

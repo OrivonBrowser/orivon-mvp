@@ -71,7 +71,16 @@ the amount is in the smallest unit or, if it is an NFT collection, the number of
 **Text from a request is never shown raw.** A control or format character, a line or paragraph separator, a quote and a bar are
 spelled out or escaped (`\u{a}`, `\u{202e}`, `\"`, `\|`), and every value is cut to a length, so a message cannot fake a row, a
 warning or the browser's own line. The registry refuses a line over 500 characters or with such a character, and the decoder keeps
-to both.
+to both, except for a sign-in.
+
+**A sign-in shows every part of what it signs, whole.** `eth-siwe.ts` writes a row for the site, the account, the network, the URI the
+signature is for, the expiry, the request id, the statement and each resource (one to a row, numbered when there are several), and the
+sheet draws them in the request's own box, where a long statement wraps and the strip scrolls. Each part has a bound (`SIGN_IN_BOUNDS`) and
+a sign-in is a fact-by-fact reading, so its line may run to `MAX_SIGN_IN_LINE`, which the registry takes for `eth-0-1` alone. A part past
+its bound is cut with the cut shown, the sheet says part of it is too long to show in full, and the request is rated Severe: nothing in the
+message is left out without the person being told. A URI that is on no site the message names (another host or port, a `did:` or `urn:`
+address, or one that carries white space or a backslash) draws a warning, and `sign-screening.ts` rates it High as it does a message written
+for another site, from the same test (`signInUriIsOnDomain`).
 
 **The network is read at most five times, and never trusted for the chain.** `prepare` reads the chain, then the nonce, the gas
 estimate and the fees as the page left them open. A page naming another chain than the browser's is refused rather than signed

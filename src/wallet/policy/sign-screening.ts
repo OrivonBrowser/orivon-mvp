@@ -7,7 +7,8 @@ import { hasPsbtMagic } from '../btc/psbt-inspect.js'
 import { readEthPayload } from '../eth/eth-decoder.js'
 import type { EthReading } from '../eth/eth-facts.js'
 import { knownToken, PERMIT2 } from '../eth/eth-known.js'
-import { parseSignIn } from '../eth/eth-siwe.js'
+import { parseSignIn, signInUriIsOnDomain } from '../eth/eth-siwe.js'
+import type { SignIn } from '../eth/eth-siwe.js'
 import { nostrTonePayload } from '../nostr/nostr-decoder.js'
 import { BTC_BIP322, BTC_PSBT, BTC_SWAP_REFUND } from '../sign-payloads/btc.js'
 import { ethBody, isEthPayloadType } from '../sign-payloads/eth.js'
@@ -77,17 +78,19 @@ function authorityOf (origin: string | undefined): { readonly scheme: string, re
   }
 }
 
-/** Whether the sign-in message in `body` is written for the site that asks: the same `host[:port]`, and no other scheme than the origin's. */
-function signInIsForOrigin (body: Uint8Array, origin: string | undefined): boolean {
-  const authority = authorityOf(origin)
-  let text: string
+/** The sign-in message in `body`, or null when the bytes are not one. */
+function signInOf (body: Uint8Array): SignIn | null {
   try {
-    text = new TextDecoder('utf-8', { fatal: true }).decode(body)
+    return parseSignIn(new TextDecoder('utf-8', { fatal: true }).decode(body))
   } catch {
-    return false
+    return null
   }
-  const signIn = parseSignIn(text)
-  if (authority === null || signIn === null) return false
+}
+
+/** Whether `signIn` is written for the site that asks: the same `host[:port]`, and no other scheme than the origin's. */
+function signInIsForOrigin (signIn: SignIn, origin: string | undefined): boolean {
+  const authority = authorityOf(origin)
+  if (authority === null) return false
   if (signIn.scheme !== null && signIn.scheme.toLowerCase() !== authority.scheme) return false
   return signIn.domain.toLowerCase() === authority.host
 }
@@ -106,9 +109,13 @@ function screenEth (input: ScreeningInput): Screening {
   const power = POWER_KINDS.has(reading.kind) || reading.kind === 'contract-call' ? subjectOf(reading, reading.spender) : undefined
   const named = { ...(contract === undefined ? {} : { contract }), ...(power === undefined ? {} : { power }) }
   if (reading.kind === 'sign-in') {
-    return signInIsForOrigin(body ?? new Uint8Array(), input.origin)
-      ? { risk: 'medium', warnings: [], ...named }
-      : { risk: 'high', warnings: ['The sign-in is written for a different site than the one asking'], ...named }
+    const signIn = signInOf(body ?? new Uint8Array())
+    const forSite = signIn !== null && signInIsForOrigin(signIn, input.origin)
+    const warnings = forSite ? [] : ['The sign-in is written for a different site than the one asking']
+    // The reading is the one that cannot name it in full, so it is rated at the top. An address on no site the message names is rated as a message
+    // written for another site is; the reading carries the chip that says so, from the same test.
+    if (reading.severe === true) return { risk: 'severe', warnings, ...named }
+    return { risk: signIn !== null && forSite && signInUriIsOnDomain(signIn) ? 'medium' : 'high', warnings, ...named }
   }
   if (reading.unlimited === true || reading.severe === true) return { risk: 'severe', warnings: [], ...named }
   return { risk: ETH_RISK[reading.kind], warnings: [], ...named }
