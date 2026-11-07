@@ -4,6 +4,7 @@ import { base36 } from 'multiformats/bases/base36'
 import { base58btc } from 'multiformats/bases/base58'
 import * as Digest from 'multiformats/hashes/digest'
 import { bytesToHex, hexToBytes } from 'viem'
+import type { Hex } from 'viem'
 import { decodeContenthash } from '../contenthash.js'
 import { contenthashAddress, encodeContenthash } from '../contenthash-encode.js'
 import { SWARM_ETH } from '../../swarm/tests/live-vectors.js'
@@ -11,8 +12,8 @@ import { SWARM_ETH } from '../../swarm/tests/live-vectors.js'
 // The first two are the worked examples of EIP-1577 (the contenthash field of ENS resolvers); the third is the value the
 // swarm.eth resolver holds on mainnet (live-vectors.ts). The standards give no IPNS example, so the IPNS vectors are built
 // from the multicodec table the same standards point to: ipns-ns (0xe5) then a CIDv1 whose codec is libp2p-key (0x72).
-const EIP_1577_IPFS = { address: 'ipfs://QmRAQB6YaCyidP37UdDnjFY5vQuiBrcqdyoW1CuDgwxkD4', hex: '0xe3010170122029f2d17be6139079dc48696d1f582a8530eb9805b561eda517e22a892c7e3f1f' }
-const EIP_1577_SWARM = { address: 'bzz://d1de9994b4d039f6548d191eb26786769f580809256b4685ef316805265ea162', hex: '0xe40101fa011b20d1de9994b4d039f6548d191eb26786769f580809256b4685ef316805265ea162' }
+const EIP_1577_IPFS: { address: string, hex: Hex } = { address: 'ipfs://QmRAQB6YaCyidP37UdDnjFY5vQuiBrcqdyoW1CuDgwxkD4', hex: '0xe3010170122029f2d17be6139079dc48696d1f582a8530eb9805b561eda517e22a892c7e3f1f' }
+const EIP_1577_SWARM: { address: string, hex: Hex } = { address: 'bzz://d1de9994b4d039f6548d191eb26786769f580809256b4685ef316805265ea162', hex: '0xe40101fa011b20d1de9994b4d039f6548d191eb26786769f580809256b4685ef316805265ea162' }
 const KEY = 'k51qzi5uqu5dlvj2baxnqndepeb86cbk3ng7n3i46uzyxzyqj2xjonzllnv0v8'
 
 const hexOf = (result: ReturnType<typeof encodeContenthash>): string | null => result.ok ? bytesToHex(result.bytes) : null
@@ -45,7 +46,7 @@ describe('encodeContenthash', () => {
   it('writes an IPNS key as ipns-ns and the CIDv1 of the key, from its base36 spelling and from its peer id', () => {
     const cid = CID.parse(KEY)
     expect(cid.code).toBe(0x72)
-    const expected = `0xe501${bytesToHex(cid.bytes).slice(2)}`
+    const expected: Hex = `0xe501${bytesToHex(cid.bytes).slice(2)}`
     expect(hexOf(encodeContenthash(`ipns://${KEY}`))).toBe(expected)
     expect(expected.startsWith('0xe5010172')).toBe(true)
     const peerId = base58btc.baseEncode(cid.multihash.bytes)
