@@ -3,7 +3,7 @@ import type { PathLike, Stats } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { copyBeside, copyOfUnusable, corruptCopiesOf, noCopyCause } from '../stored-file.js'
+import { copyBeside, copyOfUnusable, corruptCopiesOf, isStoredFileBlocked, noCopyCause, readStoredFile } from '../stored-file.js'
 
 /** What the copier meets: the flushes it makes with the names the folder held at the time, the hard links it is refused, and a file system that numbers no file. */
 const fs = vi.hoisted(() => ({ fds: new Map<number, string>(), syncs: [] as Array<{ path: string, names: string[] }>, noLinks: false, noInodes: false }))
@@ -13,6 +13,11 @@ vi.mock('node:fs', async (importOriginal) => {
   const numbered = <T extends Stats | undefined>(stats: T): T => fs.noInodes && stats !== undefined ? Object.assign(Object.create(Object.getPrototypeOf(stats)) as object, stats, { ino: 0 }) as T : stats
   return {
     ...actual,
+    // The folder's names in the same order everywhere, so a test says which entry a clean-up meets first.
+    readdirSync: ((...args: Parameters<typeof actual.readdirSync>) => {
+      const found = (actual.readdirSync as (...a: unknown[]) => unknown)(...args)
+      return Array.isArray(found) && found.every((each) => typeof each === 'string') ? [...found as string[]].sort() : found
+    }) as typeof actual.readdirSync,
     statSync: ((...args: Parameters<typeof actual.statSync>) => numbered((actual.statSync as (...a: unknown[]) => Stats | undefined)(...args))) as typeof actual.statSync,
     lstatSync: ((...args: Parameters<typeof actual.lstatSync>) => numbered((actual.lstatSync as (...a: unknown[]) => Stats | undefined)(...args))) as typeof actual.lstatSync,
     linkSync: (from: PathLike, to: PathLike) => {
@@ -106,6 +111,45 @@ describe('a copy written under a partial name', () => {
     expect(readFileSync(join(dir, 'other.json.corrupt'), 'utf8')).toBe('a copy of the person')
     expect(readFileSync(join(dir, 'other.json.corrupt-1'), 'utf8')).toBe('second again')
     expect(names(dir).filter((name) => name.endsWith('.partial'))).toEqual([])
+  })
+})
+
+describe('an entry that stands at the partial name of a copy', () => {
+  it('does not block the store: a folder there is passed over for the next name, as a folder at the name of the copy is', () => {
+    const { dir, path } = filed('installed.json')
+    mkdirSync(join(dir, 'installed.json.corrupt.partial'))
+
+    expect(readStoredFile(path, 1, () => {})).toEqual({ kind: 'unreadable', kept: true, cause: 'not-json' })
+
+    expect(isStoredFileBlocked(path)).toBe(false)
+    expect(names(dir)).toEqual(['installed.json', 'installed.json.corrupt-1', 'installed.json.corrupt.partial'])
+    expect(readFileSync(join(dir, 'installed.json.corrupt-1'), 'utf8')).toBe(BYTES)
+  })
+
+  it('does not end the clean-up of the partial copies an earlier stop left: the others are taken away', () => {
+    const { dir, path } = filed()
+    mkdirSync(join(dir, 'things.json.corrupt-1.partial'))
+    writeFileSync(join(dir, 'things.json.corrupt-2.partial'), 'stopped 2')
+    writeFileSync(join(dir, 'things.json.corrupt-3.partial'), 'stopped 3')
+
+    expect(copyOfUnusable(path)).toBe('things.json.corrupt')
+
+    expect(names(dir)).toEqual(['things.json', 'things.json.corrupt', 'things.json.corrupt-1.partial'])
+  })
+})
+
+describe('a name that is taken', () => {
+  it('costs no write and no flush: only the copy that is made is written to the disk', () => {
+    const { dir, path } = filed()
+    writeFileSync(join(dir, 'things.json.corrupt'), 'other bytes')
+    mkdirSync(join(dir, 'things.json.corrupt-1'))
+    for (let n = 2; n < 6; n += 1) writeFileSync(join(dir, `things.json.corrupt-${String(n)}`), `taken ${String(n)}`)
+
+    expect(copyOfUnusable(path)).toBe('things.json.corrupt-6')
+
+    expect(fs.syncs.filter((sync) => sync.path.endsWith('.partial')).map((sync) => sync.path)).toEqual([join(dir, 'things.json.corrupt-6.partial')])
+    expect(fs.syncs.filter((sync) => sync.path === dir)).toHaveLength(1)
+    expect(names(dir)).toHaveLength(8)
   })
 })
 

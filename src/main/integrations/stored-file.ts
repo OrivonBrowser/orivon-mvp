@@ -140,7 +140,7 @@ function fitsCopyName (name: string, prefix: string, stamped: boolean, ending: s
 }
 
 /** The names in the folder of `path` that a copy of it made by `copyBeside` can have. The one place the names are told, so what the copier counts and what is listed cannot differ. */
-function copyNamesBeside (path: string, prefix: string, stamped: boolean, ending = ''): string[] {
+export function copyNamesBeside (path: string, prefix: string, stamped: boolean, ending = ''): string[] {
   return readdirSync(dirname(path)).filter((name) => fitsCopyName(name, prefix, stamped, ending))
 }
 
@@ -255,7 +255,10 @@ const stands = (path: string): boolean => {
   }
 }
 
-/** Gives the file `from` the name `to` without ever replacing a file that stands there: a hard link, or, where the file system has none, a rename onto a name that is free. Throws EEXIST when `to` stands. */
+/**
+ * Gives the file `from` the name `to`: a hard link, which refuses a name that stands, or, where the file system has none, a rename onto a name that was free a moment before.
+ * Another program that makes `to` in that moment loses its file to the rename, which Node has no way to refuse. Throws EEXIST when `to` stands.
+ */
 function nameFile (from: string, to: string): void {
   try {
     linkSync(from, to)
@@ -269,11 +272,12 @@ function nameFile (from: string, to: string): void {
 
 /**
  * Writes `bytes` to a file at `copy` that does not exist yet: under a partial name, flushed and read back, then linked to `copy` and its folder flushed, so `copy` is never
- * there with some of the bytes, whatever stops the write. Throws EEXIST when the name is taken, and leaves no copy that does not hold the bytes.
+ * there with some of the bytes, whatever stops the write. Throws EEXIST when the name is taken, before anything is written, and leaves no copy that does not hold the bytes. A
+ * partial name that stands (an entry `removePartials` could not take away) is as much a taken name as the copy's own.
  */
 function writeCopy (copy: string, bytes: Buffer): void {
+  if (stands(copy)) throw Object.assign(new Error('the name of the copy is taken'), { code: 'EEXIST' })
   const partial = `${copy}${PARTIAL}`
-  rmSync(partial, { force: true })
   const fd = openSync(partial, 'wx', 0o600)
   try {
     writeFileSync(fd, bytes)
@@ -302,10 +306,19 @@ function writeCopy (copy: string, bytes: Buffer): void {
 
 /** Takes away the partial copies an earlier stop left under the names `copyBeside` would use. */
 function removePartials (path: string, prefix: string, stamped: boolean, ending: string): void {
+  let present: string[]
   try {
-    for (const name of readdirSync(dirname(path))) if (name.endsWith(PARTIAL) && fitsCopyName(name.slice(0, -PARTIAL.length), prefix, stamped, ending)) rmSync(join(dirname(path), name), { force: true })
+    present = readdirSync(dirname(path))
   } catch {
-    // A partial that stays is no copy and is taken away at the next try.
+    return
+  }
+  for (const name of present) {
+    if (!name.endsWith(PARTIAL) || !fitsCopyName(name.slice(0, -PARTIAL.length), prefix, stamped, ending)) continue
+    try {
+      rmSync(join(dirname(path), name), { force: true })
+    } catch {
+      // A partial that stays (a folder, a file that cannot be removed) is no copy, and the name it stands at is passed over; the others are still taken away.
+    }
   }
 }
 
