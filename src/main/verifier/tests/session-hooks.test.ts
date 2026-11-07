@@ -17,7 +17,7 @@ const SYSTEM = 'sha256/system='
 type Verdict = (host: string, presented: string) => number
 
 /** The verify proc `installCertificateCheck` gives a session, asked for the verdict on a host and the fingerprint it presents. */
-function verdictsOf (addresses: ProtocolAddresses, verifierKnown = true): Verdict {
+function verdictsOf (addresses: ProtocolAddresses, verifierKnown = true, refusals: string[] = []): Verdict {
   let proc: ((request: unknown, callback: (verdict: number) => void) => void) | undefined
   const target = { setCertificateVerifyProc: (given: typeof proc) => { proc = given }, closeAllConnections: async () => {} } as unknown as Session
   const inputs: SessionHookInputs = { fingerprint: () => verifierKnown ? RUN : undefined, hostDown: () => undefined, hostAsleep: () => false, startHost: () => {}, listeningGate: {} as SessionHookInputs['listeningGate'] }
@@ -26,7 +26,7 @@ function verdictsOf (addresses: ProtocolAddresses, verifierKnown = true): Verdic
   noise.mockRestore()
   return (host, presented) => {
     let verdict: number | undefined
-    const quiet = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const quiet = vi.spyOn(console, 'error').mockImplementation((line: unknown) => { refusals.push(String(line)) })
     proc?.({ hostname: host, certificate: { fingerprint: presented }, errorCode: 0 }, (given) => { verdict = given })
     quiet.mockRestore()
     if (verdict === undefined) throw new Error('the verify proc did not answer')
@@ -69,6 +69,14 @@ describe('the certificate check of a session', () => {
     expect(verdict('id.sol', RUN)).toBe(CHROMIUM_VERDICT)
   })
 
+  it("holds a name written with a trailing dot to the run's certificate, since Chromium does not map it and DNS answers for it", () => {
+    const verdict = verdictsOf(table([], ['.orv']))
+    expect(verdict('vitalik.eth.', SYSTEM)).toBe(REJECT)
+    expect(verdict('vitalik.eth.', RUN)).toBe(ACCEPT)
+    expect(verdict('id.orv.', SYSTEM)).toBe(REJECT)
+    expect(verdict('example.com.', SYSTEM)).toBe(CHROMIUM_VERDICT)
+  })
+
   it('follows a claim made after the session was set up, and one withdrawn', () => {
     const addresses = table([], [])
     const verdict = verdictsOf(addresses)
@@ -77,6 +85,29 @@ describe('the certificate check of a session', () => {
     expect(verdict('id.orv', SYSTEM)).toBe(REJECT)
     addresses.claimNamespaces(undefined)
     expect(verdict('id.orv', SYSTEM)).toBe(CHROMIUM_VERDICT)
+  })
+})
+
+describe('the line logged for a refusal', () => {
+  it('tells a pending host was claimed but not mapped at launch, so it opens after a restart', () => {
+    const refusals: string[] = []
+    const verdict = verdictsOf(table([], ['.orv']), true, refusals)
+    expect(verdict('id.orv', SYSTEM)).toBe(REJECT)
+    expect(refusals).toEqual(['[verifier] refused certificate system= for id.orv: its namespace is claimed by an installed resolver but was not mapped at launch, so it reaches DNS and not the verifier, and opens after a restart'])
+  })
+
+  it('names the fingerprints and the host process for a mapped host, as before', () => {
+    const refusals: string[] = []
+    const verdict = verdictsOf(table(['.fixturens'], []), true, refusals)
+    expect(verdict('site.fixturens', SYSTEM)).toBe(REJECT)
+    expect(refusals).toEqual(["[verifier] refused certificate system= for site.fixturens: the verifier's is run= (host running)"])
+  })
+
+  it('does not call a name with a trailing dot a pending one', () => {
+    const refusals: string[] = []
+    const verdict = verdictsOf(table([], []), true, refusals)
+    expect(verdict('vitalik.eth.', SYSTEM)).toBe(REJECT)
+    expect(refusals).toEqual(['[verifier] refused certificate system= for vitalik.eth.: a name written with a trailing dot is not mapped, so it reaches DNS and not the verifier'])
   })
 })
 
