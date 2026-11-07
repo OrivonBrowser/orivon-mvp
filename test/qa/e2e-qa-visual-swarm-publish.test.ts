@@ -95,11 +95,12 @@ for (const scheme of SCHEMES) {
         const settings = await openSettings(app, chrome, '/swarm-storage')
         await settings.waitForSelector('#storage-uploads li')
         await rest(settings)
-        const where = await rectIn(app, settings, '.storage-upload-site', 'orivon://settings')
+        // The entry's first word changes width with its state, so the place of the site's address is read again in each.
+        const where = async (): Promise<Rect> => await rectIn(app, settings, '.storage-upload-site', 'orivon://settings')
         await state(check, app, `swarm-publish-uploading-${scheme}`, {
           expected: 'orivon://settings/swarm-storage, scrolled so the new row is in the middle of the window. After "Your storage" (one batch, "Ready to upload to.") a row "Publishing to Swarm" with its help (the sites being uploaded now and those that just finished, and that a big upload shows as waiting when the node has used the credit its peers give), and one entry whose first line reads "Uploading" in the accent colour followed by the site\'s address in the muted colour (left out of the comparison) and whose second line reads "2 files, 84 bytes. Uploading 84 bytes to Swarm. A folder this size takes under a minute." The entry shows no content id, reference or batch. "How much can be uploaded" follows. Nothing overlaps or is cut off.',
           action: 'Pressed Publish on the sheet; the stand-in node holds its answer to the upload; opened Settings, Swarm storage.',
-          ignore: [where]
+          ignore: [await where()]
         })
 
         await app.evaluate(() => { globalThis.__orivonDevSwarmPublisher?.skew(10 * 60_000) })
@@ -108,7 +109,7 @@ for (const scheme of SCHEMES) {
         await state(check, app, `swarm-publish-stalled-${scheme}`, {
           expected: 'The same page and entry, whose first line now reads "Waiting" in the warning colour with the site\'s address after it (left out of the comparison) and whose second line reads "2 files, 84 bytes. Paused while the network gives credit back before it takes more. A large folder can wait a few minutes. Nothing is lost, and the upload carries on by itself." over two lines. Nothing is drawn in the danger colour: waiting is not a failure.',
           action: 'Moved the browser\'s clock on ten minutes with the node still silent.',
-          ignore: [where]
+          ignore: [await where()]
         })
 
         release()
@@ -121,7 +122,7 @@ for (const scheme of SCHEMES) {
         await state(check, app, `swarm-publish-published-${scheme}`, {
           expected: 'The same page: the first entry\'s first line now reads "Published" in the positive colour with the site\'s address after it (left out of the comparison), and its second line reads "2 files, 84 bytes. Published to Swarm." No other entry is above it.',
           action: 'Released the stand-in node\'s answer; the upload ended well.',
-          ignore: [where]
+          ignore: [await where()]
         })
 
         // No storage: the notice says where to buy it.
