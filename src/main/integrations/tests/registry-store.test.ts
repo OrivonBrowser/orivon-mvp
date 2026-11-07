@@ -260,7 +260,7 @@ describe('the namespaces read before Electron is ready', () => {
 
   it('leave out the reserved and unroutable ones on their own, never the list, since the value is a command-line switch', () => {
     const userData = profile()
-    const hostile = ['.com', '.localhost', '.lan', '.123', '.a-', '.onion', '.orivon', '.home', '.a,b', '.x EXCLUDE *', 'sol', '.UPPER']
+    const hostile = ['.com', '.bl', '.localhost', '.lan', '.123', '.a-', '.onion', '.orivon', '.home', '.a,b', '.x EXCLUDE *', 'sol', '.UPPER']
     save(userData, ...hostile.map((namespace, index): Parameters<typeof installed> => [resolverDeclaration(`hostile${String(index)}`, [namespace]), namespace]), [resolverDeclaration('sol', ['.sol']), '.sol'])
     expect(readInstalledNamespacesBeforeReady(userData, EMPTY_REVOCATIONS)).toEqual(['.sol'])
   })
