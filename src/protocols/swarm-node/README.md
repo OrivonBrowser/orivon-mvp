@@ -4,6 +4,8 @@
 light node (Rust, `wasm32-wasip2`, transpiled by jco): [`kind.ts`](kind.ts) is its `NodeKind`,
 [`config.ts`](config.ts) writes its YAML and arguments, [`node-key.ts`](node-key.ts) makes its key, [`readiness.ts`](readiness.ts) counts its peers,
 [`chain-mapper.ts`](chain-mapper.ts) and [`chain-import.ts`](chain-import.ts) answer its reads of the chain,
+[`storage-plan.ts`](storage-plan.ts), [`upload-plan.ts`](upload-plan.ts) and [`upload-clock.ts`](upload-clock.ts) are what a person reads
+when buying storage and publishing to it, [`site-tar.ts`](site-tar.ts) is the archive a folder is posted as,
 and [`protocol.ts`](protocol.ts) is the Swarm node's name and the notices main and the verifier host
 exchange about it. The node serves Bee's HTTP API on a loopback port; the Swarm protocol reads chunks from
 that endpoint and verifies every one of them, so nothing here is trusted for content. Everything that does
@@ -26,7 +28,8 @@ in ([`../local-node/`](../local-node/)) is the part tied to Electron. The main p
 **Residual.** The API is a loopback HTTP server, but main cancels every request from any page, in any
 session, to its port ([`../../main/sessions/local-node-port-gate.ts`](../../main/sessions/local-node-port-gate.ts)),
 so no page can time it. A DNS name an attacker points at 127.0.0.1 is not caught by that URL filter. It
-serves reads until the person buys storage (no upload endpoint works without a postage batch). A reply from a
+serves reads until the person buys storage (no upload endpoint works without a postage batch), and the routes that write (`/bzz`,
+`/soc`, `/feeds`) are called only by [`../../main/swarm-publish/`](../../main/swarm-publish/), each stamped with a batch of the person's. A reply from a
 resolver's address is not matched to a query by the host; the node checks its own transaction ids.
 The node asks the chain for nine functions and can ask as often as it likes: main serves the nine and nothing
 else, at most eight at a time, and the router's bucket for the browser's own calls bounds the rate. What it asks
@@ -178,6 +181,32 @@ real upload of 50, 100 and 200 MB with a batch of depth 22 settles it (a practic
 figure the sheet gives, which says only that a site of a few megabytes is within the credit and that tens of megabytes at
 once may stall until it comes back. A chequebook, which would let the node pay past the credit, is not needed for sites of a
 few megabytes; the package that publishes sites decides whether a larger one needs it.
+
+**An upload is one archive and one wait.** [`site-tar.ts`](site-tar.ts) writes a folder as the ustar archive the node's `/bzz` takes
+with `Swarm-Collection: true`: one regular file per path, owner, mode and time fixed and files in path order, so the same folder is the
+same bytes and the same reference. A path that is not a plain relative path, or that two files share, stops the archive. The node answers
+only once every chunk is taken, so the browser sees no count of chunks sent, and the node's own upload tag
+(`GET /tags/{uid}`) is created complete when the upload ends, so it cannot show progress either. [`upload-clock.ts`](upload-clock.ts)
+therefore shows time against the credit model above: sending until the expected time and a grace have passed, then *paused* in words that
+name the credit and say nothing is lost, and *failed* only when the node says no peer took a chunk for `CHUNK_TIMEOUT_SECONDS` (sent as the
+upload's own `Swarm-Chunk-Retrieval-Timeout`) or the ceiling of fifteen minutes (`MAX_UPLOAD_SECONDS`, the longest the browser holds the request open) is reached. Both figures are provisional until a real upload with a
+funded wallet settles them; a node route that reports chunks sent would replace the model. [`upload-plan.ts`](upload-plan.ts) counts the
+chunks a folder stamps (each file's tree, and a manifest node per file and folder, sized to over-count) and picks the batch: usable,
+with the room, and the longest-lasting of those; with none, it says why in words that send the person to Settings, Swarm storage.
+
+**A feed is signed in the browser, and the node is handed a finished chunk.** [`../swarm/feed-update.ts`](../swarm/feed-update.ts)
+builds one update of a feed as [`../swarm/feed.ts`](../swarm/feed.ts) reads it: the id is `keccak256(topic, index)` with the index as
+eight big-endian bytes, the payload is a span of 40, a timestamp in seconds and the 32-byte reference, and the signature is the
+key's, over `keccak256(id, address of the payload chunk)` as an Ethereum signed message. Its test pins three chunks byte for byte, checks
+more against an independent encoder, and feeds each to the reader's own check, which refuses a chunk with any one byte of the id, the
+payload or the signature changed. The node's routes are used for what they are: `POST /feeds/{owner}/{topic}?type=sequence` makes the
+feed's manifest (the reference a `.eth` name's content hash names), `POST /soc/{owner}/{id}?sig=` stores a signed update, and `GET
+/chunks/{address}` says whether an update is there. The key never reaches the node: the browser makes one for each site and label,
+seals it with the secret store and signs in its own process. The index an update is written at is the one kept for the feed. A feed is
+marked before an update is sent and unmarked when it is recorded; a mark left behind (a crash, or a post whose end is not known) makes the next
+update ask the network where the feed ends, by taking the node's own idea of the next index (`swarm-feed-index-next` of `GET
+/feeds/{owner}/{topic}`) only when update `hint - 1` is there and update `hint` is not, and otherwise by doubling and halving over
+`GET /chunks`, so a feed with a gap is never written past its end and an answer the node cannot give is no reason to guess.
 
 **Ready means eight peers.** The node reports `listening` once its API answers and `ready` once `/peers`
 (or `/topology`, or the `peer_set_size` its log prints when the API has no count) shows `READY_PEERS`

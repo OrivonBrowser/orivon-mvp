@@ -80,6 +80,7 @@ function rig (options: Options = {}) {
       offlineServing: nothing('offline serving'),
       permissions: permissionsStep(() => { held = false; if (options.permissionsFail === true) throw new Error('disk') }, permissionsFailed),
       sharedLibraries: nothing('shared libraries'),
+      feedKeys: nothing('feed keys'),
       choices: nothing('choices'),
       loadChoices: nothing('load choices'),
       confirmedGrants: nothing('confirmed grants'),

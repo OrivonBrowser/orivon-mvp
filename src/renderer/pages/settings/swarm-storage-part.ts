@@ -52,6 +52,8 @@ export class SwarmStoragePart implements SettingsPart {
     this.notify()
   }
 
+  /** The view main holds, read again: an upload moves from sending to paused with no event of its own. */
+  async recheck (): Promise<void> { await this.send({ type: 'view' }) }
   async start (): Promise<void> { await this.send({ type: 'start' }) }
   async refresh (): Promise<void> { await this.send({ type: 'read' }) }
   async quote (): Promise<void> { await this.send({ type: 'quote', size: this.size, days: this.days }) }
