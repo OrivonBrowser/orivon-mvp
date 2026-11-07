@@ -103,6 +103,7 @@ describe('the official modules', () => {
     expect(OFFICIAL_MODULES.filter((module) => module.decoder !== undefined).map((module) => [module.code, module.decoder])).toEqual([
       ['IPFS_0_1', { kind: 'builtin', id: 'ipfs-store' }],
       ['IPFS_0_2', { kind: 'builtin', id: 'ipfs-store' }],
+      ['SWARM_0_2', { kind: 'builtin', id: 'swarm-publish' }],
       ['NOSTR_0_1', { kind: 'builtin', id: 'nostr-0-1' }],
       ['ETH_0_1', { kind: 'builtin', id: 'eth-0-1' }],
       ['BTC_0_1', { kind: 'builtin', id: 'btc-0-1' }]
@@ -461,6 +462,65 @@ describe('IPFS_0_2 publishing', () => {
 
   it('confirms no call by itself: the browser asks the person at the announce, not at each call', () => {
     for (const fn of ['provide', 'unprovide', 'published', 'keyCreate', 'namePublish']) expect(registry.needsConfirmation('IPFS_0_2', fn), fn).toBe(false)
+  })
+})
+
+describe('SWARM_0_2', () => {
+  const cid = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
+  const reference = 'ef'.repeat(32)
+
+  it('holds the reads of SWARM_0_1 and a group of its own for publishing that only the browser answers, at a high risk', () => {
+    expect([...registry.functionsFor('SWARM_0_2', ['read'])]).toEqual(['get'])
+    expect([...registry.functionsFor('SWARM_0_2', ['publish'])].sort()).toEqual(['batches', 'feedCreate', 'feedUpdate', 'upload'])
+    expect(registry.isCoreAnswered('SWARM_0_2', 'publish')).toBe(true)
+    expect(registry.isCoreAnswered('SWARM_0_2', 'read')).toBe(false)
+    expect(registry.riskOf('SWARM_0_2', 'publish')).toBe(7)
+    expect(registry.riskOf('SWARM_0_2', 'publish') as number).toBeGreaterThan(registry.riskOf('IPFS_0_2', 'publish') as number)
+  })
+
+  it('takes a content id of 200 characters, a label of 64 and a reference of 128, and no more', () => {
+    expect(registry.checkCall('SWARM_0_2', 'upload', [cid]).ok).toBe(true)
+    expect(registry.checkCall('SWARM_0_2', 'upload', ['x'.repeat(201)]).ok).toBe(false)
+    expect(registry.checkCall('SWARM_0_2', 'upload', []).ok).toBe(false)
+    expect(registry.checkCall('SWARM_0_2', 'feedCreate', ['x'.repeat(64)]).ok).toBe(true)
+    expect(registry.checkCall('SWARM_0_2', 'feedCreate', ['x'.repeat(65)]).ok).toBe(false)
+    expect(registry.checkCall('SWARM_0_2', 'feedUpdate', ['site', reference]).ok).toBe(true)
+    expect(registry.checkCall('SWARM_0_2', 'feedUpdate', ['site']).ok).toBe(false)
+    expect(registry.checkCall('SWARM_0_2', 'batches', []).ok).toBe(true)
+    expect(registry.checkCall('SWARM_0_2', 'batches', ['a batch']).ok).toBe(false)
+  })
+
+  it('answers every verdict of the upload as a value: ok with the reference, uploading with its state, each refusal with its own words and nothing else', () => {
+    const answer = (value: unknown) => registry.checkResult('SWARM_0_2', 'upload', value).ok
+    expect(answer({ verdict: 'ok', reference, bytes: 1200, files: 3 })).toBe(true)
+    expect(answer({ verdict: 'uploading', state: 'sending' })).toBe(true)
+    expect(answer({ verdict: 'uploading', state: 'paused' })).toBe(true)
+    expect(answer({ verdict: 'exclude', paths: ['private/key.txt'] })).toBe(true)
+    expect(answer({ verdict: 'ask-agent', kinds: ['secret', 'location'] })).toBe(true)
+    expect(answer({ verdict: 'dismissed' })).toBe(true)
+    expect(answer({ verdict: 'declined' })).toBe(true)
+    expect(answer({ verdict: 'unscanned', reason: 'unavailable' })).toBe(true)
+    expect(answer({ verdict: 'allowed' })).toBe(false)
+    expect(answer({ verdict: 'uploading', state: 'failed' })).toBe(false)
+    expect(answer({ verdict: 'unscanned', reason: 'a made up reason' })).toBe(false)
+    expect(answer({ verdict: 'exclude', paths: Array.from({ length: 101 }, () => 'a') })).toBe(false)
+    expect(answer({ verdict: 'ok', reference: 'x'.repeat(65) })).toBe(false)
+  })
+
+  it('answers a feed by its owner, topic and manifest, an update by its owner and index, and a batch with no number of its own', () => {
+    expect(registry.checkResult('SWARM_0_2', 'feedCreate', { owner: 'a'.repeat(40), topic: 'b'.repeat(64), manifest: reference, sealed: true }).ok).toBe(true)
+    expect(registry.checkResult('SWARM_0_2', 'feedCreate', { owner: 'a'.repeat(41), topic: 'b'.repeat(64), manifest: reference, sealed: true }).ok).toBe(false)
+    expect(registry.checkResult('SWARM_0_2', 'feedUpdate', { owner: 'a'.repeat(40), index: 3 }).ok).toBe(true)
+    expect(registry.checkResult('SWARM_0_2', 'feedUpdate', { owner: 'a'.repeat(40), index: -1 }).ok).toBe(false)
+    const batch = { state: 'usable', holds: 1_000_000, used: 10, secondsLeft: 86_400 }
+    expect(registry.checkResult('SWARM_0_2', 'batches', [batch]).ok).toBe(true)
+    expect(registry.checkResult('SWARM_0_2', 'batches', [{ ...batch, state: 'none' }]).ok).toBe(false)
+    expect(registry.checkResult('SWARM_0_2', 'batches', [{ ...batch, batchId: 'ab'.repeat(32) }]).ok).toBe(false)
+    expect(registry.checkResult('SWARM_0_2', 'batches', Array.from({ length: 17 }, () => batch)).ok).toBe(false)
+  })
+
+  it('confirms no call by itself: the browser asks the person at the upload, not at each call', () => {
+    for (const fn of ['upload', 'feedCreate', 'feedUpdate', 'batches']) expect(registry.needsConfirmation('SWARM_0_2', fn), fn).toBe(false)
   })
 })
 

@@ -82,6 +82,8 @@ export interface SiteDataStatus {
   readonly keptRows?: number
   /** The other sites a record kept for this one names too: setting it aside ends what their integrations were given as well. Absent from an older answer. */
   readonly alsoFor?: readonly string[]
+  /** How many Swarm feeds the site publishes under: Delete lists their keys and keeps them unless the person ticks them. Absent from an older answer. */
+  readonly swarmFeeds?: number
 }
 
 /** A library the site added to the browser, as the Delete question names it. */
@@ -92,7 +94,19 @@ export interface LibraryItem {
 
 /** One row of the Delete question: an item the site added to the browser, which stays unless the person ticks it. */
 export interface DeleteItem extends ProvidedItem {
-  readonly kind: 'integration' | 'extension' | 'kept'
+  readonly kind: 'integration' | 'extension' | 'kept' | 'feeds'
+}
+
+/** The row of the Delete question for the keys of a site's Swarm feeds. */
+export const FEED_KEYS_ID = 'swarm-feed-keys'
+
+function feedKeysItem (feeds: number): DeleteItem {
+  return {
+    id: FEED_KEYS_ID,
+    kind: 'feeds',
+    name: feeds === 1 ? 'The key of its Swarm feed' : `The keys of its ${String(feeds)} Swarm feeds`,
+    typeWords: feeds === 1 ? 'its address stops being updated' : 'their addresses stop being updated'
+  }
 }
 
 /** The id of the row of the Delete question that stands for the records of the site this version cannot read. */
@@ -267,15 +281,17 @@ export function dataBusyWords (busy: SiteDataStatus['busy']): string | undefined
   return busy === 'copying' ? 'Orivon is copying this site\'s data. Try again when it has finished.' : undefined
 }
 
-const keptCount = (status: SiteDataStatus | undefined): number => status?.keptRecords ?? 0
+export const keptCount = (status: SiteDataStatus | undefined): number => status?.keptRecords ?? 0
 
-/** The integrations and extensions the site added to the browser, in the order the Delete question lists them, and the records of the site this version cannot read after them. */
+/** The integrations and extensions the site added to the browser, the records of the site this version cannot read, and the keys of its Swarm feeds, in the order the Delete question lists them. */
 export function deleteItems (status: SiteDataStatus | undefined): readonly DeleteItem[] {
   const records = keptCount(status)
+  const feeds = status?.swarmFeeds ?? 0
   return [
     ...(status?.providedIntegrations ?? []).map((item): DeleteItem => ({ ...item, kind: 'integration' })),
     ...(status?.providedExtensions ?? []).map((item): DeleteItem => ({ ...item, kind: 'extension' })),
-    ...(records === 0 ? [] : [{ id: KEPT_RECORDS_ID, name: `${String(records)} ${records === 1 ? 'record' : 'records'} this version of Orivon cannot read`, typeWords: 'set aside, a copy kept', kind: 'kept' as const }])
+    ...(records === 0 ? [] : [{ id: KEPT_RECORDS_ID, name: `${String(records)} ${records === 1 ? 'record' : 'records'} this version of Orivon cannot read`, typeWords: 'set aside, a copy kept', kind: 'kept' as const }]),
+    ...(feeds > 0 ? [feedKeysItem(feeds)] : [])
   ]
 }
 
@@ -291,33 +307,17 @@ export function hasDeleteQuestion (status: SiteDataStatus | undefined): boolean 
 
 /** The line over the rows of an armed Delete of a site that added something to the browser, or undefined when it added nothing. */
 export function armedDeleteWords (site: Pick<SiteRow, 'display'>, status: SiteDataStatus | undefined): string | undefined {
-  const added = deleteItems(status).some((item) => item.kind !== 'kept')
+  const items = deleteItems(status)
+  const added = items.some((item) => item.kind === 'integration' || item.kind === 'extension')
+  const feeds = items.some((item) => item.kind === 'feeds')
+  const records = keptCount(status) > 0
+  if (added && feeds) return `Press again to delete. The integrations and extensions ${domainOf(site)} added to your browser, and the keys of its Swarm feeds, stay unless you tick them. Without a key nobody can update that address again:`
   if (added) return `Press again to delete. The integrations and extensions ${domainOf(site)} added to your browser stay there unless you tick them:`
+  if (records && feeds) return `Press again to delete. ${domainOf(site)} has records this version of Orivon cannot read, which hold integrations of it, and publishes under Swarm feeds whose keys stay unless you tick them. Without a key nobody can update that address again:`
   if (keptCount(status) > 0) return `Press again to delete. ${domainOf(site)} has records this version of Orivon cannot read, which hold integrations of it:`
+  if (feeds) return `Press again to delete. The keys of the Swarm feeds ${domainOf(site)} publishes under stay on this computer unless you tick them. Without a key nobody can update that address again:`
   const libraries = status?.libraries ?? []
   return libraries.length === 0 ? undefined : `Press again to delete. The libraries ${domainOf(site)} added to your browser go with it: ${libraries.map((library) => library.name).join(', ')}.`
-}
-
-/** The file or files the records of the site this version cannot read are in, as the question says which a copy is kept of. */
-function keptFilesWords (status: SiteDataStatus | undefined): string {
-  const rows = status?.keptRows ?? 0
-  const grants = keptCount(status) - rows
-  return rows > 0 && grants > 0 ? 'grants.json and installed.json' : rows > 0 ? 'installed.json' : 'grants.json'
-}
-
-/** The line under the rows of an armed Delete that says what happens to the records of the site this version cannot read, or undefined when it has none. */
-export function keptRecordsWords (site: Pick<SiteRow, 'display'>, status: SiteDataStatus | undefined, ticked: ReadonlySet<string> | undefined): string | undefined {
-  const records = keptCount(status)
-  if (records === 0) return undefined
-  const them = records === 1 ? 'it' : 'them'
-  if (ticked?.has(KEPT_RECORDS_ID) !== true) return `${records === 1 ? 'It stays' : 'They stay'} as written, and so do the integrations ${records === 1 ? 'it holds' : 'they hold'}, what they were given, and the libraries and files of ${domainOf(site)}.`
-  return `Orivon copies ${keptFilesWords(status)} first, then sets ${them} aside and takes back what the integrations ${records === 1 ? 'it holds were' : 'they hold were'} given (their grants, their use of an Account and the choice to run them for ${domainOf(site)}).${alsoWords(status?.alsoFor ?? [])}`
-}
-
-/** The other sites a record kept for this one names, as a clause that says setting it aside takes it from them too; empty when it names none. */
-function alsoWords (others: readonly string[]): string {
-  if (others.length === 0) return ''
-  return ` A record kept for this site also names ${others.join(', ')}: setting it aside takes it from ${others.length === 1 ? 'that site' : 'those sites'} too, and ends what the integrations it holds there were given.`
 }
 
 /** Whether the libraries of the site go with this Delete: no integration of it stays, which is so once every integration listed is ticked, or when it listed none, and the records of it this version cannot read that hold it are set aside. */
@@ -341,19 +341,21 @@ export function libraryWords (site: Pick<SiteRow, 'display'>, status: SiteDataSt
  * and the names of what goes: the items, and the libraries of the site when no integration of it stays (every one listed was ticked, or it listed
  * none), since a library goes with the last integration of its site.
  */
-export function removalOf (status: SiteDataStatus | undefined, ticked: ReadonlySet<string> | undefined): { readonly integrations: string[], readonly extensions: string[], readonly libraries: string[], readonly keptRecords: boolean, readonly names: string[] } {
+export function removalOf (status: SiteDataStatus | undefined, ticked: ReadonlySet<string> | undefined): { readonly integrations: string[], readonly extensions: string[], readonly libraries: string[], readonly keptRecords: boolean, readonly feedKeys: boolean, readonly names: string[] } {
   const items = deleteItems(status)
   const chosen = items.filter((item) => ticked?.has(item.id) === true)
   const integrations = chosen.filter((item) => item.kind === 'integration')
   const extensions = chosen.filter((item) => item.kind === 'extension')
   const kept = chosen.filter((item) => item.kind === 'kept')
+  const feedKeys = chosen.some((item) => item.kind === 'feeds')
   const libraries = librariesGo(status, ticked) ? status?.libraries ?? [] : []
   return {
     integrations: integrations.map((item) => item.id),
     extensions: extensions.map((item) => item.id),
     libraries: libraries.map((library) => library.id),
     keptRecords: kept.length > 0,
-    names: [...integrations.map((item) => item.name), ...libraries.map((library) => library.name), ...extensions.map((item) => item.name), ...kept.map((item) => `${item.name}, set aside`)]
+    feedKeys,
+    names: [...integrations.map((item) => item.name), ...libraries.map((library) => library.name), ...extensions.map((item) => item.name), ...kept.map((item) => `${item.name}, set aside`), ...(feedKeys ? ['the keys of its Swarm feeds'] : [])]
   }
 }
 

@@ -160,6 +160,12 @@ export const OFFICIAL_FUNCTION_REACH: Readonly<Record<string, Reach>> = {
   'LLM_0_1.models': 'free',
   'LLM_0_1.respond': 'sends',
   'SWARM_0_1.get': 'sends',
+  'SWARM_0_2.get': 'sends',
+  // The publish group is the browser's alone: it uploads a kept folder and signs feed updates from this computer, and reads the person's batches.
+  'SWARM_0_2.upload': 'writes',
+  'SWARM_0_2.feedCreate': 'writes',
+  'SWARM_0_2.feedUpdate': 'writes',
+  'SWARM_0_2.batches': 'writes',
   'THORNODE_NET_0_1.quote': 'free',
   'THORNODE_NET_0_1.inboundAddresses': 'free',
   'THORNODE_NET_0_1.depositStatus': 'free',
@@ -190,6 +196,8 @@ export const CHANNEL_WORDS: Readonly<Record<string, string>> = {
   'NAMES_0_1.resolve': 'Can send what it sees out through name lookups',
   'PASSWORD_0_1.keep': 'Can send data out through saved passwords (save and forget)',
   'SWARM_0_1.read': 'Can send what it sees out through Swarm reads',
+  'SWARM_0_2.read': 'Can send what it sees out through Swarm reads',
+  'SWARM_0_2.publish': 'Can send data out through Swarm (upload a folder, update a feed)',
   'WEB_FETCH_0_1.read': 'Can send what it sees out through the addresses of web pages it reads'
 }
 

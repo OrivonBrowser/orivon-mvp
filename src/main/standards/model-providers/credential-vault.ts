@@ -22,6 +22,8 @@ export interface CredentialVault {
   remove (id: string): Promise<void>
   /** Whether a secret is kept for `id`. */
   has (id: string): boolean
+  /** The id of every secret kept, in this run or on disk. */
+  ids (): readonly string[]
   /** Whether secrets outlive this run: a real keyring is behind the storage and the file could be read. */
   persistent (): Promise<boolean>
 }
@@ -126,6 +128,7 @@ export function createCredentialVault (options: CredentialVaultOptions): Credent
       }
     },
     has: (id) => session.has(id) || sealed.has(id),
+    ids: () => [...new Set([...sealed.keys(), ...session.keys()])],
     persistent: async () => await canPersist()
   }
 }
