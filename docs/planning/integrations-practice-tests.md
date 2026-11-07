@@ -7196,3 +7196,62 @@ PT-S11-27-3  The refusals a real plan and a real service give reach a site as th
   Evidence:  The three errors, and the Models page after each step
   Status:    open
 ````
+
+### S11-14 The AI agent works on files in a workspace of its own, which the person can look through, roll back and take out as a folder
+
+````
+PT-S11-14-1  A folder saved on Windows, macOS and Linux holds exactly the files, with the bytes the workspace held, through each system's own folder picker
+  Added:     2026-11-07, S11-14, branch wip/int-S11-14
+  Check:     That Save as a folder opens the system's folder picker, writes the files into the folder picked (a new folder made in the picker, one on a cloud-synced drive and one with a long name included), and leaves a folder that opens in the system's file manager and text editor with the text the workspace held
+  Why here:  The end-to-end spec stubs the picker and writes to a folder under the repository. Only a real picker shows the label, the new-folder button and what path it returns; only a real disk shows how a synced or network folder, a long path and a name the system folds behave
+  Setup:     A test build of this branch on Windows, macOS and Linux, a fresh profile on each, a real model connected or the scripted one; the agent's workspace holding index.html with a heading and a line of text with an accented letter and an emoji, style.css, and notes/todo.txt; one empty folder on a normal disk, one inside a cloud-synced folder (OneDrive or iCloud Drive), one whose path is 200 characters long
+  Steps:     1. Open the agent's panel, Files, press Save as a folder. 2. In the picker make a new folder named "site", pick it. 3. Open the folder in the file manager and each file in a text editor. 4. Press Save as a folder again and pick the same folder. 5. Save to the synced folder and wait for the sync client to finish. 6. Save to the folder with the long path. 7. Cancel the picker once
+  Expected:  Step 1: the system's own picker, with a button that reads Save here. Step 2: the panel says it saved three files. Step 3: three files, notes in its own folder, the text byte for byte (the accent and the emoji intact, line ends as written). Step 4: the panel says the folder already holds a file named index.html, and nothing in the folder changed. Step 5: the files appear on the sync service and no placeholder or conflict copy is made. Step 6: either saved, or the panel says saving stopped part-way, and then no file and no folder made by the save is left. Step 7: the panel says no folder was chosen
+  Failure:   A file with other bytes: the text was converted on the way. A file left behind after a stop part-way: the clean-up missed it. A save into a folder that held index.html with no refusal: the overwrite guard does not hold on that system
+  Evidence:  The picker, the panel's words after each step, a listing of each folder with sizes and a hash of each file, on each system
+  Status:    open
+
+PT-S11-14-2  The names the workspace accepts can all be made on each system, and the ones it refuses are the ones a system cannot keep
+  Added:     2026-11-07, S11-14, branch wip/int-S11-14
+  Check:     That every name the path rules accept is created by a save as a folder on Windows, macOS and Linux and appears in the file manager under that name, and that the names they refuse (a device name, a trailing dot or space, a character Windows reserves) are the ones those systems change or cannot create
+  Why here:  The unit tests check the rules against a list of names. Only the real file systems say how they fold case, compose or decompose a letter and treat a device name, a trailing dot and a long path
+  Setup:     A test build of this branch on Windows, macOS and Linux; the scripted model (or a real one) asked to write files with the names listed in the steps; an empty folder on a normal disk on each system
+  Steps:     1. Ask the agent to write files named Readme.md, readme.md (a second, differing only in case), e\u0301.txt (an e and a combining accent), \u00e9.txt, CON.txt, aux, notes., notes (with a trailing space), "a:b.txt", and a file whose path has six names and 120 characters. 2. Read what the tools answered. 3. Save as a folder. 4. List the folder
+  Expected:  Step 2: the second Readme refused with the words about letter case, the combining form written as the composed form, and CON.txt, aux, the trailing dot and space and a:b.txt each refused with words that name the rule and not the name. Step 4: every file the workspace holds is there under the same name on all three systems, including the composed é, and the long path
+  Failure:   A file missing or renamed on one system: the rules accept a name that system cannot keep (write down which). A refusal on a name all three keep: the rules are stricter than they need to be
+  Evidence:  The tool answers, the panel's list and the folder listing on each system
+  Status:    open
+
+PT-S11-14-3  A real model recovers from the words a file tool refuses with, and uses the workspace across tasks
+  Added:     2026-11-07, S11-14, branch wip/int-S11-14
+  Check:     That a real model, given a small job, writes files, reads them back, corrects an edit that was refused because the span occurs more than once, and finds its files in a second task after being told they may have changed
+  Why here:  The end-to-end spec drives scripted calls. Only a real model shows whether the words of a refusal (the count of occurrences, the bound that was hit) are enough for it to try again, and whether the note after a restore makes it list its files before relying on them
+  Setup:     A test build of this branch with a real model connected (Claude Code or an API key, then a local model), a fresh profile; the agent's panel open
+  Steps:     1. Ask: "Write a page about three cities with a heading each, then change every heading to upper case." 2. Read the task's card. 3. Open Files and Restore the checkpoint before the second step, while a second task ("Add a footer to every page") runs. 4. Resume the paused task and read what it does first. 5. Ask: "Which files do you have?"
+  Expected:  Step 2: the model's first edit may be refused for more than one occurrence, and the next call names more of the text or edits once per heading; the task ends with the headings changed. Step 4: the model's first call is a listing or a read of its files, and it does not edit a file it has not read again. Step 5: the answer names the files the workspace holds now
+  Failure:   The model repeating a refused edit unchanged more than twice: the refusal words do not say what to do (write down the words). An edit of a file that was restored away: the note after a restore did not reach the model
+  Evidence:  The card of each task and the requests the model received (from the model page's log), for each real model
+  Status:    open
+
+PT-S11-14-4  The Files view, the checkpoint list and the restore question are usable with a keyboard, a screen reader, a large text size and a narrow panel
+  Added:     2026-11-07, S11-14, branch wip/int-S11-14
+  Check:     That every control of the Files view can be reached and used with the keyboard only, that a screen reader reads each checkpoint, its changes and its question in order, and that nothing is cut off or overlaps at the largest system text size and the narrowest side panel
+  Why here:  The layout audit and the screenshots show the default size in light and dark. Only a screen reader and the system's largest text size show what is announced and what is cut
+  Setup:     A test build of this branch on Windows and macOS with a screen reader on and the system text size at its largest; the agent's workspace holding three files and three checkpoints, one of them a restore
+  Steps:     1. Open the agent's panel and move to Files with the keyboard. 2. Move through the files and the checkpoints. 3. Press Restore on a checkpoint and read the question. 4. Choose Keep the files as they are, then Restore again and confirm. 5. Narrow the side panel to its smallest width and read each row
+  Expected:  Steps 1 and 2: every button is reached in the order it is drawn, with a visible focus. Step 3: the question is read with the name of the checkpoint it is about. Step 4: focus stays inside the panel and the list is redrawn with the new checkpoint first. Step 5: paths wrap, no row is cut off, and the buttons stay in reach
+  Failure:   A button the screen reader calls only "Restore" with no checkpoint named: the label is missing. Focus lost to the page after a restore: the redraw dropped it
+  Evidence:  The screen reader's transcript and a screenshot per step, on each system
+  Status:    open
+
+PT-S11-14-5  A workspace filled to its bounds says so in words the model and the person can act on, and the agent's storage stays within what the system allows
+  Added:     2026-11-07, S11-14, branch wip/int-S11-14
+  Check:     That a task that fills the workspace (100 files, 2 MiB in all, or a file of 128 KiB), and a long run of changing steps that fills the checkpoints, reach a refusal that names the bound, drop the oldest checkpoints and not the newest, and leave the agent's session within the system's quota
+  Why here:  The unit tests check the bounds against an in-memory store. Only a real run on a disk that is nearly full shows what the storage layer does when it cannot write, and only a long run shows the checkpoints' size over time
+  Setup:     A test build of this branch on one system, a fresh profile on a disk with a few hundred MiB free, the scripted model asked for many write calls (a script that writes 120 files of 1 KiB, then 30 steps that each change a 100 KiB file)
+  Steps:     1. Run the first script and read the card. 2. Run the second and open Files. 3. Read the workspace line and the size of the agent's partition on disk. 4. Fill the disk until a write fails and ask for one more write. 5. Free the disk and ask again
+  Expected:  Step 1: the hundred and first file is refused with words that say the workspace holds at most 100 files. Step 2: at most 20 checkpoints, the newest first, the oldest dropped. Step 3: the line reads within the bounds and the partition is below 20 MiB. Step 4: the call fails with the words that say the workspace could not be reached, the tool counts an error, and no file is half written. Step 5: the call succeeds
+  Failure:   A partition far past 20 MiB: unreferenced versions are not removed. A half-written file or a checkpoint that names a missing version: the transaction did not hold
+  Evidence:  The card, the Files view, the partition size, and the report's counts, after each step
+  Status:    open
+````

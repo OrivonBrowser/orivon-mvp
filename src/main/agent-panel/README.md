@@ -15,6 +15,10 @@ off, the entry shows a notice that says so and links to where the person can cha
 | `agent-work.ts` | Pure over its dependencies: ends everything an agent is doing, for Stop and for the switch turned off, and remembers how it last ended |
 | `agent-entry.ts` | Whether the entry is offered at all, for the picker, the toolbar button and the shortcut |
 | `agent-panel.ts` | One panel per window: starts the host, creates the panel view, hands it to the side panel as a guest, ends it |
+| `folder-export.ts` | Pure over an injected file system: plans the files a save as a folder would write (the workspace's own path and size rules, again) and writes them inside the folder, overwriting nothing and following no link |
+| `folder-export-channel.ts` | What the built-in agent's panel may ask: to save its files as a folder. Answers the panel's main frame at its address only, plans before it asks the person for a folder, tallies the outcomes. No Electron import |
+| `folder-export-disk.ts` | Node's file system behind that slice |
+| `folder-exporter.ts` | The pieces on the real computer: the browser's folder picker and the rule a folder an app is handed is held to. Tied to Electron |
 | `install-agent-panel.ts` | The shell installer: seats the switch from the `ai.agent` setting and wires the pieces together |
 
 **What other code uses.** `AGENT_ENTRY` (the picker's entry id, `ai:agent`) and `onAgentOffered` for the toolbar button and
@@ -27,15 +31,16 @@ principal has in flight `closed` at the router (streams included), closes its pa
 session storage is kept, its process is not), then cancels once more for a call that was started while the host was ending.
 The next open starts a new host, so the agent starts fresh.
 
-**Tied to Electron, in `agent-panel.ts`.** It imports `session` from `electron` to give the panel view the host's session;
-`install-agent-panel.ts` is the shell installer that builds it. `agent-page.ts`, `agent-notices.ts`, `agent-work.ts` and
-`agent-entry.ts` import nothing from `electron` and run under plain vitest.
+**Tied to Electron, in `agent-panel.ts` and `folder-exporter.ts`.** `agent-panel.ts` imports `session` from `electron` to give the panel
+view the host's session; `folder-exporter.ts` imports the app and the folder picker; `install-agent-panel.ts` is the shell installer
+that builds them. `agent-page.ts`, `agent-notices.ts`, `agent-work.ts`, `agent-entry.ts`, `folder-export.ts`,
+`folder-export-channel.ts` and `folder-export-disk.ts` import nothing from `electron` and run under plain vitest.
 
 **What it depends on.** [`../integration-host/`](../integration-host/) (the host pool, `createPanelView`, `hostPartition`),
 [`../integrations/`](../integrations/) (the registry rows, the agent switch), [`../side-panel/`](../side-panel/) (the guest
 slot), [`../diagnostics/agent-hook.ts`](../diagnostics/agent-hook.ts) (where it states the agent for the bug report),
 [`../shell/`](../shell/) (the installer type, windows), [`../../loader/fetch/bundle.ts`](../../loader/fetch/bundle.ts) (the
-panel page's path inside the bundle). The router's `cancelCallsOf` reaches it as a function the installer passes in. `dataDeleted` is how the built-in agent's "Delete its data" ([`../builtin-agent/delete-data.ts`](../builtin-agent/delete-data.ts)) tells each window on the entry that what the agent kept is gone.
+panel page's path inside the bundle), [`../../builtin-agent/workspace/`](../../builtin-agent/workspace/) (its path, size and count rules, which a save as a folder applies again; not the agent's loop or its model), [`../../broker/policy/picker-blocklist.ts`](../../broker/policy/picker-blocklist.ts) (the folders a save is refused). The router's `cancelCallsOf` reaches it as a function the installer passes in. `dataDeleted` is how the built-in agent's "Delete its data" ([`../builtin-agent/delete-data.ts`](../builtin-agent/delete-data.ts)) tells each window on the entry that what the agent kept is gone.
 
 **What it must never import.** The renderer, or the agent loop and the model of the agent: this folder shows and ends an
 agent's page, and what the agent does inside it is the agent's own.
@@ -58,3 +63,15 @@ a second surface, so the frame is never left behind.
 
 **Stop shows a notice, it does not close the panel.** The person who pressed Stop is looking at the panel; the notice says
 the agent was stopped and offers to start it again, fresh.
+
+**Only the built-in agent's panel can save a folder.** The panel of an installed agent is given no preload at all: an agent a site
+offers keeps its files in its own storage, and writing to the person's computer is not a thing a third party's page asks the
+browser for. The built-in agent's bundle is pinned at the build, so the page that asks is one the browser vouches for; and even it
+cannot choose where: it hands over files, the browser asks the person for the folder, plans the files again as if the panel were not
+to be trusted, and writes them only inside that folder.
+
+**A save is planned, then asked for, then written, and each step can refuse.** The panel's press must still be fresh when the
+bridge is called (the bridge reads that where the page's script cannot change it), the files must be ones the workspace could hold
+(`planExport` applies its path, size and count rules), the folder must not be one an app could not be handed (the browser's own data,
+the home folder, a system folder), no file may already exist, and no folder on the way may be a link. A write that fails part-way
+removes what it wrote. The outcomes (saved, cancelled, refused, failed) are counted for a bug report and nothing else about the save is.
