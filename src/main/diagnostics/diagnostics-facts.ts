@@ -12,7 +12,7 @@ import type { NameChanges } from './name-change-hook.js'
 import type { ProblemNote } from './problem-notes.js'
 import { gpuDevicesOf, gpuFeaturesOf } from './gpu-reading.js'
 import { publishingStated, publishScanStated, swarmPublishingStated } from './publishing-stated.js'
-import type { SwarmPublishingReading } from './publishing-stated.js'
+import type { KeepingReading, SwarmPublishingReading } from './publishing-stated.js'
 import { webGpuState, x11VulkanReadingOf } from './webgpu-state.js'
 import type { AdapterReading, WebGpuReason, WebGpuStateName } from './webgpu-state.js'
 
@@ -128,6 +128,10 @@ export interface PublishingReading {
   readonly verdicts: Readonly<Record<string, number>>
   /** What the person answered to the sheet that asks for their yes, and the yes kept from before. */
   readonly sheet: Readonly<Record<string, number>>
+  /** Whether published sites are kept reachable and how the node's keys are kept: fixed words and counts. */
+  readonly keeping: KeepingReading
+  /** What a Delete did to the announces and lasting addresses of a site, by fixed word (`DELETE_WORDS` in `publishing-stated.ts`): counts only, never a key, a content id, a label or a name. */
+  readonly delete: Readonly<Record<string, number>>
 }
 
 /** One model connection, as a report states it: kinds, counts and fixed words, never a name, an address, a key or what was asked. */

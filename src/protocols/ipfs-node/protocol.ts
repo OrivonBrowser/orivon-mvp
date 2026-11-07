@@ -24,6 +24,9 @@ export const ROUTING_OPTION = 'routingMode'
 /** The request header carrying the key of the partition a read is made for: the node keeps its blocks under it. */
 export const PARTITION_HEADER = 'x-orivon-partition'
 
+/** The request header carrying the scope a site's IPNS keys are kept under: it does not change when cached data is cleared, which the partition's key does. */
+export const KEYS_HEADER = 'x-orivon-keys'
+
 /** The node's options for the person's choice of whether a lookup service may be asked. */
 export function routingOptions (lookupService: boolean): Readonly<Record<string, string>> {
   return { [ROUTING_OPTION]: lookupService ? 'auto' : 'light-dht' }

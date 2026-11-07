@@ -49,6 +49,8 @@ export interface PublishGateDeps {
   readonly ask: (sender: number | undefined, spec: QuestionSpec, signal: AbortSignal) => Promise<QuestionResult>
   readonly log?: (line: string) => void
   readonly now?: () => number
+  /** How many times a partition of `caller` has been retired, as a Delete of the site does: an answer given before that is asked for again. Zero without it. */
+  readonly retirementsOf?: (caller: string) => number
 }
 
 const EXCLUDE_LIMIT = 100
@@ -62,6 +64,7 @@ export function createPublishGate (deps: PublishGateDeps): PublishGate {
   const answers = new AnswerBook()
   const stats = new ScanStats(deps.log ?? ((line) => { console.log(line) }))
   const asking = new Map<string, Promise<PublishVerdict>>()
+  const retired = (caller: string): number => deps.retirementsOf?.(caller) ?? 0
 
   const unscanned = (reason: NotScanned): PublishVerdict => {
     stats.notScannedBecause(reason)
@@ -83,7 +86,7 @@ export function createPublishGate (deps: PublishGateDeps): PublishGate {
     if (signal.aborted) return unscanned('cancelled')
     if (holds === 'unavailable') return unscanned('unavailable')
     if (!holds) return unscanned('not-kept')
-    const remembered = answers.recall(caller, cid)
+    const remembered = answers.recall(caller, cid, retired(caller))
     if (remembered !== undefined) {
       stats.answered('remembered')
       return remembered.verdict
@@ -107,7 +110,7 @@ export function createPublishGate (deps: PublishGateDeps): PublishGate {
     const verdict: PublishVerdict = answer === 'publish'
       ? { ok: true, via: 'answered', warnings }
       : answer === 'exclude' ? { ok: false, answer: 'exclude', findings, exclude: pathsToExclude(findings) } : { ok: false, answer: 'ask-agent', findings }
-    answers.remember(caller, cid, answer, verdict)
+    answers.remember(caller, cid, answer, verdict, retired(caller))
     stats.answered(answer)
     return verdict
   }

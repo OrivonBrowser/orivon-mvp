@@ -5,7 +5,9 @@ import type { ContentAddress } from '../../broker/policy/pin.js'
 import { servedByVerifier } from '../../loader/fetch/verifier-origin.js'
 import type { RecordType } from '../../protocols/resolution/records.js'
 import { fetchPartyOf, TESTNETS_OFF_REASON } from '../../protocols/verifier-host/protocol.js'
-import type { EthRpcReply, GatherRecordType, HostLoadChoice, HostReplies, HostRequest, IpfsPublishOp, TunnelRoute } from '../../protocols/verifier-host/protocol.js'
+import type { EthRpcReply, GatherRecordType, HostLoadChoice, HostReplies, HostRequest, TunnelRoute } from '../../protocols/verifier-host/protocol.js'
+import { INTERNAL_PARTITION } from '../../protocols/verifier-host/keep-protocol.js'
+import type { IpfsForgetOp, IpfsPageOp, IpfsPublishing } from '../../protocols/verifier-host/keep-protocol.js'
 import type { LightClientNetwork } from '../../protocols/verifier-host/chain-params.js'
 import { mountCeilingMs } from '../../protocols/verifier-host/pace.js'
 import type { Profile } from '../route/site-partition.js'
@@ -46,7 +48,14 @@ export interface VerifierRequestInputs {
   readonly noteKept: (principal: string) => void
   /** Records that the principal's code is about to read Swarm content, so that Delete finds the chunks the host keeps for its partition. Throws when it cannot be recorded. */
   readonly noteRead?: (principal: string) => void
+  /** Records that the principal is about to ask the node for a key, so that a Delete finds the keys again after cached data is cleared. Throws when it cannot be recorded, and then no key is made. */
+  readonly noteKeyed?: (principal: string) => void
+  /** Records that the principal is about to ask the node to announce a root, so that a Delete knows to withdraw what it announced. Throws when it cannot be recorded. */
+  readonly noteAnnounced?: (principal: string) => void
 }
+
+/** The operations a page's call can send: nothing else reaches the node through `verifierIpfsPublish`, whatever its type was cast to. */
+const PAGE_OPS: ReadonlySet<string> = new Set<IpfsPageOp['op']>(['provide', 'unprovide', 'provided', 'key-create', 'keys', 'name-publish'])
 
 export interface VerifierRequests {
   requestHost: <K extends HostRequest['kind']>(request: Extract<HostRequest, { kind: K }>, timeoutMs: number) => Promise<HostReplies[K]>
@@ -60,8 +69,26 @@ export interface VerifierRequests {
   verifierIpfsImport: (principal: string, car: Uint8Array, deadlineMs: number, origin?: string, signal?: AbortSignal, webContentsId?: number) => Promise<HostReplies['ipfs-import']>
   verifierIpfsPin: (principal: string, cid: string, unpin: boolean, deadlineMs: number, origin?: string, signal?: AbortSignal, webContentsId?: number) => Promise<HostReplies['ipfs-pin']>
   verifierIpfsPins: (principal: string, deadlineMs: number, origin?: string, signal?: AbortSignal, webContentsId?: number) => Promise<HostReplies['ipfs-pins']>
-  /** Asks the IPFS node to announce a root `principal` keeps, stop announcing it, list what it announces, make or list its IPNS keys, or point a key's name at a root. */
-  verifierIpfsPublish: (principal: string, publish: IpfsPublishOp, deadlineMs: number, origin?: string, signal?: AbortSignal, webContentsId?: number) => Promise<HostReplies['ipfs-publish']>
+  /**
+   * Asks the IPFS node to announce a root `principal` keeps, stop announcing it, list what it announces, make or list its IPNS keys, or point a key's name at a root.
+   * A key is kept in the principal's key scope, which does not change when cached data is cleared or the site is deleted. The type leaves out the question of the
+   * node's own state (`verifierIpfsPublishing`), so nothing that asks on a page's behalf can put it.
+   */
+  verifierIpfsPublish: (principal: string, publish: IpfsPageOp, deadlineMs: number, origin?: string, signal?: AbortSignal, webContentsId?: number) => Promise<HostReplies['ipfs-publish']>
+  /**
+   * What a Delete asks of the node for a principal it forgets, in the partition of one profile at the generation it holds now (`undefined`: the shared one) and the key
+   * scope of that profile: what it announces, withdrawing a root, and listing and removing its keys. It starts the node, as any request does. It is main's alone: it
+   * makes no key, names none and announces nothing, and a page's call never reaches it.
+   */
+  verifierIpfsPublishIn: (principal: string, profile: Profile | undefined, publish: IpfsForgetOp, deadlineMs: number) => Promise<HostReplies['ipfs-publish']>
+  /**
+   * What the IPFS node says of its publishing: how its keys are kept and what it holds, in counts. It is for no principal and not reachable from a page. It starts no
+   * verifier host, and undefined is the answer when the host is not running or the node cannot say (it is off, is not a node that publishes, or answered something
+   * unexpected). It reaches the node as any request does, which asks main for the node, so ask only when the node is already running.
+   */
+  verifierIpfsPublishing: (deadlineMs: number, signal?: AbortSignal) => Promise<IpfsPublishing | undefined>
+  /** Starts the verifier host if it is not running and waits until it listens, for the one question no page is behind (the node's own state at launch); throws when it never started. */
+  verifierHostAwake: () => Promise<void>
   /** The pins of `principal` in its partition of `profile` (undefined: the shared one), whatever profile its site runs in now: what a forget reaches, which has no page to follow. */
   verifierIpfsPinsIn: (principal: string, profile: Profile | undefined, deadlineMs: number) => Promise<HostReplies['ipfs-pins']>
   /** Lets go of one pin in the same partition `verifierIpfsPinsIn` lists. */
@@ -88,6 +115,10 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
     const supervisor = inputs.supervisor()
     if (supervisor === undefined) throw new Error('the verifier has not started')
     return supervisor
+  }
+
+  async function verifierHostAwake (): Promise<void> {
+    await readySupervisor()
   }
 
   /** Asks the host, starting it if it is not running and waiting until it listens; throws when it never started. */
@@ -175,14 +206,17 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
     return await supervisor.request({ kind: 'dnslink-values', domain, ...routeForProfile(profileFor(origin)) }, deadlineMs, signal)
   }
 
-  /** What a request for a principal's code names besides the request itself: its partition, which is its own (in the profile of the origin it runs for, when it runs for one) and no website's, and that origin's route. */
-  async function forCode (principal: string, origin: string | undefined, webContentsId: number | undefined): Promise<{ readonly supervisor: HostSupervisor, readonly partition: string, readonly route: { readonly route?: TunnelRoute } }> {
+  /**
+   * What a request for a principal's code names besides the request itself: its partition, which is its own (in the profile of the origin it runs for, when it runs for one) and no website's, and that origin's route.
+   * `keys` is the same name at generation 0, which a Delete does not retire: the scope the principal's IPNS keys are kept under.
+   */
+  async function forCode (principal: string, origin: string | undefined, webContentsId: number | undefined): Promise<{ readonly supervisor: HostSupervisor, readonly partition: string, readonly keys: string, readonly route: { readonly route?: TunnelRoute } }> {
     // Named before the wait, together: a call keeps the partition and the route it had when it started, even if Delete retires the partition or the tab shows another tunnel meanwhile, so a read never leaves by a route its partition is not the profile of.
     const profile = origin === undefined ? undefined : profileFor(origin, webContentsId)
     const route = routeForProfile(profile)
     const partition = codePartition(principal, inputs.generationOf(principal, profile), profile)
     const supervisor = await readySupervisor()
-    return { supervisor, partition, route }
+    return { supervisor, partition, keys: codePartition(principal, 0, profile), route }
   }
 
   /** One file of IPFS content, every block checked, for the code of `principal` (running for `origin`, whose tunnel the read follows). A failure of the read is the reply; a host that is down or silent rejects. */
@@ -226,11 +260,34 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
     return await supervisor.request({ kind: 'ipfs-pin', cid, partition, ...(unpin && { unpin }), deadlineMs, ...route }, deadlineMs, signal)
   }
 
-  async function verifierIpfsPublish (principal: string, publish: IpfsPublishOp, deadlineMs: number, origin?: string, signal?: AbortSignal, webContentsId?: number): Promise<HostReplies['ipfs-publish']> {
+  async function verifierIpfsPublish (principal: string, publish: IpfsPageOp, deadlineMs: number, origin?: string, signal?: AbortSignal, webContentsId?: number): Promise<HostReplies['ipfs-publish']> {
+    // The type leaves out what is main's alone; this is the same rule for a caller that was cast, since a key is deleted only by a Delete.
+    if (!PAGE_OPS.has(publish.op)) throw new Error('that operation is not one a page can ask')
+    // A step up in a path is no name: a key made under either could not be removed by its label.
+    if (publish.op === 'key-create' && (publish.label === '.' || publish.label === '..')) throw new Error('that label cannot name a key')
     // An announce or a key is kept in the node under the principal's partition, so a Delete of the site reaches it as it reaches a pin.
     if (publish.op === 'provide' || publish.op === 'key-create') inputs.noteKept(principal)
-    const { supervisor, partition, route } = await forCode(principal, origin, webContentsId)
-    return await supervisor.request({ kind: 'ipfs-publish', partition, publish, deadlineMs, ...route }, deadlineMs, signal)
+    if (publish.op === 'provide') inputs.noteAnnounced?.(principal)
+    // Before the ask goes out, and the ask is not sent when this throws: a key that a Delete could not find again is never made.
+    if (publish.op === 'key-create') inputs.noteKeyed?.(principal)
+    const { supervisor, partition, keys, route } = await forCode(principal, origin, webContentsId)
+    return await supervisor.request({ kind: 'ipfs-publish', partition, keys, publish, deadlineMs, ...route }, deadlineMs, signal)
+  }
+
+  async function verifierIpfsPublishing (deadlineMs: number, signal?: AbortSignal): Promise<IpfsPublishing | undefined> {
+    try {
+      const supervisor = inputs.supervisor()
+      if (supervisor === undefined) return undefined
+      const reply = await supervisor.request({ kind: 'ipfs-publish', partition: INTERNAL_PARTITION, keys: INTERNAL_PARTITION, publish: { op: 'publishing' }, deadlineMs }, deadlineMs, signal)
+      return reply.ok && reply.published.op === 'publishing' ? reply.published : undefined
+    } catch {
+      return undefined
+    }
+  }
+
+  async function verifierIpfsPublishIn (principal: string, profile: Profile | undefined, publish: IpfsForgetOp, deadlineMs: number): Promise<HostReplies['ipfs-publish']> {
+    const { supervisor, partition } = await inProfile(principal, profile)
+    return await supervisor.request({ kind: 'ipfs-publish', partition, keys: codePartition(principal, 0, profile), publish, deadlineMs }, deadlineMs)
   }
 
   async function verifierIpfsPins (principal: string, deadlineMs: number, origin?: string, signal?: AbortSignal, webContentsId?: number): Promise<HostReplies['ipfs-pins']> {
@@ -266,5 +323,5 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
     return await supervisor.request({ kind: 'name-forget', host }, deadlineMs)
   }
 
-  return { requestHost, verifierContentAddress, verifierEthContentCid, verifierEthRpc, verifierNameRecords, verifierNameOwner, verifierDnslinkValues, verifierIpfsGet, verifierIpfsFolder, verifierIpfsAdd, verifierIpfsImport, verifierIpfsPin, verifierIpfsPins, verifierIpfsPinsIn, verifierIpfsPublish, verifierIpfsUnpinIn, verifierSwarmGet, verifierSwarmForget, verifierNameForget, verifierRecordFetch }
+  return { requestHost, verifierContentAddress, verifierEthContentCid, verifierEthRpc, verifierNameRecords, verifierNameOwner, verifierDnslinkValues, verifierIpfsGet, verifierIpfsFolder, verifierIpfsAdd, verifierIpfsImport, verifierIpfsPin, verifierIpfsPins, verifierIpfsPinsIn, verifierIpfsPublish, verifierIpfsPublishIn, verifierIpfsPublishing, verifierHostAwake, verifierIpfsUnpinIn, verifierSwarmGet, verifierSwarmForget, verifierNameForget, verifierRecordFetch }
 }

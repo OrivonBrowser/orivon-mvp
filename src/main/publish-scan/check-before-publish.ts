@@ -14,12 +14,17 @@ export type { Finding, FindingKind } from './types.js'
 let installed: PublishGate | undefined
 
 /** Builds the process's gate over `verifier`, in place of any built before. */
-export function installPublishGate (verifier: PublishGateDeps['verifier']): PublishGate {
-  const gate = createPublishGate({ verifier, ask: askInTab })
+export function installPublishGate (verifier: PublishGateDeps['verifier'], retirementsOf?: PublishGateDeps['retirementsOf']): PublishGate {
+  const gate = createPublishGate({ verifier, ask: askInTab, ...(retirementsOf !== undefined && { retirementsOf }) })
   installed = gate
   setPublishScanReader(() => gate.stats.reading())
   exposePublishGateForTests(gate)
   return gate
+}
+
+/** Forgets every answer the check's sheet was given, as clearing cached data does: they were for files the node no longer has. */
+export function forgetScanAnswers (): void {
+  installed?.answers.clear()
 }
 
 /** Scans the content `cid` that `caller` keeps and says whether the announce may go ahead, asking the person when something found blocks. */

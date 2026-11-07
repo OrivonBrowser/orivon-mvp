@@ -8,7 +8,7 @@ import { fail } from '../../broker/errors.js'
 import type { OrivonError } from '../../contracts/index.js'
 import { canonicalCid } from '../../protocols/ipfs/names.js'
 import { KEY_LABEL } from '../../protocols/verifier-host/keep-protocol.js'
-import type { IpfsKey, IpfsProvided, IpfsPublishOp, IpfsPublished } from '../../protocols/verifier-host/keep-protocol.js'
+import type { IpfsKey, IpfsProvided, IpfsPageOp, IpfsPublished } from '../../protocols/verifier-host/keep-protocol.js'
 import type { CodeFailure } from '../../protocols/verifier-host/protocol.js'
 import type { PreviewOpener } from '../preview/preview-ports.js'
 import type { GateContext, PublishVerdict } from '../publish-scan/gate.js'
@@ -21,6 +21,8 @@ import { YesBook } from './yes-book.js'
 
 /** What a page is told when nothing can be announced because the person has set no relay. */
 export const NO_RELAY_WORDS = 'publishing needs a relay: set one in Settings, under Web3'
+/** What the announcer says of a call it stopped because the person switched announcing off. A page is told only `unavailable`: the router fixes an error's words by its code. */
+export const PAUSED_WORDS = 'announcing is switched off: turn on Keep published sites announced in Settings, under Web3'
 /** How long the preview a sheet's link opens may take to open. */
 const PREVIEW_MS = 15_000
 /** The most paths a verdict names, and the longest path: what the standard declares. */
@@ -82,6 +84,10 @@ export interface AnnouncerDeps {
   readonly previews?: PreviewOpener | undefined
   /** Whether the person has set a relay the node publishes through. */
   readonly relaySet: () => boolean
+  /** Whether the person keeps published sites announced. Off, nothing is announced, named or listed as announced, and nothing the node keeps is forgotten. On when absent. */
+  readonly announcing?: () => boolean
+  /** Called after a call that changed what the node announces or names (an announce, a withdrawal, a key made, a name published), so the one that holds the node can ask it what it keeps. Never fails a call. */
+  readonly onChange?: () => void
   readonly stats: AnnounceStats
   /** Whether the sheet is asked; `ASK_BEFORE_ANNOUNCE` unless a test turns it off. */
   readonly askBeforeAnnounce?: boolean
@@ -149,13 +155,24 @@ export function createAnnouncer (deps: AnnouncerDeps): Announcer {
   /** Read at each call, so a test can turn the sheet off between two. */
   const askBefore = (): boolean => deps.askBeforeAnnounce ?? ASK_BEFORE_ANNOUNCE
   const retired = (caller: string): number => deps.retirementsOf?.(caller) ?? 0
+  const announcing = (): boolean => deps.announcing?.() ?? true
 
-  /** Throws `unavailable`, in words that name the missing relay, once the request is known to be well formed and before anything else is asked of anyone. */
-  function needRelay (): void {
-    if (!deps.relaySet()) stop('no-relay', 'unavailable', NO_RELAY_WORDS)
+  /** Tells whoever holds the node that what it keeps may have changed; what that one does with it is its own, never a reason to fail the call. */
+  function changed (): void {
+    try {
+      deps.onChange?.()
+    } catch (error) {
+      console.error('[ipfs-announce] telling the node\'s holder of a change failed:', error)
+    }
   }
 
-  async function ofNode (call: AnnounceCall, publish: IpfsPublishOp): Promise<IpfsPublished> {
+  /** Throws `unavailable`, in words that name the missing relay or the switch, once the request is known to be well formed and before anything else is asked of anyone. */
+  function needRelay (): void {
+    if (!deps.relaySet()) stop('no-relay', 'unavailable', NO_RELAY_WORDS)
+    if (!announcing()) stop('paused', 'unavailable', PAUSED_WORDS)
+  }
+
+  async function ofNode (call: AnnounceCall, publish: IpfsPageOp): Promise<IpfsPublished> {
     const reply = await deps.verifier.verifierIpfsPublish(call.caller, publish, call.ms, call.origin, call.signal, call.sender)
     return reply.ok ? reply.published : failedWith(reply.failure)
   }
@@ -260,6 +277,7 @@ export function createAnnouncer (deps: AnnouncerDeps): Announcer {
         const answer = await ofNode(call, { op: 'provide', cid })
         if (answer.op !== 'provide') return failedWith('unavailable')
         stats.announced('ok')
+        changed()
         return { verdict: 'ok', blocks: answer.blocks, bytes: answer.bytes }
       } catch (error) {
         stats.announced(outcomeOf(error))
@@ -275,6 +293,7 @@ export function createAnnouncer (deps: AnnouncerDeps): Announcer {
         yes.forget(call.caller, cid)
         if (reply.ok) {
           stats.withdrew('withdrawn')
+          changed()
           return true
         }
         if (reply.failure === 'not-found') {
@@ -293,8 +312,8 @@ export function createAnnouncer (deps: AnnouncerDeps): Announcer {
         const pins = await deps.verifier.verifierIpfsPins(call.caller, call.ms, call.origin, call.signal, call.sender)
         if (!pins.ok) return failedWith(pins.failure)
         const roots = pins.pins.map((pin) => pin.cid).slice(0, MAX_LISTED_SITES)
-        // With no relay the node announces nothing and has no routes to ask: every root is held here and that is all.
-        const asked = deps.relaySet()
+        // With no relay, or with announcing switched off, the node announces nothing and has no routes to ask: every root is held here and that is all.
+        const asked = deps.relaySet() && announcing()
         const announced = asked ? await providedBy(call) : { provided: [], reachable: false }
         const keys = asked ? await keysOf(call) : []
         const sites = roots.map((cid): PublishedSite => {
@@ -329,6 +348,7 @@ export function createAnnouncer (deps: AnnouncerDeps): Announcer {
         const answer = await ofNode(call, { op: 'key-create', label })
         if (answer.op !== 'key-create') return failedWith('unavailable')
         stats.keyed('made')
+        changed()
         return { label: answer.label, name: answer.name }
       } catch (error) {
         stats.keyed(outcomeOf(error))
@@ -356,6 +376,7 @@ export function createAnnouncer (deps: AnnouncerDeps): Announcer {
         const answer = await ofNode(call, { op: 'name-publish', label, cid })
         if (answer.op !== 'name-publish') return failedWith('unavailable')
         stats.named('ok')
+        changed()
         return { verdict: 'ok', name: answer.name, sequence: answer.sequence, peers: answer.peers }
       } catch (error) {
         stats.named(outcomeOf(error))
