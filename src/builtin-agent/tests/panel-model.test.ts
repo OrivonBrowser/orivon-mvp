@@ -156,6 +156,18 @@ describe('what the built-in agent panel shows of a task', () => {
     expect(latestTask(ended)?.state).toBe('done')
   })
 
+  it('draws a card at once for a task the person has added words to, so the words are seen waiting', () => {
+    const state = run([{ kind: 'sent' }, host({ type: 'conversation', conversation: withTask(taskOf('running', [])), streaming: '' })])
+    expect(shownItems(state).map((item) => item.kind)).toEqual(['message'])
+    expect(shownItems(reduce(state, { kind: 'steered' })).map((item) => item.kind)).toEqual(['message', 'task'])
+  })
+
+  it('does not say it waits for the model while the task is paused between steps', () => {
+    const running = run([{ kind: 'sent' }, host({ type: 'conversation', conversation: withTask(taskOf('running', [call('a')])), streaming: '' })])
+    expect(waiting(running)).toBe(true)
+    expect(waiting(run([host({ type: 'conversation', conversation: withTask(taskOf('paused', [call('a')])), streaming: '' })], running))).toBe(false)
+  })
+
   it('counts the words the person added until a step has read them', () => {
     let state = run([{ kind: 'sent' }, host({ type: 'conversation', conversation: withTask(taskOf('running', [call('a')])), streaming: '' }), { kind: 'steered' }])
     const unread = (): number | null => { const card = shownItems(state).find((item) => item.kind === 'task'); return card?.kind === 'task' ? card.task.unread : null }

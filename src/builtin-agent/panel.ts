@@ -129,7 +129,7 @@ function render (): void {
   view.pause.hidden = control !== 'running'
   view.resume.hidden = control !== 'paused'
   view.stop.hidden = !state.busy
-  view.field.placeholder = state.busy ? 'Add words for the agent to read at its next step' : 'Write a message'
+  view.field.placeholder = state.busy ? 'Add words for the next step' : 'Write a message'
   view.field.disabled = !state.connected
   drawMessages()
   drawList()

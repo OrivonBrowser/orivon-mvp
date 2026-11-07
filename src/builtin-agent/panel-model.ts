@@ -83,8 +83,8 @@ export function shownMessages (state: PanelState): readonly Shown[] {
   return state.streaming !== null && state.streaming.id === state.current?.id ? [...kept, { role: 'assistant', text: state.streaming.text, live: true, cut: false }] : kept
 }
 
-/** Whether the person has sent a message that no answer has come for yet, and nothing has been written. */
-export const waiting = (state: PanelState): boolean => state.busy && state.streaming === null
+/** Whether the agent is waiting for the AI model: a task is under way, nothing is being written, and it is not paused between steps. */
+export const waiting = (state: PanelState): boolean => state.busy && state.streaming === null && latestTask(state)?.state !== 'paused'
 
 const kib = (bytes: number): string => bytes < 1024 ? `${String(bytes)} B` : `${(bytes / 1024).toFixed(bytes < 10 * 1024 ? 1 : 0)} KiB`
 
@@ -143,7 +143,7 @@ export function taskHeading (task: StoredTask): string {
 
 const hasCalls = (step: StoredStep): boolean => step.kind === 'model' && step.calls.length > 0
 
-/** Whether a task is worth a card: a plain answer to a message needs none, and the answer itself says if it was stopped. */
+/** Whether a task is worth a card: a plain answer to a message needs none, and the answer itself says if it was stopped. A task the person has added words to gets one at once, to show them waiting. */
 export function worthShowing (task: StoredTask): boolean {
   return task.steps.length >= 2 || task.steps.some((step) => step.kind === 'steer' || hasCalls(step)) ||
     task.state === 'paused' || task.state === 'step-limit' || task.state === 'token-limit' || task.interrupted === true
@@ -170,6 +170,6 @@ export function shownItems (state: PanelState): readonly ShownItem[] {
   const tasks = state.current?.tasks ?? []
   return messages.flatMap((message, index): ShownItem[] => [
     { kind: 'message', message },
-    ...tasks.filter((task) => task.after === index && worthShowing(task)).map((task): ShownItem => ({ kind: 'task', task: shownTask(task, task === tasks.at(-1) ? state.steered : 0) }))
+    ...tasks.filter((task) => task.after === index && (worthShowing(task) || (task === tasks.at(-1) && state.steered > 0 && isOpen(task.state)))).map((task): ShownItem => ({ kind: 'task', task: shownTask(task, task === tasks.at(-1) ? state.steered : 0) }))
   ])
 }

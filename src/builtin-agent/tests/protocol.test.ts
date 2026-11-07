@@ -64,6 +64,10 @@ describe('what the two pages of the built-in agent say to each other', () => {
       expect(parsed({ ...conversation, tasks: undefined })).not.toBeNull()
     })
 
+    it('is read in each of the seven states a task can be in', () => {
+      for (const state of ['running', 'paused', 'done', 'stopped', 'step-limit', 'token-limit', 'failed']) expect(parsed({ ...conversation, tasks: [{ ...task, state }] }), state).not.toBeNull()
+    })
+
     it('is refused when a task, a step or a call is of the wrong shape, or a state is not one of the seven', () => {
       expect(parsed({ ...conversation, tasks: [{ ...task, state: 'sleeping' }] })).toBeNull()
       expect(parsed({ ...conversation, tasks: [{ ...task, steps: [{ kind: 'think', text: 'x' }] }] })).toBeNull()

@@ -26,7 +26,7 @@ export const PANEL_PAGE = `<!doctype html>
   <p id="notice" class="notice" role="status" hidden></p>
   <p id="error" class="notice error" role="alert" hidden></p>
   <section id="chat">
-    <p id="empty" class="hint">Write a message. The agent asks the AI model you connected and answers here. It can work a task in steps, within a limit; you can stop it, pause it or add words while it works. It cannot open pages or act for you.</p>
+    <p id="empty" class="hint">Write a message. The agent asks the AI model you connected and answers here. It cannot open pages or act for you.</p>
     <ol id="messages" aria-live="polite"></ol>
     <form id="form">
       <textarea id="field" rows="3" aria-label="Your message" placeholder="Write a message"></textarea>
