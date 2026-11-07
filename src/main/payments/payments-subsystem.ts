@@ -370,7 +370,7 @@ export const paymentsSubsystem: Subsystem = {
 
 /** The rules as the Integrations page reaches them: the services are read at each call, because the page starts before they do. */
 export const livePaymentRules: PaymentRulesSettings = {
-  unread: () => started?.ruleSettings.unread() ?? { whole: false, canSetAside: false, aside: [], kept: { ethereum: 0, 'bitcoin-onchain': 0, lightning: 0 } },
+  unread: () => started?.ruleSettings.unread() ?? { whole: false, canSetAside: false, copied: false, aside: [], kept: { ethereum: 0, 'bitcoin-onchain': 0, lightning: 0 } },
   rules: () => started?.ruleSettings.rules() ?? NO_RULES,
   shielding: () => started?.ruleSettings.shielding() ?? [],
   set: (paymentType, kind, rule, replacing) => started?.ruleSettings.set(paymentType, kind, rule, replacing) ?? 'not-saved',

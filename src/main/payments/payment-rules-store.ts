@@ -59,6 +59,8 @@ export interface RulesDoubt {
   readonly whole: boolean
   /** The file is one this version does not read, or has a member beside its rules that it does not know: the person may set it aside. */
   readonly canSetAside: boolean
+  /** A copy of this file was made beside it, so the file can be put back over it: the copies in `aside` may be of other files only. */
+  readonly copied: boolean
   /** The copies of the file kept beside it, read from the folder when asked. */
   readonly aside: readonly string[]
 }
@@ -240,13 +242,13 @@ export function createPaymentRulesStore (options: PaymentRulesStoreOptions): Pay
   let rest: ReadonlyMap<string, string> = new Map()
   let top = ''
   /** Set when the file is there and this version cannot use it: `foreign` is a file the person may set aside. */
-  let blocked: { readonly why: string, readonly foreign: boolean } | undefined
+  let blocked: { readonly why: string, readonly foreign: boolean, readonly copied: boolean } | undefined
   /** The copies beside the file: the ones made when it was read and could not be used, and the one the person's set-aside moved. */
   const copies = (): string[] => path === null ? [] : oldestFirst(dirname(path), [...corruptCopiesOf(path).map((copy) => basename(copy)), ...asideCopiesOf(dirname(path), RULES_ASIDE_PREFIX)])
 
   /** The file stays where it is and every type holds the opaque rule. `lost` is a file that could be neither read nor copied: the run remembers it, also once the file is mended. */
   const block = (why: string, cause: Cause, foreign: boolean, copied: boolean, lost: boolean): void => {
-    blocked = { why, foreign }
+    blocked = { why, foreign, copied }
     if (lost && path !== null) markStoredFileBlocked(path)
     log(`[payments] ${why}`)
     note(blockedWords(cause, copied, foreign), 'blocked')
@@ -364,7 +366,7 @@ export function createPaymentRulesStore (options: PaymentRulesStoreOptions): Pay
       const held = copyOf(lists)
       return { ethereum: withDoubt('ethereum', held.ethereum), 'bitcoin-onchain': withDoubt('bitcoin-onchain', held['bitcoin-onchain']), lightning: withDoubt('lightning', held.lightning) }
     },
-    unread: () => ({ whole: whole(), canSetAside: canMove(), aside: copies(), kept: { ethereum: unreadIn('ethereum'), 'bitcoin-onchain': unreadIn('bitcoin-onchain'), lightning: unreadIn('lightning') } }),
+    unread: () => ({ whole: whole(), canSetAside: canMove(), copied: blocked?.copied === true, aside: copies(), kept: { ethereum: unreadIn('ethereum'), 'bitcoin-onchain': unreadIn('bitcoin-onchain'), lightning: unreadIn('lightning') } }),
     replaces,
     set (paymentType, kind, rule, replacing = false) {
       if (!PAYMENT_TYPES.includes(paymentType) || !SETTABLE_RULE_KINDS.includes(kind)) return 'invalid'

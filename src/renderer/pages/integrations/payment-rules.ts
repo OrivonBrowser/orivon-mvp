@@ -35,6 +35,8 @@ export interface UnreadRules {
   readonly whole: boolean
   /** The file is one this version does not read, which the person may set aside: main asks the question that does it. */
   readonly canSetAside: boolean
+  /** A copy of this file was made beside it: the copies in `aside` may be of other files only, which say nothing of this one. */
+  readonly copied: boolean
   /** The copies of the file kept beside it. */
   readonly aside: readonly string[]
   readonly kept: Readonly<Record<PaymentType, number>>
@@ -55,7 +57,7 @@ export function unreadWords (unread: UnreadRules | undefined, type: PaymentType)
 /** What the Rules part says of a file this version does not read, and of the copies kept of one: they stay where they are, and no version reads a copy there. */
 export function fileWords (unread: UnreadRules | undefined): string | undefined {
   if (unread === undefined) return undefined
-  if (unread.canSetAside && unread.aside.length === 0) return 'The file of your payment rules holds something this version does not read (a newer version of Orivon may have written it). It stays where it is, and every route is treated as breaking a rule. A newer version can read it; or set it aside here to go on with no rules. Setting it aside moves it to a name of its own beside it, and the rules in it stop applying here.'
+  if (unread.canSetAside && !unread.copied) return 'The file of your payment rules holds something this version does not read (a newer version of Orivon may have written it). It stays where it is, and every route is treated as breaking a rule. A newer version can read it; or set it aside here to go on with no rules. Setting it aside moves it to a name of its own beside it, and the rules in it stop applying here.'
   if (unread.canSetAside) return 'The file of your payment rules is not one this version reads (a newer version of Orivon may have written it). It stays where it is, with a copy beside it, and every route is treated as breaking a rule. A newer version can read it; or set it aside here to go on with no rules. Setting it aside moves it onto its copy, or to a name of its own, beside it, and the rules in it stop applying here.'
   if (unread.aside.length === 0) return undefined
   const latest = unread.aside[unread.aside.length - 1] ?? ''
