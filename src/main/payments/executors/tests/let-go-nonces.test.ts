@@ -86,11 +86,22 @@ describe('a direct payment after a transaction was let go', () => {
     expect(nonces.holdOn(state.txid)).toBeUndefined()
   })
 
-  it('is not dropped when the count is past its nonce because a block has it, even if its receipt is not read yet', async () => {
+  it('is paid and not dropped when a block has it and the count is past its nonce', async () => {
     const { plain, executor, sent, state } = await letGoLeg()
     plain.eth.world.count = 7
     plain.eth.world.receipts.set(state.txid, { receipt: receiptOf(state.txid, 1), verified: true })
     expect(await executor.advance(sent, plain.signal)).toMatchObject({ phase: 'done' })
+  })
+
+  it('is not dropped when the receipt read at the step failed and a second read, made before it would be dropped, shows the transaction', async () => {
+    const { plain, executor, sent, state } = await letGoLeg()
+    plain.eth.world.count = 7
+    plain.eth.world.receipts.set(state.txid, { receipt: receiptOf(state.txid, 1), verified: true })
+    const read = plain.eth.port.receipt
+    let reads = 0
+    plain.eth.port.receipt = async (...asked) => { reads += 1; if (reads === 1) throw new PortError('unavailable'); return await read(...asked) }
+    expect(await executor.advance(sent, plain.signal)).toMatchObject({ phase: 'broadcast' })
+    expect(reads).toBe(2)
   })
 })
 
