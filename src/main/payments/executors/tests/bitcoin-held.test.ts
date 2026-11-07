@@ -409,7 +409,7 @@ describe('an earlier transaction of this wallet that a node names as the spender
     const replacement = await pay(r, executor, AMOUNT + 50_000n)
     r.btc.world.confirmations.set(replacement.txid, 0)
     const shown = await executor.advance(replacement, r.signal)
-    executor.release?.(state)
+    executor.release?.(state, true)
     r.btc.world.confirmations.delete(shown.txid)
     r.btc.world.sendError = new PortError('rejected')
     r.btc.world.outspends.set(COIN, { spent: true, txid: state.txid, confirmations: SUPERSEDED_CONFIRMATIONS })

@@ -49,6 +49,20 @@ describe('a transaction the person let go while it waited behind a missing nonce
     expect(ledger.holdOn('0xbb')).toEqual({ letGo: 8 })
   })
 
+  it('is told apart when it is first in line, with nothing of the address ahead of it, from when other transactions are taken ahead of it', () => {
+    const { ledger } = stuck()
+    ledger.letGo('0xbb')
+    ledger.behind('k', 7, undefined, false)
+    expect(ledger.holdOn('0xbb')).toEqual({ letGo: 5, taken: true })
+    ledger.behind('k', 7, undefined, true)
+    expect(ledger.holdOn('0xbb')).toEqual({ letGo: 5, taken: true, first: true })
+    ledger.behind('k', 7, undefined)
+    expect(ledger.holdOn('0xbb')).toEqual({ letGo: 5, taken: true })
+    ledger.behind('k', 7, undefined, true)
+    ledger.behind('k', 7, 6)
+    expect(ledger.holdOn('0xbb')).toEqual({ letGo: 6 })
+  })
+
   it('names the nonces it may still be mined at, its own first and then those of its leg signed before it, and none when it was not let go', () => {
     const { ledger } = stuck()
     expect(ledger.letGoNonces('0xbb')).toEqual([])

@@ -1,6 +1,6 @@
 // What the runner does when a press of Dismiss and a let-go of the address meet on one payment. A press on a payment that is stuck behind a missing number belongs to the
-// let-go (the first press shows what it does, the second is acted on after the leg's next step) and is never a Dismiss of the payment; a Dismiss that is taken drops the
-// payment with its driver, and a step of it that was in flight is let go again, so that nothing is let go of the address afterwards for a payment that is gone.
+// let-go (it is acted on after the leg's next step) and is never a Dismiss of the payment; a Dismiss that is taken drops the payment with its driver, and a step of it that was
+// in flight is let go again, so that nothing is let go of the address afterwards for a payment that is gone.
 import { describe, expect, it } from 'vitest'
 import type { LegState } from '../executors/executor.js'
 import type { HoldNote, NonceLedger } from '../executors/nonce-ledger.js'
@@ -32,7 +32,7 @@ function pending () {
 }
 
 describe('a send that was tried, that no node shows, and whose payment is stuck behind a missing number', () => {
-  it('is let go of its address by two presses and followed on, never dismissed: the first press is the let-go\'s, and the payment, its send and its site stay as they were', async () => {
+  it('is let go of its address by a press and followed on, never dismissed: the press is the let-go\'s, and the payment, its send and its site stay as they were', async () => {
     const { holds, letGone } = ledger(new Map([[TXID, { missing: 4 }]]))
     const step = pending()
     const run = launch([live()], {}, { holds, delay })
@@ -40,8 +40,7 @@ describe('a send that was tried, that no node shows, and whose payment is stuck 
     run.runner.resume()
     await step.reached
     expect(run.runner.dismiss(ID)).toBe(true)
-    expect(run.runner.view().items[0]).toMatchObject({ status: 'active', now: expect.stringContaining('Press Dismiss again') })
-    expect(run.runner.dismiss(ID)).toBe(true)
+    expect(run.runner.view().items[0]).toMatchObject({ status: 'active', actions: ['dismiss'] })
     expect(run.executor.released).toEqual([])
     expect(run.file().payments).toHaveLength(1)
     expect(letGone).toEqual([])
@@ -53,7 +52,7 @@ describe('a send that was tried, that no node shows, and whose payment is stuck 
     run.runner.stop()
   })
 
-  it('is dropped by a Dismiss that is taken while the second press waits for the step in flight: the step is let go again when it answers, and the address is not let go of for a payment that is gone', async () => {
+  it('is dropped by a Dismiss that is taken while the let-go waits for the step in flight: the step is let go again when it answers, and the address is not let go of for a payment that is gone', async () => {
     const notes = new Map<string, HoldNote>([[TXID, { missing: 4 }]])
     const { holds, letGone } = ledger(notes)
     const step = pending()
@@ -61,7 +60,6 @@ describe('a send that was tried, that no node shows, and whose payment is stuck 
     run.executor.advance = async (state) => { run.executor.advanced.push(state); step.reach(); await step.answer; return { ...state, phase: 'broadcast', broadcastAt: NOW + 1 } }
     run.runner.resume()
     await step.reached
-    run.runner.dismiss(ID)
     run.runner.dismiss(ID)
     // The number it waited behind is taken meanwhile, so the next press is a Dismiss of a send that was tried.
     notes.delete(TXID)

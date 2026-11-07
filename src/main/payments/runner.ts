@@ -478,7 +478,7 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
   return {
     begin,
     resume,
-    view: () => paymentsViewOf(payments, { parked, accounts: refundAccounts, waiting: addressWaits, armed: giveUps.armed, feeWaits, now: deps.now(), ...deps.holds === undefined ? {} : { holds: deps.holds }, ...files.view(payments) }),
+    view: () => paymentsViewOf(payments, { parked, accounts: refundAccounts, waiting: addressWaits, feeWaits, now: deps.now(), ...deps.holds === undefined ? {} : { holds: deps.holds }, ...files.view(payments) }),
     askAgain (id) {
       if (inert || !parked.has(id) || drivers.has(id) || find(id) === undefined) return false
       start(id)

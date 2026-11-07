@@ -124,6 +124,18 @@ describe('a direct payment after a transaction was let go', () => {
     expect(nonces.holdOn(state.txid)).toMatchObject({ letGo: 5 })
   })
 
+  it('is told as first in line once the count has reached its nonce, and not while another transaction is tracked at the number the count stands at', async () => {
+    const { plain, nonces, executor, sent, state } = await letGoLeg()
+    plain.eth.world.known.add(state.txid)
+    nonces.hold(KEY, 5, nonces.now() + 86_400_000, { txid: LET_GO })
+    plain.eth.world.count = 5
+    await executor.advance(sent, plain.signal)
+    expect(nonces.holdOn(state.txid)).toEqual({ letGo: 5, taken: true })
+    plain.eth.world.count = 6
+    await executor.advance(sent, plain.signal)
+    expect(nonces.holdOn(state.txid)).toEqual({ letGo: 5, taken: true, first: true })
+  })
+
   it('lets a payment signed behind it get its gap note, and so its Dismiss, once it has ended as dropped', async () => {
     const { plain, nonces, executor, sent, state } = await letGoLeg()
     // Another payment took the missing 5 and was mined; the person pays again and the new payment is signed behind the transaction let go.
@@ -219,6 +231,22 @@ describe('a THORChain deposit after a transaction was let go', () => {
     nonces.letGo(state.txid, undefined, [6])
     const next = await executor.start(await r.confirm(USDC_DEPOSIT, BTC_DESTINATION), r.signal) as ThorchainState
     expect([next.swap.approval?.nonce, next.nonce]).toEqual([5, 8])
+  })
+
+  it('ends a deposit let go with its allowance as first in line once the count has reached the allowance\'s nonce, with the deposit\'s own nonce still ahead', async () => {
+    const r = thorRig()
+    const nonces = createNonceLedger(() => r.clock.now)
+    const executor = r.executor(nonces)
+    nonces.take(KEY, 5)
+    const state = await executor.start(await r.confirm(USDC_DEPOSIT, BTC_DESTINATION), r.signal) as ThorchainState
+    const sent = await executor.advance(state, r.signal)
+    r.clock.now += GAP_AFTER_MS
+    await executor.advance(sent, r.signal)
+    nonces.letGo(state.txid, undefined, [6])
+    r.eth.world.known.add(state.txid)
+    r.eth.world.count = 6
+    await executor.advance(sent, r.signal)
+    expect(nonces.holdOn(state.txid)).toMatchObject({ taken: true, first: true })
   })
 
   it('ends a deposit let go with its allowance as dropped once the count has reached the allowance\'s nonce, and the next token deposit takes the allowance\'s place again', async () => {

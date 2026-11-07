@@ -201,7 +201,15 @@ describe('a payment begun while an earlier send from the same address is unresol
     const again = await executor.advance({ ...state, phase: 'signed' }, r.signal)
     expect(again.phase).toBe('signed')
     expect(spentBy(await second(r, executor))).toEqual(spentBy(state))
+    executor.release?.(state, true)
+    expect(spentBy(await second(r, executor))).toEqual([`${fundedCoin(2).txid}:0`])
+  })
+
+  it('keeps the coin of a send that was tried when the runner lets it go for a reason other than a dismissal, and lets it go when the person dismissed it', async () => {
+    const { r, executor, state } = await held()
     executor.release?.(state)
+    expect(spentBy(await second(r, executor))).toEqual(spentBy(state))
+    executor.release?.(state, true)
     expect(spentBy(await second(r, executor))).toEqual([`${fundedCoin(2).txid}:0`])
   })
 
@@ -234,7 +242,7 @@ describe('a payment begun while an earlier send from the same address is unresol
     expect(spentBy(await second(r, restarted))).toEqual([`${fundedCoin(2).txid}:0`])
     restarted.adopt(given)
     expect(spentBy(await second(r, restarted))).toEqual(spentBy(state))
-    restarted.release?.(given)
+    restarted.release?.(given, true)
     expect(spentBy(await second(r, restarted))).toEqual([`${fundedCoin(2).txid}:0`])
   })
 })

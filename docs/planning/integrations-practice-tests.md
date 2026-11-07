@@ -7100,3 +7100,17 @@ PT-FX-91-7  A payment let go whose missing number another payment filled, and th
   Evidence:  A screenshot of both cards at steps 2 and 3 and the node's count and pool
   Status:    open
 ````
+### FX-93b A Dismiss that lets go of an address is never made by a double-click, and a watch read that outlasts a Dismiss says what it found
+
+````
+PT-FX-93b-1  A double-click on Dismiss of a stuck payment, or of an ended payment that holds an earlier step, lets go of nothing until the words of what it does have been read, on Windows and macOS
+  Added:     2026-11-07, FX-93b, branch wip/int-FX-93b
+  Check:     That the Dismiss of a payment stuck behind a missing transaction and the Dismiss of an ended payment whose earlier transaction no block has shown both ask for two presses with the words of what they do between them; that a double-click, or any number of presses inside the gap after the first, lets go of nothing; that a second press more than ten seconds after the first lets go of nothing; and that a second press in time does what the words said
+  Why here:  The unit tests press through a fake panel and a clock they move. Only the real popover shows that a double-click on the real button reaches main as two commands inside the gap, that the words appear between the presses and fit the popover, and that a real chain keeps the address held until the second press
+  Setup:     The setup of PT-FX-91-5 for the stuck payment (automine off, a payment of Ether sent behind a transaction dropped from the node's pool with anvil_dropTransaction, ten minutes passed), and the setup of PT-FX-91-4 for the ended payment that holds an allowance
+  Steps:     1. On the stuck payment, double-click Dismiss and read the card and the node. 2. Press Dismiss once, read the card, wait a second, press it again and read the card. 3. Press Dismiss once and press it again after ten seconds. 4. On the ended payment that holds an allowance, repeat steps 1 to 3, and ask for a payment of Ether after the second press
+  Expected:  Step 1: the button reads that a second press is asked for, the card shows the words of what Dismiss does (for the stuck payment: that it lets go of the address, that Orivon goes on following the payment, and that paying the site again may pay twice; for the ended payment: that it stops the wait, that Orivon no longer follows it, and that it may still be mined), and nothing is let go. Step 2: the second press lets go as the words said. Step 3: the card reads Dismiss again and nothing is let go. Step 4: the same for the ended payment, and the payment of Ether asked after the second press is signed without waiting for the allowance
+  Failure:   The address let go at step 1: main does not keep the presses apart for this card. No words between the presses: the card carries no risk. A payment of Ether that still waits after the second press at step 4: the hold was not let go
+  Evidence:  A screenshot of both cards before the first press, between the presses and after the second press, on each system
+  Status:    open
+````

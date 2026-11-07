@@ -97,7 +97,7 @@ export async function watchGap (deps: HeldStep, state: LegState, signal: AbortSi
   const count = await deps.eth.transactionCount(state.from, signal).catch((): undefined => undefined)
   if (count === undefined) return
   const key = keyOfLeg(state)
-  deps.nonces.behind(key, state.nonce, count < state.nonce && !also.includes(count) && !deps.nonces.heldAt(key, count) ? count : undefined)
+  deps.nonces.behind(key, state.nonce, count < state.nonce && !also.includes(count) && !deps.nonces.heldAt(key, count) ? count : undefined, count >= Math.min(state.nonce, ...also))
 }
 
 /** What a step of an Ethereum leg needs of its executor besides the ledger: the clock the legs' times are in, and the chain's count. */
