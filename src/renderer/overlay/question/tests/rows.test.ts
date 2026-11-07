@@ -35,6 +35,18 @@ describe('scoreBadge: the asker\'s Web3 Score beside the origin', () => {
     expect(words?.textContent).toBe('L4 · Attila')
   })
 
+  it('draws the qualifier of a provider that names itself as a node of its own, so a line that wraps never breaks it', () => {
+    const [, words] = kids({ level: 4, by: 'Orivon Labs (as it names itself)' })
+    expect(words?.textContent).toBe('L4 \u00b7 Orivon Labs (as it names itself)')
+    expect(words?.kids.map((kid) => kid.textContent)).toEqual(['L4 \u00b7 Orivon Labs ', '(as it names itself)'])
+    expect(words?.kids[1]?.className).toBe('provider-qualifier')
+  })
+
+  it('draws a name that is nobody else\'s as one run of text', () => {
+    const [, words] = kids({ level: 4, by: 'Attila' })
+    expect(words?.kids.map((kid) => kid.textContent)).toEqual(['L4 \u00b7 Attila'])
+  })
+
   it('draws the mark its row in Settings wears for an integration asker, and nothing else', () => {
     const [mark, ...rest] = kids({ level: 4, by: 'Attila', integration: { level: 4, by: 'Attila' } })
     expect(rest).toEqual([])

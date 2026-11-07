@@ -39,6 +39,25 @@ describe('the provider of an asker that names itself like the browser', () => {
   })
 })
 
+describe('the provider of an asker whose name is padded', () => {
+  const padded = `Attila${' '.repeat(60)}Evil Labs`
+  const asked = (provider: string): ReturnType<typeof cleanConfirmSpec> => cleanConfirmSpec({ ...SPEC, asker: { kind: 'site', origin: 'https://a.eth', scoreLevel: 4, provider }, operationScore: { level: 3, provider } })
+
+  it('counts a run of white space as one space, so the words after the padding are shown in the badge and in the operation', () => {
+    const cleaned = asked(padded)
+    expect(cleaned.asker.kind === 'site' ? cleaned.asker.provider : undefined).toBe('Attila Evil Labs')
+    expect(cleaned.operationScore).toEqual({ level: 3, provider: 'Attila Evil Labs' })
+  })
+
+  it('keeps a qualified name of the widest letters whole, since only the characters it holds are counted', () => {
+    const provider = providerNameShown(`Orivon ${'\u2015'.repeat(32)}`, [])
+    const cleaned = asked(provider)
+    expect(provider.endsWith(QUALIFIER)).toBe(true)
+    expect(cleaned.asker.kind === 'site' ? cleaned.asker.provider : undefined).toBe(provider)
+    expect(cleaned.operationScore).toEqual({ level: 3, provider })
+  })
+})
+
 describe('the asker\'s look', () => {
   const style = { id: 'audited', label: 'Audited', tone: '#2563eb', ink: { light: '#1e3a8a', dark: '#bfdbfe' }, icon: undefined, note: undefined }
   const look = { by: 'Attila', level: 4 as const, graded: undefined, added: style }

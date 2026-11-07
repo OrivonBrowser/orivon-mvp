@@ -1,7 +1,8 @@
 // The words the surfaces use for what several Web3 Score providers say of one page (docs/architecture/web3-score-provider.md
 // section Several providers): the header of the site info popover, the shield's tooltip. Pure, over the mix
 // (`score-mix.ts`); the Web3 Score page draws the providers one by one and needs no words from here.
-import { QUALIFIER, QUALIFIER_SHORT } from './provider-name.js'
+import { TORN_SPELLING } from '../standards/decoders/hidden-characters.js'
+import { providerLine, QUALIFIER, QUALIFIER_SHORT } from './provider-name.js'
 import type { Mix } from './score-mix.js'
 
 /** The longest provider name the popover's header spells out: its room is a 380 px popup. */
@@ -13,17 +14,19 @@ const TOOLTIP_NAME_CHARS = 40
 const MIN_QUALIFIED_NAME_CHARS = 8
 
 /**
- * `name` cut to `max` characters, the cut mark counted. Counts characters, not code units. A name that carries the qualifier of
- * `providerNameShown` keeps it: only the name before it is cut, and the qualifier is spelled short where `max` is small.
+ * `name` as one line (`providerLine`) cut to `max` characters, the cut mark counted. Counts characters, not code units. A hidden character is
+ * spelled before the cut, so padding made of one never reaches it, and a cut never ends inside a spelling (`\u{28`), which would read as another character. A
+ * name that carries the qualifier of `providerNameShown` keeps it: only the name before it is cut, and the qualifier is spelled short where `max` is small.
  */
 export function shortName (name: string, max = HEADER_NAME_CHARS): string {
-  const chars = [...name]
-  if (chars.length <= max) return name
-  if (name.endsWith(QUALIFIER)) {
+  const flat = providerLine(name, Number.POSITIVE_INFINITY)
+  const chars = [...flat]
+  if (chars.length <= max) return flat
+  if (flat.endsWith(QUALIFIER)) {
     const suffix = max >= TOOLTIP_NAME_CHARS ? QUALIFIER : QUALIFIER_SHORT
-    return `${shortName(name.slice(0, -QUALIFIER.length), Math.max(MIN_QUALIFIED_NAME_CHARS, max - [...suffix].length))}${suffix}`
+    return `${shortName(flat.slice(0, -QUALIFIER.length), Math.max(MIN_QUALIFIED_NAME_CHARS, max - [...suffix].length))}${suffix}`
   }
-  return `${chars.slice(0, max - 1).join('')}…`
+  return `${chars.slice(0, max - 1).join('').replace(TORN_SPELLING, '')}…`
 }
 
 /** What the header says beside the level. `differs` is the amber one: some provider judged another level than the one shown. */
