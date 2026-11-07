@@ -92,8 +92,9 @@ the verifier's, so that, once those are built, waiting for a restart leaks nowhe
   reaches whatever DNS answers for it, which cannot present the run's certificate.
 - The known list is Orivon's decision about which top-level domains to take from DNS. Each leaves the list when ICANN delegates
   it. The cost is borne by the people who use one of them for something else.
-- Once the row check passes a row in any state, Off no longer gives a namespace back to DNS; removing the last row does, from
-  the next start.
+- Off gives no namespace back to DNS, and neither does a stop; removing the last row does, from the next start. A stopped
+  integration (its publisher changed, or none was recorded, and the person has yet to accept it) is mapped like an off row: it
+  answers nothing, so a name under its namespace is answered "Nothing here" and never reaches DNS or a resolver nobody checked.
 - The certificate check is wider: a host the system would have trusted is refused when it is under a namespace a resolver
   claims. Amends the verifier's README, which says so. It also amends the security model's row for the verifier socket (T35),
   which still reads "answers only `.eth` hosts": that row is owed to the change that builds the hold on a pending name, and is

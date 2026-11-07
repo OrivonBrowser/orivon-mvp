@@ -20,7 +20,7 @@ checks, keeps and announces every change. The model, the changes and the record'
 | `new-list-desk.ts` | what the page may do about a blocked file, held for the run: the first press of "Start with a new list" that a second must follow within a minute and not within half a second of it (a second press alone, or a double press, moves nothing), the files moved and the files that cannot be copied |
 | `unread-grants.ts` | what `grants.json` holds that this build does not understand, kept by the rules `unread-rows.ts` keeps `installed.json` by: the records it cannot read, the keys of a record it reads that it does not know, and the keys of the file; the sites, principals and bundle a kept record names |
 | `held-principal.ts` | `holdsPrincipal`: whether an integration is held for a principal, installed here or named by a row or a grant record this build cannot read, which a site's own integration run on the fly asks; `keptByNamedRecord`: whether a record that names its site holds it, which a Delete's and Clear data's forgets of its code grants, Account use and choice ask |
-| `registry-assembly.ts` | puts the files and the built-ins this build ships together at start-up, repairs what a hand-edited file would break, and reads a row of a stopped integration as off (`withStops`, which the service and the verifier's launch read share) |
+| `registry-assembly.ts` | puts the files and the built-ins this build ships together at start-up, repairs what a hand-edited file would break, and reads a row of a stopped integration as off (`withStops`, which the service applies; the verifier's launch read does not, since an off row is mapped) |
 | `integrations-service.ts` | `IntegrationsService`: the rows, `providersFor`, `onChange`, `seedBuiltIns`, `change`, `install`, `uninstall`, `setPrivateWindows` and the grant store |
 | `page-rows.ts` | the rows of the registry as the Integrations section of Settings (`orivon://settings/integrations`) is sent them: each with its health, its place and why Orivon turned it off, if it did, and one record per group with its heading, the rows stored under other keys that serve it and whether it can go back to the built-in |
 | `account-words.ts` | `accountKeyWords`: where an installed Account keeps its keys, in a few words, from its descriptors; `page-rows.ts` sends it as the row's `note`, as a built-in states its own |
@@ -192,7 +192,7 @@ private windows by its own switch is handed back the same way, with no entry in 
 A copy without the list hands nothing back for an installed row.
 
 **The namespaces before Electron is ready.** `readInstalledNamespacesBeforeReady` reads `installed.json` synchronously, by the
-same checks as the service, and answers the keys of the name-resolution rows that are not off. It does not check them
+same checks as the service, and answers the keys of the name-resolution rows in any state, off and stopped ones included, that pass `routableResolverRow`. It does not check them
 against the namespace grammar or the reserved list: a caller that composes them into a command-line switch has to.
 
 **A built-in is registered by the browser at each start, and its choices are the person's.** `describeBuiltins` lists
@@ -640,6 +640,7 @@ publisher changed, or none was recorded), `IntegrationsService.entries()` reads 
 of Background execution and the install of its host all skip it with no check of their own, and `builtin-health.ts` reports it as
 needing the person's OK. Review clears the stop only with a proven read of the publisher taken at that moment, and the person's answer.
 The baseline it is compared with is `publisher` in the record, written by `install-runner.ts` from `publisher-reader.ts` and by nothing else.
+Unlike a revoked resolver, a stopped one keeps its namespace mapped to the verifier, as an off row does, so a name under it answers 'Nothing here' and never reaches DNS.
 
 **An update moves the site's integrations together, and measures against what was accepted.** `update-plan.ts` compares each installed
 integration's snapshot with the offered declaration (`integrationWideningFrom`), never with the site's pin. The question is asked outside
