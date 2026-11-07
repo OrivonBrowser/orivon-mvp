@@ -38,16 +38,17 @@ function rig (): { rig: Rig, asks: AgentAsks } {
 function build (options: { seated?: boolean, now?: () => number } = {}) {
   const { rig: asked, asks } = rig()
   const counts = createAgentCounts()
+  let seated = options.seated !== false
   const gate = createAgentGate({
     view: registry,
     agentNamed: (principal) => principal === AGENT ? 'Helper' : undefined,
-    asks: () => options.seated === false ? undefined : asks,
+    asks: () => seated ? asks : undefined,
     now: options.now ?? (() => 0),
     decode: (decoder, payload) => decodeFacts(decoder, payload),
     counts
   })
   const call = (code: string, fn: string, args: readonly unknown[] = [], principal = AGENT, signal: AbortSignal = never): AgentCall => ({ principal, code, fn, args, signal })
-  return { gate, asked, counts, call }
+  return { gate, asked, counts, call, unseat: () => { seated = false } }
 }
 
 const refusal = async (work: Promise<unknown>): Promise<{ code: string, message: string, platformCode: string | undefined } | 'resolved'> => {
@@ -242,6 +243,14 @@ describe('no path lets a call that needs the person through without their press'
     expect(await refusal(gate.admit(call('IPFS_0_1', 'add', [NOTE])))).toEqual(denial)
     expect(await refusal(gate.admit(call('ETH_NET_0_1', 'sendRawTransaction', ['0x00'])))).toEqual(denial)
     expect(await refusal(gate.declare(AGENT, [IPFS_STEP], uses, never))).toEqual(denial)
+  })
+
+  it('refuses a call whose confirmation can no longer be asked, though its plan was accepted', async () => {
+    const { gate, asked, call, unseat } = build()
+    await gate.declare(AGENT, [IPFS_STEP], uses, never)
+    unseat()
+    expect(await refusal(gate.admit(call('IPFS_0_1', 'add', [NOTE])))).toEqual(denial)
+    expect(asked.sheets).toEqual([])
   })
 
   it('still lets a call that asks nothing through when no question can be asked', async () => {
