@@ -241,7 +241,7 @@ describe('parseMarks: a restyle names its grade in the provider\'s own words, an
     expect(malformed(restyle(label, restyles))).toMatch(/word Orivon draws itself/)
   })
 
-  it('leaves the label of an added mark as free of reserved words as before', () => {
+  it('holds an added mark\'s label to the same refusal, and draws it beside the graded mark and never in its place', () => {
     const set = parsed([mark({ id: 'plain', label: OUTSIDE_THE_TABLE[0], ...web3Look })])
     expect(addedOf(set, 'plain')).toMatchObject({ label: OUTSIDE_THE_TABLE[0] })
     expect(resolveMark(set, 'plain', 'web2').graded).toEqual(DEFAULT_MARKS.web2)
