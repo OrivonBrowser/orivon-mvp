@@ -14,7 +14,7 @@ import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
 import { integrationPrincipal } from '../../broker/policy/principal.js'
 import { parseStandardCode } from '../../broker/policy/standard-code.js'
 import { DebouncedWriter } from '../storage/debounced-writer.js'
-import { ALL_SITES, ForgetOwed, createChoicesOwed, noteUnpaid } from './choices-owed.js'
+import { ALL_SITES, ForgetOwed, UNPAID_REFUSES_CHOICES, createChoicesOwed, noteUnpaid } from './choices-owed.js'
 import type { OwedWords } from './releases-owed.js'
 import { isRecord, isStoredFileBlocked, mustLeave, readStoredFile } from './stored-file.js'
 import type { Log } from './stored-file.js'
@@ -195,7 +195,7 @@ export function createOnTheFlyChoices (filePath: string | null, logTo: Log = (me
     const count = counts.unread + counts.over
     if (count > 0) log(`${String(count)} entries of the integrations chosen to run on the fly cannot be read by this build, or are past the room it has, and are kept as the file has them`)
     noteStore(WORDS, undefined, counts, CHOICES_FILE)
-    if (filePath !== null) noteUnpaid(debts.pay(payOwed), OWED_WORDS)
+    if (filePath !== null) noteUnpaid(debts.pay(payOwed), OWED_WORDS, UNPAID_REFUSES_CHOICES)
   }
 
   /** The declarations of the site that a forget takes out: the one named, or every one the file holds for the site, those this build cannot read included. */
@@ -256,7 +256,7 @@ export function createOnTheFlyChoices (filePath: string | null, logTo: Log = (me
   /** Whether a forget of the site's choices is not finished (`ChoicesOwed.unfinished`), so that a choice for it is refused. */
   function unfinishedFor (origin: string): boolean {
     if (filePath === null) return false
-    return debts.unfinished((entry) => entry === ALL_SITES || entry === origin || entry.startsWith(`${origin} `), () => { noteUnpaid(debts.pay(payOwed), OWED_WORDS) }) !== undefined
+    return debts.unfinished((entry) => entry === ALL_SITES || entry === origin || entry.startsWith(`${origin} `), () => { noteUnpaid(debts.pay(payOwed), OWED_WORDS, UNPAID_REFUSES_CHOICES) }) !== undefined
   }
 
   /** Forgets the sites written longest ago past the cap, except the ones that hold items this build cannot read. The file names a site once (a key it repeats keeps its last member), so no item of the top level outlives the site it is named for. */

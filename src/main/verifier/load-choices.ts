@@ -17,7 +17,7 @@ import type { TableSource } from '../../protocols/resolution/load-order.js'
 import { HELD_TRANSPORTS } from '../../protocols/resolution/walk.js'
 import type { HeldTransport } from '../../protocols/resolution/walk.js'
 import type { HostLoadChoice, LoadChoice } from '../../protocols/verifier-host/protocol.js'
-import { ALL_SITES, ForgetOwed, createChoicesOwed, noteUnpaid } from '../integrations/choices-owed.js'
+import { ALL_SITES, ForgetOwed, UNPAID_REFUSES_CHOICES, createChoicesOwed, noteUnpaid } from '../integrations/choices-owed.js'
 import type { ChoicesOwed } from '../integrations/choices-owed.js'
 import type { OwedWords } from '../integrations/releases-owed.js'
 import { NO_KEPT, keepsName, scanKept, writtenMembers } from '../integrations/kept-list.js'
@@ -395,7 +395,7 @@ export class LoadChoicesStore {
         this.forgetConfirmedGrants(entry)
       }
       this.writeNow()
-    }), OWED_WORDS)
+    }), OWED_WORDS, UNPAID_REFUSES_CHOICES)
   }
 
   /** Why a choice for the site is not taken while a forget of its choices is not finished (`ChoicesOwed.unfinished`), or undefined when none is. */

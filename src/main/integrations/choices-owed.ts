@@ -28,10 +28,16 @@ export interface Paid {
 const STAMP = /^@(\d{1,15})$/
 
 /** The time an entry says it was written down at (its second word, `@<ms>`) and the entry without it, or undefined for an entry that says none. */
-function stampOf (entry: string): { readonly at: number, readonly rest: string } | undefined {
+export function stampOf (entry: string): { readonly at: number, readonly rest: string } | undefined {
   const [kind, stamp, ...words] = entry.split(' ')
   const match = STAMP.exec(stamp ?? '')
   return match === null ? undefined : { at: Number(match[1]), rest: [kind, ...words].join(' ') }
+}
+
+/** The entry that says `words` (a kind, then what it names) was written down at `at`: the time goes second, where `stampOf` reads it. */
+export function stamped (words: readonly string[], at: number): string {
+  const [kind, ...rest] = words
+  return [kind, `@${String(at)}`, ...rest].join(' ')
 }
 
 export interface ChoicesOwed {
@@ -55,11 +61,14 @@ export interface ChoicesOwed {
   readonly unfinished: (names: (entry: string) => boolean, makeAgain: () => void) => 'owed' | 'unreadable' | undefined
 }
 
-/** Tells a report, in fixed words and a count, that forgets were made again at a start and could not be finished; a start that finished them tells nothing. */
-export function noteUnpaid (paid: Paid, words: OwedWords): void {
+/** What a store of choices says to a report about its unpaid forgets: a choice for a site one names is refused until they are paid. */
+export const UNPAID_REFUSES_CHOICES = 'A choice for a site they name is not kept until they are.'
+
+/** Tells a report, in fixed words and a count, that forgets were made again at a start and could not be finished, and what that means for the store (`consequence`, a sentence); a start that finished them tells nothing. */
+export function noteUnpaid (paid: Paid, words: OwedWords, consequence: string): void {
   const unfinished = paid.stuck + paid.failed
   if (unfinished === 0) return
-  noteProblem({ area: words.store, summary: `${words.what}: ${String(unfinished)} could not be finished at this start and are tried again at the next. A choice for a site they name is not kept until they are.`, code: 'owed-unpaid', detail: words.file })
+  noteProblem({ area: words.store, summary: `${words.what}: ${String(unfinished)} could not be finished at this start and are tried again at the next. ${consequence}`, code: 'owed-unpaid', detail: words.file })
 }
 
 /** The list kept beside `filePath` in a file of its own (absent: in memory only), read when first used. */
