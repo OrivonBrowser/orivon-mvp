@@ -7362,3 +7362,30 @@ PT-IXF-22b-2  An extension's name in its permission question shows blank-drawing
   Evidence:  A screenshot of the question at step 2 on each system
   Status:    open
 ````
+### FX-114 A signing sheet writes its fee as a ceiling in three digits and names the site as the address bar spells it
+
+````
+PT-FX-114-1  The fee on a signing sheet is a short ceiling and the amount keeps every digit, on Windows and macOS
+  Added:     2026-11-07, FX-114, branch wip/int-FX-114
+  Check:     That the sheet asked for a transaction on a real network writes its Fee row as "up to" followed by at most three significant digits and the coin, that the figure is not below the fee the wallet will pay at most (gas limit times fee cap), and that an Amount row, where the transaction sends coins, still shows every digit it has.
+  Why here:  The unit tests pin the rounding on made-up numbers. Only a real fee estimate on a real network shows what a person reads, and only a real window on each system shows the row fits beside its label.
+  Setup:     A real build of this branch on a Windows and a macOS computer with a fresh profile, an Account that holds a little test ether on Sepolia, and a page that asks eth_sendTransaction for 0.000123456789012345 ether to an address of your own.
+  Steps:     1. Open the page and press its button. 2. Allow the site to ask if it is asked. 3. Read the sheet's Amount and Fee rows. 4. Note the fee the network's estimate gives (gas limit times max fee per gas, from the node or an explorer for the same block). 5. Press Reject.
+  Expected:  Step 3: the Amount row reads 0.000123456789012345 ETH in full, and the Fee row reads "up to" and a figure of at most three significant digits. Step 4: the figure in the Fee row is equal to or just above the fee noted, never below it. Step 5: nothing is sent.
+  Failure:   A Fee row with more than three significant digits, a figure below the estimate, a fee written as 0, or an Amount row cut short.
+  Evidence:  A screenshot of the sheet at step 3 on each system, and the fee noted at step 4
+  Status:    open
+````
+
+````
+PT-FX-114-2  A Web3site served from a record is named the same in the address bar, the question, the sheet and the wallet's lists, on Windows and macOS
+  Added:     2026-11-07, FX-114, branch wip/int-FX-114
+  Check:     That a Web3site opened by a .eth name whose record is on IPFS is spelled ipfs://<name> in the address bar, in the question that adds it or asks for permissions, in the sheet that asks for a signature or a payment (the "asks you" line, the Details block and the "for" line of a nested call), and in the wallet's Connections and Activity pages, and that Reject and Confirm on the sheet still act for the same site (Activity lists the signature under that site).
+  Why here:  The spelling is chosen from what the browser learned about the name at run time, so only a name that resolves on the real network shows it, and only a real window on each system shows that the longer spelling still fits the sheet's header.
+  Setup:     A real build of this branch on a Windows and a macOS computer with a fresh profile and an Account with a little test ether; a name under .eth whose record points to an IPFS site that asks for a signature (the Orivon ID site once it is published, or any site of yours with a button calling eth_sendTransaction).
+  Steps:     1. Open the name and read the address bar. 2. Press the button that asks for a signature and read the question, if one opens. 3. Read the sheet's header and its Details block. 4. Press Reject, press the button again and confirm this time. 5. Open orivon://wallet, then Connections and then Activity, and read how the site is named.
+  Expected:  Steps 1 to 3 and 5: the same spelling, ipfs://<name>, everywhere the site is named. Step 4: the second request opens its sheet for the same site and the confirmed signature is listed in Activity under the site.
+  Failure:   A sheet that names the site https://<name> while the address bar reads ipfs://<name>, a sheet or a list that names another spelling than the others, or a signature listed under a second entry for the site.
+  Evidence:  A screenshot of the address bar, the question, the sheet and the Connections page on each system
+  Status:    open
+````
