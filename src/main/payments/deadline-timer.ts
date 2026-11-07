@@ -1,10 +1,12 @@
-// A timer that fires at a time of the clock the runner is given, in turns a timer can count.
+// A timer that fires at a time of the clock the runner is given, in turns a timer can count, and the timer itself: neither keeps the process alive.
 
 /** The longest delay a timer counts: a longer one is clamped to a millisecond and fires at once. */
 const MAX_TIMER_MS = 2_147_483_647
 
-const afterMs = (ms: number, fire: () => void): (() => void) => {
+/** Calls `fire` after `ms` and returns what cancels it. */
+export const afterMs = (ms: number, fire: () => void): (() => void) => {
   const timer = setTimeout(fire, ms)
+  timer.unref()
   return () => { clearTimeout(timer) }
 }
 

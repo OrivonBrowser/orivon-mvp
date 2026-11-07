@@ -30,6 +30,7 @@ import type { ThorchainPorts, ThornodePort } from '../../src/main/payments/execu
 import type { ThorchainState } from '../../src/main/payments/executors/thorchain-state.js'
 import { createEsploraClient } from '../../src/protocols/esplora/client.js'
 import type { EsploraClient } from '../../src/protocols/esplora/client.js'
+import { outspendOf } from './pay-route-bitcoin-support.js'
 import { encodeAddress } from '../../src/wallet/btc/btc-address.js'
 import { dataScriptOf } from '../../src/wallet/btc/btc-build.js'
 import { readSignedBitcoinTransaction } from '../../src/wallet/btc/btc-signed.js'
@@ -288,7 +289,9 @@ const btcPorts: BtcPort = {
   feeRate: async () => 2,
   build: async () => { throw new Error('a deposit is built by buildDeposit') },
   send: async (raw) => await (esplora as EsploraClient).broadcast(raw).catch((error: { failure?: string }) => { throw new PortError(error.failure === 'invalid' ? 'rejected' : 'unavailable') }),
-  confirmations: async (txid) => await confirmationsOf(txid)
+  confirmations: async (txid) => await confirmationsOf(txid),
+  raw: async (txid) => await (esplora as EsploraClient).txHex(txid),
+  outspend: async (txid, index) => await outspendOf(esplora as EsploraClient)(txid, index, new AbortController().signal)
 }
 
 async function confirmationsOf (txid: string): Promise<number | null> {

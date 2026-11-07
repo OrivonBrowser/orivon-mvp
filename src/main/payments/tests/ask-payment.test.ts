@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { Facilitator } from '../../../payments/facilitator.js'
 import type { Leg } from '../../../payments/types.js'
-import { AMOUNTS_CHANGED_WORDS, DEADLINE_PASSED_WORDS, NO_ROUTE_WORDS, NOT_PREPARED_WORDS, NOT_READY_WORDS, NOT_STARTED_WORDS, PRICE_CHANGED_WORDS, REFRESH_MARGIN_MS, TOO_LATE_WORDS } from '../ask-payment.js'
+import { AMOUNTS_CHANGED_WORDS, DEADLINE_PASSED_WORDS, KEPT_FULL_WORDS, NO_ROUTE_WORDS, NOT_PREPARED_WORDS, NOT_READY_WORDS, NOT_STARTED_WORDS, PRICE_CHANGED_WORDS, REFRESH_MARGIN_MS, TOO_LATE_WORDS } from '../ask-payment.js'
 import { ADDRESS_WAIT_NOW } from '../payments-view.js'
 import type { ConfirmedPayment } from '../runner.js'
 import { NOW, SITE, PAYEE, OWN, ETH, USDC, DAI, hop, setup, NEVER_CUSTODIAL, asked, PAYING_WORDS } from './ask-payment-rig.js'
@@ -278,6 +278,20 @@ describe('Pay', () => {
     made.opens[0]?.answer('confirm')
     await made.until(() => made.opens.length > 1)
     expect(made.opens[1]?.payment.frame().body.notice).toBe(NOT_STARTED_WORDS)
+    made.opens[1]?.answer('reject')
+    await result
+  })
+
+  it('says that no stopped payment can be dropped, and what to dismiss, when the file is full of payments that keep a send or a swap', async () => {
+    const made = setup()
+    made.state.beginFails = true
+    made.state.beginKept = true
+    const { result, pay } = await asked(made)
+    ;(made.opens[0] as Opened).payment.pay(pay)
+    made.opens[0]?.answer('confirm')
+    await made.until(() => made.opens.length > 1)
+    expect(made.opens[1]?.payment.frame().body.notice).toBe(KEPT_FULL_WORDS)
+    expect(KEPT_FULL_WORDS).not.toBe(NOT_STARTED_WORDS)
     made.opens[1]?.answer('reject')
     await result
   })
