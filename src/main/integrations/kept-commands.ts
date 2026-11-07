@@ -48,7 +48,7 @@ export function keptCommands (service: Pick<IntegrationsService, 'keptSites' | '
       const kept = service.keptSites().map((site) => ({ origin: site.origin, records: site.records, words: keptSiteWords(site, service.keptHoldOf(site.origin).stays), confirm: keptSiteConfirm(site) }))
       for (const site of kept) reported.once(site.origin, () => noteProblem({ area: 'integration', summary: numbered(KEPT_RECORDS_NOTE, numbers.of(site.origin)), code: 'grants-kept', detail: `${String(site.records)} record(s) of grants.json or installed.json that this version cannot read are kept for ${site.origin}` }))
       const none = service.keptHoldOf(null)
-      reported.once(NO_SITE_KEY, () => none.records === 0 ? undefined : noteProblem({ area: 'integration', summary: KEPT_NO_SITE_NOTE, code: 'grants-kept-no-site', detail: `${String(none.records)} record(s) of grants.json or installed.json that this version cannot read name no site` }))
+      if (none.records > 0) reported.once(NO_SITE_KEY, () => noteProblem({ area: 'integration', summary: KEPT_NO_SITE_NOTE, code: 'grants-kept-no-site', detail: `${String(none.records)} record(s) of grants.json or installed.json that this version cannot read name no site` }))
       const copies = service.setAsideCopies()
       return {
         ...(kept.length === 0 ? {} : { kept }),
