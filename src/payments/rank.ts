@@ -46,7 +46,7 @@ function keyOf(route: Route, context: RankContext, verdict: RuleVerdict): RankKe
   const fee = totalFee(route, context.rule.priceFee)
   const wantsLightning = prefersLightning(context.rules, route.paymentType, context.ignoreOnce)
   return {
-    blocked: verdict.broken.length > 0 ? 1 : 0,
+    blocked: verdict.broken.length,
     priority: route.legs.reduce((worst, leg) => Math.max(worst, position(context.priority, leg.facilitator)), 0),
     preferred: wantsLightning && !usesLightning(route) ? 1 : 0,
     unrated: score === 'not-rated' ? 1 : 0,
@@ -78,8 +78,9 @@ function compareKeys(a: RankKey, b: RankKey): number {
 
 /**
  * Routes in the order the sheet shows them. A route that breaks a rule the person has not set aside
- * comes after every route that does not; within each group the order is the person's facilitator
- * priority (the worst-placed facilitator of the route), then the prefer-lightning rule, then the
+ * comes after every route that does not, and a route that breaks fewer rules before one that breaks more, so that
+ * setting aside the rules of the first route lists lifts the fewest; within each group the order is the person's
+ * facilitator priority (the worst-placed facilitator of the route), then the prefer-lightning rule, then the
  * weakest leg's score with a route nobody rated below every rated one, then the fee, then the expected time.
  */
 export function rankRoutes(routes: readonly Route[], context: RankContext): readonly RankedRoute[] {

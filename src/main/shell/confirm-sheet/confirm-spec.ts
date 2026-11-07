@@ -252,6 +252,7 @@ function cleanPaymentBody (body: PaymentBody): PaymentBody {
     notice: body.notice === undefined || cleanLine(body.notice, MAX_NOTICE) === '' ? undefined : cleanLine(body.notice, MAX_NOTICE),
     canWaive: body.canWaive === true,
     waived: body.waived === true,
+    setAside: optionalLine(body.setAside),
     earlier: (Array.isArray(body.earlier) ? body.earlier : []).map((each) => cleanLine(each, MAX_EARLIER_LENGTH)).filter((each) => each !== '').slice(0, MAX_EARLIER_LINES)
   }
 }

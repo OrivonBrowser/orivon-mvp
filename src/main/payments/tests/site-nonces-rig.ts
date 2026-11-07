@@ -41,14 +41,14 @@ export async function world (count = 7) {
   const time = fakeTime()
   const ledger = createNonceLedger(time.now, time.after)
   const doorLogs: string[] = []
-  /** The node: its count at the latest block, the transactions it knows that no block has, whether it answers the door's own reads, and who those reads were made for. */
-  const node = { count, pool: new Set<string>(), down: false, origins: [] as string[] }
+  /** The node: its count at the latest block, the transactions it knows that no block has, whether it answers the door's own reads, who those reads were made for, and what a count waits for before it answers. */
+  const node = { count, pool: new Set<string>(), down: false, origins: [] as string[], stall: undefined as (() => Promise<void>) | undefined }
   const door = createSiteNonces(ledger, {
     log: (message) => { doorLogs.push(message) },
     reads: (origin) => {
       node.origins.push(origin)
       return {
-        transactionCount: async () => { if (node.down) throw new Error('down'); return node.count },
+        transactionCount: async () => { await node.stall?.(); if (node.down) throw new Error('down'); return node.count },
         isKnown: async (txid) => { if (node.down) throw new Error('down'); return node.pool.has(txid) }
       }
     }

@@ -202,7 +202,7 @@ describe('a full list of payments', () => {
   const idOf = (at: number): string => at.toString(16).padStart(16, '0')
   const seeded = (records: Parameters<typeof fileText>[0]): { dir: string } => {
     const dir = mkdtempSync(join(tmpdir(), 'orivon-sent-leg-'))
-    writeFileSync(join(dir, IN_PROGRESS_FILE), fileText(records, []))
+    writeFileSync(join(dir, IN_PROGRESS_FILE), fileText(records))
     return { dir }
   }
   const room = (kept: (at: number) => Parameters<typeof storedLeg>[0]) => Array.from({ length: MAX_PAYMENTS }, (_, at) => failedWith(idOf(at), kept(at)))

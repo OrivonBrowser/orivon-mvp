@@ -184,7 +184,7 @@ it('[app:pay-shows-ranked-routes] says no route meets the rules when every row b
     const after = await rowsOf(sheet)
     expect(after.every((row) => row.broken === '')).toBe(true)
     expect(after[0]?.selected).toBe(true)
-    expect(await textOf(sheet, '.cs-waived')).toBe('Your rule is set aside for this payment only.')
+    expect(await textOf(sheet, '.cs-waived')).toBe('Set aside for this payment only: only nobody.')
     expect(await sheet.locator('.cs-waive').count()).toBe(0)
     expect(await textOf(sheet, '.cs-confirm')).toBe('Pay with 1 (press twice)')
 

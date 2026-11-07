@@ -128,7 +128,7 @@ describe('a site\'s transaction that was sent and no block has yet', () => {
     await watchGap(deps, leg, behind)
     expect(w.ledger.heldAt(KEY, 7)).toBe(true)
     expect(w.ledger.holdOn(LEG_TX)).toEqual({})
-    expect(w.ledger.holdOn(txidOf(raw))).toEqual({})
+    expect(w.ledger.holdOn(txidOf(raw))).toEqual({ passive: true })
   })
 
   it('does not make a payment or the next transaction of the site wait, which go on behind it', async () => {

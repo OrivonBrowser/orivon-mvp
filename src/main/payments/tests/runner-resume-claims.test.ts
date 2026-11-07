@@ -14,7 +14,7 @@ const PAYOUT = `0x${'cd'.repeat(32)}:1`
 /** A runner started over a file that holds `payments`, over one executor that says in what order it was told things. */
 function relaunch (payments: ReturnType<typeof paymentOf>[]) {
   const dir = mkdtempSync(join(tmpdir(), 'orivon-resume-claims-'))
-  writeFileSync(join(dir, IN_PROGRESS_FILE), fileText(payments, []))
+  writeFileSync(join(dir, IN_PROGRESS_FILE), fileText(payments))
   const events: string[] = []
   const executor = fakeExecutor('fake')
   const adopt = executor.adopt

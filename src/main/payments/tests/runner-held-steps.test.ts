@@ -22,6 +22,7 @@ import { confirmedPayment, createPaymentRunner } from '../runner.js'
 import type { PaymentRunner } from '../runner.js'
 import { fakeExecutor, fakeFacilitator, heldOf, legOf, NOW, OWN, planOf, SITE } from './payments-fixture.js'
 import type { Fake } from './payments-fixture.js'
+import { popoverOver } from './popover-presses.js'
 
 const HELD = heldOf().txid
 const PENDING: PendingStep = { chainId: 1, from: OWN, nonce: 7, txid: `0x${'cd'.repeat(32)}`, sentAt: NOW }
@@ -122,7 +123,7 @@ describe('a transaction a leg sent ahead of its own that no block has shown', ()
     expect(second.runner.view().items).toHaveLength(1)
   })
 
-  it('is told on the panel while it holds the address, and the first press of Dismiss asks for the second without letting it go', async () => {
+  it('is told on the panel while it holds the address, and what Dismiss does', async () => {
     const live = new Map<string, HoldNote>([[PENDING.txid, {}]])
     const { holds, letGone } = fakeHolds(live)
     const made = runnerOf([fakeExecutor('fake', { start: (input) => { input.sent?.('allowance', PENDING); unavailable() } })], { holds })
@@ -132,14 +133,51 @@ describe('a transaction a leg sent ahead of its own that no block has shown', ()
     expect(item).toMatchObject({ status: 'stopped', actions: ['dismiss'], ifItStops: expect.stringContaining('may not be in a block yet') })
     expect(item?.ifItStops).toContain('may still be mined')
     expect(item?.ifItStops).toContain('may then be signed with the same number, and only one of the two is mined')
-
-    expect(made.runner.dismiss(item?.id ?? '')).toBe(true)
-    expect(made.runner.view().items[0]).toMatchObject({ status: 'stopped', now: expect.stringContaining('Press Dismiss again') })
     expect(letGone).toEqual([])
     expect(made.runner.view().items).toHaveLength(1)
   })
 
-  it('lets the address go on the second press of Dismiss, logs the nonce in constant words, and removes the record', async () => {
+  it('offers the words of what dismissing does as the risk to be read between the presses, and keeps the hold through a double press of Dismiss', async () => {
+    const live = new Map<string, HoldNote>([[PENDING.txid, {}]])
+    const { holds, letGone } = fakeHolds(live)
+    const made = runnerOf([fakeExecutor('fake', { start: (input) => { input.sent?.('allowance', PENDING); unavailable() } })], { holds })
+    made.runner.begin(planOf([legOf(true)]))
+    await made.runner.settled()
+    const [item] = made.runner.view().items
+    const id = item?.id ?? ''
+    expect(item).toMatchObject({ status: 'stopped', actions: ['dismiss'], now: 'It stopped: the network did not carry a step.' })
+    expect(item?.dismissRisk).toMatch(/stops the wait for it.*no longer follow it.*may still be mined later/)
+    const popover = popoverOver(made.runner)
+    await popover.arm(id)
+    for (let click = 0; click < 3; click++) {
+      popover.advance(DISMISS_GAP_MS / 4)
+      await popover.dismiss(id)
+    }
+    expect(letGone).toEqual([])
+    expect(made.runner.view().items).toHaveLength(1)
+    expect(made.file().payments).toHaveLength(1)
+    popover.advance(DISMISS_GAP_MS)
+    await popover.dismiss(id)
+    expect(letGone).toEqual([PENDING.txid])
+    expect(made.runner.view().items).toEqual([])
+    popover.stop()
+  })
+
+  it('carries no risk, and is dismissed by the first press, once no hold remains on it', async () => {
+    const { holds, letGone } = fakeHolds(new Map())
+    const made = runnerOf([fakeExecutor('fake', { start: (input) => { input.sent?.('allowance', PENDING); unavailable() } })], { holds })
+    made.runner.begin(planOf([legOf(true)]))
+    await made.runner.settled()
+    const [item] = made.runner.view().items
+    expect(item?.dismissRisk).toBeUndefined()
+    const popover = popoverOver(made.runner)
+    await popover.dismiss(item?.id ?? '')
+    expect(made.runner.view().items).toEqual([])
+    expect(letGone).toEqual([])
+    popover.stop()
+  })
+
+  it('lets the address go when Dismiss is pressed, logs the nonce in constant words, and removes the record', async () => {
     const live = new Map<string, HoldNote>([[PENDING.txid, {}]])
     const { holds, letGone } = fakeHolds(live)
     const logs: string[] = []
@@ -147,7 +185,6 @@ describe('a transaction a leg sent ahead of its own that no block has shown', ()
     made.runner.begin(planOf([legOf(true)]))
     await made.runner.settled()
     const id = made.runner.view().items[0]?.id ?? ''
-    made.runner.dismiss(id)
     expect(made.runner.dismiss(id)).toBe(true)
     expect(letGone).toEqual([PENDING.txid])
     expect(logs).toContain('[payments] a transaction a payment sent ahead of its own was let go while no block showed it: nonce 7')
@@ -201,10 +238,9 @@ describe('a payment stuck behind a transaction nothing is known at', () => {
     made.runner.stop()
   })
 
-  it('asks again from the first press when the payment went on meanwhile', async () => {
+  it('does nothing for a press that comes when the payment has gone on meanwhile', async () => {
     const live = new Map<string, HoldNote>([[HELD, { missing: 4 }]])
     const { made, letGone, id } = await stuckPayment(live)
-    made.runner.dismiss(id)
     live.set(HELD, {})
     expect(made.runner.dismiss(id)).toBe(false)
     expect(letGone).toEqual([])
@@ -473,11 +509,9 @@ describe('an earlier transaction of a real executor that the quote outlived', ()
     return await outcome
   }
 
-  it('holds the address after the payment ended, and the second press of Dismiss lets it go', async () => {
+  it('holds the address after the payment ended, and Dismiss lets it go', async () => {
     const { runner, nonces, id } = await stranded()
     expect(runner.view().items[0]).toMatchObject({ status: 'stopped', ifItStops: expect.stringContaining('may not be in a block yet') })
-    expect(await held(nonces)).toBe(true)
-    expect(runner.dismiss(id)).toBe(true)
     expect(await held(nonces)).toBe(true)
     expect(runner.dismiss(id)).toBe(true)
     expect(runner.view().items).toEqual([])

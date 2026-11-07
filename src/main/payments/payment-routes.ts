@@ -147,12 +147,20 @@ function ruleWords (rule: Rule, names: (id: string) => string): string {
     case 'prefer-lightning': return 'prefer Lightning'
     case 'only-facilitators': return `only ${rule.ids.map(names).join(', ')}`
     case 'always-shield-through': return `always shield through ${rule.protocol}`
+    case 'unread': return 'a rule this version cannot read'
   }
 }
 
 /** `never custodial, fee at most 2.00`: the rules of the kinds `kinds` for a payment type, as the person set them. */
 function kindsWords (rules: PaymentRules, type: PaymentType, kinds: readonly RuleKind[], names: (id: string) => string): string {
   return rulesOf(rules, type).filter((rule) => kinds.includes(rule.kind)).map((rule) => ruleWords(rule, names)).join(', ')
+}
+
+/** `never custodial, a rule this version cannot read`: the rules, of the kinds `kinds`, that a payment sheet sets aside for the one payment, each named as the person set it. */
+export function waivedWords (rules: PaymentRules, routes: readonly Route[], kinds: readonly RuleKind[], names: (id: string) => string): string | undefined {
+  const types = [...new Set(routes.map((route) => route.paymentType))]
+  const words = [...new Set(types.flatMap((type) => rulesOf(rules, type).filter((rule) => kinds.includes(rule.kind)).map((rule) => ruleWords(rule, names))))]
+  return words.length === 0 ? undefined : words.join(', ')
 }
 
 /** The line over the rows: the rules of the kinds of funds the rows spend, or none when the person set none. */

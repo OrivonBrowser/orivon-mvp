@@ -33,12 +33,15 @@ export interface HoldOptions {
  * What the ledger knows of a transaction that holds an address beyond the fact: `missing` is the nonce no transaction is known at, behind which it has waited for
  * `GAP_AFTER_MS`; `letGo` is the nonce a transaction the person let go waits behind, which holds nothing now and is still followed: the one it waited behind when it was let
  * go, and then the one the chain's count stands at while no transaction of the address is on it. `taken` is set once one is (or the transaction is first in line), so that
- * no number is left to send.
+ * no number is left to send; `first` is set with it when nothing of the address is ahead of the transaction: the count has reached the lowest nonce of its leg. `passive` is
+ * set on a hold that only tracks a sent transaction: no payment waits for it, so there is nothing for the person to let go of.
  */
 export interface HoldNote {
   readonly missing?: number
   readonly letGo?: number
   readonly taken?: true
+  readonly first?: true
+  readonly passive?: true
 }
 
 export interface NonceLedger {
@@ -52,7 +55,11 @@ export interface NonceLedger {
   exclusive: <T>(key: string, work: (floor: number) => Promise<T>, signal?: AbortSignal, waiting?: (waiting: boolean, holder?: string) => void) => Promise<T>
   /** Records that `nonce` is spoken for. */
   take: (key: string, nonce: number) => void
-  /** Gives `nonce` back when the network finally refused its bytes and it is the last one taken; a later nonce held keeps the floor where it is. */
+  /**
+   * Gives `nonce` back when the network finally refused its bytes and it is the last one taken: the floor then stands at it, over the nonces that a transaction the person let
+   * go or a passive hold speaks for. A later nonce taken keeps the floor where it is, and so does a later one spoken for. A hold on a later nonce that nothing took yet does not:
+   * whoever holds it takes the nonce when its transaction is sent, and only while the floor is where it was.
+   */
   release: (key: string, nonce: number) => void
   /**
    * Marks `nonce` as signed and not yet in a block, unsent or sent, until `until` (on the ledger's clock, `now`): no other payment is begun for `key` while any nonce
@@ -88,15 +95,16 @@ export interface NonceLedger {
   free: (key: string, nonce: number) => number
   /**
    * Asks the probe of the passive hold at `nonce` of `key` whether the chain shows it over, and lets the hold go when it does. A passive hold is waited for by no payment, so
-   * no wait asks it: a leg that stands behind a nonce asks it for the nonce the chain's count stands at, to know whether that nonce is held by a transaction that is gone. A
-   * hold that is not passive, has no probe, or whose probe fails is left as it is.
+   * no wait asks it: a leg that stands behind a nonce asks it for the nonce the chain's count stands at, to know whether that nonce is held by a transaction that is gone. It is
+   * asked no more than once in `PROBE_EVERY_MS` for a hold, as a wait asks, however often the legs step. A hold that is not passive, has no probe, or whose probe fails is left as it is.
    */
   askPassive: (key: string, nonce: number, signal?: AbortSignal) => Promise<void>
   /**
    * Notes that the transaction holding `nonce` of `key` has the chain's count below its nonce while no hold is on the nonce the count stands at, `missing`, or that it no
-   * longer has: told after every step of a sent leg. The note counts from the first time it was told for that nonce.
+   * longer has: told after every step of a sent leg. The note counts from the first time it was told for that nonce. `first` says, when `missing` is undefined, that the
+   * count has reached the lowest nonce of the leg, so that nothing of the address is ahead of it.
    */
-  behind: (key: string, nonce: number, missing: number | undefined) => void
+  behind: (key: string, nonce: number, missing: number | undefined, first?: boolean) => void
   /**
    * The nonces a transaction the person let go may still be mined at: its own and those of its leg signed before it (`also`), or none for a transaction not let go. The
    * lowest is the place it is first in line at: below the chain's count no other transaction of the address is ahead of it.
@@ -156,8 +164,10 @@ export function createNonceLedger (clock: () => number = () => performance.now()
   const running = new Set<string>()
   /** What waits on a hold of a key, woken when a hold is let go. */
   const watchers = new Map<string, Set<() => void>>()
+  /** When the probe of a passive hold was last asked by `askPassive`, on the ledger's clock: a hold made again is a new one. */
+  const askedAt = new WeakMap<Hold, number>()
   /** The transactions the person let go while they waited behind a missing nonce, by id: their leg is still followed, and their nonce is spoken for until a block shows it or it is dropped. */
-  const letGone = new Map<string, { readonly key: string, readonly nonce: number, readonly missing: number, readonly also: readonly number[], readonly taken: boolean }>()
+  const letGone = new Map<string, { readonly key: string, readonly nonce: number, readonly missing: number, readonly also: readonly number[], readonly taken: boolean, readonly first?: boolean }>()
 
   /** The first nonce at or after `nonce` of `key` that no transaction let go may still be mined at, nor a sent transaction a passive hold tracks. */
   function pastLetGo (key: string, nonce: number): number {
@@ -360,13 +370,17 @@ export function createNonceLedger (clock: () => number = () => performance.now()
     free: pastLetGo,
     async askPassive (key, nonce, signal) {
       const hold = holds.get(key)?.get(nonce)
-      if (hold?.passive === true) await askHold(key, nonce, hold, signal)
+      if (hold?.passive !== true) return
+      const last = askedAt.get(hold)
+      if (last !== undefined && now() - last < PROBE_EVERY_MS) return
+      askedAt.set(hold, now())
+      await askHold(key, nonce, hold, signal)
     },
-    behind (key, nonce, missing) {
+    behind (key, nonce, missing, first) {
       const hold = holds.get(key)?.get(nonce)
       if (hold === undefined) {
         // A transaction let go holds nothing, and is told what the chain's count stands at all the same: that is the number to send.
-        for (const [txid, gone] of letGone) if (gone.key === key && gone.nonce === nonce) letGone.set(txid, { ...gone, missing: missing ?? gone.missing, taken: missing === undefined })
+        for (const [txid, gone] of letGone) if (gone.key === key && gone.nonce === nonce) letGone.set(txid, { ...gone, missing: missing ?? gone.missing, taken: missing === undefined, first: missing === undefined && first === true })
         return
       }
       const { gap: _before, ...rest } = hold
@@ -375,11 +389,11 @@ export function createNonceLedger (clock: () => number = () => performance.now()
     },
     holdOn (txid) {
       const gone = letGone.get(txid)
-      if (gone !== undefined) return { letGo: gone.missing, ...gone.taken ? { taken: true as const } : {} }
+      if (gone !== undefined) return { letGo: gone.missing, ...gone.taken ? { taken: true as const } : {}, ...gone.first === true ? { first: true as const } : {} }
       const at = found(txid)
       if (at === undefined) return undefined
-      const { gap } = at.hold
-      return gap !== undefined && now() - gap.since >= GAP_AFTER_MS ? { missing: gap.missing } : {}
+      const { gap, passive } = at.hold
+      return { ...gap !== undefined && now() - gap.since >= GAP_AFTER_MS ? { missing: gap.missing } : {}, ...passive === true ? { passive: true as const } : {} }
     },
     letGoNonces (txid) {
       const gone = letGone.get(txid)
@@ -392,7 +406,8 @@ export function createNonceLedger (clock: () => number = () => performance.now()
       const stuck = behind ?? (hold.gap !== undefined && now() - hold.gap.since >= GAP_AFTER_MS ? hold.gap.missing : undefined)
       drop(key, nonce)
       if (stuck === undefined) {
-        // A hold that only tracks a sent transaction ends without the give-back: the network took the transaction, so its nonce stays taken whoever lets go of the tracking.
+        // A hold that only tracks a sent transaction ends without the give-back, as the network took the transaction. Nothing speaks for its nonce once the hold is gone, so a floor
+        // that stands below it (a lower nonce was given back) would hand it out over the transaction: the panel offers no Let go for a hold that no payment waits for (`passive`).
         if (hold.passive !== true && next.get(key) === nonce + 1) next.set(key, nonce)
         return
       }
