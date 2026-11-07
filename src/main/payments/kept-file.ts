@@ -151,3 +151,10 @@ export function keptWords (what: string, count: number): string {
   const one = count === 1
   return `${what} holds ${String(count)} ${one ? 'record' : 'records'} this version cannot read; ${one ? 'it is' : 'they are'} kept as written and never acted on.`
 }
+
+/**
+ * How to bring a copy back under the name of its file: the file that stands there now holds what this version made since the copy, so it is renamed first and both are kept,
+ * never written over. `name` is the file's name, `since` what the file there now holds.
+ */
+export const putBackWords = (name: string, since: string, shown = name): string =>
+  `rename the ${name} that is there now (it holds ${since}) to another name first, so both are kept, then put the copy back as ${shown} while Orivon is closed, in a version of Orivon that reads it`

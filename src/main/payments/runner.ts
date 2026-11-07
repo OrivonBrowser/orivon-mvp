@@ -101,6 +101,13 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
     return 'parked'
   }
 
+  /** The swap a leg is of is not in the file that reads: with a copy kept the leg waits and says it may be in the copy; with none it is parked, for another ask finds no swap either. */
+  function swapGone (id: string): Move {
+    if ((deps.swapsFile?.aside().length ?? 0) === 0) { swapInCopy.delete(id); return park(id, 'swap-not-found') }
+    if (!swapInCopy.has(id)) { swapInCopy.add(id); changed() }
+    return 'poll'
+  }
+
   /** A payment parked before its signature is ended when the site stops accepting it, not left to wait for an asking that could only end it. */
   function armLapse (id: string): void {
     disarmLapse(id)
@@ -299,8 +306,9 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
     } catch (error) {
       if (signal.aborted) return 'parked'
       if (error instanceof LegError && error.kind === 'refused') { executor.release?.(held); return end(payment, at, 'check-failed') }
-      return 'poll'
+      return error instanceof LegError && error.code === 'swap-not-found' ? swapGone(payment.id) : 'poll'
     }
+    swapInCopy.delete(payment.id)
     const event = eventForPhase(stored.state, next.phase)
     if (event === undefined) {
       if (JSON.stringify(next) !== JSON.stringify(held)) commit(withLeg(payment, at, { held: next }))
@@ -333,13 +341,8 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
       // The executor says why it could not find the swap, so the answer is not decided by asking the file again, which may have been read since.
       // The file cannot be read now: the refund waits and is tried every poll, the file being read again once a minute, and the panel says why.
       if (error instanceof LegError && error.code === 'swaps-file-blocked') return 'poll'
-      // The file is read and holds no such swap. It may be in a copy of the file that was set aside, which a version that reads the copy can refund from: the refund waits, says so,
-      // and is never taken for a refund that is due and only unanswered. With no copy it is parked, and the panel asks nothing again, for another ask finds no swap either.
-      if (error instanceof LegError && error.code === 'swap-not-found') {
-        if ((deps.swapsFile?.aside().length ?? 0) === 0) { swapInCopy.delete(payment.id); return park(payment.id, 'swap-not-found') }
-        if (!swapInCopy.has(payment.id)) { swapInCopy.add(payment.id); changed() }
-        return 'poll'
-      }
+      // The file is read and holds no such swap: the refund waits, or is parked, and is never taken for a refund that is due and only unanswered.
+      if (error instanceof LegError && error.code === 'swap-not-found') return swapGone(payment.id)
       swapInCopy.delete(payment.id)
       // A refund the executor refused is due still: what it said reaches the log, for a report to read, since the panel names only that a check failed.
       if (error instanceof LegError && error.kind === 'refused') log(`[payments] a refund that is due was not signed: ${error.reason}`)
@@ -479,15 +482,10 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
       return true
     },
     setAside (id) {
-      if (inert) return false
-      if (id === 'payments-file') {
-        if (!store.setAside().ok) return false
-        fileAside = true
-      } else if (id === 'swaps-file') {
-        if (deps.swapsFile?.setAside?.().ok !== true) return false
-      } else return false
-      changed()
-      return true
+      const moved = !inert && (id === 'payments-file' ? store.setAside().ok : id === 'swaps-file' && deps.swapsFile?.setAside?.().ok === true)
+      if (moved && id === 'payments-file') fileAside = true
+      if (moved) changed()
+      return moved
     },
     problems,
     onChange: (listener) => {

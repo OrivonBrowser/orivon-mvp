@@ -14,7 +14,7 @@ import { dropKept, NO_KEPT } from '../integrations/kept-list.js'
 import type { KeptLayout } from '../integrations/kept-list.js'
 import { composeFile, EMPTY_FILE, MAX_FILE_BYTES, readFile } from './in-progress-model.js'
 import type { StoredPayment } from './in-progress-model.js'
-import { asideCopiesOf, copyVerified, findFile, isJson, keptWords, moveAsideKeeping } from './kept-file.js'
+import { asideCopiesOf, copyVerified, findFile, isJson, keptWords, moveAsideKeeping, putBackWords } from './kept-file.js'
 import type { SetAsideResult, StoreProblem } from './kept-file.js'
 
 export const IN_PROGRESS_FILE = 'in-progress.json'
@@ -29,7 +29,7 @@ export const IN_PROGRESS_FULL_WORDS = 'Orivon\'s file of payments in progress is
 /** The words of a report when a payment this version made would not be read back, so it was not written. */
 export const IN_PROGRESS_UNREADABLE_WRITE_WORDS = 'A payment in progress holds something this version would not read back at the next start, so it was not written to the file of payments in progress.'
 /** The words of a report when the file was bytes that are no JSON, a copy was kept and the store went on with none, or the person set the file aside. */
-export const IN_PROGRESS_ASIDE_WORDS = 'Orivon kept its file of payments in progress as a copy beside it and went on with none, so it follows and refunds nothing of what it held. No version reads the copy where it is: it can be mended by hand, or put back as in-progress.json while Orivon is closed, in a version of Orivon that reads it.'
+export const IN_PROGRESS_ASIDE_WORDS = `Orivon kept its file of payments in progress as a copy beside it and went on with none, so it follows and refunds nothing of what it held. No version reads the copy where it is: it can be mended by hand, or you can ${putBackWords('in-progress.json', 'the payments made since')}.`
 
 export interface InProgressStoreOptions {
   /** `<userData>/payments`. Left out, nothing is read or written. */

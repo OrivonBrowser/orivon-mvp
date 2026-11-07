@@ -11,7 +11,7 @@ import type { LegState } from '../executors/executor.js'
 import { fileText } from '../in-progress-model.js'
 import { IN_PROGRESS_ASIDE_PREFIX, IN_PROGRESS_FILE } from '../in-progress-store.js'
 import type { StoreProblem } from '../kept-file.js'
-import { SWAP_NOT_FOUND_WORDS, SWAPS_WAIT_WORDS, swapInCopyWords } from '../payments-view.js'
+import { SWAP_LOST_WORDS, SWAP_NOT_FOUND_WORDS, SWAPS_WAIT_WORDS, swapInCopyWords } from '../payments-view.js'
 import { createPaymentRunner } from '../runner.js'
 import type { RunnerDeps } from '../runner.js'
 import { closes, fakeExecutor, fakeFacilitator, heldOf, legOf, NOW, paymentOf, planOf, storedLeg } from './payments-fixture.js'
@@ -285,6 +285,45 @@ describe('the file of Lightning swaps, as the runner sees it', () => {
       expect(seen.problems).toMatchObject([{ reason: 'swap-in-copy' }])
       expect(ctx.logs.filter((line) => line.includes('a refund that is due was not signed'))).toEqual([])
     })
+  })
+})
+
+describe('a payment being followed whose swap went with a swaps file that was set aside', () => {
+  const gone = (): never => { throw new LegError('unavailable', 'the swap for this payment is not in the file of swaps', 'swap-not-found') }
+  const lockThenGone = (state: LegState): LegState => state.phase === 'signed' ? { ...state, phase: 'broadcast' } : gone()
+
+  async function followed (aside: string[]) {
+    let polls = 0
+    const seen: { view: unknown, problems: unknown } = { view: undefined, problems: undefined }
+    let peek = (): void => {}
+    const delay = async (): Promise<void> => {
+      polls += 1
+      if (polls === 4) { peek(); ctx.runner.stop() }
+      await Promise.resolve()
+    }
+    const executor = fakeExecutor(BOLTZ_FACILITATOR_ID, { advance: lockThenGone })
+    const ctx = rig({ executors: [executor], delay, swapsFile: { blocked: () => undefined, kept: () => 0, aside: () => aside } })
+    peek = () => { seen.view = ctx.runner.view().items[0]; seen.problems = ctx.runner.problems() }
+    ctx.runner.begin(planOf([legOf(true, BOLTZ_FACILITATOR_ID)]))
+    await ctx.runner.settled()
+    return { ...ctx, seen, executor }
+  }
+
+  it('waits, keeps being followed, and says the swap may be in the copy of the file that was set aside, with the way to get it back', async () => {
+    const { seen, executor, file } = await followed(['boltz-swaps.json.unreadable-1'])
+    expect(executor.advanced.length).toBeGreaterThanOrEqual(3)
+    expect(seen.view).toMatchObject({ status: 'waiting', now: swapInCopyWords('boltz-swaps.json.unreadable-1', false), actions: [] })
+    expect(swapInCopyWords('boltz-swaps.json.unreadable-1', false)).toMatch(/swap this payment is of.*rename the boltz-swaps\.json that is there now/)
+    expect(seen.problems).toMatchObject([{ reason: 'swap-in-copy' }])
+    expect(JSON.parse(file()).payments[0].legs[0].state).toBe('broadcast')
+  })
+
+  it('is parked once as a swap that is not there when no copy of the file is kept, ended by nothing and not told only as slow', async () => {
+    const { runner, executor, file } = await followed([])
+    expect(executor.advanced).toHaveLength(2)
+    expect(runner.view().items[0]).toMatchObject({ status: 'waiting', now: SWAP_LOST_WORDS, actions: [] })
+    expect(runner.problems()).toMatchObject([{ reason: 'swap-not-found' }])
+    expect(JSON.parse(file()).payments[0].legs[0].state).toBe('broadcast')
   })
 })
 

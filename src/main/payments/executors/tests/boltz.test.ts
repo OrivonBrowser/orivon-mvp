@@ -98,6 +98,31 @@ describe('the lockup of a swap', () => {
   })
 })
 
+describe('a leg whose swap is not in the file of swaps', () => {
+  it('is neither sent nor ended: the executor says the swap is not there (unavailable, never refused), and reads the file again at the next step', async () => {
+    const r = rig()
+    const started = await r.executor().start(await r.confirm(), r.signal)
+    const sent = await r.executor().advance(started, r.signal)
+    expect(sent.phase).toBe('confirming')
+    const kept = r.w.kept
+    r.w.kept = undefined
+    const error = await refusal(r.executor().advance(sent, r.signal))
+    expect(error).toMatchObject({ kind: 'unavailable', code: 'swap-not-found' })
+    expect(r.w.settled).toEqual([])
+    r.w.kept = kept
+    expect((await r.executor().advance(sent, r.signal)).txid).toBe(sent.txid)
+  })
+
+  it('is told as waiting on the file, not as a swap that is not there, while the file cannot be read', async () => {
+    const r = rig()
+    const started = await r.executor().start(await r.confirm(), r.signal)
+    const sent = await r.executor().advance(started, r.signal)
+    r.w.kept = undefined
+    r.w.blocked = 'the swaps file could not be read: EBUSY'
+    expect(await r.executor().advance(sent, r.signal)).toEqual(sent)
+  })
+})
+
 describe('a lockup held until it is sent', () => {
   it.each<[string, (r: Rig) => void]>([
     ['the invoice has lapsed', (r) => { r.w.now = NOW + 86_400_000 }],

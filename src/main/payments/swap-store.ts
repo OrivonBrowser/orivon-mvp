@@ -16,7 +16,7 @@ import { refundAddressFits } from '../../payments/facilitators/boltz-record.js'
 import { composeKept, keepsName, NO_KEPT, scanKept, writtenList } from '../integrations/kept-list.js'
 import type { KeptLayout, KeptShape, Written } from '../integrations/kept-list.js'
 import { unknownMembers } from '../integrations/unread-rows.js'
-import { asideCopiesOf, copyVerified, findFile, isJson, keptWords, legacyItems, moveAsideKeeping, repeatsMember, sameJson } from './kept-file.js'
+import { asideCopiesOf, copyVerified, findFile, isJson, keptWords, legacyItems, moveAsideKeeping, putBackWords, repeatsMember, sameJson } from './kept-file.js'
 import type { SetAsideResult, StoreProblem } from './kept-file.js'
 import { copyBeside } from '../integrations/stored-file.js'
 
@@ -89,7 +89,7 @@ export const SWAPS_FULL_WORDS = 'Orivon\'s file of Lightning swaps is as large a
 /** The words of a report when the swaps file was bytes that are no JSON: a copy was kept and the store went on with none. */
 export const SWAPS_ASIDE_WORDS = 'Orivon\'s file of Lightning swaps is not a file it can read at all, so it kept a copy of it beside it and went on with none. A swap that was only in it is not refunded by this version. The copy is not read by any version: it can be mended by hand.'
 /** The words of a report when copies of the swaps file are kept beside it. */
-export const swapsAsideCopiesWords = (count: number): string => `Orivon keeps ${String(count)} ${count === 1 ? 'copy' : 'copies'} of its file of Lightning swaps that it did not read as a whole. A swap that was only in ${count === 1 ? 'it' : 'one'} is not refunded by this version. No version reads ${count === 1 ? 'it' : 'them'} where ${count === 1 ? 'it is' : 'they are'}: put ${count === 1 ? 'it' : 'one'} back as boltz-swaps.json while Orivon is closed to use it again.`
+export const swapsAsideCopiesWords = (count: number): string => `Orivon keeps ${String(count)} ${count === 1 ? 'copy' : 'copies'} of its file of Lightning swaps that it did not read as a whole. A swap that was only in ${count === 1 ? 'it' : 'one'} is not refunded by this version. No version reads ${count === 1 ? 'it' : 'them'} where ${count === 1 ? 'it is' : 'they are'}: to use ${count === 1 ? 'it' : 'one'} again, ${putBackWords('boltz-swaps.json', 'the swaps made since')}.`
 /** The words of a report when the swaps file is left as it is. */
 export const SWAPS_BLOCKED_WORDS = 'Orivon cannot use its file of Lightning swaps (it is a file this version does not read, or could not be read), so it writes nothing over it; Lightning payments wait and a swap is neither followed nor refunded until it can. A newer version may read it; the Payments list can set it aside.'
 /** How long a file that could not be read waits before it is read again. */

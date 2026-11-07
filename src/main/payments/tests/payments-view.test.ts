@@ -3,6 +3,8 @@ import { ALLOWANCE_SENT_FAILURE, NOT_SENT_FAILURE } from '../executors/executor.
 import { feeAssetWords, ifItStopsWords, MAX_UNREADABLE_SHOWN, nowWords, paymentsViewOf, PAYMENTS_FILE_WORDS, PAYMENTS_FOREIGN_WORDS, reasonWords, ROOM_PAYMENT_IF_IT_STOPS, ROOM_PAYMENT_WORDS, stopWords, SWAP_NOT_FOUND_WORDS, SWAPS_BLOCKED_NOTE, SWAPS_FOREIGN_WORDS, SWAPS_WAIT_WORDS, swapInCopyWords, UNREAD_PAYMENT_IF_IT_STOPS, UNREAD_PAYMENT_WORDS } from '../payments-view.js'
 import type { StopReason } from '../in-progress-model.js'
 import type { ParkReason } from '../payments-view.js'
+import { IN_PROGRESS_ASIDE_WORDS } from '../in-progress-store.js'
+import { swapsAsideCopiesWords } from '../swap-store.js'
 import { heldOf, legOf, paymentOf, storedLeg } from './payments-fixture.js'
 
 const none = { parked: new Map<string, StopReason>(), unreadable: 0 }
@@ -127,6 +129,19 @@ describe('the words of a payment in progress', () => {
     expect(view.items[0]?.now).toContain('boltz-swaps.json.unreadable-2')
     expect(view.items[0]?.now).toContain('2 copies')
     expect(view.items[0]?.ifItStops).toContain('keep the copy')
+  })
+
+  it('says, wherever a copy is to be put back under the name of its file, to rename the file that is there now first and keep both', () => {
+    const due = paymentOf({ legs: [storedLeg({ state: 'refund-pending', held: heldOf({ phase: 'refund-pending', refundAfterBlock: 870_123 }) })] })
+    const swaps = /rename the boltz-swaps\.json that is there now \(it holds the swaps made since\) to another name first, so both are kept, then put the copy back as boltz-swaps\.json/
+    const payments = /rename the in-progress\.json that is there now \(it holds the payments made since\) to another name first, so both are kept, then put the copy back as (?:payments\/)?in-progress\.json/
+    expect(swapInCopyWords('boltz-swaps.json.unreadable-1')).toMatch(swaps)
+    expect(paymentsViewOf([], { ...none, asideSwaps: ['boltz-swaps.json.unreadable-1'] }).items[0]?.ifItStops).toMatch(swaps)
+    expect(paymentsViewOf([due], { ...none, swapsBlocked: true, swapsCanSetAside: true }).items.find((item) => item.id === 'swaps-file')?.ifItStops).toMatch(swaps)
+    expect(paymentsViewOf([], { ...none, fileBlocked: true, fileCanSetAside: true }).items.find((item) => item.id === 'payments-file')?.ifItStops).toMatch(payments)
+    expect(paymentsViewOf([], { ...none, unreadable: 1, setAside: 'in-progress.json.unreadable-1' }).items.at(-1)?.ifItStops).toMatch(payments)
+    expect(IN_PROGRESS_ASIDE_WORDS).toMatch(payments)
+    expect(swapsAsideCopiesWords(2)).toMatch(swaps)
   })
 
   it('names the Account a refund waits for, bounded and on one line, and says to make it the main Account', () => {

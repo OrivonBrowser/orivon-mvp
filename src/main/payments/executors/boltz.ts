@@ -216,6 +216,8 @@ export function createBoltzExecutor (deps: BoltzExecutorDeps): LegExecutor {
     const kept = keptAt(state.expected.to)
     // A leg whose record is gone or whose bytes are not the record's lockup is neither sent nor ended: coins may be locked in it, and ending it would end the way back.
     const lockup = kept === null ? null : lockupOf(state, kept)
+    // A swap that is not in a file that reads is told to the runner, which waits and says so; it is never refused, which would end the leg. A file that cannot be read is the runner's own wait.
+    if (kept === null && deps.swaps.blocked?.() === undefined && deps.swaps.find(state.expected.to) === undefined) throw new LegError('unavailable', 'the swap for this payment is not in the file of swaps', 'swap-not-found')
     if (kept === null || lockup === null) return state
     const ports = deps.portsFor(state.payer)
     const tip = await ports.chain.tip(signal).catch(() => undefined)
