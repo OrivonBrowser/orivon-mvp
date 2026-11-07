@@ -7291,6 +7291,8 @@ PT-DN-03-1  A name under a namespace installed in the run shows the restart shee
   Expected:  Step 1: an ordinary "can't be reached" sheet, and a query for the name in the capture (the control). Step 3: the sheet reads "This name opens after a restart" and "Restart Orivon to open .<namespace> names.", the tab still names the address, and the capture holds no query and no connection for any host under the namespace, however the page names it. Step 4: with the resolver removed the name is any other name again (a query is seen), and once it is installed again it is held again. Step 5: the same as step 3, and the proxy's log holds no request for a host under the namespace. Step 6: the name opens, served by the resolver
   Failure:   A query or a connection for a host under the namespace seen in the capture, or a request for one in the proxy's log, after step 2: the hold is not on that path. A sheet that does not say to restart, or a tab that shows another address. A name that is still held after the restart
   Evidence:  The capture of steps 1, 3 and 5 filtered on the namespace, the proxy's log, and a screenshot of the sheet on each system
+  Status:    open
+````
 ### DN-04 Orivon's ENS resolver stays first for .eth, and the Name resolution list says why
 
 ````
