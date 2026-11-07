@@ -11,13 +11,17 @@ Announcing cannot be taken back, so the order of the checks is the design, and a
 | `yes-sheet.ts` | The sheet that asks the person for their yes: pure over the content id and the asker's origin |
 | `yes-book.ts` | The yes answers kept per (caller, content id) |
 | `stats.ts` | What the report and the log say of announcing |
-| `install-announcer.ts` | Builds the process's announcer over the verifier requests, the check and the question panel; the one file here that imports `electron`, through `../publish-scan/ask-in-tab.ts` |
+| `publishing-hold.ts` | `createPublishingHold`: keeps the IPFS node running while something is published, from the node's own answer; serves the report's block |
+| `publishing-record.ts` | The one-boolean record in the profile (`ipfs-publishing.json`) that says the node held something last time, and how it treats a file it cannot read |
+| `install-announcer.ts` | Builds the process's announcer over the verifier requests, the check and the question panel, and the hold; the one file here that imports `electron`, through `../publish-scan/ask-in-tab.ts` |
 
 ## The order
 
 `provide(cid)` does these, in this order, and the call ends at the first that says no:
 
-1. The text is a base32 CIDv1 and a relay is set (`web3.ipfsPublishRelay`). With no relay the call is `unavailable` and nothing is asked.
+1. The text is a base32 CIDv1, a relay is set (`web3.ipfsPublishRelay`) and the person keeps published sites announced
+   (`web3.ipfsKeepAnnounced`). With no relay the call is `unavailable` and nothing is asked; with announcing switched off it is `unavailable`
+   too, counted as `paused` in the report instead of `no-relay`, and the relay is checked first.
 2. The content id is a root the caller keeps in its own space. One it never imported, one another site keeps and text that is no content id
    are all `invalid`, the answer for a folder never imported, so a site cannot probe another's space. A node that cannot say what the caller
    keeps is `unavailable`, never "not kept".
@@ -47,20 +51,44 @@ from the caller's partition at generation 0, and the verifier host makes the nod
 ([`../../protocols/ipfs-node/README.md`](../../protocols/ipfs-node/README.md)). What the node says of its keys and its republishing is asked by `verifierIpfsPublishing`, which
 is not among the operations a page's call can reach (`IpfsPageOp` has no such operation).
 
+## Keeping the node running
+
+A site announced from this computer is reachable only while the node runs, and a name lapses unless the node renews it (every 4 hours; a root is
+announced again every 12). So the node is held while something is published ([`publishing-hold.ts`](publishing-hold.ts), and
+[`../verifier/local-node-controller.ts`](../verifier/local-node-controller.ts) `hold`): the ten minutes with no ask and the verifier host's sleep do
+not put it to sleep, and releasing it gives it the ten minutes again. Holding starts nothing.
+
+- **Only the node's answer decides.** `refresh()` asks the node what it keeps (`verifierIpfsPublishing`: counts only) and holds it while the
+  roots it announces plus the names it keeps are more than none. A page's call is only the occasion to ask: the announcer's `onChange` runs after
+  an announce, a withdrawal, a key made and a name published, and the hold also asks when the node becomes ready and when the switch or the relay
+  changes. A node that cannot answer, or is not running (asking would start it), changes nothing: a held node stays held.
+- **Resumed at launch.** `ipfs-publishing.json` in the profile folder holds `{ version: 1, held }`: what the node said last time. At launch, when
+  it says held, announcing is on and a relay is set, the node is started after a quiet time and asked. The record never holds anything by
+  itself. A file that is not JSON is copied aside byte for byte and the record starts over; JSON of a shape or version this build does not know,
+  a file past 4 KiB and one that cannot be read are copied where they can be, read as not held, and never written over. Unknown members of a
+  readable file are carried by a write.
+- **The switch.** Off, nothing is held, announced or renewed, the node is started again without `--publish`, and nothing is forgotten: the keys,
+  the pins and the announce records stay, and the record keeps what it said, so turning it on again resumes. `published().relay` reads `none` and
+  the pins read as not announced, as with no relay; a page is told `unavailable`.
+- **A private session** holds nothing and keeps no record.
+
 ## What a page can learn
 
-The page is told `unavailable` when no relay is set; the router fixes the words of an error by its code, so `published().relay` is how a page
-finds out why. A verdict carries paths and kinds, never a match, and the content id in the sheet is the short form.
+The page is told `unavailable` when no relay is set or announcing is switched off; the router fixes the words of an error by its code, so
+`published().relay` is how a page finds out why. A verdict carries paths and kinds, never a match, and the content id in the sheet is the short form.
 
 ## The report
 
-`orivon://report` states the announces, withdrawals, key makings and name publishes by outcome, the verdicts by kind, the sheet's answers and
-whether a relay is set: counts and fixed words. A content id, a key, a name and the relay's address are not in it, and not in the log line each
-outcome writes (`[ipfs-announce] <kind>: <outcome>`). [`../diagnostics/publishing-hook.ts`](../diagnostics/publishing-hook.ts) is how the report
-reads it.
+`orivon://report` states the announces, withdrawals, key makings and name publishes by outcome (`paused` is announcing switched off), the verdicts by
+kind, the sheet's answers and whether a relay is set: counts and fixed words. A `keeping` block says whether announcing is on, where the secret that
+seals the node's keys stands, how the node said it keeps them, whether a plain key is left, whether the node is held, the counts of roots and names
+and the renewals by outcome, as of the node's last answer, without starting it. Only the fixed words and whole counts of an answer are carried
+into it, so a content id, a key name or a label in any field of an answer reaches neither the report nor the log. A content id, a key, a name and the
+relay's address are not in the report, and not in the log line each outcome writes (`[ipfs-announce] <kind>: <outcome>`, `[ipfs-announce] hold:
+held|released|record-not-kept`). [`../diagnostics/publishing-hook.ts`](../diagnostics/publishing-hook.ts) is how the report reads it.
 
-**Tied to Electron?** Only `install-announcer.ts`. The rest is durable: it takes the node's requests, the check, the function that asks and
-the log, so a test hands it fakes.
+**Tied to Electron?** Only `install-announcer.ts`. The rest is durable: it takes the node's requests, the check, the function that asks, the node
+to hold, the record and the log, so a test hands it fakes.
 
 **What it depends on.** [`../publish-scan/`](../publish-scan/) (the check and the sheet's tab), [`../verifier/verifier-requests.ts`](../verifier/verifier-requests.ts)
 (the types of the pins and publish requests), [`../preview/preview-ports.ts`](../preview/preview-ports.ts) (the opener a sheet's link uses),

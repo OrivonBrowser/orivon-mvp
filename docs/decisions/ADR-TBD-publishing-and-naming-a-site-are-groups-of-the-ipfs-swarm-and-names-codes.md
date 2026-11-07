@@ -34,7 +34,11 @@ both codes. The agent, the Site Launcher and any Web3site call the same function
   kinds found, `dismissed`, `declined` for a Not now, `unscanned` with a reason, which never announces. `namePublish` runs the
   same rules over the caller's own key and a folder it keeps.
 - **Honest reach.** `published()` and the UI say where a site lives. Content held only on this computer is reachable
-  while the node runs. The node stays running for published content through background execution.
+  only while Orivon runs, and the node is held running for as long as something is published (below), so a site stays
+  reachable for as long as the browser runs and no longer. `published()` says the folder is held on this computer and
+  whether peers can reach the node now; with announcing switched off it answers as it does with no relay, and the
+  settings and the publish sheet say what a visitor needs: a computer that is running Orivon. A person who needs a site
+  reachable while this computer is off needs a pinning provider, which is a separate decision.
 - **One transaction for a lasting address.** The name points at an IPNS key or a Swarm feed, so updates need no new
   transaction.
 - **Swarm from Orivon's own node.** The built-in node answers `SWARM_0_2`.
@@ -60,9 +64,17 @@ resolve.
 - **Publishing as an integration type.** Contrary to that decision, and it would duplicate the node's work.
 - **Publish functions inside the agent.** The Site Launcher and other Web3sites could not use them.
 - **A publishing service run by Orivon.** It puts an Orivon server in the path, a non-goal.
+- **An identity per profile.** The recommendation is not to build one now. The node is one process with one libp2p identity, so a
+  second identity needs a second swarm: a second node process that finds its peers, refreshes its routing table (about 170 MiB a
+  day, as the first does) and holds a relay reservation of its own. A profile in Orivon is a tunnel route and a storage
+  partition, not a publisher, and nothing in it says which sites a person means to keep apart. Sites that must not be linkable
+  should not be published from one browser. A private window's keys and identity live in memory for the run, so nothing
+  published there is linked to a later run. Revisit if people publish from separate profiles in practice and ask for the
+  sites of one not to be linked to those of another.
 
 ## Consequences
 
+- A published site is reachable only while Orivon runs, and a name made with no secret store lasts only until Orivon quits.
 - The IPFS node component needs `provide` and IPNS publish.
 - A Gnosis network code and its light client are new.
 - The Swarm node needs:
@@ -122,6 +134,45 @@ clearing cached data, which deletes the cache's files and no other, leaves them.
 - **What clearing cached data reaches.** The block store and the pins. The announced roots go with the pins they refer to. The keys and the node's identity do not,
   so the same label gives the same name afterwards and the next record continues the sequence once the folder is kept and named again. A record that no one
   republishes ends 48 hours after its last send.
+
+## Keeping a site reachable
+
+A folder announced from this computer is a provider record, and a name is an IPNS record; both are held by other peers for a limited time and are
+renewed only by the node that made them.
+
+| Record | Lives | Sent again |
+|---|---|---|
+| Provider record of a root | 48 hours at a DHT server | every 12 hours, and every provided root is announced again at each start |
+| IPNS record of a name | at most 48 hours, and its own validity is 48 hours | every 4 hours, as a new record with the next sequence number |
+
+The node sends only while it runs. A computer that is off for more than 48 hours loses both records until the node starts again, and both come back
+within a minute of starting. So the node is held running, like a background host
+([ADR-TBD](ADR-TBD-background-execution-and-integration-lifetime.md)), for as long as the roots it announces or the names it keeps are more than none,
+and the browser starts it at launch, without a page asking, when it held something the last time it was asked.
+
+- **What it costs.** About 180 MiB received a day for one published site: one walk of the DHT (about 1.4 MiB) per root every 12 hours, one record
+  (about 1 MiB) per key every 4 hours, and the hourly refresh of the node's routing table (about 7 MiB an hour), which is nearly all of it. Each more site adds a few
+  MiB a day. The node holds at most 16 roots and 8 keys, which bounds the rest.
+- **A switch.** The setting `web3.ipfsKeepAnnounced` (on by default, applied at once) stops all of it. Off, the node is started without
+  `--publish`, nothing is announced or renewed, nothing is held, and a call that would announce is answered `unavailable` and counted as paused. Published
+  sites become unreachable and their names lapse within about two days. Nothing is forgotten: the keys, the pins and the announce records stay, so
+  turning it on again resumes. `published()` answers as it does with no relay.
+- **The words the person reads.** The setting's help says what it does, what it costs, what off does, and that a site is reachable only while Orivon runs. It says that
+  with no secret store on the computer a name lasts only until Orivon quits.
+- **What a report says.** Whether announcing is on, where the secret that seals the keys stands, how the node says it keeps its keys, whether a plain key is left,
+  whether the node is held, the counts of roots and names, and the renewals by outcome: counts and fixed words only.
+
+## What publishing reveals
+
+- **Every site published from one browser is announced under one identity.** The node has one libp2p identity, the same for every site and every
+  partition, so the provider records of different sites name the same peer and anyone who reads the DHT can link them. A name's key is separate for each label,
+  but its record is sent by that same peer.
+- **The relay sees every visitor.** A computer behind a router is reached through a relay, so every byte of a visit passes through it, and it sees this
+  computer's address, that it publishes, and which peers reach it.
+- **A visitor learns the node's identity and its relay**, which is how it dials the node.
+- **Sealing the keys does not change any of this.** It protects the keys at rest, not what the network sees.
+- **A private window** keeps its keys and identity in memory for the run, so nothing published from one is linked to a later run, and the node there is not held.
+- **Where the person is told:** the publish sheet carries the line "Linkable", and the help of the relay setting and of the switch say both facts.
 
 ## Reversibility
 

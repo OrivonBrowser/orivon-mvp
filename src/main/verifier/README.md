@@ -206,7 +206,11 @@ asking, state and endpoint, and [`swarm-node-subsystem.ts`](swarm-node-subsystem
 otherwise; [`local-node-launch.ts`](local-node-launch.ts) holds what every node needs of Electron, and is the file there that
 imports `electron`), waits at most twenty seconds for the node to be ready (the Swarm node: eight peers; the IPFS node: its health answers), and answers `ready`, `starting`,
 `failed` or `off` with the reason in words. It sleeps when the verifier host does and after ten
-minutes with no call, so a call must be made for every mount, not only one that finds no node ready. It does
+minutes with no call, so a call must be made for every mount, not only one that finds no node ready, unless something holds it:
+`hold(true)` (the IPFS node, while it keeps a published root or name; [`../announce/`](../announce/README.md)) keeps it running through both, starts nothing,
+and gives it the ten minutes again when released. A held node is still stopped by `forget`, by quitting, by `reconsider` when it must not run and by
+`restart`, and by `recycle`, which `ipfsSettingsChanged` and `tunnelDefaultChanged` call so that a node whose arguments or route changed never keeps the old ones:
+it stops, and while held it is started again. It does
 not start when a proxy the system itself sets is configured (the node's sockets would go around it, T20); with the whole
 browser on the tunnel AND "Use tunnel to run network nodes" (`network.tunnel.nodes`, default off) on it
 starts through the tunnel instead (`NodeRoute`: the controller asks the tunnel for the node's address before it forks, hands it

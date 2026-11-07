@@ -63,6 +63,14 @@ node holds and of its republishes, and no key, content id or name. Clearing cach
 (`IPFS_NODE_KEPT` in `ipfs-node-subsystem.ts`). Announcing is the browser's own act, taken after a check and a yes
 that no page can skip, so the routes are reached only through [`src/main/announce/`](../../main/announce/README.md).
 
+**A node that publishes is held running, and the person's switch for it is an option.** Records the node announced are held by other peers for 48 hours at most,
+so the node renews them only while it runs: a root is announced again every 12 hours and a name's record every 4. The main process holds the node running for as long as
+the node says it keeps a published root or name ([`../../main/announce/`](../../main/announce/README.md), `publishing-hold.ts`), which costs about 180 MiB received a day for one
+published site, nearly all of it the hourly refresh of the routing table. `web3.ipfsKeepAnnounced` reaches the kind as the option `keepAnnounced` (`keepAnnouncedOptions` in
+[`relay.ts`](relay.ts)), present as `0` only when the person turned it off: `publishRelayOf` then answers no relay, so the node is started without `--publish`, `--relay` and a key
+argument, and main does not ask the secret store. Nothing is deleted by it: `keys.db`, the pins and the announce records stay, and the next start with the option absent
+announces and renews them again.
+
 **A folder comes in as one CAR, and the node keeps it only if it is the whole DAG.** When a site imports a folder (`IPFS_0_2`
 `importBegin`, `importChunk` and `importEnd`), main keeps the chunks until every declared byte is here, checks that the header names one root
 and hands the CAR to the verifier host, which posts it whole to the node's `/orivon/import`. The node reads the CAR, checks every block against its content id,
