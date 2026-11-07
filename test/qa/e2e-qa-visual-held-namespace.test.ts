@@ -46,7 +46,7 @@ for (const scheme of SCHEMES) {
         const sheet = running.windows().find((w) => w.url().includes('overlay=load-error') && !w.isClosed()) as Page
         check('it offers no Report this problem: a held name is not a failure of Orivon\'s', !(await sheet.locator('.load-error .btn').allTextContents()).some((label) => label.includes('Report')))
         await state(check, running, `held-namespace-${scheme}`, {
-          expected: 'A sheet in the middle of the tab area, in this colour scheme: a warning mark, the heading "This name opens after a restart", under it a sentence beginning "Restart Orivon to open .fixturens names." followed by the dim line "Orivon sets up the names it opens when it starts, so a new one works after a restart.", the held address https://site.fixturens/ and a filled "Try again" button. The held address stays in the address bar. Nothing on the sheet is cut off or overlaps.',
+          expected: 'A sheet in the middle of the tab area, in this colour scheme: a warning mark, the heading "This name opens after a restart", the held address https://site.fixturens/ in bold, a paragraph reading "Restart Orivon to open .fixturens names. Orivon sets up the names it opens when it starts, so a new one works after a restart.", the small name ERR_BLOCKED_BY_CLIENT and a filled "Try again" button. The held address stays in the address bar. Nothing on the sheet is cut off or overlaps.',
           action: 'Installed a name resolver for the namespace .fixturens, which the launch had not mapped, answered Later to the restart question and opened https://site.fixturens/.'
         })
         check('no native message box was opened', (await noNativeDialogs(running)).length === 0)
