@@ -7,14 +7,14 @@ export const REJECT = -2
 export const CHROMIUM_VERDICT = -3
 
 /**
- * A host the resolver rules send to the verifier (`routesToVerifier`) is
+ * A host the verifier serves (`servedByVerifier`: what the resolver rules send to it, and what a resolver claims) is
  * accepted only with the verifier's certificate of this run, matched by
  * fingerprint, and rejected otherwise, including before the verifier has
  * reported one. A process squatting the loopback port cannot present it
  * without the run's private key.
  */
-export function verifierCertificateVerdict (hostname: string, fingerprint: string, expected: string | undefined, routesToVerifier: (host: string) => boolean): number {
-  if (!routesToVerifier(hostname)) return CHROMIUM_VERDICT
+export function verifierCertificateVerdict (hostname: string, fingerprint: string, expected: string | undefined, servedByVerifier: (host: string) => boolean): number {
+  if (!servedByVerifier(hostname)) return CHROMIUM_VERDICT
   return expected !== undefined && fingerprint === expected ? ACCEPT : REJECT
 }
 

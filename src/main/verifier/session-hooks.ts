@@ -3,6 +3,7 @@
 // passes in what it owns, each as a getter so a later change reaches the next request.
 
 import type { Session } from 'electron'
+import type { ProtocolAddresses } from '../../protocols/address.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import { noteCertificate } from '../auth/note-certificate.js'
 import { webRequestOwnerFor } from '../sessions/web-request-owner.js'
@@ -20,11 +21,16 @@ export interface SessionHookInputs {
   readonly listeningGate: ListeningGate
 }
 
-export function installCertificateCheck (target: Session, inputs: SessionHookInputs): void {
+/**
+ * The certificate check of one session. A host the verifier serves or is to serve (`claimedByVerifier`: mapped at launch, or
+ * claimed by a resolver installed since) is accepted only with this run's certificate: a claimed name Chromium was not told
+ * to send here reaches whatever DNS answers, and that server's certificate is never taken for it.
+ */
+export function installCertificateCheck (target: Session, inputs: SessionHookInputs, addresses: Pick<ProtocolAddresses, 'claimedByVerifier'> = BUILTIN_ADDRESSES): void {
   target.setCertificateVerifyProc((request, callback) => {
     const fingerprint = inputs.fingerprint()
     const down = inputs.hostDown()
-    const verdict = verifierCertificateVerdict(request.hostname, request.certificate.fingerprint, fingerprint, (host) => BUILTIN_ADDRESSES.routesToVerifier(host))
+    const verdict = verifierCertificateVerdict(request.hostname, request.certificate.fingerprint, fingerprint, (host) => addresses.claimedByVerifier(host))
     if (verdict === REJECT) console.error(refusalNote(request.hostname, request.certificate.fingerprint, fingerprint, down !== undefined ? `down: ${down}` : inputs.hostAsleep() ? 'asleep' : 'running'))
     // Only a connection that was accepted can describe the page that loaded: Chromium's own checks passed, or the verifier's certificate matched.
     noteCertificate(request.hostname, verdict === ACCEPT || (verdict === CHROMIUM_VERDICT && request.errorCode === 0), request.validatedCertificate, request.certificate)

@@ -100,10 +100,16 @@ and `verifier-subsystem.ts` re-exports all three. The reads and keeps for a prin
 siblings), `verifierEthRpc` and `verifierNameRecords` (a name's records for a page's `NAMES_0_1` call, on the route of the page's origin) take the signal of the call that asked: when it fires, or the request's deadline passes,
 `host-supervisor.ts` sends the host a `cancel` for that request. The request stays open until the host answers that the work has stopped, or until its deadline, when a reply that comes later is dropped.
 
-[`launch-rules.ts`](launch-rules.ts) is what the verifier fixes before ready: it learns the namespaces of the profile's installed name
-resolvers (`registry-store.ts`'s `readInstalledNamespacesBeforeReady`, which drops each row that is off, revoked, reserved or not
-routable) into the address table once, then sets `--host-resolver-rules` from the table's routed suffixes. The host config hands the
-host the same list, so a namespace added while the browser runs is routed from the next start.
+[`launch-rules.ts`](launch-rules.ts) is what the verifier fixes before ready: it maps the namespaces of the profile's installed name
+resolvers (`registry-store.ts`'s `readInstalledNamespacesBeforeReady`, which drops each row `routableResolverRow` refuses: off, revoked,
+reserved or not routable) into the address table once (`mapNamespaces`), then sets `--host-resolver-rules` from the table's routed
+suffixes. The host config hands the host the same list. Chromium reads those rules only at launch, so the table keeps a second set:
+[`namespace-claims.ts`](namespace-claims.ts) claims, at start and at every change of the registry (`claimNamespacesFrom`, which `index.ts`
+calls once `ctx.integrations` exists), the namespaces of the rows that pass the same `routableResolverRow` (`claimedNamespacesOf`).
+`claimedByVerifier(host)`, true for a mapped host and for one under a claimed namespace, is what `session-hooks.ts`'s certificate check
+reads: a name under a namespace installed since launch, which Chromium does not send to the verifier, is accepted only with this run's
+certificate. `routesToVerifier` stays the mapped set, and `pendingNamespaces()` lists the claimed ones that were not mapped: they open
+after the next start (`docs/decisions/ADR-TBD-live-namespaces.md`).
 
 Each file's own header covers its rule (one owner of `--host-resolver-rules`, the synchronous
 port probe, `.localhost` names to IPv4 loopback so a local-pattern page cannot reach a server on `[::1]`, fingerprint-only certificates, request deadlines and backoff, the checkpoint's age).

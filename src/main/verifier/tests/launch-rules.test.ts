@@ -44,18 +44,18 @@ describe('the rules a launch sets', () => {
     const run = launch(profileWith([resolverDeclaration('fixture', ['.fixturens']), '.fixturens']))
     expect(rulesOf(run)).toBe(`MAP *.eth 127.0.0.1:${String(PORT)},MAP *.fixturens 127.0.0.1:${String(PORT)},MAP *.orivon 127.0.0.1:${String(PORT)},MAP *.localhost 127.0.0.1,${HERMETIC},${ONION.join(',')}`)
     expect(run.addresses.routesToVerifier('site.fixturens')).toBe(true)
-    expect(run.addresses.learnedNamespaces()).toEqual(['.fixturens'])
+    expect(run.addresses.mappedNamespaces()).toEqual(['.fixturens'])
   })
 
   it('are the built-in ones alone when the profile holds no resolver', () => {
     const run = launch(profileWith())
     expect(rulesOf(run)).toBe(`MAP *.eth 127.0.0.1:${String(PORT)},MAP *.orivon 127.0.0.1:${String(PORT)},MAP *.localhost 127.0.0.1,${HERMETIC},${ONION.join(',')}`)
-    expect(run.addresses.learnedNamespaces()).toEqual([])
+    expect(run.addresses.mappedNamespaces()).toEqual([])
   })
 
   it('read the copies a private session was given as they read a profile, and an empty folder as none', () => {
     const run = launch(mkdtempSync(join(tmpdir(), 'orivon-launch-')))
-    expect(run.addresses.learnedNamespaces()).toEqual([])
+    expect(run.addresses.mappedNamespaces()).toEqual([])
     expect(rulesOf(run)).toContain('MAP *.eth')
   })
 
@@ -68,14 +68,14 @@ describe('the rules a launch sets', () => {
     const privateDir = mkdtempSync(join(tmpdir(), 'orivon-launch-private-'))
     expect(copyPrivateIntegrations(home, privateDir)).toEqual([`${ORIGIN}#shown`])
     const run = launch(privateDir)
-    expect(run.addresses.learnedNamespaces()).toEqual(['.sol'])
+    expect(run.addresses.mappedNamespaces()).toEqual(['.sol'])
     expect(rulesOf(run)).not.toContain('*.bonk')
   })
 
   it('leave out what is reserved or unroutable, each on its own, and never put a clause that is not a plain mapping in the switch', () => {
     const rows = ['.com', '.lan', '.123', '.localhost', '.a-'].map((namespace, index): Parameters<typeof installed> => [resolverDeclaration(`bad${String(index)}`, [namespace]), namespace])
     const run = launch(profileWith(...rows, [resolverDeclaration('good', ['.sol']), '.sol']))
-    expect(run.addresses.learnedNamespaces()).toEqual(['.sol'])
+    expect(run.addresses.mappedNamespaces()).toEqual(['.sol'])
     const clauses = rulesOf(run).split(',')
     expect(clauses).toEqual([`MAP *.eth 127.0.0.1:${String(PORT)}`, `MAP *.sol 127.0.0.1:${String(PORT)}`, `MAP *.orivon 127.0.0.1:${String(PORT)}`, 'MAP *.localhost 127.0.0.1', 'MAP * ~NOTFOUND', ' EXCLUDE 127.0.0.1', ...ONION])
   })
@@ -86,7 +86,7 @@ describe('the rules a launch sets', () => {
     mkdirSync(join(userData, 'integrations'), { recursive: true })
     writeFileSync(join(userData, 'integrations', 'revocations.json'), JSON.stringify({ format: REVOCATION_FORMAT, issued: new Date().toISOString(), entries: [{ kind: 'hash', value: declarationHashOf(sol), reason: 'It was withdrawn.' }] }))
     const run = launch(userData)
-    expect(run.addresses.learnedNamespaces()).toEqual(['.bonk'])
+    expect(run.addresses.mappedNamespaces()).toEqual(['.bonk'])
     expect(rulesOf(run)).not.toContain('*.sol')
   })
 
@@ -98,7 +98,7 @@ describe('the rules a launch sets', () => {
     new RegistryStore(userData, { writable: true, log: () => {} }).save([], entries)
     expect(run.addresses.routesToVerifier('name.sol')).toBe(false)
     expect(run.addresses.routedSuffixes()).not.toContain('sol')
-    expect(() => { run.addresses.learnNamespaces(undefined) }).toThrow(/once/)
+    expect(() => { run.addresses.mapNamespaces(undefined) }).toThrow(/once/)
     expect(rulesOf(run)).toBe(rules)
     expect(launch(userData).addresses.routesToVerifier('name.sol')).toBe(true)
   })

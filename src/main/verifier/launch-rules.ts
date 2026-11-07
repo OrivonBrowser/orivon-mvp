@@ -1,6 +1,7 @@
 // What the verifier fixes before Electron is ready, because Chromium reads it once at launch: the namespaces installed
-// resolvers claim, learned into the address table, and `--host-resolver-rules` composed from every host a protocol serves.
-// A namespace installed after this runs is mapped from the next launch, never this one.
+// resolvers claim, mapped into the address table, and `--host-resolver-rules` composed from every host a protocol serves.
+// A namespace installed after this runs is mapped from the next launch, never this one; until then it is only claimed
+// (`ProtocolAddresses.claimNamespaces`, from `verifier-subsystem.ts`).
 
 import type { App } from 'electron'
 import { bundledRevocations } from '../integrations/bundled-revocations.js'
@@ -20,16 +21,16 @@ export interface LaunchRuleInputs {
 }
 
 /**
- * Learns the namespaces of the profile's installed resolvers (a private session reads the copies already in its folder),
+ * Maps the namespaces of the profile's installed resolvers (a private session reads the copies already in its folder),
  * then sets the resolver rules and the developer names' secure origins. Called once, before ready.
  */
 export function setLaunchRules (app: Pick<App, 'getPath' | 'commandLine'>, inputs: LaunchRuleInputs = {}): void {
   const addresses = inputs.addresses ?? BUILTIN_ADDRESSES
   const userData = app.getPath('userData')
   const log = (message: string): void => { console.warn(message) }
-  const learned = readInstalledNamespacesBeforeReady(userData, revocationsInForce(userData, bundledRevocations(), log), log)
-  if (learned.length > 0) log(`[integrations] namespaces routed at launch: ${learned.join(', ')}`)
-  addresses.learnNamespaces(installedNamesDescriptor(learned))
+  const mapped = readInstalledNamespacesBeforeReady(userData, revocationsInForce(userData, bundledRevocations(), log), log)
+  if (mapped.length > 0) log(`[integrations] namespaces routed at launch: ${mapped.join(', ')}`)
+  addresses.mapNamespaces(installedNamesDescriptor(mapped))
   const dev = devEthNames()
   const existing = app.commandLine.getSwitchValue('host-resolver-rules')
   app.commandLine.appendSwitch('host-resolver-rules', composeResolverRules({ devClauses: dev.rules, port: (inputs.port ?? loopbackPort)(), suffixes: addresses.routedSuffixes(), existing }))
