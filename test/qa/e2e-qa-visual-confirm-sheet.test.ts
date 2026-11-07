@@ -19,7 +19,7 @@ import { factsFromLine, withWarnings } from '../../src/main/wallet/confirm-facts
 import { decodeEth } from '../../src/wallet/eth/eth-decoder.js'
 import { ethPayload } from '../../src/wallet/sign-payloads/eth.js'
 import { screenPayload } from '../../src/wallet/policy/sign-screening.js'
-import { answerQuestion, askDevQuestion, devQuestionResults, noNativeDialogs, panelFits, qualifierReach, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
+import { answerQuestion, askDevQuestion, devQuestionResults, noNativeDialogs, panelFits, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { providerNameShown, QUALIFIER } from '../../src/trust/provider-name.js'
 import { PANEL_SPEC, PANEL_URL, launchPanelSite, pageAt, windowViews } from '../integrations/panel-support.js'
 import { HID_PANEL_URL, askFromPanel, launchHidSite, openHidPanelSheet, plugKey } from '../integrations/hid-panel-support.js'
@@ -326,6 +326,47 @@ for (const scheme of SCHEMES) {
       await closeElectron(app)
     }
   }, QA_TEST_TIMEOUT_MS * 2)
+}
+
+interface QualifierReach {
+  /** How many times the words are drawn in the page. */
+  readonly found: number
+  /** Every one is on one line, inside the page's view and inside every ancestor that clips. */
+  readonly whole: boolean
+  readonly detail: string
+}
+
+/**
+ * Where the words a provider's qualifier is written in (`(as it names itself)`) are drawn in `page`, wherever it is a panel's badge or a sheet's asker:
+ * a person must be able to read them whole, so each occurrence has one line box and lies inside the view and inside every ancestor that hides overflow.
+ */
+async function qualifierReach (page: Page, words: string): Promise<QualifierReach> {
+  return await page.evaluate((qualifier) => {
+    const problems: string[] = []
+    let found = 0
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+    for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
+      const text = node.textContent ?? ''
+      for (let at = text.indexOf(qualifier); at !== -1; at = text.indexOf(qualifier, at + 1)) {
+        found++
+        const range = document.createRange()
+        range.setStart(node, at)
+        range.setEnd(node, at + qualifier.length)
+        const rects = Array.from(range.getClientRects())
+        const where = `${node.parentElement?.className ?? '?'} #${String(found)}`
+        const first = rects[0]
+        if (first === undefined || rects.length !== 1) { problems.push(`${where} is drawn on ${String(rects.length)} lines`); continue }
+        if (first.left < -0.5 || first.right > window.innerWidth + 0.5) problems.push(`${where} spans ${first.left.toFixed(0)}-${first.right.toFixed(0)} in a view ${String(window.innerWidth)} wide`)
+        for (let el = node.parentElement; el !== null; el = el.parentElement) {
+          const style = getComputedStyle(el)
+          if (style.overflowX === 'visible' && style.overflowY === 'visible') continue
+          const box = el.getBoundingClientRect()
+          if (first.right > box.right + 0.5 || first.left < box.left - 0.5) problems.push(`${where} spans ${first.left.toFixed(0)}-${first.right.toFixed(0)}, past the ${el.className} that clips at ${box.left.toFixed(0)}-${box.right.toFixed(0)}`)
+        }
+      }
+    }
+    return { found, whole: problems.length === 0, detail: problems.length === 0 ? `${String(found)} drawn whole` : problems.join('; ') }
+  }, words)
 }
 
 /** A provider that names itself like the browser, with a name as long as a qualified name may be and drawn in a bar that is wider than the letters around it. */
