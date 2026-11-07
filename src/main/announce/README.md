@@ -83,7 +83,8 @@ not put it to sleep, and releasing it gives it the ten minutes again. Holding st
   an announce, a withdrawal, a key made and a name published, and the hold also asks when the node becomes ready and when the switch or the relay
   changes. A node that cannot answer, or is not running (asking would start it), changes nothing: a held node stays held.
 - **Resumed at launch.** `ipfs-publishing.json` in the profile folder holds `{ version: 1, held }`: what the node said last time. At launch, when
-  it says held, announcing is on and a relay is set, the node is started after a quiet time and asked. The record never holds anything by
+  it says held, announcing is on and a relay is set, the node is started after a quiet time, the verifier host is started if it is not running (the
+  node's answer travels through it, and `verifierIpfsPublishing` starts none), and the node is asked. The record never holds anything by
   itself. A file that is not JSON is copied aside byte for byte and the record starts over; JSON of a shape or version this build does not know,
   a file past 4 KiB and one that cannot be read are copied where they can be, read as not held, and never written over. Unknown members of a
   readable file are carried by a write.

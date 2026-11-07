@@ -87,6 +87,8 @@ export interface VerifierRequests {
    * unexpected). It reaches the node as any request does, which asks main for the node, so ask only when the node is already running.
    */
   verifierIpfsPublishing: (deadlineMs: number, signal?: AbortSignal) => Promise<IpfsPublishing | undefined>
+  /** Starts the verifier host if it is not running and waits until it listens, for the one question no page is behind (the node's own state at launch); throws when it never started. */
+  verifierHostAwake: () => Promise<void>
   /** The pins of `principal` in its partition of `profile` (undefined: the shared one), whatever profile its site runs in now: what a forget reaches, which has no page to follow. */
   verifierIpfsPinsIn: (principal: string, profile: Profile | undefined, deadlineMs: number) => Promise<HostReplies['ipfs-pins']>
   /** Lets go of one pin in the same partition `verifierIpfsPinsIn` lists. */
@@ -111,6 +113,10 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
     const supervisor = inputs.supervisor()
     if (supervisor === undefined) throw new Error('the verifier has not started')
     return supervisor
+  }
+
+  async function verifierHostAwake (): Promise<void> {
+    await readySupervisor()
   }
 
   /** Asks the host, starting it if it is not running and waiting until it listens; throws when it never started. */
@@ -309,5 +315,5 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
     return await supervisor.request({ kind: 'swarm-forget', sites }, deadlineMs)
   }
 
-  return { requestHost, verifierContentAddress, verifierEthContentCid, verifierEthRpc, verifierNameRecords, verifierNameOwner, verifierDnslinkValues, verifierIpfsGet, verifierIpfsFolder, verifierIpfsAdd, verifierIpfsImport, verifierIpfsPin, verifierIpfsPins, verifierIpfsPinsIn, verifierIpfsPublish, verifierIpfsPublishIn, verifierIpfsPublishing, verifierIpfsUnpinIn, verifierSwarmGet, verifierSwarmForget, verifierRecordFetch }
+  return { requestHost, verifierContentAddress, verifierEthContentCid, verifierEthRpc, verifierNameRecords, verifierNameOwner, verifierDnslinkValues, verifierIpfsGet, verifierIpfsFolder, verifierIpfsAdd, verifierIpfsImport, verifierIpfsPin, verifierIpfsPins, verifierIpfsPinsIn, verifierIpfsPublish, verifierIpfsPublishIn, verifierIpfsPublishing, verifierHostAwake, verifierIpfsUnpinIn, verifierSwarmGet, verifierSwarmForget, verifierRecordFetch }
 }

@@ -319,6 +319,28 @@ describe('the reads and keeps for a principal\'s code', () => {
       expect(startHost).not.toHaveBeenCalled()
     })
 
+    it('wakes the verifier host for the question no page is behind, and waits until it listens', async () => {
+      const gate = new ListeningGate(10_000)
+      gate.starting()
+      const startHost = vi.fn()
+      const requests = createVerifierRequests({ startHost, listeningGate: gate, supervisor: () => ({ request: vi.fn() }) as unknown as HostSupervisor, choiceOf: () => ({}), profileOf: () => undefined, throughTunnel: () => false, generationOf: () => 0, noteKept: () => {} })
+      let woken = false
+      const waking = requests.verifierHostAwake().then(() => { woken = true })
+      await Promise.resolve()
+      expect(startHost).toHaveBeenCalledOnce()
+      expect(woken).toBe(false)
+      gate.listening()
+      await waking
+      expect(woken).toBe(true)
+    })
+
+    it('fails to wake a host that never started, so the caller can go on without it', async () => {
+      const gate = new ListeningGate(10_000)
+      gate.listening()
+      const requests = createVerifierRequests({ startHost: () => {}, listeningGate: gate, supervisor: () => undefined, choiceOf: () => ({}), profileOf: () => undefined, throughTunnel: () => false, generationOf: () => 0, noteKept: () => {} })
+      await expect(requests.verifierHostAwake()).rejects.toThrow('has not started')
+    })
+
     it.each([
       ['a failure reply', async () => ({ ok: false, failure: 'unavailable', reason: 'no' })],
       ['another operation\'s answer', async () => ({ ok: true, published: { op: 'provided', provided: [], reachable: true } })],

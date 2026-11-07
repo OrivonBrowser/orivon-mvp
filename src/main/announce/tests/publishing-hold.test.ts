@@ -16,7 +16,9 @@ interface Rig {
   readonly hold: PublishingHold
   readonly node: { readonly holds: boolean[], ensured: number, ready: boolean, readonly listeners: Set<() => void>, becomeReady: () => void }
   readonly record: { held: boolean, blocked: boolean, readonly writes: boolean[], refuse: boolean }
-  readonly state: { switchOn: boolean, relaySet: boolean, answer: IpfsPublishing | undefined | 'throws', keyStorage: 'unused' | 'kept' | 'session', asked: number, delay: Promise<void> | undefined, ensureFails: boolean }
+  readonly state: { switchOn: boolean, relaySet: boolean, answer: IpfsPublishing | undefined | 'throws', keyStorage: 'unused' | 'kept' | 'session', asked: number, delay: Promise<void> | undefined, ensureFails: boolean, awakened: number, awakenFails: boolean }
+  /** What was done, in order: the node started, what answers for it woken, the node asked. */
+  readonly order: string[]
   readonly lines: string[]
 }
 
@@ -29,11 +31,12 @@ function rig (over: { held?: boolean, blocked?: boolean, ready?: boolean, privat
     becomeReady () { this.ready = true; for (const listener of [...this.listeners]) listener() }
   }
   const record: Rig['record'] = { held: over.held ?? false, blocked: over.blocked ?? false, writes: [], refuse: false }
-  const state: Rig['state'] = { switchOn: true, relaySet: true, answer: 'answer' in over ? over.answer : answer(), keyStorage: 'kept', asked: 0, delay: undefined, ensureFails: false }
+  const state: Rig['state'] = { switchOn: true, relaySet: true, answer: 'answer' in over ? over.answer : answer(), keyStorage: 'kept', asked: 0, delay: undefined, ensureFails: false, awakened: 0, awakenFails: false }
+  const order: string[] = []
   const lines: string[] = []
   const heldNode: HeldNode = {
     hold: (on) => { node.holds.push(on) },
-    ensure: async () => { node.ensured += 1; if (state.ensureFails) throw new Error('the node could not start'); node.ready = true },
+    ensure: async () => { node.ensured += 1; order.push('ensure'); if (state.ensureFails) throw new Error('the node could not start'); node.ready = true },
     ready: () => node.ready,
     onChange: (listener) => { node.listeners.add(listener); return () => { node.listeners.delete(listener) } }
   }
@@ -50,17 +53,19 @@ function rig (over: { held?: boolean, blocked?: boolean, ready?: boolean, privat
     ...(over.privateSession === true ? {} : { record: store }),
     ask: async () => {
       state.asked += 1
+      order.push('ask')
       if (state.answer === 'throws') throw new Error('the host went away')
       return state.answer
     },
     node: heldNode,
+    awaken: async () => { state.awakened += 1; order.push('awaken'); if (state.awakenFails) throw new Error('the host could not start') },
     switchOn: () => state.switchOn,
     relaySet: () => state.relaySet,
     keyStorage: () => state.keyStorage,
     log: (line) => { lines.push(line) },
     sleep: async () => { await state.delay }
   }
-  return { hold: createPublishingHold(deps), node, record, state, lines }
+  return { hold: createPublishingHold(deps), node, record, state, order, lines }
 }
 
 describe('resuming at the start of the browser', () => {
@@ -119,6 +124,42 @@ describe('resuming at the start of the browser', () => {
     wake()
     await resuming
     expect(node.ensured).toBe(0)
+  })
+
+  it('wakes what answers for the node after starting it and before asking, because the node\'s answer travels through it and nothing else has started it', async () => {
+    const { hold, state, order } = rig({ held: true })
+    await hold.resume()
+    expect(order).toEqual(['ensure', 'awaken', 'ask'])
+    expect(state.awakened).toBe(1)
+  })
+
+  it('wakes nothing, for the same reasons it starts nothing', async () => {
+    const off = rig({ held: true })
+    off.state.switchOn = false
+    const noRelay = rig({ held: true })
+    noRelay.state.relaySet = false
+    for (const alone of [off, noRelay, rig({ held: false }), rig({ held: true, privateSession: true })]) {
+      await alone.hold.resume()
+      expect(alone.state.awakened).toBe(0)
+    }
+  })
+
+  it('wakes nothing when the node could not be started, and never for a refresh: only the start of the browser needs it', async () => {
+    const down = rig({ held: true, ready: false })
+    down.state.ensureFails = true
+    await down.hold.resume()
+    expect(down.state.awakened).toBe(0)
+    const refreshing = rig({ held: true })
+    await refreshing.hold.refresh()
+    expect(refreshing.state.awakened).toBe(0)
+  })
+
+  it('asks anyway when what answers could not be woken: the node stays held as the record says', async () => {
+    const { hold, state } = rig({ held: true })
+    state.awakenFails = true
+    await expect(hold.resume()).resolves.toBeUndefined()
+    expect(state.asked).toBe(1)
+    expect(hold.held()).toBe(true)
   })
 
   it('never fails the start of the browser: a node that cannot start leaves it held, as the record says, and asks nothing', async () => {

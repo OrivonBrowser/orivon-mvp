@@ -29,6 +29,8 @@ export interface PublishingHoldDeps {
   /** What the node says of its publishing, or undefined when it cannot say. Never starts the node. */
   readonly ask: (deadlineMs: number) => Promise<IpfsPublishing | undefined>
   readonly node: HeldNode
+  /** Starts what the node's answer travels through, and waits until it can carry it: at launch nothing else has, and `ask` is undefined while it is not running. Called once, by `resume`, after the node is started; a refresh never calls it. */
+  readonly awaken?: () => Promise<void>
   /** Whether the person keeps published sites announced. */
   readonly switchOn: () => boolean
   /** Whether the person has set a relay: with none the node announces nothing and there is nothing to hold it for. */
@@ -181,6 +183,8 @@ export function createPublishingHold (deps: PublishingHoldDeps): PublishingHold 
       } catch {
         return
       }
+      // A host that cannot start leaves the question unanswered, and the node held as the record says.
+      await deps.awaken?.().catch(() => {})
       await refresh()
     },
 
