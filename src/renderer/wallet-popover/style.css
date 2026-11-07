@@ -30,10 +30,12 @@
 
 * { box-sizing: border-box; }
 
+/* The document never scrolls, `.page` does: a page measured at its natural height (main.ts) would otherwise give the document a scroll bar of its own, and the page's text would wrap narrower than it will once the popover is as tall as the page. */
 html, body {
   margin: 0;
   padding: 0;
   height: 100%;
+  overflow: hidden;
   background: var(--wbg);
   color: var(--wink);
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;

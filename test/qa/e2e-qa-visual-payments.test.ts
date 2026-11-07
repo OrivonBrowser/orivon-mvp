@@ -21,6 +21,7 @@ import { pressConfirm, pressConfirmOnce, pressReject, waitConfirm } from '../sup
 import { openIntegrations } from '../support/integrations-page-support.js'
 import { assertNoElectronSurvivors, closeElectron, profileDirOf } from '../support/launch-electron.mjs'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
+import { spareBelowContent } from '../support/popover-fit.js'
 import { captureState, checkState, popupSized, prepareWindow, type Check, type Rect, type StateReport, type StateSpec } from '../support/qa-visual.js'
 import { findViewShowing, popoverShown, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { startRecordServer } from '../web3/record-server-support.js'
@@ -60,6 +61,11 @@ async function state (check: Check, app: ElectronApplication, name: string, spec
 
 const popoverOf = (app: ElectronApplication): Page | undefined => app.windows().find((w) => w.url().includes('/renderer/wallet-popover/index.html') && !w.isClosed())
 
+/** The popover reaches no more than two pixels below its content and its page's bottom padding, and no less: it is as tall as the page it shows. */
+async function expectAsTallAsContent (popover: Page, state: string): Promise<void> {
+  expect(Math.abs(await spareBelowContent(popover)), `${state}: the popover is as tall as its content`).toBeLessThanOrEqual(2)
+}
+
 async function openWallet (app: ElectronApplication, chrome: Page): Promise<Page> {
   await chrome.click('#identity')
   expect(await waitFor(async () => await popoverShown(app, PART))).toBe(true)
@@ -94,6 +100,7 @@ for (const scheme of SCHEMES) {
         await popover.locator('[data-key="payments"]').click()
         await popover.locator('[data-key="payments-back"]').waitFor({ timeout: 10_000 })
         expect(await popupSized(app, PART)).toBe(true)
+        await expectAsTallAsContent(popover, 'the page of payments in progress')
         await state(check, app, `payments-popover-page-${scheme}`, {
           expected: 'The wallet popover shows the page "Payments in progress" with a "Back" link at the left of its heading. Under it one framed payment: a title "25.00 USD to 127.0.0.1:" followed by a port number, one step line with a refund mark and the words "Send USDC", the line "Now: your refund is waiting for your signature", the line "If it stops: refund after block 870123" and one button, "Ask again". The marks are small, aligned in a column, and each step line is on one row. The words are whole and nothing overlaps or is cut off.',
           action: 'Pressed the "Payments in progress" line of the wallet popover.',
@@ -122,16 +129,20 @@ for (const scheme of SCHEMES) {
         expect(await popupSized(app, PART)).toBe(true)
         expect(await dismiss.textContent()).toBe('Dismiss')
         expect(await popover.locator('.payment-risk').isHidden()).toBe(true)
-        /** One look at the button: whether it asks for the second press, and whether the popover is as tall as its content (the button is inside it and the page has nothing to scroll to, so no header is pushed out of view). */
-        const look = async (): Promise<{ armed: boolean, fits: boolean }> => await dismiss.evaluate((node) => {
-          const page = document.querySelector('#page')
-          return {
-            armed: node.textContent === 'Press again to dismiss',
-            fits: node.getBoundingClientRect().bottom <= window.innerHeight && page !== null && page.scrollHeight <= page.clientHeight
-          }
-        })
+        /** One look at the button: whether it asks for the second press, and whether the popover is as tall as its content: the button is inside it, the page has nothing to scroll to (no header is pushed out of view) and no more than two pixels lie below the content and the page's bottom padding (the popover is not taller than it needs). */
+        const look = async (): Promise<{ armed: boolean, fits: boolean, spare: number }> => {
+          const spare = await spareBelowContent(popover)
+          return await dismiss.evaluate((node, below) => {
+            const page = document.querySelector('#page')
+            return {
+              armed: node.textContent === 'Press again to dismiss',
+              fits: node.getBoundingClientRect().bottom <= window.innerHeight && page !== null && page.scrollHeight <= page.clientHeight && Math.abs(below) <= 2,
+              spare: below
+            }
+          }, spare)
+        }
         const asked = async (): Promise<boolean> => (await look()).armed
-        expect((await look()).fits).toBe(true)
+        expect(await look(), 'before the first press, the popover is not as tall as its content').toMatchObject({ armed: false, fits: true })
         await state(check, app, `payments-popover-send-${scheme}`, {
           expected: 'The wallet popover shows the page "Payments in progress" with one framed payment: a title "25.00 USD to 127.0.0.1:" followed by a port number, one step line, the line that says where the payment is now, the line "If it stops:" and one button, "Dismiss". Between the "If it stops" line and the button there is no other text. The words are whole and nothing overlaps or is cut off.',
           action: 'Started a payment whose one step is a Bitcoin send that was tried and that no node shows, confirmed its signature, and opened the "Payments in progress" page of the wallet popover.',
@@ -156,7 +167,8 @@ for (const scheme of SCHEMES) {
           const sized = await waitFor(async () => { const now = await look(); return now.armed && now.fits }, 2_000)
           // A popover that is armed and not as tall as its content is the defect; one that is no longer armed is only a press that came too late.
           if (!sized) {
-            expect((await look()).armed).toBe(false)
+            const late = await look()
+            if (late.armed) throw new Error(`armed, and the popover is not as tall as its content: ${JSON.stringify(late)}`)
             continue
           }
           expect(await popupSized(app, PART)).toBe(true)
@@ -269,12 +281,15 @@ for (const scheme of SCHEMES) {
         await popover.locator('[data-key="payments"]').click()
         await popover.locator('[data-key="set-aside-payments-file"]').waitFor({ timeout: 10_000 })
         expect(await popupSized(app, PART)).toBe(true)
+        await expectAsTallAsContent(popover, 'the set-aside row')
         await state(check, app, `payments-popover-set-aside-${scheme}`, {
           expected: 'The wallet popover shows the page "Payments in progress" with a "Back" link at the left of its heading. Under it one framed row titled "Saved payments" that says Orivon\'s file of payments in progress is not one this version reads, that it starts no payment and does not follow the payments in it, that the file stays where it is with a copy beside it, then a second paragraph that setting it aside moves the file to a name of its own, that no version reads it there, and that to put the copy back the file there now is renamed first, to a name no file there has yet (the example is in-progress.json.unreadable-mine-2), so both are kept. One button, "Set it aside (press twice)". The words are whole and wrap inside the row, and nothing overlaps or is cut off.',
           action: 'Started a profile whose payments file is valid JSON of a version this build does not read, opened the wallet popover and pressed its "Payments in progress" line.'
         })
         await popover.locator('[data-key="set-aside-payments-file"]').click()
         await popover.getByText('Press again to set it aside').waitFor({ timeout: 10_000 })
+        expect(await popupSized(app, PART)).toBe(true)
+        await expectAsTallAsContent(popover, 'the set-aside row, armed')
         await state(check, app, `payments-popover-set-aside-armed-${scheme}`, {
           expected: 'The same page after one press: the button now reads "Press again to set it aside" and the rest of the row is as before. Nothing moved, the row is still there, and nothing overlaps or is cut off.',
           action: 'Pressed the "Set it aside (press twice)" button once.'

@@ -7444,3 +7444,17 @@ PT-IXF-26-1  Settings' one line for Integrations opens an index of the section's
   Evidence:  A screenshot of the index and of a place under its link in each theme, wide and narrow, on each system, and a recording of step 4
   Status:    open
 ````
+### FX-113 The wallet popover is as tall as its content when Dismiss asks for its second press
+
+````
+PT-FX-113-1  The popover of the payments in progress grows by the warning and no more when Dismiss asks for its second press, with the system's own scroll bars and a larger text size, on Windows and macOS
+  Added:     2026-11-07, FX-113, branch wip/int-FX-113
+  Check:     That after the first press of Dismiss on a Bitcoin send that may still arrive the wallet popover is exactly as tall as its page, with the warning wrapped as it will stay and the same width of margin below the framed payment as before the press, that a popover taller than the window keeps a scroll bar with the pressed button in view, and that the page shrinks back when the arm lapses
+  Why here:  The end-to-end spec measures a popover on a Linux display with its own scroll bar width and its own fonts; only a Windows system with its classic scroll bars (and its text scaling at 125 and 150 percent) and a macOS system with overlay scroll bars show whether the warning's line breaks, which decide its height, are the same before and after the popover is resized
+  Setup:     A real build of this branch on a Windows and a macOS computer, each with a fresh profile, a paying site and a Bitcoin send of a payment that no node shows (a proxy in front of the node that holds its answers, as the other tests of Dismiss on a send use). On Windows, the display scaling set to 100, then 125 and 150 percent; on both, the window at its default height, then dragged to about 330 pixels high.
+  Steps:     1. Open the wallet popover, press "Payments in progress" and read the gap between the bottom of the framed payment and the bottom of the popover. 2. Press Dismiss once and read the same gap and the warning's lines. 3. Wait five seconds without pressing and read the popover again. 4. Close the popover, make the window about 330 pixels high, open the popover on the same page and press Dismiss once.
+  Expected:  Step 1: a gap of about the width of the popover's side margin (12 pixels at 100 percent). Step 2: the same gap, with the warning in the warning colour wrapped inside the frame and no scroll bar, and the popover no taller than the frame, the warning and the margin. Step 3: the button reads Dismiss again, the warning is gone and the popover is as short as in step 1. Step 4: after the first press the popover stops at the window's edge, its page scrolls and the button that was pressed is in view, and no part of the popover is cut off by the window.
+  Failure:   A gap in step 2 larger than in step 1 by about one line of the warning: the popover was sized with the scroll bar's width taken from the page. A scroll bar in step 2 or a header out of view: the popover is too short. A popover in step 4 that grows past the window or whose pressed button is out of view: the limit or the scroll offset was lost.
+  Evidence:  A screenshot of steps 1, 2 and 4 on each system, and on Windows at each scaling
+  Status:    open
+````
