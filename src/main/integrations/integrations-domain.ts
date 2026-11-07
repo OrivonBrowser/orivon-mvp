@@ -49,7 +49,7 @@ const MAX_ADDRESS_LENGTH = 2048
  * Why a request did not change anything. `unavailable` is a control whose feature this build does not have, and
  * `turned-off` a row Orivon switched off, which a person cannot switch on or make the default.
  */
-export type DomainRefusal = ChangeRefusal | RemoveRefusal | 'invalid-request' | 'unavailable' | 'turned-off' | 'failed' | 'declined'
+export type DomainRefusal = ChangeRefusal | RemoveRefusal | 'invalid-request' | 'unavailable' | 'turned-off' | 'failed' | 'declined' | 'half-set-aside'
 
 export type DomainReply =
   | { readonly ok: true, readonly copy?: string, readonly records?: number, readonly release?: string, readonly leftover?: string }

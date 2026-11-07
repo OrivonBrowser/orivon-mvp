@@ -58,6 +58,8 @@ export interface KeptHold {
 export interface Freed {
   readonly principals: readonly Principal[]
   readonly sites: readonly string[]
+  /** Whether the records set aside name no site, and so held every integration of every site: each one something has recorded that `stillHeld` does not hold is freed. */
+  readonly everySite: boolean
   readonly stillHeld: (principal: Principal) => boolean
 }
 
@@ -67,9 +69,14 @@ export interface SetAsideAround {
   readonly freed?: (freed: Freed) => void
 }
 
+/**
+ * What a set-aside answers. `list-unreadable` is a file of the registry that cannot be used while a row is kept for the site, refused before anything was copied or taken back.
+ * `half-set-aside` is the rows of installed.json set aside, with their copy, and records that could not be written and rows that could not be put back: the records are as they were.
+ */
 export type SetAsideResult =
   | { readonly ok: true, readonly records: number, readonly copy: string, readonly copies: readonly string[], readonly freed: Freed, readonly leftover?: string }
-  | { readonly ok: false, readonly reason: 'private-session' | 'not-saved' | 'unknown-entry', readonly detail?: string }
+  | { readonly ok: false, readonly reason: 'private-session' | 'not-saved' | 'unknown-entry' | 'list-unreadable', readonly detail?: string }
+  | { readonly ok: false, readonly reason: 'half-set-aside', readonly copy: string, readonly detail: string }
 
 export type RegistryChange = (entries: readonly IntegrationEntry[]) => RegistryEdit | RegistryReplacement
 
@@ -100,8 +107,8 @@ export interface IntegrationsService {
   unreadPrincipalsOf: (origin: string) => { readonly principals: readonly string[], readonly unnamed: boolean }
   /** `unreadPrincipalsOf` without the grant records and the rows of installed.json that name no site: those stand for no site's integrations, so a Delete of a site or Clear data leaves nothing alone for them. */
   namedUnreadPrincipalsOf: (origin: string) => { readonly principals: readonly string[], readonly unnamed: boolean }
-  /** What records this build cannot read hold of the site `origin`. */
-  keptHoldOf: (origin: string) => KeptHold
+  /** What records this build cannot read hold of the site `origin`; with `null`, what the ones that name no site hold, which no site's card counts. */
+  keptHoldOf: (origin: string | null) => KeptHold
   /** The sites rows of installed.json and records of grants.json this build cannot read are kept for. */
   keptSites: () => readonly KeptSiteAll[]
   /**
@@ -109,7 +116,7 @@ export interface IntegrationsService {
    * the listeners hear of it, and the site holds nothing here any more that they held. `around` is how the caller forgets what they held (the grants, the Account use and the
    * on-the-fly choice of each principal freed), as a removal does. Refused in a private session, which writes nothing. When one file cannot be written, the other is as it was.
    */
-  setAsideKept: (origin: string, around?: SetAsideAround) => SetAsideResult
+  setAsideKept: (origin: string | null, around?: SetAsideAround) => SetAsideResult
   /** The copies of installed.json and of grants.json that earlier set-asides kept, the newest first. */
   setAsideCopies: () => readonly SetAsideCopy[]
   /** Whether setting aside what is kept for the site of the id `<origin>#<declarationId>` frees it: a row or a record that names the site holds it, and nothing the set-aside leaves does: not an installed row, another kept row or record, nor one that names no site. */

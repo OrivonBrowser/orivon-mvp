@@ -382,9 +382,9 @@ refused while the site serves other files, and the warning names the way out; a 
 Setting aside is `IntegrationsService.setAsideKept(origin, around)`, run through `kept-set-aside.ts` (`setAsideKept(deps, origin, { release })`), and it takes back what
 the records held as a removal does for an integration that goes. `GrantStore.setAsideKept` copies `grants.json` whole to `grants.set-aside-<time>.json` beside it
 (written new, fsynced and read back), then writes the file without the records kept for that site; a record that names two sites is set aside for both, and each
-card says so (`KeptSite.alsoFor`), and so does the Delete question of either site. A record that names no site is kept for none: no card lists it, no Delete question counts it and
-no set-aside takes it, and it holds every integration of every site from running for as long as it stays, so a set-aside never frees a principal it holds (`heldBesides`) and the
-words of a site it alone holds say it stays until a version that can read it; a Delete of a site and Clear data forget the Account use and choice of the integrations it alone holds all the same; a readable record that only stands past the cap is not one of these and is never set aside. The service works out `Freed` before the write: the principals the records name that no installed row and no other kept record
+card says so (`KeptSite.alsoFor`), and so does the Delete question of either site. A record that names no site is kept for no site: no site's card lists it, no Delete question counts it and
+no site's set-aside takes it, and it holds every integration of every site from running for as long as it stays, so a site's set-aside never frees a principal it holds (`heldBesides`) and the
+words of a site it alone holds say it stays until a version that can read it; it has a card of its own (below); a Delete of a site and Clear data forget the Account use and choice of the integrations it alone holds all the same, and so does the Delete's forget of their kept files and wallet connections (those steps read `namedUnreadPrincipalsOf`); a readable record that only stands past the cap is not one of these and is never set aside. The service works out `Freed` before the write: the principals the records name that no installed row and no other kept record
 still holds, and for a record that names a site and no principal every integration of the site that something else has a trace of (an on-the-fly choice, an
 Account-specific grant) and that nothing holds. `around.freeing` runs before the write and forgets their code grants and what their code stored; a throw there
 removes the copy and sets nothing aside, leaving the records and the Account use and choice as they were; the code grants already taken back stay taken back, and the
@@ -406,14 +406,29 @@ this build knows, so a key a newer build added inside one is lost at the first c
 kept rows through `asGrants` (`kept-rows.ts`), which dresses a row as a record so `heldFor`, `keptSitesOf` and `heldBesides` are written once, and
 `kept-service.ts` merges the two stores behind `keptHoldOf`, `keptSites`, `keptHoldsAlone`, `setAsideCopies` and `setAsideKept`: a site both files are kept
 for is one card (`KeptSiteAll.rows` is the ones in `installed.json`), and its `stays` says whether something a set-aside leaves alone still holds the site.
-A row that names no site is kept for none, as a record is: no card lists it, no Delete question counts it, no set-aside takes it, and it keeps every site's `stays` true.
+A row that names no site is kept for no site, as a record is: no site's card lists it, no Delete question counts it, no site's set-aside takes it, and it keeps every site's `stays` true.
+
+**The records and rows that name no site have a card of their own.** `keptHoldOf(null)` counts the records of `grants.json` and the rows of `installed.json` that name none, and the list
+carries them as `keptNoSite` (`keptNoSiteWords`, `keptNoSiteConfirm`): the card says which of the two files hold them, that none of an integration a site offers runs while they are kept (they
+could stand for any), and that a copy of each file is kept first. Its request is `setAsideNoSite`, never an origin, and it runs `setAsideKept(null)` (the stores take `null` as "the
+items that name no site"): both files are copied before anything is taken back, the records and rows that name no site go and what names a site stays, and `Freed.everySite` frees every
+integration something is recorded for (an on-the-fly choice, an Account grant, a record of the Account file this build cannot read) at any site (`KeptSetAsideDeps.tracedSites`) that no
+installed row, no kept record that names a site and no row of `installed.json` holds. Their grants, Account use and choice are taken back as a site's set-aside takes them, each site they
+belong to is owed its release before the first write and let go of afterwards, and the report hears of it with the words of every set-aside. The libraries and pinned files of a site whose
+last integration was removed while the records stood are not found by it: it frees what has a trace, and a Delete of the site mends the rest. The reads of the stores that decide whether a site's
+files were read whole (`loadedWholeFor`) are not widened by the set-aside: a site is released by the next start when the run could not tell.
 `RegistryStore.setAsideKept` copies `installed.json` whole to `installed.set-aside-<time>.json` (`copyRowsAside`, over `writeCopy`; written new, fsynced and read
 back, and the one place the copier is chosen) before it writes the file without the rows kept for the site; the name does not begin with `installed.json`, so
 the copy never makes the hashes it names count as in doubt for the libraries. A set-aside over both files runs the rows inside the write of the records: the
-copy of `grants.json`, the forget of the principals it frees (which may throw), the copy of `installed.json` and its write, and last the write of `grants.json`;
-a failure of that last write puts the bytes of `installed.json` back (`undo`) and removes both copies, so a half set-aside never stands. Before it, a Delete or
-Health set-aside writes the site down as owed its release (`IntegrationInstall.oweBeforeSetAside`, over `releases-owed.json`) and takes the debt off again when
-nothing was set aside, so the release that follows is paid by the next start when it is cut short. A Delete names the libraries of a site whose only trace is a kept
+copy of `grants.json`, the copy of `installed.json`, the forget of the principals it frees (which may throw), the write of `installed.json`, and last the write of `grants.json`;
+a failure of that last write puts the bytes of `installed.json` back (`undo`) and removes both copies, so a half set-aside never stands. When the bytes cannot be put back the rows
+stay set aside with their copy, the reply says so (`half-set-aside`, with the name of the copy), the report hears of it (`grants-set-aside-half`), the release debt is kept, and the records
+are as they were, so the same press finishes it. A file of the registry that cannot be used refuses a set-aside of a site with a kept row first (`list-unreadable`, with the words of the
+blocked card), before a copy is made or anything is taken back. Nothing after the last write puts the rows back: a log that fails changes nothing about what was set aside. Before the
+first write, a Delete or Health set-aside writes every site it frees down as owed its release (`IntegrationInstall.oweBeforeSetAside`, over `releases-owed.json`: the site asked about,
+the sites of the other integrations the records named, and the sites of every principal freed) and takes each debt off again when nothing was set aside, or when the set-aside leaves the
+site held by something this build cannot read or a file of the registry cannot be used, which owes nothing yet; a site left free stays owed, so the release that follows is paid by the
+next start when it is cut short, also for the sites a Delete does not release itself. A Delete names the libraries of a site whose only trace is a kept
 row once its set-aside frees the site (`librariesOf(..., setAside)`, `namedLibraries(..., setAside)`), and `LibraryStore.forgetSite` still drops only the site from
 `usedBy`, so a shared copy another site uses stays.
 

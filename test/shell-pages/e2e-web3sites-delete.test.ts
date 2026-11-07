@@ -265,6 +265,44 @@ it('[app:site-delete-keeps-what-it-added-unless-ticked] sets a row of installed.
   })
 }, TEST_TIMEOUT_MS)
 
+it('[app:site-delete-keeps-what-it-added-unless-ticked] lists only the record that names the site on its armed Delete, and leaves a record that names no site as written', async () => {
+  await runPhase('web3sites-delete-kept-no-site', async (check) => {
+    const server = await startAppServer()
+    const noSite = '{ "type": "teleport", "note": "names nobody" }'
+    const { app, chrome } = await launchShell({
+      seedProfile: (dir: string) => {
+        mkdirSync(join(dir, 'integrations'), { recursive: true })
+        writeFileSync(join(dir, 'integrations', 'grants.json'), unreadable(server.origin).replace(']}', `,${noSite}]}`))
+      }
+    })
+    try {
+      const userData = await userDataOf(app)
+      const grants = join(userData, 'integrations', 'grants.json')
+      const before = readFileSync(grants, 'utf8')
+      const copies = (): string[] => readdirSync(join(userData, 'integrations')).filter((name) => /^grants\.set-aside-\d+\.json$/.test(name))
+      const manifest = appManifest('delete-kept-no-site', { fs: { quotaBytes: 1_048_576 } })
+      await grantApp(app, server.origin, manifest, [{ capability: 'fs', patterns: [] }])
+      const page = await openSettings(app, chrome, '/apps')
+      const row = await openWeb3site(page, 'Behaviour delete-kept-no-site')
+      await row.locator('.w3s-actions').waitFor()
+      await deleteButton(row).click()
+      await row.locator('#w3s-armed-integrations').waitFor()
+      check(`the armed Delete lists one record, the one that names the site (${JSON.stringify(await removeChoices(row))})`, JSON.stringify(await removeChoices(row)) === JSON.stringify(['1 record this version of Orivon cannot read (set aside, a copy kept)|ticked']))
+      check('nothing is changed by the first press', readFileSync(grants, 'utf8') === before && copies().length === 0)
+      await deleteButton(row).click()
+      check('the second press deletes the site', await waitFor(async () => await page.locator('li.w3s-site', { hasText: 'Behaviour delete-kept-no-site' }).count() === 0, 60_000))
+      check('grants.json no longer holds the record that named the site', await waitFor(() => !readFileSync(grants, 'utf8').includes('future'), 15_000))
+      check('and still holds the record that names no site, as written', readFileSync(grants, 'utf8').includes(noSite))
+      const kept = copies()
+      check(`a copy of the file as it was is kept (${JSON.stringify(kept)})`, kept.length === 1 && readFileSync(join(userData, 'integrations', kept[0] as string), 'utf8') === before)
+      check('the shell raised no uncaught exception', !mainOutput(app).includes('uncaught exception'))
+    } finally {
+      await closeElectron(app)
+      await server.close()
+    }
+  })
+}, TEST_TIMEOUT_MS)
+
 it('opens a site\'s folder, waits while a tab of the site is open, and deletes its files, storage and permissions after two presses', async () => {
   await runPhase('web3sites-delete-loopback', async (check) => {
     const first = await startAppServer()
