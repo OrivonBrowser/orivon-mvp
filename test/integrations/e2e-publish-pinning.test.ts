@@ -351,7 +351,10 @@ it('[app:ipfs-code-published-pin-at-service] keeps the copy at the service while
   // The first site stops announcing it: the second still does, so the copy stays and the report counts it, by number.
   const viewOne = await visit(app, chrome, `${one.site.origin}/`)
   expect(await callOnce(one.site, viewOne, 'unprovide', [cid])).toEqual({ ok: true, value: true })
-  expect(await waitFor(async () => ((await releaseCounts())['kept-for-another'] ?? 0) === counted + 1, 20_000)).toBe(true)
+  expect(await waitFor(async () => ((await releaseCounts())['kept-for-another'] ?? 0) >= counted + 1, 20_000)).toBe(true)
+  // The stranger's call counted nothing: a release it caused would have been counted as well, a moment after.
+  await new Promise((resolve) => setTimeout(resolve, 2_000))
+  expect((await releaseCounts())['kept-for-another'] ?? 0).toBe(counted + 1)
   expect(deletes()).toBe(before)
   expect(service.held().map((pin) => pin.cid)).toContain(cid)
   // The second site still reads it pinned, and is not told a thing about the first.
