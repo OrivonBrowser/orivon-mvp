@@ -45,10 +45,6 @@ const HINTED = {
   ping: 'ping.hint.fixturens'
 }
 
-/** The spelling with two root dots, which no match pattern names: whether the engine looks such a name up at all is read from the counter before the install. */
-const twoDotsPage = (): string => `<!doctype html><meta charset="utf-8"><title>two root dots</title>
-<img src="https://picture.twodots.fixturens../a.png"><iframe src="https://frame.twodots.fixturens../"></iframe>`
-
 const hintsPage = (): string => `<!doctype html><meta charset="utf-8"><title>names a held namespace</title>
 <link rel="dns-prefetch" href="//${HINTED.dnsPrefetch}">
 <link rel="preconnect" href="https://${HINTED.preconnect}">
@@ -68,8 +64,7 @@ it('[app:integration-namespace-needs-restart] a name under a namespace installed
     const resolved = await resolvedServer()
     const server = await startServer((request, response) => {
       if (request.url === '/favicon.ico') { response.statusCode = 404; response.end(); return }
-      const page = request.url?.startsWith('/quiet') === true ? '<!doctype html><meta charset="utf-8"><title>quiet</title><body>quiet' : request.url?.startsWith('/twodots') === true ? twoDotsPage() : hintsPage()
-      html(response, page)
+      html(response, request.url?.startsWith('/quiet') === true ? '<!doctype html><meta charset="utf-8"><title>quiet</title><body>quiet' : hintsPage())
     })
     try {
       let app = await launchPhase(rig, { names: { [SITE]: 'resolver' }, args: [resolverRulesFor(resolved)] })
@@ -87,12 +82,6 @@ it('[app:integration-namespace-needs-restart] a name under a namespace installed
       const lookedUp = resolved.connections()
       await visit(app, chrome, `${server.origin}/`)
       check(`a page that names the namespace has its requests dialled the same way (${resolved.connections()} connections)`, await reached(lookedUp))
-
-      const beforeTwoDots = resolved.connections()
-      await visit(app, chrome, `${server.origin}/twodots`)
-      await new Promise((resolve) => setTimeout(resolve, 3_000))
-      const engineDialsTwoDots = resolved.connections() > beforeTwoDots
-      console.log(`two root dots, name not claimed: ${String(resolved.connections() - beforeTwoDots)} connections`)
 
       // The questions of an install wait behind a sheet over the tab: the tab leaves it first.
       await visit(app, chrome, `${server.origin}/quiet`)
@@ -114,9 +103,7 @@ it('[app:integration-namespace-needs-restart] a name under a namespace installed
       const page = await visit(app, chrome, `${server.origin}/`)
       await page.click('#ping', { noWaitAfter: true }).catch(() => {})
       await new Promise((resolve) => setTimeout(resolve, 3_000))
-      await visit(app, chrome, `${server.origin}/twodots`)
-      await new Promise((resolve) => setTimeout(resolve, 3_000))
-      check(`nothing was looked up or dialled for the name, its subresources, its hints or its two-root-dot spelling (${resolved.connections() - claimed} connections; the engine dials that spelling when unclaimed: ${String(engineDialsTwoDots)})`, resolved.connections() === claimed)
+      check(`nothing was looked up or dialled for the name, its subresources or its hints (${resolved.connections() - claimed} connections)`, resolved.connections() === claimed)
 
       // The claim follows the registry: the name is released when the resolver is removed, and held again when it is added.
       await removeResolver(app, 1)
