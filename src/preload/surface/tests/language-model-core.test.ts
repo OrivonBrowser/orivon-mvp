@@ -3,6 +3,7 @@
 // them are ./language-model.test.ts's.
 import { describe, expect, it } from 'vitest'
 import { BUDGET_WORDS } from '../language-model-errors.js'
+import { tokensOf } from '../language-model-usage.js'
 import { LARGE, SMALL, TEXT_ONLY, WITH_IMAGES, image, readTurn, refusal, session, text, world } from './language-model-support.js'
 
 describe('availability() before the site holds a grant', () => {
@@ -270,6 +271,7 @@ describe('append, measure, clone and destroy', () => {
     await readTurn(w.core.turn(id, [text('shared')]))
     const copy = w.core.clone(id)
     expect(copy).toMatchObject({ ok: true, value: { quota: LARGE.contextTokens } })
+    expect((copy as { value: { usage: number } }).value.usage, 'the copy holds what the original held').toBeGreaterThan(tokensOf(undefined, [text('start')]))
     const cloneId = (copy as { value: { id: number } }).value.id
     expect(cloneId).not.toBe(id)
     await w.core.append(cloneId, [text('only in the clone')])
@@ -278,6 +280,8 @@ describe('append, measure, clone and destroy', () => {
     expect(JSON.stringify(w.streams.at(-1)?.request.input)).not.toContain('only in the clone')
     await readTurn(w.core.turn(cloneId, [text('copy')]))
     expect(JSON.stringify(w.streams.at(-1)?.request.input)).toContain('only in the clone')
+    expect(JSON.stringify(w.streams.at(-1)?.request.input), 'the copy sends the history it copied').toContain('shared')
+    expect(JSON.stringify(w.streams.at(-1)?.request.input)).toContain('start')
     expect(JSON.stringify(w.streams.at(-1)?.request.input)).not.toContain('original')
     expect(w.counts.filter((count) => count === 'session')).toHaveLength(2)
   })
