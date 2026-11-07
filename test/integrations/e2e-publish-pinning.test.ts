@@ -76,6 +76,8 @@ async function leaveSettings (): Promise<void> {
 async function connectService (): Promise<void> {
   const page = await openSettings(app, chrome, '/pinning')
   await page.waitForSelector('#pinning-connect')
+  // The rail draws an icon beside Swarm storage and the pinning service, as it does beside every other entry.
+  for (const entry of ['Swarm storage', 'Pinning service']) expect(await page.locator('.nav-item', { hasText: entry }).locator('svg.icon').count(), entry).toBe(1)
   await page.fill('#pinning-url', service.url)
   await page.fill('#pinning-gateway-url', service.url)
   await page.fill('#pinning-token', service.token)

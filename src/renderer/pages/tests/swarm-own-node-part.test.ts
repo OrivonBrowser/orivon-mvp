@@ -47,9 +47,25 @@ describe('the own-node Settings part', () => {
     await p.check()
     expect(request).toHaveBeenLastCalledWith('swarmOwnNode', { type: 'check', url: 'http://192.168.1.20:1633', token: 'tok-9f2c7a1e5b3d' })
     expect(p.view).toEqual(KEPT)
-    expect(p.message).toEqual({ ok: true, words: 'Your node answered as a Swarm node.' })
     expect(redraws()).toBeGreaterThanOrEqual(2)
     expect(p.busy).toBe(false)
+  })
+
+  it('says the sentence of a kept node once: the view holds it, and the message adds nothing when it only repeats it', async () => {
+    const { part: p } = part([EMPTY, { ok: true, words: KEPT.words, view: KEPT }])
+    await p.load()
+    await p.check()
+    expect(p.view?.words).toBe('Your node answered as a Swarm node.')
+    expect(p.message).toBeUndefined()
+  })
+
+  it('keeps a message that says more than the view does, and every failure', async () => {
+    const { part: p } = part([KEPT, { ok: true, words: 'Your node publishes.', view: { ...KEPT, chosen: 'own' } }, { ok: false, words: KEPT.words, view: KEPT }])
+    await p.load()
+    await p.choose('own')
+    expect(p.message).toEqual({ ok: true, words: 'Your node publishes.' })
+    await p.forget()
+    expect(p.message).toEqual({ ok: false, words: KEPT.words })
   })
 
   it('drops the token once it was kept, and keeps what was typed when the check failed so it can be fixed', async () => {
