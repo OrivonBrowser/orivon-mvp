@@ -7,6 +7,8 @@ import { CHANNEL, parsePanelMessage } from './protocol.js'
 import { openConversationStore } from './store.js'
 import type { Usage } from './store.js'
 import { USAGE_COOKIE, usageValue } from './usage-cookie.js'
+import { openWorkspaceStore } from './workspace/store.js'
+import type { WorkspaceCounts } from './workspace/store.js'
 
 interface IntegrationSurface {
   use: (code: string) => Promise<unknown>
@@ -15,21 +17,34 @@ interface IntegrationSurface {
 const surface = (window as unknown as { orivonIntegration?: IntegrationSurface }).orivonIntegration
 const channel = new BroadcastChannel(CHANNEL)
 
+let kept: Usage | null = null
+let workspaceCounts: WorkspaceCounts | undefined
+
 /** Tells the browser how much is kept, in a cookie of this session: counts only, which a bug report states. */
-function reportUsage (usage: Usage): void {
+function report (): void {
+  if (kept === null) return
+  const usage = workspaceCounts === undefined ? kept : { ...kept, workspace: workspaceCounts }
   document.cookie = `${USAGE_COOKIE}=${usageValue(usage)}; path=/; max-age=31536000; secure; samesite=strict`
 }
 
 async function start (): Promise<void> {
   const store = await openConversationStore()
+  const workspace = await openWorkspaceStore()
   // A task a restart or a crash cut off is shown as stopped, with its steps, and never taken up again.
   await store.settleTasks()
-  reportUsage(await store.usage())
+  kept = await store.usage()
+  workspaceCounts = await workspace.usage()
+  report()
+  const reportWorkspace = (): void => {
+    workspace.usage().then((counts) => { workspaceCounts = counts; report() }).catch((error: unknown) => { console.error('[orivon-agent]', error) })
+  }
   const host = createAgentHost({
     store,
+    workspace,
     model: async () => surface === undefined ? null : await surface.use(MODEL_CODE) as ModelHandle | null,
     post: (message) => {
-      if (message.type === 'list') reportUsage(message.usage)
+      if (message.type === 'list') { kept = message.usage; report() }
+      if (message.type === 'list' || message.type === 'workspace') reportWorkspace()
       channel.postMessage(message)
     },
     now: () => Date.now(),

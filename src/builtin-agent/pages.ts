@@ -18,6 +18,7 @@ export const PANEL_PAGE = `<!doctype html>
   <header>
     <h1>Ask the agent</h1>
     <div class="bar">
+      <button id="workspace" type="button">Files</button>
       <button id="history" type="button">Conversations</button>
       <button id="new" type="button">New</button>
     </div>
@@ -38,6 +39,19 @@ export const PANEL_PAGE = `<!doctype html>
         <button id="stop" type="button" hidden>Stop</button>
       </div>
     </form>
+  </section>
+  <section id="files" hidden>
+    <p id="workspace-line" class="hint"></p>
+    <div class="row">
+      <button id="export" type="button">Save as a folder</button>
+    </div>
+    <p id="export-result" class="notice" role="status" hidden></p>
+    <h2>Files</h2>
+    <p id="no-files" class="hint">The workspace holds no files yet. The agent keeps what it writes here, and nothing leaves until you save it as a folder.</p>
+    <ul id="file-list" class="plain"></ul>
+    <h2>Checkpoints</h2>
+    <p id="no-checkpoints" class="hint">No checkpoint yet. One is kept before each step that changes a file.</p>
+    <ol id="checkpoints" class="plain"></ol>
   </section>
   <section id="list" hidden>
     <p id="none" class="hint">No conversations yet.</p>
@@ -85,6 +99,7 @@ body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.45 syste
 main { display: flex; flex-direction: column; height: 100%; padding: 12px 16px; gap: 8px; }
 header { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 h1 { font-size: 16px; margin: 0; }
+h2 { font-size: 13px; margin: 8px 0 0; }
 .bar { display: flex; gap: 8px; }
 button { font: inherit; color: var(--fg); background: transparent; border: 1px solid var(--line); border-radius: 6px; padding: 6px 12px; min-height: 32px; cursor: pointer; }
 button:hover { background: var(--bubble); }
@@ -93,7 +108,7 @@ button[type="submit"] { background: var(--accent); color: var(--accent-fg); bord
 .hint { color: var(--muted); margin: 0; }
 .notice { margin: 0; padding: 6px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bubble); }
 .error { color: var(--danger); border-color: var(--danger); }
-#chat, #list { display: flex; flex-direction: column; gap: 8px; min-height: 0; flex: 1; }
+#chat, #list, #files { display: flex; flex-direction: column; gap: 8px; min-height: 0; flex: 1; }
 #messages { list-style: none; margin: 0; padding: 0; overflow-y: auto; flex: 1; display: flex; flex-direction: column; gap: 8px; }
 .message { padding: 8px 10px; border-radius: 8px; background: var(--bubble); max-width: 100%; }
 .message.user { border: 1px solid var(--line); background: transparent; }
@@ -114,6 +129,17 @@ button[type="submit"] { background: var(--accent); color: var(--accent-fg); bord
 form { display: flex; flex-direction: column; gap: 8px; }
 textarea { font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 8px; resize: none; width: 100%; }
 .row { display: flex; gap: 8px; }
+#files { overflow-y: auto; }
+.plain { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+#file-list li { display: flex; justify-content: space-between; gap: 8px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 6px; }
+.file-path { overflow-wrap: anywhere; }
+.file-size, .checkpoint-changes, .checkpoint-when { color: var(--muted); font-size: 12px; }
+.checkpoint { padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; display: flex; flex-direction: column; gap: 4px; }
+.checkpoint[data-kind="restore"] { border-left: 4px solid var(--paused); }
+.checkpoint-title { font-weight: 600; overflow-wrap: anywhere; }
+.checkpoint-changes { overflow-wrap: anywhere; }
+.checkpoint .row { align-items: center; }
+.question { margin: 0; padding: 8px 10px; border: 1px solid var(--paused); border-radius: 6px; background: var(--bubble); }
 #conversations { list-style: none; margin: 0; padding: 0; overflow-y: auto; flex: 1; display: flex; flex-direction: column; gap: 6px; }
 #conversations li { display: flex; gap: 6px; align-items: stretch; }
 #conversations .open { flex: 1; text-align: left; display: flex; flex-direction: column; min-width: 0; }

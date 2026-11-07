@@ -120,7 +120,8 @@ export function shownMessages (state: PanelState): readonly Shown[] {
 /** Whether the agent is waiting for the AI model: a task is under way, nothing is being written, and it is not paused between steps. */
 export const waiting = (state: PanelState): boolean => state.busy && state.streaming === null && latestTask(state)?.state !== 'paused'
 
-const kib = (bytes: number): string => bytes < 1024 ? `${String(bytes)} B` : `${(bytes / 1024).toFixed(bytes < 10 * 1024 ? 1 : 0)} KiB`
+/** A size in the unit that reads best. */
+export const kib = (bytes: number): string => bytes < 1024 ? `${String(bytes)} B` : `${(bytes / 1024).toFixed(bytes < 10 * 1024 ? 1 : 0)} KiB`
 
 /** How much the agent keeps, against what it may keep. */
 export function usageLine (usage: Usage | null): string {
