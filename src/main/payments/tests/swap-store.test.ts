@@ -1,40 +1,16 @@
-import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, closeSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, statSync, truncateSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import type { BoltzSwapRecord } from '../../../payments/facilitators/boltz.js'
 import { BIP84, BIP86, ownAddress } from '../../../wallet/btc/tests/psbt-fixtures.js'
 import { MAX_SWAPS, openSwapStore, SWAP_ASIDE_PREFIX, SWAP_FILE, SWAP_READ_AGAIN_MS, SWAPS_BLOCKED_WORDS } from '../swap-store.js'
 import type { SwapStoreProblem } from '../swap-store.js'
+import { record } from './swap-records.js'
 
 /** Whether the system can be made to refuse a file or a folder to its owner: a root user and Windows cannot. */
 const canRefuseAccess = process.platform !== 'win32' && process.getuid?.() !== 0
 
 const dirOf = (): string => mkdtempSync(join(tmpdir(), 'orivon-boltz-swaps-'))
-
-function record (n: number, extra: Partial<BoltzSwapRecord> = {}): BoltzSwapRecord {
-  const id = `swap${String(n).padStart(4, '0')}`
-  return {
-    id,
-    network: 'mainnet',
-    createdAt: 1_700_000_000_000 + n,
-    invoice: `lnbc1${'q'.repeat(40)}${String(n)}`,
-    paymentHash: n.toString(16).padStart(64, '0'),
-    invoiceSats: 50_000,
-    refundIndex: n,
-    refundPublicKey: `02${'ab'.repeat(32)}`,
-    claimPublicKey: `03${'cd'.repeat(32)}`,
-    timeoutBlockHeight: 870_000 + n,
-    expectedAmount: 50_300,
-    address: `bc1p${String(n).padStart(20, 'q')}`,
-    internalKey: 'ef'.repeat(32),
-    merkleRoot: '12'.repeat(32),
-    outputKey: '34'.repeat(32),
-    claimLeaf: '56'.repeat(40),
-    refundLeaf: '78'.repeat(36),
-    ...extra
-  }
-}
 
 const open = (dir: string | undefined, now = () => 1_800_000_000_000): ReturnType<typeof openSwapStore> => openSwapStore({ ...(dir === undefined ? {} : { dir }), now, log: () => {} })
 
@@ -123,19 +99,29 @@ describe('the Account a swap was made with', () => {
     expect(open(dir).find(record(1).address)).toEqual(record(1))
   })
 
+  it('is dropped when it is an empty text, which says nothing, and the swap stays readable for its refund', async () => {
+    const dir = dirOf()
+    await open(dir).save(record(1))
+    const text = JSON.parse(readFileSync(join(dir, SWAP_FILE), 'utf8'))
+    text.swaps[0].account = ''
+    writeFileSync(join(dir, SWAP_FILE), JSON.stringify(text))
+    const found = open(dir).find(record(1).address)
+    expect(found).toEqual(record(1))
+    expect(found).not.toHaveProperty('account')
+  })
+
   it.each([
     ['a number', 7],
-    ['an empty text', ''],
     ['a text over the bound', 'x'.repeat(121)]
-  ])('is dropped when it is %s, and the swap stays readable for its refund', async (_name, account) => {
+  ])('makes the record one this version keeps as written, unread, when it is %s', async (_name, account) => {
     const dir = dirOf()
     await open(dir).save(record(1))
     const text = JSON.parse(readFileSync(join(dir, SWAP_FILE), 'utf8'))
     text.swaps[0].account = account
     writeFileSync(join(dir, SWAP_FILE), JSON.stringify(text))
-    const found = open(dir).find(record(1).address)
-    expect(found).toEqual(record(1))
-    expect(found).not.toHaveProperty('account')
+    const store = open(dir)
+    expect(store.find(record(1).address)).toBeUndefined()
+    expect(store.kept()).toBe(1)
   })
 })
 
@@ -245,7 +231,7 @@ describe('keeping the address a refund pays once the swap is made', () => {
 })
 
 describe('a file that cannot be read', () => {
-  it('is set aside whole and the store starts empty, never acting on a part of it', () => {
+  it('is copied whole when it is no JSON at all, and the store starts empty, never acting on a part of it', () => {
     const dir = dirOf()
     writeFileSync(join(dir, SWAP_FILE), '{"version":9')
     const store = open(dir)
@@ -253,7 +239,7 @@ describe('a file that cannot be read', () => {
     expect(readdirSync(dir).filter((name) => name.startsWith(SWAP_ASIDE_PREFIX))).toHaveLength(1)
   })
 
-  it.skipIf(!canRefuseAccess)('is left as it is when it cannot be set aside: the store writes nothing over it, and says so', async () => {
+  it.skipIf(!canRefuseAccess)('is left as it is when no copy of it can be kept: the store writes nothing over it, and says so', async () => {
     const dir = dirOf()
     const text = '{"version":9'
     writeFileSync(join(dir, SWAP_FILE), text)
@@ -265,7 +251,7 @@ describe('a file that cannot be read', () => {
     } finally {
       chmodSync(dir, 0o700)
     }
-    expect(logged.join('\n')).toContain('could not be set aside')
+    expect(logged.join('\n')).toContain('no copy of it could be kept')
     await expect(store.save(record(1))).rejects.toThrow('nothing is written over it')
     expect(() => store.takeIndex()).toThrow('nothing is written over it')
     expect(readFileSync(join(dir, SWAP_FILE), 'utf8')).toBe(text)
@@ -289,13 +275,17 @@ describe('a file that cannot be read', () => {
     expect(readFileSync(path, 'utf8')).toBe(text)
   })
 
-  it('does not give out a refund key a set-aside file had used', () => {
+  it('does not give out a refund key a file the person set aside had used', () => {
     const dir = dirOf()
     writeFileSync(join(dir, SWAP_FILE), JSON.stringify({ version: 3, nextIndex: 7, swaps: [{ refundIndex: 11 }] }))
-    expect(open(dir).takeIndex()).toBeGreaterThanOrEqual(12)
+    const store = open(dir)
+    expect(store.setAside().ok).toBe(true)
+    expect(store.takeIndex()).toBeGreaterThanOrEqual(12)
     const broken = dirOf()
     writeFileSync(join(broken, SWAP_FILE), JSON.stringify({ version: 3, nextIndex: 7, swaps: [] }))
-    expect(open(broken).takeIndex()).toBe(7)
+    const other = open(broken)
+    expect(other.setAside().ok).toBe(true)
+    expect(other.takeIndex()).toBe(7)
   })
 
   it('keeps the readable swaps, and the record it cannot read as text, when one record has a field of the wrong shape', async () => {
@@ -310,7 +300,10 @@ describe('a file that cannot be read', () => {
     expect(store.find(record(1).address)?.id).toBe('swap0001')
     expect(store.find(record(2).address)).toBeUndefined()
     await store.save(record(3))
-    expect(JSON.parse(readFileSync(join(dir, SWAP_FILE), 'utf8')).unreadable).toHaveLength(1)
+    const written = JSON.parse(readFileSync(join(dir, SWAP_FILE), 'utf8'))
+    expect(written.swaps.map((swap: { id: string }) => swap.id)).toEqual(['swap0001', 'swap0002', 'swap0003'])
+    expect(written.swaps[1].refundPublicKey).toBe('not a key')
+    expect(written).not.toHaveProperty('unreadable')
   })
 
   it.each([
@@ -331,7 +324,7 @@ describe('a file that cannot be read', () => {
     expect(open(dir).find(record(1).address)).toBeUndefined()
   })
 
-  it('drops a field this version does not write', async () => {
+  it('does not read a field this version does not write into the record', async () => {
     const dir = dirOf()
     await open(dir).save(record(1))
     const text = JSON.parse(readFileSync(join(dir, SWAP_FILE), 'utf8'))
@@ -387,15 +380,59 @@ describe('a file that cannot be read now', () => {
     expect(store.find(record(1).address)).toEqual(record(1))
   })
 
-  it('keeps a refund index a failed take had spent, whatever the file says when it is read again', () => {
+  it('never hands out a refund index twice: not one the file names, nor one a failed take spent', () => {
     const dir = dirOf()
     lock(dir)
     let at = 1_800_000_000_000
     const store = openSwapStore({ dir, now: () => at, log: () => {} })
     for (let spent = 0; spent < 6; spent += 1) expect(() => store.takeIndex()).toThrow()
-    unlock(dir, JSON.stringify({ version: 2, nextIndex: 3, swaps: [], unreadable: [] }))
+    unlock(dir, JSON.stringify({ version: 2, nextIndex: 3, swaps: [record(7)], unreadable: [] }))
     at += SWAP_READ_AGAIN_MS
-    expect(store.takeIndex()).toBe(6)
+    const handed = [store.takeIndex(), store.takeIndex(), store.takeIndex()]
+    expect(new Set(handed).size).toBe(3)
+    expect(Math.min(...handed)).toBeGreaterThan(7)
+    expect(open(dir).takeIndex()).toBeGreaterThan(Math.max(...handed))
+  })
+
+  it('does not hand out an index a file cut short named, when it is read again after the start', () => {
+    const dir = dirOf()
+    lock(dir)
+    let at = 1_800_000_000_000
+    const store = openSwapStore({ dir, now: () => at, log: () => {} })
+    expect(() => store.takeIndex()).toThrow()
+    unlock(dir, '{"version":2,"nextIndex":41,"swaps":[{"id":"swap0009","refundIndex":55,"inv')
+    at += SWAP_READ_AGAIN_MS
+    expect(store.takeIndex()).toBeGreaterThanOrEqual(56)
+    expect(readdirSync(dir).filter((name) => name.startsWith(SWAP_ASIDE_PREFIX))).toHaveLength(1)
+  })
+
+  it('is left as it is, with no key handed out, when it is too large to be read for the keys it used', () => {
+    const dir = dirOf()
+    const big = path(dir)
+    closeSync(openSync(big, 'w'))
+    truncateSync(big, 33_554_433)
+    const store = open(dir)
+    expect(store.blocked()).toContain('too large')
+    expect(() => store.takeIndex()).toThrow('nothing is written over it')
+    expect(statSync(big).size).toBe(33_554_433)
+    expect(readdirSync(dir)).toEqual([SWAP_FILE])
+  })
+
+  it('says it is blocked once while nothing changes, not at each read that fails again', () => {
+    const dir = dirOf()
+    lock(dir)
+    let at = 1_800_000_000_000
+    const logged: string[] = []
+    const store = openSwapStore({ dir, now: () => at, log: (message) => { logged.push(message) } })
+    for (let wait = 0; wait < 4; wait += 1) {
+      at += SWAP_READ_AGAIN_MS
+      expect(store.blocked()).toBeDefined()
+    }
+    expect(logged).toHaveLength(1)
+    unlock(dir, SWAPS)
+    at += SWAP_READ_AGAIN_MS
+    expect(store.blocked()).toBeUndefined()
+    expect(logged).toHaveLength(2)
   })
 
   it('notes the problem for a report in fixed words, when it is found and each time something is refused for it, and a healthy store notes nothing', async () => {
@@ -427,6 +464,6 @@ describe('a file that cannot be read now', () => {
     } finally {
       chmodSync(dir, 0o700)
     }
-    expect(notes).toMatchObject([{ code: 'swaps-not-set-aside' }])
+    expect(notes).toMatchObject([{ code: 'swaps-not-copied' }])
   })
 })

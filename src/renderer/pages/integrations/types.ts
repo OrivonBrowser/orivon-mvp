@@ -214,6 +214,11 @@ export interface PageContext {
   repaint: () => void
   /** Holds redraws that arrive from elsewhere while the person is dragging; returns the release. */
   holdRedraws: () => () => void
+  /**
+   * Whether this draw is for a change main announced: a row made from the same words as in the last draw keeps its element, so a
+   * gesture on it is not cut. Any other draw (a place, a command's answer, an armed button) makes every row again.
+   */
+  readonly keepRows: boolean
   /** Says something to a screen reader. */
   announce: (words: string) => void
   /** The words for the last thing main refused, shown above the list. */

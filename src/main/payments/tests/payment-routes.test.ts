@@ -100,6 +100,9 @@ describe('the rule line and the dimmed row', () => {
     expect(brokenWords(rules, route([leg()]), { broken: ['never-custodial'], waived: [] }, names)).toBe('breaks your rule: never custodial')
     expect(brokenWords(rules, route([leg()]), { broken: ['max-fee', 'never-custodial'], waived: [] }, names)).toBe('breaks your rule: never custodial, fee at most 2.00 USD')
     expect(brokenWords(rules, route([leg()]), { broken: [], waived: ['never-custodial'] }, names)).toBeUndefined()
+    const unread: PaymentRules = { ...NO_RULES, ethereum: [{ kind: 'never-custodial' }, { kind: 'unread' }] }
+    expect(brokenWords(unread, route([leg()]), { broken: ['unread'], waived: [] }, names)).toBe('breaks your rule: a rule this version cannot read')
+    expect(ruleLine(unread, [route([leg()])], names)).toBe('Your rule: Ethereum payments never custodial, a rule this version cannot read')
   })
 })
 

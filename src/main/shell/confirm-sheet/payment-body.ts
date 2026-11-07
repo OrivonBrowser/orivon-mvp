@@ -67,6 +67,8 @@ export interface PaymentBody {
   readonly canWaive: boolean
   /** The rules were set aside for this payment: said on the sheet, and the accepting button asks for two presses. */
   readonly waived: boolean
+  /** Which rules were set aside, as the person set them (`never custodial, fee at most 2.00`); undefined when none were. */
+  readonly setAside?: string | undefined
   /**
    * What the shell knows of earlier payments the network has not shown, in its own words: the ones to the same payee or for the same site, and the ones the selected route
    * is built on. Empty when there are none; when there are some, the accepting button asks for two presses.

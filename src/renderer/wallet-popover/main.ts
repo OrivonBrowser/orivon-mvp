@@ -18,6 +18,7 @@ interface OrivonWallet {
   back: () => Promise<PopoverView | null>
   askAgain: (payment: string) => Promise<PopoverView | null>
   dismiss: (payment: string) => Promise<PopoverView | null>
+  setAside: (payment: string) => Promise<PopoverView | null>
   armDismiss: (payment: string) => Promise<PopoverView | null>
   close: () => void
   reportHeight: (height: number) => void
@@ -63,6 +64,7 @@ function show (view: PopoverView): void {
     backToWallet: () => { void wallet.back().then(showIf) },
     askAgain: (payment) => { void wallet.askAgain(payment).then(showIf) },
     dismiss: (payment) => { void wallet.dismiss(payment).then(showIf) },
+    setAside: (payment) => { void wallet.setAside(payment).then(showIf) },
     armDismiss: (payment) => { void wallet.armDismiss(payment).then(showIf) }
   }))
   if (kept !== undefined) page.querySelector<HTMLElement>(`[data-key="${CSS.escape(kept)}"]`)?.focus()

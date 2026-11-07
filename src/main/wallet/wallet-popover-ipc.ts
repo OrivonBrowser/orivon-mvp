@@ -29,9 +29,15 @@ export type WalletPopoverCommand =
   /** A button of one payment of the view last sent, named by the id that view gave it. */
   | { type: 'askAgain', payment: string }
   | { type: 'dismiss', payment: string }
+  /** One press of the button that sets aside a file this version does not read: main does it on the second, soon after the first. */
+  | { type: 'setAside', payment: string }
   /** The first of the two presses of a Dismiss that carries a risk: main arms the item, and honours `dismiss` for it only some time after and not too long after. */
   | { type: 'armDismiss', payment: string }
   | { type: 'close' }
+
+/** How soon after the first press of a set-aside the second counts, and how long the first stands. */
+const SET_ASIDE_GUARD_MS = 500
+const SET_ASIDE_WINDOW_MS = 10_000
 
 const CHAINS: readonly unknown[] = ['ethereum', 'bitcoin', 'nostr']
 const TARGETS: readonly unknown[] = ['wallet', 'backup', 'import']
@@ -39,7 +45,7 @@ const TARGETS: readonly unknown[] = ['wallet', 'backup', 'import']
 /** What main does for the popover; each is the window's own, never something the page names. */
 export interface WalletPopoverActions {
   readonly summary: Pick<WalletSummary, 'addressOf' | 'build'>
-  readonly payments: Pick<PaymentsFeedDoor, 'view' | 'askAgain' | 'dismiss' | 'onChange'>
+  readonly payments: Pick<PaymentsFeedDoor, 'view' | 'askAgain' | 'dismiss' | 'setAside' | 'onChange'>
   /** Calls `listener` when a balance lands. Returns the removal. */
   readonly onBalances: (listener: () => void) => () => void
   readonly copy: (text: string) => void
@@ -60,9 +66,16 @@ export function registerWalletPopoverIpc (panel: WebContents, panelUrl: string, 
   let generation = 0
 
   let page: 'wallet' | 'payments' = 'wallet'
+  /** The row whose set-aside button was pressed once, and when. The second press that does it is main's to count, so a page cannot do it with one message. */
+  let armed: { readonly id: string, readonly at: number } | undefined
+  const armedNow = (): string | undefined => armed !== undefined && now() - armed.at <= SET_ASIDE_WINDOW_MS ? armed.id : undefined
   const arms = createDismissArm(now)
   let expiry: ReturnType<typeof setTimeout> | undefined
-  const paymentsView = (): PopoverView => ({ state: 'payments', payments: arms.mark(actions.payments.view()) })
+  const paymentsView = (): PopoverView => {
+    const view = arms.mark(actions.payments.view())
+    const first = armedNow()
+    return { state: 'payments', payments: first === undefined ? view : { ...view, items: view.items.map((item) => item.id === first ? { ...item, armed: true as const } : item) } }
+  }
   /** The wallet's view with the line that leads to the payments, when there are any to show. */
   function walletView (view: PopoverView): PopoverView {
     const count = view.state === 'ready' ? actions.payments.view().items.length : 0
@@ -153,6 +166,19 @@ export function registerWalletPopoverIpc (panel: WebContents, panelUrl: string, 
     return action === 'ask-again' ? actions.payments.askAgain(id) : arms.press(item) === 'dismiss' && actions.payments.dismiss(id)
   }
 
+  /** The set-aside button of a row the view offered: the first press arms it, and a second after a short guard and within the window does it. */
+  function setAsidePress (id: unknown): void {
+    if (typeof id !== 'string' || actions.payments.view().items.find((item) => item.id === id)?.actions.includes('set-aside') !== true) return
+    const at = now()
+    if (armed?.id === id && at - armed.at >= SET_ASIDE_GUARD_MS && at - armed.at <= SET_ASIDE_WINDOW_MS) {
+      armed = undefined
+      actions.payments.setAside(id)
+      return
+    }
+    if (armed?.id === id && at - armed.at < SET_ASIDE_GUARD_MS) return
+    armed = { id, at }
+  }
+
   panel.ipc.handle(WALLET_POPOVER_COMMAND_CHANNEL, async (event: IpcMainInvokeEvent, command: WalletPopoverCommand): Promise<PopoverView | boolean | undefined> => {
     if (!isFromWalletPopover(event, panel, panelUrl)) return undefined
     switch (command.type) {
@@ -162,12 +188,17 @@ export function registerWalletPopoverIpc (panel: WebContents, panelUrl: string, 
       }
       case 'payments':
         page = 'payments'
+        armed = undefined
         return paymentsView()
       case 'back': {
         page = 'wallet'
+        armed = undefined
         const built = await rebuild(true)
         return built === undefined ? undefined : shownView(built)
       }
+      case 'setAside':
+        setAsidePress(command.payment)
+        return paymentsView()
       case 'askAgain':
       case 'dismiss':
       case 'armDismiss':
@@ -205,6 +236,7 @@ export function registerWalletPopoverIpc (panel: WebContents, panelUrl: string, 
         if (Number.isFinite(command.height)) onContentHeight(command.height)
         return undefined
       case 'close':
+        armed = undefined
         // After the reply: closing destroys this webContents, which would drop an invoke still waiting.
         setImmediate(actions.close)
         return undefined
