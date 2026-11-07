@@ -13,6 +13,7 @@ import { carOfDag } from '../../src/protocols/ipfs/tests/car.test-helpers.js'
 import { buildDag } from '../../src/protocols/ipfs/tests/dag.test-helpers.js'
 import { createFixtureNetwork, startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { startFixturePinningService } from '../apps/pinning-service/service.mjs'
+import { runCommand } from '../support/auth-support.js'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { answerQuestion, noNativeDialogs, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
@@ -290,8 +291,9 @@ it('[app:ipfs-code-published-pin-at-service] asks the service to let a folder go
   await callAnswering(deleted.site, deleted.view, 'provide', [second], 'Publish')
   await until(deleted.site, deleted.view, second, 'pinned')
   const tab = await activeTabId(chrome)
-  const page = await openSettings(app, chrome, '/apps')
+  await runCommand(chrome, 'tab.new')
   await closeSiteTab(app, chrome, tab, deleted.site.origin)
+  const page = await openSettings(app, chrome, '/apps')
   const row = await openWeb3site(page, 'Behaviour pin-delete')
   await row.locator('.w3s-actions').waitFor()
   await deleteButton(row).click()
