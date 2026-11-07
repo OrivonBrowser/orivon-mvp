@@ -346,6 +346,16 @@ describe('validateModule: decoders', () => {
     expect(validateModule(module).ok).toBe(true)
   })
 
+  it('refuses a vector fact that holds a character drawing as blank, which the decoder host would spell', () => {
+    for (const bad of ['a\u2800b', 'a\u3164b', 'a\ufe0fb', 'a\u200eb']) {
+      expectRefusedWith((m) => { m.decoder = wasmDecoder(); m.decoder.vectors = [{ payload: '0a0b', facts: bad }] }, 'facts')
+    }
+    const spelled = moduleJson()
+    spelled.decoder = wasmDecoder()
+    spelled.decoder.vectors = [{ payload: '0a0b', facts: 'a\\u{2800}b' }]
+    expect(validateModule(spelled).ok).toBe(true)
+  })
+
   it('refuses a wasm decoder with no hash, a malformed hash, or no vectors', () => {
     expectRefusedWith((m) => { m.decoder = wasmDecoder(); delete m.decoder.sha256 }, 'sha256')
     expectRefusedWith((m) => { m.decoder = wasmDecoder(); m.decoder.sha256 = 'ABC' }, 'sha256')

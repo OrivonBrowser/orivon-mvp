@@ -2,6 +2,7 @@
 // `askQuestion`, the view the panel is drawn from, and the cleaning every
 // string passes through on the way. No `electron` import, so it is unit
 // tested without a window and survives an engine change.
+import { spellHidden, TORN_SPELLING } from '../../../standards/decoders/hidden-characters.js'
 import { readIntegrationMark } from '../../../trust/integration-mark.js'
 import { readLook } from '../../../trust/provider-look.js'
 import type { RiskLevel } from '../../consent/risk-scale.js'
@@ -142,21 +143,17 @@ const MAX_ICON = 87_500
 const MAX_PAGE_MESSAGE = 1000
 const MAX_PAGE_LINES = 12
 
-/** Bidirectional controls: they reorder what is drawn around them, so a page could make its text read as another's. */
-const BIDI = /[؜‎‏‪-‮⁦-⁩]/gu
-const CONTROLS = /\p{Cc}/gu
-
-/** Line ends unified, bidi marks and every control but newline and tab removed. */
+/** Line ends unified, a tab drawn as a space and every character that draws as nothing or as a blank spelled as `\u{...}`; line breaks stay. */
 function strip (text: string): string {
-  return text.replace(/\r\n?/gu, '\n').replace(BIDI, '').replace(CONTROLS, (char) => char === '\n' || char === '\t' ? char : '')
+  return text.replace(/\r\n?/gu, '\n').split('\n').map((line) => spellHidden(line.replace(/\t/gu, ' '))).join('\n')
 }
 
 function cut (text: string, max: number): string {
   const chars = [...text]
-  return chars.length <= max ? text : `${chars.slice(0, max - 3).join('')}...`
+  return chars.length <= max ? text : `${chars.slice(0, max - 3).join('').replace(TORN_SPELLING, '')}...`
 }
 
-/** Text a caller wrote: controls and bidi marks gone, length capped; line breaks stay. */
+/** Text a caller wrote: hidden characters spelled, length capped; line breaks stay. */
 export function cleanText (text: string, max: number): string {
   return cut(strip(text), max)
 }

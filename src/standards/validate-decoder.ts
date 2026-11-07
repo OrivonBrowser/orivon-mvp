@@ -2,6 +2,7 @@
 // decoder's file lives and what proves it, and which test vectors may name
 // which functions.
 
+import { hasHidden } from './decoders/hidden-characters.js'
 import { VECTOR_ERROR_CODES } from './module-format.js'
 import { checkFlag, checkList, checkText, strictObject, type Json } from './validate-support.js'
 
@@ -30,6 +31,7 @@ function checkVectorFacts (facts: unknown, path: string, errors: string[]): void
   if (lines.length > MAX_FACT_LINES) errors.push(`${path}: must be at most ${MAX_FACT_LINES} lines`)
   lines.forEach((line, index) => {
     checkText(line, `${path}[line ${index + 1}]`, MAX_FACT_LINE_CHARS, errors)
+    if (hasHidden(line) || line.includes('\t')) errors.push(`${path}[line ${index + 1}]: write a character that draws as nothing or as a blank as \\u{...}`)
     if (line !== line.trim()) errors.push(`${path}[line ${index + 1}]: must not start or end with whitespace`)
   })
 }

@@ -147,7 +147,7 @@ It is either:
 - **builtin**: `{ "kind": "builtin", "id": "..." }`, one of the decoders that ship in the browser; or
 - **wasm**: `{ "kind": "wasm", "file", "sha256", "export", "vectors" }`, a WebAssembly file in the
   module's bundle, pinned by SHA-256, with at least one vector (`payload` as hexadecimal, and the
-  `facts` it must produce: 1 to 8 lines joined by a line feed, each trimmed and of 1 to 200 characters).
+  `facts` it must produce: 1 to 8 lines joined by a line feed, each trimmed and of 1 to 200 characters, with each character that draws as nothing or as a blank written as `\u{...}`, as the host writes it).
 
 A decoder has no network, no storage and a time limit, and a third party's never runs in the main
 process. A WebAssembly decoder runs in the decoder host (`src/main/standards/decoder-host/`), a utility

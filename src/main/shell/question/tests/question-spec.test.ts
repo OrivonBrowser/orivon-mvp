@@ -4,13 +4,33 @@ import { cleanText, GUARD_MS, MAX_BUTTONS, MAX_CHOICES, MAX_FACTS, MAX_OPTIONS, 
 const spec = (over: Partial<QuestionSpec> = {}): QuestionSpec => ({ kind: 'consent', message: 'Allow?', buttons: ['Allow', 'Cancel'], cancelId: 1, ...over })
 
 describe('cleanText', () => {
-  it('removes bidi marks and controls but keeps line breaks and tabs', () => {
-    expect(cleanText('a‮b\u0007c‏d\u0000e\r\nf\tg', 100)).toBe('abcde\nf\tg')
+  it('spells bidi marks and controls, keeps line breaks and draws a tab as a space', () => {
+    expect(cleanText('a\u202eb\u0007c\u200fd\r\ne\tf', 100)).toBe('a\\u{202e}b\\u{7}c\\u{200f}d\ne f')
+  })
+
+  it('spells the characters that draw as blank instead of deleting them', () => {
+    expect(cleanText('a\u2800b\u3164c\u200ed', 100)).toBe('a\\u{2800}b\\u{3164}c\\u{200e}d')
+  })
+
+  it('never ends a cut inside a spelling', () => {
+    const out = cleanText(`abcd${'\u2800'.repeat(5)}`, 10)
+    expect(out.endsWith('...')).toBe(true)
+    expect(out).not.toMatch(/\\(?:u(?:\{[0-9a-f]*)?)?\.\.\.$/)
   })
 
   it('cuts to a length with an ellipsis, counting characters rather than code units', () => {
     expect(cleanText('x'.repeat(30), 10)).toBe(`${'x'.repeat(7)}...`)
     expect(cleanText('\u{1F600}'.repeat(5), 5)).toBe('\u{1F600}'.repeat(5))
+  })
+})
+
+describe('what the sheet shows of blank-drawing characters', () => {
+  it('spells them in the message, the detail, the provider and the page text', () => {
+    const out = normaliseSpec(spec({ message: 'M\u2800x', detail: 'D\u3164x', badge: { level: 4, by: 'P\u200ex' } }))
+    expect(out.message).toBe('M\\u{2800}x')
+    expect(out.detail).toBe('D\\u{3164}x')
+    expect(out.badge?.by).toBe('P\\u{200e}x')
+    expect(sanitizePageText('p\u2800q\u3164r\u200es')).toBe('p\\u{2800}q\\u{3164}r\\u{200e}s')
   })
 })
 
@@ -22,8 +42,8 @@ describe('sanitizePageText', () => {
     expect(out.endsWith('\n...')).toBe(true)
   })
 
-  it('strips bidi overrides and controls, and caps the length', () => {
-    expect(sanitizePageText('pay‮ 1000 to evil')).toBe('pay 1000 to evil')
+  it('spells bidi overrides and controls, and caps the length', () => {
+    expect(sanitizePageText('pay‮ 1000 to evil')).toBe('pay\\u{202e} 1000 to evil')
     expect(sanitizePageText('y'.repeat(5000)).length).toBe(1000)
   })
 })
@@ -31,7 +51,7 @@ describe('sanitizePageText', () => {
 describe('normaliseSpec', () => {
   it('cleans every string and keeps at most MAX_BUTTONS buttons', () => {
     const out = normaliseSpec(spec({ title: 'T‮', message: 'm\u0001', detail: 'd‏', origin: 'https://a.example‮', buttons: ['a', 'b', 'c', 'd', 'e'], cancelId: 3 }))
-    expect(out).toMatchObject({ title: 'T', message: 'm', detail: 'd', origin: 'https://a.example' })
+    expect(out).toMatchObject({ title: 'T\\u{202e}', message: 'm\\u{1}', detail: 'd\\u{200f}', origin: 'https://a.example\\u{202e}' })
     expect(out.buttons).toHaveLength(MAX_BUTTONS)
   })
 
@@ -120,18 +140,18 @@ describe('choices', () => {
 
   it('keeps a row\'s detail, cleaned, and lets a long row through whole', () => {
     const long = 'x'.repeat(3000)
-    expect(withChoices([{ id: 'a', icon: 'fs', message: long, detail: 'reach‮' }]).choices).toEqual([{ id: 'a', icon: 'fs', message: long, detail: 'reach' }])
+    expect(withChoices([{ id: 'a', icon: 'fs', message: long, detail: 'reach‮' }]).choices).toEqual([{ id: 'a', icon: 'fs', message: long, detail: 'reach\\u{202e}' }])
   })
 
   it('cleans the text of every row, drops a row with no id or a repeated id, and caps the count', () => {
     const out = withChoices([{ id: 'a', icon: 'fs', message: 'm‮\u0001' }, { id: '', icon: 'fs', message: 'no id' }, { id: 'a', icon: 'fs', message: 'twice' }])
-    expect(out.choices).toEqual([{ id: 'a', icon: 'fs', message: 'm' }])
+    expect(out.choices).toEqual([{ id: 'a', icon: 'fs', message: 'm\\u{202e}\\u{1}' }])
     const many = withChoices(Array.from({ length: MAX_CHOICES + 10 }, (_, i) => ({ id: `c${String(i)}`, icon: 'fs', message: 'x' })))
     expect(many.choices).toHaveLength(MAX_CHOICES)
   })
 
   it('cleans the note, and a question without rows has neither field', () => {
-    expect(withChoices(rows, { choicesNote: 'together‮' }).choicesNote).toBe('together')
+    expect(withChoices(rows, { choicesNote: 'together‮' }).choicesNote).toBe('together\\u{202e}')
     const plain = normaliseSpec(spec())
     expect('choices' in plain).toBe(false)
     expect('choicesNote' in plain).toBe(false)
@@ -151,7 +171,7 @@ describe('the rows a question may carry', () => {
   it('keeps a row\'s risk when it is one of the four levels, drops any other, and cleans its tag', () => {
     const out = normaliseSpec(spec({ choices: [choice({ risk: 'severe', tag: 'ETH_NET_0_1‮', fixed: true }), choice({ id: 'b', risk: 'green' }), choice({ id: 'c', tag: '   ' })] }))
     expect(out.choices).toEqual([
-      { id: 'send', icon: 'fs', message: 'Send', risk: 'severe', tag: 'ETH_NET_0_1', fixed: true },
+      { id: 'send', icon: 'fs', message: 'Send', risk: 'severe', tag: 'ETH_NET_0_1\\u{202e}', fixed: true },
       { id: 'b', icon: 'fs', message: 'Send' },
       { id: 'c', icon: 'fs', message: 'Send' }
     ])
@@ -183,7 +203,7 @@ describe('the rows a question may carry', () => {
   })
 
   it('keeps a badge with a level from 1 to 4 or none, and the provider only beside a level', () => {
-    expect(normaliseSpec(spec({ badge: { level: 4, by: ' Attila‮ ' } })).badge).toEqual({ level: 4, by: 'Attila' })
+    expect(normaliseSpec(spec({ badge: { level: 4, by: ' Attila‮ ' } })).badge).toEqual({ level: 4, by: 'Attila\\u{202e}' })
     expect(normaliseSpec(spec({ badge: { level: null, by: 'Attila' } })).badge).toEqual({ level: null })
     expect(normaliseSpec(spec({ badge: { level: 9 as never } })).badge).toBeUndefined()
     expect(normaliseSpec(spec({ badge: { level: 3, by: '   ' } })).badge).toEqual({ level: 3 })
@@ -201,7 +221,7 @@ describe('the rows a question may carry', () => {
 
   it('keeps at most MAX_FACTS facts, cleaned, none empty', () => {
     const out = normaliseSpec(spec({ facts: ['What it learns: addresses‮', '   ', 'b', 'c', 'd', 'e'] }))
-    expect(out.facts).toEqual(['What it learns: addresses', 'b', 'c', 'd'])
+    expect(out.facts).toEqual(['What it learns: addresses\\u{202e}', 'b', 'c', 'd'])
     expect(out.facts).toHaveLength(MAX_FACTS)
     expect(normaliseSpec(spec({ facts: ['  '] })).facts).toBeUndefined()
   })

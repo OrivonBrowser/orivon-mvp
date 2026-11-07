@@ -80,8 +80,8 @@ const LINE_BREAK = /\r\n|[\n\r\u{85}\p{Zl}\p{Zp}]/u
 /**
  * A decoder's output as the lines the confirmation may show: split at line breaks, a tab drawn as a space, every character that draws as nothing or
  * as a blank (`HIDDEN_CHARACTERS`) written out as `\u{...}` and never dropped, cut to 8 lines of 200 characters counted as they are drawn (a
- * spelling counts as the characters it is written with and is never cut through), blank lines dropped. The sheet spells a line again and
- * changes nothing, so the length the host cut at is the length the sheet draws.
+ * spelling counts as the characters it is written with and is never cut through), blank lines dropped. Spelling a spelled line changes nothing,
+ * so the sheet's own cut counts the same characters the host counted.
  */
 export function cleanFacts (text: string): string[] {
   const lines: string[] = []

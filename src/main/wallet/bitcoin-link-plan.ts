@@ -5,6 +5,7 @@
 import type { PaymentRequest } from '../../contracts/index.js'
 import { Bolt11Error, decodeBolt11 } from '../../payments/lightning/bolt11.js'
 import { formatUnits } from '../../payments/units.js'
+import { clipDrawn, LINE_BREAKS } from '../../standards/decoders/hidden-characters.js'
 import type { BitcoinUri } from '../../protocols/links/bip321.js'
 import type { QuestionSpec } from '../shell/question/question-spec.js'
 
@@ -69,9 +70,10 @@ function payableSats (text: string, now: number): bigint | undefined {
   }
 }
 
-/** The longest reference a request may carry; the link's own words are cut to it, never in the middle of a character. */
+/** The longest reference a request may carry; the link's own words are cut to it as they are drawn, never in the middle of a character or a spelling. */
 const MAX_SAYS = 120
-const cut = (text: string): string => /[\ud800-\udbff]$/.test(text.slice(0, MAX_SAYS)) ? text.slice(0, MAX_SAYS - 1) : text.slice(0, MAX_SAYS)
+/** The link's words as a reference: a line break is a space and a hidden character is spelled in plain ASCII, so the request reads as it will be shown. */
+const referenceOf = (text: string): string => clipDrawn(text.replace(LINE_BREAKS, ' '), MAX_SAYS).text
 
 /**
  * The request a link makes. The Lightning invoice joins the on-chain instruction only when it reads as an invoice on the main network that
@@ -94,7 +96,7 @@ export function planOf (link: BitcoinUri, privateSession: boolean, now: number):
     request: {
       amount: { value, unit: 'BTC' },
       accepts: [{ code: 'BTC_0_1', to: address, ...(lightning === undefined ? {} : { lightning }) }],
-      ...(says === undefined ? {} : { reference: cut(says) })
+      ...(says === undefined ? {} : { reference: referenceOf(says) })
     }
   }
 }

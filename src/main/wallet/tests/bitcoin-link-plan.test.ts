@@ -30,6 +30,11 @@ describe('what a bitcoin: link asks', () => {
     expect(plan(`bitcoin:${ADDRESS}?amount=0.001&label=Shop`)).toMatchObject({ request: { reference: 'Shop' } })
   })
 
+  it('spells the blank-drawing characters of the page\'s words so the request still passes the reader', () => {
+    const said = plan(`bitcoin:${ADDRESS}?amount=0.001&message=Thanks%20%E2%9D%A4%EF%B8%8F%E2%A0%80x`)
+    expect(said.kind === 'pay' ? said.request.reference : undefined).toBe('Thanks ❤\\u{fe0f}\\u{2800}x')
+  })
+
   it('cuts the page\'s words to the length of a reference, never in the middle of a character', () => {
     const long = 'x'.repeat(200)
     const said = plan(`bitcoin:${ADDRESS}?amount=0.001&label=${long}`)
