@@ -152,13 +152,17 @@ function strip (text: string): string {
 const BIDI = /[\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/gu
 const CONTROLS = /\p{Cc}/gu
 
+/** A page's own words: line ends unified, the bidirectional controls and every control but newline and tab removed, and nothing spelled, so the page's characters (an emoji's selector, a joiner) reach the person as it wrote them. */
+function pageWords (text: string): string {
+  return text.replace(/\r\n?/gu, '\n').replace(BIDI, '').replace(CONTROLS, (char) => char === '\n' || char === '\t' ? char : '')
+}
+
 /**
- * The text of a box the person edits and the page gets back (a page's `prompt()` default), not text they read to decide: line ends unified, the
- * bidirectional controls and every control but newline and tab removed, and nothing spelled, so pressing OK hands the page its own characters
- * (an emoji's selector, a joiner) and not their escapes. Cut to `max` characters on a whole character.
+ * The text of a box the person edits and the page gets back (a page's `prompt()` default), not text they read to decide: the page's own words,
+ * so pressing OK hands the page its own characters and not their escapes. Cut to `max` characters on a whole character.
  */
 export function cleanInput (text: string, max: number): string {
-  const kept = text.replace(/\r\n?/gu, '\n').replace(BIDI, '').replace(CONTROLS, (char) => char === '\n' || char === '\t' ? char : '')
+  const kept = pageWords(text)
   const chars = [...kept]
   return chars.length <= max ? kept : chars.slice(0, max).join('')
 }
@@ -173,11 +177,17 @@ export function cleanText (text: string, max: number): string {
   return cut(strip(text), max)
 }
 
-/** Text a page wrote: cleaned as `cleanText`, and also capped in lines, so a page cannot push the buttons off the panel. */
+/**
+ * The text of a page's own `alert()`, `confirm()` or `prompt()`: the page's words (`pageWords`), capped in length and in lines so a page cannot push
+ * the buttons off the panel. It is not a record of a decision, and a joiner or a selector is part of how ordinary words are written, so nothing is
+ * spelled here; the text the browser writes about a grant, an install, a link or a payment is spelled by `cleanText`.
+ */
 export function sanitizePageText (text: string, maxLength = MAX_PAGE_MESSAGE, maxLines = MAX_PAGE_LINES): string {
-  const lines = strip(text).split('\n')
+  const lines = pageWords(text).split('\n')
   const kept = lines.length > maxLines ? [...lines.slice(0, maxLines - 1), '...'] : lines
-  return cut(kept.join('\n'), maxLength)
+  const joined = kept.join('\n')
+  const chars = [...joined]
+  return chars.length <= maxLength ? joined : `${chars.slice(0, maxLength - 3).join('')}...`
 }
 
 export const isPageKind = (kind: QuestionKind): boolean => kind.startsWith('page-')

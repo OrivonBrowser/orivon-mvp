@@ -26,12 +26,34 @@ describe('cleanText', () => {
 })
 
 describe('what the sheet shows of blank-drawing characters', () => {
-  it('spells them in the message, the detail, the provider and the page text', () => {
+  it('spells them in the message, the detail and the provider of what the browser asks', () => {
     const out = normaliseSpec(spec({ message: 'M\u2800x', detail: 'D\u3164x', badge: { level: 4, by: 'P\u200ex' } }))
     expect(out.message).toBe('M\\u{2800}x')
     expect(out.detail).toBe('D\\u{3164}x')
     expect(out.badge?.by).toBe('P\\u{200e}x')
-    expect(sanitizePageText('p\u2800q\u3164r\u200es')).toBe('p\\u{2800}q\\u{3164}r\\u{200e}s')
+  })
+})
+
+describe('the words of a page\'s own alert, confirm and prompt', () => {
+  const WORDS = '\u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645 \u{1F468}\u200d\u{1F469}\u200d\u{1F467} \u0DC1\u0DCA\u200D\u0DBB\u0DD3'
+  const page = (message: string, kind: QuestionSpec['kind'] = 'page-alert'): QuestionSpec => spec({ kind, message, detail: message, buttons: ['OK'], cancelId: 0 })
+
+  it.each(['page-alert', 'page-confirm', 'page-prompt'] as const)('leaves a non-joiner, a joiner and an emoji sequence as the page wrote them in a %s', (kind) => {
+    const out = normaliseSpec(page(WORDS, kind))
+    expect(out.message).toBe(WORDS)
+    expect(out.detail).toBe(WORDS)
+    expect(sanitizePageText(WORDS)).toBe(WORDS)
+  })
+
+  it('removes a bidirectional override and every control but line feed and tab, as before, and keeps the other characters', () => {
+    expect(normaliseSpec(page('pay\u202e 1000\u0007 to\u0085 evil\u2066')).message).toBe('pay 1000 to evil')
+    expect(sanitizePageText('a\u061cb\u200ec\u200fd\r\ne\tf\rg')).toBe('abcd\ne\tf\ng')
+    expect(sanitizePageText('p\u2800q\u3164r\ufe0fs')).toBe('p\u2800q\u3164r\ufe0fs')
+  })
+
+  it('still spells the origin and the title of a page dialog, which the browser writes', () => {
+    const out = normaliseSpec({ ...page('hi'), title: 'T\u200d', origin: 'https://a.example\u202e' })
+    expect(out).toMatchObject({ title: 'T\\u{200d}', origin: 'https://a.example\\u{202e}' })
   })
 })
 
@@ -54,10 +76,11 @@ describe('the box a person edits and the page gets back', () => {
     expect(out.endsWith('\u{1F600}')).toBe(true)
   })
 
-  it('still spells what the person reads to decide, beside the box', () => {
-    const out = normaliseSpec({ ...prompt('x'), message: 'Rename\ufe0f', detail: 'd\u200d' })
-    expect(out.message).toBe('Rename\\u{fe0f}')
-    expect(out.detail).toBe('d\\u{200d}')
+  it('keeps the page\'s words beside the box as it wrote them, and spells the origin the browser names', () => {
+    const out = normaliseSpec({ ...prompt('x'), message: 'Rename\ufe0f', detail: 'd\u200d', origin: 'https://a.example\u200d' })
+    expect(out.message).toBe('Rename\ufe0f')
+    expect(out.detail).toBe('d\u200d')
+    expect(out.origin).toBe('https://a.example\\u{200d}')
   })
 })
 
@@ -84,9 +107,10 @@ describe('sanitizePageText', () => {
     expect(out.endsWith('\n...')).toBe(true)
   })
 
-  it('spells bidi overrides and controls, and caps the length', () => {
-    expect(sanitizePageText('pay‮ 1000 to evil')).toBe('pay\\u{202e} 1000 to evil')
+  it('caps the length, with the mark counted within it and a backslash of the page left alone', () => {
     expect(sanitizePageText('y'.repeat(5000)).length).toBe(1000)
+    expect(sanitizePageText(`${'y'.repeat(996)}\\u{2`)).toBe(`${'y'.repeat(996)}\\u{2`)
+    expect(sanitizePageText(`${'y'.repeat(996)}\\u{200}`)).toBe(`${'y'.repeat(996)}\\...`)
   })
 })
 
