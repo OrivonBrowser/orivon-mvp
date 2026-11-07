@@ -7147,3 +7147,18 @@ PT-IXF-21-1  Every page of Settings, in a wide window and in a narrow one, scrol
   Evidence:  A screenshot of each page at the end of its scroll on each system, in the wide and the narrow window
   Status:    open
 ````
+
+### IXF-25 A row says in full why it needs setup and what it uses
+
+````
+PT-IXF-25-1  A row that needs setup reads its whole reason, and a Uses line reads whole, in a wide window and a narrow one, on Windows and macOS
+  Added:     2026-11-07, IXF-25, branch wip/int-IXF-25
+  Check:     That a row of Integrations says in full why it needs setup (no word cut by an ellipsis), that its Uses line and a Uses warning read whole, that the dot stays level with the first line of the reason, and that no switch or menu leaves its row, in a window of 1280 by 800 and in one of 700 by 800, in light and in dark.
+  Why here:  Where a line breaks depends on the width of the system's own font, and the e2e build draws one font on Linux; only a real build on each system shows that no reason is cut and nothing is pushed out of its row.
+  Setup:     A real build of this branch on a Windows and a macOS computer with a fresh profile, the light client left off (Settings, Web3), so that the EthFS and Helios rows need setup and no Ethereum node answers.
+  Steps:     1. Open Settings, Integrations, Network nodes and scroll to the headings EthFS and Ethereum network; read the status of each row. 2. Open Payments and read the Uses lines of THORChain and Uniswap. 3. Make the window 700 pixels wide and repeat steps 1 and 2. 4. Switch the system between light and dark and repeat step 1.
+  Expected:  Step 1: EthFS reads "Needs setup: no Ethereum node" and Helios reads "Needs setup: Turned off for this run", each in full, on two lines in the status column, with the orange dot level with the first line, the switch and the menu in line with the name. Step 2: each Uses line reads whole, wrapped onto as many lines as it needs, the words up to "nothing answers it" in amber. Step 3: the status of each row takes a line of its own under the name, whole, and the switch and the menu stay in the row. Step 4: the same, with the words readable.
+  Failure:   A status or a Uses line that ends in "..." or loses its last words: the reason is still cut. A switch or a menu button outside its row's box, or a dot that sits against the last line of a reason.
+  Evidence:  A screenshot of Network nodes and of Payments in the wide and the narrow window on each system
+  Status:    open
+````

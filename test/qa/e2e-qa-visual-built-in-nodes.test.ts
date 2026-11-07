@@ -6,7 +6,7 @@
 // Run: npm run qa:visual      First run on a machine records baselines;
 //      ORIVON_QA_UPDATE_BASELINES=1 re-records after an intended change.
 
-import type { ElectronApplication } from 'playwright'
+import type { ElectronApplication, Locator } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
 import { runPhase } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
@@ -26,9 +26,29 @@ afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 const CODE = 'THORNODE_NET_0_1'
 const NAME = 'THORNode (Nine Realms, Liquify)'
 
-async function state (check: Check, app: ElectronApplication, name: string, spec: StateSpec): Promise<void> {
-  await prepareWindow(app)
+const NARROW = { width: 700, height: 800 }
+
+async function state (check: Check, app: ElectronApplication, name: string, spec: StateSpec, size?: { width: number, height: number }): Promise<void> {
+  await prepareWindow(app, size)
   checkState(check, await captureState(app, name, spec))
+}
+
+/** Where a row of the page hides its words or loses its place: the status words and the Uses lines are read whole, and a switch and a menu stay inside their row. */
+async function hiddenOrOutside (body: Locator): Promise<string[]> {
+  return await body.evaluate((root) => {
+    const found: string[] = []
+    for (const row of root.querySelectorAll<HTMLElement>('.irow')) {
+      const box = row.getBoundingClientRect()
+      for (const cell of row.querySelectorAll<HTMLElement>('.row-health > span:not(.dot), .row-uses, .row-uses-warn')) {
+        if (getComputedStyle(cell).textOverflow === 'ellipsis' || cell.scrollWidth > cell.clientWidth) found.push(`cut: ${cell.textContent ?? ''}`)
+      }
+      for (const control of row.querySelectorAll<HTMLElement>('.row-control, .btn.icon')) {
+        const at = control.getBoundingClientRect()
+        if (at.left < box.left || at.right > box.right || at.top < box.top || at.bottom > box.bottom) found.push(`outside its row: ${control.className}`)
+      }
+    }
+    return found
+  })
 }
 
 for (const scheme of SCHEMES) {
@@ -41,13 +61,22 @@ for (const scheme of SCHEMES) {
         check('the THORChain node is the one row under its code', await waitFor(async () => (await namesUnder(page, CODE)).join() === NAME), (await namesUnder(page, CODE)).join())
         check('the row says it ships with the browser', (await group.locator('.row-origin').allTextContents()).join() === 'Built in', (await group.locator('.row-origin').allTextContents()).join())
         check('the row reads Working', await waitFor(async () => (await group.locator('.row-health').allTextContents()).join() === 'Working'), (await group.locator('.row-health').allTextContents()).join())
+        check('no status or Uses line is cut and no control leaves its row', await waitFor(async () => (await hiddenOrOutside(page.locator('.integrations-body'))).length === 0), (await hiddenOrOutside(page.locator('.integrations-body'))).join(' | '))
         // The browser ships other rows above this one, so the list is scrolled to the group the state is about.
         await group.locator('h3.group-head').evaluate((heading) => { heading.scrollIntoView({ block: 'start' }); document.querySelector('.content')?.scrollBy(0, -96) })
         await page.mouse.move(1230, 420)
         await state(check, app, `integrations-built-in-thornode-${scheme}`, {
-          expected: 'orivon://settings/integrations is open on "Network nodes", scrolled down so that the heading "THORChain network · THORNODE_NET_0_1" sits in the upper half of the page, after the headings "Ethereum network · ETH_NET_0_1_READONLY", "Bitcoin network · BTC_NET_0_1" and "Ether price · ETH_PRICE_0_1"; the window, its tab strip and the address "orivon://settings/integrations/" stay as they are. A column of types stays in place at the left. Under the heading one boxed row: a grip of six dots, the number 1, the round turquoise mark of THORChain, the name "THORNode (Nine Realms, Liquify)" over a small grey line "Built in", a small grey "Web?" mark, the status "Working" with a green dot, a switch that is on and a round "more" button with three dots at the right end. Under it the heading "Boltz swaps · BOLTZ_NET_0_1" with its own built-in row, then the heading "EthFS · ETHFS_0_1" over one built-in row (an Ethereum mark, the name "EthFS" over "Built in" and a second small line "Uses ETH_NET_0_1: nothing answers it, ETH_0_1", grey but for the words "ETH_NET_0_1: nothing answers it", which are amber because this run keeps the light client off, with no "through your Ethereum node" beside either, a small grey "Web?" mark, the status "Needs setup: no Ethereum..." with an orange dot, cut short by an ellipsis, because this profile has no Ethereum node to read through, a switch that is on), then "Ethereum network · ETH_NET_0_1" with one boxed row for Helios (the row listed under "Ethereum network · ETH_NET_0_1_READONLY", drawn again here: an empty column where the grip and the number would be, the small dark square mark of Helios, a red-orange sun, the name "Helios" over a small grey line "Built in", a small grey "Web?" mark, the amber status "Needs setup: Turned off fo" cut short by an ellipsis since this run keeps the light client off, a switch that is on and a round "more" button), then "Bitcoin network · BTC_NET_0_1_READONLY" with one boxed row for "mempool.space (Bitcoin)", the row listed under "Bitcoin network · BTC_NET_0_1" above, drawn the same way with the mempool.space mark, a dark-to-blue square, and an empty column in place of the grip and the number, then "Bitcoin price · BTC_PRICE_0_1" over the top of one more row, "Chainlink prices" with the blue hexagon of Chainlink, cut off at the foot of the window. Every row wears the same small grey "Web?" mark before its status, and the status of the rows that need setup is cut short by an ellipsis. No dashed box reading "Nobody provides this yet" is drawn. No row is lit as if the pointer were on it, the rows share the same left and right edges, and nothing overlaps or is cut at a side.',
+          expected: 'orivon://settings/integrations is open on "Network nodes", scrolled down so that the heading "THORChain network · THORNODE_NET_0_1" sits in the upper half of the page, after the headings "Ethereum network · ETH_NET_0_1_READONLY", "Bitcoin network · BTC_NET_0_1" and "Ether price · ETH_PRICE_0_1"; the window, its tab strip and the address "orivon://settings/integrations/" stay as they are. A column of types stays in place at the left. Under the heading one boxed row: a grip of six dots, the number 1, the round turquoise mark of THORChain, the name "THORNode (Nine Realms, Liquify)" over a small grey line "Built in", a small grey "Web?" mark, the status "Working" with a green dot, a switch that is on and a round "more" button with three dots at the right end. Under it the heading "Boltz swaps · BOLTZ_NET_0_1" with its own built-in row, then the heading "EthFS · ETHFS_0_1" over one built-in row (an Ethereum mark, the name "EthFS" over "Built in" and a second small line "Uses ETH_NET_0_1: nothing answers it, ETH_0_1", grey but for the words "ETH_NET_0_1: nothing answers it", which are amber because this run keeps the light client off, with no "through your Ethereum node" beside either, a small grey "Web?" mark, the status "Needs setup: no Ethereum node" in full on two lines beside an orange dot, the dot level with the first line, because this profile has no Ethereum node to read through, a switch that is on), then "Ethereum network · ETH_NET_0_1" with one boxed row for Helios (the row listed under "Ethereum network · ETH_NET_0_1_READONLY", drawn again here: an empty column where the grip and the number would be, the small dark square mark of Helios, a red-orange sun, the name "Helios" over a small grey line "Built in", a small grey "Web?" mark, the status "Needs setup: Turned off for this run" in full on two lines beside an orange dot, since this run keeps the light client off, a switch that is on and a round "more" button), then "Bitcoin network · BTC_NET_0_1_READONLY" with one boxed row for "mempool.space (Bitcoin)", the row listed under "Bitcoin network · BTC_NET_0_1" above, drawn the same way with the mempool.space mark, a dark-to-blue square, and an empty column in place of the grip and the number, then "Bitcoin price · BTC_PRICE_0_1" over the top of one more row, "Chainlink prices" with the blue hexagon of Chainlink, cut off at the foot of the window. Every row wears the same small grey "Web?" mark before its status, and the status of the rows that need setup reads in full on two lines, with nothing cut by an ellipsis. No dashed box reading "Nobody provides this yet" is drawn. No row is lit as if the pointer were on it, the rows share the same left and right edges, and nothing overlaps or is cut at a side.',
           action: 'Opened orivon://settings/integrations on a fresh profile and scrolled to the heading of the THORChain node (the page stops short of putting it at the top).'
         })
+        // A narrow window: the status leaves the row's first line and takes a line of its own under the name.
+        await prepareWindow(app, NARROW)
+        check('no status or Uses line is cut and no control leaves its row at 700 px', await waitFor(async () => (await hiddenOrOutside(page.locator('.integrations-body'))).length === 0), (await hiddenOrOutside(page.locator('.integrations-body'))).join(' | '))
+        await page.evaluate(() => { const content = document.querySelector('.content'); content?.scrollTo(0, content.scrollHeight) })
+        await state(check, app, `integrations-built-in-needs-setup-narrow-${scheme}`, {
+          expected: 'orivon://settings/integrations at 700 by 800, scrolled to the end of "Network nodes": the window, its tab strip and a toolbar whose address is cut short stay as they are, and Settings\' sidebar is not beside the page. The page is one column of boxed rows under small grey headings. Under "Boltz swaps · BOLTZ_NET_0_1" one row: a grip of six dots, the number 1, the round black mark of Boltz with a yellow bolt, the name "Boltz (api.boltz.exchange)" over a small grey line "Built in", a small grey "Web?" mark, a switch that is on and a round "more" button, all on the first line; under them, on a line of its own that starts at the left of the box, a green dot with "Working". Under "EthFS · ETHFS_0_1" one row of the same shape: an Ethereum mark, the name "EthFS" over "Built in" and "Uses ETH_NET_0_1: nothing answers it, ETH_0_1", the words "ETH_NET_0_1: nothing answers it" amber and the rest grey, the mark, a switch and the "more" button, and on its own line an orange dot with the grey words "Needs setup: no Ethereum node", whole. Under "Ethereum network · ETH_NET_0_1" the row of Helios (an empty column where the grip and the number would be, the small dark square mark, "Helios" over "Built in") with an orange dot and "Needs setup: Turned off for this run" on its own line; under "Bitcoin network · BTC_NET_0_1_READONLY" the row of "mempool.space (Bitcoin)" with a green "Working" on its own line; under "Bitcoin price · BTC_PRICE_0_1" the row of "Chainlink prices" (the blue hexagon, "Built in", "Uses ETH_NET_0_1_READONLY: nothing answers it" with the words from the code on amber) with an orange dot and "Needs setup: no Ethereum node" on its own line, the last row of the page, with room under its box. Every status is read in full: no word is cut and no ellipsis is drawn. No row is lit as if the pointer were on it, the rows share the same left and right edges, and the switches and "more" buttons stay inside their boxes.',
+          action: 'Made the window 700 by 800 and scrolled orivon://settings/integrations, still on "Network nodes", to the end of the page.'
+        }, NARROW)
       })
     } finally {
       await closeElectron(app)
