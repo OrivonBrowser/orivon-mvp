@@ -153,7 +153,10 @@ it('[app:integration-remove-clears-grants] [app:site-delete-keeps-what-it-added-
       check(`two boxes are ticked, and the others are not (${JSON.stringify(await removeChoices(again))})`, JSON.stringify(await removeChoices(again)) === JSON.stringify(['Site score (Web3 Score)|ticked', 'Site catalogue (catalogue)|unticked', 'Trade (standard)|unticked', `${NAME} (extension)|ticked`]))
       await second.click()
       check('the second press deletes: the row leaves the list', await waitFor(async () => await settings.locator('li.w3s-site', { hasText: 'Score site' }).count() === 0, 60_000))
-      check('and the list names what went with the site', (await settings.locator('li.w3s-status').first().textContent() ?? '').endsWith(` offline copy. Removed from your browser too: Site score, ${NAME}.`))
+      // The status is written once the Delete has answered, which can be after the list has dropped the row.
+      const status = async (): Promise<string> => await settings.locator('li.w3s-status').first().textContent() ?? ''
+      const named = await waitFor(async () => (await status()).endsWith(` offline copy. Removed from your browser too: Site score, ${NAME}.`), 15_000)
+      check(`and the list names what went with the site (${JSON.stringify(await status())})`, named)
       check(`the ticked integration is gone and the others stay (${JSON.stringify(installedIds(userData))})`, await waitFor(() => installedIds(userData).join() === `${ORIGIN}#catalogue,${ORIGIN}#trade`, 15_000))
       check('its code grant went with it', codesOf(userData, 'score').length === 0)
       check(`and its record, while the records of the two that stay are kept (${JSON.stringify(readStoredGrants(userData).map((grant) => grant.declarationId))})`, JSON.stringify(readStoredGrants(userData).map((grant) => grant.declarationId).sort()) === JSON.stringify(['catalogue', 'trade']))
