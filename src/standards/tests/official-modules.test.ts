@@ -452,12 +452,23 @@ describe('IPFS_0_2 publishing', () => {
   })
 
   it('lists what a site keeps with where each folder is held, whether it is announced and the names that point at it', () => {
-    const site = { cid, held: 'this-computer', announced: 'yes', names: ['k51qzi5uqu5dlvj2baxnqndepeb86cbk3ng7n3i46uzyxzyqj2xjonzllnv0v8'] }
+    const site = { cid, held: 'this-computer', announced: 'yes', names: ['k51qzi5uqu5dlvj2baxnqndepeb86cbk3ng7n3i46uzyxzyqj2xjonzllnv0v8'], pin: { state: 'none' } }
     expect(registry.checkResult('IPFS_0_2', 'published', { relay: 'set', reachable: true, sites: [site] }).ok).toBe(true)
     expect(registry.checkResult('IPFS_0_2', 'published', { relay: 'none', reachable: false, sites: [] }).ok).toBe(true)
     expect(registry.checkResult('IPFS_0_2', 'published', { relay: 'maybe', reachable: false, sites: [] }).ok).toBe(false)
     expect(registry.checkResult('IPFS_0_2', 'published', { relay: 'set', reachable: true, sites: [{ ...site, held: 'a pinning service' }] }).ok).toBe(false)
     expect(registry.checkResult('IPFS_0_2', 'published', { relay: 'set', reachable: true, sites: [{ ...site, announced: 'maybe' }] }).ok).toBe(false)
+  })
+
+  it('says what the pinning service holds of each folder, in one of six states and a reason in words', () => {
+    const site = { cid, held: 'this-computer', announced: 'yes', names: [], pin: { state: 'pinned' } }
+    const reads = (pin: unknown): boolean => registry.checkResult('IPFS_0_2', 'published', { relay: 'set', reachable: true, sites: [{ ...site, pin }] }).ok
+    for (const state of ['none', 'queued', 'pinning', 'pinned', 'failed', 'unknown']) expect(reads({ state }), state).toBe(true)
+    expect(reads({ state: 'failed', reason: 'the service says the account has no funds left' })).toBe(true)
+    expect(reads({ state: 'stored' })).toBe(false)
+    expect(reads({ state: 'pinned', reason: 'x'.repeat(201) })).toBe(false)
+    expect(reads({ reason: 'no state' })).toBe(false)
+    expect(registry.checkResult('IPFS_0_2', 'published', { relay: 'set', reachable: true, sites: [{ cid, held: 'this-computer', announced: 'yes', names: [] }] }).ok).toBe(false)
   })
 
   it('confirms no call by itself: the browser asks the person at the announce, not at each call', () => {

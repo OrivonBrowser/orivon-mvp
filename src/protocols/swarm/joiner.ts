@@ -90,6 +90,7 @@ async function childrenOf (chunk: Uint8Array, size: number, level: number, at: n
 /** `chunk`, whose first child is asked for as soon as it arrives: the walk waits on that child to size the others. */
 function withFirstChild (chunk: Promise<Uint8Array>, get: GetChunk): Promise<Uint8Array> {
   chunk.then((bytes) => {
+    // orivon:floating-ok -- `prefetch` observes the failure of its own fetch before it returns
     if (bytes.length >= SPAN_BYTES + REFERENCE_BYTES) void prefetch(get, bytesToHex(bytes.subarray(SPAN_BYTES, SPAN_BYTES + REFERENCE_BYTES)).slice(2))
   }, () => {})
   return chunk

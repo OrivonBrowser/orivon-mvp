@@ -5,12 +5,14 @@
 import type { X11Reading } from '../graphics/x11-vulkan.js'
 import { SETTINGS } from '../settings/schema.js'
 import type { SettingKey } from '../settings/schema.js'
+import { builtInStated } from './builtin-agent-reading.js'
+import type { BuiltInAgentReading } from './builtin-agent-reading.js'
 import { newest } from './crash-records.js'
 import type { CrashKind, CrashRecord } from './crash-records.js'
 import type { ProblemNote } from './problem-notes.js'
 import { gpuDevicesOf, gpuFeaturesOf } from './gpu-reading.js'
 import { publishingStated, publishScanStated, swarmPublishingStated } from './publishing-stated.js'
-import type { KeepingReading, SwarmPublishingReading } from './publishing-stated.js'
+import type { KeepingReading, PinningReading, SwarmPublishingReading } from './publishing-stated.js'
 import type { PromptApiReading } from './prompt-api-hook.js'
 import { webGpuState, x11VulkanReadingOf } from './webgpu-state.js'
 import type { AdapterReading, WebGpuReason, WebGpuStateName } from './webgpu-state.js'
@@ -131,6 +133,7 @@ export interface PublishingReading {
   readonly keeping: KeepingReading
   /** What a Delete did to the announces and lasting addresses of a site, by fixed word (`DELETE_WORDS` in `publishing-stated.ts`): counts only, never a key, a content id, a label or a name. */
   readonly delete: Readonly<Record<string, number>>
+  readonly pinning: PinningReading
 }
 
 /** One model connection, as a report states it: kinds, counts and fixed words, never a name, an address, a key or what was asked. */
@@ -265,16 +268,6 @@ export function appSocketReadings (usages: readonly AppSocketReading[]): AppSock
     .map(({ open, inFlight, allowance }) => ({ open, inFlight, allowance }))
 }
 
-/** The agent that comes with the browser: whether its files are the ones the build pinned, and how much it keeps (counts and bytes, never what is in them). */
-export interface BuiltInAgentReading {
-  /** `matched`: the files hash to the pinned bundle hash; `mismatch`: they do not, so the host refuses them; `absent`: the build carries none. */
-  readonly bundle: 'matched' | 'mismatch' | 'absent'
-  readonly bundleHash: string | null
-  /** Conversations kept, or null while its session has not said (the agent has not run). */
-  readonly conversations: number | null
-  readonly storageBytes: number | null
-}
-
 /** The AI agent as a report states it: the Settings switch, the declaration id of the agent in use, whether a panel of it is open, and how its work last ended. Never what it was asked or answered. */
 export interface AgentReading {
   readonly switchOn: boolean
@@ -375,7 +368,6 @@ export interface Diagnostics {
   /** What announcing and naming sites did, as counts. */
   readonly publishing: PublishingReading
   /** What publishing to Swarm did, as counts. */
-  /** What publishing to Swarm did, as counts. */
   readonly swarmPublishing: SwarmPublishingReading
   /** The Swarm node's chain and key when the report was made. */
   readonly swarmNode: SwarmNodeReading
@@ -390,7 +382,10 @@ export interface Diagnostics {
 export const RECENT_CRASHES = 10
 
 /** How many addresses of their own the person named for one chain's light client, in each field. */
-export interface OwnServerCount { readonly execution: number, readonly beacon: number }
+export interface OwnServerCount {
+  readonly execution: number
+  readonly beacon: number
+}
 
 export interface OwnServers {
   readonly ethereum: OwnServerCount
@@ -460,7 +455,7 @@ function agentSummary (reading: AgentReading): AgentReading {
     inUse,
     panelOpen,
     lastEnd: lastEnd === null ? null : { by: lastEnd.by, calls: lastEnd.calls, secondsAgo: lastEnd.secondsAgo },
-    ...(builtIn === undefined ? {} : { builtIn: { bundle: builtIn.bundle, bundleHash: builtIn.bundleHash, conversations: builtIn.conversations, storageBytes: builtIn.storageBytes } })
+    ...(builtIn === undefined ? {} : { builtIn: builtInStated(builtIn) })
   }
 }
 

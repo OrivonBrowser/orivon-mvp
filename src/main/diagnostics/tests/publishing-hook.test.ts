@@ -1,17 +1,21 @@
 import { describe, expect, it } from 'vitest'
+import { setPinningReader } from '../pinning-hook.js'
 import { publishingReading, setPublishingReader } from '../publishing-hook.js'
 
 const KEEPING = { announcing: 'on', keyStorage: 'kept', nodeKeys: 'sealed', plainLeft: false, held: true, roots: 1, names: 0, republishes: { ok: 1, 'no-peer': 0, failed: 0, skipped: 0 }, record: 'ok' } as const
+const PINNING = { serviceSet: true, keeps: { asked: 2 }, releases: {}, checks: { pinned: 1 }, setups: { kept: 1 } }
 const COUNTS = { relaySet: true, announces: { ok: 2 }, withdrawals: {}, keys: {}, names: {}, lists: {}, verdicts: { ok: 2 }, sheet: { asked: 1 }, keeping: KEEPING, delete: { dropped: 1 } }
 
 describe('the publishing reading of a report', () => {
   it('says nothing was announced and no relay is set until the announcer is installed', () => {
-    expect(publishingReading()).toEqual({ relaySet: false, announces: {}, withdrawals: {}, keys: {}, names: {}, lists: {}, verdicts: {}, sheet: {}, keeping: { announcing: 'on', keyStorage: 'unused', nodeKeys: 'unknown', plainLeft: false, held: false, roots: 0, names: 0, republishes: { ok: 0, 'no-peer': 0, failed: 0, skipped: 0 }, record: 'ok' }, delete: {} })
+    expect(publishingReading()).toEqual({ relaySet: false, announces: {}, withdrawals: {}, keys: {}, names: {}, lists: {}, verdicts: {}, sheet: {}, keeping: { announcing: 'on', keyStorage: 'unused', nodeKeys: 'unknown', plainLeft: false, held: false, roots: 0, names: 0, republishes: { ok: 0, 'no-peer': 0, failed: 0, skipped: 0 }, record: 'ok' }, delete: {}, pinning: { serviceSet: false, keeps: {}, releases: {}, checks: {}, setups: {} } })
   })
 
-  it('reads what the installed announcer counts', () => {
+  it('reads what the installed announcer counts, and what the pinning service was asked beside it', () => {
     setPublishingReader(() => COUNTS)
-    expect(publishingReading()).toEqual(COUNTS)
+    expect(publishingReading()).toEqual({ ...COUNTS, pinning: { serviceSet: false, keeps: {}, releases: {}, checks: {}, setups: {} } })
+    setPinningReader(() => PINNING)
+    expect(publishingReading()).toEqual({ ...COUNTS, pinning: PINNING })
   })
 
   it('is still a report when the reader throws', () => {

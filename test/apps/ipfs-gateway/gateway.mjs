@@ -15,6 +15,8 @@ import { CID } from 'multiformats/cid'
 import { sha256 } from 'multiformats/hashes/sha2'
 
 const HOST = '127.0.0.1'
+/** The address a provided root says it can be fetched from, as the node names one (a circuit through the relay the person set). */
+export const FIXTURE_ORIGIN = '/ip4/203.0.113.7/tcp/4001/p2p/12D3KooWT1YgJCM1X5ddHQBWwPU3uv51jpH4QBMkgzzgjxDy9xja/p2p-circuit/p2p/12D3KooWRBhwfeP2Y4TCx1SvPqJGdfPpDGPZy1BnrrHKYCbPAYuR'
 
 /**
  * The part of the network a published site reaches, as one object that several fixture nodes share: the blocks of every root a node announces
@@ -268,7 +270,7 @@ export async function startFixtureGateway (sites, options = {}) {
       }
     }
     if (url.pathname === '/orivon/provided' && req.method === 'GET' && features.includes('provide')) {
-      json(200, { provided: [...(provided.get(partition) ?? new Map())].map(([cid, announced]) => ({ cid, announced })), reachable: network !== undefined, capRoots: 1024 })
+      json(200, { provided: [...(provided.get(partition) ?? new Map())].map(([cid, announced]) => ({ cid, announced, origins: [FIXTURE_ORIGIN] })), reachable: network !== undefined, capRoots: 1024 })
       return
     }
     if (url.pathname === '/orivon/ipns/keys' && features.includes('ipns')) {
