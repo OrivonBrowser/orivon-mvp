@@ -165,7 +165,7 @@ it('draws again for a change none of its rows shows, and the rows it already has
     const page = await openIntegrations(app, chrome)
     const names = ['Alpha feed', 'Beta feed', 'Gamma feed']
     expect(await namesUnder(page, FEEDS)).toEqual(names)
-    // The marks are the elements a draw would replace; a draw is told by the list's frame, which every draw makes again.
+    // Tag each row and the list's frame: a draw makes the frame again, and a row that keeps its element keeps its tag.
     await page.evaluate((wanted) => {
       for (const element of document.querySelectorAll<HTMLElement>('.irow')) {
         if (wanted.some((name) => element.textContent?.includes(name) === true)) element.dataset['kept'] = 'yes'

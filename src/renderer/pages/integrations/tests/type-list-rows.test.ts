@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FakeNode } from '../../../tests/fake-dom.js'
 import { rowSignature } from '../model.js'
-import type { IntegrationGroup, IntegrationRow, PageContext, Snapshot, TypeInfo } from '../types.js'
-import { typeListView } from '../views/type-list.js'
+import type { IntegrationGroup, IntegrationRow, PageContext, Snapshot, TypeInfo, TypeView } from '../types.js'
+import { typeList, typeListView } from '../views/type-list.js'
 
 // There is no DOM under vitest: a document that builds elements and text is enough to see which row elements a draw kept.
 beforeEach(() => {
@@ -36,9 +36,9 @@ function snapshot (...rows: IntegrationRow[]): Snapshot {
 const THREE = (): IntegrationRow[] => [row('a', 0), row('b', 1), row('c', 2)]
 
 /** Draws the list over `shown` as one draw, and gives back its row elements in the order drawn. */
-function draw (root: FakeNode, shown: Snapshot, keepRows: boolean): FakeNode[] {
+function draw (root: FakeNode, shown: Snapshot, keepRows: boolean, view: TypeView = typeListView): FakeNode[] {
   const ctx = { snapshot: shown, isPrivate: false, canFindOne: false, keepRows, announce: () => {}, say: () => {}, repaint: () => {}, refresh: () => {}, holdRedraws: () => () => {}, request: async () => ({ ok: true }), navigate: () => {} } as unknown as PageContext
-  typeListView.render(root as unknown as HTMLElement, INFO, ctx, { view: 'type', type: 'network-node' })
+  view.render(root as unknown as HTMLElement, INFO, ctx, { view: 'type', type: 'network-node' })
   return root.querySelectorAll('.irow')
 }
 
@@ -108,5 +108,17 @@ describe('the rows of the list across a draw for a change main announced', () =>
     expect(rowSignature(rows()[0] as IntegrationRow, GROUP, rows(), true, false, false)).not.toBe(base)
     expect(rowSignature(rows()[0] as IntegrationRow, { ...GROUP, kind: 'exclusive' }, rows(), false, false, false)).not.toBe(base)
     expect(rowSignature(rows()[0] as IntegrationRow, GROUP, rows(), false, false, false)).toBe(base)
+  })
+
+  it('makes every row again when the type words or controls the row itself, for those read more than the row', () => {
+    for (const parts of [{ words: () => 'w' }, { control: () => [] }] as const) {
+      const view = typeList(parts as never)
+      const root = new FakeNode('div')
+      const first = draw(root, snapshot(...THREE()), false, view)
+      const second = draw(root, snapshot(...THREE()), true, view)
+      expect(first).toHaveLength(3)
+      expect(second.some((element) => first.includes(element))).toBe(false)
+      view.leave?.()
+    }
   })
 })
