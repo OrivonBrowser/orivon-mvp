@@ -1,9 +1,11 @@
 // The rig of the tests of a site's transaction among the payments of its address: the wallet over a ledger of its own, a node whose count and pool a test moves, and a clock
 // that moves only when a test says.
+import { hexToBytes } from 'viem'
+import { privateKeyToAccount } from 'viem/accounts'
 import { vi } from 'vitest'
 import { readSignedTransaction } from '../../../wallet/eth/eth-signed.js'
-import { ETH_ADDRESS_0, walletFixture } from '../../wallet/tests/wallet-fixture.js'
-import type { SiteNonces } from '../../wallet/site-nonces.js'
+import { ETH_ADDRESS_0, SITE, walletFixture } from '../../wallet/tests/wallet-fixture.js'
+import type { SiteNonceRequest, SiteNonces } from '../../wallet/site-nonces.js'
 import { holdLeg, keyOfLeg } from '../executors/ethereum-holds.js'
 import { createNonceLedger, PROBE_EVERY_MS } from '../executors/nonce-ledger.js'
 import { createSiteNonces } from '../site-nonces.js'
@@ -15,6 +17,22 @@ export const site = { to: PAYEE, value: '0x16345785d8a0000' }
 export const later = async (ms: number): Promise<void> => { await new Promise((resolve) => setTimeout(resolve, ms)) }
 export const nonceOf = (raw: unknown): number | undefined => readSignedTransaction(raw as Uint8Array)?.nonce
 export const txidOf = (raw: unknown): string => readSignedTransaction(raw as Uint8Array)?.txid ?? ''
+const signer = privateKeyToAccount(`0x${'11'.repeat(32)}`)
+/** The bytes of a transaction at `nonce` that pays `tip` to the miner: another tip is another transaction at the same nonce. */
+export const rawAt = async (nonce: number, tip = 1_000_000_000n): Promise<Uint8Array> =>
+  hexToBytes(await signer.signTransaction({ type: 'eip1559', chainId: 1, nonce, to: PAYEE, value: 1n, gas: 21_000n, maxFeePerGas: 30_000_000_000n, maxPriorityFeePerGas: tip }))
+/** What the wallet asks the door for a transaction of the site from `address`: the next free nonce, or `given`, and one of a series that signs now and sends later when `series`. The node counts 7. */
+export const claimOf = (address: string, given?: number, series = false): SiteNonceRequest => ({
+  chainId: 1,
+  origin: SITE,
+  address,
+  latest: async () => 7,
+  signal: new AbortController().signal,
+  waiting: () => {},
+  ...series ? { sendsLater: true as const } : {},
+  ...given === undefined ? {} : { given }
+})
+
 /** Whether `work`, a payment that begins now, is still waiting for the address after a moment. */
 export const waits = async (work: Promise<unknown>): Promise<boolean> => await Promise.race([work.then(() => false, () => false), later(30).then(() => true)])
 

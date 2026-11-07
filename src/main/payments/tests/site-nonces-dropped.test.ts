@@ -2,10 +2,10 @@
 // waits for a transaction that is gone and none signs at a number that is still taken.
 import { describe, expect, it } from 'vitest'
 import { ETH_ADDRESS_0, nextSheet } from '../../wallet/tests/wallet-fixture.js'
-import { watchGap } from '../executors/ethereum-holds.js'
+import { PENDING_STEP_HOLD_MS, watchGap } from '../executors/ethereum-holds.js'
 import type { LegState } from '../executors/executor.js'
 import { GAP_AFTER_MS } from '../executors/nonce-ledger.js'
-import { KEY, later, nonceOf, site, txidOf, world } from './site-nonces-rig.js'
+import { claimOf, KEY, later, nonceOf, rawAt, site, txidOf, world } from './site-nonces-rig.js'
 import type { World } from './site-nonces-rig.js'
 
 /** A site's transaction sent at the free nonce and in the node's pool. */
@@ -83,6 +83,84 @@ describe('a site\'s transaction the network took and then dropped', () => {
     expect(await second).toBe(true)
     expect(w.ledger.floorOf(KEY)).toBe(8)
     expect(w.doorLogs.filter((line) => line.includes('ended with no block'))).toHaveLength(1)
+  })
+
+  it('does not give back a nonce that a newer transaction of the site took since, when an ask about the slot it replaced ends late', async () => {
+    const w = await world(7)
+    const raw = await sentAndPooled(w)
+    w.node.pool.delete(txidOf(raw))
+    w.time.advance(100_000)
+    const gates: Array<() => void> = []
+    w.node.stall = async () => { await new Promise<void>((resolve) => { gates.push(resolve) }) }
+    const probe = w.ledger.holdsOf(KEY)[0]?.settled
+    const asked = probe?.(new AbortController().signal)
+    expect(gates).toHaveLength(1)
+    // The hold runs out while the ask is out, the nonce is given back some other way, and the next transaction of the site is signed at it and sent.
+    w.time.advance(PENDING_STEP_HOLD_MS)
+    expect(w.ledger.heldAt(KEY, 7)).toBe(false)
+    w.ledger.release(KEY, 7)
+    const claim = await w.door.claim(claimOf(ETH_ADDRESS_0))
+    expect(claim.nonce).toBe(7)
+    const newer = await rawAt(7, 2_000_000_000n)
+    claim.signed(newer)
+    w.pool(newer)
+    w.door.sent(ETH_ADDRESS_0, newer, 'sent')
+    expect(w.ledger.floorOf(KEY)).toBe(8)
+    gates[0]?.()
+    expect(await asked).toBe(true)
+    expect(w.ledger.floorOf(KEY)).toBe(8)
+    expect(w.ledger.heldAt(KEY, 7)).toBe(true)
+  })
+
+  describe('when the door has shed its slot for room', () => {
+    /** 257 transactions of the site, each sent and in the node's pool: the door holds 256 slots, so the first is shed and the ledger still holds its nonce for the door. */
+    async function pastTheRoom (): Promise<{ readonly w: World, readonly first: Uint8Array }> {
+      const w = await world(7)
+      const sentAll: Uint8Array[] = []
+      for (let at = 0; at <= 256; at += 1) {
+        const claim = await w.door.claim(claimOf(ETH_ADDRESS_0))
+        const raw = await rawAt(claim.nonce)
+        claim.signed(raw)
+        w.pool(raw)
+        w.door.sent(ETH_ADDRESS_0, raw, 'sent')
+        sentAll.push(raw)
+      }
+      return { w, first: sentAll[0] as Uint8Array }
+    }
+
+    it('gives its nonce back when the node drops its transaction, so the next payment signs at it and not behind a gap', async () => {
+      const { w, first } = await pastTheRoom()
+      expect(w.ledger.floorOf(KEY)).toBe(264)
+      w.node.pool.delete(txidOf(first))
+      w.time.advance(100_000)
+      await w.ledger.askPassive(KEY, 7)
+      expect(w.ledger.floorOf(KEY)).toBe(7)
+      expect(w.ledger.heldAt(KEY, 7)).toBe(false)
+      expect(await w.payment()).toBe(7)
+      expect(w.doorLogs.filter((line) => line.includes('ended with no block'))).toEqual([expect.stringContaining('its nonce is free again')])
+    })
+
+    it('gives it back once when two asks of the node about the same hold end together', async () => {
+      const { w, first } = await pastTheRoom()
+      w.node.pool.delete(txidOf(first))
+      w.time.advance(100_000)
+      const gates: Array<() => void> = []
+      w.node.stall = async () => { await new Promise<void>((resolve) => { gates.push(resolve) }) }
+      const probe = w.ledger.holdsOf(KEY)[0]?.settled
+      const signal = new AbortController().signal
+      const firstAsk = probe?.(signal)
+      const secondAsk = probe?.(signal)
+      expect(gates).toHaveLength(2)
+      gates[0]?.()
+      expect(await firstAsk).toBe(true)
+      expect(w.ledger.floorOf(KEY)).toBe(7)
+      w.ledger.take(KEY, 7)
+      const floor = w.ledger.floorOf(KEY)
+      gates[1]?.()
+      expect(await secondAsk).toBe(true)
+      expect(w.ledger.floorOf(KEY)).toBe(floor)
+      expect(w.doorLogs.filter((line) => line.includes('ended with no block'))).toHaveLength(1)
+    })
   })
 
   it('does not give back the nonce of bytes the network never took, whose send ended with no answer and that the node does not know', async () => {
