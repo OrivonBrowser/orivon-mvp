@@ -48,6 +48,13 @@ describe('the installed name resolvers handed to the verifier host', () => {
     expect(resolvers.entries()).toEqual([])
   })
 
+  it('keeps the installed resolvers of .eth in the person\'s order wherever the browser\'s own ENS resolver stands in it, since the host asks that one first itself', () => {
+    const rows = [provider(integration(1), 'First', ['.eth']), provider('internal:ens', 'Orivon\'s ENS resolver', ['.eth']), provider(integration(2), 'Second', ['.eth'])]
+    const { resolvers } = service(() => rows)
+    expect(resolvers.entries().map((entry) => [entry.namespace, entry.name])).toEqual([['.eth', 'First'], ['.eth', 'Second']])
+    expect(resolvers.entries().map((entry) => entry.name)).not.toContain('Orivon\'s ENS resolver')
+  })
+
   it('names a row as the person sees it, never as one of Orivon\'s own sources', () => {
     const { resolvers } = service(() => [provider(integration(1), 'Helios', ['.fixturens']), provider(integration(2), 'Bad‮Name', ['.fixturens'])])
     expect(resolvers.entries().map((entry) => entry.name)).toEqual(['Helios (installed resolver)', 'BadName'])
