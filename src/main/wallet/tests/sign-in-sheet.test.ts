@@ -102,10 +102,30 @@ describe('the sheet of a sign-in', () => {
   })
 
   it('draws a statement of white space between its words as the one space the sheet shows, and is calm about it', async () => {
-    const spec = await sheetFor({ statement: `Sign in to the shop.${' '.repeat(20_000)}Thanks.` })
-    expect(rowOf(spec, 'Statement')).toBe('"Sign in to the shop. Thanks."')
-    expect(spec.risk).toBe('medium')
-    expect(spec.facts.chips).toEqual([])
+    // Every character JavaScript calls white space and Unicode does not call a control or a format character: a run of them is one space.
+    const spaces = [' ', '\u00a0', '\u1680', '\u2000', '\u2003', '\u200a', '\u202f', '\u205f', '\u3000']
+    for (const space of spaces) {
+      const spec = await sheetFor({ statement: `Sign in to the shop.${space.repeat(20_000)}Thanks.` })
+      expect(rowOf(spec, 'Statement'), `U+${space.codePointAt(0)?.toString(16) ?? ''}`).toBe('"Sign in to the shop. Thanks."')
+      expect(spec.risk).toBe('medium')
+      expect(spec.facts.chips).toEqual([])
+    }
+  })
+
+  it('spells out the white-space-like characters that are controls or formats instead of folding them into a space', async () => {
+    for (const [character, spelled] of [['\u180e', '\\u{180e}'], ['\ufeff', '\\u{feff}'], ['\u2028', '\\u{2028}'], ['\t', '\\u{9}'], ['\r', '\\u{d}']] as const) {
+      const spec = await sheetFor({ statement: `Sign in.${character.repeat(3)}Thanks.` })
+      expect(rowOf(spec, 'Statement'), spelled).toBe(`"Sign in.${spelled.repeat(3)}Thanks."`)
+    }
+  })
+
+  it('does not read a message that holds any other control character as a sign-in at all: it is shown as data that is not text', async () => {
+    for (const control of ['\u0000', '\u0007', '\u0085', '\u007f']) {
+      const spec = await sheetFor({ statement: `Sign in.${control}Thanks.` })
+      expect(spec.facts.headline, `U+${control.codePointAt(0)?.toString(16) ?? ''}`).toBe('Sign data that is not text')
+      expect(rowOf(spec, 'Statement')).toBeUndefined()
+      expect(spec.risk).toBe('high')
+    }
   })
 
   it('shows when a signature only becomes valid', async () => {
