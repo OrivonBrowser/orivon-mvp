@@ -82,13 +82,17 @@ describe('a lockup the site stopped accepting', () => {
     expect(r.w.settled).toEqual([])
   })
 
-  it('is ended by a resend the node refuses a grace after its signature when nothing of it was ever sent', async () => {
+  it('is stamped by the first send the node refuses, and then waited on, its swap kept, like a lockup of which a send was recorded', async () => {
     const r = rig()
     const executor = r.executor()
     const started = await executor.start(await r.confirm(), r.signal)
     r.w.sendError = new PortError('rejected')
     r.w.now = NOW + REFUSAL_GRACE_MS + 1
-    expect(await executor.advance(started, r.signal)).toMatchObject({ phase: 'failed' })
+    const stamped = await executor.advance(started, r.signal)
+    expect(stamped).toMatchObject({ phase: 'signed', broadcastAt: NOW + REFUSAL_GRACE_MS + 1 })
+    r.w.now += REFUSAL_GRACE_MS + 1
+    expect(await executor.advance(stamped, r.signal)).toEqual(stamped)
+    expect(r.w.settled).toEqual([])
   })
 
   it('goes on to its refund at the height when a block had the lockup after all', async () => {
