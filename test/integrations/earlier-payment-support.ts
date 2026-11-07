@@ -64,5 +64,5 @@ export function earlierPayment (payee: string = BITCOIN_PAYEE): StoredPayment {
 /** Writes the saved payments of a profile with the one payment; the shell reads them at launch. */
 export async function seedEarlierPayment (dir: string, payee: string = BITCOIN_PAYEE): Promise<void> {
   await mkdir(join(dir, 'payments'), { recursive: true })
-  await writeFile(join(dir, 'payments', 'in-progress.json'), fileText([earlierPayment(payee)], []))
+  await writeFile(join(dir, 'payments', 'in-progress.json'), fileText([earlierPayment(payee)]))
 }

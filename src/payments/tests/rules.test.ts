@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { judgeRoute, NO_RULES, prefersLightning, totalFee } from '../rules.js'
+import { judgeRoute, NO_RULES, prefersLightning, RULE_KINDS, totalFee } from '../rules.js'
 import type { PaymentRules, Rule, RuleContext } from '../rules.js'
 import type { PaymentType } from '../types.js'
 import { BTC, ETH, leg, LN, route } from './fixtures.js'
@@ -127,5 +127,30 @@ describe('prefer-lightning', () => {
     expect(prefersLightning(preferring, 'ethereum')).toBe(true)
     expect(prefersLightning(preferring, 'bitcoin-onchain')).toBe(false)
     expect(prefersLightning(preferring, 'ethereum', ['prefer-lightning'])).toBe(false)
+  })
+})
+
+describe('a rule this version cannot read', () => {
+  const unread = rules('ethereum', { kind: 'unread' })
+  const cheap = route([leg({ custody: 'none', fee: { asset: ETH, amount: 0n } })])
+
+  it('breaks every route of its type, however cheap and however self-custodied, and no route of another type', () => {
+    expect(judgeRoute(cheap, unread, ctx)).toEqual({ broken: ['unread'], waived: [] })
+    expect(judgeRoute(route([leg()], { paymentType: 'lightning' }), unread, ctx)).toEqual({ broken: [], waived: [] })
+  })
+
+  it('stands beside the rules that do read, which are judged as they were', () => {
+    const both = rules('ethereum', { kind: 'never-custodial' }, { kind: 'unread' })
+    expect(judgeRoute(route([leg({ custody: 'custodial' })]), both, ctx).broken).toEqual(['never-custodial', 'unread'])
+    expect(judgeRoute(cheap, both, ctx).broken).toEqual(['unread'])
+  })
+
+  it('is set aside only by naming it, which is what the one explicit choice of a person does, and then lists as waived', () => {
+    expect(judgeRoute(cheap, unread, ctx, ['never-custodial', 'max-fee'])).toEqual({ broken: ['unread'], waived: [] })
+    expect(judgeRoute(cheap, unread, ctx, ['unread'])).toEqual({ broken: [], waived: ['unread'] })
+  })
+
+  it('is a kind a payment may record as set aside', () => {
+    expect(RULE_KINDS).toContain('unread')
   })
 })

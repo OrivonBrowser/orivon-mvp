@@ -54,6 +54,9 @@ export const isStoredFileBlocked = (path: string): boolean => blocked.has(path)
 /** Every file of this run that is blocked, for a report. */
 export const blockedStoredFiles = (): readonly string[] => [...blocked]
 
+/** Records that a store of its own found `path` neither readable nor copyable, and tells a report itself: a later open of the file in this run leaves it as it is (`isStoredFileBlocked`). */
+export const markStoredFileBlocked = (path: string): void => { blocked.add(path) }
+
 /** Records that `path` cannot be copied or read, and tells the problems path of a report once, unless the store tells it in its own words (`ownNote`). */
 function block (path: string, ownNote: boolean): void {
   if (blocked.has(path)) return
@@ -73,6 +76,9 @@ export type StoredFile =
   | { readonly kind: 'unreadable', readonly kept: boolean, readonly cause: Unusable }
   /** `text` is the file as it was read, for a store that must write back what it could not understand byte for byte. */
   | { readonly kind: 'read', readonly file: Readonly<Record<string, unknown>>, readonly text: string }
+
+/** The text of a file without the byte order mark an editor on Windows puts first: `JSON.parse` refuses it, and a file it starts is a file of this build all the same. */
+export const withoutBom = (text: string): string => text.charCodeAt(0) === 0xfeff ? text.slice(1) : text
 
 /**
  * Whether a store may start empty over an unusable file, and write the file anew: only bytes that are not JSON at all, and only once their copy is written and read back.
@@ -102,7 +108,7 @@ export function readStoredFile (path: string, version: number | undefined, log: 
       if (keep) block(path, options.ownNote === true)
       return { kind: 'unreadable', kept: false, cause: 'too-large' }
     }
-    text = readFileSync(path, 'utf8')
+    text = withoutBom(readFileSync(path, 'utf8'))
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { kind: 'absent' }
     log(`[integrations] ${path} could not be read: ${String(error)}`)

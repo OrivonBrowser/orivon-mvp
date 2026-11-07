@@ -25,6 +25,7 @@ checks, keeps and announces every change. The model, the changes and the record'
 | `page-rows.ts` | the rows of the registry as the Integrations section of Settings (`orivon://settings/integrations`) is sent them: each with its health, its place and why Orivon turned it off, if it did, and one record per group with its heading, the rows stored under other keys that serve it and whether it can go back to the built-in |
 | `account-words.ts` | `accountKeyWords`: where an installed Account keeps its keys, in a few words, from its descriptors; `page-rows.ts` sends it as the row's `note`, as a built-in states its own |
 | `integrations-domain.ts` | what that section may ask (the domain answers the Settings page, so the whole Settings document can call it, and every field is checked again here): list, move, switch, make default, go back to the built-in, remove, add from a site, turn the mixing of Web3 Score providers on or off, and for one integration's page its detail, a provider of its own for a code, an optional grant, 'Allow in private windows' and a restart, the sheet that finds a source for a record type nobody gathers, and the rules for each payment type (`paymentRules`, `setPaymentRule`, over the settings in [`../payments/`](../payments/README.md); a private window sets none), and `reportProblem`, which notes a row that fails or that Orivon could not start and opens the report page at the note, in the window that asked (a row that works, is not there or was turned off opens nothing). Each field is checked here; the registry's refusals come back as a reason. A row Orivon turned off is not switched on or made the default, and a link scheme's default or way back also forgets the rows that only remembered a choice |
+| `payment-rules-reply.ts` | `paymentRulesReply`, `setAsideRulesQuestion`: what the Payments list's `paymentRules` request answers (the rules, and where the file holds rules this version cannot read, only then where it does) and the double-press question asked before that file is set aside |
 | `uses-facts.ts` | what an integration uses and who answers each use for it, worked out once for a row of the list (`page-rows.ts` sends it as the row's `uses`) and for the 'Uses from your browser' section of its page: the code as declared, whether the browser-wide order or the one integration the person named answers it (named only while the router would ask that row), whether anything answers it (a row that is on answers only while `serves` of Health says it works or starts), whether the row does without it because another family of its uses is answered whole, and the chosen row that is being passed over |
 | `entry-detail.ts`, `entry-commands.ts` | the page of one integration, sent whole (who it is, what it provides and whether its install tests earn the badge, its health, grants, uses and who answers each, the sites that use it, its update and its private-windows answer), built from the rows, its record and the facts handed in; and the changes that page makes to its record |
 | `detail-facts.ts`, `detail-deps.ts` | the browser's facts the detail reads (a code's title, the connection levels, the offering site's score, the codes sites hold, health, which nodes restart), and the wiring that takes them from the running subsystems |
@@ -402,6 +403,56 @@ update stay while the plan for it cannot be made (the site did not answer), and 
 Known limit: only the keys of the record itself are kept. A record's nested objects (a grant item, a use, the conformance run) are rebuilt from the fields
 this build knows, so a key a newer build added inside one is lost at the first change of that record that is written.
 
+**The payments stores keep what they cannot read.** The Boltz swaps file (`payments/swap-store.ts`), the file of payments in progress
+(`payments/in-progress-model.ts`, `in-progress-store.ts`) and the payment rules file (`payments/payment-rules-store.ts`) read their lists with
+`scanKept` and write them with `composeKept` ([`kept-list.ts`](kept-list.ts)): a record this build cannot read, a repeat of a readable id, and the keys of
+the file it does not know stay in the file as it was written, in its place, through every save. No count drops one. A write that would pass the size the file
+is read at is refused and says so in a report note. A file that starts with a byte order mark is read as the file it is, and is written without the mark. A kept
+record never refunds, sends, retries or counts toward a budget. Taking out a record this build can read takes its repeats with it, so a restart does not bring
+one back.
+
+What counts as unreadable is decided by doubt, not by what was understood. A payment is read only when writing it again gives the very payment that was read, so
+one with a member this build does not know at any depth (a key of a leg, the replacement a lockup holds) is kept whole and never resumed, and so is one that
+writes a member twice anywhere inside it; the payments that are over, then those with work to do, then those with a refund due, give way in that order when the
+file holds more than the build keeps, and one kept only for want of room is told as that. A record this build writes is one it reads back: a swap whose Account
+name is longer than the build reads is written with the name cut at 120 characters, and a leg whose signed state would not be read at the next start is not
+signed and sent. A deposit that spends from more addresses than a refund can be kept for (eight) is refused. A rule with a member this build does not know is
+kept unread, as is a second rule of a kind; both break every route of their payment type (the opaque `unread` rule), and a rule of a type that holds one is
+never replaced by a page's change unless the person answers a question main asks first (Replace or Keep; refused in a private window, where the rules are not
+written).
+
+A file that cannot be used as a whole is never gone on from empty, except when its bytes are no JSON at all. A file of another version or shape, past the size
+or writing a member twice is copied beside itself (the shared copier's `<name>.corrupt`; the payments file and the swaps file as `<name>.unreadable-<time>`, one copy of the same bytes however many starts find it) and left where it is: the
+store is blocked, begins nothing and writes nothing, a payments file and a swaps file say so in the Payments view with a button that sets the file aside, and a
+refund that needs the swaps file waits (`waiting-swaps-file`) and signs nothing. Setting a file aside is the person's explicit choice: the popover asks for two
+presses (main arms the button, ignores a press within half a second of the first, and disarms it after ten seconds or on a click away), a private window
+cannot do it (its list offers no button), a press half made is dropped when the person leaves the list, and the rules page asks a question whose button takes two
+presses. The file then moves to its copy (or takes the place of an identical one), the store starts empty, the Payments view lists the swaps file's copies and names the payments file's copy in the run that set it aside, the rules page lists the rules file's copies,
+and the refund index counter is on disk the moment the file is set aside or goes away, starting past every index the file named and a long way past when no
+counter in it could be read, or when the file was never read (a skipped index costs nothing). At start the counter also goes past every index a swaps copy beside the
+file names (a copy past the size read, unreadable or half written is passed over), so a file deleted or renamed while Orivon was closed gives no index out twice. No
+build reads a `.unreadable-` or `.corrupt` copy where it stands, so no sentence promises that a version can: the copy can be mended by hand, or put back under the
+file's name while Orivon is closed, after the file there now is has been renamed to a name no file there has yet, so that both are kept (the swaps file's new name starts with
+`boltz-swaps.json.unreadable-`, so that it is listed as a copy, named on a payment that needs it and read for its indexes; the payments file's has no listing). A file blocked and neither readable nor copyable stays blocked for the run, also once mended (`isStoredFileBlocked`). A
+file blocked says so once in a report note, `blocked` while it stays and `set-aside` after the person's choice (area payments, file `rules.json`). Bytes that are no JSON at all are copied and the
+copy is read back before the store goes on with none (report notes `swaps-set-aside`, `in-progress-set-aside`, `rules-set-aside`); if the copy cannot be
+made, the file is left as it is. A file that can be neither read nor copied is left as it is, blocks writes, and says so; the swaps file is read again once a
+minute. A refund that waits on a swaps file it cannot read is not parked. A refund whose swap is not in a file that reads waits and names the copy of the file
+when one is kept, and otherwise is shown as a swap this build cannot find, with nothing to ask again; a leg already broadcast or confirming whose swap record went
+with a set-aside file is told as that, and names the copy. A refund key index a swap spent is never handed out again, whatever the file says.
+
+A rule that is not read is not off. The rules store adds one opaque rule (kind `unread`) after the rules of a payment type that keeps one it cannot read or a
+member of that type that holds no list, and to every type while the rules file is blocked (a file of another version or shape, past the size, writing a member
+twice, or one that could not be copied) or has a member beside its rules. It breaks every route of its type, so the sheet lists each as breaking "a rule this
+version cannot read", and a payment is made only by setting it aside once (the two presses of a red sheet). Routes are ranked by how many rules they break, and
+the choice sets aside only what the route with the fewest broken needs, naming each rule on the sheet, so a rule that is read, such as never custodial, still
+holds. A later leg of a payment that did not set it aside ends as `rule-broken`. A person cannot set the opaque rule, and the rules page says how many rules of
+a type it cannot read, and offers to set a blocked file aside.
+
+Each store notes how many records it keeps (code `kept-records`), and the Payments view names the records of the payments file by place and by the start of the
+id they say they have, and a swap whose refund cannot run. Known limit, of this build: the person cannot remove a kept swap record or a kept rule from the
+app, and removing a kept payment deletes it for every version; the files can be mended by hand.
+
 **A kept row of `installed.json` is set aside behind the same service methods.** `RegistryStore.keptSites`, `keptNamingFor` and `heldBesides` read the
 kept rows through `asGrants` (`kept-rows.ts`), which dresses a row as a record so `heldFor`, `keptSitesOf` and `heldBesides` are written once, and
 `kept-service.ts` merges the two stores behind `keptHoldOf`, `keptSites`, `keptHoldsAlone`, `setAsideCopies` and `setAsideKept`: a site both files are kept
@@ -545,9 +596,6 @@ copied or renamed beside itself first.
 
 | Store (record) | Dropped at / written at | What the next save would lose |
 |---|---|---|
-| `payments/swap-store.ts` (a Boltz swap and its refund index) | `:122-123` / `:174` | records past the 8 kept as text (cut at `MAX_RAW_ENTRY`), the file's other keys; a lost record is a refund not found. Aside: renamed (`:155`); a file that can be neither read nor renamed is left as it is and nothing is written over it |
-| `payments/in-progress-model.ts` (an in-progress payment leg) | `:313` / `in-progress-store.ts:65` | the same: past 8 kept as text, cut; other keys. Aside: renamed (`in-progress-store.ts:51`) |
-| `payments/payment-rules-store.ts` (a payment rule) | `:82`, `:85` / `:126` | a rule that does not hold, a type's list that is not a list, a type this build does not know and the file's other keys. A file that cannot be used as a whole is left as it is (`:115`) |
 | `install/declined-apps.ts`, `local-files/local-file-apps.ts` (a declined site, a local file let in) | `:27`, `:28` / `:68`, `:65` | an entry that does not hold or lies past the cap (2000, 500); no copy |
 | `downloads/download-store.ts` (a download) | `:36`, `:56` / `:96` | an entry of an unknown state, a repeat, one past 1000; no copy |
 | `shortcuts/shortcut-store.ts`, `zoom/zoom-store.ts` (a changed chord, a zoom level) | `:44`, `:44` / `:74`, `:104` | an entry that does not hold or lies past the cap; no copy |
