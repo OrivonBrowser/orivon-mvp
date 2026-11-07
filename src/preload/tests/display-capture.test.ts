@@ -251,11 +251,13 @@ describe('the real call the wrapper makes in the page\'s world', () => {
     let forged = 0
     let attaching = false
     let outcome: unknown
+    // The runner's own timers settle promises while the page's changes are in place, more of them the busier the machine is: a call from the runner does not count.
+    const fromRunner = (): boolean => (new Error().stack ?? '').split('\n').slice(1).find((frame) => !frame.includes('display-capture.test.ts') && !frame.includes('<anonymous>'))?.includes('/node_modules/@vitest/') === true
     // No promise of the test itself is used while the page's changes are in place.
     await new Promise<void>((resolve) => {
       setTimeout(() => {
-        Promise.prototype.then = function (this: Promise<unknown>, ...args: unknown[]): never { forged++; return Reflect.apply(savedThen, this, args) as never } as typeof Promise.prototype.then
-        Promise.prototype.constructor = class Forged { static get [Symbol.species] (): unknown { return this }; constructor (executor: (a: () => void, b: () => void) => void) { if (!attaching) forged++; executor(() => {}, () => {}) } } as unknown as PromiseConstructor
+        Promise.prototype.then = function (this: Promise<unknown>, ...args: unknown[]): never { if (!fromRunner()) forged++; return Reflect.apply(savedThen, this, args) as never } as typeof Promise.prototype.then
+        Promise.prototype.constructor = class Forged { static get [Symbol.species] (): unknown { return this }; constructor (executor: (a: () => void, b: () => void) => void) { if (!attaching && !fromRunner()) forged++; executor(() => {}, () => {}) } } as unknown as PromiseConstructor
         forgedName.mockReturnValue('Forged')
         const refused = devices.getDisplayMedia({ video: true })
         attaching = true
