@@ -1,5 +1,5 @@
-// What the Integrations page reads and asks of the records of grants.json this build cannot read: the fields its snapshot carries about the sites they are kept for
-// and the copies a set-aside made, and the reply to a set-aside. See README.md.
+// What the Integrations page reads and asks of the records of grants.json and the rows of installed.json this build cannot read: the fields its snapshot carries about the
+// sites they are kept for and the copies a set-aside made, and the reply to a set-aside. See README.md.
 import { BoundedNotes, noteProblem } from '../diagnostics/problem-hook.js'
 import type { DomainReply } from './integrations-domain.js'
 import type { IntegrationsService } from './integrations-service.js'
@@ -13,7 +13,7 @@ const MAX_COPIES_SHOWN = 10
 const MAX_ORIGIN_LENGTH = 2048
 
 export interface KeptCommandDeps {
-  /** Sets aside the records of grants.json kept for a site and takes back what they held (`kept-set-aside.ts`). Without it the file is written without them and nothing else is forgotten. */
+  /** Sets aside the records of grants.json and the rows of installed.json kept for a site and takes back what they held (`kept-set-aside.ts`). Without it the file is written without them and nothing else is forgotten. */
   readonly setAside?: (origin: string) => Promise<SetAsideOutcome>
 }
 
@@ -39,8 +39,8 @@ export function keptCommands (service: Pick<IntegrationsService, 'keptSites' | '
   const numbers = new Ordinals()
   return {
     fields: () => {
-      const kept = service.keptSites().map((site) => ({ origin: site.origin, records: site.records, words: keptSiteWords(site, service.keptHoldOf(site.origin).rows), confirm: keptSiteConfirm(site) }))
-      for (const site of kept) reported.once(site.origin, () => noteProblem({ area: 'integration', summary: numbered(KEPT_RECORDS_NOTE, numbers.of(site.origin)), code: 'grants-kept', detail: `${String(site.records)} record(s) of grants.json that this version cannot read are kept for ${site.origin}` }))
+      const kept = service.keptSites().map((site) => ({ origin: site.origin, records: site.records, words: keptSiteWords(site, service.keptHoldOf(site.origin).stays), confirm: keptSiteConfirm(site) }))
+      for (const site of kept) reported.once(site.origin, () => noteProblem({ area: 'integration', summary: numbered(KEPT_RECORDS_NOTE, numbers.of(site.origin)), code: 'grants-kept', detail: `${String(site.records)} record(s) of grants.json or installed.json that this version cannot read are kept for ${site.origin}` }))
       const copies = service.setAsideCopies()
       return {
         ...(kept.length === 0 ? {} : { kept }),
@@ -53,7 +53,7 @@ export function keptCommands (service: Pick<IntegrationsService, 'keptSites' | '
       if (typeof origin !== 'string' || origin.length === 0 || origin.length > MAX_ORIGIN_LENGTH) return { ok: false, reason: 'invalid-request' }
       const done = deps.setAside === undefined ? service.setAsideKept(origin) : await deps.setAside(origin)
       if (!done.ok) return { ok: false, reason: done.reason }
-      return { ok: true, copy: done.copy, records: done.records, ...('release' in done && done.release !== undefined ? { release: done.release } : {}), ...(done.leftover === undefined ? {} : { leftover: done.leftover }) }
+      return { ok: true, copy: done.copy, copies: done.copies, records: done.records, ...('release' in done && done.release !== undefined ? { release: done.release } : {}), ...(done.leftover === undefined ? {} : { leftover: done.leftover }) }
     }
   }
 }

@@ -43,7 +43,7 @@ describe('an integration whose id a row this build cannot read holds', () => {
     expect(result.outcome).toBe('refused')
     const refusals = result.outcome === 'refused' ? result.refusals : []
     expect(refusals.map((refusal) => refusal.code)).toEqual(['unreadable-entry'])
-    expect(refusals[0]?.words).toBe('This version of Orivon cannot read the entry it holds for Site search, so it leaves that entry as it is and does not add Site search again. The entry stays until a version of Orivon that can read it changes it.')
+    expect(refusals[0]?.words).toBe('This version of Orivon cannot read the entry it holds for Site search, so it leaves that entry as it is and does not add Site search again. A version of Orivon that can read it may change it. Otherwise set the record aside under Health in the Integrations page, which keeps a copy of it first.')
     expect(made.asked).toEqual([])
     expect(made.integrations.grants.list()).toEqual([])
     expect(readFileSync(installedPath(userData), 'utf8')).toContain(KEPT)

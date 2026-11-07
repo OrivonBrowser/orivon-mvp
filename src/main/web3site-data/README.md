@@ -13,8 +13,9 @@ dependencies. `import-folder.ts` lists a folder to import and copies it, `files-
 `integration-steps.ts` builds the steps of a Delete that take the ticked integrations away and spare the rest, over injected dependencies
 (for a site that holds a row of `installed.json` this build cannot read, which every site does while a row names no site, it names no library, lets go of
 no shared copy, spares the files and wallet choices of the principals the row names, and when it names none forgets the site's own wallet choices and
-none of its integrations'; `sparedNoter` notes it once for the report; for records of `grants.json` this build cannot read it adds a first step,
-`keptRecords`, which sets them aside as the Health view does when the person left the row ticked, and spares them otherwise),
+none of its integrations'; `sparedNoter` notes it once for the report; for records of `grants.json` and rows of `installed.json` this build cannot read it adds a first step,
+`keptRecords`, which sets them aside as the Health view does when the person left the row ticked, and spares them otherwise; with the row ticked it names the
+libraries the site added, since setting the rows aside frees the site, and the release it owes is written down before the rows go),
 and `delete-plan.ts` is the order every step of a Delete runs in (`deleteStepsOf`, over a record that names each step, so one cannot be left
 out or moved without a test failing) with the step that forgets where the site was chosen to take links.
 `web3site-data-domain.ts` is the `web3siteData` channel of the Settings page

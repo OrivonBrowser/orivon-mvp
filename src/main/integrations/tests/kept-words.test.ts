@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import type { KeptSite } from '../kept-grants.js'
+import type { KeptSiteAll } from '../kept-rows.js'
 import { KEPT_REMOVE_WARNING, Ordinals, SET_ASIDE_WAY, keptBundleWords, keptSiteConfirm, keptSiteWords, numbered, onTheFlyHeldWords } from '../kept-words.js'
 
 const SITE = 'https://site.example'
-const site = (extra: Partial<KeptSite> = {}): KeptSite => ({ origin: SITE, records: 1, bundle: false, alsoFor: [], ...extra })
+const site = (extra: Partial<KeptSiteAll> = {}): KeptSiteAll => ({ origin: SITE, records: 1, rows: 0, bundle: false, alsoFor: [], ...extra })
 
 describe('the words of a site a record this version cannot read is kept for', () => {
   it('say in the singular what one record holds, and the way out', () => {
@@ -21,9 +21,22 @@ describe('the words of a site a record this version cannot read is kept for', ()
     expect(words).toContain('and the files the site runs from stay as they are')
   })
 
-  it('say a row of installed.json stays and cannot be set aside only when one is kept', () => {
-    expect(keptSiteWords(site(), true)).toContain('An installed integration of this site that this version cannot read stays too, and cannot be set aside here.')
-    expect(keptSiteWords(site(), false)).not.toContain('cannot be set aside here')
+  it('say a row of installed.json is one of the records, and that a copy of installed.json is kept, only when one is kept', () => {
+    const only = keptSiteWords(site({ rows: 1 }), false)
+    expect(only).toContain('It is an installed integration, kept in installed.json.')
+    expect(only).toContain('a copy of installed.json is kept first')
+    expect(only).not.toContain('grants.json')
+    const both = keptSiteWords(site({ records: 3, rows: 1 }), false)
+    expect(both).toContain('1 of them is an installed integration, kept in installed.json.')
+    expect(both).toContain('a copy of each of grants.json and installed.json is kept first')
+    expect(keptSiteWords(site({ records: 2, rows: 2 }), false)).toContain('They are installed integrations, kept in installed.json.')
+    expect(keptSiteWords(site(), false)).not.toContain('installed.json')
+  })
+
+  it('say that something a set-aside leaves alone also holds the site, only when one does', () => {
+    expect(keptSiteWords(site(), true)).toContain('Something else this version cannot read also holds this site, and setting it aside does not take that.')
+    expect(keptSiteWords(site({ records: 2 }), true)).toContain('setting them aside does not take that.')
+    expect(keptSiteWords(site(), false)).not.toContain('Something else')
   })
 
   it('name the other sites a record also names, in the singular and the plural', () => {
@@ -38,25 +51,29 @@ describe('the words of a site a record this version cannot read is kept for', ()
     expect(one).toContain('what the integrations it held were given (their grants, their use of an Account and the choice to run them for the site)')
     expect(one).toContain('a newer version of Orivon will no longer find it in grants.json')
     expect(keptSiteConfirm(site({ records: 2 }))).toContain('Press again to set them aside.')
+    const rows = keptSiteConfirm(site({ records: 2, rows: 1 }))
+    expect(rows).toContain('A copy of each of grants.json and installed.json is kept first.')
+    expect(rows).toContain('will no longer find them in grants.json or installed.json')
+    expect(keptSiteConfirm(site({ rows: 1 }))).toContain('will no longer find it in installed.json')
     expect(keptSiteConfirm(site({ alsoFor: ['https://far.example'] }))).toContain('also names https://far.example')
   })
 })
 
 describe('why a site\'s own integration does not run while a record holds it', () => {
   it('tells how to let the site offer it again when a record alone holds it', () => {
-    const words = onTheFlyHeldWords({ records: 1, rows: false, bundle: false }, true)
+    const words = onTheFlyHeldWords({ records: 1, rows: 0, stays: false, bundle: false }, true)
     expect(words).toContain('A record this version of Orivon cannot read holds this integration, so it does not run for this site.')
     expect(words).toContain(`To let the site offer it again, ${SET_ASIDE_WAY}.`)
     expect(words).not.toContain('Adding it to the browser')
   })
 
   it('adds that an install runs it for every site only when the record does not name it and holds no files', () => {
-    expect(onTheFlyHeldWords({ records: 1, rows: false, bundle: false }, false)).toContain('Adding it to the browser runs it for every site instead.')
-    expect(onTheFlyHeldWords({ records: 1, rows: false, bundle: true }, false)).not.toContain('Adding it to the browser')
+    expect(onTheFlyHeldWords({ records: 1, rows: 0, stays: false, bundle: false }, false)).toContain('Adding it to the browser runs it for every site instead.')
+    expect(onTheFlyHeldWords({ records: 1, rows: 0, stays: false, bundle: true }, false)).not.toContain('Adding it to the browser')
   })
 
-  it('promises no way out when a kept row of installed.json holds it too, or no record that names the site does', () => {
-    for (const hold of [{ records: 1, rows: true, bundle: false }, { records: 0, rows: true, bundle: false }, { records: 0, rows: false, bundle: false }]) {
+  it('promises no way out when something a set-aside leaves holds it too, or no record does', () => {
+    for (const hold of [{ records: 1, rows: 0, stays: true, bundle: false }, { records: 0, rows: 0, stays: true, bundle: false }, { records: 0, rows: 0, stays: false, bundle: false }]) {
       const words = onTheFlyHeldWords(hold, true)
       expect(words).toContain('The record stays until a version of Orivon that can read it changes it.')
       expect(words).not.toContain('set the record aside')
