@@ -3,7 +3,7 @@
 // counts come from the agent's session: its hidden page writes them into a cookie of that session after each change, and the browser reads that.
 import { parseUsage } from '../../builtin-agent/usage-cookie.js'
 import { resolveVerifiedBundle } from '../../loader/serve/serve.js'
-import type { BuiltInAgentReading } from '../diagnostics/diagnostics-facts.js'
+import type { BuiltInAgentReading } from '../diagnostics/builtin-agent-reading.js'
 import type { EmbeddedBundle } from './assemble.js'
 import { embeddedStorage } from './bundle-storage.js'
 
