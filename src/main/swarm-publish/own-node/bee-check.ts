@@ -30,6 +30,12 @@ function failedWith (status: number): BeeCheck {
   return { ok: false, outcome: status === 401 || status === 403 ? 'token' : 'not-a-node' }
 }
 
+/** A refused request is `inside` when the name led there or connected there, `unjudged` when where it connected could not be told, and no answer at all when it was for another address than the node's. */
+function refusedOutcome (refusal: NodeRefused): Extract<BeeCheck, { ok: false }>['outcome'] {
+  if (refusal.kind === 'elsewhere') return 'unreachable'
+  return refusal.kind === 'unobserved' ? 'unjudged' : 'inside'
+}
+
 export async function checkBeeNode (fetch: NodeFetch, endpoint: string, signal?: AbortSignal): Promise<BeeCheck> {
   const within = withinTime(signal, CHECK_MS)
   try {
@@ -50,6 +56,6 @@ export async function checkBeeNode (fetch: NodeFetch, endpoint: string, signal?:
     const listed = await jsonOf(stamps)
     return isObject(listed) && Array.isArray(listed['stamps']) ? { ok: true, apiVersion } : { ok: false, outcome: 'not-a-node' }
   } catch (error) {
-    return { ok: false, outcome: error instanceof NodeRefused && error.kind !== 'elsewhere' ? 'inside' : 'unreachable' }
+    return { ok: false, outcome: error instanceof NodeRefused ? refusedOutcome(error) : 'unreachable' }
   }
 }

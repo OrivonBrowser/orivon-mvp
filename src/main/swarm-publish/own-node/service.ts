@@ -17,7 +17,7 @@ import { NO_NODE } from './store.js'
 import type { OwnNodeStore } from './store.js'
 import { tokenOf } from './token.js'
 import { CHECK_WORDS, KEEP_WORDS, NODE_WORDS, STATE_WORDS, TOKEN_FORM_WORDS } from './words.js'
-import type { CheckOutcome } from './words.js'
+import type { CancelKind, CheckOutcome } from './words.js'
 
 /** The id of the node's token in the vault. */
 export const TOKEN_ID = 'swarm-node-token'
@@ -37,7 +37,7 @@ export interface OwnNodeDeps {
   /** The roads for an ordinary request, and for an upload, whose node answers only once every chunk is taken. */
   readonly roads: Roads
   readonly uploadRoads: Roads
-  readonly stats: Pick<SwarmPublishStats, 'checked' | 'readBack'>
+  readonly stats: Pick<SwarmPublishStats, 'checked' | 'readBack' | 'cancelled'>
   /** Told where the node is whenever that changes, and once at the start: only a node on this computer or a home network has a place. */
   readonly placed: (place: OwnNodePlace | undefined) => void
 }
@@ -90,7 +90,18 @@ async function readiness (fetch: NodeFetch, url: string): Promise<string | undef
     if (response.status === 401 || response.status === 403) return NODE_WORDS.token
     return NOT_READY.has(response.status) ? NODE_WORDS.notReady : NODE_WORDS.unreachable
   } catch (error) {
-    return error instanceof NodeRefused && error.kind === 'inside' ? NODE_WORDS.inside : NODE_WORDS.unreachable
+    return error instanceof NodeRefused ? refusedWords(error) : NODE_WORDS.unreachable
+  }
+}
+
+/** What a refused request says to the person: the name led inside, connected inside, could not be told, or went by a proxy inside. A refusal for another address is no answer. */
+function refusedWords (refusal: NodeRefused): string {
+  switch (refusal.kind) {
+    case 'inside': return NODE_WORDS.inside
+    case 'connected-inside': return NODE_WORDS.connectedInside
+    case 'unobserved': return NODE_WORDS.unobserved
+    case 'proxy': return NODE_WORDS.proxy
+    default: return NODE_WORDS.unreachable
   }
 }
 
@@ -108,6 +119,7 @@ export function createOwnNode (deps: OwnNodeDeps): OwnNode {
     return parsed.ok ? parsed : undefined
   }
   const token = async (): Promise<string | undefined> => await vault.get(TOKEN_ID)
+  const cancelled = (kind: CancelKind): void => { stats.cancelled(kind) }
   /** One change at a time: a check, a choice and a forgetting do not interleave. */
   const serial = async <T>(work: () => Promise<T>): Promise<T> => {
     const next = queue.then(work, work)
@@ -116,8 +128,8 @@ export function createOwnNode (deps: OwnNodeDeps): OwnNode {
   }
 
   function build (address: Kept): OwnNodeHandle {
-    const ordinary = createNodeFetch({ address, roads: deps.roads, token, deadlineMs: REQUEST_MS })
-    const long = createNodeFetch({ address, roads: deps.uploadRoads, token, deadlineMs: UPLOAD_MS })
+    const ordinary = createNodeFetch({ address, roads: deps.roads, token, deadlineMs: REQUEST_MS, cancelled })
+    const long = createNodeFetch({ address, roads: deps.uploadRoads, token, deadlineMs: UPLOAD_MS, cancelled })
     return {
       node: createNodeApi({ endpoint: () => address.url, fetch: ordinary, uploadFetch: long, readBack: { counted: (outcome) => { stats.readBack(outcome) } } }),
       ready: async () => await readiness(ordinary, address.url),
@@ -182,7 +194,7 @@ export function createOwnNode (deps: OwnNodeDeps): OwnNode {
     const current = kept()
     const same = current?.url === address.url
     const used = typed ?? (same ? await token() : undefined)
-    const result = await checkBeeNode(createNodeFetch({ address, roads: deps.roads, token: async () => used, deadlineMs: CHECK_MS }), address.url)
+    const result = await checkBeeNode(createNodeFetch({ address, roads: deps.roads, token: async () => used, deadlineMs: CHECK_MS, cancelled }), address.url)
     const outcome: CheckOutcome = result.ok ? 'ok' : result.outcome
     stats.checked(outcome)
     if (!result.ok) return failed(CHECK_WORDS[result.outcome])

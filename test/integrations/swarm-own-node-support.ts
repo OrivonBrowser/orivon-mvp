@@ -3,7 +3,8 @@
 // headers, and can be put in restricted mode, so the spec can see what reached it and under which token. A second stand-in answers as something that is
 // not a Bee node at all.
 import { createServer } from 'node:http'
-import type { IncomingMessage, Server } from 'node:http'
+import type { IncomingMessage, Server, ServerResponse } from 'node:http'
+import { createServer as createSecureServer } from 'node:https'
 import type { AddressInfo } from 'node:net'
 import type { Page } from 'playwright'
 import { keccak_256 as keccak } from '@noble/hashes/sha3.js'
@@ -66,18 +67,21 @@ const listen = async (server: Server): Promise<number> => {
 
 const close = async (server: Server): Promise<void> => { await new Promise<void>((resolve) => { server.close(() => { resolve() }); server.closeAllConnections() }) }
 
-export async function startOwnBee (options: { readonly token?: string } = {}): Promise<OwnBee> {
+/** What a node over TLS answers with: the certificate for the names it is reached by. */
+export interface BeeTls { readonly cert: string, readonly key: string }
+
+export async function startOwnBee (options: { readonly token?: string, readonly tls?: BeeTls, readonly cacheable?: boolean } = {}): Promise<OwnBee> {
   const seen: Recorded[] = []
   const chunks = new Map<string, Uint8Array>()
   const folders = new Map<string, Record<string, Uint8Array>>()
   const bee = { origin: '', port: 0, seen, chunks, folders, batches: [{ ...ROOMY }], token: options.token, ready: true, lie: undefined } as { -readonly [K in keyof OwnBee]: OwnBee[K] }
-  const server = createServer((request, response) => {
+  const handle = (request: IncomingMessage, response: ServerResponse): void => {
     void (async () => {
       const url = new URL(request.url ?? '/', 'http://127.0.0.1')
       const method = request.method ?? 'GET'
       const body = await bodyOf(request)
       seen.push({ method, path: url.pathname, query: url.searchParams, headers: request.headers, body })
-      const json = (status: number, value: unknown): void => { response.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(value)) }
+      const json = (status: number, value: unknown): void => { response.writeHead(status, { 'content-type': 'application/json', ...(options.cacheable === true ? { 'cache-control': 'public, max-age=3600' } : {}) }).end(JSON.stringify(value)) }
       if (bee.token !== undefined && request.headers.authorization !== `Bearer ${bee.token}`) return json(401, { code: 401, message: 'Unauthorized' })
       const [, route, first, second] = url.pathname.split('/')
       if (method === 'GET' && route === 'health') {
@@ -106,9 +110,11 @@ export async function startOwnBee (options: { readonly token?: string } = {}): P
         json(404, { message: 'not found' })
       }
     })()
-  })
+  }
+  const server: Server = options.tls === undefined ? createServer(handle) : createSecureServer(options.tls, handle)
+  server.on('tlsClientError', () => {})
   bee.port = await listen(server)
-  bee.origin = `http://127.0.0.1:${String(bee.port)}`
+  bee.origin = `${options.tls === undefined ? 'http' : 'https'}://127.0.0.1:${String(bee.port)}`
   bee.posts = (prefix) => seen.filter((each) => each.method === 'POST' && each.path.startsWith(prefix))
   bee.gets = (prefix) => seen.filter((each) => each.method === 'GET' && each.path.startsWith(prefix))
   bee.close = async () => { await close(server) }

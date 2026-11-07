@@ -7,6 +7,7 @@ import { GraphicsPart } from './graphics-part.js'
 import { NewTabPart } from './new-tab-part.js'
 import { OsPart } from './os-part.js'
 import { PasswordsPart } from './passwords/passwords-part.js'
+import { PinningPart } from './pinning-part.js'
 import { RoutePart } from './route-part.js'
 import { SiteDataPart } from './site-data/site-data-part.js'
 import { SitesPart } from './sites/sites-part.js'
@@ -32,6 +33,7 @@ export const SETTINGS_PARTS: readonly SettingsPartDef[] = [
   { name: 'newTab', create: (bridge, notify) => new NewTabPart(bridge, notify) },
   { name: 'os', create: (bridge, notify) => new OsPart(bridge, notify) },
   { name: 'passwords', create: (bridge, notify) => new PasswordsPart(bridge, notify) },
+  { name: 'pinning', create: (bridge, notify) => new PinningPart(bridge, notify) },
   { name: 'route', create: (bridge, notify) => new RoutePart(bridge, notify) },
   { name: 'siteData', create: (bridge, notify) => new SiteDataPart(bridge, notify) },
   { name: 'sites', create: (bridge, notify) => new SitesPart(bridge, notify) },

@@ -165,6 +165,62 @@ it('[app:swarm-code-publish-after-the-persons-yes] uploads a folder the page kee
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS)
 
+/** Waits for the question panel to show the sheet titled `title`, which may take the place of another one that is closing. */
+async function questionTitled (title: string): Promise<Awaited<ReturnType<typeof readQuestion>>> {
+  let said: Awaited<ReturnType<typeof readQuestion>> | undefined
+  expect(await waitFor(async () => {
+    try {
+      said = await readQuestion(await waitQuestion(app, 2_000))
+      return said.title === title
+    } catch {
+      return false
+    }
+  })).toBe(true)
+  return said as Awaited<ReturnType<typeof readQuestion>>
+}
+
+it('[app:swarm-code-publish-after-the-persons-yes] does not take Publish anyway on the check\'s sheet for the yes to Swarm: a second sheet names Swarm, the batch and the room, and nothing is sent until the person publishes on it', async () => {
+  const start = await reading()
+  const { site, view } = await newSite('swarm-anyway')
+  const dirty = await keepFolder(site, view, SECRET)
+  const before = node.posts('/bzz').length
+
+  const asking = callOnce(site, view, 'upload', [dirty])
+  const scan = await readQuestion(await waitQuestion(app))
+  expect(scan.title).toBe('Check before publishing')
+  expect(`${scan.message} ${scan.facts.join(' ')}`).not.toMatch(/Swarm/)
+  await answerQuestion(app, 'Publish anyway')
+
+  const swarm = await questionTitled('Publish this site to Swarm?')
+  expect(swarm.buttons).toEqual(['Not now', 'Publish'])
+  const text = [swarm.message, ...swarm.facts].join('\n')
+  expect(text).toContain('Swarm')
+  expect(text).toContain(`under batch ${BATCH.slice(0, 8)}...${BATCH.slice(-4)}`)
+  expect(text).toMatch(/of room and \d+ days left/)
+  expect(node.posts('/bzz'), 'Publish anyway on the check\'s sheet sent nothing').toHaveLength(before)
+  await answerQuestion(app, 'Publish')
+
+  expect(await asking).toMatchObject({ ok: true, value: { verdict: 'ok', files: 2 } })
+  expect(node.posts('/bzz')).toHaveLength(before + 1)
+  expect(await questionGone(app)).toBe(true)
+
+  // Not now on that sheet sends nothing, though the check's sheet was answered with Publish anyway.
+  const other = await keepFolder(site, view, { ...SECRET, 'extra.txt': 'one more file' })
+  const pending = callOnce(site, view, 'upload', [other])
+  expect((await readQuestion(await waitQuestion(app))).title).toBe('Check before publishing')
+  await answerQuestion(app, 'Publish anyway')
+  await questionTitled('Publish this site to Swarm?')
+  await answerQuestion(app, 'Not now')
+  expect(await pending).toEqual({ ok: true, value: { verdict: 'declined' } })
+  expect(node.posts('/bzz')).toHaveLength(before + 1)
+
+  const counts = await reading()
+  expect(gained(start, counts, 'uploads')).toEqual({ done: 1, declined: 1 })
+  expect(gained(start, counts, 'sheet')).toEqual({ asked: 2, publish: 1, 'not-now': 1 })
+  expect(JSON.stringify(counts)).not.toMatch(/bafy|bafk|config\.js|127\.0\.0\.1/)
+  expect(await noNativeDialogs(app)).toEqual([])
+}, QA_TEST_TIMEOUT_MS)
+
 it('[app:swarm-code-publish-needs-storage] answers unavailable and sends nothing when no storage is bought, with a notice that says where to buy it, and lists the batches without their ids', async () => {
   const start = await reading()
   const { site, view } = await newSite('swarm-no-batch')
