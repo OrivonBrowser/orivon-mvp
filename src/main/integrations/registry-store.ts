@@ -80,7 +80,7 @@ export const readInstalledEntries = (userData: string, log: Log = () => {}): rea
 /** Why Orivon turned a row off, or undefined when the revocation list in force does not name it (`IntegrationsService.revocationOf`). */
 export type RevocationOf = (entry: IntegrationEntry) => string | undefined
 
-/** Whether an installed resolver row's namespace may be mapped or claimed. `why` is set when the row was refused for a reason worth telling; a row this does not concern has none. */
+/** Whether an installed resolver row's namespace may be mapped or claimed, whatever state the row is in. `why` is set when the row was refused for a reason worth telling; a row this does not concern has none. */
 export type ResolverRowVerdict =
   | { readonly routable: true }
   | { readonly routable: false, readonly why?: string }
@@ -88,12 +88,13 @@ export type ResolverRowVerdict =
 /**
  * The one check an installed resolver row passes before its namespace is mapped at launch or claimed while the browser
  * runs, so the two reads cannot disagree. The row is a person's file's, and its key ends up in a command-line switch where
- * one stray `EXCLUDE` clause would unmap every host: a row that is off, a built-in or not a resolver is not routed; one
- * with no publisher to check, that `revocationOf` turns off, whose namespace is reserved or one Orivon cannot route is
- * refused, each on its own.
+ * one stray `EXCLUDE` clause would unmap every host: a built-in or not a resolver is not routed; one with no publisher to
+ * check, that `revocationOf` turns off, whose namespace is reserved or one Orivon cannot route is refused, each on its own.
+ * A row that is off is routed: Chromium maps a namespace once, at launch, so a row switched on later works at once only if
+ * its namespace was mapped while it was off, and the namespace is not given back to the network by the switch.
  */
 export function routableResolverRow (entry: IntegrationEntry, revocationOf: RevocationOf): ResolverRowVerdict {
-  if (entry.type !== 'name-resolution' || entry.builtIn || entry.state === 'off') return { routable: false }
+  if (entry.type !== 'name-resolution' || entry.builtIn) return { routable: false }
   if (subjectOfEntry(entry) === undefined) return { routable: false, why: 'it has no publisher to check against the revocation list' }
   const revoked = revocationOf(entry)
   if (revoked !== undefined) return { routable: false, why: `it is revoked (${revoked})` }
@@ -110,7 +111,7 @@ export function claimedNamespacesOf (entries: readonly IntegrationEntry[], revoc
 }
 
 /**
- * The namespaces of the installed name-resolution rows that may be mapped, read straight from disk and synchronously, for
+ * The namespaces of the installed name-resolution rows that may be mapped, in any state, read straight from disk and synchronously, for
  * the one caller that must know them before Electron is ready (the verifier's host-resolver rules, whose value is a
  * command-line switch). Each row passes `routableResolverRow` against `revocations`; one it refuses is left out on its own,
  * never the list, and logged.

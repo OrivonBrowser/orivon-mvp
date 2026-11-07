@@ -216,17 +216,29 @@ describe('the namespaces read before Electron is ready', () => {
     new RegistryStore(userData, { writable: true, log: quiet }).save([], entries)
   }
 
-  it('are the keys of the name-resolution rows that are not off, each once', () => {
+  it('are the keys of the name-resolution rows, each once', () => {
     const userData = profile()
     save(userData, [resolverDeclaration('sol', ['.sol', '.bonk']), '.sol'], [resolverDeclaration('sol', ['.sol', '.bonk']), '.bonk'], [cryptoDeclaration('monero'), 'XMR_0_1'], [resolverDeclaration('other', ['.sol']), '.sol', 'https://other.example'])
     expect([...readInstalledNamespacesBeforeReady(userData, EMPTY_REVOCATIONS)].sort()).toEqual(['.bonk', '.sol'])
   })
 
-  it('leave out a row that is off', () => {
+  it('keep a row that is off, so switching it on later needs no restart', () => {
     const userData = profile()
     const entries = seeded(installed(resolverDeclaration('sol', ['.sol']), '.sol')).map((entry) => ({ ...entry, state: 'off' as const }))
     new RegistryStore(userData, { writable: true, log: quiet }).save([], entries)
-    expect(readInstalledNamespacesBeforeReady(userData, EMPTY_REVOCATIONS)).toEqual([])
+    expect(readInstalledNamespacesBeforeReady(userData, EMPTY_REVOCATIONS)).toEqual(['.sol'])
+  })
+
+  it('leave out a row that is off and revoked, and say why only of the revoked one', () => {
+    const userData = profile()
+    const sol = resolverDeclaration('sol', ['.sol'])
+    const entries = seeded(installed(sol, '.sol'), installed(resolverDeclaration('bonk', ['.bonk']), '.bonk')).map((entry) => ({ ...entry, state: 'off' as const }))
+    new RegistryStore(userData, { writable: true, log: quiet }).save([], entries)
+    const logged: string[] = []
+    expect(readInstalledNamespacesBeforeReady(userData, listOf([{ kind: 'hash', value: declarationHashOf(sol) }]), (message) => { logged.push(message) })).toEqual(['.bonk'])
+    expect(logged).toHaveLength(1)
+    expect(logged[0]).toContain('.sol')
+    expect(logged[0]).toContain('revoked')
   })
 
   it('leave out a row whose declaration was changed on disk, and read nothing from a file that is not usable', () => {
@@ -302,21 +314,27 @@ describe('the namespaces a resolver row routes, at launch and while the browser 
     for (const list of [EMPTY_REVOCATIONS, revokedList([{ kind: 'hash', value: declarationHashOf(withdrawn) }]), revokedList([{ kind: 'origin', value: 'https://far.example' }])]) {
       expect(liveRead(userData, list)).toEqual(readInstalledNamespacesBeforeReady(userData, list))
     }
-    expect([...liveRead(userData, EMPTY_REVOCATIONS)].sort()).toEqual(['.askns', '.eth', '.far', '.onns', '.withdrawn'])
+    expect([...liveRead(userData, EMPTY_REVOCATIONS)].sort()).toEqual(['.askns', '.eth', '.far', '.offns', '.onns', '.withdrawn'])
   })
 
-  it('route a row in every state but off', () => {
+  it('route a row in every state, off included, since a namespace is taken from DNS for the whole run', () => {
     const base = seeded(installed(resolverDeclaration('sol', ['.sol']), '.sol'))[0]
     if (base === undefined) throw new Error('no row')
-    for (const state of ['on', 'ask', 'idle'] as const) expect(routableResolverRow({ ...base, state }, none)).toEqual({ routable: true })
-    expect(routableResolverRow({ ...base, state: 'off' }, none)).toEqual({ routable: false })
+    for (const state of ['on', 'ask', 'idle', 'off'] as const) expect(routableResolverRow({ ...base, state }, none)).toEqual({ routable: true })
   })
 
-  it('say why a row of a resolver is refused, and nothing of a row that is not one, a built-in, or off', () => {
+  it('refuse a row that is off for the reasons any row is refused', () => {
+    const base = seeded(installed(resolverDeclaration('sol', ['.sol']), '.sol'))[0]
+    if (base === undefined) throw new Error('no row')
+    const off = { ...base, state: 'off' as const }
+    expect(routableResolverRow(off, () => 'It was withdrawn.')).toEqual({ routable: false, why: 'it is revoked (It was withdrawn.)' })
+    expect(routableResolverRow({ ...off, key: '.com' }, none)).toEqual({ routable: false, why: 'the name is reserved' })
+  })
+
+  it('say why a row of a resolver is refused, and nothing of a row that is not one or is a built-in', () => {
     const base = seeded(installed(resolverDeclaration('sol', ['.sol']), '.sol'))[0]
     if (base === undefined) throw new Error('no row')
     expect(routableResolverRow(base, none)).toEqual({ routable: true })
-    expect(routableResolverRow({ ...base, state: 'off' }, none)).toEqual({ routable: false })
     expect(routableResolverRow({ ...base, builtIn: true }, none)).toEqual({ routable: false })
     expect(routableResolverRow({ ...base, type: 'crypto', key: 'XMR_0_1' }, none)).toEqual({ routable: false })
     const { declaration: _pinned, ...unpinned } = base
