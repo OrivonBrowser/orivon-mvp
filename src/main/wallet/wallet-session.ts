@@ -2,7 +2,7 @@
 // caller was given for the code, the Account that holds its key and the key's public half. The caller is the principal
 // the router derived, never a word the call carried, and the key's path and scheme come from that caller's address choice.
 import { fail } from '../../broker/errors.js'
-import { PAYMENTS_PRINCIPAL, parsePrincipal } from '../../broker/policy/principal.js'
+import { NAMES_PRINCIPAL, PAYMENTS_PRINCIPAL, parsePrincipal } from '../../broker/policy/principal.js'
 import type { AccountProvider } from '../../wallet/account.js'
 import { isChoicePrincipal } from '../../wallet/address-groups.js'
 import type { CryptoProvider, SigningSource } from '../../wallet/crypto.js'
@@ -35,19 +35,23 @@ export function mustBeWanted (context: ProviderContext): void {
   if (context.signal.aborted) throw fail('closed', 'the call is no longer wanted')
 }
 
-/** Whom a call serves. A context the router did not hand out serves no one, and a caller the wallet keeps no address for is refused. */
-export function partiesOfCall (deps: Pick<SessionDeps, 'partiesOf'>, context: ProviderContext): ServedParties {
+/** The code a name change is signed through, and the only one the names caller may use. */
+const NAME_CHANGE_CODE = 'ETH_0_1'
+
+/** Whom a call of `code` serves. A context the router did not hand out serves no one, and a caller the wallet keeps no address for is refused. */
+export function partiesOfCall (deps: Pick<SessionDeps, 'partiesOf'>, context: ProviderContext, code?: string): ServedParties {
   const parties = deps.partiesOf(context)
   if (parties === undefined) throw fail('unavailable', 'no provider can answer this call now')
   // The payments caller is the one internal principal the wallet answers as it answers a site: with the main address, on the paying site's
   // behalf, and only for a call main made through `callInternal`, never for a call whose caller merely carries that name.
-  const payments = parties.caller === PAYMENTS_PRINCIPAL && parties.internal === true
-  if (!payments && (!isChoicePrincipal(parties.caller) || parsePrincipal(parties.caller) === null)) throw fail('denied', 'this call is not allowed')
+  // The names caller is the same kind of internal caller, for Ethereum alone: a name change signs one transaction, and no other code is its to use.
+  const actsForSite = parties.internal === true && (parties.caller === PAYMENTS_PRINCIPAL || (parties.caller === NAMES_PRINCIPAL && code === NAME_CHANGE_CODE))
+  if (!actsForSite && (!isChoicePrincipal(parties.caller) || parsePrincipal(parties.caller) === null)) throw fail('denied', 'this call is not allowed')
   return parties
 }
 
 export async function openSession (deps: SessionDeps, crypto: Pick<CryptoProvider, 'addressFromKey'>, code: string, context: ProviderContext): Promise<Session> {
-  const parties = partiesOfCall(deps, context)
+  const parties = partiesOfCall(deps, context, code)
   const principal = parties.caller
   const found = await deps.service.siteAddress(principal, code)
   mustBeWanted(context)
