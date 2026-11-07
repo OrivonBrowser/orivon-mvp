@@ -33,6 +33,11 @@ export interface SiteDataStatus {
   readonly providedExtensions: readonly ProvidedItem[]
   /** The libraries the site added: no item of their own, they go with the last of its integrations. The question names them, and the Delete releases only the ones it named. */
   readonly libraries: readonly ProvidedLibrary[]
+  /**
+   * The lasting IPFS addresses the site made, when it made any: the question lists them as one item, ticked unless the person unticks it. `count` is how
+   * many, left out while the IPFS node is not running or cannot say (the question never starts it).
+   */
+  readonly lastingAddresses?: { readonly count?: number }
 }
 
 export type OpenFolderReply = { readonly ok: true } | { readonly ok: false, readonly reason: string }
@@ -55,11 +60,11 @@ const MAX_CHOSEN = 256
 const idsOf = (value: unknown): string[] =>
   Array.isArray(value) ? value.filter((id): id is string => typeof id === 'string' && id.length <= 2048).slice(0, MAX_CHOSEN) : []
 
-/** What a Delete request ticked, and the libraries it showed. Anything unreadable ticks nothing, which keeps every item and every library. */
+/** What a Delete request ticked, and the libraries it showed. Anything unreadable ticks nothing, which keeps every item, every library and every lasting address. */
 export function choiceOf (value: unknown): DeleteChoice {
   if (typeof value !== 'object' || value === null) return KEEP_ALL
-  const { integrations, extensions, libraries } = value as { integrations?: unknown, extensions?: unknown, libraries?: unknown }
-  return { integrations: idsOf(integrations), extensions: idsOf(extensions), libraries: idsOf(libraries) }
+  const { integrations, extensions, libraries, addresses } = value as { integrations?: unknown, extensions?: unknown, libraries?: unknown, addresses?: unknown }
+  return { integrations: idsOf(integrations), extensions: idsOf(extensions), libraries: idsOf(libraries), addresses: addresses === true }
 }
 
 export function web3siteDataDomain (deps: Web3siteDataDeps): InternalDomain {

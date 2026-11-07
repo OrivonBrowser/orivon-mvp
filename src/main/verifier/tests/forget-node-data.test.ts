@@ -143,4 +143,14 @@ describe('forgetting what the nodes and the host kept', () => {
     expect(events).toContain('salt replaced')
     expect(swarmFiles()).toEqual([])
   })
+
+  it('tells that cached data was cleared after the files went, and also when a step failed, so what remembers what was published forgets it too', async () => {
+    touch(swarmChunkFile(SALT))
+    const events: string[] = []
+    await forgetNodeData({ ...deps(events), cleared: () => { events.push(`cleared with ${String(swarmFiles().length)} files left`) } })
+    expect(events.at(-1)).toBe('cleared with 0 files left')
+    const failing: string[] = []
+    await expect(forgetNodeData({ ...deps(failing), forgetIpfsNode: async () => { throw new Error('locked') }, cleared: () => { failing.push('cleared') } })).rejects.toThrow('locked')
+    expect(failing.at(-1)).toBe('cleared')
+  })
 })
