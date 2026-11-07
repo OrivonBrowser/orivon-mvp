@@ -60,8 +60,8 @@ describe('a running upload', () => {
     const upload = pending()
     const job = jobs.start('k', META, upload.run)
     upload.end({ ok: false, because: 'no-peer' })
-    expect(await job.done).toEqual({ ok: false, because: 'no-peer' })
-    expect(jobs.takeFailure('k')).toEqual({ ok: false, because: 'no-peer' })
+    expect(await job.done).toEqual({ ok: false, because: 'no-peer', node: 'builtin' })
+    expect(jobs.takeFailure('k')).toEqual({ ok: false, because: 'no-peer', node: 'builtin' })
     expect(jobs.takeFailure('k')).toBeUndefined()
     expect(jobs.finished('k')).toBeUndefined()
     expect(jobs.running('k')).toBeUndefined()
@@ -83,14 +83,14 @@ describe('a running upload', () => {
   it('is stopped for its time when it runs past the ceiling, and ends as that', async () => {
     const jobs = new UploadJobs({ now: clock().now, ceilingMs: 30 })
     const hung = jobs.start('k', META, async (signal) => await new Promise<PostedReference>((resolve) => { signal.addEventListener('abort', () => { resolve({ ok: false, because: 'ceiling' }) }) }))
-    expect(await hung.done).toEqual({ ok: false, because: 'ceiling' })
+    expect(await hung.done).toEqual({ ok: false, because: 'ceiling', node: 'builtin' })
     expect(MAX_UPLOAD_SECONDS).toBeGreaterThan(0)
   })
 
   it('ends as unreachable if the request throws, never leaving the job running', async () => {
     const jobs = new UploadJobs({ now: clock().now })
     const job = jobs.start('k', META, async () => { throw new Error('boom') })
-    expect(await job.done).toEqual({ ok: false, because: 'unreachable' })
+    expect(await job.done).toEqual({ ok: false, because: 'unreachable', node: 'builtin' })
     expect(jobs.running('k')).toBeUndefined()
   })
 })
@@ -132,5 +132,49 @@ describe('what Settings is shown of the uploads', () => {
       await job.done
     }
     expect(jobs.view().length).toBeLessThanOrEqual(5)
+  })
+})
+
+describe('an upload through the node the person named', () => {
+  const OWN = { ...META, node: 'own' as const }
+
+  it('is never paused for credit, because their node has no credit to wait for', () => {
+    const time = clock()
+    const jobs = new UploadJobs({ now: time.now })
+    const job = jobs.start('k', OWN, pending().run)
+    time.advance(60 * 60_000)
+    expect(job.phase()).toBe('sending')
+    expect(jobs.view()[0]?.phase).toBe('sending')
+  })
+
+  it('says it goes through their node while running, and when it is published', async () => {
+    const jobs = new UploadJobs({ now: clock().now })
+    const upload = pending()
+    const job = jobs.start('k', OWN, upload.run)
+    expect(jobs.view()[0]?.words).toBe('Uploading 3 files through your own Swarm node.')
+    upload.end({ ok: true, reference: REFERENCE })
+    expect(await job.done).toMatchObject({ ok: true, afterPause: false })
+    expect(jobs.view()[0]).toMatchObject({ phase: 'done', words: 'Published to Swarm through your own node.' })
+  })
+
+  it('ends failed in words about their node, with the node named in the end', async () => {
+    const jobs = new UploadJobs({ now: clock().now })
+    const upload = pending()
+    const job = jobs.start('k', OWN, upload.run)
+    upload.end({ ok: false, because: 'unauthorized' })
+    expect(await job.done).toEqual({ ok: false, because: 'unauthorized', node: 'own' })
+    const failed = jobs.view()[0]
+    expect(failed?.phase).toBe('failed')
+    expect(failed?.words).toMatch(/your (own )?(Swarm )?node/i)
+    expect(failed?.words).not.toMatch(/credit|wallet|built-in/i)
+  })
+
+  it('never shows a reference or a batch in the words it leaves for Settings', async () => {
+    const jobs = new UploadJobs({ now: clock().now })
+    const upload = pending()
+    const job = jobs.start('k', OWN, upload.run)
+    upload.end({ ok: false, because: 'unverified' })
+    await job.done
+    expect(JSON.stringify(jobs.view())).not.toMatch(/[0-9a-f]{32}/)
   })
 })

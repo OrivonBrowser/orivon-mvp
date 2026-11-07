@@ -3,6 +3,10 @@
 // no place here, in the log line each outcome writes or in the report.
 
 import type { SwarmPublishingReading } from '../diagnostics/publishing-stated.js'
+import { CANCEL_KINDS, CHECK_OUTCOMES } from './own-node/words.js'
+import type { CancelKind, CheckOutcome } from './own-node/words.js'
+import type { ReadBack } from './own-node/read-back.js'
+import type { NodeKind } from './ports.js'
 
 /** How an upload ended: `paused-then-done` is one that stalled on the network's credit and finished anyway. */
 export const UPLOAD_OUTCOMES = ['done', 'paused-then-done', 'failed', 'gate-refused', 'declined', 'no-batch', 'invalid', 'unavailable', 'stopped'] as const
@@ -11,13 +15,17 @@ export const FEED_OUTCOMES = ['done', 'again', 'failed', 'no-batch', 'invalid', 
 export type FeedOutcome = typeof FEED_OUTCOMES[number]
 export const VERDICT_KINDS = ['ok', 'exclude', 'ask-agent', 'dismissed', 'unscanned'] as const
 export type SwarmVerdict = typeof VERDICT_KINDS[number]
-export const SHEET_ANSWERS = ['asked', 'publish', 'not-now', 'remembered', 'given-by-scan', 'switched-off', 'previewed', 'notice'] as const
+export const SHEET_ANSWERS = ['asked', 'publish', 'not-now', 'remembered', 'switched-off', 'previewed', 'notice'] as const
 export type SwarmSheetAnswer = typeof SHEET_ANSWERS[number]
 /** Where a feed key stood when it was made or read: sealed by the secret store, held for this run only, or a record this version cannot read. */
 export const KEY_STANDING = ['sealed', 'session', 'unreadable'] as const
 export type KeyStanding = typeof KEY_STANDING[number]
 export const INDEX_SOURCES = ['kept', 'recovered'] as const
 export type IndexSource = typeof INDEX_SOURCES[number]
+
+export const READ_BACKS = ['verified', 'unchecked', 'mismatch', 'unreadable'] as const satisfies readonly ReadBack[]
+/** The last check of the node the person named: `never` until one was made. */
+export type LastCheck = CheckOutcome | 'never'
 
 const zero = <K extends string>(keys: readonly K[]): Record<K, number> => Object.fromEntries(keys.map((key) => [key, 0])) as Record<K, number>
 
@@ -29,22 +37,52 @@ export class SwarmPublishStats {
   readonly #sheet = zero(SHEET_ANSWERS)
   readonly #keys = zero(KEY_STANDING)
   readonly #indexes = zero(INDEX_SOURCES)
+  readonly #ownUploads = zero(UPLOAD_OUTCOMES)
+  readonly #ownCreates = zero(FEED_OUTCOMES)
+  readonly #ownUpdates = zero(FEED_OUTCOMES)
+  readonly #readBacks = zero(READ_BACKS)
+  readonly #checks = zero(CHECK_OUTCOMES)
+  readonly #cancelled = zero(CANCEL_KINDS)
+  #lastCheck: LastCheck = 'never'
 
-  constructor (private readonly log: (line: string) => void = () => {}) {}
+  constructor (private readonly log: (line: string) => void = () => {}, private readonly chosen: () => NodeKind = () => 'builtin') {}
 
-  uploaded (outcome: UploadOutcome): void {
+  /** The counts of every upload count here; those through the node the person named count again apart, so a report can tell the two nodes' outcomes apart. */
+  uploaded (outcome: UploadOutcome, node: NodeKind = 'builtin'): void {
     this.#uploads[outcome] += 1
-    this.log(`[swarm-publish] upload: ${outcome}`)
+    if (node === 'own') this.#ownUploads[outcome] += 1
+    this.log(`[swarm-publish] upload: ${outcome}${node === 'own' ? ' (own node)' : ''}`)
   }
 
-  feedMade (outcome: FeedOutcome): void {
+  feedMade (outcome: FeedOutcome, node: NodeKind = 'builtin'): void {
     this.#creates[outcome] += 1
-    this.log(`[swarm-publish] feed create: ${outcome}`)
+    if (node === 'own') this.#ownCreates[outcome] += 1
+    this.log(`[swarm-publish] feed create: ${outcome}${node === 'own' ? ' (own node)' : ''}`)
   }
 
-  feedUpdated (outcome: FeedOutcome): void {
+  feedUpdated (outcome: FeedOutcome, node: NodeKind = 'builtin'): void {
     this.#updates[outcome] += 1
-    this.log(`[swarm-publish] feed update: ${outcome}`)
+    if (node === 'own') this.#ownUpdates[outcome] += 1
+    this.log(`[swarm-publish] feed update: ${outcome}${node === 'own' ? ' (own node)' : ''}`)
+  }
+
+  /** What reading an answer of the node the person named back from it showed. */
+  readBack (outcome: ReadBack): void {
+    this.#readBacks[outcome] += 1
+    this.log(`[swarm-publish] read back: ${outcome}`)
+  }
+
+  /** How a check of the node the person named ended. */
+  checked (outcome: CheckOutcome): void {
+    this.#checks[outcome] += 1
+    this.#lastCheck = outcome
+    this.log(`[swarm-publish] own node check: ${outcome}`)
+  }
+
+  /** A request to the node the person named, by its name, that was not made or whose answer was not read, for where the name connects. Its kind alone: never the address. */
+  cancelled (kind: CancelKind): void {
+    this.#cancelled[kind] += 1
+    this.log(`[swarm-publish] own node cancelled: ${kind}`)
   }
 
   verdict (kind: SwarmVerdict): void {
@@ -65,6 +103,15 @@ export class SwarmPublishStats {
   }
 
   reading (): SwarmPublishingReading {
-    return { uploads: { ...this.#uploads }, feedCreates: { ...this.#creates }, feedUpdates: { ...this.#updates }, verdicts: { ...this.#verdicts }, sheet: { ...this.#sheet }, keys: { ...this.#keys }, indexes: { ...this.#indexes } }
+    return {
+      uploads: { ...this.#uploads },
+      feedCreates: { ...this.#creates },
+      feedUpdates: { ...this.#updates },
+      verdicts: { ...this.#verdicts },
+      sheet: { ...this.#sheet },
+      keys: { ...this.#keys },
+      indexes: { ...this.#indexes },
+      ownNode: { chosen: this.chosen(), lastCheck: this.#lastCheck, checks: { ...this.#checks }, uploads: { ...this.#ownUploads }, feedCreates: { ...this.#ownCreates }, feedUpdates: { ...this.#ownUpdates }, readBacks: { ...this.#readBacks }, cancelled: { ...this.#cancelled } }
+    }
   }
 }

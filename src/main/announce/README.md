@@ -9,7 +9,8 @@ Announcing cannot be taken back, so the order of the checks is the design, and a
 |---|---|
 | `announcer.ts` | `createAnnouncer`: the five calls, each as the ordered checks below over the node's requests, the check before publishing and the sheet |
 | `yes-sheet.ts` | The sheet that asks the person for their yes: pure over the content id and the asker's origin |
-| `yes-book.ts` | The yes answers kept per (caller, content id); `clear()` forgets them all |
+| `yes-book.ts` | The yes answers kept per (caller, content id, network), and the pinning services the sheet of each named; `clear()` forgets them all |
+| `pin-after-announce.ts` | What the announcer asks of the person's pinning service: keep a folder once announced, let it go once withdrawn, and read what it holds of each |
 | `stats.ts` | What the report and the log say of announcing |
 | `publishing-hold.ts` | `createPublishingHold`: keeps the IPFS node running while something is published, from the node's own answer; serves the report's block |
 | `publishing-record.ts` | The one-boolean record in the profile (`ipfs-publishing.json`) that says the node held something last time, and how it treats a file it cannot read |
@@ -32,15 +33,23 @@ Announcing cannot be taken back, so the order of the checks is the design, and a
    be reachable, that it cannot be taken back, a link to the sealed preview of exactly that folder, and the buttons Not now (in focus) and
    Publish. Not now is the verdict `declined`. The answer is kept for that caller and that content id, so the same bytes are not asked about
    twice; `unprovide` forgets it, so announcing again is a new question. Publish anyway on the check's own sheet is that yes, and no second
-   sheet follows. Two calls for one folder raise one sheet. `ASK_BEFORE_ANNOUNCE` is the named constant that turns the sheet off in a test;
+   sheet follows, unless the person has a pinning service set: that sheet did not name it, so the sheet that does follows. With a service set the
+   sheet names it, says it keeps a copy of everything in the folder and that the person pays it. A yes given on a sheet that named a service also
+   covers announcing with none, and a yes given on one that named none does not cover a service. Two calls for one folder raise one sheet. `ASK_BEFORE_ANNOUNCE` is the named constant that turns the sheet off in a test;
    it is on.
 5. The node announces. Its answer is read for its shape; a failure is `unavailable` and has announced nothing the caller was not told of.
+6. Only after that, and only when the service set now is the one the sheet named, the pinning service is asked once to keep the folder, with the
+   addresses the node says it can be fetched from. The page's call has already been answered: the ask is not waited for, and what it ends in (asked,
+   already held, no funds, token refused, unreachable) is a state `published()` reads and a count the report keeps, never an error of the announce.
 
 A call that ends while a step waits (the page closed, the deadline passed) is `unavailable`, and a step that ended after it does not go on.
 `namePublish(label, cid)` runs the same refusal rules (the label is a key the caller made, the content id one it keeps), and, when the folder is
 not yet announced, the same check and yes, because naming a folder is the first word of it on the network. `keyCreate(label)` makes a key in the
 node under the caller's key scope, the same key every time for a label. `published()` lists what the caller keeps, where it is held, whether it
-is announced or named, whether a relay is set and whether the node can be reached by peers.
+is announced or named, whether a relay is set and whether the node can be reached by peers, and for each folder what the pinning service holds of it
+(`pin`: none, queued, pinning, pinned, failed or unknown, with a reason in words), read at most once every few seconds per folder and never naming the
+service. `namePublish` does not ask the service and its sheet promises no copy. `unprovide` asks the service to let go of a folder only when the node
+confirmed this caller announced it, so a page cannot make the service drop a content id it never announced.
 
 ## Where the keys are
 
@@ -113,7 +122,7 @@ held|released|record-not-kept`). [`../diagnostics/publishing-hook.ts`](../diagno
 **Tied to Electron?** Only `install-announcer.ts`. The rest is durable: it takes the node's requests, the check, the function that asks, the node
 to hold, the record and the log, so a test hands it fakes.
 
-**What it depends on.** [`../publish-scan/`](../publish-scan/) (the check and the sheet's tab), [`../verifier/verifier-requests.ts`](../verifier/verifier-requests.ts)
+**What it depends on.** [`../pinning/`](../pinning/) (the types of the service it asks, and nothing of how it is reached), [`../publish-scan/`](../publish-scan/) (the check and the sheet's tab), [`../verifier/verifier-requests.ts`](../verifier/verifier-requests.ts)
 (the types of the pins and publish requests), [`../preview/preview-ports.ts`](../preview/preview-ports.ts) (the opener a sheet's link uses),
 [`../shell/question/`](../shell/question/) (the question's shape), [`../../protocols/ipfs/names.ts`](../../protocols/ipfs/names.ts) (the canonical
 content id), [`../../protocols/verifier-host/keep-protocol.ts`](../../protocols/verifier-host/keep-protocol.ts) (the operations and their answers).

@@ -47,6 +47,7 @@ import { revocationSubsystem } from './integrations/revocation-subsystem.js'
 import { catalogueSubsystem } from './integrations/catalogue-subsystem.js'
 import { onTheFlySubsystem } from './integrations/on-the-fly-subsystem.js'
 import { localNodePortGateSubsystem } from './sessions/local-node-port-gate.js'
+import { ownNodeGateSubsystem } from './sessions/own-node-gate.js'
 import { ownListenerMediaGateSubsystem } from './sessions/own-listener-media-gate.js'
 import { appFilesByUrlSubsystem } from './sessions/app-files-by-url.js'
 import { appInstallSubsystem } from './install/app-install-subsystem.js'
@@ -67,6 +68,8 @@ export const subsystems: Subsystem[] = [
   permissionGateSubsystem, // security -> src/main/permission-gate.ts
   // Cancels every request to a port a local node holds, in every session -> src/main/sessions/local-node-port-gate.ts. Its beforeReady also listens for sessions as they are created, so it sits beside the permission gate. Reads neither ctx.broker nor ctx.loader.
   localNodePortGateSubsystem,
+  // The same for the node the person named, when it is on this computer or a home network -> src/main/sessions/own-node-gate.ts. Reads neither ctx.broker nor ctx.loader.
+  ownNodeGateSubsystem,
   // Publishes ctx.senderAttributed -> src/main/sessions/session-attribution.ts.
   // Reads neither ctx.broker nor ctx.loader (its closure reads ctx.broker
   // lazily, once a real request needs it), but must stay ABOVE

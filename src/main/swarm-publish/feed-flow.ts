@@ -7,8 +7,9 @@ import { CHUNK_BYTES } from '../../protocols/swarm-node/storage-plan.js'
 import { listBatches, pickBatch } from './batch-pick.js'
 import type { Notify } from './batch-pick.js'
 import { REPLY_MARGIN_MS } from './ports.js'
-import type { BatchListed, FeedMade, FeedUpdated, PublishCall, PublisherDeps } from './ports.js'
+import type { BatchListed, FeedMade, FeedUpdated, NodeTarget, PublishCall, PublisherDeps } from './ports.js'
 import type { FeedOutcome } from './stats.js'
+import { targetOf } from './target.js'
 import { asOrivonError, feedFailedWords, refused, unavailable } from './words.js'
 
 const LABEL = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/
@@ -51,38 +52,38 @@ export function createFeedFlow (deps: PublisherDeps, notify: Notify): FeedFlow {
   /** A signal that ends with the call and a little before its time is up, so the reply can still be made. */
   const within = (call: PublishCall): AbortSignal => AbortSignal.any([call.signal, AbortSignal.timeout(Math.max(1_000, call.ms - REPLY_MARGIN_MS))])
 
-  async function ready (): Promise<void> {
-    const why = await deps.nodeReady()
+  async function ready (target: NodeTarget): Promise<void> {
+    const why = await target.ready()
     if (why !== undefined) unavailable(why)
   }
 
-  async function made (call: PublishCall, label: string, decide: Decide): Promise<FeedMade> {
+  async function made (call: PublishCall, label: string, decide: Decide, target: NodeTarget): Promise<FeedMade> {
     const found = await deps.feeds.find(call.caller, label)
     if (found.state === 'unreadable') { decide('unreadable'); return unavailable(NOT_READABLE) }
     if (found.state === 'ok' && found.record.manifest !== undefined) {
       decide('again')
       return { owner: found.record.owner, topic: found.record.topic, manifest: found.record.manifest, sealed: found.record.sealed }
     }
-    await ready()
-    const batch = await pickBatch(deps, notify, call, FEED_STAMP_BYTES, () => { decide('no-batch') })
+    await ready(target)
+    const batch = await pickBatch(target, notify, call, FEED_STAMP_BYTES, () => { decide('no-batch') })
     const key = await deps.feeds.create(call.caller, label)
     if (key.state === 'unreadable') { decide('unreadable'); return unavailable(NOT_READABLE) }
     if (key.state === 'failed') { decide('failed'); return unavailable(NOT_KEPT) }
     if (key.made) deps.stats.keyStood(key.record.sealed ? 'sealed' : 'session')
     const { owner, topic } = key.record
-    const posted = await deps.node.feedManifest(owner, topic, batch.batchId, within(call))
-    if (!posted.ok) { decide(endOf(call)); return unavailable(feedFailedWords(posted.because)) }
+    const posted = await target.node.feedManifest(owner, topic, batch.batchId, within(call))
+    if (!posted.ok) { decide(endOf(call)); return unavailable(feedFailedWords(posted.because, target.kind)) }
     if (!await deps.feeds.setManifest(call.caller, label, posted.reference)) { decide('failed'); return unavailable(NOT_KEPT) }
     return { owner, topic, manifest: posted.reference, sealed: key.record.sealed }
   }
 
-  async function updated (call: PublishCall, label: string, reference: string, decide: Decide): Promise<FeedUpdated> {
+  async function updated (call: PublishCall, label: string, reference: string, decide: Decide, target: NodeTarget): Promise<FeedUpdated> {
     const signal = within(call)
     const found = await deps.feeds.find(call.caller, label)
     if (found.state === 'none') return refused()
     if (found.state === 'unreadable') { decide('unreadable'); return unavailable(NOT_READABLE) }
-    await ready()
-    const batch = await pickBatch(deps, notify, call, FEED_STAMP_BYTES, () => { decide('no-batch') })
+    await ready(target)
+    const batch = await pickBatch(target, notify, call, FEED_STAMP_BYTES, () => { decide('no-batch') })
     // One update of a feed at a time: two at once would be written at one index.
     return await deps.feeds.exclusive(call.caller, label, async () => {
       const now = await deps.feeds.find(call.caller, label)
@@ -90,9 +91,9 @@ export function createFeedFlow (deps: PublisherDeps, notify: Notify): FeedFlow {
       const record = now.record
       let index = record.next
       if (record.pending !== undefined) {
-        const hint = await deps.node.feedHint(record.owner, record.topic, signal)
+        const hint = await target.node.feedHint(record.owner, record.topic, signal)
         try {
-          index = await nextUpdateIndex(async (at) => await deps.node.updateExists(record.owner, record.topic, at, signal), hint ?? record.pending)
+          index = await nextUpdateIndex(async (at) => await target.node.updateExists(record.owner, record.topic, at, signal), hint ?? record.pending)
         } catch {
           decide('unavailable')
           return unavailable(NO_END)
@@ -103,9 +104,9 @@ export function createFeedFlow (deps: PublisherDeps, notify: Notify): FeedFlow {
       }
       if (!await deps.feeds.markPending(call.caller, label, index)) { decide('failed'); return unavailable(NOT_NOTED) }
       const signed = signFeedUpdate(record.key, record.topic, index, Math.floor(deps.now() / 1000), reference)
-      const posted = await deps.node.postUpdate(signed, batch.batchId, signal)
+      const posted = await target.node.postUpdate(signed, batch.batchId, signal)
       // The pending mark stays: whether the update reached the network is not known, and the next call asks.
-      if (!posted.ok) { decide(endOf(call)); return unavailable(feedFailedWords(posted.because)) }
+      if (!posted.ok) { decide(endOf(call)); return unavailable(feedFailedWords(posted.because, target.kind)) }
       if (!await deps.feeds.advance(call.caller, label, index)) { decide('failed'); return unavailable(NOT_NOTED) }
       return { owner: record.owner, index: Number(index) }
     })
@@ -114,14 +115,21 @@ export function createFeedFlow (deps: PublisherDeps, notify: Notify): FeedFlow {
   const validLabel = (label: string): string => LABEL.test(label) ? label : refused()
 
   return {
-    create: async (call, label) => await counted(call, (outcome) => { deps.stats.feedMade(outcome) }, async (decide) => await made(call, validLabel(label), decide)),
-    update: async (call, label, reference) => await counted(call, (outcome) => { deps.stats.feedUpdated(outcome) }, async (decide) => {
-      if (!REFERENCE.test(reference)) return refused()
-      return await updated(call, validLabel(label), reference, decide)
-    }),
+    create: async (call, label) => {
+      const target = targetOf(deps)
+      return await counted(call, (outcome) => { deps.stats.feedMade(outcome, target.kind) }, async (decide) => await made(call, validLabel(label), decide, target))
+    },
+    update: async (call, label, reference) => {
+      const target = targetOf(deps)
+      return await counted(call, (outcome) => { deps.stats.feedUpdated(outcome, target.kind) }, async (decide) => {
+        if (!REFERENCE.test(reference)) return refused()
+        return await updated(call, validLabel(label), reference, decide, target)
+      })
+    },
     batches: async (call) => {
-      await ready()
-      return await listBatches(deps, call)
+      const target = targetOf(deps)
+      await ready(target)
+      return await listBatches(target, call)
     }
   }
 }

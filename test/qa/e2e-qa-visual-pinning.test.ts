@@ -1,0 +1,235 @@
+// Visual QA of keeping a published site at a pinning service, in light and in dark, audited, compared with a machine-local pixel baseline and written to
+// qa-artifacts/latest/states/ for a reader (npm run qa:report lists them). The states: the form of Settings before a service is named; the form after a
+// service did not take the token, with the refusal under the token and what was typed in the address kept; the section once a service is connected; the
+// sheet that asks for the person's yes and names the service; and a site's row in Settings > Web3sites with one published folder in each state the
+// service can hold it in. The service, the IPFS node and the site are stand-ins of the suite, and every place a port is drawn is left out of the comparison.
+//
+// Run: npm run qa:visual      First run on a machine records baselines;
+//      ORIVON_QA_UPDATE_BASELINES=1 re-records after an intended change.
+
+import { writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { afterAll, expect, it } from 'vitest'
+import type { ElectronApplication, Page } from 'playwright'
+import { yesSheet } from '../../src/main/announce/yes-sheet.js'
+import { createFixtureNetwork, startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { startFixturePinningService } from '../apps/pinning-service/service.mjs'
+import { openSite, runCode, verifierListening } from '../integrations/code-support.js'
+import type { AppServer, StepOutcome } from '../integrations/code-support.js'
+import { keepFolder } from '../integrations/swarm-publish-support.js'
+import { runPhase } from '../support/e2e-helpers.js'
+import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
+import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
+import { captureState, checkState, prepareWindow, SCHEMES } from '../support/qa-visual.js'
+import type { Check, Rect, StateSpec } from '../support/qa-visual.js'
+import { answerQuestion, askDevQuestion, noNativeDialogs, panelFits, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
+import { waitFor } from '../support/smoke-helpers.mjs'
+import { activeTabId, closeSiteTab } from '../support/web3site-data-support.js'
+import { openWeb3site } from '../support/web3sites-support.js'
+import { openSettings } from '../support/web3sites-kept-support.js'
+
+afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
+
+const TALL = { width: 1280, height: 1000 }
+const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
+const SHORT = `${CID.slice(0, 8)}...${CID.slice(-6)}`
+const RELAY = '/ip4/93.184.216.34/tcp/4821/p2p/12D3KooWT1YgJCM1X5ddHQBWwPU3uv51jpH4QBMkgzzgjxDy9xja'
+const GRANTS = [{ code: 'IPFS_0_2', groups: ['read', 'store', 'preview', 'publish', 'address'] }]
+
+async function state (check: Check, app: ElectronApplication, name: string, spec: StateSpec): Promise<void> {
+  await prepareWindow(app, TALL)
+  checkState(check, await captureState(app, name, spec))
+}
+
+/** An element's box in window coordinates: the Settings page is a view of the window, so its own coordinates are moved by the view's. */
+async function rectOf (app: ElectronApplication, settings: Page, selector: string): Promise<Rect> {
+  const box = await settings.locator(selector).first().boundingBox() as Rect
+  const view = await app.evaluate(({ BaseWindow }) => {
+    const [win] = BaseWindow.getAllWindows()
+    const views = (win?.contentView.children ?? []) as unknown as Array<{ getBounds: () => { x: number, y: number }, webContents?: { getURL: () => string } }>
+    return views.find((v) => (v.webContents?.getURL() ?? '').startsWith('orivon://settings'))?.getBounds() ?? { x: 0, y: 0 }
+  })
+  const x = Math.floor(view.x + box.x)
+  const y = Math.floor(view.y + box.y)
+  return { x, y, width: Math.ceil(view.x + box.x + box.width) - x, height: Math.ceil(view.y + box.y + box.height) - y }
+}
+
+/** The section at the top of the page, nothing focused and the pointer in the empty margin, so no control wears its hover or focus look. */
+async function rest (settings: Page): Promise<void> {
+  await settings.evaluate(() => { window.scrollTo(0, 0); const active = document.activeElement; if (active instanceof HTMLElement) active.blur() })
+  await settings.mouse.move(1270, 20)
+}
+
+for (const scheme of SCHEMES) {
+  it(`Settings > Pinning service shows the form, a refused token and the connected service (${scheme})`, async () => {
+    const service = await startFixturePinningService()
+    const { app, chrome } = await launchShell({ scheme, env: { ORIVON_TEST_PASSWORD_KEYRING: '1' } })
+    try {
+      await runPhase('visual states of the form, the refusal and the connection', async (check) => {
+        const settings = await openSettings(app, chrome, '/pinning')
+        await settings.waitForSelector('#pinning-connect')
+        await prepareWindow(app, TALL)
+        await rest(settings)
+        await state(check, app, `pinning-setting-empty-${scheme}`, {
+          expected: 'orivon://settings/pinning is open with "Pinning service" selected in the navigation, directly under "Swarm storage". The section has an intro sentence that says a pinning service keeps a copy of a site you published so it stays reachable while this computer is off, that you choose it and pay it, and that Orivon asks it nothing until you connect one. The row "Pinning service" has a long help paragraph, and under it a form with three labelled fields: "Service address", "Gateway address, if the service has one" and "Access token" (its characters would show as dots), each empty with a grey placeholder, and a primary button "Connect". The row "Which service" follows with its help, which names two example services. Nothing is cut off or overlapping.',
+          action: 'Opened orivon://settings/pinning in a test build with no pinning service connected.'
+        })
+
+        await settings.fill('#pinning-url', service.url)
+        await settings.fill('#pinning-gateway-url', service.url)
+        await settings.fill('#pinning-token', 'a-token-this-service-never-made')
+        await settings.click('#pinning-connect')
+        check('the refusal is drawn under the token', await waitFor(async () => (await settings.locator('#pinning-token-problem').textContent()) === 'the service did not accept the token'))
+        check('the address and the gateway the person typed are kept', (await settings.inputValue('#pinning-url')) === service.url && (await settings.inputValue('#pinning-gateway-url')) === service.url)
+        check('the token field is empty again', (await settings.inputValue('#pinning-token')) === '')
+        await rest(settings)
+        await state(check, app, `pinning-setting-refused-${scheme}`, {
+          expected: 'The same section. The "Service address" and "Gateway address" fields hold the same http://127.0.0.1 address, the "Access token" field is empty again, and under it, in the problem colour, the line "the service did not accept the token". The Connect button is enabled. No field is outlined as a mistake that the problem line does not name.',
+          action: 'Typed the stand-in service\'s address as both addresses and a token it never made, then pressed Connect. The port, which the OS picks, is left out of the comparison.',
+          ignore: [await rectOf(app, settings, '#pinning-url'), await rectOf(app, settings, '#pinning-gateway-url')]
+        })
+
+        await settings.fill('#pinning-token', service.token)
+        await settings.click('#pinning-connect')
+        check('the service is connected', await waitFor(async () => (await settings.locator('#pinning-host').count()) === 1))
+        await rest(settings)
+        await state(check, app, `pinning-setting-connected-${scheme}`, {
+          expected: 'The same section with the form replaced by the connection: a line "Connected to 127.0.0.1:" and the port, a muted line "Its gateway, used to check a folder is served: 127.0.0.1:" and the port, a muted line "The token is kept in this computer\'s system keyring.", a muted line that forgetting the service does not remove what it holds, and a small button "Forget this service". No field and no token are shown.',
+          action: 'Pressed Connect again with the token the stand-in service takes. The port, which the OS picks, is left out of the comparison.',
+          ignore: [await rectOf(app, settings, '#pinning-host'), await rectOf(app, settings, '#pinning-gateway')]
+        })
+      })
+    } finally {
+      await closeElectron(app)
+      await service.close()
+    }
+  }, QA_TEST_TIMEOUT_MS)
+}
+
+for (const scheme of SCHEMES) {
+  it(`the sheet before announcing a folder names the pinning service and says the person pays it (${scheme})`, async () => {
+    const { app } = await launchShell({ scheme })
+    try {
+      await stubNativeDialogs(app)
+      await runPhase('visual state of the sheet that names a pinning service', async (check) => {
+        await askDevQuestion(app, yesSheet(CID, 'https://garden.example', 'pins.example.org'))
+        const panel = await waitQuestion(app)
+        await panel.waitForSelector('.q:not(.arming)')
+        const said = await readQuestion(panel)
+        check('the sheet says a copy will be kept and names the service', said.message.includes('Your pinning service will also be asked to keep a copy'), said.message)
+        check('it says the service holds everything in the folder and that the person pays it', said.facts.some((fact) => fact.includes('A copy is kept at pins.example.org, your pinning service: it holds everything in this folder, and you pay it')), JSON.stringify(said.facts))
+        check('the folder is named in its short form and the two answers are there', said.facts[0] === `Folder: ${SHORT}` && said.buttons.join('|') === 'Not now|Publish', JSON.stringify([said.facts, said.buttons]))
+        const fit = await panelFits(panel)
+        check('the card sits inside its view, uncut, and does not scroll', fit.fits, fit.detail)
+        await state(check, app, `announce-sheet-pinning-${scheme}`, {
+          expected: `A question panel floats under the address pill with a warning look and the site garden.example in its header. The heading reads "Publish this site?"; the sentence under it ends "Your pinning service will also be asked to keep a copy, so the site stays reachable while this computer is off." Four short lines follow: "Folder: ${SHORT}"; "Reachable: from this computer, through the relay you set, while Orivon is running. A copy is kept at pins.example.org, your pinning service: it holds everything in this folder, and you pay it"; the Linkable line; and "It cannot be taken back: copies other people fetch stay with them". A link "Open a preview of what will be published" sits under them, and the buttons Not now (outlined, carrying the focus ring) and Publish (filled). The long second line wraps inside the card and nothing is cut or scrolls.`,
+          action: 'Asked the panel the sheet the announcer draws when a pinning service is set, through the test hook.',
+          pointer: 'keep'
+        })
+        await answerQuestion(app, 'Not now')
+        check('no native message box was opened', (await noNativeDialogs(app)).length === 0)
+      })
+    } finally {
+      await closeElectron(app)
+    }
+  }, QA_TEST_TIMEOUT_MS)
+}
+
+/** The box of every element `selector` matches, in window coordinates. */
+async function rectsOf (app: ElectronApplication, page: Page, selector: string): Promise<Rect[]> {
+  const count = await page.locator(selector).count()
+  const found: Rect[] = []
+  for (let at = 0; at < count; at += 1) found.push(await rectOf(app, page, `${selector} >> nth=${String(at)}`))
+  return found
+}
+
+const FOLDERS: ReadonlyArray<{ mode: 'funds' | 'freeze-queued' | 'freeze-pinning' | 'normal', files: Record<string, string> }> = [
+  { mode: 'funds', files: { 'index.html': '<!doctype html><title>no funds</title>' } },
+  { mode: 'freeze-queued', files: { 'index.html': '<!doctype html><title>queued</title>' } },
+  { mode: 'freeze-pinning', files: { 'index.html': '<!doctype html><title>pinning</title>' } },
+  { mode: 'normal', files: { 'index.html': '<!doctype html><title>kept</title>' } }
+]
+
+const call = async (site: AppServer, view: Page, fn: string, args: unknown[] = []): Promise<StepOutcome> => (await runCode(site, view, 'IPFS_0_2', [{ fn, args }])).steps[0] as StepOutcome
+
+for (const scheme of SCHEMES) {
+  it(`a site's row in Settings shows each folder it published and what the pinning service holds of it: failed, queued, fetching and kept (${scheme})`, async () => {
+    const network = createFixtureNetwork()
+    const node = await startFixtureGateway({}, { features: 'add,pin,car,provide,ipns', network })
+    const publicGateway = await startFixtureGateway({})
+    const service = await startFixturePinningService({ network })
+    const { app, chrome } = await launchShell({
+      scheme,
+      seedProfile: async (dir) => { await writeFile(join(dir, 'settings.json'), JSON.stringify({ version: 1, values: { 'web3.ipfsPublishRelay': RELAY } })) },
+      env: {
+        ORIVON_TEST_PASSWORD_KEYRING: '1',
+        ORIVON_TEST_ETH_FIXTURES: JSON.stringify({}),
+        ORIVON_TEST_IPFS_GATEWAYS: publicGateway.url,
+        ORIVON_TEST_DOH: `${publicGateway.url}/dns-query`,
+        ORIVON_TEST_IPFS_NODE: node.url,
+        ORIVON_TEST_IPFS_NODE_RETRY_WAIT_MS: '500'
+      }
+    })
+    const servers: AppServer[] = []
+    try {
+      await stubNativeDialogs(app)
+      expect(await verifierListening(app)).toBe(true)
+      await runPhase('visual state of a site row with a folder in each pin state', async (check) => {
+        const form = await openSettings(app, chrome, '/pinning')
+        await form.waitForSelector('#pinning-connect')
+        await form.fill('#pinning-url', service.url)
+        await form.fill('#pinning-gateway-url', service.url)
+        await form.fill('#pinning-token', service.token)
+        await form.click('#pinning-connect')
+        expect(await waitFor(async () => (await form.locator('#pinning-host').count()) === 1)).toBe(true)
+        await closeSiteTab(app, chrome, await activeTabId(chrome), 'orivon://settings')
+
+        const { site, view } = await openSite(app, chrome, 'qa-pins', GRANTS)
+        servers.push(site)
+        const cids: string[] = []
+        for (const [index, folder] of FOLDERS.entries()) {
+          const cid = await keepFolder(site, view, folder.files)
+          cids.push(cid)
+          service.behave(folder.mode)
+          const asking = call(site, view, 'provide', [cid])
+          const panel = await waitQuestion(app)
+          await panel.waitForSelector('.q:not(.arming)')
+          await answerQuestion(app, 'Publish')
+          expect(await asking).toMatchObject({ ok: true, value: { verdict: 'ok' } })
+          expect(await waitFor(() => service.requests.filter((request) => request.method === 'POST').length === index + 1)).toBe(true)
+        }
+        service.behave('normal')
+        const states = async (): Promise<string[]> => {
+          const answer = await call(site, view, 'published')
+          const sites = answer.ok ? (answer.value as { sites: Array<{ cid: string, pin: { state: string } }> }).sites : []
+          return cids.map((cid) => sites.find((one) => one.cid === cid)?.pin.state ?? 'missing')
+        }
+        const settled = await waitFor(async () => (await states()).join('|') === 'failed|queued|pinning|pinned', 30_000)
+        check('the page reads failed, queued, pinning and pinned for the four folders', settled, (await states()).join('|'))
+
+        const page = await openSettings(app, chrome, '/apps')
+        const row = await openWeb3site(page, 'Behaviour qa-pins')
+        check('the row lists the four folders', await waitFor(async () => (await row.locator('.w3s-published-folder').count()) === 4), String(await row.locator('.w3s-published-folder').count()))
+        const host = `127.0.0.1:${new URL(service.url).port}`
+        const words = (await row.locator('.w3s-pin').allTextContents()).sort()
+        check('each folder says what the service holds of it, in words', JSON.stringify(words) === JSON.stringify([`${host} is fetching it`, `Kept at ${host}`, `Not kept at ${host}: the service says the account has no funds left`, `Queued at ${host}`].sort()), JSON.stringify(words))
+        check('the row says this computer must stay on until every folder is kept', (await row.locator('.w3s-published-note').textContent())?.includes('Keep this computer on') === true)
+        await page.evaluate(() => {
+          document.querySelector('.w3s-published')?.scrollIntoView({ block: 'center' })
+          const active = document.activeElement
+          if (active instanceof HTMLElement) active.blur()
+        })
+        await page.mouse.move(1270, 20)
+        await state(check, app, `web3site-row-pinning-${scheme}`, {
+          expected: 'orivon://settings/apps with the row of the site "Behaviour qa-pins" open and scrolled to its "Published from this computer" block. Four lines, each a short content id in code type, the muted word "Announced" and a coloured line about the pinning service: one "Not kept at 127.0.0.1:... : the service says the account has no funds left" in the problem colour, one "Queued at 127.0.0.1:..." and one "127.0.0.1:... is fetching it" in the waiting colour, and one "Kept at 127.0.0.1:..." in the good colour. Under the list a muted line says to keep this computer on until a folder shows as kept. Nothing is cut off, overlapping or unreadable in either scheme.',
+          action: 'Connected the stand-in pinning service in Settings, published four folders of one site while the service refused the first for funds, left the second queued, left the third fetching and kept the fourth, then opened the site\'s row. The ports, which the OS picks, are left out of the comparison.',
+          ignore: [...await rectsOf(app, page, '.w3s-domain'), ...await rectsOf(app, page, '.w3s-pin')]
+        })
+        check('no native message box was opened', (await noNativeDialogs(app)).length === 0)
+      })
+    } finally {
+      await closeElectron(app)
+      await Promise.all([...servers.map(async (server) => { await server.close() }), node.close(), publicGateway.close(), service.close()])
+    }
+  }, QA_TEST_TIMEOUT_MS)
+}

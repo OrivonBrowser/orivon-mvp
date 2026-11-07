@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { YesBook } from '../../announce/yes-book.js'
 import { NOT_NOW } from '../yes-sheet.js'
-import { BATCH, CID, DAY, OTHER_CID, REFERENCE, SITE, call, gate, kit, stamp } from './kit.js'
+import { BATCH, CID, DAY, OTHER_CID, OWN_SHOWN, REFERENCE, SITE, call, gate, kit, stamp } from './kit.js'
 
 /** The paths the recorded archive holds, read by an independent reader. */
 function pathsOf (tar: Uint8Array): string[] {
@@ -149,12 +149,53 @@ describe('the check before publishing', () => {
     expect(k.node.uploads).toHaveLength(0)
   })
 
-  it('counts Publish anyway on the check\'s own sheet as the person\'s yes, and does not ask again', async () => {
+  it('does not take Publish anyway on the check\'s sheet for the yes to Swarm: its sheet is asked after it, and names Swarm, the batch and the room', async () => {
     const k = kit()
     k.verdict = { ok: true, via: 'answered', warnings: [] }
     expect(await k.publisher.upload(call(), CID)).toMatchObject({ verdict: 'ok' })
-    expect(k.asked).toHaveLength(0)
+    const sheets = k.asked.filter((spec) => spec.kind === 'consent')
+    expect(sheets).toHaveLength(1)
+    const text = [sheets[0]?.title, sheets[0]?.message, ...(sheets[0]?.facts ?? [])].join('\n')
+    expect(text).toContain('Swarm')
+    expect(text).toContain(`under batch ${BATCH.slice(0, 8)}...${BATCH.slice(-4)}`)
+    expect(text).toMatch(/room and \d+ days left/)
     expect(k.node.uploads).toHaveLength(1)
+    expect(k.stats.reading().sheet).toMatchObject({ asked: 1, publish: 1 })
+    expect(k.stats.reading().sheet).not.toHaveProperty('given-by-scan')
+  })
+
+  it('names the person\'s own node on that sheet, when the upload goes through it', async () => {
+    const k = kit()
+    k.chosen = 'own'
+    k.verdict = { ok: true, via: 'answered', warnings: [] }
+    await k.publisher.upload(call(), CID)
+    const sheet = k.asked.find((spec) => spec.kind === 'consent')
+    expect(sheet?.message).toContain(OWN_SHOWN)
+    expect(k.ownNode.uploads).toHaveLength(1)
+    expect(k.node.uploads).toHaveLength(0)
+  })
+
+  it('sends nothing, and keeps no yes, when the person answers Not now to Swarm\'s sheet after Publish anyway on the check\'s', async () => {
+    const k = kit()
+    k.verdict = { ok: true, via: 'answered', warnings: [] }
+    k.answer = NOT_NOW
+    expect(await k.publisher.upload(call(), CID)).toEqual({ verdict: 'declined' })
+    expect(k.node.uploads).toHaveLength(0)
+    expect(k.yes.has(SITE, CID, 0, 'swarm')).toBe(false)
+    expect(k.stats.reading().uploads).toMatchObject({ declined: 1 })
+  })
+
+  it('does not ask a second time for a folder whose Swarm yes is kept, nor when the sheet is switched off by a test', async () => {
+    const kept = kit()
+    kept.verdict = { ok: true, via: 'answered', warnings: [] }
+    kept.yes.remember(SITE, CID, 0, 'swarm')
+    expect(await kept.publisher.upload(call(), CID)).toMatchObject({ verdict: 'ok' })
+    expect(kept.asked).toHaveLength(0)
+    const off = kit()
+    off.verdict = { ok: true, via: 'answered', warnings: [] }
+    off.askBefore = false
+    expect(await off.publisher.upload(call(), CID)).toMatchObject({ verdict: 'ok' })
+    expect(off.asked).toHaveLength(0)
   })
 })
 
@@ -305,5 +346,63 @@ describe('an upload that takes longer than a call', () => {
     expect(await Promise.all([first, second])).toEqual([expect.objectContaining({ verdict: 'ok' }), expect.objectContaining({ verdict: 'ok' })])
     expect(k.node.uploads).toHaveLength(1)
     expect(k.asked.filter((spec) => spec.kind === 'consent')).toHaveLength(1)
+  })
+})
+
+describe('a caller that no longer keeps the folder', () => {
+  const refusal = { code: 'invalid', message: 'the request was refused' }
+
+  it('is refused, not told that its upload finished, and the node is not asked again', async () => {
+    const k = kit()
+    expect(await k.publisher.upload(call(), CID)).toMatchObject({ verdict: 'ok', reference: REFERENCE })
+    k.kept.delete(CID)
+    await expect(k.publisher.upload(call(), CID)).rejects.toMatchObject(refusal)
+    expect(k.node.uploads).toHaveLength(1)
+    k.kept.add(CID)
+    expect(await k.publisher.upload(call(), CID)).toMatchObject({ verdict: 'ok', reference: REFERENCE })
+  })
+
+  it('is refused, not told that its upload is under way, and the upload goes on', async () => {
+    const k = kit()
+    const held = gate<{ ok: true, reference: string }>()
+    k.node.uploadAnswer = async () => await held.promise
+    expect(await k.publisher.upload(call({ ms: 5_000 }), CID)).toEqual({ verdict: 'uploading', state: 'sending' })
+    k.kept.delete(CID)
+    await expect(k.publisher.upload(call({ ms: 5_000 }), CID)).rejects.toMatchObject(refusal)
+    held.open({ ok: true, reference: REFERENCE })
+    await k.jobs.running(`${SITE}\n${CID}`)?.done
+    expect(k.node.uploads).toHaveLength(1)
+  })
+
+  it('is refused, not told the words of the failure, which stay for a caller that keeps the folder', async () => {
+    const k = kit()
+    k.node.uploadAnswer = async () => ({ ok: false, because: 'no-peer' })
+    await expect(k.publisher.upload(call(), CID)).rejects.toMatchObject({ code: 'unavailable', message: expect.stringContaining('120 seconds') as string })
+    k.node.uploadAnswer = async () => ({ ok: true, reference: REFERENCE })
+    k.kept.delete(CID)
+    await expect(k.publisher.upload(call(), CID)).rejects.toMatchObject(refusal)
+    k.kept.add(CID)
+    expect(await k.publisher.upload(call(), CID)).toMatchObject({ verdict: 'ok' })
+  })
+
+  it('is refused in the words of a folder it never kept, and counted as invalid, so the two cannot be told apart', async () => {
+    const dropped = kit()
+    await dropped.publisher.upload(call(), CID)
+    dropped.kept.delete(CID)
+    const droppedError = await dropped.publisher.upload(call(), CID).catch((error: unknown) => error)
+    const never = kit()
+    const neverError = await never.publisher.upload(call(), OTHER_CID).catch((error: unknown) => error)
+    expect(droppedError).toMatchObject(refusal)
+    expect(JSON.stringify(droppedError)).toBe(JSON.stringify(neverError))
+    expect(dropped.stats.reading().uploads).toMatchObject({ invalid: 1 })
+  })
+
+  it('is refused whichever node it asked through, and is told nothing of the person\'s node either', async () => {
+    const k = kit()
+    k.chosen = 'own'
+    await k.publisher.upload(call(), CID)
+    k.kept.delete(CID)
+    await expect(k.publisher.upload(call(), CID)).rejects.toMatchObject(refusal)
+    expect(k.ownNode.uploads).toHaveLength(1)
   })
 })
