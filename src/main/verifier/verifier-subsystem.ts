@@ -63,7 +63,7 @@ import { configureSwarmNode, configureSwarmNodeChain, swarmNode } from './swarm-
 import { installIpfsNodeKey } from './ipfs-node-key-launch.js'
 import { installSwarmNodeKey } from './swarm-node-key-launch.js'
 import { configureIpfsNode, ipfsNode } from './ipfs-node-subsystem.js'
-export { holdIpfsNode, ipfsKeepAnnounced, ipfsPublishRelaySet } from './ipfs-node-subsystem.js'
+export { ipfsKeepAnnounced, ipfsNodeKeyStorage, ipfsPublishRelaySet, ipfsPublishingNode } from './ipfs-node-subsystem.js'
 import type { LocalNodeSubsystem } from './local-node-subsystem.js'
 import { IPFS_NODE_IDENTITY } from '../../protocols/ipfs-node/protocol.js'
 import { SWARM_NODE_IDENTITY } from '../../protocols/swarm-node/protocol.js'

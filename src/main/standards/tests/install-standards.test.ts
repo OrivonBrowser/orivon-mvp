@@ -1,3 +1,6 @@
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import type { App } from 'electron'
 import { describe, expect, it, vi } from 'vitest'
 import type { Integration, WebsiteScore } from '../../../contracts/index.js'
@@ -13,6 +16,9 @@ import type { DashboardService } from '../../dashboard/dashboard-service.js'
 import { createSubsystemContext, publishDashboard, publishIntegrationHealth, publishIntegrations, publishRoutes, publishStandards, type SubsystemContext } from '../../registry.js'
 import type { RouteService } from '../../route/route-service.js'
 import type { BuiltinVerifier } from '../builtin-providers/environment.js'
+import { RESUME_DELAY_MS } from '../../announce/publishing-hold.js'
+import { publishingReading } from '../../diagnostics/publishing-hook.js'
+import type { IpfsPublishing } from '../../../protocols/verifier-host/keep-protocol.js'
 import { installStandards } from '../install-standards.js'
 import type { ConnectionRating } from '../connection-levels.js'
 import { createStandardsService } from '../standards-service.js'
@@ -124,6 +130,43 @@ describe('installing the standards', () => {
     publishStandards(ctx, createStandardsService())
     installStandards(ctx, inputs)
     expect(() => { installStandards(ctx, inputs) }).toThrow()
+  })
+
+  it('answers what keeps the IPFS node running for what it publishes, records what the node says in the profile, resumes it from there at the next start, and reports it', async () => {
+    const folder = mkdtempSync(join(tmpdir(), 'orivon-install-standards-'))
+    try {
+      const node = { holds: [] as boolean[], ensured: 0, hold: (on: boolean) => { node.holds.push(on) }, ensure: async () => { node.ensured += 1 }, ready: () => true, onChange: () => () => {} }
+      const said: IpfsPublishing = { op: 'publishing', keys: 'sealed', plainLeft: false, roots: 2, names: 1, republishes: { ok: 3, 'no-peer': 0, failed: 0, skipped: 0 } }
+      const install = async (): Promise<NonNullable<ReturnType<typeof installStandards>>> => {
+        const ctx = createSubsystemContext({} as unknown as App)
+        publishStandards(ctx, createStandardsService())
+        const hold = installStandards(ctx, { websiteScore: { websiteScore: async () => ({ provider: null, level: null }) }, connectionScores: connectionScoresOf().scores, verifier: {} as BuiltinVerifier, profileFolder: folder, publishRelaySet: () => true, publishing: { node, ask: async () => said, switchOn: () => true, keyStorage: () => 'kept' } })
+        if (hold === undefined) throw new Error('no hold was made')
+        return hold
+      }
+      const first = await install()
+      expect(node.ensured).toBe(0)
+      await first.refresh()
+      expect(node.holds.at(-1)).toBe(true)
+      expect(JSON.parse(readFileSync(join(folder, 'ipfs-publishing.json'), 'utf8'))).toEqual({ version: 1, held: true })
+      expect(publishingReading().keeping).toEqual({ announcing: 'on', keyStorage: 'kept', nodeKeys: 'sealed', plainLeft: false, held: true, roots: 2, names: 1, republishes: { ok: 3, 'no-peer': 0, failed: 0, skipped: 0 }, record: 'ok' })
+      const next = await install()
+      vi.useFakeTimers()
+      const resuming = next.resume()
+      await vi.advanceTimersByTimeAsync(RESUME_DELAY_MS)
+      await resuming
+      expect(node.ensured).toBe(1)
+    } finally {
+      vi.useRealTimers()
+      rmSync(folder, { recursive: true, force: true })
+    }
+  })
+
+  it('makes nothing to hold the node when it was not given the means', () => {
+    const ctx = createSubsystemContext({} as unknown as App)
+    publishStandards(ctx, createStandardsService())
+    expect(installStandards(ctx, { websiteScore: { websiteScore: async () => ({ provider: null, level: null }) }, connectionScores: connectionScoresOf().scores, verifier: {} as BuiltinVerifier })).toBeUndefined()
+    expect(publishingReading().keeping.held).toBe(false)
   })
 
   it('answers the same score through trust and through use, asking the lookup as the same caller', async () => {

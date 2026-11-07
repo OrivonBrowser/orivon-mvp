@@ -124,6 +124,29 @@ export interface PublishingReading {
   readonly verdicts: Readonly<Record<string, number>>
   /** What the person answered to the sheet that asks for their yes, and the yes kept from before. */
   readonly sheet: Readonly<Record<string, number>>
+  /** Whether published sites are kept reachable and how the node's keys are kept: fixed words and counts. */
+  readonly keeping: KeepingReading
+}
+
+/** The node held for what it publishes, as a report states it: fixed words and whole counts, never a content id, a key, a name or a label. */
+export interface KeepingReading {
+  /** The person's switch for keeping published sites announced. */
+  readonly announcing: 'on' | 'off'
+  /** Where the secret that seals the node's keys stands: `kept` (the system's secret store), `session` (this run only) or `unused` (no start that publishes has asked yet). */
+  readonly keyStorage: 'kept' | 'session' | 'unused'
+  /** How the node said it keeps its keys the last time it answered, or `unknown` before it has. */
+  readonly nodeKeys: 'sealed' | 'memory' | 'locked' | 'unknown'
+  /** Whether a key an earlier version left unsealed was still in the node's cache when it last answered. */
+  readonly plainLeft: boolean
+  /** Whether the node is held running for what it publishes. */
+  readonly held: boolean
+  /** The roots it announces whose pin is still there, and the names whose root is, at the last answer. */
+  readonly roots: number
+  readonly names: number
+  /** Its renewals since it started, by how each ended. */
+  readonly republishes: { readonly ok: number, readonly 'no-peer': number, readonly failed: number, readonly skipped: number }
+  /** `blocked`: a file this build cannot use is where the held state is recorded, and nothing is written over it. */
+  readonly record: 'ok' | 'blocked'
 }
 
 /** One model connection, as a report states it: kinds, counts and fixed words, never a name, an address, a key or what was asked. */
@@ -396,8 +419,28 @@ function publishScanStated ({ scans, files, bytes, clean, blocked, incomplete, n
 }
 
 /** The publishing reading, restated field by field: a reader that knows more cannot put it in a report. */
-function publishingStated ({ relaySet, announces, withdrawals, keys, names, lists, verdicts, sheet }: PublishingReading): PublishingReading {
-  return { relaySet, announces: counted(announces), withdrawals: counted(withdrawals), keys: counted(keys), names: counted(names), lists: counted(lists), verdicts: counted(verdicts), sheet: counted(sheet) }
+function publishingStated ({ relaySet, announces, withdrawals, keys, names, lists, verdicts, sheet, keeping }: PublishingReading): PublishingReading {
+  return { relaySet, announces: counted(announces), withdrawals: counted(withdrawals), keys: counted(keys), names: counted(names), lists: counted(lists), verdicts: counted(verdicts), sheet: counted(sheet), keeping: keepingStated(keeping) }
+}
+
+/** A count that is a whole number a counter holds, or zero. */
+const whole = (value: unknown): number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : 0
+const oneOf = <T extends string>(value: unknown, words: readonly T[], otherwise: T): T => words.includes(value as T) ? value as T : otherwise
+
+/** The keeping reading restated word by word and count by count: a word or a count the type does not name is not carried into a report. */
+function keepingStated (keeping: KeepingReading): KeepingReading {
+  const again: Partial<Record<string, unknown>> = typeof keeping.republishes === 'object' && keeping.republishes !== null ? keeping.republishes : {}
+  return {
+    announcing: keeping.announcing === 'on' ? 'on' : 'off',
+    keyStorage: oneOf(keeping.keyStorage, ['kept', 'session', 'unused'], 'unused'),
+    nodeKeys: oneOf(keeping.nodeKeys, ['sealed', 'memory', 'locked', 'unknown'], 'unknown'),
+    plainLeft: keeping.plainLeft === true,
+    held: keeping.held === true,
+    roots: whole(keeping.roots),
+    names: whole(keeping.names),
+    republishes: { ok: whole(again['ok']), 'no-peer': whole(again['no-peer']), failed: whole(again['failed']), skipped: whole(again['skipped']) },
+    record: keeping.record === 'blocked' ? 'blocked' : 'ok'
+  }
 }
 
 /** The agent's fields and no others, so a reader that knows more cannot put it in a report. */

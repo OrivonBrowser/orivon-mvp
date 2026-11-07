@@ -16,7 +16,9 @@ import type { IntegrationLifetime } from '../integration-host/lifetime-manager.j
 import type { PreviewOpener } from '../preview/preview-ports.js'
 import { publishWebsiteScore, type SubsystemContext } from '../registry.js'
 import { createNetworkNodes } from '../network-nodes/builtins.js'
-import { installAnnouncer } from '../announce/install-announcer.js'
+import { installAnnouncer, installPublishingHold } from '../announce/install-announcer.js'
+import type { PublishingHold } from '../announce/publishing-hold.js'
+import type { PublishingInputs } from '../announce/install-announcer.js'
 import { installPublishGate } from '../publish-scan/check-before-publish.js'
 import { nodeConditions } from '../network-nodes/node-conditions.js'
 import type { NodeSources } from '../network-nodes/builtins.js'
@@ -58,6 +60,8 @@ export interface InstallStandardsInputs {
   readonly publishRelaySet?: () => boolean
   /** Whether the person keeps published sites announced; without it they are. */
   readonly announcing?: () => boolean
+  /** What keeps the IPFS node running while something is published from it: the node, the question of what it keeps and the person's switch. Without it nothing is kept running. */
+  readonly publishing?: Omit<PublishingInputs, 'folder' | 'privateSession' | 'relaySet' | 'log'>
   /** How many times a partition of a principal has been retired, which a Delete of its site does: what the person said yes to before that is asked again. */
   readonly retirementsOf?: (principal: string) => number
   readonly now?: () => number
@@ -72,8 +76,8 @@ function cryptoCodesOn (ctx: SubsystemContext, browserOnly: (code: string) => bo
   return [...new Set(rows.filter((row) => row.type === 'crypto' && row.state === 'on' && !browserOnly(row.key)).map((row) => row.key))].sort()
 }
 
-/** Adds the providers the browser ships, rates them, and publishes `ctx.websiteScore` as a call of `WEB3_SCORE_0_1`. Throws when the standards have not started. */
-export function installStandards (ctx: SubsystemContext, { websiteScore, connectionScores, verifier, nodes, models, profileFolder, previews, publishRelaySet = () => false, announcing, retirementsOf, now = Date.now }: InstallStandardsInputs): void {
+/** Adds the providers the browser ships, rates them, and publishes `ctx.websiteScore` as a call of `WEB3_SCORE_0_1`. Throws when the standards have not started. Answers what keeps the IPFS node running while something is published, when it was given the means: its caller resumes it once the settings are read. */
+export function installStandards (ctx: SubsystemContext, { websiteScore, connectionScores, verifier, nodes, models, profileFolder, previews, publishRelaySet = () => false, announcing, publishing, retirementsOf, now = Date.now }: InstallStandardsInputs): PublishingHold | undefined {
   const standards = ctx.standards
   if (standards === undefined) throw new Error('the standards have not started')
   // Read at each call: the routes may be published after the standards.
@@ -89,7 +93,8 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, connect
   }
   // The check before a publish is built here, beside the providers that keep content, and the announcer that calls it after it.
   installPublishGate(verifier)
-  const announcer = installAnnouncer({ verifier, previews, relaySet: publishRelaySet, ...(announcing !== undefined && { announcing }), ...(retirementsOf !== undefined && { retirementsOf }) })
+  const hold = publishing === undefined ? undefined : installPublishingHold({ ...publishing, folder: profileFolder, privateSession: ctx.privateSession, relaySet: publishRelaySet })
+  const announcer = installAnnouncer({ verifier, previews, relaySet: publishRelaySet, ...(announcing !== undefined && { announcing }), ...(retirementsOf !== undefined && { retirementsOf }), ...(hold !== undefined && { publishing: hold }) })
   for (const provider of [createWeb3ScoreProvider(websiteScore, env), createEthNetProvider(verifier, env), createGnosisNetProvider(verifier, env), createEnsNamesProvider(verifier, env), createIpfsProvider(verifier, env), createSwarmProvider(verifier, env)]) {
     standards.providers.add(provider)
   }
@@ -154,6 +159,7 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, connect
       return NO_SCORE
     }
   })
+  return hold
 }
 
 /** The provider that answers `group` of `code` for the browser's own calls now: the first of the person's order, as the router asks them. */

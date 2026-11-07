@@ -107,6 +107,14 @@ export function holdIpfsNode (on: boolean): void {
   ipfsNode.hold(on)
 }
 
+/** The node as what keeps it running for what it publishes needs it: held, started when need be, and told of when it becomes ready. */
+export const ipfsPublishingNode = {
+  hold: holdIpfsNode,
+  ensure: async () => await ipfsNode.ensure(),
+  ready: () => ipfsNode.state().state === 'ready',
+  onChange: (listener: () => void) => ipfsNode.onChange(listener)
+}
+
 /** Whether the person keeps published sites announced: with it off the node is started without publishing, and nothing is announced or renewed. */
 export function ipfsKeepAnnounced (): boolean {
   return keepAnnounced()

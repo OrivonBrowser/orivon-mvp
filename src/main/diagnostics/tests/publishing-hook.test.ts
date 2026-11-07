@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { publishingReading, setPublishingReader } from '../publishing-hook.js'
 
-const COUNTS = { relaySet: true, announces: { ok: 2 }, withdrawals: {}, keys: {}, names: {}, lists: {}, verdicts: { ok: 2 }, sheet: { asked: 1 } }
+const KEEPING = { announcing: 'on', keyStorage: 'kept', nodeKeys: 'sealed', plainLeft: false, held: true, roots: 1, names: 0, republishes: { ok: 1, 'no-peer': 0, failed: 0, skipped: 0 }, record: 'ok' } as const
+const COUNTS = { relaySet: true, announces: { ok: 2 }, withdrawals: {}, keys: {}, names: {}, lists: {}, verdicts: { ok: 2 }, sheet: { asked: 1 }, keeping: KEEPING }
 
 describe('the publishing reading of a report', () => {
   it('says nothing was announced and no relay is set until the announcer is installed', () => {
-    expect(publishingReading()).toEqual({ relaySet: false, announces: {}, withdrawals: {}, keys: {}, names: {}, lists: {}, verdicts: {}, sheet: {} })
+    expect(publishingReading()).toEqual({ relaySet: false, announces: {}, withdrawals: {}, keys: {}, names: {}, lists: {}, verdicts: {}, sheet: {}, keeping: { announcing: 'on', keyStorage: 'unused', nodeKeys: 'unknown', plainLeft: false, held: false, roots: 0, names: 0, republishes: { ok: 0, 'no-peer': 0, failed: 0, skipped: 0 }, record: 'ok' } })
   })
 
   it('reads what the installed announcer counts', () => {
