@@ -127,6 +127,8 @@ export function createUploadStore (ports: UploadPorts, options: UploadStoreOptio
   readonly holds: (signer: string) => boolean
   /** Whether what holds `signer` is only a series the person stopped, waiting for a transaction of it. */
   readonly stopping: (signer: string) => boolean
+  /** Whether what holds `signer` is only a series that failed on a send the node never answered, whose transaction may still mine. */
+  readonly unanswered: (signer: string) => boolean
   readonly kept: (owner: string) => number
 } {
   const jobs = new Map<string, Job>()
@@ -239,6 +241,8 @@ export function createUploadStore (ports: UploadPorts, options: UploadStoreOptio
             return
           }
           if (job.abort.signal.aborted) throw error
+          // A send that timed out may be in the node's pool all the same, so the account stays held for as long as it can mine.
+          if (typeof error === 'object' && error !== null && (error as { code?: unknown }).code === 'timeout') job.holdUntil = ports.now() + mineTimeoutMs
           failStep(job, at, plainReason(error))
           return
         } finally {
@@ -325,6 +329,10 @@ export function createUploadStore (ports: UploadPorts, options: UploadStoreOptio
     },
     holds: (signer) => holding(signer).length > 0,
     stopping: (signer) => {
+      const held = holding(signer)
+      return held.length > 0 && held.every((job) => job.stopped && !inFlight(job))
+    },
+    unanswered: (signer) => {
       const held = holding(signer)
       return held.length > 0 && held.every((job) => !inFlight(job))
     },

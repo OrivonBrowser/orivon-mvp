@@ -382,6 +382,22 @@ describe('the confirmation an upload waits for', () => {
       expect(store.status(OWNER, first.id)?.state).toBe('cancelled')
     })
 
+    it('holds the account for the mine timeout when a send times out and nobody cancelled, and does not call it stopped', async () => {
+      const slow = slowSend()
+      const { store, start, advance } = rig({ send: slow.send }, { mineTimeoutMs: 60_000 })
+      const first = store.start(OWNER, start())
+      await vi.waitFor(() => { expect(slow.sent).toHaveLength(1) })
+      slow.refuse(coded('timeout'))
+      await vi.waitFor(() => { expect(store.status(OWNER, first.id)?.state).toBe('failed') })
+      expect(store.holds(SIGNER)).toBe(true)
+      expect(store.stopping(SIGNER)).toBe(false)
+      expect(store.unanswered(SIGNER)).toBe(true)
+      advance(59_000)
+      expect(store.holds(SIGNER)).toBe(true)
+      advance(2_000)
+      expect(store.holds(SIGNER)).toBe(false)
+    })
+
     it('sends nothing after a cancel that came while a reverted chunk was being looked up on the chain', async () => {
       let release: (held: boolean) => void = () => {}
       const sent: number[] = []

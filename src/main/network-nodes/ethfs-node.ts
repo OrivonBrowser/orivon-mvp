@@ -213,6 +213,10 @@ export function createEthfsProvider (deps: EthfsNodeDeps): CodeProvider {
       const minutes = Math.max(1, Math.round((deps.mineTimeoutMs ?? MINE_TIMEOUT_MS) / 60_000))
       throw new EthfsRefused('too-large', `an upload from this account that was stopped still has a transaction waiting to be mined; try again once it is mined, in at most ${String(minutes)} minutes`)
     }
+    if (uploads.unanswered(signer)) {
+      const minutes = Math.max(1, Math.round((deps.mineTimeoutMs ?? MINE_TIMEOUT_MS) / 60_000))
+      throw new EthfsRefused('too-large', `an upload from this account failed on a transaction the Ethereum node never answered for, and it may still be mined; try again in at most ${String(minutes)} minutes`)
+    }
     throw new EthfsRefused('too-large', 'another upload from this account is being confirmed or sent, and each one takes the account\'s next transaction numbers; wait for it to end or cancel it')
   }
 
