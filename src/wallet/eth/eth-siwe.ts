@@ -33,6 +33,7 @@ const WARN_TOO_LONG = 'Part of it is too long to show in full'
 const WARN_OTHER_SITE = 'The address it is for is not on the site it names'
 const WARN_PERMISSIONS = 'It also gives the site permissions to act for you'
 const NOT_A_URL = /[\s\p{Cc}\\]/u
+const HAS_AUTHORITY = /^[A-Za-z][A-Za-z0-9+.-]*:\/\//
 
 /** The sign-in `text` holds, or null when it is not exactly one. */
 export function parseSignIn (text: string): SignIn | null {
@@ -71,20 +72,21 @@ export function parseSignIn (text: string): SignIn | null {
 }
 
 /**
- * Whether the address a signature is for is on the site the message names: the same host and port, and the scheme the message writes when it writes
- * one. A `did:` or `urn:` address is on no site. White space, a control character or a backslash makes it none either, since a browser and a
- * server read such an address as two different hosts.
+ * Whether the address a signature is for is on the site the message names: an http or https address with the same host and port, and the scheme
+ * the message writes when it writes one. A `did:`, `urn:` or `ipfs:` address is on no site, and neither is one a browser and a server would read
+ * as two different hosts (white space, a control character, a backslash, or no `//` after the scheme).
  */
 export function signInUriIsOnDomain (signIn: SignIn): boolean {
-  if (NOT_A_URL.test(signIn.uri)) return false
+  if (NOT_A_URL.test(signIn.uri) || !HAS_AUTHORITY.test(signIn.uri)) return false
   let url: URL
   try {
     url = new URL(signIn.uri)
   } catch {
     return false
   }
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') return false
   if (signIn.scheme !== null && url.protocol !== `${signIn.scheme.toLowerCase()}:`) return false
-  return url.host !== '' && url.host === signIn.domain.toLowerCase()
+  return url.host === signIn.domain.toLowerCase()
 }
 
 /**

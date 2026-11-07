@@ -42,6 +42,9 @@ export interface Screening {
   readonly power?: OperationSubject
 }
 
+const DIFFERENT_SITE = 'The sign-in is written for a different site than the one asking'
+const ADDRESS_ELSEWHERE = 'The address it is for is not on the site asking'
+
 const UNREADABLE: Screening = { risk: 'severe', warnings: ['The browser cannot read this request'] }
 
 const POWER_KINDS: ReadonlySet<EthReading['kind']> = new Set(['approval', 'approval-for-all', 'permit'])
@@ -87,6 +90,13 @@ function signInOf (body: Uint8Array): SignIn | null {
   }
 }
 
+/** Where the address a signature is for stands against the asking site: on it, on its host in another scheme (an http address for an https site), or elsewhere. */
+function addressOf (signIn: SignIn, origin: string | undefined): 'on-site' | 'other-scheme' | 'elsewhere' {
+  if (!signInUriIsOnDomain(signIn)) return 'elsewhere'
+  const authority = authorityOf(origin)
+  return authority !== null && new URL(signIn.uri).protocol === `${authority.scheme}:` ? 'on-site' : 'other-scheme'
+}
+
 /** Whether `signIn` is written for the site that asks: the same `host[:port]`, and no other scheme than the origin's. */
 function signInIsForOrigin (signIn: SignIn, origin: string | undefined): boolean {
   const authority = authorityOf(origin)
@@ -111,11 +121,12 @@ function screenEth (input: ScreeningInput): Screening {
   if (reading.kind === 'sign-in') {
     const signIn = signInOf(body ?? new Uint8Array())
     const forSite = signIn !== null && signInIsForOrigin(signIn, input.origin)
-    const warnings = forSite ? [] : ['The sign-in is written for a different site than the one asking']
-    // The reading is the one that cannot name it in full, so it is rated at the top. An address on no site the message names is rated as a message
-    // written for another site is; the reading carries the chip that says so, from the same test.
+    // The reading warns, from the message alone, of an address on no site the message names; the asker's own scheme is the one thing only this layer knows.
+    const address = signIn === null ? 'elsewhere' : addressOf(signIn, input.origin)
+    const warnings = !forSite ? [DIFFERENT_SITE] : address === 'other-scheme' ? [ADDRESS_ELSEWHERE] : []
+    // The reading is the one that cannot name it in full, so it is rated at the top; an address off the asking site is rated as a message written for another site is.
     if (reading.severe === true) return { risk: 'severe', warnings, ...named }
-    return { risk: signIn !== null && forSite && signInUriIsOnDomain(signIn) ? 'medium' : 'high', warnings, ...named }
+    return { risk: forSite && address === 'on-site' ? 'medium' : 'high', warnings, ...named }
   }
   if (reading.unlimited === true || reading.severe === true) return { risk: 'severe', warnings: [], ...named }
   return { risk: ETH_RISK[reading.kind], warnings: [], ...named }

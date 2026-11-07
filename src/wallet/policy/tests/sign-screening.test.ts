@@ -146,7 +146,7 @@ describe('an Ethereum message', () => {
   it('rates a sign-in for the asking site medium', () => {
     expect(eth(message(signIn('app.example')), 'eth-personal-message')).toMatchObject({ risk: 'medium', warnings: [] })
     expect(eth(message(signIn('APP.example', 'https')), 'eth-personal-message').risk).toBe('medium')
-    expect(eth(message(signIn('localhost:3000')), 'eth-personal-message', 'http://localhost:3000').risk).toBe('medium')
+    expect(eth(message(signIn('localhost:3000', undefined, { uri: 'http://localhost:3000/login' })), 'eth-personal-message', 'http://localhost:3000').risk).toBe('medium')
   })
 
   it('rates a sign-in written for another site high with a warning, whatever else a request says', () => {
@@ -170,6 +170,12 @@ describe('an Ethereum message', () => {
       expect(screening, uri).toMatchObject({ risk: 'high', warnings: [] })
     }
     expect(eth(message(signIn('app.example', undefined, { uri: 'https://app.example/a/b?c=d' })), 'eth-personal-message').risk).toBe('medium')
+  })
+
+  it('rates a sign-in whose address is on the asking host in another scheme high, and says so', () => {
+    const screening = eth(message(signIn('app.example', undefined, { uri: 'http://app.example/login' })), 'eth-personal-message')
+    expect(screening).toMatchObject({ risk: 'high', warnings: ['The address it is for is not on the site asking'] })
+    expect(eth(message(signIn('app.example', undefined, { uri: 'http://app.example/login' })), 'eth-personal-message', 'http://app.example').risk).toBe('medium')
   })
 
   it('rates a sign-in written for another site high with the warning, its address being elsewhere too', () => {

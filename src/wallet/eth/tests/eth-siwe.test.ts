@@ -101,7 +101,7 @@ describe('the address a sign-in is for', () => {
   })
 
   it('warns when the URI is on another site than the message names, or on none', () => {
-    for (const uri of ['https://evil.example/login', 'https://app.example.evil.example/', 'https://app.example:8443/', 'https://api.app.example/', 'https://app.example@evil.example/', 'did:key:z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK', 'urn:uuid:6e8bc430-9c3a-11d9-9669-0800200c9a66', 'mailto:me@app.example', 'ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi']) {
+    for (const uri of ['https://evil.example/login', 'https://app.example.evil.example/', 'https://app.example:8443/', 'https://api.app.example/', 'https://app.example@evil.example/', 'did:key:z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK', 'urn:uuid:6e8bc430-9c3a-11d9-9669-0800200c9a66', 'mailto:me@app.example', 'ipfs://app.example/', 'ftp://app.example/', 'https:app.example', 'https://app.example/a b', 'https://app.example\\@evil.example/', 'ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi']) {
       expect(signInUriIsOnDomain(signInOf({ uri })), uri).toBe(false)
       expect(readingOf({ uri }).warnings, uri).toEqual([OTHER_SITE])
     }
