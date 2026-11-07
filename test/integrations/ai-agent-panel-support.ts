@@ -118,7 +118,14 @@ export interface AgentReport {
   readonly panelOpen: boolean
   readonly lastEnd: { readonly by: string, readonly calls: number, readonly secondsAgo: number } | null
   /** What the report says of the agent that comes with the browser. */
-  readonly builtIn?: { readonly bundle: string, readonly bundleHash: string | null, readonly conversations: number | null, readonly storageBytes: number | null }
+  readonly builtIn?: {
+    readonly bundle: string
+    readonly bundleHash: string | null
+    readonly conversations: number | null
+    readonly storageBytes: number | null
+    /** The tasks it keeps by how they ended, with their steps and tokens. */
+    readonly tasks: { readonly done: number, readonly stopped: number, readonly paused: number, readonly stepLimit: number, readonly tokenLimit: number, readonly failed: number, readonly running: number, readonly steps: number, readonly tokens: number } | null
+  }
 }
 
 /** What the bug report page states of the agent now: the page is opened, or loaded again, so the reading is of this moment. */
