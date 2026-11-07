@@ -1,7 +1,7 @@
 // The shape check of the node's answer to an announce or a name (`ipfs-publish`): the host is a separate process and its reply is read as
 // untrusted, so each operation's answer must have the fields the shell reads, within the bounds the lists have.
 
-import { KEY_LABEL, MAX_KEYS, MAX_PROVIDED } from '../../protocols/verifier-host/keep-protocol.js'
+import { KEY_LABEL, KEY_MODES, MAX_KEYS, MAX_PROVIDED } from '../../protocols/verifier-host/keep-protocol.js'
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
 /** A count that cannot be negative or fractional. */
@@ -27,6 +27,11 @@ export function isPublished (value: unknown): boolean {
     case 'key-create': return typeof value['label'] === 'string' && KEY_LABEL.test(value['label']) && typeof value['name'] === 'string' && IPNS_NAME.test(value['name'])
     case 'keys': return Array.isArray(value['keys']) && value['keys'].length <= MAX_KEYS && value['keys'].every(isKey)
     case 'name-publish': return typeof value['name'] === 'string' && IPNS_NAME.test(value['name']) && typeof value['cid'] === 'string' && CID_TEXT.test(value['cid']) && isCount(value['sequence']) && isCount(value['peers'])
+    case 'publishing': {
+      const { republishes } = value
+      return typeof value['keys'] === 'string' && (KEY_MODES as readonly string[]).includes(value['keys']) && typeof value['plainLeft'] === 'boolean' && isCount(value['roots']) && isCount(value['names']) &&
+        isRecord(republishes) && ['ok', 'no-peer', 'failed', 'skipped'].every((outcome) => isCount(republishes[outcome]))
+    }
     default: return false
   }
 }

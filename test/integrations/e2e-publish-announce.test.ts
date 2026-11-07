@@ -38,7 +38,7 @@ const servers: AppServer[] = []
 
 beforeAll(async () => {
   const network = createFixtureNetwork()
-  node = await startFixtureGateway({}, { features: 'add,pin,car,provide,ipns', network })
+  node = await startFixtureGateway({}, { features: 'add,pin,car,provide,ipns,sealed-keys', network })
   peer = await startFixtureGateway({}, { network })
   publicGateway = await startFixtureGateway({})
   const launched = await launchShell({

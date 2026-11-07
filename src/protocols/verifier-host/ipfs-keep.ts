@@ -19,13 +19,13 @@ import { allowlisted } from './egress.js'
 import type { WebFetch } from './egress.js'
 import { IPFS_NOT_TUNNELLED } from './tunnel-protocols.js'
 
-/** The node's answer to `GET /health` names what it can do beyond reading, in this header: `add,pin,car`, and `provide,ipns` after them when it was started to publish. */
+/** The node's answer to `GET /health` names what it can do beyond reading, in this header: `add,pin,car`, and `provide,ipns,sealed-keys` after them when it was started to publish. */
 export const FEATURES_HEADER = 'x-orivon-node-features'
 /** The most a node's answer to a keep request is read to. */
 const MAX_ANSWER_BYTES = 1024 * 1024
 const KEEP_DEADLINE_MS = 120_000
 
-export type Feature = 'add' | 'pin' | 'car' | 'provide' | 'ipns'
+export type Feature = 'add' | 'pin' | 'car' | 'provide' | 'ipns' | 'sealed-keys'
 
 /**
  * The node pins one DAG at a time for every partition and answers 429 to a second, so a site that loops pins of content nobody serves would keep
@@ -91,8 +91,8 @@ export interface Prepared {
 /** The time a request may take: what its caller was given, and never more than the host waits for the node. */
 const deadlineOf = (asked: number | undefined): number => asked !== undefined && Number.isFinite(asked) && asked > 0 ? Math.min(asked, KEEP_DEADLINE_MS) : KEEP_DEADLINE_MS
 
-/** The node, up and able to do `feature`, or the reply that says it is not. `deadlineMs` is the time the caller was given, when it said. Every request made through the result ends when that time passes or `cancelled` fires. */
-export async function prepare (deps: KeepDeps, partition: string, route: TunnelRoute | undefined, feature: Feature, cancelled: AbortSignal | undefined, deadlineMs?: number): Promise<Prepared | CodeReply<never>> {
+/** The node, up and able to do every one of `features`, or the reply that says it is not. `deadlineMs` is the time the caller was given, when it said. Every request made through the result ends when that time passes or `cancelled` fires. */
+export async function prepare (deps: KeepDeps, partition: string, route: TunnelRoute | undefined, features: Feature | readonly Feature[], cancelled: AbortSignal | undefined, deadlineMs?: number): Promise<Prepared | CodeReply<never>> {
   if (!CODE_PARTITION.test(partition)) return fail('refused', 'a node keeps content only in the partition of the code that asks')
   const { node } = deps
   if (node === undefined) return fail('unavailable', 'IPFS is read from public gateways, which keep nothing: adding and keeping content need the IPFS node Orivon runs on this computer')
@@ -104,15 +104,16 @@ export async function prepare (deps: KeepDeps, partition: string, route: TunnelR
     await deps.link.ensure(signal)
     const health = await deps.link.reading(async (url, init) => await deps.send(url, init))(`${node.endpoint}/health`, { headers: {}, signal })
     await health.body?.cancel()
-    const features = (health.headers.get(FEATURES_HEADER) ?? '').split(',').map((name) => name.trim())
-    if (!health.ok || !features.includes(feature)) return fail('unavailable', `this IPFS node cannot ${FEATURE_VERBS[feature]}: it does not advertise that in ${FEATURES_HEADER}`)
+    const advertised = (health.headers.get(FEATURES_HEADER) ?? '').split(',').map((name) => name.trim())
+    const missing = health.ok ? [features].flat().find((feature) => !advertised.includes(feature)) : [features].flat()[0]
+    if (missing !== undefined) return fail('unavailable', `this IPFS node cannot ${FEATURE_VERBS[missing]}: it does not advertise that in ${FEATURES_HEADER}`)
   } catch (error) {
     return codeFailure(error)
   }
   return { endpoint: node.endpoint, headers: { [PARTITION_HEADER]: partitionStoreKey(node.partitionSalt, partition) }, signal, write: deps.link.writing(deps.send) }
 }
 
-const FEATURE_VERBS: Readonly<Record<Feature, string>> = { add: 'add content', pin: 'keep content', car: 'import a folder', provide: 'announce content', ipns: 'publish a name' }
+const FEATURE_VERBS: Readonly<Record<Feature, string>> = { add: 'add content', pin: 'keep content', car: 'import a folder', provide: 'announce content', ipns: 'publish a name', 'sealed-keys': 'keep keys sealed' }
 
 export const isFailure = (value: Prepared | CodeReply<never>): value is CodeReply<never> => 'ok' in value
 

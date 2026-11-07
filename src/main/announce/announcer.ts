@@ -8,7 +8,7 @@ import { fail } from '../../broker/errors.js'
 import type { OrivonError } from '../../contracts/index.js'
 import { canonicalCid } from '../../protocols/ipfs/names.js'
 import { KEY_LABEL } from '../../protocols/verifier-host/keep-protocol.js'
-import type { IpfsKey, IpfsProvided, IpfsPublishOp, IpfsPublished } from '../../protocols/verifier-host/keep-protocol.js'
+import type { IpfsKey, IpfsProvided, IpfsPageOp, IpfsPublished } from '../../protocols/verifier-host/keep-protocol.js'
 import type { CodeFailure } from '../../protocols/verifier-host/protocol.js'
 import type { PreviewOpener } from '../preview/preview-ports.js'
 import type { GateContext, PublishVerdict } from '../publish-scan/gate.js'
@@ -150,7 +150,7 @@ export function createAnnouncer (deps: AnnouncerDeps): Announcer {
     if (!deps.relaySet()) stop('no-relay', 'unavailable', NO_RELAY_WORDS)
   }
 
-  async function ofNode (call: AnnounceCall, publish: IpfsPublishOp): Promise<IpfsPublished> {
+  async function ofNode (call: AnnounceCall, publish: IpfsPageOp): Promise<IpfsPublished> {
     const reply = await deps.verifier.verifierIpfsPublish(call.caller, publish, call.ms, call.origin, call.signal, call.sender)
     return reply.ok ? reply.published : failedWith(reply.failure)
   }

@@ -28,14 +28,48 @@ export const MAX_KEYS = 64
 /** An IPNS key's label as the node takes it. */
 export const KEY_LABEL = /^[A-Za-z0-9_.-]{1,64}$/u
 
-/** One thing asked of the node that announces or names what a partition keeps. Every one is for the partition of the principal that asked, and the node refuses a root or a key that partition does not hold. */
-export type IpfsPublishOp =
+/** The partition name main asks the node's state under: it names no principal, so no page's code is ever in it and nothing is kept there. */
+export const INTERNAL_PARTITION = 'code:orivon-internal'
+
+/**
+ * One thing asked of the node that announces or names what a partition keeps. Every one is for the partition of the principal that asked, and the
+ * node refuses a root or a key that partition does not hold. A key is kept in the principal's key scope (`IpfsPublishRequest.keys`), which a
+ * clear of cached data does not change.
+ */
+export type IpfsPageOp =
   | { readonly op: 'provide', readonly cid: string }
   | { readonly op: 'unprovide', readonly cid: string }
   | { readonly op: 'provided' }
   | { readonly op: 'key-create', readonly label: string }
   | { readonly op: 'keys' }
   | { readonly op: 'name-publish', readonly label: string, readonly cid: string }
+
+/** What a page's code can ask (`IpfsPageOp`) and the browser's own question about the node, which no page reaches: how its keys are kept and what it holds. */
+export type IpfsPublishOp = IpfsPageOp | { readonly op: 'publishing' }
+
+/** How a node that publishes keeps its keys: sealed under a secret, in memory for the run, or in a file it cannot open with the secret it was given. */
+export const KEY_MODES = ['sealed', 'memory', 'locked'] as const
+export type KeyMode = typeof KEY_MODES[number]
+
+/** What the node's republishing has done since it started, by outcome. */
+export interface IpfsRepublishes {
+  readonly ok: number
+  readonly 'no-peer': number
+  readonly failed: number
+  readonly skipped: number
+}
+
+/** What the node says of its publishing, in counts and fixed words: never a key, a content id or a name. */
+export interface IpfsPublishing {
+  readonly op: 'publishing'
+  readonly keys: KeyMode
+  /** Whether a key an earlier version left in plain is still in the node's cache. */
+  readonly plainLeft: boolean
+  /** The roots announced whose pin is still there, and the names whose root is. */
+  readonly roots: number
+  readonly names: number
+  readonly republishes: IpfsRepublishes
+}
 
 /** A root a partition provides: `announced` is when (unix ms) a peer last took the record, or null before the first. */
 export interface IpfsProvided {
@@ -60,3 +94,4 @@ export type IpfsPublished =
   | { readonly op: 'key-create', readonly label: string, readonly name: string }
   | { readonly op: 'keys', readonly keys: readonly IpfsKey[] }
   | { readonly op: 'name-publish', readonly name: string, readonly cid: string, readonly sequence: number, readonly peers: number }
+  | IpfsPublishing

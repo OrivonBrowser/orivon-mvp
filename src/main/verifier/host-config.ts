@@ -62,6 +62,19 @@ export function effectiveLoadOrder (rows: readonly LoadRow[], seam: EthTestSeam 
   return seam === undefined ? rows : withIpfsSource(rows, seam.ipfsNode !== undefined ? 'node' : 'gateways')
 }
 
+/**
+ * The key scope salt for the host's config, or nothing when it cannot be read or made: the host then makes, lists and uses no key, and reads
+ * everything else as before. The salt is never in the line.
+ */
+function keyScopeSaltOf (stored: Pick<VerifierStore, 'keyScopeSalt'>): { readonly keyScopeSalt?: string } {
+  try {
+    return { keyScopeSalt: stored.keyScopeSalt() }
+  } catch (error) {
+    console.error('[verifier] the key scope could not be read, so no IPFS key is made or used:', error instanceof Error ? error.message : error)
+    return {}
+  }
+}
+
 /** Whether IPFS may be read from the node Orivon runs: its row is not Off in `rows` (as `effectiveLoadOrder` gave them). */
 export function ipfsNodeRowUsed (rows: readonly LoadRow[]): boolean {
   return rows.find((row) => row.id === 'ipfs-node')?.mode !== 'off'
@@ -115,7 +128,7 @@ export async function buildHostConfig (inputs: HostConfigInputs): Promise<HostCo
     ...(swarmSwitchedOff() && { swarmSwitchedOff: true }),
     tunnelSitesReadNodes: { nym: nodesMayServeTunnelSites('nym'), socks5: nodesMayServeTunnelSites('socks5'), integration: nodesMayServeTunnelSites('integration') },
     tunnelSitesReadIntegrations: { nym: integrationsMayServeTunnelSites('nym'), socks5: integrationsMayServeTunnelSites('socks5'), integration: integrationsMayServeTunnelSites('integration') }, ...(nodesRunThroughTunnel() && { nodesRouted: true }), ...(ethereumOutside && { ethereumOutside: true }),
-    ...(ipfsNodeRowUsed(loadOrder) && { ipfsNode: { endpoint: ipfsNodeEndpoint(), partitionSalt: stored.partitionSalt(), lookupService: inputs.ipfsLookupServiceChoice(), ...(seam?.ipfsNode?.retryWaitMs !== undefined && { retryWaitMs: seam.ipfsNode.retryWaitMs }) } }),
+    ...(ipfsNodeRowUsed(loadOrder) && { ipfsNode: { endpoint: ipfsNodeEndpoint(), partitionSalt: stored.partitionSalt(), ...keyScopeSaltOf(stored), lookupService: inputs.ipfsLookupServiceChoice(), ...(seam?.ipfsNode?.retryWaitMs !== undefined && { retryWaitMs: seam.ipfsNode.retryWaitMs }) } }),
     swarmFeedIndexes: stored.swarmFeedIndexes(),
     ...(swarmChunks !== undefined && { swarmChunks }),
     ...(seam === undefined ? {} : { fixtures: seam.fixtures }),

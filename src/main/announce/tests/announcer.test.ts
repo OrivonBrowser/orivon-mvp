@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { IpfsKey, IpfsProvided, IpfsPublishOp, IpfsPublished } from '../../../protocols/verifier-host/keep-protocol.js'
+import type { IpfsKey, IpfsProvided, IpfsPageOp, IpfsPublished } from '../../../protocols/verifier-host/keep-protocol.js'
 import type { CodeFailure, HostReplies } from '../../../protocols/verifier-host/protocol.js'
 import type { PreviewAsk } from '../../preview/preview-ports.js'
 import type { GateContext, PublishVerdict } from '../../publish-scan/gate.js'
@@ -25,7 +25,7 @@ interface Setup {
   /** Everything that happened, in order: the pins read, the check, the sheet and each operation the node was sent. */
   readonly events: string[]
   /** The operations the node was sent, by caller. */
-  readonly sent: Array<{ readonly caller: string, readonly op: IpfsPublishOp }>
+  readonly sent: Array<{ readonly caller: string, readonly op: IpfsPageOp }>
   readonly asked: QuestionSpec[]
   readonly lines: string[]
   readonly previewed: PreviewAsk[]
@@ -69,7 +69,7 @@ function setup (options: { relay?: boolean, previews?: boolean } = {}): Setup {
     holdSheet: undefined
   }
   const stats = new AnnounceStats((line) => { lines.push(line) }, () => state.relay)
-  const nodeReply = (caller: string, op: IpfsPublishOp): HostReplies['ipfs-publish'] => {
+  const nodeReply = (caller: string, op: IpfsPageOp): HostReplies['ipfs-publish'] => {
     const failed = (failure: CodeFailure): HostReplies['ipfs-publish'] => ({ ok: false, failure, reason: 'x' }) as HostReplies['ipfs-publish']
     if (state.nodeFailure !== undefined) return failed(state.nodeFailure)
     const published = (answer: IpfsPublished): HostReplies['ipfs-publish'] => ({ ok: true, published: answer })
