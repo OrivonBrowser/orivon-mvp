@@ -4,6 +4,7 @@
 // Three parts: the frame (who asks, the asker's Web3 Score, the operation's score, the risk) and the facts strip are
 // the shell's; only the body between them can be an integration's, and the sheet's own buttons answer. Everything
 // here is read from what main holds, never from the page that asked or the integration that will sign.
+import { LINE_BREAKS, SPELLING, TORN_SPELLING, spellHidden } from '../../../standards/decoders/hidden-characters.js'
 import { readLook } from '../../../trust/provider-look.js'
 import type { ProviderLook } from '../../../trust/provider-look.js'
 import type { ScoreLevel } from '../../../trust/website-level.js'
@@ -108,6 +109,8 @@ export interface ConfirmView {
   readonly failure: string | undefined
   /** Set only when `body` is an integration's and its panel will be placed over the body. */
   readonly panel?: PanelFrame
+  /** The most CSS pixels tall the sheet may be in this window (`roomForSheet`): a sheet with no panel is bounded to it, so only its rows scroll (the sheet with a panel has a height of its own). Absent when main does not know the window's size. */
+  readonly room?: number
   /** Set when the panel is left out because the window is too short for the sheet, which trying again in the same window does not change. */
   readonly noRoom?: true
   /** The sheet is an Account's setup: no facts strip, no Reject or Confirm, one Close. */
@@ -116,11 +119,16 @@ export interface ConfirmView {
   readonly unprotected?: true
 }
 
-export const MAX_ROWS = 12
+/**
+ * What one sheet lists and how long a row may be. A sign-in lists every part of what it signs (its statement whole, one row for each of its
+ * resources: `MAX_DRAWN` and `MAX_RESOURCES` in `src/wallet/eth`, which a test holds under these), so a row may hold the longest text a message can carry
+ * (the five characters a byte is drawn as at most, quotes included) and a sheet eighty rows. The rows scroll inside the strip, bounded by the room the window leaves the sheet (`ConfirmView.room`), and the headline, the pill and the two buttons stay where they are, so the length is never a way to push them out of reach.
+ */
+export const MAX_ROWS = 80
+export const MAX_ROW_VALUE = 327_685
 export const MAX_CHIPS = 4
 const MAX_HEADLINE = 160
 const MAX_LABEL = 40
-const MAX_VALUE = 200
 const MAX_CHIP = 60
 const MAX_VERB = 80
 const MAX_ORIGIN = 300
@@ -143,21 +151,19 @@ export const SHELL_LABELS: ReadonlySet<string> = new Set(['Network', 'From', 'To
 const RISKS: readonly string[] = ['low', 'medium', 'high', 'severe']
 const LEVELS: readonly unknown[] = [1, 2, 3, 4]
 
-const LINE_BREAKS = /[\n\r\t\u0085\u2028\u2029]/gu
-/** Control, format (bidirectional marks, zero-width characters) and separator characters: nothing the person reads, everything that reorders or hides what they do. */
-const UNSAFE = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu
 const MARK_RUN = /(\p{M}{3})\p{M}+/gu
 
 /**
- * One line of text a payload or a decoder wrote: line breaks become a space, control, format and bidirectional
- * characters go, runs of white space and of combining marks shrink, and the length is capped. A value that holds a
- * line reading 'Low risk' stays one line inside the payload style.
+ * One line of text a payload or a decoder wrote: line breaks become a space, every character that draws as nothing or as a blank
+ * (control, format and bidirectional marks, the variation selectors, the Hangul fillers, the Braille blank) is spelled as `\u{...}` and never
+ * dropped, so padding made of them shows as what it is wherever a reader forgot to spell it, runs of white space and of combining marks shrink,
+ * and the length is capped. A value that holds a line reading 'Low risk' stays one line inside the payload style.
  */
 export function cleanLine (text: unknown, max: number): string {
   if (typeof text !== 'string') return ''
-  const flat = text.replace(LINE_BREAKS, ' ').replace(UNSAFE, '').replace(MARK_RUN, '$1').replace(/\s+/gu, ' ').trim()
+  const flat = spellHidden(text.replace(LINE_BREAKS, ' ')).replace(MARK_RUN, '$1').replace(/\s+/gu, ' ').trim()
   const chars = [...flat]
-  return chars.length <= max ? flat : `${chars.slice(0, max - 3).join('')}...`
+  return chars.length <= max ? flat : `${chars.slice(0, max - 3).join('').replace(TORN_SPELLING, '')}...`
 }
 
 const cleanRisk = (risk: unknown): RiskLevel => typeof risk === 'string' && RISKS.includes(risk) ? risk as RiskLevel : 'severe'
@@ -194,7 +200,7 @@ function cleanRows (rows: readonly ConfirmRow[]): readonly ConfirmRow[] {
   for (const row of rows) {
     if (kept.length >= MAX_ROWS) break
     const label = cleanLine(row.label, MAX_LABEL)
-    const value = cleanLine(row.value, MAX_VALUE)
+    const value = cleanLine(row.value, MAX_ROW_VALUE)
     if (label === '' && value === '') continue
     const shell = row.payload !== true && (row.shell === true || (SHELL_LABELS.has(label) && !taken.has(label)))
     if (SHELL_LABELS.has(label)) taken.add(label)
@@ -263,14 +269,17 @@ function cleanBody (body: ConfirmBody): ConfirmBody {
   return { kind: 'integration', origin: cleanLine(body.origin, MAX_ORIGIN), path: cleanLine(body.path, MAX_PATH) }
 }
 
-/** The spec with every string cleaned and every enumeration kept inside its values (a risk that is not one of the four reads Severe). Throws when the asker, verb, code or headline is empty once cleaned. */
+/** Whether a cleaned text says nothing a person can read: it is empty, or holds only the spelling of characters that draw as nothing. */
+const saysNothing = (cleaned: string): boolean => cleaned.replace(SPELLING, '').trim() === ''
+
+/** The spec with every string cleaned and every enumeration kept inside its values (a risk that is not one of the four reads Severe). Throws when the asker, verb, code or headline says nothing once cleaned. */
 export function cleanConfirmSpec (spec: ConfirmSpec): ConfirmSpec {
   const cleaned = cleanFields(spec)
   const who = cleaned.asker.kind === 'site' ? cleaned.asker.origin : cleaned.asker.label
-  if (who === '') throw new Error('a confirmation needs an asker')
-  if (cleaned.verb === '') throw new Error('a confirmation needs a verb')
-  if (cleaned.code === '') throw new Error('a confirmation needs a code')
-  if (cleaned.facts.headline === '') throw new Error('a confirmation needs a headline')
+  if (saysNothing(who)) throw new Error('a confirmation needs an asker')
+  if (saysNothing(cleaned.verb)) throw new Error('a confirmation needs a verb')
+  if (saysNothing(cleaned.code)) throw new Error('a confirmation needs a code')
+  if (saysNothing(cleaned.facts.headline)) throw new Error('a confirmation needs a headline')
   return cleaned
 }
 
@@ -308,7 +317,7 @@ export const cleanFailure = (reason: unknown): string => cleanLine(reason, MAX_F
 export const cleanPanelName = (name: unknown): string => cleanLine(name, MAX_PANEL_NAME)
 
 /** The view the page is drawn from: the spec's words plus where the sheet is in its life, and the frame of the panel when one goes in the body. */
-export function viewOf (id: string, spec: ConfirmSpec, phase: ConfirmPhase, failure?: string, panel?: PanelFrame, noRoom?: boolean): ConfirmView {
+export function viewOf (id: string, spec: ConfirmSpec, phase: ConfirmPhase, failure?: string, panel?: PanelFrame, noRoom?: boolean, room?: number): ConfirmView {
   return {
     id,
     asker: spec.asker,
@@ -329,6 +338,7 @@ export function viewOf (id: string, spec: ConfirmSpec, phase: ConfirmPhase, fail
     phase,
     failure,
     ...(panel === undefined ? {} : { panel }),
+    ...(room === undefined ? {} : { room }),
     ...(noRoom === true ? { noRoom: true as const } : {}),
     ...(spec.setup === true ? { setup: true as const } : {}),
     ...(spec.unprotected === true ? { unprotected: true as const } : {})

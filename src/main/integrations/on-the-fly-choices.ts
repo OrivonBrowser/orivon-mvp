@@ -14,7 +14,7 @@ import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
 import { integrationPrincipal } from '../../broker/policy/principal.js'
 import { parseStandardCode } from '../../broker/policy/standard-code.js'
 import { DebouncedWriter } from '../storage/debounced-writer.js'
-import { ALL_SITES, ForgetOwed, STILL_OWED_WORDS, UNPAID_REFUSES_CHOICES, createChoicesOwed, noteUnpaid, unfinishedWords } from './choices-owed.js'
+import { ALL_SITES, ForgetOwed, ForgetStuck, STILL_OWED_WORDS, UNPAID_REFUSES_CHOICES, createChoicesOwed, noteUnpaid, unfinishedWords } from './choices-owed.js'
 import type { OwedWords } from './releases-owed.js'
 import { isRecord, isStoredFileBlocked, mustLeave, readStoredFile } from './stored-file.js'
 import type { Log } from './stored-file.js'
@@ -37,7 +37,7 @@ const CHOICE_KEYS: ReadonlySet<string> = new Set(['declarationId', 'declarationH
 const FILE_KEYS: ReadonlySet<string> = new Set(['version', SITES_KEY])
 const STORE = 'on-the-fly-choices'
 const CHOICES_FILE = 'on-the-fly.json'
-const OWED_WORDS: OwedWords = { store: 'on-the-fly-owed', what: 'The forgets owed to the integrations chosen to run on the fly', file: 'on-the-fly-owed.json' }
+const OWED_WORDS: OwedWords = { store: 'on-the-fly-owed', what: 'The forgets owed to the integrations chosen to run on the fly', file: 'on-the-fly-owed.json', storeFile: CHOICES_FILE }
 const WORDS = { area: STORE, what: 'The integrations chosen to run on the fly' } as const
 
 export interface OnTheFlyChoice {
@@ -297,7 +297,7 @@ export function createOnTheFlyChoices (filePath: string | null, logTo: Log = (me
       const unfinished = unfinishedFor(choice.origin)
       if (unfinished !== undefined) {
         log('a forget of the choices for this site is not finished, so the choice is not kept')
-        refused?.(unfinishedWords(unfinished))
+        refused?.(unfinishedWords(unfinished, OWED_WORDS))
         return false
       }
       const own = sites.get(choice.origin)
@@ -323,7 +323,7 @@ export function createOnTheFlyChoices (filePath: string | null, logTo: Log = (me
       refuseWhileBlocked(ALL_SITES)
       debts.clear()
       forgetEverySite()
-      if (debts.pending()) throw new Error(STILL_OWED_WORDS)
+      if (debts.pending()) throw new ForgetStuck(STILL_OWED_WORDS)
     },
     sites: () => {
       load()

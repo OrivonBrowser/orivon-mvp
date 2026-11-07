@@ -1,5 +1,6 @@
 // What a person reads before a Nostr signature or a private message is allowed: one line of facts decoded from the
 // payload bytes alone, and the tone the confirmation is drawn in.
+import { clipDrawn, LINE_BREAKS, spellQuoted } from '../../standards/decoders/hidden-characters.js'
 import type { BuiltinDecoder } from '../../standards/decoders/types.js'
 import { screenEvent } from '../../nostr/kind-screening.js'
 import { readNostrEvent, type NostrEventFields } from '../sign-payloads/nostr.js'
@@ -40,7 +41,6 @@ const METHOD_CHARS = 12
 const TAG_NAMES_SHOWN = 6
 const TAG_NAME_CHARS = 8
 const NIP04_PAYLOAD = /^[A-Za-z0-9+/]+={0,2}\?iv=[A-Za-z0-9+/]{22}==$/
-const HIDDEN = /[\p{Cc}\p{Cf}\u2028\u2029]/gu
 
 /** How loudly the confirmation speaks: a delegation and the kinds that change who the key is are high, a kind not listed is at least medium. */
 export function nostrTone (event: Pick<NostrEventFields, 'kind' | 'tags'>): NostrTone {
@@ -56,17 +56,16 @@ export function nostrTonePayload (payload: Uint8Array): NostrTone | null {
   return event === null ? null : nostrTone(event)
 }
 
-/** The start of `text` on one line, quoted, with nothing in it that hides or reorders what follows. */
+/** The start of `text` on one line, quoted, cut where its drawing passes `max` characters, with every character that draws as nothing or as a blank spelled out (`\u{2800}`) so none of it can hide what follows. */
 function preview (text: string, max = PREVIEW_CHARS): string {
-  const flat = text.replace(HIDDEN, ' ').replace(/\s+/g, ' ').trim()
-  const letters = Array.from(flat)
-  return JSON.stringify(letters.length > max ? `${letters.slice(0, max).join('')}...` : flat)
+  const { text: start, cut } = clipDrawn(text.replace(LINE_BREAKS, ' ').replace(/\s+/g, ' ').trim(), max, spellQuoted)
+  return `"${start}${cut ? '...' : ''}"`
 }
 
 function tagSummary (tags: NostrEventFields['tags']): string {
   const counts = new Map<string, number>()
   for (const tag of tags) {
-    const name = Array.from((tag[0] ?? '').replace(HIDDEN, ' ').trim()).slice(0, TAG_NAME_CHARS).join('') || '?'
+    const name = clipDrawn((tag[0] ?? '').replace(LINE_BREAKS, ' ').trim(), TAG_NAME_CHARS).text || '?'
     counts.set(name, (counts.get(name) ?? 0) + 1)
   }
   const shown = [...counts].slice(0, TAG_NAMES_SHOWN).map(([name, count]) => `${name} x${count}`)

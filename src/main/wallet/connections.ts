@@ -101,7 +101,7 @@ export interface Connections {
 interface Loaded {
   readonly records: ConnectionRecord[]
   readonly layout: KeptLayout
-  /** There was no file, so the store starts empty and nothing written down for it is left to forget. */
+  /** There was no file, so the store starts empty and the forgets written down wait for a file that can be read. */
   readonly absent?: boolean
   readonly blocked?: string
   /** For a file that is blocked: whether a copy of it was made beside it. */
@@ -353,7 +353,7 @@ export function createConnections (options: ConnectionsOptions): Connections {
   /** The time a change of the person's to `held` leaves it: the record's own, or the time of the change when a forget may be owed to it. */
   const changedAt = (held: ConnectionRecord | undefined): number => held === undefined || owedUnread() ? now() : held.connectedAt
 
-  /** The store starts without the file the forgets written down were to take records out of (or from the person's say, as a new file), and a connection made from now on is not theirs to take back. */
+  /** The file the forgets written down were to take records out of is set aside, or every site was forgotten: what they were to take out is gone, and a connection made from now on is not theirs to take back. */
   function dropOwed (why: string): void {
     const { dropped, left } = owed?.clear() ?? { dropped: 0, left: 0 }
     if (left !== 0) {
@@ -414,8 +414,8 @@ export function createConnections (options: ConnectionsOptions): Connections {
     return { ok: true, copy, items: going }
   }
 
-  if (loaded.absent === true) dropOwed('the file they were to forget from is not there')
-  else if (blocked === undefined) payOwed()
+  // A file that is not there keeps the list: a file put back later still holds the records it was written down for, and the time spares those made since.
+  if (loaded.absent !== true && blocked === undefined) payOwed()
 
   return {
     get: (principal, code) => records.find((record) => sameCaller(record, principal, code)),

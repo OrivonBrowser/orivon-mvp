@@ -12,6 +12,7 @@ import { ALL_BUILT_INS, describeBuiltIns, openIntegrations, scrollSidebarTo } fr
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { captureState, checkState, prepareWindow, type Check, type StateSpec } from '../support/qa-visual.js'
+import { waitFor } from '../support/smoke-helpers.mjs'
 
 const requested = (process.env['ORIVON_QA_SCHEMES'] ?? 'light,dark').split(',').map((s) => s.trim())
 const SCHEMES = requested.filter((s): s is 'light' | 'dark' => s === 'light' || s === 'dark')
@@ -40,6 +41,12 @@ const nestedGlyphs = async (page: Page): Promise<Glyph[]> => await page.locator(
   return { id: link.getAttribute('data-nav') ?? '', tag: first?.tagName.toLowerCase() ?? '', width: box?.width ?? 0, height: box?.height ?? 0, shape: first?.innerHTML ?? '' }
 }))
 
+/** The glyphs once each of them has a size: a sidebar that has just become a strip can measure every glyph 0 by 0 while the page lays itself out. */
+async function laidOutGlyphs (page: Page): Promise<Glyph[]> {
+  await waitFor(async () => (await nestedGlyphs(page)).every((glyph) => glyph.width > 0 && glyph.height > 0))
+  return await nestedGlyphs(page)
+}
+
 const sectionShape = async (page: Page): Promise<string> => await page.locator('.nav-item.current > svg').first().evaluate((svg) => svg.innerHTML)
 
 function checkGlyphs (check: Check, glyphs: readonly Glyph[], section: string): void {
@@ -57,7 +64,7 @@ for (const scheme of SCHEMES) {
         await describeBuiltIns(app, ALL_BUILT_INS)
         await prepareWindow(app, TALL)
         const page = await openIntegrations(app, chrome)
-        checkGlyphs(check, await nestedGlyphs(page), await sectionShape(page))
+        checkGlyphs(check, await laidOutGlyphs(page), await sectionShape(page))
         await scrollSidebarTo(page, '.nav-item.current')
         await page.mouse.move(1230, 420)
         await state(check, app, `integrations-icons-${scheme}`, {
@@ -77,10 +84,10 @@ for (const scheme of SCHEMES) {
         await describeBuiltIns(app, ALL_BUILT_INS)
         await prepareWindow(app, { width: 700, height: 600 })
         const page = await openIntegrations(app, chrome, '/type/payment')
-        checkGlyphs(check, await nestedGlyphs(page), await sectionShape(page))
+        checkGlyphs(check, await laidOutGlyphs(page), await sectionShape(page))
         await page.mouse.move(350, 400)
         await state(check, app, `integrations-icons-narrow-${scheme}`, {
-          expected: 'At 700 by 600 the Settings sidebar is one strip along the top of the page, scrolled sideways so that the selected line "Payments" (a card glyph, highlighted) is in view with the lines beside it: each line is a small outline glyph and its label, with a count after the label where it has one, in one row, none stacked on another, none cut by the strip except at the strip edges. Link schemes (a chain link) and Standards (a badge with a tick) stand next to it. Every glyph has one size and the colour of its label. The content below the strip shows the heading "Integrations" with its "Add from a site..." button, then the title "Payments" with its facilitators.',
+          expected: 'At 700 by 600 the Settings sidebar is one strip along the top of the page, scrolled sideways so that the selected line "Payments" (a card glyph, highlighted) is in view with the lines beside it: each line is a small outline glyph and its label, with a count after the label where it has one, in one row, none stacked on another, none cut by the strip except at the strip edges. Link schemes (a chain link) and Standards (a badge with a tick) stand next to it. Every glyph has one size and the colour of its label. The content below the strip shows the heading "Integrations" with its "Add from a site..." button, then the title "Payments" with its facilitators, the first of them, "Direct transfer (built in)", wearing a small grey "Web?" mark.',
           action: 'Shrank the window to 700 by 600, where the sidebar becomes a strip, and opened orivon://settings/integrations/type/payment.'
         })
       })

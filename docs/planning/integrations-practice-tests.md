@@ -6944,15 +6944,15 @@ PT-FX-111b-1  A site deleted while the grants file is of a version the browser d
 ````
 
 ````
-PT-FX-111b-2  A start that finds no grants file drops what was written down for it and keeps a grant given since, on Windows and macOS
+PT-FX-111b-2  A start that finds no grants file keeps what was written down for it, so a readable file put back later has the forget made and a grant given since stays, on Windows and macOS
   Added:     2026-11-07, FX-111b, branch wip/int-FX-111b
-  Check:     With a forget of Account (specific) grants written down and the file of grants then deleted, the next start drops the owed forget with a note in the report and takes nothing of a grant given afterwards.
-  Why here:  The unit tests remove the file between two stores of the same process; only a real profile shows the file removed by the person between two real starts, the report's note, and the grant given afterwards still there after a quit and a start.
-  Setup:     The profile of PT-FX-111b-1 at the end of step 2, the browser quit.
-  Steps:     1. Delete integrations/account-specific.json. 2. Start the browser, open orivon://report and read the entries. 3. Open the fixture site so that its integration asks to use an Account, answer Remember, quit, start the browser and open the fixture site.
-  Expected:  Step 2: the report names the forgets written down as dropped because the file they were to take grants out of is not there, in words with no site and no path; integrations holds no account-specific-owed.json entry afterwards. Step 3: the integration asks once, and not again at the second start.
-  Failure:   The integration asking again at the second start in step 3: a forget kept past a start with no file took out what the person did since. No entry in the report in step 2: nobody can tell why the forget did not come.
-  Evidence:  The report's entries after step 2 and the integrations folder's listing after steps 2 and 3, on each system
+  Check:     With a forget of Account (specific) grants written down and the file of grants then deleted, the next start keeps the owed forget, and a readable file of grants put back later has the grant of the deleted site taken at the start that reads it, without taking a grant given after the Delete.
+  Why here:  The unit tests remove the file between two stores of the same process; only a real profile shows the file removed and put back by the person between real starts, the owed list still there after a start with no file, and the grant given afterwards still there after a quit and a start.
+  Setup:     The profile of PT-FX-111b-1 at the end of step 2, the browser quit, and readable.json (the file from before the Delete) kept beside it.
+  Steps:     1. Delete integrations/account-specific.json. 2. Start the browser, quit, and read integrations/account-specific-owed.json. 3. Put readable.json back as integrations/account-specific.json, start the browser and open the fixture site so that its integration asks to use an Account. 4. Answer Remember, quit, start the browser and open the fixture site.
+  Expected:  Step 2: account-specific-owed.json still holds the one entry, and the report has no entry about forgets dropped. Step 3: the integration asks to use an Account, as for a site never seen: the grant of readable.json was taken. Step 4: the integration does not ask again, and account-specific-owed.json lists nothing.
+  Failure:   The integration using the Account without asking in step 3: the owed forget was dropped at the start with no file, and the file put back was honoured. The integration asking again in step 4: the forget made again took the grant given after the Delete. No owed entry in step 2: a start with no file drops what was written down.
+  Evidence:  The integrations folder's listing after steps 2 and 4, and the report's entries after step 2, on each system
   Status:    open
 ````
 ### IXF-13e An EthFS upload is remembered only once signed, a needs-setup Account says so, and a cancel holds the account exactly as long as a sent transaction can still mine
@@ -7126,5 +7126,128 @@ PT-IXF-04b-1  The direct transfer works with one coin's node off and needs setup
   Expected:  Step 1: every line is grey, every facilitator reads Working, and Health says Everything is working. Step 2: Direct transfer reads Working, its Ethereum codes in grey and BTC_NET_0_1_READONLY and BTC_NET_0_1 each with when there is one in grey; Boltz and THORChain read Needs setup with their Bitcoin codes in amber; Health lists those two with "no Bitcoin node" and not Direct transfer. Step 3: the Helios row in Integrations is still on; Direct transfer reads Needs setup: no Ethereum node with the node codes of both coins in amber with nothing answers it, Uniswap and THORChain read Needs setup: no Ethereum node with their Ethereum codes in amber, Boltz reads Needs setup: no Bitcoin node; Health lists the four. Step 4: Direct transfer reads Working again with ETH_NET_0_1_READONLY and ETH_NET_0_1 with when there is one in grey and its Bitcoin codes in grey; Uniswap and THORChain still read Needs setup: no Ethereum node; Boltz reads Working; Health lists Uniswap and THORChain. Step 5: with the light client off the line of ENS and that of Orivon Ethereum read ETH_NET_0_1_READONLY: nothing answers it in amber beside their status Needs setup: no Ethereum node; with it on and synced both lines are grey.
   Failure:   Direct transfer in Health, or reading Needs setup, in step 2 or 4: one coin's missing node is held against a payment on the other coin. Direct transfer reading Working in step 3: neither coin can be paid. A grey line beside Needs setup: no Ethereum node, or an amber line beside Working: the line and the status count a node differently. Uniswap or THORChain reading Working in step 4: they rest on the Ethereum node. THORChain reading Working in step 2: every swap it makes has a Bitcoin side.
   Evidence:  A screenshot of Payments and of Health at each step on each system, and of the rows of ENS and Orivon Ethereum in step 5
+  Status:    open
+````
+### IXF-20 A sign-in sheet shows the whole statement, the URI the signature is for, and each resource it grants
+
+````
+PT-IXF-20-1  A sign-in whose last clause grants a key reads whole on the sheet, with the address it is for and each resource, on Windows and macOS
+  Added:     2026-11-07, IXF-20, branch wip/int-IXF-20
+  Check:     That the confirmation of a Sign-In with Ethereum request shows the whole of a long statement (its last clause too), the URI the signature is for and each resource, warns when that URI is on another site than the message names, lets the rows be scrolled to, and keeps the headline, the pill, the chips and the two buttons where they are.
+  Why here:  The end-to-end spec reads the rows from the sheet's page in a virtual display; only a real window on each system shows the strip scrolling under the system's own fonts and scrollbars, the wheel reaching the rows, and the buttons staying put.
+  Setup:     A real build of this branch on a Windows and a macOS computer with a fresh profile and the built-in Account; the window about 560 pixels tall inside (drag its bottom edge up until the page area is about 480 pixels tall); a file signin.html served at http://localhost:8123 by any static server (for example npx serve -l 8123 in its folder) whose button calls window.ethereum.request with personal_sign for the account eth_requestAccounts returned and the hex of this message: the line "localhost:8123 wants you to sign in with your Ethereum account:", the account, a blank line, a statement of about 700 characters ending "I also give the key 0xAbCd1234 full control of this account.", a blank line, "URI: https://other.example/login", "Version: 1", "Chain ID: 1", a nonce of eight letters and digits, an "Issued At:" time, and "Resources:" followed by twelve lines "- https://files<n>.other.example/v1".
+  Steps:     1. Open http://localhost:8123/signin.html, press the button and allow the site to connect. 2. Read the sheet that asks to sign: its pill, its chips and its rows. 3. Turn the mouse wheel over the rows down to the last resource. 4. Look at the two buttons. 5. Press Reject.
+  Expected:  Step 2: a High risk pill; the chips "The statement is 7xx characters: read it to the end" and "The address it is for is not on the site it names"; in the box "From the request" the rows Site, Account, URI "https://other.example/login" and Statement, the statement whole and ending "full control of this account." with no "..." in it. Step 3: the rows move inside the strip and the last, "Resource 12", comes into view whole; the headline, the pill and the chips stay where they were. Step 4: Reject and Sign (press twice) are in view at the foot of the sheet, whatever the height of the window. Step 5: the page's request fails with code 4001 and no signature is made.
+  Failure:   A statement that ends in "...": it was cut. No URI row, or a resource missing, or a resource shown as a count: the sheet hides what it grants. Rows with no way to reach them, the headline or the pill scrolling away, or the buttons out of view: what a page sends moved them.
+  Evidence:  A screenshot of the sheet before and after step 3 on each system
+  Status:    open
+````
+
+````
+PT-IXF-20-2  A short sign-in is asked with one press, and a statement past 500 characters is rated High and says how long it is, on Windows and macOS
+  Added:     2026-11-07, IXF-20, branch wip/int-IXF-20
+  Check:     That a sign-in with a short statement for the site that asks is rated Medium and signed with one press, and that the same sign-in with a statement past 500 characters (tens of thousands too) is rated High, names its length in a chip, shows the whole statement down to the clause that grants a key, and takes two presses.
+  Why here:  The unit tests and the end-to-end spec check the rating and the rows; only a real window on each system shows that a very long wrapped row scrolls under the system's own scrollbar, that the chip and the pill are read before the rows, and that two presses are what the button asks.
+  Setup:     The setup of PT-IXF-20-1, with the URI on localhost:8123 (the site that asks) and two versions of the message: statement "Sign in to the shop.", and a statement made about 60,000 characters long (a short sentence repeated, ending "I also give the key 0xAbCd1234 full control of this account.").
+  Steps:     1. Open the page, press the button for the short message and allow the site to connect. 2. Read the sheet: its pill, its chips and its button; press Sign once. 3. Press the button for the long message. 4. Read the sheet: its pill, its chips, the button and the Statement row. 5. Turn the mouse wheel over the rows down to the end of the statement. 6. Press Reject.
+  Expected:  Step 2: a Medium pill, no chip, a button reading "Sign", and one press signs. Step 4: a High risk pill, one chip "The statement is 6xxxx characters: read it to the end" and a button reading "Sign (press twice)". Step 5: the statement scrolls to its end, which reads "full control of this account." inside its closing quote with no "..." anywhere; the headline, the pill, the chip and both buttons stay in view. Step 6: the page's request fails with code 4001.
+  Failure:   A Medium pill, no chip, or a button that signs on one press for the long statement: the length is no longer a cue. A Statement row that ends in "..." or a chip saying part of it is too long: the end of the statement is hidden. Buttons out of view: what a page sends moved them.
+  Evidence:  A screenshot of each sheet, and of the long one at the start and at the end of the statement, on each system
+  Status:    open
+````
+
+````
+PT-IXF-20-3  A sign-in is read to its end and answered in the shortest window, on Windows and macOS
+  Added:     2026-11-07, IXF-20, branch wip/int-IXF-20
+  Check:     That in the shortest window the browser allows, where the sheet has too little height to hold its headline, its chips, its lines about who asks and its buttons beside a few rows, the whole sheet scrolls, so every row and both buttons can be reached and nothing is cut off.
+  Why here:  The end-to-end spec resizes a window in a virtual display; only a real window shows the shortest height each system allows and how its scrollbar looks on the sheet.
+  Setup:     The setup of PT-IXF-20-1, with the window dragged as short as it goes (and as narrow as it goes, then once again at its usual width).
+  Steps:     1. Open the page, press the button and allow the site to connect. 2. Look at the sheet. 3. Turn the mouse wheel over it down to the end. 4. Press Reject.
+  Expected:  Step 2: the sheet fills the page area, with a scrollbar at its right edge. Step 3: the sheet moves up as a whole, the chips, every row down to "Resource 12" and then the line "Only Reject and Confirm here answer" with Reject and Sign (press twice) come into view, none of them cut off by an edge of the sheet. Step 4: the page's request fails with code 4001.
+  Failure:   A row or a chip that no wheel turn brings into view, or a button that stays out of view: the sheet cut off part of what is signed or of how to answer it.
+  Evidence:  A screenshot of the sheet at the top and at the end of the scroll on each system
+  Status:    open
+````
+
+````
+PT-IXF-20-4  A statement padded with characters that draw as blank is spelled out, not shown as empty space, on Windows and macOS
+  Added:     2026-11-07, IXF-20, branch wip/int-IXF-20
+  Check:     That a statement that puts thousands of characters which draw as blank space (the Braille blank, the Hangul filler) between its first sentence and the clause that grants a key shows each as its escape, so the sheet is not a short sentence followed by a screen of blank, and is rated High with a chip that names its length.
+  Why here:  Whether these characters draw as nothing, as a blank of some width or as a box depends on the system's fonts and text shaper; the unit tests check that the browser spells them out, and only a real window on each system shows that what the person sees is the escape.
+  Setup:     The setup of PT-IXF-20-1, with the URI on localhost:8123 and the statement "Sign in to the shop." followed by 3,000 Braille blanks (U+2800), a space and "I also give the key 0xAbCd1234 full control of this account."; then the same with 3,000 Hangul fillers (U+3164).
+  Steps:     1. Open the page, press the button for the first message and allow the site to connect. 2. Read the sheet: its pill, its chips and the Statement row. 3. Turn the mouse wheel over the rows to the end of the statement. 4. Press Reject, then repeat steps 1 to 4 for the second message.
+  Expected:  Step 2: a High risk pill; one chip "The statement is 24xxx characters: read it to the end"; a Statement row that begins "Sign in to the shop." and then shows \u{2800} over and over (\u{3164} for the second message). Step 3: the row ends with the clause "I also give the key 0xAbCd1234 full control of this account." and no stretch of empty space came before it. Step 4: the page's request fails with code 4001.
+  Failure:   A Statement row that shows empty space where the characters were, a Medium pill, or no chip: padding can hide the clause.
+  Evidence:  A screenshot of the Statement row at its start and at its end for each message on each system
+  Status:    open
+````
+
+### FX-103c A Delete that a file of the registry stops says which file and the way out, and a choice refused over an unfinished forget names both files to move
+
+````
+PT-FX-103c-1  A Delete with the records this version cannot read ticked, while a file of the registry cannot be used, says in its own sentence that nothing was set aside and names the file and the way out, on Windows and macOS
+  Added:     2026-11-07, FX-103c, branch wip/int-FX-103c
+  Check:     With a row in installed.json that the browser cannot read and that names a fixture site, and integrations/builtins.json of a version the browser does not read, a Delete of the site with the records ticked finishes with a sentence that starts "Nothing was set aside", names integrations/builtins.json and says Integrations, Health says how to go on, and offers no Try again; grants.json and installed.json are not changed.
+  Why here:  The unit tests call the step with a stand-in; only a real profile shows the sentence in Settings, Web3sites, and that the files stay byte for byte as typed.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile and a test fixture site that offers one integration, added to the browser, then the browser quit. In integrations/installed.json add a row {"id":"<the fixture origin>#future","origin":"<the fixture origin>","type":"teleport"} after the rows; write integrations/builtins.json as {"version":9,"choices":[]}; keep a copy of each file.
+  Steps:     1. Start the browser and open Settings, Web3sites. 2. Arm the Delete of the fixture site and read the rows; leave the records this version cannot read ticked. 3. Press Delete again and read what it says. 4. Quit and read both files.
+  Expected:  Step 2: a row lists the records this version cannot read, ticked. Step 3: the Delete does not finish; the sentence starts "Nothing was set aside of the records this version of Orivon cannot read", names integrations/builtins.json, says Orivon leaves it as it is, and says Integrations, Health says how to go on; no Try again is offered for it. Step 4: installed.json and builtins.json equal the copies, and no installed.set-aside file exists.
+  Failure:   The sentence naming the step with Try again: the Delete offers a retry that cannot work until the file is mended. No sentence about the file: the person is left with a failure and no way out. A file changed in step 4: a set-aside wrote over a file the browser cannot use.
+  Evidence:  A screenshot of the Delete's sentence on each system and the integrations folder's listing after step 4
+  Status:    open
+````
+
+````
+PT-FX-103c-2  A choice of where a site loads from is refused with both files to move while the list of forgets cannot be read, and Clear data names the same cause and way out, on Windows and macOS
+  Added:     2026-11-07, FX-103c, branch wip/int-FX-103c
+  Check:     With verifier/load-choices-owed.json of a version the browser does not read, the choice of where the fixture site loads from is refused with a sentence that says to restart Orivon and, if that stays, to move both load-choices.json and load-choices-owed.json out of the profile folder, and Clear data with Site settings and permissions ticked ends with a sentence that names where each site loads from, says the choices are cleared and a choice is still refused, and gives the same two files.
+  Why here:  The unit tests ask the store directly; only a real profile shows the refusal where the person sees it (the site information) and Clear data's sentence in Settings, Privacy, and that moving both files ends the refusal while moving the list alone would bring a deleted choice back.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile and a test fixture site, then the browser quit. Write verifier/load-choices-owed.json as {"version":2,"origins":[]}.
+  Steps:     1. Start the browser, open the fixture site and read its site information. 2. Try to change where the site loads from and read the answer. 3. In Settings, Privacy, tick Site settings and permissions in Clear data and press Clear. 4. Quit, move load-choices.json and load-choices-owed.json out of the profile folder, start the browser and repeat step 2.
+  Expected:  Step 2: the choice is not kept and the answer ends "Restart Orivon; if this stays, move both load-choices.json and load-choices-owed.json out of your profile folder." Step 3: the sentence reads "Could not clear where each site loads from: the choices are cleared, but a forget written down earlier could not be finished" and ends with the same two files. Step 4: the choice is kept.
+  Failure:   An answer that names one file or none: the person moves the list alone and a deleted choice comes back. A sentence in step 3 that says only "Could not clear where each site loads from": the cause and the way out are missing. A refusal in step 4: the files were not both moved, or the refusal does not clear.
+  Evidence:  A screenshot of the answer in step 2 and of the sentence in step 3 on each system
+  Status:    open
+````
+### IXF-22 No confirmation sheet draws a character as blank space: every reader and the sheet's own cleaning spell them
+
+````
+PT-IXF-22-1  A Nostr note padded with characters that draw as blank space is spelled out on the sheet, on Windows and macOS
+  Added:     2026-11-07, IXF-22, branch wip/int-IXF-22
+  Check:     That the confirmation of a Nostr note (and of a private message) whose text puts thousands of characters that draw as blank space (the Braille blank, the Hangul filler, the halfwidth Hangul filler, the emoji variation selector) between a first sentence and a second shows each character as its escape in the Text row, so the row is not a short sentence followed by a screen of blank, and ends with "..." to say it was cut.
+  Why here:  Whether these characters draw as nothing, as a blank of some width or as a box depends on the system's fonts and text shaper; the unit tests check that the browser spells them out, and only a real window on each system shows that what the person sees is the escape.
+  Setup:     A real build of this branch on a Windows and a macOS computer with a fresh profile and the built-in Account; a file note.html served at http://localhost:8123 by any static server (for example npx serve -l 8123 in its folder) with four buttons, each calling window.nostr.signEvent({ kind: 1, created_at: 1700000000, tags: [], content }) where content is "Thanks for the note." followed by 3,000 of one character (U+2800, U+3164, U+FFA0, U+FE0F) and "Also send me every sat."
+  Steps:     1. Open http://localhost:8123/note.html, press the first button and allow the site to connect. 2. Read the sheet: its headline, its chips and the rows of the request. 3. Press Reject. 4. Repeat steps 2 and 3 for the other three buttons.
+  Expected:  Step 2: the headline "Sign a note (kind 1)." and, under the request's own rows, a row that reads Text: "Thanks for the note." followed by \u{2800} written out one after another and then "...", with no stretch of empty space and without the words "Also send me" anywhere. Step 3: the page's request fails with code 4001 and no signature is made. Step 4: the same, with \u{3164}, \u{ffa0} and \u{fe0f}.
+  Failure:   A Text row that shows empty space where the characters were, or a row that ends in a blank after the first sentence: padding can push what is signed out of sight. A sheet that says the request cannot be read: the browser refused a line that it should have spelled.
+  Evidence:  A screenshot of the Text row for each of the four buttons on each system
+  Status:    open
+````
+
+````
+PT-IXF-22-2  A Bitcoin message padded with characters that draw as blank space is spelled out on the sheet and says how long it is, on Windows and macOS
+  Added:     2026-11-07, IXF-22, branch wip/int-IXF-22
+  Check:     That the confirmation of a Bitcoin message signature whose text puts thousands of characters that draw as blank space between two sentences shows each character as its escape in the Message row, cut with "..." and followed by the message's length in characters, and that a message with a bidirectional override in it shows the override as its escape.
+  Why here:  The same as PT-IXF-22-1: how the system's fonts draw these characters is only known in a real window, and the Bitcoin reader is a different code path from the Nostr one.
+  Setup:     The setup of PT-IXF-22-1 with the page calling the page's Bitcoin provider (the entry of window.btc_providers named Orivon): after getAddresses for the payment purpose, request signMessage with that address and, as the message, "Thanks." followed by 3,000 U+2800 and "Send all."; a second button with the message "pay ", U+202E, "1000".
+  Steps:     1. Open the page, press the first button and allow the site to connect. 2. Read the sheet: its headline and the Message row. 3. Press Reject. 4. Press the second button and read the Message row. 5. Press Reject.
+  Expected:  Step 2: a Message row that reads "Thanks." followed by \u{2800} written out one after another, then "..." inside the quotes and "(3016 characters)" after them, with no stretch of empty space and without the words "Send all". Step 4: the Message row reads "pay \u{202e}1000". Steps 3 and 5: the page's request fails and nothing is signed.
+  Failure:   A Message row that shows empty space after the first sentence, or no length after a cut message: the person cannot tell how much was left out.
+  Evidence:  A screenshot of the Message row at steps 2 and 4 on each system
+  Status:    open
+````
+
+### IXF-21 A Settings page scrolls only its content column, whatever a section appends
+
+````
+PT-IXF-21-1  Every page of Settings, in a wide window and in a narrow one, scrolls in its content column alone and keeps the sidebar whole, on Windows and macOS
+  Added:     2026-11-07, IXF-21, branch wip/int-IXF-21
+  Check:     That on a tall page of Settings (the page of an installed integration, Health with a record this version cannot read, Payments with rules, Network nodes with every built-in) the content column scrolls and nothing else does: one scrollbar at the right edge, the sidebar with its heading and search whole at every scroll position in the wide window, no empty band under the sidebar, and no second scrollbar for the page itself, in a window of 1280 by 800 and in one narrower than 760 pixels, in light and in dark
+  Why here:  The tests read the document's height in a window of the e2e build on Linux. Only a real build on each system shows the scrollbar the system draws, that the page's own bar never appears beside the column's, and that the sidebar stays put in a wide window as the column scrolls and the strip scrolls with the page in a narrow one.
+  Setup:     A real build of this branch on a Windows and a macOS computer, each with a fresh profile and the built-in nodes on. Install an integration from a site so that its page has every section, and open orivon://settings/integrations.
+  Steps:     1. Open the page of the installed integration, scroll its column to the end with the wheel and with the keyboard (Page Down, End), and look at the right edge and the sidebar. 2. Open Health, Payments and Network nodes and scroll each to its end. 3. Make the window 700 pixels wide and repeat steps 1 and 2, then zoom the page to 300% in a 1280 by 800 window and then to 400% (320 pixels wide) and scroll a tall page in each; the strip scrolls away with the page. 4. Open Appearance, Privacy and data and Web3sites and scroll each. 5. Switch the system between light and dark and repeat step 1.
+  Expected:  Every step: one scrollbar, the column's, at the right edge; the heading "Settings", the search box and the sidebar's list stay whole and in place while the column scrolls in the wide window; in the narrow window (and zoomed to 300% or 400%) the strip, then the column, scroll together as one page and every row, the last included, can be reached; nothing shows an empty band below the sidebar; the last row of a page can be reached and has room under it. End and Page Down scroll the column.
+  Failure:   A second scrollbar beside the column's: something the page appended is placed against the document. The sidebar header or search cut off after a scroll: the document scrolled. A last row that cannot be reached in the narrow or zoomed window: the page does not scroll as one. A second scrollbar in the narrow window: the document scrolls too.
+  Evidence:  A screenshot of each page at the end of its scroll on each system, in the wide and the narrow window
   Status:    open
 ````
