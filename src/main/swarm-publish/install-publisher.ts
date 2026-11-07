@@ -19,11 +19,12 @@ import type { VerifierRequests } from '../verifier/verifier-requests.js'
 import { swarmPublishNode } from '../verifier/swarm-node-subsystem.js'
 import { createFeedKeys } from './feed-keys.js'
 import { createNodeApi } from './node-api.js'
-import type { PublishCall, SwarmPublisher } from './ports.js'
+import { setInstalledPublisher } from './installed.js'
+import type { InstalledPublisher } from './installed.js'
+import type { PublishCall } from './ports.js'
 import { createSwarmPublisher } from './publisher.js'
 import { SwarmPublishStats } from './stats.js'
 import { UploadJobs } from './uploads.js'
-import type { FeedKeys } from './feed-keys.js'
 import { fail } from '../../broker/errors.js'
 
 export interface PublisherInputs {
@@ -39,12 +40,6 @@ export interface PublisherInputs {
   /** A private session seals no key: a feed's key lives for the run, like the rest of the session. */
   readonly privateSession: boolean
   readonly log?: (line: string) => void
-}
-
-export interface InstalledPublisher {
-  readonly publisher: SwarmPublisher
-  readonly jobs: UploadJobs
-  readonly feeds: FeedKeys
 }
 
 /** Whether `cid` is a root `call.caller` keeps. A host that cannot say is `unavailable`, never "not kept". */
@@ -76,5 +71,7 @@ export function installSwarmPublisher ({ verifier, yes, previews, retirementsOf,
   })
   setSwarmPublishReader(() => stats.reading())
   exposeSwarmPublisherForTests({ stats, jobs, feeds })
-  return { publisher, jobs, feeds }
+  const built = { publisher, jobs, feeds }
+  setInstalledPublisher(built)
+  return built
 }
