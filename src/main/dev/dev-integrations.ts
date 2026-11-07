@@ -34,6 +34,8 @@ export interface DevIntegrationsHook {
   routing?: DevRoutingHook
   /** Switches a row off as the person's own switch does, so nothing it provides is answered from it; true when it was done. */
   switchOff: (id: string, key: string) => boolean
+  /** Switches a row on as the person's own switch does; true when it was done. */
+  switchOn: (id: string, key: string) => boolean
   /** Marks rows as Orivon turned them off, by id with the reason, as a revocation list would; replaces the earlier marks. */
   turnOff: (reasons: Readonly<Record<string, string>>) => void
 }
@@ -55,6 +57,7 @@ export function devIntegrationsHook (service: IntegrationsService): DevIntegrati
     entries: () => service.entries(),
     addWidget: (origin, widget) => service.change((entries) => addWidget(entries, { origin, widget, installedAt: Date.now() })).ok,
     switchOff: (id, key) => service.change((entries) => setState(entries, { id, key }, 'off')).ok,
+    switchOn: (id, key) => service.change((entries) => setState(entries, { id, key }, 'on')).ok,
     install: (row) => service.install(row).ok,
     turnOff: (reasons) => {
       turnedOff.clear()

@@ -7100,8 +7100,8 @@ PT-FX-103c-2  A choice of where a site loads from is refused with both files to 
   Why here:  The unit tests ask the store directly; only a real profile shows the refusal where the person sees it (the site information) and Clear data's sentence in Settings, Privacy, and that moving both files ends the refusal while moving the list alone would bring a deleted choice back.
   Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile and a test fixture site, then the browser quit. Write verifier/load-choices-owed.json as {"version":2,"origins":[]}.
   Steps:     1. Start the browser, open the fixture site and read its site information. 2. Try to change where the site loads from and read the answer. 3. In Settings, Privacy, tick Site settings and permissions in Clear data and press Clear. 4. Quit, move load-choices.json and load-choices-owed.json out of the profile folder, start the browser and repeat step 2.
-  Expected:  Step 2: the choice is not kept and the answer ends "Restart Orivon; if this stays, move both load-choices.json and load-choices-owed.json out of your profile folder." Step 3: the sentence reads "Could not clear where each site loads from: the choices are cleared, but a forget written down earlier could not be finished" and ends with the same two files. Step 4: the choice is kept.
-  Failure:   An answer that names one file or none: the person moves the list alone and a deleted choice comes back. A sentence in step 3 that says only "Could not clear where each site loads from": the cause and the way out are missing. A refusal in step 4: the files were not both moved, or the refusal does not clear.
+  Expected:  Step 2: the choice is not kept and the answer ends "Restart Orivon; if this stays, move both load-choices.json and load-choices-owed.json out of your profile folder." Step 3: the sentence reads "Cleared where each site loads from, but a forget written down earlier could not be finished, so a choice for a site may still be refused" and ends with the same two files. Step 4: the choice is kept.
+  Failure:   An answer that names one file or none: the person moves the list alone and a deleted choice comes back. A sentence in step 3 that says only that the clear failed, or that opens with "Could not clear" for choices that were cleared: the cause and the way out are missing, or the sentence contradicts itself. A refusal in step 4: the files were not both moved, or the refusal does not clear.
   Evidence:  A screenshot of the answer in step 2 and of the sentence in step 3 on each system
   Status:    open
 ````
@@ -7305,5 +7305,47 @@ PT-DN-04-1  An installed .eth resolver dragged above Orivon's ENS resolver stays
   Expected:  Step 1: Orivon's ENS resolver is first with a pin in place of a grip, the number 1, and the sentence "Asked first for .eth names, so a resolver you add cannot answer in place of the real ENS name."; the installed resolver is second with a grip and the number 2. Step 2: the row lands second again and the order does not change. Step 3: the page announces that the installed resolver stays below Orivon's ENS resolver, which is asked first, and nothing moves. Step 4: no Move to top. Step 5: no Move to top and no Move to bottom. Step 6: the sentence is whole, wrapped inside the row, and the pin and the grips share one column. Step 7: the page is the one ENS holds, not one the installed resolver says.
   Failure:   The installed resolver above Orivon's ENS resolver at any point. A grip on the ENS row. A sentence that ends in "..." or leaves its row. An entry that moves the ENS row. A name ENS holds opened from the installed resolver.
   Evidence:  A screenshot of the list in step 1 and in step 6 on each system, and a recording of step 2
+  Status:    open
+````
+### FX-103d The choices' owed lists survive a start that finds no file
+
+````
+PT-FX-103d-1  A forget of where a site loads from, written down while its file cannot be used, is made at the start that reads a file put back, even when a start in between found no file, on Windows and macOS
+  Added:     2026-11-07, FX-103d, branch wip/int-FX-103d
+  Check:     With the file of the load choices of a version the browser does not read, a Delete of the fixture site is written down in verifier/load-choices-owed.json; a start that finds the file deleted keeps that list, and a readable file put back after it has the site's choice taken at the start that reads it, while a choice made in a run that found no file stays.
+  Why here:  The unit tests remove and restore the file between two stores of the same process; only a real profile shows the person deleting and putting back a real file between real starts, and the owed list still there after a start with no file.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile and a test fixture site; in the site information its source was chosen to be the one that is not the default; the browser quit. Keep a copy of verifier/load-choices.json as readable.json, then replace the file by {"version": 9, "sites": {}}.
+  Steps:     1. Start the browser, delete the fixture site in Settings, Web3sites, with the two presses, and quit. 2. Delete verifier/load-choices.json, start the browser, quit, and read verifier/load-choices-owed.json. 3. Put readable.json back as verifier/load-choices.json, start the browser and read the fixture site's information.
+  Expected:  Step 1: the Delete finishes with a sentence that says the forget is written down. Step 2: load-choices-owed.json still lists the site. Step 3: the site loads from the default source, and load-choices-owed.json lists nothing.
+  Failure:   The chosen source back in step 3: the owed list was dropped at the start that found no file, and the file put back was honoured. No entry in step 2: a start with no file drops what was written down.
+  Evidence:  The verifier folder's listing after steps 2 and 3, and a screenshot of the site information in step 3, on each system
+  Status:    open
+````
+### LP-05 An installed integration's progress line reaches its step on the loading screen
+
+````
+PT-LP-05-1  A real installed data-gathering integration's line is on the loading screen, under its own row name, during a slow load, on Windows and macOS
+  Added:     2026-11-06, LP-05, branch wip/int-LP-05
+  Check:     That the line a real installed data source says while it loads a site (chunks read, bytes checked) appears under the name of its row on the loading screen, changes about as often as the source says something, reads as plain text that fits, and is never mistaken for the browser's own words.
+  Why here:  The end-to-end spec drives a fixture source whose lines come at set moments from loopback; only a real source on a real network shows the pace of real lines, whether the screen stays calm under them, how a long or odd line from a real source looks beside the browser's wording, and that the row name the person knows is the one the line sits under.
+  Setup:     A real build of this branch on a Windows and a macOS computer, each with a fresh profile and internet reachable. A data-gathering integration installed with Add to browser that calls `context.progress` while it mounts (a published source for Arweave or torrent records is the usual one), set to On in Integrations under Loading for its record type with no other row of that type before it. A name whose record that source loads and that takes a few seconds or more (a site of many files, or a source on a slow connection). The light theme, then the dark theme.
+  Steps:     1. Open the name and read the loading screen from the first second. 2. Read the step's name and its line every few seconds until the page shows. 3. With a screen reader on, open the name again and listen while it loads. 4. Switch the system theme and repeat step 1. 5. Narrow the window to 600 pixels and repeat step 1.
+  Expected:  Step 1: the screen names the source by its row name, with a line under it that the source wrote, and the line changes as the load goes. Step 2: no line is longer than one line of text, nothing flickers, and when the source gives a fraction the bar under the step follows it. Step 3: the screen reader says the stage and the step once, and does not read every new line. Step 4: the same, readable in both themes. Step 5: the line wraps or is cut by the column and nothing scrolls sideways.
+  Failure:   A line shown with no row name, or under another step: the line was attributed wrongly. A line that looks like the browser's own warning or question: the source's words are not set apart from the browser's. A screen reader that reads every line: the live region follows the line and not the step. A line that stays after the page shows: the step was not closed.
+  Evidence:  A screenshot of steps 1 and 2 in each theme on each system, and the source's row name
+  Status:    open
+````
+### DN-02 Orivon maps every installed resolver's namespaces and a curated known list at launch, so adding one needs no restart
+
+````
+PT-DN-02-1  A resolver for a known namespace is installed while the browser runs, and a name under the namespace opens with no restart, on Windows and macOS
+  Added:     2026-11-07, DN-02, branch wip/int-DN-02
+  Check:     That in an ordinary build a resolver Web3site for .orv, installed while the browser runs, is added with no restart offered, and that a name under .orv answers "Nothing here" before the install, opens from what the resolver says after it, answers "Nothing here" when the row is switched off, opens when it is switched on, and answers "Nothing here" when the row is removed, all in one run of the browser
+  Why here:  The end-to-end spec names the namespace through a test-only variable that an ordinary build does not carry. Only a build with no such variable shows that the release's own list maps .orv before any resolver exists, and only a real Windows and macOS system shows that those names never go to the system's DNS or a system proxy in between.
+  Setup:     An ordinary build of this branch on a Windows and a macOS computer, each with a fresh profile and no system proxy, and a Web3site whose resolver serves a name under .orv from a name the build reaches (the one in test/apps/integrations/fixturens-resolver/ with its namespace set to .orv, or the Orivon ID site's resolver once it is published)
+  Steps:     1. Start the browser and open a name under .orv. 2. Add the resolver Web3site from Settings, Integrations, "Add from a site...", and answer the question that lists it. 3. Open the name again. 4. In Integrations, switch the resolver's row off and open the name again. 5. Switch it on and open the name again. 6. Remove the resolver and open the name again. 7. Open a name under a namespace nobody maps, such as .nothingmapped, and read the page.
+  Expected:  Step 1: the page reads "Nothing here" and says no resolver handles the name, over a certificate the browser accepts. Step 2: the row is added and no question about restarting the browser is asked. Step 3: the page the resolver names opens. Step 4: "Nothing here". Step 5: the page opens again. Step 6: "Nothing here". Step 7: the browser asks the system's DNS as for any name, so it fails to resolve as usual.
+  Failure:   A restart question at step 2. A name that fails to resolve, or a certificate warning, at step 1 or 6: the namespace was not taken from DNS. A name that still opens at step 4 or 6, or "Nothing here" at step 3 or 5: the registry change did not reach the verifier.
+  Evidence:  A screenshot of the page at steps 1, 3, 4 and 6 on each system, and the log's line "namespaces routed at launch" after step 1
   Status:    open
 ````

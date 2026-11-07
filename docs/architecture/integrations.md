@@ -437,7 +437,8 @@ Each entry point refuses a private window before it reads an address, with the i
 
 A `name-resolution` integration claims namespaces, each a dot and a label (`.sol`), and answers `NAMES_0_1` for the names
 under them. Chromium maps the names a protocol serves to the verifier once, when the browser starts
-(`--host-resolver-rules`), so a namespace opens from the start after its resolver was added and not before.
+(`--host-resolver-rules`). A resolver added for a namespace that was mapped at that start works at once, and so do its
+reordering, its switch and its removal; a resolver added for any other namespace opens it from the next start.
 
 **What a resolver may claim.** The install checks refuse each namespace that is reserved: the special-use names (`.localhost`,
 `.local`, `.test`, `.onion` and the rest of RFC 6761, 6762, 7686 and 8375), the names networks use inside themselves (`.lan`,
@@ -459,40 +460,51 @@ cannot answer in place of the real ENS name.' beside it, and no menu entry that 
 of the group lands just below it, and a request to move ENS's row anywhere but first is refused (`pinnedFirstId`, `move`). A group
 read from a file that holds it lower is drawn with it first.
 
-**At launch.** Before Electron is ready, the browser reads the namespaces of the profile's installed resolver rows
-(`readInstalledNamespacesBeforeReady`). The file is a person's, and its value ends up in a command-line switch where one stray
-`EXCLUDE` clause would unmap every host, so each row is read again: a row that is off or belongs to a stopped integration (its record in `grants.json`), that the revocation list in force names,
-or whose namespace is reserved or not routable is left out on its own, never the list (`routableResolverRow`, the one check the live
-claim below uses too). What is left is mapped once into the
-address table (`ProtocolAddresses.mapNamespaces`), and `--host-resolver-rules` is composed from the table's routed suffixes: the
-developer names first, then every routed suffix to the verifier's loopback port, `.localhost` to IPv4, and last the rules the
-command line already carried. The omnibox, the partition stamp, the certificate check and the names the verifier serves all read
-the table, so a mapped namespace is treated as `.eth` is. A second `mapNamespaces` is refused: Chromium reads the rules once, so a
-namespace added while the browser runs is not mapped, whatever else happens. The table also keeps the namespaces the installed
-resolvers claim now (`claimNamespaces`, again at every change of the registry): a claimed namespace that was not mapped is pending
-and opens at the next start, and the certificate check accepts for a host under it, as for a mapped host, only this run's
-certificate (`claimedByVerifier`, which ignores one trailing dot, since Chromium does not map that spelling). Nothing is looked up for
-such a name meanwhile: the pending-name guard cancels every http, https, ws and wss request for a host under it, with or without the
-root dot, before the cache, the pool and the certificate check are consulted, on every session (`src/main/route/pending-namespace-guard.ts`), so a
-verdict Chromium cached for the host before the claim, which Electron cannot forget, is never used for one; the tab says to restart, in the
-words of the install's question; the loopback front refuses the host to a tunnel; and the verifier host claims the namespaces main sends it,
-so its URL fence refuses them too. A connection already open when a claim is made is not ended. A private window starts with the
-copies of the integrations allowed in it already in its folder and reads them the same way; one it adds to its own folder after it
-started is mapped from its next start.
+**At launch.** Before Electron is ready, the browser maps the namespaces of three sources, once, into the address table
+(`ProtocolAddresses.mapNamespaces`): the release's known list (`src/protocols/known-namespaces.ts`, `.orv` the one entry, the
+namespace of the Orivon ID site's resolver), the one a test build names (`ORIVON_TEST_KNOWN_NAMESPACES`, absent from an ordinary
+build), and the profile's installed resolver rows (`readInstalledNamespacesBeforeReady`) in any state, off included. A namespace
+is listed when an integration Orivon's own catalogue offers serves it; each entry is neither reserved nor a top-level domain
+ICANN delegates, and fits the namespace grammar, which a unit test checks over every entry. The installed file is a person's, and
+its value ends up in a command-line switch where one stray `EXCLUDE` clause would unmap every host, so each row is read again: a row that
+the revocation list in force names, or whose namespace is reserved or not routable, is left out on its own, never the list
+(`routableResolverRow`, the one check the live claim below uses too). A row that is off is mapped, because Chromium reads the
+rules once: switching it on later works at once only if its namespace was mapped while it was off. A row of a stopped integration
+(the person has yet to accept its new publisher) reads as off and is mapped like any off row: it answers nothing, so a name under its
+namespace is answered 'Nothing here' and never goes to DNS. So a namespace is taken from
+DNS for the whole run when it is on the known list or a resolver is installed for it, and goes back to DNS at the first start
+after its last row is removed or revoked.
+`--host-resolver-rules` is composed from the table's routed suffixes: the developer names first, then every routed suffix to the
+verifier's loopback port, `.localhost` to IPv4, and last the rules the command line already carried. The omnibox, the partition
+stamp, the certificate check and the names the verifier serves all read the table, so a mapped namespace is treated as `.eth` is.
+A second `mapNamespaces` is refused: Chromium reads the rules once, so a namespace outside the map is not mapped while the browser
+runs, whatever else happens. The table also keeps the namespaces the installed resolvers claim now (`claimNamespaces`, again at
+every change of the registry): a claimed namespace that was not mapped is pending and opens at the next start, and the
+certificate check accepts for a host under it, as for a mapped host, only this run's certificate (`claimedByVerifier`, which ignores
+one trailing dot, since Chromium does not map that spelling). Nothing is looked up for a pending name
+meanwhile: the pending-name guard cancels every http, https, ws and wss request for a host under it, with or without the root dot,
+before the cache, the pool and the certificate check are consulted, on every session (`src/main/route/pending-namespace-guard.ts`), so a
+verdict Chromium cached for the host before the claim, which Electron cannot forget, is never used for one; the tab says to restart, in
+the words of the install's question; the loopback front refuses the host to a tunnel; and the verifier host claims the namespaces main
+sends it, so its URL fence refuses them too. A connection already open when a claim is made is not ended. A host under a mapped
+namespace has no cached verdict to guard against, since Chromium has sent it to the verifier since the start. A private
+window starts with the copies of the integrations allowed in it already in its folder and reads them the same way; one it adds to
+its own folder after it started is mapped from its next start.
 
 **In the verifier host.** `HostConfig.namespaces` carries the list main mapped, the host reads each entry again, and every
 protocol registry it makes (the direct one and each tunnel's) adds the `installed-names` protocol built from it, so main and the
 host name the same hosts. The protocol has no resolver of its own: a name under a namespace nothing resolves answers 'Nothing
 here'.
 
-**After an install.** A resolver added for a namespace this run does not route draws a second question after the rows are
-written: 'Restart Orivon to open .sol names.' with Later and Restart now. The rows are kept whatever the answer. Restart now
+**After an install.** A resolver added for a namespace outside the launch map draws a second question after the rows are
+written: 'Restart Orivon to open .sol names.' with Later and Restart now. A resolver for a namespace in the map draws none: its
+names are answered by it from the moment its row is written. The rows are kept whatever the answer. Restart now
 starts the browser again with the switches it started with (the profile, the data directory) and without the addresses and files
 it was started with, and closes this run the way a quit does, so the stores flush. A private window adds no integrations and so
 asks nothing.
 
-**After a removal.** The row, the record and the grants go at once. The namespace stays mapped to the verifier until the next
-start, and a name under it answers 'Nothing here'.
+**After a removal.** The row, the record and the grants go at once, and a name under the namespace answers 'Nothing here'
+unless another resolver is on for it. The namespace stays mapped to the verifier until the next start.
 
 ## The page
 

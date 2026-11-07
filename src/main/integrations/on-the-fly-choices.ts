@@ -175,8 +175,8 @@ export function createOnTheFlyChoices (filePath: string | null, logTo: Log = (me
     blocked = mustLeave(read) || isStoredFileBlocked(filePath)
     if (read.kind !== 'read') {
       noteStore(WORDS, read, 0, CHOICES_FILE)
-      // The store starts empty (no file, or bytes that are not JSON, copied): what the forgets owed were to take out is not there, and a choice made from now on is not theirs to take back.
-      const dropped = blocked ? 0 : debts.clear()
+      // Bytes that are not JSON, copied, start the store over: what the forgets owed were to take out is gone, and a choice made from now on is not theirs to take back. A file that is not there keeps them for a file put back; `unfinishedFor` makes them again before a choice for their site is kept.
+      const dropped = blocked || read.kind === 'absent' ? 0 : debts.clear()
       if (dropped > 0) log(`${String(dropped)} forgets owed to the integrations chosen to run on the fly are dropped: the file they were to take choices out of is not there to read`)
       return
     }

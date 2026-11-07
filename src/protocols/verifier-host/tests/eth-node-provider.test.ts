@@ -14,7 +14,8 @@ function asking (answer: (call: NodeCall, signal: AbortSignal | undefined) => un
     asked,
     asker: {
       ask: async (call, signal) => { asked.push(call); return await Promise.resolve(answer(call, signal)) },
-      reply: () => {}
+      reply: () => {},
+      progress: () => {}
     }
   }
 }

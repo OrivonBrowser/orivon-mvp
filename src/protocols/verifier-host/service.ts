@@ -128,6 +128,8 @@ export interface RunningHost {
   codeReply: (reply: Extract<ToHost, { type: 'code-reply' }>) => void
   /** Main's answer to a call to a source that runs as a page. */
   gatherReply: (message: Extract<ToHost, { type: 'gather-reply' }>) => void
+  /** A line an installed integration says of a call the host made to it (a name resolver, a source that runs as a page), for the step the host listed for that call. */
+  callProgress: (message: Extract<ToHost, { type: 'call-progress' }>) => void
   /** Main's answer to a test network's light client asking for a checkpoint. */
   checkpointGiven: (message: Extract<ToHost, { type: 'checkpoint-given' }>) => void
 }
@@ -265,6 +267,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
     node: (notice) => { nodes.notice(notice) },
     ipfsLookup: (allowed) => { controls.lookupService = allowed },
     gatherReply: (message) => { stores.gather.reply(message) },
+    callProgress: (message) => { ethNodes.asker.progress(message); stores.gather.progress(message) },
     checkpointGiven: (message) => { checkpointAsker.reply(message) },
     loadOrder: (next) => {
       order = next

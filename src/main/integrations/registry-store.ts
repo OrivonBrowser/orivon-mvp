@@ -14,10 +14,8 @@ import type { RevocationList } from '../../integrations/revocations.js'
 import { revocationReasonOf } from '../../integrations/revoked-rows.js'
 import { installedNamesDescriptor } from '../../protocols/installed-names.js'
 import type { BlockedFile } from './blocked-lists.js'
-import { readStoredGrants } from './grant-store.js'
 import { MAX_ROWS, parseBuiltInChoices, parseHandBack, parseInstalledEntries, rowKey, serializeBuiltInChoices } from './entry-codec.js'
 import type { BuiltInChoice, GroupRef, UnreadHold } from './entry-codec.js'
-import { withStops } from './registry-assembly.js'
 import { heldBesides as heldBesidesIn, keptSitesOf, namesSite } from './kept-grants.js'
 import type { KeptNaming, KeptSite } from './kept-grants.js'
 import { asGrants, copyRowsAside } from './kept-rows.js'
@@ -82,7 +80,7 @@ export const readInstalledEntries = (userData: string, log: Log = () => {}): rea
 /** Why Orivon turned a row off, or undefined when the revocation list in force does not name it (`IntegrationsService.revocationOf`). */
 export type RevocationOf = (entry: IntegrationEntry) => string | undefined
 
-/** Whether an installed resolver row's namespace may be mapped or claimed. `why` is set when the row was refused for a reason worth telling; a row this does not concern has none. */
+/** Whether an installed resolver row's namespace may be mapped or claimed, whatever state the row is in. `why` is set when the row was refused for a reason worth telling; a row this does not concern has none. */
 export type ResolverRowVerdict =
   | { readonly routable: true }
   | { readonly routable: false, readonly why?: string }
@@ -90,12 +88,13 @@ export type ResolverRowVerdict =
 /**
  * The one check an installed resolver row passes before its namespace is mapped at launch or claimed while the browser
  * runs, so the two reads cannot disagree. The row is a person's file's, and its key ends up in a command-line switch where
- * one stray `EXCLUDE` clause would unmap every host: a row that is off, a built-in or not a resolver is not routed; one
- * with no publisher to check, that `revocationOf` turns off, whose namespace is reserved or one Orivon cannot route is
- * refused, each on its own.
+ * one stray `EXCLUDE` clause would unmap every host: a built-in or not a resolver is not routed; one with no publisher to
+ * check, that `revocationOf` turns off, whose namespace is reserved or one Orivon cannot route is refused, each on its own.
+ * A row that is off is routed: Chromium maps a namespace once, at launch, so a row switched on later works at once only if
+ * its namespace was mapped while it was off, and the namespace is not given back to the network by the switch.
  */
 export function routableResolverRow (entry: IntegrationEntry, revocationOf: RevocationOf): ResolverRowVerdict {
-  if (entry.type !== 'name-resolution' || entry.builtIn || entry.state === 'off') return { routable: false }
+  if (entry.type !== 'name-resolution' || entry.builtIn) return { routable: false }
   if (subjectOfEntry(entry) === undefined) return { routable: false, why: 'it has no publisher to check against the revocation list' }
   const revoked = revocationOf(entry)
   if (revoked !== undefined) return { routable: false, why: `it is revoked (${revoked})` }
@@ -112,18 +111,17 @@ export function claimedNamespacesOf (entries: readonly IntegrationEntry[], revoc
 }
 
 /**
- * The namespaces of the installed name-resolution rows that may be mapped, read straight from disk and synchronously, for
+ * The namespaces of the installed name-resolution rows that may be mapped, in any state, read straight from disk and synchronously, for
  * the one caller that must know them before Electron is ready (the verifier's host-resolver rules, whose value is a
  * command-line switch). Each row passes `routableResolverRow` against `revocations`, as the service gives it to everything
- * else: a row of a stopped integration (its record in `grants.json`) reads as off and is left out. One it refuses is left out
- * on its own, never the list, and logged. A private session reads the folder it was copied into, which holds only the rows
- * allowed in private windows, so the service's own private view leaves nothing more out.
+ * else; one it refuses is left out on its own, never the list, and logged. A row of a stopped integration reads as off in the
+ * service and is mapped here as there, since an off row is mapped. A private session reads the folder it was copied into, which
+ * holds only the rows allowed in private windows, so the service's own private view leaves nothing more out.
  */
 export function readInstalledNamespacesBeforeReady (userData: string, revocations: RevocationList, log: Log = () => {}): readonly string[] {
   const index = indexRevocations(revocations)
-  const stopped = new Set(readStoredGrants(userData, log).filter((grant) => grant.stopped !== undefined).map((grant) => grant.principal))
   const namespaces = new Set<string>()
-  for (const entry of withStops(readInstalledEntries(userData, log), stopped)) {
+  for (const entry of readInstalledEntries(userData, log)) {
     const verdict = routableResolverRow(entry, (row) => revocationReasonOf(index, row))
     if (verdict.routable) namespaces.add(entry.key)
     else if (verdict.why !== undefined) log(`[integrations] the namespace ${entry.key} of ${entry.id} was not routed at launch: ${verdict.why}`)

@@ -6,7 +6,8 @@ import { ForgetOwed } from '../../integrations/choices-owed.js'
 import { setProblemNoter } from '../../diagnostics/problem-hook.js'
 import { createAccountSpecificGrants } from '../account-specific-grant.js'
 import type { AccountSpecificGrant, AccountSpecificGrantsOptions } from '../account-specific-grant.js'
-import { ACCOUNT_SPECIFIC_OWED_FILE, entryOf, forgetOf } from '../account-specific-owed.js'
+import { SUMMARY_CHARS } from '../../diagnostics/problem-notes.js'
+import { ACCOUNT_SPECIFIC_OWED_DROPPED_NOTE, ACCOUNT_SPECIFIC_OWED_FAILED_NOTE, ACCOUNT_SPECIFIC_OWED_FILE, ACCOUNT_SPECIFIC_OWED_NOTE, ACCOUNT_SPECIFIC_OWED_UNPAID_NOTE, entryOf, forgetOf } from '../account-specific-owed.js'
 
 // A Delete, Clear data, switch or removal that meets an Account (specific) grants file this build cannot use is written down beside it and made at the first start that can.
 const SITE = 'https://token-site.eth'
@@ -60,6 +61,19 @@ function refuseWrites (file: string): () => void {
   mkdirSync(stuck)
   return () => { rmSync(stuck, { recursive: true }) }
 }
+
+describe('what the owed list tells a report', () => {
+  it('keeps every summary within what a report shows, so no clause is cut', () => {
+    for (const note of [ACCOUNT_SPECIFIC_OWED_NOTE, ACCOUNT_SPECIFIC_OWED_FAILED_NOTE, ACCOUNT_SPECIFIC_OWED_DROPPED_NOTE, ACCOUNT_SPECIFIC_OWED_UNPAID_NOTE]) expect(note.length).toBeLessThanOrEqual(SUMMARY_CHARS)
+  })
+
+  it('says in the detail of the written-down note that an older version of Orivon still finds the grants', () => {
+    const store = start(seed(NEWER), clock(1000))
+    expect(() => { store.forgetOrigin(SITE) }).toThrow(ForgetOwed)
+    expect(problems).toEqual([expect.objectContaining({ code: 'account-specific-owed', detail: expect.stringContaining('still finds them') })])
+    expect(problems[0]?.detail).toContain(ACCOUNT_SPECIFIC_OWED_FILE)
+  })
+})
 
 describe('a forget of Account (specific) grants while the file cannot be used', () => {
   it('is written down by a Delete, which throws as written down and leaves the file as it is', () => {

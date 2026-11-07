@@ -9,6 +9,8 @@ import type { TextRecordType } from '../ens/record-keys.js'
 import { RECORD_TYPES, ResolutionError, installedResolverTitle, integrationSourceName } from '../resolution/records.js'
 import type { ContentPointer, NameRecord, Provenance } from '../resolution/records.js'
 import type { NameResolver, Namespace } from '../resolution/providers.js'
+import { lineOf } from '../resolution/progress.js'
+import type { StepReport } from '../resolution/progress.js'
 import { MAX_NAME_RECORDS, MAX_NAMES_CALL_MS, NAMES_CODE, NAMES_RESOLVE_FN } from './protocol.js'
 import type { NameResolverEntry } from './protocol.js'
 import { NodeCallFailed } from './node-asker.js'
@@ -96,6 +98,17 @@ function failureWords (entry: NameResolverEntry, error: unknown): ResolutionErro
   return new ResolutionError('unavailable', error instanceof Error ? error.message : String(error))
 }
 
+/**
+ * What one of several resolvers is handed to say what it does: each line headed by its name, written here and cut with the line to one line of the screen,
+ * so a resolver cannot word a line as another's, and a line it says after the next was asked still reads as its own.
+ */
+function headedBy (name: string, report: StepReport): StepReport {
+  return (detail, fraction) => {
+    const line = lineOf(`${name}: ${typeof detail === 'string' ? detail : ''}`)
+    if (line !== undefined) report(line, fraction)
+  }
+}
+
 export function createIntegrationResolver (options: IntegrationResolverOptions): NameResolver {
   const { namespace } = options
   const mine = (): NameResolverEntry[] => options.entries().filter((entry) => entry.namespace === namespace)
@@ -105,11 +118,12 @@ export function createIntegrationResolver (options: IntegrationResolverOptions):
     get title () { const only = mine(); return only.length === 1 ? installedResolverTitle(only[0]?.name ?? '') : 'Name resolver' },
     namespaces: [namespace],
     available: () => mine().length > 0,
-    async resolve (host, signal = new AbortController().signal) {
+    async resolve (host, signal = new AbortController().signal, report) {
       if (!HOST_NAME.test(host)) throw new ResolutionError('invalid-name', 'that is not a name an installed resolver is asked about')
       const failures: ResolutionError[] = []
       let answered = false
-      for (const entry of mine()) {
+      const entries = mine()
+      for (const entry of entries) {
         signal.throwIfAborted()
         if (options.tunnelled && entry.reaches) {
           failures.push(new ResolutionError('unavailable', `${namespace} names do not open through a tunnel yet`))
@@ -117,7 +131,13 @@ export function createIntegrationResolver (options: IntegrationResolverOptions):
         }
         try {
           const deadlineMs = Math.min(MAX_NAMES_CALL_MS, options.budgetMs())
-          const reply = await options.asker.ask({ code: NAMES_CODE, fn: NAMES_RESOLVE_FN, args: [host], provider: entry.handle, onBehalfOf: `load of ${host}`, deadlineMs }, signal)
+          // With several resolvers the step says which one is asked, which replaces the last one's line, and heads what each says with its name.
+          let said = report
+          if (report !== undefined && entries.length > 1) {
+            report(lineOf(`Asking ${entry.name}`) ?? 'Asking')
+            said = headedBy(entry.name, report)
+          }
+          const reply = await options.asker.ask({ code: NAMES_CODE, fn: NAMES_RESOLVE_FN, args: [host], provider: entry.handle, onBehalfOf: `load of ${host}`, deadlineMs, ...(said === undefined ? {} : { report: said }) }, signal)
           const records = await recordsOfReply(reply, entry, options.allowLoopback)
           if (records.length > 0) return records
           answered = true

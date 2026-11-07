@@ -138,3 +138,8 @@ consent facts see the same order, so an installed integration that uses a code o
 router tells whoever `StandardsService.observe` was given which provider answered in the standard's shape and which missed its deadline,
 and counts a miss only when the call had at least a second and ended at its deadline, whether the router's timer or the provider's own won.
 
+**The sink of a load's lines is kept by the router, not on the `CallContext`.** [`standard-router.ts`](standard-router.ts) keeps it in a
+`WeakMap` keyed by the context of a call that the browser itself starts for a load (`callInternal` with no parent), and hands it to a
+provider as `ServedParties.progress`. A call that another call makes (`nested()` builds its context from scratch) has no entry, so an
+integration asked on behalf of another integration, or by a page's own `orivon.use`, is never given a way to write to the screen. The
+context is the shape every provider sees, and a field there would be a field of the contract.
