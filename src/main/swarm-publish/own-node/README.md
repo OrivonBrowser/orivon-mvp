@@ -10,7 +10,7 @@ publishes is the person's choice alone.
 | `reach.ts` | A name that is not an address of numbers is looked up, and refused if any answer is inside; through a tunnel the far end resolves it and only the spelling is judged |
 | `token.ts` | What a bearer token is made of, and the one place a token is taken out of text before it reaches a log or an error |
 | `bounded.ts` | The cap on an answer in bytes (declared and streamed) and on a request in time |
-| `node-fetch.ts` | The one `fetch` through which the node is asked: its own origin and no other, the token as the one header, no redirect followed, every answer bounded, the token out of what it throws |
+| `node-fetch.ts` | The one `fetch` through which the node is asked: its own origin and no other, the token as the one header, no redirect followed, every answer bounded, the token out of what it throws, and an answer to a request by a name judged by the address it came from (`../../standards/web-fetch/connection-watch.ts`) |
 | `bee-check.ts` | Whether what answers is a Bee node: `/health` with a version made of digits, and `/stamps` as a list, before the address is kept |
 | `read-back.ts` | What an upload or a feed manifest holds, read from the node's chunks and verified, and whether it is what was sent |
 | `store.ts` | The address and the choice, in a small file in the profile folder (none in a private session) |
@@ -28,15 +28,25 @@ publishes is the person's choice alone.
   of another node is written.
 - **A local address is not tunnelled.** A node on this computer or a home network is dialled by `createLocalRpcFetch`, which dials only such
   addresses; a name goes by the person's route, and a name that now leads inside is refused each time it is judged (every 30 seconds at most).
-  A name that is re-pointed between the judgement and the connection is a stated residual: only the node's own routes are asked, and the token goes
-  to a name only over TLS, to a certificate valid for that name.
+- **A name is judged where it connected, not only where it led.** The lookup runs before the request and the network stack looks the name up again for
+  it, so a name whose answer changes between the two (a record with no lifetime) passes the lookup and connects to this computer or a local network.
+  The session reports the address each answer came from, and `node-fetch.ts` judges it as `web-fetch` does a page's (`isPublicUnicast`): an answer
+  from any other address, or from none the browser could name, is cancelled before its body is read, the call fails in words that name the node, and
+  the name is looked up again before the next request. `Roads.connections` is how the answers are judged and which road each request leaves by: through
+  a tunnel the far end resolves the name and the front is what connected, so nothing is judged; a proxy for the address is told apart as in
+  `../../standards/web-fetch/proxy-road.ts`. A request by a name is never taken from a cache, which carries no report of an address. The report counts the
+  cancelled answers by kind (`connected-inside`, `unobserved`, `proxy`) and never an address. What stays open is the request itself: it left with the
+  token before the address was known, so a name that connects inside reaches that listener once with the token and the upload's bytes, and what is
+  closed is that nothing it answers is read or believed. The token goes to a name only over TLS, to a certificate valid for that name, which a service
+  on this computer that is not the node's cannot present.
 - **A page cannot reach it.** `../../sessions/own-node-place.ts` and `own-node-gate.ts` cancel a page's request to a node on this computer or a home
   network before it connects.
 
 **Tied to Electron?** No: roads and the lookup are handed in by `../install-publisher.ts`, the only file that imports `electron`.
 
 **What it depends on.** `../../../protocols/verifier-host/` (the address, mask and fence helpers), `../../../protocols/swarm/` (chunk verification
-and the manifest reader), `../node-api.ts`, `../../standards/model-providers/credential-vault.ts`.
+and the manifest reader), `../node-api.ts`, `../../standards/model-providers/credential-vault.ts`, and the judging of a response by the address it came
+from in `../../standards/web-fetch/connection-watch.ts` and `proxy-road.ts`.
 
 **What it must never import.** `electron`; anything that opens a connection of its own.
 
