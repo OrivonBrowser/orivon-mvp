@@ -8,9 +8,9 @@ import { isTermination } from '../wasi/termination.js'
 import { glueRefusal } from '../wasi-p2/glue-check.js'
 import { componentImports } from '../wasi-p2/imports.js'
 import { InputStream, OutputStream } from '../wasi-p2/io.js'
-import { BACKGROUND_EXPORT, REACTOR_EXPORT, REACTOR_IMPORT, callExport, instantiateReactor, unmarkedAsyncImports } from '../wasi-p2/run.js'
+import { BACKGROUND_EXPORT, PROGRESS_IMPORT, REACTOR_EXPORT, REACTOR_IMPORT, callExport, instantiateReactor, unmarkedAsyncImports } from '../wasi-p2/run.js'
 import type { Instantiate } from '../wasi-p2/run.js'
-import { isComponentFailure } from './integration-component-protocol.js'
+import { PROGRESS_TEXT_LENGTH, isComponentFailure } from './integration-component-protocol.js'
 import { linkLibraries } from './integration-libraries.js'
 import type { ComponentCall, ComponentFailure, ComponentOutcome, ComponentStart, FromComponent, NetValue, ToComponent } from './integration-component-protocol.js'
 import type { WitValue } from './integration-value.js'
@@ -47,7 +47,7 @@ export function failureOf (error: unknown): ComponentFailure {
   return isComponentFailure(payload) ? payload : 'unavailable'
 }
 
-async function prepare (start: ComponentStart, deps: IntegrationComponentDeps, uses: (call: ComponentUsesCall) => Promise<ComponentOutcome>, net: NetCall): Promise<Record<string, unknown>> {
+async function prepare (start: ComponentStart, deps: IntegrationComponentDeps, uses: (call: ComponentUsesCall) => Promise<ComponentOutcome>, net: NetCall, parent: IntegrationParent): Promise<Record<string, unknown>> {
   const text = await deps.fetchText(start.glue)
   const sockets = start.egress || start.offline === true
   const refusal = glueRefusal(text, { egress: sockets })
@@ -73,6 +73,18 @@ async function prepare (start: ComponentStart, deps: IntegrationComponentDeps, u
         const outcome = await uses({ code, function: fn, args, serving: serving === undefined ? undefined : Number(serving) })
         if (outcome.ok) return outcome.value
         throw Object.assign(new Error(outcome.failure), { payload: outcome.failure })
+      }
+    },
+    [PROGRESS_IMPORT]: {
+      // Answers at once and never fails the call: the document decides whether anyone listens, and a component is not told.
+      report: (serving: bigint | number, detail: string, fraction: number | undefined): void => {
+        try {
+          if (typeof detail !== 'string') return
+          const text = detail.length > PROGRESS_TEXT_LENGTH ? detail.slice(0, PROGRESS_TEXT_LENGTH) : detail
+          parent.post({ type: 'component-progress', serving: Number(serving), detail: text, ...(typeof fraction === 'number' ? { fraction } : {}) })
+        } catch {
+          // A line is not worth a trap.
+        }
       }
     }
   }
@@ -142,7 +154,7 @@ export async function runIntegrationComponent (start: ComponentStart, parent: In
   let run: (() => Promise<unknown>) | undefined
   let hasBackground = false
   try {
-    exports = await prepare(start, deps, uses, net)
+    exports = await prepare(start, deps, uses, net, parent)
     if (start.role === 'provider' && callProvider() === undefined) throw new Error(`the component does not export ${REACTOR_EXPORT}`)
     run = start.role === 'background' ? callExport(exports, BACKGROUND_EXPORT, 'run') : undefined
     hasBackground = run !== undefined || (start.role !== 'background' && exportsBackground(exports))

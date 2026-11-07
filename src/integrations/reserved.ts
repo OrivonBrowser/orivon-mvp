@@ -13,10 +13,16 @@ export const RESERVED_NAMESPACES: readonly string[] = [...RESERVED_TOP_LEVEL_DOM
 
 const RESERVED_SET: ReadonlySet<string> = new Set(RESERVED_NAMESPACES)
 
-/** True when `namespace` (a dot and its label, `.sol`) is a special-use name, the address suffix, or a top-level domain ICANN delegates. */
+/** A dot and two letters: the shape of an ISO 3166 country code. */
+const TWO_LETTERS = /^\.[a-z]{2}$/i
+
+/** True when `namespace` (a dot and its label, `.sol`) is a special-use name, the address suffix, a two-letter label, or a top-level domain ICANN delegates. */
 export function isReservedNamespace (namespace: string): boolean {
   if (typeof namespace !== 'string' || !namespace.startsWith('.')) return false
   if (RESERVED_SET.has(namespace)) return true
+  // ICANN keeps every two-letter code for country domains (ISO 3166), delegated or not: `.bl`, `.eh` and `.bq` are not yet and
+  // `tldts` does not list them, but each is a name a country may be given, so no resolver may take one.
+  if (TWO_LETTERS.test(namespace)) return true
   // A label ICANN has delegated, asked of `tldts` as the suffix of a host under it.
   return parse(`x${namespace}`).isIcann === true
 }

@@ -52,7 +52,7 @@ function main (): void {
       if (host !== undefined) return
       const { front } = message.config
       // The same names main routes, so a record naming one is fenced as a `.eth` name is; this process starts once per host.
-      BUILTIN_ADDRESSES.learnNamespaces(installedNamesDescriptor(message.config.namespaces ?? []))
+      BUILTIN_ADDRESSES.mapNamespaces(installedNamesDescriptor(message.config.namespaces ?? []))
       const tunnelFetch = front === undefined ? undefined : createRequestFetch({ net, answer: answerForFront(front) })
       host = startHost(message.config, {
         // No HTTP cache: one would answer a block another site's pages fetched faster, and so tell a page where the person has been (A256).
@@ -112,6 +112,10 @@ function main (): void {
     }
     if (message.type === 'gather-reply') {
       host?.then((running) => { running.gatherReply(message) }, () => {})
+      return
+    }
+    if (message.type === 'call-progress') {
+      host?.then((running) => { running.callProgress(message) }, () => {})
       return
     }
     if (message.type === 'checkpoint-given') {

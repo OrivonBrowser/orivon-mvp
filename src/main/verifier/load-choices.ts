@@ -443,8 +443,8 @@ export class LoadChoicesStore {
     this.blocked = mustLeave(read) || isStoredFileBlocked(this.filePath)
     if (read.kind !== 'read') {
       noteStore(WORDS, read, 0, LOAD_CHOICES_FILE)
-      // The store starts empty: what the forgets owed were to take out is not there, and a choice made from now on is not theirs to take back.
-      const dropped = this.blocked ? 0 : this.owed().clear()
+      // Bytes that are not JSON, copied, start the store over: what the forgets owed were to take out is gone, and a choice made from now on is not theirs to take back. A file that is not there keeps them for a file put back; `unfinishedFor` makes them again before a choice for their site is kept.
+      const dropped = this.blocked || read.kind === 'absent' ? 0 : this.owed().clear()
       if (dropped > 0) this.log(`${String(dropped)} forgets owed to the site load choices are dropped: the file they were to take choices out of is not there to read`)
       return
     }

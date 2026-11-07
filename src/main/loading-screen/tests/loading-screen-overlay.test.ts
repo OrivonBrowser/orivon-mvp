@@ -325,7 +325,7 @@ describe('the loading-screen overlay', () => {
     })
 
     it('shows a name of a namespace an installed integration brought the plain Loading, and follows its load', () => {
-      BUILTIN_ADDRESSES.learnNamespaces(installedNamesDescriptor(['.sol']))
+      BUILTIN_ADDRESSES.mapNamespaces(installedNamesDescriptor(['.sol']))
       const { handler, send } = rig()
       expect(showing(handler, { url: 'https://site.sol/' })).toMatchObject({ title: 'Loading', detail: '', address: 'https://site.sol/', busy: true })
       recordLoadProgress('site.sol', 'https://site.sol', 'direct', steps(12_000))

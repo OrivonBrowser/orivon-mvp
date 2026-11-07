@@ -91,7 +91,7 @@ executors of the direct transfer, of the Boltz swap, of THORChain and of Uniswap
 
 **What it depends on.** `src/payments/` (the planner and the direct transfer), `src/wallet/` (the pinned tokens, the encoders, the readers of a
 signed transaction and of a PSBT), the router's internal door, the wallet's readers (`../wallet/wallet-readers.ts`), the operation score lookup (`../browsing/operation-score.ts`), and the reader of the
-integrations stores' files (`../integrations/stored-file.ts`), which the rules file is read through, the scan that keeps what a file's lists hold and this build cannot read (`../integrations/kept-list.ts`, `../integrations/unread-rows.ts`), and `src/broker/adapters/atomic-write.ts` (the rules file).
+integrations stores' files (`../integrations/stored-file.ts`), which the rules file is read through, the scan that keeps what a file's lists hold and this build cannot read (`../integrations/kept-list.ts`, `../integrations/unread-rows.ts`), `src/standards/decoders/hidden-characters.ts` (which characters a request's reference may not hold), and `src/broker/adapters/atomic-write.ts` (the rules file).
 
 **What it must never import.** A site's grants: everything here runs as `internal:payments`, and a page can neither name that principal nor reach an
 executor, and it never reads `symbol()` or `decimals()` from a chain.

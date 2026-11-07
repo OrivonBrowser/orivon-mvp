@@ -46,7 +46,7 @@ optionally one block list and one set of marks.
 | Field | Required | Meaning |
 |---|---|---|
 | `standard` | yes | Exactly `orivon-web3-score/1` |
-| `name` | yes | 1 to 80 characters. Shown beside every level this provider judges. A client shows the name with "(as it names itself)" after it when the name holds Orivon's, or reads as the name of another provider the person has on (case, spacing, accents and letters that look alike make no second name), so a provider cannot be credited as the browser or as another provider |
+| `name` | yes | 1 to 80 characters. Shown beside every level this provider judges. A client shows the name with "(as it names itself)" after it when the name holds Orivon's, or reads as the name of another provider the person has on (case, spacing, accents and letters that look alike make no second name), so a provider cannot be credited as the browser or as another provider. The name before the qualifier is written as it is drawn (a character that draws as nothing or as a blank is spelled as `\u{...}`) and cut with `...` so that the whole, qualifier included, is at most 60 characters, which no sheet that shows it cuts again |
 | `bucketHexChars` | yes | 1 or 2: how many hex characters name a bucket (16 or 256 buckets). A client refuses any other value, for the reason section What the provider learns gives |
 | `about` | no | An address where a person reads who runs the provider and how it judges |
 

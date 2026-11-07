@@ -5,7 +5,8 @@ import type { IntegrationHealth } from '../../../integrations/health.js'
 import { askEachTimeRow } from '../builtins/link-schemes.js'
 import type { Integration } from '../../../contracts/index.js'
 import { addWidget } from '../../../integrations/registry-edit.js'
-import { OTHER_ORIGIN, ORIGIN, builtIn, cryptoDeclaration, grantFor, installed, nodeDeclaration, seeded } from './support.js'
+import { ENS_FIRST_WORDS } from '../../../integrations/registry-model.js'
+import { OTHER_ORIGIN, ORIGIN, builtIn, cryptoDeclaration, grantFor, installed, nodeDeclaration, resolverDeclaration, seeded } from './support.js'
 
 const MODULES: readonly ModuleFacts[] = [
   { code: 'ETH_NET_0_1', title: 'Ethereum network', kind: 'network-node', profiles: { READONLY: ['read'] } },
@@ -67,6 +68,30 @@ describe('pageList', () => {
       ['IPFS-NODE', 0, true, undefined],
       ['MYNODE', 1, false, 'other.example']
     ])
+  })
+
+  describe('the group of .eth, which keeps Orivon\'s own ENS resolver first', () => {
+    const ens = builtIn('ens', 'name-resolution', '.eth', { name: "Orivon's ENS resolver" })
+    const stored = seeded(ens, installed(resolverDeclaration('a', ['.eth']), '.eth'), installed(resolverDeclaration('b', ['.eth']), '.eth'), installed(resolverDeclaration('sol', ['.sol']), '.sol'))
+
+    it('names the pinned row on the group, says why beside the row, and pins nothing in another namespace', () => {
+      const { groups, rows } = pageList(stored, MODULES)
+      expect(groups.find((group) => group.type === 'name-resolution' && group.key === '.eth')).toMatchObject({ pinnedFirst: 'builtin:ens' })
+      expect(groups.find((group) => group.type === 'name-resolution' && group.key === '.sol')).not.toHaveProperty('pinnedFirst')
+      expect(rows.find((row) => row.id === 'builtin:ens')?.note).toBe(ENS_FIRST_WORDS)
+      expect(rows.filter((row) => row.id !== 'builtin:ens').every((row) => row.note === undefined)).toBe(true)
+    })
+
+    it('draws the pinned row first and renumbers the group when the stored order has it lower', () => {
+      const lower = stored.map((entry) => entry.id === 'builtin:ens' ? { ...entry, order: 2 } : entry.key === '.eth' ? { ...entry, order: entry.order - 1 } : entry)
+      const eth = pageList(lower, MODULES).rows.filter((row) => row.key === '.eth')
+      expect(eth.map((row) => [row.name, row.order])).toEqual([["Orivon's ENS resolver", 0], ['A', 1], ['B', 2]])
+    })
+
+    it('has no pinned row in a window that holds no row of it', () => {
+      const { groups } = pageList(stored.filter((entry) => entry.id !== 'builtin:ens'), MODULES)
+      expect(groups.find((group) => group.type === 'name-resolution' && group.key === '.eth')).not.toHaveProperty('pinnedFirst')
+    })
   })
 
   it('lists a record type no source gathers as an empty group of the load order, and one a source gathers as held', () => {

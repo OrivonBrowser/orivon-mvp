@@ -6,6 +6,8 @@ import { USE_LIMITS } from '../contracts/index.js'
 import type { OrivonErrorCode } from '../contracts/index.js'
 import { isGroupId, parseStandardCode } from '../broker/policy/standard-code.js'
 import { isUsableName } from '../standards/type-spec.js'
+import { fractionOf } from '../protocols/resolution/progress.js'
+import { isProgressLine } from './progress-line.js'
 
 /** Most arguments one call carries, the bound `use.call` has. */
 const MAX_ARGS = 16
@@ -30,7 +32,7 @@ export type ToIntegration =
   | { readonly type: 'tunnel-open', readonly id: number, readonly host: string, readonly port: number, readonly isolation: string }
 
 /**
- * What the integration says. `id` of a `reply` is the id of the `call` it answers; the `id` of `use` and `call-code` is the
+ * What the integration says. `id` of a `reply` and of a `progress` is the id of the `call` it answers; the `id` of `use` and `call-code` is the
  * integration's own, and the `answer` that comes back carries it. `serving` is the id of a `call` the integration is still
  * answering, which this request is made inside.
  */
@@ -43,6 +45,8 @@ export type FromIntegration =
   | { readonly type: 'use', readonly id: number, readonly codes: readonly string[], readonly groups?: readonly string[] }
   | { readonly type: 'call-code', readonly id: number, readonly code: string, readonly fn: string, readonly args: readonly unknown[], readonly serving?: number }
   | { readonly type: 'tunnel-opened', readonly id: number, readonly ok: boolean }
+  /** What the call `id` is doing now, for the loading screen of the load it serves. The document sends it for every call in flight, whether or not anyone is looking, and the browser drops what nobody listens to. */
+  | { readonly type: 'progress', readonly id: number, readonly detail: string, readonly fraction?: number }
   /** A component's background instance ended by itself, in `failure` or by returning (none); the document starts it again on its own wait. */
   | { readonly type: 'background-ended', readonly failure?: OrivonErrorCode }
 
@@ -136,6 +140,15 @@ export function parseFromIntegration (data: unknown): Parsed<FromIntegration> {
       if (data.serving === undefined) return { ok: true, message: { type, id, code: data.code, fn: data.fn, args: [...data.args] } }
       if (!isId(data.serving)) return refuse(id, 'serving is the id of a call')
       return { ok: true, message: { type, id, code: data.code, fn: data.fn, args: [...data.args], serving: data.serving } }
+    }
+    case 'progress': {
+      const extra = keysOnly(data, ['type', 'id', 'detail', 'fraction'])
+      if (extra !== undefined) return refuse(id, extra)
+      if (!isId(id)) return refuse(undefined, 'a progress line names the call it is about')
+      if (!isProgressLine(data.detail)) return refuse(id, 'a progress line is plain text of at most 100 characters')
+      if (data.fraction === undefined) return { ok: true, message: { type, id, detail: data.detail } }
+      if (fractionOf(data.fraction) === undefined) return refuse(id, 'fraction is a number from 0 to 1')
+      return { ok: true, message: { type, id, detail: data.detail, fraction: data.fraction as number } }
     }
     case 'tunnel-opened': {
       const extra = keysOnly(data, ['type', 'id', 'ok'])

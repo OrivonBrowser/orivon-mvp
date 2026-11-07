@@ -92,7 +92,8 @@ describe('the integration host preload checks the document before it exposes any
     expect(second.close).toHaveBeenCalledOnce()
     // The main world is handed closures over the isolated world's state, never the port.
     const [bridge] = electron.installed[0]?.args as [Record<string, unknown>]
-    expect(Object.keys(bridge).sort()).toEqual(['callCode', 'provide', 'use'])
+    expect(Object.keys(bridge).sort()).toEqual(['callCode', 'progress', 'provide', 'use'])
+    expect(Object.values(bridge).every((member) => typeof member === 'function')).toBe(true)
   })
 })
 

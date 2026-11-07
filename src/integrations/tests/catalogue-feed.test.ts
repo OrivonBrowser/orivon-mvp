@@ -48,6 +48,24 @@ describe('parsing a feed', () => {
   })
 
   it.each([
+    ['a zero-width space', 'Pay\u200bPal', 'Pay\\u{200b}Pal'],
+    ['a Braille blank', 'Pay\u2800Pal', 'Pay\\u{2800}Pal'],
+    ['a Hangul filler', 'Pay\u3164Pal', 'Pay\\u{3164}Pal'],
+    ['a right-to-left mark', 'Pay\u200fPal', 'Pay\\u{200f}Pal'],
+    ['a line break, a tab and a line separator', 'Pay\n\tPal\u2028Co', 'Pay Pal Co']
+  ])('spells %s in a name and a summary instead of blanking it, so the person reads what the sheet draws', (_name, written, shown) => {
+    const parsed = parseCatalogueFeed(feedOf({ address: `ipfs://${CID}`, name: written, summary: written }))
+    expect(parsed.ok && parsed.feed.entries.map((item) => [item.name, item.summary])).toEqual([[shown, shown]])
+  })
+
+  it('counts a name by what is drawn: a spelling takes the characters it is written with', () => {
+    const fits = parseCatalogueFeed(feedOf({ address: `ipfs://${CID}`, name: `${'n'.repeat(72)}\u200b` }))
+    expect(fits.ok && fits.feed.entries[0]?.name).toBe(`${'n'.repeat(72)}\\u{200b}`)
+    const over = parseCatalogueFeed(feedOf({ address: `ipfs://${CID}`, name: `${'n'.repeat(73)}\u200b` }))
+    expect(over.ok && over.feed.entries).toEqual([])
+  })
+
+  it.each([
     ['null', null],
     ['an array', []],
     ['another format', { format: 'orivon-catalogue/2', name: 'x', entries: [] }],

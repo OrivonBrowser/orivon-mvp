@@ -2,6 +2,7 @@
 // `gather-reply`. A reply that never comes is the failure to expect, so every call has a deadline here as well as in main, and a caller
 // that gives up tells main to stop (`gather-cancel`).
 
+import type { StepReport } from '../resolution/progress.js'
 import { GATHER_FAILURES, MAX_GATHER_MS } from './protocol.js'
 import type { FromHost, GatherCall, GatherFailure, ToHost } from './protocol.js'
 
@@ -24,6 +25,8 @@ export interface GatherAsk {
   /** The opaque key of the profile space the load is made for, with every call, so main can hold a mount to the space it was made in. */
   readonly partition: string
   readonly deadlineMs: number
+  /** The step the load lists for this call: the source's lines of what it is doing are shown on it. Absent for a call nobody watches, and then main is not asked for the lines. */
+  readonly report?: StepReport
 }
 
 export interface GatherAsker {
@@ -31,11 +34,14 @@ export interface GatherAsker {
   ask: (ask: GatherAsk, signal?: AbortSignal) => Promise<unknown>
   /** Main's answer to a call. One for a call that is not open is dropped. */
   reply: (message: Extract<ToHost, { type: 'gather-reply' }>) => void
+  /** A line the source says of what it is doing for an open call, handed to that call's report; one for a call that is not open, or has no report, is dropped. */
+  progress: (message: Extract<ToHost, { type: 'call-progress' }>) => void
 }
 
 interface Pending {
   readonly resolve: (value: unknown) => void
   readonly reject: (error: unknown) => void
+  readonly report: StepReport | undefined
 }
 
 export function createGatherAsker (post: (message: FromHost) => void): GatherAsker {
@@ -59,15 +65,23 @@ export function createGatherAsker (post: (message: FromHost) => void): GatherAsk
           signal?.removeEventListener('abort', onAbort)
           finish()
         }
-        pending.set(id, { resolve: (value) => { settle(() => { resolve(value) }) }, reject: (error) => { settle(() => { reject(error) }) } })
+        pending.set(id, { report: ask.report, resolve: (value) => { settle(() => { resolve(value) }) }, reject: (error) => { settle(() => { reject(error) }) } })
         timer = setTimeout(() => {
           if (!pending.delete(id)) return
           post({ type: 'gather-cancel', id })
           settle(() => { reject(new GatherCallFailed('timeout', 'the source did not answer in time')) })
         }, deadlineMs + REPLY_GRACE_MS)
         signal?.addEventListener('abort', onAbort, { once: true })
-        post({ type: 'gather-call', id, row: ask.row, onBehalfOf: ask.onBehalfOf, partition: ask.partition, deadlineMs, call: ask.call })
+        post({ type: 'gather-call', id, row: ask.row, onBehalfOf: ask.onBehalfOf, partition: ask.partition, deadlineMs, call: ask.call, ...(ask.report === undefined ? {} : { progress: true as const }) })
       })
+    },
+    progress (message) {
+      if (message.kind !== 'gather') return
+      try {
+        pending.get(message.id)?.report?.(message.detail, message.fraction)
+      } catch {
+        // A step that cannot take a line is not the call's failure.
+      }
     },
     reply (message) {
       const held = pending.get(message.id)

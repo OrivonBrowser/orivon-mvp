@@ -3,6 +3,7 @@
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
+import { drawnLine } from '../../standards/decoders/hidden-characters.js'
 import { SIGNING_OUTCOMES } from '../../wallet/signing-log-entry.js'
 import type { SigningLogEntry } from '../../wallet/signing-log-entry.js'
 
@@ -13,7 +14,6 @@ export const ROTATE_EVERY = 100
 
 const WORD = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$/
 const PRINTABLE = /^[!-~]+$/
-const UNSAFE_TEXT = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu
 const HIDDEN = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u
 const MAX_HEADLINE = 200
 const MAX_NAME = 256
@@ -55,7 +55,7 @@ function cleaned (entry: SigningLogEntry): SigningLogEntry | string {
   if (typeof entry.scheme !== 'string' || !WORD.test(entry.scheme)) return 'scheme'
   if (typeof entry.path !== 'string' || entry.path.length > MAX_PATH || !PRINTABLE.test(entry.path)) return 'path'
   if (!(SIGNING_OUTCOMES as readonly string[]).includes(entry.outcome)) return 'outcome'
-  const headline = entry.kind === 'sign' && typeof entry.headline === 'string' ? entry.headline.replace(UNSAFE_TEXT, ' ').replace(/\s+/g, ' ').trim().slice(0, MAX_HEADLINE).trim() : ''
+  const headline = entry.kind === 'sign' && typeof entry.headline === 'string' ? drawnLine(entry.headline, MAX_HEADLINE) : ''
   return {
     at: entry.at, principal: entry.principal, accountEntryId: entry.accountEntryId, accountId: entry.accountId, kind: entry.kind,
     operation: entry.operation, scheme: entry.scheme, path: entry.path, outcome: entry.outcome, ...(headline === '' ? {} : { headline })

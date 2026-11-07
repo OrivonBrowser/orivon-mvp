@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { validInvoice } from '../../../payments/lightning/tests/invoice-builder.js'
 import { bech32Of } from '../../../protocols/links/tests/encode.js'
 import { parseBitcoinUri } from '../../../protocols/links/bip321.js'
+import { readOffer } from '../../payments/pay-offer.js'
 import { NO_AMOUNT_WORDS, NO_ROUTE_WORDS, NOT_MAINNET_WORDS, PRIVATE_WORDS, planOf } from '../bitcoin-link-plan.js'
 
 const ADDRESS = 'bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4'
@@ -30,14 +31,49 @@ describe('what a bitcoin: link asks', () => {
     expect(plan(`bitcoin:${ADDRESS}?amount=0.001&label=Shop`)).toMatchObject({ request: { reference: 'Shop' } })
   })
 
-  it('cuts the page\'s words to the length of a reference, never in the middle of a character', () => {
+  it('spells the blank-drawing characters of the page\'s words so the request still passes the reader', () => {
+    const said = plan(`bitcoin:${ADDRESS}?amount=0.001&message=Thanks%20%E2%9D%A4%EF%B8%8F%E2%A0%80x`)
+    expect(said.kind === 'pay' ? said.request.reference : undefined).toBe('Thanks ❤\\u{fe0f}\\u{2800}x')
+  })
+
+  it.each([
+    ['a line feed', '%0A'],
+    ['a tab', '%09'],
+    ['a line separator', '%E2%80%A8']
+  ])('reads %s in a message as a space', (_name, escape) => {
+    const said = plan(`bitcoin:${ADDRESS}?amount=0.001&message=Order%2042${escape}thanks`)
+    expect(said).toMatchObject({ kind: 'pay' })
+    expect(said.kind === 'pay' ? said.request.reference : undefined).toBe('Order 42 thanks')
+  })
+
+  it('spells a bidirectional override in a message and still opens the sheet', () => {
+    const said = plan(`bitcoin:${ADDRESS}?amount=0.001&message=pay%20%E2%80%AE1000`)
+    expect(said.kind === 'pay' ? said.request.reference : undefined).toBe('pay \\u{202e}1000')
+  })
+
+  it('ends a reference it cut with a mark, inside the length a reference may have, and the payment reader still reads it', () => {
+    for (const message of [`${'a'.repeat(115)}%E2%A0%80TAIL`, '%E2%9D%A4%EF%B8%8F'.repeat(60)]) {
+      const said = plan(`bitcoin:${ADDRESS}?amount=0.001&message=${message}`)
+      if (said.kind !== 'pay') throw new Error('expected a payment')
+      const reference = said.request.reference ?? ''
+      expect(reference.endsWith('...')).toBe(true)
+      expect(reference.length).toBeLessThanOrEqual(120)
+      expect(reference).not.toMatch(/\\(?:u(?:\{[0-9a-f]*)?)?\.\.\.$/)
+      expect(readOffer(said.request, NOW).ok).toBe(true)
+    }
+    const afterBlank = plan(`bitcoin:${ADDRESS}?amount=0.001&message=${'a'.repeat(115)}%E2%A0%80TAIL`)
+    expect(afterBlank.kind === 'pay' ? afterBlank.request.reference : undefined).toBe(`${'a'.repeat(115)}...`)
+  })
+
+  it('cuts the page\'s words to the length of a reference, with a mark, never in the middle of a character', () => {
     const long = 'x'.repeat(200)
     const said = plan(`bitcoin:${ADDRESS}?amount=0.001&label=${long}`)
     expect(said).toMatchObject({ kind: 'pay' })
-    expect(said.kind === 'pay' ? said.request.reference : undefined).toBe('x'.repeat(120))
+    expect(said.kind === 'pay' ? said.request.reference : undefined).toBe(`${'x'.repeat(117)}...`)
     const wide = '%F0%9F%98%80'.repeat(70)
     const cut = plan(`bitcoin:${ADDRESS}?amount=0.001&label=${wide}`)
-    expect(cut.kind === 'pay' ? cut.request.reference?.length : 0).toBe(120)
+    const reference = cut.kind === 'pay' ? cut.request.reference ?? '' : ''
+    expect(reference).toBe(`${'\u{1F600}'.repeat(58)}...`)
   })
 
   it('takes the on-chain address of a link with no address in its path', () => {
