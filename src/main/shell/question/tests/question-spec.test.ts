@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cleanText, GUARD_MS, MAX_BUTTONS, MAX_CHOICES, MAX_FACTS, MAX_OPTIONS, normaliseSpec, sanitizePageText, viewOf, type QuestionChoice, type QuestionSpec } from '../question-spec.js'
+import { cleanText, GUARD_MS, MAX_BUTTONS, MAX_CHOICES, MAX_FACTS, MAX_INPUT, MAX_OPTIONS, normaliseSpec, sanitizePageText, viewOf, type QuestionChoice, type QuestionSpec } from '../question-spec.js'
 
 const spec = (over: Partial<QuestionSpec> = {}): QuestionSpec => ({ kind: 'consent', message: 'Allow?', buttons: ['Allow', 'Cancel'], cancelId: 1, ...over })
 
@@ -31,6 +31,32 @@ describe('what the sheet shows of blank-drawing characters', () => {
     expect(out.detail).toBe('D\\u{3164}x')
     expect(out.badge?.by).toBe('P\\u{200e}x')
     expect(sanitizePageText('p\u2800q\u3164r\u200es')).toBe('p\\u{2800}q\\u{3164}r\\u{200e}s')
+  })
+})
+
+describe('the box a person edits and the page gets back', () => {
+  const prompt = (initial: string): QuestionSpec => spec({ kind: 'page-prompt', buttons: ['OK', 'Cancel'], input: { initial } })
+
+  it('hands the page its own characters: an emoji selector, a joiner, a non-joiner and a tab', () => {
+    const initial = 'Coffee \u2615\ufe0f \u{1F468}\u200d\u{1F469}\u200d\u{1F467} \u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645\tend'
+    expect(normaliseSpec(prompt(initial)).input?.initial).toBe(initial)
+    expect(viewOf('id', normaliseSpec(prompt(initial))).input?.initial).toBe(initial)
+  })
+
+  it('removes a bidirectional control and every control but line feed and tab, and unifies line ends', () => {
+    expect(normaliseSpec(prompt('a\u202eb\u2066c\u061cd\u0007e\u0085f\r\ng\rh\ti')).input?.initial).toBe('abcdef\ng\nh\ti')
+  })
+
+  it('cuts at the most a box holds on a whole character', () => {
+    const out = normaliseSpec(prompt('\u{1F600}'.repeat(MAX_INPUT + 5))).input?.initial ?? ''
+    expect([...out]).toHaveLength(MAX_INPUT)
+    expect(out.endsWith('\u{1F600}')).toBe(true)
+  })
+
+  it('still spells what the person reads to decide, beside the box', () => {
+    const out = normaliseSpec({ ...prompt('x'), message: 'Rename\ufe0f', detail: 'd\u200d' })
+    expect(out.message).toBe('Rename\\u{fe0f}')
+    expect(out.detail).toBe('d\\u{200d}')
   })
 })
 

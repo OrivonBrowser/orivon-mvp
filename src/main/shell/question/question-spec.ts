@@ -148,6 +148,21 @@ function strip (text: string): string {
   return text.replace(/\r\n?/gu, '\n').split('\n').map((line) => spellHidden(line.replace(/\t/gu, ' '))).join('\n')
 }
 
+/** Bidirectional controls: they reorder what is drawn around them, so a page could make its text read as another's. */
+const BIDI = /[\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/gu
+const CONTROLS = /\p{Cc}/gu
+
+/**
+ * The text of a box the person edits and the page gets back (a page's `prompt()` default), not text they read to decide: line ends unified, the
+ * bidirectional controls and every control but newline and tab removed, and nothing spelled, so pressing OK hands the page its own characters
+ * (an emoji's selector, a joiner) and not their escapes. Cut to `max` characters on a whole character.
+ */
+export function cleanInput (text: string, max: number): string {
+  const kept = text.replace(/\r\n?/gu, '\n').replace(BIDI, '').replace(CONTROLS, (char) => char === '\n' || char === '\t' ? char : '')
+  const chars = [...kept]
+  return chars.length <= max ? kept : chars.slice(0, max).join('')
+}
+
 function cut (text: string, max: number): string {
   const chars = [...text]
   return chars.length <= max ? text : `${chars.slice(0, max - 3).join('').replace(TORN_SPELLING, '')}...`
@@ -267,7 +282,7 @@ export function normaliseSpec (spec: QuestionSpec): QuestionSpec {
     ...(whenRisky.length === 0 ? {} : { doublePressWhenRisky: whenRisky }),
     ...(spec.doublePressNote === undefined || doublePress.length === 0 ? {} : { doublePressNote: cleanText(spec.doublePressNote, MAX_NOTE) }),
     focus: wanted === 'dialog' || inRange(wanted, buttons.length) ? wanted : 'dialog',
-    ...(spec.input === undefined ? {} : { input: { initial: cleanText(spec.input.initial, MAX_INPUT) } }),
+    ...(spec.input === undefined ? {} : { input: { initial: cleanInput(spec.input.initial, MAX_INPUT) } }),
     ...(spec.checkboxLabel === undefined ? {} : { checkboxLabel: cleanText(spec.checkboxLabel, MAX_LABEL) }),
     ...(spec.choices === undefined ? {} : { choices: cleanChoices(spec.choices) }),
     ...(spec.choicesNote === undefined ? {} : { choicesNote: cleanText(spec.choicesNote, MAX_MESSAGE) }),
