@@ -24,7 +24,8 @@ this name to the verifier" and "a resolver serves this name" stopped being one f
 - **One row check.** `routableResolverRow` is the single test a row passes to be mapped at launch or claimed in the run,
   so that what the next launch would map is what this run claims. In this build it passes a resolver row that is not built
   in, not off (a row of a stopped integration reads as off in both reads), has a publisher to check, is not revoked, whose
-  name is not reserved and which Orivon can route. Decided and not yet built: it passes an installed row in any state.
+  name is not reserved (a special-use name, a delegated top-level domain, or any two-letter label, which ICANN keeps for
+  country codes) and which Orivon can route. Decided and not yet built: it passes an installed row in any state.
 - **The certificate check reads `claimedByVerifier`.** A host that is mapped or claimed is accepted only with the
   verifier's certificate of this run, never one the system trusts, whether or not Chromium sent it to the verifier. A
   process that answers for a pending name over DNS cannot present it. One trailing dot is ignored by this check alone
@@ -33,9 +34,9 @@ this name to the verifier" and "a resolver serves this name" stopped being one f
   the claim keeps that verdict for as long as the network service caches it (up to 30 minutes), and the HTTP cache may serve
   its pages as well. A claim that gains a namespace ends every pooled connection and every request in flight on the sessions
   the check is installed on, so no open socket survives it; the cached verdict stays until the guard named below lands.
-- **The list of known namespaces and the hold on a pending name (decided, not yet built).** The launch maps, besides the installed rows in any state that are not revoked, a
-  release list of well-known Web3 namespaces (`.orv` among them), each of which is checked against the reserved names and
-  the ICANN list. A resolver for one of these is installed, reordered, switched and removed with no restart. A namespace
+- **The list of known namespaces and the hold on a pending name (decided, not yet built).** The launch maps, besides the
+  installed rows in any state that are not revoked, a release list of well-known Web3 namespaces (`.orv` among them), each of
+  which is checked against the reserved names and the ICANN list. A resolver for one of these is installed, reordered, switched and removed with no restart. A namespace
   nobody mapped needs the next start, and is held (pending) until then in every session: a page for it is not loaded and a
   tunnel does not carry it. The hold cancels a request to a pending name before any connection is made, which is what ends
   the residual above.
