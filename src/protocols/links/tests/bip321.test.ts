@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseBitcoinUri } from '../bip321.js'
+import { isPlainBitcoinUri, isWellFormedBitcoinUri, parseBitcoinUri } from '../bip321.js'
 import { bech32Of, wordsOf } from './encode.js'
 
 const E_ACUTE = String.fromCharCode(233)
@@ -188,6 +188,22 @@ describe('parseBitcoinUri: what it refuses', () => {
 
   it('gives a reason for a refusal', () => {
     expect(parseBitcoinUri(`bitcoin:${P2PKH}?req-foo=1`)).toEqual({ ok: false, reason: 'required parameter not understood' })
+  })
+})
+
+describe('isPlainBitcoinUri: what a program or an app may be handed', () => {
+  it('refuses a label or a message that holds a control, line break or bidirectional character, which the payment sheet alone reads', () => {
+    for (const [query, character] of [['message=Refund%20%E2%80%AE0001', 'a right-to-left override'], ['label=Orivon%0AVerified', 'a line feed'], ['message=a%00b', 'a NUL'], ['label=a%09b', 'a tab'], ['message=a%E2%80%A9b', 'a paragraph separator']] as const) {
+      const uri = `bitcoin:${P2PKH}?amount=1&${query}`
+      expect(isWellFormedBitcoinUri(uri), character).toBe(true)
+      expect(isPlainBitcoinUri(uri), character).toBe(false)
+    }
+  })
+
+  it('accepts a plain label and message, and refuses what is not a link at all', () => {
+    expect(isPlainBitcoinUri(`bitcoin:${P2PKH}?amount=1&label=Caf%C3%A9%20%E2%9C%93&message=Donation%20for%20project%20xyz`)).toBe(true)
+    expect(isPlainBitcoinUri(`bitcoin:${P2PKH}`)).toBe(true)
+    expect(isPlainBitcoinUri(`bitcoin:${P2PKH}?amount=1e3`)).toBe(false)
   })
 })
 

@@ -218,7 +218,13 @@ export function parseBitcoinUri (uri: string): ParseResult<BitcoinUri> {
   return accept({ ...out, segwit, other, ...(network === undefined ? {} : { network }) })
 }
 
-/** Whether `uri` is a well-formed `bitcoin:` link. */
+/** Whether `uri` is a well-formed `bitcoin:` link, its label and message read as whatever they hold: for the one reader that spells them. */
 export function isWellFormedBitcoinUri (uri: string): boolean {
   return parseBitcoinUri(uri).ok
+}
+
+/** Whether `uri` is well formed and neither its label nor its message holds a control or bidirectional character: the form a program or an app may be handed. */
+export function isPlainBitcoinUri (uri: string): boolean {
+  const link = parseBitcoinUri(uri)
+  return link.ok && !UNSAFE_TEXT.test(link.value.label ?? '') && !UNSAFE_TEXT.test(link.value.message ?? '')
 }
