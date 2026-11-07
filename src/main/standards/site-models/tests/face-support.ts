@@ -38,6 +38,8 @@ export const END: ModelFinal = { stopReason: 'end', usage: { inputTokens: 10, ou
 export type Respond = (request: ModelRequest, context: ProviderContext) => AsyncGenerator<ModelItem, ModelFinal>
 export const answers = (items: readonly ModelItem[] = HELLO): Respond => async function * () { yield * items; return END }
 export const failsFirst = (error: unknown): Respond => async function * () { throw error }
+/** A provider that refuses the call itself, before it has a stream to give back. */
+export const refusesAtOnce = (error: unknown): Respond => () => { throw error }
 export const failsAfterFirst = (error: unknown): Respond => async function * () { yield HELLO[0] as ModelItem; throw error }
 
 export interface FakeSpec {

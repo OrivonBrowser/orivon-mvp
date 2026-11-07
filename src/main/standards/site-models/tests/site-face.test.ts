@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { integrationPrincipal } from '../../../../broker/policy/principal.js'
 import { CLAUDE_CODE_ID } from '../../claude-code/limits.js'
 import { failureError } from '../../model-providers/failure-kinds.js'
-import { HELLO, MODEL, OTHER_SITE, SITE, answers, failsAfterFirst, failsFirst, fake, model, modelsOf, respondOf, rig } from './face-support.js'
+import { HELLO, MODEL, OTHER_SITE, SITE, answers, failsAfterFirst, failsFirst, fake, model, modelsOf, refusesAtOnce, respondOf, rig } from './face-support.js'
 
 const KEY_CONNECTION = 'model-aaaaaaaaaaaa'
 const AGGREGATOR = 'model-bbbbbbbbbbbb'
@@ -175,6 +175,12 @@ describe('respond, and who pays', () => {
     expect(key.asked.filter((each) => each.fn === 'respond')).toEqual([])
     rigged.allowPerRequest = true
     expect((await respondOf(rigged, { model: SONNET })).items).toEqual(HELLO)
+  })
+
+  it('counts a plan that refused the call itself, with no stream to give back, as missed too', async () => {
+    const { key, plan } = pair({ plan: refusesAtOnce(spent) })
+    expect(await respondOf(rig([plan, key]), { model: SONNET })).toMatchObject({ items: [], error: { code: 'unavailable' } })
+    expect(key.asked.filter((each) => each.fn === 'respond')).toEqual([])
   })
 
   it('counts a plan that could not list its models as missed too', async () => {
