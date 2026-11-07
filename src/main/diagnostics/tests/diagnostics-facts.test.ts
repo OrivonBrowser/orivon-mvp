@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { appSocketReadings, buildDiagnostics, channelOf, meteredReadings, REPORTED_APPS, REPORTED_METERED, REPORTED_SETTINGS, reportedOwnServers, reportedSettings, siteAnswerCounts } from '../diagnostics-facts.js'
+import { appSocketReadings, budgetChangeReadings, buildDiagnostics, channelOf, meteredReadings, REPORTED_APPS, REPORTED_METERED, REPORTED_SETTINGS, reportedOwnServers, reportedSettings, siteAnswerCounts } from '../diagnostics-facts.js'
 import type { DiagnosticsFacts } from '../diagnostics-facts.js'
 import type { CrashRecord } from '../crash-records.js'
 import { CRASH, FACTS } from './report-fixtures.js'
@@ -11,7 +11,7 @@ describe('buildDiagnostics', () => {
     expect(Object.keys(diagnostics)).toEqual(['app', 'system', 'gpu', 'displays', 'processes', 'browser', 'networks', 'integrationScores', 'models', 'webFetch', 'publishScan', 'publishing', 'swarmNode', 'recentCrashes', 'problems'])
     expect(Object.keys(diagnostics.app)).toEqual(['commit', 'channel', 'electron', 'chromium', 'node', 'v8', 'packaged', 'uptimeSec'])
     expect(Object.keys(diagnostics.system)).toEqual(['platform', 'release', 'arch', 'cpus', 'cpuModel', 'memoryMb', 'freeMemoryMb', 'locale', 'session', 'desktop', 'ozone'])
-    expect(Object.keys(diagnostics.browser)).toEqual(['windows', 'tabs', 'privateSession', 'tunnels', 'extensions', 'appSockets', 'metered', 'aiAgent', 'settings', 'ownServers', 'logReads', 'nameChanges'])
+    expect(Object.keys(diagnostics.browser)).toEqual(['windows', 'tabs', 'privateSession', 'tunnels', 'extensions', 'appSockets', 'metered', 'budgetChanges', 'aiAgent', 'settings', 'ownServers', 'logReads', 'nameChanges'])
   })
 
   it('lists the problems noted in the run as they were noted: the words shown, the code, the times and the count, and nothing else', () => {
@@ -315,6 +315,22 @@ describe('meteredReadings', () => {
 
   it('reaches the report as it was read', () => {
     expect(buildDiagnostics(FACTS).browser.metered).toEqual(FACTS.browser.metered)
+  })
+})
+
+describe('budgetChangeReadings', () => {
+  it('lists the kinds of holder that had a budget set, with a count each, and leaves out a kind nobody set one for', () => {
+    expect(budgetChangeReadings([{ kind: 'site', changes: 3 }, { kind: 'integration', changes: 0 }, { kind: 'extension', changes: 1 }])).toEqual([{ kind: 'site', changes: 3 }, { kind: 'extension', changes: 1 }])
+    expect(budgetChangeReadings([{ kind: 'site', changes: 0 }])).toEqual([])
+  })
+
+  it('says a kind and a count and nothing else, even of a reading that carries more', () => {
+    const listed = budgetChangeReadings([{ kind: 'site', changes: 2, origin: 'https://private.example', budget: 5000 } as never])
+    expect(Object.keys(listed[0] ?? {})).toEqual(['kind', 'changes'])
+  })
+
+  it('reaches the report as it was read', () => {
+    expect(buildDiagnostics(FACTS).browser.budgetChanges).toEqual(FACTS.browser.budgetChanges)
   })
 })
 

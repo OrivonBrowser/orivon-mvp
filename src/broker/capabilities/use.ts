@@ -12,7 +12,7 @@ import { MeterLedger } from '../grants/meter-ledger.js'
 import { parseStandardCode } from '../policy/standard-code.js'
 import { parsePrincipal } from '../policy/principal.js'
 import type { Principal } from '../policy/principal.js'
-import type { BrokerUseMethods, BudgetReading, BudgetTicket, CodeGrantAnswer, CodeGrantPlan, CodeHandleSpec, GrantContext, PlanCode, PlanGroup, StandardRegistryView, UseAuthorization, UseBudgets } from '../use-contracts.js'
+import type { BrokerUseMethods, BudgetChangeCount, BudgetHolding, BudgetReading, BudgetTicket, CodeGrantAnswer, CodeGrantPlan, CodeHandleSpec, GrantContext, PlanCode, PlanGroup, StandardRegistryView, UseAuthorization, UseBudgets } from '../use-contracts.js'
 
 export interface UseCapabilityOptions {
   readonly ledger: CodeGrantLedger
@@ -45,6 +45,14 @@ interface OpenCall {
 export function createUseCapability ({ ledger, standards, now, canonical: canonicalOrigin, meter = new MeterLedger({ now }) }: UseCapabilityOptions): BrokerUseMethods {
   /** A site's canonical origin, or an extension's principal as it is: main builds one only from a running extension's own page, for `use.*` and for nothing else. */
   const canonical = (origin: string): string => parsePrincipal(origin)?.kind === 'extension' ? origin : canonicalOrigin(origin)
+  /** Who holds a grant, given by an origin (a site) or by a principal (an integration or an extension). */
+  const holderOf = (holder: string): Principal => parsePrincipal(holder)?.kind === 'integration' ? holder : canonical(holder)
+  /** The budgets the person set this run, by kind of holder. */
+  const changed = { site: 0, integration: 0, extension: 0 }
+  const countChange = (principal: Principal): void => {
+    const kind = parsePrincipal(principal)?.kind
+    if (kind === 'site' || kind === 'integration' || kind === 'extension') changed[kind] += 1
+  }
   const inFlight = new Map<string, number>()
   const open = new Map<Principal, Set<OpenCall>>()
 
@@ -106,6 +114,8 @@ export function createUseCapability ({ ledger, standards, now, canonical: canoni
       if (offered === undefined) continue
       const allowed = pageGroups(principal, code).filter((group) => left.includes(group) && offered.groups.some((candidate) => candidate.id === group))
       if (allowed.length === 0) continue
+      // A budget the person set away from the default is a change they made; the default is the browser's choice and counts for nothing.
+      for (const group of allowed) if (set !== undefined && Object.hasOwn(set, group) && isDailyBudget(set[group]) && set[group] !== DEFAULT_DAILY_BUDGET) countChange(principal)
       ledger.grant(principal, code, allowed, {
         duration: answer.decision === 'remembered' ? 'remembered' : 'this-time',
         ...(context.askedAtInstall === undefined ? {} : { askedAtInstall: context.askedAtInstall }),
@@ -167,6 +177,34 @@ export function createUseCapability ({ ledger, standards, now, canonical: canoni
         const budget = held.length === 0 ? null : Math.max(...held.map((row) => row.dailyBudget ?? DEFAULT_DAILY_BUDGET))
         return [{ kind, code: reading.code, group: reading.group, used: reading.used, budget, refused: reading.refused }]
       })
+    },
+    holdings (holder) {
+      const principal = holderOf(holder)
+      const held = new Map<string, BudgetHolding>()
+      for (const row of ledger.granted(principal)) {
+        const unit = standards?.meterOf(row.code, row.group)?.unit
+        const counted = moduleOf(row.code)
+        if (unit === undefined || counted === undefined) continue
+        const key = `${counted}\n${row.group}`
+        const budget = Math.max(row.dailyBudget ?? DEFAULT_DAILY_BUDGET, held.get(key)?.budget ?? 0)
+        held.set(key, { code: counted, group: row.group, unit, budget, used: meter.used(principal, counted, row.group), refused: meter.refused(principal, counted, row.group) })
+      }
+      return [...held.values()].sort((a, b) => a.code < b.code ? -1 : a.code > b.code ? 1 : a.group < b.group ? -1 : a.group > b.group ? 1 : 0)
+    },
+    change (holder, code, group, dailyBudget) {
+      if (!isDailyBudget(dailyBudget)) throw fail('invalid', 'not a daily budget')
+      const principal = holderOf(holder)
+      const counted = moduleOf(code)
+      if (counted === undefined || counted !== code) return false
+      let changedAny = false
+      for (const row of ledger.granted(principal)) {
+        if (row.group === group && moduleOf(row.code) === counted && ledger.setDailyBudget(principal, row.code, group, dailyBudget)) changedAny = true
+      }
+      if (changedAny) countChange(principal)
+      return changedAny
+    },
+    changes (): readonly BudgetChangeCount[] {
+      return (['site', 'integration', 'extension'] as const).map((kind) => ({ kind, changes: changed[kind] }))
     }
   }
 
@@ -192,8 +230,7 @@ export function createUseCapability ({ ledger, standards, now, canonical: canoni
     holders: (code) => ledger.holders(code),
 
     setDailyBudget (holder, code, group, dailyBudget) {
-      const principal = parsePrincipal(holder)?.kind === 'integration' ? holder : canonical(holder)
-      return ledger.setDailyBudget(principal, code, group, dailyBudget)
+      return ledger.setDailyBudget(holderOf(holder), code, group, dailyBudget)
     },
 
     budgets,

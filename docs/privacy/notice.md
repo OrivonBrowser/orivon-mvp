@@ -177,7 +177,9 @@ holds and how many it may (numbers only, never the app's name or address); for e
 metered groups used or refused most today (for now the groups that spend your AI model), who holds
 the grant (a site, an installed integration or an extension), the group's name, how much it has used today,
 the daily budget you gave it and how many of its calls were refused (numbers and the group's
-public name, never the site or integration, and never what a call asked or answered); for the AI agent, whether you switched AI agents on, the short id the
+public name, never the site or integration, and never what a call asked or answered); how many
+times you set a daily budget this session, as a count for each kind of holder (a site, an installed
+integration or an extension), never which one or what number; for the AI agent, whether you switched AI agents on, the short id the
 agent's site gave it when one is in use, whether its panel is open, and how its work last ended (Stop or the switch, how many calls that cut off and how
 many seconds ago); for the agent that comes with Orivon, whether its files are the ones Orivon was built with, how many conversations it keeps and how many bytes they take (counts only); never what it was asked or answered, and never what a conversation says; the values of a few settings that change how Orivon behaves (theme, cookies,
 Global Privacy Control, Do Not Track, HTTPS-only, the secure DNS mode, memory and energy saver, the WebGPU choice for X11,

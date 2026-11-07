@@ -26,6 +26,11 @@ every other in "Using permissions"; a site in neither case has no row.
 **A switch is held while its request is under way**, and the list is read again after, so the page never shows a
 permission main no longer has. A change made elsewhere arrives as `apps.changed` and is read the same way.
 
+**The daily limits of a site are read with the list and set through main.** A site's panel lists the metered groups it holds under 'Daily
+limits': today's use against the budget, the calls refused, and a box the row of `../../shared/budget-row.ts` draws. The use of the day is
+not pushed; the list is read again when a panel is opened and after a change, so the row shows what main holds. A change is held
+while it is under way, like a switch, and a refusal is remembered until the next try.
+
 **Text goes in as text.** A site's name and the words for what it asked for come from the site and are never markup.
 
 **The panel is where a site's actions live.** A control for one site is added in `web3sites-panel.ts`, below the stored

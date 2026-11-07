@@ -106,6 +106,10 @@ the moment the page asks, through `network-hook.ts`, so this folder does not imp
 popup's source is built, or in a unit test, lists none. When the block is over its size the group goes after the screens
 and before the problems of the run.
 
+**A report counts the daily budgets the person set, not whose.** `browser.budgetChanges` holds, for each kind of holder (site,
+integration, extension), how many budgets were set this run: read from the broker at the moment the page asks, a kind nobody set one
+for says nothing, and neither a holder nor a number is in it.
+
 **What else reaches the log, besides what main prints.** Each line below is written through `console`, so it passes the same `scrub`,
 ring, file and redaction as any other. A line about a tab names its page by its origin at most (an app tab's line adds the path):
 never a query, a fragment, a typed value or a website's own text.
