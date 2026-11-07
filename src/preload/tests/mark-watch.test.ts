@@ -113,6 +113,18 @@ describe('createMarkWatch', () => {
     expect(r.changed).toHaveLength(2)
   })
 
+  it('fires the change event when only warned changes, and not again for the same warned', () => {
+    const r = rig([new FakeHost({ of: 'ipfs://a' })])
+    r.watch.config('d1')
+    r.watch.draw('d1', [DRAW(0)])
+    r.watch.draw('d1', [DRAW(0, { warned: true, result: { graded: 'web25', level: 3, provider: 'P', warned: true } })])
+    r.watch.draw('d1', [DRAW(0, { warned: true, result: { graded: 'web25', level: 3, provider: 'P', warned: true } })])
+    expect(r.changed).toEqual([[0, { graded: 'web25', level: 3, provider: 'P' }], [0, { graded: 'web25', level: 3, provider: 'P', warned: true }]])
+    r.watch.draw('d1', [DRAW(0)])
+    expect(r.changed).toHaveLength(3)
+    expect(Object.keys(r.changed[2]![1] as object)).not.toContain('warned')
+  })
+
   it('fires no event for a draw without a result, which is what a page without the grant gets', () => {
     const r = rig([new FakeHost({ of: 'ipfs://a' })])
     r.watch.config('d1')

@@ -8,6 +8,7 @@ import type { DocumentLink } from '../mark-documents.js'
 
 const ORIGIN = 'https://shop.example'
 const judged = (level: 1 | 2 | 3 | 4): PageMark => ({ why: 'judged', level, provider: 'Test provider', look: undefined, warnings: [] })
+const warnedBy = (level: 1 | 2 | 3 | 4): PageMark => ({ ...judged(level), warnings: [{ by: 'Guard', kind: 'phishing' }] })
 const settle = async (): Promise<void> => { for (let turn = 0; turn < 8; turn += 1) await Promise.resolve() }
 
 interface Harness {
@@ -81,6 +82,40 @@ describe('createMarkDocuments', () => {
     h.docs.subjects(h.key, h.doc, [{ slot: 0, of: 'ipfs://again-new-subject', size: 'm', v: 1 }])
     await settle()
     expect(h.asked).toHaveLength(MARK_LIMITS.perDocument)
+  })
+
+  it('reads warned for a subject a provider warns about and not for one it does not', async () => {
+    const h = harness(async (subject) => subject === 'ipfs://clean' ? judged(3) : warnedBy(3))
+    h.docs.subjects(h.key, h.doc, [{ slot: 0, of: 'ipfs://warned', size: 'm', v: 1 }, { slot: 1, of: 'ipfs://clean', size: 'm', v: 1 }])
+    await settle()
+    const [warned, clean] = draws(h)
+    expect(warned).toMatchObject({ warned: true, result: { graded: 'web25', warned: true } })
+    expect(clean).toMatchObject({ warned: false })
+    expect(Object.keys(clean?.result ?? {})).not.toContain('warned')
+  })
+
+  it('reads no warned for a subject past the limit, though the provider would have warned about it', async () => {
+    const h = harness(async () => warnedBy(3))
+    const items = Array.from({ length: MARK_LIMITS.perDocument + 2 }, (_, slot) => ({ slot, of: `ipfs://${String(slot)}`, size: 'm' as const, v: 1 }))
+    for (let start = 0; start < items.length; start += 32) h.docs.subjects(h.key, h.doc, items.slice(start, start + 32))
+    await settle()
+    const [within, past] = [draws(h).filter((draw) => draw.slot < MARK_LIMITS.perDocument), draws(h).filter((draw) => draw.slot >= MARK_LIMITS.perDocument)]
+    expect(within.every((draw) => draw.warned && draw.result?.warned === true)).toBe(true)
+    expect(past).toHaveLength(2)
+    expect(past.every((draw) => !draw.warned && Object.keys(draw.result ?? {}).join() === 'graded')).toBe(true)
+  })
+
+  it('draws again with warned when a provider starts to warn, which is a change of the result alone', async () => {
+    let page = judged(3)
+    const h = harness(async () => page)
+    h.docs.subjects(h.key, h.doc, [{ slot: 0, of: 'ipfs://a', size: 'm', v: 1 }])
+    await settle()
+    page = warnedBy(3)
+    h.docs.refresh()
+    await settle()
+    const [before, after] = draws(h)
+    expect(before?.result).toEqual({ graded: 'web25', level: 3, provider: 'Test provider' })
+    expect(after?.result).toEqual({ graded: 'web25', level: 3, provider: 'Test provider', warned: true })
   })
 
   it('draws a subject longer than the bound, or empty, Web? without asking', async () => {
