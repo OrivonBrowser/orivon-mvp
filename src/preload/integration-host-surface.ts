@@ -1,7 +1,8 @@
 // What `window.orivonIntegration` is made of, with no Electron in it: which document the preload is declared to run in, and the
 // isolated-world half of the host's channel. Everything the page can call is a closure over state that stays in the isolated
 // world (T17); nothing here keeps a reference the page could reach. The page-facing half is integration-host-world.ts.
-import { USE_LIMITS } from '../contracts/index.js'
+import { AGENT_PLAN_LIMITS, USE_LIMITS } from '../contracts/index.js'
+import type { AgentPlanStep } from '../contracts/index.js'
 import type { OrivonErrorCode } from '../contracts/errors.js'
 import { isStandardCode, parseToIntegration, replyCodeOf } from '../integrations/host-protocol.js'
 import type { FromIntegration, ToIntegration } from '../integrations/host-protocol.js'
@@ -84,6 +85,8 @@ export interface HostBridge {
   readonly callCode: (code: string, fn: string, args: readonly unknown[], serving: number | undefined) => Promise<unknown>
   /** A call of a function that streams its result, as the closures a `CodeStream` is made from in the main world; the browser opens the stream and sends an item only when a read asks. */
   readonly callStream: (code: string, fn: string, args: readonly unknown[], serving: number | undefined) => StreamSource
+  /** An AI agent's plan, as the browser asks the person about it. Present only in the host of an AI agent. */
+  readonly plan?: (steps: readonly AgentPlanStep[]) => Promise<void>
 }
 
 export interface HostRuntime {
@@ -117,7 +120,18 @@ interface Waiting {
  * run in the main world through the dispatcher `provide` handed over, and the answer goes back as a reply. A request made before
  * the port arrives is held and sent when it does. A tunnel host is given `makeTunnel`, which is handed the runtime's way to post.
  */
-export function createHostRuntime (allowed: HostProvides = {}, makeTunnel?: (post: (message: FromIntegration) => void) => HostTunnel): HostRuntime {
+/** The steps of a plan as plain data: each a code, a function and a reason of text, copied so nothing the page holds travels. */
+function planOf (steps: unknown): Array<{ code: string, fn: string, why: string }> {
+  if (!Array.isArray(steps) || steps.length === 0 || steps.length > AGENT_PLAN_LIMITS.steps) throw refusal('invalid', `a plan has 1 to ${String(AGENT_PLAN_LIMITS.steps)} steps`)
+  return (steps as unknown[]).map((step) => {
+    const given = typeof step === 'object' && step !== null && !Array.isArray(step) ? step as Record<string, unknown> : undefined
+    const { code, fn, why } = given ?? {}
+    if (given === undefined || Object.keys(given).length !== 3 || typeof code !== 'string' || typeof fn !== 'string' || typeof why !== 'string') throw refusal('invalid', 'a step holds a code, a function and a reason, all text')
+    return { code, fn, why }
+  })
+}
+
+export function createHostRuntime (allowed: HostProvides = {}, makeTunnel?: (post: (message: FromIntegration) => void) => HostTunnel, agent = false): HostRuntime {
   const provided = new Map<string, Provided>()
   const waiting = new Map<number, Waiting>()
   /** The calls whose async iterable the page holds, by the browser's id for the call. */
@@ -330,7 +344,9 @@ export function createHostRuntime (allowed: HostProvides = {}, makeTunnel?: (pos
           try { post({ type: 'cancel', id }) } catch { /* the port is gone, and the stream with it */ }
         }
       }
-    }
+    },
+    // The member an AI agent's host has and no other: the browser checks the plan again, and refuses it from any other host.
+    ...(agent ? { plan: async (steps: readonly AgentPlanStep[]) => { await request((id) => ({ type: 'plan', id, steps: planOf(steps) })) } } : {})
   }
 
   return {
