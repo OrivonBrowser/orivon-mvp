@@ -287,6 +287,10 @@ describe('Pay', () => {
     await result
   })
 
+  it('does not send the person to dismiss a payment that was let go, which has no Dismiss: the words say that a payment still going ends by itself', () => {
+    expect(FULL_WORDS).toMatch(/Dismiss a payment that stopped.*wait for one that is still going to end/)
+  })
+
   it('says that no stopped payment can be dropped, and what to dismiss, when the file is full of payments that keep a send or a swap', async () => {
     const made = setup()
     made.state.beginFails = true

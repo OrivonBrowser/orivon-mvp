@@ -27,7 +27,7 @@ import { createGiveUps } from './runner-give-up.js'
 import { createLapses } from './runner-lapse.js'
 import { problemsOf } from './runner-problems.js'
 import { afterMs, fireAt } from './deadline-timer.js'
-import { createSwapWatch, isEnded, logOutlasted, recordAfterEnd, refusalLine, refusedAs, roomFor } from './runner-watch.js'
+import { createSwapWatch, isEnded, keepsLeg, logOutlasted, recordAfterEnd, refusalLine, refusedAs, roomFor } from './runner-watch.js'
 import type { Problem } from './runner-problems.js'
 import type { BeginResult, PaymentRunner, RunnerDeps } from './runner-types.js'
 
@@ -432,11 +432,10 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
     // A payment the person let go of waits for the chain, not for anyone here, and may wait for good: it counts toward the file's payments, not toward those running.
     if (payments.filter((payment) => !isEnded(payment) && letGoBehind(payment, deps.holds) === undefined).length >= MAX_ACTIVE) return { ok: false, reason: 'busy' }
     if (payments.length >= MAX_PAYMENTS) {
-      if (roomFor(payments, log) === undefined) return { ok: false, reason: 'busy', kept: true }
       // Room is made by dropping a record that tells the person nothing and that no run owns; a record that is sent, held or in flight is never dropped.
-      const droppable = finished.find((payment) => !drivers.has(payment.id) && !tellsThePerson(payment))
-      if (droppable === undefined) return { ok: false, reason: 'full' }
-      payments = payments.filter((payment) => payment !== droppable)
+      const room = roomFor(payments, (payment) => drivers.has(payment.id) || tellsThePerson(payment), log)
+      if (room === undefined) return finished.length > 0 && finished.every(keepsLeg) ? { ok: false, reason: 'busy', kept: true } : { ok: false, reason: 'full' }
+      payments = payments.filter((payment) => payment !== room)
     }
     const now = deps.now()
     const id = randomBytes(8).toString('hex')

@@ -434,8 +434,7 @@ describe('an Ethereum deposit held before it is sent, over two operators', () =>
     r.clock.now = NOW + 11 * 60_000
     const gone = await executor.advance(state, r.signal)
     expect(gone).toMatchObject({ phase: 'failed', failure: expect.stringMatching(/expired.*allowance was sent/) })
-    // The allowance holds the address until a block shows it; then the next payment takes the nonce after it.
-    r.eth.world.count = (state.swap.approval?.nonce ?? 0) + 1
+    r.eth.world.count = (state.swap.approval?.nonce ?? 0) + 1 // a block showed the allowance, so the next payment takes the nonce after it
     expect(await nonces.exclusive(KEY, async (floor) => floor)).toBe(state.nonce)
   })
 
@@ -474,8 +473,7 @@ describe('an Ethereum deposit held before it is sent, over two operators', () =>
     expect((await executor.advance(sent, r.signal)).phase).toBe('confirming')
     const signedNext = await begun
     expect(signedNext.nonce).toBe((state.nonce ?? 0) + 1)
-    // The payment let in holds the address in its turn until it is let go; a deposit that ends unsent lets the address go on as well.
-    direct.release?.(signedNext)
+    direct.release?.(signedNext) // the payment let in holds the address in its turn; a deposit that ends unsent lets it go on as well
     const again = thorRig()
     const second = again.executor(nonces)
     const ended = await second.start(await again.confirm({ from: ETH, to: BITCOIN_ASSET, amount: SATS }, BTC_DESTINATION), again.signal) as ThorchainState

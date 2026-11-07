@@ -29,8 +29,14 @@ export function stuckBehind (payment: StoredPayment, holds: HoldsRead | undefine
   return current === undefined || missing === undefined ? undefined : { at: current.at, missing, txid: current.txid }
 }
 
-/** The nonce an active payment's sent leg waited behind when the person let go of its address, while the payment is still followed. Undefined for a payment that was not let go. */
-export const letGoBehind = (payment: StoredPayment, holds: HoldsRead | undefined): number | undefined => currentNote(payment, holds)?.note?.letGo
+/** What the ledger knows of an active payment's sent leg after the person let go of its address, while the payment is still followed. Undefined for a payment that was not let go. */
+export function letGoOf (payment: StoredPayment, holds: HoldsRead | undefined): (HoldNote & { readonly letGo: number }) | undefined {
+  const note = currentNote(payment, holds)?.note
+  return note?.letGo === undefined ? undefined : { ...note, letGo: note.letGo }
+}
+
+/** The nonce an active payment's sent leg waits behind after the person let go of its address. Undefined for a payment that was not let go. */
+export const letGoBehind = (payment: StoredPayment, holds: HoldsRead | undefined): number | undefined => letGoOf(payment, holds)?.letGo
 
 /**
  * The earlier transaction of a leg that no block may show yet: the one the runner kept on the record (`pending`), or the allowance of a THORChain deposit that ended
@@ -44,11 +50,12 @@ export function earlierStep (stored: StoredLeg): PendingStep | undefined {
   return approval === undefined ? undefined : { chainId: held.chainId, from: held.from, nonce: approval.nonce, txid: approval.txid, sentAt: held.broadcastAt ?? held.signedAt }
 }
 
-/** The earlier transactions of the legs of a payment that ended which no block has shown and which still hold their address. */
+/** The earlier transactions of the legs of a payment that ended which no block has shown and which still hold their address: one the person let go holds nothing. */
 export function heldSteps (payment: StoredPayment, holds: HoldsRead | undefined): readonly PendingStep[] {
   if (holds === undefined) return []
   return payment.legs.flatMap((stored) => {
     const step = earlierStep(stored)
-    return step !== undefined && holds.holdOn(step.txid) !== undefined ? [step] : []
+    const note = step === undefined ? undefined : holds.holdOn(step.txid)
+    return step !== undefined && note !== undefined && note.letGo === undefined ? [step] : []
   })
 }

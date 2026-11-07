@@ -5,9 +5,10 @@ import { shown } from '../wallet/wallet-popover-view.js'
 import type { PaymentItemView, PaymentLegView, PaymentsView } from '../wallet/wallet-popover-view.js'
 import { NOT_SENT_FAILURE } from './executors/executor.js'
 import type { Ending, SentStep } from './executors/executor.js'
+import type { HoldNote } from './executors/nonce-ledger.js'
 import type { StopReason, StoredLeg, StoredPayment } from './in-progress-model.js'
 import { isFinishedState } from './leg-states.js'
-import { heldSteps, letGoBehind, stuckBehind } from './payment-holds.js'
+import { heldSteps, letGoOf, stuckBehind } from './payment-holds.js'
 import type { HoldsRead } from './payment-holds.js'
 import { assetWords as networkAssetWords } from './payment-routes.js'
 
@@ -236,7 +237,9 @@ const SURE_STUCK_WORDS = (missing: number): string => `Press Dismiss again to le
 
 /** What a payment reads once the person let go of the address it was stuck behind: it is still followed, and still the site's payment. */
 const LET_GO_WORDS = 'Now: sent, and still followed. You let it go while it waited behind a missing transaction.'
-const LET_GO_STOPS = (missing: number): string => `${PAID_TOO(missing)} To let it through yourself, send a transaction numbered ${String(missing)} from this address in another wallet. If the network drops it instead, it ends as not paid.`
+const LET_GO_STOPS = (note: HoldNote & { readonly letGo: number }): string => note.taken === true
+  ? 'It goes on when the transactions before it from this address are mined, and it will then most likely be paid too, so paying this site again may pay twice. If the network drops it instead, it ends as not paid.'
+  : `${PAID_TOO(note.letGo)} To let it through yourself, send a transaction numbered ${String(note.letGo)} from this address in another wallet. If the network drops it instead, it ends as not paid.`
 
 /** The Account a refund waits for, named when the swap kept its name; the name is the Account's own text, so it is shown bounded and on one line. */
 function refundAccountWords (name: string | undefined): string {
@@ -354,7 +357,7 @@ function itemOf (payment: StoredPayment, context: ViewContext, payments: readonl
   if (stuck !== undefined) {
     return { id: payment.id, title, status: 'active', legs, now: sure ? SURE_STUCK_WORDS(stuck.missing) : STUCK_WORDS(stuck.missing), ifItStops: STUCK_STOPS(stuck.missing), actions: ['dismiss'] }
   }
-  const letGo = letGoBehind(payment, context.holds)
+  const letGo = letGoOf(payment, context.holds)
   if (letGo !== undefined) return { id: payment.id, title, status: 'active', legs, now: LET_GO_WORDS, ifItStops: LET_GO_STOPS(letGo), actions: [] }
   const finished = currentAt === -1
   const refunded = payment.legs.some((stored) => stored.state === 'refunded')

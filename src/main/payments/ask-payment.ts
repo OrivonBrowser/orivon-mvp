@@ -44,7 +44,7 @@ export const AMOUNTS_CHANGED_WORDS = 'The amounts changed when the payment was p
 export const NOT_PREPARED_WORDS = 'Orivon could not prepare this payment. Nothing was sent.'
 export const FEE_ROSE_WORDS = 'The network fee of a later step rose while you decided, so the rows are read again. Check them, then pay. Nothing was sent.'
 export const NOT_STARTED_WORDS = 'Orivon could not start this payment. Nothing was sent.'
-export const FULL_WORDS = 'Orivon keeps as many payments as it can and has no room for this one. Nothing was sent. Open the payments in progress, dismiss the ones that stopped, then pay again.'
+export const FULL_WORDS = 'Orivon keeps as many payments as it can and has no room for this one. Nothing was sent. Dismiss a payment that stopped in the payments in progress, or wait for one that is still going to end, then pay again.'
 export const BUSY_WORDS = 'Orivon is already running as many payments at once as it can. Nothing was sent. Wait for one to finish, then pay again.'
 /** Why a payment does not start when every payment in the file keeps a send or a swap that Orivon still reads the chain for: none can be dropped to make room. */
 export const KEPT_FULL_WORDS = 'Orivon is keeping too many stopped payments that it still reads the chain for, and none can be dropped to make room. Dismiss one in the Payments panel, then try again. Nothing was sent.'

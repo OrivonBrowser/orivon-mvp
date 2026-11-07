@@ -38,6 +38,26 @@ describe('a transaction the person let go while it waited behind a missing nonce
     expect(ledger.holdOn('0xbb')).toEqual({ letGo: 5 })
   })
 
+  it('is told the number the chain\'s count stands at while it waits there, and that nothing is left to send once a transaction of the address is on it', () => {
+    const { ledger } = stuck()
+    ledger.letGo('0xbb')
+    ledger.behind('k', 7, 6)
+    expect(ledger.holdOn('0xbb')).toEqual({ letGo: 6 })
+    ledger.behind('k', 7, undefined)
+    expect(ledger.holdOn('0xbb')).toEqual({ letGo: 6, taken: true })
+    ledger.behind('k', 7, 8)
+    expect(ledger.holdOn('0xbb')).toEqual({ letGo: 8 })
+  })
+
+  it('names the nonces it may still be mined at, its own first and then those of its leg signed before it, and none when it was not let go', () => {
+    const { ledger } = stuck()
+    expect(ledger.letGoNonces('0xbb')).toEqual([])
+    ledger.letGo('0xbb', undefined, [6])
+    expect(ledger.letGoNonces('0xbb')).toEqual([7, 6])
+    ledger.unhold('k', 7, '0xbb')
+    expect(ledger.letGoNonces('0xbb')).toEqual([])
+  })
+
   it('keeps its nonce spoken for: the nonces before it are given out, and the next one after them is past it', async () => {
     const { ledger } = stuck()
     ledger.letGo('0xbb')

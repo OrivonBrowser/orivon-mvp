@@ -103,6 +103,56 @@ describe('a direct payment after a transaction was let go', () => {
     expect(await executor.advance(sent, plain.signal)).toMatchObject({ phase: 'broadcast' })
     expect(reads).toBe(2)
   })
+
+  it('ends as dropped once the chain\'s count has reached its nonce, the network refuses its bytes again and no server or receipt shows it, and the next payment takes its place', async () => {
+    const { plain, nonces, executor, sent, state } = await letGoLeg()
+    plain.eth.world.count = 6
+    expect(await executor.advance(sent, plain.signal)).toMatchObject({ phase: 'failed', failure: 'the network dropped the payment' })
+    expect(nonces.holdOn(state.txid)).toBeUndefined()
+    expect(nonces.heldAt(KEY, 6)).toBe(false)
+    expect((await executor.start(await plain.confirm(ask(ETH, 10n ** 17n), PAYEE), plain.signal)).nonce).toBe(6)
+  })
+
+  it('is still followed when the count has reached its nonce and the network lists it or takes its bytes again', async () => {
+    const { plain, nonces, executor, sent, state } = await letGoLeg()
+    plain.eth.world.count = 6
+    plain.eth.world.known.add(state.txid)
+    expect(await executor.advance(sent, plain.signal)).toMatchObject({ phase: 'broadcast' })
+    plain.eth.world.known.delete(state.txid)
+    plain.eth.world.sendError = null
+    expect(await executor.advance(sent, plain.signal)).toMatchObject({ phase: 'broadcast' })
+    expect(nonces.holdOn(state.txid)).toMatchObject({ letGo: 5 })
+  })
+
+  it('lets a payment signed behind it get its gap note, and so its Dismiss, once it has ended as dropped', async () => {
+    const { plain, nonces, executor, sent, state } = await letGoLeg()
+    // Another payment took the missing 5 and was mined; the person pays again and the new payment is signed behind the transaction let go.
+    plain.eth.world.count = 6
+    plain.eth.world.sendError = null
+    const later = await executor.start(await plain.confirm(ask(ETH, 10n ** 17n), PAYEE), plain.signal)
+    expect(later.nonce).toBe(7)
+    const laterSent = await executor.advance(later, plain.signal)
+    plain.eth.world.known.add(later.txid)
+    plain.eth.world.sendError = new PortError('rejected')
+    await executor.advance(laterSent, plain.signal)
+    plain.clock.now += GAP_AFTER_MS
+    expect(nonces.holdOn(later.txid)).toEqual({})
+    expect(await executor.advance(sent, plain.signal)).toMatchObject({ phase: 'failed' })
+    await executor.advance(laterSent, plain.signal)
+    plain.clock.now += GAP_AFTER_MS
+    await executor.advance(laterSent, plain.signal)
+    expect(nonces.holdOn(later.txid)).toEqual({ missing: 6 })
+  })
+
+  it('is not dropped when a block has it between the reads of the network and of the count: the node listed it only after the first read', async () => {
+    const { plain, executor, sent } = await letGoLeg()
+    plain.eth.world.count = 7
+    const listed = plain.eth.port.isKnown
+    let reads = 0
+    plain.eth.port.isKnown = async (...asked) => { reads += 1; return reads > 2 ? true : await listed(...asked) }
+    expect(await executor.advance(sent, plain.signal)).toMatchObject({ phase: 'broadcast' })
+    expect(reads).toBe(3)
+  })
 })
 
 describe('the hold of a transaction let go is ended only by that transaction', () => {
@@ -169,6 +219,30 @@ describe('a THORChain deposit after a transaction was let go', () => {
     nonces.letGo(state.txid, undefined, [6])
     const next = await executor.start(await r.confirm(USDC_DEPOSIT, BTC_DESTINATION), r.signal) as ThorchainState
     expect([next.swap.approval?.nonce, next.nonce]).toEqual([5, 8])
+  })
+
+  it('ends a deposit let go with its allowance as dropped once the count has reached the allowance\'s nonce, and the next token deposit takes the allowance\'s place again', async () => {
+    const r = thorRig()
+    const nonces = createNonceLedger(() => r.clock.now)
+    const executor = r.executor(nonces)
+    nonces.take(KEY, 5)
+    const state = await executor.start(await r.confirm(USDC_DEPOSIT, BTC_DESTINATION), r.signal) as ThorchainState
+    expect([state.swap.approval?.nonce, state.nonce]).toEqual([6, 7])
+    const sent = await executor.advance(state, r.signal)
+    r.clock.now += GAP_AFTER_MS
+    await executor.advance(sent, r.signal)
+    nonces.letGo(state.txid, undefined, [6])
+    // Another payment took the missing 5 and the floor went past the let-go nonces.
+    nonces.take(KEY, 5)
+    r.eth.world.sendError = new PortError('rejected')
+    r.clock.now += 3_600_000 + REFUSAL_GRACE_MS
+    // Below the allowance's number the deposit is followed; at it the allowance is first in line, and nothing shows either.
+    expect(await executor.advance(sent, r.signal)).toMatchObject({ phase: 'broadcast' })
+    r.eth.world.count = 6
+    expect(await executor.advance(sent, r.signal)).toMatchObject({ phase: 'failed', failure: 'the network dropped the payment' })
+    expect(nonces.holdOn(state.txid)).toBeUndefined()
+    // Both nonces went back, so the next payment signs at the count and no gap is left at the allowance's number.
+    expect(await nonces.exclusive(KEY, async (floor) => nonces.free(KEY, Math.max(r.eth.world.count, floor)))).toBe(6)
   })
 })
 

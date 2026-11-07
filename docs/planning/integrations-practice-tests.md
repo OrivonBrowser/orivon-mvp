@@ -5789,13 +5789,24 @@ PT-FX-91-5  A payment waiting behind a missing transaction is said to be stuck a
 
 PT-FX-91-6  A full list of payments says why a new payment is not accepted and how to make room, and a payment refused for its address leaves one record
   Added:     2026-11-06, FX-91, branch wip/int-FX-91
-  Check:     That a new payment, asked while the list holds sixteen records that tell the person something, is refused on the sheet with words that say to open the payments in progress and dismiss the stopped ones, that four payments running at once are refused with words that say to wait, and that a payment refused again and again for its address leaves one record
+  Check:     That a new payment, asked while the list holds sixteen records that tell the person something, is refused on the sheet with words that say to dismiss a payment that stopped in the payments in progress or to wait for one still going to end, that four payments running at once are refused with words that say to wait, and that a payment refused again and again for its address leaves one record
   Why here:  The unit tests fill the list with fakes. Only a running shell shows the sheet drawn again with the notice in place, the panel listing sixteen records readably, and that dismissing a few really makes room
   Setup:     The setup of PT-FX-91-2 with automine off and a page that asks for a payment of Ether (0.01) at a button
   Steps:     1. Ask for a first payment, sign it and let the network hold it, then ask for payments from the address until each ends with the address held, nine times, and read the panel. 2. Fill the list to sixteen by dismissing nothing and asking for payments from other sites or amounts, then ask for one more and read the sheet. 3. Dismiss two records, ask again and read the sheet
-  Expected:  Step 1: the panel lists one record for the repeated payment, not nine. Step 2: the sheet reads that Orivon has no room for the payment, that nothing was sent, and to open the payments in progress and dismiss the ones that stopped. Step 3: the payment is accepted
+  Expected:  Step 1: the panel lists one record for the repeated payment, not nine. Step 2: the sheet reads that Orivon has no room for the payment, that nothing was sent, and to dismiss a payment that stopped in the payments in progress or wait for one still going to end. Step 3: the payment is accepted
   Failure:   Nine records in step 1: retries fill the list. Words that say only that Orivon could not start the payment in step 2: the way out is not told
   Evidence:  A screenshot of the panel after step 1 and of the sheet in steps 2 and 3
+  Status:    open
+
+PT-FX-91-7  A payment let go whose missing number another payment filled, and that no node lists, ends as not paid, and a payment signed behind it is told as stuck
+  Added:     2026-11-07, FX-91, branch wip/int-FX-91
+  Check:     That a payment the person let go of its address is followed while another transaction is ahead of it, however long no node lists it, and that once the node's count has reached its number, its bytes are refused again and nothing lists it, it ends as not paid (its page told so), hands its number back, and a payment signed behind it then gets the stuck wording and its Dismiss
+  Why here:  The unit tests set the count and the refusals by hand. Only a real node shows the count reaching the number of a transaction its pool no longer holds, the refusal of the resend, and that the cards of both payments read as a person needs
+  Setup:     The setup of PT-FX-91-5, up to the end of its step 4 (the second payment let go), then the second payment dropped from the node's pool too with anvil_dropTransaction and the node made to refuse its bytes
+  Steps:     1. Mine the third payment, so that the node's count equals the second payment's number, and ask for a fourth payment of Ether (0.01). 2. Read the second payment's card and its page after the grace of a send and read the fourth payment's card. 3. Wait ten minutes and read the fourth payment's card again
+  Expected:  Step 1: the fourth payment is signed past the second one's number. Step 2: the second payment's card reads that it stopped and was not paid, its page was told it failed, and the fourth payment's card waits. Step 3: the fourth payment's card reads that it is stuck and cannot go on without a transaction numbered as the second one's, from this address, and offers Dismiss
+  Failure:   The second payment still active after the grace: a let-go payment first in line never ends. The fourth payment's card never naming the number or offering Dismiss: the let-go number is still read as tracked
+  Evidence:  A screenshot of both cards at steps 2 and 3 and the node's count and pool
   Status:    open
 ````
 ### IX-03 Every group of Integrations lists the rows that serve its code
