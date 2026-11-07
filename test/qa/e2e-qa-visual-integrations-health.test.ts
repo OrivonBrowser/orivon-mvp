@@ -1,6 +1,6 @@
 // Visual QA of the Health view of orivon://settings/integrations: a card for the IPFS node switched Off in Loading, for an installed
 // integration that cannot answer (with the built-in it can be put back for), and for rows Orivon turned off (with Remove and
-// the reason), for a site that a record this version cannot read is kept for (with the way out), and for a list another version wrote that Orivon keeps as it is
+// the reason), for a site that a record or a row of installed.json this version cannot read is kept for (with the way out), and for a list another version wrote that Orivon keeps as it is
 // (a banner over the view and a card with the way out), each in light and in dark, audited, compared with a machine-local pixel baseline and written to
 // qa-artifacts/latest/states/ for a reader (npm run qa:report lists them).
 //
@@ -156,6 +156,48 @@ for (const scheme of SCHEMES) {
         await state(check, app, `integrations-health-kept-copies-${scheme}`, {
           expected: 'orivon://settings/integrations/health scrolled to its end. After the last card, a small bold heading "Copies kept", under it grey text "Setting records aside keeps a copy of grants.json in the integrations folder of your profile. Delete a copy there when you no longer want it." and under that one bullet "grants.set-aside-1700000000000.json (2023-11-14 22:13 UTC)". The words are whole, the list sits under the text on its left edge, and nothing overlaps or is cut.',
           action: 'Scrolled the Health view to its end after the set-aside.'
+        })
+      })
+    } finally {
+      await closeElectron(app)
+    }
+  }, QA_TEST_TIMEOUT_MS)
+
+  it(`orivon://settings/integrations/health names both files a site is kept in when a record and a row of installed.json hold it, and lists a copy of each afterwards (${scheme})`, async () => {
+    const kept = 'https://kept.example'
+    const seed = (dir: string): void => {
+      mkdirSync(join(dir, 'integrations'), { recursive: true })
+      writeFileSync(join(dir, 'integrations', 'installed.json'), JSON.stringify({ version: 1, entries: [{ id: `${kept}#future`, origin: kept, type: 'teleport' }] }))
+      writeFileSync(join(dir, 'integrations', 'grants.json'), `{"version":1,"grants":[{ "principal": "integration:${kept}#other", "origin": "${kept}", "declarationId": "other", "type": "teleport", "bundleHash": "sha256:feed", "big": 12345678901234567890 }]}`)
+    }
+    const { app, chrome } = await launchShell({ scheme, seedProfile: seed })
+    try {
+      await runPhase('visual states of a site kept in two files', async (check) => {
+        await describeBuiltIns(app, ALL_BUILT_INS)
+        const page = await openIntegrations(app, chrome, '/health')
+        const card = page.locator('.kept-card')
+        check('one card for the site, counting both', await waitFor(async () => await card.count() === 1) && (await card.locator('.card-words').textContent() ?? '').startsWith('2 records that this version of Orivon cannot read are kept for this site.'))
+        await page.evaluate(() => { window.scrollTo(0, 0) })
+        await page.mouse.move(1270, 20)
+        await state(check, app, `integrations-health-kept-two-files-${scheme}`, {
+          expected: 'orivon://settings/integrations/health is open with "Health" selected and an amber dot after its name. The first card, framed and full width and with no letter tile, names "https://kept.example" with the small grey words "Records this version cannot read" beside it, and under the name an amber dot at the start of the first line of a sentence that reads "2 records that this version of Orivon cannot read are kept for this site. This version leaves them as written and acts on nothing they name: an integration of the site they hold does not run for the site, and the files the site runs from stay as they are. 1 of them is an installed integration, kept in installed.json. If a newer version of Orivon wrote them, that version may read them. Otherwise set them aside: a copy of each of grants.json and installed.json is kept first.", wrapped whole inside the card, and under it one small red-outlined button "Set aside, keeping a copy". Cards for built-in integrations that need setup follow. Nothing overlaps or is cut.',
+          action: 'Started with a record in grants.json and a row in installed.json that this version cannot read, both naming one site, and opened orivon://settings/integrations/health.'
+        })
+        await card.locator('.btn').click()
+        check('the first press names both files', await waitFor(async () => (await card.locator('.card-confirm').textContent().catch(() => null))?.includes('no longer find them in grants.json or installed.json') === true))
+        await card.locator('.btn.armed').click()
+        await page.locator('.health-done').waitFor()
+        check('both copies are listed under the cards', await waitFor(async () => await page.locator('.health-copies-list li').count() === 2))
+        await page.evaluate(() => {
+          for (const each of document.querySelectorAll<HTMLElement>('.health-done, .health-copies-list li')) {
+            each.textContent = (each.textContent ?? '').replace(/(grants|installed)\.set-aside-\d+\.json/g, '$1.set-aside-1700000000000.json').replace(/\(\d{4}-\d\d-\d\d \d\d:\d\d UTC\)/, '(2023-11-14 22:13 UTC)')
+          }
+          document.querySelector('.health-copies')?.scrollIntoView({ block: 'end' })
+        })
+        await page.mouse.move(1270, 20)
+        await state(check, app, `integrations-health-kept-two-copies-${scheme}`, {
+          expected: 'orivon://settings/integrations/health scrolled to its end. After the last card, a small bold heading "Copies kept", under it grey text "Setting records aside keeps a copy of grants.json or installed.json in the integrations folder of your profile. Delete a copy there when you no longer want it." and under that two bullets, "grants.set-aside-1700000000000.json (2023-11-14 22:13 UTC)" and "installed.set-aside-1700000000000.json (2023-11-14 22:13 UTC)". The words are whole, the list sits under the text on its left edge, and nothing overlaps or is cut.',
+          action: 'Pressed Set aside, keeping a copy twice and scrolled the Health view to its end.'
         })
       })
     } finally {

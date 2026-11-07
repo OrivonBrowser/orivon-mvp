@@ -19,6 +19,7 @@ export function keptSetAsideDeps (ctx: SubsystemContext): KeptSetAsideDeps {
       ...ctx.onTheFly?.principalsOf(site) ?? [],
       ...(walletServices()?.accountSpecific.ofOrigin(site) ?? []).map((grant) => grant.principal).filter((principal) => parsePrincipal(principal)?.kind === 'integration')
     ],
+    owe: (origin) => ctx.integrationInstall?.oweBeforeSetAside(origin),
     release: async (origin) => await ctx.integrationInstall?.releaseIfLast(origin) ?? 'stays',
     oweRelease: (origin) => ctx.integrationInstall?.oweRelease?.(origin) ?? false
   }

@@ -46,6 +46,7 @@ checks, keeps and announces every change. The model, the changes and the record'
 | `payment-checks.ts` | the install rules of a payment integration: the routes it declares are routes the browser can carry out, no code that reaches the person's keys or payments, and every code it uses is one its sibling defines |
 | `install-refusals.ts` | the words and the code of every refusal an install makes |
 | `kept-words.ts`, `kept-bundle.ts` | what a person is told when a record this build cannot read holds a site's integrations or its files, and the way out; `keptBundleOf` and `movesKeptBundle` say whether a kept record holds the files of a site and whether a change would move them |
+| `kept-rows.ts`, `kept-service.ts` | the kept rows of `installed.json` beside the records of `grants.json`: the copy of `installed.json` a set-aside keeps (`copyRowsAside`, `installed.set-aside-<time>.json`), the copies of both files listed together (`setAsideCopiesBeside`), the rows read as records (`asGrants`) and the sites of both stores as one list (`mergeKeptSites`); the service methods over the two stores (`keptMethods`: `keptHoldOf`, `keptSites`, `keptHoldsAlone`, `setAsideCopies`, `setAsideKept`) |
 | `kept-grants.ts`, `kept-commands.ts`, `kept-set-aside.ts`, `kept-set-aside-deps.ts`, `kept-files.ts` | the sites the records of `grants.json` this build cannot read are kept for, what each names, and the copies of the file a set-aside made (`kept-grants.ts`); the fields of the page's snapshot about them and the reply to a set-aside (`kept-commands.ts`); the set-aside that also takes back what the records held, over injected stores (`kept-set-aside.ts`, wired to the shell in `kept-set-aside-deps.ts`); and which entries a kept record's files bear on (`kept-files.ts`) |
 | `account-checks.ts` | the install rules of an Account: keys held here or on a device mean no uses, keys held elsewhere mean exactly one network transport, the same for every descriptor, and nothing else; an Account that lists USB devices holds every key on the device and has no uses |
 | `planned-uses.ts`, `reach-checks.ts`, `reach-tables.ts` | the rows of the codes a declaration uses, the reach-class refusals, and the tables they read (the reach class of each type, the verdict on each official function) |
@@ -363,7 +364,7 @@ that would move the pin to another tree than the one a kept record of the site r
 integration a kept row or record names (`holdsPrincipal`), and a Delete or Clear data does not forget the code grants, Account use or choice of one that a record naming its
 site holds (`keptByNamedRecord`, over `namedUnreadPrincipalsOf`); a kept record that names a site and no principal
 holds every integration of that site, as a kept row does, one that names no site holds every site from running (`holdsUnreadable`, and `unreadPrincipalsOf` is `unnamed`), though a Delete or Clear data
-forgets the Account use and choice of an integration only it holds, and one whose principal is not the canonical text names no principal. A principal that only a kept
+forgets the Account use and choice of an integration only it holds (a kept row of `installed.json` that names no site is the same: `namedUnreadPrincipalsOf` leaves it out), and one whose principal is not the canonical text names no principal. A principal that only a kept
 record names is held, not installed: the registry change that follows a start ends its host if one runs but drops no Account use and forgets no choice
 (`keptPrincipal`). A kept record whose bundle hash cannot be read as text counts as naming the site's current pin, so an install or update of anything but a
 library that would move the pin is refused. An update that needs the site's files while a kept record names a bundle is refused before any question
@@ -388,8 +389,7 @@ fails leaves the file as it was and no stray copy (the copy is written by `store
 the set-aside freed (the one asked, and every other whose integration a record named) is then let go of as after a removal, a refusal being written down on the list of
 releases owed (`IntegrationInstall.oweRelease`); a Delete passes none, since its own steps do that. The report hears of each set-aside (`grants-set-aside`, a note for each site, numbered because a report names none) and of a
 refusal (`grants-set-aside-failed`), and the Health view lists the copies afterwards (`setAsideCopies`, newest first, bounded), so a person can find and delete them. This is the only way a
-kept record leaves the file. Only records of `grants.json` that name a canonical site can be set aside: a kept row of `installed.json` cannot, and its words promise
-only a version of Orivon that can read it; the service API takes the principals and sites a store frees, so a store of rows can plug in beside it. A Delete lists
+kept record leaves the file. Only records that name a canonical site can be set aside; the kept rows of `installed.json` are set aside the same way, as the paragraph below says. A Delete lists
 the records its site holds as one more row that starts ticked, and a ticked Delete sets them aside first (its step is the first of the plan); unticked, and Clear
 data, spare a kept principal's Account use and its remembered choice as they spare its code grants. A Delete that cannot forget the wallet connections of an
 integration it removed owes them to the next Delete of the site in the run (`web3site-data/README.md`); a debt across a restart is the wallet's. The words of a held-back
@@ -444,6 +444,21 @@ a type it cannot read, and offers to set a blocked file aside.
 Each store notes how many records it keeps (code `kept-records`), and the Payments view names the records of the payments file by place and by the start of the
 id they say they have, and a swap whose refund cannot run. Known limit, of this build: the person cannot remove a kept swap record or a kept rule from the
 app, and removing a kept payment deletes it for every version; the files can be mended by hand.
+
+**A kept row of `installed.json` is set aside behind the same service methods.** `RegistryStore.keptSites`, `keptNamingFor` and `heldBesides` read the
+kept rows through `asGrants` (`kept-rows.ts`), which dresses a row as a record so `heldFor`, `keptSitesOf` and `heldBesides` are written once, and
+`kept-service.ts` merges the two stores behind `keptHoldOf`, `keptSites`, `keptHoldsAlone`, `setAsideCopies` and `setAsideKept`: a site both files are kept
+for is one card (`KeptSiteAll.rows` is the ones in `installed.json`), and its `stays` says whether something a set-aside leaves alone still holds the site.
+A row that names no site is kept for none, as a record is: no card lists it, no Delete question counts it, no set-aside takes it, and it keeps every site's `stays` true.
+`RegistryStore.setAsideKept` copies `installed.json` whole to `installed.set-aside-<time>.json` (`copyRowsAside`, over `writeCopy`; written new, fsynced and read
+back, and the one place the copier is chosen) before it writes the file without the rows kept for the site; the name does not begin with `installed.json`, so
+the copy never makes the hashes it names count as in doubt for the libraries. A set-aside over both files runs the rows inside the write of the records: the
+copy of `grants.json`, the forget of the principals it frees (which may throw), the copy of `installed.json` and its write, and last the write of `grants.json`;
+a failure of that last write puts the bytes of `installed.json` back (`undo`) and removes both copies, so a half set-aside never stands. Before it, a Delete or
+Health set-aside writes the site down as owed its release (`IntegrationInstall.oweBeforeSetAside`, over `releases-owed.json`) and takes the debt off again when
+nothing was set aside, so the release that follows is paid by the next start when it is cut short. A Delete names the libraries of a site whose only trace is a kept
+row once its set-aside frees the site (`librariesOf(..., setAside)`, `namedLibraries(..., setAside)`), and `LibraryStore.forgetSite` still drops only the site from
+`usedBy`, so a shared copy another site uses stays.
 
 **The wallet keeps what it cannot read the same way, and holds nothing by it.** The keystore (`wallet/keystore-file.ts`), the keys pinned for installed Accounts
 (`wallet/account-key-pins.ts`) and the Account (specific) grants (`wallet/account-specific-grant.ts`) read through `kept-list.ts`: an account, a principal's pins,

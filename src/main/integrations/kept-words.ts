@@ -1,8 +1,8 @@
 // What a person is told when a record this version of Orivon cannot read holds a site's integrations, and the way out of it. A record of
-// grants.json can be set aside from the Health view of the Integrations page, which copies the file first; a row of installed.json cannot be,
-// so no words here promise that for one.
-import type { KeptSite } from './kept-grants.js'
+// grants.json and a row of installed.json can both be set aside from the Health view of the Integrations page, which copies the file first;
+// what a set-aside leaves alone (a row past the cap, one that names no site, a list this version cannot use) is not promised a way out.
 import type { KeptHold } from './integrations-service.js'
+import type { KeptSiteAll } from './kept-rows.js'
 
 /** The summary of the report note for records this version cannot read that are kept for a site: fixed words that name no site. */
 export const KEPT_RECORDS_NOTE = 'Records this version of Orivon cannot read are kept for a site and hold its integrations'
@@ -13,7 +13,7 @@ export const KEPT_RECORDS_NOTE = 'Records this version of Orivon cannot read are
  */
 export type KeptBundleKind = 'named' | 'pinned' | 'past-cap'
 
-/** The way out of a record of grants.json, as a clause that follows a sentence about what it holds. */
+/** The way out of a record of grants.json or a row of installed.json, as a clause that follows a sentence about what it holds. */
 export const SET_ASIDE_WAY = 'set the record aside under Health in the Integrations page, which keeps a copy of it first'
 
 /** The tail of the words about a record that holds the site's files. */
@@ -38,7 +38,7 @@ export const KEPT_REMOVE_WARNING = `A record this version of Orivon cannot read 
  */
 export function onTheFlyHeldWords (hold: KeptHold, named: boolean): string {
   const base = 'A record this version of Orivon cannot read holds this integration, so it does not run for this site.'
-  if (hold.records === 0 || hold.rows) return `${base} The record stays until a version of Orivon that can read it changes it.`
+  if (hold.records === 0 || hold.stays) return `${base} The record stays until a version of Orivon that can read it changes it.`
   const install = !named && !hold.bundle ? ' Adding it to the browser runs it for every site instead.' : ''
   return `${base} To let the site offer it again, ${SET_ASIDE_WAY}.${install}`
 }
@@ -47,25 +47,36 @@ const THEY = (many: boolean): string => many ? 'they' : 'it'
 const THEM = (many: boolean): string => many ? 'them' : 'it'
 
 /** The other sites a record kept for this one names, as a clause that says setting it aside takes it from their cards too; empty when it names none. */
-function alsoWords (site: KeptSite): string {
+function alsoWords (site: KeptSiteAll): string {
   if (site.alsoFor.length === 0) return ''
   const others = site.alsoFor.join(', ')
   return ` A record kept for this site also names ${others}: setting it aside takes it from ${site.alsoFor.length === 1 ? 'that site\'s card' : 'their cards'} too.`
 }
 
-/** What the Health view tells a person about a site that records this version cannot read are kept for: what they hold, and the way out. */
-export function keptSiteWords (site: KeptSite, rows: boolean): string {
+/** The files the records kept for a site are in: grants.json for the records, installed.json for the rows. */
+export function keptFilesOf (site: Pick<KeptSiteAll, 'records' | 'rows'>): readonly string[] {
+  return [...site.records > site.rows ? ['grants.json'] : [], ...site.rows > 0 ? ['installed.json'] : []]
+}
+
+/** The files as a person reads them in a list: one, or both with 'and'. */
+const FILES = (site: Pick<KeptSiteAll, 'records' | 'rows'>, joiner: string): string => keptFilesOf(site).join(joiner)
+
+/** What the Health view tells a person about a site that records this version of Orivon cannot read are kept for: what they hold, and the way out. `stays` is whether something a set-aside leaves alone holds the site too. */
+export function keptSiteWords (site: KeptSiteAll, stays: boolean): string {
   const many = site.records !== 1
   const count = `${String(site.records)} ${many ? 'records' : 'record'}`
   const holds = `${count} that this version of Orivon cannot read ${many ? 'are' : 'is'} kept for this site. This version leaves ${THEM(many)} as written and acts on nothing ${THEY(many)} name${many ? '' : 's'}: an integration of the site ${THEY(many)} hold${many ? '' : 's'} does not run for the site${site.bundle ? ', and the files the site runs from stay as they are' : ''}.`
-  const installed = rows ? ' An installed integration of this site that this version cannot read stays too, and cannot be set aside here.' : ''
-  return `${holds}${installed}${alsoWords(site)} If a newer version of Orivon wrote ${THEM(many)}, that version may read ${THEM(many)}. Otherwise set ${THEM(many)} aside: a copy of grants.json is kept first.`
+  const installed = site.rows === 0 ? '' : ` ${site.rows === site.records ? (many ? 'They are installed integrations' : 'It is an installed integration') : `${String(site.rows)} of them ${site.rows === 1 ? 'is an installed integration' : 'are installed integrations'}`}, kept in installed.json.`
+  const rest = stays ? ` Something else this version cannot read also holds this site, and setting ${THEM(many)} aside does not take that.` : ''
+  const copy = keptFilesOf(site).length > 1 ? 'a copy of each of grants.json and installed.json' : `a copy of ${FILES(site, '')}`
+  return `${holds}${installed}${rest}${alsoWords(site)} If a newer version of Orivon wrote ${THEM(many)}, that version may read ${THEM(many)}. Otherwise set ${THEM(many)} aside: ${copy} is kept first.`
 }
 
 /** What the person is told once they press 'Set aside' and before the press that does it: what it ends, and that a newer version of Orivon will not find the records either. */
-export function keptSiteConfirm (site: KeptSite): string {
+export function keptSiteConfirm (site: KeptSiteAll): string {
   const many = site.records !== 1
-  return `Press again to set ${THEM(many)} aside. A copy of grants.json is kept first. It ends what the integrations ${THEY(many)} held were given (their grants, their use of an Account and the choice to run them for the site), and a newer version of Orivon will no longer find ${THEM(many)} in grants.json.${alsoWords(site)}`
+  const copy = keptFilesOf(site).length > 1 ? 'A copy of each of grants.json and installed.json' : `A copy of ${FILES(site, '')}`
+  return `Press again to set ${THEM(many)} aside. ${copy} is kept first. It ends what the integrations ${THEY(many)} held were given (their grants, their use of an Account and the choice to run them for the site), and a newer version of Orivon will no longer find ${THEM(many)} in ${FILES(site, ' or ')}.${alsoWords(site)}`
 }
 
 /** The summary of a report note with a number after it, so that two sites, or two integrations, have a note each though a report names neither. */
