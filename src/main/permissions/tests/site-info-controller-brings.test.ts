@@ -20,9 +20,10 @@ const NO_TRUST: SiteTrustSources = {
 }
 const SCORE: Integration = { type: 'web3-score', id: 'score', name: 'Site score', address: 'scoreprov.eth' }
 const SEARCH: Integration = { type: 'search', id: 'search', name: 'Site search', url: 'https://search.example/?q=%s' }
+const PRICE: Integration = { type: 'network-node', id: 'price', name: 'Price node', codes: ['BTC_PRICE_0_1'], entry: 'node.html', onTheFly: true }
 const manifest = (integrations?: readonly Integration[]): Manifest => ({ id: 'app.bisq', name: 'Bisq', version: '1.0.0', capabilities: {}, ...(integrations === undefined ? {} : { integrations }) }) as unknown as Manifest
 
-function world (options: { manifest?: Manifest, installed?: readonly string[], privateSession?: boolean, registered?: boolean, install?: unknown } = {}) {
+function world (options: { manifest?: Manifest, installed?: readonly string[], privateSession?: boolean, registered?: boolean, install?: unknown, kept?: { principals: readonly string[], unnamed?: boolean, records?: number } } = {}) {
   const broker = {
     app: {
       isRegisteredSync: () => options.registered ?? true,
@@ -34,6 +35,9 @@ function world (options: { manifest?: Manifest, installed?: readonly string[], p
   }
   const integrations = {
     privateSession: options.privateSession ?? false,
+    unreadPrincipalsOf: () => ({ principals: options.kept?.principals ?? [], unnamed: options.kept?.unnamed ?? false }),
+    keptHoldOf: () => ({ records: options.kept === undefined ? 0 : options.kept.records ?? 1, rows: false, bundle: false }),
+    holdsUnreadableId: (id: string) => options.kept?.principals.includes(`integration:${id}`) ?? false,
     entries: () => [
       { id: 'builtin:search', builtIn: true },
       ...(options.installed ?? []).map((id) => ({ id, builtIn: false, origin: SITE }))
@@ -48,6 +52,30 @@ describe('createSiteInfoController -- what the site brings', () => {
     const { controller } = world({ installed: [`${SITE}#score`] })
     const info = await controller.siteInfoFor(SITE)
     expect(info.brings).toEqual([{ id: 'search', name: 'Site search', typeWords: 'search', addable: true }])
+  })
+
+  it('says on the row of an integration the site runs on the fly that a record this version cannot read holds it, and on no other row', async () => {
+    const both = manifest([SCORE, SEARCH, PRICE])
+    const named = await world({ manifest: both, kept: { principals: [`integration:${SITE}#price`] } }).controller.siteInfoFor(SITE)
+    expect(named.brings?.map((row) => [row.id, row.held !== undefined])).toEqual([['score', false], ['search', false], ['price', true]])
+    expect(named.brings?.[2]?.held).toContain('Health in the Integrations page')
+    const unnamed = await world({ manifest: both, kept: { principals: [], unnamed: true } }).controller.siteInfoFor(SITE)
+    expect(unnamed.brings?.map((row) => row.held !== undefined)).toEqual([false, false, true])
+    expect((await world({ manifest: both }).controller.siteInfoFor(SITE)).brings?.some((row) => row.held !== undefined)).toBe(false)
+  })
+
+  it('promises no way out on the row when only a record that names no site holds it: no card of the Health view is there to set aside', async () => {
+    const info = await world({ manifest: manifest([SCORE, SEARCH, PRICE]), kept: { principals: [], unnamed: true, records: 0 } }).controller.siteInfoFor(SITE)
+    const held = info.brings?.find((row) => row.id === 'price')?.held
+    expect(held).toContain('The record stays until a version of Orivon that can read it changes it.')
+    expect(held).not.toContain('Health')
+  })
+
+  it('says nothing of a record on the rows a person adds to the browser: the add says what holds them', async () => {
+    const info = await world({ kept: { principals: [`integration:${SITE}#score`] } }).controller.siteInfoFor(SITE)
+    expect(info.brings?.some((row) => row.held !== undefined)).toBe(false)
+    const unnamed = await world({ kept: { principals: [], unnamed: true } }).controller.siteInfoFor(SITE)
+    expect(unnamed.brings?.some((row) => row.held !== undefined)).toBe(false)
   })
 
   it('lists them as not addable in a private window', async () => {

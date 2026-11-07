@@ -104,6 +104,24 @@ describe('an Account (specific) grant record this build cannot read', () => {
     expect(readFileSync(path, 'utf8')).not.toContain(FUTURE)
   })
 
+  it('goes with the integration the person set aside the record that held it of: forgetPrincipal takes the grants and the records that name it, at any site, and no other', async () => {
+    silence()
+    const path = fileIn()
+    const AT_OTHER = `{ "principal": "${FUTURE}", "origin": "${OTHER}", "scope": "all" }`
+    const NAMES_NO_SITE = `{ "principal": "${FUTURE}", "kdf": "v2" }`
+    const NAMES_OTHER_INTEGRATION = `{ "principal": "integration:${SITE}#other", "origin": "${SITE}", "scope": "all" }`
+    writeGrants(path, [recordText(grant()), recordText(grant({ principal: FUTURE })), UNREAD, AT_OTHER, NAMES_NO_SITE, NAMES_OTHER_INTEGRATION, NOT_AN_OBJECT])
+    const store = createAccountSpecificGrants(path)
+    store.forgetPrincipal(FUTURE)
+    await store.flush()
+    expect(store.all().map((each) => each.principal)).toEqual([TOKEN])
+    const text = readFileSync(path, 'utf8')
+    for (const gone of [UNREAD, AT_OTHER]) expect(text).not.toContain(gone)
+    expect(text).not.toContain(`"principal":"${FUTURE}"`)
+    for (const stays of [NAMES_OTHER_INTEGRATION, NOT_AN_OBJECT, NAMES_NO_SITE]) expect(text).toContain(stays)
+    expect(createAccountSpecificGrants(path).all().map((each) => each.principal)).toEqual([TOKEN])
+  })
+
   it('stays when what is taken back is another site or another integration, and when it names no site or no integration', async () => {
     silence()
     const path = fileIn()

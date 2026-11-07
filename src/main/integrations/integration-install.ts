@@ -30,6 +30,8 @@ export interface IntegrationInstall extends InstallEntryPoints {
   readonly releaseIfLast: (origin: string, known?: ReadonlySet<string>) => Promise<Release>
   /** Whether the folder the site's files were pinned in is there: what `releaseIfLast` lets go of beside the libraries. */
   readonly holdsFiles: (origin: string) => Promise<boolean>
+  /** Writes the site down as owed a release, for `releaseLeftovers` to try at the next start, when a release was refused before it could. False when it could not be written, and in a private window. */
+  readonly oweRelease?: (origin: string) => boolean
   /**
    * Tries again the release of every site that is owed one (`releaseIfLast` answered `stuck` or was cut short, or an install was cut short with files pinned for a site that held no row); the sites released. Run at the start, since nothing else asks again.
    * Nothing is released by what the registry holds, and nothing of a site whose rows were not read whole: one that holds a row this build cannot read, or any site while a row that names no site is kept.
@@ -85,6 +87,7 @@ export function createIntegrationInstall (deps: InstallRunDeps & Pick<RemoveDeps
     },
     releaseIfLast: async (origin, known) => await releaseIfLastTurn(origin, undefined, known),
     holdsFiles: async (origin) => await deps.bundles.holdsFiles(origin),
+    oweRelease: (origin) => !deps.integrations.privateSession && deps.owed?.add(origin) === true,
     releaseLeftovers: async () => {
       const released: string[] = []
       const owed = deps.owed

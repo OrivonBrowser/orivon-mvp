@@ -275,7 +275,7 @@ function nameFile (from: string, to: string): void {
  * there with some of the bytes, whatever stops the write. Throws EEXIST when the name is taken, before anything is written, and leaves no copy that does not hold the bytes. A
  * partial name that stands (an entry `removePartials` could not take away) is as much a taken name as the copy's own.
  */
-function writeCopy (copy: string, bytes: Buffer): void {
+export function writeCopy (copy: string, bytes: Buffer): void {
   if (stands(copy)) throw Object.assign(new Error('the name of the copy is taken'), { code: 'EEXIST' })
   const partial = `${copy}${PARTIAL}`
   const fd = openSync(partial, 'wx', 0o600)

@@ -3,6 +3,7 @@ import type { AccountIntegration, Integration } from '../../../contracts/index.j
 import type { IntegrationGrant } from '../../../integrations/grant-record.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { entryDetail, verificationOf } from '../entry-detail.js'
+import { KEPT_REMOVE_WARNING } from '../kept-words.js'
 import type { DetailFacts, EntryDetail, ResolvedFacts, SiteCodeGrant } from '../entry-detail.js'
 import { widgetRow } from '../../dashboard/tests/widget-fixtures.js'
 import { pageList } from '../page-rows.js'
@@ -85,6 +86,27 @@ describe('who an integration is and how it connects', () => {
     expect(detailOf(all, `${ORIGIN}#mine`, grantFor(NODE), { updateHeldBack: heldBack }).update.heldBack).toBe('A record is kept.')
     expect(detailOf(all, `${ORIGIN}#mine`, grantFor(NODE)).update).not.toHaveProperty('heldBack')
     expect(detailOf(all, 'builtin:helios', undefined, { updateHeldBack: () => 'x' }).update).not.toHaveProperty('heldBack')
+  })
+
+  it('warns before a removal while a record this version cannot read holds the files of its site, names the way out, and not otherwise', () => {
+    const all = seeded(installed(NODE, READ), helios)
+    const keptFiles = (origin: string): boolean => origin === ORIGIN
+    const warned = detailOf(all, `${ORIGIN}#mine`, grantFor(NODE), { keptFiles })
+    expect(warned.removeWarning).toBe(KEPT_REMOVE_WARNING)
+    expect(warned.removeWarning).toContain('adding it back is refused while the site serves other files')
+    expect(warned.removeWarning).toContain('set the record aside under Health in the Integrations page')
+    expect(detailOf(all, `${ORIGIN}#mine`, grantFor(NODE), { keptFiles: () => false })).not.toHaveProperty('removeWarning')
+    expect(detailOf(all, `${ORIGIN}#mine`, grantFor(NODE))).not.toHaveProperty('removeWarning')
+    expect(detailOf(all, 'builtin:helios', undefined, { keptFiles: () => true })).not.toHaveProperty('removeWarning')
+  })
+
+  it('asks whether it is the declaration of the entry that needs the site\'s files, so an entry that needs none carries no warning', () => {
+    const all = seeded(installed(NODE, READ), installed(WALLET, 'XMR_0_1'), helios)
+    const asked: string[] = []
+    const keptFiles = (_origin: string, declaration: { type: string }): boolean => { asked.push(declaration.type); return declaration.type === 'network-node' }
+    expect(detailOf(all, `${ORIGIN}#mine`, grantFor(NODE), { keptFiles }).removeWarning).toBe(KEPT_REMOVE_WARNING)
+    expect(detailOf(all, `${ORIGIN}#wallet`, grantFor(WALLET), { keptFiles })).not.toHaveProperty('removeWarning')
+    expect(asked).toEqual(['network-node', 'crypto'])
   })
 
   it('lists the record types, the names and the schemes an integration answers, each by its own heading', () => {
