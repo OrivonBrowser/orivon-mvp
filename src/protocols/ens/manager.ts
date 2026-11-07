@@ -8,6 +8,7 @@ import { decodeFunctionResult, encodeFunctionData, parseAbi } from 'viem'
 import type { Address, Hex } from 'viem'
 import { namehash } from 'viem/ens'
 import { ENS_REGISTRY, NAME_WRAPPER } from './owner.js'
+import { CANNOT_JUDGE_RESOLVER, CANNOT_READ_OWNER, CANNOT_READ_RESOLVER } from './manager-words.js'
 import { ensNameFromHost } from './name.js'
 
 const ZERO = '0x0000000000000000000000000000000000000000'
@@ -59,9 +60,7 @@ export type Management =
   /** A name this build cannot judge, with the words the person is told. */
   | { readonly kind: 'unjudged', readonly words: string }
 
-export const CANNOT_JUDGE_RESOLVER = "this name's resolver did not accept the change when it was tried, so nothing was sent"
-export const CANNOT_READ_RESOLVER = "this name's resolver did not give the contenthash it holds now, so nothing was sent"
-export const CANNOT_READ_OWNER = 'the owner and the resolver of this name could not be read from the registry'
+export { CANNOT_JUDGE_RESOLVER, CANNOT_READ_OWNER, CANNOT_READ_RESOLVER }
 
 /** The call that makes `hash` the contenthash of `name`, and the node it is for. */
 export function setContenthashCall (name: string, hash: Hex): { readonly node: Hex, readonly data: Hex } {

@@ -12,7 +12,7 @@ import { streamChecker } from '../../standards/call-shape.js'
 import { isStreamResult, type FunctionSpec, type StandardModule } from '../../standards/module-format.js'
 import type { RoutedStream, UseCall } from '../../broker/use-contracts.js'
 import { noteWrongForm } from './answer-form-notes.js'
-import { pageLimitWords } from './page-words.js'
+import { pageLimitWords, pageUnavailableWords } from './page-words.js'
 import { BUCKET_CAPACITY, REFILL_PER_SECOND, createRateBuckets } from './rate-buckets.js'
 import { createProviderWork, type TrackedCall } from './provider-work.js'
 import type { CodeProvider, InternalCallOptions, ProviderContext, StandardRouter, StandardRouterOptions, StreamingUseRouter } from './router-types.js'
@@ -193,9 +193,10 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
 
   /**
    * What a provider that failed or ran out of time before it answered means for the walk: the miss is recorded when it came at the deadline,
-   * and the walk goes on only for `unavailable`. Returns to go on, throws to end the call.
+   * and the walk goes on only for `unavailable`. Returns to go on, with the few words of `page-words.ts` the provider gave for it if the walk ends
+   * unavailable; throws to end the call.
    */
-  function afterMiss (error: unknown, provider: CodeProvider, asked: number, deadlineAt: number, abandoned: AbortSignal, streaming: boolean): void {
+  function afterMiss (error: unknown, provider: CodeProvider, asked: number, deadlineAt: number, abandoned: AbortSignal, streaming: boolean): string | undefined {
     if (abandoned.aborted) throw streaming ? abandonedAs(abandoned) : fail('closed', wordsFor('closed'))
     const kind = unreachable(error)
     // An adapter that gave up at the deadline answers `unavailable` as often as the router's own timer wins the race to `timeout`: both are a miss.
@@ -205,6 +206,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
     if (late && kind === 'unavailable') throw fail('timeout', wordsFor('timeout'))
     // A page may be told how to narrow a log query that cannot be answered, in the few words of `page-words.ts`; any other `limit` reads as every limit does.
     if (kind !== 'unavailable') throw fail(kind, (kind === 'limit' ? pageLimitWords(error) : undefined) ?? wordsFor(kind))
+    return pageUnavailableWords(error)
   }
 
   /** The context a provider is handed, which the router can trace back to the call it serves. */
@@ -234,6 +236,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
       waitWords: module.waitWords
     })
     const payment = paymentWalk(() => fallbackToPerRequest?.() === true)
+    let words: string | undefined
     try {
       for (const provider of list) {
         if (context.deadlineAt <= now()) throw fail('timeout', wordsFor('timeout'))
@@ -250,7 +253,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
         try {
           value = await settle(work, context, controller, abandoned)
         } catch (error) {
-          afterMiss(error, provider, asked, context.deadlineAt, abandoned, false)
+          words = afterMiss(error, provider, asked, context.deadlineAt, abandoned, false)
           metered?.unspent()
           payment.missed(provider)
           continue
@@ -263,7 +266,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
         metered?.value(value)
         return value
       }
-      throw fail('unavailable', wordsFor('unavailable'))
+      throw fail('unavailable', words ?? wordsFor('unavailable'))
     } catch (error) {
       metered?.failed()
       throw error
