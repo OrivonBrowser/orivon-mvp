@@ -449,15 +449,19 @@ checks run for an install.
 **At launch.** Before Electron is ready, the browser reads the namespaces of the profile's installed resolver rows
 (`readInstalledNamespacesBeforeReady`). The file is a person's, and its value ends up in a command-line switch where one stray
 `EXCLUDE` clause would unmap every host, so each row is read again: a row that is off, that the revocation list in force names,
-or whose namespace is reserved or not routable is left out on its own, never the list. What is left is learned once into the
-address table (`ProtocolAddresses.learnNamespaces`), and `--host-resolver-rules` is composed from the table's routed suffixes: the
+or whose namespace is reserved or not routable is left out on its own, never the list (`routableResolverRow`, the one check the live
+claim below uses too). What is left is mapped once into the
+address table (`ProtocolAddresses.mapNamespaces`), and `--host-resolver-rules` is composed from the table's routed suffixes: the
 developer names first, then every routed suffix to the verifier's loopback port, `.localhost` to IPv4, and last the rules the
 command line already carried. The omnibox, the partition stamp, the certificate check and the names the verifier serves all read
-the table, so a learned namespace is treated as `.eth` is. A second `learnNamespaces` is refused: a namespace added while the
-browser runs is not routed, whatever else happens. A private window starts with the copies of the integrations allowed in it
+the table, so a mapped namespace is treated as `.eth` is. A second `mapNamespaces` is refused: Chromium reads the rules once, so a
+namespace added while the browser runs is not mapped, whatever else happens. The table also keeps the namespaces the installed
+resolvers claim now (`claimNamespaces`, again at every change of the registry): a claimed namespace that was not mapped is pending
+and opens at the next start, and the certificate check accepts for a host under it, as for a mapped host, only this run's
+certificate (`claimedByVerifier`). A private window starts with the copies of the integrations allowed in it
 already in its folder and reads them the same way; one it adds to its own folder after it started is mapped from its next start.
 
-**In the verifier host.** `HostConfig.namespaces` carries the list main learned, the host reads each entry again, and every
+**In the verifier host.** `HostConfig.namespaces` carries the list main mapped, the host reads each entry again, and every
 protocol registry it makes (the direct one and each tunnel's) adds the `installed-names` protocol built from it, so main and the
 host name the same hosts. The protocol has no resolver of its own: a name under a namespace nothing resolves answers 'Nothing
 here'.

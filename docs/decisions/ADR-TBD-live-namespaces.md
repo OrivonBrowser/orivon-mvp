@@ -1,0 +1,87 @@
+# ADR-TBD: The namespaces Chromium maps are fixed at launch; which of them are served changes at once
+
+- **Status:** accepted. The two sets, the one row check and the certificate check are built; the list of known namespaces and the hold on a pending name are decided here and built after them (*provisional* until each lands)
+- **Date:** 2026-11-07
+- **Type:** architecture / security
+- **Decided by:** owner (the curated launch list over a proxy auto-config script, after a measured comparison of the two); AI recommendation for the shape below
+- **Builds on:** [ADR-TBD](ADR-TBD-integration-grant-and-per-profile-registry.md) (a name resolver is a row of the profile's registry), [ADR-0038](ADR-0038-an-address-scheme-is-shown-as-itself-and-served-over-https.md) (a name is served at its own origin)
+
+## Decision
+
+The address table (`ProtocolAddresses`, `src/protocols/address.ts`) holds two sets of namespaces, because "Chromium sends
+this name to the verifier" and "a resolver serves this name" stopped being one fact.
+
+- **Mapped** is fixed before Electron is ready (`mapNamespaces`; a second call throws). It is what
+  `--host-resolver-rules` is composed from, and so the only names Chromium ever sends to the verifier in a run. It feeds the
+  resolver rules, the proxy bypass, the partition stamp's filter, the listening gate and `HostConfig.namespaces`.
+  `routesToVerifier(host)` answers from this set alone.
+- **Claimed** is the live set (`claimNamespaces`, replacing the set at each call): the namespaces of the installed
+  name-resolution rows that pass `routableResolverRow`, read again at every change of the registry. A claim never adds a
+  scheme or a top-level domain a protocol already serves (`.eth`), and never changes what is mapped.
+  `claimedByVerifier(host)` is true for a mapped host and for one under a claimed namespace.
+- **Pending** is claimed and not mapped (`pendingNamespaces()`): a namespace whose resolver was installed or switched on
+  after launch. It opens at the next start.
+- **One row check.** `routableResolverRow` is the single test a row passes to be mapped at launch or claimed in the run
+  (a resolver row, not built in, not off, with a publisher to check, not revoked, not reserved, a name Orivon can route),
+  so that what the next launch would map is what this run claims.
+- **The certificate check reads `claimedByVerifier`.** A host that is mapped or claimed is accepted only with the
+  verifier's certificate of this run, never one the system trusts, whether or not Chromium sent it to the verifier. A
+  process that answers for a pending name over DNS cannot present it.
+- **The list of known namespaces.** The launch maps, besides the installed rows in any state that are not revoked, a
+  release list of well-known Web3 namespaces (`.orv` among them), each of which is checked against the reserved names and
+  the ICANN list. A resolver for one of these is installed, reordered, switched and removed with no restart. A namespace
+  nobody mapped needs the next start, and is held (pending) until then in every session: a page for it is not loaded and a
+  tunnel does not carry it.
+
+## Context
+
+Chromium reads `--host-resolver-rules` once, at launch, into the network service, which `UtilityProcessHost` starts with the
+browser's command line of that moment. Electron 44 has no call that maps a host later: `app.configureHostResolver` takes DNS
+options only, and a switch appended after `ready` has no effect on any partition (measured on Electron 44.9.3). The table kept
+one set, so a resolver installed while the browser ran was added to the rows (its order, its On and Off, even its removal
+apply at once) but its namespace went to DNS, and in a tunnel session to the tunnel's exit, until the next start. A row that
+was Off at launch and switched On later never routed. The first app to need a namespace of its own is the Orivon ID site's
+`.orv` resolver.
+
+## Alternatives considered
+
+- **A catch-all `MAP *.*` with an `EXCLUDE` for every ICANN top-level domain.** Rejected: it takes `.consul`, `.k8s`, OpenNIC
+  and every other private suffix from the people who use them, loses the port a mapping carries, and a splice back out makes the
+  verifier host a relay for traffic that is none of its business.
+- **A proxy auto-config script on every web session**, sending claimed names to a front on the verifier. It does change routing
+  at once (measured with a `data:` script). Set aside for the launch list: the script has to reproduce the system's own proxy
+  setting in a direct session and every route's own front in a routed one, a system script or WPAD cannot be wrapped and still
+  needs a restart, and it adds a second proxy surface beside the route fronts for a gain the launch list gives for every
+  namespace Orivon knows of.
+- **`protocol.handle('https')` on a partition of its own.** Rejected: a namespace's pages would live in another cookie and storage
+  jar than the sites they link to, and a handler answers a request with no TLS connection behind it.
+- **Serving the names under `.orivon`.** Rejected: it changes the origin of every name, against ADR-0038.
+- **Restarting the network service.** Rejected: it drops every session's certificate check and secure DNS setting, which are
+  applied once from the main process, and a request made while it restarts hangs.
+
+## Reasoning
+
+A fact Chromium reads once and a fact a person edits at any time are two facts. Keeping both in one set made the edit look as
+if it applied and the launch as if it had not been asked. Mapping wide at launch (every installed row, in any state, and the
+list of known namespaces) moves the namespaces that matter off DNS for the whole run, and the claim lets everything that decides
+by name (the certificate check now; the tab guard, the tunnel's front and the host's URL fence after it) treat a pending name as
+the verifier's, so that waiting for a restart leaks nowhere.
+
+## Consequences
+
+- A resolver for a mapped namespace is installed, reordered, switched and removed with no restart. A name under a mapped
+  namespace with no row On answers "Nothing here".
+- A namespace outside the map still needs a restart. Until then a name under it is the verifier's in every check that decides by
+  name, and goes nowhere else.
+- The known list is Orivon's decision about which top-level domains to take from DNS. Each leaves the list when ICANN delegates
+  it. The cost is borne by the people who use one of them for something else.
+- Off no longer gives a namespace back to DNS; removing the last row does, from the next start.
+- The certificate check is wider: a host the system would have trusted is refused when it is under a namespace a resolver
+  claims. Amends the verifier's README and the security model's row for the verifier socket (T35), which names `.eth` hosts alone.
+
+## Reversibility
+
+- **Cost to reverse:** moderate. The two sets are one class in one file; collapsing them back means every reader of the table
+  decides again which of the two facts it wants.
+- **What would make us revisit:** an Electron call that maps a host after launch (the claimed set could then be mapped at once
+  and the pending state would end), or a known-list entry a person reports as taking a name they use from DNS.
