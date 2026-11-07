@@ -122,7 +122,9 @@ async function scrollToTunnelRow (settings: Page, groupLabel?: string): Promise<
       watching.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true })
     })
     if (label !== undefined) {
-      Array.from(document.querySelectorAll('h3.group-label')).find((heading) => heading.textContent === label)?.scrollIntoView({ block: 'start' })
+      const heading = Array.from(document.querySelectorAll('h3.group-label')).find((candidate) => candidate.textContent === label)
+      if (heading === undefined) throw new Error(`no group heading ${label}`)
+      heading.scrollIntoView({ block: 'start' })
       return
     }
     ;(document.getElementById('row-route-kind') as (HTMLElement & { scrollIntoViewIfNeeded?: () => void }) | null)?.scrollIntoViewIfNeeded?.()
