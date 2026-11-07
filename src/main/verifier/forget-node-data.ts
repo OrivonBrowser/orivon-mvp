@@ -47,6 +47,8 @@ export interface ForgetDeps {
   readonly hostGone: () => Promise<void>
   /** The verifier's directory in the profile. */
   readonly directory: () => string
+  /** Told once the forget is over, whether or not a step failed: whatever was announced from the node's store is gone with it, or may be. */
+  readonly cleared?: () => void
 }
 
 /**
@@ -83,5 +85,6 @@ export async function forgetNodeData (deps: ForgetDeps): Promise<void> {
   } catch (error) {
     failure ??= error
   }
+  deps.cleared?.()
   if (failure !== undefined) throw failure
 }

@@ -17,11 +17,14 @@ import type { IntegrationLifetime } from '../integration-host/lifetime-manager.j
 import type { PreviewOpener } from '../preview/preview-ports.js'
 import { publishWebsiteScore, type SubsystemContext } from '../registry.js'
 import { createNetworkNodes } from '../network-nodes/builtins.js'
-import { installAnnouncer } from '../announce/install-announcer.js'
+import { installAnnouncer, installPublishingHold } from '../announce/install-announcer.js'
+import type { PublishingHold } from '../announce/publishing-hold.js'
+import type { ForgetNotices, PublishingInputs } from '../announce/install-announcer.js'
 import { installPinning } from '../pinning/install-pinning.js'
 import { setServiceRelease } from '../pinning/release-hook.js'
 import { stillHeldWords } from '../pinning/pinning-service.js'
 import { publishPinning } from '../registry-pinning.js'
+import { installSwarmPublisher } from '../swarm-publish/install-publisher.js'
 import { installPublishGate } from '../publish-scan/check-before-publish.js'
 import { nodeConditions } from '../network-nodes/node-conditions.js'
 import type { NodeSources } from '../network-nodes/builtins.js'
@@ -37,6 +40,7 @@ import { createIpfsAnnounceProvider } from './builtin-providers/ipfs-announce.js
 import { createIpfsPreviewProvider } from './builtin-providers/ipfs-preview.js'
 import { createEnsNamesProvider } from './builtin-providers/names.js'
 import { createSwarmProvider } from './builtin-providers/swarm.js'
+import { createSwarmPublishProvider } from './builtin-providers/swarm-publish.js'
 import { createWeb3ScoreProvider } from './builtin-providers/web3-score.js'
 import { isConnectionLevel, type ConnectionSource } from './connection-levels.js'
 import { createHostedProviders, servedByRoutes } from './hosted-providers.js'
@@ -62,8 +66,16 @@ export interface InstallStandardsInputs {
   readonly previews?: PreviewOpener
   /** Whether the person has set a relay the node publishes through; without it none is set and nothing is announced. */
   readonly publishRelaySet?: () => boolean
+  /** Whether the person keeps published sites announced; without it they are. */
+  readonly announcing?: () => boolean
+  /** What keeps the IPFS node running while something is published from it: the node, the question of what it keeps and the person's switch. Without it nothing is kept running. */
+  readonly publishing?: Omit<PublishingInputs, 'folder' | 'privateSession' | 'relaySet' | 'log'>
   /** How many times a partition of a principal has been retired, which a Delete of its site does: what the person said yes to before that is asked again. */
   readonly retirementsOf?: (principal: string) => number
+  /** Told when a Delete removed announces or lasting addresses and when cached data was cleared. */
+  readonly forgets?: ForgetNotices
+  /** What Delete did to announces and lasting addresses so far, in counts for the report. */
+  readonly deletes?: () => Readonly<Record<string, number>>
   readonly now?: () => number
 }
 
@@ -76,8 +88,8 @@ function cryptoCodesOn (ctx: SubsystemContext, browserOnly: (code: string) => bo
   return [...new Set(rows.filter((row) => row.type === 'crypto' && row.state === 'on' && !browserOnly(row.key)).map((row) => row.key))].sort()
 }
 
-/** Adds the providers the browser ships, rates them, and publishes `ctx.websiteScore` as a call of `WEB3_SCORE_0_1`. Throws when the standards have not started. */
-export function installStandards (ctx: SubsystemContext, { websiteScore, connectionScores, verifier, nodes, models, profileFolder, previews, publishRelaySet = () => false, retirementsOf, now = Date.now }: InstallStandardsInputs): void {
+/** Adds the providers the browser ships, rates them, and publishes `ctx.websiteScore` as a call of `WEB3_SCORE_0_1`. Throws when the standards have not started. Answers what keeps the IPFS node running while something is published, when it was given the means: its caller resumes it once the settings are read. */
+export function installStandards (ctx: SubsystemContext, { websiteScore, connectionScores, verifier, nodes, models, profileFolder, previews, publishRelaySet = () => false, announcing, publishing, retirementsOf, forgets, deletes, now = Date.now }: InstallStandardsInputs): PublishingHold | undefined {
   const standards = ctx.standards
   if (standards === undefined) throw new Error('the standards have not started')
   const logReads = createLogReadCounts()
@@ -95,11 +107,14 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, connect
     }
   }
   // The check before a publish is built here, beside the providers that keep content, and the announcer that calls it after it.
-  installPublishGate(verifier)
+  installPublishGate(verifier, retirementsOf)
+  const hold = publishing === undefined ? undefined : installPublishingHold({ ...publishing, folder: profileFolder, privateSession: ctx.privateSession, relaySet: publishRelaySet })
   const pinning = installPinning({ folder: profileFolder, isPrivate: ctx.privateSession })
   publishPinning(ctx, pinning)
   setServiceRelease(async (cids) => stillHeldWords(await pinning.service.releaseMany(cids)))
-  const announcer = installAnnouncer({ verifier, previews, relaySet: publishRelaySet, ...(retirementsOf !== undefined && { retirementsOf }) })
+  const announcer = installAnnouncer({ verifier, previews, relaySet: publishRelaySet, pinning: pinning.service, ...(announcing !== undefined && { announcing }), ...(retirementsOf !== undefined && { retirementsOf }), ...(hold !== undefined && { publishing: hold }), ...(forgets !== undefined && { forgets }), ...(deletes !== undefined && { deletes }) })
+  // The keys of the feeds a site publishes under are sealed in the profile folder: without one there is nothing to seal them in, and nothing is published.
+  const swarmPublishing = profileFolder === undefined ? undefined : installSwarmPublisher({ verifier, yes: announcer.yes, previews, ...(retirementsOf !== undefined && { retirementsOf }), folder: profileFolder, privateSession: ctx.privateSession })
   for (const provider of [createWeb3ScoreProvider(websiteScore, env), createEthNetProvider(verifier, env), createGnosisNetProvider(verifier, env), createEnsNamesProvider(verifier, env), createIpfsProvider(verifier, env), createSwarmProvider(verifier, env)]) {
     standards.providers.add(provider)
   }
@@ -126,6 +141,8 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, connect
   standards.providers.add(createIpfsPreviewProvider(env), { core: true })
   // Announcing a folder and naming it are the browser's alone too: the check before publishing and the person's yes come first, and no provider an integration adds can skip them.
   standards.providers.add(createIpfsAnnounceProvider(announcer, env), { core: true })
+  // Publishing to Swarm is the browser's alone for the same reason, and the keys of the feeds it signs never leave this process.
+  if (swarmPublishing !== undefined) standards.providers.add(createSwarmPublishProvider(swarmPublishing.publisher, env), { core: true })
   // A public page is read as text by the browser too, for an integration that asks, after the person said yes to its website.
   installWebFetch(ctx, standards, env, profileFolder)
   rateBuiltins(standards.connectionLevels)
@@ -143,8 +160,8 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, connect
     const table = createRegistryProviders({ integrations: ctx.integrations, held: (code) => standards.providers.held(code), coreFor: (code) => standards.providers.coreFor(code), hosted: hosted.providerFor, shared: (entry) => entry.type === 'crypto' && Object.hasOwn(WALLET_PROVIDER_BY_CODE, entry.key) ? WALLET_PROVIDER_BY_CODE[entry.key] : undefined, skip: (principal) => lifetime()?.skipped(principal) === true, scoped: (code, caller, wide) => ctx.onTheFly?.providersFor(code, caller, wide) ?? [] })
     for (const [row, provider] of Object.entries(BUILTIN_ROW_PROVIDERS)) table.bind(row, provider)
     for (const node of made) table.bind(node.rowId, node.provider.id)
-    if (models !== undefined) installModels(ctx, standards, (row, provider) => table.bind(row, provider), models)
-    standards.providers.govern(table)
+    const installed = models === undefined ? undefined : installModels(ctx, standards, (row, provider) => table.bind(row, provider), models)
+    standards.providers.govern(installed === undefined ? table : installed.forSites(table))
     exposeRoutingForTests({
       addProvider: (id, code) => { standards.providers.add({ id, name: id, where: 'this computer', codes: [code], call: async () => id }) },
       bind: (rowId, providerId) => { table.bind(rowId, providerId) },
@@ -164,6 +181,7 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, connect
       return NO_SCORE
     }
   })
+  return hold
 }
 
 /** The provider that answers `group` of `code` for the browser's own calls now: the first of the person's order, as the router asks them. */

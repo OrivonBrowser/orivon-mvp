@@ -5,7 +5,7 @@ import { readdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import type { NewBuiltIn } from '../../../integrations/registry-edit.js'
 import { rowIdOf } from '../model-providers/connection.js'
-import { usageSince } from '../model-providers/call-ledger.js'
+import { siteOutcomes, usageSince } from '../model-providers/call-ledger.js'
 import type { CallLedger, CallUsage } from '../model-providers/call-ledger.js'
 import { failureError } from '../model-providers/failure-kinds.js'
 import type { ConnectionState, ModelHealth } from '../model-providers/model-health.js'
@@ -57,6 +57,8 @@ export interface ClaudeCodeStatus {
   readonly reason: string
   readonly calls: number
   readonly outcomes: Readonly<Record<string, number>>
+  /** Of those, the calls that sites made, by how each ended. */
+  readonly siteCalls: Readonly<Record<string, number>>
   readonly inputTokens: number
   readonly outputTokens: number
   readonly program: {
@@ -233,6 +235,7 @@ export function createClaudeCodeService (deps: ClaudeCodeServiceDeps): ClaudeCod
         reason: view.reason,
         calls: mine.length,
         outcomes,
+        siteCalls: siteOutcomes(mine),
         inputTokens: mine.reduce((sum, entry) => sum + entry.inputTokens, 0),
         outputTokens: mine.reduce((sum, entry) => sum + entry.outputTokens, 0),
         program: { pathKind: lastCheck?.pathKind ?? '', version: lastCheck?.version ?? '', login: lastCheck?.code ?? 'not-checked', plan: lastCheck?.plan ?? '', sessions: view.sessions, bridgeRefused: { ...refused } }

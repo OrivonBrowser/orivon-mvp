@@ -3,7 +3,7 @@ import { SwarmStoragePart } from '../settings/swarm-storage-part.js'
 import { SETTINGS_PARTS } from '../settings/settings-parts.js'
 import type { OrivonInternal } from '../shared/bridge.js'
 
-const VIEW = { node: 'ready', phase: 'idle', wallet: { state: 'idle' }, batches: [] }
+const VIEW = { node: 'ready', phase: 'idle', wallet: { state: 'idle' }, batches: [], uploads: [] }
 const BOUGHT = { ...VIEW, phase: 'waiting', batches: [{ state: 'waiting' }] }
 
 function part (replies: unknown[]): { part: SwarmStoragePart, request: ReturnType<typeof vi.fn>, redraws: () => number } {
@@ -38,6 +38,15 @@ describe('the Swarm storage Settings part', () => {
     p.shown()
     await vi.waitFor(() => { expect(request).toHaveBeenCalledTimes(2) })
     expect(request).toHaveBeenLastCalledWith('swarmStorage', { type: 'read' })
+  })
+
+  it('reads main\'s view again on a recheck, without a read of the wallet or the batches', async () => {
+    const running = { ...VIEW, uploads: [{ phase: 'paused', words: 'Waiting for credit.', site: undefined, bytes: 9, files: 1 }] }
+    const { part: p, request } = part([VIEW, running])
+    await p.load()
+    await p.recheck()
+    expect(request).toHaveBeenLastCalledWith('swarmStorage', { type: 'view' })
+    expect(p.view).toEqual(running)
   })
 
   it('sends the size and the days that were chosen, to price them and to buy them', async () => {

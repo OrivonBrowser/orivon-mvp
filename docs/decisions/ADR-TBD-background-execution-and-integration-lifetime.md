@@ -23,6 +23,16 @@ How long a hosted integration's host lives, and when the browser stops asking it
   host stays up with it.
 - **Switching Background execution off ends the host that runs under it**, and switching it on starts the host as a background one at
   once, so the Worker count follows the switch without a restart of the browser. A host is never kept alive by a grant that is gone.
+- **The IPFS node is held like a background host while something is published from it.** Orivon's IPFS node is a local node, not a
+  hosted integration, and like any local node it sleeps after ten minutes with no ask and with the verifier host. While the roots
+  it announces or the names it keeps are more than none, it does neither: it runs for as long as the browser does, so a site announced
+  from this computer stays reachable and its names are renewed. The node's own answer to the browser decides when it is held and when it is
+  let go (a page's call is only the occasion to ask it), and a node that cannot answer changes nothing. The browser keeps the last answer in the profile folder as
+  a hint and, at its next start, starts the node without a page asking when the hint says it held something and announcing is on. The
+  hint never holds anything by itself; the node's answer does. Switching "Keep published sites announced" off ends the hold (the node
+  stops announcing and renewing, and nothing it keeps is deleted), and a change of what decides the node's arguments (a setting, the
+  tunnel) stops it even when held and starts it again with the new ones. Quitting the browser ends the node, as it ends every host; on
+  macOS it stays up with the resident process, as above. A private session holds nothing and keeps no hint.
 - **A host that stops is started again on the supervisor's backoff** (one second, doubling to a minute, back to one after a
   minute of running).
 - **Three strikes inside ten minutes make an integration failing.** A strike is a call that missed its deadline (a deadline under

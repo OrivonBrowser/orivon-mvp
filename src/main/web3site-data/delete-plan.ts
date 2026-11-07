@@ -10,6 +10,7 @@ export interface DeleteParts {
   readonly offlineServing: DeleteStep
   readonly permissions: DeleteStep
   readonly sharedLibraries: DeleteStep
+  readonly feedKeys: DeleteStep
   readonly choices: DeleteStep
   readonly loadChoices: DeleteStep
   readonly confirmedGrants: DeleteStep
@@ -35,6 +36,8 @@ export function deleteStepsOf (parts: DeleteParts): DeleteStep[] {
     parts.sharedLibraries,
     // After the grants: nothing of the site can ask the node for anything more. The files of an installed integration are its removal's to let go of.
     integration.keptFiles,
+    // After the grants too: a site that is let publish again makes a new key and a new address, and an address whose key is gone is never updated again.
+    parts.feedKeys,
     parts.choices,
     parts.loadChoices,
     parts.confirmedGrants,
@@ -50,6 +53,8 @@ export function deleteStepsOf (parts: DeleteParts): DeleteStep[] {
     integration.released,
     integration.removedConnections,
     integration.removedFiles,
+    // After the removals: an integration that went no longer holds its lasting addresses, and one that stays keeps its own.
+    integration.addresses,
     // After the removal: a dashboard that stays installed and in use is given back the list its site's grants held.
     integration.keptDashboard,
     // After the integrations are removed: the record of calls to the person's AI models names the site and its integrations.

@@ -33,7 +33,7 @@ describe('the web3siteData domain', () => {
     expect(await domain.handle({ type: 'openSite', origin: ORIGIN }, caller)).toEqual({ ok: true })
     expect(d.openSite).toHaveBeenCalledWith(ORIGIN, caller)
     expect(d.status).toHaveBeenCalledWith(ORIGIN)
-    expect(d.deleteData).toHaveBeenCalledWith(ORIGIN, { integrations: [], extensions: [], libraries: [] })
+    expect(d.deleteData).toHaveBeenCalledWith(ORIGIN, { integrations: [], extensions: [], libraries: [], addresses: false })
     expect(d.exportData).toHaveBeenCalledWith(ORIGIN, caller)
   })
 
@@ -41,11 +41,24 @@ describe('the web3siteData domain', () => {
     const d = deps()
     const domain = web3siteDataDomain(d as unknown as Web3siteDataDeps)
     await domain.handle({ type: 'delete', origin: ORIGIN, remove: { integrations: [`${ORIGIN}#score`, 7, null], extensions: ['abcdefghijklmnopabcdefghijklmnop'], libraries: [`${ORIGIN}#adder`, {}] } }, caller)
-    expect(d.deleteData).toHaveBeenLastCalledWith(ORIGIN, { integrations: [`${ORIGIN}#score`], extensions: ['abcdefghijklmnopabcdefghijklmnop'], libraries: [`${ORIGIN}#adder`] })
+    expect(d.deleteData).toHaveBeenLastCalledWith(ORIGIN, { integrations: [`${ORIGIN}#score`], extensions: ['abcdefghijklmnopabcdefghijklmnop'], libraries: [`${ORIGIN}#adder`], addresses: false })
     for (const remove of ['all', 7, null, [], { integrations: 'all', extensions: { 0: 'x' } }]) {
       await domain.handle({ type: 'delete', origin: ORIGIN, remove }, caller)
-      expect(d.deleteData).toHaveBeenLastCalledWith(ORIGIN, { integrations: [], extensions: [], libraries: [] })
+      expect(d.deleteData).toHaveBeenLastCalledWith(ORIGIN, { integrations: [], extensions: [], libraries: [], addresses: false })
     }
+  })
+
+  it('takes the lasting addresses only from a request that ticked them with true, and from nothing else', () => {
+    expect(choiceOf({ addresses: true }).addresses).toBe(true)
+    for (const addresses of [false, 'true', 1, null, {}, [], undefined]) expect(choiceOf({ addresses }).addresses, String(addresses)).toBe(false)
+    expect(choiceOf({ integrations: [`${ORIGIN}#score`] }).addresses).toBe(false)
+    for (const value of ['all', 7, null, undefined, []]) expect(choiceOf(value).addresses).toBe(false)
+  })
+
+  it('keeps the keys of the Swarm feeds unless the request ticks them with a true, and nothing else counts', () => {
+    expect(choiceOf({ feedKeys: true }).feedKeys).toBe(true)
+    for (const feedKeys of [false, 'true', 1, null, [], {}]) expect(choiceOf({ feedKeys }).feedKeys).toBeUndefined()
+    expect(choiceOf({}).feedKeys).toBeUndefined()
   })
 
   it('bounds the ids a Delete request names', () => {

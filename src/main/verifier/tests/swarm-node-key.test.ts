@@ -66,6 +66,7 @@ describe('the password of the Swarm node\'s key, with a secret store behind the 
     writeFileSync(file, OLD)
     const vault: CredentialVault = {
       persistent: async () => true,
+      ids: () => [],
       has: () => false,
       get: async () => undefined,
       put: async () => false,
@@ -82,6 +83,7 @@ describe('the password of the Swarm node\'s key, with a secret store behind the 
     let put = 0
     const vault: CredentialVault = {
       persistent: async () => true,
+      ids: () => [],
       has: () => true,
       get: async () => undefined,
       put: async () => { put += 1; return true },
@@ -97,6 +99,7 @@ describe('the password of the Swarm node\'s key, with a secret store behind the 
   it('falls back to a password for this run when the vault throws', async () => {
     const vault: CredentialVault = {
       persistent: async () => { throw new Error('keyring locked') },
+      ids: () => [],
       has: () => false,
       get: async () => undefined,
       put: async () => false,

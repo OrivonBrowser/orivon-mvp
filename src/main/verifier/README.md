@@ -206,7 +206,11 @@ asking, state and endpoint, and [`swarm-node-subsystem.ts`](swarm-node-subsystem
 otherwise; [`local-node-launch.ts`](local-node-launch.ts) holds what every node needs of Electron, and is the file there that
 imports `electron`), waits at most twenty seconds for the node to be ready (the Swarm node: eight peers; the IPFS node: its health answers), and answers `ready`, `starting`,
 `failed` or `off` with the reason in words. It sleeps when the verifier host does and after ten
-minutes with no call, so a call must be made for every mount, not only one that finds no node ready. It does
+minutes with no call, so a call must be made for every mount, not only one that finds no node ready, unless something holds it:
+`hold(true)` (the IPFS node, while it keeps a published root or name; [`../announce/`](../announce/README.md)) keeps it running through both, starts nothing,
+and gives it the ten minutes again when released. A held node is still stopped by `forget`, by quitting, by `reconsider` when it must not run and by
+`restart`, and by `recycle`, which `ipfsSettingsChanged` and `tunnelDefaultChanged` call so that a node whose arguments or route changed never keeps the old ones:
+it stops, and while held it is started again. It does
 not start when a proxy the system itself sets is configured (the node's sockets would go around it, T20); with the whole
 browser on the tunnel AND "Use tunnel to run network nodes" (`network.tunnel.nodes`, default off) on it
 starts through the tunnel instead (`NodeRoute`: the controller asks the tunnel for the node's address before it forks, hands it
@@ -226,6 +230,12 @@ sealed one back. Where no real keyring is behind the vault, in a private session
 holds, the password lives for the run and so does the node's key
 ([`../../protocols/swarm-node/README.md`](../../protocols/swarm-node/README.md)). [`swarm-node-key-launch.ts`](swarm-node-key-launch.ts) is the part
 that imports `electron`, and `node-chain-answerer.ts` counts its answers by function and outcome for `orivon://report`.
+The IPFS node's keys are sealed the same way by a secret of their own: `createNodeKeySeal` takes the vault name (`ipfs-node-keys`), no plain file and the shape the node takes,
+`ipfs-node-subsystem.ts` asks it only for a start that publishes and says where the keys stand (`ipfsNodeKeyStorage`), and [`ipfs-node-key-launch.ts`](ipfs-node-key-launch.ts)
+is the part that imports `electron` (the vault file is `ipfs-node-key.json` in the profile). The scope those keys are kept under comes from `VerifierStore.keyScopeSalt`
+(`key-scope-salt` in the verifier folder), a salt that nothing replaces, so it survives `rotatePartitionSalt` and every clear; `buildHostConfig` hands it to the host beside the partition salt, and a profile
+whose file cannot be read starts the host without it (no key is then made or used).
+
 Every `sendRawTransaction` the node makes passes [`node-broadcast-gate.ts`](node-broadcast-gate.ts) first, which lets through
 only the approval and the creation of a purchase the person confirmed, signed by the node's own wallet, while that purchase's window is open
 ([`../../protocols/swarm-node/README.md`](../../protocols/swarm-node/README.md)); [`swarm-storage.ts`](swarm-storage.ts) is the purchase
@@ -259,7 +269,8 @@ host: the running host is sent `ipfs-lookup` and asks a name service for an IPNS
 `forgetNodeData` (clearing cached data or all history) stops the node, deletes its database once the process has
 exited, replaces the partition salt (`verifier-store.ts`), puts the verifier host to sleep and, once its process has exited (ten
 seconds at most), deletes the Swarm chunk files the host keeps (`forget-node-data.ts`) except those of the salt in force then, which a host
-started meanwhile may hold open. Every step is tried even when an earlier one failed, and the first failure is reported at the end.
+started meanwhile may hold open. Every step is tried even when an earlier one failed, and the first failure is reported at the end. It then tells `forgetEvents` that cached
+data was cleared, which the announcer side answers by forgetting the answers it kept.
 
 **A principal's code reads and keeps in a partition named with its profile and a generation.** `codePartition(principal,
 generation, profile)` (`verifier-requests.ts`) names it for every request of `verifierIpfsGet`, `verifierSwarmGet`, `verifierRecordFetch`,
@@ -287,6 +298,22 @@ other partitions keep their pins; the principal stays recorded, and a removal th
 listed. Both records are emptied with the salt. The name is built in main, so the host
 needs no restart. The partition of the website itself (its mounts, `<origin>`) is named in five places, one of them in the host,
 and is not retired.
+
+**A Delete withdraws what a principal announced, and may delete its lasting addresses.** `createCodeFilesForgetter` takes a `withdraw` step
+([`withdraw-announces.ts`](withdraw-announces.ts)) that runs before it lets go of any pin: for a principal that asked the node to announce a root
+(`CodePartitions.noteAnnounced`, written before the ask, like the record of who kept something), while announcing is on, it lists the roots the node
+announces in each partition of the principal and `unprovide`s each, so a site that is deleted is not left announcing files it no longer keeps. A root the
+node does not announce counts as withdrawn; a node that cannot be asked ends the walk and the Delete says the node may still hold the files. The lasting
+addresses (IPNS keys) are a person's, not a partition's, so they live under the scope at generation 0 and a Delete or a clear does not take them. The
+principals that made one are kept in `keyed-principals.json` ([`keyed-principals.ts`](keyed-principals.ts), which a clear leaves, unlike
+`code-partitions.json`): written atomically before the node is asked for the key, at most 4096 principals with the newest kept, a principal leaving only
+when its keys were deleted, and a file that cannot be read set aside as a copy and then blocking the making of a key until it is mended. [`key-forget.ts`](key-forget.ts)
+is what the Delete question uses: `count` (the keys over the shared scope and each profile's, never starting the node), `forget` (a `key-delete` in every
+scope, an operation only main can send and a page's call is refused) and the debt. A node that cannot be asked keeps the principal recorded as owed, and
+`payKeyDebtsWhenReady` deletes the keys the next time the node is ready, or starts it once after a delay at launch when something is owed.
+[`forgotten-stats.ts`](forgotten-stats.ts) counts the outcomes in fixed words for `orivon://report` and the log; [`forget-events.ts`](forget-events.ts) tells the
+announcer side that something changed or that cached data was cleared, so the hold asks the node again and the answers kept for a caller are forgotten, without
+the announcer importing this directory.
 
 **The Swarm chunks the host kept for a partition go with the partition.** The host keeps verified chunks on disk under the partition they were
 fetched for (`protocols/verifier-host/README.md`), so giving a partition up leaves its rows. `CodePartitions.retire` queues the keys of the

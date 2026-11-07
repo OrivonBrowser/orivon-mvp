@@ -1,6 +1,7 @@
 // The sheet that asks the person for their yes before a folder a site keeps is announced to the network: it names the site (the panel's header),
-// the folder by the short form it has on its preview, where it will be reachable and that the announce cannot be taken back, and carries a link
-// that opens the sealed preview of exactly that folder. Pure over what it is given, so it is unit tested with no window.
+// the folder by the short form it has on its preview, where it will be reachable, that the sites published from this browser can be linked to each
+// other, and that the announce cannot be taken back, and carries a link that opens the sealed preview of exactly that folder. Pure over what it is
+// given, so it is unit tested with no window.
 
 import type { QuestionSpec } from '../shell/question/question-spec.js'
 import { shortCid } from '../preview/preview-rules.js'
@@ -31,8 +32,8 @@ export function yesSheet (cid: string, origin: string | undefined, service?: str
     message: `This site wants to announce a folder it keeps on this computer to the IPFS network, so anyone with its address can fetch it.${service === undefined ? '' : SERVICE_MESSAGE}`,
     facts: [
       `Folder: ${shortCid(cid)}`,
-      'Reachable: from this computer, through the relay you set, while Orivon is running',
-      ...(service === undefined ? [] : [`Copy kept at: ${service}, your pinning service. It holds everything in this folder, and you pay it`]),
+      `Reachable: from this computer, through the relay you set, while Orivon is running${service === undefined ? '' : `. A copy is kept at ${service}, your pinning service: it holds everything in this folder, and you pay it`}`,
+      'Linkable: every site you publish from this browser is announced under one identity, and the relay sees every visitor',
       'It cannot be taken back: copies other people fetch stay with them'
     ],
     link: PREVIEW_LINK,

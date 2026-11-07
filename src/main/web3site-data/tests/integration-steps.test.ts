@@ -40,6 +40,10 @@ interface Options {
   readonly release?: 'stays' | 'released' | 'stuck' | 'unfinished'
   /** Whether the site held the list grant when the Delete began (default true). */
   readonly listHeld?: boolean
+  /** Whether the lasting addresses were ticked (default no). */
+  readonly addresses?: boolean
+  /** What the verifier says of deleting the keys of a principal (default gone). */
+  readonly keysOutcome?: 'gone' | 'not-reachable' | 'failed'
 }
 
 function rig (options: Options = {}) {
@@ -59,7 +63,12 @@ function rig (options: Options = {}) {
     entries = entries.filter((entry) => entry.id !== id)
     return options.keptFilesRemain?.includes(id) === true ? { ok: true, keptFilesRemain: true } : { ok: true }
   })
+  const keyed = [ORIGIN, principalOf(SCORE), principalOf(FEED)]
+  const spared: Array<readonly string[]> = []
+  const forgetKeys = vi.fn(async (principal: string) => { calls.push(`keys ${principal}`); return options.keysOutcome ?? 'gone' })
+  const kept = vi.fn()
   const steps = integrationSteps({
+    lastingAddresses: { chosen: options.addresses === true, blocked: () => false, principalsOf: (_origin, spare) => { spared.push(spare); return keyed.filter((principal) => !spare.includes(principal)) }, forget: forgetKeys, kept },
     chosen: options.chosen ?? [],
     integrations: () => ({ entries: () => entries, privateSession: options.privateSession === true }),
     principalsKeepingFor: () => [ORIGIN, principalOf(SCORE), principalOf(DASH), principalOf(FEED)],
@@ -80,6 +89,7 @@ function rig (options: Options = {}) {
       offlineServing: nothing('offline serving'),
       permissions: permissionsStep(() => { held = false; if (options.permissionsFail === true) throw new Error('disk') }, permissionsFailed),
       sharedLibraries: nothing('shared libraries'),
+      feedKeys: nothing('feed keys'),
       choices: nothing('choices'),
       loadChoices: nothing('load choices'),
       confirmedGrants: nothing('confirmed grants'),
@@ -92,7 +102,7 @@ function rig (options: Options = {}) {
       list: nothing('list')
     })
   }
-  return { plan, calls, grant, connections, forgetCodeFiles, remove, entries: () => entries }
+  return { plan, calls, grant, connections, forgetCodeFiles, remove, entries: () => entries, forgetKeys, kept, spared }
 }
 
 const quiet = () => vi.spyOn(console, 'error').mockImplementation(() => {})
@@ -108,6 +118,44 @@ describe('what a Delete forgets of the files the site\'s code kept in the IPFS n
     const { plan, forgetCodeFiles } = rig({ privateSession: true })
     await deleteSiteData(plan, ORIGIN)
     expect(forgetCodeFiles.mock.calls.map(([principal]) => principal)).toEqual([ORIGIN])
+  })
+})
+
+describe('what a Delete does to the lasting IPFS addresses of the site and its integrations', () => {
+  it('deletes those of the site and of a ticked integration that is gone, and spares an integration that stays: it keeps its own', async () => {
+    const { plan, forgetKeys, spared } = rig({ chosen: [SCORE], addresses: true })
+    expect(await deleteSiteData(plan, ORIGIN)).toEqual({ ok: true, failed: [] })
+    expect(forgetKeys.mock.calls.map(([principal]) => principal)).toEqual([ORIGIN, principalOf(SCORE)])
+    expect(spared).toEqual([[principalOf(DASH), principalOf(FEED)]])
+  })
+
+  it('spares a ticked integration whose removal was refused: it is still installed', async () => {
+    const { plan, forgetKeys } = rig({ chosen: [SCORE], addresses: true, refuse: [SCORE] })
+    const report = await deleteSiteData(plan, ORIGIN)
+    expect(report.ok).toBe(false)
+    expect(forgetKeys.mock.calls.map(([principal]) => principal)).toEqual([ORIGIN])
+  })
+
+  it('keeps every address, and counts them, when they were not ticked', async () => {
+    const { plan, forgetKeys, kept } = rig({ chosen: [SCORE] })
+    expect(await deleteSiteData(plan, ORIGIN)).toEqual({ ok: true, failed: [] })
+    expect(forgetKeys).not.toHaveBeenCalled()
+    expect(kept).toHaveBeenCalledExactlyOnceWith(2)
+  })
+
+  it('runs after the integrations went and the site\'s announces were withdrawn, and before its storage', async () => {
+    const { plan, calls } = rig({ chosen: [SCORE], addresses: true })
+    await deleteSiteData(plan, ORIGIN)
+    expect(calls.indexOf(`keys ${ORIGIN}`)).toBeGreaterThan(calls.indexOf(`files ${ORIGIN}`))
+  })
+
+  it('tells the person, without a way to try again, when the node could not be asked', async () => {
+    quiet()
+    const { plan } = rig({ addresses: true, keysOutcome: 'not-reachable' })
+    const report = await deleteSiteData(plan, ORIGIN)
+    expect(report.ok).toBe(false)
+    expect(report.ok === false && report.failed).toEqual([])
+    expect(report.ok === false && report.later?.[0]).toContain('next time the node runs')
   })
 })
 

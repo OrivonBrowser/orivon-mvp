@@ -3,7 +3,7 @@
 // removing one takes all of it away, the secret first. Plain TypeScript: where providers, rows and the route come from is handed in.
 import type { NewBuiltIn } from '../../../integrations/registry-edit.js'
 import type { CodeProvider, ProviderContext, ServedParties } from '../standard-router.js'
-import { usageSince } from './call-ledger.js'
+import { siteOutcomes, usageSince } from './call-ledger.js'
 import type { CallLedger, CallUsage } from './call-ledger.js'
 import { MAX_CONNECTIONS, MAX_NAME, addressFor, billingFor, isLocalConnection, rowIdOf } from './connection.js'
 import type { ConnectionKind, ModelConnection } from './connection.js'
@@ -96,6 +96,8 @@ export interface ModelStatus {
   readonly calls: number
   /** The number of calls that ended each way. */
   readonly outcomes: Readonly<Record<string, number>>
+  /** Of those, the calls that sites made, by how each ended: the one thing a report states of what sites ask, never which site. */
+  readonly siteCalls: Readonly<Record<string, number>>
   readonly inputTokens: number
   readonly outputTokens: number
   /** For a connection that signs in: whether the sign-in holds tokens that may still be used. Absent for one that holds a key. */
@@ -390,6 +392,7 @@ export function createModelService (deps: ModelServiceDeps): ModelService {
           reason,
           calls: mine.length,
           outcomes,
+          siteCalls: siteOutcomes(mine),
           inputTokens: mine.reduce((sum, entry) => sum + entry.inputTokens, 0),
           outputTokens: mine.reduce((sum, entry) => sum + entry.outputTokens, 0),
           ...(connection.kind === PLAN_KIND ? { signIn: deps.plan?.sessions.signInState(connection.id) ?? 'signed-out' } : {})

@@ -49,22 +49,22 @@ describe('the yes the person gave', () => {
     const book = new YesBook()
     book.remember(A, CID)
     expect(book.has(A, CID)).toBe(true)
-    expect(book.has(A, CID, 0, 'pins.example')).toBe(false)
-    book.remember(A, CID, 0, 'pins.example')
-    expect(book.has(A, CID, 0, 'pins.example')).toBe(true)
+    expect(book.has(A, CID, 0, 'ipfs', 'pins.example')).toBe(false)
+    book.remember(A, CID, 0, 'ipfs', 'pins.example')
+    expect(book.has(A, CID, 0, 'ipfs', 'pins.example')).toBe(true)
     expect(book.has(A, CID)).toBe(true)
     expect(book.has(A, CID, 0, 'other.example')).toBe(false)
     book.remember(A, CID, 0, 'other.example')
-    expect(book.has(A, CID, 0, 'pins.example')).toBe(true)
+    expect(book.has(A, CID, 0, 'ipfs', 'pins.example')).toBe(true)
     expect(book.has(A, CID, 0, 'other.example')).toBe(true)
   })
 
   it('does not carry a service over a retirement of the caller\'s partition', () => {
     const book = new YesBook()
-    book.remember(A, CID, 0, 'pins.example')
+    book.remember(A, CID, 0, 'ipfs', 'pins.example')
     book.remember(A, CID, 1)
     expect(book.has(A, CID, 1)).toBe(true)
-    expect(book.has(A, CID, 1, 'pins.example')).toBe(false)
+    expect(book.has(A, CID, 1, 'ipfs', 'pins.example')).toBe(false)
   })
 
   it('keeps no more than its bound, and the oldest goes first', () => {
@@ -84,4 +84,49 @@ describe('the yes the person gave', () => {
     expect(book.has(A, 'cid-0')).toBe(true)
     expect(book.has(A, 'cid-1')).toBe(false)
   })
+
+  it('is all forgotten at once when cached data is cleared: the files the yes was for are gone from the node', () => {
+    const book = new YesBook()
+    book.remember(A, CID)
+    book.remember(B, OTHER, 4)
+    book.clear()
+    expect(book.size).toBe(0)
+    expect(book.has(A, CID)).toBe(false)
+    expect(book.has(B, OTHER, 4)).toBe(false)
+    book.remember(A, CID)
+    expect(book.has(A, CID)).toBe(true)
+  })
 })
+
+describe('the yes the person gave, for one network', () => {
+  it('is for IPFS unless the caller says another network, and a yes to one is not a yes to the other', () => {
+    const book = new YesBook()
+    book.remember(A, CID)
+    expect(book.has(A, CID, 0, 'ipfs')).toBe(true)
+    expect(book.has(A, CID, 0, 'swarm')).toBe(false)
+    book.remember(B, CID, 0, 'swarm')
+    expect(book.has(B, CID, 0, 'swarm')).toBe(true)
+    expect(book.has(B, CID)).toBe(false)
+  })
+
+  it('is forgotten for one network without touching the other, and for every network of a caller', () => {
+    const book = new YesBook()
+    book.remember(A, CID, 0, 'ipfs')
+    book.remember(A, CID, 0, 'swarm')
+    book.forget(A, CID, 'swarm')
+    expect(book.has(A, CID, 0, 'swarm')).toBe(false)
+    expect(book.has(A, CID, 0, 'ipfs')).toBe(true)
+    book.remember(A, CID, 0, 'swarm')
+    book.forgetCaller(A)
+    expect(book.has(A, CID, 0, 'swarm')).toBe(false)
+    expect(book.has(A, CID, 0, 'ipfs')).toBe(false)
+  })
+
+  it('is no longer a yes to Swarm once a partition of the caller was retired', () => {
+    const book = new YesBook()
+    book.remember(A, CID, 1, 'swarm')
+    expect(book.has(A, CID, 1, 'swarm')).toBe(true)
+    expect(book.has(A, CID, 2, 'swarm')).toBe(false)
+  })
+})
+

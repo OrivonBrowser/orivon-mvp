@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { normaliseSpec } from '../../shell/question/question-spec.js'
+import { MAX_FACTS, normaliseSpec } from '../../shell/question/question-spec.js'
 import { ASK_BEFORE_ANNOUNCE, NOT_NOW, PREVIEW_LINK, PUBLISH, TITLE, yesSheet } from '../yes-sheet.js'
 
 const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
+const LINKABLE = 'Linkable: every site you publish from this browser is announced under one identity, and the relay sees every visitor'
 
 describe('the sheet that asks for the person\'s yes', () => {
   it('names the site in the panel\'s header and the folder only in its short form', () => {
@@ -22,12 +23,25 @@ describe('the sheet that asks for the person\'s yes', () => {
   it('names the pinning service a copy is kept at, and says the person pays it, only when one is connected', () => {
     const without = yesSheet(CID, 'garden.example')
     expect(without.message).not.toMatch(/pinning service/)
-    expect((without.facts ?? []).join('\n')).not.toContain('Copy kept at')
+    expect((without.facts ?? []).join('\n')).not.toContain('A copy is kept at')
     const spec = yesSheet(CID, 'garden.example', 'pins.example')
     expect(spec.message).toContain('Your pinning service will also be asked to keep a copy')
-    expect(spec.facts).toContain('Copy kept at: pins.example, your pinning service. It holds everything in this folder, and you pay it')
+    expect(spec.facts).toContain('Reachable: from this computer, through the relay you set, while Orivon is running. A copy is kept at pins.example, your pinning service: it holds everything in this folder, and you pay it')
     expect(spec.facts?.at(-1)).toMatch(/cannot be taken back/)
-    expect(normaliseSpec(spec).facts).toHaveLength(4)
+    expect(spec.facts?.length).toBeLessThanOrEqual(MAX_FACTS)
+    expect(normaliseSpec(spec).facts).toEqual(spec.facts)
+  })
+
+  it('says that every site published from this browser can be linked to the others, and that the relay sees every visitor', () => {
+    const facts = yesSheet(CID, 'garden.example').facts ?? []
+    expect(facts).toContain(LINKABLE)
+    expect(LINKABLE).toBe('Linkable: every site you publish from this browser is announced under one identity, and the relay sees every visitor')
+  })
+
+  it('keeps every line the panel draws: none is cut for want of room', () => {
+    const spec = yesSheet(CID, 'garden.example')
+    expect(spec.facts?.length).toBeLessThanOrEqual(MAX_FACTS)
+    expect(normaliseSpec(spec).facts).toEqual(spec.facts)
   })
 
   it('carries the link that opens the preview of the folder', () => {

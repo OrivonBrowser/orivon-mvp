@@ -1,8 +1,8 @@
 // What main remembers about the partitions it names for a principal's code (`codePartition`, below): a generation
 // per principal and profile, which Delete raises so that what the IPFS node cached under the old name can no longer be asked for, the
-// principals that asked the node to keep something, the only ones whose pins Delete has to let go of, and the keys of the Swarm chunk rows
-// the verifier host still has to delete for a partition that was given up. All are cleared with the partition salt, because clearing
-// cached data deletes the node's database and replaces the host's chunk file.
+// principals that asked the node to keep something, the only ones whose pins Delete has to let go of, the ones that asked it to announce a root,
+// the only ones whose announces Delete withdraws, and the keys of the Swarm chunk rows the verifier host still has to delete for a partition that was
+// given up. All are cleared with the partition salt, because clearing cached data deletes the node's database and replaces the host's chunk file.
 
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
@@ -31,6 +31,8 @@ const MAX_GENERATION = 1_000_000_000
 interface State {
   readonly generations: Map<string, number>
   readonly kept: Set<string>
+  /** Principals that asked the node to announce a root: the only ones whose announces a Delete withdraws. */
+  readonly announced: Set<string>
   /** Principals whose code read Swarm content: its chunks sit under their partitions, and Delete queues those too. */
   readonly read: Set<string>
   readonly chunks: Set<string>
@@ -50,14 +52,14 @@ export function codePartition (principal: string, generation: number, profile?: 
 }
 
 /** Whether a principal is one whose code Delete can forget: a site, or an integration a site offers. */
-function isKeeper (principal: string): boolean {
+export function isKeeper (principal: string): boolean {
   if (principal.length > MAX_PRINCIPAL) return false
   const parsed = parsePrincipal(principal)
   return parsed !== null && parsed.kind !== 'internal'
 }
 
 /** The origin a principal runs for, or undefined for one that is neither a site nor an integration (an extension runs for no site). */
-function originOfKeeper (principal: string): string | undefined {
+export function originOfKeeper (principal: string): string | undefined {
   const parsed = parsePrincipal(principal)
   return parsed === null || parsed.kind === 'internal' || parsed.kind === 'extension' ? undefined : parsed.origin
 }
@@ -112,6 +114,24 @@ export class CodePartitions {
     this.save()
   }
 
+  /** Records that the principal is about to ask the node to announce a root, before the ask is sent: one that times out can still land in the node. Throws when it cannot be recorded. */
+  noteAnnounced (principal: string): void {
+    if (!isKeeper(principal)) return
+    const { announced } = this.loaded()
+    if (announced.has(principal)) return
+    announced.add(principal)
+    for (const oldest of announced) {
+      if (announced.size <= MAX_KEEPING_PRINCIPALS) break
+      announced.delete(oldest)
+    }
+    this.save()
+  }
+
+  /** Whether the principal has asked the node to announce a root since the record was last emptied or the principal retired. */
+  hasAnnounced (principal: string): boolean {
+    return this.loaded().announced.has(principal)
+  }
+
   /** Whether the principal has asked the node to keep something since the record was last emptied or the principal retired. */
   hasKept (principal: string): boolean {
     return this.loaded().kept.has(principal)
@@ -135,7 +155,7 @@ export class CodePartitions {
    */
   retire (principal: string, profile?: Profile): void {
     const key = this.keyOf(principal, profile)
-    const { generations, kept, read } = this.loaded()
+    const { generations, kept, announced, read } = this.loaded()
     this.queueChunks(codePartition(principal, generations.get(key) ?? 0, profile))
     const next = Math.min((generations.get(key) ?? 0) + 1, MAX_GENERATION)
     generations.delete(key)
@@ -146,6 +166,7 @@ export class CodePartitions {
     }
     if (profile === undefined) {
       kept.delete(principal)
+      announced.delete(principal)
       read.delete(principal)
     }
     this.save()
@@ -171,7 +192,7 @@ export class CodePartitions {
 
   /** Forgets everything, in memory and on disk: the node's database is gone, and so is everything these name. */
   clear (): void {
-    this.state = { generations: new Map(), kept: new Set(), read: new Set(), chunks: new Set() }
+    this.state = { generations: new Map(), kept: new Set(), announced: new Set(), read: new Set(), chunks: new Set() }
     this.salted = undefined
     rmSync(this.path, { force: true })
   }
@@ -206,25 +227,27 @@ export class CodePartitions {
     try {
       stored = JSON.parse(readFileSync(this.path, 'utf8'))
     } catch {
-      return { generations: new Map(), kept: new Set(), read: new Set(), chunks: new Set() }
+      return { generations: new Map(), kept: new Set(), announced: new Set(), read: new Set(), chunks: new Set() }
     }
-    const { generations, kept, read, chunks } = (typeof stored === 'object' && stored !== null ? stored : {}) as { generations?: unknown, kept?: unknown, read?: unknown, chunks?: unknown }
+    const { generations, kept, announced, read, chunks } = (typeof stored === 'object' && stored !== null ? stored : {}) as { generations?: unknown, kept?: unknown, announced?: unknown, read?: unknown, chunks?: unknown }
     const numbered = typeof generations === 'object' && generations !== null ? Object.entries(generations) : []
     const named = Array.isArray(kept) ? kept : []
+    const announcing = Array.isArray(announced) ? announced : []
     const reading = Array.isArray(read) ? read : []
     const queued = Array.isArray(chunks) ? chunks : []
     return {
       chunks: new Set(queued.filter((key): key is string => typeof key === 'string' && CHUNK_KEY.test(key)).slice(-MAX_CHUNKS_TO_FORGET)),
       generations: new Map(numbered.filter((entry): entry is [string, number] => KEY.test(entry[0]) && Number.isSafeInteger(entry[1]) && entry[1] >= 1 && entry[1] <= MAX_GENERATION).slice(-MAX_RETIRED_PARTITIONS)),
       kept: new Set(named.filter((principal): principal is string => typeof principal === 'string' && isKeeper(principal)).slice(-MAX_KEEPING_PRINCIPALS)),
+      announced: new Set(announcing.filter((principal): principal is string => typeof principal === 'string' && isKeeper(principal)).slice(-MAX_KEEPING_PRINCIPALS)),
       read: new Set(reading.filter((principal): principal is string => typeof principal === 'string' && isKeeper(principal)).slice(-MAX_KEEPING_PRINCIPALS))
     }
   }
 
   private save (): void {
-    const { generations, kept, read, chunks } = this.loaded()
+    const { generations, kept, announced, read, chunks } = this.loaded()
     mkdirSync(this.dir, { recursive: true })
-    writeFileAtomic(this.path, JSON.stringify({ generations: Object.fromEntries(generations), kept: [...kept], read: [...read], chunks: [...chunks] }))
+    writeFileAtomic(this.path, JSON.stringify({ generations: Object.fromEntries(generations), kept: [...kept], announced: [...announced], read: [...read], chunks: [...chunks] }))
   }
 }
 
@@ -242,6 +265,8 @@ export interface CodeFilesDeps {
   readonly deliverChunks?: () => Promise<void>
   /** Asks the person's pinning service to let go of the folders just listed: undefined when it has, or when there is none; else why it may still hold a copy. Never rejects. */
   readonly release?: (cids: readonly string[]) => Promise<string | undefined>
+  /** Stops the node announcing what the principal announces in the partition of `profile`, before its pins are let go of: undefined when nothing needed withdrawing or all was, else why something may remain. */
+  readonly withdraw?: (principal: string, profile: Profile | undefined) => Promise<Remains | undefined>
 }
 
 /** Every partition a principal can keep in: undefined for the shared one, then each profile the browser knows. Whatever profile the site runs in now, it may have kept in another before. */
@@ -252,11 +277,22 @@ export interface CodeFilesForgetDeps extends CodeFilesDeps {
   readonly profiles?: readonly (Profile | undefined)[]
 }
 
-/** Why some pins may remain in a partition, and whether the node answered that it is unavailable, which ends a walk of the partitions. */
-interface Remains { readonly reason: string, readonly unavailable: boolean }
+/** Why some pins or announces may remain in a partition, and whether the node answered that it is unavailable, which ends a walk of the partitions. */
+export interface Remains { readonly reason: string, readonly unavailable: boolean }
+
+/**
+ * Withdraws what the principal announces in the partition of `profile`, then lets go of every pin of the principal there: an announce left under a pin
+ * that is gone would be dropped by the node's own sweep, but a Delete that can ask makes the site stop being announced at once. Undefined when nothing
+ * remains, else why something may. A node that cannot be asked ends the walk without trying the pins, which it could not answer either.
+ */
+async function letGoOfPins (principal: string, profile: Profile | undefined, deps: CodeFilesDeps): Promise<Remains | undefined> {
+  const withdrawn = await deps.withdraw?.(principal, profile)
+  if (withdrawn?.unavailable === true) return withdrawn
+  return await letGoOfListedPins(principal, profile, deps) ?? withdrawn
+}
 
 /** Lets go of every pin of the principal in the partition of `profile`, listing again until the node lists none, and of the copy the pinning service holds of each folder listed; undefined when nothing may remain, else why some may. */
-async function letGoOfPins (principal: string, profile: Profile | undefined, deps: CodeFilesDeps): Promise<Remains | undefined> {
+async function letGoOfListedPins (principal: string, profile: Profile | undefined, deps: CodeFilesDeps): Promise<Remains | undefined> {
   let service: string | undefined
   const remaining = (node: Remains | undefined): Remains | undefined => service === undefined ? node : { reason: node === undefined ? service : `${node.reason}; ${service}`, unavailable: node?.unavailable ?? false }
   for (let round = 0; round < MAX_ROUNDS; round++) {

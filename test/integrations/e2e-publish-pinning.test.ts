@@ -159,7 +159,7 @@ it('[app:ipfs-code-published-pin-at-service] asks the service to keep a folder o
   // The sheet names the service and says the person pays it; a Not now still asks the service nothing.
   const refused = await callAnswering(site, back, 'provide', [cid], 'Not now')
   expect(refused.said.message).toContain('Your pinning service will also be asked to keep a copy')
-  expect(refused.said.facts.join('\n')).toContain(`Copy kept at: 127.0.0.1:${new URL(service.url).port}, your pinning service`)
+  expect(refused.said.facts.join('\n')).toContain(`A copy is kept at 127.0.0.1:${new URL(service.url).port}, your pinning service`)
   expect(refused.said.facts.join('\n')).toMatch(/you pay it/)
   expect(refused.outcome).toEqual({ ok: true, value: { verdict: 'declined' } })
   expect(service.requests).toEqual([])

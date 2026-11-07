@@ -1,7 +1,7 @@
 // When a local node runs, and what it is doing: it starts when something that
 // reads from it asks for it (`ensure`), sleeps when the verifier host sleeps or after ten
-// minutes with no ask, and restarts with the supervisor's backoff when it
-// crashes. A start that cannot succeed (a proxy, files that are missing or are
+// minutes with no ask (unless something holds it, `hold`), and restarts with the
+// supervisor's backoff when it crashes. A start that cannot succeed (a proxy, files that are missing or are
 // not the pinned ones, an API port that is taken) is refused once and stays
 // down until it is asked for again. No `electron` import: the process, the
 // artifact, the proxy check and the clock come in (local-node-launch.ts).
@@ -99,6 +99,8 @@ export class LocalNodeController {
   /** A refusal made by `configure`, which `down` then need not turn into a failure. */
   private refusal: string | undefined
   private portWasTaken = false
+  /** Whether something the node keeps alive is held on this computer: the node then outlives the ten minutes and the verifier host's sleep. */
+  private holding = false
   private readonly stopWatchingRoute: (() => void) | undefined
   /** Counts the starts of the process, so an answer to a route ask goes only to the process that asked. */
   private starts = 0
@@ -144,6 +146,7 @@ export class LocalNodeController {
       start: () => { this.supervisor.start() },
       idle: () => { this.supervisor.idle() },
       tabShowsVerifiedOrigin: () => false,
+      held: () => this.holding,
       checkpointAgeSeconds: () => undefined,
       startDelayMs: () => 0,
       ...(deps.now === undefined ? {} : { now: deps.now })
@@ -217,9 +220,35 @@ export class LocalNodeController {
     }
   }
 
-  /** The verifier host went to sleep, and with it the only thing that reads from the node. */
+  /**
+   * Holds the node while something is published from it, so that it runs although nothing reads from it: it neither sleeps after the
+   * ten minutes nor with the verifier host. Holding starts nothing (`ensure` does), and releasing gives it the ten minutes again.
+   * `forget`, `stop`, `reconsider`, `restart` and `recycle` stop it whether it is held or not, and a crash is restarted as ever.
+   */
+  hold (on: boolean): void {
+    this.holding = on
+  }
+
+  held (): boolean {
+    return this.holding
+  }
+
+  /** The verifier host went to sleep, and with it the only thing that reads from the node; a held node has more to do than be read from. */
   verifierIdle (): void {
+    if (this.holding) return
     this.supervisor.idle()
+  }
+
+  /**
+   * What decides the node's arguments changed: the node stops even when it is held, and a held node is asked for again once its process is
+   * gone, so that it runs with the new ones. One that is not held stays off until the next ask.
+   */
+  recycle (): void {
+    if (!this.holding) {
+      this.supervisor.idle()
+      return
+    }
+    this.restart().catch((error: unknown) => { console.error(`[${this.deps.kind.name}] starting the held ${this.deps.kind.noun} again failed:`, error) })
   }
 
   /**

@@ -11,7 +11,7 @@ describe('what the report says of announcing', () => {
   it('starts at zero for every outcome, so the report always has the same shape', () => {
     const { stats: fresh } = stats()
     const reading = fresh.reading()
-    expect(Object.keys(reading.announces)).toEqual(['ok', 'exclude', 'ask-agent', 'dismissed', 'unscanned', 'declined', 'invalid', 'limit', 'unavailable', 'no-relay', 'stopped'])
+    expect(Object.keys(reading.announces)).toEqual(['ok', 'exclude', 'ask-agent', 'dismissed', 'unscanned', 'declined', 'invalid', 'limit', 'unavailable', 'no-relay', 'paused', 'stopped'])
     expect(Object.values(reading.announces).every((count) => count === 0)).toBe(true)
     expect(Object.keys(reading.names)).toEqual(Object.keys(reading.announces))
     expect(reading.relaySet).toBe(true)
@@ -22,6 +22,7 @@ describe('what the report says of announcing', () => {
     counted.announced('ok')
     counted.announced('ok')
     counted.announced('no-relay')
+    counted.announced('paused')
     counted.withdrew('withdrawn')
     counted.withdrew('not-announced')
     counted.keyed('made')
@@ -30,7 +31,7 @@ describe('what the report says of announcing', () => {
     counted.verdict('exclude')
     counted.sheetAnswer('given-by-scan')
     const reading = counted.reading()
-    expect(reading.announces).toMatchObject({ ok: 2, 'no-relay': 1 })
+    expect(reading.announces).toMatchObject({ ok: 2, 'no-relay': 1, paused: 1 })
     expect(reading.withdrawals).toMatchObject({ withdrawn: 1, 'not-announced': 1 })
     expect(reading.keys).toMatchObject({ made: 1 })
     expect(reading.names).toMatchObject({ declined: 1 })
@@ -38,6 +39,7 @@ describe('what the report says of announcing', () => {
     expect(reading.verdicts).toMatchObject({ exclude: 1 })
     expect(reading.sheet).toMatchObject({ 'given-by-scan': 1 })
     expect(lines).toContain('[ipfs-announce] announce: no-relay')
+    expect(lines).toContain('[ipfs-announce] announce: paused')
     expect(lines.every((line) => /^\[ipfs-announce\] [a-z]+: [a-z-]+$/.test(line))).toBe(true)
   })
 

@@ -21,7 +21,7 @@ both codes. The agent, the Site Launcher and any Web3site call the same function
 | `IPFS_0_2` | `store`, as in `_0_1`, widened | `importBegin`, `importChunk`, `importEnd`: a folder as a CAR, in chunks within the call payload limit, kept locally and unannounced; returns the CID | local |
 | `IPFS_0_2` | `publish`: "Publish files from this computer to the IPFS network", risk 6 | `provide(cid)`, `unprovide(cid)`, `published()` (where each CID is held: this computer, a pinning service, and whether a relay is set) | network |
 | `IPFS_0_2` | `address`: "Keep a lasting IPFS address for your site", risk 6 | `keyCreate(label)`, `namePublish(label, cid)`; keys stay in the node, in the caller's space, and are named by the label the caller gave them | network |
-| `SWARM_0_2` | `publish`: "Publish files to Swarm", risk 7 (it spends storage the person paid for) | `uploadBegin`, `uploadChunk`, `uploadEnd`, returning a reference; `feedUpdate(topic, reference)`; `batches()`. The decoder shows the batch, the capacity used and the days left | network |
+| `SWARM_0_2` | `publish`: "Publish files to Swarm", risk 7 (it spends storage the person paid for) | `upload(cid)`: a folder the caller keeps in its own space (`IPFS_0_2` `store`), uploaded as a collection, returns a reference; `feedCreate(label)`, `feedUpdate(label, reference)`: a feed under a key the browser holds for that caller and label; `batches()`: room and time left, never which batch. The decoder shows the folder, the batch's room and the days left | network |
 | `NAMES_0_2` | `manage`: "Change where your names point", risk 8 | `setRecord(name, recordType, value)`. The namespace's resolver answers by building the transaction through `ETH_0_1`, and the person confirms it as an Account call. The decoder shows the name, the record, the old and new values, and the fee | account |
 
 - **Answered by the browser alone, in a fixed order.** The `publish` and `address` groups are core-answered: no installed
@@ -33,8 +33,24 @@ both codes. The agent, the Site Launcher and any Web3site call the same function
   function's value, never an error that varies by reason: `ok`, `exclude` with the paths to leave out, `ask-agent` with the
   kinds found, `dismissed`, `declined` for a Not now, `unscanned` with a reason, which never announces. `namePublish` runs the
   same rules over the caller's own key and a folder it keeps.
+- **Swarm is answered the same way, and takes a folder the page already keeps.** `upload(cid)` replaces a call that would send
+  the folder again through the page (`uploadBegin`, `uploadChunk`, `uploadEnd`). The folder is already in the caller's space
+  from `importBegin`/`importChunk`/`importEnd`, and the check before publishing has already read those exact files. A page that
+  sent bytes a second time could send ones the check never saw, and would pay for its call limit twice. So the browser reads
+  the kept files back itself, after the person's yes, and sends those: what is checked is what is uploaded, and a page has no
+  way to hand the node a byte of its own. In order, and stopping at the first that says no: the content id is a root the
+  caller keeps (anything else is `invalid`, with no sheet); the person has storage with room for it (no batch is
+  `unavailable` in words that send the person to Settings, Swarm storage); the check passes; the person says Publish; the
+  files are read and sent under that batch alone. The yes is kept per caller, folder, retirement and network, so a yes to
+  announce on IPFS is not one to upload to Swarm. An upload that outlasts a call is kept going apart from it: the call
+  answers `uploading` and the same call again joins it. It fails only at a ceiling of 15 minutes, which is
+  *provisional* and is settled by measuring uploads of 7, 50 and 100 MB against the real network.
 - **Honest reach.** `published()` and the UI say where a site lives. Content held only on this computer is reachable
-  while the node runs. The node stays running for published content through background execution.
+  only while Orivon runs, and the node is held running for as long as something is published (below), so a site stays
+  reachable for as long as the browser runs and no longer. `published()` says the folder is held on this computer and
+  whether peers can reach the node now; with announcing switched off it answers as it does with no relay, and the
+  settings and the publish sheet say what a visitor needs: a computer that is running Orivon. A person who needs a site
+  reachable while this computer is off needs a pinning provider, which is a separate decision.
 - **One transaction for a lasting address.** The name points at an IPNS key or a Swarm feed, so updates need no new
   transaction.
 - **Swarm from Orivon's own node.** The built-in node answers `SWARM_0_2`.
@@ -43,8 +59,13 @@ both codes. The agent, the Site Launcher and any Web3site call the same function
     does. A built-in Gnosis light client answers that code, proving each read against a block header the chain's sync
     committee signed; the person may add their own servers or another provider.
   - It pays for storage with a postage batch bought in xDAI, swapped to xBZZ in the same flow.
-  - It pushes chunks on the free time-based settlement, with no chequebook.
-  - It signs feed updates in the host, under a key per site.
+  - It pushes chunks on the free time-based settlement, with no chequebook. A site of a few megabytes is within that credit; a
+    much larger upload may pause until the credit returns, which Settings says. Whether sites need a chequebook is left to
+    the owner, with the measurements.
+  - It signs feed updates in the host, under a key per caller and label made by the host and sealed by the secret store.
+    The node is handed a signed chunk and never holds a key. Each update goes to the next index the host kept; a feed whose
+    last update ended in doubt asks the network where it ends before it signs again. Delete of a site removes its feed
+    keys only after a question that says the feed's address then stops being updated; Clear cached data never does.
 
   A network-node provider at a Bee API URL the person gives is a second provider, with their own batch.
 
@@ -60,9 +81,17 @@ resolve.
 - **Publishing as an integration type.** Contrary to that decision, and it would duplicate the node's work.
 - **Publish functions inside the agent.** The Site Launcher and other Web3sites could not use them.
 - **A publishing service run by Orivon.** It puts an Orivon server in the path, a non-goal.
+- **An identity per profile.** The recommendation is not to build one now. The node is one process with one libp2p identity, so a
+  second identity needs a second swarm: a second node process that finds its peers, refreshes its routing table (about 170 MiB a
+  day, as the first does) and holds a relay reservation of its own. A profile in Orivon is a tunnel route and a storage
+  partition, not a publisher, and nothing in it says which sites a person means to keep apart. Sites that must not be linkable
+  should not be published from one browser. A private window's keys and identity live in memory for the run, so nothing
+  published there is linked to a later run. Revisit if people publish from separate profiles in practice and ask for the
+  sites of one not to be linked to those of another.
 
 ## Consequences
 
+- A published site is reachable only while Orivon runs, and a name made with no secret store lasts only until Orivon quits.
 - The IPFS node component needs `provide` and IPNS publish.
 - A Gnosis network code and its light client are new.
 - The Swarm node needs:
@@ -73,6 +102,8 @@ resolve.
   A sustained upload past about 80 MB stalls without a chequebook, so site-sized uploads are what is offered.
 - Persistence beyond this computer needs a pinning provider, settled by a spike: the Pinning Service API with
   `origins`, or a CAR-upload provider.
+- A Delete of a site withdraws each root its code announced, in every profile it ran in, before it lets go of the pins under them. The keys stay unless the
+  person ticks them on the Delete question, and a node that cannot be asked keeps them until it can.
 
 ## What the build of these groups changed
 
@@ -91,6 +122,77 @@ The groups were built after this draft. These are the places the build showed th
   pinned an announce is answered `unavailable`.
 - An announce cannot be proven against a real relay or a real second node from this repository's test suite, which publishes
   to no network; a fixture node and a shared fixture network stand in, and the live path is a practice test.
+
+## Keys at rest
+
+The IPNS keys a site's names are made of, and the node's own identity (its peer id), are not cache: a key is a person's lasting address, and the
+cache holds nothing that cannot be fetched again. The node keeps them in `keys.db` in its data directory, beside `blocks.db` and apart from it, so that
+clearing cached data, which deletes the cache's files and no other, leaves them.
+
+- **Sealed by a secret the system's secret store holds.** Each key is encrypted in `keys.db`. The secret is 24 random bytes in hex, made by the browser
+  and kept by the credential vault, which is Electron's `safeStorage` and so the system's keyring (the Credential Manager, the macOS Keychain, libsecret).
+  The browser hands it to the node at each start that publishes, as an argument (`--key-secret`) that lives in the node's process only: it is in no option,
+  file, log line or report, and the log scrub is told it. The vault entry is its own (`ipfs-node-keys`), apart from the Swarm node's.
+- **A scope of their own.** A key is kept under a scope the browser names, not under the site's cache partition. Clearing cached data replaces the
+  partition salt, and a Delete retires the partition, so a key kept under either would be out of reach afterwards. The scope is
+  `base64url(sha256(salt || "keys:" || <the partition name at generation 0>))`, with a salt made once per profile in a file of its own
+  (`key-scope-salt` in the verifier folder), which nothing replaces and clearing data does not delete. It differs for each site and each profile the site runs in,
+  and it is the same after a clear. The verifier host makes it from the unhashed name and the salt; the main process never sends the hash.
+- **With no secret store the keys live in memory.** Where the system has no secret store that can keep a secret (a Linux session without a keyring, a
+  private window), the node is started with its keys and identity in memory for the run (`--keys-in-memory`). Nothing is written, so a name made in such a
+  run lasts until Orivon quits, and the report and the settings say so rather than promise a lasting address. A key an earlier node left in plain in
+  `blocks.db` is not touched in such a run: it may be the only copy of a name. The first start with a secret store seals it into `keys.db`, reads it back,
+  and only then removes the plain copy. It is sealed under the scope the earlier node kept it in, which is the site's
+  cache partition, and the browser names a key's scope by another rule (above), so no site reaches a moved key: it is sealed and unused, and the same
+  label gives a new name.
+- **A secret store that was replaced leaves the file locked.** When the secret the browser holds does not open `keys.db` (the keyring was reset, or the file came
+  from another profile) the node leaves the file exactly as it is, answers every key route `503 keys-locked`, and keeps serving and announcing. The browser does not
+  make another secret in its place, so starting again with the right one finds every key as it was. A page is told `unavailable` and nothing more.
+- **A build that does not seal never publishes.** The node is started with `--publish` only when its manifest names both `publish` and `sealed-keys`, and the host
+  uses a key route only on a node whose `/health` advertises `ipns` and `sealed-keys`.
+- **What clearing cached data reaches.** The block store and the pins. The announced roots go with the pins they refer to, so a site published from this
+  computer is offline until it is published again, which the Cached files option says. The keys and the node's identity do not,
+  so the same label gives the same name afterwards and the next record continues the sequence once the folder is kept and named again. A record that no one
+  republishes ends 48 hours after its last send.
+
+## Keeping a site reachable
+
+A folder announced from this computer is a provider record, and a name is an IPNS record; both are held by other peers for a limited time and are
+renewed only by the node that made them.
+
+| Record | Lives | Sent again |
+|---|---|---|
+| Provider record of a root | 48 hours at a DHT server | every 12 hours, and every provided root is announced again at each start |
+| IPNS record of a name | at most 48 hours, and its own validity is 48 hours | every 4 hours, as a new record with the next sequence number |
+
+The node sends only while it runs. A computer that is off for more than 48 hours loses both records until the node starts again, and both come back
+within a minute of starting. So the node is held running, like a background host
+([ADR-TBD](ADR-TBD-background-execution-and-integration-lifetime.md)), for as long as the roots it announces or the names it keeps are more than none,
+and the browser starts it at launch, without a page asking, when it held something the last time it was asked.
+
+- **What it costs.** About 180 MiB received a day for one published site: one walk of the DHT (about 1.4 MiB) per root every 12 hours, one record
+  (about 1 MiB) per key every 4 hours, and the hourly refresh of the node's routing table (about 7 MiB an hour), which is nearly all of it. Each more site adds a few
+  MiB a day. The node holds at most 16 roots and 8 keys, which bounds the rest.
+- **A switch.** The setting `web3.ipfsKeepAnnounced` (on by default, applied at once) stops all of it. Off, the node is started without
+  `--publish`, nothing is announced or renewed, nothing is held, and a call that would announce is answered `unavailable` and counted as paused. Published
+  sites become unreachable and their names lapse within about two days. Nothing is forgotten: the keys, the pins and the announce records stay, so
+  turning it on again resumes. `published()` answers as it does with no relay.
+- **The words the person reads.** The setting's help says what it does, what it costs, what off does, and that a site is reachable only while Orivon runs. It says that
+  with no secret store on the computer a name lasts only until Orivon quits.
+- **What a report says.** Whether announcing is on, where the secret that seals the keys stands, how the node says it keeps its keys, whether a plain key is left,
+  whether the node is held, the counts of roots and names, and the renewals by outcome: counts and fixed words only.
+
+## What publishing reveals
+
+- **Every site published from one browser is announced under one identity.** The node has one libp2p identity, the same for every site and every
+  partition, so the provider records of different sites name the same peer and anyone who reads the DHT can link them. A name's key is separate for each label,
+  but its record is sent by that same peer.
+- **The relay sees every visitor.** A computer behind a router is reached through a relay, so every byte of a visit passes through it, and it sees this
+  computer's address, that it publishes, and which peers reach it.
+- **A visitor learns the node's identity and its relay**, which is how it dials the node.
+- **Sealing the keys does not change any of this.** It protects the keys at rest, not what the network sees.
+- **A private window** keeps its keys and identity in memory for the run, so nothing published from one is linked to a later run, and the node there is not held.
+- **Where the person is told:** the publish sheet carries the line "Linkable", and the help of the relay setting and of the switch say both facts.
 
 ## Reversibility
 

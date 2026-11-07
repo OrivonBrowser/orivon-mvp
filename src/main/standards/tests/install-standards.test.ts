@@ -1,3 +1,6 @@
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import type { App } from 'electron'
 import { describe, expect, it, vi } from 'vitest'
 import type { Integration, WebsiteScore } from '../../../contracts/index.js'
@@ -13,6 +16,10 @@ import type { DashboardService } from '../../dashboard/dashboard-service.js'
 import { createSubsystemContext, publishDashboard, publishIntegrationHealth, publishIntegrations, publishRoutes, publishStandards, type SubsystemContext } from '../../registry.js'
 import type { RouteService } from '../../route/route-service.js'
 import type { BuiltinVerifier } from '../builtin-providers/environment.js'
+import { RESUME_DELAY_MS } from '../../announce/publishing-hold.js'
+import { publishingReading } from '../../diagnostics/publishing-hook.js'
+import type { IpfsPublishing } from '../../../protocols/verifier-host/keep-protocol.js'
+import { ForgetEvents } from '../../verifier/forget-events.js'
 import { installStandards } from '../install-standards.js'
 import type { ConnectionRating } from '../connection-levels.js'
 import { createStandardsService } from '../standards-service.js'
@@ -124,6 +131,114 @@ describe('installing the standards', () => {
     publishStandards(ctx, createStandardsService())
     installStandards(ctx, inputs)
     expect(() => { installStandards(ctx, inputs) }).toThrow()
+  })
+
+  it('answers what keeps the IPFS node running for what it publishes, records what the node says in the profile, resumes it from there at the next start, and reports it', async () => {
+    const folder = mkdtempSync(join(tmpdir(), 'orivon-install-standards-'))
+    try {
+      const node = { holds: [] as boolean[], ensured: 0, hold: (on: boolean) => { node.holds.push(on) }, ensure: async () => { node.ensured += 1 }, ready: () => true, onChange: () => () => {} }
+      const said: IpfsPublishing = { op: 'publishing', keys: 'sealed', plainLeft: false, roots: 2, names: 1, republishes: { ok: 3, 'no-peer': 0, failed: 0, skipped: 0 } }
+      const install = async (): Promise<NonNullable<ReturnType<typeof installStandards>>> => {
+        const ctx = createSubsystemContext({} as unknown as App)
+        publishStandards(ctx, createStandardsService())
+        const hold = installStandards(ctx, { websiteScore: { websiteScore: async () => ({ provider: null, level: null }) }, connectionScores: connectionScoresOf().scores, verifier: {} as BuiltinVerifier, profileFolder: folder, publishRelaySet: () => true, publishing: { node, ask: async () => said, switchOn: () => true, keyStorage: () => 'kept' } })
+        if (hold === undefined) throw new Error('no hold was made')
+        return hold
+      }
+      const first = await install()
+      expect(node.ensured).toBe(0)
+      await first.refresh()
+      expect(node.holds.at(-1)).toBe(true)
+      expect(JSON.parse(readFileSync(join(folder, 'ipfs-publishing.json'), 'utf8'))).toEqual({ version: 1, held: true })
+      expect(publishingReading().keeping).toEqual({ announcing: 'on', keyStorage: 'kept', nodeKeys: 'sealed', plainLeft: false, held: true, roots: 2, names: 1, republishes: { ok: 3, 'no-peer': 0, failed: 0, skipped: 0 }, record: 'ok' })
+      const next = await install()
+      vi.useFakeTimers()
+      const resuming = next.resume()
+      await vi.advanceTimersByTimeAsync(RESUME_DELAY_MS)
+      await resuming
+      expect(node.ensured).toBe(1)
+    } finally {
+      vi.useRealTimers()
+      rmSync(folder, { recursive: true, force: true })
+    }
+  })
+
+  describe('what a Delete and a clear of cached data tell it', () => {
+    const SAID: IpfsPublishing = { op: 'publishing', keys: 'sealed', plainLeft: false, roots: 2, names: 1, republishes: { ok: 0, 'no-peer': 0, failed: 0, skipped: 0 } }
+
+    /** The standards installed over a node that holds, in a folder of its own, with the events a verifier would tell. */
+    async function installed (deletes?: () => Record<string, number>) {
+      const folder = mkdtempSync(join(tmpdir(), 'orivon-install-forgets-'))
+      const state = { said: SAID, asked: 0 }
+      const node = { holds: [] as boolean[], hold: (on: boolean) => { node.holds.push(on) }, ensure: async () => {}, ready: () => true, onChange: () => () => {} }
+      const events = new ForgetEvents()
+      const ctx = createSubsystemContext({} as unknown as App)
+      publishStandards(ctx, createStandardsService())
+      const hold = installStandards(ctx, {
+        websiteScore: { websiteScore: async () => ({ provider: null, level: null }) },
+        connectionScores: connectionScoresOf().scores,
+        verifier: {} as BuiltinVerifier,
+        profileFolder: folder,
+        publishRelaySet: () => true,
+        publishing: { node, ask: async () => { state.asked += 1; return state.said }, switchOn: () => true, keyStorage: () => 'kept' },
+        forgets: events,
+        ...(deletes === undefined ? {} : { deletes })
+      })
+      if (hold === undefined) throw new Error('no hold was made')
+      return { hold, node, events, state, folder }
+    }
+
+    it('asks the node again what it keeps after announces or keys were removed, and holds it no longer when it keeps nothing', async () => {
+      const { hold, events, state, folder } = await installed()
+      try {
+        await hold.refresh()
+        expect(hold.held()).toBe(true)
+        const before = state.asked
+        state.said = { ...SAID, roots: 0, names: 0 }
+        events.changed()
+        await vi.waitFor(() => { expect(state.asked).toBeGreaterThan(before) })
+        await vi.waitFor(() => { expect(hold.held()).toBe(false) })
+      } finally {
+        rmSync(folder, { recursive: true, force: true })
+      }
+    })
+
+    it('lets the node go and forgets what it said when cached data is cleared, without asking it', async () => {
+      const { hold, events, state, node, folder } = await installed()
+      try {
+        await hold.refresh()
+        const before = state.asked
+        events.cleared()
+        expect(hold.held()).toBe(false)
+        expect(node.holds.at(-1)).toBe(false)
+        expect(publishingReading().keeping).toMatchObject({ held: false, roots: 0, names: 0 })
+        expect(state.asked).toBe(before)
+      } finally {
+        rmSync(folder, { recursive: true, force: true })
+      }
+    })
+
+    it('reports what Delete did as the counts it was given, and nothing when it was given none', async () => {
+      const { folder } = await installed(() => ({ dropped: 2, 'not-reachable': 1 }))
+      try {
+        expect(publishingReading().delete).toEqual({ dropped: 2, 'not-reachable': 1 })
+      } finally {
+        rmSync(folder, { recursive: true, force: true })
+      }
+      const bare = await installed()
+      try {
+        expect(publishingReading().delete).toEqual({})
+      } finally {
+        rmSync(bare.folder, { recursive: true, force: true })
+      }
+    })
+  })
+
+  it('makes nothing to hold the node when it was not given the means', () => {
+    const ctx = createSubsystemContext({} as unknown as App)
+    publishStandards(ctx, createStandardsService())
+    expect(installStandards(ctx, { websiteScore: { websiteScore: async () => ({ provider: null, level: null }) }, connectionScores: connectionScoresOf().scores, verifier: {} as BuiltinVerifier })).toBeUndefined()
+    expect(publishingReading().keeping.held).toBe(false)
   })
 
   it('answers the same score through trust and through use, asking the lookup as the same caller', async () => {
