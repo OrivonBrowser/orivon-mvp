@@ -542,6 +542,61 @@ describe('a choice this build cannot read', () => {
       expect(store.ofSite(SITE).map((each) => each.declarationId)).toEqual(['a'])
     })
 
+    it('says why a choice was not kept to whoever asked, and how to get out of a refusal that lasts', () => {
+      const restart = 'Restart Orivon; if this stays, orivon://report names the file to move out of your profile folder.'
+      const reasons = (store: ReturnType<typeof createOnTheFlyChoices>, extra: Partial<OnTheFlyChoice> = {}): string[] => {
+        const said: string[] = []
+        expect(store.put(choice('z', extra), (why) => { said.push(why) })).toBe(false)
+        return said
+      }
+      const blocked = seed('{"version":2}')
+      expect(reasons(createOnTheFlyChoices(blocked, () => {}))).toEqual([expect.stringContaining('cannot be changed safely')])
+
+      const named = seed(`{"version":1,"sites":{"${SITE}":"not a list"}}`)
+      expect(reasons(createOnTheFlyChoices(named, () => {}))).toEqual([expect.stringContaining('holds an entry for this site that this version of Orivon cannot read')])
+
+      const unread = seed(`{"version":1,"sites":{}}`)
+      writeFileSync(join(dirname(unread), 'on-the-fly-owed.json'), '{"version":2,"origins":[]}')
+      const unreadable = reasons(createOnTheFlyChoices(unread, () => {}))
+      expect(unreadable).toEqual([expect.stringContaining('could not be read')])
+      expect(unreadable[0]).toContain(restart)
+
+      const stuckPath = seed('{"version":2}')
+      expect(() => { createOnTheFlyChoices(stuckPath, () => {}).forget(SITE, 'a') }).toThrow('written down')
+      writeFileSync(stuckPath, `{"version":1,"sites":{"${SITE}":[${JSON.stringify(stored('a'))}]}}`)
+      mkdirSync(`${join(dirname(stuckPath), 'on-the-fly-owed.json')}.${String(process.pid)}.tmp`)
+      const unfinished = reasons(createOnTheFlyChoices(stuckPath, () => {}), { declarationId: 'a' })
+      expect(unfinished).toEqual([expect.stringContaining('could not be finished')])
+      expect(unfinished[0]).toContain(restart)
+    })
+
+    it('is not a clear that finished while the list of forgets it owes cannot be read, since every choice stays refused', () => {
+      const path = seed(`{"version":1,"sites":{"${SITE}":[${JSON.stringify(stored('a'))}]}}`)
+      writeFileSync(join(dirname(path), 'on-the-fly-owed.json'), '{"version":2,"origins":[]}')
+      const store = createOnTheFlyChoices(path, () => {})
+
+      expect(() => { store.forgetAll() }).toThrow('still owes')
+
+      expect(store.sites()).toEqual([])
+      expect(store.put(choice('b'))).toBe(false)
+    })
+
+    it('is not a clear that finished while a forget of every site stays on the list, and is one once the list can be cleared', () => {
+      const path = seed('{"version":2}')
+      expect(() => { createOnTheFlyChoices(path, () => {}).forgetAll() }).toThrow('written down')
+      writeFileSync(path, `{"version":1,"sites":{"${SITE}":[${JSON.stringify(stored('a'))}]}}`)
+      const stuck = `${join(dirname(path), 'on-the-fly-owed.json')}.${String(process.pid)}.tmp`
+      mkdirSync(stuck)
+      const store = createOnTheFlyChoices(path, () => {})
+      expect(store.put(choice('b'))).toBe(false)
+
+      expect(() => { store.forgetAll() }).toThrow('still owes')
+
+      rmSync(stuck, { recursive: true })
+      expect(() => { store.forgetAll() }).not.toThrow()
+      expect(store.put(choice('b'))).toBe(true)
+    })
+
     it('owes one integration of a site alone when only that one was forgotten, and leaves the others of the site', () => {
       const path = seed(`{"version":2}`)
       expect(() => { createOnTheFlyChoices(path, () => {}).forget(SITE, 'a') }).toThrow('written down')

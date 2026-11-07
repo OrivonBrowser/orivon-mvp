@@ -51,6 +51,8 @@ export interface ChoicesOwed {
   readonly count: () => number
   /** The entries on the list, the oldest first. */
   readonly entries: () => readonly string[]
+  /** Whether a forget stays on the list or the list cannot be read: a choice for a site one may name is refused until they are made. */
+  readonly pending: () => boolean
   /** Whether the file of the list could not be read: a forget may be owed that `entries` does not show, so nothing can be said to be free of one. */
   readonly unreadable: () => boolean
   /**
@@ -60,6 +62,16 @@ export interface ChoicesOwed {
    */
   readonly unfinished: (names: (entry: string) => boolean, makeAgain: () => void) => 'owed' | 'unreadable' | undefined
 }
+
+/** What a person is told of a refusal that lasts until a forget this store owes is made, or the list of them can be read: the way out is a restart, and then the report. */
+export const RESTART_WORDS = 'Restart Orivon; if this stays, orivon://report names the file to move out of your profile folder.'
+
+/** Why a choice for a site is not kept while a forget of its choices is not finished (`ChoicesOwed.unfinished`), in words the person reads. */
+export const unfinishedWords = (why: 'owed' | 'unreadable'): string =>
+  `${why === 'owed' ? 'A Delete or Clear data of the choices for this site could not be finished' : 'The list of forgets this store still owes could not be read'}, so this choice was not kept. ${RESTART_WORDS}`
+
+/** What a clear that left a forget owed, or a list it cannot read, fails with: every choice for a site such a forget may name stays refused. */
+export const STILL_OWED_WORDS = 'the forgets this store still owes could not be cleared or read, so a choice for a site they may name is still refused'
 
 /** What a store of choices says to a report about its unpaid forgets: a choice for a site one names is refused until they are paid. */
 export const UNPAID_REFUSES_CHOICES = 'A choice for a site they name is not kept until they are.'
@@ -120,6 +132,7 @@ export function createChoicesOwed (filePath: string | null, words: OwedWords, lo
     },
     count: () => owed().list().length,
     entries: () => owed().list(),
+    pending: () => owed().unreadable() || owed().list().length > 0,
     unreadable: () => owed().unreadable(),
     unfinished: (names, makeAgain) => {
       const debts = owed()

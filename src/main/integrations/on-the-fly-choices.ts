@@ -14,7 +14,7 @@ import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
 import { integrationPrincipal } from '../../broker/policy/principal.js'
 import { parseStandardCode } from '../../broker/policy/standard-code.js'
 import { DebouncedWriter } from '../storage/debounced-writer.js'
-import { ALL_SITES, ForgetOwed, UNPAID_REFUSES_CHOICES, createChoicesOwed, noteUnpaid } from './choices-owed.js'
+import { ALL_SITES, ForgetOwed, STILL_OWED_WORDS, UNPAID_REFUSES_CHOICES, createChoicesOwed, noteUnpaid, unfinishedWords } from './choices-owed.js'
 import type { OwedWords } from './releases-owed.js'
 import { isRecord, isStoredFileBlocked, mustLeave, readStoredFile } from './stored-file.js'
 import type { Log } from './stored-file.js'
@@ -63,11 +63,14 @@ export interface OnTheFlyChoices {
   /** The choices of one site, in the order they were made. */
   ofSite: (origin: string) => readonly OnTheFlyChoice[]
   get: (origin: string, declarationId: string) => OnTheFlyChoice | undefined
-  /** Keeps the choice, replacing the site's choice for the same declaration. False when it is not one this store would read back, when the file is left as it is, and when the file holds an entry for the site that this build cannot read, which a choice is never written over. */
-  put: (choice: OnTheFlyChoice) => boolean
+  /**
+   * Keeps the choice, replacing the site's choice for the same declaration. False when it is not one this store would read back, when the file is left as it is, when the file holds an entry for the site
+   * that this build cannot read, which a choice is never written over, and while a forget of the site's choices is not finished. `refused` is then told why, in words the person reads.
+   */
+  put: (choice: OnTheFlyChoice, refused?: (why: string) => void) => boolean
   /** Forgets one integration of one site, or all of the site's when `declarationId` is absent: everything the file holds under that name goes, what this build cannot read of it included. Throws while the file is left as it is: the forget is written down and made at the first start that reads it. */
   forget: (origin: string, declarationId?: string) => void
-  /** Forgets every site, whatever the file holds under it. Members of the file that name no site stay. Throws while the file is left as it is, as `forget` does. */
+  /** Forgets every site, whatever the file holds under it. Members of the file that name no site stay. Throws while the file is left as it is, as `forget` does, and when a forget stays owed or the list of them cannot be read: choices are then still refused. */
   forgetAll: () => void
   /** Every site with a choice. */
   sites: () => readonly string[]
@@ -253,10 +256,10 @@ export function createOnTheFlyChoices (filePath: string | null, logTo: Log = (me
     throw written ? new ForgetOwed(why) : new Error(why)
   }
 
-  /** Whether a forget of the site's choices is not finished (`ChoicesOwed.unfinished`), so that a choice for it is refused. */
-  function unfinishedFor (origin: string): boolean {
-    if (filePath === null) return false
-    return debts.unfinished((entry) => entry === ALL_SITES || entry === origin || entry.startsWith(`${origin} `), () => { noteUnpaid(debts.pay(payOwed), OWED_WORDS, UNPAID_REFUSES_CHOICES) }) !== undefined
+  /** Why a choice for the site is refused while a forget of its choices is not finished (`ChoicesOwed.unfinished`), or undefined when none is. */
+  function unfinishedFor (origin: string): 'owed' | 'unreadable' | undefined {
+    if (filePath === null) return undefined
+    return debts.unfinished((entry) => entry === ALL_SITES || entry === origin || entry.startsWith(`${origin} `), () => { noteUnpaid(debts.pay(payOwed), OWED_WORDS, UNPAID_REFUSES_CHOICES) })
   }
 
   /** Forgets the sites written longest ago past the cap, except the ones that hold items this build cannot read. The file names a site once (a key it repeats keeps its last member), so no item of the top level outlives the site it is named for. */
@@ -278,17 +281,23 @@ export function createOnTheFlyChoices (filePath: string | null, logTo: Log = (me
       load()
       return sites.get(origin)?.choices.find((choice) => choice.declarationId === declarationId)
     },
-    put: (choice) => {
+    put: (choice, refused) => {
       load()
       if (!isOrigin(choice.origin) || readChoice(choice.origin, choice) === undefined) return false
       if (blocked) {
         log('the choices could not be read and the file is not written over; the choice is not kept')
+        refused?.('The file that keeps these choices cannot be changed safely, so this choice was not kept.')
         return false
       }
       // An entry for the site that is no list of choices this build reads is not written over: the choice is not kept, and is asked about again.
-      if (keepsName(layout, choice.origin)) return false
-      if (unfinishedFor(choice.origin)) {
+      if (keepsName(layout, choice.origin)) {
+        refused?.('The file that keeps these choices holds an entry for this site that this version of Orivon cannot read, so this choice was not kept.')
+        return false
+      }
+      const unfinished = unfinishedFor(choice.origin)
+      if (unfinished !== undefined) {
         log('a forget of the choices for this site is not finished, so the choice is not kept')
+        refused?.(unfinishedWords(unfinished))
         return false
       }
       const own = sites.get(choice.origin)
@@ -314,6 +323,7 @@ export function createOnTheFlyChoices (filePath: string | null, logTo: Log = (me
       refuseWhileBlocked(ALL_SITES)
       debts.clear()
       forgetEverySite()
+      if (debts.pending()) throw new Error(STILL_OWED_WORDS)
     },
     sites: () => {
       load()

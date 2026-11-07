@@ -17,7 +17,7 @@ import type { TableSource } from '../../protocols/resolution/load-order.js'
 import { HELD_TRANSPORTS } from '../../protocols/resolution/walk.js'
 import type { HeldTransport } from '../../protocols/resolution/walk.js'
 import type { HostLoadChoice, LoadChoice } from '../../protocols/verifier-host/protocol.js'
-import { ALL_SITES, ForgetOwed, UNPAID_REFUSES_CHOICES, createChoicesOwed, noteUnpaid } from '../integrations/choices-owed.js'
+import { ALL_SITES, ForgetOwed, STILL_OWED_WORDS, UNPAID_REFUSES_CHOICES, createChoicesOwed, noteUnpaid, unfinishedWords } from '../integrations/choices-owed.js'
 import type { ChoicesOwed } from '../integrations/choices-owed.js'
 import type { OwedWords } from '../integrations/releases-owed.js'
 import { NO_KEPT, keepsName, scanKept, writtenMembers } from '../integrations/kept-list.js'
@@ -331,8 +331,13 @@ export class LoadChoicesStore {
     this.writer?.schedule()
   }
 
-  /** Forgets everything remembered, for every site, whatever the file holds under it: what this build cannot read of a site goes with it. Members of the file that name no site stay. */
+  /** Forgets everything remembered, for every site, whatever the file holds under it: what this build cannot read of a site goes with it. Members of the file that name no site stay. Throws when a forget stays owed or the list of them cannot be read: choices are then still refused. */
   forgetAll (): void {
+    this.clearEverySite()
+    if (this.owed().pending()) throw new Error(STILL_OWED_WORDS)
+  }
+
+  private clearEverySite (): void {
     this.load()
     this.refuseWhileBlocked(ALL_SITES)
     this.owed().clear()
@@ -377,19 +382,12 @@ export class LoadChoicesStore {
     throw written ? new ForgetOwed(why) : new Error(why)
   }
 
-  /** The store starts empty (no file, or bytes that are not JSON, copied): what the forgets owed were to take out is not there, and a choice made from now on is not theirs to take back. */
-  private dropOwed (): void {
-    if (this.filePath === null) return
-    const dropped = this.owed().clear()
-    if (dropped > 0) this.log(`${String(dropped)} forgets owed to the site load choices are dropped: the file they were to take choices out of is not there to read`)
-  }
-
   /** Makes the forgets written down while the file could not be read, and writes the file at once, since a forget is owed until the file holds it. */
   private payOwed (): void {
     if (this.filePath === null) return
     noteUnpaid(this.owed().pay((entry) => {
       if (entry === ALL_SITES) {
-        this.forgetAll()
+        this.clearEverySite()
       } else {
         this.forget(entry)
         this.forgetConfirmedGrants(entry)
@@ -401,8 +399,7 @@ export class LoadChoicesStore {
   /** Why a choice for the site is not taken while a forget of its choices is not finished (`ChoicesOwed.unfinished`), or undefined when none is. */
   private unfinishedFor (origin: string): string | undefined {
     const why = this.filePath === null ? undefined : this.owed().unfinished((entry) => entry === ALL_SITES || entry === origin, () => { this.payOwed() })
-    if (why === undefined) return undefined
-    return `${why === 'owed' ? 'A Delete or Clear data of the choices for this site could not be finished' : 'The list of forgets this store still owes could not be read'}, so this choice was not kept.`
+    return why === undefined ? undefined : unfinishedWords(why)
   }
 
   /** Why a choice for the site is not taken, in words the person reads, or undefined when it is: the file is left as it is, or it holds an entry for the site that this build cannot read and a new choice would replace. */
@@ -446,7 +443,9 @@ export class LoadChoicesStore {
     this.blocked = mustLeave(read) || isStoredFileBlocked(this.filePath)
     if (read.kind !== 'read') {
       noteStore(WORDS, read, 0, LOAD_CHOICES_FILE)
-      if (!this.blocked) this.dropOwed()
+      // The store starts empty: what the forgets owed were to take out is not there, and a choice made from now on is not theirs to take back.
+      const dropped = this.blocked ? 0 : this.owed().clear()
+      if (dropped > 0) this.log(`${String(dropped)} forgets owed to the site load choices are dropped: the file they were to take choices out of is not there to read`)
       return
     }
     const members = writtenMembers(read.text, SITES_KEY) ?? []
