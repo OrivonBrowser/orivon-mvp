@@ -1,6 +1,6 @@
 # ADR-TBD: The namespaces Chromium maps are fixed at launch; which of them are served changes at once
 
-- **Status:** accepted. The two sets, the one row check and the certificate check are built; the list of known namespaces and the hold on a pending name are decided here and built after them (*provisional* until each lands)
+- **Status:** accepted. The two sets, the one row check, the certificate check and the hold on a pending name (the tab guard, the tunnel's front and the host's URL fence) are built; the list of known namespaces is decided here and built after them (*provisional* until it lands)
 - **Date:** 2026-11-07
 - **Type:** architecture / security
 - **Decided by:** owner (the curated launch list over a proxy auto-config script, after a measured comparison of the two); AI recommendation for the shape below
@@ -27,6 +27,11 @@ this name to the verifier" and "a resolver serves this name" stopped being one f
 - **The certificate check reads `claimedByVerifier`.** A host that is mapped or claimed is accepted only with the
   verifier's certificate of this run, never one the system trusts, whether or not Chromium sent it to the verifier. A
   process that answers for a pending name over DNS cannot present it.
+- **A pending name is held three times over.** The tab guard cancels every http, https, ws and wss request for a host under a
+  pending namespace, with or without the root dot, before any lookup (`src/main/route/pending-namespace-guard.ts`, on every
+  session through its web-request owner and in the embed session by the same test), and the sheet over the tab says to
+  restart. The loopback front answers `403` to a `CONNECT` or a forwarded request for a claimed host, so no tunnel carries
+  one. The verifier host claims the namespaces main sends it, and its URL fence refuses a claimed host as a mapped one.
 - **The list of known namespaces.** The launch maps, besides the installed rows in any state that are not revoked, a
   release list of well-known Web3 namespaces (`.orv` among them), each of which is checked against the reserved names and
   the ICANN list. A resolver for one of these is installed, reordered, switched and removed with no restart. A namespace
