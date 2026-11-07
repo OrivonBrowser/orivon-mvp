@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { MAX_LEDGER_AGE_MS, MAX_LEDGER_ENTRIES, MAX_LEDGER_FIELD, createCallLedger, destinationOf, sanitize } from '../call-ledger.js'
+import { MAX_LEDGER_AGE_MS, MAX_LEDGER_ENTRIES, MAX_LEDGER_FIELD, createCallLedger, destinationOf, sanitize, usageSince } from '../call-ledger.js'
 import type { LedgerEntry, LedgerStorage } from '../call-ledger.js'
 
 const NOW = 1_800_000_000_000
@@ -154,5 +154,56 @@ describe('forgetting with the history and with a site\'s data', () => {
     ledger.forgetBetween(-Infinity, Infinity)
     ledger.forgetSite('https://bisq.eth')
     expect(storage.saved).toEqual([])
+  })
+})
+
+describe('what each connection answered since a time', () => {
+  it('counts the calls and the tokens of each connection from the time on, and none before it', () => {
+    const entries = [
+      entry({ at: NOW - 1000, provider: 'a', inputTokens: 5, outputTokens: 1 }),
+      entry({ at: NOW, provider: 'a', inputTokens: 10, outputTokens: 2 }),
+      entry({ at: NOW + 1, provider: 'b', inputTokens: 7, outputTokens: 0, outcome: 'auth' }),
+      entry({ at: NOW + 2, provider: 'a', inputTokens: 1, outputTokens: 4 })
+    ]
+    const usage = usageSince(entries, NOW)
+    expect(usage.get('a')).toEqual({ calls: 2, inputTokens: 11, outputTokens: 6 })
+    expect(usage.get('b')).toEqual({ calls: 1, inputTokens: 7, outputTokens: 0 })
+    expect(usage.get('c')).toBeUndefined()
+    expect(usageSince(entries, NOW + 10).size).toBe(0)
+  })
+
+  it('holds counts alone, so a caller\'s name and a model\'s never reach a page', () => {
+    const [usage] = [...usageSince([entry()], 0).values()]
+    expect(Object.keys(usage ?? {})).toEqual(['calls', 'inputTokens', 'outputTokens'])
+  })
+})
+
+describe('telling a listener the record changed', () => {
+  it('tells it after a call is recorded and after each way of forgetting, and not after it is removed', () => {
+    const ledger = createCallLedger({ now: () => NOW })
+    const told = vi.fn()
+    const remove = ledger.onChange(told)
+    ledger.record(entry())
+    ledger.forget('conn-1')
+    ledger.forgetBetween(0, NOW)
+    ledger.forgetSite('https://bisq.eth')
+    ledger.clear()
+    expect(told).toHaveBeenCalledTimes(5)
+    remove()
+    ledger.record(entry())
+    expect(told).toHaveBeenCalledTimes(5)
+  })
+
+  it('tells nothing of a call it refused, and goes on when a listener throws', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const ledger = createCallLedger({ now: () => NOW })
+    const after = vi.fn()
+    ledger.onChange(() => { throw new Error('listener failed') })
+    ledger.onChange(after)
+    ledger.record({ ...entry(), outcome: 'nonsense' as never })
+    expect(after).not.toHaveBeenCalled()
+    ledger.record(entry())
+    expect(after).toHaveBeenCalledTimes(1)
+    expect(ledger.entries()).toHaveLength(1)
   })
 })

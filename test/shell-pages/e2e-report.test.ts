@@ -126,7 +126,7 @@ it('shows the literal report, sends it only on Send, and deletes it from the ser
     expect(body['diagnostics']).toEqual(full['diagnostics'])
     expect(Object.keys(body['diagnostics'] as object)).toEqual(['app', 'system', 'gpu', 'displays', 'processes', 'browser', 'networks', 'integrationScores', 'models', 'webFetch', 'publishScan', 'publishing', 'swarmNode', 'recentCrashes', 'problems'])
     // Nothing has started the Swarm node: a chain is configured for it, its key has not been asked for, and it has made no call.
-    expect((body['diagnostics'] as { swarmNode: unknown }).swarmNode).toEqual({ chainConfigured: true, key: 'unused', plainLeft: false, chainCalls: {} })
+    expect((body['diagnostics'] as { swarmNode: unknown }).swarmNode).toEqual({ chainConfigured: true, key: 'unused', plainLeft: false, chainCalls: {}, broadcasts: { allowed: 0, refused: {} }, storage: { purchases: {}, batch: 'none' } })
     const scores = (body['diagnostics'] as { integrationScores: Array<{ row: string, filedBy: string }> }).integrationScores
     expect(scores.some((line) => line.filedBy === 'builtin' && line.row.startsWith('builtin:'))).toBe(true)
     expect(scores.every((line) => line.row === 'installed' || line.row.startsWith('builtin:'))).toBe(true)

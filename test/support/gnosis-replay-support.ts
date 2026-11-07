@@ -24,6 +24,10 @@ export interface RecordedReads {
   readonly holder: string
   readonly head: number
   readonly logFilter: Readonly<Record<string, unknown>>
+  /** A log query over more blocks than the light client is asked for at once, which the host checks in pieces. */
+  readonly splitLogFilter: Readonly<Record<string, unknown>>
+  /** The key of each request the client made to the server for those pieces, in order (`executionKey`). */
+  readonly splitPieces: readonly string[]
   readonly transactionHash: string
   /** The reply of the host to each read, as the recording got it: `ok` replies, and nothing else is recorded. */
   readonly expected: Readonly<Record<string, unknown>>

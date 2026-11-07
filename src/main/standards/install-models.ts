@@ -23,6 +23,8 @@ import { createModelHealth } from './model-providers/model-health.js'
 import { createModelService } from './model-providers/model-service.js'
 import type { ModelPlaces, ModelService } from './model-providers/model-service.js'
 import { createPiRunner } from './model-providers/pi-bridge.js'
+import { modelReadings } from './model-readings.js'
+import { modelGroupOf } from './models-view.js'
 import { installClaudeCode } from './install-claude-code.js'
 import { createPlanFlow } from './model-providers/plan-flow.js'
 import { createHostIdentity } from './model-providers/plan-host-id.js'
@@ -94,10 +96,10 @@ export function installModels (ctx: SubsystemContext, standards: StandardsServic
   setInterval(refresh, REFRESH_CHECK_MS).unref()
   standards.allowPerRequestFallback(inputs.fallbackToPerRequest)
   const claude = installClaudeCode(ctx, standards, bind, ledger)
-  setModelReader(() => {
-    const own = claude.status()
-    return own === undefined ? service.statuses() : [...service.statuses(), own]
-  })
+  // The reader is synchronous and the keyring is asked once: until it has answered, a report states nothing of whether keys outlive the run.
+  let keysPersist: boolean | undefined
+  void service.keysPersist().then((persists) => { keysPersist = persists }, () => undefined)
+  setModelReader(() => modelReadings({ statuses: service.statuses(), connections: service.connections(), claude: claude.status(), group: modelGroupOf(integrations.entries()), keysPersist }))
   publishModels(ctx, service)
   exposeModelsForTests(service, () => ledger.entries())
   return service

@@ -17,7 +17,7 @@ already runs. Nothing in a page reaches an RPC, a gateway or the light client it
   `eth_estimateGas`, `eth_gasPrice`, `eth_maxPriorityFeePerGas`, `eth_feeHistory`, `eth_getTransactionByHash`,
   `eth_getTransactionReceipt`, `eth_getLogs`, `eth_getProof`) and checks the shape of each one's parameters before the
   client is asked: a block is a number or `latest`, `safe`, `finalized` or `earliest`, never `pending`; a call carries
-  no state override and at most 128 KiB of data; a log query covers at most 1024 blocks, 32 addresses and 4 topics. A
+  no state override and at most 128 KiB of data; a log query covers at most 1024 blocks, 32 addresses and 4 topics, is checked in pieces, and is refused with words that ask for a smaller range of blocks when its logs cannot be checked in the call's time. A
   broadcast is not in the list: [`ADR-TBD`](ADR-TBD-a-signed-transaction-is-broadcast-once.md) is its own decision. `eth_feeHistory` is in the list, yet the light client
   has no case for it, so the host refuses it before the client is asked, with the reason that the light client
   cannot answer it, instead of answering a failure a router would read as worth retrying; only a test endpoint

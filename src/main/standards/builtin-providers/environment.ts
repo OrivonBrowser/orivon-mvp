@@ -8,6 +8,7 @@ import type { OrivonErrorCode } from '../../../contracts/index.js'
 import type { PreviewOpener } from '../../preview/preview-ports.js'
 import type { VerifierRequests } from '../../verifier/verifier-requests.js'
 import type { ProviderContext, ServedParties } from '../standard-router.js'
+import type { NoteLogRead } from './log-reads.js'
 
 /** The host requests the built-in providers make: reads of Ethereum, the records of a name, IPFS and Swarm, the content a record names, and the keeping of files. */
 export type BuiltinVerifier = Pick<VerifierRequests, 'verifierEthRpc' | 'verifierNameRecords' | 'verifierIpfsGet' | 'verifierIpfsFolder' | 'verifierIpfsAdd' | 'verifierIpfsImport' | 'verifierIpfsPin' | 'verifierIpfsPins' | 'verifierIpfsPublish' | 'verifierSwarmGet' | 'verifierRecordFetch'>
@@ -23,6 +24,8 @@ export interface BuiltinEnvironment {
   readonly routedApp: (origin: string) => boolean
   /** Remembers, for the person's Uses page, which source answered `caller`'s call of a group of `code`. */
   readonly noteServed?: (caller: Principal, code: string, group: string, name: string) => void
+  /** Notes how a read of logs over a range of blocks ended, for the report: a count by chain and outcome, nothing a caller asked. */
+  readonly noteLogRead?: NoteLogRead
   /** Shows a folder the caller keeps in a preview tab (`../../preview/`); without it `previewOpen` is unavailable. */
   readonly previews?: PreviewOpener
 }
@@ -76,7 +79,10 @@ export function codeFailureCode (failure: CodeFailure): OrivonErrorCode {
   }
 }
 
-/** Throws what a failed reply of the host means to a page; the reason the host gave stays out of it. */
-export function failedWith (code: OrivonErrorCode): never {
-  throw fail(code, code === 'invalid' ? 'the request was refused' : code === 'limit' ? 'the answer is over the limit' : 'no provider can answer this call now')
+/**
+ * Throws what a failed reply of the host means to a page; the reason the host gave stays out of it. `words` is one of the closed set of
+ * `../page-words.ts`, which the router passes on for a `limit`.
+ */
+export function failedWith (code: OrivonErrorCode, words?: string): never {
+  throw fail(code, words ?? (code === 'invalid' ? 'the request was refused' : code === 'limit' ? 'the answer is over the limit' : 'no provider can answer this call now'))
 }

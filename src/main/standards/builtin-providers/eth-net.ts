@@ -3,12 +3,14 @@
 // asks and how the reply becomes what the module declares.
 
 import { fail } from '../../../broker/errors.js'
-import { LIGHT_CLIENT_CANNOT_ANSWER, LOG_RANGE_TOO_WIDE } from '../../../protocols/verifier-host/eth-rpc-params.js'
+import { LIGHT_CLIENT_CANNOT_ANSWER } from '../../../protocols/verifier-host/eth-rpc-params.js'
 import type { EthNetwork, EthRpcReply } from '../../../protocols/verifier-host/protocol.js'
 import { HELIOS_NAME } from '../../integrations/builtins/network-nodes.js'
+import { logRefusalWords } from '../page-words.js'
 import type { CodeProvider } from '../standard-router.js'
 import { failedWith, msLeft, routeOriginOf, servedForHost, type BuiltinEnvironment, type BuiltinVerifier } from './environment.js'
 import { array, bytes, hexOf, integer, log, orNull, quantity, record, text, transactionHash, transactionParam } from './eth-values.js'
+import { countedLogRead } from './log-reads.js'
 
 export const ETH_NET_PROVIDER_ID = 'builtin-ethereum'
 
@@ -133,17 +135,20 @@ export const NET_FUNCTIONS: Readonly<Record<string, EthFunction>> = {
   }
 }
 
-/** What a refusal of the host means to a page. The host names its reason in words, and the two it states by their wording are the ones a page may act on. */
-function refusedAs (fn: string, reason: string): 'invalid' | 'limit' | 'unavailable' {
-  // A light client with no case for the method may be succeeded by a provider that has a node; a log query over a wide range is the page's to narrow.
-  if (fn === 'feeHistory') return reason.includes(LIGHT_CLIENT_CANNOT_ANSWER) ? 'unavailable' : 'invalid'
-  return fn === 'getLogs' && reason.includes(LOG_RANGE_TOO_WIDE) ? 'limit' : 'invalid'
+/**
+ * What a refusal of the host means to a page. The host names its reason in words; `invalid` is the default, a light client with no case for the method
+ * may be succeeded by a provider that has a node, and a log query over a range that cannot be answered is a `limit` the page narrows, with the words that say so.
+ */
+function failedRefusal (fn: string, reason: string): never {
+  if (fn === 'feeHistory') return failedWith(reason.includes(LIGHT_CLIENT_CANNOT_ANSWER) ? 'unavailable' : 'invalid')
+  const words = fn === 'getLogs' ? logRefusalWords(reason) : undefined
+  return words === undefined ? failedWith('invalid') : failedWith('limit', words)
 }
 
 export function failedAs (fn: string, reply: Extract<EthRpcReply, { ok: false }>): never {
   // A gas estimate that reverts is how a page learns the transaction would fail: the page's own transaction, not a provider's absence.
   if (fn === 'estimateGas' && reply.failure === 'reverted') return failedWith('invalid')
-  return failedWith(reply.failure === 'refused' ? refusedAs(fn, reply.reason) : 'unavailable')
+  return reply.failure === 'refused' ? failedRefusal(fn, reply.reason) : failedWith('unavailable')
 }
 
 /** `call`'s three-way answer: a revert is an answer, and an offchain lookup the node was told not to follow is one too. */
@@ -189,7 +194,7 @@ export function createEthNetProvider (verifier: BuiltinVerifier, env: BuiltinEnv
       const { method, params, ccipRead } = read.request(args)
       const ask = async (): Promise<EthRpcReply> => await verifier.verifierEthRpc(origin, method, params, msLeft(env, context), ccipRead, context.signal, undefined, sender)
       if (fn === 'sendRawTransaction') return await sent(ask)
-      const reply = await ask()
+      const reply = fn === 'getLogs' ? await countedLogRead(env.noteLogRead, 'ethereum', ask) : await ask()
       if (fn === 'call') return callAnswer(reply)
       return reply.ok ? read.answer(reply.result) : failedAs(fn, reply)
     }

@@ -1,5 +1,5 @@
 // Which place an address names: `orivon://integrations/` the first type, `/type/<type>` a type's list, `/entry/<id>`
-// one integration, `/health` and `/loading`; under `/type/extension`, the details of an extension and its keyboard
+// one integration, `/health`, `/loading` and `/models`; under `/type/extension`, the details of an extension and its keyboard
 // shortcuts. Pure.
 import { INTEGRATION_TYPES } from '../../../contracts/integrations.js'
 import type { IntegrationType } from '../../../contracts/integrations.js'
@@ -12,6 +12,7 @@ export type Place =
   | { readonly view: 'entry', readonly id: string }
   | { readonly view: 'health' }
   | { readonly view: 'loading' }
+  | { readonly view: 'models' }
 
 export interface Resolved {
   readonly place: Place
@@ -29,6 +30,7 @@ export function pathFor (place: Place): string {
     case 'entry': return `/entry/${encodeURIComponent(place.id)}`
     case 'health': return '/health'
     case 'loading': return '/loading'
+    case 'models': return '/models'
   }
 }
 
@@ -53,6 +55,7 @@ export function placeFor (pathname: string, search = ''): Resolved {
   } else if (first === 'type' && (INTEGRATION_TYPES as readonly string[]).includes(second ?? '')) place = { view: 'type', type: second as IntegrationType }
   else if (first === 'health') place = { view: 'health' }
   else if (first === 'loading') place = { view: 'loading' }
+  else if (first === 'models') place = { view: 'models' }
   else if (first === 'entry') {
     const id = idFrom(second)
     if (id !== null) place = { view: 'entry', id }
