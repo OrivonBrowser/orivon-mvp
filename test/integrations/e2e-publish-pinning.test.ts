@@ -192,6 +192,40 @@ it('[app:ipfs-code-published-pin-at-service] asks the service to keep a folder o
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS)
 
+it('[app:ipfs-code-published-pin-at-service] shows on the site\'s row in Settings what the service holds of each folder it published, and that this computer must stay on until it is kept', async () => {
+  const { site, view } = await newSite('pin-row')
+  const cid = await keeps(site, view, { 'index.html': '<!doctype html><title>row</title>' })
+  const host = `127.0.0.1:${new URL(service.url).port}`
+  service.behave('never')
+  try {
+    expect(await callAnswering(site, view, 'provide', [cid], 'Publish')).toMatchObject({ outcome: { ok: true, value: { verdict: 'ok' } } })
+    expect(await waitFor(() => posts().some((post) => post.cid === cid))).toBe(true)
+    const tab = await activeTabId(chrome)
+    await closeSiteTab(app, chrome, tab, site.origin)
+    const page = await openSettings(app, chrome, '/apps')
+    const row = await openWeb3site(page, 'Behaviour pin-row')
+    const pin = row.locator('.w3s-published-folder .w3s-pin')
+    await pin.waitFor()
+    expect(await pin.textContent()).toBe(`Queued at ${host}`)
+    expect(await row.locator('.w3s-published-announce').textContent()).toMatch(/^Announced/)
+    expect(await row.locator('.w3s-published-note').textContent()).toContain('Keep this computer on')
+    expect(await row.locator('.w3s-published-cid').textContent()).not.toContain(cid)
+  } finally {
+    service.behave('normal')
+  }
+  // The panel reads the state when it opens, so each look is a fresh page.
+  const again = await openSettings(app, chrome, '/apps')
+  let reopened = await openWeb3site(again, 'Behaviour pin-row')
+  const kept = await waitFor(async () => {
+    await again.reload()
+    reopened = await openWeb3site(again, 'Behaviour pin-row')
+    return (await reopened.locator('.w3s-published-folder .w3s-pin').textContent()) === `Kept at ${host}`
+  }, PIN_WAIT_MS)
+  expect(kept).toBe(true)
+  expect(await reopened.locator('.w3s-published-note').count()).toBe(0)
+  expect(await noNativeDialogs(app)).toEqual([])
+}, QA_TEST_TIMEOUT_MS)
+
 it('[app:ipfs-code-published-pin-at-service] never reads pinned for a service that answers about another content id, and says so in words', async () => {
   const { site, view } = await newSite('pin-lie')
   const cid = await keeps(site, view, { 'index.html': '<!doctype html><title>another garden</title>' })
