@@ -354,6 +354,7 @@ export const livePaymentRules: PaymentRulesSettings = {
   unread: () => started?.ruleSettings.unread() ?? { whole: false, canSetAside: false, aside: [], kept: { ethereum: 0, 'bitcoin-onchain': 0, lightning: 0 } },
   rules: () => started?.ruleSettings.rules() ?? NO_RULES,
   shielding: () => started?.ruleSettings.shielding() ?? [],
-  set: (paymentType, kind, rule) => started?.ruleSettings.set(paymentType, kind, rule) ?? 'not-saved',
+  set: (paymentType, kind, rule, replacing) => started?.ruleSettings.set(paymentType, kind, rule, replacing) ?? 'not-saved',
+  replaces: (paymentType, kind, clearing) => started?.ruleSettings.replaces(paymentType, kind, clearing) ?? { rules: 0, typeKept: false },
   setAside: () => started?.ruleSettings.setAside() ?? { ok: false, reason: 'not-blocked' }
 }
