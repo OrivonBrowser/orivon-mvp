@@ -95,6 +95,8 @@ export interface VerifierRequests {
   verifierIpfsUnpinIn: (principal: string, profile: Profile | undefined, cid: string, deadlineMs: number) => Promise<HostReplies['ipfs-pin']>
   /** Has the host delete the Swarm chunk rows kept under these partition keys. It starts nothing: a host that is not listening rejects. */
   verifierSwarmForget: (sites: readonly string[], deadlineMs: number) => Promise<HostReplies['swarm-forget']>
+  /** Has the host drop every mount of the name `host`, so the next load of it proves the name again. It starts nothing: a host that is not listening rejects. */
+  verifierNameForget: (host: string, deadlineMs: number) => Promise<HostReplies['name-forget']>
   verifierSwarmGet: (principal: string, reference: string, path: string | undefined, maxBytes: number, deadlineMs: number, origin?: string, signal?: AbortSignal, webContentsId?: number) => Promise<HostReplies['swarm-get']>
   /** One file of the content the record `recordType`/`value` names, for the code of `principal`, read through the person's rows for the type and checked against the record; the calls to a source go out for the page of `origin` (or an anonymous page), by the route of the tab that shows it. */
   verifierRecordFetch: (principal: string, recordType: GatherRecordType, value: string, path: string | undefined, maxBytes: number, deadlineMs: number, origin?: string, signal?: AbortSignal, webContentsId?: number) => Promise<HostReplies['record-fetch']>
@@ -315,5 +317,11 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
     return await supervisor.request({ kind: 'swarm-forget', sites }, deadlineMs)
   }
 
-  return { requestHost, verifierContentAddress, verifierEthContentCid, verifierEthRpc, verifierNameRecords, verifierNameOwner, verifierDnslinkValues, verifierIpfsGet, verifierIpfsFolder, verifierIpfsAdd, verifierIpfsImport, verifierIpfsPin, verifierIpfsPins, verifierIpfsPinsIn, verifierIpfsPublish, verifierIpfsPublishIn, verifierIpfsPublishing, verifierHostAwake, verifierIpfsUnpinIn, verifierSwarmGet, verifierSwarmForget, verifierRecordFetch }
+  async function verifierNameForget (host: string, deadlineMs: number): Promise<HostReplies['name-forget']> {
+    const supervisor = inputs.supervisor()
+    if (supervisor === undefined) throw new Error('the verifier has not started')
+    return await supervisor.request({ kind: 'name-forget', host }, deadlineMs)
+  }
+
+  return { requestHost, verifierContentAddress, verifierEthContentCid, verifierEthRpc, verifierNameRecords, verifierNameOwner, verifierDnslinkValues, verifierIpfsGet, verifierIpfsFolder, verifierIpfsAdd, verifierIpfsImport, verifierIpfsPin, verifierIpfsPins, verifierIpfsPinsIn, verifierIpfsPublish, verifierIpfsPublishIn, verifierIpfsPublishing, verifierHostAwake, verifierIpfsUnpinIn, verifierSwarmGet, verifierSwarmForget, verifierNameForget, verifierRecordFetch }
 }

@@ -127,6 +127,9 @@ it('[app:swarm-own-node-named-in-settings] checks that what answers at the addre
   const kept = await nameNode(settings, bee.origin, OWN_TOKEN)
   expect(kept).toMatch(/answered as a Swarm node/)
   expect(await textOf(settings, '#own-node-state')).toMatch(/answered as a Swarm node/)
+  // The sentence is on the row once: the message under the buttons does not repeat the state line.
+  expect(((await textOf(settings, '#row-swarm-own-node')).match(/answered as a Swarm node/g) ?? []).length).toBe(1)
+  expect(await settings.locator('#own-node-message').count()).toBe(0)
   expect(await settings.locator('#own-node-token').inputValue()).toBe('')
   expect(await settings.locator('#own-node-address').inputValue()).toBe(bee.origin)
   expect(await textOf(settings, '#row-swarm-own-node')).toMatch(/A token is kept for this node/)

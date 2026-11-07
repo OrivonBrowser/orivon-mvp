@@ -31,6 +31,7 @@ describe('the host of the built-in agent', () => {
       egress: false,
       provides: {},
       tunnel: false,
+      agent: true,
       entryUrl: `${AGENT_ORIGIN}/index.html`,
       source: SOURCE
     })

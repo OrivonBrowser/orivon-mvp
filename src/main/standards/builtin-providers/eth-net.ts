@@ -225,7 +225,7 @@ export interface ProvenReadOptions {
  * It sends the same request through the same host call as the provider, and is main-only: no module result carries the flag, so
  * no other provider can claim it. A write is not offered here.
  */
-export function createEthProvenRead (verifier: BuiltinVerifier): (fn: string, args: Args, options: ProvenReadOptions) => Promise<ProvenRead> {
+export function createEthProvenRead (verifier: Pick<BuiltinVerifier, 'verifierEthRpc'>): (fn: string, args: Args, options: ProvenReadOptions) => Promise<ProvenRead> {
   return async (fn, args, options) => {
     const read = Object.hasOwn(NET_FUNCTIONS, fn) && fn !== 'sendRawTransaction' ? NET_FUNCTIONS[fn] : undefined
     if (read === undefined) throw fail('unavailable', 'no provider can answer this call now')

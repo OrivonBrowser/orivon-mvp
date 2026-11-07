@@ -125,7 +125,8 @@ export function installedHostSpec (integrations: Pick<IntegrationsService, 'entr
     allowedInPrivate: rows.filter((row) => runsHost(row, agentsOn)).every(allowedInPrivateWindows),
     background: declaration.background === true && grant.grants.some((item) => item.id === BACKGROUND_GRANT_ID && item.on),
     egress,
-    tunnel: egress && first.type === 'tunnel' && hosting === 'page'
+    tunnel: egress && first.type === 'tunnel' && hosting === 'page',
+    ...(first.type === 'ai-agent' ? { agent: true as const } : {})
   }
   if (hosting === 'component') {
     const host = componentHost(parsed.origin, declaration, functionsOf, REACH_CLASS_BY_TYPE[declaration.type] === 'egress', common.background, libraryLinks(parsed.origin, addedLibraries(integrations, parsed.origin)))

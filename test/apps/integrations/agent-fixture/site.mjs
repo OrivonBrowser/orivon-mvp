@@ -62,6 +62,48 @@ window.holdCall = (site) => {
 }
 `
 
+const ACT_JS = `
+// Acting mode: the page declares a plan when it is told to and then makes the calls it is given through the integration surface, and
+// reports, for each, the code of the refusal or the value it got. Bytes cross as hex since the spec's arguments are JSON.
+const fromHex = (hex) => Uint8Array.from(hex.match(/../g) || [], (pair) => parseInt(pair, 16))
+const toHex = (bytes) => Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
+const revive = (value) => {
+  if (Array.isArray(value)) return value.map(revive)
+  if (value === null || typeof value !== 'object') return value
+  if (typeof value.$hex === 'string') return fromHex(value.$hex)
+  return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, revive(item)]))
+}
+const show = (value) => {
+  if (value instanceof Uint8Array) return { $hex: toHex(value) }
+  if (Array.isArray(value)) return value.map(show)
+  if (value === null || typeof value !== 'object') return value
+  return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, show(item)]))
+}
+const codeOf = (error) => (error && typeof error.code === 'string' ? error.code : 'unknown')
+
+window.act = async (job) => {
+  const report = { members: Object.keys(window.orivonIntegration).sort(), plan: null, calls: [] }
+  if (job.plan !== undefined) {
+    if (window.orivonIntegration.agent === undefined) report.plan = 'absent'
+    else {
+      try { await window.orivonIntegration.agent.plan(job.plan); report.plan = 'accepted' } catch (error) { report.plan = codeOf(error) }
+    }
+  }
+  const handles = {}
+  for (const call of job.calls || []) {
+    try {
+      handles[call.code] = handles[call.code] || await window.orivonIntegration.use(call.code)
+      const handle = handles[call.code]
+      if (handle === null || typeof handle[call.fn] !== 'function') { report.calls.push({ ok: false, code: 'absent' }); continue }
+      report.calls.push({ ok: true, value: show(await handle[call.fn](...revive(call.args || []))) })
+    } catch (error) {
+      report.calls.push({ ok: false, code: codeOf(error) })
+    }
+  }
+  return report
+}
+`
+
 const PANEL_JS = `// The agent's panel: it says hello to the hidden page over the BroadcastChannel and shows what comes back.
 const state = { acknowledged: false, echoes: [], local: null }
 window.__panelState = () => state
@@ -86,13 +128,13 @@ window.askHost = (text) => { channel.postMessage({ type: 'ask', text }) }
 `
 
 /**
- * @param {{ version?: string, appId?: string, agentId?: string, agentName?: string, panel?: string | null }} [options] `panel: null` leaves the declaration without one
+ * @param {{ version?: string, appId?: string, agentId?: string, agentName?: string, panel?: string | null, acting?: boolean }} [options] `panel: null` leaves the declaration without one; `acting` adds `window.act` to the hidden page and the code `IPFS_0_1` to what the agent uses
  * @returns {Record<string, string>} path -> content
  */
 export function agentSiteFiles (options = {}) {
-  const { version = '1.0.0', appId = 'agent.site.example', agentId = 'helper', agentName = 'Helper agent', panel = 'panel.html' } = options
+  const { version = '1.0.0', appId = 'agent.site.example', agentId = 'helper', agentName = 'Helper agent', panel = 'panel.html', acting = false } = options
   const { '.well-known/orivon.json': _probeManifest, ...probe } = sealProbeFiles()
-  const files = { ...probe, 'index.html': HOST_PAGE, 'host.js': HOST_JS, 'panel.html': PANEL_PAGE, 'panel.js': PANEL_JS, 'panel.css': PANEL_CSS }
+  const files = { ...probe, 'index.html': HOST_PAGE, 'host.js': acting ? `${HOST_JS}${ACT_JS}` : HOST_JS, 'panel.html': PANEL_PAGE, 'panel.js': PANEL_JS, 'panel.css': PANEL_CSS }
   return {
     ...files,
     '.well-known/orivon.json': JSON.stringify({
@@ -109,7 +151,7 @@ export function agentSiteFiles (options = {}) {
         name: agentName,
         entry: 'index.html',
         ...(panel === null ? {} : { panel }),
-        uses: [{ code: 'WEB3_SCORE_0_1', why: 'Reads how a site is rated.' }]
+        uses: [{ code: 'WEB3_SCORE_0_1', why: 'Reads how a site is rated.' }, ...(acting ? [{ code: 'IPFS_0_1', why: 'Keeps the notes it writes.' }] : [])]
       }]
     })
   }

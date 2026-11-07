@@ -16,6 +16,10 @@ import type { StandardRegistryView } from '../../standards/registry.js'
 import { REACH_CLASS_BY_TYPE } from '../integrations/reach-tables.js'
 import type { SubsystemContext } from '../registry.js'
 import { accountDoor } from '../wallet/account-door-seat.js'
+import { createAgentCounts } from '../agent-floor/counts.js'
+import { createAgentGate } from '../agent-floor/gate.js'
+import { agentAsks, seatAgentFloors } from '../agent-floor/seat.js'
+import { decodeFacts } from './builtin-decoders.js'
 import { checkServed } from '../network-nodes/serve-check.js'
 import type { ServeCheckDeps } from '../network-nodes/serve-check.js'
 import { createIntegrationProvider } from './integration-provider.js'
@@ -87,6 +91,17 @@ export function createHostedProviders (ctx: SubsystemContext, standards: Standar
     if (lifetime === undefined) log(`[integration-host] ${principal}: ${reason}`)
     else lifetime.strike(principal, 'malformed', reason)
   }
+  // The floors of an AI agent: what the registry says a principal is decides whether its calls ask the person, never anything the host says of itself.
+  const counts = createAgentCounts()
+  const gate = createAgentGate({
+    view: standards.view,
+    agentNamed: (principal) => rows(principal).find((entry) => entry.type === 'ai-agent')?.name,
+    asks: agentAsks,
+    now: Date.now,
+    decode: (decoder, payload) => decodeFacts(decoder, payload),
+    counts
+  })
+  seatAgentFloors({ gate, counts })
   const hub = createChannelHub({
     start: async (principal) => ctx.integrationHost === undefined ? { ok: false, reason: 'unknown' } : await ctx.integrationHost.start(principal),
     principalOfPort: (port) => ctx.integrationHost?.principalOfPort(port),
@@ -102,6 +117,12 @@ export function createHostedProviders (ctx: SubsystemContext, standards: Standar
     strike: (principal, reason) => { strike(principal, reason) },
     backgroundEnded: (principal, failure) => { ctx.integrationHost?.lifetime.backgroundEnded(principal, failure) },
     accountDoor,
+    agent: (principal) => gate.isAgent(principal)
+      ? {
+          declare: async (steps, declaresUse, signal) => { await gate.declare(principal, steps, declaresUse, signal) },
+          admit: async (call) => { await gate.admit({ principal, ...call }) }
+        }
+      : undefined,
     log
   })
   hubs.set(standards, hub)

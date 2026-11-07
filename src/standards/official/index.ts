@@ -24,6 +24,7 @@ import ipfs from './ipfs-0-1.json'
 import ipfs2 from './ipfs-0-2.json'
 import llm from './llm-0-1.json'
 import names from './names-0-1.json'
+import names2 from './names-0-2.json'
 import nostr from './nostr-0-1.json'
 import password from './password-0-1.json'
 import pay from './pay-0-1.json'
@@ -36,7 +37,7 @@ import widgets from './widgets-0-1.json'
 
 /** The official modules as parsed JSON; the registry validates them when it takes them. */
 export const OFFICIAL_MODULES: readonly StandardModule[] = [
-  web3Score, ipfs, ipfs2, swarm, swarm2, ethNet, btcNet, btcPrice, ethPrice, names, cryptoAccess, dataGathering, nostr,
+  web3Score, ipfs, ipfs2, swarm, swarm2, ethNet, btcNet, btcPrice, ethPrice, names, names2, cryptoAccess, dataGathering, nostr,
   eth, btc, password, thornodeNet, boltzNet, integrationList, widgets, account, pay, cryptoRules, addressList, facilitator, gnosisNet, llm, webFetch
 ] as unknown as readonly StandardModule[]
 
@@ -61,6 +62,7 @@ export const OFFICIAL_MODULE_SHA256: Readonly<Record<string, string>> = {
   IPFS_0_2: 'a73638e3145e1436d3e55b30697cca88462f54a843e690ea9719ee96f99c3d0d',
   LLM_0_1: '923c53cbeafd104812b435ef2f610d7fb48ddacec319357c79d7ff7fb2b52ad9',
   NAMES_0_1: 'af1cf7e2a5ef9fe03bb61eadff3a25d396cd58ef91ad83df76704fe69d514d05',
+  NAMES_0_2: '5fccf5a629471b52ea82726a3f0d8c442d807a2c679e4a4e3207366fe7f5d78e',
   NOSTR_0_1: '3e6959a1ffd665b0e63ce96455b0ab3bd864bce7b8fd281a6a629fd87da77eb9',
   PASSWORD_0_1: '2de0df5c482f296db77192b800c81a30808bcf34b9389f8d95ec2f4675488272',
   PAY_0_1: '52b59003f7961d490c9454843db0e54b38f897408c65efd263622e89ec820f5f',

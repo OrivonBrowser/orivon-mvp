@@ -65,7 +65,7 @@ function feedRound (answer: bigint, ageSeconds: number): Hex {
 }
 
 export interface RpcCall { readonly method: string, readonly params: readonly unknown[] }
-type Reply = { readonly result: unknown } | { readonly error: { readonly code: number, readonly message: string, readonly data?: string } }
+export type Reply = { readonly result: unknown } | { readonly error: { readonly code: number, readonly message: string, readonly data?: string } }
 
 function revert (data: Hex): Reply {
   return { error: { code: 3, message: 'execution reverted', data } }
@@ -142,7 +142,12 @@ export interface RunningEthRpcFixture {
   close: () => Promise<void>
 }
 
-export async function startEthRpcFixture (): Promise<RunningEthRpcFixture> {
+export interface EthRpcFixtureOptions {
+  /** Answers a call before the fixed chain does; undefined leaves the call to the fixed chain. */
+  readonly handle?: (call: RpcCall) => Reply | undefined
+}
+
+export async function startEthRpcFixture (options: EthRpcFixtureOptions = {}): Promise<RunningEthRpcFixture> {
   const calls: RpcCall[] = []
   const sends: string[] = []
   const gatewayRequests: string[] = []
@@ -162,7 +167,7 @@ export async function startEthRpcFixture (): Promise<RunningEthRpcFixture> {
       const call = { method: body.method, params: body.params ?? [] }
       calls.push(call)
       if (call.method === 'eth_sendRawTransaction') sends.push(String(call.params[0]))
-      response.end(JSON.stringify({ jsonrpc: '2.0', id: body.id, ...ethRpcHandler(call, `${origin}/gateway`, feeds) }))
+      response.end(JSON.stringify({ jsonrpc: '2.0', id: body.id, ...(options.handle?.(call) ?? ethRpcHandler(call, `${origin}/gateway`, feeds)) }))
     })
   })
   await new Promise<void>((resolve) => { server.listen(0, '127.0.0.1', resolve) })

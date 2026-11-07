@@ -97,6 +97,41 @@ export interface TunnelStream {
 /** Opens one stream to `target`, through the tunnel the integration runs. */
 export type TunnelOpener = (target: TunnelTarget) => Promise<TunnelStream>
 
+/** The most steps one plan may declare, and the most characters of a step's reason. */
+export const AGENT_PLAN_LIMITS = { steps: 16, whyChars: 160 } as const
+
+/** One call an AI agent intends to make. */
+export interface AgentPlanStep {
+  /** A code the agent's entry declares in `uses`. */
+  readonly code: StandardCode
+  /** A function of that code. */
+  readonly fn: string
+  /**
+   * Why the agent intends the call, in its own words: plain text of at most `AGENT_PLAN_LIMITS.whyChars` characters. The browser shows it
+   * beside the call under a label saying the agent wrote it, never as the browser's own words, and never as markup.
+   */
+  readonly why: string
+}
+
+/** What only an AI agent's host is handed. */
+export interface OrivonAgentHost {
+  /**
+   * Declares what the agent intends before it makes a call that asks the person. The browser draws a card listing the steps in each group's
+   * own words, and resolves once the person has pressed Go ahead. A plan replaces the one before it.
+   *
+   * Rejects `'denied'` when the person presses Not now or closes the card, and when the agent is stopped meanwhile; `'invalid'` for no steps,
+   * more than `AGENT_PLAN_LIMITS.steps`, a step whose code the entry does not declare in `uses`, whose function the code does not define, or
+   * whose reason is not text within `AGENT_PLAN_LIMITS.whyChars`; `'limit'` while an earlier plan is still on the card.
+   *
+   * A call of a function that writes or spends, or that reaches an Account, goes through only if it is in the plan the person has accepted
+   * and the plan has not ended: a call outside it makes the browser draw a card for the changed plan first, and its refusal reaches the
+   * agent as `'denied'`, which says no more than that the person did not allow it. A plan ends when the agent declares another, when the person
+   * stops the agent and after a time the browser fixes. A call that writes or spends is also confirmed by the person each time, never for the
+   * session; the browser's question shows the facts of the call, and beside them this step's `why`.
+   */
+  plan(steps: readonly AgentPlanStep[]): Promise<void>
+}
+
 /**
  * `window.orivonIntegration`: how a page-hosted integration answers the
  * browser. It holds no caller, no site and no one on whose behalf a call
@@ -154,4 +189,10 @@ export interface OrivonIntegrationHost {
    * integration settles its shape).
    */
   provideTunnel?(open: TunnelOpener): void
+
+  /**
+   * Present only on an integration whose entry is of type `ai-agent`; absent on every other, so no other type can put a plan to the person.
+   * The browser decides this from the registry's record of the integration, and no message of the page changes it.
+   */
+  readonly agent?: OrivonAgentHost
 }

@@ -32,6 +32,18 @@ describe('what the integration may say', () => {
     expect(parseFromIntegration({ type: 'ready', provides: [], tunnel: 'yes' })).toMatchObject({ ok: false })
   })
 
+  it('reads an AI agent\'s plan as a list of one to sixteen steps and refuses anything else', () => {
+    const steps = [{ code: 'IPFS_0_1', fn: 'add', why: 'Keep it' }]
+    expect(parseFromIntegration({ type: 'plan', id: 4, steps })).toEqual({ ok: true, message: { type: 'plan', id: 4, steps } })
+    expect(parseFromIntegration({ type: 'plan', id: 4, steps: Array.from({ length: 16 }, () => steps[0]) })).toMatchObject({ ok: true })
+    expect(parseFromIntegration({ type: 'plan', id: 4, steps: Array.from({ length: 17 }, () => steps[0]) })).toMatchObject({ ok: false, id: 4 })
+    expect(parseFromIntegration({ type: 'plan', id: 4, steps: [] })).toMatchObject({ ok: false, id: 4 })
+    expect(parseFromIntegration({ type: 'plan', id: 4, steps: 'add' })).toMatchObject({ ok: false })
+    expect(parseFromIntegration({ type: 'plan', steps })).toMatchObject({ ok: false })
+    expect(parseFromIntegration({ type: 'plan', id: 4, steps, approved: true })).toMatchObject({ ok: false, id: 4 })
+    expect(parseFromIntegration({ type: 'plan', id: 4, steps, caller: 'x' })).toMatchObject({ ok: false, id: 4 })
+  })
+
   it('maps a code that is not one of the spellings to unavailable, and keeps the ones that are', () => {
     expect(parseFromIntegration({ type: 'reply', id: 3, ok: false, code: 'oops' })).toMatchObject({ message: { code: 'unavailable' } })
     expect(replyCodeOf('limit')).toBe('limit')
