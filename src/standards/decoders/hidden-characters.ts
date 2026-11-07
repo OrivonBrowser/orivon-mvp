@@ -9,7 +9,10 @@
  * U+FFA0, which a text shaper still draws with a width), and the Braille blank U+2800, a symbol that draws as an empty cell. White space is not
  * here: the Unicode White_Space characters are the ones `\s` names.
  */
-export const HIDDEN_CHARACTERS = String.raw`\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Co}\p{Cn}\p{Default_Ignorable_Code_Point}⠀`
+export const HIDDEN_CHARACTERS = String.raw`\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Co}\p{Cn}\p{Default_Ignorable_Code_Point}\u2800`
+
+/** The breaks of a line and the tab: a reader draws each as a space, and spells every other hidden character. */
+export const LINE_BREAKS = /[\n\r\t\u0085\u2028\u2029]/gu
 
 const EACH = new RegExp(`[${HIDDEN_CHARACTERS}]`, 'gu')
 const ANY = new RegExp(`[${HIDDEN_CHARACTERS}]`, 'u')

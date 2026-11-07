@@ -6780,6 +6780,34 @@ PT-IXF-20-4  A statement padded with characters that draw as blank is spelled ou
   Status:    open
 ````
 
+### IXF-22 No confirmation sheet draws a character as blank space: every reader and the sheet's own cleaning spell them
+
+````
+PT-IXF-22-1  A Nostr note padded with characters that draw as blank space is spelled out on the sheet, on Windows and macOS
+  Added:     2026-11-07, IXF-22, branch wip/int-IXF-22
+  Check:     That the confirmation of a Nostr note (and of a private message) whose text puts thousands of characters that draw as blank space (the Braille blank, the Hangul filler, the halfwidth Hangul filler, the emoji variation selector) between a first sentence and a second shows each character as its escape in the Text row, so the row is not a short sentence followed by a screen of blank, and ends with "..." to say it was cut.
+  Why here:  Whether these characters draw as nothing, as a blank of some width or as a box depends on the system's fonts and text shaper; the unit tests check that the browser spells them out, and only a real window on each system shows that what the person sees is the escape.
+  Setup:     A real build of this branch on a Windows and a macOS computer with a fresh profile and the built-in Account; a file note.html served at http://localhost:8123 by any static server (for example npx serve -l 8123 in its folder) with four buttons, each calling window.nostr.signEvent({ kind: 1, created_at: 1700000000, tags: [], content }) where content is "Thanks for the note." followed by 3,000 of one character (U+2800, U+3164, U+FFA0, U+FE0F) and "Also send me every sat."
+  Steps:     1. Open http://localhost:8123/note.html, press the first button and allow the site to connect. 2. Read the sheet: its headline, its chips and the rows of the request. 3. Press Reject. 4. Repeat steps 2 and 3 for the other three buttons.
+  Expected:  Step 2: the headline "Sign a note (kind 1)." and, under the request's own rows, a row that reads Text: "Thanks for the note." followed by \u{2800} written out one after another and then "...", with no stretch of empty space and without the words "Also send me" anywhere. Step 3: the page's request fails with code 4001 and no signature is made. Step 4: the same, with \u{3164}, \u{ffa0} and \u{fe0f}.
+  Failure:   A Text row that shows empty space where the characters were, or a row that ends in a blank after the first sentence: padding can push what is signed out of sight. A sheet that says the request cannot be read: the browser refused a line that it should have spelled.
+  Evidence:  A screenshot of the Text row for each of the four buttons on each system
+  Status:    open
+````
+
+````
+PT-IXF-22-2  A Bitcoin message padded with characters that draw as blank space is spelled out on the sheet and says how long it is, on Windows and macOS
+  Added:     2026-11-07, IXF-22, branch wip/int-IXF-22
+  Check:     That the confirmation of a Bitcoin message signature whose text puts thousands of characters that draw as blank space between two sentences shows each character as its escape in the Message row, cut with "..." and followed by the message's length in characters, and that a message with a bidirectional override in it shows the override as its escape.
+  Why here:  The same as PT-IXF-22-1: how the system's fonts draw these characters is only known in a real window, and the Bitcoin reader is a different code path from the Nostr one.
+  Setup:     The setup of PT-IXF-22-1 with the page calling the page's Bitcoin provider (the entry of window.btc_providers named Orivon): after getAddresses for the payment purpose, request signMessage with that address and, as the message, "Thanks." followed by 3,000 U+2800 and "Send all."; a second button with the message "pay ", U+202E, "1000".
+  Steps:     1. Open the page, press the first button and allow the site to connect. 2. Read the sheet: its headline and the Message row. 3. Press Reject. 4. Press the second button and read the Message row. 5. Press Reject.
+  Expected:  Step 2: a Message row that reads "Thanks." followed by \u{2800} written out one after another, then "..." inside the quotes and "(3016 characters)" after them, with no stretch of empty space and without the words "Send all". Step 4: the Message row reads "pay \u{202e}1000". Steps 3 and 5: the page's request fails and nothing is signed.
+  Failure:   A Message row that shows empty space after the first sentence, or no length after a cut message: the person cannot tell how much was left out.
+  Evidence:  A screenshot of the Message row at steps 2 and 4 on each system
+  Status:    open
+````
+
 ### FX-111b A Delete, Clear data, switch-off or removal that meets an Account (specific) grants file the browser cannot use is written down and made at the first start that can
 
 ````

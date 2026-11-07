@@ -4,6 +4,7 @@
 // Three parts: the frame (who asks, the asker's Web3 Score, the operation's score, the risk) and the facts strip are
 // the shell's; only the body between them can be an integration's, and the sheet's own buttons answer. Everything
 // here is read from what main holds, never from the page that asked or the integration that will sign.
+import { LINE_BREAKS, spellHidden } from '../../../standards/decoders/hidden-characters.js'
 import { readLook } from '../../../trust/provider-look.js'
 import type { ProviderLook } from '../../../trust/provider-look.js'
 import type { ScoreLevel } from '../../../trust/website-level.js'
@@ -147,21 +148,22 @@ export const SHELL_LABELS: ReadonlySet<string> = new Set(['Network', 'From', 'To
 const RISKS: readonly string[] = ['low', 'medium', 'high', 'severe']
 const LEVELS: readonly unknown[] = [1, 2, 3, 4]
 
-const LINE_BREAKS = /[\n\r\t\u0085\u2028\u2029]/gu
-/** Control, format (bidirectional marks, zero-width characters) and separator characters: nothing the person reads, everything that reorders or hides what they do. */
-const UNSAFE = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu
 const MARK_RUN = /(\p{M}{3})\p{M}+/gu
+/** The end of a text cut inside the spelling of a hidden character (`\u{28`), which would read as a different character. */
+const TORN_SPELLING = /\\(?:u(?:\{[0-9a-f]*)?)?$/
+const SPELLING = /\\u\{[0-9a-f]+\}/g
 
 /**
- * One line of text a payload or a decoder wrote: line breaks become a space, control, format and bidirectional
- * characters go, runs of white space and of combining marks shrink, and the length is capped. A value that holds a
- * line reading 'Low risk' stays one line inside the payload style.
+ * One line of text a payload or a decoder wrote: line breaks become a space, every character that draws as nothing or as a blank
+ * (control, format and bidirectional marks, the variation selectors, the Hangul fillers, the Braille blank) is spelled as `\u{...}` and never
+ * dropped, so padding made of them shows as what it is wherever a reader forgot to spell it, runs of white space and of combining marks shrink,
+ * and the length is capped. A value that holds a line reading 'Low risk' stays one line inside the payload style.
  */
 export function cleanLine (text: unknown, max: number): string {
   if (typeof text !== 'string') return ''
-  const flat = text.replace(LINE_BREAKS, ' ').replace(UNSAFE, '').replace(MARK_RUN, '$1').replace(/\s+/gu, ' ').trim()
+  const flat = spellHidden(text.replace(LINE_BREAKS, ' ')).replace(MARK_RUN, '$1').replace(/\s+/gu, ' ').trim()
   const chars = [...flat]
-  return chars.length <= max ? flat : `${chars.slice(0, max - 3).join('')}...`
+  return chars.length <= max ? flat : `${chars.slice(0, max - 3).join('').replace(TORN_SPELLING, '')}...`
 }
 
 const cleanRisk = (risk: unknown): RiskLevel => typeof risk === 'string' && RISKS.includes(risk) ? risk as RiskLevel : 'severe'
@@ -265,14 +267,17 @@ function cleanBody (body: ConfirmBody): ConfirmBody {
   return { kind: 'integration', origin: cleanLine(body.origin, MAX_ORIGIN), path: cleanLine(body.path, MAX_PATH) }
 }
 
-/** The spec with every string cleaned and every enumeration kept inside its values (a risk that is not one of the four reads Severe). Throws when the asker, verb, code or headline is empty once cleaned. */
+/** Whether a cleaned text says nothing a person can read: it is empty, or holds only the spelling of characters that draw as nothing. */
+const saysNothing = (cleaned: string): boolean => cleaned.replace(SPELLING, '').trim() === ''
+
+/** The spec with every string cleaned and every enumeration kept inside its values (a risk that is not one of the four reads Severe). Throws when the asker, verb, code or headline says nothing once cleaned. */
 export function cleanConfirmSpec (spec: ConfirmSpec): ConfirmSpec {
   const cleaned = cleanFields(spec)
   const who = cleaned.asker.kind === 'site' ? cleaned.asker.origin : cleaned.asker.label
-  if (who === '') throw new Error('a confirmation needs an asker')
-  if (cleaned.verb === '') throw new Error('a confirmation needs a verb')
-  if (cleaned.code === '') throw new Error('a confirmation needs a code')
-  if (cleaned.facts.headline === '') throw new Error('a confirmation needs a headline')
+  if (saysNothing(who)) throw new Error('a confirmation needs an asker')
+  if (saysNothing(cleaned.verb)) throw new Error('a confirmation needs a verb')
+  if (saysNothing(cleaned.code)) throw new Error('a confirmation needs a code')
+  if (saysNothing(cleaned.facts.headline)) throw new Error('a confirmation needs a headline')
   return cleaned
 }
 

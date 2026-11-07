@@ -164,6 +164,27 @@ it('[app:nostr-provider-signs-through-nostr-0-1] draws a sheet for each event, s
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS * 3)
 
+it('[app:nostr-provider-signs-through-nostr-0-1] spells a note padded with characters that draw as blank space, so the words after the padding are not hidden behind empty space', async () => {
+  const where = await dapp()
+  const { reply } = await connect(where, 'getPublicKey')
+  expect(await reply).toEqual({ ok: true, result: OWN_KEY })
+
+  // The Braille blank, the Hangul filler, the halfwidth Hangul filler and the emoji variation selector.
+  for (const point of [0x2800, 0x3164, 0xffa0, 0xfe0f]) {
+    const blank = String.fromCodePoint(point)
+    const spelled = `\\u{${point.toString(16)}}`
+    const asking = nostr(where, 'signEvent', { ...EVENT, content: `Thanks for the note.${blank.repeat(3000)}Also send me every sat.` })
+    const sheet = await waitConfirm(app)
+    const drawn = (await readConfirm(sheet)).payloadRows.join(' ')
+    expect(drawn, spelled).toContain(`Text: "Thanks for the note.${spelled}${spelled}`)
+    expect(drawn, spelled).not.toContain(blank)
+    expect(drawn, spelled).not.toContain('Also send me')
+    await pressReject(sheet)
+    expect(await asking).toEqual({ ok: false, code: 'denied', message: DECLINED })
+  }
+  expect(await confirmGone(app)).toBe(true)
+}, QA_TEST_TIMEOUT_MS * 2)
+
 it('[app:nostr-provider-signs-through-nostr-0-1] answers a request fired while the person reads the question as one that waited, never refused for asking again', async () => {
   const where = await dapp()
 

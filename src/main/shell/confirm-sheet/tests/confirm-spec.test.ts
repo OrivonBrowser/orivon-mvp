@@ -40,9 +40,31 @@ describe('cleanLine', () => {
     expect(cleanLine('0x12..ab\nLow risk\r\nRejected\u2028by\u0085nobody', 200)).toBe('0x12..ab Low risk Rejected by nobody')
   })
 
-  it('removes bidirectional marks and zero-width characters instead of spacing them', () => {
-    expect(cleanLine('0x12\u202E ba..21\u202C\u200B\u2066', 200)).toBe('0x12 ba..21')
-    expect(cleanLine('To\u200Bken', 200)).toBe('Token')
+  it('spells bidirectional marks and zero-width characters instead of dropping them, so a value never reads as another', () => {
+    expect(cleanLine('0x12\u202E ba..21\u202C\u200B\u2066', 200)).toBe('0x12\\u{202e} ba..21\\u{202c}\\u{200b}\\u{2066}')
+    expect(cleanLine('To\u200Bken', 200)).toBe('To\\u{200b}ken')
+  })
+
+  it('spells every character that draws as nothing or as a blank, wherever the reader that wrote the text left it', () => {
+    // The Braille blank, a Hangul filler, the halfwidth Hangul filler, an emoji variation selector, a grapheme joiner, a private-use and an unassigned code point.
+    for (const [point, spelled] of [[0x2800, '2800'], [0x3164, '3164'], [0xffa0, 'ffa0'], [0xfe0f, 'fe0f'], [0x34f, '34f'], [0xe000, 'e000'], [0x378, '378']] as const) {
+      expect(cleanLine(`pay${String.fromCodePoint(point)}now`, 200), spelled).toBe(`pay\\u{${spelled}}now`)
+    }
+  })
+
+  it('does not spell again what a reader already spelled', () => {
+    expect(cleanLine('Text: "Hi\\u{2800}\\u{2800}"', 200)).toBe('Text: "Hi\\u{2800}\\u{2800}"')
+    expect(cleanLine(cleanLine(`a${String.fromCodePoint(0x2800)}b`, 200), 200)).toBe('a\\u{2800}b')
+  })
+
+  it('counts the spelling in the cap and never cuts through an escape', () => {
+    const padded = `ab${String.fromCodePoint(0x2800).repeat(40)}cd`
+    for (let max = 6; max < 40; max += 1) {
+      const line = cleanLine(padded, max)
+      expect(line.length, String(max)).toBeLessThanOrEqual(max)
+      expect(line.endsWith('...'), String(max)).toBe(true)
+      expect(line.slice(0, -3).replaceAll('\\u{2800}', ''), String(max)).toBe('ab')
+    }
   })
 
   it('collapses runs of white space, trims, and cuts to the limit with an ellipsis', () => {
@@ -96,7 +118,7 @@ describe('cleanConfirmSpec', () => {
 
   it('cleans a payload that carries a newline, a bidi override and a line reading Low risk', () => {
     const cleaned = cleanConfirmSpec({ ...SPEC, facts: { headline: 'Sign a message', rows: [{ label: 'Message', value: 'hello\nLow risk\u202E\nSeverity: none', payload: true }], chips: [] } })
-    expect(cleaned.facts.rows[0]?.value).toBe('hello Low risk Severity: none')
+    expect(cleaned.facts.rows[0]?.value).toBe('hello Low risk\\u{202e} Severity: none')
   })
 
   it('shows the full address in the To row and only cuts what exceeds the limit', () => {
@@ -139,7 +161,7 @@ describe('cleanConfirmSpec', () => {
 
   it('keeps the id of the operation as one clean, capped line, and leaves it out when there is none', () => {
     expect(cleanConfirmSpec({ ...SPEC, operationId: 'op-7' }).operationId).toBe('op-7')
-    expect(cleanConfirmSpec({ ...SPEC, operationId: 'op\n7\u202E' }).operationId).toBe('op 7')
+    expect(cleanConfirmSpec({ ...SPEC, operationId: 'op\n7\u202E' }).operationId).toBe('op 7\\u{202e}')
     expect(cleanConfirmSpec({ ...SPEC, operationId: 'x'.repeat(500) }).operationId).toHaveLength(64)
     expect(cleanConfirmSpec({ ...SPEC, operationId: '  ' })).not.toHaveProperty('operationId')
     expect(cleanConfirmSpec(SPEC)).not.toHaveProperty('operationId')
@@ -181,7 +203,7 @@ describe('needsTwoPresses and viewOf', () => {
 
 describe('cleanPanelName', () => {
   it('is one clean line of at most sixty characters, and empty for what is not text', () => {
-    expect(cleanPanelName('Fixture\nLedger\u202E')).toBe('Fixture Ledger')
+    expect(cleanPanelName('Fixture\nLedger\u202E')).toBe('Fixture Ledger\\u{202e}')
     expect(cleanPanelName('n'.repeat(200))).toHaveLength(60)
     expect(cleanPanelName(42)).toBe('')
   })
@@ -214,8 +236,8 @@ describe('the body of a payment sheet', () => {
       notice: '  No route\nmeets your rules.  ',
       rule: 'Your rule: never custodial'
     }))
-    expect(body.routes[0]?.path).toBe('ETH -> USDC Low risk')
-    expect(body.routes[0]?.broken).toBe('breaks your rule')
+    expect(body.routes[0]?.path).toBe('ETH\\u{202e} -> USDC Low risk')
+    expect(body.routes[0]?.broken).toBe('breaks\\u{200b} your rule')
     expect(body.routes[0]?.to.length).toBeLessThanOrEqual(128)
     expect(body.routes[0]?.legs[0]?.providerSays?.length).toBeLessThanOrEqual(160)
     expect(body.notice).toBe('No route meets your rules.')

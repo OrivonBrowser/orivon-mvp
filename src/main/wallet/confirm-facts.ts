@@ -37,11 +37,15 @@ function fromParts (line: string): ConfirmFacts {
   return { headline: first, rows, chips }
 }
 
-/** The start of `text` up to `max` characters, cut at a space when one is near, and what is left of it. */
+/** The end of a text cut inside the spelling of a character that draws as blank space (`\u{28`, or just `\`). */
+const TORN_SPELLING = /\\(?:u(?:\{[0-9a-f]*)?)?$/
+
+/** The start of `text` up to `max` characters, cut at a space when one is near and never inside a spelled character, and what is left of it. */
 function chunk (text: string, max: number): [string, string] {
   if (text.length <= max) return [text, '']
   const space = text.lastIndexOf(' ', max)
-  const at = space > max / 2 ? space : max
+  const torn = space > max / 2 ? null : TORN_SPELLING.exec(text.slice(0, max))
+  const at = space > max / 2 ? space : torn !== null && torn.index > 0 ? torn.index : max
   return [text.slice(0, at).trimEnd(), text.slice(at).trimStart()]
 }
 

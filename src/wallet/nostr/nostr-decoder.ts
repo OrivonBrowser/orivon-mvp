@@ -1,6 +1,6 @@
 // What a person reads before a Nostr signature or a private message is allowed: one line of facts decoded from the
 // payload bytes alone, and the tone the confirmation is drawn in.
-import { clipDrawn, spellQuoted } from '../../standards/decoders/hidden-characters.js'
+import { clipDrawn, LINE_BREAKS, spellQuoted } from '../../standards/decoders/hidden-characters.js'
 import type { BuiltinDecoder } from '../../standards/decoders/types.js'
 import { screenEvent } from '../../nostr/kind-screening.js'
 import { readNostrEvent, type NostrEventFields } from '../sign-payloads/nostr.js'
@@ -41,8 +41,6 @@ const METHOD_CHARS = 12
 const TAG_NAMES_SHOWN = 6
 const TAG_NAME_CHARS = 8
 const NIP04_PAYLOAD = /^[A-Za-z0-9+/]+={0,2}\?iv=[A-Za-z0-9+/]{22}==$/
-/** The breaks of a line: drawn as a space. Every other character that draws as nothing or as a blank is spelled out. */
-const LINE_BREAKS = /[\n\r\t\u0085\u2028\u2029]/gu
 
 /** How loudly the confirmation speaks: a delegation and the kinds that change who the key is are high, a kind not listed is at least medium. */
 export function nostrTone (event: Pick<NostrEventFields, 'kind' | 'tags'>): NostrTone {
