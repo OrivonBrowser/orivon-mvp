@@ -13,7 +13,7 @@ import { afterAll, expect, it } from 'vitest'
 import type { Integration } from '../../src/contracts/index.js'
 import { blockedItem, blockedWords } from '../../src/main/integrations/blocked-lists.js'
 import { runPhase } from '../support/e2e-helpers.js'
-import { ALL_BUILT_INS, CODE, MINE, SITE, describeBuiltIns, installedRow, openIntegrations, redraw, seedInstalled, turnOff } from '../support/integrations-page-support.js'
+import { ALL_BUILT_INS, CODE, MINE, SITE, describeBuiltIns, installedRow, openIntegrations, redraw, scrollSidebarTo, seedInstalled, turnOff } from '../support/integrations-page-support.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { captureState, checkState, prepareWindow, type Check, type StateSpec } from '../support/qa-visual.js'
@@ -270,10 +270,11 @@ for (const scheme of SCHEMES) {
         const page = await openIntegrations(app, chrome, '/')
         check('the banner over the view is drawn', await waitFor(async () => await page.locator('.banner.error.blocked').isVisible()))
         await page.evaluate(() => { document.querySelector('.content')?.scrollTo(0, 0) })
+        await scrollSidebarTo(page, '.nav-item.current')
         await page.mouse.move(1270, 20)
         await state(check, app, `integrations-list-kept-banner-${scheme}`, {
-          expected: `orivon://settings/integrations is open on its first view, with the Settings sidebar, the types nested under Integrations in it and, in the content, a red-tinted banner that spans the width of the content under the heading "Integrations" and above the first view's heading and reads in whole words: "${blockedWords(['installed.json'])}" The item "Health" nested under Integrations has an amber dot after its name. The words wrap inside the banner and nothing overlaps or is cut.`,
-          action: 'Started a profile whose integrations/installed.json is a version-2 list this build does not read, described three built-ins in memory and opened orivon://settings/integrations.'
+          expected: `orivon://settings/integrations is open on its first view, with the Settings sidebar scrolled so that its "Integrations" line stands at the top and the types nested under it run down to "Health", and, in the content, a red-tinted banner that spans the width of the content under the heading "Integrations" and above the first view's heading and reads in whole words: "${blockedWords(['installed.json'])}" The item "Health", the last of the types nested under Integrations, stands at the foot of the sidebar with an amber dot after its name. The words wrap inside the banner and nothing overlaps or is cut.`,
+          action: 'Started a profile whose integrations/installed.json is a version-2 list this build does not read, described three built-ins in memory, opened orivon://settings/integrations and scrolled the sidebar list so that the Integrations line stands at its top.'
         })
         await page.locator('.nav-sub', { hasText: 'Health' }).click()
         check('the card of the kept list is drawn and the banner is not', await waitFor(async () => (await cardIds(page)).includes('blocked') && !(await page.locator('.banner.error.blocked').isVisible())))
@@ -324,7 +325,7 @@ for (const scheme of SCHEMES) {
         await page.evaluate(() => { window.scrollTo(0, 0) })
         await page.mouse.move(1270, 20)
         await state(check, app, `integrations-health-list-kept-by-hand-${scheme}`, {
-          expected: `orivon://integrations/health is open with "Health" selected and an amber dot after its name. The first framed card has a round letter tile at the left and the bold title "Your integrations are kept as they are", and under its paragraph of words a thin line separates one entry for the file: "integrations/installed.json" in a monospace face and a grey "· the list of integrations you installed". Under it a paragraph of whole words reads: "${blockedItem('installed.json', undefined, 'too-large').byHand}" Under the paragraph one small button "Show the file" and no "Start with a new list" button. At the bottom of the card, one small button "Report this problem". The words wrap inside the card, the cards share the same left and right edges, and nothing overlaps or is cut.`,
+          expected: `orivon://settings/integrations/health is open with "Health" selected and an amber dot after its name. The first framed card has a round letter tile at the left and the bold title "Your integrations are kept as they are", and under its paragraph of words a thin line separates one entry for the file: "integrations/installed.json" in a monospace face and a grey "· the list of integrations you installed". Under it a paragraph of whole words reads: "${blockedItem('installed.json', undefined, 'too-large').byHand}" Under the paragraph one small button "Show the file" and no "Start with a new list" button. At the bottom of the card, one small button "Report this problem". The words wrap inside the card, the cards share the same left and right edges, and nothing overlaps or is cut.`,
           action: 'Started a profile whose integrations/installed.json is larger than the 8 MB Orivon reads, so no copy of it is made, and opened Health.'
         })
       })
@@ -348,7 +349,7 @@ for (const scheme of SCHEMES) {
         await page.evaluate(() => { const content = document.querySelector('.content'); content?.scrollTo(0, content.scrollHeight) })
         await page.mouse.move(1270, 20)
         await state(check, app, `integrations-health-set-aside-${scheme}`, {
-          expected: 'orivon://integrations/health is open and scrolled to its end: "Health" is selected with an amber dot in the types down the left, a column of framed cards of rows that need setup ends above the smaller bold heading "Lists you started over from", and under that heading a grey paragraph reads "Orivon kept each of these files when you started with a new list. The version of Orivon that can read one can use it again once you name it back. Orivon never deletes them.", and under a thin line one entry: "integrations/installed.json.set-aside-20260101T000000Z" in a monospace face, a grey line "A copy of it stands beside it: installed.json.corrupt" with the name in a monospace face, and one small button "Show the file". No card has a switch. The words wrap inside the page and nothing overlaps or is cut.',
+          expected: 'orivon://settings/integrations/health is open and scrolled to its end: "Health" is selected with an amber dot in the types down the left, a column of framed cards of rows that need setup ends above the smaller bold heading "Lists you started over from", and under that heading a grey paragraph reads "Orivon kept each of these files when you started with a new list. The version of Orivon that can read one can use it again once you name it back. Orivon never deletes them.", and under a thin line one entry: "integrations/installed.json.set-aside-20260101T000000Z" in a monospace face, a grey line "A copy of it stands beside it: installed.json.corrupt" with the name in a monospace face, and one small button "Show the file". No card has a switch. The words wrap inside the page and nothing overlaps or is cut.',
           action: 'Started a profile that holds a file set aside by an earlier start and the copy of its bytes, with no list that cannot be used, and opened Health.'
         })
       })

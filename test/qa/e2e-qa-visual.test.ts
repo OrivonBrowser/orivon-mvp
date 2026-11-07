@@ -113,16 +113,22 @@ it('prepareWindow sets the size the window keeps even when called the moment the
 }, QA_TEST_TIMEOUT_MS)
 
 /** The Settings page draws all its rows again whenever one of its parts reports (the tunnel, the profiles, the sites), and a redraw drops the scroll and detaches the row. So the row is scrolled to once the page has been quiet for half a second, from the page itself, which holds no element across a redraw. */
-async function scrollToTunnelRow (settings: Page): Promise<void> {
-  await settings.evaluate(async () => {
+async function scrollToTunnelRow (settings: Page, groupLabel?: string): Promise<void> {
+  await settings.evaluate(async (label) => {
     await new Promise<void>((resolve) => {
       let timer = setTimeout(done, 500)
       const watching = new MutationObserver(() => { clearTimeout(timer); timer = setTimeout(done, 500) })
       function done (): void { watching.disconnect(); resolve() }
       watching.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true })
     })
+    if (label !== undefined) {
+      const heading = Array.from(document.querySelectorAll('h3.group-label')).find((candidate) => candidate.textContent === label)
+      if (heading === undefined) throw new Error(`no group heading ${label}`)
+      heading.scrollIntoView({ block: 'start' })
+      return
+    }
     ;(document.getElementById('row-route-kind') as (HTMLElement & { scrollIntoViewIfNeeded?: () => void }) | null)?.scrollIntoViewIfNeeded?.()
-  })
+  }, groupLabel)
 }
 
 for (const scheme of SCHEMES) {
@@ -182,7 +188,7 @@ for (const scheme of SCHEMES) {
         await tabList.waitForSelector('#tunnel-switch-nym')
         expect(await popupSized(app, '/site-info/')).toBe(true)
         await state(check, app, `tunnel-list-new-tab-${scheme}`, {
-          expected: 'The popup under the tunnel button on the new tab, headed "Tunnels", with a two-part control under the heading, "This tab" (selected) and "Browser-wide", and no address under the heading. The selected panel lists two tunnels, "Nym" with its logo and "Your proxy" with the generic tunnel icon, each with a switch that is off, one sentence under them that says to pick a tunnel and every site opened in this tab goes through it, and an "Open Tunnels settings" link; nothing is cut off, and the popup sits inside the window. The tunnel button at the right end of the address pill is open (pressed) and plain.',
+          expected: 'The popup under the tunnel button on the new tab, headed "Tunnels", with a two-part control under the heading, "This tab" (selected) and "Browser-wide", and no address under the heading. The selected panel lists two tunnels, "Nym" with its logo and "Your proxy" with the generic tunnel icon, each with a switch that is off (the Nym switch wears a focus ring), a small underlined "Test" link under the Nym row, a row under the Your proxy row made of the word "Address", a text field reading 127.0.0.1:9050 and a "Save" button, one sentence "Pick a tunnel for the sites you open in this tab, until it closes." and an "Open Tunnels settings" link; nothing is cut off, and the popup sits inside the window. The tunnel button at the right end of the address pill is open (pressed) and plain, and the pill is outlined in purple because it holds the focus.',
           action: 'Clicked the tunnel button on the new tab and waited for its list to be drawn.'
         })
         await tabList.click('#tunnel-tab-browser')
@@ -197,7 +203,7 @@ for (const scheme of SCHEMES) {
 
         const settingsPage = await openInternal(app, chrome, 'settings')
         await state(check, app, `settings-page-${scheme}`, {
-          expected: 'orivon://settings is open in a new tab: a titled page with a navigation of sections and the selected section shown in full.',
+          expected: 'orivon://settings is open in a new tab: a titled page with a navigation of sections and the selected section shown in full. The address pill is outlined in purple, as it holds the focus, and carries the Web3 switch and the tunnel button at its right end.',
           action: 'Opened orivon://settings from the shell.'
         })
         await settingsPage.waitForSelector('#row-new-tab-background select')
@@ -214,7 +220,7 @@ for (const scheme of SCHEMES) {
         const extensionsPage = await openInternal(app, chrome, 'settings', '/integrations/type/extension')
         await extensionsPage.waitForSelector('.ext-view .ext-list')
         await state(check, app, `extensions-page-empty-${scheme}`, {
-          expected: 'The Extensions type of orivon://settings/integrations is open: the Settings sidebar with Extensions marked under Integrations, the title "Extensions" and its line, the tabs "My extensions" and "Keyboard shortcuts", the "Developer mode" switch and the "Install from file" button, and one card for uBlock Origin with the chip "Built in", the line "Off." and a "Turn on" button, since no extension is installed on a fresh profile that has not been given the one Orivon ships.',
+          expected: 'The Extensions type of orivon://settings/integrations is open: the Settings sidebar with Extensions marked under Integrations, the title "Extensions" and its line, the tabs "My extensions" and "Keyboard shortcuts", the "Developer mode" switch and the "Install from file" button, and one card for uBlock Origin with a small grey "Web?" mark beside its name, the chip "Built in", the line "Off." and a "Turn on" button, since no extension is installed on a fresh profile that has not been given the one Orivon ships.',
           action: 'Opened the Extensions type of orivon://settings/integrations on a fresh profile.'
         })
 
@@ -228,8 +234,9 @@ for (const scheme of SCHEMES) {
 
         await chrome.click('#web3-score-btn')
         expect(await waitFor(async () => await popoverShown(app, '/site-info/'))).toBe(true)
+        expect(await popupSized(app, '/site-info/')).toBe(true)
         await state(check, app, `site-info-popup-${scheme}`, {
-          expected: 'The popup under the shield button is headed "Web3 Score" with a back arrow, lists levels L1 to L4 with L1 marked for this plain website, and explains why; it overlays the page, sits inside the window and scrolls inside itself.',
+          expected: 'The popup under the shield button is headed "Web3 Score" with a back arrow, shows "Website level 1" with the levels L1 to L4 (L1 marked for this plain website) and why, then "Delivery level D1" with D1 to D3 (D1 marked) and the rows DDOC, Connections and Operations, which read "Not checked: this site is not kept offline" or "Not observed yet"; it overlays the page, reaches the foot of the window and scrolls inside itself, with a scrollbar at its right edge.',
           action: 'Clicked the shield button on the fixture page.',
           ignore: [FIXTURE_ADDRESS]
         })
@@ -319,18 +326,18 @@ for (const scheme of SCHEMES) {
       await runPhase('visual states of Settings > Tunnels', async (check) => {
         const settings = await openInternal(app, chrome, 'settings', '/tunnels')
         await settings.waitForSelector('#row-route-nym-status:has-text("Starts when")')
-        await scrollToTunnelRow(settings)
+        await scrollToTunnelRow(settings, 'Nym')
         check('the default tunnel is Nym (built in); the Nym rows, the address row and a Test for each tunnel are all shown', (await settings.locator('#row-route-kind select').inputValue()) === 'nym' && await settings.locator('#row-route-nym-status').isVisible() && await settings.locator('#row-route-nym-privacy select').inputValue() === 'balanced' && await settings.locator('#row-route-proxy').isVisible() && await settings.locator('#row-route-nym-test button').isVisible() && await settings.locator('#row-route-proxy-test button').isVisible())
         await state(check, app, `settings-tunnel-nym-${scheme}`, {
-          expected: 'orivon://settings/tunnels is open under the heading "Tunnels" with the "Default tunnel" row showing the choice "Nym (built in)" and the "Send all of Orivon\'s traffic through the default tunnel" row, then a "Nym" group with a "Let Nym run" switch, a "Nym" row saying "Starts when a site that uses it connects.", a "Nym privacy" row with a choice showing "Balanced" and one sentence for each of Balanced and Strongest, and a "Test Nym" row with a Test button; then a "Your proxy" group with a "SOCKS5 address" row holding an empty text field whose placeholder is 127.0.0.1:9050 and a "Test your proxy" row whose Test button is greyed out.',
-          action: 'Opened orivon://settings/tunnels on a fresh profile and scrolled to the tunnel rows.'
+          expected: 'orivon://settings/tunnels is open with the Tunnels section selected, scrolled down so that the heading "Nym" stands at the top of the page area; the "Default tunnel" row, whose choice is "Nym (built in)", is above the window and is checked in the page. Under the heading a "Nym" group with a "Let Nym run" switch, a "Nym" row saying "Starts when a site that uses it connects.", a "Nym privacy" row with a choice showing "Balanced" and one sentence for each of Balanced and Strongest, and a "Test Nym" row with a Test button; then a "Your proxy" group with a "SOCKS5 address" row holding an empty text field whose placeholder is 127.0.0.1:9050 and a "Test your proxy" row whose Test button is greyed out.',
+          action: 'Opened orivon://settings/tunnels on a fresh profile and scrolled to its Nym group.'
         })
         await settings.locator('#row-route-kind select').selectOption('socks5')
         await settings.waitForFunction(() => (document.querySelector('#row-route-kind select') as HTMLSelectElement | null)?.value === 'socks5')
         await scrollToTunnelRow(settings)
         check('choosing the address as the default hides nothing: Nym\'s rows and the address row are all still shown', await settings.locator('#row-route-proxy input').isVisible() && await settings.locator('#row-route-nym-status').isVisible() && await settings.locator('#row-route-nym-privacy').isVisible())
         await state(check, app, `settings-tunnel-address-${scheme}`, {
-          expected: 'The "Default tunnel" row shows "Your own SOCKS5 address"; every other row is still there, Nym\'s and the proxy\'s, because a site or app can use either whichever is the default; the "Test your proxy" Test button is greyed out while the address is empty.',
+          expected: 'orivon://settings/tunnels is open at its top. The "Default tunnel" row shows "Your own SOCKS5 address" in its drop-down, with a "Changed" chip after its name and a "Reset" link at the right of the drop-down; under it stand the "Send all of Orivon\'s traffic through the default tunnel" row with its switch off and the start of the "Use tunnel to run network nodes" row. The rows of the Nym and Your proxy groups, which a site or app can use whichever tunnel is the default, lie below the window\'s foot and are checked in the page, not in this picture.',
           action: 'Chose "Your own SOCKS5 address" in the default tunnel row.'
         })
       })
@@ -424,7 +431,7 @@ for (const scheme of SCHEMES) {
         const fit = await panelFits(panel)
         check('the question card sits inside its view, uncut and unscrolled', fit.fits, fit.detail)
         await state(check, app, `update-question-${scheme}`, {
-          expected: 'A question panel floats over the page, directly under the address pill: the title "Orivon 99.0.0 is available", the message "You have" followed by the running version, and three buttons, Not now as plain text on the left, then Download from GitHub (the filled one) and Download from latest.orivonstack.eth, wrapping onto a second row if they do not fit in one. Every label is whole and readable, nothing is cut, and the page and toolbar stay visible around it.',
+          expected: 'A question panel floats over the page, directly under the address pill: the title "Orivon 99.0.0 is available", the message "You have" followed by the running version, and three buttons: on the first row, right of the middle of the card, "Not now" as an outlined button and "Download from GitHub" (the filled one) beside it, and on a second row "Download from latest.orivonstack.eth" as an outlined button, which did not fit beside the others. Every label is whole and readable, nothing is cut, and the page and toolbar stay visible around it.',
           action: 'Pointed the update check at a release newer than the running one, focused a fixture page and ran the check.',
           ignore: [FIXTURE_ADDRESS]
         })
