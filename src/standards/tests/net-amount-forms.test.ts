@@ -117,7 +117,7 @@ describe.each(CODES)('%s: an amount in an answer', (code) => {
 
 describe.each(CODES)('%s: an amount in an argument', (code) => {
   const FIELDS = ['value', 'gasPrice', 'maxFeePerGas', 'maxPriorityFeePerGas']
-  const ARGUMENTS = [{ fn: 'call', transaction: { to: ADDRESS, value: '0x1', gasPrice: '0x7' } }, ...(code === 'ETH_NET_0_1' ? [{ fn: 'estimateGas', transaction: { to: ADDRESS, value: '0x1' } }] : [])]
+  const ARGUMENTS: Array<{ fn: string, transaction: Record<string, unknown> }> = [{ fn: 'call', transaction: { to: ADDRESS, value: '0x1', gasPrice: '0x7' } }, ...(code === 'ETH_NET_0_1' ? [{ fn: 'estimateGas', transaction: { to: ADDRESS, value: '0x1' } }] : [])]
 
   for (const { fn, transaction } of ARGUMENTS) {
     for (const field of FIELDS) {
@@ -127,7 +127,8 @@ describe.each(CODES)('%s: an amount in an argument', (code) => {
 
       it(`${fn} ${field}: accepts a quantity, and the field may be left out`, () => {
         expect(registry.checkCall(code, fn, [{ ...transaction, [field]: '0xde0b6b3a7640000' }]).ok).toBe(true)
-        const { [field]: _left, ...without } = { ...transaction, [field]: '0x1' }
+        const without = { ...transaction, [field]: '0x1' }
+        delete without[field]
         expect(registry.checkCall(code, fn, [without]).ok).toBe(true)
       })
     }

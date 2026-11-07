@@ -11,6 +11,7 @@ import type { FunctionSpec } from '../../standards/module-format.js'
 import type { StandardRegistryView } from '../../standards/registry.js'
 import type { CallContext } from '../../standards/call-context.js'
 import { OFFICIAL_FUNCTION_REACH } from '../integrations/reach-tables.js'
+import { noteWrongForm } from './answer-form-notes.js'
 import type { IntegrationChannel } from '../integration-host/channel.js'
 import type { CodeProvider, ProviderContext, ProviderStream, ServedParties } from './standard-router.js'
 
@@ -133,6 +134,7 @@ export function createIntegrationProvider (options: IntegrationProviderOptions):
         // The router would throw `invalid` outside its walk for an answer that breaks a rule the shape cannot state, and end the walk with it.
         if (!options.registry.checkResult(code, fn, value).ok || answerRuleBroken(code, fn, value)) {
           options.strike(principal, `${fn} answered something that is not the shape the standard defines`)
+          noteWrongForm(code, fn)
           throw unavailable('the answer did not have the shape the standard defines')
         }
         return value

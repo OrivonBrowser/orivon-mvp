@@ -350,7 +350,11 @@ rated" otherwise).
   profile of it was asked, so a profile cannot multiply the budget. What a page sees of any of this is the refusal alone: it
   is never told the budget or the total.
 - **Answers.** The router checks the answer against the declared shape and refuses a wrong one `'invalid'`
-  without asking another provider. `ETH_NET_0_1.call` must also set exactly one of `data`, `revert` and
+  without asking another provider; the page reads one wording whatever was wrong, never the value, and
+  `orivon://report` counts the refusals by code and function (not the value, the provider or the caller), naming
+  only an official standard. An installed integration's answer is checked before the router sees it: one that
+  breaks the shape costs that integration a strike and is counted the same way, and the walk goes on to the next
+  provider. `ETH_NET_0_1.call` must also set exactly one of `data`, `revert` and
   `offchainLookup`, and `GNOSIS_NET_0_1.call` exactly one of `data` and `revert`, which the type language cannot say.
 - **The status line.** Each routed call is listed by the call tracker from its start to its end, with whom it
   serves and the module's wait words. A wait the router does not see, such as the verifier host's, is recorded

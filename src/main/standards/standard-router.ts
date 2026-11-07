@@ -11,6 +11,7 @@ import { MAX_CALL_DEPTH, nested, topLevel, type CallContext } from '../../standa
 import { streamChecker } from '../../standards/call-shape.js'
 import { isStreamResult, type FunctionSpec, type StandardModule } from '../../standards/module-format.js'
 import type { RoutedStream, UseCall } from '../../broker/use-contracts.js'
+import { noteWrongForm } from './answer-form-notes.js'
 import { pageLimitWords } from './page-words.js'
 import { BUCKET_CAPACITY, REFILL_PER_SECOND, createRateBuckets } from './rate-buckets.js'
 import { createProviderWork, type TrackedCall } from './provider-work.js'
@@ -254,7 +255,10 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
           payment.missed(provider)
           continue
         }
-        if (!answered(code, found.moduleCode, fn, value)) throw unreadableAnswer(fail('invalid', wordsFor('invalid')))
+        if (!answered(code, found.moduleCode, fn, value)) {
+          noteWrongForm(found.moduleCode, fn)
+          throw unreadableAnswer(fail('invalid', wordsFor('invalid')))
+        }
         outcomes?.()?.answered(provider.id)
         metered?.value(value)
         return value
