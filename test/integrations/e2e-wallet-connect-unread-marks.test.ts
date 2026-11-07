@@ -2,7 +2,7 @@
 // read. A site the person's Web3 Score provider rates Level 4 is not connected without a question then, the question has no Allow on this
 // site and says why, an answer holds for this time only, so the next connect is asked again, the record stays in the file as it was
 // written, and the report page lists how many records are kept. A site whose own record carries a key this build does not know is
-// asked too, and a switch-off the person makes for a site while the file keeps an item for it is written beside the item. The score provider is a loopback server; the page is a loopback origin in
+// asked too, and a switch-off the person makes for a site while the file keeps an item for it is written beside the item. A Clear data of site settings over a file that cannot be read at all is told in Settings as written down. The score provider is a loopback server; the page is a loopback origin in
 // developer mode; the Account holds the published BIP-39 test phrase.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-wallet-connect-unread-marks.test.ts
@@ -190,5 +190,38 @@ it('[app:eth-0-1-switch-off-is-written-beside-a-record-it-cannot-read] writes th
     expect(later.map((each) => (each['switchedOff'] as string[]).includes('addresses')).sort()).toEqual([false, true])
   } finally {
     await closeElectron(third.app)
+  }
+}, QA_TEST_TIMEOUT_MS * 2)
+
+it('says in Settings that a Clear data of site settings was written down, not that it failed, while the connections file cannot be read', async () => {
+  const fourth = await launchShell({
+    seedProfile: async (dir: string) => {
+      await mkdir(join(dir, 'wallet'), { recursive: true })
+      await writeFile(join(dir, 'wallet', 'connections.json'), '{"version":2,"records":[]}')
+    }
+  })
+  try {
+    const dir = await fourth.app.evaluate(({ app: electronApp }) => electronApp.getPath('userData'))
+    await fourth.chrome.evaluate(() => { (globalThis as unknown as { orivonShell: { runCommand: (id: string) => void } }).orivonShell.runCommand('siteSettings.open') })
+    expect(await waitFor(() => fourth.app.windows().some((w) => w.url().startsWith('orivon://settings') && !w.isClosed()))).toBe(true)
+    const settings = fourth.app.windows().find((w) => w.url().startsWith('orivon://settings') && !w.isClosed()) as Page
+    await settings.click('a.nav-item:has-text("Privacy")')
+    await settings.locator('.clear-option', { hasText: 'Site settings and permissions' }).waitFor()
+    await settings.locator('.clear-history input').uncheck()
+    await settings.locator('.clear-option', { hasText: 'Site settings and permissions' }).locator('input').check()
+    await settings.click('.clear-actions .btn.danger')
+    await settings.click('.clear-actions .btn.danger.armed')
+    await settings.waitForFunction(() => /^Cleared\./.test(document.querySelector('.clear-actions p')?.textContent ?? ''))
+
+    const said = (await settings.locator('.clear-actions p').textContent()) ?? ''
+    expect(said).toContain('Written down to be cleared at the first start that can read their file')
+    expect(said).toContain('which sites are connected to your wallet')
+    expect(said).not.toContain('Could not')
+    const owed = JSON.parse(await readFile(join(dir, 'wallet', 'connections-owed.json'), 'utf8')) as { origins: string[] }
+    expect(owed.origins).toHaveLength(1)
+    expect(owed.origins[0]).toMatch(/^every-site @\d+$/)
+    expect(await readFile(join(dir, 'wallet', 'connections.json'), 'utf8')).toBe('{"version":2,"records":[]}')
+  } finally {
+    await closeElectron(fourth.app)
   }
 }, QA_TEST_TIMEOUT_MS * 2)

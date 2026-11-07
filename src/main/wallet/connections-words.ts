@@ -74,4 +74,7 @@ export type SetAsideResult =
 export class ConnectionsNotRead extends Error {}
 
 /** Thrown by a Delete or Clear data step when the file was not read but the forget was written down: the address choices and what this run holds are forgotten, the file's part is made at the first start that reads it. */
-export class ConnectionsOwed extends ConnectionsNotRead {}
+export class ConnectionsOwed extends ConnectionsNotRead {
+  /** What Clear data looks for in an error to tell a forget written down from one that failed. */
+  readonly owed = true
+}

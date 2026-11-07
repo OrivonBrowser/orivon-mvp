@@ -156,8 +156,6 @@ function forgetting (what: Forget): Forgetting {
 export function createConnections (options: ConnectionsOptions): Connections {
   const log = options.log ?? ((message: string) => { console.warn(message) })
   const now = options.now ?? Date.now
-  /** When this store started: a forget written down with no time is read as written then. */
-  const startedAt = now()
   const { dir, triage } = options
   const maxFileBytes = options.maxFileBytes ?? MAX_FILE_BYTES
   const loaded: Loaded = dir === undefined ? { records: [], layout: NO_KEPT } : load(dir, log)
@@ -337,24 +335,23 @@ export function createConnections (options: ConnectionsOptions): Connections {
   /**
    * Makes the forgets written down while the file was left as it is, and writes the file at once, since a forget is owed until the file holds it. A forget takes the records made
    * at or before the time it was written down: one that is made again, because an earlier payment did not land or could not be taken off the list, takes nothing made since.
-   * An entry with no time is read as written at this start.
+   * An entry that is not a forget this build wrote stays on the list and is told to a report.
    */
   function payOwed (): void {
     const paid = owed?.pay((what) => {
-      try {
-        if ((forgetNow({ ...what, at: what.at ?? startedAt }, false) || unsaved !== undefined) && !write()) throw new Error('the site connections could not be saved')
-      } catch (error) {
-        options.noteProblem?.({ summary: CONNECTIONS_OWED_UNPAID_WORDS, code: 'connections-owed-unpaid', detail: error instanceof Error ? error.message : String(error) })
-        throw error
-      }
+      if ((forgetNow(what, false) || unsaved !== undefined) && !write()) throw new Error('the site connections could not be saved')
     })
     if (paid === undefined) return
     if (paid.made > 0) log(`[wallet] ${String(paid.made)} written down Delete or Clear data of wallet connections made`)
-    if (paid.stuck > 0) {
-      log(`[wallet] ${String(paid.stuck)} written down Delete or Clear data of wallet connections could not be taken off the list once they were made, so they are tried again at the next start and take nothing made since`)
-      options.noteProblem?.({ summary: CONNECTIONS_OWED_UNPAID_WORDS, code: 'connections-owed-unpaid', detail: `${String(paid.stuck)} could not be taken off the list once made` })
-    }
+    if (paid.stuck > 0) log(`[wallet] ${String(paid.stuck)} written down Delete or Clear data of wallet connections could not be taken off the list once they were made, so they are tried again at the next start and take nothing made since`)
+    if (paid.stuck + paid.failed > 0) options.noteProblem?.({ summary: CONNECTIONS_OWED_UNPAID_WORDS, code: 'connections-owed-unpaid', detail: `${String(paid.failed)} could not be made, ${String(paid.stuck)} could not be taken off the list once made` })
   }
+
+  /** Whether the list of forgets written down could not be read at this start: a record made before one it holds is live, and a change to it must carry the time of the change, or a payment at a later start takes it. */
+  const owedUnread = (): boolean => owed?.unreadable() === true
+
+  /** The time a change of the person's to `held` leaves it: the record's own, or the time of the change when a forget may be owed to it. */
+  const changedAt = (held: ConnectionRecord | undefined): number => held === undefined || owedUnread() ? now() : held.connectedAt
 
   /** The store starts without the file the forgets written down were to take records out of (or from the person's say, as a new file), and a connection made from now on is not theirs to take back. */
   function dropOwed (why: string): void {
@@ -424,7 +421,15 @@ export function createConnections (options: ConnectionsOptions): Connections {
     get: (principal, code) => records.find((record) => sameCaller(record, principal, code)),
     list: () => records,
     connected (principal, codes, how) {
-      if (!isChoicePrincipal(principal) || records.length + codes.length > MAX_CHOICES) return
+      if (!isChoicePrincipal(principal)) return
+      if (records.length + codes.length > MAX_CHOICES) {
+        // Refused for room, and a record the caller already has is the one a forget may be owed to: it takes the time of the person's say.
+        const held = owedUnread() ? codes.flatMap((code) => records.find((record) => sameCaller(record, principal, code)) ?? []) : []
+        if (held.length === 0) return
+        for (const record of held) put({ ...record, connectedAt: now() })
+        save()
+        return
+      }
       for (const code of codes) put({ principal, code, connectedAt: now(), how, switchedOff: records.find((record) => sameCaller(record, principal, code))?.switchedOff ?? [] })
       save()
     },
@@ -452,10 +457,16 @@ export function createConnections (options: ConnectionsOptions): Connections {
       // The person's last say on the group is off, whether or not the file has room to remember it: a set-aside does not turn it on again.
       switchedOn.get(keyOf(principal, code))?.delete(group)
       const held = records.find((record) => sameCaller(record, principal, code))
-      if (held?.switchedOff.includes(group) === true) return
+      if (held?.switchedOff.includes(group) === true) {
+        // Off already, and said again: when a forget may be owed to the record, it is the person's say after the Delete, and the record is not the Delete's to take.
+        if (!owedUnread()) return
+        put({ ...held, connectedAt: now() })
+        save()
+        return
+      }
       if (held === undefined && records.length >= MAX_CHOICES) return cannotRemember('the most connection records are held')
       if ((held?.switchedOff.length ?? 0) >= MAX_MARKED_GROUPS) return cannotRemember('the most switched-off groups of one record are held')
-      put({ principal, code, connectedAt: held?.connectedAt ?? now(), how: held?.how ?? 'asked', switchedOff: [...held?.switchedOff ?? [], group] })
+      put({ principal, code, connectedAt: changedAt(held), how: held?.how ?? 'asked', switchedOff: [...held?.switchedOff ?? [], group] })
       save()
     },
     switchOn (principal, code, group) {
@@ -465,7 +476,7 @@ export function createConnections (options: ConnectionsOptions): Connections {
       }
       const held = records.find((record) => sameCaller(record, principal, code))
       if (held === undefined || !held.switchedOff.includes(group)) return
-      put({ ...held, switchedOff: held.switchedOff.filter((marked) => marked !== group), how: 'asked' })
+      put({ ...held, connectedAt: changedAt(held), switchedOff: held.switchedOff.filter((marked) => marked !== group), how: 'asked' })
       save()
     },
     forget (origin, keeping = []) {

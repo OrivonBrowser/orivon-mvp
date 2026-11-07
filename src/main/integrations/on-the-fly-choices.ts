@@ -14,7 +14,8 @@ import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
 import { integrationPrincipal } from '../../broker/policy/principal.js'
 import { parseStandardCode } from '../../broker/policy/standard-code.js'
 import { DebouncedWriter } from '../storage/debounced-writer.js'
-import { ALL_SITES, createChoicesOwed } from './choices-owed.js'
+import { ALL_SITES, ForgetOwed, createChoicesOwed, noteUnpaid } from './choices-owed.js'
+import type { OwedWords } from './releases-owed.js'
 import { isRecord, isStoredFileBlocked, mustLeave, readStoredFile } from './stored-file.js'
 import type { Log } from './stored-file.js'
 import { NO_KEPT, keepsName, scanKept, writtenMembers } from './kept-list.js'
@@ -36,7 +37,7 @@ const CHOICE_KEYS: ReadonlySet<string> = new Set(['declarationId', 'declarationH
 const FILE_KEYS: ReadonlySet<string> = new Set(['version', SITES_KEY])
 const STORE = 'on-the-fly-choices'
 const CHOICES_FILE = 'on-the-fly.json'
-const OWED_FILE = 'on-the-fly-owed.json'
+const OWED_WORDS: OwedWords = { store: 'on-the-fly-owed', what: 'The forgets owed to the integrations chosen to run on the fly', file: 'on-the-fly-owed.json' }
 const WORDS = { area: STORE, what: 'The integrations chosen to run on the fly' } as const
 
 export interface OnTheFlyChoice {
@@ -131,7 +132,7 @@ const siteShape = (read: KeptShape<Site>['read'], write: KeptShape<Site>['write'
 
 export function createOnTheFlyChoices (filePath: string | null, logTo: Log = (message) => { console.warn(message) }, options: OnTheFlyChoicesOptions = {}): OnTheFlyChoices {
   const log = prefixed(logTo, STORE)
-  const debts = createChoicesOwed(filePath, { store: 'on-the-fly-owed', what: 'The forgets owed to the integrations chosen to run on the fly', file: OWED_FILE }, logTo)
+  const debts = createChoicesOwed(filePath, OWED_WORDS, logTo)
   /** Insertion order is write order, so the first key is the site written longest ago. A site with only items this build cannot read has no choices. */
   const sites = new Map<string, Site>()
   let layout: KeptLayout = NO_KEPT
@@ -194,7 +195,7 @@ export function createOnTheFlyChoices (filePath: string | null, logTo: Log = (me
     const count = counts.unread + counts.over
     if (count > 0) log(`${String(count)} entries of the integrations chosen to run on the fly cannot be read by this build, or are past the room it has, and are kept as the file has them`)
     noteStore(WORDS, undefined, counts, CHOICES_FILE)
-    if (filePath !== null) debts.pay(payOwed)
+    if (filePath !== null) noteUnpaid(debts.pay(payOwed), OWED_WORDS)
   }
 
   /** The declarations of the site that a forget takes out: the one named, or every one the file holds for the site, those this build cannot read included. */
@@ -248,7 +249,14 @@ export function createOnTheFlyChoices (filePath: string | null, logTo: Log = (me
   function refuseWhileBlocked (entry: string): void {
     if (!blocked) return
     const written = debts.owe(entry)
-    throw new Error(`the file that keeps the integrations chosen to run on the fly cannot be changed safely, so this was ${written ? 'written down, and is made at the first start that can read the file' : 'not forgotten, and could not be written down either'}`)
+    const why = `the file that keeps the integrations chosen to run on the fly cannot be changed safely, so this was ${written ? 'written down, and is made at the first start that can read the file' : 'not forgotten, and could not be written down either'}`
+    throw written ? new ForgetOwed(why) : new Error(why)
+  }
+
+  /** Whether a forget of the site's choices is not finished (`ChoicesOwed.unfinished`), so that a choice for it is refused. */
+  function unfinishedFor (origin: string): boolean {
+    if (filePath === null) return false
+    return debts.unfinished((entry) => entry === ALL_SITES || entry === origin || entry.startsWith(`${origin} `), () => { noteUnpaid(debts.pay(payOwed), OWED_WORDS) }) !== undefined
   }
 
   /** Forgets the sites written longest ago past the cap, except the ones that hold items this build cannot read. The file names a site once (a key it repeats keeps its last member), so no item of the top level outlives the site it is named for. */
@@ -279,6 +287,10 @@ export function createOnTheFlyChoices (filePath: string | null, logTo: Log = (me
       }
       // An entry for the site that is no list of choices this build reads is not written over: the choice is not kept, and is asked about again.
       if (keepsName(layout, choice.origin)) return false
+      if (unfinishedFor(choice.origin)) {
+        log('a forget of the choices for this site is not finished, so the choice is not kept')
+        return false
+      }
       const own = sites.get(choice.origin)
       const others = (own?.choices ?? []).filter((each) => each.declarationId !== choice.declarationId)
       const all = [...others, choice]

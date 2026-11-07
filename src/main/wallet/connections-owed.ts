@@ -2,8 +2,10 @@
 // first start that reads it. The list is the one the other stores of the person's choices keep (`../integrations/choices-owed.ts`); what is written in it is a
 // forget in the words of `Forget` and the time it was written down, and nothing else. A forget that is made more than once (a payment whose write did not land,
 // an entry that could not be taken off the list) takes only the records made at or before that time, so a connection or a switch-off made after the Delete is
-// never taken back; a start that read no file drops the list (`connections.ts`), since what the forgets were to take out is not there.
-import { ALL_SITES, createChoicesOwed } from '../integrations/choices-owed.js'
+// never taken back; a start that read no file drops the list (`connections.ts`), since what the forgets were to take out is not there. An entry with no time is
+// none this build wrote: it stays on the list, takes nothing and is told to a report. The time is the system clock's: a record connected while the clock was
+// ahead has a `connectedAt` later than the time of a Delete made after it, and survives the first payment.
+import { createChoicesOwed } from '../integrations/choices-owed.js'
 import type { Paid } from '../integrations/choices-owed.js'
 import type { Log } from '../integrations/stored-file.js'
 
@@ -18,13 +20,18 @@ export type Forget =
   | { readonly kind: 'principals', readonly principals: readonly string[], readonly at?: number }
   | { readonly kind: 'every-site', readonly at?: number }
 
+/** The longest an entry can be: a site with sixteen integrations of ids forty characters long, and room beside them. */
+const MAX_ENTRY = 1024
+
 export interface ConnectionsOwedList {
   /** Writes `forget` down as of `at`; false when the list does not hold it afterwards: the file of the list cannot be written, or the forget is too long for an entry of it. */
   readonly owe: (forget: Forget, at: number) => boolean
-  /** Makes each forget owed with `make` (which throws when it could not be made and kept), then takes it off the list; one `make` threw for, or that this build does not know, stays. Never throws. */
-  readonly pay: (make: (forget: Forget) => void) => Paid
+  /** Makes each forget owed with `make` (which throws when it could not be made and kept), then takes it off the list; one `make` threw for, or that this build does not know, stays and is counted as failed. Never throws. */
+  readonly pay: (make: (forget: Owed) => void) => Paid
   /** Takes every forget off the list: what they were to take out is gone. `dropped` is how many came off, `left` how many could not. */
   readonly clear: () => { readonly dropped: number, readonly left: number }
+  /** Whether the list could not be read: a forget may be owed that `pay` did not see, and a record made before it is then live, however old it is. */
+  readonly unreadable: () => boolean
 }
 
 const SITE = 'site'
@@ -71,28 +78,24 @@ export function entryOf (owed: Owed): string | undefined {
   return words.every((word) => word.length > 0 && !/\s/.test(word)) ? words.join(' ') : undefined
 }
 
-/** The forget an entry writes down, or undefined for one this build did not write. An entry with no time is a forget with none: it takes every record. */
-export function forgetOf (entry: string): Forget | undefined {
-  if (entry === ALL_SITES) return { kind: 'every-site' }
-  const [kind, ...words] = entry.split(' ')
-  if (words.some((word) => word.length === 0)) return undefined
-  const match = STAMP.exec(words[0] ?? '')
-  const timed = match === null ? {} : { at: Number(match[1]) }
-  const rest = match === null ? words : words.slice(1)
-  if (kind === EVERY_SITE) return match !== null && rest.length === 0 ? { kind: 'every-site', ...timed } : undefined
-  const [first, ...others] = rest
+/** The forget an entry writes down, or undefined for one this build did not write, which includes an entry with no time. */
+export function forgetOf (entry: string): Owed | undefined {
+  const [kind, stamp, ...words] = entry.split(' ')
+  const match = STAMP.exec(stamp ?? '')
+  if (match === null || words.some((word) => word.length === 0)) return undefined
+  const at = Number(match[1])
+  if (kind === EVERY_SITE) return words.length === 0 ? { kind: 'every-site', at } : undefined
+  const [first, ...others] = words
   if (first === undefined) return undefined
-  if (kind === SITE) return { kind: 'site', origin: first, keeping: others.map((word) => restored(first, word)), ...timed }
-  if (kind !== PRINCIPALS) return undefined
-  // With a time, the first word is the origin of the short principals, or none; with no time the principals are whole.
-  const origin = match === null ? NO_ORIGIN : first
-  const principals = match === null ? rest : others
-  return principals.length === 0 ? undefined : { kind: 'principals', principals: principals.map((word) => origin === NO_ORIGIN ? word : restored(origin, word)), ...timed }
+  if (kind === SITE) return { kind: 'site', origin: first, keeping: others.map((word) => restored(first, word)), at }
+  // The first word of a `principals` entry is the origin of the short principals after it, or none.
+  if (kind !== PRINCIPALS || others.length === 0) return undefined
+  return { kind: 'principals', principals: others.map((word) => first === NO_ORIGIN ? word : restored(first, word)), at }
 }
 
 /** The list kept beside the connections file at `file`, read when first used. */
 export function createConnectionsOwed (file: string, log: Log): ConnectionsOwedList {
-  const list = createChoicesOwed(file, { store: 'connections-owed', what: 'The forgets owed to the wallet connections', file: CONNECTIONS_OWED_FILE }, log)
+  const list = createChoicesOwed(file, { store: 'connections-owed', what: 'The forgets owed to the wallet connections', file: CONNECTIONS_OWED_FILE, maxEntry: MAX_ENTRY }, log)
   return {
     owe: (forget, at) => {
       if (forget.kind === 'principals' && forget.principals.length === 0) return true
@@ -107,6 +110,7 @@ export function createConnectionsOwed (file: string, log: Log): ConnectionsOwedL
     clear: () => {
       const dropped = list.clear()
       return { dropped, left: list.count() }
-    }
+    },
+    unreadable: list.unreadable
   }
 }
