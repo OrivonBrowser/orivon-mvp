@@ -231,3 +231,20 @@ kbd {
 .row-text > .problem { margin-top: 6px; }
 .row.wide .banner { display: flex; flex: 1; align-items: center; justify-content: space-between; gap: 12px; }
 .row.wide .banner[hidden] { display: none; }
+
+.storage-wallet, .storage-buy { display: grid; gap: 8px; width: 100%; justify-items: start; }
+.storage-address { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.wallet-address { padding: 4px 8px; border-radius: 6px; background: var(--wsurface); color: var(--wink); font-size: 12px; overflow-wrap: anywhere; user-select: all; }
+.storage-balance { margin: 0; color: var(--wink); font-weight: 500; }
+.storage-node, .storage-working, .storage-wallet > .muted, .storage-buy > .muted { margin: 0; text-align: left; }
+.storage-choice, .storage-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+#storage-size { width: 360px; max-width: 100%; }
+.storage-quote, .storage-wait { margin: 0; color: var(--wink); max-width: 560px; }
+.storage-buy .problem { margin: 0; }
+.storage-batches { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; width: 100%; }
+.storage-batch { display: grid; gap: 2px; padding: 8px 12px; border-radius: 8px; background: var(--wsurface); }
+.storage-state { font-weight: 500; color: var(--wink); }
+.storage-state.is-ok { color: var(--wok-text); }
+.storage-state.is-waiting { color: var(--waccent-text); }
+.storage-state.is-warn { color: var(--wwarn-text); }
+.storage-state.is-bad { color: var(--wdanger-text); }

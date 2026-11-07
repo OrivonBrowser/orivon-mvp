@@ -2,7 +2,7 @@ import { mkdtemp, readFile, readdir, rm, writeFile, mkdir } from 'node:fs/promis
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { KEYS_DIR, KEYSTORE_FILE, SESSION_DIR, newSecretKey, openKey, plainKeyLeft, prepareKey, sealKey } from '../node-key.js'
+import { KEYS_DIR, KEYSTORE_FILE, SESSION_DIR, addressOfKey, keystoreAddress, newSecretKey, openKey, plainKeyLeft, prepareKey, sealKey } from '../node-key.js'
 
 let directory: string
 
@@ -73,6 +73,61 @@ describe('the keystore', () => {
     expect(await openKey(changed((copy) => { copy.crypto.kdfparams.c = 0 }), PASSWORD)).toBeUndefined()
     expect(await openKey('not json', PASSWORD)).toBeUndefined()
     expect(await openKey('{}', PASSWORD)).toBeUndefined()
+  })
+})
+
+describe('the address a keystore names', () => {
+  it('is the address of the key: the standard\'s own test vector\'s key has the address its definition gives', async () => {
+    const key = await openKey(JSON.stringify(STANDARD_VECTOR), 'testpassword')
+    expect(addressOfKey(key as Uint8Array)).toBe('0x008aeeda4d805471df9b2a5b0f38a0c3bcba786b')
+  })
+
+  it('is written when a keystore is sealed, and read back as 0x and lowercase hex', async () => {
+    const key = newSecretKey()
+    const text = await sealKey(key, PASSWORD)
+    expect(keystoreAddress(text)).toBe(addressOfKey(key))
+    expect(keystoreAddress(text)).toMatch(/^0x[0-9a-f]{40}$/)
+  })
+
+  it('is none for a keystore that names none or names something that is not an address', () => {
+    expect(keystoreAddress(JSON.stringify(STANDARD_VECTOR))).toBeUndefined()
+    expect(keystoreAddress(JSON.stringify({ address: 'xyz' }))).toBeUndefined()
+    expect(keystoreAddress(JSON.stringify({ address: 12 }))).toBeUndefined()
+    expect(keystoreAddress('not json')).toBeUndefined()
+  })
+
+  it('is added to a keystore an earlier start made, with the same key and the same wallet', async () => {
+    const key = newSecretKey()
+    const old = JSON.parse(await sealKey(key, PASSWORD)) as Record<string, unknown>
+    delete old['address']
+    await mkdir(join(directory, KEYS_DIR), { recursive: true })
+    await writeFile(keystorePath(), JSON.stringify(old))
+    expect((await prepareKey(directory, KEPT)).outcome).toBe('opened')
+    const after = await readFile(keystorePath(), 'utf8')
+    expect(keystoreAddress(after)).toBe(addressOfKey(key))
+    expect(await openKey(after, PASSWORD)).toEqual(Buffer.from(key))
+  })
+
+  it('is corrected in a keystore that names another address than its key has', async () => {
+    const key = newSecretKey()
+    const lying = JSON.parse(await sealKey(key, PASSWORD)) as Record<string, unknown>
+    lying['address'] = 'ab'.repeat(20)
+    await mkdir(join(directory, KEYS_DIR), { recursive: true })
+    await writeFile(keystorePath(), JSON.stringify(lying))
+    await prepareKey(directory, KEPT)
+    expect(keystoreAddress(await readFile(keystorePath(), 'utf8'))).toBe(addressOfKey(key))
+  })
+
+  it('is left alone when it already names the key\'s address: the file is not written again', async () => {
+    await prepareKey(directory, KEPT)
+    const before = await readFile(keystorePath(), 'utf8')
+    await prepareKey(directory, KEPT)
+    expect(await readFile(keystorePath(), 'utf8')).toBe(before)
+  })
+
+  it('is named in the keystore of a run that keeps no key too', async () => {
+    await prepareKey(directory, { value: PASSWORD, kept: false })
+    expect(keystoreAddress(await readFile(join(directory, SESSION_DIR, KEYS_DIR, KEYSTORE_FILE), 'utf8'))).toMatch(/^0x[0-9a-f]{40}$/)
   })
 })
 
