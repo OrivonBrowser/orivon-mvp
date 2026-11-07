@@ -25,6 +25,7 @@ import { createLockupWatch } from './boltz-watch.js'
 import { createLabels } from './log-labels.js'
 import { currentPayment, paymentLine } from './payment-scope.js'
 import type { Kept, Spend } from './boltz-watch.js'
+import { refuseNotKept, swapNotInFile } from './boltz-not-kept.js'
 import type { ConfirmedLeg, LegExecutor, LegState, Payer } from './executor.js'
 import { createGraces, endedAs, failed, isAbsorbing, LegError, RefundAccountError, refuse, sendRecorded, sentLately, undelivered } from './executor.js'
 import { createUnresolvedSends } from './unresolved-sends.js'
@@ -94,12 +95,6 @@ export function createBoltzExecutor (deps: BoltzExecutorDeps): LegExecutor {
   const unresolved = deps.unresolved ?? createUnresolvedSends()
   const bitcoinOf = (ports: BoltzPorts): BitcoinDeps => ({ now: deps.now, graces, btc: ports.btc, sign: ports.sign, unresolved })
 
-  /** Refuses a leg whose swap is not there to act on, with the cause as a code: the file of swaps could not be read or set aside, no swap in it locks to `address`, or the one that does is not consistent. */
-  function notKept (address: string): never {
-    if (deps.swaps.blocked?.() !== undefined) return refuse('the file of swaps could not be read or set aside, so this swap cannot be found and nothing is written over the file', 'swaps-file-blocked')
-    return deps.swaps.find(address) === undefined ? refuse('the swap for this payment is not kept', 'swap-not-found') : refuse('the swap for this payment is not consistent')
-  }
-
   function keptAt (address: string): Kept | null {
     const record = deps.swaps.find(address)
     const rebuilt = record === undefined || record.network !== deps.network ? null : rebuildSwap(record)
@@ -157,7 +152,7 @@ export function createBoltzExecutor (deps: BoltzExecutorDeps): LegExecutor {
     const { leg, prepared, payer, destination } = input
     if (leg.facilitator !== BOLTZ_FACILITATOR_ID || leg.mechanism !== 'lightning' || !sameAsset(leg.from, BITCOIN) || !sameAsset(leg.to, LIGHTNING)) return refuse('not a leg of the Boltz swap')
     const kept = keptAt(prepared.target)
-    if (kept === null) return notKept(prepared.target)
+    if (kept === null) return refuseNotKept(deps.swaps, prepared.target)
     const { record } = kept
     const expected = BigInt(record.expectedAmount)
     const sats = BigInt(record.invoiceSats)
@@ -220,8 +215,7 @@ export function createBoltzExecutor (deps: BoltzExecutorDeps): LegExecutor {
     const kept = keptAt(state.expected.to)
     // A leg whose record is gone or whose bytes are not the record's lockup is neither sent nor ended: coins may be locked in it, and ending it would end the way back.
     const lockup = kept === null ? null : lockupOf(state, kept)
-    // A swap that is not in a file that reads is told to the runner, which waits and says so; it is never refused, which would end the leg. A file that cannot be read is the runner's own wait.
-    if (kept === null && deps.swaps.blocked?.() === undefined && deps.swaps.find(state.expected.to) === undefined) throw new LegError('unavailable', 'the swap for this payment is not in the file of swaps', 'swap-not-found')
+    if (kept === null && swapNotInFile(deps.swaps, state.expected.to)) throw new LegError('unavailable', 'the swap for this payment is not in the file of swaps', 'swap-not-found')
     if (kept === null || lockup === null) return state
     const ports = deps.portsFor(state.payer)
     const tip = await ports.chain.tip(signal).catch(() => undefined)
@@ -375,7 +369,7 @@ export function createBoltzExecutor (deps: BoltzExecutorDeps): LegExecutor {
   async function refund (state: LegState, payer: Payer, signal: AbortSignal): Promise<LegState> {
     if (state.phase !== 'refund-pending') return refuse('this leg has no refund due')
     const kept = keptAt(state.expected.to)
-    if (kept === null) return notKept(state.expected.to)
+    if (kept === null) return refuseNotKept(deps.swaps, state.expected.to)
     const lockup = lockupOf(state, kept)
     if (lockup === null) return refuse('the signed lockup is not the kept swap\'s')
     const ports = deps.portsFor(state.payer)
