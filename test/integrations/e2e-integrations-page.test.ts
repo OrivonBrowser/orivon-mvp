@@ -304,12 +304,14 @@ it('removes an installed integration on a second press and its record with it, a
   }
 }, QA_TEST_TIMEOUT_MS)
 
+const BETA_REASON = 'Its provider was compromised and sent every address it was asked about to a server nobody had named.'
+
 it('reads a row Orivon turned off with the reason, offers it no switch, and removes an installed one on a second press', async () => {
   const MINE_ID = 'https://site.example#mine'
   const { app, chrome } = await launch(withMine)
   try {
     const page = await openIntegrations(app, chrome)
-    await turnOff(app, { [MINE_ID]: 'It sent addresses away.', 'builtin:beta-feed': 'Its provider was compromised.' })
+    await turnOff(app, { [MINE_ID]: 'It sent addresses away.', 'builtin:beta-feed': BETA_REASON })
     await redraw(page)
 
     expect(await row(page, 'My feed').locator('.row-health').textContent()).toBe('Turned off by Orivon: It sent addresses away.')
@@ -319,7 +321,22 @@ it('reads a row Orivon turned off with the reason, offers it no switch, and remo
     await page.keyboard.press('Escape')
 
     // A built-in Orivon turned off stays: it has the words and no switch, and nothing to remove it with.
-    expect(await row(page, 'Beta feed').locator('.row-health').textContent()).toBe('Turned off by Orivon: Its provider was compromised.')
+    expect(await row(page, 'Beta feed').locator('.row-health').textContent()).toBe(`Turned off by Orivon: ${BETA_REASON}`)
+    // A reason over sixty characters takes a line of its own under the name, inside the row.
+    const beta = await row(page, 'Beta feed').evaluate((el) => {
+      const box = el.getBoundingClientRect()
+      const at = (selector: string): DOMRect => (el.querySelector(selector) as HTMLElement).getBoundingClientRect()
+      const health = el.querySelector('.row-health') as HTMLElement
+      const control = el.querySelector('.row-control, .btn.icon') as HTMLElement | null
+      const controlBox = control?.getBoundingClientRect()
+      return {
+        long: health.classList.contains('long'),
+        belowName: at('.row-health').top >= at('.row-main').bottom,
+        controlInside: controlBox === undefined || (controlBox.left >= box.left && controlBox.right <= box.right && controlBox.bottom <= box.bottom),
+        padding: getComputedStyle(health).paddingLeft
+      }
+    })
+    expect(beta).toEqual({ long: true, belowName: true, controlInside: true, padding: '4px' })
     expect(await row(page, 'Beta feed').locator('.switch').count()).toBe(0)
     expect(await row(page, 'Beta feed').getByRole('button', { name: /^Remove/ }).count()).toBe(0)
     expect(await menuOf(page, 'Beta feed')).toEqual(['Details', 'Move to top', 'Move to bottom'])

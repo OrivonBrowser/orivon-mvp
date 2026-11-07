@@ -64,10 +64,13 @@ export function remark (item: HTMLElement, row: IntegrationRow): void {
   if (next !== null) [...item.children].find((child) => child.classList.contains('row-health'))?.before(next)
 }
 
+/** The characters a status column holds in two lines; a longer reason takes a line of its own under the name (`.row-health.long`). */
+const COLUMN_WORDS = 60
+
 function healthCell (row: IntegrationRow): HTMLElement {
   const words = row.turnedOff === undefined ? healthWords(row.health) : turnedOffWords(row.turnedOff)
   const dot = row.turnedOff === undefined ? DOT_BY_STATUS[row.health.status] : 'idle'
-  const cell = h('span', { className: 'row-health' }, h('span', { className: `dot ${dot}` }), h('span', { textContent: words }))
+  const cell = h('span', { className: words.length > COLUMN_WORDS ? 'row-health long' : 'row-health' }, h('span', { className: `dot ${dot}` }), h('span', { textContent: words }))
   if (row.turnedOff !== undefined) cell.title = words
   if (row.state === 'ask') cell.append(h('span', { className: 'muted', textContent: ' · Asks first' }))
   return cell
