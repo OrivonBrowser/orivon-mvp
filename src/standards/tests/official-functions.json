@@ -196,6 +196,12 @@
       "resolve": "resolve"
     }
   },
+  "NAMES_0_2": {
+    "functions": {
+      "resolve": "resolve",
+      "setRecord": "manage"
+    }
+  },
   "NOSTR_0_1": {
     "functions": {
       "getPublicKey": "public-key",
