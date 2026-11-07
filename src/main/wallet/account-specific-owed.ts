@@ -1,8 +1,10 @@
 // The forgets of the Account (specific) grants that the grants file being left as it is kept from being made, written down beside the file and made at the first
 // start that reads it. The list is the one the other stores of the person's choices keep (`../integrations/choices-owed.ts`); an entry is the kind of forget, what it
 // names, and the time it was written down. A payment takes only the grants given at or before that time (`AccountSpecificGrant.givenAt`), so a grant given after the
-// Delete is never taken back by a forget that is made again; a start that finds no file, or starts over bytes that are not JSON, drops the list, since what the
-// forgets were to take out is not there. An entry with no time, or one this build did not write, stays on the list, takes nothing and is told to a report.
+// Delete is never taken back by a forget that is made again; a start that starts over bytes that are not JSON drops the list, since what the forgets were to take out is
+// gone, and a start that finds no file keeps it for a file put back. An entry with no time, or one this build did not write, stays on the list, takes nothing and is told to a report.
+// The time is the system clock's: a clock set back after a Delete lets the payment take a grant given since. A grant with no time, a record this build cannot read that
+// names the site, and a grant carried by an older build with its old time are taken too; all of them take a grant away and none gives one, so the person is asked again.
 import { createChoicesOwed, stampOf, stamped } from '../integrations/choices-owed.js'
 import type { Paid } from '../integrations/choices-owed.js'
 import type { OwedWords } from '../integrations/releases-owed.js'
@@ -16,7 +18,7 @@ export const ACCOUNT_SPECIFIC_OWED_WORDS: OwedWords = { store: 'account-specific
 /** What a report is told, in fixed words that name no site and no principal. */
 export const ACCOUNT_SPECIFIC_OWED_NOTE = 'A Delete, Clear data, switch or removal of Account (specific) grants was written down: the file that keeps them is not one this version of Orivon can use, so it is made at the first start that can read the file, and a version of Orivon that reads it before then still finds them.'
 export const ACCOUNT_SPECIFIC_OWED_FAILED_NOTE = 'A forget of Account (specific) grants could not be written down while the file that keeps them cannot be used, so a version of Orivon that reads the file may still find them.'
-export const ACCOUNT_SPECIFIC_OWED_DROPPED_NOTE = 'Forgets of Account (specific) grants that were written down were dropped, because the file they were to take grants out of is not there to read; a grant given since is kept.'
+export const ACCOUNT_SPECIFIC_OWED_DROPPED_NOTE = 'Forgets of Account (specific) grants that were written down were dropped, because the file they were to take grants out of was started over; a copy of the old one is kept beside it.'
 export const ACCOUNT_SPECIFIC_OWED_UNPAID_NOTE = 'Forgets of Account (specific) grants that were written down could not all be taken off the list, and are tried again at the next start; a grant given since is not taken by them.'
 /** What a report says of forgets made again at a start that could not be finished (`noteUnpaid`). */
 export const ACCOUNT_SPECIFIC_UNFINISHED_SENTENCE = 'A grant given since is not taken by them.'

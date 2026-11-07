@@ -206,7 +206,7 @@ describe('what is written down is never taken from a connection made after it', 
     expect(choiceHolders(triage)).toEqual([SITE])
   })
 
-  it('is dropped, and said so, by a start that finds no file, so a connection made since stays', () => {
+  it('stays written down at a start that finds no file, so a readable file put back later still has the forget made', () => {
     const dir = folder()
     const triage = createTriageStore({ log: () => {} })
     unreadable(dir)
@@ -215,18 +215,36 @@ describe('what is written down is never taken from a connection made after it', 
 
     const empty = start(dir, triage)
 
+    expect(owedFile(dir)).toEqual(['site @1000 https://shop.example'])
+    expect(codes(empty.problems)).toEqual([])
+    expect(empty.logged.join('\n')).not.toContain('dropped')
+
+    readable(dir, [record(SITE, { switchedOff: ['sign'], connectedAt: 500 }), record(OTHER, { connectedAt: 500 })])
+    const back = start(dir, triage)
+
+    expect(back.connections.get(SITE, ETH)).toBeUndefined()
+    expect(back.connections.get(OTHER, ETH)).toBeDefined()
     expect(owedFile(dir)).toEqual([])
-    expect(empty.logged.some((line) => line.includes('1 written down Delete or Clear data of wallet connections dropped'))).toBe(true)
-    expect(empty.problems.map((problem) => problem.summary)).toEqual([CONNECTIONS_OWED_DROPPED_WORDS])
-    expect(codes(empty.problems)).toEqual(['connections-owed-dropped'])
+  })
+
+  it('has no file to forget from at a start, so a connection made since stays once the file is read', () => {
+    const dir = folder()
+    const triage = createTriageStore({ log: () => {} })
+    const time = clock(1_000)
+    unreadable(dir)
+    expect(() => { start(dir, triage, { now: time.now }).connections.forget(SITE) }).toThrow(ConnectionsOwed)
+    rmSync(join(dir, CONNECTIONS_FILE))
+
+    time.set(2_000)
+    const empty = start(dir, triage, { now: time.now })
     empty.connections.connected(SITE, [ETH], 'asked')
     ownGroup(triage, SITE, 'site-1')
+    time.set(3_000)
+    const later = start(dir, triage, { now: time.now })
 
-    readable(dir, [record(SITE, { how: 'level-4' })])
-    const later = start(dir, triage)
-
-    expect(later.connections.get(SITE, ETH)).toMatchObject({ how: 'level-4' })
+    expect(later.connections.get(SITE, ETH)).toMatchObject({ connectedAt: 2_000 })
     expect(choiceHolders(triage)).toEqual([SITE])
+    expect(owedFile(dir)).toEqual([])
   })
 
   it('is dropped, and said so, when the person sets the file aside, so a connection made since stays', () => {
@@ -403,19 +421,19 @@ describe('a forget written down, when the list of them cannot be read at one sta
     return { dir, time, second: start(dir, undefined, time), restore }
   }
 
-  it('tells a report that some could not be taken off the list, as a number it cannot know, when the start that finds no file cannot read the list', () => {
+  it('tells a report that some could not be taken off the list, as a number it cannot know, when the set-aside of the file cannot read the list', () => {
     const dir = folder()
-    unreadable(dir)
+    writeFileSync(join(dir, CONNECTIONS_FILE), '{')
     expect(() => { start(dir).connections.forget(SITE) }).toThrow(ConnectionsOwed)
     hideList(dir)
-    rmSync(join(dir, CONNECTIONS_FILE))
 
-    const empty = start(dir)
+    const blocked = start(dir)
+    expect(blocked.connections.setAside().ok).toBe(true)
 
-    expect(codes(empty.problems)).toContain('connections-owed-unpaid')
-    expect(empty.problems.find((problem) => problem.code === 'connections-owed-unpaid')?.detail).toContain('an unknown number')
-    expect(codes(empty.problems)).not.toContain('connections-owed-dropped')
-    expect(empty.logged.join('\n')).toContain('could not be taken off the list')
+    expect(codes(blocked.problems)).toContain('connections-owed-unpaid')
+    expect(blocked.problems.find((problem) => problem.code === 'connections-owed-unpaid')?.detail).toContain('an unknown number')
+    expect(codes(blocked.problems)).not.toContain('connections-owed-dropped')
+    expect(blocked.logged.join('\n')).toContain('could not be taken off the list')
   })
 
   it('takes no switch-off made in place at that start', () => {

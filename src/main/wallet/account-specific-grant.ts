@@ -195,7 +195,8 @@ export function createAccountSpecificGrants (filePath: string | null, options: A
     blocked = mustLeave(read) || isStoredFileBlocked(filePath)
     if (read.kind !== 'read') {
       noteStore(WORDS, read, 0, basename(filePath))
-      if (!blocked) dropOwed(read.kind === 'absent' ? 'the file they were to forget from is not there' : 'the file was started over, with a copy of the old one kept')
+      // A file that is not there keeps the list: the grants a file put back later holds are still the ones it was written down for, and the time spares those given since.
+      if (!blocked && read.kind !== 'absent') dropOwed('the file was started over, with a copy of the old one kept')
       return
     }
     const scanned = scanKept(shape, writtenList(read.file['grants'] as unknown[], read.text, 'grants'), unknownMembers(undefined, read.text, FILE_KEYS))

@@ -252,20 +252,37 @@ describe('what is written down is made at the first start that can use the file'
   })
 })
 
-describe('what is written down is dropped when what it was to take out is not there', () => {
-  it('has no file to forget from at a start, so a grant given since stays and the report says what was dropped', async () => {
+describe('what is written down is dropped only when the file it was to take out of is started over', () => {
+  it('stays written down at a start that finds no file, so a readable file put back later still has the forget made', async () => {
     const path = seed(NEWER)
     expect(() => { start(path, clock(1000)).forgetOrigin(SITE) }).toThrow(ForgetOwed)
     rmSync(path)
 
     const empty = start(path, clock(2000))
     expect(empty.all()).toEqual([])
+    expect(owedEntries(path)).toEqual([`site @1000 ${SITE}`])
+    expect(problems.map((problem) => problem.code)).not.toContain('account-specific-owed-dropped')
+
+    readable(path, [grant({ givenAt: 500 }), grant({ principal: FEED, givenAt: 1500 })])
+    const back = start(path, clock(3000))
+
+    expect(back.all().map((each) => each.principal)).toEqual([FEED])
+    expect(principalsOnDisk(path)).toEqual([FEED])
     expect(owedEntries(path)).toEqual([])
-    expect(problems.map((problem) => problem.code)).toContain('account-specific-owed-dropped')
+  })
+
+  it('has no file to forget from at a start, so a grant given since stays once the file is read', async () => {
+    const path = seed(NEWER)
+    expect(() => { start(path, clock(1000)).forgetOrigin(SITE) }).toThrow(ForgetOwed)
+    rmSync(path)
+
+    const empty = start(path, clock(2000))
+    expect(empty.all()).toEqual([])
     empty.grant(grant())
     await empty.flush()
 
     expect(start(path, clock(3000)).all().map((each) => each.principal)).toEqual([TOKEN])
+    expect(owedEntries(path)).toEqual([])
   })
 
   it('starts over bytes that are not JSON once their copy is kept, so a grant given since stays', async () => {
@@ -288,7 +305,7 @@ describe('what is written down is dropped when what it was to take out is not th
   it('stays on the list when it could not be taken off, and says so', () => {
     const path = seed(NEWER)
     expect(() => { start(path, clock(1000)).forgetOrigin(SITE) }).toThrow(ForgetOwed)
-    rmSync(path)
+    writeFileSync(path, '{ not json')
     refuseWrites(owedPath(path))
 
     start(path, clock(2000)).all()
@@ -297,11 +314,11 @@ describe('what is written down is dropped when what it was to take out is not th
     expect(problems.map((problem) => problem.code)).toContain('account-specific-owed-unpaid')
   })
 
-  it('is told as some it cannot count, when the list cannot be read at the start that finds no file', () => {
+  it('is told as some it cannot count, when the list cannot be read at the start that starts the file over', () => {
     const path = seed(NEWER)
     expect(() => { start(path, clock(1000)).forgetOrigin(SITE) }).toThrow(ForgetOwed)
     writeFileSync(owedPath(path), '{"version":2,"origins":[]}')
-    rmSync(path)
+    writeFileSync(path, '{ not json')
 
     start(path, clock(2000)).all()
 
