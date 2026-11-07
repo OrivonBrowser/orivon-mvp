@@ -78,7 +78,7 @@ export interface InboundCall {
   readonly signal: AbortSignal
   /** The call as the browser holds it: nested calls the integration makes while answering are made inside it. Never sent. */
   readonly serves: CallContext
-  /** Where the lines the integration says of this call go, when the call serves a page load someone watches. The document is asked for lines only then; nothing of it is sent. */
+  /** Where main relays the lines the integration says of this call, when the call serves a page load someone may watch; without it, main drops them. Nothing of it is sent. */
   readonly progress?: LineSink
 }
 

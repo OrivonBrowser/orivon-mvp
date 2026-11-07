@@ -342,6 +342,7 @@ puts a running host to sleep only while the light client is on, since a host sta
 (`verifier-subsystem.ts`'s `ethServersChanged`).
 
 **A line from an installed resolver or source is forwarded only while the call that asked for it is open.** The code-call and gather
-answerers ask the integration for lines only when the host said it has a step to put them on (`progress: true`), and send each as a
-`call-progress` while the call is still in their table of open calls. A gather call is also tied to the host generation that asked: a
+answerers give the call a place for its lines only when the host said it has a step to put them on (`progress: true`), and send each
+as a `call-progress` while the call is still in their table of open calls; the integration says its lines of every call alike, and
+main drops those of a call with no such place. A gather call is also tied to the host generation that asked: a
 line that arrives after the host restarted is dropped, so it cannot land on a step of the new host's call that reuses the id.
