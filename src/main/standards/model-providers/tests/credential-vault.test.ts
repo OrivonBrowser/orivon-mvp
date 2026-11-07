@@ -39,6 +39,18 @@ describe('the secrets of the connections', () => {
     expect(await next.get('conn-1')).toBe(SECRET)
   })
 
+  it('lists the id of every secret it keeps, on disk and for this run alone', async () => {
+    const vault = createCredentialVault({ path, storage: createFakeKeyring() })
+    await vault.put('conn-1', SECRET)
+    await vault.put('conn-2', 'another-secret-value')
+    expect([...vault.ids()].sort()).toEqual(['conn-1', 'conn-2'])
+    await vault.remove('conn-1')
+    expect(vault.ids()).toEqual(['conn-2'])
+    const session = createCredentialVault({ path: join(dir, 'session.json'), storage: SESSION_ONLY_STORAGE })
+    await session.put('conn-3', SECRET)
+    expect(session.ids()).toEqual(['conn-3'])
+  })
+
   it('removes the secret from memory and from the file when the connection is removed', async () => {
     const vault = createCredentialVault({ path, storage: createFakeKeyring() })
     await vault.put('conn-1', SECRET)

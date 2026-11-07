@@ -1,12 +1,14 @@
 // How Settings draws storage on Swarm: the node's wallet and what it holds, the choice of a size and a duration with its price and the Buy button,
 // the minute after a purchase, and the batches with what they hold and how long they last. Everything shown is words main already wrote.
 import { DURATIONS, SIZES, effectiveBytes, sizeWords } from '../../../protocols/swarm-node/storage-plan.js'
-import type { BatchView, StorageView } from '../../../main/verifier/swarm-storage.js'
+import type { BatchView, StorageView, UploadView } from '../../../main/verifier/swarm-storage.js'
 import { h } from '../shared/dom.js'
 import type { SettingsState } from './state.js'
 import type { SwarmStoragePart } from './swarm-storage-part.js'
 
 const COPIED_MS = 2000
+/** An upload under way is read again this often, so the page says when it has gone from sending to waiting for credit. */
+const UPLOAD_RECHECK_MS = 5000
 
 const NODE_WORDS: Readonly<Record<StorageView['node'], string>> = {
   off: 'The Swarm node is not running.',
@@ -134,4 +136,34 @@ export function renderBatches (state: SettingsState): HTMLElement {
   if (view === null) return h('span', { className: 'muted', textContent: 'Checking…' })
   if (view.batches.length === 0) return h('p', { className: 'muted', id: 'storage-batches', textContent: view.node === 'ready' ? 'No storage bought yet.' : 'The list needs the Swarm node to be running.' })
   return h('ul', { className: 'storage-batches', id: 'storage-batches' }, ...view.batches.map(batchRow))
+}
+
+const UPLOAD_CLASS: Readonly<Record<UploadView['phase'], string>> = { sending: 'is-waiting', paused: 'is-warn', done: 'is-ok', failed: 'is-bad' }
+const UPLOAD_STATE: Readonly<Record<UploadView['phase'], string>> = { sending: 'Uploading', paused: 'Waiting', done: 'Published', failed: 'Not published' }
+
+const sizeOf = (bytes: number): string => bytes < 1024 ? `${String(bytes)} bytes` : sizeWords(bytes)
+
+function uploadRow (upload: UploadView): HTMLElement {
+  const files = `${String(upload.files)} ${upload.files === 1 ? 'file' : 'files'}, ${sizeOf(upload.bytes)}`
+  return h('li', { className: 'storage-upload' },
+    h('span', null,
+      h('span', { className: `storage-state ${UPLOAD_CLASS[upload.phase]}`, textContent: UPLOAD_STATE[upload.phase] }),
+      ' ',
+      h('span', { className: 'muted storage-upload-site', textContent: upload.site ?? 'A folder' })),
+    h('span', { className: 'muted', textContent: `${files}. ${upload.words}` }))
+}
+
+/** The uploads to Swarm under way and those that just ended (the row is shown only while there are some). A running one is read again until it ends. */
+export function renderUploads (state: SettingsState): HTMLElement {
+  const part = state.part<SwarmStoragePart>('swarmStorage')
+  part.shown()
+  const view = part.view
+  if (view === null) return h('span', { className: 'muted', textContent: 'Checking…' })
+  const uploads = view.uploads
+  if (uploads.length === 0) return h('span', null)
+  const list = h('ul', { className: 'storage-uploads', id: 'storage-uploads' }, ...uploads.map(uploadRow))
+  if (uploads.some((upload) => upload.phase === 'sending' || upload.phase === 'paused')) {
+    const timer = setInterval(() => { if (!list.isConnected) clearInterval(timer); else void part.recheck() }, UPLOAD_RECHECK_MS)
+  }
+  return list
 }

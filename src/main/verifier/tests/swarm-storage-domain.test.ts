@@ -6,7 +6,7 @@ import { normaliseSpec } from '../../shell/question/question-spec.js'
 import type { QuestionResult, QuestionSpec } from '../../shell/question/question-spec.js'
 
 const FACTS: PurchaseFacts = { size: 'A site with images, holds about 41.2 MB', days: 30, cost: '0.2621 xBZZ', fees: '0.015 xDAI', wallet: `0x${'ab'.repeat(20)}` }
-const VIEW: StorageView = { node: 'ready', wallet: { state: 'unknown' }, phase: 'idle', batches: [] }
+const VIEW: StorageView = { node: 'ready', wallet: { state: 'unknown' }, phase: 'idle', batches: [], uploads: [] }
 const CALLER = { contents: {} } as unknown as InternalCaller
 
 interface Harness { readonly calls: string[], readonly asked: QuestionSpec[], readonly domain: ReturnType<typeof swarmStorageDomain> }

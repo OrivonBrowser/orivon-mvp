@@ -58,7 +58,7 @@ beforeEach(() => {
   storage = build()
 })
 
-function build (): SwarmStorage {
+function build (extra: Partial<StorageDeps> = {}): SwarmStorage {
   return createSwarmStorage({
     node: { ensure: async () => node, state: () => node, endpoint: () => ENDPOINT },
     fetch: async (url, init) => {
@@ -81,12 +81,21 @@ function build (): SwarmStorage {
       const entry = { run: () => { entry.live = false; run() }, ms, live: true }
       scheduled.push(entry)
       return () => { entry.live = false }
-    }
+    },
+    ...extra
   })
 }
 
 const yes: Confirm = async () => true
 const no: Confirm = async () => false
+
+describe('the uploads', () => {
+  it('shows none when nothing publishes, and the views the publisher gives when it does, in words only', () => {
+    expect(storage.view().uploads).toEqual([])
+    const uploads = [{ phase: 'paused' as const, words: 'Waiting for credit.', site: 'example.eth', bytes: 4096, files: 3 }]
+    expect(build({ uploads: () => uploads }).view().uploads).toEqual(uploads)
+  })
+})
 
 describe('the wallet', () => {
   it('shows nothing of a wallet the node has not made, and does not start the node to read it', () => {
