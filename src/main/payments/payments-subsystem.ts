@@ -45,6 +45,7 @@ import type { LegExecutor } from './executors/executor.js'
 import { createNonceLedger } from './executors/nonce-ledger.js'
 import type { NonceLedger } from './executors/nonce-ledger.js'
 import { createThorchainExecutor } from './executors/thorchain.js'
+import { createUnresolvedSends } from './executors/unresolved-sends.js'
 import type { ThorchainPorts } from './executors/thorchain-ports.js'
 import { createThorchainPorts } from './executors/thorchain-router-ports.js'
 import type { RouterPortsDeps } from './executors/router-ports.js'
@@ -93,6 +94,8 @@ export interface PaymentsServices {
   readonly siteNonces: SiteNonces
   /** What the nonce ledger the Ethereum executors share knows of the transactions that hold an address, for the runner's panel and its Dismiss. */
   readonly holds?: Pick<NonceLedger, 'holdOn' | 'letGo'>
+  /** The ids of the Bitcoin transactions the ledger of sends holds: sent, and not shown by the network. */
+  readonly heldSends: () => ReadonlySet<string>
 }
 
 export interface PaymentsOptions {
@@ -163,7 +166,8 @@ export function createPaymentsServices (options: PaymentsOptions): PaymentsServi
   }
   const refundAddress = refundAddressOf(options.readers)
   const nonces = createNonceLedger(options.monotonic)
-  const direct = { now: options.now, monotonic: options.monotonic, testNetworks: options.testNetworks, receiptsProvable: options.receiptsProvable, portsFor, nonces }
+  const unresolved = createUnresolvedSends()
+  const direct = { now: options.now, monotonic: options.monotonic, testNetworks: options.testNetworks, receiptsProvable: options.receiptsProvable, portsFor, nonces, unresolved }
   const swaps = {
     now: options.now,
     monotonic: options.monotonic,
@@ -181,8 +185,8 @@ export function createPaymentsServices (options: PaymentsOptions): PaymentsServi
   const executors = new Map<string, LegExecutor>([
     [DIRECT_TRANSFER_ID, createDirectTransferExecutor(direct)],
     [UNISWAP_ID, createUniswapExecutor(swaps)],
-    [BOLTZ_FACILITATOR_ID, createBoltzExecutor({ now: options.now, monotonic: options.monotonic, network: boltz.network, swaps: boltzSwaps, portsFor: boltzPortsFor, refundAddress })],
-    [THORCHAIN_ID, createThorchainExecutor({ now: options.now, monotonic: options.monotonic, receiptsProvable: options.receiptsProvable, portsFor, nonces })]
+    [BOLTZ_FACILITATOR_ID, createBoltzExecutor({ now: options.now, monotonic: options.monotonic, network: boltz.network, swaps: boltzSwaps, portsFor: boltzPortsFor, refundAddress, unresolved })],
+    [THORCHAIN_ID, createThorchainExecutor({ now: options.now, monotonic: options.monotonic, receiptsProvable: options.receiptsProvable, portsFor, nonces, unresolved })]
   ])
   const payoutClaims = new Set<string>()
   const channelExecutors = new Map<string, LegExecutor>()
@@ -237,7 +241,8 @@ export function createPaymentsServices (options: PaymentsOptions): PaymentsServi
     priority: registry.priority,
     ruleSettings,
     siteNonces: createSiteNonces(nonces, { reads: (origin) => portsFor(origin).eth }),
-    holds: nonces
+    holds: nonces,
+    heldSends: () => new Set(unresolved.sends().map((send) => send.txid))
   }
 }
 
@@ -334,6 +339,7 @@ export const paymentsSubsystem: Subsystem = {
       ruleContext: (unit) => rulesSource.ruleContext(unit),
       ...services.holds === undefined ? {} : { holds: services.holds },
       tabIsLive: (sender, origin) => environment?.tabIsLive(sender, origin) ?? false,
+      heldSends: services.heldSends,
       now: Date.now,
       delay: realDelay,
       ...(dev?.pollMs === undefined ? {} : { pollMs: dev.pollMs })

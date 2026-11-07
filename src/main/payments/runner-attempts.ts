@@ -7,7 +7,7 @@ import type { FeeStop } from './runner-fee-stop.js'
 
 /** What becomes of a leg whose beginning failed: ended with a reason, asked again, or parked until the person asks. */
 export type AttemptEnd =
-  | { readonly kind: 'end', readonly reason: StopReason, readonly event: 'broke' | 'rejected' }
+  | { readonly kind: 'end', readonly reason: StopReason, readonly event: 'broke' | 'rejected', /** The end is told by the log alone: nothing of the payment stays for the person when nothing moved. */ readonly silent?: true }
   | { readonly kind: 'retry' }
   | { readonly kind: 'park', readonly reason: StopReason, readonly feeWait?: FeeWait }
 
@@ -16,7 +16,7 @@ export type AttemptEnd =
  * by the person's Ask again: a second beginning signs and sends those transactions a second time, and a step that pulls the input pulls it twice. It ends, and
  * its record says what was sent. A first leg ends as well, since nothing has moved that a later launch could ask for; a later leg that sent nothing waits.
  */
-export function afterFailedStart (error: unknown, now: { readonly first: boolean, readonly sent: SentStep | undefined, readonly tries: number, readonly maxTries: number, readonly fee?: FeeStop }): AttemptEnd {
+export function afterFailedStart (error: unknown, now: { readonly first: boolean, readonly sent: SentStep | undefined, readonly tries: number, readonly maxTries: number, readonly fee?: FeeStop, /** What a check that is no fee refused ended as: an earlier send from the address that may still be mined, or a failed check. */ readonly refusal?: StopReason }): AttemptEnd {
   const final = now.first || now.sent !== undefined
   if (error instanceof AddressHeldError) return final ? { kind: 'end', reason: 'address-held', event: 'broke' } : { kind: 'park', reason: 'address-held' }
   switch (error instanceof LegError ? error.kind : 'unavailable') {
@@ -24,7 +24,7 @@ export function afterFailedStart (error: unknown, now: { readonly first: boolean
     case 'refused':
       // A step after the first that sent nothing waits for the network fee, since the steps before it already moved the funds.
       if (!final && now.fee !== undefined && 'wait' in now.fee) return { kind: 'park', reason: 'fee-not-covered', feeWait: now.fee.wait }
-      return { kind: 'end', reason: error instanceof FeeNotCovered ? 'fee-not-covered' : 'check-failed', event: 'broke' }
+      return { kind: 'end', reason: now.refusal ?? (error instanceof FeeNotCovered ? 'fee-not-covered' : 'check-failed'), event: 'broke', ...now.fee !== undefined && 'silent' in now.fee ? { silent: true as const } : {} }
     case 'cancelled': return final ? { kind: 'end', reason: 'interrupted', event: 'broke' } : { kind: 'park', reason: 'waiting-signature' }
     case 'unavailable':
       if (now.sent === undefined && now.tries < now.maxTries) return { kind: 'retry' }

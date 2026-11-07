@@ -14,7 +14,7 @@ export interface Written {
 
 /**
  * An item kept as the file had it. `position` is how many readable items stood before it, and `name` the key it says it has, when it says one.
- * `record` is set on an item this build can read that is kept all the same, because an earlier item has its key (`repeat`) or the list is past its limit:
+ * `record` is set on an item this build can read that is kept all the same, because another item has its key and is the one read (`repeat`) or the list is past its limit:
  * it is the one kind of kept item a store may take back, with the record whose key it shares. An item with no `record` is never touched.
  */
 export interface Kept {
@@ -47,7 +47,7 @@ export const NO_KEPT: KeptLayout = { kept: [], order: [], carried: new Map(), to
 export interface KeptShape<T> {
   /** The item as a record, or undefined when this build cannot read it. */
   readonly read: (value: unknown) => T | undefined
-  /** What tells one record from another; an item whose key an earlier record has is not read. */
+  /** What tells one record from another. Of the items that have one key, one is read and the others are kept as `repeat`s: the first, or the last in a list whose `limit` keeps the last. */
   readonly keyOf: (record: T) => string
   /** The key an item that was not read says it has, so that a record is never written beside it under the same key. */
   readonly nameOf?: (value: unknown) => string | undefined
@@ -182,7 +182,7 @@ export const keepsName = (layout: KeptLayout, name: string): boolean => layout.k
 /** Whether an item this build cannot read says it has `name`: what it holds under that name cannot be told, so nothing is written there. */
 export const keepsUnreadable = (layout: KeptLayout, name: string): boolean => layout.kept.some((each) => each.name === name && each.record === undefined)
 
-/** How many of the items kept are readable records that an earlier item's key shadows. */
+/** How many of the items kept are readable records that the key of the item read shadows. */
 export const countRepeats = (layout: KeptLayout): number => layout.kept.filter((each) => each.repeat === true).length
 
 /** How many of the items kept are readable records that lie past the limit of the list: the ones a record written beside them would count against it. */

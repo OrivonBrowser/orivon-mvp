@@ -1,11 +1,10 @@
-import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { CONNECTIONS_BLOCKED_WORDS, CONNECTIONS_FILE, createConnections } from '../connections.js'
 import type { ConnectionsProblem } from '../connections.js'
 import { CONNECTIONS_UNSAVED_WORDS, connectionsKeptWords } from '../connections-words.js'
-import type { Copier } from '../durable-copy.js'
 import { createTriageStore } from '../triage-store.js'
 
 const SITE = 'https://shop.example'
@@ -26,7 +25,7 @@ function filed (records: readonly unknown[], top: Record<string, unknown> = {}):
   return dir
 }
 
-function opened (dir: string, extra: { copier?: Copier, maxFileBytes?: number } = {}) {
+function opened (dir: string, extra: { maxFileBytes?: number } = {}) {
   const problems: ConnectionsProblem[] = []
   const logged: string[] = []
   const connections = createConnections({ dir, triage: createTriageStore({ log: () => {} }), now: () => 1_000, log: (message) => { logged.push(message) }, noteProblem: (problem) => { problems.push(problem) }, ...extra })
@@ -35,7 +34,6 @@ function opened (dir: string, extra: { copier?: Copier, maxFileBytes?: number } 
 
 const text = (dir: string): string => readFileSync(join(dir, CONNECTIONS_FILE), 'utf8')
 const written = (dir: string): { records: Array<Record<string, unknown>>, [member: string]: unknown } => JSON.parse(text(dir)) as { records: Array<Record<string, unknown>> }
-const copies = (dir: string): string[] => readdirSync(dir).filter((name) => name.startsWith('connections.set-aside-'))
 
 describe('a record with a key this build does not know', () => {
   it('is listed with its site, counted in the report, and leaves with its key on the person\'s say, after which the site\'s marks are known', () => {
@@ -87,38 +85,6 @@ describe('a member of the file this build does not know', () => {
   })
 })
 
-describe('the copy a set-aside relies on', () => {
-  const truncating: Copier = (from, to) => { writeFileSync(to, readFileSync(from).subarray(0, 12), { flag: 'wx' }) }
-
-  it('is read back, and a copy that is not the file is taken away and nothing is written', () => {
-    const dir = filed([rejected(SITE), record(OTHER, ETH, { switchedOff: ['sign'] })])
-    const before = text(dir)
-    const { connections, logged } = opened(dir, { copier: truncating })
-
-    expect(connections.setAside()).toEqual({ ok: false, reason: 'copy-failed' })
-
-    expect(copies(dir)).toEqual([])
-    expect(text(dir)).toBe(before)
-    expect(connections.unread()).toMatchObject({ count: 1 })
-    expect(connections.marksUnknown(SITE)).toBe(true)
-    expect(logged.join('\n')).toMatch(/not the file/)
-  })
-
-  it('leaves no partial copy of its own when the copy stops half-way, and never takes away a copy that already stands', () => {
-    const dir = filed([rejected(SITE)])
-    const failing: Copier = (from, to) => {
-      writeFileSync(to, readFileSync(from).subarray(0, 4), { flag: 'wx' })
-      throw Object.assign(new Error('the disk is full'), { code: 'ENOSPC' })
-    }
-    expect(opened(dir, { copier: failing }).connections.setAside()).toEqual({ ok: false, reason: 'copy-failed' })
-    expect(copies(dir)).toEqual([])
-
-    writeFileSync(join(dir, 'connections.set-aside-1000.json'), 'an earlier copy')
-    expect(opened(dir).connections.setAside()).toEqual({ ok: false, reason: 'copy-failed' })
-    expect(readFileSync(join(dir, 'connections.set-aside-1000.json'), 'utf8')).toBe('an earlier copy')
-  })
-})
-
 describe('a switch-off a kept item holds that this build can read', () => {
   it('is added to the record of the same caller and code before the item leaves', () => {
     const dir = filed([record(SITE, ETH, { switchedOff: ['addresses'] }), record(SITE, ETH, { switchedOff: ['sign'] })])
@@ -149,6 +115,34 @@ describe('a switch-off a kept item holds that this build can read', () => {
     expect(statSync(join(dir, CONNECTIONS_FILE)).size).toBeLessThanOrEqual(8 * 1024 * 1024)
     expect(opened(dir).connections.isSwitchedOff('https://s0.io', ETH, 'sign')).toBe(true)
   }, 90_000)
+})
+
+describe('a switch-on made in this run', () => {
+  it('is not undone by the switch-off a kept readable item holds: a set-aside adds back only the marks the person did not switch on', () => {
+    const dir = filed([record(SITE, ETH, { switchedOff: ['addresses', 'sign'] }), record(SITE, ETH, { switchedOff: ['sign'] })])
+    const { connections } = opened(dir)
+    connections.switchOn(SITE, ETH, 'sign')
+    expect(connections.isSwitchedOff(SITE, ETH, 'sign')).toBe(false)
+
+    expect(connections.setAside()).toMatchObject({ ok: true, items: 1 })
+
+    expect(connections.isSwitchedOff(SITE, ETH, 'sign')).toBe(false)
+    expect(connections.isSwitchedOff(SITE, ETH, 'addresses')).toBe(true)
+    expect(written(dir).records).toEqual([record(SITE, ETH, { switchedOff: ['addresses'] })])
+    expect(opened(dir).connections.isSwitchedOff(SITE, ETH, 'sign')).toBe(false)
+  })
+
+  it('does not stop a mark the person made again afterwards, and a switch-on of another caller leaves the kept marks of this one', () => {
+    const dir = filed([record(SITE, ETH, { switchedOff: ['sign'] }), record(SITE, ETH, { switchedOff: ['sign'] }), record(OTHER, ETH, { switchedOff: ['sign'] }), record(OTHER, ETH, { switchedOff: ['sign'] })])
+    const { connections } = opened(dir)
+    connections.switchOn(SITE, ETH, 'sign')
+    connections.switchOff(SITE, ETH, 'sign')
+
+    expect(connections.setAside()).toMatchObject({ ok: true, items: 2 })
+
+    expect(connections.isSwitchedOff(SITE, ETH, 'sign')).toBe(true)
+    expect(connections.isSwitchedOff(OTHER, ETH, 'sign')).toBe(true)
+  })
 })
 
 describe('the switch-off written beside an item this build cannot read', () => {

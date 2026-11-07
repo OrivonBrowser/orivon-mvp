@@ -317,8 +317,8 @@ and fails with the new ones; `createLiveRegistry` throws on a module that differ
 | `SWARM_0_1` | network-node | `read` (risk 2): `get` | |
 | `ETHFS_0_1` | network-node | `read` (risk 2): `fileExists`, `pointerOf`, `readFile`; `write` (risk 6): `uploadFile`, `uploadFolder`, `uploadStatus`, `uploadCancel` | answered over `ETH_NET_0_1` and `ETH_0_1` as the principal `internal:ethfs`; a folder upload is signed after one confirmation |
 | `ETH_NET_0_1` | network-node | `read` (risk 2): `chainId` to `getProof`; `broadcast` (write, risk 4): `sendRawTransaction` | profile `READONLY` keeps `read` |
+| `BTC_NET_0_1` | network-node | `read` (risk 2): `getUTXOs`, `getTransaction`, `getAddressHistory`, `estimateFees`, `getBlockHeight`, `getOutspend`, `addressActivity`; `broadcast` (write, risk 4): `broadcastTransaction` | profile `READONLY` keeps `read` |
 | `ETH_0_1` `plan` group | wallet | `plan` (section account, risk 8, browser only): `signTransactions` | signs a series of at most 256 transactions after one confirmation; only `internal:ethfs` may call it, and a handle never lists it |
-| `BTC_NET_0_1` | network-node | `read` (risk 2): `getUTXOs`, `getTransaction`, `getAddressHistory`, `estimateFees`, `getBlockHeight`, `addressActivity`; `broadcast` (write, risk 4): `broadcastTransaction` | profile `READONLY` keeps `read` |
 | `BTC_PRICE_0_1`, `ETH_PRICE_0_1` | network-node | `read` (risk 2): `price` | |
 | `BOLTZ_NET_0_1` | network-node | `quote` (read, risk 2): `pairs`; `swap` (write, risk 4): `createSubmarine`; `status` (read, risk 2): `swapStatus` | `browserOnly`: only the browser's own payments call it; amounts are whole satoshis |
 | `THORNODE_NET_0_1` | network-node | `quote` (read, risk 2): `quote`; `status` (read, risk 2): `inboundAddresses`, `depositStatus` | `browserOnly`: only the browser's own payments call it; amounts are strings in THORChain's eight decimals |

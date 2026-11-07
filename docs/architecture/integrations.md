@@ -607,7 +607,9 @@ names a file it does not serve is refused as it is for `panel`.
   drawn: the page draws the letter tile and the question nothing. Names are read as Unicode's table of
   lookalikes reads them (`src/trust/confusables.ts`), in lower case and as typed, and compared by their letters and digits, so capitals,
   accents, spacing, punctuation, another alphabet's letter that draws the same (a Cyrillic "e" in "Helios") and a width of letter
-  do not change the result; "Lens" holds no "ENS", for a word is cut at anything that is not a letter or a digit. A picture that only looks like a built-in's
+  do not change the result; "Lens" holds no "ENS", for a word is cut at anything that is not a letter or a digit, at a trade mark sign
+  or a raised letter ("Ledger" followed by a trade mark sign holds "Ledger"), where a lower-case letter meets a capital ("LedgerConnect", "MyLedger") and where a letter
+  meets a digit ("UniswapV4"). A picture that only looks like a built-in's
   mark, with other bytes, is not caught under a name of its own: the check on the picture is on content, not on appearance, and
   it is the name that stands in the way.
   `src/main/integrations/builtins/mark-digests.ts` holds the digests of the bundled marks, and a

@@ -1,8 +1,8 @@
 // The icon a site gives an integration, in the real shell: the question that adds one engine draws a picture the browser vetted and
 // the Integrations page draws it beside the installed row, while a picture with a script in it, a copy of one of the browser's own
 // marks, a picture beside the name of a built-in, a changed copy of a mark beside a name that only looks like a built-in's, a picture
-// that nests its own shapes into billions and no picture at all are each left out of the question and drawn as the letter tile on
-// the page. The site is the fixture of test/apps/integrations/icon-site/, the install is the real one driven through the test hook,
+// that nests its own shapes into billions, a built-in's name with a trade mark sign or a second word joined to it and no picture at all
+// are each left out of the question and drawn as the letter tile on the page. The site is the fixture of test/apps/integrations/icon-site/, the install is the real one driven through the test hook,
 // and the question is read in the panel.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-integration-icon.test.ts
@@ -23,7 +23,7 @@ import { outcome } from './install-seam-support.js'
 
 const SITE = 'iconsite.eth'
 const ORIGIN = `https://${SITE}`
-const IDS = ['good', 'scripted', 'copied', 'named', 'plain', 'lookalike', 'fanout'] as const
+const IDS = ['good', 'scripted', 'copied', 'named', 'plain', 'lookalike', 'fanout', 'marked', 'joined'] as const
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 2 + DEFAULT_ACTION_TIMEOUT_MS * 30 + APP_CLOSE_RACE_MS * 2 + 240_000
 const PNG_URL = /^data:image\/png;base64,[A-Za-z0-9+/]+=*$/
 

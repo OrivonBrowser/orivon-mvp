@@ -3,6 +3,8 @@
 // page asks for one of two things, the provider setting or the page that explains scores.
 import { readLook } from '../../trust/provider-look.js'
 import type { ProviderLook } from '../../trust/provider-look.js'
+import type { WebContents } from 'electron'
+import { markPulse } from '../marks/mark-pulse.js'
 import { CLOSE_LIKE_POPUP } from '../overlays/overlay-types.js'
 import type { OverlayDef } from '../overlays/overlay-types.js'
 import { openWeb3ScoreHelp } from './web3-score-help.js'
@@ -37,18 +39,32 @@ export const web3ScoreOverlay: OverlayDef = {
   closeOn: CLOSE_LIKE_POPUP,
   keep: 'fresh',
   height: { initial: 420, max: 560 },
-  attach: ({ window, close }) => ({
-    show: (payload) => ({ site: thisSiteOf(payload) }),
-    request: (command) => {
-      const type = typeof command === 'object' && command !== null ? (command as { type?: unknown }).type : undefined
-      if (type === 'provider') {
-        close()
-        window.tabs.openInternal('settings', '/web3')
-      } else if (type === 'learn') {
-        close()
-        openWeb3ScoreHelp(window.tabs)
-      }
-      return undefined
+  attach: ({ window, close }) => {
+    const activeContents = (): WebContents | undefined => {
+      const { activeTabId } = window.tabs.getState()
+      return activeTabId === null ? undefined : window.tabs.liveWebContents(activeTabId)
     }
-  })
+    return {
+      // `marks`: the tab in front has `<orivon-mark>` elements, so the card offers to pulse them.
+      show: (payload) => {
+        const contents = activeContents()
+        return { site: thisSiteOf(payload), marks: contents !== undefined && markPulse.has(contents) }
+      },
+      request: (command) => {
+        const type = typeof command === 'object' && command !== null ? (command as { type?: unknown }).type : undefined
+        if (type === 'marks') {
+          close()
+          const contents = activeContents()
+          if (contents !== undefined) markPulse.pulse(contents)
+        } else if (type === 'provider') {
+          close()
+          window.tabs.openInternal('settings', '/web3')
+        } else if (type === 'learn') {
+          close()
+          openWeb3ScoreHelp(window.tabs)
+        }
+        return undefined
+      }
+    }
+  }
 }

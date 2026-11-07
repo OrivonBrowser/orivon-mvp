@@ -99,6 +99,21 @@ describe('a payment the person lets go of while it waits behind a missing transa
     runner.stop()
   })
 
+  it('names the number the chain\'s count stands at as long as it is untracked, and sends nobody for one that is taken or that the transaction is first in line at', async () => {
+    const { runner, letGone, id, live } = await stuckPayment(new Map([[HELD, { missing: 4 }]]))
+    runner.dismiss(id)
+    runner.dismiss(id)
+    await until(() => letGone.length > 0)
+    live.set(HELD, { letGo: 6 })
+    expect(runner.view().items[0]?.ifItStops).toMatch(/takes number 6.*send a transaction numbered 6 from this address/)
+    expect(runner.view().items[0]?.ifItStops).not.toMatch(/number 4|numbered 4/)
+    live.set(HELD, { letGo: 6, taken: true })
+    const taken = runner.view().items[0]?.ifItStops
+    expect(taken).not.toMatch(/send a transaction|numbered|number \d/)
+    expect(taken).toMatch(/most likely be paid too.*pay twice.*drops it instead, it ends as not paid/)
+    runner.stop()
+  })
+
   it('hears nothing of it while the transaction may still be mined: the site is not told it failed', async () => {
     const { runner, begun, letGone, id } = await stuckPayment(new Map([[HELD, { missing: 4 }]]))
     runner.dismiss(id)

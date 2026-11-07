@@ -39,7 +39,7 @@ function deletes (connections: Connections, installed: IntegrationEntry[], owed:
   return async (chosen: readonly string[]) => {
     const steps = integrationSteps({
       chosen,
-      integrations: () => ({ entries: () => installed, privateSession: false, unreadPrincipalsOf: () => ({ principals: [], unnamed: false }), holdsUnreadable: () => false }),
+      integrations: () => ({ entries: () => installed, privateSession: false, namedUnreadPrincipalsOf: () => ({ principals: [], unnamed: false }), holdsUnreadable: () => false }),
       principalsKeepingFor: () => [],
       forgetCodeFiles: async () => {},
       connections: () => connections,
@@ -84,9 +84,9 @@ describe('a Delete made after the person set aside the file of wallet connection
 })
 
 describe('a Delete made after the person set aside the file, when the wallet could not write what the one before owed it down', () => {
-  // Twelve integrations with long ids: the entry the wallet would write down for their principals is past the most its list of debts holds, so it refuses it
+  // Forty integrations with long ids: the entry the wallet would write down for their principals is past the most its list of debts holds, so it refuses it
   // and the Delete keeps the debt for itself, in memory.
-  const LONG = Array.from({ length: 12 }, (_, n) => `${SITE}#price-feed-widget-number-${String(n).padStart(2, '0')}`)
+  const LONG = Array.from({ length: 40 }, (_, n) => `${SITE}#price-feed-widget-number-${String(n).padStart(2, '0')}`)
   const LONG_X = LONG[0] ?? ''
   const LONG_PRINCIPAL = `integration:${LONG_X}`
 

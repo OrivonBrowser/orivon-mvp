@@ -23,13 +23,13 @@ export interface SiteHolds {
   readonly heldBy: ReadonlyMap<string, string>
   /** Payments whose Let go was pressed once. */
   readonly armed: ReadonlySet<string>
-  /** A press of Let go: the first shows what it does, the second lets the hold go. False when the payment has no site's hold to let go. */
+  /** A press of Let go: the first shows what it does, the second lets the hold go; the panel is told of either. False when the payment has no site's hold to let go. */
   readonly press: (paymentId: string, payments: readonly StoredPayment[]) => boolean
   /** Cancels the timers of the presses that wait for a second. */
   readonly stop: () => void
 }
 
-/** `after` calls `fire` after `ms` and returns what cancels it; `changed` tells the panel that a press was forgotten. */
+/** `after` calls `fire` after `ms` and returns what cancels it; `changed` tells the panel that a press was made or forgotten. */
 export function createSiteHolds (holds: Pick<NonceLedger, 'holdOn' | 'letGo'> | undefined, log: (message: string) => void, changed: () => void, after = afterMs): SiteHolds {
   const heldBy = new Map<string, string>()
   const armed = new Set<string>()
@@ -57,11 +57,12 @@ export function createSiteHolds (holds: Pick<NonceLedger, 'holdOn' | 'letGo'> | 
       if (!armed.has(paymentId)) {
         armed.add(paymentId)
         timers.set(paymentId, after(ARMED_MS, () => { disarm(paymentId); changed() }))
-        return true
+      } else {
+        forget(paymentId)
+        holds.letGo(txid)
+        log('[payments] the person let go of the hold of a site transaction on an address: a payment from it may now be signed at its nonce')
       }
-      forget(paymentId)
-      holds.letGo(txid)
-      log('[payments] the person let go of the hold of a site transaction on an address: a payment from it may now be signed at its nonce')
+      changed()
       return true
     },
     stop () {

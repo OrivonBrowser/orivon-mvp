@@ -6,16 +6,13 @@
 // never an edit to shared logic. Git merges appends at different positions of
 // a list cleanly; it does not merge two edits to the same conditional.
 //
-// Without this, src/main/index.ts is the file every future stream must edit to
-// wire itself in, which makes it the repository's worst merge surface at
-// exactly the moment several streams are running at once. See
+// Without this, src/main/index.ts is the file every future stream must edit to wire itself in, which makes it
+// the repository's worst merge surface at exactly the moment several streams are running at once. See
 // docs/development/parallel-work.md.
 //
-// TWO PHASES, because Electron forces it: protocol.registerSchemesAsPrivileged
-// must be called BEFORE the app is ready, and a range-capable streaming
-// scheme, such as a torrent app's media path would use, needs it. A single
-// phase would make whichever stream adds one restructure index.ts --
-// exactly what this exists to prevent.
+// TWO PHASES, because Electron forces it: protocol.registerSchemesAsPrivileged must be called BEFORE the app is
+// ready, and a range-capable streaming scheme, such as a torrent app's media path would use, needs it. A single
+// phase would make whichever stream adds one restructure index.ts -- exactly what this exists to prevent.
 //
 // This module imports nothing from electron at runtime: `App` is a type-only
 // import, erased by verbatimModuleSyntax. That erasure is what makes the two
@@ -50,8 +47,9 @@ import type { IntegrationsContext } from './registry-integrations.js'
 import { compatSlot, type CompatContext } from './registry-compat.js'
 import { payHostSlot, type PayContext } from './registry-pay.js'
 import { heldUseSlot, type HeldUseContext } from './registry-held-use.js'
+import { pageMarkSlot, websiteMarkSlot, type MarksContext } from './registry-marks.js'
 
-export interface SubsystemContext extends IntegrationsContext, CompatContext, PayContext, HeldUseContext {
+export interface SubsystemContext extends IntegrationsContext, CompatContext, PayContext, HeldUseContext, MarksContext {
   readonly app: App
   /**
    * This process is a private session: it keeps nothing after it ends, so a subsystem that would
@@ -376,6 +374,8 @@ class SubsystemContextImpl implements SubsystemContext {
 
   get payHost (): PayContext['payHost'] { return payHostSlot.get(this) }
   get heldUse (): HeldUseContext['heldUse'] { return heldUseSlot.get(this) }
+  get websiteMark (): MarksContext['websiteMark'] { return websiteMarkSlot.get(this) }
+  get pageMark (): MarksContext['pageMark'] { return pageMarkSlot.get(this) }
 
   get routes (): RouteService | undefined { return routesSlot.get(this) }
 }

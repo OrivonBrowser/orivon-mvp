@@ -127,7 +127,7 @@ describe('a payment whose network fee cannot be read, or is above what Orivon pa
     const item = ctx.runner.view().items[0]
     expect(item).toMatchObject({ status: 'waiting', now: words, actions: ['ask-again'], ifItStops: 'What the earlier steps delivered is in your own wallet.' })
     expect(item?.legs.map((leg) => leg.icon)).toEqual(['done', 'waiting'])
-    expect(logs).toEqual([`[payments] step 2 of 2 stopped and waits: ${reason}; the steps before it were sent and what they delivered is at the paying address; the network fee is paid in Ether`])
+    expect(logs).toEqual([`[payments] payment ${begun.ok ? begun.id : ''}: step 2 of 2 stopped and waits: ${reason}; the steps before it were sent and what they delivered is at the paying address; the network fee is paid in Ether`])
     expect(ctx.runner.problems()).toEqual([])
     blocked = false
     expect(ctx.runner.askAgain(item?.id as string)).toBe(true)
@@ -144,7 +144,7 @@ describe('a payment whose network fee cannot be read, or is above what Orivon pa
     await ctx.runner.settled()
     expect(begun.ok && await begun.outcome).toBe('failed')
     expect(executor.started).toHaveLength(1)
-    expect(logs).toEqual([`[payments] a payment stopped before anything was sent: ${reason}; the network fee is paid in Ether`])
+    expect(logs).toEqual([`[payments] payment ${begun.ok ? begun.id : ''}: a payment stopped before anything was sent: ${reason}; the network fee is paid in Ether`])
     // Nothing moved: the payment leaves no record and no row of health.
     expect(ctx.runner.view().items).toEqual([])
     expect(ctx.runner.problems()).toEqual([])

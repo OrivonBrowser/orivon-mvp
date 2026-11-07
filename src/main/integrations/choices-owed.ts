@@ -1,41 +1,85 @@
 // The forgets of a store of the person's choices that its file being left as it is kept from being made, written down beside the file and made
 // at the first load that can read it: a Delete or a clear that was refused then is not forgotten, and the choice it was to take out does not
-// come back live when the file can be read again. The list is the one the releases owed are kept in, with the entries `owe` writes.
+// come back live when the file can be read again. The list is the one the releases owed are kept in, with the entries `owe` writes. An entry whose second word is
+// `@<ms>` is a forget written down at that time; written down again, it leaves the list once, with the newest time.
 
 import { dirname, join } from 'node:path'
+import { noteProblem } from '../diagnostics/problem-hook.js'
 import { createOwedList } from './releases-owed.js'
-import type { OwedWords, ReleasesOwed } from './releases-owed.js'
+import type { OwedList, OwedWords } from './releases-owed.js'
 import type { Log } from './stored-file.js'
 
 /** The entry of a forget of every site. */
 export const ALL_SITES = '*'
 
-/** What a payment did: the entries it made and took off the list, and the ones it made that stay on it, because the file of the list could not be written. */
+/** Thrown by a Delete or a clear whose forget the file being left as it is kept from making, and that was written down to be made at the first start that reads it. */
+export class ForgetOwed extends Error {
+  /** What Clear data looks for in an error to tell a forget written down from one that failed. */
+  readonly owed = true
+}
+
+/** What a payment did: the entries it made and took off the list, the ones it made that stay on it because the file of the list could not be written, and the ones that could not be made. */
 export interface Paid {
   readonly made: number
   readonly stuck: number
+  readonly failed: number
+}
+
+const STAMP = /^@(\d{1,15})$/
+
+/** The time an entry says it was written down at (its second word, `@<ms>`) and the entry without it, or undefined for an entry that says none. */
+function stampOf (entry: string): { readonly at: number, readonly rest: string } | undefined {
+  const [kind, stamp, ...words] = entry.split(' ')
+  const match = STAMP.exec(stamp ?? '')
+  return match === null ? undefined : { at: Number(match[1]), rest: [kind, ...words].join(' ') }
 }
 
 export interface ChoicesOwed {
-  /** Writes `entry` down; false when the file of the list does not hold it afterwards. */
+  /** Writes `entry` down; false when the file of the list does not hold it afterwards. An entry that is the same as one on the list apart from its time takes its place in one write: the list keeps the newest, which takes all the older took. */
   readonly owe: (entry: string) => boolean
-  /** Makes each forget owed with `forget` (which throws when it could not be made and kept), then takes it off the list. An entry `forget` threw for stays and is in neither count. Never throws. */
+  /** Makes each forget owed with `forget` (which throws when it could not be made and kept), then takes it off the list. An entry `forget` threw for stays, and is counted as failed. Never throws. */
   readonly pay: (forget: (entry: string) => void) => Paid
   /** Takes every entry off the list: what they were to forget is gone. Returns how many came off, which is fewer than there were when the file of the list could not be written. */
   readonly clear: () => number
   /** How many entries are on the list. */
   readonly count: () => number
+  /** The entries on the list, the oldest first. */
+  readonly entries: () => readonly string[]
+  /** Whether the file of the list could not be read: a forget may be owed that `entries` does not show, so nothing can be said to be free of one. */
+  readonly unreadable: () => boolean
+  /**
+   * Why a choice for a site is not to be kept while a forget of its choices is not finished, or undefined when none is: `owed` when an entry `names` is on the list after `makeAgain` made
+   * the forgets once more, `unreadable` when the list cannot be read and a forget may be owed to any site. A choice carries no time, so a forget made again at a later start could not
+   * tell it from what the forget was for, and would take it.
+   */
+  readonly unfinished: (names: (entry: string) => boolean, makeAgain: () => void) => 'owed' | 'unreadable' | undefined
+}
+
+/** Tells a report, in fixed words and a count, that forgets were made again at a start and could not be finished; a start that finished them tells nothing. */
+export function noteUnpaid (paid: Paid, words: OwedWords): void {
+  const unfinished = paid.stuck + paid.failed
+  if (unfinished === 0) return
+  noteProblem({ area: words.store, summary: `${words.what}: ${String(unfinished)} could not be finished at this start and are tried again at the next. A choice for a site they name is not kept until they are.`, code: 'owed-unpaid', detail: words.file })
 }
 
 /** The list kept beside `filePath` in a file of its own (absent: in memory only), read when first used. */
 export function createChoicesOwed (filePath: string | null, words: OwedWords, logTo: Log): ChoicesOwed {
-  let list: ReleasesOwed | undefined
-  const owed = (): ReleasesOwed => (list ??= createOwedList(filePath === null ? undefined : join(dirname(filePath), words.file), words, logTo))
+  let list: OwedList | undefined
+  const owed = (): OwedList => (list ??= createOwedList(filePath === null ? undefined : join(dirname(filePath), words.file), words, logTo))
   return {
-    owe: (entry) => owed().add(entry),
+    owe: (entry) => {
+      const debts = owed()
+      const written = stampOf(entry)
+      if (written === undefined) return debts.add(entry)
+      const same = debts.list().filter((other) => other !== entry && stampOf(other)?.rest === written.rest)
+      // One of them is newer, so it already takes all this one would.
+      if (same.some((other) => (stampOf(other)?.at ?? 0) > written.at)) return true
+      return same.length === 0 ? debts.add(entry) : debts.replace(same, entry)
+    },
     pay: (forget) => {
       let made = 0
       let stuck = 0
+      let failed = 0
       try {
         const debts = owed()
         for (const entry of debts.list()) {
@@ -43,6 +87,7 @@ export function createChoicesOwed (filePath: string | null, words: OwedWords, lo
             forget(entry)
           } catch (error) {
             logTo(`[${words.store}] ${words.what.toLowerCase()} could not be made: ${error instanceof Error ? error.message : String(error)}`)
+            failed += 1
             continue
           }
           if (debts.drop(entry)) {
@@ -55,7 +100,7 @@ export function createChoicesOwed (filePath: string | null, words: OwedWords, lo
       } catch (error) {
         logTo(`[${words.store}] ${words.what.toLowerCase()} could not be paid: ${error instanceof Error ? error.message : String(error)}`)
       }
-      return { made, stuck }
+      return { made, stuck, failed }
     },
     clear: () => {
       const debts = owed()
@@ -64,6 +109,14 @@ export function createChoicesOwed (filePath: string | null, words: OwedWords, lo
       if (dropped < entries.length) logTo(`[${words.store}] ${String(entries.length - dropped)} of ${words.what.toLowerCase()} could not be taken off the list, and stay on it`)
       return dropped
     },
-    count: () => owed().list().length
+    count: () => owed().list().length,
+    entries: () => owed().list(),
+    unreadable: () => owed().unreadable(),
+    unfinished: (names, makeAgain) => {
+      const debts = owed()
+      if (debts.unreadable()) return 'unreadable'
+      if (debts.list().some(names)) makeAgain()
+      return debts.list().some(names) ? 'owed' : undefined
+    }
   }
 }

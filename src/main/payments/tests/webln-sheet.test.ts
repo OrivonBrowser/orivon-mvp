@@ -90,6 +90,7 @@ function setup (over: { preimage?: string | undefined, holdings?: bigint } = {})
       stillOn: () => true
     },
     ownAddress: async () => 'bc1qown',
+    pending: () => [],
     siteScore: async () => ({ level: 4 }),
     facilitatorName: (id) => id === 'builtin:boltz-swap' ? 'Boltz (built in)' : id,
     account: async () => 'Main account',

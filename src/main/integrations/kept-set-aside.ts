@@ -1,4 +1,4 @@
-// What the person's say to set aside the records this version of Orivon cannot read does beyond the file: it takes back what the records held, as a removal does
+// What the person's say to set aside the records this version of Orivon cannot read does beyond the files: it takes back what the records held, as a removal does
 // for an integration that goes, and lets go of what a site keeps only while it has an integration here. The Health view and a ticked Delete both run it. No
 // Electron: the stores come in, so it runs under plain vitest. See README.md.
 import type { Principal } from '../../broker/policy/principal.js'
@@ -10,10 +10,11 @@ import type { Release } from './remove-integration.js'
 /** The words a report carries for a set-aside, fixed because a report names no site. */
 export const KEPT_SET_ASIDE_NOTE = 'Records this version of Orivon cannot read were set aside, and a copy of the file that held them was kept'
 export const KEPT_SET_ASIDE_FAILED_NOTE = 'Records this version of Orivon cannot read could not be set aside, so they are kept as they were'
+export const KEPT_SET_ASIDE_HALF_NOTE = 'Rows this version of Orivon cannot read were set aside and a copy of the file that held them was kept, but the records of the other file could not be, so they are kept as they were'
 
 export interface KeptSetAsideDeps {
   /** The registry, read when it is asked: it is published after the shell exists. */
-  readonly integrations: () => Pick<IntegrationsService, 'setAsideKept'> | undefined
+  readonly integrations: () => Pick<IntegrationsService, 'setAsideKept' | 'holdsUnreadable' | 'blockedFiles'> | undefined
   /** Takes back the code grants of an integration's principal and what its code stored; throws when the disk refuses, and then nothing is set aside. */
   readonly forgetGrants: (principal: Principal) => void
   /** Ends what a site let the integration use of an Account, and takes from the Account file the records of it that this build cannot read, which a start would read as live. */
@@ -22,26 +23,34 @@ export interface KeptSetAsideDeps {
   readonly forgetChoice: (principal: Principal) => void
   /** The integration principals of the site that a store other than the records still has something for: its on-the-fly choices and what it let use an Account. */
   readonly principalsOf: (site: string) => readonly Principal[]
+  /** Every site that store has something recorded for, which a set-aside of records that name no site frees the integrations of. Absent, such a set-aside frees nothing. */
+  readonly tracedSites?: () => readonly string[]
   /** Lets go of what a site keeps only while it has an integration here, once none is left. Absent where the caller does that itself. */
   readonly release?: (origin: string) => Promise<Release>
   /** Writes the site down on the list of releases owed, for a start to ask again; false when it could not be. Used when a release is refused. */
   readonly oweRelease?: (origin: string) => boolean
+  /**
+   * Writes a site down as owed its release before the file is written, so a set-aside cut short before the release is finished by the next start. Asked of every site the set-aside
+   * frees. Returns what takes the entry back when nothing was set aside or the set-aside leaves the site held, or undefined when the site was on the list already or the entry could not be written.
+   */
+  readonly owe?: (origin: string) => (() => void) | undefined
 }
 
 export type SetAsideOutcome =
-  | { readonly ok: true, readonly records: number, readonly copy: string, readonly freed: number, readonly release?: Release, readonly leftover?: string }
-  | { readonly ok: false, readonly reason: 'private-session' | 'not-saved' | 'unknown-entry' | 'unavailable', readonly detail?: string }
+  | { readonly ok: true, readonly records: number, readonly copy: string, readonly copies: readonly string[], readonly freed: number, readonly release?: Release, readonly leftover?: string }
+  | { readonly ok: false, readonly reason: 'private-session' | 'not-saved' | 'unknown-entry' | 'unavailable' | 'list-unreadable', readonly detail?: string }
+  | { readonly ok: false, readonly reason: 'half-set-aside', readonly copy: string, readonly detail: string }
 
 /** The principals a set-aside frees: those its records name that nothing else holds, and for a record that names no principal, each the site has something for that nothing holds. */
-function principalsFreed (deps: Pick<KeptSetAsideDeps, 'principalsOf'>, freed: Freed): Principal[] {
-  const unnamed = freed.sites.flatMap((site) => deps.principalsOf(site).filter((principal) => parsePrincipal(principal)?.kind === 'integration' && !freed.stillHeld(principal)))
+function principalsFreed (deps: Pick<KeptSetAsideDeps, 'principalsOf' | 'tracedSites'>, freed: Freed): Principal[] {
+  const unnamed = (freed.everySite ? deps.tracedSites?.() ?? [] : freed.sites).flatMap((site) => deps.principalsOf(site).filter((principal) => parsePrincipal(principal)?.kind === 'integration' && !freed.stillHeld(principal)))
   return [...new Set([...freed.principals, ...unnamed])]
 }
 
-/** The sites a set-aside lets go of: the one it was asked for, and every other whose integration it freed. */
-function sitesFreed (origin: string, freed: Freed): string[] {
-  const sites = new Set([origin, ...freed.sites])
-  for (const principal of freed.principals) {
+/** The sites a set-aside lets go of: the one it was asked for (none, for records that name no site), and every other whose integration it freed. */
+function sitesFreed (origin: string | null, freed: Freed, going: readonly Principal[]): string[] {
+  const sites = new Set([...origin === null ? [] : [origin], ...freed.sites])
+  for (const principal of [...freed.principals, ...going]) {
     const parsed = parsePrincipal(principal)
     if (parsed?.kind === 'integration') sites.add(parsed.origin)
   }
@@ -76,20 +85,26 @@ async function releasedAll (deps: Pick<KeptSetAsideDeps, 'release' | 'oweRelease
 }
 
 /**
- * Sets aside the records of grants.json kept for the site `origin`, copying the file first, and takes back what each integration they freed held: its code
+ * Sets aside the records of grants.json and the rows of installed.json kept for the site `origin` (with `null`, those that name no site, which hold every integration of every site), copying each file first, and takes back what each integration they freed held: its code
  * grants before the file is written, its Account use and its on-the-fly choice in the same turn after, so the integration cannot run on the old grants or be
  * added back onto them. A disk that refuses before the write leaves the records and the Account use and choice as they were; the code grants already taken back
  * stay taken back, and the integration asks again once something can read its record. With `release`, the site is then let go of as it is after a removal; a
  * Delete passes none, since its own steps do that. A record that named another site frees that site's integration too, so each site it freed is let go of. The report
  * hears of the set-aside, and of a refusal.
  */
-export async function setAsideKept (deps: KeptSetAsideDeps, origin: string, options: { readonly release: boolean }): Promise<SetAsideOutcome> {
+export async function setAsideKept (deps: KeptSetAsideDeps, origin: string | null, options: { readonly release: boolean }): Promise<SetAsideOutcome> {
   const integrations = deps.integrations()
   if (integrations === undefined) return { ok: false, reason: 'unavailable' }
   let going: Principal[] = []
+  // Each site the set-aside lets go of is written down as owed its release before a file is written, and stays so only while the set-aside leaves it free.
+  const owed = new Map<string, () => void>()
   const done = integrations.setAsideKept(origin, {
     freeing: (freed) => {
       going = principalsFreed(deps, freed)
+      for (const site of sitesFreed(origin, freed, going)) {
+        const unowe = deps.owe?.(site)
+        if (unowe !== undefined) owed.set(site, unowe)
+      }
       for (const principal of going) deps.forgetGrants(principal)
     },
     freed: () => {
@@ -100,10 +115,18 @@ export async function setAsideKept (deps: KeptSetAsideDeps, origin: string, opti
     }
   })
   if (!done.ok) {
-    if (done.reason === 'not-saved') noteProblem({ area: 'integration', summary: KEPT_SET_ASIDE_FAILED_NOTE, code: 'grants-set-aside-failed', detail: `${origin}: ${done.detail ?? 'the file could not be copied or written'}` })
+    // Rows set aside that could not be put back leave the records of a site that has no row any more: the debt stays, and the finish the person presses for pays it.
+    if (done.reason === 'half-set-aside') {
+      noteProblem({ area: 'integration', summary: KEPT_SET_ASIDE_HALF_NOTE, code: 'grants-set-aside-half', detail: `${origin ?? 'no site'}: ${done.detail}; a copy of installed.json is kept as ${done.copy}` })
+      return done
+    }
+    for (const unowe of owed.values()) unowe()
+    if (done.reason === 'not-saved' || done.reason === 'list-unreadable') noteProblem({ area: 'integration', summary: KEPT_SET_ASIDE_FAILED_NOTE, code: 'grants-set-aside-failed', detail: `${origin ?? 'no site'}: ${done.detail ?? (done.reason === 'list-unreadable' ? 'a file of the registry cannot be used' : 'the file could not be copied or written')}` })
     return done
   }
-  noteProblem({ area: 'integration', summary: KEPT_SET_ASIDE_NOTE, code: 'grants-set-aside', detail: `${String(done.records)} record(s) kept for ${origin} set aside; ${String(going.length)} integration(s) freed; copy ${done.copy}` })
-  const release = options.release ? await releasedAll(deps, sitesFreed(origin, done.freed)) : undefined
-  return { ok: true, records: done.records, copy: done.copy, freed: going.length, ...(release === undefined ? {} : { release }), ...(done.leftover === undefined ? {} : { leftover: done.leftover }) }
+  // A site the set-aside leaves held by something this build cannot read owes nothing yet, and a start that finds the debt would release it once that is set aside by hand.
+  for (const [site, unowe] of owed) if (integrations.holdsUnreadable(site) || integrations.blockedFiles().length > 0) unowe()
+  noteProblem({ area: 'integration', summary: KEPT_SET_ASIDE_NOTE, code: 'grants-set-aside', detail: `${String(done.records)} record(s) kept for ${origin ?? 'no site'} set aside; ${String(going.length)} integration(s) freed; ${done.copies.length === 1 ? 'copy' : 'copies'} ${done.copies.join(', ')}` })
+  const release = options.release ? await releasedAll(deps, sitesFreed(origin, done.freed, going)) : undefined
+  return { ok: true, records: done.records, copy: done.copy, copies: done.copies, freed: going.length, ...(release === undefined ? {} : { release }), ...(done.leftover === undefined ? {} : { leftover: done.leftover }) }
 }

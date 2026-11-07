@@ -22,11 +22,14 @@
  * The element's own content is for a browser that does not know it; Orivon
  * does not draw it.
  *
- * The page sets none of the mark's look: colours, label and shape are the
- * browser's and the provider's, drawn in a root the page cannot reach. The
- * page can still hide, cover or distort the element through its ancestors,
- * and draw a look-alike; a real mark is the one a press of the person opens
- * a card for, at the toolbar's own mark.
+ * The page sets none of the mark's look: colours, label, shape, font, text
+ * fill, case and spacing are the browser's and the provider's, drawn in a root
+ * the page cannot reach, on a span whose inherited text properties the browser
+ * sets. The mark is as wide, as tall and as scrollable with the "!" as without
+ * it, so its size says nothing about the person's providers. The page can still
+ * hide, cover or distort the element through its ancestors, and draw a
+ * look-alike; a real mark is the one a press of the person opens a card for,
+ * at the toolbar's own mark.
  */
 export interface OrivonMarkAttributes {
   /**

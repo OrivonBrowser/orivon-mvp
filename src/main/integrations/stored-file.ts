@@ -1,7 +1,7 @@
 // A JSON file of the integrations stores, read as untrusted text: the person can edit it, a crash can cut it, a later
 // build can have written a newer version of it. A file that is there but cannot be used is copied beside itself, so
 // whatever the person could mend is not lost when the store writes the file again.
-import { accessSync, closeSync, constants, fsyncSync, lstatSync, openSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { accessSync, closeSync, constants, fsyncSync, linkSync, lstatSync, openSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { noteProblem } from '../diagnostics/problem-hook.js'
 
@@ -134,14 +134,18 @@ function parseFailure (error: unknown): string {
 const STAMP_SUFFIX = /^[0-9A-Za-z_-]*$/
 const NUMBER_SUFFIX = /^(?:-[0-9]+)?$/
 
-/**
- * The names in the folder of `path` that a copy of it made by `copyBeside` can have: `prefix`, then only what a stamp is made of, or, when `stamped` is false, nothing or a
- * number (a `.bak` or a `.corrupt-mine` the person made is no copy of ours). The one place the names are told, so what the copier counts and what is listed cannot differ.
- */
-function copyNamesBeside (path: string, prefix: string, stamped: boolean): string[] {
-  const suffix = stamped ? STAMP_SUFFIX : NUMBER_SUFFIX
-  return readdirSync(dirname(path)).filter((name) => name.startsWith(prefix) && suffix.test(name.slice(prefix.length)))
+/** Whether `name` is `prefix`, then only what a stamp is made of, or, when `stamped` is false, nothing or a number, then `ending` (a `.bak` or a `.corrupt-mine` the person made is no copy of ours). */
+function fitsCopyName (name: string, prefix: string, stamped: boolean, ending: string): boolean {
+  return name.startsWith(prefix) && name.length >= prefix.length + ending.length && name.endsWith(ending) && (stamped ? STAMP_SUFFIX : NUMBER_SUFFIX).test(name.slice(prefix.length, name.length - ending.length))
 }
+
+/** The names in the folder of `path` that a copy of it made by `copyBeside` can have. The one place the names are told, so what the copier counts and what is listed cannot differ. */
+export function copyNamesBeside (path: string, prefix: string, stamped: boolean, ending = ''): string[] {
+  return readdirSync(dirname(path)).filter((name) => fitsCopyName(name, prefix, stamped, ending))
+}
+
+/** What a copy is called while it is being written. It has a dot after the stamp, so no name of a copy is one (`fitsCopyName`): a crash leaves nothing that is counted or listed as a copy. */
+const PARTIAL = '.partial'
 
 const corruptPrefix = (path: string): string => `${basename(path)}.corrupt`
 
@@ -203,7 +207,8 @@ function mayHoldCopy (path: string, name: string, size: number): boolean {
   try {
     const info = lstatSync(join(dirname(path), name))
     const original = statSync(path)
-    return info.isFile() && !(info.ino === original.ino && info.dev === original.dev) && info.size === size
+    // A file system that numbers no file (FAT, exFAT, some network shares) reports 0 for all of them, which tells nothing: a link to the file cannot exist there.
+    return info.isFile() && !(info.ino !== 0 && info.ino === original.ino && info.dev === original.dev) && info.size === size
   } catch {
     return false
   }
@@ -241,24 +246,80 @@ export function noCopyCause (path: string): NoCopyCause | undefined {
   return names.some((name) => mayHoldCopy(path, name, size)) ? undefined : 'copies-used-up'
 }
 
-/** Writes `bytes` to a file at `copy` that does not exist yet, flushes it and its folder to the disk and reads it back; throws EEXIST when the name is taken, and leaves no copy that does not hold the bytes. */
+const stands = (path: string): boolean => {
+  try {
+    lstatSync(path)
+    return true
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Gives the file `from` the name `to`: a hard link, which refuses a name that stands, or, where the file system has none, a rename onto a name that was free a moment before.
+ * Another program that makes `to` in that moment loses its file to the rename, which Node has no way to refuse. Throws EEXIST when `to` stands.
+ */
+function nameFile (from: string, to: string): void {
+  try {
+    linkSync(from, to)
+    return
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'EEXIST') throw error
+  }
+  if (stands(to)) throw Object.assign(new Error('the name of the copy is taken'), { code: 'EEXIST' })
+  renameSync(from, to)
+}
+
+/**
+ * Writes `bytes` to a file at `copy` that does not exist yet: under a partial name, flushed and read back, then linked to `copy` and its folder flushed, so `copy` is never
+ * there with some of the bytes, whatever stops the write. Throws EEXIST when the name is taken, before anything is written, and leaves no copy that does not hold the bytes. A
+ * partial name that stands (an entry `removePartials` could not take away) is as much a taken name as the copy's own.
+ */
 export function writeCopy (copy: string, bytes: Buffer): void {
-  const fd = openSync(copy, 'wx', 0o600)
+  if (stands(copy)) throw Object.assign(new Error('the name of the copy is taken'), { code: 'EEXIST' })
+  const partial = `${copy}${PARTIAL}`
+  const fd = openSync(partial, 'wx', 0o600)
   try {
     writeFileSync(fd, bytes)
     fsyncSync(fd)
   } catch (error) {
     closeSync(fd)
-    rmSync(copy, { force: true })
+    rmSync(partial, { force: true })
     throw error
   }
   closeSync(fd)
-  // The copy is what lets a store start over bytes that are not JSON, so it counts only once it is read back.
-  if (!holdsBytes(copy, bytes)) {
-    rmSync(copy, { force: true })
-    throw new Error('the copy does not hold the bytes of the file')
+  try {
+    // The copy is what lets a store start over bytes that are not JSON, so it counts only once it is read back.
+    if (!holdsBytes(partial, bytes)) throw new Error('the copy does not hold the bytes of the file')
+    nameFile(partial, copy)
+  } catch (error) {
+    rmSync(partial, { force: true })
+    throw error
+  }
+  try {
+    rmSync(partial, { force: true })
+  } catch {
+    // The copy stands; a partial name that cannot be taken away is counted as no copy.
   }
   fsyncFolder(dirname(copy))
+}
+
+/** Takes away the partial copies an earlier stop left under the names `copyBeside` would use. */
+function removePartials (path: string, prefix: string, stamped: boolean, ending: string): void {
+  let present: string[]
+  try {
+    present = readdirSync(dirname(path))
+  } catch {
+    return
+  }
+  for (const name of present) {
+    if (!name.endsWith(PARTIAL) || !fitsCopyName(name.slice(0, -PARTIAL.length), prefix, stamped, ending)) continue
+    try {
+      rmSync(join(dirname(path), name), { force: true })
+    } catch {
+      // A partial that stays (a folder, a file that cannot be removed) is no copy, and the name it stands at is passed over; the others are still taken away.
+    }
+  }
 }
 
 /**
@@ -276,20 +337,23 @@ export function copyHolding (path: string, prefix: string, stamp: string): strin
 }
 
 /**
- * Keeps a copy of the file at `path` beside it, named `prefix` and `stamp`, and leaves the file where it is: the one copier of the stores. A file beside it that holds the
+ * Keeps a copy of the file at `path` beside it, named `prefix`, `stamp` and `ending`, and leaves the file where it is: the one copier of the stores. A file beside it that holds the
  * same bytes is the copy (an earlier start made it; `copyHolding`), a name that other bytes, a folder or a file that cannot be read stands at is passed over for a numbered
- * one, a copy is written to the disk with its folder and read back before it counts, and one that cannot be made throws. Returns the name of the copy.
+ * one (`<prefix><stamp>-<n><ending>`), a copy is written under a partial name, to the disk, read back and then given its name, with its folder flushed, so a stop in the middle leaves
+ * no copy, and one that cannot be made throws. A file past `maxBytes` (what the stores keep, when left out) is not copied. Returns the name of the copy.
  */
-export function copyBeside (path: string, prefix: string, stamp: string): string {
-  if (statSync(path).size > MAX_FILE_BYTES) throw new Error('the file is too large to copy')
+export function copyBeside (path: string, prefix: string, stamp: string, options: { readonly ending?: string, readonly maxBytes?: number } = {}): string {
+  const { ending = '', maxBytes = MAX_FILE_BYTES } = options
+  if (statSync(path).size > maxBytes) throw new Error('the file is too large to copy')
   const bytes = readFileSync(path)
   const folder = dirname(path)
-  const have = copyNamesBeside(path, prefix, stamp !== '')
+  const have = copyNamesBeside(path, prefix, stamp !== '', ending)
   const same = have.find((name) => isCopyHolding(path, name, bytes))
   if (same !== undefined) return same
   if (have.length >= MAX_COPIES) throw new Error('the copies beside it are used up')
+  removePartials(path, prefix, stamp !== '', ending)
   for (let n = 0; n < MAX_COPIES; n += 1) {
-    const name = n === 0 ? `${prefix}${stamp}` : `${prefix}${stamp}-${String(n)}`
+    const name = n === 0 ? `${prefix}${stamp}${ending}` : `${prefix}${stamp}-${String(n)}${ending}`
     try {
       writeCopy(join(folder, name), bytes)
       return name

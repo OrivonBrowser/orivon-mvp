@@ -134,22 +134,32 @@ function judge (state: LegState, receipt: EthReceipt, verified: boolean, testNet
   return { ...state, phase: 'done', delivered: state.expected.amount }
 }
 
-/** A leg the network will not carry: its nonce goes back to the ledger when it was the last one given out, so the next payment does not queue behind a gap. */
+/**
+ * A leg the network will not carry: its nonce goes back to the ledger when it was the last one given out, so the next payment does not queue behind a gap. A leg the
+ * person let go of ends its let-go with it, and the nonces of its leg signed before it (the allowance of a deposit) go back with its own, the highest first.
+ */
 function dropped (deps: EthereumDeps, state: LegState, why: string): LegState {
-  if (state.chainId !== undefined && state.nonce !== undefined) deps.nonces.release(keyOf(state.chainId, state.from), state.nonce)
+  if (state.chainId !== undefined && state.nonce !== undefined) {
+    const key = keyOf(state.chainId, state.from)
+    const spoken = deps.nonces.letGoNonces(state.txid)
+    if (spoken.length > 0) deps.nonces.unhold(key, state.nonce, state.txid)
+    for (const nonce of spoken.length > 0 ? [...spoken].sort((a, b) => b - a) : [state.nonce]) deps.nonces.release(key, nonce)
+  }
   return failed(state, why)
 }
 
 /**
  * Whether a leg the network refuses and does not list may be called dropped. One the person let go of its address waits behind a nonce that is missing and may be queued where
- * the servers Orivon asks do not see it, so it is dropped only when the chain's count is past its nonce and no receipt shows it: a nonce taken by another transaction.
+ * the servers Orivon asks do not see it, so it is followed while the chain's count is below the lowest nonce it may be mined at: another transaction is ahead of it. Once the count
+ * has reached that nonce it is first in line and the ordinary rule holds, with a last look at the network after the count and the receipt, since a block can come between the reads.
  */
 async function mayBeDropped (deps: EthereumDeps, state: LegState, signal: AbortSignal): Promise<boolean> {
   if (deps.nonces.holdOn(state.txid)?.letGo === undefined) return true
-  if (state.nonce === undefined) return false
+  const first = Math.min(...deps.nonces.letGoNonces(state.txid))
   const count = await deps.eth.transactionCount(state.from, signal).catch((): undefined => undefined)
-  if (count === undefined || count <= state.nonce) return false
-  return await deps.eth.receipt(state.txid, state.chainId ?? 0, signal).then((found) => found === null, () => false)
+  if (count === undefined || count < first) return false
+  const unseen = await deps.eth.receipt(state.txid, state.chainId ?? 0, signal).then((found) => found === null, () => false)
+  return unseen && await deps.eth.isKnown(state.txid, signal).then((known) => !known, () => false)
 }
 
 export async function advanceEthereum (deps: EthereumDeps, state: LegState, signal: AbortSignal): Promise<LegState> {

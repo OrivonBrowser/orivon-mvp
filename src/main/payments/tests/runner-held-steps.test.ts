@@ -164,6 +164,17 @@ describe('a transaction a leg sent ahead of its own that no block has shown', ()
     expect(made.runner.view().items).toEqual([])
     expect(letGone).toEqual([])
   })
+
+  it('holds nothing once the person let it go: only the memory of that stays on it, and the record is dismissed at once', async () => {
+    const { holds, letGone } = fakeHolds(new Map<string, HoldNote>([[PENDING.txid, { letGo: 5 }]]))
+    const made = runnerOf([fakeExecutor('fake', { start: (input) => { input.sent?.('allowance', PENDING); unavailable() } })], { holds })
+    made.runner.begin(planOf([legOf(true)]))
+    await made.runner.settled()
+    expect(made.runner.view().items[0]?.ifItStops).not.toContain('may not be in a block yet')
+    expect(made.runner.dismiss(made.runner.view().items[0]?.id ?? '')).toBe(true)
+    expect(made.runner.view().items).toEqual([])
+    expect(letGone).toEqual([])
+  })
 })
 
 describe('a payment stuck behind a transaction nothing is known at', () => {
