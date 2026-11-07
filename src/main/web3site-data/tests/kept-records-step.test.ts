@@ -16,7 +16,7 @@ describe('the step that sets aside the records this version cannot read', () => 
     const report = await deleteSiteData({ refusals: [], steps: [step] }, ORIGIN)
 
     expect(report).toMatchObject({ ok: false, failed: [] })
-    const [words] = (report as { later: string[] }).later
+    const [words] = report.ok ? [] : report.later ?? []
     expect(words).toContain('set aside the rows')
     expect(words).toContain('could not set aside the records')
     expect(words).toContain('Integrations, Health')
@@ -36,7 +36,7 @@ describe('the step that sets aside the records this version cannot read', () => 
     const report = await deleteSiteData({ refusals: [], steps: [step] }, ORIGIN)
 
     expect(report).toMatchObject({ ok: false, failed: [] })
-    const [words] = (report as { later: string[] }).later
+    const [words] = report.ok ? [] : report.later ?? []
     expect(words).toContain('Nothing was set aside')
     expect(words).toContain('integrations/builtins.json')
     expect(words).toContain('Integrations, Health says how')
