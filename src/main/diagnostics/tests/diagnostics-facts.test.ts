@@ -52,6 +52,16 @@ describe('buildDiagnostics', () => {
     expect(report.browser.aiAgent).toEqual({ switchOn: false, inUse: null, panelOpen: false, lastEnd: { by: 'switch-off', calls: 0, secondsAgo: 5 } })
   })
 
+  it('states how the built-in agent\'s tasks ended as counts, field by field, and nothing a reader knows beyond them', () => {
+    const counts = { done: 3, stopped: 1, paused: 0, stepLimit: 1, tokenLimit: 0, failed: 1, running: 0, steps: 14, tokens: 5200 }
+    const builtIn = { bundle: 'matched' as const, bundleHash: 'sha256:abc', conversations: 2, storageBytes: 900, tasks: { ...counts, lastQuestion: 'what is my balance?' } }
+    const report = buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, aiAgent: { ...FACTS.browser.aiAgent, builtIn } } })
+    expect(report.browser.aiAgent.builtIn?.tasks).toEqual(counts)
+    expect(Object.keys(report.browser.aiAgent.builtIn?.tasks ?? {})).toEqual(Object.keys(counts))
+    const none = buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, aiAgent: { ...FACTS.browser.aiAgent, builtIn: { ...builtIn, tasks: null } } } })
+    expect(none.browser.aiAgent.builtIn?.tasks).toBeNull()
+  })
+
   it('states how the log reads of each chain ended as six counts, and nothing else', () => {
     expect(diagnostics.browser.logReads).toEqual({ ethereum: { answered: 3, split: 0, tooWide: 1, tooSlow: 0, tooLarge: 0, failed: 0 }, gnosis: { answered: 4, split: 2, tooWide: 0, tooSlow: 1, tooLarge: 1, failed: 1 } })
     expect(Object.keys(diagnostics.browser.logReads)).toEqual(['ethereum', 'gnosis'])

@@ -15,6 +15,63 @@ export const MAX_TITLE_CHARS = 60
 export const MAX_OUTPUT_TOKENS = 2048
 
 const MESSAGE_OVERHEAD_BYTES = 32
+const TASK_OVERHEAD_BYTES = 64
+const STEP_OVERHEAD_BYTES = 32
+
+/** How a task stands: `running` and `paused` are open; every other state is how it ended. */
+export type TaskState = 'running' | 'paused' | 'done' | 'stopped' | 'step-limit' | 'token-limit' | 'failed'
+
+export const isOpen = (state: TaskState): boolean => state === 'running' || state === 'paused'
+
+/** Tasks a conversation keeps, newest; the oldest go first. */
+export const MAX_TASKS_KEPT = 12
+/** What a step keeps of the words the model or the person wrote in it. */
+export const MAX_STEP_TEXT_CHARS = 1000
+/** What a step keeps of what a tool answered, to show the person; the model reads more (untrusted.ts). */
+export const MAX_CALL_SUMMARY_CHARS = 300
+
+export interface StoredCall {
+  readonly id: string
+  readonly name: string
+  /** `pending` until the tool has answered. */
+  readonly outcome: 'pending' | 'ok' | 'error'
+  readonly summary: string
+}
+
+/** One entry of a task: a request to the model and the tool calls it asked for, or words the person added while the task ran. */
+export type StoredStep =
+  | { readonly kind: 'model', readonly text: string, readonly calls: readonly StoredCall[], readonly tokens: number }
+  | { readonly kind: 'steer', readonly text: string }
+
+export interface StoredTask {
+  readonly id: string
+  /** The index, among the conversation's messages, of the one that started the task. */
+  readonly after: number
+  readonly state: TaskState
+  readonly startedAt: number
+  /** Tokens its requests used, from the usage the model reported. */
+  readonly tokens: number
+  readonly steps: readonly StoredStep[]
+  /** The agent was closed, or the browser ended, while the task was open: it was never resumed. */
+  readonly interrupted?: true
+  /** The code of the error that ended a failed task. */
+  readonly error?: string
+}
+
+export interface TaskCounts {
+  readonly done: number
+  readonly stopped: number
+  readonly paused: number
+  readonly stepLimit: number
+  readonly tokenLimit: number
+  readonly failed: number
+  readonly running: number
+  /** Model steps and tokens, over every task kept. */
+  readonly steps: number
+  readonly tokens: number
+}
+
+export const NO_TASKS: TaskCounts = { done: 0, stopped: 0, paused: 0, stepLimit: 0, tokenLimit: 0, failed: 0, running: 0, steps: 0, tokens: 0 }
 
 export interface StoredMessage {
   readonly role: 'user' | 'assistant'
@@ -29,6 +86,7 @@ export interface StoredConversation {
   readonly createdAt: number
   readonly updatedAt: number
   readonly messages: readonly StoredMessage[]
+  readonly tasks?: readonly StoredTask[]
 }
 
 export interface ConversationSummary {
@@ -41,8 +99,39 @@ export interface ConversationSummary {
 const encoder = new TextEncoder()
 const bytesOf = (text: string): number => encoder.encode(text).length
 
+const stepBytes = (step: StoredStep): number => STEP_OVERHEAD_BYTES + bytesOf(step.text) + (step.kind === 'steer' ? 0 : step.calls.reduce((sum, call) => sum + bytesOf(call.id) + bytesOf(call.name) + bytesOf(call.summary) + STEP_OVERHEAD_BYTES, 0))
+const taskBytes = (task: StoredTask): number => TASK_OVERHEAD_BYTES + bytesOf(task.error ?? '') + task.steps.reduce((sum, step) => sum + stepBytes(step), 0)
+
 export function conversationBytes (conversation: StoredConversation): number {
-  return bytesOf(conversation.title) + conversation.messages.reduce((sum, message) => sum + bytesOf(message.text) + MESSAGE_OVERHEAD_BYTES, 0)
+  return bytesOf(conversation.title) +
+    conversation.messages.reduce((sum, message) => sum + bytesOf(message.text) + MESSAGE_OVERHEAD_BYTES, 0) +
+    (conversation.tasks ?? []).reduce((sum, task) => sum + taskBytes(task), 0)
+}
+
+/** How the tasks of `all` stand and how much they did. Counts only: what a task was asked or answered is never in it. */
+export function countTasks (all: readonly StoredConversation[]): TaskCounts {
+  const counts = { ...NO_TASKS }
+  for (const task of all.flatMap((conversation) => conversation.tasks ?? [])) {
+    switch (task.state) {
+      case 'done': counts.done += 1; break
+      case 'stopped': counts.stopped += 1; break
+      case 'paused': counts.paused += 1; break
+      case 'step-limit': counts.stepLimit += 1; break
+      case 'token-limit': counts.tokenLimit += 1; break
+      case 'failed': counts.failed += 1; break
+      case 'running': counts.running += 1; break
+    }
+    counts.steps += task.steps.filter((step) => step.kind === 'model').length
+    counts.tokens += task.tokens
+  }
+  return counts
+}
+
+/** The tasks a conversation keeps after `task` is added or replaces its own record: the newest `MAX_TASKS_KEPT`. */
+export function withTask (conversation: StoredConversation, task: StoredTask): StoredConversation {
+  const kept = conversation.tasks ?? []
+  const tasks = kept.some((each) => each.id === task.id) ? kept.map((each) => each.id === task.id ? task : each) : [...kept, task].slice(-MAX_TASKS_KEPT)
+  return { ...conversation, tasks }
 }
 
 export function summaryOf (conversation: StoredConversation): ConversationSummary {

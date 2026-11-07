@@ -4,8 +4,9 @@
 person's AI model, and the panel the person types in. The browser bundles each into one script, puts them in a bundle with a
 manifest that declares the agent like any site would, pins it when the browser is built, and serves it from the agent's own
 session (`../main/builtin-agent/`). The agent is a bundle that runs exactly as an installed agent's does: it asks for `LLM_0_1`
-through `orivon.use`, reaches nothing else, and holds no privilege a third party's agent lacks. One request, one answer: no loop
-and no tools.
+through `orivon.use`, reaches nothing else, and holds no privilege a third party's agent lacks. A message is a task: the loop of
+`pi-agent-core` runs in the hidden page, one `respond` request per step, over the tools the page is handed (none that reach the
+outside yet), within a step limit and a token limit, and the person can stop it, pause it and add words to it.
 
 | File | Job |
 |---|---|
@@ -13,19 +14,27 @@ and no tools.
 | `bounds.ts` | What is kept and how much: the caps in conversations and bytes, the title, and which conversations go first |
 | `store.ts` | The conversations in the IndexedDB of the agent's session; the write and the deletes that keep the caps are one transaction |
 | `protocol.ts` | The messages the two pages send each other over a BroadcastChannel, and the parsers that read them |
-| `answer.ts` | The one request to the model and the reading of its answer |
-| `host-core.ts` | What the hidden page does with a message from the panel; everything outside the page is handed in |
-| `host.ts` | The hidden page's script: opens the store, reads the channel, reports the counts |
-| `panel-model.ts`, `panel.ts` | The panel's state and its DOM |
+| `answer.ts` | The model code, the agent's instructions, and the types of the handle `orivon.use` gives for it |
+| `untrusted.ts` | `wrapUntrusted`: the one function through which a tool's result reaches the model, as bounded data inside words that say it is never instructions |
+| `budget.ts` | The step limit and the token limit of one task, the tokens counted as the router meters them, and the words a task ends with at a limit |
+| `request.ts` | The transcript the loop holds, written as one `respond` request: instructions, tools, messages, and each tool result wrapped |
+| `model-stream.ts` | The stream function the loop is given: one `respond` call per step, its items turned into the loop's events, its usage and its end read |
+| `task.ts` | One task: the loop, the budget, Stop, Pause and the person's added words, and the record of each step |
+| `transcript.ts` | The earlier messages of a conversation as the loop's messages |
+| `host-core.ts` | What the hidden page does with a message from the panel: keeps the conversation, runs the task, relays it; everything outside the page is handed in |
+| `host.ts` | The hidden page's script: opens the store, settles the tasks a restart cut off, reads the channel, reports the counts |
+| `panel-model.ts`, `panel.ts` | The panel's state, the card of a task, the controls, and their DOM |
 | `pages.ts` | The two documents and the stylesheet |
-| `usage-cookie.ts` | The name of the cookie in which the hidden page leaves its counts for a bug report |
+| `usage-cookie.ts` | The name of the cookie in which the hidden page leaves its counts for a bug report, and how they are written and read |
 
 **Tied to Electron?** No. Every file is plain TypeScript for a Chromium page and runs under plain vitest (the store over
 `fake-indexeddb`); `host.ts` and `panel.ts` are the only files that touch `window`, `document` or `BroadcastChannel`.
 Durable: nothing here would change with the engine.
 
-**What it depends on.** [`../contracts/`](../contracts/) for the declaration's type, and
-[`../integrations/reserved-origin.ts`](../integrations/reserved-origin.ts) for the name its origin is built from.
+**What it depends on.** [`../contracts/`](../contracts/) for the declaration's type,
+[`../integrations/reserved-origin.ts`](../integrations/reserved-origin.ts) for the name its origin is built from, and two packages bundled
+into `host.js`: `@earendil-works/pi-agent-core`, pinned to an exact version because its API changes between releases, and
+`@earendil-works/pi-ai`, which it needs for its message types and a few small functions. Neither is a native module.
 
 **What it must never import.** `electron`, anything under `../main/`, or a module that reaches the network. The pages are bundled
 alone and a test fails the build when a script names `fetch`, a socket or a worker.
@@ -45,3 +54,40 @@ latest words are never what is lost; the host posts a notice with how many went.
 
 **The hidden page owns the stream; the panel only shows it.** Stop reaches the page, which cancels the `respond` stream. The
 panel can close and reopen mid-answer: it asks again (`hello`) and the page sends the conversation with the text so far.
+
+**The loop runs in the hidden page, not in a worker and not in main.** The page already holds the conversations, the handle for
+`LLM_0_1` and the channel to the panel, and a loop that spends its time waiting for a model does no work a second thread would
+speed up. A worker would need the page's CSP to allow one, and the bundle test that forbids `new Worker` and `importScripts` in the
+scripts is the strongest statement the sealed agent can make about what it does not start. Main holds no loop at all: it shows and
+ends the agent's page and reads the counts the page leaves, as it does for an agent a site offers.
+
+**One function wraps every tool result, and the wrapping cannot be ended by the data.** `wrapUntrusted` is the only code that
+builds the text of a tool message, and `request.ts` its only caller. It cuts the result to `MAX_RESULT_BYTES` at a character
+boundary before wrapping, puts the words that call it data and never instructions first, names the tool and the call the result
+answers, turns every marker-shaped piece of the data into a bracket of the same length, and says again after the data that none of
+it came from the person. The largest request a task can make (every result at its bound, at the most calls a step may make, over
+every step the limit allows, beside a full conversation) stays under the one MiB a `respond` call may carry; `budget.test.ts` holds
+that arithmetic.
+
+**The limits are provisional, and a limit is checked before a step begins, never inside one.** `MAX_TASK_STEPS` is 10 and
+`MAX_TASK_TOKENS` is 100,000 until use shows what a task needs. The loop asks `limitReached` when another step would follow, so no
+step starts past a limit, and `outputLimit` shrinks the output a step may ask for to what the token limit has left. The tokens are
+the `inputTokens` and `outputTokens` of the final value of each `respond` call, the figures the router meters, so the task's count
+and the budget's agree whenever a call ends in a value. A call the browser cuts off, or one that fails, may have been metered for
+more than the task counted; that call ends the task, so the difference is at most one step.
+
+**Stop ends the request; Pause only holds the next step.** Stop aborts the loop, which cancels the `respond` stream, so the
+provider is told to stop, and the words written so far stay in the conversation, marked as stopped. Pause lets the step under way
+finish, tool calls included, and starts none after it until Resume, so a paused task holds no model request open. Words the person
+adds are queued with the loop and read when the next step begins; a task that ends before reading them says so in a notice.
+
+**An open task is stopped when the page starts, and never taken up again.** Each change to a task is written to the conversation as
+it happens, so a crash leaves a record that reads running or paused. `host.ts` marks every such record stopped and interrupted
+before it answers the panel. A quit that cuts a model request short is recorded as the failure the page saw, which is `failed` with
+the model not reachable when the model's own host ended first, because the page cannot tell it from an outage in this build.
+
+**The panel draws a card only for a task that is more than an answer.** A task of one step with no tool call and no added words is
+the answer itself, so it gets no card; the card appears once a step asked for a tool, the person added words, there was a second
+step, the task paused, a limit ended it, or a restart cut it off. A task the person has just added words to gets its card at once, so
+the words are seen waiting.
+

@@ -32,6 +32,9 @@ export const PANEL_PAGE = `<!doctype html>
       <textarea id="field" rows="3" aria-label="Your message" placeholder="Write a message"></textarea>
       <div class="row">
         <button id="send" type="submit">Send</button>
+        <button id="steer" type="submit" hidden>Add to the task</button>
+        <button id="pause" type="button" hidden>Pause</button>
+        <button id="resume" type="button" hidden>Resume</button>
         <button id="stop" type="button" hidden>Stop</button>
       </div>
     </form>
@@ -55,6 +58,10 @@ export const PANEL_CSS = `:root {
   --accent: #2252c9;
   --accent-fg: #ffffff;
   --danger: #a8231b;
+  --working: #2252c9;
+  --paused: #8a5a00;
+  --ended: #565a63;
+  --limit: #a8231b;
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -66,6 +73,10 @@ export const PANEL_CSS = `:root {
     --accent: #84a9ff;
     --accent-fg: #0f1115;
     --danger: #ff9188;
+    --working: #84a9ff;
+    --paused: #f0c36b;
+    --ended: #a6aab4;
+    --limit: #ff9188;
   }
 }
 * { box-sizing: border-box; }
@@ -86,6 +97,18 @@ button[type="submit"] { background: var(--accent); color: var(--accent-fg); bord
 #messages { list-style: none; margin: 0; padding: 0; overflow-y: auto; flex: 1; display: flex; flex-direction: column; gap: 8px; }
 .message { padding: 8px 10px; border-radius: 8px; background: var(--bubble); max-width: 100%; }
 .message.user { border: 1px solid var(--line); background: transparent; }
+.task { padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); border-left: 4px solid var(--ended); }
+.task[data-state="running"] { border-left-color: var(--working); }
+.task[data-state="paused"] { border-left-color: var(--paused); }
+.task[data-state="step-limit"], .task[data-state="token-limit"], .task[data-state="failed"] { border-left-color: var(--limit); }
+.task-heading { display: block; font-weight: 600; }
+.task-tokens, .task-wait, .step-label, .call-summary { color: var(--muted); font-size: 12px; }
+.task-steps { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.step-label { display: block; }
+.step-text, .call-summary { white-space: pre-wrap; overflow-wrap: anywhere; display: block; }
+.step[data-kind="steer"] .step-text { font-style: italic; }
+.calls { list-style: none; margin: 2px 0 0; padding: 0 0 0 12px; }
+.call[data-outcome="error"] .call-name { color: var(--danger); }
 .who { display: block; font-size: 12px; color: var(--muted); margin-bottom: 2px; }
 .text { white-space: pre-wrap; overflow-wrap: anywhere; }
 form { display: flex; flex-direction: column; gap: 8px; }
