@@ -238,10 +238,8 @@ const STUCK_WORDS = (missing: number): string => `Now: stuck. It cannot go on wi
 const PAID_TOO = (missing: number): string => `If any payment from this address takes number ${String(missing)}, this one will most likely be paid too, so paying this site again may pay twice.`
 const STUCK_STOPS = (missing: number): string => `If you dismiss it: the next payment from this address takes number ${String(missing)}, and Orivon goes on following this one. ${PAID_TOO(missing)}`
 
-/** What a payment that stopped for a transaction a site sent from its address says of it, and of what Let go does. */
+/** What a payment that stopped for a transaction a site sent from its address says of it and of what Let go does, and what the first press of Let go shows (the second does it). */
 const SITE_HOLD_WORDS = 'A transaction a site sent from this address was not in a block yet, so this payment did not begin. Let go stops waiting for it, and a payment from this address may then replace it, so the site\'s transaction may not be paid. Orivon keeps this wait in memory only: when it restarts, the wait ends the same way.'
-
-/** What the first press of Let go shows: the second does it. */
 const SITE_SURE_WORDS = 'Press Let go again to stop waiting for the site\'s transaction. A payment from this address may then replace it, and it may not be paid.'
 
 /** What dismissing a payment that holds its address risks, read between the two presses of Dismiss (`dismissRisk`): the second press does it. */
@@ -425,8 +423,7 @@ function itemOf (payment: StoredPayment, context: ViewContext, payments: readonl
   const refunding = current.state === 'refund-pending'
   const waitsForAddress = context.waiting?.has(payment.id) === true && current.state === 'awaiting-signature'
   // A payment that stopped for its address, or waits for it to be free, while a transaction of a site is what holds it can be let go of the wait.
-  const siteHold = siteHoldOf(payments, context.heldBy?.get(payment.id), context.holds)
-  const siteLetGo = siteHold !== undefined && (failedAt !== -1 ? current.stop === 'address-held' : reason === 'address-held')
+  const siteLetGo = siteHoldOf(payments, context.heldBy?.get(payment.id), context.holds) !== undefined && (failedAt !== -1 ? current.stop === 'address-held' : reason === 'address-held')
   const siteSure = siteLetGo && context.letGoArmed?.has(payment.id) === true
   // A leg that waits for the network fee asks for no signature of the person's now, and holds nothing on the tab it was paid on: it reads as waiting, as one held for its address does.
   const waitsForFee = reason === 'fee-not-covered' && current.state === 'awaiting-signature'
