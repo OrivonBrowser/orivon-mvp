@@ -274,8 +274,10 @@ beside its own name.
 **The Web3 mark.** Every row of every list of integrations, built-in or installed, wears the Web3 mark the Web3 Score providers earned the
 integration (`src/main/integrations/integration-marks.ts`): the graded mark of the level the first provider that judged it gave,
 in that provider's look of it, with the mark the evaluation names beside it and the red "!" when a provider warns; Web? while the
-providers are being asked and when none judged it. It stands between a row's name and how it is doing; in the Loading table, which
-says nothing of health, between the source's note and its mode; and on the card of an extension, after its name. A placeholder row
+providers are being asked and when none judged it; while the first provider in the person's order has yet to answer, the Web? of a
+row keeps the red "!" of a warning a later provider gave. It stands between a row's name and how it is doing; in the Loading table, which
+says nothing of health, between the source's note and its mode; and on the card of an extension and of an integration in the Health view,
+after its name. A placeholder row
 and a widget wear none, for neither is an integration's code; nor does a shared copy under Libraries, a file kept by its hash that
 is no row of the registry, so no provider is asked about it. The mark rides on each row `list` answers; the Loading table and the
 cards of the Extensions type read it from the rows the page holds (a card names its row, `parts.integration`), and the page draws it

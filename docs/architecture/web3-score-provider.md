@@ -549,15 +549,16 @@ What follows bounds this build of Orivon, not the standard.
   "!" when a provider warns. Web? is drawn while the providers are still being asked and when none judged the integration, and
   its tooltip says which. The tooltip and the accessible name of every mark name the level and the provider that gave it. The
   installed integration's site may have a score of its own; the page words it as the site's, in a chip apart from the mark, and
-  never as the integration's. The rows of the Loading table and the cards of the Extensions type count as rows; the shared
+  never as the integration's. The rows of the Loading table and the cards of the Extensions type and of the Health view count as rows; the shared
   copies under Libraries are files kept by their hash, not rows of the registry, and wear none. A question whose asker is an integration would draw the same mark the same way; no question in this build has one.
 - **Never waited for.** A list of integrations is drawn at once from what the providers last settled; a row with no settled
   verdict reads as still being asked, and the list is drawn again when an answer changes what it shows, so opening it never waits
   on a provider. At most four rows are asked at a time. Answers are kept for 10 minutes and a failure for 1, as for a site, and
   the last verdict a provider settled for an integration stays (the most recent 2048, more than a profile can hold rows) while it
   cannot be asked, until its next answer replaces it. While the first provider in the person's order has yet to answer for a row,
-  the row reads as still being asked even if a later provider has answered, since the first may yet warn or judge it otherwise;
-  once the first has answered, with a verdict, with no score or with no answer, a later provider's verdict is shown, named. An integration none of whose identifiers is well formed, a placeholder row and a widget are not asked about.
+  the row reads as still being asked, with no level, even if a later provider has answered, since the first may yet judge it otherwise;
+  a warning a later provider gave stays on it as the red "!", since the first can only add to the warnings, as for a page.
+  Once the first has answered, with a verdict, with no score or with no answer, a later provider's verdict is shown, named. An integration none of whose identifiers is well formed, a placeholder row and a widget are not asked about.
 - **A report says why a row has no verdict.** For each integration the bug report's technical details state whether a provider
   judged it, the level, which provider in the person's order gave the verdict shown (a place in the order, never a name), what the
   integration is filed under, when the answer came, and otherwise the reason: not answered yet, no score, no provider reached, no

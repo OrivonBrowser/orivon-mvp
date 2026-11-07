@@ -1,8 +1,8 @@
 // The mark an integration wears: what the Web3 Score providers say of it, drawn with the painter every surface shares. The
 // graded mark is Web3, Web2.5 or Web2 by the level the provider gave, in the provider's look when it has one; Web? when none
 // has judged it. A mark the provider added follows it. Both name the provider in their tooltip and accessible name. The rows
-// and the page of an integration in Settings, the Loading table, the cards of the Extensions type and the question panel draw it
-// from here.
+// and the page of an integration in Settings, the Loading table, the cards of the Extensions type and of the Health view and the
+// question panel draw it from here.
 import { integrationMarkWords, readIntegrationMark } from '../../../trust/integration-mark.js'
 import { h } from './dom.js'
 import { paintAddedMark } from './mark-look.js'

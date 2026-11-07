@@ -1,4 +1,4 @@
-// 'Health': a card for each integration that is not working, with what the person can do about it. An integration that
+// 'Health': a card for each integration that is not working, with the Web3 mark it wears in every list and what the person can do about it. An integration that
 // works has no card; with none, the page says everything is working. What a card offers is worked out in `model.ts`
 // (`healthCard`); this file only draws it. Above the cards, a site that records this version of Orivon cannot read are kept for says
 // what they hold and offers to set them aside, which main does after copying the file.
@@ -10,7 +10,7 @@ import type { HealthCard } from '../model.js'
 import { pathFor } from '../router.js'
 import type { BlockedFileInfo, KeptSite, PageContext, PageView, SetAsideInfo, Snapshot } from '../types.js'
 import { command } from './command.js'
-import { removeKey } from './row.js'
+import { markCell, removeKey } from './row.js'
 import { isArmed, press } from './two-press.js'
 
 const DOT_BY_STATUS = { working: 'ok', starting: 'idle', 'needs-setup': 'warn', 'needs-ok': 'warn', failing: 'danger', off: 'idle' } as const
@@ -72,6 +72,7 @@ function cardItem (card: HealthCard, ctx: PageContext): HTMLElement {
     h('div', { className: 'card-main' },
       h('div', { className: 'card-title' },
         h('span', { className: 'card-name', textContent: row.name }),
+        markCell(row),
         h('span', { className: 'muted card-type', textContent: origin === '' ? card.typeWords : `${card.typeWords} · ${origin}` })),
       stateLine(card),
       h('div', { className: 'card-actions' },
