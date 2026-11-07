@@ -2,7 +2,7 @@
 // site belongs in, their order, and the words a row, its tunnel and its stored files are told in.
 import { BUILTIN_ADDRESSES } from '../../../../protocols/builtin.js'
 import type { ThirdPartyTunnelView } from '../../../../main/permissions/site-info.js'
-import type { PublishedFolder } from '../../../../main/web3site-data/web3site-data-domain.js'
+import type { PublishedFolder, PublishedStatus } from '../../../../main/web3site-data/web3site-data-domain.js'
 import { installedTunnelLabel } from '../../shared/tunnel-words.js'
 import { shortVersion } from '../../shared/version-words.js'
 
@@ -74,6 +74,8 @@ export interface SiteDataStatus {
   readonly providedExtensions?: readonly ProvidedItem[]
   /** The libraries the site added: no item of their own, they go with the last of its integrations. The question names them, and the Delete releases only the ones it named. Absent from an older answer. */
   readonly libraries?: readonly LibraryItem[]
+  /** The folders the site published from this computer and what the pinning service holds of each. Absent when it published none, and from an older answer. */
+  readonly published?: PublishedStatus
 }
 
 /** A library the site added to the browser, as the Delete question names it. */

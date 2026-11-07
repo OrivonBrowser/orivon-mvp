@@ -2,7 +2,7 @@
 // the person has connected a pinning service, what that service holds of it. Text goes in as text: the reason of a failed pin is the service's own words.
 import { h } from '../../shared/dom.js'
 import { KEEP_ON_WORDS, publishedWords } from './web3sites-model.js'
-import type { SiteDataStatus } from '../../../../main/web3site-data/web3site-data-domain.js'
+import type { SiteDataStatus } from './web3sites-model.js'
 
 export function renderPublished (status: SiteDataStatus | undefined): HTMLElement | null {
   const published = status?.published
