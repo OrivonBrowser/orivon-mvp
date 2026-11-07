@@ -14,7 +14,7 @@ import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
 import { integrationPrincipal } from '../../broker/policy/principal.js'
 import { parseStandardCode } from '../../broker/policy/standard-code.js'
 import { DebouncedWriter } from '../storage/debounced-writer.js'
-import { ALL_SITES, ForgetOwed, STILL_OWED_WORDS, UNPAID_REFUSES_CHOICES, createChoicesOwed, noteUnpaid, unfinishedWords } from './choices-owed.js'
+import { ALL_SITES, ForgetOwed, ForgetStuck, STILL_OWED_WORDS, UNPAID_REFUSES_CHOICES, createChoicesOwed, noteUnpaid, unfinishedWords } from './choices-owed.js'
 import type { OwedWords } from './releases-owed.js'
 import { isRecord, isStoredFileBlocked, mustLeave, readStoredFile } from './stored-file.js'
 import type { Log } from './stored-file.js'
@@ -323,7 +323,7 @@ export function createOnTheFlyChoices (filePath: string | null, logTo: Log = (me
       refuseWhileBlocked(ALL_SITES)
       debts.clear()
       forgetEverySite()
-      if (debts.pending()) throw new Error(STILL_OWED_WORDS)
+      if (debts.pending()) throw new ForgetStuck(STILL_OWED_WORDS)
     },
     sites: () => {
       load()

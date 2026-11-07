@@ -18,6 +18,12 @@ export class ForgetOwed extends Error {
   readonly owed = true
 }
 
+/** Thrown by a clear of every site that finished its own work but left a forget this store owes unpaid, or a list it cannot read: every choice for a site they may name stays refused until a restart or the files are moved. */
+export class ForgetStuck extends Error {
+  /** What Clear data looks for in an error to name the failure by its cause. */
+  readonly stuck = true
+}
+
 /** What a payment did: the entries it made and took off the list, the ones it made that stay on it because the file of the list could not be written, and the ones that could not be made. */
 export interface Paid {
   readonly made: number

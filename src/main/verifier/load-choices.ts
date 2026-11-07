@@ -17,7 +17,7 @@ import type { TableSource } from '../../protocols/resolution/load-order.js'
 import { HELD_TRANSPORTS } from '../../protocols/resolution/walk.js'
 import type { HeldTransport } from '../../protocols/resolution/walk.js'
 import type { HostLoadChoice, LoadChoice } from '../../protocols/verifier-host/protocol.js'
-import { ALL_SITES, ForgetOwed, STILL_OWED_WORDS, UNPAID_REFUSES_CHOICES, createChoicesOwed, noteUnpaid, unfinishedWords } from '../integrations/choices-owed.js'
+import { ALL_SITES, ForgetOwed, ForgetStuck, STILL_OWED_WORDS, UNPAID_REFUSES_CHOICES, createChoicesOwed, noteUnpaid, unfinishedWords } from '../integrations/choices-owed.js'
 import type { ChoicesOwed } from '../integrations/choices-owed.js'
 import type { OwedWords } from '../integrations/releases-owed.js'
 import { NO_KEPT, keepsName, scanKept, writtenMembers } from '../integrations/kept-list.js'
@@ -334,7 +334,7 @@ export class LoadChoicesStore {
   /** Forgets everything remembered, for every site, whatever the file holds under it: what this build cannot read of a site goes with it. Members of the file that name no site stay. Throws when a forget stays owed or the list of them cannot be read: choices are then still refused. */
   forgetAll (): void {
     this.clearEverySite()
-    if (this.owed().pending()) throw new Error(STILL_OWED_WORDS)
+    if (this.owed().pending()) throw new ForgetStuck(STILL_OWED_WORDS)
   }
 
   private clearEverySite (): void {
