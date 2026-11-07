@@ -26,11 +26,11 @@ import type { PaymentEnd, PaymentSheet, PaymentSheetInput, PaymentSheetResult } 
 import { earlierPayments } from './earlier-payments.js'
 import type { EarlierPayments } from './earlier-payments.js'
 import type { PendingPayment } from './pending-payments.js'
+import { specOf } from './ask-payment-spec.js'
 import { planRoutes, rankPlanned, sameSheet } from './payment-plan.js'
 import type { PlanServices } from './payment-plan.js'
 import { feeShortWords, payingAddressWords, priceWords, routeView, ruleLine, stepWords, UNPRICED_LOG, unpricedWords } from './payment-routes.js'
 import { laterFeeRise } from './fee-recheck.js'
-import type { ProviderLook } from '../../trust/provider-look.js'
 import { ADDRESS_WAIT_NOW } from './payments-view.js'
 import type { RouteWords } from './payment-routes.js'
 import { confirmedPayment } from './runner.js'
@@ -246,36 +246,6 @@ type PayOutcome =
   | { readonly kind: 'reshow', readonly notice: string }
   | { readonly kind: 'closed' }
   | { readonly kind: 'started', readonly begun: Extract<BeginResult, { ok: true }>, readonly legs: readonly Leg[], readonly accept: OfferAccept }
-
-const lightningOnly = (offer: PayOffer): boolean => offer.amount.unit === 'BTC' && offer.accepts.length > 0 && offer.accepts.every((accept) => sameAsset(accept.asset, LIGHTNING))
-
-/** A BTC amount written as whole satoshis in groups of three: `0.00002100` is `2,100`. */
-function groupedSats (value: string): string {
-  const [whole = '0', fraction = ''] = value.split('.')
-  const sats = BigInt(whole) * 100_000_000n + BigInt(fraction.padEnd(8, '0').slice(0, 8))
-  return sats.toString().replace(/\B(?=(\d{3})+$)/g, ',')
-}
-
-/** The spec the sheet is asked with: who asks and for how much (read by the browser, not by the page), whether the page's files were checked, and the frame of the rows. */
-function specOf (origin: string, site: { readonly level: ScoreLevel | null, readonly provider?: string, readonly look?: ProviderLook }, offer: PayOffer, unprotected: boolean, frame: PaymentFrame): ConfirmSpec {
-  const amount = priceWords(offer.amount.value, offer.amount.unit)
-  const rows = [
-    { label: 'Amount', value: amount },
-    ...(offer.reference === undefined ? [] : [{ label: 'The page says', value: offer.reference, payload: true }]),
-    ...(offer.deadlineAt === undefined ? [] : [{ label: 'Pay by', value: new Date(offer.deadlineAt).toISOString(), payload: true }])
-  ]
-  return {
-    asker: { kind: 'site', origin, scoreLevel: site.level, ...(site.provider === undefined ? {} : { provider: site.provider }), ...(site.look === undefined ? {} : { look: site.look }) },
-    verb: lightningOnly(offer) ? `pay ${groupedSats(offer.amount.value)} sats (Lightning)` : `pay ${amount}`,
-    code: 'PAY_0_1',
-    facts: { headline: `Pay ${amount}`, rows, chips: [] },
-    operationScore: frame.operationScore,
-    risk: frame.risk,
-    body: frame.body,
-    confirmLabel: frame.confirmLabel,
-    ...(unprotected ? { unprotected: true as const } : {})
-  }
-}
 
 export function createPaymentSheet (deps: AskPaymentDeps): PaymentSheet {
   const log = deps.log ?? warn
