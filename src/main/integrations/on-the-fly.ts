@@ -101,6 +101,8 @@ export interface OnTheFly {
   forgetChoice: (principal: Principal) => void
   /** The integrations of a site the person chose to run on the fly, as the principals they run as. */
   principalsOf: (origin: string) => readonly Principal[]
+  /** Every site with a choice. */
+  sites: () => readonly string[]
   /** Forgets every choice and ends every host. */
   forgetAll: () => Promise<void>
   /** Ends every host and keeps the choices. */
@@ -452,6 +454,7 @@ export function createOnTheFly (deps: OnTheFlyDeps): OnTheFly {
     },
 
     principalsOf: (origin) => deps.choices.ofSite(origin).flatMap((each) => integrationPrincipal(origin, each.declarationId) ?? []),
+    sites: () => deps.choices.sites(),
 
     async forgetAll () {
       const failures: unknown[] = []

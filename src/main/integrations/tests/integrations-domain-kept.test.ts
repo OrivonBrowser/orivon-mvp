@@ -7,7 +7,7 @@ import { setProblemNoter } from '../../diagnostics/problem-hook.js'
 import type { NewProblem } from '../../diagnostics/problem-notes.js'
 import { createIntegrationsService } from '../integrations-service.js'
 import type { IntegrationsService } from '../integrations-service.js'
-import { KEPT_RECORDS_NOTE, numbered } from '../kept-words.js'
+import { KEPT_NO_SITE_NOTE, KEPT_RECORDS_NOTE, numbered } from '../kept-words.js'
 import type { PageList } from '../page-rows.js'
 import { builtIn, profile } from './support.js'
 
@@ -90,7 +90,7 @@ describe('the integrations domain: records this version cannot read', () => {
     const notSaved = integrationsDomain({ service, modules: [], setAside: async () => ({ ok: false, reason: 'not-saved' }) })
     expect(await notSaved.handle({ type: 'setAsideKept', origin: KEPT_ORIGIN }, caller)).toEqual({ ok: false, reason: 'not-saved' })
     const unusable = integrationsDomain({ service, modules: [], setAside: async () => ({ ok: false, reason: 'list-unreadable' }) })
-    expect(await unusable.handle({ type: 'setAsideKept', origin: KEPT_ORIGIN }, caller)).toEqual({ ok: false, reason: 'list-unreadable' })
+    expect(await unusable.handle({ type: 'setAsideKept', origin: KEPT_ORIGIN }, caller)).toMatchObject({ ok: false, reason: 'list-unreadable', detail: expect.stringContaining('start with a new list') })
     const half = integrationsDomain({ service, modules: [], setAside: async () => ({ ok: false, reason: 'half-set-aside', copy: 'installed.set-aside-9.json', detail: 'the disk refused' }) })
     expect(await half.handle({ type: 'setAsideKept', origin: KEPT_ORIGIN }, caller)).toEqual({ ok: false, reason: 'half-set-aside', detail: 'installed.set-aside-9.json' })
   })
@@ -131,5 +131,61 @@ describe('the integrations domain: records this version cannot read', () => {
     expect(await ask({ type: 'setAsideKept' })).toEqual({ ok: false, reason: 'invalid-request' })
     expect(await ask({ type: 'setAsideKept', origin: 7 })).toEqual({ ok: false, reason: 'invalid-request' })
     expect(readFileSync(join(userData, 'integrations', 'grants.json'), 'utf8')).toContain('future')
+  })
+
+  describe('the records and rows that name no site', () => {
+    const withNone = (privateSession = false): { userData: string, service: IntegrationsService } => {
+      const userData = profile()
+      mkdirSync(join(userData, 'integrations'), { recursive: true })
+      writeFileSync(join(userData, 'integrations', 'grants.json'), '{"version":1,"grants":[{ "type": "teleport", "note": "names nobody" }]}')
+      writeFileSync(join(userData, 'integrations', 'installed.json'), '{"version":1,"entries":[{ "type": "teleport", "note": "names nobody either" }]}')
+      return { userData, service: open(userData, privateSession) }
+    }
+
+    it('have a card of their own in the list, counting both files, and no site\'s card', async () => {
+      expect((await listOf(domainOver(open()))).keptNoSite).toBeUndefined()
+      const list = await listOf(domainOver(withNone().service))
+      expect(list.kept).toBeUndefined()
+      expect(list.keptNoSite).toMatchObject({ records: 2 })
+      expect(list.keptNoSite?.words).toContain('2 records that this version of Orivon cannot read are kept and name no site.')
+      expect(list.keptNoSite?.words).toContain('a copy of each of grants.json and installed.json is kept first')
+      expect(list.keptNoSite?.confirm).toContain('Press again to set them aside.')
+    })
+
+    it('are noted once in the report, in words that name no site', async () => {
+      const noted: NewProblem[] = []
+      setProblemNoter((problem) => { if (problem.code === 'grants-kept-no-site') noted.push(problem); return 'note' })
+      const ask = domainOver(withNone().service)
+      await listOf(ask)
+      await listOf(ask)
+      expect(noted).toHaveLength(1)
+      expect(noted[0]).toMatchObject({ area: 'integration', summary: KEPT_NO_SITE_NOTE })
+    })
+
+    it('are set aside on request, with a copy of each file, and the card goes', async () => {
+      const { userData, service } = withNone()
+      const ask = domainOver(service)
+      const reply = await ask({ type: 'setAsideNoSite' }) as { ok: true, copies: string[], records: number }
+      expect(reply).toMatchObject({ ok: true, records: 2 })
+      expect(reply.copies).toHaveLength(2)
+      expect(readFileSync(join(userData, 'integrations', 'grants.json'), 'utf8')).not.toContain('teleport')
+      expect((await listOf(ask)).keptNoSite).toBeUndefined()
+      expect(await ask({ type: 'setAsideNoSite' })).toEqual({ ok: false, reason: 'unknown-entry' })
+    })
+
+    it('are never set aside by naming a site, and the request that names none takes the shell\'s set-aside', async () => {
+      const { service } = withNone()
+      const asked: Array<string | null> = []
+      const domain = integrationsDomain({ service, modules: [], setAside: async (origin) => { asked.push(origin); return { ok: true, records: 2, copy: 'a', copies: ['a'], freed: 0 } } })
+      expect(await domain.handle({ type: 'setAsideKept', origin: '' }, caller)).toEqual({ ok: false, reason: 'invalid-request' })
+      expect(await domain.handle({ type: 'setAsideKept' }, caller)).toEqual({ ok: false, reason: 'invalid-request' })
+      expect(await domain.handle({ type: 'setAsideNoSite', origin: 'https://site.example' }, caller)).toMatchObject({ ok: true })
+      expect(asked).toEqual([null])
+    })
+
+    it('are refused in a private window', async () => {
+      const { service } = withNone(true)
+      expect(await domainOver(service)({ type: 'setAsideNoSite' })).toEqual({ ok: false, reason: 'private-session' })
+    })
   })
 })

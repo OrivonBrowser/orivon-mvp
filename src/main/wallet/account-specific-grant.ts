@@ -69,6 +69,8 @@ export interface AccountSpecificGrants {
   forgetPrincipal: (principal: string) => void
   /** The principals the records of the file that this build cannot read name for the site `origin`: they grant nothing, and a set-aside that frees the site's integrations takes them with the rest. */
   unreadPrincipalsOf: (origin: string) => readonly string[]
+  /** The sites those records name: the integrations of each have a trace in the file that nothing in this build reads. */
+  unreadSites: () => readonly string[]
   /** Delete: every grant of an integration of this origin, whatever its duration, except those of the principals `keeps` names (held by a record this build cannot read). How many. */
   forgetOrigin: (origin: string, keeps?: (principal: string) => boolean) => number
   /** Clear data: every grant, except those of the principals `keeps` names. How many. */
@@ -291,6 +293,11 @@ export function createAccountSpecificGrants (filePath: string | null, options: A
         const [principal, site] = partsOf(each.name)
         return site === origin ? [principal] : []
       })
+    },
+
+    unreadSites () {
+      load()
+      return [...new Set(layout.kept.flatMap((each) => each.record === undefined && each.name !== undefined ? [partsOf(each.name)[1]] : []))]
     },
 
     forgetOrigin (origin, keeps) {

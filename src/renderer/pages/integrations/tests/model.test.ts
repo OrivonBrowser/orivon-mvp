@@ -147,6 +147,7 @@ describe('records this version cannot read, in the Health view', () => {
     expect(setAsideRefusalWords('private-session')).toContain('normal window')
     expect(setAsideRefusalWords('list-unreadable')).toContain('Nothing was set aside')
     expect(setAsideRefusalWords('list-unreadable')).toContain('start with a new list')
+    expect(setAsideRefusalWords('list-unreadable', 'Orivon cannot use builtins.json.')).toBe('Nothing was set aside. Orivon cannot use builtins.json.')
     expect(setAsideRefusalWords('half-set-aside', 'installed.set-aside-9.json')).toContain('installed.set-aside-9.json')
     expect(setAsideRefusalWords('half-set-aside', 'installed.set-aside-9.json')).toContain('Press Set aside again')
     expect(setAsideRefusalWords('something else')).toBe(refusalWords('something else'))

@@ -20,6 +20,7 @@ export function keptSetAsideDeps (ctx: SubsystemContext): KeptSetAsideDeps {
       const named = [...accounts?.ofOrigin(site).map((grant) => grant.principal) ?? [], ...accounts?.unreadPrincipalsOf(site) ?? []]
       return [...ctx.onTheFly?.principalsOf(site) ?? [], ...named.filter((principal) => parsePrincipal(principal)?.kind === 'integration')]
     },
+    tracedSites: () => [...new Set([...ctx.onTheFly?.sites() ?? [], ...walletServices()?.accountSpecific.all().map((grant) => grant.origin) ?? [], ...walletServices()?.accountSpecific.unreadSites() ?? []])],
     owe: (origin) => ctx.integrationInstall?.oweBeforeSetAside(origin),
     release: async (origin) => await ctx.integrationInstall?.releaseIfLast(origin) ?? 'stays',
     oweRelease: (origin) => ctx.integrationInstall?.oweRelease?.(origin) ?? false

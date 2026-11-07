@@ -213,28 +213,28 @@ export class RegistryStore {
     return keptSitesOf(asGrants(this.#layout.unread))
   }
 
-  /** What each row that names the site `origin` names, one entry for each: the rows a set-aside for it takes. A row that names no site is none of them. */
-  keptNamingFor (origin: string): readonly KeptNaming[] {
+  /** What each row that names the site `origin` names, one entry for each: the rows a set-aside for it takes. A row that names no site is none of them; with `null` they are the only ones. */
+  keptNamingFor (origin: string | null): readonly KeptNaming[] {
     return this.#layout.unread.filter((kept) => namesSite(kept, origin)).map(({ origins, principals, unnamed }) => ({ origins, principals, unnamed }))
   }
 
   /** Whether something that is not kept for the site `besides` still holds `principal`: a row that names its site and not `besides`, a row that names no site, or a list this build cannot use. */
-  heldBesides (besides: string, principal: string): boolean {
-    return this.#blocked.has(INSTALLED_FILE) || this.#namesNoSite || heldBesidesIn(asGrants(this.#layout.unread), besides, principal)
+  heldBesides (besides: string | null, principal: string): boolean {
+    return this.#blocked.has(INSTALLED_FILE) || (besides !== null && this.#namesNoSite) || heldBesidesIn(asGrants(this.#layout.unread), besides, principal)
   }
 
   /** Whether a row that a set-aside for the site `origin` leaves alone holds it too: one past the cap, one that names no site, or a list this build cannot use. */
-  staysAfterSetAside (origin: string): boolean {
-    return this.#blocked.has(INSTALLED_FILE) || this.#layout.unread.some((kept) => !namesSite(kept, origin) && (kept.origins.length === 0 || kept.origins.includes(origin)))
+  staysAfterSetAside (origin: string | null): boolean {
+    return this.#blocked.has(INSTALLED_FILE) || this.#layout.unread.some((kept) => !namesSite(kept, origin) && (kept.origins.length === 0 || (origin !== null && kept.origins.includes(origin))))
   }
 
   /**
-   * Sets aside the rows kept for the site `origin`, on the person's say and by no other way: the file is copied to `installed.set-aside-<at>.json` beside it (forced to disk and read back),
+   * Sets aside the rows kept for the site `origin` (with `null`, the rows that name no site), on the person's say and by no other way: the file is copied to `installed.set-aside-<at>.json` beside it (forced to disk and read back),
    * `beforeWrite` runs, then the file is written from `installed` and the rows that stay. Throws `RegistryStoreError`, having changed nothing and left no copy, when the site has none,
    * in a private window, when a file cannot be used, when the copy fails, when `beforeWrite` throws and when the write fails. `undo` writes the bytes the file had back and takes the copy
    * away; when it cannot, it throws and the copy stays.
    */
-  setAsideKept (origin: string, at: number, installed: readonly IntegrationEntry[], beforeWrite?: () => void): { readonly rows: number, readonly copy: string, readonly undo: () => void } {
+  setAsideKept (origin: string | null, at: number, installed: readonly IntegrationEntry[], beforeWrite?: () => void): { readonly rows: number, readonly copy: string, readonly undo: () => void } {
     const going = this.#layout.unread.filter((kept) => namesSite(kept, origin))
     if (going.length === 0) throw new RegistryStoreError('no row this build cannot read is kept for that site')
     if (!this.#writable) throw new RegistryStoreError('a private window writes nothing')

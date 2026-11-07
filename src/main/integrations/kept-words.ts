@@ -79,6 +79,30 @@ export function keptSiteConfirm (site: KeptSiteAll): string {
   return `Press again to set ${THEM(many)} aside. ${copy} is kept first. It ends what the integrations ${THEY(many)} held were given (their grants, their use of an Account and the choice to run them for the site), and a newer version of Orivon will no longer find ${THEM(many)} in ${FILES(site, ' or ')}.${alsoWords(site)}`
 }
 
+/** The summary of the report note for records and rows this version cannot read that name no site: fixed words. */
+export const KEPT_NO_SITE_NOTE = 'Records this version of Orivon cannot read name no site, and hold every integration a site offers'
+
+/**
+ * What the Health view tells a person about the records of grants.json and the rows of installed.json that name no site, which no site's card lists: what they hold, and the way out.
+ * They could stand for any integration, so none that a site offers runs while they are kept. `stays` is whether something a set-aside leaves alone also holds every site.
+ */
+export function keptNoSiteWords (hold: Pick<KeptSiteAll, 'records' | 'rows'>, stays: boolean): string {
+  const many = hold.records !== 1
+  const count = `${String(hold.records)} ${many ? 'records' : 'record'}`
+  const holds = `${count} that this version of Orivon cannot read ${many ? 'are' : 'is'} kept and ${many ? 'name' : 'names'} no site. This version leaves ${THEM(many)} as written. ${many ? 'They' : 'It'} could stand for any integration, so no integration a site offers runs for the site while ${THEY(many)} ${many ? 'are' : 'is'} kept.`
+  const rows = hold.rows === 0 ? '' : ` ${hold.rows === hold.records ? (many ? 'They are rows' : 'It is a row') : `${String(hold.rows)} of them ${hold.rows === 1 ? 'is a row' : 'are rows'}`} of the list of integrations you installed, kept in installed.json.`
+  const rest = stays ? ` Something else this version cannot read also holds every site, and setting ${THEM(many)} aside does not take that.` : ''
+  const copy = keptFilesOf(hold).length > 1 ? 'a copy of each of grants.json and installed.json' : `a copy of ${FILES(hold, '')}`
+  return `${holds}${rows}${rest} If a newer version of Orivon wrote ${THEM(many)}, that version may read ${THEM(many)}. Otherwise set ${THEM(many)} aside: ${copy} is kept first.`
+}
+
+/** What the person is told once they press 'Set aside' on the card of what names no site and before the press that does it. */
+export function keptNoSiteConfirm (hold: Pick<KeptSiteAll, 'records' | 'rows'>): string {
+  const many = hold.records !== 1
+  const copy = keptFilesOf(hold).length > 1 ? 'A copy of each of grants.json and installed.json' : `A copy of ${FILES(hold, '')}`
+  return `Press again to set ${THEM(many)} aside. ${copy} is kept first. It ends what the integrations ${THEY(many)} held were given at every site (their grants, their use of an Account and the choice to run them for a site), so each site asks again, and a newer version of Orivon will no longer find ${THEM(many)} in ${FILES(hold, ' or ')}.`
+}
+
 /** The summary of a report note with a number after it, so that two sites, or two integrations, have a note each though a report names neither. */
 export const numbered = (summary: string, nth: number): string => `${summary} (${String(nth)})`
 
