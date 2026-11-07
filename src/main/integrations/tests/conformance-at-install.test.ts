@@ -178,7 +178,8 @@ describe('checkProvides', () => {
       const invokeFor = (_integration: Integration, code: string): ConformanceInvoke => async (fn, args) => { reached.push(`${code}.${fn}`); return await refusals(`0x${'11'.repeat(32)}`)(fn, args) }
       const result = await checkProvides(node(['ETH_NET_0_1_READONLY']), 'Node', depsOver({}, { registry: official, invokeFor }))
       expect(reached).toEqual(['ETH_NET_0_1_READONLY.getBalance', 'ETH_NET_0_1_READONLY.getLogs'])
-      expect(result).toEqual({ report: { passed: 2, answered: 0, ran: 2, skipped: 4, failed: [] } })
+      // The three vectors of the form of an amount are refused by the shape check before the node is asked, so the node is reached by two of the five.
+      expect(result).toEqual({ report: { passed: 5, answered: 0, ran: 5, skipped: 4, failed: [] } })
     })
 
     it('runs the send vector too for a node declared for the whole code', async () => {
@@ -186,13 +187,13 @@ describe('checkProvides', () => {
       const invokeFor = (): ConformanceInvoke => async (fn, args) => { reached.push(fn); return await refusals(undefined)(fn, args) }
       const result = await checkProvides(node(['ETH_NET_0_1']), 'Node', depsOver({}, { registry: official, invokeFor }))
       expect(reached).toEqual(['getBalance', 'getLogs', 'sendRawTransaction'])
-      expect(result).toMatchObject({ report: { passed: 3, ran: 3 } })
+      expect(result).toMatchObject({ report: { passed: 6, ran: 6 } })
     })
 
     it('refuses in the words of the code and the tests of its groups that failed', async () => {
       const invokeFor = (): ConformanceInvoke => async () => ({ made: 'up' })
       const result = await checkProvides(node(['ETH_NET_0_1_READONLY']), 'Node', depsOver({}, { registry: official, invokeFor }))
-      expect(result).toEqual({ refusal: { code: 'conformance-failed', words: 'Node did not pass the tests for ETH_NET_0_1_READONLY: 2 of 2 failed.' } })
+      expect(result).toEqual({ refusal: { code: 'conformance-failed', words: 'Node did not pass the tests for ETH_NET_0_1_READONLY: 2 of 5 failed.' } })
     })
 
     it('stops at the first code that fails and says which', async () => {
@@ -200,7 +201,7 @@ describe('checkProvides', () => {
       const invokeFor = (_integration: Integration, code: string): ConformanceInvoke => async (fn) => { reached.push(code); throw Object.assign(new Error(fn), { code: 'unavailable' }) }
       const result = await checkProvides(node(['ETH_NET_0_1_READONLY', 'BTC_NET_0_1_READONLY']), 'Node', depsOver({}, { registry: official, invokeFor }))
       expect(new Set(reached)).toEqual(new Set(['ETH_NET_0_1_READONLY']))
-      expect(result).toMatchObject({ refusal: { words: 'Node did not pass the tests for ETH_NET_0_1_READONLY: 2 of 2 failed.' } })
+      expect(result).toMatchObject({ refusal: { words: 'Node did not pass the tests for ETH_NET_0_1_READONLY: 2 of 5 failed.' } })
     })
   })
 })

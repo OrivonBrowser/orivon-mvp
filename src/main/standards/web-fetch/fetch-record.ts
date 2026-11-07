@@ -6,7 +6,7 @@ import { MAX_RECORDED_READS } from './limits.js'
 /** How a read ended: a fixed word, so a report can say it without saying anything the page or the caller wrote. */
 export type ReadOutcome =
   | 'read' | 'denied' | 'bad-address' | 'not-https' | 'credentials' | 'port' | 'not-public'
-  | 'inside' | 'connected-inside' | 'unobserved' | 'unresolved' | 'redirects' | 'bad-redirect' | 'unreachable' | 'timeout' | 'cancelled'
+  | 'inside' | 'connected-inside' | 'unobserved' | 'proxy' | 'unresolved' | 'redirects' | 'bad-redirect' | 'unreachable' | 'timeout' | 'cancelled'
 
 export interface RecordedRead {
   readonly at: number

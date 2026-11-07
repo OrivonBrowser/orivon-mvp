@@ -2,6 +2,7 @@
 // request that reaches them (the host asked for, the path and all the headers); a launch of the shell over the site of
 // test/apps/integrations/page-reader/ with its standard and its page installed; and the integration's read of a page as a spec sees it.
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { createServer as createProxyServer } from 'node:http'
 import { createServer } from 'node:https'
 import type { IncomingHttpHeaders, IncomingMessage, Server, ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -122,6 +123,42 @@ export async function startPageServer (): Promise<PageServer> {
     url: (host, path) => `https://${host}:${String(port)}${path}`,
     close: async () => { await new Promise<void>((resolve) => { server.close(() => { resolve() }); server.closeAllConnections() }) }
   }
+}
+
+/** A proxy on this computer that refuses everything and writes down what it was asked for: the target of a `CONNECT`, which is how an https page is asked for, or the address of a plain request. */
+export interface ProxyFixture {
+  readonly port: number
+  readonly seen: string[]
+  close: () => Promise<void>
+}
+
+export async function startProxy (): Promise<ProxyFixture> {
+  const seen: string[] = []
+  const server = createProxyServer((req, res) => { seen.push(req.url ?? ''); res.writeHead(502).end() })
+  server.on('connect', (req, socket) => { seen.push(req.url ?? ''); socket.end('HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\n\r\n') })
+  await new Promise<void>((resolve) => { server.listen(0, '127.0.0.1', resolve) })
+  return {
+    port: (server.address() as AddressInfo).port,
+    seen,
+    close: async () => { await new Promise<void>((resolve) => { server.close(() => { resolve() }); server.closeAllConnections() }) }
+  }
+}
+
+/** Points the default session at the proxy on `port` for every address, or back at none; resolves with the proxy the session then has for `url`. */
+export async function pointSessionAt (app: ElectronApplication, port: number | undefined, url: string): Promise<string> {
+  return await app.evaluate(async ({ session }, [proxyPort, address]) => {
+    await session.defaultSession.setProxy(proxyPort === undefined ? { mode: 'direct' } : { mode: 'fixed_servers', proxyRules: `http://127.0.0.1:${String(proxyPort)}` })
+    return await session.defaultSession.resolveProxy(address as string)
+  }, [port, url] as const)
+}
+
+/** Opens or closes the road through a proxy on this computer, as the constant that opens it does. */
+export async function openProxyRoad (app: ElectronApplication, open: boolean): Promise<void> {
+  await app.evaluate((_electron, state) => {
+    const hook = (globalThis as unknown as { __orivonDevWebFetch?: { openProxyRoad: (open: boolean) => void } }).__orivonDevWebFetch
+    if (hook === undefined) throw new Error('the page reader seam is not in this build (npm run test:e2e builds with ORIVON_ENABLE_DEV_GRANT=1)')
+    hook.openProxyRoad(state)
+  }, open)
 }
 
 /** What the integration reported of one read: the answer of `fetchText`, or the code of the error that ended the call. */
