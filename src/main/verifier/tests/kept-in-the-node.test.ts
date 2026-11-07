@@ -35,6 +35,8 @@ function setup (announcing = true) {
     publish: publish as never,
     announcing: () => announcing,
     nodeReady: () => true,
+    profileOf: () => undefined,
+    barredOf: () => false,
     keyed: () => store.keyedPrincipals,
     stats,
     changed

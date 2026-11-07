@@ -360,7 +360,7 @@ describe('provide: the person\'s yes', () => {
   it('announces nothing when the announce sheet is closed without an answer after Publish anyway on the scan sheet', async () => {
     const { announcer, state, sent } = setup()
     state.verdict = PUBLISH_ANYWAY
-    state.answer = { response: NOT_NOW, clicked: false }
+    state.answer = { response: PUBLISH }
     expect(await announcer.provide(callOf(), CID)).toEqual({ verdict: 'declined' })
     expect(sent).toEqual([])
   })

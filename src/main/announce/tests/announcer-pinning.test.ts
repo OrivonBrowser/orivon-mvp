@@ -26,6 +26,8 @@ interface Setup {
   readonly sent: IpfsPageOp[]
   readonly kept: Array<{ cid: string, origins: readonly string[] }>
   readonly released: string[]
+  /** Who each release was asked for. */
+  readonly releasedFor: Array<{ readonly caller: string, readonly origin: string | undefined, readonly sender: number | undefined }>
   readonly state: {
     host: string | undefined
     nameFails: boolean
@@ -52,6 +54,7 @@ function setup (host: string | null = HOST): Setup {
   const sent: IpfsPageOp[] = []
   const kept: Setup['kept'] = []
   const released: string[] = []
+  const releasedFor: Setup['releasedFor'] = []
   const state: Setup['state'] = { host: host ?? undefined, nameFails: false, verdict: CLEAN, answer: { response: PUBLISH, clicked: true }, announced: [], origins: [ORIGIN], pins: [CID, OTHER], nodeFailure: undefined, keepOutcome: 'asked', releaseOutcome: 'released', readings: new Map(), statesFail: false, asked: 0, whileAsking: undefined }
   const stats = new AnnounceStats(() => {}, () => true)
   const pinning: PinningSide = {
@@ -63,8 +66,9 @@ function setup (host: string | null = HOST): Setup {
       kept.push({ cid, origins })
       return state.keepOutcome
     },
-    release: async (cid) => {
+    release: async (cid, who) => {
       released.push(cid)
+      releasedFor.push(who)
       return state.releaseOutcome
     },
     states: async (cids) => {
@@ -111,7 +115,7 @@ function setup (host: string | null = HOST): Setup {
     stats,
     pinning
   })
-  return { announcer, asked, sent, kept, released, state }
+  return { announcer, asked, sent, kept, released, releasedFor, state }
 }
 
 const callOf = (): AnnounceCall => ({ caller: SITE, origin: SITE.slice(5), sender: 7, ms: 60_000, signal: new AbortController().signal })
@@ -272,6 +276,14 @@ describe('unprovide: the service lets go of what this computer stopped announcin
     await announcer.provide(callOf(), CID)
     expect(await announcer.unprovide(callOf(), CID)).toBe(true)
     await vi.waitFor(() => { expect(released).toEqual([CID]) })
+  })
+
+  it('asks the service in the name of the caller, its origin and its tab, so a folder another caller still keeps can be spared', async () => {
+    const { announcer, releasedFor } = setup()
+    await announcer.provide(callOf(), CID)
+    await announcer.unprovide(callOf(), CID)
+    await vi.waitFor(() => { expect(releasedFor).toHaveLength(1) })
+    expect(releasedFor[0]).toMatchObject({ caller: SITE, origin: SITE.slice(5), sender: 7 })
   })
 
   it('asks the service nothing for a folder that was not announced, or a content id the caller never kept', async () => {

@@ -23,6 +23,8 @@ import type { ForgetNotices, PublishingInputs } from '../announce/install-announ
 import { installPinning } from '../pinning/install-pinning.js'
 import { setServiceRelease } from '../pinning/release-hook.js'
 import { stillHeldWords } from '../pinning/pinning-service.js'
+import type { KeptByOthers } from '../pinning/pinning-service.js'
+import type { PinningSide, Withdrawer } from '../announce/pin-after-announce.js'
 import { publishPinning } from '../registry-pinning.js'
 import { installSwarmPublisher } from '../swarm-publish/install-publisher.js'
 import { installPublishGate } from '../publish-scan/check-before-publish.js'
@@ -72,6 +74,8 @@ export interface InstallStandardsInputs {
   readonly publishing?: Omit<PublishingInputs, 'folder' | 'privateSession' | 'relaySet' | 'log'>
   /** How many times a partition of a principal has been retired, which a Delete of its site does: what the person said yes to before that is asked again. */
   readonly retirementsOf?: (principal: string) => number
+  /** For a caller that stopped announcing a folder: which folders another caller still keeps or announces, so the pinning service keeps the copy they rely on. Without it no copy is let go of when a page stops announcing. */
+  readonly keptByOthersOf?: (who: Withdrawer) => KeptByOthers
   /** Told when a Delete removed announces or lasting addresses and when cached data was cleared. */
   readonly forgets?: ForgetNotices
   /** What Delete did to announces and lasting addresses so far, in counts for the report. */
@@ -89,7 +93,7 @@ function cryptoCodesOn (ctx: SubsystemContext, browserOnly: (code: string) => bo
 }
 
 /** Adds the providers the browser ships, rates them, and publishes `ctx.websiteScore` as a call of `WEB3_SCORE_0_1`. Throws when the standards have not started. Answers what keeps the IPFS node running while something is published, when it was given the means: its caller resumes it once the settings are read. */
-export function installStandards (ctx: SubsystemContext, { websiteScore, connectionScores, verifier, nodes, models, profileFolder, previews, publishRelaySet = () => false, announcing, publishing, retirementsOf, forgets, deletes, now = Date.now }: InstallStandardsInputs): PublishingHold | undefined {
+export function installStandards (ctx: SubsystemContext, { websiteScore, connectionScores, verifier, nodes, models, profileFolder, previews, publishRelaySet = () => false, announcing, publishing, retirementsOf, keptByOthersOf, forgets, deletes, now = Date.now }: InstallStandardsInputs): PublishingHold | undefined {
   const standards = ctx.standards
   if (standards === undefined) throw new Error('the standards have not started')
   const logReads = createLogReadCounts()
@@ -111,8 +115,10 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, connect
   const hold = publishing === undefined ? undefined : installPublishingHold({ ...publishing, folder: profileFolder, privateSession: ctx.privateSession, relaySet: publishRelaySet })
   const pinning = installPinning({ folder: profileFolder, isPrivate: ctx.privateSession })
   publishPinning(ctx, pinning)
-  setServiceRelease(async (cids) => stillHeldWords(await pinning.service.releaseMany(cids)))
-  const announcer = installAnnouncer({ verifier, previews, relaySet: publishRelaySet, pinning: pinning.service, ...(announcing !== undefined && { announcing }), ...(retirementsOf !== undefined && { retirementsOf }), ...(hold !== undefined && { publishing: hold }), ...(forgets !== undefined && { forgets }), ...(deletes !== undefined && { deletes }) })
+  setServiceRelease(async (cids, others) => stillHeldWords(await pinning.service.releaseMany(cids, undefined, others)))
+  // Without a way to ask which other sites keep a folder, none is let go of at the service.
+  const announcerPinning: PinningSide = { name: pinning.service.name, keep: pinning.service.keep, states: pinning.service.states, release: async (cid, who, signal) => await pinning.service.release(cid, signal, keptByOthersOf?.(who) ?? (async () => undefined)) }
+  const announcer = installAnnouncer({ verifier, previews, relaySet: publishRelaySet, pinning: announcerPinning, ...(announcing !== undefined && { announcing }), ...(retirementsOf !== undefined && { retirementsOf }), ...(hold !== undefined && { publishing: hold }), ...(forgets !== undefined && { forgets }), ...(deletes !== undefined && { deletes }) })
   // The keys of the feeds a site publishes under are sealed in the profile folder: without one there is nothing to seal them in, and nothing is published.
   const swarmPublishing = profileFolder === undefined ? undefined : installSwarmPublisher({ verifier, yes: announcer.yes, previews, ...(retirementsOf !== undefined && { retirementsOf }), folder: profileFolder, privateSession: ctx.privateSession })
   for (const provider of [createWeb3ScoreProvider(websiteScore, env), createEthNetProvider(verifier, env), createGnosisNetProvider(verifier, env), createEnsNamesProvider(verifier, env), createIpfsProvider(verifier, env), createSwarmProvider(verifier, env)]) {

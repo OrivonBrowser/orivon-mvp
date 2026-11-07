@@ -7331,3 +7331,39 @@ PT-S11-20-4  The publish sheet names the service, and a yes given before it was 
   Evidence:  The sheet at steps 3 and 5 and the dashboard after each step
   Status:    open
 ````
+### S11-20b Two sites that published one folder share one copy at the pinning service, the announce sheet follows Publish anyway, and the Settings rail draws every entry
+
+````
+PT-S11-20b-1  Two sites that published the same folder leave one copy at a real pinning service, which stays until the last of them is deleted
+  Added:     2026-11-07, S11-20b, branch wip/int-S11-20b
+  Check:     That a folder two sites published (one content id) is one pin at the real service, that deleting one site or stopping its announce leaves the pin, that deleting the other removes it, and that the report counts the folder left for another by number
+  Why here:  The e2e spec uses a fixture service that deletes what it is told to. Only a real service shows whether a second ask for a content id it already holds is one pin or two, what a delete of that pin does to the copy the other site relies on, and what its dashboard lists
+  Setup:     The session of PT-S11-20-1 on any system, with a second Web3site that holds the publish group and keeps the same folder (the same files), so both sites hold one content id
+  Steps:     1. Publish the folder from the first site and wait until it is kept, then publish it from the second and answer Publish. 2. Read the dashboard. 3. Stop the first site's announce. 4. Read the dashboard and the report. 5. Delete the first site in Settings under Web3sites. 6. Read the dashboard. 7. Delete the second site. 8. Read the dashboard and the report
+  Expected:  Step 2: one pin for the folder, not two. Steps 4 and 6: the pin is still there; the report counts one folder left for another after each of steps 3 and 5, with no content id. Step 8: the pin is gone, and the report counts the removal
+  Failure:   A second pin at step 2: the second site asked the service again for what it holds. A pin gone after step 3 or 5: the first site let go of the copy the second relies on. A pin left after step 7: the last site did not ask for it to go, and the person keeps paying for a site that no longer exists
+  Evidence:  The dashboard after each step and the report's releases line after steps 4, 6 and 8, on one system
+  Status:    open
+
+PT-S11-20b-2  The announce sheet follows Publish anyway on the check's sheet, with and without a pinning service, and Not now on it announces nothing
+  Added:     2026-11-07, S11-20b, branch wip/int-S11-20b
+  Check:     That a folder with a finding is announced only after the person has pressed Publish on the announce sheet that comes after the check's sheet, that Not now there leaves it unannounced and the next call asks both again as far as the check's answer is kept, and that the second sheet says what the announce does
+  Why here:  The e2e spec reads the sheets in a test window. Only a person reading both in turn on screen can say whether the second reads as a new question and not as a repeat, and whether they would know from it what is sent to the relay
+  Setup:     The session of PT-S11-19b-1 on any system, a folder with a file the check blocks (a sample secret of a known shape), once with no pinning service connected and once with one
+  Steps:     1. Call provide for the folder, press Publish anyway on the check's sheet (twice, as it asks), and read the sheet that follows. 2. Answer Not now, and ask the second computer for the content id. 3. Call provide again, press Publish on the announce sheet, and ask the second computer again. 4. Connect a pinning service, delete the site, add it again, and repeat steps 1 and 3
+  Expected:  Step 1: a second sheet, titled Publish this site?, that names the relay, says the announce cannot be taken back and, in step 4, names the service and says you pay it. Step 2: the call returns declined and the second computer finds nothing. Step 3: only the announce sheet, as the check's answer is kept, and the second computer finds the folder. Step 4: both sheets again, in that order
+  Failure:   No second sheet after Publish anyway: the check's sheet was taken for the yes to a network it never named. A second computer that finds the folder after step 2: Not now did not stop the announce
+  Evidence:  Both sheets at each step in light and dark, the second computer's answer after steps 2 and 3, and the report's sheet counts
+  Status:    open
+
+PT-S11-20b-3  The Settings rail draws an icon beside Swarm storage and Pinning service, and a kept Swarm node is announced once
+  Added:     2026-11-07, S11-20b, branch wip/int-S11-20b
+  Check:     That every entry of the Settings sidebar has an icon that reads as what it holds, that the two new ones are told apart from their neighbours at a glance, and that the Swarm node row says its node answered once and not twice
+  Why here:  The unit test lists the entries and the e2e test counts the sentences. Only a person looking at the sidebar can say whether the stack of data reads as storage and the pin as a kept copy, in light and dark and at the larger text sizes of their own display
+  Setup:     A test build on any system, any profile; a Swarm node of yours as in PT-S11-21g-1
+  Steps:     1. Open Settings and look down the sidebar, in light and in dark. 2. Raise the system text size to the largest and look again. 3. Open Swarm storage, type your node's address, press Check and keep, and read the row
+  Expected:  Step 1 and 2: Swarm storage and Pinning service each have an icon of the size and weight of the others, and no label is cut. Step 3: "Your node answered as a Swarm node." appears once, above the address, and nothing repeats it under the buttons
+  Failure:   An entry with no icon, or an icon that reads as another entry's. The sentence twice
+  Evidence:  The sidebar in light and dark at both sizes and the Swarm node row after step 3, on one system
+  Status:    open
+````
