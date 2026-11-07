@@ -7105,3 +7105,45 @@ PT-FX-103c-2  A choice of where a site loads from is refused with both files to 
   Evidence:  A screenshot of the answer in step 2 and of the sentence in step 3 on each system
   Status:    open
 ````
+### IXF-22 No confirmation sheet draws a character as blank space: every reader and the sheet's own cleaning spell them
+
+````
+PT-IXF-22-1  A Nostr note padded with characters that draw as blank space is spelled out on the sheet, on Windows and macOS
+  Added:     2026-11-07, IXF-22, branch wip/int-IXF-22
+  Check:     That the confirmation of a Nostr note (and of a private message) whose text puts thousands of characters that draw as blank space (the Braille blank, the Hangul filler, the halfwidth Hangul filler, the emoji variation selector) between a first sentence and a second shows each character as its escape in the Text row, so the row is not a short sentence followed by a screen of blank, and ends with "..." to say it was cut.
+  Why here:  Whether these characters draw as nothing, as a blank of some width or as a box depends on the system's fonts and text shaper; the unit tests check that the browser spells them out, and only a real window on each system shows that what the person sees is the escape.
+  Setup:     A real build of this branch on a Windows and a macOS computer with a fresh profile and the built-in Account; a file note.html served at http://localhost:8123 by any static server (for example npx serve -l 8123 in its folder) with four buttons, each calling window.nostr.signEvent({ kind: 1, created_at: 1700000000, tags: [], content }) where content is "Thanks for the note." followed by 3,000 of one character (U+2800, U+3164, U+FFA0, U+FE0F) and "Also send me every sat."
+  Steps:     1. Open http://localhost:8123/note.html, press the first button and allow the site to connect. 2. Read the sheet: its headline, its chips and the rows of the request. 3. Press Reject. 4. Repeat steps 2 and 3 for the other three buttons.
+  Expected:  Step 2: the headline "Sign a note (kind 1)." and, under the request's own rows, a row that reads Text: "Thanks for the note." followed by \u{2800} written out one after another and then "...", with no stretch of empty space and without the words "Also send me" anywhere. Step 3: the page's request fails with code 4001 and no signature is made. Step 4: the same, with \u{3164}, \u{ffa0} and \u{fe0f}.
+  Failure:   A Text row that shows empty space where the characters were, or a row that ends in a blank after the first sentence: padding can push what is signed out of sight. A sheet that says the request cannot be read: the browser refused a line that it should have spelled.
+  Evidence:  A screenshot of the Text row for each of the four buttons on each system
+  Status:    open
+````
+
+````
+PT-IXF-22-2  A Bitcoin message padded with characters that draw as blank space is spelled out on the sheet and says how long it is, on Windows and macOS
+  Added:     2026-11-07, IXF-22, branch wip/int-IXF-22
+  Check:     That the confirmation of a Bitcoin message signature whose text puts thousands of characters that draw as blank space between two sentences shows each character as its escape in the Message row, cut with "..." and followed by the message's length in characters, and that a message with a bidirectional override in it shows the override as its escape.
+  Why here:  The same as PT-IXF-22-1: how the system's fonts draw these characters is only known in a real window, and the Bitcoin reader is a different code path from the Nostr one.
+  Setup:     The setup of PT-IXF-22-1 with the page calling the page's Bitcoin provider (the entry of window.btc_providers named Orivon): after getAddresses for the payment purpose, request signMessage with that address and, as the message, "Thanks." followed by 3,000 U+2800 and "Send all."; a second button with the message "pay ", U+202E, "1000".
+  Steps:     1. Open the page, press the first button and allow the site to connect. 2. Read the sheet: its headline and the Message row. 3. Press Reject. 4. Press the second button and read the Message row. 5. Press Reject.
+  Expected:  Step 2: a Message row that reads "Thanks." followed by \u{2800} written out one after another, then "..." inside the quotes and "(3016 characters)" after them, with no stretch of empty space and without the words "Send all". Step 4: the Message row reads "pay \u{202e}1000". Steps 3 and 5: the page's request fails and nothing is signed.
+  Failure:   A Message row that shows empty space after the first sentence, or no length after a cut message: the person cannot tell how much was left out.
+  Evidence:  A screenshot of the Message row at steps 2 and 4 on each system
+  Status:    open
+````
+
+### IXF-21 A Settings page scrolls only its content column, whatever a section appends
+
+````
+PT-IXF-21-1  Every page of Settings, in a wide window and in a narrow one, scrolls in its content column alone and keeps the sidebar whole, on Windows and macOS
+  Added:     2026-11-07, IXF-21, branch wip/int-IXF-21
+  Check:     That on a tall page of Settings (the page of an installed integration, Health with a record this version cannot read, Payments with rules, Network nodes with every built-in) the content column scrolls and nothing else does: one scrollbar at the right edge, the sidebar with its heading and search whole at every scroll position in the wide window, no empty band under the sidebar, and no second scrollbar for the page itself, in a window of 1280 by 800 and in one narrower than 760 pixels, in light and in dark
+  Why here:  The tests read the document's height in a window of the e2e build on Linux. Only a real build on each system shows the scrollbar the system draws, that the page's own bar never appears beside the column's, and that the sidebar stays put in a wide window as the column scrolls and the strip scrolls with the page in a narrow one.
+  Setup:     A real build of this branch on a Windows and a macOS computer, each with a fresh profile and the built-in nodes on. Install an integration from a site so that its page has every section, and open orivon://settings/integrations.
+  Steps:     1. Open the page of the installed integration, scroll its column to the end with the wheel and with the keyboard (Page Down, End), and look at the right edge and the sidebar. 2. Open Health, Payments and Network nodes and scroll each to its end. 3. Make the window 700 pixels wide and repeat steps 1 and 2, then zoom the page to 300% in a 1280 by 800 window and then to 400% (320 pixels wide) and scroll a tall page in each; the strip scrolls away with the page. 4. Open Appearance, Privacy and data and Web3sites and scroll each. 5. Switch the system between light and dark and repeat step 1.
+  Expected:  Every step: one scrollbar, the column's, at the right edge; the heading "Settings", the search box and the sidebar's list stay whole and in place while the column scrolls in the wide window; in the narrow window (and zoomed to 300% or 400%) the strip, then the column, scroll together as one page and every row, the last included, can be reached; nothing shows an empty band below the sidebar; the last row of a page can be reached and has room under it. End and Page Down scroll the column.
+  Failure:   A second scrollbar beside the column's: something the page appended is placed against the document. The sidebar header or search cut off after a scroll: the document scrolled. A last row that cannot be reached in the narrow or zoomed window: the page does not scroll as one. A second scrollbar in the narrow window: the document scrolls too.
+  Evidence:  A screenshot of each page at the end of its scroll on each system, in the wide and the narrow window
+  Status:    open
+````

@@ -393,7 +393,9 @@ shown shell view and reports: content outside the viewport, clipped text, a cont
 another element, a zero-size control, unexpected scrolling, a broken image or empty icon, a modal
 that is off-centre or outside the window, and `disabled` disagreeing with `aria-disabled`. An
 intended case is allowlisted in the spec with a written reason. A control hidden by `opacity` is
-not audited, because hover-revealed buttons make that mostly intended.
+not audited, because hover-revealed buttons make that mostly intended. On every `orivon://settings`
+page the audit also fails a document taller than the window, whatever the spec allows: the content
+column scrolls and the document never does (`auditOptionsFor` in `qa-visual.ts`).
 
 **Pixel baselines** are machine-local, in `$XDG_CACHE_HOME/orivon-qa/baselines/<platform>/`
 (`ORIVON_QA_BASELINES` overrides), shared by every worktree on the machine and never committed.
