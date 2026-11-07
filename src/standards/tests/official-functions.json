@@ -74,12 +74,24 @@
       "report": "gather"
     }
   },
+  "ETHFS_0_1": {
+    "functions": {
+      "fileExists": "read",
+      "pointerOf": "read",
+      "readFile": "read",
+      "uploadCancel": "write",
+      "uploadFile": "write",
+      "uploadFolder": "write",
+      "uploadStatus": "write"
+    }
+  },
   "ETH_0_1": {
     "functions": {
       "chainId": "addresses",
       "getAddresses": "addresses",
       "signMessage": "sign",
       "signTransaction": "sign",
+      "signTransactions": "plan",
       "signTypedData": "sign"
     }
   },
