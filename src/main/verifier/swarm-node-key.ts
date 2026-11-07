@@ -1,7 +1,7 @@
-// The password of the Swarm node's key, kept by the system's secret store. The node's key is a keystore on disk (protocols/swarm-node/node-key.ts);
-// what opens it is a generated password that only the secret store holds, sealed by the credential vault, and handed to the node's process at each
-// start over its parent port. Where no real secret store is behind the vault the password lives in memory for this run and the node's identity dies
-// with it (`kept: false`). Never an address or a key: this file knows neither.
+// The password of a local node's key, kept by the system's secret store: the Swarm node's keystore (protocols/swarm-node/node-key.ts) and the key
+// file of the IPFS node (ipfs-node-key-launch.ts). What opens a key is a generated secret that only the secret store holds, sealed by the credential
+// vault, and handed to the node at each start over its parent port. Where no real secret store is behind the vault the secret lives in memory for this
+// run and what it protects dies with it (`kept: false`). Never an address or a key: this file knows neither.
 
 import { readFile, rm } from 'node:fs/promises'
 import { randomBytes } from 'node:crypto'
@@ -10,9 +10,9 @@ import type { CredentialVault } from '../standards/model-providers/credential-va
 import type { NodeSecret } from '../../protocols/local-node/protocol.js'
 import { plainKeyLeft } from '../../protocols/swarm-node/node-key.js'
 
-/** The vault's name for this password. */
+/** The vault's name for the Swarm node's password. */
 export const KEY_PASSWORD_ID = 'swarm-node-key'
-/** A password file in plain text beside the key, which a data directory can still hold: its value is moved into the vault and the file deleted. */
+/** A password file in plain text beside the Swarm node's key, which a data directory can still hold: its value is moved into the vault and the file deleted. */
 export const PLAIN_PASSWORD_FILE = 'swarm-node.password'
 const GENERATED = /^[0-9a-f]{16,}$/
 
@@ -32,16 +32,26 @@ export interface NodeKeySealDeps {
   readonly vault: Pick<CredentialVault, 'get' | 'put' | 'has' | 'persistent'>
   /** The node's data directory, where a plain password file may be. */
   readonly dataDir: () => string
+  /** The vault's name for this node's secret; the Swarm node's by default. */
+  readonly id?: string
+  /** The plain password file of an earlier version in the data directory, or null for a node that never kept one; the Swarm node's by default. */
+  readonly plainFile?: string | null
+  /** What a value must look like to be this node's secret: a vault entry that does not is replaced. The default is any hex of 16 characters or more. */
+  readonly shape?: RegExp
+  /** Whether a key an earlier version left in plain is still on this computer; by default the Swarm node's plain key files are looked for in the data directory. */
+  readonly plainLeft?: () => boolean
+  /** The node's name in the one line this writes when a secret cannot be sealed; the Swarm node's by default. */
+  readonly name?: string
   /** A new password; the default is 24 random bytes in hex. */
   readonly generate?: () => string
   /** Told every password this hands out, so a log line or a report that came to hold it is scrubbed of it. */
   readonly note?: (password: string) => void
 }
 
-async function plainPassword (file: string): Promise<string | undefined> {
+async function plainPassword (file: string, shape: RegExp): Promise<string | undefined> {
   try {
     const text = (await readFile(file, 'utf8')).trim()
-    return GENERATED.test(text) ? text : undefined
+    return shape.test(text) ? text : undefined
   } catch {
     return undefined
   }
@@ -49,6 +59,10 @@ async function plainPassword (file: string): Promise<string | undefined> {
 
 export function createNodeKeySeal (deps: NodeKeySealDeps): NodeKeySeal {
   const { vault } = deps
+  const id = deps.id ?? KEY_PASSWORD_ID
+  const plainFile = deps.plainFile === undefined ? PLAIN_PASSWORD_FILE : deps.plainFile
+  const shape = deps.shape ?? GENERATED
+  const name = deps.name ?? 'swarm-node'
   const generate = deps.generate ?? ((): string => randomBytes(24).toString('hex'))
   let storage: KeyStorage = 'unused'
   /** A password that could not be sealed or read back, held for this run so every start of it agrees. */
@@ -60,18 +74,21 @@ export function createNodeKeySeal (deps: NodeKeySealDeps): NodeKeySeal {
     return { value: runOnly, kept: false }
   }
 
+  /** The plain password file's path, or none for a node that never kept one. */
+  const plainPath = (): string | undefined => plainFile === null ? undefined : join(deps.dataDir(), plainFile)
+
   async function sealed (): Promise<NodeSecret | undefined> {
-    const file = join(deps.dataDir(), PLAIN_PASSWORD_FILE)
-    const had = vault.has(KEY_PASSWORD_ID)
-    let value = await vault.get(KEY_PASSWORD_ID)
+    const file = plainPath()
+    const had = vault.has(id)
+    let value = await vault.get(id)
     // A password the store holds but cannot give back (a locked keyring) is not replaced: the sealed one is the key's.
     if (value === undefined && had) return undefined
-    if (value === undefined || !GENERATED.test(value)) {
-      value = await plainPassword(file) ?? generate()
-      if (!(await vault.put(KEY_PASSWORD_ID, value))) return undefined
+    if (value === undefined || !shape.test(value)) {
+      value = (file === undefined ? undefined : await plainPassword(file, shape)) ?? generate()
+      if (!(await vault.put(id, value))) return undefined
     }
-    if (await vault.get(KEY_PASSWORD_ID) !== value) return undefined
-    await rm(file, { force: true })
+    if (await vault.get(id) !== value) return undefined
+    if (file !== undefined) await rm(file, { force: true })
     return { value, kept: true }
   }
 
@@ -85,22 +102,23 @@ export function createNodeKeySeal (deps: NodeKeySealDeps): NodeKeySeal {
         }
       }
       // Nothing to move it into: the file is no use to a run whose password dies with it, and plain text is what this exists to end.
-      await rm(join(deps.dataDir(), PLAIN_PASSWORD_FILE), { force: true })
+      const file = plainPath()
+      if (file !== undefined) await rm(file, { force: true })
     } catch (error) {
-      console.error('[swarm-node] the key password could not be sealed, so the node\'s key lives for this run only:', error instanceof Error ? error.message : error)
+      console.error(`[${name}] the key password could not be sealed, so the node's key lives for this run only:`, error instanceof Error ? error.message : error)
     }
     return forThisRun()
   }
 
   return {
     storage: () => storage,
-    plainLeft: () => {
+    plainLeft: deps.plainLeft ?? (() => {
       try {
         return plainKeyLeft(deps.dataDir())
       } catch {
         return false
       }
-    },
+    }),
     async secret () {
       const given = await chosen()
       deps.note?.(given.value)

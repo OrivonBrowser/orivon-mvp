@@ -13,7 +13,7 @@ import { createCredentialVault } from '../standards/model-providers/credential-v
 import { configureSwarmNodeKey, swarmNodeReading } from './swarm-node-subsystem.js'
 
 /** Electron's `safeStorage`, read when a start asks for the password and not before, so installing the seal touches nothing of Electron's. */
-const systemStorage: SafeStorageLike = {
+export const systemStorage: SafeStorageLike = {
   isAsyncEncryptionAvailable: async () => await safeStorage.isAsyncEncryptionAvailable(),
   encryptStringAsync: async (plainText) => await safeStorage.encryptStringAsync(plainText),
   decryptStringAsync: async (encrypted) => await safeStorage.decryptStringAsync(encrypted),

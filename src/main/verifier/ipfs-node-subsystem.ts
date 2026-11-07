@@ -4,14 +4,17 @@
 // fails with the node's reason and offers a load through gateways, and Settings
 // shows the same reason.
 
-import { DATABASE_FILE } from '../../protocols/ipfs-node/config.js'
+import { DATABASE_FILE, KEY_SECRET, publishRelayOf } from '../../protocols/ipfs-node/config.js'
 import { LOAD_ORDER_PLACE } from '../../protocols/resolution/load-order.js'
 import { IPFS_NODE_IDENTITY, featureOptions, routingOptions } from '../../protocols/ipfs-node/protocol.js'
 import { relayOptions } from '../../protocols/ipfs-node/relay.js'
 import type { IpfsNodeState } from '../../protocols/ipfs-node/protocol.js'
+import type { NodeSecret } from '../../protocols/local-node/protocol.js'
 import manifest from '../../../resources/ipfs-node/ipfs-node.json'
 import { createLocalNodeSubsystem } from './local-node-subsystem.js'
 import type { LocalNodeManifest } from './local-node-artifact.js'
+import { createNodeKeySeal } from './swarm-node-key.js'
+import type { KeyStorage, NodeKeySeal, NodeKeySealDeps } from './swarm-node-key.js'
 import { ethTestSeam } from './test-seam.js'
 
 const MANIFEST: LocalNodeManifest = manifest
@@ -40,14 +43,50 @@ export function ipfsNodeSwitchedOff (gatewaysRowOn: boolean): string {
     : `Orivon's IPFS node is Off in ${LOAD_ORDER_PLACE.words}. Switch it on there, or from Available networks in the toolbar`
 }
 
+/** The vault's name for the secret that seals the node's keys. */
+export const IPFS_KEY_ID = 'ipfs-node-keys'
+
+/** What seals the node's keys, once the secret store is known: until then a start is handed none, and a publishing node keeps its keys in memory for that run. */
+let keySeal: NodeKeySeal | undefined
+
+/**
+ * The secret store for the node's keys. The node has no plain password file to move, and it alone can see whether a plain key of an earlier
+ * version is still in its cache (`GET /orivon/publishing`), so the seal claims neither.
+ */
+export function configureIpfsNodeKey (options: Pick<NodeKeySealDeps, 'vault' | 'dataDir' | 'note'>): void {
+  keySeal = createNodeKeySeal({ ...options, id: IPFS_KEY_ID, plainFile: null, shape: KEY_SECRET, plainLeft: () => false, name: 'ipfs-node' })
+}
+
+/** Where the node's keys stand: sealed by the secret store, living for the run, or not asked for yet. */
+export function ipfsNodeKeyStorage (): KeyStorage {
+  return keySeal?.storage() ?? 'unused'
+}
+
+/**
+ * The secret for a start with these options: only a start that publishes has keys to seal, so the secret store is asked for no other (a
+ * person who never publishes is never prompted by the keyring for a node that holds no key). The same function decides it as decides
+ * the node's `--publish`, so the two cannot disagree.
+ */
+export async function ipfsNodeSecret (options: Readonly<Record<string, string>>): Promise<NodeSecret | undefined> {
+  return publishRelayOf(options) === undefined ? undefined : await keySeal?.secret()
+}
+
+const startOptions = (): Readonly<Record<string, string>> => ({ ...routingOptions(lookupServiceAllowed()), ...featureOptions(MANIFEST.features), ...relayOptions(publishRelay()) })
+
+/**
+ * The cache: SQLite's journal and write-ahead log sit beside the database. The keys file (`keys.db` with its journal and lock) is not here on
+ * purpose: a site's lasting address is not cache, and clearing cached data must leave it.
+ */
+export const IPFS_NODE_KEPT = [DATABASE_FILE, `${DATABASE_FILE}-journal`, `${DATABASE_FILE}-wal`, `${DATABASE_FILE}-shm`] as const
+
 export const ipfsNode = createLocalNodeSubsystem({
   kind: IPFS_NODE_IDENTITY,
   manifest: MANIFEST,
   disabled: () => ethTestSeam() !== undefined ? 'a test build serves IPFS from its own endpoints' : readFromNode() ? undefined : ipfsNodeSwitchedOff(gatewaysOn()),
   standIn: () => ethTestSeam()?.ipfsNode,
-  options: () => ({ ...routingOptions(lookupServiceAllowed()), ...featureOptions(MANIFEST.features), ...relayOptions(publishRelay()) }),
-  // SQLite's journal and write-ahead log sit beside the database.
-  kept: [DATABASE_FILE, `${DATABASE_FILE}-journal`, `${DATABASE_FILE}-wal`, `${DATABASE_FILE}-shm`]
+  options: startOptions,
+  secret: async () => await ipfsNodeSecret(startOptions()),
+  kept: IPFS_NODE_KEPT
 })
 
 export function ipfsNodeState (): IpfsNodeState {
