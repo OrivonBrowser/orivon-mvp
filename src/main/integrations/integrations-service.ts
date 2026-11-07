@@ -2,6 +2,7 @@
 // for each installed one, and the one place a change is checked, kept and announced. Published as `ctx.integrations`.
 // Plain TypeScript over the stores. A private session starts from the copies it was given, holds every change in memory,
 // and refuses the changes that would make it a different registry: installs, removals and the private-windows switch.
+import { join } from 'node:path'
 import type { IntegrationType } from '../../contracts/index.js'
 import type { Principal } from '../../broker/policy/principal.js'
 import { add, removeIntegration, setPrivateWindows } from '../../integrations/registry-edit.js'
@@ -23,7 +24,7 @@ import { RegistryStore, isKept } from './registry-store.js'
 import { NewListDesk } from './new-list-desk.js'
 import type { NewListResult } from './new-list-desk.js'
 import type { SetAsideFile } from './set-aside-list.js'
-import { GRANTS_FILE } from './stored-file.js'
+import { GRANTS_FILE, INTEGRATIONS_DIR } from './stored-file.js'
 import type { Log } from './stored-file.js'
 import { noteRefusedAdd } from './unread-problems.js'
 
@@ -97,7 +98,7 @@ export interface IntegrationsService {
   holdsPastCapId: (id: string) => boolean
   /** The principals the rows (a row that names no site is every site's) and grant records kept for the site `origin` name, and whether one of them names none although it should: then which principals of the site are not installed cannot be told. */
   unreadPrincipalsOf: (origin: string) => { readonly principals: readonly string[], readonly unnamed: boolean }
-  /** `unreadPrincipalsOf` without the grant records that name no site: those stand for no site's integrations, so a Delete of a site or Clear data leaves nothing alone for them. The rows are as there. */
+  /** `unreadPrincipalsOf` without the grant records and the rows of installed.json that name no site: those stand for no site's integrations, so a Delete of a site or Clear data leaves nothing alone for them. */
   namedUnreadPrincipalsOf: (origin: string) => { readonly principals: readonly string[], readonly unnamed: boolean }
   /** What records this build cannot read hold of the site `origin`. */
   keptHoldOf: (origin: string) => KeptHold
@@ -299,7 +300,7 @@ export function createIntegrationsService (options: IntegrationsOptions): Integr
   })
 
   const unreadPrincipals = (origin: string, named: boolean): { readonly principals: readonly string[], readonly unnamed: boolean } => {
-    const rows = store.unreadPrincipalsOf(origin)
+    const rows = store.unreadPrincipalsOf(origin, named)
     const records = grants.unreadPrincipalsOf(origin, named)
     return { principals: [...rows.principals, ...records.principals], unnamed: rows.unnamed || records.unnamed }
   }
