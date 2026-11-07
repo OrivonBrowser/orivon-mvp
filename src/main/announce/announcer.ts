@@ -93,6 +93,11 @@ export interface Announcer {
   provide: (call: AnnounceCall, cid: string) => Promise<Announced>
   unprovide: (call: AnnounceCall, cid: string) => Promise<boolean>
   published: (call: AnnounceCall) => Promise<PublishedList>
+  /**
+   * The addresses this computer published for `call.caller`, to be told apart from one it did not: `ipns://` for each key it made and `ipfs://` for each folder it announced.
+   * Not counted in the report: a name change that finds none shows its warning and goes on.
+   */
+  addresses: (call: AnnounceCall) => Promise<readonly string[]>
   keyCreate: (call: AnnounceCall, label: string) => Promise<{ readonly label: string, readonly name: string }>
   namePublish: (call: AnnounceCall, label: string, cid: string) => Promise<Named>
   /** The yes answers kept, for a test and for a Delete of a site. */
@@ -307,6 +312,14 @@ export function createAnnouncer (deps: AnnouncerDeps): Announcer {
         stats.listed(outcomeOf(error))
         throw error
       }
+    },
+
+    async addresses (call) {
+      const keys = await keysOf(call)
+      const pins = await deps.verifier.verifierIpfsPins(call.caller, call.ms, call.origin, call.signal, call.sender)
+      const roots = pins.ok ? pins.pins.map((pin) => pin.cid).slice(0, MAX_LISTED_SITES) : []
+      const announced = deps.relaySet() && roots.length > 0 ? (await providedBy(call)).provided.filter((item) => roots.includes(item.cid)) : []
+      return [...keys.map((key) => `ipns://${key.name}`), ...announced.map((item) => `ipfs://${item.cid}`)]
     },
 
     async keyCreate (call, label) {

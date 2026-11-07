@@ -7,6 +7,8 @@ import { SETTINGS } from '../settings/schema.js'
 import type { SettingKey } from '../settings/schema.js'
 import { newest } from './crash-records.js'
 import type { CrashKind, CrashRecord } from './crash-records.js'
+import { nameChangesStated } from './name-change-hook.js'
+import type { NameChanges } from './name-change-hook.js'
 import type { ProblemNote } from './problem-notes.js'
 import { gpuDevicesOf, gpuFeaturesOf } from './gpu-reading.js'
 import { webGpuState, x11VulkanReadingOf } from './webgpu-state.js'
@@ -309,6 +311,8 @@ export interface DiagnosticsFacts {
     readonly ownServers: OwnServers
     /** How the reads of logs over a range of blocks ended in this run, by chain: counts only, never an address, a topic or a range. */
     readonly logReads: LogReads
+    /** How the changes of where a name points ended in this run: counts only, never a name, an address, a value or a transaction. */
+    readonly nameChanges: NameChanges
   }
   readonly networks: readonly NetworkReading[]
   readonly integrationScores: readonly IntegrationScoreReading[]
@@ -473,7 +477,7 @@ export function buildDiagnostics (facts: DiagnosticsFacts, adapter?: AdapterRead
     },
     displays: facts.displays.map((display) => ({ width: display.width, height: display.height, scale: display.scaleFactor })),
     processes: groupProcesses(facts.processes),
-    browser: { ...facts.browser, aiAgent: agentSummary(facts.browser.aiAgent), logReads: { ethereum: logReadsStated(facts.browser.logReads.ethereum), gnosis: logReadsStated(facts.browser.logReads.gnosis) } },
+    browser: { ...facts.browser, aiAgent: agentSummary(facts.browser.aiAgent), logReads: { ethereum: logReadsStated(facts.browser.logReads.ethereum), gnosis: logReadsStated(facts.browser.logReads.gnosis) }, nameChanges: nameChangesStated(facts.browser.nameChanges) },
     networks: facts.networks.map(({ id, status, tone, on }) => ({ id, status, tone, on })),
     integrationScores: facts.integrationScores.map(({ row, type, filedBy, outcome, lead, level, at }) => ({ row, type, filedBy, outcome, ...(lead === undefined ? {} : { lead }), ...(level === undefined ? {} : { level }), ...(at === undefined ? {} : { at }) })),
     models: facts.models.map(({ kind, billing, local, models, state, reason, calls, outcomes, inputTokens, outputTokens, signIn, position, on, keys, program }) => ({ kind, billing, local, models, state, reason, calls, outcomes: { ...outcomes }, inputTokens, outputTokens, ...(signIn === undefined ? {} : { signIn }), ...(position === undefined ? {} : { position }), ...(on === undefined ? {} : { on }), ...(keys === undefined ? {} : { keys }), ...(program === undefined ? {} : { program: { pathKind: program.pathKind, version: program.version, login: program.login, plan: program.plan, sessions: program.sessions, bridgeRefused: { ...program.bridgeRefused } } }) })),

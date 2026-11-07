@@ -1,6 +1,6 @@
 # `src/main/announce/`: announcing a kept folder, and naming it
 
-**What lives here.** `provide`, `unprovide`, `published`, `keyCreate` and `namePublish` of `IPFS_0_2`'s `publish` and `address` groups (groups
+**What lives here.** `provide`, `unprovide`, `published`, `addresses`, `keyCreate` and `namePublish` of `IPFS_0_2`'s `publish` and `address` groups (groups
 only the browser answers: `../standards/builtin-providers/ipfs-announce.ts` is a core provider, so no installed integration is asked for
 them). A folder a site kept on this computer is announced to the IPFS network from this computer, and a name the site made points at it.
 Announcing cannot be taken back, so the order of the checks is the design, and a step that says no ends the call with nothing announced.
@@ -36,7 +36,9 @@ A call that ends while a step waits (the page closed, the deadline passed) is `u
 `namePublish(label, cid)` runs the same refusal rules (the label is a key the caller made, the content id one it keeps), and, when the folder is
 not yet announced, the same check and yes, because naming a folder is the first word of it on the network. `keyCreate(label)` makes a key in the
 node under the caller's partition, the same key every time for a label. `published()` lists what the caller keeps, where it is held, whether it
-is announced or named, whether a relay is set and whether the node can be reached by peers.
+is announced or named, whether a relay is set and whether the node can be reached by peers. `addresses()` is for the browser's own
+use, never a page's: the `ipns://` of each key the caller made and the `ipfs://` of each folder it announced, so a change of where a name
+points can say whether the new value was published here (`../names/`); it is not counted in the report.
 
 ## What a page can learn
 

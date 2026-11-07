@@ -18,6 +18,7 @@ import type { PreviewOpener } from '../preview/preview-ports.js'
 import { publishWebsiteScore, type SubsystemContext } from '../registry.js'
 import { createNetworkNodes } from '../network-nodes/builtins.js'
 import { installAnnouncer } from '../announce/install-announcer.js'
+import { installNameRecords } from '../names/install-name-records.js'
 import { installPublishGate } from '../publish-scan/check-before-publish.js'
 import { nodeConditions } from '../network-nodes/node-conditions.js'
 import type { NodeSources } from '../network-nodes/builtins.js'
@@ -93,7 +94,9 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, connect
   // The check before a publish is built here, beside the providers that keep content, and the announcer that calls it after it.
   installPublishGate(verifier)
   const announcer = installAnnouncer({ verifier, previews, relaySet: publishRelaySet, ...(retirementsOf !== undefined && { retirementsOf }) })
-  for (const provider of [createWeb3ScoreProvider(websiteScore, env), createEthNetProvider(verifier, env), createGnosisNetProvider(verifier, env), createEnsNamesProvider(verifier, env), createIpfsProvider(verifier, env), createSwarmProvider(verifier, env)]) {
+  // A name's record is changed with the person's wallet and Ethereum network code, which the router reaches at each call.
+  const nameRecords = installNameRecords({ callInternal: async (...call) => await standards.router.callInternal(...call), verifier, announcer, now })
+  for (const provider of [createWeb3ScoreProvider(websiteScore, env), createEthNetProvider(verifier, env), createGnosisNetProvider(verifier, env), createEnsNamesProvider(verifier, env, nameRecords), createIpfsProvider(verifier, env), createSwarmProvider(verifier, env)]) {
     standards.providers.add(provider)
   }
   const made = nodes === undefined ? [] : createNetworkNodes({ ...env, ...nodes, report: nodeConditions.reporter, siteTunnel: servedByRoutes(ctx).siteTunnel, callInternal: async (...call) => await standards.router.callInternal(...call) })
