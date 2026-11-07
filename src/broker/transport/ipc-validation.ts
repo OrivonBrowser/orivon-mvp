@@ -64,6 +64,8 @@ export interface SecretsEncryptParams { readonly plaintext: Uint8Array }
 export interface SecretsDecryptParams { readonly ciphertext: Uint8Array }
 /** `trust.websiteScore` (ADR-0058). Whether the string names content is the lookup's to decide, never a shape error. */
 export interface TrustWebsiteScoreParams { readonly address: string }
+/** `trust.mark`: the same one string as `trust.websiteScore`, named for what the element reads it as. */
+export interface TrustMarkParams { readonly of: string }
 /** `web.openContext` (ADR-0019) -- `origin` is the CONTEXT's own origin, never this call's caller (that one is derived from the sender frame, T3, same as every other control method); `width`/`height` optional, `WebContextOptions`'s own default. */
 export interface WebOpenContextParams { readonly origin: string, readonly width?: number, readonly height?: number }
 export interface WebEvaluateParams { readonly id: string, readonly script: string, readonly timeoutMs?: number }
@@ -278,6 +280,10 @@ export function isSecretsDecryptParams (payload: unknown): payload is SecretsDec
 
 export function isTrustWebsiteScoreParams (payload: unknown): payload is TrustWebsiteScoreParams {
   return typeof payload === 'object' && payload !== null && typeof (payload as { address?: unknown }).address === 'string'
+}
+
+export function isTrustMarkParams (payload: unknown): payload is TrustMarkParams {
+  return typeof payload === 'object' && payload !== null && typeof (payload as { of?: unknown }).of === 'string'
 }
 
 /** `width`/`height` bounded to a safe finite number when present -- broker/capabilities/web.ts clamps to 1..7680 regardless, so this is shape hygiene, not the real range check. */
