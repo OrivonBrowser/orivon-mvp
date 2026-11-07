@@ -224,10 +224,13 @@ it('reads a payments file that starts with a byte order mark as the file it is, 
     expect(items.map((item) => item.id)).toEqual(['unreadable-0', 'swaps-file'])
     expect(items[1]?.actions).toEqual(['set-aside'])
     expect(readFileSync(join(dir, 'in-progress.json'), 'utf8')).toContain(unreadPayment)
-    // Setting the file aside is the person's choice; it moves to its copy, the store goes on with none, and the counter starts past every index the file names.
+    // Setting the file aside is the person's choice; it moves to its copy, the store goes on with no swap, and the counter, past every index the file names, is on disk at once.
     expect(await setAside(second.app, 'swaps-file')).toBe(true)
-    expect(readdirSync(dir)).not.toContain('boltz-swaps.json')
     expect(copiesOf()).toHaveLength(1)
+    expect(readFileSync(join(dir, copiesOf()[0] as string), 'utf8')).toBe(swaps)
+    const counter = JSON.parse(readFileSync(join(dir, 'boltz-swaps.json'), 'utf8')) as { version: number, swaps: unknown[], nextIndex: number }
+    expect(counter).toMatchObject({ version: 2, swaps: [] })
+    expect(counter.nextIndex).toBeGreaterThanOrEqual(7)
     const after = (await view(second.app)).items
     expect(after.map((item) => item.id)).toEqual(['unreadable-0', 'swaps-aside'])
     expect(after[1]?.now).toContain(copiesOf()[0] as string)
