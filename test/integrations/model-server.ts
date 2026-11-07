@@ -90,7 +90,7 @@ export interface ModelServerOptions {
   readonly host?: string
   /** Whose wire format the server speaks; the OpenAI chat-completions stream when absent. */
   readonly flavor?: Flavor
-  /** The models an OpenAI-compatible server lists, when not the one it names by default. */
+  /** The models an OpenAI-compatible or Anthropic server lists, when not the one it names by default. */
   readonly models?: readonly string[]
   /** The key the server accepts, sent the way the flavor's service takes it; any request without it is refused as that service refuses. No key is checked when absent. */
   readonly key?: string
@@ -126,7 +126,10 @@ function listOf (flavor: Flavor, ids?: readonly string[]): unknown {
   switch (flavor) {
     case 'openai': return listed([id, 'gpt-4o-mini', 'text-embedding-3-small', 'whisper-1'])
     case 'xai': return listed([id, 'grok-imagine-image'])
-    case 'anthropic': return { data: [{ id, type: 'model', display_name: 'Claude Fixture', created_at: '2026-01-01T00:00:00Z', max_input_tokens: 200000, max_tokens: 64000, capabilities: { image_input: { supported: true } } }], first_id: id, has_more: false, last_id: id }
+    case 'anthropic': {
+      const held = ids ?? [id]
+      return { data: held.map((each) => ({ id: each, type: 'model', display_name: 'Claude Fixture', created_at: '2026-01-01T00:00:00Z', max_input_tokens: 200000, max_tokens: 64000, capabilities: { image_input: { supported: true } } })), first_id: held[0], has_more: false, last_id: held[held.length - 1] }
+    }
     case 'gemini': return { models: [
       { name: `models/${id}`, version: '001', displayName: 'Gemini Fixture', inputTokenLimit: 1048576, outputTokenLimit: 65536, supportedGenerationMethods: ['generateContent', 'countTokens'] },
       { name: 'models/text-embedding-004', version: '004', displayName: 'Embedding', inputTokenLimit: 2048, outputTokenLimit: 1, supportedGenerationMethods: ['embedContent'] }
