@@ -21,7 +21,7 @@ both codes. The agent, the Site Launcher and any Web3site call the same function
 | `IPFS_0_2` | `store`, as in `_0_1`, widened | `importBegin`, `importChunk`, `importEnd`: a folder as a CAR, in chunks within the call payload limit, kept locally and unannounced; returns the CID | local |
 | `IPFS_0_2` | `publish`: "Publish files from this computer to the IPFS network", risk 6 | `provide(cid)`, `unprovide(cid)`, `published()` (where each CID is held: this computer, a pinning service, and whether a relay is set) | network |
 | `IPFS_0_2` | `address`: "Keep a lasting IPFS address for your site", risk 6 | `keyCreate(label)`, `namePublish(label, cid)`; keys stay in the node, in the caller's space, and are named by the label the caller gave them | network |
-| `SWARM_0_2` | `publish`: "Publish files to Swarm", risk 7 (it spends storage the person paid for) | `uploadBegin`, `uploadChunk`, `uploadEnd`, returning a reference; `feedUpdate(topic, reference)`; `batches()`. The decoder shows the batch, the capacity used and the days left | network |
+| `SWARM_0_2` | `publish`: "Publish files to Swarm", risk 7 (it spends storage the person paid for) | `upload(cid)`: a folder the caller keeps in its own space (`IPFS_0_2` `store`), uploaded as a collection, returns a reference; `feedCreate(label)`, `feedUpdate(label, reference)`: a feed under a key the browser holds for that caller and label; `batches()`: room and time left, never which batch. The decoder shows the folder, the batch's room and the days left | network |
 | `NAMES_0_2` | `manage`: "Change where your names point", risk 8 | `setRecord(name, recordType, value)`. The namespace's resolver answers by building the transaction through `ETH_0_1`, and the person confirms it as an Account call. The decoder shows the name, the record, the old and new values, and the fee | account |
 
 - **Answered by the browser alone, in a fixed order.** The `publish` and `address` groups are core-answered: no installed
@@ -33,6 +33,18 @@ both codes. The agent, the Site Launcher and any Web3site call the same function
   function's value, never an error that varies by reason: `ok`, `exclude` with the paths to leave out, `ask-agent` with the
   kinds found, `dismissed`, `declined` for a Not now, `unscanned` with a reason, which never announces. `namePublish` runs the
   same rules over the caller's own key and a folder it keeps.
+- **Swarm is answered the same way, and takes a folder the page already keeps.** `upload(cid)` replaces a call that would send
+  the folder again through the page (`uploadBegin`, `uploadChunk`, `uploadEnd`). The folder is already in the caller's space
+  from `importBegin`/`importChunk`/`importEnd`, and the check before publishing has already read those exact files. A page that
+  sent bytes a second time could send ones the check never saw, and would pay for its call limit twice. So the browser reads
+  the kept files back itself, after the person's yes, and sends those: what is checked is what is uploaded, and a page has no
+  way to hand the node a byte of its own. In order, and stopping at the first that says no: the content id is a root the
+  caller keeps (anything else is `invalid`, with no sheet); the person has storage with room for it (no batch is
+  `unavailable` in words that send the person to Settings, Swarm storage); the check passes; the person says Publish; the
+  files are read and sent under that batch alone. The yes is kept per caller, folder, retirement and network, so a yes to
+  announce on IPFS is not one to upload to Swarm. An upload that outlasts a call is kept going apart from it: the call
+  answers `uploading` and the same call again joins it. It fails only at a ceiling of 15 minutes, which is
+  *provisional* and is settled by measuring uploads of 7, 50 and 100 MB against the real network.
 - **Honest reach.** `published()` and the UI say where a site lives. Content held only on this computer is reachable
   while the node runs. The node stays running for published content through background execution.
 - **One transaction for a lasting address.** The name points at an IPNS key or a Swarm feed, so updates need no new
@@ -43,8 +55,13 @@ both codes. The agent, the Site Launcher and any Web3site call the same function
     does. A built-in Gnosis light client answers that code, proving each read against a block header the chain's sync
     committee signed; the person may add their own servers or another provider.
   - It pays for storage with a postage batch bought in xDAI, swapped to xBZZ in the same flow.
-  - It pushes chunks on the free time-based settlement, with no chequebook.
-  - It signs feed updates in the host, under a key per site.
+  - It pushes chunks on the free time-based settlement, with no chequebook. A site of a few megabytes is within that credit; a
+    much larger upload may pause until the credit returns, which Settings says. Whether sites need a chequebook is left to
+    the owner, with the measurements.
+  - It signs feed updates in the host, under a key per caller and label made by the host and sealed by the secret store.
+    The node is handed a signed chunk and never holds a key. Each update goes to the next index the host kept; a feed whose
+    last update ended in doubt asks the network where it ends before it signs again. Delete of a site removes its feed
+    keys only after a question that says the feed's address then stops being updated; Clear cached data never does.
 
   A network-node provider at a Bee API URL the person gives is a second provider, with their own batch.
 

@@ -1,8 +1,9 @@
 import type { Section } from '../model.js'
 import type { SwarmStoragePart } from '../swarm-storage-part.js'
-import { renderBatches, renderBuy, renderWallet } from '../swarm-storage-view.js'
+import { renderBatches, renderBuy, renderUploads, renderWallet } from '../swarm-storage-view.js'
 
 const hidden = (state: Parameters<NonNullable<Section['rows'][number]['visible']>>[0]): boolean => state.part<SwarmStoragePart>('swarmStorage').isPrivate
+const publishing = (state: Parameters<NonNullable<Section['rows'][number]['visible']>>[0]): boolean => (state.part<SwarmStoragePart>('swarmStorage').view?.uploads.length ?? 0) > 0
 
 export const swarmStorage: Section = {
   id: 'swarm-storage',
@@ -40,6 +41,14 @@ export const swarmStorage: Section = {
       keywords: ['swarm', 'storage', 'batch', 'postage', 'stamp', 'capacity', 'days', 'expired', 'full'],
       control: { type: 'custom', wide: true, render: renderBatches },
       visible: (state) => !hidden(state)
+    },
+    {
+      id: 'swarm-storage-publishing',
+      label: 'Publishing to Swarm',
+      help: 'The sites being uploaded now and those that just finished. A big upload can go on for minutes: it is shown as waiting when the node has used the credit its peers give and waits for it to come back, and it is not given up before 15 minutes.',
+      keywords: ['swarm', 'upload', 'publish', 'progress', 'stalled', 'waiting', 'site'],
+      control: { type: 'custom', wide: true, render: renderUploads },
+      visible: (state) => !hidden(state) && publishing(state)
     },
     {
       id: 'swarm-storage-uploads',

@@ -30,6 +30,10 @@ import { createPlanFlow } from './model-providers/plan-flow.js'
 import { createHostIdentity } from './model-providers/plan-host-id.js'
 import { createPlanSessions } from './model-providers/plan-sessions.js'
 import { OPENAI_ISSUER } from './model-providers/plan-sign-in.js'
+import type { ProviderTable } from './router-types.js'
+import { knownModels } from './site-models/known-models.js'
+import { faceTable } from './site-models/site-face.js'
+import { createSiteKey } from './site-models/site-key.js'
 import type { StandardsService } from './standards-service.js'
 
 /** How often the connections are looked through for a list of models that is due to be asked for again, and how long after the start the first look is. */
@@ -46,11 +50,18 @@ export interface ModelInputs {
   readonly openSignInTab: (url: string) => OpenedTab | undefined
 }
 
+/** The model service of this process, and the way to hand a site the providers of the person's order. */
+export interface InstalledModels {
+  readonly service: ModelService
+  /** The table with the providers of `LLM_0_1` as a site is given them: one list of models in the browser's own ids (`site-models/README.md`). */
+  readonly forSites: (table: ProviderTable) => ProviderTable
+}
+
 /**
  * Makes the model service of this process and publishes it. `bind` makes a provider the one that answers for a registry row. Throws when the
  * registry has not started, since a connection is a row of it.
  */
-export function installModels (ctx: SubsystemContext, standards: StandardsService, bind: ModelPlaces['bind'], inputs: ModelInputs): ModelService {
+export function installModels (ctx: SubsystemContext, standards: StandardsService, bind: ModelPlaces['bind'], inputs: ModelInputs): InstalledModels {
   const integrations = ctx.integrations
   if (integrations === undefined) throw new Error('the registry of integrations has not started')
   const folder = ctx.app.getPath('userData')
@@ -71,13 +82,14 @@ export function installModels (ctx: SubsystemContext, standards: StandardsServic
     })
   }
   const ledger = createCallLedger({ now: Date.now, storage: ledgerFile(join(folder, 'model-calls.json')), privateSession: isPrivate })
+  const runner = createPiRunner()
   const service = createModelService({
     store: createConnectionStore({ path: join(folder, 'model-connections.json'), now: Date.now, privateSession: isPrivate }),
     vault,
     plan,
     ledger,
     health: createModelHealth(Date.now),
-    runner: createPiRunner(),
+    runner,
     places: {
       addProvider: (provider) => { standards.providers.add(provider) },
       removeProvider: (id) => { standards.providers.remove(id) },
@@ -102,5 +114,7 @@ export function installModels (ctx: SubsystemContext, standards: StandardsServic
   setModelReader(() => modelReadings({ statuses: service.statuses(), connections: service.connections(), claude: claude.status(), group: modelGroupOf(integrations.entries()), keysPersist }))
   publishModels(ctx, service)
   exposeModelsForTests(service, () => ledger.entries())
-  return service
+  const siteKey = createSiteKey(vault)
+  const catalogue = knownModels(runner)
+  return { service, forSites: (table) => faceTable(table, { catalogue, key: async () => await siteKey.get(), allowPerRequest: inputs.fallbackToPerRequest }) }
 }

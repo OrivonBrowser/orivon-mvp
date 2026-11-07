@@ -8,7 +8,7 @@ describe('buildDiagnostics', () => {
   const diagnostics = buildDiagnostics(FACTS)
 
   it('has the groups the notice describes, in order, and nothing else', () => {
-    expect(Object.keys(diagnostics)).toEqual(['app', 'system', 'gpu', 'displays', 'processes', 'browser', 'networks', 'integrationScores', 'models', 'webFetch', 'publishScan', 'publishing', 'swarmNode', 'recentCrashes', 'problems'])
+    expect(Object.keys(diagnostics)).toEqual(['app', 'system', 'gpu', 'displays', 'processes', 'browser', 'networks', 'integrationScores', 'models', 'webFetch', 'publishScan', 'publishing', 'swarmPublishing', 'swarmNode', 'recentCrashes', 'problems'])
     expect(Object.keys(diagnostics.app)).toEqual(['commit', 'channel', 'electron', 'chromium', 'node', 'v8', 'packaged', 'uptimeSec'])
     expect(Object.keys(diagnostics.system)).toEqual(['platform', 'release', 'arch', 'cpus', 'cpuModel', 'memoryMb', 'freeMemoryMb', 'locale', 'session', 'desktop', 'ozone'])
     expect(Object.keys(diagnostics.browser)).toEqual(['windows', 'tabs', 'privateSession', 'tunnels', 'extensions', 'appSockets', 'metered', 'budgetChanges', 'aiAgent', 'settings', 'ownServers', 'logReads', 'nameChanges'])
@@ -82,6 +82,15 @@ describe('buildDiagnostics', () => {
     expect(JSON.stringify(stated)).not.toMatch(/My plan|example\.test|sk-secret/)
   })
 
+  it('states how the calls of sites ended by fixed words and counts, and copies nothing else of them', () => {
+    const reading = { kind: 'anthropic', billing: 'per-request', local: false, models: 7, state: 'connected', reason: '', calls: 5, outcomes: { end: 4, auth: 1 }, siteCalls: { end: 3 }, inputTokens: 120, outputTokens: 40 }
+    const wider = { ...reading, siteCalls: { end: 3 }, sites: ['https://bisq.eth'], modelsAsked: ['gpt-5'] }
+    const stated = buildDiagnostics({ ...FACTS, models: [wider] }).models
+    expect(stated).toEqual([reading])
+    expect(Object.keys(stated[0] ?? {})).toEqual(['kind', 'billing', 'local', 'models', 'state', 'reason', 'calls', 'outcomes', 'siteCalls', 'inputTokens', 'outputTokens'])
+    expect(JSON.stringify(stated)).not.toMatch(/bisq\.eth|gpt-5/)
+  })
+
   it('states where a connection stands in the order, whether its row is on and whether its key outlives this run, and copies no other field', () => {
     const reading = { kind: 'anthropic', billing: 'per-request', local: false, models: 7, state: 'connected', reason: '', calls: 0, outcomes: {}, inputTokens: 0, outputTokens: 0, position: 2, on: false, keys: 'this-run' }
     const wider = { ...reading, id: 'conn-1', name: 'My plan', order: 4 }
@@ -133,6 +142,15 @@ describe('buildDiagnostics', () => {
     expect(stated).toEqual(reading)
     expect(Object.keys(stated)).toEqual(['relaySet', 'announces', 'withdrawals', 'keys', 'names', 'lists', 'verdicts', 'sheet'])
     expect(JSON.stringify(stated)).not.toMatch(/bafy|93\.184|12D3Koo/)
+  })
+
+  it('states what publishing to Swarm did as counts and fixed words, and copies only the fields of a reading', () => {
+    const reading = { uploads: { done: 2, 'no-batch': 1 }, feedCreates: { done: 1 }, feedUpdates: { done: 3, failed: 1 }, verdicts: { ok: 2 }, sheet: { asked: 1, publish: 1 }, keys: { sealed: 1 }, indexes: { kept: 3, recovered: 1 } }
+    const wider = { ...reading, lastReference: 'cd'.repeat(32), batchId: 'ab'.repeat(32), owner: '19e7e376e7c213b7e7e7e46cc70a5dd086daff2a', uploads: { ...reading.uploads, broken: Number.NaN } }
+    const stated = buildDiagnostics({ ...FACTS, swarmPublishing: wider }).swarmPublishing
+    expect(stated).toEqual(reading)
+    expect(Object.keys(stated)).toEqual(['uploads', 'feedCreates', 'feedUpdates', 'verdicts', 'sheet', 'keys', 'indexes'])
+    expect(JSON.stringify(stated)).not.toMatch(/cdcdcd|ababab|19e7e3/)
   })
 
   it('states the Swarm node by whether a chain is configured, where its key stands, whether a plain key of an earlier version is still kept and how its chain calls ended, and nothing a wider reading could add', () => {

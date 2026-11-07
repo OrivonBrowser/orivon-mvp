@@ -6960,3 +6960,131 @@ PT-S11-26b-3  The report states how many budgets were set, by kind of holder, an
   Evidence:  The text of the entry in steps 2 and 3, on each system
   Status:    open
 ````
+### S11-27 A Web3site uses the person's models and never learns which provider answered or how it is paid for
+
+````
+PT-S11-27-1  The program's own names for models are read as the models of the catalogue they stand for, with the person's real Claude Code and a real key
+  Added:     2026-11-07, S11-27, branch wip/int-S11-27
+  Check:     That a site reads one entry for the model that the person's real Claude Code and a real API key both offer, with the catalogue's id and name, and that the model the program answers with is the one that entry names
+  Why here:  The fixture program answers whatever it is asked for. Only the real program says which model its alias `sonnet`, `opus` or `haiku` stands for today, and the browser reads an alias as the newest model of that family in the library's catalogue, which is a guess that lags when the program moves first
+  Setup:     A test build of this branch on one system, a fresh profile, a real Anthropic API key of the tester's and the tester's own Claude Code signed in with a plan (never an API key login), both connected on the Models page with the key first; a bare site on a loopback address granted respond of LLM_0_1 whose page calls models() and respond({ model, input }) on two buttons and writes the answers and the error codes
+  Steps:     1. Press the models button and read the entry for each family. 2. Ask respond for each id with the prompt "Say which model you are, in five words" and read the answer. 3. Move Claude Code first on the Models page and ask the same again. 4. In Claude Code itself, run /model and note the model its alias sonnet, opus and haiku name
+  Expected:  Step 1: one entry for each family, with the catalogue's id and name, and no entry that reads sonnet, opus or haiku. Steps 2 and 3: an answer from the same model whichever connection is first. Step 4: the model of each alias is the model of the entry
+  Failure:   Two entries for one model: the alias was not read as the catalogue's model (write down the id each connection lists). An entry whose model is not the one Claude Code names in step 4: the catalogue lags the program and the alias rule has to read the program's own answer instead
+  Evidence:  The two lists of step 1 and step 3, the answers of steps 2 and 3, and the output of /model
+  Status:    open
+
+PT-S11-27-2  A model the catalogue does not know keeps its id for a site across restarts on each system's keyring, and another site cannot match it
+  Added:     2026-11-07, S11-27, branch wip/int-S11-27
+  Check:     That a local model unknown to the catalogue is listed to a site under an id that is the same after the browser restarts, differs for a second site, and says nothing of the model's name or where it runs
+  Why here:  The ids are made from a key kept in the system's credential store. The end-to-end build replaces the store with a fake that encrypts, so only the real Windows, macOS and Linux stores show that the key is kept, and what happens to the ids where the store is locked or missing
+  Setup:     A test build of this branch on Windows, macOS and Linux, a fresh profile on each, a server on this computer (Ollama) with a model pulled that the catalogue does not list, connected on the Models page; two bare sites on different loopback addresses, each granted respond of LLM_0_1, whose page writes the answer of models()
+  Steps:     1. Read models() on the first site and note the entry for the local model. 2. Read it on the second site. 3. Ask respond with the first site's id on the first site. 4. Ask respond with the first site's id on the second site. 5. Quit the browser and start it again on the same profile, then read models() on the first site. 6. Lock the system's credential store (or remove the profile's key entry) and start the browser again, then read models() on the first site
+  Expected:  Step 1: an entry whose id is m- and 24 hex digits and whose name is "Chat model" with at most what it can do (tools, images). Step 2: another id. Step 3: an answer from the local model. Step 4: unavailable. Step 5: the same id as step 1. Step 6: either the same id (the store was readable) or another one (it was not), and in neither case an error or a model name
+  Failure:   The model's own name or the server's address anywhere in the list: the name of an unknown model is shown. The same id on both sites: ids are not per site. A different id at step 5: the key is not kept on that system
+  Evidence:  The four lists, the answers of steps 3 and 4, and for step 6 whether the store was locked, on each system
+  Status:    open
+
+PT-S11-27-3  The refusals a real plan and a real service give reach a site as the same plain words
+  Added:     2026-11-07, S11-27, branch wip/int-S11-27
+  Check:     That a usage limit of a real plan, a sign-in that has ended and a key the service no longer takes each reach a site's page as the error code unavailable with words that name no service, plan, program or key
+  Why here:  The fixtures send the texts the programs and services were recorded sending. Only a real plan at its limit, a real logged-out program and a real revoked key show the texts they send today, and so whether the browser still reads each one as the failure it is and replaces the text
+  Setup:     The setup of PT-S11-27-1 with a plan that is at its usage limit (or a second, spent account), Claude Code logged out in a terminal after the connection was made, and the API key revoked on the service's page; a bare site that writes error.code and error.message of each respond
+  Steps:     1. With the plan at its limit and first in the order, ask respond and read the error. 2. Log Claude Code out in a terminal, ask again and read the error. 3. Revoke the API key, move it first and ask again. 4. Open the Models page and read the line of each connection
+  Expected:  Steps 1 to 3: the code unavailable and the words "no provider can answer this call now", nothing else in the error. Step 4: each line says what the person has to do (usage limit reached, needs sign-in, needs a new key) in the browser's own words
+  Failure:   Any other word in a site's error, above all a name of a service, a plan, "Claude" or the program's own text: that failure was not read as one of the kinds, and its text passed through (write down the text). A different code: a failure was read as an invalid request or a denial. A page on the Models page that does not name the cause: the connection's condition was not set
+  Evidence:  The three errors, and the Models page after each step
+  Status:    open
+````
+### S11-21e A site publishes a kept folder to Swarm only after the check and the person's yes, the browser signs the feed that points at it, and a big upload outlives the call: the real node, the real network and a real batch
+
+````
+PT-S11-21e-1  A folder a site kept is uploaded to Swarm with a real batch after the sheet's Publish, and a second Swarm node that Orivon does not run reads it back
+  Added:     2026-11-07, S11-21e, branch wip/int-S11-21e
+  Check:     That the real Swarm node, with a batch the person bought (PT-S11-21d-1), takes a kept folder from the publish group after the check and the sheet, that the reference the call answers is the one the network serves the same files under, and that a second upload of the same folder is not asked again
+  Why here:  The end-to-end test uses a stand-in for the node that records the request and answers a reference of its own. Only the real node shows that the collection headers (swarm-collection, swarm-index-document, the batch id) make it build a manifest whose index page opens, and only a node outside this computer shows the chunks left it
+  Setup:     A test build of this branch (node scripts/build-e2e.mjs) on Linux, then on Windows and macOS through node scripts/ci/cross-os.mjs or by hand; the Swarm node build of resources/swarm-node with the upload routes; a usable batch of at least 30 days from PT-S11-21d-1; a page with the IPFS_0_2 and SWARM_0_2 groups that keeps a folder of three files (an index.html, a stylesheet, an image of about 200 kB) and logs the answer of upload(cid); a second Swarm node or a public Swarm gateway the person reaches
+  Steps:     1. Run the page, press Keep, then Publish; read the sheet (site, folder, "3 files", the batch, the days left, the sentence that it cannot be taken back) and press Not now; read the page's log. 2. Press Publish again and press Publish on the sheet; watch Settings, Swarm storage until the entry reads Published. 3. Open the reference the page logged in the second node or the gateway. 4. Press Publish a third time. 5. Open orivon://report and read the swarmPublishing block
+  Expected:  Step 1: the answer is the word declined and the node saw no upload (GET /stamps only). Step 2: the entry reads Uploading with the site's address, then Published; the page logs ok with a 64-character reference. Step 3: the index page opens, and the stylesheet and the image load from the same reference. Step 4: no sheet, and the same reference at once (the yes is kept for this folder). Step 5: uploads.declined 1 and uploads.done 1 (the third press joined the finished upload and counted nothing), sheet.asked 2, sheet.not-now 1 and sheet.publish 1, and no content id, reference or batch id anywhere in the text
+  Failure:   A reference the second node cannot find after ten minutes: the chunks stayed on this computer or the batch is not yet known to the network (read the node's stamps list, and the batch's usable flag). An index page that is a listing: the collection header was lost. A sheet at step 4: the yes was not kept. A reference or content id in the report: the counts carry what they must not
+  Evidence:  The sheet's screenshots, the page's log, Settings during and after, the second node's page, the report's swarmPublishing block
+  Status:    open
+````
+
+````
+PT-S11-21e-2  A feed made by the browser is resolved by a Swarm node Orivon does not run, and its key is nowhere the node can read it
+  Added:     2026-11-07, S11-21e, branch wip/int-S11-21e
+  Check:     That feedCreate and two feedUpdate calls make a feed whose newest update a second Swarm node resolves to the second reference, that the update is signed by the key the browser holds and not by the node's, and that the key is still there after a restart and after Clear cached data
+  Why here:  The end-to-end test checks the signature against our own reader of single-owner chunks. Only another implementation of the network, reading the feed, shows the update is valid as it reads it (id, signature over the id and the payload chunk's address, payload layout), and only the real operating system's keyring shows the key survives a restart sealed
+  Setup:     The setup of PT-S11-21e-1, the folder published there, and a second small folder; a Swarm node or a public gateway that follows feeds
+  Steps:     1. Press Make feed with the label home, then Update with the reference of the first folder; note the owner address the page logs. 2. Open the owner address and the topic the page logs in the second node's feed route. 3. Press Update with the reference of the second folder and ask the second node again. 4. Close Orivon and open it again, press Update with the first reference. 5. In Settings press Clear cached data and then Update again. 6. List the Swarm node's data directory and its keystore for any key that is not the node's own
+  Expected:  Step 1: ok twice, and the owner address is 40 hexadecimal characters that is not the node's wallet address (Settings, Swarm storage). Step 2: the second node answers the first reference. Step 3: the second reference, within a minute. Step 4: the third update is accepted and the second node answers the first reference again (the index was kept, or found from the network). Step 5: the update is accepted with the same owner address. Step 6: only the node's own keys
+  Failure:   A second node that answers the old reference after ten minutes: the update's index was written under an old one (read the report's indexes counts). A different owner address after step 4 or 5: the key was lost or Clear cached data reached it. The node's wallet as owner: the node signed. A key file in the node's directory: the node holds a feed key
+  Evidence:  The page's log, the second node's answers, the report's keys and indexes counts, and the directory listing
+  Status:    open
+````
+
+````
+PT-S11-21e-3  Uploads of 7, 50 and 100 MB with a real batch and no chequebook are timed, and the figures of the waiting clock are settled
+  Added:     2026-11-07, S11-21e, branch wip/int-S11-21e
+  Check:     How long an upload of a folder of 7, 50 and 100 MB takes through the real node with a depth 22 batch and no chequebook, when Settings begins to say Waiting, whether the upload finishes by itself, and whether the burst of about 7 MB and the pace of about 2 MB a second that src/protocols/swarm-node/upload-clock.ts assumes are the real ones. This settles whether a site needs a chequebook, which is the owner's decision
+  Why here:  The credit model is read from the node's constants and was never measured: the node has no route that reports an upload's progress, and a test has no peers that give credit. Only the real network, a funded wallet and a purchased batch show the pace
+  Setup:     The setup of PT-S11-21e-1 and the batch of PT-S11-21d-1 with room for 300 MB (depth 22); three folders of random bytes of 7, 50 and 100 MB in files of at most 4 MiB, no more than a few hundred files; a page that keeps each and calls upload, and shows the time of the answer; a stopwatch
+  Steps:     1. Publish the 7 MB folder and note the seconds until Published. 2. Publish the 50 MB folder and note when the entry first reads Waiting (if it does) and when it reads Published or Not published. 3. Publish the 100 MB folder the same way. 4. For a folder that read Waiting, leave Orivon open and note whether it finishes without a second call; then call upload again with the same content id and note what the page is told. 5. Read the report's uploads counts
+  Expected:  Step 1: Published in under a minute. Step 2: if the real pace is 2 MB a second after a burst, about 23 seconds, with Waiting not shown before about 50 seconds. Step 3: about 52 seconds, Waiting from about 80 seconds, and Published or Not published with the ceiling words before 15 minutes. Step 4: a Waiting upload finishes by itself or reads Not published with the words about the ceiling; a second call while it runs answers uploading, and one after it finished answers the reference at once. Step 5: uploads.done and uploads.paused-then-done match what was seen
+  Failure:   Not published at any size under 50 MB with a payment or no-peer error: a chequebook or a smaller chunking is needed for the sites an agent publishes, and the sentence in Swarm storage is too gentle. Waiting shown for an upload that then finishes in a few seconds: the clock expects too little. No Waiting for an upload that has not finished after ten minutes: the clock expects too much. A second call that starts a second upload: the job was not joined
+  Evidence:  The seconds of each step, the entry's text at each change, the node's peers (GET /peers) every ten seconds, and the report's uploads counts. Write the pace and the burst in MB and in seconds in the package's owed notes, with a recommendation on a chequebook for sites of a few MB, tens of MB and more
+  Status:    open
+````
+
+````
+PT-S11-21e-4  A folder of many files in one directory, and one with a file of 4 MiB, is uploaded and opens from the node, and a folder over the bounds is refused in words before anything is sent
+  Added:     2026-11-07, S11-21e, branch wip/int-S11-21e
+  Check:     That a folder of 1,900 small files in one directory and a folder with a file of exactly 4 MiB are uploaded as one collection and every file is served from the node's own bzz address, and that 2,001 files, a file of 4 MiB and a byte, and a folder over 64 MiB are each `unavailable` in words that name what to change, with the node seeing no upload
+  Why here:  The bounds come from the host's reads and the node's cap, and the end-to-end test uses small folders. Only the real node shows whether a manifest with that many siblings is built and every path answers, which the package could not measure
+  Setup:     The setup of PT-S11-21e-1; five generated folders as named above; a page that keeps each and calls upload
+  Steps:     1. Publish the folder of 1,900 files and open the reference with a path of the first, the middle and the last file. 2. Publish the folder with the 4 MiB file and open that file's path. 3. Try the other three folders and read the page's error each time. 4. Read the node's request log for the three refused ones
+  Expected:  Step 1: Published, and the three paths answer with their files. Step 2: Published, and the file's size is 4,194,304 bytes. Step 3: three errors with code unavailable, each saying what is too large or too many and what to do, none naming a content id; no sheet was shown for them. Step 4: no POST to /bzz
+  Failure:   A path that answers not found after Published: the manifest dropped siblings (note the count of files at which it begins, and lower MAX_SCAN_FILES in src/main/publish-scan/limits.ts). A sheet for a folder over the bounds: the bounds are checked after the person was asked. A POST for a refused one: the bounds are not held before the upload
+  Evidence:  The three paths' responses, the page's errors and the node's request log
+  Status:    open
+````
+
+````
+PT-S11-21e-5  An upload carries on after the site's tab is closed, and the same call joins it
+  Added:     2026-11-07, S11-21e, branch wip/int-S11-21e
+  Check:     That an upload that outlasts the call of the page goes on when the tab is closed, shows in Settings, Swarm storage as Uploading, ends as Published, and that a page which asks again afterward is told the reference at once
+  Why here:  The end-to-end test shows the upload outliving the call, with a node that holds its answer. Only a real upload slow enough to outlast a call, with a real tab closed, shows the job is not tied to the page
+  Setup:     The setup of PT-S11-21e-3 with the 50 MB folder
+  Steps:     1. Press Publish on the 50 MB folder, press Publish on the sheet, and read the page's log when the call ends (about a minute). 2. Close the site's tab. 3. Watch Settings, Swarm storage until the entry ends. 4. Open the site again and call upload with the same content id
+  Expected:  Step 1: the page is told uploading with sending or paused, and no error. Step 2: Settings still lists the upload. Step 3: Published, or Not published with words about a ceiling or the node, never a content id. Step 4: the reference at once with no sheet, if it was Published; if it was not published, one error with the words of the failure and then, on the next call, a new sheet
+  Failure:   An upload that disappears from Settings when the tab closes: the job is tied to the page. A second sheet for a folder just published: the yes was lost. A failure told twice: the failure was not handed over once
+  Evidence:  The page's log, Settings at each step, the report's uploads counts
+  Status:    open
+````
+
+````
+PT-S11-21e-6  The sheet, Settings and the notice are right on Windows and macOS, and the feed key is sealed by the system's keyring and asked about at Delete
+  Added:     2026-11-07, S11-21e, branch wip/int-S11-21e
+  Check:     That the sheet that asks for the person's yes, the uploads list, and the notice for no storage are drawn as on Linux and not cut off, that a feed key survives a restart on each system, and that deleting a site that has a feed asks first and says its address stops being updated
+  Why here:  The end-to-end tests run on Linux with a stand-in keyring. Only Windows and macOS show the real keyring sealing the key and the platform's fonts in the sheet
+  Setup:     A test build of this branch on Windows and on macOS, each with the Swarm node and a usable batch (PT-S11-21d-1 on that system), the page of PT-S11-21e-2
+  Steps:     1. Press Publish on a small folder and read the sheet at the window's smallest size. 2. Open Settings, Swarm storage during and after the upload. 3. Remove the batch (use a profile with none) and press Publish; read the notice. 4. Make a feed, update it, restart Orivon and update it again. 5. Delete the site from the site list and read the question; press Cancel, then Delete
+  Expected:  Step 1: the title, the facts, the preview link and both buttons are visible; nothing is cut off. Step 2: the entry's first line reads Uploading and then Published. Step 3: the notice headed Publishing to Swarm is not ready, with one OK. Step 4: the update after the restart is accepted with the owner address from before. Step 5: the question names the site's feed addresses and says they stop being updated; Cancel keeps the key, Delete drops it, and the next Make feed with the same label gives a different owner address
+  Failure:   A cut-off sheet at the smallest size: the card does not fit on that system's fonts. An error at step 4 after the restart: the key was not sealed in a form the keyring reads again. No question at step 5: the Delete reached the key without asking
+  Evidence:  Screenshots of each step on each system and the owner addresses before and after
+  Status:    open
+````
+
+````
+PT-S11-21e-7  The report holds counts only after real uploads and feeds
+  Added:     2026-11-07, S11-21e, branch wip/int-S11-21e
+  Check:     That after PT-S11-21e-1 to PT-S11-21e-5 the preview of orivon://report shows the counts of uploads, feeds, verdicts, sheet answers, keys and indexes that match what was done, and that the saved file holds no content id, reference, feed owner or topic, label, batch id or site address
+  Why here:  The unit tests check the counters and the report's fixed shape; only a saved report of a real session shows the numbers agree with what the person did and that nothing a site gave the browser leaves in the file
+  Setup:     The session of PT-S11-21e-1 to PT-S11-21e-5, still open
+  Steps:     1. Open orivon://report in the same window, type a description and read the preview. 2. Save the report and search the file for the content ids, the references, the owner address and the label home that the page logged
+  Expected:  Step 1: swarmPublishing.uploads counts match the uploads of the session by how each ended, feedUpdates.done matches the updates, sheet counts the questions asked, the Not now, the Publish and the yes kept (remembered), keys shows the keys sealed by the secret store, and every other count is 0. Step 2: none of them is in the file
+  Failure:   A count that does not match what was done: an outcome the counter does not see. Any of the searched strings in the file: the report carries what a site gave, which it must not
+  Evidence:  The preview's swarmPublishing block and the search's output
+  Status:    open
+````
