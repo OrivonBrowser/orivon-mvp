@@ -324,7 +324,8 @@ scope, an operation only main can send and a page's call is refused) and the deb
 `payKeyDebtsWhenReady` deletes the keys the next time the node is ready, or starts it once after a delay at launch when something is owed.
 [`forgotten-stats.ts`](forgotten-stats.ts) counts the outcomes in fixed words for `orivon://report` and the log; [`forget-events.ts`](forget-events.ts) tells the
 announcer side that something changed or that cached data was cleared, so the hold asks the node again and the answers kept for a caller are forgotten, without
-the announcer importing this directory.
+the announcer importing this directory. [`published-folders.ts`](published-folders.ts) lists, for the Web3sites panel, the folders a site keeps and announces in each
+profile, asking the node only while it already runs; the pinning service is read for those folders in `web3site-data/published-status.ts`.
 
 **The Swarm chunks the host kept for a partition go with the partition.** The host keeps verified chunks on disk under the partition they were
 fetched for (`protocols/verifier-host/README.md`), so giving a partition up leaves its rows. `CodePartitions.retire` queues the keys of the

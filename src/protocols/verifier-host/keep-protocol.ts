@@ -25,6 +25,9 @@ export interface IpfsImport {
 /** The most roots a listing of what a partition provides holds, and the most keys: the node's own caps are far below these. */
 export const MAX_PROVIDED = 256
 export const MAX_KEYS = 64
+/** The most addresses a provided root names, and the longest: a hint is cut to these, never refused. */
+export const MAX_ORIGINS = 8
+export const MAX_ORIGIN = 512
 /** An IPNS key's label as the node takes it. */
 export const KEY_LABEL = /^[A-Za-z0-9_.-]{1,64}$/u
 
@@ -86,6 +89,8 @@ export interface IpfsPublishing {
 export interface IpfsProvided {
   readonly cid: string
   readonly announced: number | null
+  /** The addresses a peer can fetch the root from, when the node says; a hint for whoever is asked to keep a copy, never needed to announce. */
+  readonly origins?: readonly string[]
 }
 
 /** An IPNS key of a partition: its name, and the root, sequence and last time a peer took the record of its newest record, each null before there is one. */

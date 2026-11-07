@@ -35,6 +35,8 @@ export interface KeptInTheNodeDeps {
   readonly pins: (principal: string, profile: Profile | undefined, deadlineMs: number, beforeSettled?: boolean) => Promise<HostReplies['ipfs-pins']>
   readonly unpin: (principal: string, profile: Profile | undefined, cid: string, deadlineMs: number, beforeSettled?: boolean) => Promise<HostReplies['ipfs-pin']>
   readonly send: (sites: readonly string[], deadlineMs: number) => Promise<unknown>
+  /** Asks the person's pinning service to let go of the folders a site published; see `CodeFilesDeps.release`. */
+  readonly release?: (cids: readonly string[]) => Promise<string | undefined>
   /** What main asks the node of a principal's announces and keys. */
   readonly publish: (principal: string, profile: Profile | undefined, publish: IpfsForgetOp, deadlineMs: number) => Promise<HostReplies['ipfs-publish']>
   /** Whether the node announces now: the person keeps sites announced and has set a relay. */
@@ -70,7 +72,7 @@ export function createKeptInTheNode (deps: KeptInTheNodeDeps): {
   deps.stats.watchKeyed(() => deps.keyed().reading())
   const deliverChunks = createChunkDelivery({ partitions: deps.partitions, listening: deps.listening, send: deps.send, log: (line) => { console.error(`[verifier] ${line}`) } })
   const withdraw = createWithdrawal({ partitions: deps.partitions, announcing: deps.announcing, publish: deps.publish, stats: deps.stats, changed: deps.changed })
-  const forgetting = { partitions: deps.partitions, pins: deps.pins, unpin: deps.unpin, deliverChunks, withdraw }
+  const forgetting = { partitions: deps.partitions, pins: deps.pins, unpin: deps.unpin, deliverChunks, withdraw, ...(deps.release !== undefined && { release: deps.release }) }
   const payer = createForgetsPayer({ ...forgetting, log: (line) => { console.error(`[verifier] ${line}`) } })
   let paying: Promise<void> | undefined
   return {

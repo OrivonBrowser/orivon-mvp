@@ -23,6 +23,21 @@ export interface ProvidedLibrary {
   readonly name: string
 }
 
+/** A folder the site published from this computer, as the panel words it: the short form of its content id, whether it is announced and what the pinning service holds of it. */
+export interface PublishedFolder {
+  readonly folder: string
+  readonly announced: 'no' | 'pending' | 'yes'
+  /** `none`: no service is set, or it holds nothing of this folder and was not refused; `unknown`: the service could not be asked, and `reason` says why. */
+  readonly pin: 'none' | 'queued' | 'pinning' | 'pinned' | 'failed' | 'unknown'
+  readonly reason?: string
+}
+
+/** What the site published from this computer, and the host of the pinning service a copy is kept at, when one is set. */
+export interface PublishedStatus {
+  readonly service?: string
+  readonly folders: readonly PublishedFolder[]
+}
+
 export interface SiteDataStatus {
   readonly busy: SiteBusy
   readonly filesFolder: FilesFolderState
@@ -39,6 +54,8 @@ export interface SiteDataStatus {
   readonly keptRows: number
   /** The other sites a record kept for the site names too: a Delete that sets it aside ends what their integrations were given as well, and the question says so. */
   readonly alsoFor: readonly string[]
+  /** The folders the site published from this computer; absent when it published none, or from an older answer. */
+  readonly published?: PublishedStatus
   /**
    * The lasting IPFS addresses the site made, when it made any: the question lists them as one item, ticked unless the person unticks it. `count` is how
    * many, left out while the IPFS node is not running or cannot say (the question never starts it).

@@ -15,6 +15,7 @@ import { noExportWords, noImportWords } from './data-transfer-words.js'
 import { keptRecordsWords } from './kept-records-words.js'
 import type { CapabilityRow, SiteRow } from './web3sites-model.js'
 import type { Web3sitesPart } from './web3sites-part.js'
+import { renderPublished } from './web3sites-published.js'
 
 /** One row of the panel: what the permission is, in words, and the switch that gives or takes it. */
 function switchRow (icon: SVGSVGElement, message: string, options: { on: boolean, disabled: boolean, busy?: boolean, warning: boolean, focusKey: string, note?: string, problem?: string }, change: (on: boolean) => void): HTMLElement {
@@ -213,6 +214,7 @@ export function renderPanel (site: SiteRow, part: Web3sitesPart, id: string): HT
     routeRow(site, part),
     h('p', { className: 'muted w3s-stored', textContent: storedWords(site) }),
     site.keptOffline === null ? null : h('p', { className: 'muted w3s-kept', textContent: keptWords(site.keptOffline) }),
+    renderPublished(part.dataStatus.get(site.origin)),
     actionsBar(site, part),
     actionStatus(site, part))
   return panel

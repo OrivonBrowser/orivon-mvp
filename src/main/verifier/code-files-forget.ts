@@ -21,6 +21,8 @@ export interface CodeFilesDeps {
   readonly unpin: (principal: string, profile: Profile | undefined, cid: string, deadlineMs: number, beforeSettled?: boolean) => Promise<HostReplies['ipfs-pin']>
   /** Has the verifier host delete the Swarm chunk rows a retirement queued: now when it listens, at its next start otherwise. Never rejects, since the queue keeps what could not be sent. */
   readonly deliverChunks?: () => Promise<void>
+  /** Asks the person's pinning service to let go of the folders just listed: undefined when it has, or when there is none; else why it may still hold a copy. Never rejects. */
+  readonly release?: (cids: readonly string[]) => Promise<string | undefined>
   /** Stops the node announcing what the principal announces in the partition of `profile`, before its pins are let go of: undefined when nothing needed withdrawing or all was, else why something may remain. */
   readonly withdraw?: (principal: string, profile: Profile | undefined) => Promise<Remains | undefined>
 }
@@ -47,23 +49,26 @@ async function letGoOfPins (principal: string, profile: Profile | undefined, dep
   return await letGoOfListedPins(principal, profile, deps) ?? withdrawn
 }
 
-/** Lets go of every pin of the principal in the partition of `profile`, listing again until the node lists none; undefined when it holds none, else why some may remain. */
+/** Lets go of every pin of the principal in the partition of `profile`, listing again until the node lists none, and of the copy the pinning service holds of each folder listed; undefined when nothing may remain, else why some may. */
 async function letGoOfListedPins (principal: string, profile: Profile | undefined, deps: CodeFilesDeps): Promise<Remains | undefined> {
+  let service: string | undefined
+  const remaining = (node: Remains | undefined): Remains | undefined => service === undefined ? node : { reason: node === undefined ? service : `${node.reason}; ${service}`, unavailable: node?.unavailable ?? false }
   for (let round = 0; round < MAX_ROUNDS; round++) {
     const listed = await deps.pins(principal, profile, CALL_DEADLINE_MS)
     // The host refuses only a partition name it would never keep in (a principal near the longest it admits, at a high generation): nothing is held there.
-    if (!listed.ok) return listed.failure === 'refused' ? undefined : { reason: listed.reason, unavailable: listed.failure === 'unavailable' }
-    if (listed.pins.length === 0) return undefined
+    if (!listed.ok) return remaining(listed.failure === 'refused' ? undefined : { reason: listed.reason, unavailable: listed.failure === 'unavailable' })
+    if (listed.pins.length === 0) return remaining(undefined)
+    service ??= await deps.release?.(listed.pins.map((pin) => pin.cid))
     let letGo = 0
     for (const { cid } of listed.pins) {
       const reply = await deps.unpin(principal, profile, cid, CALL_DEADLINE_MS)
       if (reply.ok) letGo++
-      else if (reply.failure !== 'not-found') return { reason: reply.reason, unavailable: reply.failure === 'unavailable' }
+      else if (reply.failure !== 'not-found') return remaining({ reason: reply.reason, unavailable: reply.failure === 'unavailable' })
     }
     // A list that names pins the node says it does not hold cannot be emptied by asking again.
-    if (letGo === 0) return undefined
+    if (letGo === 0) return remaining(undefined)
   }
-  return { reason: 'the node still listed pins after every round', unavailable: false }
+  return remaining({ reason: 'the node still listed pins after every round', unavailable: false })
 }
 
 /**

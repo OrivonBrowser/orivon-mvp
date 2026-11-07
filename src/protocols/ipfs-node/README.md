@@ -45,7 +45,7 @@ arguments does not start and so does not read either. `nodeArguments` passes `--
 `publish` and `sealed-keys` among its features and the setting holds a valid address (`publishRelayOf` in [`config.ts`](config.ts)); a build without both
 is started as before, because a build that does not seal would keep the keys in plain. The pinned build does not declare them yet, so in this build a site's announce is answered `unavailable` until a node that does is pinned (provisional: the manifest line is the change that turns it on). The verifier host reads `x-orivon-node-features` for `provide` (a root), and for `ipns` and `sealed-keys` (a key) before each announce or name and answers
 `unavailable` when the running node lacks it ([`../verifier-host/ipfs-publish.ts`](../verifier-host/ipfs-publish.ts)). The node announces
-a root and the blocks under it (`/orivon/provide/<cid>`), stops announcing one, lists what a partition announces (`/orivon/provided`), makes
+a root and the blocks under it (`/orivon/provide/<cid>`), stops announcing one, lists what a partition announces (`/orivon/provided`; each root may carry `origins`, the addresses it can be fetched from, which a pinning service is handed as a hint; the node of this build does not send them yet), makes
 and lists a site's IPNS keys (`/orivon/ipns/keys`) and signs and publishes a record (`/orivon/ipns/publish`): a root is checked in one site's
 partition and a key in the site's key scope (below), and a root or key of another site is refused as one never made.
 

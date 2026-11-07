@@ -93,3 +93,40 @@ describe('what removing a profile\'s separate storage forgets of a site\'s files
     expect(partitions.generationOf(SITE)).toBe(0)
   })
 })
+
+describe('what Delete asks of the pinning service the person connected', () => {
+  it('asks it to let go of each folder the site kept, and the node as well', async () => {
+    const { keep, pinsIn, kept } = setup()
+    keep(SITE, undefined, 'bafy-one', 'bafy-two')
+    keep(SITE, 'nym', 'bafy-three')
+    const released: string[][] = []
+    await createCodeFilesForgetter({ ...kept, release: async (cids) => { released.push([...cids]); return undefined } })(SITE)
+    expect(released.flat().sort()).toEqual(['bafy-one', 'bafy-three', 'bafy-two'])
+    expect(pinsIn(`code:${SITE}`).size + pinsIn(`code:nym:${SITE}`).size).toBe(0)
+  })
+
+  it('says in words that the service may still hold a copy, after it has forgotten what it could', async () => {
+    const { keep, pinsIn, kept, partitions } = setup()
+    keep(SITE, undefined, 'bafy-one')
+    const words = 'the pinning service may still hold a copy: the service did not accept the token'
+    await expect(createCodeFilesForgetter({ ...kept, release: async () => words })(SITE)).rejects.toThrow(words)
+    expect(pinsIn(`code:${SITE}`).size).toBe(0)
+    expect(partitions.generationOf(SITE)).toBe(1)
+  })
+
+  it('asks for the folders of the profile whose storage is removed, and no other', async () => {
+    const { keep, kept } = setup()
+    keep(SITE, undefined, 'bafy-shared')
+    keep(SITE, 'nym', 'bafy-nym')
+    const released: string[] = []
+    await createOriginProfileForgetter({ ...kept, release: async (cids) => { released.push(...cids); return undefined } })(SITE, 'nym')
+    expect(released).toEqual(['bafy-nym'])
+  })
+
+  it('is not asked anything for a site that kept nothing in the node', async () => {
+    const { kept } = setup()
+    const release = vi.fn(async () => undefined)
+    await createCodeFilesForgetter({ ...kept, release })(SITE)
+    expect(release).not.toHaveBeenCalled()
+  })
+})
