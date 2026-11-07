@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AccountIntegration } from '../../../contracts/index.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
+import { ETHFS_PRINCIPAL } from '../../../broker/policy/principal.js'
 import { compressedPublicKey } from '../../../wallet/keys/secp256k1.js'
 import { ACCOUNT_KEYS_FILE, createAccountKeyPins, scopedPins } from '../account-key-pins.js'
 import type { KeyPins } from '../account-key-pins.js'
@@ -110,6 +111,20 @@ describe('an installed Account whose saved keys the browser cannot use', () => {
     await failureOf(fixture.call('BTC_0_1', 'signMessage', ['prove it'], { tab: fixture.newTab(3) }))
     await failureOf(fixture.call('NOSTR_0_1', 'signEvent', [{ createdAt: 1_700_000_000, kind: 1, tags: [], content: 'hi' }], { tab: fixture.newTab(4) }))
     expect(fixture.notices.map((notice) => notice.reason)).toEqual(['needs-setup', 'needs-setup', 'needs-setup'])
+    expect(fixture.sheets).toEqual([])
+  })
+
+  it('tells the person on the tab when the EthFS node asks for the address a series is signed from, once, and the node is refused as any call is', async () => {
+    setProblemNoter((problem) => { notes.push(problem); return 'id' })
+    const fixture = await over(blockedPins())
+    const tab = fixture.newTab(4)
+    const ask = async (): Promise<{ code: string, message: string } | undefined> => await failureOf(fixture.router.callInternal(ETHFS_PRINCIPAL, 'ETH_0_1', 'getAddresses', [], { onBehalfOf: SITE, sender: 4 }))
+    expect(await ask()).toMatchObject({ code: 'unavailable', message: AWAY })
+    expect(fixture.notices).toMatchObject([{ reason: 'needs-setup', origin: SITE, tab }])
+    // The tab that closed the notice is left alone for a while, so a second upload does not put it up again at once.
+    expect(await ask()).toMatchObject({ code: 'unavailable' })
+    expect(fixture.notices).toHaveLength(1)
+    expect(notes.map((note) => note.code)).toEqual(['account-needs-setup'])
     expect(fixture.sheets).toEqual([])
   })
 
