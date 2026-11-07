@@ -300,7 +300,7 @@ const hostConfigInputs: HostConfigInputs = {
   ipfsLookupServiceChoice: () => ipfsLookupServiceChoice(),
   routesOf: () => routesOf(),
   ethProviders: () => hostAsks.ethereumNodes.entries(),
-  namespaces: () => BUILTIN_ADDRESSES.learnedNamespaces(),
+  namespaces: () => BUILTIN_ADDRESSES.mappedNamespaces(),
   nameResolvers: () => hostAsks.nameResolvers.entries(),
   renewal,
   ethServers,

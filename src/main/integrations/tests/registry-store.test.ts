@@ -3,10 +3,14 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { choiceOf } from '../entry-codec.js'
 import { EMPTY_REVOCATIONS, REVOCATION_FORMAT, parseRevocations } from '../../../integrations/revocations.js'
+import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import type { RevocationList } from '../../../integrations/revocations.js'
 import { declarationHashOf } from '../../../loader/manifest/integrations.js'
-import { RegistryStore, RegistryStoreError, readInstalledEntries, readInstalledFile, readInstalledFileIfPresent, readInstalledNamespacesBeforeReady } from '../registry-store.js'
-import { LOOPBACK, ORIGIN, builtIn, cryptoDeclaration, installed, profile, resolverDeclaration, seeded } from './support.js'
+import type { Integration } from '../../../contracts/index.js'
+import { GrantStore } from '../grant-store.js'
+import { createIntegrationsService } from '../integrations-service.js'
+import { RegistryStore, RegistryStoreError, claimedNamespacesOf, readInstalledEntries, readInstalledFile, readInstalledFileIfPresent, readInstalledNamespacesBeforeReady, routableResolverRow } from '../registry-store.js'
+import { LOOPBACK, ORIGIN, builtIn, cryptoDeclaration, grantFor, installed, profile, resolverDeclaration, seeded } from './support.js'
 
 const quiet = (): void => {}
 const filesIn = (userData: string): string[] => existsSync(join(userData, 'integrations')) ? readdirSync(join(userData, 'integrations')).sort() : []
@@ -258,8 +262,85 @@ describe('the namespaces read before Electron is ready', () => {
 
   it('leave out the reserved and unroutable ones on their own, never the list, since the value is a command-line switch', () => {
     const userData = profile()
-    const hostile = ['.com', '.localhost', '.lan', '.123', '.a-', '.onion', '.orivon', '.home', '.a,b', '.x EXCLUDE *', 'sol', '.UPPER']
+    const hostile = ['.com', '.bl', '.localhost', '.lan', '.123', '.a-', '.onion', '.orivon', '.home', '.a,b', '.x EXCLUDE *', 'sol', '.UPPER']
     save(userData, ...hostile.map((namespace, index): Parameters<typeof installed> => [resolverDeclaration(`hostile${String(index)}`, [namespace]), namespace]), [resolverDeclaration('sol', ['.sol']), '.sol'])
     expect(readInstalledNamespacesBeforeReady(userData, EMPTY_REVOCATIONS)).toEqual(['.sol'])
+  })
+})
+
+describe('the namespaces a resolver row routes, at launch and while the browser runs', () => {
+  const save = (userData: string, rows: Array<Parameters<typeof installed>>, states: Readonly<Record<string, IntegrationEntry['state']>> = {}): void => {
+    const entries = seeded(...rows.map((row) => installed(...row))).map((entry) => ({ ...entry, state: states[entry.key] ?? entry.state }))
+    new RegistryStore(userData, { writable: true, log: quiet }).save([], entries)
+  }
+  const none = (): undefined => undefined
+  const revokedList = (entries: Array<{ kind: 'hash' | 'origin', value: string }>): RevocationList => {
+    const parsed = parseRevocations({ format: REVOCATION_FORMAT, issued: '2026-10-01T00:00:00Z', entries: entries.map((entry) => ({ ...entry, reason: 'It was withdrawn.' })) }, Date.now())
+    if (!parsed.ok) throw new Error(parsed.reason)
+    return parsed.list
+  }
+  /** What the browser claims while it runs: the namespaces of the rows the service gives everything else, by the check it hands the claim. */
+  const liveRead = (userData: string, list: RevocationList): readonly string[] => {
+    const service = createIntegrationsService({ userData, privateSession: false, revocations: list, log: quiet })
+    return claimedNamespacesOf(service.entries(), service.revocationOf)
+  }
+  const stop = (userData: string, declaration: Integration): void => {
+    new GrantStore(userData, { writable: true, log: quiet }).put(grantFor(declaration, ORIGIN, { stopped: { reason: 'new-publisher', at: 1 } }))
+  }
+
+  it('agree for every state a row may be in, and for a row revoked, stopped, reserved, unroutable or its own site', () => {
+    const userData = profile()
+    const withdrawn = resolverDeclaration('withdrawn', ['.withdrawn'])
+    const stopped = resolverDeclaration('stopped', ['.stoppedns'])
+    const rows: Array<Parameters<typeof installed>> = [
+      [resolverDeclaration('on', ['.onns']), '.onns'],
+      [resolverDeclaration('ask', ['.askns']), '.askns'],
+      [resolverDeclaration('off', ['.offns']), '.offns'],
+      [withdrawn, '.withdrawn'],
+      [stopped, '.stoppedns'],
+      [resolverDeclaration('far', ['.far']), '.far', 'https://far.example'],
+      [resolverDeclaration('reserved', ['.com']), '.com'],
+      [resolverDeclaration('lan', ['.lan']), '.lan'],
+      [resolverDeclaration('digits', ['.123']), '.123'],
+      [resolverDeclaration('upper', ['.UPPER']), '.UPPER'],
+      [cryptoDeclaration('monero'), 'XMR_0_1'],
+      [resolverDeclaration('eth', ['.eth']), '.eth']
+    ]
+    save(userData, rows, { '.askns': 'ask', '.offns': 'off' })
+    stop(userData, stopped)
+    for (const list of [EMPTY_REVOCATIONS, revokedList([{ kind: 'hash', value: declarationHashOf(withdrawn) }]), revokedList([{ kind: 'origin', value: 'https://far.example' }])]) {
+      expect(liveRead(userData, list)).toEqual(readInstalledNamespacesBeforeReady(userData, list))
+    }
+    expect([...liveRead(userData, EMPTY_REVOCATIONS)].sort()).toEqual(['.askns', '.eth', '.far', '.onns', '.withdrawn'])
+    expect(readInstalledEntries(userData).find((entry) => entry.key === '.stoppedns')?.state).toBe('on')
+  })
+
+  it('route a row in every state but off', () => {
+    const base = seeded(installed(resolverDeclaration('sol', ['.sol']), '.sol'))[0]
+    if (base === undefined) throw new Error('no row')
+    for (const state of ['on', 'ask', 'idle'] as const) expect(routableResolverRow({ ...base, state }, none)).toEqual({ routable: true })
+    expect(routableResolverRow({ ...base, state: 'off' }, none)).toEqual({ routable: false })
+  })
+
+  it('say why a row of a resolver is refused, and nothing of a row that is not one, a built-in, or off', () => {
+    const base = seeded(installed(resolverDeclaration('sol', ['.sol']), '.sol'))[0]
+    if (base === undefined) throw new Error('no row')
+    expect(routableResolverRow(base, none)).toEqual({ routable: true })
+    expect(routableResolverRow({ ...base, state: 'off' }, none)).toEqual({ routable: false })
+    expect(routableResolverRow({ ...base, builtIn: true }, none)).toEqual({ routable: false })
+    expect(routableResolverRow({ ...base, type: 'crypto', key: 'XMR_0_1' }, none)).toEqual({ routable: false })
+    const { declaration: _pinned, ...unpinned } = base
+    expect(routableResolverRow(unpinned, none)).toEqual({ routable: false, why: 'it has no publisher to check against the revocation list' })
+    expect(routableResolverRow(base, () => 'It was withdrawn.')).toEqual({ routable: false, why: 'it is revoked (It was withdrawn.)' })
+    expect(routableResolverRow({ ...base, key: '.com' }, none)).toEqual({ routable: false, why: 'the name is reserved' })
+    expect(routableResolverRow({ ...base, key: '.123' }, none)).toEqual({ routable: false, why: 'Orivon cannot route that name' })
+  })
+
+  it('claim each namespace once, in the order the rows are, and none for rows that are not routable', () => {
+    const [sol, bonk, same] = seeded(installed(resolverDeclaration('sol', ['.sol', '.bonk']), '.sol'), installed(resolverDeclaration('sol', ['.sol', '.bonk']), '.bonk'), installed(resolverDeclaration('other', ['.sol']), '.sol', 'https://other.example'))
+    if (sol === undefined || bonk === undefined || same === undefined) throw new Error('no rows')
+    expect(claimedNamespacesOf([sol, bonk, same], none)).toEqual(['.sol', '.bonk'])
+    expect(claimedNamespacesOf([sol, bonk, same], (entry) => entry.key === '.sol' ? 'It was withdrawn.' : undefined)).toEqual(['.bonk'])
+    expect(claimedNamespacesOf([], none)).toEqual([])
   })
 })

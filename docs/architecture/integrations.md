@@ -441,7 +441,8 @@ under them. Chromium maps the names a protocol serves to the verifier once, when
 
 **What a resolver may claim.** The install checks refuse each namespace that is reserved: the special-use names (`.localhost`,
 `.local`, `.test`, `.onion` and the rest of RFC 6761, 6762, 7686 and 8375), the names networks use inside themselves (`.lan`,
-`.localdomain`, `.home`, `.corp`, `.mail`, `.intranet`, `.private`), every top-level domain ICANN delegates (`.com`) and `.orivon`. They also
+`.localdomain`, `.home`, `.corp`, `.mail`, `.intranet`, `.private`), every top-level domain ICANN delegates (`.com`), every
+two-letter label (ICANN keeps those for country codes, delegated or not) and `.orivon`. They also
 refuse each namespace Orivon cannot route: the label starts with a letter, holds letters, digits and hyphens, and does not end in
 a hyphen, so `.123` is refused, since a host such as `10.0.0.123` would then be a routed name and fail the certificate check. A
 namespace a built-in serves (`.eth`) may be claimed; the resolver's row lands below the built-in's in the person's order, and stays
@@ -460,16 +461,23 @@ read from a file that holds it lower is drawn with it first.
 
 **At launch.** Before Electron is ready, the browser reads the namespaces of the profile's installed resolver rows
 (`readInstalledNamespacesBeforeReady`). The file is a person's, and its value ends up in a command-line switch where one stray
-`EXCLUDE` clause would unmap every host, so each row is read again: a row that is off, that the revocation list in force names,
-or whose namespace is reserved or not routable is left out on its own, never the list. What is left is learned once into the
-address table (`ProtocolAddresses.learnNamespaces`), and `--host-resolver-rules` is composed from the table's routed suffixes: the
+`EXCLUDE` clause would unmap every host, so each row is read again: a row that is off or belongs to a stopped integration (its record in `grants.json`), that the revocation list in force names,
+or whose namespace is reserved or not routable is left out on its own, never the list (`routableResolverRow`, the one check the live
+claim below uses too). What is left is mapped once into the
+address table (`ProtocolAddresses.mapNamespaces`), and `--host-resolver-rules` is composed from the table's routed suffixes: the
 developer names first, then every routed suffix to the verifier's loopback port, `.localhost` to IPv4, and last the rules the
 command line already carried. The omnibox, the partition stamp, the certificate check and the names the verifier serves all read
-the table, so a learned namespace is treated as `.eth` is. A second `learnNamespaces` is refused: a namespace added while the
-browser runs is not routed, whatever else happens. A private window starts with the copies of the integrations allowed in it
-already in its folder and reads them the same way; one it adds to its own folder after it started is mapped from its next start.
+the table, so a mapped namespace is treated as `.eth` is. A second `mapNamespaces` is refused: Chromium reads the rules once, so a
+namespace added while the browser runs is not mapped, whatever else happens. The table also keeps the namespaces the installed
+resolvers claim now (`claimNamespaces`, again at every change of the registry): a claimed namespace that was not mapped is pending
+and opens at the next start, and the certificate check accepts for a host under it, as for a mapped host, only this run's
+certificate (`claimedByVerifier`, which ignores one trailing dot, since Chromium does not map that spelling). The exception is a
+certificate Chromium verified for the host before it was claimed: its verdict stays cached for up to 30 minutes, as Electron cannot
+forget it, and a claim that adds a namespace ends the open connections of every session the check is on. A private window starts with the
+copies of the integrations allowed in it already in its folder and reads them the same way; one it adds to its own folder after it
+started is mapped from its next start.
 
-**In the verifier host.** `HostConfig.namespaces` carries the list main learned, the host reads each entry again, and every
+**In the verifier host.** `HostConfig.namespaces` carries the list main mapped, the host reads each entry again, and every
 protocol registry it makes (the direct one and each tunnel's) adds the `installed-names` protocol built from it, so main and the
 host name the same hosts. The protocol has no resolver of its own: a name under a namespace nothing resolves answers 'Nothing
 here'.

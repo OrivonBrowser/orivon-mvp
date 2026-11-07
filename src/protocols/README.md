@@ -17,7 +17,7 @@ Two top-level files are small shared facts: [`reserved-names.ts`](reserved-names
 or integration may claim and `HOME_NETWORK_SUFFIXES`, the home-network suffixes that the HTTPS-only upgrade ([`../main/privacy/https-only.ts`](../main/privacy/https-only.ts)) and the light client's server check ([`verifier-host/light-client/server-address.ts`](verifier-host/light-client/server-address.ts)) also read (also read by [`src/integrations/reserved.ts`](../integrations/reserved.ts)), and
 [`installed-names.ts`](installed-names.ts), `installedNamesDescriptor`, which turns the namespaces of installed
 name-resolution integrations into one protocol descriptor and drops each entry that is malformed or already declared, and `withInstalledNames`,
-which adds that protocol to the ones a verifier host makes its registry from. `address.ts`'s `learnNamespaces` takes the descriptor once, at launch.
+which adds that protocol to the ones a verifier host makes its registry from. `address.ts`'s `mapNamespaces` takes the descriptor once, at launch, and its `claimNamespaces` takes one again at every change of the registry.
 
 **Durable**, except `verifier-host/`, `local-node/`, `nym-tunnel/` and `account-signer/`, which are tied to Electron.
 
