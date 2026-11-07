@@ -304,6 +304,14 @@ describe('startHost with the Swarm chunk store', () => {
     await expect(host.answer({ kind: 'swarm-forget', sites: ['https://one.example'] })).rejects.toThrow(/partition key/)
   })
 
+  it('forgets a name it holds nothing for, and refuses what is not a host name', async () => {
+    const host = await startHost(config(), deps())
+    running.push(host)
+    expect(await host.answer({ kind: 'name-forget', host: 'site.eth' })).toEqual({ forgotten: 0 })
+    await expect(host.answer({ kind: 'name-forget', host: '' })).rejects.toThrow(/host name/)
+    await expect(host.answer({ kind: 'name-forget', host: `${'a'.repeat(254)}.eth` })).rejects.toThrow(/host name/)
+  })
+
   it('has nothing to forget when the profile keeps no chunks', async () => {
     const host = await startHost(config(), deps())
     running.push(host)
