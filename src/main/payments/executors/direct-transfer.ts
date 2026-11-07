@@ -86,10 +86,11 @@ export function createDirectTransferExecutor (deps: DirectExecutorDeps): LegExec
     adopt: (state) => { adoptEthereum(nonces, state); settleHold(nonces, state, deps.now()); if (state.executor === EXECUTOR_ID) tracked(state) },
     // Chain and ledger only: it also takes up an earlier transaction of a leg whose own executor is gone (`tellExecutors`).
     adoptStep: (step, payer) => { adoptStep(nonces, ethereumFor(payer).eth, graces, step) },
-    release: (state) => {
+    // A Bitcoin send that may have reached the network keeps holding its coins unless the person dismissed it: any other letting go is the runner's, and the send may still be mined.
+    release: (state, dismissed) => {
       if (state.executor !== EXECUTOR_ID) return
-      if (state.network === 'bitcoin') unresolved.forget(state.txid)
-      else releaseHold(nonces, state, graces)
+      if (state.network !== 'bitcoin') releaseHold(nonces, state, graces)
+      else if (dismissed === true || !sendRecorded(state, graces)) unresolved.forget(state.txid)
     },
     async abandon (state, signal) {
       if (state.executor !== EXECUTOR_ID) return undefined
