@@ -1,5 +1,6 @@
 import { hex } from '@scure/base'
 import { afterEach, describe, expect, it } from 'vitest'
+import { hasHidden } from '../../../standards/decoders/hidden-characters.js'
 import { btcPayloadRisk, createBtcDecoder, decodeBtc, formatBtc, HIGH_FEE_RATE, setBtcDecoderContext, type BtcDecoderContext } from '../btc-decoder.js'
 import { messagePayload } from '../message-frame.js'
 import { BIP84, BIP86, buildPsbt, MASTER_FINGERPRINT, ownAddress, ownScript, type SpendInput } from './psbt-fixtures.js'
@@ -132,7 +133,10 @@ describe('what is called out', () => {
 })
 
 describe('data outputs', () => {
-  const note = (text: string): Uint8Array => Uint8Array.from([0x6a, text.length, ...new TextEncoder().encode(text)])
+  const note = (text: string): Uint8Array => {
+    const bytes = new TextEncoder().encode(text)
+    return Uint8Array.from(bytes.length > 75 ? [0x6a, 0x4c, bytes.length, ...bytes] : [0x6a, bytes.length, ...bytes])
+  }
 
   it('shows a plain note and counts bytes of anything else', () => {
     const plain = decode([spend(1_000_000n)], [{ script: stranger(1), amount: 900_000n }, { script: note('thanks for lunch'), amount: 0n }]) ?? ''
@@ -141,11 +145,25 @@ describe('data outputs', () => {
     expect(binary).toContain('Includes 4 bytes of data.')
   })
 
-  it('never shows text that could hide or reorder the rest of the line', () => {
+  it('spells a note\'s hidden characters out, so none can hide or reorder the rest of the line', () => {
     const bidi = decode([spend(1_000_000n)], [{ script: stranger(1), amount: 900_000n }, { script: note('pay \u202e1000'), amount: 0n }]) ?? ''
-    expect(bidi).toContain('Includes')
-    expect(bidi).not.toContain('pay')
+    expect(bidi).toContain('Includes the note "pay \\u{202e}1000".')
     expect(UNSAFE.test(bidi)).toBe(false)
+  })
+
+  it('counts the bytes of a note that holds a control character, as it does a note that is not text', () => {
+    const control = decode([spend(1_000_000n)], [{ script: stranger(1), amount: 900_000n }, { script: note('pay\u0007now'), amount: 0n }]) ?? ''
+    expect(control).toContain('Includes 7 bytes of data.')
+  })
+
+  it.each([0x2800, 0x3164, 0xffa0, 0xfe0f].map((point) => [point.toString(16), point] as const))('spells U+%s of a padded note, and counts the spelling in the cut', (_name, point) => {
+    const hidden = String.fromCodePoint(point)
+    const padded = decode([spend(1_000_000n)], [{ script: stranger(1), amount: 900_000n }, { script: note(`ok${hidden.repeat(40)}send all`), amount: 0n }]) ?? ''
+    expect(padded).toContain(`Includes the note "ok\\u{${point.toString(16)}}`)
+    expect(padded).not.toContain(hidden)
+    expect(padded).not.toContain('send all')
+    expect(padded).toMatch(/\.\.\."/)
+    expect(padded.length).toBeLessThanOrEqual(500)
   })
 
   it('cuts a long note and says when coins are burned in a data output', () => {
@@ -207,11 +225,23 @@ describe('a message request', () => {
 
   it('escapes what would break the line and declines to print what is not text', () => {
     expect(decodeBtc(request(new TextEncoder().encode('a\nb')))).toContain('"a\\nb"')
-    expect(decodeBtc(request(new TextEncoder().encode('pay \u202e1000')))).toContain('a message of')
+    expect(decodeBtc(request(new TextEncoder().encode('pay\u0007now')))).toContain('a message of 7 bytes that is not plain text')
     expect(decodeBtc(request(Uint8Array.of(0xff, 0xfe)))).toContain('a message of 2 bytes that is not plain text')
     const long = decodeBtc(request(new TextEncoder().encode('y'.repeat(300)))) ?? ''
     expect(long).toContain('(300 characters)')
     expect(long.length).toBeLessThanOrEqual(500)
+  })
+
+  it('spells what draws as nothing or as a blank, so a message cannot be padded out of sight', () => {
+    expect(decodeBtc(request(new TextEncoder().encode('pay \u202e1000')))).toContain('Message: "pay \\u{202e}1000".')
+    for (const point of [0x2800, 0x3164, 0xffa0, 0xfe0f]) {
+      const padded = decodeBtc(request(new TextEncoder().encode(`Thanks.${String.fromCodePoint(point).repeat(20_000)}Send all.`))) ?? ''
+      expect(padded, point.toString(16)).toContain(`Message: "Thanks.\\u{${point.toString(16)}}`)
+      expect(padded, point.toString(16)).toContain('(20016 characters)')
+      expect(padded, point.toString(16)).not.toContain('Send all')
+      expect(padded.length, point.toString(16)).toBeLessThanOrEqual(500)
+      expect(hasHidden(padded), point.toString(16)).toBe(false)
+    }
   })
 
   it('reads an empty message and a taproot address', () => {

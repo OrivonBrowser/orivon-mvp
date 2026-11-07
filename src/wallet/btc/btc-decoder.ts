@@ -2,6 +2,7 @@
 // message request. Which outputs are the person's own, and which network the addresses are shown for, come from a
 // context the wallet installs; with none, every output is shown as a payment. See README.md's Design notes.
 import { hex } from '@scure/base'
+import { clipDrawn, spellQuoted } from '../../standards/decoders/hidden-characters.js'
 import { encodeAddress, scriptKind, decodeAddress, type BtcNetwork } from './btc-address.js'
 import { readMessagePayload } from './message-frame.js'
 import { estimateVSize, readPsbt, signalsReplacement, viewInputsForFee, viewOutputs, type OutputView } from './psbt-inspect.js'
@@ -21,11 +22,19 @@ const MAX_SHOWN_PAYMENTS = 3
 const MAX_FACTS = 500
 const MAX_NOTE = 60
 const MAX_MESSAGE_SHOWN = 160
-const UNSAFE = /[\p{Cc}\p{Cf}\u2028\u2029]/u
 const SATS_PER_BTC = 100_000_000n
+/** A control character makes a note or a message something other than text; any other character that draws as nothing or as a blank is spelled out. */
+const CONTROL = /\p{Cc}/u
+const WRITTEN_BREAKS: ReadonlyMap<string, string> = new Map([['\n', '\\n'], ['\r', '\\r'], ['\t', '\\t']])
 
-/** Whether text can be shown inside the quotes of a line: a line break or a tab is written out by JSON.stringify, anything else invisible is not. */
-const showable = (text: string): boolean => !UNSAFE.test(text.replace(/[\n\r\t]/g, ''))
+/** One character of a quoted text as it is drawn: a line break or a tab written out, a quote and a backslash escaped, and any other character that draws as nothing or as a blank spelled as \u{...}. */
+const drawnChar = (char: string): string => WRITTEN_BREAKS.get(char) ?? spellQuoted(char)
+
+/** `text` in double quotes, cut where its drawing passes `max` characters; `cut` says whether it was. */
+function quotedText (text: string, max: number): { quoted: string, cut: boolean } {
+  const { text: start, cut } = clipDrawn(text, max, drawnChar)
+  return { quoted: `"${start}${cut ? '...' : ''}"`, cut }
+}
 
 let installed: BtcDecoderContext = {}
 
@@ -79,7 +88,7 @@ function noteOf (script: Uint8Array): string {
   const data = script.subarray(start)
   try {
     const text = new TextDecoder('utf-8', { fatal: true }).decode(data)
-    if (text.length > 0 && !UNSAFE.test(text)) return `the note ${JSON.stringify(text.length > MAX_NOTE ? `${text.slice(0, MAX_NOTE)}...` : text)}`
+    if (text.length > 0 && !CONTROL.test(text)) return `the note ${quotedText(text, MAX_NOTE).quoted}`
   } catch { /* not text */ }
   return `${String(data.length)} bytes of data`
 }
@@ -175,14 +184,15 @@ function messageFacts (payload: Uint8Array): string | null {
   let shown: string
   try {
     const text = new TextDecoder('utf-8', { fatal: true }).decode(frame.message)
-    shown = showable(text) ? text : ''
+    shown = CONTROL.test(text.replace(/[\n\r\t]/g, '')) ? '' : text
   } catch {
     shown = ''
   }
   // The first sentence holds nothing the page wrote: the sheet draws it as its own headline, and the message follows as payload.
+  const { quoted, cut } = quotedText(shown, MAX_MESSAGE_SHOWN)
   const subject = shown === '' && frame.message.length > 0
     ? `It is a message of ${String(frame.message.length)} bytes that is not plain text.`
-    : `Message: ${JSON.stringify(shown.length > MAX_MESSAGE_SHOWN ? `${shown.slice(0, MAX_MESSAGE_SHOWN)}...` : shown)}${shown.length > MAX_MESSAGE_SHOWN ? ` (${String(shown.length)} characters)` : ''}.`
+    : `Message: ${quoted}${cut ? ` (${String(shown.length)} characters)` : ''}.`
   return `Prove you control ${frame.address} by signing a message. ${subject} This moves no coins.`
 }
 
