@@ -159,6 +159,54 @@ it('puts everything back on Escape in the middle of a drag, and holds a change f
   }
 }, QA_TEST_TIMEOUT_MS)
 
+it('draws again for a change none of its rows shows, and the rows it already has stay the same elements', async () => {
+  const { app, chrome } = await launch()
+  try {
+    const page = await openIntegrations(app, chrome)
+    const names = ['Alpha feed', 'Beta feed', 'Gamma feed']
+    expect(await namesUnder(page, FEEDS)).toEqual(names)
+    // The marks are the elements a draw would replace; a draw is told by the list's frame, which every draw makes again.
+    await page.evaluate((wanted) => {
+      for (const element of document.querySelectorAll<HTMLElement>('.irow')) {
+        if (wanted.some((name) => element.textContent?.includes(name) === true)) element.dataset['kept'] = 'yes'
+      }
+      document.querySelector('.groups')?.setAttribute('data-drawn', 'before')
+    }, names)
+    // The Scores switch is on the Scores list: no network node shows it, but main announces its change to the whole section.
+    const mixed = ((await request(page, { type: 'list' })) as { scoreMix?: boolean }).scoreMix === true
+    expect(await request(page, { type: 'setScoreMix', on: !mixed })).toEqual({ ok: true })
+    expect(await waitFor(async () => await page.locator('.groups').getAttribute('data-drawn') === null)).toBe(true)
+    for (const name of names) expect(await row(page, name).getAttribute('data-kept')).toBe('yes')
+    expect(await namesUnder(page, FEEDS)).toEqual(names)
+    expect(mainOutput(app)).not.toContain('uncaught exception')
+  } finally {
+    await closeElectron(app)
+  }
+}, QA_TEST_TIMEOUT_MS)
+
+it('holds a change from elsewhere from the press on a grip, before the pointer has moved far enough to drag', async () => {
+  const { app, chrome } = await launch()
+  try {
+    const page = await openIntegrations(app, chrome)
+    const grip = row(page, 'Gamma feed').locator('.drag-grip')
+    await row(page, 'Gamma feed').evaluate((each) => { each.scrollIntoView({ block: 'nearest' }) })
+    const box = await grip.boundingBox()
+    if (box === null) throw new Error('the list is not drawn')
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+    await page.mouse.down()
+    await row(page, 'Gamma feed').evaluate((each) => { each.setAttribute('data-marked', 'yes') })
+    await describeBuiltIns(app, [...ALL_BUILT_INS, builtIn('Late feed', 'network-node', CODE)])
+    await delay(800)
+    expect(await row(page, 'Gamma feed').getAttribute('data-marked')).toBe('yes')
+    expect(await row(page, 'Late feed').count()).toBe(0)
+    await page.mouse.up()
+    expect(await orderIs(page, 'Alpha feed', 'Beta feed', 'Gamma feed', 'Late feed')).toBe(true)
+    expect(mainOutput(app)).not.toContain('uncaught exception')
+  } finally {
+    await closeElectron(app)
+  }
+}, QA_TEST_TIMEOUT_MS)
+
 it('moves a row with Alt+Up and Alt+Down on its grip, keeps the keyboard there and says where the row went', async () => {
   const { app, chrome } = await launch()
   try {
