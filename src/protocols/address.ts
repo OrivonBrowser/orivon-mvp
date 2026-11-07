@@ -152,10 +152,12 @@ export class ProtocolAddresses {
   /**
    * Whether `host` is one the verifier serves or is to serve: mapped, or under a namespace a resolver claims now, whether
    * or not Chromium sent it here. In this build only the certificate check reads it, and accepts this run's certificate
-   * alone for such a host.
+   * alone for such a host. One trailing dot is ignored (`vitalik.eth.` is `vitalik.eth`), unlike in `routesToVerifier`:
+   * Chromium's rules do not map that spelling, so it reaches DNS, and an answer that is false here would let the system's
+   * certificate through for a name that reads as the verifier's.
    */
   claimedByVerifier (host: string): boolean {
-    return this.endsIn(host, [...this.routedSuffixes(), ...this.claimed])
+    return this.endsIn(host.endsWith('.') ? host.slice(0, -1) : host, [...this.routedSuffixes(), ...this.claimed])
   }
 
   private endsIn (host: string, suffixes: readonly string[]): boolean {
