@@ -9,7 +9,8 @@ import { causes, pinnedTo } from '../ens/resolver.js'
 import type { CcipRequest, Eip1193Provider } from '../ens/resolver.js'
 import { EgressRefused, allowlisted } from './egress.js'
 import type { WebFetch } from './egress.js'
-import { HEX_QUANTITY, LIGHT_CLIENT_CANNOT_ANSWER, LOG_RANGE_TOO_WIDE, MAX_LOG_BLOCKS, ethRpcRefusal, isProvenMethod } from './eth-rpc-params.js'
+import { ASK_SMALLER_RANGE, HEX_QUANTITY, LIGHT_CLIENT_CANNOT_ANSWER, LOG_RANGE_TOO_WIDE, MAX_LOG_BLOCKS, ethRpcRefusal, isProvenMethod } from './eth-rpc-params.js'
+import { AnswerTooLarge, FIRST_PIECE_BLOCKS, REPLY_MARGIN_MS, readLogs, rangeTooLarge } from './log-reads.js'
 import { ETH_NETWORKS, MAX_ETH_RESULT_DEPTH, MAX_ETH_RESULT_NODES, clipMessage } from './protocol.js'
 import { SEND_METHOD, SendFailure, createSingleSend } from './light-client/single-send.js'
 import type { EthAnsweredBy, EthRpcReply, HostRequest, LightClientState } from './protocol.js'
@@ -90,7 +91,7 @@ export function fixtureEthSource (endpoint: string, fetch: WebFetch): EthSource 
 
 /** A value the light client returned, as plain JSON: numbers it hands over as bigints become hex quantities, and an answer past the bounds a reply may have is refused here rather than by main. */
 function toJson (value: unknown, budget: { nodes: number }, depth = 0): unknown {
-  if (++budget.nodes > MAX_ETH_RESULT_NODES || depth > MAX_ETH_RESULT_DEPTH) throw new Error('the answer is larger than a page may be given')
+  if (++budget.nodes > MAX_ETH_RESULT_NODES || depth > MAX_ETH_RESULT_DEPTH) throw new AnswerTooLarge('the answer is larger than a page may be given')
   switch (typeof value) {
     case 'string': case 'boolean': return value
     case 'number': return Number.isFinite(value) ? value : null
@@ -145,13 +146,13 @@ async function blockNumber (tag: unknown, provider: Eip1193Provider): Promise<bi
   return BigInt(block.number)
 }
 
-/** Why a log query spans more blocks than a page may ask about, or undefined when it does not. */
-async function logSpanRefusal (filter: { fromBlock?: unknown, toBlock?: unknown, blockHash?: unknown }, provider: Eip1193Provider): Promise<string | undefined> {
+/** The blocks a log query covers, or why a page may not ask them; undefined for a query by block hash, which covers one. */
+async function logSpan (filter: { fromBlock?: unknown, toBlock?: unknown, blockHash?: unknown }, provider: Eip1193Provider): Promise<{ readonly from: bigint, readonly to: bigint } | { readonly refusal: string } | undefined> {
   if (filter.blockHash !== undefined) return undefined
   const from = await blockNumber(filter.fromBlock, provider)
   const to = await blockNumber(filter.toBlock, provider)
-  if (to < from) return 'eth_getLogs: the range ends before it starts'
-  return to - from + 1n > BigInt(MAX_LOG_BLOCKS) ? `eth_getLogs: ${LOG_RANGE_TOO_WIDE} ${String(MAX_LOG_BLOCKS)} blocks` : undefined
+  if (to < from) return { refusal: 'eth_getLogs: the range ends before it starts' }
+  return to - from + 1n > BigInt(MAX_LOG_BLOCKS) ? { refusal: `eth_getLogs: ${LOG_RANGE_TOO_WIDE} ${String(MAX_LOG_BLOCKS)} blocks; ${ASK_SMALLER_RANGE}` } : { from, to }
 }
 
 function answeredBy (request: EthRpcRequest, source: EthSource): EthAnsweredBy {
@@ -199,8 +200,32 @@ async function followedCall (params: readonly unknown[], source: EthSource, canc
   return data ?? '0x'
 }
 
-/** Answers a page's read of Ethereum from `source`; never throws, a refusal and a failure being replies. The offchain lookups of a call end when `cancelled` fires; the light client's own request cannot be taken back. */
-export async function answerEthRpc (request: EthRpcRequest, source: EthSource, cancelled?: AbortSignal): Promise<EthRpcReply> {
+/** The pieces of a log query are made from timings of this clock; a test stands its own in. */
+const monotonicNow = (): number => performance.now()
+
+/**
+ * The logs of a range wide enough to be asked in pieces (`log-reads.ts`), or the reply that says why they cannot be. Only a light client's answers are checked, so a
+ * test endpoint's is a single request as ever. Block numbers past what a number holds are asked whole: no chain has them.
+ */
+async function pieceWiseLogs (filter: Record<string, unknown>, span: { readonly from: bigint, readonly to: bigint }, source: EthSource, by: EthAnsweredBy, startedAt: number, deadlineMs: number, cancelled: AbortSignal | undefined, now: () => number): Promise<EthRpcReply | undefined> {
+  if (source.by !== 'helios' || span.to - span.from + 1n <= BigInt(FIRST_PIECE_BLOCKS) || span.to > BigInt(Number.MAX_SAFE_INTEGER)) return undefined
+  const budget = { nodes: 1 }
+  const read = await readLogs(filter, Number(span.from), Number(span.to), startedAt, Math.max(0, deadlineMs - REPLY_MARGIN_MS), {
+    request: async (piece) => await source.provider.request({ method: 'eth_getLogs', params: [piece] }),
+    ready: async () => { await source.provider.request({ method: 'eth_getBlockByNumber', params: ['latest', false] }) },
+    convert: (log) => toJson(log, budget, 1),
+    now,
+    ...(cancelled !== undefined && { cancelled })
+  })
+  return read.ok ? { ok: true, result: read.logs, answeredBy: { ...by, pieces: read.pieces } } : refused(read.reason)
+}
+
+/**
+ * Answers a page's read of Ethereum from `source`; never throws, a refusal and a failure being replies. The offchain lookups of a call end when `cancelled` fires; the light client's own
+ * request cannot be taken back. `now` is the clock a log query paces its pieces by; the request's `deadlineMs` bounds what it starts.
+ */
+export async function answerEthRpc (request: EthRpcRequest, source: EthSource, cancelled?: AbortSignal, now: () => number = monotonicNow): Promise<EthRpcReply> {
+  const startedAt = now()
   let result: unknown
   let by: EthAnsweredBy
   try {
@@ -212,8 +237,11 @@ export async function answerEthRpc (request: EthRpcRequest, source: EthSource, c
     const params = withBlock(method, request.params)
     by = answeredBy(request, source)
     if (method === 'eth_getLogs') {
-      const tooWide = await logSpanRefusal(params[0] as Record<string, unknown>, source.provider)
-      if (tooWide !== undefined) return refused(tooWide)
+      const filter = params[0] as Record<string, unknown>
+      const span = await logSpan(filter, source.provider)
+      if (span !== undefined && 'refusal' in span) return refused(span.refusal)
+      const pieces = span === undefined ? undefined : await pieceWiseLogs(filter, span, source, by, startedAt, request.deadlineMs ?? CALL_DEADLINE_MS, cancelled, now)
+      if (pieces !== undefined) return pieces
     }
     if (method !== 'eth_call') {
       result = await source.provider.request({ method, params })
@@ -234,6 +262,7 @@ export async function answerEthRpc (request: EthRpcRequest, source: EthSource, c
   try {
     return { ok: true, result: toJson(result, { nodes: 0 }), answeredBy: by }
   } catch (error) {
+    if (error instanceof AnswerTooLarge && request.method === 'eth_getLogs') return refused(rangeTooLarge())
     return { ok: false, failure: 'failed', reason: clipMessage(error instanceof Error ? error.message : String(error)) }
   }
 }

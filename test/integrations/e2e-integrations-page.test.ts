@@ -58,7 +58,7 @@ it('lists the types with their counts and the built-ins under their key, in thei
   const { app, chrome } = await launch()
   try {
     const page = await openIntegrations(app, chrome)
-    expect(await sideLabels(page)).toEqual(['Network nodes', 'Name resolution', 'Loading', 'Scores', 'Tunnel', 'Catalogue', 'Search', 'Dashboard', 'Link schemes', 'Payments', 'Standards', 'Accounts', 'Crypto', 'Address lists', 'Extensions', 'Libraries', 'Health'])
+    expect(await sideLabels(page)).toEqual(['Network nodes', 'Name resolution', 'Loading', 'Scores', 'Tunnel', 'Catalogue', 'Search', 'Dashboard', 'Link schemes', 'AI agent', 'Models', 'Payments', 'Standards', 'Accounts', 'Crypto', 'Address lists', 'Extensions', 'Libraries', 'Health'])
     expect(await page.locator('.side-item[aria-current="page"] .side-label').textContent()).toBe('Network nodes')
     expect(await page.locator('.side-item', { hasText: 'Network nodes' }).locator('.side-count').textContent()).toBe(String(await countHeld(app, 'network-node')))
     expect(await page.locator('.side-item', { hasText: 'Dashboard' }).locator('.side-count').textContent()).toBe(String(await countHeld(app, 'dashboard')))

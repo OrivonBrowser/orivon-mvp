@@ -11,6 +11,7 @@ import { MAX_CALL_DEPTH, nested, topLevel, type CallContext } from '../../standa
 import { streamChecker } from '../../standards/call-shape.js'
 import { isStreamResult, type FunctionSpec, type StandardModule } from '../../standards/module-format.js'
 import type { RoutedStream, UseCall } from '../../broker/use-contracts.js'
+import { pageLimitWords } from './page-words.js'
 import { BUCKET_CAPACITY, REFILL_PER_SECOND, createRateBuckets } from './rate-buckets.js'
 import { createProviderWork, type TrackedCall } from './provider-work.js'
 import type { CodeProvider, InternalCallOptions, ProviderContext, StandardRouter, StandardRouterOptions, StreamingUseRouter } from './router-types.js'
@@ -201,7 +202,8 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
     const late = (kind === 'timeout' || kind === 'unavailable') && now() + CLOCK_SLACK_MS >= deadlineAt
     if (late && deadlineAt - asked >= MIN_BUDGET_TO_STRIKE_MS) outcomes?.()?.missed(provider.id, asked)
     if (late && kind === 'unavailable') throw fail('timeout', wordsFor('timeout'))
-    if (kind !== 'unavailable') throw fail(kind, wordsFor(kind))
+    // A page may be told how to narrow a log query that cannot be answered, in the few words of `page-words.ts`; any other `limit` reads as every limit does.
+    if (kind !== 'unavailable') throw fail(kind, (kind === 'limit' ? pageLimitWords(error) : undefined) ?? wordsFor(kind))
   }
 
   /** The context a provider is handed, which the router can trace back to the call it serves. */

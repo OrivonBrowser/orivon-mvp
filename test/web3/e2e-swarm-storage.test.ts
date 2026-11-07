@@ -1,0 +1,197 @@
+// Storage on Swarm, from the person's side and from the node's: the Swarm storage section of Settings shows the node's wallet and, while it is
+// empty, what the wallet lacks; a price is asked of the node; the browser asks before anything is paid, and Cancel pays nothing; a confirmed
+// purchase is sent to the node, and for as long as the node is paying for it the gate lets through that purchase's approval and creation and
+// nothing else (a price change, a transfer, a call to another contract, a transaction another key signed, a second approval, and every
+// transaction before and after the purchase are refused); the minute in which the network learns of the batch counts down and ends on a usable
+// batch; and the report counts all of it without an address, an amount or a batch.
+//
+// The Swarm node is a stand-in (its API and the chain its wallet is read from are servers of this suite), because a purchase with the real
+// node spends real xBZZ; the transactions the node would send go through the real chain answerer and the real gate, signed by a key the suite
+// holds. The second test is on an ordinary build: a page cannot reach the node's storage routes.
+//
+//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/web3/e2e-swarm-storage.test.ts
+import { createServer } from 'node:http'
+import type { Server } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import type { ElectronApplication, Page } from 'playwright'
+import { afterAll, expect, it } from 'vitest'
+import { bzzWords, xdaiWords } from '../../src/protocols/swarm-node/storage-plan.js'
+import { runPhase } from '../support/e2e-helpers.js'
+import { assertNoElectronSurvivors, closeElectron, launchElectron } from '../support/launch-electron.mjs'
+import { answerQuestion, noNativeDialogs, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
+import { QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
+import { findChrome, findViewShowing, HERMETIC_RESOLVER, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
+import { ADDRESS_BAR_STABLE_TIMEOUT_MS, clickAddressBarRetrying, waitForAddressBarStable } from '../support/e2e-helpers.js'
+import { runCommand } from '../support/auth-support.js'
+import { openSettings } from '../support/web3sites-kept-support.js'
+import { NODE_ADDRESS, broadcast, launchStorageShell, openStorage, perChunk, planCost, startFixtures, transactions } from '../support/swarm-storage-support.js'
+import type { StorageFixtures } from '../support/swarm-storage-support.js'
+
+afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
+
+const DEPTH = 18
+const DAYS = 30
+
+interface Block { broadcasts: { allowed: number, refused: Record<string, number> }, storage: { purchases: Record<string, number>, batch: string } }
+
+/** What the report would say of the node now: the description changes so the preview, which main rebuilds after each change, is the one asked for. */
+async function swarmNodeInReport (app: ElectronApplication, chrome: Page, description: string): Promise<{ block: Block, text: string }> {
+  await runCommand(chrome, 'report.open')
+  expect(await waitFor(() => app.windows().some((w) => w.url().startsWith('orivon://report') && !w.isClosed()))).toBe(true)
+  const page = app.windows().find((w) => w.url().startsWith('orivon://report') && !w.isClosed()) as Page
+  await page.waitForSelector('#report-what')
+  await page.fill('#report-what', description)
+  let text = ''
+  expect(await waitFor(async () => {
+    text = await page.locator('#report-preview').textContent() ?? ''
+    try { return (JSON.parse(text) as { description?: string }).description === description } catch { return false }
+  })).toBe(true)
+  const report = JSON.parse(text) as { diagnostics: { swarmNode: Block } }
+  return { block: report.diagnostics.swarmNode, text }
+}
+
+const words = async (page: Page, selector: string): Promise<string> => (await page.locator(selector).first().textContent({ timeout: 5_000 }).catch(() => null)) ?? ''
+
+async function ended (page: Page): Promise<void> {
+  expect(await waitFor(async () => await page.locator('#storage-quote').isEnabled(), 30_000)).toBe(true)
+}
+
+it('[app:swarm-node-pays-only-for-a-purchase-the-person-confirmed] shows the wallet, prices a size, asks before paying, lets through the confirmed purchase and nothing else, and reports it without an amount or an address', async () => {
+  const fixtures: StorageFixtures = await startFixtures()
+  const { app, chrome } = await launchStorageShell(fixtures)
+  try {
+    await stubNativeDialogs(app)
+    await runPhase('storage on Swarm', async (check) => {
+      const plan = planCost(DAYS, DEPTH)
+      const settings = await openStorage(app, chrome)
+
+      const before = await broadcast(app, await transactions.approval(plan))
+      check('a transaction the node sends before any purchase is refused', before.ok === false && before.failure === 'denied', JSON.stringify(before))
+
+      check('the wallet shows the node\'s address', await waitFor(async () => (await words(settings, '#row-swarm-storage-wallet .wallet-address')) === NODE_ADDRESS), await words(settings, '#row-swarm-storage-wallet .wallet-address'))
+      check('an empty wallet reads as empty', await waitFor(async () => (await words(settings, '.storage-balance')) === '0 xDAI for fees, and 0 xBZZ for storage'), await words(settings, '.storage-balance'))
+
+      await settings.click('#storage-quote')
+      await ended(settings)
+      const quoteWords = await words(settings, '#storage-quote-words')
+      check('a price is shown with what it buys', quoteWords.includes(`for ${String(DAYS)} days costs ${bzzWords(plan)}`) && quoteWords.includes(xdaiWords(15_000_000_000_000_000n)), quoteWords)
+      check('an empty wallet is told what it lacks, and Buy is not offered', (await words(settings, '.problem[role="status"]')).startsWith('The wallet needs') && await settings.locator('#storage-buy').isDisabled())
+      check('the node was asked for the depth and days chosen', fixtures.requests.includes(`GET /v0/storage/quote?depth=${String(DEPTH)}&days=${String(DAYS)}`), fixtures.requests.join('; '))
+
+      fixtures.wallet.xdai = 10n ** 17n
+      fixtures.wallet.xbzz = 10n ** 16n
+      await settings.getByRole('button', { name: 'Check the balance' }).click()
+      check('a funded wallet shows its balance', await waitFor(async () => (await words(settings, '.storage-balance')) === '0.1 xDAI for fees, and 1 xBZZ for storage'), await words(settings, '.storage-balance'))
+      await settings.click('#storage-quote')
+      await ended(settings)
+      check('Buy is offered once the wallet can pay', await waitFor(async () => await settings.locator('#storage-buy').isEnabled()))
+
+      await settings.click('#storage-buy')
+      const question = await waitQuestion(app)
+      const said = await readQuestion(question)
+      check('the browser asks, naming the size, the time, the cost and the wallet', said.facts.length === 4 && said.facts[1] === `Lasts: ${String(DAYS)} days` && said.facts[2]?.startsWith(`Cost: ${bzzWords(plan)}`) === true && said.facts[3] === `Paid from: ${NODE_ADDRESS}`, JSON.stringify(said.facts))
+      check('it says the payment cannot be taken back', said.message.includes('cannot be refunded or cancelled'), said.message)
+      check('Cancel is the way out', [...said.buttons].sort().join() === 'Buy storage,Cancel', said.buttons.join())
+      await answerQuestion(app, 'Cancel')
+      await ended(settings)
+      check('Cancel buys nothing', !fixtures.requests.some((request) => request.startsWith('POST')) && (await broadcast(app, await transactions.approval(plan, 1))).failure === 'denied')
+
+      const during: Array<{ what: string, failure: string | undefined, ok: boolean }> = []
+      fixtures.onBuy = async () => {
+        const send = async (what: string, raw: Uint8Array): Promise<void> => { const result = await broadcast(app, raw); during.push({ what, failure: result.failure, ok: result.ok }) }
+        await send('approval', await transactions.approval(plan, 2))
+        await send('creation', await transactions.creation(perChunk(DAYS), DEPTH, 3))
+        await send('second approval', await transactions.approval(plan, 4))
+        await send('price change', await transactions.priceChange())
+        await send('transfer', await transactions.transfer(`0x${'cd'.repeat(20)}`, 1n))
+        await send('other contract', await transactions.elsewhere())
+        await send('another key', await transactions.foreign(plan))
+      }
+      await settings.click('#storage-buy')
+      await answerQuestion(app, 'Buy storage')
+      check('the purchase is sent to the node with what the quote said', await waitFor(() => fixtures.requests.includes(`POST /v0/storage/buy?depth=${String(DEPTH)}&amountPerChunk=${perChunk(DAYS).toString()}&immutable=true`)), fixtures.requests.join('; '))
+      check('the node tried seven transactions while the purchase ran', await waitFor(() => during.length === 7, 30_000), JSON.stringify(during))
+      check('the confirmed purchase\'s transactions are let through, once each', ['approval', 'creation'].every((what) => {
+        const entry = during.find((candidate) => candidate.what === what)
+        return entry !== undefined && entry.failure !== 'denied'
+      }), JSON.stringify(during))
+      const refused = during.filter((entry) => !['approval', 'creation'].includes(entry.what))
+      check('everything else the node tries meanwhile is refused', refused.length === 5 && refused.every((entry) => entry.failure === 'denied'), JSON.stringify(refused))
+
+      check('the sheet counts down the minute in which the network learns of the batch', await waitFor(async () => (await words(settings, '.storage-wait')).includes('left'), 20_000), await words(settings, '.storage-wait'))
+      check('the batch is listed as waiting', (await words(settings, '#storage-batches .storage-state')).startsWith('Bought. The network needs a minute'), await words(settings, '#storage-batches .storage-state'))
+      const after = await broadcast(app, await transactions.approval(plan, 5))
+      check('the purchase ended, so the node can send nothing more', after.failure === 'denied', JSON.stringify(after))
+
+      fixtures.stamps.splice(0, fixtures.stamps.length, { usable: true, propagating: false, exists: true, depth: DEPTH, utilization: 0, batchTTL: DAYS * 86_400 })
+      check('the batch is listed as usable once the node says so, with what it holds and how long it lasts', await waitFor(async () => (await words(settings, '#storage-batches .storage-state')) === 'Ready to upload to.', 30_000), await words(settings, '#storage-batches'))
+      check('the countdown has ended', await settings.locator('.storage-wait').count() === 0)
+      check('the batch says what it holds and how long it lasts', /Holds about [\d.]+ [KMG]B\. 0% of its fullest part used\. 30 days left\./.test(await words(settings, '#storage-batches .muted')), await words(settings, '#storage-batches .muted'))
+
+      const { block, text } = await swarmNodeInReport(app, chrome, 'Storage on Swarm')
+      check('the report counts the broadcasts that passed and each reason for the ones refused', block.broadcasts.allowed === 2 &&
+        block.broadcasts.refused['no-purchase'] === 3 && block.broadcasts.refused['already-used'] === 1 && block.broadcasts.refused['other-call'] === 2 &&
+        block.broadcasts.refused['other-contract'] === 1 && block.broadcasts.refused['wrong-sender'] === 1, JSON.stringify(block.broadcasts))
+      check('the report counts the purchases by how they ended, and the batch in fixed words', block.storage.purchases['bought'] === 1 && block.storage.purchases['declined'] === 1 && block.storage.batch === 'usable', JSON.stringify(block.storage))
+      check('the report holds no address, no amount and no batch', !text.includes(NODE_ADDRESS.slice(2)) && !text.includes(perChunk(DAYS).toString()) && !text.includes(plan.toString()) && !text.includes('abababab'))
+      check('no native message box was opened', (await noNativeDialogs(app)).length === 0)
+    })
+  } finally {
+    await closeElectron(app)
+    await fixtures.close()
+  }
+}, QA_TEST_TIMEOUT_MS)
+
+const listen = async (server: Server): Promise<number> => {
+  await new Promise<void>((resolve, reject) => { server.once('error', reject); server.listen(0, '127.0.0.1', resolve) })
+  return (server.address() as AddressInfo).port
+}
+
+it('[app:swarm-node-pays-only-for-a-purchase-the-person-confirmed] gives a page no way to the node\'s storage routes: its request to the port the Swarm node holds is cancelled before it connects', async () => {
+  await runPhase('a page and the Swarm node\'s storage routes', async (check) => {
+    const pageServer = createServer((_request, response) => { response.writeHead(200, { 'content-type': 'text/html' }).end('<!doctype html><title>storage fixture</title><body>page</body>') })
+    const seen: string[] = []
+    const standIn = createServer((request, response) => { seen.push(`${request.method ?? ''} ${request.url ?? ''}`); response.writeHead(200, { 'access-control-allow-origin': '*', 'content-type': 'application/json' }).end('{}') })
+    const control = createServer((_request, response) => { response.writeHead(200, { 'access-control-allow-origin': '*', 'content-type': 'text/plain' }).end('ok') })
+    let app: ElectronApplication | undefined
+    try {
+      const pagePort = await listen(pageServer)
+      const controlPort = await listen(control)
+      app = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER] })
+      const running = app
+      await waitFor(() => running.windows().length === 2)
+      const chrome = findChrome(app)
+      await waitForAddressBarStable(chrome, ADDRESS_BAR_STABLE_TIMEOUT_MS)
+      const settings = await openSettings(app, chrome, '/web3')
+      const servers = settings.locator('#row-web3-servers .value')
+      let listed = ''
+      await waitFor(async () => { listed = (await servers.textContent().catch(() => '')) ?? ''; return /Swarm node, on this computer: http:\/\/127\.0\.0\.1:\d+/.test(listed) }, 15_000)
+      const nodePort = Number(/Swarm node, on this computer: http:\/\/127\.0\.0\.1:(\d+)/.exec(listed)?.[1])
+      check(`Settings names the port the Swarm node holds (${String(nodePort)})`, Number.isInteger(nodePort))
+      await new Promise<void>((resolve, reject) => { standIn.once('error', reject); standIn.listen(nodePort, '127.0.0.1', resolve) })
+
+      await clickAddressBarRetrying(chrome, `http://127.0.0.1:${String(pagePort)}/`)
+      check('a page is open in a tab', (await waitForTab(chrome, { title: 'storage fixture' })).ok)
+      const view = findViewShowing(app, chrome, `http://127.0.0.1:${String(pagePort)}/`)
+      if (view === undefined) throw new Error('no view shows the fixture page')
+      const attempt = async (url: string, method: string): Promise<'answered' | 'failed'> => await view.evaluate(async ([target, verb]: [string, string]) => {
+        try {
+          await fetch(target, { method: verb, mode: 'no-cors', cache: 'no-store' })
+          return 'answered'
+        } catch {
+          return 'failed'
+        }
+      }, [url, method])
+      const toControl = await attempt(`http://127.0.0.1:${String(controlPort)}/page`, 'GET')
+      const quote = await attempt(`http://127.0.0.1:${String(nodePort)}/v0/storage/quote?depth=18&days=30`, 'GET')
+      const buy = await attempt(`http://127.0.0.1:${String(nodePort)}/v0/storage/buy?depth=18&amountPerChunk=1&immutable=true`, 'POST')
+      const buyByName = await attempt(`http://localhost:${String(nodePort)}/v0/storage/buy?depth=18&amountPerChunk=1&immutable=true`, 'POST')
+      await new Promise((resolve) => setTimeout(resolve, 500))
+      check(`the page reached the control server (${toControl}) and neither storage route of the node (${quote}, ${buy}, ${buyByName})`, toControl === 'answered' && quote === 'failed' && buy === 'failed' && buyByName === 'failed')
+      check(`the node's port saw nothing from the page (${JSON.stringify(seen)})`, seen.length === 0)
+    } finally {
+      if (app !== undefined) await closeElectron(app)
+      for (const server of [pageServer, control, standIn]) server.close()
+    }
+  })
+}, QA_TEST_TIMEOUT_MS)

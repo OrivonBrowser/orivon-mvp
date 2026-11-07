@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ChainResult } from '../../../protocols/local-node/protocol.js'
 import { MAX_OPEN_CHAIN_CALLS, NODE_CHAIN_PRINCIPAL, createNodeChainAnswerer } from '../node-chain-answerer.js'
 import type { NodeChainDeps } from '../node-chain-answerer.js'
+import type { BroadcastGate } from '../node-broadcast-gate.js'
 
 interface Asked { readonly principal: string, readonly code: string, readonly fn: string, readonly args: readonly unknown[], readonly signal: AbortSignal, readonly background: boolean | undefined, settle: (value: unknown) => void, fail: (error: unknown) => void }
 
@@ -16,6 +17,7 @@ function setup (overrides: Partial<NodeChainDeps> = {}, hasRouter = true) {
     router: () => hasRouter ? router as unknown as ReturnType<NodeChainDeps['router']> : undefined,
     code: 'GNOSIS_NET_0_1',
     functions: new Set(['chainId', 'blockNumber', 'sendRawTransaction']),
+    broadcast: { check: () => ({ allowed: true }), counts: () => ({ allowed: 0, refused: {} as never }) },
     ...overrides
   })
   const replies: ChainResult[] = []
@@ -156,5 +158,61 @@ describe('answering a node\'s call for the chain', () => {
     t.asked[0]?.settle('0x1')
     await flush()
     expect(t.answerer.counts()).toEqual({})
+  })
+
+  describe('the broadcast gate', () => {
+    const gateOf = (allowed: boolean): { gate: BroadcastGate, seen: unknown[] } => {
+      const seen: unknown[] = []
+      return { seen, gate: { check: (raw) => { seen.push(raw); return allowed ? { allowed: true } : { allowed: false, reason: 'other-contract' } }, counts: () => ({ allowed: 0, refused: {} as never }) } }
+    }
+
+    it('answers denied to a transaction it refuses, and never asks the router', () => {
+      const { gate, seen } = gateOf(false)
+      const t = setup({ broadcast: gate })
+      const raw = Uint8Array.of(1, 2, 3)
+      t.answerer.answer({ id: 1, fn: 'sendRawTransaction', args: [raw] }, t.reply)
+      expect(t.replies).toEqual([{ ok: false, failure: 'denied' }])
+      expect(t.asked).toEqual([])
+      expect(seen).toEqual([raw])
+      expect(t.answerer.counts()).toEqual({ sendRawTransaction: { denied: 1 } })
+    })
+
+    it('sends a transaction it passes to the router once, as the browser, with the bytes it was given', async () => {
+      const { gate, seen } = gateOf(true)
+      const t = setup({ broadcast: gate })
+      const raw = Uint8Array.of(4, 5, 6)
+      t.answerer.answer({ id: 1, fn: 'sendRawTransaction', args: [raw] }, t.reply)
+      expect(t.asked).toHaveLength(1)
+      expect(t.asked[0]).toMatchObject({ fn: 'sendRawTransaction', args: [raw], principal: NODE_CHAIN_PRINCIPAL })
+      t.asked[0]?.settle('0xhash')
+      await flush()
+      expect(t.replies).toEqual([{ ok: true, value: '0xhash' }])
+      expect(seen).toEqual([raw])
+    })
+
+    it('decides on nothing when the call carries no transaction or several', () => {
+      const { gate, seen } = gateOf(false)
+      const t = setup({ broadcast: gate })
+      t.answerer.answer({ id: 1, fn: 'sendRawTransaction', args: [] }, t.reply)
+      t.answerer.answer({ id: 2, fn: 'sendRawTransaction', args: [Uint8Array.of(1), Uint8Array.of(2)] }, t.reply)
+      expect(seen).toEqual([undefined, undefined])
+      expect(t.replies).toEqual([{ ok: false, failure: 'denied' }, { ok: false, failure: 'denied' }])
+    })
+
+    it('asks the gate about no call but the one that sends a transaction', () => {
+      const { gate, seen } = gateOf(false)
+      const t = setup({ broadcast: gate })
+      t.answerer.answer({ id: 1, fn: 'blockNumber', args: [] }, t.reply)
+      expect(seen).toEqual([])
+      expect(t.asked).toHaveLength(1)
+    })
+
+    it('does not use up a step of a purchase on a call the router would not take', () => {
+      const { gate, seen } = gateOf(true)
+      const t = setup({ broadcast: gate }, false)
+      t.answerer.answer({ id: 1, fn: 'sendRawTransaction', args: [Uint8Array.of(1)] }, t.reply)
+      expect(t.replies).toEqual([{ ok: false, failure: 'unavailable' }])
+      expect(seen).toEqual([])
+    })
   })
 })

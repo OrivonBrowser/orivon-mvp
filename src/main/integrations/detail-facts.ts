@@ -23,6 +23,7 @@ export interface DetailFactsSources {
   readonly brokerNow?: () => Pick<Broker, 'use'> | undefined
   readonly softeningFor?: SofteningLookup | undefined
   readonly restarts: ReadonlyMap<string, () => Promise<void>>
+  readonly clears?: ReadonlyMap<string, () => Promise<void>>
   /** Whether the router passes over the host of this principal now; read at each ask, since the hosts start after the pages. */
   readonly skipped?: DetailFacts['skipped']
   /** The names of the USB devices approved for an installed Account; read at each ask, since the device feature starts after the pages. */
@@ -67,6 +68,7 @@ export function detailFactsOf (sources: DetailFactsSources): DetailFacts {
     },
     restarts: sources.restarts,
     ...(sources.brokerNow === undefined ? {} : { budgets: budgetSettings(sources.brokerNow, (code) => standards.view.describe(code)?.title) }),
+    ...(sources.clears === undefined ? {} : { clears: sources.clears }),
     isCoreAnswered: (code, group) => standards.view.isCoreAnswered(code, group),
     ...(sources.skipped === undefined ? {} : { skipped: sources.skipped }),
     ...(sources.approvedDevices === undefined ? {} : { approvedDevices: sources.approvedDevices }),

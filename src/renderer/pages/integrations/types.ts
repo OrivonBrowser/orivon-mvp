@@ -215,6 +215,7 @@ export interface EntryDetail {
   readonly connection?: string
   readonly health: { readonly status: HealthStatus, readonly reason?: string, readonly since?: number }
   readonly canRestart: boolean
+  readonly canClearData?: boolean
   readonly grants: readonly DetailGrant[]
   readonly uses: readonly DetailUse[]
   /** The metered groups the integration holds, with today's use; absent from an older answer. */

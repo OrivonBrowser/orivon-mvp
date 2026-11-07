@@ -36,6 +36,8 @@ export interface EntryCommands {
   /** Changes the daily budget of a metered group the installed integration `id` holds; `request` is checked here, and the integration is the page's, never named by the request. */
   setBudget: (id: string, request: { readonly code?: unknown, readonly group?: unknown, readonly dailyBudget?: unknown }) => EntryReply
   restart: (id: string) => EntryReply
+  /** Deletes the data of a built-in that keeps data of its own; the reply comes once it is gone. */
+  clearData: (id: string) => Promise<EntryReply>
 }
 
 export function entryCommands (service: IntegrationsService, facts: DetailFacts | undefined, log: (message: string) => void = console.warn): EntryCommands {
@@ -113,6 +115,18 @@ export function entryCommands (service: IntegrationsService, facts: DetailFacts 
       // The node reports how it is doing as it starts, which the page reads from its health; the press does not wait for it.
       restart().catch((error: unknown) => { log(`[integrations] restarting ${id} failed: ${String(error)}`) })
       return OK
+    },
+
+    async clearData (id) {
+      const clear = facts?.clears?.get(id)
+      if (clear === undefined) return { ok: false, reason: 'unavailable' }
+      try {
+        await clear()
+        return OK
+      } catch (error) {
+        log(`[integrations] deleting the data of ${id} failed: ${String(error)}`)
+        return { ok: false, reason: 'failed' }
+      }
     }
   }
 }

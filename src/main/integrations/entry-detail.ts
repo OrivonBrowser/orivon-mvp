@@ -52,6 +52,8 @@ export interface DetailFacts {
   readonly isCoreAnswered?: (code: string, group: string) => boolean
   /** What restarts a built-in node, by the id of its row. */
   readonly restarts: ReadonlyMap<string, () => Promise<void>>
+  /** What deletes the data a built-in that keeps data of its own holds, by the id of its row. */
+  readonly clears?: ReadonlyMap<string, () => Promise<void>>
   /** The names of the USB devices the person approved for an installed Account. */
   readonly approvedDevices?: (principal: Principal) => readonly string[]
   /** Whether an installed Account answered another key for an address it gave before. */
@@ -130,6 +132,8 @@ export interface EntryDetail {
   readonly connection?: string
   readonly health: DetailHealth
   readonly canRestart: boolean
+  /** The row keeps data of its own that the person can delete without removing the row (a built-in has no remove). */
+  readonly canClearData?: true
   readonly grants: readonly DetailGrant[]
   readonly uses: readonly DetailUse[]
   /** The metered groups the integration holds, each with today's use against its daily budget; empty for one that holds none. */
@@ -178,7 +182,7 @@ export function privateWindowsWords (entry: Pick<IntegrationEntry, 'builtIn' | '
   if (entry.type === 'payment') return PAYMENT_WORDS
   if (entry.type === 'extension') return EXTENSION_WORDS
   if (entry.id === VAULT_ENTRY_ID) return VAULT_WORDS
-  if (entry.builtIn) return `${entry.type === 'account' ? BUILT_IN_ACCOUNT : BUILT_IN_WORDS} ${LATER}`
+  if (entry.builtIn && entry.type !== 'ai-agent') return `${entry.type === 'account' ? BUILT_IN_ACCOUNT : BUILT_IN_WORDS} ${LATER}`
   return `${entry.type === 'account' ? `${COPY_WORDS} ${ACCOUNT_COPY}` : COPY_WORDS} ${LATER}`
 }
 
@@ -343,11 +347,12 @@ export function entryDetail (request: DetailRequest): EntryDetail | undefined {
     ...(codes.length === 0 ? {} : { connection: connectionLine(resolved.connection) }),
     health: healthOf(rows, facts),
     canRestart: facts.restarts.has(id) && rows.some((row) => row.state !== 'off'),
+    ...(facts.clears?.has(id) === true ? { canClearData: true as const } : {}),
     grants: grantsOf(first, grant, facts),
     uses: usesOf(first, all, grant, facts),
     budgets: first.principal === undefined ? [] : facts.budgets?.rowsFor(first.principal) ?? [],
     usedBy: rows.every((row) => row.state === 'off') ? [] : sitesUsing(provided, facts.siteGrants()),
-    update: { ...(first.declarationHash === undefined ? {} : { hash: first.declarationHash }), installedAt: first.installedAt },
+    update: { ...(first.declarationHash === undefined || first.builtIn ? {} : { hash: first.declarationHash }), installedAt: first.installedAt },
     privateWindows: { settable: first.type !== 'payment' && first.type !== 'extension', allowed: allowedInPrivateWindows(first), words: first.widget === undefined ? privateWindowsWords(first) : WIDGET_PRIVATE },
     ...(revoked === undefined ? {} : { turnedOffByOrivon: revoked }),
     removable: !first.builtIn

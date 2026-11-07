@@ -147,6 +147,12 @@ export interface ModelReading {
   readonly outputTokens: number
   /** For a connection that signs in: `signed-in`, `signed-out` or `unknown` (not read yet). Absent for one that holds a key. */
   readonly signIn?: string
+  /** Its place among every row that answers `LLM_0_1`, from 1 (a call asks the first that is on): why another connection answers instead. */
+  readonly position?: number
+  /** Whether its row among the integrations is on: a row that is off is never asked. */
+  readonly on?: boolean
+  /** For a connection that holds a key or a sign-in: `kept` when it outlives this run, `this-run` when no system keyring keeps it, so it is asked for again after a restart. */
+  readonly keys?: string
   /** What a connection to a program on this computer adds: where the program was found (a kind of place, never a path), its version, how its login read, and the sessions it holds. */
   readonly program?: ProgramReading
 }
@@ -180,6 +186,10 @@ export interface SwarmNodeReading {
   readonly plainLeft: boolean
   /** Its calls for the chain in this run, by function and by how each ended (`ok` or a failure's code). */
   readonly chainCalls: Readonly<Record<string, Readonly<Record<string, number>>>>
+  /** The transactions the node tried to broadcast in this run: how many passed the gate, and how many it refused for each fixed reason. Never a transaction, an address or an amount. */
+  readonly broadcasts: { readonly allowed: number, readonly refused: Readonly<Record<string, number>> }
+  /** The purchases of storage in this run by how each ended (fixed words), and the state, in fixed words, of the best batch the node lists. Never an amount, a batch or an address. */
+  readonly storage: { readonly purchases: Readonly<Record<string, number>>, readonly batch: string }
 }
 
 export interface ExtensionReading {
@@ -247,12 +257,23 @@ export function appSocketReadings (usages: readonly AppSocketReading[]): AppSock
     .map(({ open, inFlight, allowance }) => ({ open, inFlight, allowance }))
 }
 
+/** The agent that comes with the browser: whether its files are the ones the build pinned, and how much it keeps (counts and bytes, never what is in them). */
+export interface BuiltInAgentReading {
+  /** `matched`: the files hash to the pinned bundle hash; `mismatch`: they do not, so the host refuses them; `absent`: the build carries none. */
+  readonly bundle: 'matched' | 'mismatch' | 'absent'
+  readonly bundleHash: string | null
+  /** Conversations kept, or null while its session has not said (the agent has not run). */
+  readonly conversations: number | null
+  readonly storageBytes: number | null
+}
+
 /** The AI agent as a report states it: the Settings switch, the declaration id of the agent in use, whether a panel of it is open, and how its work last ended. Never what it was asked or answered. */
 export interface AgentReading {
   readonly switchOn: boolean
   readonly inUse: string | null
   readonly panelOpen: boolean
   readonly lastEnd: { readonly by: 'stop' | 'switch-off', readonly calls: number, readonly secondsAgo: number } | null
+  readonly builtIn?: BuiltInAgentReading
 }
 
 export interface DiagnosticsFacts {
@@ -298,6 +319,8 @@ export interface DiagnosticsFacts {
     readonly settings: Readonly<Record<string, string | boolean>>
     /** How many of the servers each light client asks the person named in Settings: counts only, never an address. */
     readonly ownServers: OwnServers
+    /** How the reads of logs over a range of blocks ended in this run, by chain: counts only, never an address, a topic or a range. */
+    readonly logReads: LogReads
   }
   readonly networks: readonly NetworkReading[]
   readonly integrationScores: readonly IntegrationScoreReading[]
@@ -362,6 +385,23 @@ export interface OwnServers {
   readonly gnosis: OwnServerCount
 }
 
+/** How the reads of logs over a range of blocks ended on one chain: `split` were checked in several pieces, and the three `too` ones were refused in words that ask for a smaller range. */
+export interface LogReadOutcomes {
+  readonly answered: number
+  readonly split: number
+  readonly tooWide: number
+  readonly tooSlow: number
+  readonly tooLarge: number
+  readonly failed: number
+}
+
+export interface LogReads {
+  readonly ethereum: LogReadOutcomes
+  readonly gnosis: LogReadOutcomes
+}
+
+const logReadsStated = ({ answered, split, tooWide, tooSlow, tooLarge, failed }: LogReadOutcomes): LogReadOutcomes => ({ answered, split, tooWide, tooSlow, tooLarge, failed })
+
 const addressLines = (text: unknown): number => typeof text === 'string' ? text.split('\n').filter((line) => line.trim() !== '').length : 0
 
 /** The person's own servers for one chain, as a light client asks them: none while Orivon's are chosen, whatever the address settings still hold. */
@@ -414,9 +454,18 @@ function publishingStated ({ relaySet, announces, withdrawals, keys, names, list
 
 /** The agent's fields and no others, so a reader that knows more cannot put it in a report. */
 function agentSummary (reading: AgentReading): AgentReading {
-  const { switchOn, inUse, panelOpen, lastEnd } = reading
-  return { switchOn, inUse, panelOpen, lastEnd: lastEnd === null ? null : { by: lastEnd.by, calls: lastEnd.calls, secondsAgo: lastEnd.secondsAgo } }
+  const { switchOn, inUse, panelOpen, lastEnd, builtIn } = reading
+  return {
+    switchOn,
+    inUse,
+    panelOpen,
+    lastEnd: lastEnd === null ? null : { by: lastEnd.by, calls: lastEnd.calls, secondsAgo: lastEnd.secondsAgo },
+    ...(builtIn === undefined ? {} : { builtIn: { bundle: builtIn.bundle, bundleHash: builtIn.bundleHash, conversations: builtIn.conversations, storageBytes: builtIn.storageBytes } })
+  }
 }
+
+/** The counts above zero: a reason or an outcome that never happened is absent, as a function the node never called is in `chainCalls`. */
+const seen = (counts: Readonly<Record<string, number>>): Record<string, number> => Object.fromEntries(Object.entries(counts).filter(([, count]) => count > 0))
 
 export function buildDiagnostics (facts: DiagnosticsFacts, adapter?: AdapterReading): Diagnostics {
   const features = gpuFeaturesOf(facts.gpuStatus)
@@ -436,14 +485,14 @@ export function buildDiagnostics (facts: DiagnosticsFacts, adapter?: AdapterRead
     },
     displays: facts.displays.map((display) => ({ width: display.width, height: display.height, scale: display.scaleFactor })),
     processes: groupProcesses(facts.processes),
-    browser: { ...facts.browser, aiAgent: agentSummary(facts.browser.aiAgent) },
+    browser: { ...facts.browser, aiAgent: agentSummary(facts.browser.aiAgent), logReads: { ethereum: logReadsStated(facts.browser.logReads.ethereum), gnosis: logReadsStated(facts.browser.logReads.gnosis) } },
     networks: facts.networks.map(({ id, status, tone, on }) => ({ id, status, tone, on })),
     integrationScores: facts.integrationScores.map(({ row, type, filedBy, outcome, lead, level, at }) => ({ row, type, filedBy, outcome, ...(lead === undefined ? {} : { lead }), ...(level === undefined ? {} : { level }), ...(at === undefined ? {} : { at }) })),
-    models: facts.models.map(({ kind, billing, local, models, state, reason, calls, outcomes, inputTokens, outputTokens, signIn, program }) => ({ kind, billing, local, models, state, reason, calls, outcomes: { ...outcomes }, inputTokens, outputTokens, ...(signIn === undefined ? {} : { signIn }), ...(program === undefined ? {} : { program: { pathKind: program.pathKind, version: program.version, login: program.login, plan: program.plan, sessions: program.sessions, bridgeRefused: { ...program.bridgeRefused } } }) })),
+    models: facts.models.map(({ kind, billing, local, models, state, reason, calls, outcomes, inputTokens, outputTokens, signIn, position, on, keys, program }) => ({ kind, billing, local, models, state, reason, calls, outcomes: { ...outcomes }, inputTokens, outputTokens, ...(signIn === undefined ? {} : { signIn }), ...(position === undefined ? {} : { position }), ...(on === undefined ? {} : { on }), ...(keys === undefined ? {} : { keys }), ...(program === undefined ? {} : { program: { pathKind: program.pathKind, version: program.version, login: program.login, plan: program.plan, sessions: program.sessions, bridgeRefused: { ...program.bridgeRefused } } }) })),
     webFetch: { answers: { ...facts.webFetch.answers }, reads: facts.webFetch.reads.map(({ caller, origin, reads, outcomes, bytes }) => ({ caller, origin, reads, outcomes: { ...outcomes }, bytes })) },
     publishScan: publishScanStated(facts.publishScan),
     publishing: publishingStated(facts.publishing),
-    swarmNode: { chainConfigured: facts.swarmNode.chainConfigured, key: facts.swarmNode.key, plainLeft: facts.swarmNode.plainLeft, chainCalls: Object.fromEntries(Object.entries(facts.swarmNode.chainCalls).map(([fn, outcomes]) => [fn, { ...outcomes }])) },
+    swarmNode: { chainConfigured: facts.swarmNode.chainConfigured, key: facts.swarmNode.key, plainLeft: facts.swarmNode.plainLeft, chainCalls: Object.fromEntries(Object.entries(facts.swarmNode.chainCalls).map(([fn, outcomes]) => [fn, { ...outcomes }])), broadcasts: { allowed: facts.swarmNode.broadcasts.allowed, refused: seen(facts.swarmNode.broadcasts.refused) }, storage: { purchases: seen(facts.swarmNode.storage.purchases), batch: facts.swarmNode.storage.batch } },
     recentCrashes: newest(facts.crashes, RECENT_CRASHES).map(({ kind, at, process, reason, exitCode }) => ({ kind, at, process, reason, exitCode })),
     problems: facts.problems
   }

@@ -44,7 +44,7 @@ export const FACTS: DiagnosticsFacts = {
   gpuInfo: { gpuDevice: [{ vendorId: 32902, deviceId: 4680, driverVersion: '25.1', active: true, deviceString: 'ignored' }, {}] },
   displays: [{ width: 1920, height: 1080, scaleFactor: 1.25 }],
   processes: [{ type: 'Tab', workingSetKb: 2048 }, { type: 'Tab', workingSetKb: 1024 }, { type: 'GPU', workingSetKb: 512 }],
-  browser: { windows: 1, tabs: 3, privateSession: false, tunnels: { tabs: { nym: 1, socks5: 0, direct: 0, integration: 0 } }, extensions: [{ id: 'abc', name: 'Ext', version: '1.0', enabled: true }], appSockets: [{ open: 5, inFlight: 2, allowance: 64 }], metered: [{ kind: 'site', code: 'METER_0_1', group: 'spend', used: 150, budget: 200, refused: 1 }], budgetChanges: [{ kind: 'site', changes: 2 }], aiAgent: { switchOn: true, inUse: 'helper', panelOpen: true, lastEnd: { by: 'stop', calls: 2, secondsAgo: 30 } }, settings: { 'appearance.theme': 'system' }, ownServers: { ethereum: { execution: 0, beacon: 0 }, gnosis: { execution: 2, beacon: 1 } } },
+  browser: { windows: 1, tabs: 3, privateSession: false, tunnels: { tabs: { nym: 1, socks5: 0, direct: 0, integration: 0 } }, extensions: [{ id: 'abc', name: 'Ext', version: '1.0', enabled: true }], appSockets: [{ open: 5, inFlight: 2, allowance: 64 }], metered: [{ kind: 'site', code: 'METER_0_1', group: 'spend', used: 150, budget: 200, refused: 1 }], budgetChanges: [{ kind: 'site', changes: 2 }], aiAgent: { switchOn: true, inUse: 'helper', panelOpen: true, lastEnd: { by: 'stop', calls: 2, secondsAgo: 30 } }, settings: { 'appearance.theme': 'system' }, ownServers: { ethereum: { execution: 0, beacon: 0 }, gnosis: { execution: 2, beacon: 1 } }, logReads: { ethereum: { answered: 3, split: 0, tooWide: 1, tooSlow: 0, tooLarge: 0, failed: 0 }, gnosis: { answered: 4, split: 2, tooWide: 0, tooSlow: 1, tooLarge: 1, failed: 1 } } },
   networks: [{ id: 'light-client', status: 'Asleep', tone: 'idle', on: true }, { id: 'ipfs', status: 'Not running', tone: 'bad', on: true }, { id: 'swarm', status: 'Off', tone: 'idle', on: false }, { id: 'nym', status: 'Running', tone: 'ok', on: true }],
   integrationScores: [
     { row: 'builtin:ethfs', type: 'data-gathering', filedBy: 'builtin', outcome: 'judged', lead: 1, level: 3, at: '2026-11-05T20:00:00Z' },
@@ -54,7 +54,7 @@ export const FACTS: DiagnosticsFacts = {
   webFetch: { answers: { allowed: 0, unreadable: 0, blocked: false }, reads: [] },
   publishScan: { scans: 2, files: 14, bytes: 9000, clean: 1, blocked: 1, incomplete: 0, notScanned: { 'not-kept': 1 }, findings: { secret: 1, location: 1 }, answers: { publish: 1 } },
   publishing: { relaySet: true, announces: { ok: 1, unscanned: 1 }, withdrawals: { withdrawn: 1 }, keys: { made: 1 }, names: { ok: 1 }, lists: { listed: 2 }, verdicts: { ok: 2, unscanned: 1 }, sheet: { asked: 1, publish: 1 } },
-  swarmNode: { chainConfigured: true, key: 'kept', plainLeft: false, chainCalls: { blockNumber: { ok: 3 } } },
+  swarmNode: { chainConfigured: true, key: 'kept', plainLeft: false, chainCalls: { blockNumber: { ok: 3 } }, broadcasts: { allowed: 2, refused: { 'other-contract': 1 } }, storage: { purchases: { bought: 1 }, batch: 'usable' } },
   crashes: [CRASH],
   problems: [PROBLEM, OTHER_PROBLEM]
 }

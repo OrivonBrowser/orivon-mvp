@@ -47,10 +47,14 @@ import { identityKeyStorage } from '../keyring/electron-keychain.js'
 import { forgetKeptProvenance } from '../verifier/kept-provenance.js'
 import { forgetNameSchemes, forgetNodeData, lightClientForcedOff, loadChoices, onVerifierChange, siteDataForgotten, verifierView } from '../verifier/verifier-subsystem.js'
 import { web3Domain } from '../verifier/web3-domain.js'
+import { swarmStorageDomain } from '../verifier/swarm-storage-domain.js'
+import { configureSwarmStorage, swarmStorage } from '../verifier/swarm-node-subsystem.js'
+import { askQuestion } from '../shell/question/ask-question.js'
 import { appDomain } from './app-domain.js'
 import { telemetryDomain } from './telemetry-domain.js'
 import { problemReportPath } from '../diagnostics/problem-hook.js'
 import { reportDomainFor } from '../diagnostics/report-runner.js'
+import { modelsDomainFor } from '../standards/models-runner.js'
 import { defaultBrowserHost } from '../os/default-browser-runner.js'
 import { osDomain } from '../os/os-domain.js'
 import { answerOfOffer, updatesDomain } from '../self-update/updates-domain.js'
@@ -379,6 +383,7 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
       enabled: () => services.settings.get('web3.lightClient'),
       forcedOff: lightClientForcedOff
     }),
+    swarmStorage: swarmStorageDomain({ storage: swarmStorage, isPrivate: services.profiles.isPrivate, ask: async (caller, spec) => await askQuestion({ contents: caller.contents }, spec, { endOnNavigation: true }) }),
     app: appDomain(app, services.profiles.isPrivate),
     os: osDomain(defaultBrowserHost, services.profiles.isPrivate, async (ms) => { await new Promise<void>((resolve) => { setTimeout(resolve, ms) }) }),
     tasks: tasksDomain({
@@ -397,6 +402,7 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
       (caller) => { services.windows.findOwner(caller.contents)?.tabs.openInternal('report', problemReportPath(services.browserUpdate.failedLook())) }
     ),
     report: reportDomainFor(services, ctx),
+    models: modelsDomainFor(services, ctx),
     about: aboutDomain()
   })
   extensions.prefs.onChange(() => { services.internalPages.publish('extensions.changed', undefined, ['integrations']) })
@@ -413,6 +419,7 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
   services.settings.onChange((change) => { if (change.key === 'web3.scoreMix' || change.key === FILTER_OFF_SETTING) integrationsChanged() })
   services.scoreFilters.onChange(integrationsChanged)
   onVerifierChange(() => { services.internalPages.publish('web3.changed', verifierView(), ['settings']) })
+  configureSwarmStorage({ changed: () => { services.internalPages.publish('swarmStorage.changed', swarmStorage.view(), ['settings']) } })
   watchLoadOrder(integrations, () => { services.internalPages.publish('web3.loadOrder', loadOrderFacts(integrations.entries()), ['settings']) })
   // Reaches 'integrations' too: the Extensions view reads and writes 'extensions.developerMode' through this same domain. And 'import',
   // whose history box follows 'history.remember'.

@@ -9,6 +9,7 @@ import type { CodeProvider } from '../standard-router.js'
 import { msLeft, routeOriginOf, servedForHost, type BuiltinEnvironment, type BuiltinVerifier } from './environment.js'
 import { failedAs, NET_FUNCTIONS, sent } from './eth-net.js'
 import { bytes } from './eth-values.js'
+import { countedLogRead } from './log-reads.js'
 
 export const GNOSIS_NET_PROVIDER_ID = 'builtin-gnosis'
 export const GNOSIS_NET_CODE = 'GNOSIS_NET_0_1'
@@ -44,7 +45,7 @@ export function createGnosisNetProvider (verifier: BuiltinVerifier, env: Builtin
       const { method, params } = read.request(args)
       const ask = async (): Promise<EthRpcReply> => await verifier.verifierEthRpc(origin, method, params, msLeft(env, context), fn === 'call' ? false : undefined, context.signal, 'gnosis', sender)
       if (fn === 'sendRawTransaction') return await sent(ask)
-      const reply = await ask()
+      const reply = fn === 'getLogs' ? await countedLogRead(env.noteLogRead, 'gnosis', ask) : await ask()
       if (fn === 'call') return callAnswer(reply)
       return reply.ok ? read.answer(reply.result) : failedAs(fn, reply)
     }

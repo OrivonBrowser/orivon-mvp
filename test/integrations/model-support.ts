@@ -63,6 +63,8 @@ export interface LaunchOptions {
   readonly reuse?: string
   /** The servers of an earlier launch, to run on again. */
   readonly rig?: Rig
+  /** The colour scheme the shell runs in; a launch with none follows the system. */
+  readonly scheme?: 'light' | 'dark'
 }
 
 /** Launches the shell, installs the site's standard and pages, orders scripted model `a` before `b`, and starts the hosts. */
@@ -74,7 +76,8 @@ export async function launchModels (options: LaunchOptions = {}): Promise<ModelR
       names: { [MODEL_SITE]: 'v1' },
       ...(options.env === undefined ? {} : { env: options.env }),
       ...(options.args === undefined ? {} : { args: options.args }),
-      ...(options.reuse === undefined ? {} : { reuse: options.reuse })
+      ...(options.reuse === undefined ? {} : { reuse: options.reuse }),
+      ...(options.scheme === undefined ? {} : { scheme: options.scheme })
     })
     if (options.reuse !== undefined) {
       for (const id of ['a', 'b', 'asker'] as const) {

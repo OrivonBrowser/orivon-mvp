@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { AGENT_BLURB, NO_AGENT_HOW, NO_AGENT_TITLE } from '../agent-words.js'
+import { AGENT_BLURB } from '../agent-words.js'
 import { countOf, typeNoun } from '../model.js'
 import { SIDEBAR, TYPE_VIEWS, infoFor } from '../registry.js'
 import { placeFor } from '../router.js'
@@ -26,10 +26,8 @@ describe('the AI agent in the Integrations page', () => {
     expect(countOf({ rows: [agent('a', 'on')], groups: [], gaps: [] }, 'ai-agent')).toBe(1)
   })
 
-  it('says one is in use at a time, and, while none is installed, only that none is and where one comes from', () => {
+  it('says one is in use at a time, and the others stay idle', () => {
     expect(AGENT_BLURB).toContain('One is in use at a time')
-    expect(NO_AGENT_TITLE).toBe('No AI agent is installed')
-    for (const words of [AGENT_BLURB, NO_AGENT_TITLE, NO_AGENT_HOW]) expect(words).not.toMatch(/built.?in|Orivon'?s own|your assistant/i)
-    expect(NO_AGENT_HOW).toContain('from a site')
+    expect(AGENT_BLURB).toContain('the others stay idle')
   })
 })

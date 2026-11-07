@@ -13,12 +13,13 @@ import { tabChoiceCounts } from '../shell/tab-tunnel-facts.js'
 import { IS_TEST_BUILD, ingestBaseUrl, modeInputsFromEnv, testOverrides } from '../../telemetry/mode.js'
 import type { InternalDomain } from '../pages/internal-ipc.js'
 import { BUILD_COMMIT } from './build-commit.js'
-import { agentReading } from './agent-hook.js'
+import { agentReading, refreshAgentReading } from './agent-hook.js'
 import { appSocketReadings, budgetChangeReadings, buildDiagnostics, meteredReadings, reportedOwnServers, reportedSettings, siteAnswerCounts } from './diagnostics-facts.js'
 import type { DiagnosticsFacts } from './diagnostics-facts.js'
 import { currentChannel, diagnostics } from './diagnostics-runner.js'
 import { readDumpBase64 } from './dump-files.js'
 import { integrationScoreReadings } from './integration-score-hook.js'
+import { logReadReading } from './log-read-hook.js'
 import { networkReadings } from './network-hook.js'
 import { modelReadings } from './model-hook.js'
 import { webFetchReading } from './web-fetch-hook.js'
@@ -76,6 +77,7 @@ function readBudgetChanges (broker: SubsystemContext['broker']): ReturnType<type
 }
 
 async function readFacts (services: ShellServices, ctx: SubsystemContext): Promise<DiagnosticsFacts> {
+  await refreshAgentReading()
   const gpuInfo = await app.getGPUInfo('basic').catch(() => undefined)
   const windows = services.windows.all().filter((window) => !window.window.isDestroyed())
   const processors = cpus()
@@ -116,7 +118,8 @@ async function readFacts (services: ShellServices, ctx: SubsystemContext): Promi
       budgetChanges: readBudgetChanges(broker),
       aiAgent: agentReading(),
       settings: reportedSettings((key) => services.settings.get(key)),
-      ownServers: reportedOwnServers((key) => services.settings.get(key))
+      ownServers: reportedOwnServers((key) => services.settings.get(key)),
+      logReads: logReadReading()
     },
     networks: networkReadings(),
     integrationScores: integrationScoreReadings(),
