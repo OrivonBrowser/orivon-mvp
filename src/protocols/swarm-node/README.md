@@ -4,6 +4,8 @@
 light node (Rust, `wasm32-wasip2`, transpiled by jco): [`kind.ts`](kind.ts) is its `NodeKind`,
 [`config.ts`](config.ts) writes its YAML and arguments, [`node-key.ts`](node-key.ts) makes its key, [`readiness.ts`](readiness.ts) counts its peers,
 [`chain-mapper.ts`](chain-mapper.ts) and [`chain-import.ts`](chain-import.ts) answer its reads of the chain,
+[`storage-plan.ts`](storage-plan.ts), [`upload-plan.ts`](upload-plan.ts) and [`upload-clock.ts`](upload-clock.ts) are what a person reads
+when buying storage and publishing to it, [`site-tar.ts`](site-tar.ts) is the archive a folder is posted as,
 and [`protocol.ts`](protocol.ts) is the Swarm node's name and the notices main and the verifier host
 exchange about it. The node serves Bee's HTTP API on a loopback port; the Swarm protocol reads chunks from
 that endpoint and verifies every one of them, so nothing here is trusted for content. Everything that does
@@ -178,6 +180,18 @@ real upload of 50, 100 and 200 MB with a batch of depth 22 settles it (a practic
 figure the sheet gives, which says only that a site of a few megabytes is within the credit and that tens of megabytes at
 once may stall until it comes back. A chequebook, which would let the node pay past the credit, is not needed for sites of a
 few megabytes; the package that publishes sites decides whether a larger one needs it.
+
+**An upload is one archive and one wait.** [`site-tar.ts`](site-tar.ts) writes a folder as the ustar archive the node's `/bzz` takes
+with `Swarm-Collection: true`: one regular file per path, owner, mode and time fixed and files in path order, so the same folder is the
+same bytes and the same reference. A path that is not a plain relative path, or that two files share, stops the archive. The node answers
+only once every chunk is taken, so the browser sees no count of chunks sent, and the node's own upload tag
+(`GET /tags/{uid}`) is created complete when the upload ends, so it cannot show progress either. [`upload-clock.ts`](upload-clock.ts)
+therefore shows time against the credit model above: sending until the expected time and a grace have passed, then *paused* in words that
+name the credit and say nothing is lost, and *failed* only when the node says no peer took a chunk for `CHUNK_TIMEOUT_SECONDS` (sent as the
+upload's own `Swarm-Chunk-Retrieval-Timeout`) or the ceiling of an hour is reached. Both figures are provisional until a real upload with a
+funded wallet settles them; a node route that reports chunks sent would replace the model. [`upload-plan.ts`](upload-plan.ts) counts the
+chunks a folder stamps (each file's tree, and a manifest node per file and folder, sized to over-count) and picks the batch: usable,
+with the room, and the longest-lasting of those; with none, it says why in words that send the person to Settings, Swarm storage.
 
 **Ready means eight peers.** The node reports `listening` once its API answers and `ready` once `/peers`
 (or `/topology`, or the `peer_set_size` its log prints when the API has no count) shows `READY_PEERS`
