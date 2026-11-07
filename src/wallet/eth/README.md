@@ -69,8 +69,8 @@ ERC-721 share the selectors of `transferFrom` and `approve`, so at a contract th
 the amount is in the smallest unit or, if it is an NFT collection, the number of the token the call moves or hands over (the number is not repeated, so the security rows stay on the line); a `transferFrom` there is rated severe. An approval of a pinned token is rated by its spender alone, as typed data is.
 
 **Text from a request is never shown raw.** A control or format character, a line or paragraph separator, a character that draws as
-nothing or as a blank (the default-ignorable ones, among them the variation selectors and the Hangul fillers, and the Braille blank; the one
-list is `../hidden-characters.ts`), a quote and a bar are spelled out or escaped (`\u{a}`, `\u{202e}`, `\u{3164}`, `\"`, `\|`), and every value is cut to a
+nothing or as a blank (the default-ignorable ones, among them the variation selectors and the Hangul fillers, the Braille blank, and private-use
+and unassigned code points; the one list is `../hidden-characters.ts`), a quote and a bar are spelled out or escaped (`\u{a}`, `\u{202e}`, `\u{3164}`, `\"`, `\|`), and every value is cut to a
 length, so a message cannot fake a row, a warning or the browser's own line, or pad itself out of sight. White space is not spelled: the sheet
 draws a run of it as one space. The registry refuses a line over 500 characters or with such a character, and the decoder keeps
 to both, except for a sign-in.

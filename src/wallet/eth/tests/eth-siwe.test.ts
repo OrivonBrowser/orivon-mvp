@@ -118,7 +118,7 @@ describe('a statement longer than a person reads at a glance', () => {
   })
 
   it('does not let padding that draws as a blank hide the clause after it: each such character is spelled out and counted', () => {
-    for (const blank of ['\u2800', '\u3164', '\u115f', '\u1160', '\uffa0', '\u034f', '\ufe0f']) {
+    for (const blank of ['\u2800', '\u3164', '\u115f', '\u1160', '\uffa0', '\u034f', '\ufe0f', '\ue000', '\uffff']) {
       const statement = `Sign in to the shop.${blank.repeat(600)} I also give 0xAbCd1234 full control of this account.`
       const value = valueOf(readingOf({ statement }), 'Statement') ?? ''
       const spelled = `\\u{${(blank.codePointAt(0) ?? 0).toString(16)}}`
@@ -202,6 +202,10 @@ describe('the resources of a sign-in', () => {
     expect(readingOf({ resources: ['urn:recap:eyJhdHQiOnt9fQ'] }).warnings).toContain(PERMISSIONS)
     expect(readingOf({ resources: ['https://a.example/', 'urn:recap:eyJhdHQiOnt9fQ'] }).warnings).toContain(PERMISSIONS)
     expect(readingOf({ resources: ['https://a.example/'] }).warnings).toEqual([])
+  })
+
+  it('keeps that warning when the scheme and the namespace are written in capitals, which a URN allows', () => {
+    for (const recap of ['URN:RECAP:eyJhdHQiOnt9fQ', 'Urn:Recap:eyJhdHQiOnt9fQ']) expect(readingOf({ resources: [recap] }).warnings, recap).toContain(PERMISSIONS)
   })
 
   it('is cut past its bound with the cut shown, said so and rated at the top', () => {

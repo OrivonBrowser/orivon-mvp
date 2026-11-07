@@ -179,7 +179,7 @@ describe('an Ethereum message', () => {
 
   it('rates a sign-in written for another site high with the warning, its address being elsewhere too', () => {
     const screening = eth(message(signIn('evil.example', undefined, { uri: 'https://evil.example/' })), 'eth-personal-message')
-    expect(screening).toMatchObject({ risk: 'high', warnings: ['The sign-in is written for a different site than the one asking'] })
+    expect(screening).toMatchObject({ risk: 'high', warnings: ['It is written for a different site than the one asking'] })
   })
 
   it('rates a sign-in too long for a wallet to sign as one the browser cannot read, whether it is written for the asking site or not', () => {

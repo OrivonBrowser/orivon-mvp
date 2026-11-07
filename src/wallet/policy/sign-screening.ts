@@ -42,7 +42,7 @@ export interface Screening {
   readonly power?: OperationSubject
 }
 
-const DIFFERENT_SITE = 'The sign-in is written for a different site than the one asking'
+const DIFFERENT_SITE = 'It is written for a different site than the one asking'
 const ADDRESS_ELSEWHERE = 'The address it is for is not on the site asking'
 
 const UNREADABLE: Screening = { risk: 'severe', warnings: ['The browser cannot read this request'] }

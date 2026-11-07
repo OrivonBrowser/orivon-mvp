@@ -122,7 +122,7 @@ export function signInReading (signIn: SignIn): EthReading {
   if (shown.cut) warnings.push(WARN_TOO_LONG)
   else if (long) warnings.push(WARN_LONG_STATEMENT(drawn))
   if (!signInUriIsOnDomain(signIn)) warnings.push(WARN_OTHER_SITE)
-  if (signIn.resources.some((resource) => resource.startsWith('urn:recap:'))) warnings.push(WARN_PERMISSIONS)
+  if (signIn.resources.some((resource) => resource.toLowerCase().startsWith('urn:recap:'))) warnings.push(WARN_PERMISSIONS)
   return {
     kind: 'sign-in', headline: `Sign in to ${quoted(where, 60)}`, rows, warnings, signInDomain: signIn.domain,
     ...(shown.cut ? { severe: true as const } : {}),

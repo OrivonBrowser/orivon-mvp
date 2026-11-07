@@ -10,6 +10,7 @@ const ADDRESS = '0xCD2a3d9F938E13CD947Ec05AbC7FE734Df8DD826'
 const HOST = new URL(SITE).host
 
 interface Parts {
+  readonly domain?: string
   readonly statement?: string
   readonly uri?: string
   readonly resources?: readonly string[]
@@ -19,9 +20,9 @@ interface Parts {
 }
 
 function signInBytes (parts: Parts = {}): Uint8Array {
-  const { statement = 'Sign in to the shop.', uri = `${SITE}/login`, resources = [], requestId, notBefore, expiry } = parts
+  const { domain = HOST, statement = 'Sign in to the shop.', uri = `${SITE}/login`, resources = [], requestId, notBefore, expiry } = parts
   return new TextEncoder().encode([
-    `${HOST} wants you to sign in with your Ethereum account:`, ADDRESS, '', statement, '', `URI: ${uri}`, 'Version: 1', 'Chain ID: 1', 'Nonce: abcd1234efgh', 'Issued At: 2030-01-01T00:00:00.000Z',
+    `${domain} wants you to sign in with your Ethereum account:`, ADDRESS, '', statement, '', `URI: ${uri}`, 'Version: 1', 'Chain ID: 1', 'Nonce: abcd1234efgh', 'Issued At: 2030-01-01T00:00:00.000Z',
     ...(expiry === undefined ? [] : [`Expiration Time: ${expiry}`]),
     ...(notBefore === undefined ? [] : [`Not Before: ${notBefore}`]),
     ...(requestId === undefined ? [] : [`Request ID: ${requestId}`]),
@@ -54,6 +55,17 @@ describe('the sheet of a sign-in', () => {
     expect(resources.map((_, at) => rowOf(spec, `Resource ${(at + 1).toString()}`))).toEqual(resources.map((resource) => `"${resource}"`))
     expect(spec.facts.rows.filter((row) => row.label !== 'Network').every((row) => row.payload === true)).toBe(true)
     expect(spec.facts.chips.map((chip) => chip.text)).toEqual(['The statement is 600 characters: read it to the end', 'The address it is for is not on the site it names', 'It also gives the site permissions to act for you'])
+    expect(spec.risk).toBe('high')
+  })
+
+  it('keeps all four chips when the sign-in is written for another site, has a long statement, an address elsewhere and a recap, the length among them', async () => {
+    const spec = await sheetFor({ domain: 'other.example', statement: statementOf(600), uri: 'https://elsewhere.example/login', resources: ['urn:recap:eyJhdHQiOnt9fQ'] })
+    expect(spec.facts.chips).toEqual([
+      { kind: 'danger', text: 'It is written for a different site than the one asking' },
+      { kind: 'caution', text: 'The statement is 600 characters: read it to the end' },
+      { kind: 'caution', text: 'The address it is for is not on the site it names' },
+      { kind: 'caution', text: 'It also gives the site permissions to act for you' }
+    ])
     expect(spec.risk).toBe('high')
   })
 
