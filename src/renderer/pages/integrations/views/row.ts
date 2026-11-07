@@ -52,6 +52,18 @@ export function markCell (row: IntegrationRow): HTMLElement | null {
   return chips.length === 0 ? null : h('span', { className: 'row-marks' }, ...chips)
 }
 
+/** Draws `row`'s mark on the `li` made for it before, so the row keeps its element while a verdict lands. */
+export function remark (item: HTMLElement, row: IntegrationRow): void {
+  const next = markCell(row)
+  const slot = [...item.children].find((child) => child.classList.contains('row-marks'))
+  if (slot !== undefined) {
+    if (next !== null) slot.before(next)
+    slot.remove()
+    return
+  }
+  if (next !== null) [...item.children].find((child) => child.classList.contains('row-health'))?.before(next)
+}
+
 function healthCell (row: IntegrationRow): HTMLElement {
   const words = row.turnedOff === undefined ? healthWords(row.health) : turnedOffWords(row.turnedOff)
   const dot = row.turnedOff === undefined ? DOT_BY_STATUS[row.health.status] : 'idle'
