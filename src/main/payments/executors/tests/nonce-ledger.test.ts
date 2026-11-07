@@ -559,7 +559,7 @@ describe('what a signer that does not queue may read of a key', () => {
     const ledger = createNonceLedger(time.now, time.after)
     ledger.hold('k', 7, time.now() + 90_000, { txid: '0xsent', passive: true })
     expect(ledger.heldAt('k', 7)).toBe(true)
-    expect(ledger.holdOn('0xsent')).toEqual({})
+    expect(ledger.holdOn('0xsent')).toEqual({ passive: true })
     expect(await ledger.exclusive('k', async (floor) => floor)).toBe(0)
     ledger.take('k', 6)
     expect(ledger.floorOf('k')).toBe(8)

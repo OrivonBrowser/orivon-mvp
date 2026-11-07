@@ -33,13 +33,15 @@ export interface HoldOptions {
  * What the ledger knows of a transaction that holds an address beyond the fact: `missing` is the nonce no transaction is known at, behind which it has waited for
  * `GAP_AFTER_MS`; `letGo` is the nonce a transaction the person let go waits behind, which holds nothing now and is still followed: the one it waited behind when it was let
  * go, and then the one the chain's count stands at while no transaction of the address is on it. `taken` is set once one is (or the transaction is first in line), so that
- * no number is left to send; `first` is set with it when nothing of the address is ahead of the transaction: the count has reached the lowest nonce of its leg.
+ * no number is left to send; `first` is set with it when nothing of the address is ahead of the transaction: the count has reached the lowest nonce of its leg. `passive` is
+ * set on a hold that only tracks a sent transaction: no payment waits for it, so there is nothing for the person to let go of.
  */
 export interface HoldNote {
   readonly missing?: number
   readonly letGo?: number
   readonly taken?: true
   readonly first?: true
+  readonly passive?: true
 }
 
 export interface NonceLedger {
@@ -384,8 +386,8 @@ export function createNonceLedger (clock: () => number = () => performance.now()
       if (gone !== undefined) return { letGo: gone.missing, ...gone.taken ? { taken: true as const } : {}, ...gone.first === true ? { first: true as const } : {} }
       const at = found(txid)
       if (at === undefined) return undefined
-      const { gap } = at.hold
-      return gap !== undefined && now() - gap.since >= GAP_AFTER_MS ? { missing: gap.missing } : {}
+      const { gap, passive } = at.hold
+      return { ...gap !== undefined && now() - gap.since >= GAP_AFTER_MS ? { missing: gap.missing } : {}, ...passive === true ? { passive: true as const } : {} }
     },
     letGoNonces (txid) {
       const gone = letGone.get(txid)
@@ -398,7 +400,8 @@ export function createNonceLedger (clock: () => number = () => performance.now()
       const stuck = behind ?? (hold.gap !== undefined && now() - hold.gap.since >= GAP_AFTER_MS ? hold.gap.missing : undefined)
       drop(key, nonce)
       if (stuck === undefined) {
-        // A hold that only tracks a sent transaction ends without the give-back: the network took the transaction, so its nonce stays taken whoever lets go of the tracking.
+        // A hold that only tracks a sent transaction ends without the give-back, as the network took the transaction. Nothing speaks for its nonce once the hold is gone, so a floor
+        // that stands below it (a lower nonce was given back) would hand it out over the transaction: the panel offers no Let go for a hold that no payment waits for (`passive`).
         if (hold.passive !== true && next.get(key) === nonce + 1) next.set(key, nonce)
         return
       }
