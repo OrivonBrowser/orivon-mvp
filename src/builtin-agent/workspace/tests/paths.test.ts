@@ -64,6 +64,7 @@ describe('the paths of the agent\'s workspace', () => {
     expect(refused('a\u202eb.txt')).toBe('control')
     expect(refused('a\u200bb')).toBe('control')
     expect(refused('a\u2028b')).toBe('control')
+    expect(refused('a\u2029b')).toBe('control')
   })
 
   it('refuses the characters Windows will not keep in a name', () => {
@@ -72,7 +73,7 @@ describe('the paths of the agent\'s workspace', () => {
   })
 
   it('refuses a name Windows keeps as a device, with or without an extension and in any letter case', () => {
-    for (const name of ['CON', 'con.txt', 'PRN', 'Aux.tar.gz', 'NUL', 'COM1', 'com9.txt', 'LPT1', 'lpt9', 'CONIN$', 'CONOUT$']) {
+    for (const name of ['CON', 'con.txt', 'PRN', 'Aux.tar.gz', 'NUL', 'COM1', 'com9.txt', 'LPT1', 'lpt9', 'CONIN$', 'CONOUT$', 'CLOCK$', 'com0', 'LPT0.txt', 'com\u00b9', 'LPT\u00b2', 'com\u00b3.txt']) {
       expect(refused(name), name).toBe('special-name')
       expect(refused(`site/${name}`), name).toBe('special-name')
     }
@@ -93,6 +94,10 @@ describe('the paths of the agent\'s workspace', () => {
     const long = Array.from({ length: 4 }, () => 'b'.repeat(40)).join('/')
     expect(long.length).toBeGreaterThan(MAX_PATH_CHARS)
     expect(refused(long)).toBe('too-long')
+    const edge = `${'a'.repeat(60)}/${'b'.repeat(MAX_PATH_CHARS - 61)}`
+    expect(edge.length).toBe(MAX_PATH_CHARS)
+    expect(checkPath(edge).ok).toBe(true)
+    expect(refused(`${edge}b`)).toBe('too-long')
     expect(checkPath(Array.from({ length: MAX_PATH_DEPTH }, () => 'd').join('/')).ok).toBe(true)
     expect(refused(Array.from({ length: MAX_PATH_DEPTH + 1 }, () => 'd').join('/'))).toBe('too-deep')
   })

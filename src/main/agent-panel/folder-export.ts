@@ -1,7 +1,7 @@
 // Saving the agent's workspace as a folder on the person's computer: the files the panel hands over are checked again, here, as if the panel
 // were not to be trusted, and then written only inside the folder the person picked. Nothing is overwritten and a link is never followed. A save
 // that stops part-way removes what it wrote. Pure over an injected file system, so the tests make every refusal happen.
-import { isAbsolute, join, relative, sep } from 'node:path'
+import * as nodePath from 'node:path'
 import { checkPath } from '../../builtin-agent/workspace/paths.js'
 import { planWrite } from '../../builtin-agent/workspace/plan.js'
 import type { HeldFile } from '../../builtin-agent/workspace/plan.js'
@@ -60,10 +60,10 @@ export type SaveResult =
 
 const refused = (words: string): SaveResult => ({ ok: false, outcome: 'refused', words })
 
-/** Whether `target` is strictly inside `folder`, by the path alone. */
-export function isInside (folder: string, target: string): boolean {
-  const from = relative(folder, target)
-  return from !== '' && from !== '..' && !from.startsWith(`..${sep}`) && !isAbsolute(from)
+/** Whether `target` is strictly inside `folder`, by the path alone. `flavour` is the computer's own unless a test names another. */
+export function isInside (folder: string, target: string, flavour: Pick<typeof nodePath, 'relative' | 'isAbsolute' | 'sep'> = nodePath): boolean {
+  const from = flavour.relative(folder, target)
+  return from !== '' && from !== '..' && !from.startsWith(`..${flavour.sep}`) && !flavour.isAbsolute(from)
 }
 
 /** Every directory a file needs, outermost first: `a/b/c.txt` needs `a` and `a/b`. */
@@ -85,7 +85,7 @@ export async function saveToFolder (folder: string, files: readonly ExportFile[]
   } catch {
     return refused('That folder could not be opened.')
   }
-  const at = (path: string): string => join(root, ...path.split('/'))
+  const at = (name: string): string => nodePath.join(root, ...name.split('/'))
   const needed = new Set<string>()
   try {
     for (const file of files) {

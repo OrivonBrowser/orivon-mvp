@@ -1,4 +1,4 @@
-import { join, sep } from 'node:path'
+import { join, sep, win32 } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { MAX_FILE_BYTES, MAX_WORKSPACE_FILES } from '../../../builtin-agent/workspace/bounds.js'
 import { isInside, planExport, saveToFolder } from '../folder-export.js'
@@ -20,7 +20,8 @@ describe('the files that may be saved as a folder', () => {
   it('are refused when they are not a list, or a list of nothing, or more than a workspace holds', () => {
     for (const input of [undefined, null, 'a.txt', 7, {}, { length: 1 }]) expect(refusal(input), String(input)).toBe('The files to save were not a list.')
     expect(refusal([])).toBe('The workspace holds no files to save.')
-    expect(refusal(Array.from({ length: MAX_WORKSPACE_FILES + 1 }, (_each, index) => ({ path: `f${String(index)}.txt`, text: '' })))).toContain('at most')
+    expect(refusal(Array.from({ length: MAX_WORKSPACE_FILES + 1 }, (_each, index) => ({ path: `f${String(index)}.txt`, text: '' })))).toContain('and more were sent')
+    expect(planExport(Array.from({ length: MAX_WORKSPACE_FILES }, (_each, index) => ({ path: `f${String(index)}.txt`, text: '' }))).ok).toBe(true)
   })
 
   it('are refused when a file has no text or no name', () => {
@@ -135,6 +136,7 @@ describe('writing the files into the folder', () => {
       const fs = memory({ '/pick': 'directory', [at('sub')]: kind })
       const result = await saveToFolder('/pick', files('a.txt', 'sub/x.txt'), fs)
       expect(result, kind).toMatchObject({ ok: false, outcome: 'refused' })
+      expect(result.ok ? '' : result.words, kind).toContain(kind === 'link' ? 'holds a link named sub' : 'holds a file named sub')
       expect(fs.texts.size, kind).toBe(0)
       expect(fs.entries.get(at('sub')), kind).toBe(kind)
     }
@@ -178,5 +180,11 @@ describe('whether a place is inside a folder', () => {
     expect(isInside('/pick', '/pick2/a')).toBe(false)
     expect(isInside('/pick', '/')).toBe(false)
     expect(isInside('/pick', `/pick${sep}..${sep}x`)).toBe(false)
+  })
+
+  it('is no for another drive on Windows, where a path from one drive to another has no way back', () => {
+    expect(isInside('C:\\pick', 'C:\\pick\\a', win32)).toBe(true)
+    expect(isInside('C:\\pick', 'D:\\pick\\a', win32)).toBe(false)
+    expect(isInside('C:\\pick', 'C:\\other', win32)).toBe(false)
   })
 })
