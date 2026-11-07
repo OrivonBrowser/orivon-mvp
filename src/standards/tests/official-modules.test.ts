@@ -451,6 +451,7 @@ describe('ETHFS_0_1', () => {
     expect(registry.checkResult(code, 'pointerOf', null).ok).toBe(true)
     expect(registry.checkResult(code, 'uploadFile', progress).ok).toBe(true)
     expect(registry.checkResult(code, 'uploadStatus', { ...progress, state: 'done' }).ok).toBe(true)
+    expect(registry.checkResult(code, 'uploadStatus', { ...progress, state: 'stopping' }).ok).toBe(true)
     expect(registry.checkResult(code, 'uploadFile', { ...progress, state: 'paused' }).ok).toBe(false)
     expect(registry.checkResult(code, 'uploadFile', { ...progress, steps: [{ ...progress.steps[0], kind: 'nonce' }] }).ok).toBe(false)
     expect(registry.checkResult(code, 'uploadFile', { ...progress, steps: Array.from({ length: 257 }, () => progress.steps[0]) }).ok).toBe(false)

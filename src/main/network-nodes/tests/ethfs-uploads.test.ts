@@ -119,11 +119,11 @@ describe('the uploads being sent', () => {
     await vi.waitFor(() => { expect(store.status(OWNER, first.id)?.steps[0]?.state).toBe('sent') })
     expect(store.cancel(OWNER, first.id)).toBe(true)
     const now = store.status(OWNER, first.id)
-    expect(now?.state).toBe('cancelled')
+    expect(now?.state).toBe('stopping')
     expect(now?.steps.map((step) => step.state)).toEqual(['sent', 'skipped', 'skipped'])
     expect(store.cancel(OWNER, first.id)).toBe(false)
     await new Promise((resolve) => setTimeout(resolve, 5))
-    expect(store.status(OWNER, first.id)?.state).toBe('cancelled')
+    expect(store.status(OWNER, first.id)?.state).toBe('stopping')
   })
 
   it('answers the owner alone, and counts what is kept', async () => {
@@ -290,14 +290,129 @@ describe('the confirmation an upload waits for', () => {
     const first = store.start(OWNER, start(['chunk', 'chunk', 'file']))
     await vi.waitFor(() => { expect(store.status(OWNER, first.id)?.steps[0]?.state).toBe('sent') })
     expect(store.cancel(OWNER, first.id)).toBe(true)
-    expect(store.status(OWNER, first.id)?.state).toBe('cancelled')
+    expect(store.status(OWNER, first.id)?.state).toBe('stopping')
     await new Promise((resolve) => setTimeout(resolve, 5))
     expect(store.holds(SIGNER)).toBe(true)
+    expect(store.stopping(SIGNER)).toBe(true)
     mined = true
     await vi.waitFor(() => { expect(store.holds(SIGNER)).toBe(false) })
     expect(store.status(OWNER, first.id)?.steps.map((step) => step.state)).toEqual(['mined', 'skipped', 'skipped'])
     expect(store.status(OWNER, first.id)?.state).toBe('cancelled')
+    expect(store.stopping(SIGNER)).toBe(false)
     expect(sent).toHaveLength(1)
+  })
+
+  describe('a cancel while a transaction is being handed to the node', () => {
+    /** A send that answers only when the test lets it, and fails at once when its signal fires, as a call the router stops waiting for does. */
+    const slowSend = () => {
+      let answer: (hash: string) => void = () => {}
+      let refuse: (error: Error) => void = () => {}
+      let signal: AbortSignal | undefined
+      const sent: string[] = []
+      return {
+        sent,
+        answer: (hash: string) => { answer(hash) },
+        refuse: (error: Error) => { refuse(error) },
+        aborted: () => signal?.aborted === true,
+        send: async (raw: Uint8Array, given: AbortSignal): Promise<string> => await new Promise<string>((resolve, reject) => {
+          signal = given
+          sent.push(`0x${Buffer.from(raw).toString('hex')}`)
+          answer = resolve
+          refuse = reject
+          given.addEventListener('abort', () => { reject(new Error('stopped waiting')) }, { once: true })
+        })
+      }
+    }
+
+    it('keeps the account held and the transaction unaborted, waits for it once the node answers, and frees the account at the receipt', async () => {
+      const slow = slowSend()
+      let mined = false
+      const { store, start } = rig({ send: slow.send, receipt: async () => mined ? { status: 1 } : null }, { mineTimeoutMs: 10 ** 12 })
+      const first = store.start(OWNER, start(['chunk', 'chunk', 'file']))
+      await vi.waitFor(() => { expect(slow.sent).toHaveLength(1) })
+      expect(store.status(OWNER, first.id)?.state).toBe('sending')
+      expect(store.cancel(OWNER, first.id)).toBe(true)
+      expect(slow.aborted()).toBe(false)
+      const during = store.status(OWNER, first.id)
+      expect(during?.state).toBe('stopping')
+      expect(during?.steps.map((step) => step.state)).toEqual(['waiting', 'skipped', 'skipped'])
+      expect(store.holds(SIGNER)).toBe(true)
+      expect(store.stopping(SIGNER)).toBe(true)
+      expect(store.cancel(OWNER, first.id)).toBe(false)
+      slow.answer('0xaa')
+      await vi.waitFor(() => { expect(store.status(OWNER, first.id)?.steps[0]?.state).toBe('sent') })
+      expect(store.status(OWNER, first.id)?.steps[0]?.hash).toBe('0xaa')
+      expect(store.holds(SIGNER)).toBe(true)
+      expect(store.status(OWNER, first.id)?.state).toBe('stopping')
+      mined = true
+      await vi.waitFor(() => { expect(store.holds(SIGNER)).toBe(false) })
+      expect(store.status(OWNER, first.id)?.state).toBe('cancelled')
+      expect(store.status(OWNER, first.id)?.steps.map((step) => step.state)).toEqual(['mined', 'skipped', 'skipped'])
+      expect(slow.sent).toHaveLength(1)
+    })
+
+    it('frees the account at once when the node refuses the transaction, and says so in the report', async () => {
+      const slow = slowSend()
+      const { store, start, logs } = rig({ send: slow.send })
+      const first = store.start(OWNER, start())
+      await vi.waitFor(() => { expect(slow.sent).toHaveLength(1) })
+      store.cancel(OWNER, first.id)
+      slow.refuse(coded('invalid'))
+      await vi.waitFor(() => { expect(store.holds(SIGNER)).toBe(false) })
+      expect(store.status(OWNER, first.id)?.state).toBe('cancelled')
+      expect(store.status(OWNER, first.id)?.steps.map((step) => step.state)).toEqual(['skipped', 'skipped'])
+      expect(logs.some((line) => line.includes('was stopped while step 1 of 2 was being sent') && line.includes('refused'))).toBe(true)
+    })
+
+    it('holds the account for the mine timeout when the node never answered, as the transaction may be in its pool', async () => {
+      const slow = slowSend()
+      const { store, start, advance } = rig({ send: slow.send }, { mineTimeoutMs: 60_000 })
+      const first = store.start(OWNER, start())
+      await vi.waitFor(() => { expect(slow.sent).toHaveLength(1) })
+      store.cancel(OWNER, first.id)
+      slow.refuse(coded('timeout'))
+      await vi.waitFor(() => { expect(store.status(OWNER, first.id)?.steps[0]?.state).toBe('failed') })
+      expect(store.status(OWNER, first.id)?.steps[0]?.error).toContain('may or may not have been sent')
+      expect(store.holds(SIGNER)).toBe(true)
+      expect(store.status(OWNER, first.id)?.state).toBe('stopping')
+      advance(59_000)
+      expect(store.holds(SIGNER)).toBe(true)
+      advance(2_000)
+      expect(store.holds(SIGNER)).toBe(false)
+      expect(store.status(OWNER, first.id)?.state).toBe('cancelled')
+    })
+
+    it('sends nothing after a cancel that came while a reverted chunk was being looked up on the chain', async () => {
+      let release: (held: boolean) => void = () => {}
+      const sent: number[] = []
+      const { store, start } = rig({
+        send: async (raw) => { sent.push(raw[0] as number); return `0x${String(raw[0])}` },
+        receipt: async () => ({ status: 0 }),
+        hasCode: async () => await new Promise<boolean>((resolve) => { release = resolve })
+      })
+      const first = store.start(OWNER, start(['chunk', 'chunk']))
+      await vi.waitFor(() => { expect(sent).toHaveLength(1) })
+      await new Promise((resolve) => setTimeout(resolve, 5))
+      expect(store.cancel(OWNER, first.id)).toBe(true)
+      release(true)
+      await vi.waitFor(() => { expect(store.holds(SIGNER)).toBe(false) })
+      expect(sent).toEqual([1])
+      expect(store.status(OWNER, first.id)?.state).toBe('cancelled')
+      expect(store.status(OWNER, first.id)?.steps.map((step) => step.state)).toEqual(['mined', 'skipped'])
+    })
+
+    it('holds the account of a series that was not stopped while its transaction is handed over, and frees it when that fails', async () => {
+      const slow = slowSend()
+      const { store, start } = rig({ send: slow.send })
+      const first = store.start(OWNER, start())
+      await vi.waitFor(() => { expect(slow.sent).toHaveLength(1) })
+      expect(store.holds(SIGNER)).toBe(true)
+      expect(store.stopping(SIGNER)).toBe(false)
+      slow.refuse(coded('invalid'))
+      await settled(store, first.id)
+      expect(store.holds(SIGNER)).toBe(false)
+      expect(store.status(OWNER, first.id)?.state).toBe('failed')
+    })
   })
 })
 
