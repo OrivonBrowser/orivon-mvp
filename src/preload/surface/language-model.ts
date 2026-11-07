@@ -44,7 +44,9 @@ export function installLanguageModel (core: LanguageModelCore, where?: object): 
     if (quota !== undefined) detail['quota'] = quota
     if (typeof QuotaExceededCtor === 'function') return new QuotaExceededCtor(message, detail)
     const made = new DOMExceptionCtor(message, 'QuotaExceededError')
-    for (const key of Object.keys(detail)) Object.defineProperty(made, key, { value: detail[key], configurable: true, enumerable: true })
+    const numbers: PropertyDescriptorMap = {}
+    for (const key of Object.keys(detail)) numbers[key] = { value: detail[key], configurable: true, enumerable: true }
+    Object.defineProperties(made, numbers)
     return made
   }
   function allowed (entry: (...args: never[]) => unknown): boolean {
@@ -325,17 +327,19 @@ export function installLanguageModel (core: LanguageModelCore, where?: object): 
     prompt: open(prompt), promptStreaming: open(promptStreaming), append: open(append), measureInputUsage: open(measureInputUsage), measureContextUsage: open(measureInputUsage), clone: open(clone), destroy: open(destroy),
     [Symbol.toStringTag]: { value: 'LanguageModel', configurable: true }
   })
+  const accessors: PropertyDescriptorMap = {}
   for (const [names, read] of [[['inputUsage', 'contextUsage'], (state: State) => state.usage], [['inputQuota', 'contextWindow'], (state: State) => state.quota]] as const) {
-    for (const name of names) Object.defineProperty(proto, name, { get: function (this: LanguageModel) { return read(stateOf(this)) }, configurable: true, enumerable: true })
+    for (const name of names) accessors[name] = { get: function (this: LanguageModel) { return read(stateOf(this)) }, configurable: true, enumerable: true }
   }
   for (const name of ['contextoverflow', 'quotaoverflow']) {
-    Object.defineProperty(proto, `on${name}`, {
+    accessors[`on${name}`] = {
       get: function (this: LanguageModel) { return stateOf(this).handler[name] ?? null },
       set: function (this: LanguageModel, value: unknown) { stateOf(this).handler[name] = typeof value === 'function' ? value : null },
       configurable: true,
       enumerable: true
-    })
+    }
   }
+  Object.defineProperties(proto, accessors)
   Object.defineProperties(LanguageModel, { create: open(create), availability: open(availability) })
 
   // Writable and configurable, as the platform's own interface objects are: a page may replace the name.
