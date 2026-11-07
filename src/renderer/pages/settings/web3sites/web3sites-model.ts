@@ -2,6 +2,7 @@
 // site belongs in, their order, and the words a row, its tunnel and its stored files are told in.
 import { BUILTIN_ADDRESSES } from '../../../../protocols/builtin.js'
 import type { ThirdPartyTunnelView } from '../../../../main/permissions/site-info.js'
+import type { BudgetRow } from '../../../../main/standards/budget-rows.js'
 import { installedTunnelLabel } from '../../shared/tunnel-words.js'
 import { shortVersion } from '../../shared/version-words.js'
 
@@ -19,6 +20,8 @@ export interface SiteRow {
   readonly capabilityRows: ReadonlyArray<CapabilityRow>
   readonly pickedPathRows: ReadonlyArray<{ readonly pickId: string, readonly kind: string, readonly warning: boolean, readonly message: string }>
   readonly deviceRows: ReadonlyArray<{ readonly key: string, readonly label: string }>
+  /** The metered groups the site holds, each with today's use against its daily budget and a box to change it. Absent from an older answer. */
+  readonly budgets?: readonly BudgetRow[]
   /** The kinds of link the person chose this site to open (`magnet`), each shown with a switch that takes it back. */
   readonly linkSchemes: readonly string[]
   readonly storage: { readonly filesBytes: number, readonly codeBytes: number }
@@ -430,3 +433,9 @@ export function importFailureWords (reply: Extract<ImportReply, { ok: false }> |
     default: return 'Orivon could not import this. Try again.'
   }
 }
+
+/** The key a site's metered group is held under in the part: the site, the module's code and the group. */
+export const budgetKey = (origin: string, row: Pick<BudgetRow, 'code' | 'group'>): string => `${origin}|${row.code}|${row.group}`
+
+/** What the section says when a limit could not be set. */
+export const BUDGET_REFUSED = 'That limit could not be set. The site may no longer hold the permission, or the number is out of bounds.'

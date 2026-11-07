@@ -9,6 +9,8 @@ import type { QuestionChoice, QuestionSpec } from '../shell/question/question-sp
 import { softenedLine } from './grant-level.js'
 import { extensionsOnSiteLine } from './grant-prompt-extensions.js'
 import { UNDESCRIBED_CODE_RISK } from '../../standards/risk-table.js'
+import { budgetAmount } from './daily-budget.js'
+import type { BudgetHolder } from './daily-budget.js'
 import { riskLevelOf, shownRisk } from './risk-scale.js'
 import type { RiskLevel, SofteningFacts } from './risk-scale.js'
 import type { SofteningAnswer } from './score-softening.js'
@@ -33,6 +35,8 @@ export interface CodeFacts {
   readonly learns: Readonly<Record<string, string | undefined>>
   /** Who answers each group now, in the person's order; a group nothing answers has no entry. */
   readonly answeredBy: Readonly<Record<string, ProviderLine | undefined>>
+  /** The unit a group is metered in, for a group that is; a group with no entry, or facts without this, carries no daily budget. */
+  readonly meters?: Readonly<Record<string, string | undefined>>
 }
 
 /** Facts of a code a page may use, or undefined for one no module defines. */
@@ -42,6 +46,8 @@ export type FactsOf = (code: string) => CodeFacts | undefined
 export interface CodeGrantRow {
   readonly code: string
   readonly group: string | undefined
+  /** Set when the row carries a daily budget the person can change, which its choice's `amount` offers: the answer names it by the choice's id. */
+  readonly budgeted?: true
 }
 
 export interface CodeGrantContent {
@@ -73,7 +79,7 @@ const learnsLine = (learns: string | undefined): string => learns === undefined 
 const codeLine = (code: string): string => [...code].length > TAG_FITS ? `${code}\n` : ''
 
 /** The rows of one code still to be asked: its groups neither granted nor switched off this visit, or the one generic row when no module describes it. */
-function rowsOf (entry: PlanCode, facts: CodeFacts | undefined, softening: SofteningFacts): Array<{ row: CodeGrantRow, choice: Omit<QuestionChoice, 'id'>, softened: boolean, base: RiskLevel }> {
+function rowsOf (entry: PlanCode, facts: CodeFacts | undefined, softening: SofteningFacts, holder: BudgetHolder | undefined): Array<{ row: CodeGrantRow, choice: Omit<QuestionChoice, 'id'>, softened: boolean, base: RiskLevel }> {
   const groups = entry.groups.filter((candidate) => !candidate.alreadyGranted && candidate.declined !== true)
   if (!entry.known || facts === undefined) {
     return [{
@@ -86,9 +92,10 @@ function rowsOf (entry: PlanCode, facts: CodeFacts | undefined, softening: Softe
   return groups.map((group) => {
     const base = riskLevelOf(group.risk)
     const risk = shownRisk(base, softening)
+    const unit = holder === undefined ? undefined : facts.meters?.[group.id]
     return {
-      row: { code: entry.code, group: group.id },
-      choice: { icon: facts.icon, message: group.words, detail: `${codeLine(entry.code)}${providerDetail(facts.answeredBy[group.id])}${learnsLine(facts.learns[group.id])}`, risk, tag: entry.code },
+      row: { code: entry.code, group: group.id, ...(unit === undefined ? {} : { budgeted: true as const }) },
+      choice: { icon: facts.icon, message: group.words, detail: `${codeLine(entry.code)}${providerDetail(facts.answeredBy[group.id])}${learnsLine(facts.learns[group.id])}`, risk, tag: entry.code, ...(unit === undefined || holder === undefined ? {} : { amount: budgetAmount(unit, holder) }) },
       softened: risk !== base,
       base
     }
@@ -106,9 +113,9 @@ interface BuiltRow {
 }
 
 /** Every row still to be asked for `plan`, in the order asked: a declined code, a group already granted and a code with nothing left have none. */
-function builtRows (plan: CodeGrantPlan, factsOf: FactsOf, softening: SofteningFacts): BuiltRow[] {
+function builtRows (plan: CodeGrantPlan, factsOf: FactsOf, softening: SofteningFacts, holder: BudgetHolder | undefined): BuiltRow[] {
   const entries = plan.codes.filter((entry) => !entry.declined).map((entry) => ({ entry, facts: entry.known ? factsOf(entry.code) : undefined }))
-  return entries.flatMap(({ entry, facts }) => rowsOf(entry, facts, softening).map((item) => ({ ...item, entry, facts })))
+  return entries.flatMap(({ entry, facts }) => rowsOf(entry, facts, softening, holder).map((item) => ({ ...item, entry, facts })))
 }
 
 /** Rows are listed broadest first, so the list's scroll never hides the row that matters most; among equals the page's order stands. */
@@ -117,9 +124,10 @@ const RISK_ORDER: Readonly<Record<RiskLevel, number>> = { low: 0, medium: 1, hig
 /**
  * The question for a plan: only what is still to be asked (a code declined, a group already granted and a code with nothing
  * left have no row), each row on to start with, the riskiest first by the table's own level. `softening` is the asker's facts, as `./grant-level.ts` reads them.
+ * A row of a metered group carries the daily budget `holder` starts from, for the person to change, when `holder` is given; without it the row asks no number.
  */
-export function describeCodeGrant (site: string, plan: CodeGrantPlan, factsOf: FactsOf, softening: SofteningFacts): CodeGrantContent {
-  const built = builtRows(plan, factsOf, softening).sort((a, b) => RISK_ORDER[b.base] - RISK_ORDER[a.base])
+export function describeCodeGrant (site: string, plan: CodeGrantPlan, factsOf: FactsOf, softening: SofteningFacts, holder?: BudgetHolder): CodeGrantContent {
+  const built = builtRows(plan, factsOf, softening, holder).sort((a, b) => RISK_ORDER[b.base] - RISK_ORDER[a.base])
   const asked = new Set(built.map((item) => item.entry.code))
   const titles = new Set(built.flatMap((item) => item.facts === undefined ? [] : [item.facts.title]))
   const one = asked.size === 1
@@ -153,7 +161,7 @@ export interface DeclaredCodeRow {
  * for, and stays askable when the site calls `orivon.use`.
  */
 export function describeDeclaredCodes (plan: CodeGrantPlan, factsOf: FactsOf, softening: SofteningFacts, room: number): readonly DeclaredCodeRow[] {
-  const groups = builtRows(plan, factsOf, softening).flatMap((item) => item.row.group === undefined ? [] : [{ item, group: item.row.group }])
+  const groups = builtRows(plan, factsOf, softening, 'site').flatMap((item) => item.row.group === undefined ? [] : [{ item, group: item.row.group }])
   return groups.slice(0, Math.max(0, room)).map(({ item, group }, index) => ({
     code: item.row.code,
     group,

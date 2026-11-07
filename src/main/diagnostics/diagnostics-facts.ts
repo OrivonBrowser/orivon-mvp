@@ -225,6 +225,17 @@ export interface MeteredReading {
   readonly refused: number
 }
 
+/** How many daily budgets the person set this run, by who holds the grant: a count, never which holder or what number. */
+export interface BudgetChangeReading {
+  readonly kind: 'site' | 'integration' | 'extension'
+  readonly changes: number
+}
+
+/** The kinds that had a budget set, as counts: a kind nobody set one for says nothing. */
+export function budgetChangeReadings (counts: readonly BudgetChangeReading[]): BudgetChangeReading[] {
+  return counts.filter(({ changes }) => changes > 0).map(({ kind, changes }) => ({ kind, changes }))
+}
+
 /** The most metered groups a report lists: the ones refused most, then spent most. */
 export const REPORTED_METERED = 8
 
@@ -303,6 +314,7 @@ export interface DiagnosticsFacts {
     readonly extensions: readonly ExtensionReading[]
     readonly appSockets: readonly AppSocketReading[]
     readonly metered: readonly MeteredReading[]
+    readonly budgetChanges: readonly BudgetChangeReading[]
     readonly aiAgent: AgentReading
     readonly settings: Readonly<Record<string, string | boolean>>
     /** How many of the servers each light client asks the person named in Settings: counts only, never an address. */

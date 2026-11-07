@@ -1,5 +1,6 @@
 @import '../shared/tokens.css';
 @import '../shared/controls.css';
+@import '../shared/budget-row.css';
 @import '../shared/row-menu.css';
 @import '../shared/load-order.css';
 @import './types/extensions/extensions.css';
@@ -145,6 +146,8 @@
 .entry-list > li:first-child { border-top: none; }
 .entry-list p { margin: 0; }
 .entry-list > .entry-grant, .entry-list > .entry-site { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.entry-list.budgets { gap: 0; }
+.entry-list > .budget { display: flex; padding: 10px 14px; }
 .entry-grant-words { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
 .entry-grant-detail { font-size: 12.5px; color: var(--wink-dim); }
 .entry-use-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }

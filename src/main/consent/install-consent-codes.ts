@@ -28,7 +28,12 @@ export function codesAllowed (plan: CodeGrantPlan, answered: CodeGrantAnswer['gr
   return plan.codes.flatMap((entry) => {
     const left = answered.find((candidate) => candidate.code === entry.code)?.groups ?? []
     const groups = entry.groups.filter((group) => !group.alreadyGranted && left.includes(group.id)).map((group) => group.id)
-    return groups.length === 0 ? [] : [{ code: entry.code, groups }]
+    // A daily budget travels with its group, and only for a group that is allowed: the broker bounds it again when it records the grant.
+    const budgets = Object.fromEntries(groups.flatMap((group) => {
+      const given = answered.find((candidate) => candidate.code === entry.code)?.budgets
+      return given !== undefined && Object.hasOwn(given, group) ? [[group, given[group]]] : []
+    })) as Record<string, number>
+    return groups.length === 0 ? [] : [{ code: entry.code, groups, ...(Object.keys(budgets).length === 0 ? {} : { budgets }) }]
   })
 }
 
