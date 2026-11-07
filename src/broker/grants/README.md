@@ -94,7 +94,10 @@ stay.
   row kept, so a grant never turns into a refusal for a malformed file; a row with none is held to `DEFAULT_DAILY_BUDGET`. The
   broker's `use` gives every grant of a metered group a budget, whoever holds it (a site, an installed integration or an
   extension), so the budget is counted against whoever holds the grant; a budget only sites carried would be bypassed through
-  the site's own integration.
+  the site's own integration. `use.budgets` is the door of the browser's own pages onto it, never of a page's: `holdings` lists the
+  metered groups a holder has with the day's use, the budget (the largest of its grants of the module's code) and the refusals,
+  `change` sets the budget of every grant the holder has of the group whatever code or profile it was given under, and `changes`
+  counts the changes made this run for each kind of holder, which `orivon://report` states without a holder or a number.
 - **Private window.** `codeGrantStorageFor` (`node-code-grant-storage.ts`) is the one place that decides what a
   private window is given, and the broker's wiring uses it: `privateCodeGrantStorage`, which reads the
   `codes.json` of the integrations the person allowed in private windows (copied into the window's folder when it

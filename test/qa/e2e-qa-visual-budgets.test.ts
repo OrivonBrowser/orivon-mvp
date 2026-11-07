@@ -1,0 +1,143 @@
+// Visual QA of the daily budget of a metered group where the person sees and sets it, each state in light and in dark, audited,
+// compared with a machine-local pixel baseline and written to qa-artifacts/latest/states/ for a reader (npm run qa:report lists
+// them): the question a site's first ask of the AI model draws, with the budget in tokens and a box to change it; a site's row
+// in Settings > Web3sites with its daily limit; and the page of an integration that holds the same group, with the day's use
+// against its budget.
+//
+// Run: npm run qa:visual      First run on a machine records baselines;
+//      ORIVON_QA_UPDATE_BASELINES=1 re-records after an intended change.
+import type { ElectronApplication, Page } from 'playwright'
+import { afterAll, beforeAll, expect, it } from 'vitest'
+import { localDay } from '../../src/broker/grants/meter-ledger.js'
+import { nodeCodeGrantStorage } from '../../src/broker/grants/node-code-grant-storage.js'
+import { nodeMeterStorage } from '../../src/broker/grants/node-meter-storage.js'
+import { integrationPrincipal } from '../../src/broker/policy/principal.js'
+import type { CodeGrantPlan } from '../../src/broker/use-contracts.js'
+import { codeGrantQuestion, describeCodeGrant } from '../../src/main/consent/code-grant-words.js'
+import type { CodeFacts } from '../../src/main/consent/code-grant-words.js'
+import type { Integration } from '../../src/contracts/index.js'
+import { runPhase } from '../support/e2e-helpers.js'
+import { ALL_BUILT_INS, CODE, SITE, describeBuiltIns, entryPath, installedRow, openIntegrations, seedGrant, seedInstalled } from '../support/integrations-page-support.js'
+import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
+import { html, launchShell, QA_TEST_TIMEOUT_MS, startServer, visit } from '../support/qa-helpers.js'
+import type { FixtureServer } from '../support/qa-helpers.js'
+import { captureState, checkState, prepareWindow } from '../support/qa-visual.js'
+import type { Check, Rect, StateSpec } from '../support/qa-visual.js'
+import { askDevQuestion, devQuestionResults, noNativeDialogs, panelFits, readAmounts, readQuestion, stubNativeDialogs, typeAmount, waitQuestion, answerQuestion } from '../support/question-support.js'
+import { waitFor } from '../support/smoke-helpers.mjs'
+import { openWeb3site } from '../support/web3sites-support.js'
+import { devGrant, grantRequest, manifestOf, openSettings } from '../support/web3sites-kept-support.js'
+import { grantCode } from '../integrations/code-support.js'
+
+const requested = (process.env['ORIVON_QA_SCHEMES'] ?? 'light,dark').split(',').map((s) => s.trim())
+const SCHEMES = requested.filter((s): s is 'light' | 'dark' => s === 'light' || s === 'dark')
+if (SCHEMES.length === 0 || SCHEMES.length !== requested.length) {
+  throw new Error(`ORIVON_QA_SCHEMES must list "light" and/or "dark", comma-separated; got "${process.env['ORIVON_QA_SCHEMES'] ?? ''}"`)
+}
+
+/** The address text of a fixture page: its port changes on every run. */
+const FIXTURE_ADDRESS: Rect = { x: 240, y: 44, width: 260, height: 24 }
+
+/** The loopback site the Settings state is about, at a port no other state uses. */
+const BUDGET_SITE = 'http://127.0.0.1:47641'
+const LLM = 'LLM_0_1'
+
+let server: FixtureServer
+beforeAll(async () => {
+  server = await startServer((_req, res) => {
+    html(res, '<!doctype html><meta charset="utf-8"><title>Fixture page</title><body style="font:16px sans-serif;margin:32px"><h1>Fixture page</h1><p>Plain content served from 127.0.0.1.</p>')
+  })
+})
+afterAll(async () => {
+  await server.close()
+  expect(await assertNoElectronSurvivors()).toEqual([])
+})
+
+async function state (check: Check, app: ElectronApplication, name: string, spec: StateSpec, parked?: Page): Promise<void> {
+  await prepareWindow(app)
+  if (parked !== undefined) await parked.mouse.move(1180, 300)
+  checkState(check, await captureState(app, name, spec))
+}
+
+/** The question a site's first ask of the AI model draws, built by the functions the browser asks with: one row, on, with the budget a site starts from. */
+function modelQuestion (): ReturnType<typeof codeGrantQuestion> {
+  const plan: CodeGrantPlan = {
+    origin: 'https://chat.eth',
+    unasked: true,
+    codes: [{ code: LLM, known: true, declined: false, groups: [{ id: 'respond', words: 'Use your AI model', risk: 5, section: 'read', alreadyGranted: false }] }]
+  }
+  const facts: CodeFacts = {
+    title: 'AI model',
+    icon: 'code-network',
+    learns: { respond: 'what you ask it, and the answers it gives' },
+    answeredBy: { respond: { name: 'Your AI model', where: 'a service you connected', connection: { level: 2, by: 'Orivon' } } },
+    meters: { respond: 'tokens' }
+  }
+  const softening = { enabled: true, firstPriorityLevel4: false, anyWarning: false }
+  return codeGrantQuestion('chat.eth', describeCodeGrant('chat.eth', plan, () => facts, softening, 'site'), { level: undefined, badge: { level: 4, by: 'Attila' } }, [])
+}
+
+/** An installed integration that uses the AI model, with the group granted under a budget and a part of the day's budget already used. */
+const DESK: Integration = { type: 'network-node', id: 'desk', name: 'Summary desk', codes: [CODE], background: true, uses: [{ code: LLM, why: 'Summarises the prices it reads' }] }
+
+function seedDesk (dir: string): void {
+  seedInstalled(dir, [installedRow(DESK, CODE)], [], ALL_BUILT_INS)
+  seedGrant(dir, DESK, { grants: [{ id: 'network-node', risk: 5, optional: false, on: true }], uses: [{ code: LLM, groups: ['respond'] }] })
+  const principal = integrationPrincipal(SITE, DESK.id) ?? ''
+  nodeCodeGrantStorage(dir).write(principal, [{ code: LLM, group: 'respond', grantedAt: Date.UTC(2026, 9, 3), askedAtInstall: true, dailyBudget: 50_000 }])
+  nodeMeterStorage(dir).write(principal, [{ code: LLM, group: 'respond', day: localDay(Date.now()), used: 31_250 }])
+}
+
+for (const scheme of SCHEMES) {
+  it(`the question for the AI model says the daily budget and offers a box to change it, and Settings and the integration's page show the limit (${scheme})`, async () => {
+    const { app, chrome } = await launchShell({ scheme, seedProfile: seedDesk })
+    try {
+      await stubNativeDialogs(app)
+      await runPhase('visual states of the daily budget', async (check) => {
+        await visit(app, chrome, `${server.origin}/`)
+        await askDevQuestion(app, modelQuestion())
+        const panel = await waitQuestion(app)
+        await panel.waitForSelector('.q:not(.arming)')
+        check('the row starts from 200,000 tokens a day', JSON.stringify((await readAmounts(panel)).map((amount) => [amount.before, amount.value, amount.after])) === JSON.stringify([['Up to', '200,000', 'tokens a day']]), JSON.stringify(await readAmounts(panel)))
+        const fit = await panelFits(panel)
+        check('the card sits inside its view, uncut and unscrolled', fit.fits, fit.detail)
+        await state(check, app, `budget-question-${scheme}`, {
+          expected: 'A question panel floats under the address pill. Its header names "chat.eth" with a small green shield "L4 · Attila" at the right end. The title reads "chat.eth wants to use your AI model" and one row is switched on: "Use your AI model" with a risk chip, the tag "LLM_0_1", the lines "Answered by Your AI model (a service you connected) · Connection L2 · Orivon" and "What it learns: what you ask it, and the answers it gives", and under them one line of small text "Up to [200,000] tokens a day" where the number sits in a bordered box the width of its digits and the words before and after it are muted. The box reads as an editable field, not as a button. Under the row the three buttons "Not now", "Only this time" and "Allow on this site". Nothing is cut or overlapped.',
+          action: 'Asked the panel the question orivon.use draws for a site that asks for the AI model, with the budget its row starts from, through the test hook.',
+          ignore: [FIXTURE_ADDRESS]
+        })
+        check('a number over the ceiling is put back to it', await typeAmount(panel, 'r0', '5,000,000,000') === '1,000,000,000')
+        await typeAmount(panel, 'r0', '50,000')
+        await answerQuestion(app, 'Allow on this site')
+        expect(await waitFor(async () => (await devQuestionResults(app)).length === 1)).toBe(true)
+        check('the answer names the number the person left in the box', JSON.stringify((await devQuestionResults(app))[0]?.amounts) === JSON.stringify({ r0: 50_000 }), JSON.stringify((await devQuestionResults(app))[0]))
+        check('no native message box was opened', (await noNativeDialogs(app)).length === 0)
+
+        await devGrant(app, grantRequest(BUDGET_SITE, manifestOf('app.orivon.budgets-visual.site', 'Chat site')))
+        await grantCode(app, BUDGET_SITE, LLM, ['respond'], { respond: 50_000 })
+        const settings = await openSettings(app, chrome, '/apps')
+        await settings.waitForSelector('li.w3s-site')
+        const open = await openWeb3site(settings, 'Chat site')
+        await settings.evaluate(() => { const active = document.activeElement; if (active instanceof HTMLElement) active.blur() })
+        await settings.evaluate(() => { document.querySelector('.w3s-limits')?.scrollIntoView({ block: 'center' }) })
+        check('the site\'s panel lists its daily limit', await open.locator('.w3s-limits li.budget').count() === 1 && (await open.locator('.budget-use').textContent()) === '0 of 50,000 tokens used today', String(await open.locator('.budget-use').textContent()))
+        await state(check, app, `budget-settings-site-${scheme}`, {
+          expected: 'orivon://settings/apps with the row "Chat site" open. In its panel, under the "Permissions" list, a heading "Daily limits" and one line, aligned with the heading and the permission above it: on the left "AI model (respond)" over the muted line "0 of 50,000 tokens used today"; on the right the muted words "Up to", a bordered box holding "50,000", the muted words "tokens a day" and a small button "Set" drawn dimmed because the number has not changed. The line is whole inside the panel, nothing is cut, and the colours follow the scheme.',
+          action: 'Registered a loopback site, gave it the AI model group under a budget of 50,000 tokens, opened orivon://settings/apps and opened its row.'
+        }, settings)
+
+        await describeBuiltIns(app, ALL_BUILT_INS)
+        const entry = await openIntegrations(app, chrome, entryPath(`${SITE}#desk`))
+        await entry.waitForSelector('#section-budgets')
+        check('the integration lists its daily limit with the day\'s use', await entry.locator('#section-budgets li.budget .budget-use').textContent() === '31,250 of 50,000 tokens used today', String(await entry.locator('#section-budgets li.budget .budget-use').textContent()))
+        await entry.locator('#section-budgets').evaluate((section) => { section.scrollIntoView({ block: 'center' }) })
+        await state(check, app, `budget-integration-${scheme}`, {
+          expected: 'orivon://integrations is open on the page of "Summary desk". A section headed "Daily limits" holds one row in a white box with a thin border, drawn as the boxes of "What it may do" and "Uses from your browser" above it are: on the left "AI model (respond)" over the muted line "31,250 of 50,000 tokens used today"; on the right the muted words "Up to", a bordered box holding "50,000", the muted words "tokens a day" and a small dimmed button "Set". The section sits between the page\'s other sections with the same box, heading and spacing as they have, and nothing is cut or overlapped.',
+          action: 'Started with an installed network node that uses the AI model, a grant of its respond group under a budget of 50,000 tokens and 31,250 tokens counted today, and opened its page.'
+        }, entry)
+      })
+    } finally {
+      await closeElectron(app)
+    }
+  }, QA_TEST_TIMEOUT_MS)
+}

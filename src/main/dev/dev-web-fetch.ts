@@ -2,7 +2,7 @@
 // process (Playwright's `evaluate()`). The address check refuses this computer, so a fixture website is named here: for those names alone the check is
 // told a public address, and the request itself still goes where the run's resolver rules send it, which is this computer, so a connection to one of them
 // is let through. A name given as a rebinding one is told a public address by the check alike, but its connection is judged as any: the run's resolver
-// rules send it to this computer, as a name whose answer changed after the check would. A loopback or private address written out is refused as ever. Never wired to a page, an IPC channel or a preload, and compiled out of an ordinary build: the same flag and reasoning as ./dev-grant.ts.
+// rules send it to this computer, as a name whose answer changed after the check would. A spec may also open the road through a proxy on this computer, which is refused otherwise. A loopback or private address written out is refused as ever. Never wired to a page, an IPC channel or a preload, and compiled out of an ordinary build: the same flag and reasoning as ./dev-grant.ts.
 // scripts/check-dev-grant-absent.mjs looks for `__orivonDevWebFetch`.
 import type { RecordedRead } from '../standards/web-fetch/fetch-record.js'
 import type { WebFetch } from '../standards/web-fetch/web-fetch-provider.js'
@@ -16,6 +16,8 @@ const PUBLIC_ADDRESS = '93.184.216.34'
 export interface DevWebFetchHook {
   /** Names the check treats as public (and whose connection to this computer is let through), the ports beside 443 a page may name, and names the check treats as public whose connection is judged as any. Replaces what was set. */
   fixtures: (names: readonly string[], ports: readonly string[], rebinding?: readonly string[]) => void
+  /** Lets a read go through a proxy on this computer, as the constant that opens that road does. Off until a spec turns it on. */
+  openProxyRoad: (open: boolean) => void
   /** The reads as recorded now, oldest first. */
   reads: () => readonly RecordedRead[]
   /** How many answers are kept, and how many of them could not be read. */
@@ -29,6 +31,7 @@ declare global {
 let names: ReadonlySet<string> = new Set()
 let rebinding: ReadonlySet<string> = new Set()
 let ports: readonly string[] = []
+let proxyRoadOpen = false
 
 /** The address the check is told for `name`, if a spec named it a fixture or a rebinding name. Always undefined in a build without the seam. */
 export function fixtureAddress (name: string): readonly string[] | undefined {
@@ -50,6 +53,11 @@ export function fixturePorts (): readonly string[] {
   return SEAM_ENABLED ? ports : []
 }
 
+/** Whether a spec opened the road through a proxy on this computer. Always false in a build without the seam. */
+export function fixtureOpensProxyRoad (): boolean {
+  return SEAM_ENABLED && proxyRoadOpen
+}
+
 /** Puts the hook on `globalThis` in a build that carries the seam. */
 export function exposeWebFetchForTests (webFetch: WebFetch): void {
   if (!SEAM_ENABLED) return
@@ -59,6 +67,7 @@ export function exposeWebFetchForTests (webFetch: WebFetch): void {
       rebinding = new Set(rebindingNames)
       ports = [...fixturePortList]
     },
+    openProxyRoad: (open) => { proxyRoadOpen = open },
     reads: () => webFetch.record.entries(),
     answers: () => webFetch.answers.counts()
   }

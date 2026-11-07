@@ -161,7 +161,8 @@ describe('ETH_NET_0_1 call', () => {
   })
 
   it('has a live vector that follows an offchain lookup', () => {
-    const vectors = byCode('ETH_NET_0_1')?.behaviour.vectors.filter((vector) => vector.fn === 'call') ?? []
+    // The other vectors of call are about the form of an amount, which the shape check refuses before any provider is asked.
+    const vectors = byCode('ETH_NET_0_1')?.behaviour.vectors.filter((vector) => vector.fn === 'call' && vector.expect.kind !== 'error') ?? []
     expect(vectors.map((vector) => vector.live)).toEqual([true])
   })
 })

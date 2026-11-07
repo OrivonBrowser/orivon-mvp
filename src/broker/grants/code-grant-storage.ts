@@ -30,11 +30,14 @@ export interface CodeGrant {
 /** The daily budget a grant of a metered group gets when nothing else says (provisional: what a few long conversations come to). */
 export const DEFAULT_DAILY_BUDGET = 200_000
 
+/** The least a daily budget may be: above zero, because none at all is what switching the group off says. */
+export const MIN_DAILY_BUDGET = 1
+
 /** The most a daily budget may be; the same bound as the largest number a module's meter states. */
 export const MAX_DAILY_BUDGET = 1_000_000_000
 
-/** Whether `value` is a daily budget: a whole number from 1 to `MAX_DAILY_BUDGET`. */
-export const isDailyBudget = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 1 && (value as number) <= MAX_DAILY_BUDGET
+/** Whether `value` is a daily budget: a whole number from `MIN_DAILY_BUDGET` to `MAX_DAILY_BUDGET`. */
+export const isDailyBudget = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= MIN_DAILY_BUDGET && (value as number) <= MAX_DAILY_BUDGET
 
 /** A remembered grant as stored: the principal is the file's, and the duration is always `remembered`. */
 export type PersistedCodeGrant = Omit<CodeGrant, 'principal' | 'duration'>

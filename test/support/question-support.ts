@@ -122,6 +122,23 @@ export async function readQuestion (page: Page): Promise<QuestionText> {
   })
 }
 
+/** The number boxes of the rows that ask one (a daily budget): the choice each belongs to, the words around the box, what it holds and whether it is greyed. */
+export async function readAmounts (page: Page): Promise<Array<{ choice: string, before: string, value: string, after: string, disabled: boolean }>> {
+  return await page.evaluate(() => Array.from(document.querySelectorAll('.q .q-choice')).flatMap((row) => {
+    const input = row.querySelector('.q-amount-input') as HTMLInputElement | null
+    if (input === null) return []
+    return [{ choice: (row.querySelector('.q-switch') as HTMLElement | null)?.dataset['choice'] ?? '', before: row.querySelector('.q-amount-before')?.textContent ?? '', value: input.value, after: row.querySelector('.q-amount-after')?.textContent ?? '', disabled: input.disabled }]
+  }))
+}
+
+/** Types `text` into the number box of this row and presses Enter, as a person does, and returns what the box shows after the panel has read it back inside the row's bounds (it does so as the key is handled). */
+export async function typeAmount (page: Page, choice: string, text: string): Promise<string> {
+  const input = page.locator(`.q .q-choice:has(.q-switch[data-choice="${choice}"]) .q-amount-input`)
+  await input.fill(text)
+  await input.press('Enter')
+  return await input.inputValue()
+}
+
 /** Switches the row of this capability on (or off again) in the panel that is on screen. */
 export async function switchRow (page: Page, capability: string, on = true): Promise<void> {
   const row = page.locator(`.q .q-switch[data-choice="${capability}"]`)

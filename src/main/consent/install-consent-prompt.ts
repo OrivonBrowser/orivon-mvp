@@ -5,6 +5,7 @@
 import type { CodeGrantAnswer } from '../../broker/use-contracts.js'
 import type { CapabilityKind } from '../../contracts/index.js'
 import type { FactsOf } from './code-grant-words.js'
+import { budgetOf } from './daily-budget.js'
 import { GRANT_ALL, describeInstallPanel, installConsentQuestion } from './install-consent-panel.js'
 import type { InstallChoice, InstallConsentPrompt } from './install-consent.js'
 import type { SofteningLookup } from './score-softening.js'
@@ -53,9 +54,16 @@ export function createInstallConsentPrompt (softeningFor: SofteningLookup = NO_S
       const on = <T>(rows: readonly T[], idOf: (row: T) => string): readonly T[] => chosen === undefined ? rows : rows.filter((row) => chosen.includes(idOf(row)))
       const capabilitiesOn: readonly CapabilityKind[] = on(content.rows, (row) => row.capability).map((row) => row.capability)
       if (content.codeRows.length === 0) return capabilitiesOn
-      const groups = new Map<string, string[]>()
-      for (const row of on(content.codeRows, (candidate) => candidate.choice.id)) groups.set(row.code, [...(groups.get(row.code) ?? []), row.group])
-      const codesOn: CodeGrantAnswer['groups'] = [...groups].map(([code, left]) => ({ code, groups: left }))
+      const groups = new Map<string, { left: string[], budgets: Record<string, number> }>()
+      for (const row of on(content.codeRows, (candidate) => candidate.choice.id)) {
+        const held = groups.get(row.code) ?? { left: [], budgets: {} }
+        held.left.push(row.group)
+        // A row of a metered group carries the number the panel settled for it, which has to be a budget; one that is not refuses the whole answer.
+        const budget = row.choice.amount === undefined ? undefined : budgetOf(answer.amounts, row.choice.id)
+        if (budget !== undefined) held.budgets[row.group] = budget
+        groups.set(row.code, held)
+      }
+      const codesOn: CodeGrantAnswer['groups'] = [...groups].map(([code, { left, budgets }]) => ({ code, groups: left, ...(Object.keys(budgets).length === 0 ? {} : { budgets }) }))
       const choice: InstallChoice = { capabilities: capabilitiesOn, codes: codesOn }
       return choice
     } finally {

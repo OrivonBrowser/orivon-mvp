@@ -197,6 +197,7 @@
     { "prefix": "test/apps/integrations/btc-node-page", "run": ["integrations"] },
     { "prefix": "test/apps/integrations/eth-node-page", "run": ["integrations"] },
     { "prefix": "test/apps/integrations/bad-eth-node-page", "run": ["integrations"] },
+    { "prefix": "test/apps/integrations/gnosis-node-page", "run": ["integrations"] },
     { "prefix": "test/apps/integrations/component-logic", "run": ["integrations"] },
     { "prefix": "test/apps/integrations/component-node", "run": ["integrations"] },
     { "prefix": "test/apps/integrations/component-background", "run": ["integrations"] },
