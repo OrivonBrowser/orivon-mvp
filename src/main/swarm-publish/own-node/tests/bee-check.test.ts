@@ -85,6 +85,13 @@ describe('whether an address answers as a Swarm node', () => {
     expect(await checkBeeNode(node({ '/health': new NodeRefused('inside') }).fetch, ENDPOINT)).toEqual({ ok: false, outcome: 'inside' })
   })
 
+  it('says a name connected inside when the answer came from there, or went by a proxy there, and that where it connected could not be told apart', async () => {
+    expect(await checkBeeNode(node({ '/health': new NodeRefused('connected-inside') }).fetch, ENDPOINT)).toEqual({ ok: false, outcome: 'inside' })
+    expect(await checkBeeNode(node({ '/health': new NodeRefused('proxy') }).fetch, ENDPOINT)).toEqual({ ok: false, outcome: 'inside' })
+    expect(await checkBeeNode(node({ '/health': new NodeRefused('unobserved') }).fetch, ENDPOINT)).toEqual({ ok: false, outcome: 'unjudged' })
+    expect(await checkBeeNode(node({ '/health': new NodeRefused('elsewhere') }).fetch, ENDPOINT)).toEqual({ ok: false, outcome: 'unreachable' })
+  })
+
   it('gives up when the signal ends', async () => {
     const controller = new AbortController()
     const waiting: NodeFetch = async (_url, init) => await new Promise<Response>((_resolve, reject) => { init?.signal?.addEventListener('abort', () => { reject(new Error('aborted')) }) })

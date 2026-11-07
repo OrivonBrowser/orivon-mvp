@@ -2,7 +2,7 @@
 // process (Playwright's `evaluate()`). The address check refuses this computer, so a fixture website is named here: for those names alone the check is
 // told a public address, and the request itself still goes where the run's resolver rules send it, which is this computer, so a connection to one of them
 // is let through. A name given as a rebinding one is told a public address by the check alike, but its connection is judged as any: the run's resolver
-// rules send it to this computer, as a name whose answer changed after the check would. A spec may also open the road through a proxy on this computer, which is refused otherwise. A loopback or private address written out is refused as ever. Never wired to a page, an IPC channel or a preload, and compiled out of an ordinary build: the same flag and reasoning as ./dev-grant.ts.
+// rules send it to this computer, as a name whose answer changed after the check would. A spec may also open the road through a proxy on this computer, which is refused otherwise. A loopback or private address written out is refused as ever. A Swarm node the person names by one of these names is judged the same way (`../swarm-publish/install-publisher.ts`). Never wired to a page, an IPC channel or a preload, and compiled out of an ordinary build: the same flag and reasoning as ./dev-grant.ts.
 // scripts/check-dev-grant-absent.mjs looks for `__orivonDevWebFetch`.
 import type { RecordedRead } from '../standards/web-fetch/fetch-record.js'
 import type { WebFetch } from '../standards/web-fetch/web-fetch-provider.js'
