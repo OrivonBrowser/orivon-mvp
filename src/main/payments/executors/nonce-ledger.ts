@@ -53,7 +53,11 @@ export interface NonceLedger {
   exclusive: <T>(key: string, work: (floor: number) => Promise<T>, signal?: AbortSignal, waiting?: (waiting: boolean, holder?: string) => void) => Promise<T>
   /** Records that `nonce` is spoken for. */
   take: (key: string, nonce: number) => void
-  /** Gives `nonce` back when the network finally refused its bytes and it is the last one taken; a later nonce held keeps the floor where it is. */
+  /**
+   * Gives `nonce` back when the network finally refused its bytes and it is the last one taken: the floor then stands at it, over the nonces that a transaction the person let
+   * go or a passive hold speaks for. A later nonce taken keeps the floor where it is, and so does a later one spoken for. A hold on a later nonce that nothing took yet does not:
+   * whoever holds it takes the nonce when its transaction is sent, and only while the floor is where it was.
+   */
   release: (key: string, nonce: number) => void
   /**
    * Marks `nonce` as signed and not yet in a block, unsent or sent, until `until` (on the ledger's clock, `now`): no other payment is begun for `key` while any nonce
