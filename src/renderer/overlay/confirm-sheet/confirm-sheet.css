@@ -4,10 +4,10 @@
 
 /* The sheet is as tall as its content, up to 600px and up to the room main says the window leaves it (--cs-room, from the window alone: a
    bound from the view's own height would make the size the page reports chase itself). Past that only the rows of the facts scroll. In a
-   window with too little room for that (data-tight), the headline, the chips, the lines of the shell and the buttons would leave the rows
+   window with too little room for that (data-tight), the headline, the chips, the lines of the shell and the buttons would leave the rows (and a payment's routes)
    no height at all, so the sheet scrolls as a whole instead and nothing is cut off. */
 body[data-overlay='confirm-sheet'] .cs { display: flex; flex-direction: column; max-height: min(600px, var(--cs-room, 600px)); overflow-y: auto; padding: 0; outline: none; }
-body[data-overlay='confirm-sheet'] .cs[data-tight] .cs-facts, body[data-overlay='confirm-sheet'] .cs[data-tight] .cs-facts-main > .cs-facts-scroll { flex: none; overflow: visible; }
+body[data-overlay='confirm-sheet'] .cs[data-tight] .cs-facts, body[data-overlay='confirm-sheet'] .cs[data-tight] .cs-facts-main > .cs-facts-scroll, body[data-overlay='confirm-sheet'] .cs[data-tight] .cs-body { flex: none; overflow: visible; }
 body[data-overlay='confirm-sheet'] .cs > * { flex: none; }
 body[data-overlay='confirm-sheet'] .cs-facts, body[data-overlay='confirm-sheet'] .cs-body { flex: 0 1 auto; min-height: 0; overflow-y: auto; }
 

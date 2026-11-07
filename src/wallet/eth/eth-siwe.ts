@@ -112,7 +112,7 @@ export function signInReading (signIn: SignIn): EthReading {
   if (signIn.statement !== null) {
     const value = whole(signIn.statement, SIGN_IN_BOUNDS.statement)
     rows.push({ label: 'Statement', value })
-    drawn = [...value.slice(1, -1).replace(/\s+/gu, ' ').trim()].length
+    drawn = [...value.slice(1, -1).replace(/(\p{M}{3})\p{M}+/gu, '$1').replace(/\s+/gu, ' ').trim()].length
   }
   signIn.resources.forEach((resource, at) => {
     rows.push({ label: signIn.resources.length === 1 ? 'Resource' : `Resource ${(at + 1).toString()}`, value: whole(resource, SIGN_IN_BOUNDS.resource) })

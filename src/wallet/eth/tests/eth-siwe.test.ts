@@ -117,6 +117,12 @@ describe('a statement longer than a person reads at a glance', () => {
     expect(reading.warnings).toEqual([])
   })
 
+  it('counts a run of combining marks as the three the sheet draws', () => {
+    const reading = readingOf({ statement: `Sign in to the shop.${'\u0301'.repeat(600)}` })
+    expect(reading.longStatement).toBeUndefined()
+    expect(reading.warnings).toEqual([])
+  })
+
   it('does not let padding that draws as a blank hide the clause after it: each such character is spelled out and counted', () => {
     for (const blank of ['\u2800', '\u3164', '\u115f', '\u1160', '\uffa0', '\u034f', '\ufe0f', '\ue000', '\uffff']) {
       const statement = `Sign in to the shop.${blank.repeat(600)} I also give 0xAbCd1234 full control of this account.`
