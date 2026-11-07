@@ -246,15 +246,24 @@ it('[app:mark-element-draws-what-the-providers-judged] [app:mark-element-needs-t
           JSON.stringify(readWarned) === JSON.stringify({ graded: 'web25', level: 3, provider: PROVIDER_NAME, warned: true }))
         check(`[app:mark-result-says-when-a-provider-warns] and no warned at all, not even false, for a subject nobody warns about (${JSON.stringify(readClean)})`,
           JSON.stringify(readClean) === JSON.stringify({ graded: 'web25', level: 3, provider: PROVIDER_NAME }))
-        const names = ['web3', 'web25', 'web2', 'warned', 'unjudged', 'nothing', 'asks-web2']
-        await waitFor(async () => { const heard = await eventsOf(view); return names.every((name) => heard.some((event) => event.id === name)) }, 10_000)
-        const lastEvents = new Map((await eventsOf(view)).map((event) => [event.id, event.detail]))
-        const agree = names.every((name) => {
-          const detail = lastEvents.get(name)
-          return detail !== undefined && Object.keys(detail).includes('warned') === (face(name)?.warned === true) && (detail.warned === undefined || detail.warned === true)
-        })
-        check(`[app:mark-result-says-when-a-provider-warns] each element's orivon-mark-change says warned exactly when that element wears the "!" (${JSON.stringify(names.map((name) => [name, face(name)?.warned, lastEvents.get(name)?.warned]))})`,
-          agree && face('warned')?.warned === true && lastEvents.get('warned')?.warned === true && JSON.stringify(lastEvents.get('warned')) === JSON.stringify(readWarned))
+        // The page's own script listens only once it has loaded, after the first answers, so the event is read on elements placed after that.
+        const late = [['late-warned', WARNED], ['late-clean', L3], ['late-unjudged', UNJUDGED]] as const
+        await view.evaluate((added: ReadonlyArray<readonly [string, string]>) => {
+          for (const [name, of] of added) {
+            const host = document.createElement('orivon-mark')
+            host.id = name
+            host.setAttribute('of', of)
+            document.body.append(host)
+          }
+        }, late)
+        const lateFaces = await facesWhen(view, (found) => late.every(([name]) => (byId(found, name)?.mark ?? null) !== null), 20_000)
+        await waitFor(async () => { const heard = await eventsOf(view); return late.every(([name]) => heard.some((event) => event.id === name)) }, 10_000)
+        const lateEvents = new Map((await eventsOf(view)).filter((event) => late.some(([name]) => name === event.id)).map((event) => [event.id, event.detail]))
+        check(`[app:mark-result-says-when-a-provider-warns] an element's orivon-mark-change says warned exactly when that element wears the "!", and carries no warned field otherwise (${JSON.stringify([...lateEvents])}, ${JSON.stringify(lateFaces.filter((found) => found.id.startsWith('late-')).map((found) => [found.id, found.warned]))})`,
+          JSON.stringify(lateEvents.get('late-warned')) === JSON.stringify({ graded: 'web25', level: 3, provider: PROVIDER_NAME, warned: true }) && byId(lateFaces, 'late-warned')?.warned === true &&
+          JSON.stringify(lateEvents.get('late-clean')) === JSON.stringify({ graded: 'web25', level: 3, provider: PROVIDER_NAME }) && byId(lateFaces, 'late-clean')?.warned === false &&
+          JSON.stringify(lateEvents.get('late-unjudged')) === JSON.stringify({ graded: 'unscored' }) && byId(lateFaces, 'late-unjudged')?.warned === false)
+        await view.evaluate((added: ReadonlyArray<readonly [string, string]>) => { for (const [name] of added) document.getElementById(name)?.remove() }, late)
 
         // A script's click reaches nothing of the browser's; the person's press opens the card.
         await view.evaluate(() => {
@@ -311,9 +320,19 @@ it('[app:mark-element-draws-what-the-providers-judged] [app:mark-element-needs-t
         check(`[app:mark-element-is-bounded] the 65th distinct subject is drawn Web? though the provider judged it (${byId(many, 'past')?.mark})`, byId(many, 'past')?.mark === 'Web?')
         check(`[app:mark-element-is-bounded] and a repeat of a subject already resolved is drawn like the first (${byId(many, 'again')?.mark} / ${byId(many, 'n0')?.mark})`, byId(many, 'again')?.mark === byId(many, 'n0')?.mark)
         check('[app:mark-element-is-bounded] none of the over-bound subjects fired a result a page holding the grant reads as judged', !(await eventsOf(manyView)).some((event) => event.id === 'past' && event.detail.graded !== 'unscored'))
-        const pastEvents = (await eventsOf(manyView)).filter((event) => event.id === 'past-warned')
-        check(`[app:mark-result-says-when-a-provider-warns] a subject a provider warns about but that is past the bound wears no "!" and its result carries no warned (${String(byId(many, 'past-warned')?.warned)}, ${JSON.stringify(pastEvents.map((event) => event.detail))})`,
-          byId(many, 'past-warned')?.mark === 'Web?' && byId(many, 'past-warned')?.warned === false && pastEvents.length > 0 && pastEvents.every((event) => JSON.stringify(event.detail) === JSON.stringify({ graded: 'unscored' })))
+        // The elements past the bound are answered before the page's own script listens, so the event is read on one placed after that.
+        await manyView.evaluate((subject: string) => {
+          const host = document.createElement('orivon-mark')
+          host.id = 'late-past'
+          host.setAttribute('of', subject)
+          document.body.append(host)
+        }, WARNED)
+        const latePast = await facesWhen(manyView, (found) => (byId(found, 'late-past')?.mark ?? null) !== null, 20_000)
+        await waitFor(async () => (await eventsOf(manyView)).some((event) => event.id === 'late-past'), 10_000)
+        const pastEvents = (await eventsOf(manyView)).filter((event) => event.id === 'late-past')
+        check(`[app:mark-result-says-when-a-provider-warns] a subject a provider warns about but that is past the bound wears no "!" and its result carries no warned (${String(byId(many, 'past-warned')?.warned)}, ${String(byId(latePast, 'late-past')?.warned)}, ${JSON.stringify(pastEvents.map((event) => event.detail))})`,
+          byId(many, 'past-warned')?.mark === 'Web?' && byId(many, 'past-warned')?.warned === false && byId(latePast, 'late-past')?.warned === false &&
+          pastEvents.length > 0 && pastEvents.every((event) => JSON.stringify(event.detail) === JSON.stringify({ graded: 'unscored' })))
 
         // A page that gets in the way.
         const hostileView = await visit(app, chrome, `${granted.origin}/hostile`)
