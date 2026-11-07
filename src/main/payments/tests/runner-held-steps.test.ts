@@ -29,8 +29,10 @@ const unavailable = (): never => { throw new LegError('unavailable', 'the networ
 /** The ledger as the runner reads it: the transactions that hold an address, with what is known of each, and the ones the person let go. */
 function fakeHolds (live: Map<string, HoldNote>) {
   const letGone: string[] = []
-  const holds: Pick<NonceLedger, 'holdOn' | 'letGo'> = { holdOn: (txid) => live.get(txid), letGo: (txid) => { live.delete(txid); letGone.push(txid) } }
-  return { holds, letGone }
+  /** The number each let go named as the nonce it waits behind, in order: undefined for a transaction that is let go with no gap. */
+  const behinds: Array<number | undefined> = []
+  const holds: Pick<NonceLedger, 'holdOn' | 'letGo'> = { holdOn: (txid) => live.get(txid), letGo: (txid, behind) => { live.delete(txid); letGone.push(txid); behinds.push(behind) } }
+  return { holds, letGone, behinds }
 }
 
 interface Made {
@@ -254,7 +256,7 @@ describe('a payment refused for its address by a transaction a site sent', () =>
 
   it('names the wait it stopped for, and lets it go on the second press of Let go, saying that a payment may then replace the transaction and that the wait ends at a restart', async () => {
     const live = new Map<string, HoldNote>([[SITE_TX, {}]])
-    const { holds, letGone } = fakeHolds(live)
+    const { holds, letGone, behinds } = fakeHolds(live)
     const logs: string[] = []
     const made = runnerOf([refusedBy(SITE_TX)], { holds, logs })
     const begun = made.runner.begin(planOf([legOf(true)]))
@@ -270,6 +272,8 @@ describe('a payment refused for its address by a transaction a site sent', () =>
     expect(made.runner.view().items[0]?.now).toMatch(/^Press Let go again/)
     expect(made.runner.letGo(id)).toBe(true)
     expect(letGone).toEqual([SITE_TX])
+    // A site's transaction has no gap to wait behind: it is let go of with none, so the ledger hands its nonce back and does not go on following it.
+    expect(behinds).toEqual([undefined])
     expect(made.runner.view().items[0]?.actions).toEqual(['dismiss'])
     expect(logs.filter((line) => line.includes('the person let go of the hold of a site transaction'))).toHaveLength(1)
     expect(logs.join('\n')).not.toContain(SITE_TX)

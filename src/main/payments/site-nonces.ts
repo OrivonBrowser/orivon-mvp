@@ -175,6 +175,13 @@ export function createSiteNonces (nonces: NonceLedger, options: SiteNonceOptions
   /** Whether the ledger holds `key` for something other than this door: a payment's run that may have read a nonce it has not taken, or a hold of a payment on a nonce. */
   const foreign = (key: string): boolean => nonces.working(key) || nonces.holdsOf(key).some((hold) => hold.settled === undefined || holders.get(idOf(key, hold.nonce))?.settled !== hold.settled)
 
+  /** The first nonce at or after `from` that the ledger tracks no transaction at: it stops at the first that is free, so a nonce far above costs nothing. */
+  function untracked (key: string, from: number): number {
+    let nonce = from
+    while (nonces.heldAt(key, nonce)) nonce += 1
+    return nonce
+  }
+
   /** Whether every nonce from `from` up to, not including, `to` is held. It stops at the first that is not, so a nonce far above costs nothing. */
   function heldUpTo (key: string, from: number, to: number): boolean {
     for (let nonce = from; nonce < to; nonce += 1) if (!nonces.heldAt(key, nonce)) return false
@@ -192,13 +199,14 @@ export function createSiteNonces (nonces: NonceLedger, options: SiteNonceOptions
       /** The nonce the transaction signs at, whether it replaces something, and the place it holds. Nothing is awaited here. */
       const decide = (count: number | undefined, floor: number) => {
         const free = Math.max(count ?? 0, floor)
-        const nonce = named ?? free
+        // An unnamed transaction takes the next nonce nothing tracks: a payment let go of its address is still followed at its nonce, and a transaction signed over it would replace it.
+        const nonce = named ?? untracked(key, free)
         const replaces = named !== undefined && count !== undefined && named >= count && (named < floor || nonces.heldAt(key, named))
         const ahead = named === undefined && count !== undefined ? Math.max(0, nonce - count) : 0
         // A nonce the page named is held when it is the next free one, which a payment would take, or the one after nonces that are all held, which a payment reaches once they
         // are over: below the free one the nonce is an earlier transaction's, and past a gap nothing is held, since a payment collides with nothing until it reaches it.
         const holdable = named === undefined || (count !== undefined && (nonce === free || (nonce > free && heldUpTo(key, free, nonce))))
-        return { nonce, ahead, replaces, ...holdable ? enter(key, request, nonce, nonce === free) : { slot: undefined, entry: undefined } }
+        return { nonce, ahead, replaces, ...holdable ? enter(key, request, nonce, named === undefined || nonce === free) : { slot: undefined, entry: undefined } }
       }
       // The count of a nonce the page named only tells whether it replaces something, so a node that does not answer here does not stop the page's own choice.
       const place = async (floor: number): Promise<ReturnType<typeof decide>> => decide(named === undefined ? await request.latest() : await request.latest().catch((): undefined => undefined), floor)
