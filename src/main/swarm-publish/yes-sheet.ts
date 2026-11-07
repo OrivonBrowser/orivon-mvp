@@ -38,11 +38,10 @@ export function swarmYesSheet (sheet: UploadSheet): QuestionSpec {
     title: TITLE,
     ...(sheet.origin === undefined ? {} : { origin: sheet.origin }),
     message: own
-      ? 'This site wants to upload a folder it keeps on this computer to the Swarm network through your own Swarm node, so anyone with its reference can fetch it. It is paid for with the storage on your node.'
+      ? `This site wants to upload a folder it keeps on this computer to the Swarm network through your own Swarm node at ${sheet.ownNode}, so anyone with its reference can fetch it. It is paid for with the storage on your node.`
       : 'This site wants to upload a folder it keeps on this computer to the Swarm network, so anyone with its reference can fetch it. It is paid for with the storage you bought.',
     facts: [
       `Folder: ${shortCid(sheet.cid)}, ${String(sheet.files)} ${sheet.files === 1 ? 'file' : 'files'}`,
-      ...(sheet.ownNode === undefined ? [] : [`Node: your own, at ${sheet.ownNode}`]),
       `Upload: ${upload.replace(/^Upload /, '')}`,
       'Stays: fetchable by anyone with the reference at least until the batch expires',
       'It cannot be taken back: copies other people fetch stay with them'

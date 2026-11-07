@@ -26,7 +26,7 @@ import { openSite, runCode, verifierListening } from './code-support.js'
 import type { AppServer, StepOutcome } from './code-support.js'
 import { BATCH, closeKeeping, GRANTS, keepFolder, startWorld } from './swarm-publish-support.js'
 import type { World } from './swarm-publish-support.js'
-import { bytesOfTar, OWN_BATCH, OWN_TOKEN, startImpostor, startOwnBee } from './swarm-own-node-support.js'
+import { bytesOfTar, choose, nameNode, OWN_BATCH, OWN_TOKEN, startImpostor, startOwnBee } from './swarm-own-node-support.js'
 import type { Impostor, OwnBee } from './swarm-own-node-support.js'
 
 const CODE = 'SWARM_0_2'
@@ -92,20 +92,6 @@ async function newSite (id: string): Promise<{ site: AppServer, view: Page }> {
 
 const textOf = async (page: Page, selector: string): Promise<string> => (await page.locator(selector).first().textContent()) ?? ''
 const pressed = async (page: Page, selector: string): Promise<boolean> => (await page.locator(selector).getAttribute('aria-pressed')) === 'true'
-
-/** Types an address and a token into the row, presses Check and keep, and waits for the answer. */
-async function nameNode (settings: Page, address: string, token = ''): Promise<string> {
-  await settings.locator('#own-node-address').fill(address)
-  await settings.locator('#own-node-token').fill(token)
-  await settings.locator('#own-node-check').click()
-  await settings.waitForFunction(() => document.querySelector('#own-node-message') !== null && document.querySelector('#own-node-check')?.textContent === 'Check and keep')
-  return await textOf(settings, '#own-node-message')
-}
-
-async function choose (settings: Page, which: 'builtin' | 'own'): Promise<void> {
-  await settings.locator(`#own-node-use-${which}`).click()
-  await settings.waitForFunction((id) => document.querySelector(id)?.getAttribute('aria-pressed') === 'true', `#own-node-use-${which}`)
-}
 
 it('[app:swarm-own-node-named-in-settings] checks that what answers at the address is a Swarm node before keeping it, refuses something else in words, asks a node in restricted mode for its token, and keeps the token sealed', async () => {
   const settings = await openSettings(app, chrome, '/swarm-storage')
@@ -188,9 +174,9 @@ it('[app:swarm-own-node-publishes] uploads a kept site through the node the pers
   const asking = callOnce(site, view, 'upload', [cid])
   const said = await readQuestion(await waitQuestion(app))
   expect(said.title).toBe('Publish this site to Swarm?')
-  expect(said.message).toMatch(/through your own Swarm node/)
+  expect(said.message).toContain(`through your own Swarm node at ${bee.origin}`)
   expect(said.message).toMatch(/storage on your node/)
-  expect(said.facts).toContain(`Node: your own, at ${bee.origin}`)
+  expect(said.facts.some((fact) => /cannot be taken back/.test(fact))).toBe(true)
   expect(bee.posts('/bzz')).toHaveLength(ownBzz)
   await answerQuestion(app, 'Publish')
 

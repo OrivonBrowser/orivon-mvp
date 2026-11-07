@@ -50,8 +50,8 @@ A call that ends while a step waits is `unavailable`, and a step that ended afte
 A person who runs a Swarm node (Bee) names its API address in Settings, Swarm storage (`own-node/`), and chooses which node publishes: the browser's
 own, or theirs. The choice is read once when a call begins (`target.ts`), so a change moves the next call and not the one under way. With theirs
 chosen, `upload`, `feedCreate`, `feedUpdate` and `batches` take the same steps in the same order, against their node: the batches are the ones its
-`/stamps` lists, with room and days left in the same words; the sheet says the upload goes through their node and shows its address (a key-like part
-hidden); the yes is kept per network, so a yes for the browser's own node is not one for theirs. A call that chose theirs never falls back to the
+`/stamps` lists, with room and days left in the same words; the sheet says in its opening sentence that the upload goes through their node and shows its address (a key-like part
+hidden), because the panel draws at most four lines under the sentence and all four are the sheet's own; the yes is kept per network, so a yes for the browser's own node is not one for theirs. A call that chose theirs never falls back to the
 browser's own node: with none named, or one that cannot be asked, it is `unavailable` in words about their node, and nothing is sent. Buying storage
 for their node is theirs to do on it; the browser does not pay for it.
 

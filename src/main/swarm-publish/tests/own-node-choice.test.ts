@@ -99,7 +99,8 @@ describe('uploading through the node the person named', () => {
     const sheet = k.asked.find((spec) => spec.kind === 'consent')
     expect(sheet?.message).toMatch(/through your own Swarm node/)
     expect(sheet?.message).toMatch(/storage on your node/)
-    expect(sheet?.facts?.some((fact) => fact === `Node: your own, at ${OWN_SHOWN}`)).toBe(true)
+    expect(sheet?.message).toContain(`through your own Swarm node at ${OWN_SHOWN}`)
+    expect((sheet?.facts ?? []).some((fact) => /cannot be taken back/.test(fact))).toBe(true)
   })
 
   it('leaves the sheet for the browser\'s own node as it was, with no mention of another node', async () => {
@@ -107,7 +108,7 @@ describe('uploading through the node the person named', () => {
     await k.publisher.upload(call(), CID)
     const sheet = k.asked.find((spec) => spec.kind === 'consent')
     expect(sheet?.message).not.toMatch(/your own Swarm node/)
-    expect(sheet?.facts?.some((fact) => fact.startsWith('Node:'))).toBe(false)
+    expect(sheet?.message).not.toContain(OWN_SHOWN)
   })
 
   it('keeps the yes for their node apart from the yes for the browser\'s own, and from IPFS', async () => {

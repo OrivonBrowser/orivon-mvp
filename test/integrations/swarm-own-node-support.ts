@@ -5,6 +5,7 @@
 import { createServer } from 'node:http'
 import type { IncomingMessage, Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
+import type { Page } from 'playwright'
 import { keccak_256 as keccak } from '@noble/hashes/sha3.js'
 import { bytesToHex } from 'viem'
 import { buildFeedManifest, buildSite } from '../apps/swarm-gateway/encode.mjs'
@@ -129,4 +130,19 @@ export async function startImpostor (): Promise<Impostor> {
   })
   const port = await listen(server)
   return { origin: `http://127.0.0.1:${String(port)}`, seen, close: async () => { await close(server) } }
+}
+
+/** Types an address and a token into the Settings row, presses Check and keep, waits for the answer and returns its words. */
+export async function nameNode (settings: Page, address: string, token = ''): Promise<string> {
+  await settings.locator('#own-node-address').fill(address)
+  await settings.locator('#own-node-token').fill(token)
+  await settings.locator('#own-node-check').click()
+  await settings.waitForFunction(() => document.querySelector('#own-node-message') !== null && document.querySelector('#own-node-check')?.textContent === 'Check and keep')
+  return (await settings.locator('#own-node-message').textContent()) ?? ''
+}
+
+/** Presses the button that chooses which node publishes and waits until it is the pressed one. */
+export async function choose (settings: Page, which: 'builtin' | 'own'): Promise<void> {
+  await settings.locator(`#own-node-use-${which}`).click()
+  await settings.waitForFunction((id) => document.querySelector(id)?.getAttribute('aria-pressed') === 'true', `#own-node-use-${which}`)
 }
