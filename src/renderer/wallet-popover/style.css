@@ -141,4 +141,6 @@ h2 { font-size: 12px; font-weight: 600; color: var(--wink-dim); margin-bottom: 6
 .leg-text { min-width: 0; overflow-wrap: anywhere; }
 .payment-now { margin: 0 0 2px; }
 .payment-stops { margin: 0 0 6px; color: var(--wink-dim); font-size: 12px; }
+.payment-risk { margin: 0 0 6px; color: var(--wbad); font-size: 12px; }
+.payment-risk[hidden] { display: none; }
 .payment-actions { display: flex; gap: 8px; }

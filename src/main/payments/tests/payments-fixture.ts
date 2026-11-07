@@ -77,12 +77,16 @@ export function paymentOf (over: Partial<StoredPayment> = {}): StoredPayment {
 export interface Script {
   /** What a start does: answer, or throw (a `LegError` for a decision of the person). */
   start?: (input: ConfirmedLeg, call: number, signal: AbortSignal) => void | Promise<void>
+  /** The state a start returns; the default is a signed Ethereum transaction. */
+  held?: (input: ConfirmedLeg) => LegState
   /** The state `advance` returns for the one it was given; the default walks signed, broadcast, confirming, done. */
   advance?: (state: LegState, call: number) => LegState
   refund?: (state: LegState, call: number) => LegState
   /** Gives the executor an `abandon`, answering as the network would for the held bytes: the state given up (`failed`), as it was (known), or undefined (cannot say). */
   abandon?: (state: LegState, call: number) => LegState | undefined
   delivered?: string
+  /** Gives the executor a `watch`, answering as the chain would for a leg whose lockup is watched: the leg as it was, or moved on. */
+  watch?: (state: LegState, call: number) => LegState
 }
 
 export interface Fake extends LegExecutor {
@@ -92,6 +96,9 @@ export interface Fake extends LegExecutor {
   readonly adopted: LegState[]
   readonly abandoned: LegState[]
   readonly released: LegState[]
+  /** The states of `released` that were let go because the person dismissed the payment. */
+  readonly dismissed: LegState[]
+  readonly watched: LegState[]
   script: Script
 }
 
@@ -106,11 +113,13 @@ export function fakeExecutor (id = 'fake', script: Script = {}): Fake {
     adopted: [],
     abandoned: [],
     released: [],
+    dismissed: [],
+    watched: [],
     script,
     async start (input, signal) {
       fake.started.push(input)
       await fake.script.start?.(input, fake.started.length, signal)
-      return heldOf({ executor: id, expected: { kind: 'ether', to: PAYEE, amount: input.leg.output.toString() } })
+      return fake.script.held?.(input) ?? heldOf({ executor: id, expected: { kind: 'ether', to: PAYEE, amount: input.leg.output.toString() } })
     },
     advance: async (state) => {
       fake.advanced.push(state)
@@ -124,7 +133,13 @@ export function fakeExecutor (id = 'fake', script: Script = {}): Fake {
       return { ...state, phase: 'refunded' }
     },
     adopt: (state) => { fake.adopted.push(state) },
-    release: (state) => { fake.released.push(state) }
+    release: (state, dismissed) => { fake.released.push(state); if (dismissed === true) fake.dismissed.push(state) }
+  }
+  if (script.watch !== undefined) {
+    fake.watch = async (state) => {
+      fake.watched.push(state)
+      return fake.script.watch?.(state, fake.watched.length) ?? state
+    }
   }
   if (script.abandon !== undefined) {
     fake.abandon = async (state) => {

@@ -148,7 +148,8 @@ describe('a Bitcoin transfer whose send timed out, when the wall clock steps', (
     r.btc.world.sendError = null
     expect(await executor.abandon?.(tried, r.signal)).toBeUndefined()
     r.clock.now += REFUSAL_GRACE_MS + 1
-    expect(await executor.abandon?.(tried, r.signal)).toMatchObject({ phase: 'failed' })
+    // A send that was tried is not given up unsent for a node's silence: it goes on to the steps that send it again.
+    expect(await executor.abandon?.(tried, r.signal)).toEqual(tried)
   })
 })
 

@@ -27,6 +27,8 @@ export class EsploraError extends Error {
 export interface Utxo { readonly txid: string, readonly index: number, readonly sats: number, readonly height: number | null }
 export interface TxStatus { readonly confirmed: boolean, readonly height: number | null }
 export interface AddressTx { readonly txid: string, readonly height: number | null, readonly sats: number }
+/** What spends an output: nothing the server lists, or a transaction, with the height of the block that has it (null while it is only in a mempool). */
+export type Outspend = { readonly spent: false } | { readonly spent: true, readonly txid: string, readonly height: number | null }
 /** Fee rates in satoshis per virtual byte for confirmation within 1, 3, 6 and 144 blocks. */
 export interface FeeRates { readonly fastest: number, readonly fast: number, readonly normal: number, readonly economy: number }
 
@@ -50,6 +52,8 @@ export interface EsploraClient {
   tx: (txid: string, call?: EsploraCall) => Promise<TxStatus | null>
   /** The raw bytes of a transaction, or null when no server knows it. */
   txHex: (txid: string, call?: EsploraCall) => Promise<Uint8Array | null>
+  /** What spends output `vout` of a transaction, or null when no server knows the transaction. */
+  outspend: (txid: string, vout: number, call?: EsploraCall) => Promise<Outspend | null>
   feeEstimates: (call?: EsploraCall) => Promise<FeeRates>
   tip: (call?: EsploraCall) => Promise<number>
   /** The transactions touching an address, newest first, unconfirmed ones first of all; from `sinceHeight` on when it is given. */
@@ -76,6 +80,13 @@ function statusOf (value: unknown): TxStatus {
   const status = record(value)
   if (typeof status['confirmed'] !== 'boolean') throw unavailable('the server answered a status with no confirmed flag')
   return { confirmed: status['confirmed'], height: status['confirmed'] ? whole(status['block_height'], 100_000_000) : null }
+}
+
+function outspendOf (value: unknown): Outspend {
+  const found = record(value)
+  if (typeof found['spent'] !== 'boolean') throw unavailable('the server answered an output with no spent flag')
+  if (!found['spent']) return { spent: false }
+  return { spent: true, txid: txidOf(found['txid']), height: statusOf(found['status']).height }
 }
 
 function txidOf (value: unknown): string {
@@ -250,6 +261,10 @@ export function createEsploraClient ({ fetch, endpoints, attemptMs = ATTEMPT_MS,
     },
     async txHex (id, call) {
       return await ask(`/tx/${txid(id)}/hex`, call, bytesFromHex)
+    },
+    async outspend (id, vout, call) {
+      if (!Number.isSafeInteger(vout) || vout < 0 || vout > 4_294_967_295) throw new EsploraError('invalid', 'not an output index')
+      return await ask(`/tx/${txid(id)}/outspend/${String(vout)}`, call, (text) => outspendOf(json(text)))
     },
     async feeEstimates (call) {
       return await required('/fee-estimates', call, (text) => {

@@ -71,6 +71,9 @@ export interface Coin {
   readonly address: string
 }
 
+/** What spends an output: nothing the node lists, or a transaction, with the confirmations of the block that has it (0 while it is only in a mempool). */
+export type Outspend = { readonly spent: false } | { readonly spent: true, readonly txid: string, readonly confirmations: number }
+
 export interface BtcPort {
   address: (payer: Payer, signal: AbortSignal) => Promise<string>
   coins: (address: string, signal: AbortSignal) => Promise<readonly Coin[]>
@@ -82,6 +85,10 @@ export interface BtcPort {
   send: (raw: Uint8Array, signal: AbortSignal) => Promise<string>
   /** Confirmations of a transaction, or null while the node does not know it. */
   confirmations: (txid: string, signal: AbortSignal) => Promise<number | null>
+  /** What spends output `index` of transaction `txid`, or null while the node does not know that transaction. */
+  outspend: (txid: string, index: number, signal: AbortSignal) => Promise<Outspend | null>
+  /** The bytes of a transaction, or null while the node does not know it. They are checked against the id before they are believed. */
+  raw: (txid: string, signal: AbortSignal) => Promise<Uint8Array | null>
 }
 
 export interface SignPort {

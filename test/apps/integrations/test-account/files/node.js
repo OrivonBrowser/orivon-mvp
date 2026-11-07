@@ -12,6 +12,7 @@ window.orivonIntegration.provide('BTC_NET_0_1_READONLY', {
   getTransaction: unknown,
   getAddressHistory: () => [],
   estimateFees: unknown,
+  getOutspend: unknown,
   addressActivity: unknown
 })
 

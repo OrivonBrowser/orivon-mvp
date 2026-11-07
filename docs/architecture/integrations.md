@@ -253,6 +253,10 @@ person gave it, and a row can be switched off but never removed.
 | `builtin:thornode` | Network node (ordered), `THORNODE_NET_0_1` | provides `THORNODE_NET_0_1` | its row in the registry |
 | `builtin:boltz` | Network node (ordered), `BOLTZ_NET_0_1` | provides `BOLTZ_NET_0_1` | its row in the registry |
 | `builtin:ens` | Name resolution (ordered), `.eth` | provides `NAMES_0_1`, uses `ETH_NET_0_1_READONLY` | its row in the registry |
+| `builtin:direct-transfer` | Payment (additive), `payment` | provides nothing, uses `ETH_NET_0_1_READONLY`, `ETH_NET_0_1`, `ETH_0_1`, `BTC_NET_0_1_READONLY`, `BTC_NET_0_1` and `BTC_0_1` | its row in the registry |
+| `builtin:uniswap` | Payment (additive), `payment` | provides nothing, uses `ETH_NET_0_1_READONLY`, `ETH_NET_0_1` and `ETH_0_1` | its row in the registry |
+| `builtin:boltz-swap` | Payment (additive), `payment` | provides nothing, uses `BTC_NET_0_1_READONLY`, `BTC_NET_0_1`, `BTC_0_1` and `BOLTZ_NET_0_1` | its row in the registry |
+| `builtin:thorchain` | Payment (additive), `payment` | provides nothing, uses the Ethereum and Bitcoin codes of the direct transfer and `THORNODE_NET_0_1` | its row in the registry |
 | `builtin:nym`, `builtin:socks5` | Tunnel (exclusive), `browser` | none | `network.route.kind`, which Settings under Tunnels alone writes |
 | `builtin:load-<source>`, one for each source of 'Load sites from' | Data gathering (ordered), the record type the source loads | none, except `builtin:load-ethfs`, which uses `ETH_NET_0_1_READONLY` | its row in the registry, written by the Loading view, the IPFS switch of Available networks and the migration of `web3.loadOrder` |
 | `builtin:newtab` | Dashboard (exclusive), `dashboard` | none | its row in the registry |
@@ -292,7 +296,10 @@ the person's order answers, as it always does for a built-in, which has no recor
 read their switch first ('Turned off in Settings'; the IPFS node's is its row in Integrations, under Loading), then what the node says ('still syncing' for Helios
 while it has not caught up). A row that works on its own but uses a code that nothing which is on and works can
 answer needs setup for that code: ENS reads 'no Ethereum node' while Helios is off, and the Health view
-offers to find one for the code.
+offers to find one for the code. A payment facilitator reads the same way for the node or service its
+executors ask through the router (Uniswap 'no Ethereum node', Boltz 'no Bitcoin node' or 'no Boltz node'). The
+reading only informs: a facilitator whose row is on is still asked, because a payment on the other coin does not
+need that node.
 
 ## Install checks
 

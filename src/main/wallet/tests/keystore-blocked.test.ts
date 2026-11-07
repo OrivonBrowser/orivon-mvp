@@ -2,6 +2,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync }
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { ASIDE_PREFIX, KEYSTORE_FILE } from '../keystore.js'
+import { asideCopies, hasAside } from '../keystore-aside.js'
 import { PHRASE_A, make, walletFiles } from './keystore-support.js'
 
 /** Whether this process can be refused a read of its own file: not on Windows, and not as root. */
@@ -235,5 +236,20 @@ describe('setting a keystore aside to start again', () => {
     expect(await plain.keystore.startAgain()).toEqual({ ok: false, reason: 'not-blocked' })
     expect(await make({ privateSession: true }).keystore.startAgain()).toEqual({ ok: false, reason: 'not-blocked' })
     expect(asides(plain.walletDir)).toEqual([])
+  })
+})
+
+describe('the copies of a keystore that are listed', () => {
+  it('are the finished ones: a copy a stop cut short is neither listed nor a reason this is no first start', () => {
+    const made = make()
+    mkdirSync(made.walletDir, { recursive: true })
+    writeFileSync(join(made.walletDir, `${ASIDE_PREFIX}1000-ab12cd34.partial`), 'cut')
+    expect(asideCopies(made.walletDir)).toEqual([])
+    expect(hasAside(made.walletDir)).toBe(false)
+
+    writeFileSync(join(made.walletDir, `${ASIDE_PREFIX}1000-ab12cd34`), 'a copy')
+
+    expect(asideCopies(made.walletDir)).toEqual([`${ASIDE_PREFIX}1000-ab12cd34`])
+    expect(hasAside(made.walletDir)).toBe(true)
   })
 })

@@ -11,7 +11,7 @@ import type { BoltzSwapStore } from './swap-store.js'
 
 export type BeginResult =
   | { readonly ok: true, readonly id: string, readonly outcome: Promise<'paid' | 'failed'>, /** The transaction id of the last leg once the payment ended, for the receipt a page reads; undefined when it did not end paid. */ readonly txid: Promise<string | undefined>, /** The preimage the last leg ended with when it paid a Lightning invoice, for the receipt of that payment; undefined otherwise. */ readonly preimage: Promise<string | undefined> }
-  | { readonly ok: false, readonly reason: 'private' | 'busy' | 'not-confirmed' | 'invalid' | 'no-executor' | 'unwritable' }
+  | { readonly ok: false, readonly reason: 'private' | 'busy' | 'not-confirmed' | 'invalid' | 'no-executor' | 'unwritable', /** With `busy`: the file is full of payments that each keep a send or a swap that is still read, and none can be dropped. */ readonly kept?: true }
 
 export interface RunnerDeps {
   /** `<userData>/payments`; left out, nothing is kept. */

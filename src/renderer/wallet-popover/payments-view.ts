@@ -1,12 +1,14 @@
 // The "Payments in progress" page of the wallet popover: each payment with its legs, what it waits for now and what happens if it
 // stops. It draws what main sent and decides nothing; a button names a payment by the id main gave it and main checks the id and the action.
 import type { PaymentItemView, PaymentLegIcon, PopoverView } from '../../main/wallet/wallet-popover-view.js'
+import { pressDismiss } from './dismiss-gate.js'
 
 export interface PaymentsHandlers {
   readonly back: () => void
   readonly askAgain: (payment: string) => void
   readonly dismiss: (payment: string) => void
   readonly setAside: (payment: string) => void
+  readonly armDismiss: (payment: string) => void
 }
 
 type PaymentsPage = Extract<PopoverView, { state: 'payments' }>
@@ -57,7 +59,18 @@ function itemNode (item: PaymentItemView, handlers: PaymentsHandlers): HTMLEleme
   if (item.actions.length > 0) {
     const actions = element('div', 'payment-actions')
     if (item.actions.includes('ask-again')) actions.append(button('action', 'Ask again', `ask-again-${item.id}`, () => { handlers.askAgain(item.id) }))
-    if (item.actions.includes('dismiss')) actions.append(button('action', 'Dismiss', `dismiss-${item.id}`, () => { handlers.dismiss(item.id) }))
+    if (item.actions.includes('dismiss')) {
+      // Main keeps the first press: it says when an item is armed, and honours the second press only some time after it and not too long after.
+      const asked = item.dismissArmed === true
+      const risk = element('p', 'payment-risk', asked ? item.dismissRisk ?? '' : '')
+      risk.hidden = !asked
+      const dismiss = button('action', asked ? 'Press again to dismiss' : 'Dismiss', `dismiss-${item.id}`, () => {
+        if (pressDismiss(item) === 'dismiss') handlers.dismiss(item.id)
+        else handlers.armDismiss(item.id)
+      })
+      root.append(risk)
+      actions.append(dismiss)
+    }
     if (item.actions.includes('set-aside')) actions.append(button('action', item.armed === true ? 'Press again to set it aside' : 'Set it aside (press twice)', `set-aside-${item.id}`, () => { handlers.setAside(item.id) }))
     root.append(actions)
   }

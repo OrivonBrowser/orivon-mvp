@@ -66,6 +66,11 @@ if (expectedUrl !== undefined && location.href === expectedUrl) {
       const view = await send({ type: 'setAside', payment })
       return isView(view) ? view : null
     },
+    /** The first press of a Dismiss that carries a risk; main arms it and answers with the view drawn as armed. */
+    armDismiss: async (payment: string): Promise<PopoverView | null> => {
+      const view = await send({ type: 'armDismiss', payment })
+      return isView(view) ? view : null
+    },
     close: (): void => { void send({ type: 'close' }) },
     /** Tells main how tall the rendered content is, so the popover sizes to it. */
     reportHeight: (height: number): void => { void send({ type: 'contentHeight', height }) }

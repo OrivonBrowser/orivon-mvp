@@ -647,16 +647,16 @@ describe('setting aside what it cannot use, on the person\'s say', () => {
     expect(copies(dir)).toEqual([])
   })
 
-  it('changes nothing when the copy cannot be made: a copy already stands under that name', () => {
+  it('changes nothing when the copy cannot be made: the names for copies are used up by copies of other bytes', () => {
     const dir = filed([record(SITE), rejected(OTHER)])
     const before = fileText(dir)
-    writeFileSync(join(dir, 'connections.set-aside-1000.json'), 'an earlier copy')
+    for (let n = 1; n <= 64; n += 1) writeFileSync(join(dir, `connections.set-aside-${String(n)}.json`), `an earlier copy ${String(n)}`)
     const { connections } = made(dir)
 
     expect(connections.setAside()).toEqual({ ok: false, reason: 'copy-failed' })
 
     expect(fileText(dir)).toBe(before)
-    expect(readFileSync(join(dir, 'connections.set-aside-1000.json'), 'utf8')).toBe('an earlier copy')
+    expect(readFileSync(join(dir, 'connections.set-aside-1.json'), 'utf8')).toBe('an earlier copy 1')
     expect(connections.unread()).toMatchObject({ count: 1 })
     expect(connections.marksUnknown(OTHER)).toBe(true)
   })

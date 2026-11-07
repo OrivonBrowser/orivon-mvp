@@ -19,6 +19,12 @@ export const CONNECTIONS_OWED_UNPAID_WORDS = 'A Delete or Clear data of wallet c
 /** What the wallet page says when a change to the file could not be saved. */
 export const UNSAVED_PAGE_WORDS = 'Orivon could not save a change to the wallet connections file: the disk refused it, or the file would be larger than a start of Orivon reads. The change holds until Orivon restarts.'
 
+/** The words of a report when a switch-off could not be remembered, because the file holds the most it can for the site. */
+export const CONNECTIONS_FULL_WORDS = 'Orivon could not remember a switch-off: the wallet connections file is full for it. The connection ended, but a site that rates Level 4 may connect again. See Wallet > Connections.'
+
+/** What the wallet page says when a switch-off could not be remembered. */
+export const FULL_PAGE_WORDS = 'Orivon could not remember a switch-off: the connections file holds the most records it can, or the most switched-off groups for that site. The connection ended, but a site that rates Level 4 may connect again. Make room by deleting a site you no longer use, then switch this one off again.'
+
 /** The words of a report when the file holds items this build does not use: how many, whom they may name, and where the way out is. */
 export function connectionsKeptWords (count: number, everySite: boolean): string {
   const plural = count !== 1
