@@ -380,7 +380,10 @@ it('[app:mark-element-draws-what-the-providers-judged] [app:mark-element-needs-t
           same && natural > 20 && natural < 190)
 
         // The label is real text a page can find; the "!" is generated content and matches nothing.
-        const found = await fitView.evaluate(() => [window.find('Web2.5'), (getSelection()?.removeAllRanges(), window.find('!'))])
+        const found = await fitView.evaluate(() => {
+          const find = (window as unknown as { find: (text: string) => boolean }).find.bind(window)
+          return [find('Web2.5'), (getSelection()?.removeAllRanges(), find('!'))]
+        })
         check('[app:mark-element-draws-what-the-providers-judged] window.find reaches the drawn label and never matches the warning "!" (' + JSON.stringify(found) + ')',
           found[0] === true && found[1] === false)
 
