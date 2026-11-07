@@ -117,8 +117,10 @@ it('[app:pay-shows-ranked-routes] lists the routes ranked with the rule over the
     } finally {
       await prepareWindow(app)
     }
+    const resized = await waitConfirm(app)
+    await settledSheet(resized)
 
-    await pressReject(sheet)
+    await pressReject(resized)
     const ended = await settled(site, view, 0)
     expect(ended.ended).toEqual({ error: 'denied', message: DENIED_MESSAGE })
     expect(await statusOf(site, view)).toBe('denied')
@@ -187,7 +189,7 @@ it('[app:pay-shows-ranked-routes] says no route meets the rules when every row b
   try {
     await stubNativeDialogs(app)
     const { site, view } = await newPaySite(app, chrome, servers, 'pay-sheet-waive')
-    const sheet = await askPay(app, site, view, true)
+    let sheet = await askPay(app, site, view, true)
 
     // The shortest window leaves a payment sheet no height to share: it scrolls as a whole, and the last route, the way to pay anyway and Pay can each be reached.
     try {
@@ -198,6 +200,8 @@ it('[app:pay-shows-ranked-routes] says no route meets the rules when every row b
     } finally {
       await prepareWindow(app)
     }
+    sheet = await waitConfirm(app)
+    await settledSheet(sheet)
 
     const rows = await rowsOf(sheet)
     expect(rows.length).toBeGreaterThanOrEqual(1)
