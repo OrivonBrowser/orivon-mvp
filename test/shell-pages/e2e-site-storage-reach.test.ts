@@ -240,14 +240,15 @@ it('reads and writes the storage of a site kept offline, in its own partition', 
       await answerQuestion(running, 'Grant all')
       check('the app is pinned', await waitFor(() => existsSync(pinPath(userData, origin)), 60_000))
       await proveReach(running, check, origin, `ipfs://${root}/`, async () => {
-        const title = await readStoredTitle(running, `${origin}/`)
-        // The partition exists already (the app is pinned), so asking for it here mints nothing.
-        const inOwnPartition = await running.evaluate(({ webContents, session }, { prefix, partition }) => {
+        // The first page runs as an ordinary website in the shared session while the question is open, and its title reads the same as
+        // the app's: the site's data is the app's only once the tab has been sent into the partition. The partition exists already (the
+        // app is pinned), so asking for it here mints nothing.
+        const inOwnPartition = async (): Promise<boolean> => await running.evaluate(({ webContents, session }, { prefix, partition }) => {
           const tab = webContents.getAllWebContents().find((contents) => contents.getURL().startsWith(prefix))
           return tab !== undefined && tab.session !== session.defaultSession && tab.session === session.fromPartition(partition)
         }, { prefix: origin, partition: partitionFor(origin) })
-        check('the site\'s tab is in its own partition, not the shared default session', inOwnPartition)
-        return title
+        check('the site\'s tab is in its own partition, not the shared default session', await waitFor(inOwnPartition, 60_000))
+        return await readStoredTitle(running, `${origin}/`)
       })
     } finally {
       if (app !== undefined) await closeElectronApp(app)
