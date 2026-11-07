@@ -126,6 +126,22 @@ export interface PublishingReading {
   readonly sheet: Readonly<Record<string, number>>
 }
 
+/** What publishing to Swarm did in this run, as a report states it: counts and fixed words only, never a content id, a reference, a feed's owner or topic, a label or a batch. */
+export interface SwarmPublishingReading {
+  /** Uploads by how each ended: done, paused then done, failed, refused by the check, declined, or no batch. */
+  readonly uploads: Readonly<Record<string, number>>
+  readonly feedCreates: Readonly<Record<string, number>>
+  readonly feedUpdates: Readonly<Record<string, number>>
+  /** The verdicts of the check before publishing by kind, for the uploads that reached it. */
+  readonly verdicts: Readonly<Record<string, number>>
+  /** What the person answered to the sheet that asks for their yes, and the yes kept from before. */
+  readonly sheet: Readonly<Record<string, number>>
+  /** Feed keys by where they stood: sealed by the secret store, kept for this run only, or a record this version cannot read. */
+  readonly keys: Readonly<Record<string, number>>
+  /** Where the index of a feed update came from: kept state, or read back from the network after state was lost. */
+  readonly indexes: Readonly<Record<string, number>>
+}
+
 /** One model connection, as a report states it: kinds, counts and fixed words, never a name, an address, a key or what was asked. */
 export interface ModelReading {
   /** The kind of service it speaks to, such as `openai-compatible`. */
@@ -316,6 +332,7 @@ export interface DiagnosticsFacts {
   readonly webFetch: WebFetchReading
   readonly publishScan: PublishScanReading
   readonly publishing: PublishingReading
+  readonly swarmPublishing: SwarmPublishingReading
   readonly swarmNode: SwarmNodeReading
   readonly crashes: readonly CrashRecord[]
   /** The failures noted in this run, newest first. */
@@ -350,6 +367,8 @@ export interface Diagnostics {
   readonly publishScan: PublishScanReading
   /** What announcing and naming sites did, as counts. */
   readonly publishing: PublishingReading
+  /** What publishing to Swarm did, as counts. */
+  readonly swarmPublishing: SwarmPublishingReading
   /** The Swarm node's chain and key when the report was made. */
   readonly swarmNode: SwarmNodeReading
   readonly recentCrashes: ReadonlyArray<{ readonly kind: CrashKind, readonly at: string, readonly process: string, readonly reason: string, readonly exitCode: number | null }>
@@ -440,6 +459,11 @@ function publishingStated ({ relaySet, announces, withdrawals, keys, names, list
   return { relaySet, announces: counted(announces), withdrawals: counted(withdrawals), keys: counted(keys), names: counted(names), lists: counted(lists), verdicts: counted(verdicts), sheet: counted(sheet) }
 }
 
+/** The Swarm publishing reading, restated field by field: a reader that knows more cannot put it in a report. */
+function swarmPublishingStated ({ uploads, feedCreates, feedUpdates, verdicts, sheet, keys, indexes }: SwarmPublishingReading): SwarmPublishingReading {
+  return { uploads: counted(uploads), feedCreates: counted(feedCreates), feedUpdates: counted(feedUpdates), verdicts: counted(verdicts), sheet: counted(sheet), keys: counted(keys), indexes: counted(indexes) }
+}
+
 /** The agent's fields and no others, so a reader that knows more cannot put it in a report. */
 function agentSummary (reading: AgentReading): AgentReading {
   const { switchOn, inUse, panelOpen, lastEnd, builtIn } = reading
@@ -480,6 +504,7 @@ export function buildDiagnostics (facts: DiagnosticsFacts, adapter?: AdapterRead
     webFetch: { answers: { ...facts.webFetch.answers }, reads: facts.webFetch.reads.map(({ caller, origin, reads, outcomes, bytes }) => ({ caller, origin, reads, outcomes: { ...outcomes }, bytes })) },
     publishScan: publishScanStated(facts.publishScan),
     publishing: publishingStated(facts.publishing),
+    swarmPublishing: swarmPublishingStated(facts.swarmPublishing),
     swarmNode: { chainConfigured: facts.swarmNode.chainConfigured, key: facts.swarmNode.key, plainLeft: facts.swarmNode.plainLeft, chainCalls: Object.fromEntries(Object.entries(facts.swarmNode.chainCalls).map(([fn, outcomes]) => [fn, { ...outcomes }])), broadcasts: { allowed: facts.swarmNode.broadcasts.allowed, refused: seen(facts.swarmNode.broadcasts.refused) }, storage: { purchases: seen(facts.swarmNode.storage.purchases), batch: facts.swarmNode.storage.batch } },
     recentCrashes: newest(facts.crashes, RECENT_CRASHES).map(({ kind, at, process, reason, exitCode }) => ({ kind, at, process, reason, exitCode })),
     problems: facts.problems
