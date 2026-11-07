@@ -62,6 +62,18 @@ describe('parseBitcoinUri: what it accepts', () => {
     })
   })
 
+  it.each([
+    ['a line feed', '%0A', '\n'],
+    ['a tab', '%09', '\t'],
+    ['a line separator', '%E2%80%A8', '\u2028'],
+    ['a right-to-left override', '%E2%80%AE', '\u202e'],
+    ['a control character', '%00', '\u0000']
+  ])('reads %s in a label and in a message as the page sent it, for the payment sheet to spell', (_name, escape, character) => {
+    expect(parseBitcoinUri(`bitcoin:${P2PKH}?label=a${escape}b&message=c${escape}d`)).toMatchObject({
+      ok: true, value: { label: `a${character}b`, message: `c${character}d` }
+    })
+  })
+
   it('lets bc= repeat, upper-case QR form included, and keeps every repeat of an unknown key', () => {
     expect(parseBitcoinUri(`bitcoin:?bc=${BECH32_V0}&bc=${TAPROOT}`)).toMatchObject({ ok: true, value: { segwit: [BECH32_V0, TAPROOT], network: 'mainnet' } })
     expect(parseBitcoinUri(`BITCOIN:?BC=${BECH32_V0.toUpperCase()}&BC=${TAPROOT.toUpperCase()}`)).toMatchObject({ ok: true, value: { segwit: [BECH32_V0, TAPROOT] } })
@@ -143,9 +155,12 @@ describe('parseBitcoinUri: what it refuses', () => {
     ['a bad percent escape', `bitcoin:${P2PKH}?label=%zz`],
     ['a lone percent', `bitcoin:${P2PKH}?label=100%`],
     ['an invalid UTF-8 escape', `bitcoin:${P2PKH}?label=%ff%fe`],
-    ['a control character in a label', `bitcoin:${P2PKH}?label=a%00b`],
-    ['a newline in a message', `bitcoin:${P2PKH}?message=a%0Ab`],
-    ['a right-to-left override in a label', `bitcoin:${P2PKH}?label=a%E2%80%AEb`],
+    ['a control character in a parameter name', `bitcoin:${P2PKH}?la%00bel=x`],
+    ['a control character in an unknown parameter', `bitcoin:${P2PKH}?note=a%00b`],
+    ['a newline in an unknown parameter', `bitcoin:${P2PKH}?note=a%0Ab`],
+    ['a right-to-left override in an unknown parameter', `bitcoin:${P2PKH}?note=a%E2%80%AEb`],
+    ['a line separator in an amount', `bitcoin:${P2PKH}?amount=1%E2%80%A8`],
+    ['a bad escape in a label', `bitcoin:${P2PKH}?label=a%0`],
     ['a parameter name with a bad character', `bitcoin:${P2PKH}?la%20bel=x`],
     ['a parameter name that starts with a dash', `bitcoin:${P2PKH}?-x=1`],
     ['an invoice with a wrong checksum', `bitcoin:?lightning=${flip(INVOICE, 12)}`],

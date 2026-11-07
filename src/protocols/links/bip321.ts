@@ -16,6 +16,7 @@ export interface BitcoinUri {
   /** The amount in BTC as written: digits, and at most eight decimals after a point. */
   readonly amount?: string
   readonly amountSats?: number
+  /** The page's words, decoded as sent: a line break, a tab or a character that draws as blank may be among them, so a reader spells them before they are shown. */
   readonly label?: string
   readonly message?: string
   /** A BOLT 11 invoice; when `lightning`, `lno` or `sp` repeats, every one is checked and the first is kept. */
@@ -47,8 +48,12 @@ const BOLT11_HRP = /^ln(bc|tbs|tb|bcrt)(?:\d+[munp]?)?$/
 const BOLT11_NETWORK: Readonly<Record<string, BitcoinNetwork>> = { bc: 'mainnet', tb: 'testnet', tbs: 'testnet', bcrt: 'regtest' }
 const BASE58_VERSION: Readonly<Record<number, BitcoinNetwork>> = { 0x00: 'mainnet', 0x05: 'mainnet', 0x6f: 'testnet', 0xc4: 'testnet' }
 
-/** Percent-decodes `text` as UTF-8, or undefined for a bad escape, a malformed sequence or a character a dialog could be spoofed with. */
-function decodeComponent (text: string): string | undefined {
+/**
+ * Percent-decodes `text` as UTF-8, or undefined for a bad escape, a malformed sequence or, unless `anyText`, a character a dialog could be
+ * spoofed with. The label and the message are decoded with `anyText`: they are the page's words, which the payment sheet spells character by
+ * character (a line break or a tab as a space) in the one place that shows them.
+ */
+function decodeComponent (text: string, anyText = false): string | undefined {
   if (/%(?![0-9a-fA-F]{2})/.test(text)) return undefined
   let decoded: string
   try {
@@ -56,7 +61,7 @@ function decodeComponent (text: string): string | undefined {
   } catch {
     return undefined
   }
-  return UNSAFE_TEXT.test(decoded) ? undefined : decoded
+  return !anyText && UNSAFE_TEXT.test(decoded) ? undefined : decoded
 }
 
 function doubleSha256 (bytes: Uint8Array): Buffer {
@@ -148,9 +153,10 @@ export function parseBitcoinUri (uri: string): ParseResult<BitcoinUri> {
       const equals = pair.indexOf('=')
       if (equals < 1) return refuse('parameter without a name or a value separator')
       const rawKey = decodeComponent(pair.slice(0, equals))
-      const value = decodeComponent(pair.slice(equals + 1))
-      if (rawKey === undefined || value === undefined) return refuse('bad escape or character')
+      if (rawKey === undefined) return refuse('bad escape or character')
       const key = rawKey.toLowerCase()
+      const value = decodeComponent(pair.slice(equals + 1), key === 'label' || key === 'message')
+      if (value === undefined) return refuse('bad escape or character')
       if (!KEY.test(key)) return refuse('bad parameter name')
       if (SINGLE.has(key)) {
         if (seen.has(key)) return refuse('repeated amount, label or message')

@@ -70,10 +70,18 @@ function payableSats (text: string, now: number): bigint | undefined {
   }
 }
 
-/** The longest reference a request may carry; the link's own words are cut to it as they are drawn, never in the middle of a character or a spelling. */
+/** The longest reference a request may carry, the cut mark included; the link's own words are cut to it as they are drawn, never in the middle of a character or a spelling. */
 const MAX_SAYS = 120
-/** The link's words as a reference: a line break is a space and a hidden character is spelled in plain ASCII, so the request reads as it will be shown. */
-const referenceOf = (text: string): string => clipDrawn(text.replace(LINE_BREAKS, ' '), MAX_SAYS).text
+const CUT_MARK = '...'
+/**
+ * The link's words as a reference: a line break or a tab is a space and a hidden character is spelled in plain ASCII, so the request reads as it
+ * will be shown. Words that do not fit end in a cut mark, so a sheet never shows the start of a message as if it were the whole.
+ */
+function referenceOf (text: string): string {
+  const flat = text.replace(LINE_BREAKS, ' ')
+  const whole = clipDrawn(flat, MAX_SAYS)
+  return whole.cut ? `${clipDrawn(flat, MAX_SAYS - CUT_MARK.length).text}${CUT_MARK}` : whole.text
+}
 
 /**
  * The request a link makes. The Lightning invoice joins the on-chain instruction only when it reads as an invoice on the main network that
