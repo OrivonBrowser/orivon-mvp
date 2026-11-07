@@ -166,8 +166,9 @@ it('[app:nostr-provider-signs-through-nostr-0-1] draws a sheet for each event, s
 
 it('[app:nostr-provider-signs-through-nostr-0-1] spells a note padded with characters that draw as blank space, so the words after the padding are not hidden behind empty space', async () => {
   const where = await dapp()
-  const { reply } = await connect(where, 'getPublicKey')
-  expect(await reply).toEqual({ ok: true, result: OWN_KEY })
+  const { reply: first } = await connect(where, 'signEvent', EVENT)
+  await pressReject(await waitConfirm(app))
+  expect(await first).toEqual({ ok: false, code: 'denied', message: DECLINED })
 
   // The Braille blank, the Hangul filler, the halfwidth Hangul filler and the emoji variation selector.
   for (const point of [0x2800, 0x3164, 0xffa0, 0xfe0f]) {
