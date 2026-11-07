@@ -125,8 +125,8 @@ The groups were built after this draft. These are the places the build showed th
   name to read the new value from a block at or after it, drops the cached resolution of the name, and then says `seen` with
   the block and whether it was proven. A fixture chain is never proven, so the end-to-end tests cannot show `proven: true`; a
   change of a real name is a practice test.
-- When a Swarm feed is published by the browser, its manifest is an address published here for the same caller; until then the
-  warning shows for a `bzz://` value.
+- The addresses published here for a caller are the IPNS keys it made, the folders it announced and the manifests of the Swarm
+  feeds the browser made for it, each a `bzz://` address; a `bzz://` value that is none of these shows the warning.
 
 ## Reversibility
 

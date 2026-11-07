@@ -3,7 +3,7 @@
 // its own sheet on the asking tab with the name, the value it holds, the new value, the fee and whether this browser published that address for
 // the site, and only Confirm signs. The signed change is sent through the Ethereum code to the fixture node, which mines it, and the browser
 // reads the name again before it answers. A name the account does not manage, one with no resolver and one the resolver will not change draw no
-// sheet and sign nothing; Not now answers declined with nothing sent. The IPNS name is made for the site by the fixture IPFS node, as publishing does.
+// sheet and sign nothing; Not now answers declined with nothing sent. The IPNS name is made for the site by the fixture IPFS node, as publishing does, and the manifest of a Swarm feed by a stand-in for the Swarm node.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-name-records.test.ts
 import { writeFile } from 'node:fs/promises'
@@ -25,6 +25,8 @@ import { waitFor } from '../support/smoke-helpers.mjs'
 import { pageCall } from '../app-behaviours/app-behaviour-support.js'
 import { openSite, runCode, verifierListening } from './code-support.js'
 import type { AppServer } from './code-support.js'
+import { NODE_ADDRESS, ROOMY, startPublishNode } from './swarm-publish-support.js'
+import type { PublishNode } from './swarm-publish-support.js'
 
 const ME = '0x9858EfFD232B4033E47d90003D41EC34EcaEda94'
 const SOMEONE = '0x00000000000000000000000000000000000000d4'
@@ -47,6 +49,7 @@ let chain: RunningEnsChain
 let node: Awaited<ReturnType<typeof startFixtureGateway>>
 let peer: Awaited<ReturnType<typeof startFixtureGateway>>
 let publicGateway: Awaited<ReturnType<typeof startFixtureGateway>>
+let swarm: PublishNode
 const servers: AppServer[] = []
 
 const hashOf = (address: string): string => {
@@ -60,6 +63,8 @@ beforeAll(async () => {
   node = await startFixtureGateway({}, { features: 'add,pin,car,provide,ipns', network })
   peer = await startFixtureGateway({}, { network })
   publicGateway = await startFixtureGateway({})
+  swarm = await startPublishNode()
+  swarm.batches = [ROOMY]
   const held = OLD_HEX
   chain = await startEnsChain({
     'site.eth': { owner: ME, resolver: RESOLVER, contenthash: held },
@@ -78,7 +83,9 @@ beforeAll(async () => {
       ORIVON_TEST_IPFS_GATEWAYS: publicGateway.url,
       ORIVON_TEST_DOH: `${publicGateway.url}/dns-query`,
       ORIVON_TEST_IPFS_NODE: node.url,
-      ORIVON_TEST_IPFS_NODE_RETRY_WAIT_MS: '500'
+      ORIVON_TEST_IPFS_NODE_RETRY_WAIT_MS: '500',
+      ORIVON_TEST_SWARM_STORAGE: JSON.stringify({ node: swarm.origin, rpc: swarm.origin, address: NODE_ADDRESS }),
+      ORIVON_TEST_PASSWORD_KEYRING: '1'
     }
   })
   app = launched.app
@@ -90,7 +97,7 @@ beforeAll(async () => {
 afterAll(async () => {
   await closeElectron(app).catch(() => {})
   await Promise.all(servers.map(async (server) => { await server.close() }))
-  await Promise.all([node.close(), peer.close(), publicGateway.close(), chain.close()])
+  await Promise.all([node.close(), peer.close(), publicGateway.close(), swarm.close(), chain.close()])
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
 
@@ -179,6 +186,22 @@ it('[app:names-code-set-record-confirmed-in-the-wallet] warns on the sheet of an
   expect(chain.mined).toHaveLength(mined)
   expect(chain.contenthashOf('declined.eth')).toBe(OLD_HEX)
   expect((await counts())['declined']).toBe((before['declined'] ?? 0) + 1)
+}, QA_TEST_TIMEOUT_MS)
+
+it('[app:names-code-set-record-confirmed-in-the-wallet] counts the manifest of a Swarm feed the browser made for the site as an address published here', async () => {
+  const opened = await openSite(app, chrome, 'names-swarm', [{ code: 'NAMES_0_2', groups: GROUPS }, { code: 'SWARM_0_2', groups: ['read', 'publish'] }])
+  servers.push(opened.site)
+  const made = await runCode(opened.site, opened.view, 'SWARM_0_2', [{ fn: 'feedCreate', args: ['my-site'] }])
+  const manifest = (made.steps[0] as { ok: true, value: { manifest: string } }).value.manifest
+  const address = `bzz://${manifest}`
+  const { sheet, told } = await answering(opened.site, opened.view, ['second.eth', 'contenthash', address], 'confirm')
+
+  const rows = sheet.payloadRows.join('\n')
+  expect(rows).toContain(`New: ${address}`)
+  expect(rows).toContain('Published here: Yes, for this site')
+  expect(sheet.chips).toEqual([])
+  expect(told).toMatchObject({ ok: true, value: { status: 'seen', value: address, previous: OLD_ADDRESS } })
+  expect(chain.contenthashOf('second.eth')).toBe(hashOf(address))
 }, QA_TEST_TIMEOUT_MS)
 
 it('[app:names-code-set-record-refuses-what-the-person-does-not-manage] answers not-manager, no-resolver and unavailable with nothing signed and no sheet, and invalid for a form that is none', async () => {

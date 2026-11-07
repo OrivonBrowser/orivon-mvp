@@ -6,6 +6,7 @@ import type { Announcer } from '../announce/announcer.js'
 import { createEthProvenRead } from '../standards/builtin-providers/eth-net.js'
 import type { BuiltinVerifier } from '../standards/builtin-providers/environment.js'
 import type { StandardRouter } from '../standards/standard-router.js'
+import type { FeedKeys } from '../swarm-publish/feed-keys.js'
 import { seatedNameChanges } from '../wallet/name-change-seat.js'
 import { NameChangeStats } from './name-change-stats.js'
 import { createNameRecords } from './name-records.js'
@@ -15,6 +16,8 @@ export interface NameRecordsInputs {
   readonly callInternal: StandardRouter['callInternal']
   readonly verifier: Pick<BuiltinVerifier, 'verifierEthRpc' | 'verifierNameForget'>
   readonly announcer: Pick<Announcer, 'addresses'>
+  /** The feeds the browser made for a site on Swarm, when it publishes there. */
+  readonly swarmFeeds?: Pick<FeedKeys, 'manifests'> | undefined
   readonly now: () => number
   readonly log?: (line: string) => void
 }
@@ -33,7 +36,7 @@ function wait (ms: number, signal: AbortSignal): Promise<void> {
   })
 }
 
-export function installNameRecords ({ callInternal, verifier, announcer, now, log = (line) => { console.log(line) } }: NameRecordsInputs): NameRecords {
+export function installNameRecords ({ callInternal, verifier, announcer, swarmFeeds, now, log = (line) => { console.log(line) } }: NameRecordsInputs): NameRecords {
   const stats = new NameChangeStats(log)
   setNameChangeReader(() => stats.reading())
   exposeNameChangesForTests()
@@ -42,7 +45,12 @@ export function installNameRecords ({ callInternal, verifier, announcer, now, lo
     provenRead: createEthProvenRead(verifier),
     forget: async (host, deadlineMs) => await verifier.verifierNameForget(host, deadlineMs),
     book: seatedNameChanges,
-    published: async (call) => await announcer.addresses({ caller: call.caller, origin: call.origin, sender: call.sender, ms: Math.max(1, call.deadlineAt - now()), signal: call.signal }),
+    published: async (call) => {
+      const here = await announcer.addresses({ caller: call.caller, origin: call.origin, sender: call.sender, ms: Math.max(1, call.deadlineAt - now()), signal: call.signal })
+      // A feed manifest is an address too: the name keeps pointing at it as the site publishes again.
+      const feeds = await swarmFeeds?.manifests(call.caller).catch(() => []) ?? []
+      return [...here, ...feeds.map((reference) => `bzz://${reference}`)]
+    },
     stats,
     now,
     wait
