@@ -237,9 +237,11 @@ const SURE_STUCK_WORDS = (missing: number): string => `Dismissing this lets go o
 
 /** What a payment reads once the person let go of the address it was stuck behind: it is still followed, and still the site's payment. */
 const LET_GO_WORDS = 'Now: sent, and still followed. You let it go while it waited behind a missing transaction.'
-const LET_GO_STOPS = (note: HoldNote & { readonly letGo: number }): string => note.taken === true
-  ? 'It goes on when the transactions before it from this address are mined, and it will then most likely be paid too, so paying this site again may pay twice. If the network drops it instead, it ends as not paid.'
-  : `${PAID_TOO(note.letGo)} To let it through yourself, send a transaction numbered ${String(note.letGo)} from this address in another wallet. If the network drops it instead, it ends as not paid.`
+const LET_GO_STOPS = (note: HoldNote & { readonly letGo: number }): string => note.first === true
+  ? 'It is first in line: nothing from this address is ahead of it, and it goes on when a node takes it into a block. It will then most likely be paid too, so paying this site again may pay twice. If the network drops it instead, it ends as not paid.'
+  : note.taken === true
+    ? 'It goes on when the transactions before it from this address are mined, and it will then most likely be paid too, so paying this site again may pay twice. If the network drops it instead, it ends as not paid.'
+    : `${PAID_TOO(note.letGo)} To let it through yourself, send a transaction numbered ${String(note.letGo)} from this address in another wallet. If the network drops it instead, it ends as not paid.`
 
 /** The Account a refund waits for, named when the swap kept its name; the name is the Account's own text, so it is shown bounded and on one line. */
 function refundAccountWords (name: string | undefined): string {

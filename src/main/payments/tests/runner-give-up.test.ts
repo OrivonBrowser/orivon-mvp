@@ -106,7 +106,18 @@ describe('a payment the person lets go of while it waits behind a missing transa
     live.set(HELD, { letGo: 6, taken: true })
     const taken = runner.view().items[0]?.ifItStops
     expect(taken).not.toMatch(/send a transaction|numbered|number \d/)
-    expect(taken).toMatch(/most likely be paid too.*pay twice.*drops it instead, it ends as not paid/)
+    expect(taken).toMatch(/transactions before it from this address are mined.*most likely be paid too.*pay twice.*drops it instead, it ends as not paid/)
+    runner.stop()
+  })
+
+  it('says that nothing is ahead of it once it is first in line, and not that transactions before it must be mined first', async () => {
+    const { runner, letGone, id, live } = await stuckPayment(new Map([[HELD, { missing: 4 }]]))
+    runner.dismiss(id)
+    await until(() => letGone.length > 0)
+    live.set(HELD, { letGo: 6, taken: true, first: true })
+    const first = runner.view().items[0]?.ifItStops
+    expect(first).toMatch(/first in line.*nothing from this address is ahead of it.*most likely be paid too.*pay twice.*drops it instead, it ends as not paid/)
+    expect(first).not.toMatch(/transactions before it|send a transaction|numbered|number \d/)
     runner.stop()
   })
 
