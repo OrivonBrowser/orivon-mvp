@@ -122,3 +122,25 @@ describe('the rows of the list across a draw for a change main announced', () =>
     }
   })
 })
+
+describe('a group that keeps a row first', () => {
+  const PINNED: Snapshot = { rows: [row('a', 0, { note: 'Asked first.' }), row('b', 1), row('c', 2)], groups: [{ ...GROUP, pinnedFirst: 'a' }], gaps: [] }
+
+  it('draws a pin where the grip of that row would be, with the sentence beside it, and a grip on the others', () => {
+    const root = new FakeNode('div')
+    const [first, second, third] = draw(root, PINNED, false)
+    expect(first?.querySelectorAll('.drag-grip')).toHaveLength(0)
+    expect(first?.querySelectorAll('.pin-mark')).toHaveLength(1)
+    expect(first?.querySelector('.row-note')?.textContent).toBe('· Asked first.')
+    for (const other of [second, third]) {
+      expect(other?.querySelectorAll('.drag-grip')).toHaveLength(1)
+      expect(other?.querySelectorAll('.pin-mark')).toHaveLength(0)
+    }
+  })
+
+  it('draws every row with a grip when the group keeps none first', () => {
+    const [first] = draw(new FakeNode('div'), snapshot(...THREE()), false)
+    expect(first?.querySelectorAll('.drag-grip')).toHaveLength(1)
+    expect(first?.querySelectorAll('.pin-mark')).toHaveLength(0)
+  })
+})

@@ -89,6 +89,8 @@ export interface IntegrationGroup {
   readonly servedBy: readonly ServingRow[]
   readonly canGoBack: boolean
   readonly backWords: 'Back to built-in' | 'Ask each time'
+  /** The id of the row this group keeps first whatever the person does: it has no grip, and no row can be placed above it. Absent for a group that pins none. */
+  readonly pinnedFirst?: string
 }
 
 /** The place a record type no source gathers yet holds in the load order; none of a group's rows. */
