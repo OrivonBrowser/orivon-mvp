@@ -27,6 +27,8 @@ from, with the pure decision in [`../../broker/policy/own-listener-media.ts`](..
 `score-filter-gate.ts` cancels, in every session a website loads in, a page's request that a Web3 Score provider's block list names (`../browsing/score-filter-lists.ts` holds the lists, `../browsing/score-filter-enforcer.ts` decides which requests a list may cancel); it runs after the extension handlers, so it counts only what they let through, and registers itself only while a list is in use.
 `local-node-port-gate.ts` cancels, in every session, a request from any page to a loopback port a local node holds
 (`local-node-ports.ts` is the pure decision), so no page can time a node that keeps what it fetched.
+`own-node-gate.ts` does the same for the Swarm node the person named in Settings when it is on this computer or a home network, on every spelling of its address and every scheme a page can use
+(`own-node-place.ts` is the pure decision, told where the node is by `../swarm-publish/own-node/`), and drops its rule when the node is forgotten or moves to an address on the internet.
 `app-files-by-url.ts` is `ADR-0070`'s Electron half: on the same sessions it redirects an app page's image or
 media request for `/orivon/app/<path>` to the `orivon-file:` scheme and answers that scheme with the app's own
 file (`app-file-response.ts`, no Electron in it), with the pure decision in
@@ -49,7 +51,7 @@ a document is fixed for its life, so only the session can be wrong.
 question `external-link-prompt.ts`; `showing-window.ts`;
 `exclusive-access-notice.ts`; `lock-navigation.ts`; `tab-partition.ts`'s `partitionForTab`), [`../route/`](../route/)'s `tab-tunnel.ts` (`tabChoiceOfContents`, the tunnel choice of a tab, which the shell supplies), [`../local-files/`](../local-files/)'s `partition.ts`, the
 top-level `registry.ts`. Only `permission-gate.ts`, `web-context-host.ts`, `web-request-owner.ts`,
-`score-filter-gate.ts`, `own-listener-media-gate.ts`, `local-node-port-gate.ts`, `app-files-by-url.ts` and `session-attribution.ts` import `electron`: the decision files, `web-request-compose.ts`
+`score-filter-gate.ts`, `own-listener-media-gate.ts`, `local-node-port-gate.ts`, `own-node-gate.ts`, `app-files-by-url.ts` and `session-attribution.ts` import `electron`: the decision files, `web-request-compose.ts`
 included, are unit-tested under plain vitest.
 
 **What it must never import.** Nothing security-relevant about an isolated context may live in

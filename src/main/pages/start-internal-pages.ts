@@ -50,6 +50,8 @@ import { web3Domain } from '../verifier/web3-domain.js'
 import { swarmStorageDomain } from '../verifier/swarm-storage-domain.js'
 import { pinningDomain } from '../pinning/pinning-domain.js'
 import { pinningSlot } from '../registry-pinning.js'
+import { swarmOwnNodeDomain } from '../swarm-publish/own-node/domain.js'
+import { installedPublisher } from '../swarm-publish/installed.js'
 import { configureSwarmStorage, swarmStorage } from '../verifier/swarm-node-subsystem.js'
 import { askQuestion } from '../shell/question/ask-question.js'
 import { appDomain } from './app-domain.js'
@@ -387,6 +389,7 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
     }),
     swarmStorage: swarmStorageDomain({ storage: swarmStorage, isPrivate: services.profiles.isPrivate, ask: async (caller, spec) => await askQuestion({ contents: caller.contents }, spec, { endOnNavigation: true }) }),
     pinning: pinningDomain({ setup: () => pinningSlot.get(ctx)?.setup, changed: (view) => { services.internalPages.publish('pinning.changed', view, ['settings']) } }),
+    swarmOwnNode: swarmOwnNodeDomain({ node: () => installedPublisher()?.ownNode, isPrivate: services.profiles.isPrivate }),
     app: appDomain(app, services.profiles.isPrivate),
     os: osDomain(defaultBrowserHost, services.profiles.isPrivate, async (ms) => { await new Promise<void>((resolve) => { setTimeout(resolve, ms) }) }),
     tasks: tasksDomain({

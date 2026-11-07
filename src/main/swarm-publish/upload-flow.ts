@@ -7,7 +7,6 @@
 import { canonicalCid } from '../../protocols/ipfs/names.js'
 import { hasErrorDocument, hasIndexDocument, tarLength, tarOf } from '../../protocols/swarm-node/site-tar.js'
 import { sizeWords } from '../../protocols/swarm-node/storage-plan.js'
-import { failedWords } from '../../protocols/swarm-node/upload-clock.js'
 import { NODE_UPLOAD_CAP_BYTES, uploadBytes } from '../../protocols/swarm-node/upload-plan.js'
 import type { PublishVerdict } from '../publish-scan/gate.js'
 import type { QuestionResult } from '../shell/question/question-spec.js'
@@ -15,10 +14,11 @@ import { KEPT_WORDS, listKept, readKept } from './kept-folder.js'
 import { pickBatch } from './batch-pick.js'
 import type { Notify } from './batch-pick.js'
 import { REPLY_MARGIN_MS } from './ports.js'
-import type { NotUploaded, PublishCall, PublisherDeps, Uploaded } from './ports.js'
+import type { NodeKind, NodeTarget, NotUploaded, PublishCall, PublisherDeps, Uploaded } from './ports.js'
 import type { SwarmVerdict, UploadOutcome } from './stats.js'
+import { targetOf } from './target.js'
 import type { JobEnd, UploadJob } from './uploads.js'
-import { asOrivonError, refused, unavailable } from './words.js'
+import { asOrivonError, refused, unavailable, uploadFailedWords } from './words.js'
 import { NOT_NOW, PUBLISH, swarmYesSheet } from './yes-sheet.js'
 import type { UploadSheet } from './yes-sheet.js'
 
@@ -27,7 +27,8 @@ const PREVIEW_MS = 15_000
 const MAX_VERDICT_PATHS = 100
 const MAX_VERDICT_PATH = 1024
 
-const keyOf = (call: PublishCall, cid: string): string => `${call.caller}\n${cid}`
+/** One upload per caller, folder and node: a folder published through the browser's node is not an answer for a call that chose the person's node. */
+const keyOf = (call: PublishCall, cid: string, node: NodeKind): string => `${call.caller}\n${cid}${node === 'own' ? '\nown' : ''}`
 const stopped = (): never => unavailable('the call ended before anything was uploaded')
 
 function notUploaded (verdict: Exclude<PublishVerdict, { ok: true }>): NotUploaded {
@@ -68,7 +69,7 @@ export function createUploadFlow (deps: PublisherDeps, notify: Notify): (call: P
   function told (key: string, end: JobEnd): Uploaded {
     if (end.ok) return okOf(end)
     deps.jobs.takeFailure(key)
-    return unavailable(failedWords(end.because))
+    return unavailable(uploadFailedWords(end.because, end.node))
   }
 
   async function answer (call: PublishCall, key: string, job: UploadJob): Promise<Uploaded> {
@@ -77,7 +78,7 @@ export function createUploadFlow (deps: PublisherDeps, notify: Notify): (call: P
   }
 
   /** The person's yes, asked once at a time for one caller and one folder through the flow of the call. */
-  async function asked (call: PublishCall, cid: string, sheet: UploadSheet): Promise<boolean> {
+  async function asked (call: PublishCall, cid: string, sheet: UploadSheet, target: NodeTarget): Promise<boolean> {
     deps.stats.sheetAnswer('asked')
     const onLink = deps.previews === undefined
       ? undefined
@@ -89,7 +90,7 @@ export function createUploadFlow (deps: PublisherDeps, notify: Notify): (call: P
     // A call that ended while the sheet was up is not an answer.
     if (call.signal.aborted) return stopped()
     if (reply.clicked === true && reply.response === PUBLISH) {
-      deps.yes.remember(call.caller, cid, retired(call.caller), 'swarm')
+      deps.yes.remember(call.caller, cid, retired(call.caller), target.network)
       deps.stats.sheetAnswer('publish')
       return true
     }
@@ -98,14 +99,14 @@ export function createUploadFlow (deps: PublisherDeps, notify: Notify): (call: P
   }
 
   /** The person's yes for this caller and folder: given by the check's own sheet, kept from before, switched off, or asked now. */
-  async function said (call: PublishCall, cid: string, viaScanSheet: boolean, sheet: UploadSheet): Promise<boolean> {
+  async function said (call: PublishCall, cid: string, viaScanSheet: boolean, sheet: UploadSheet, target: NodeTarget): Promise<boolean> {
     if (viaScanSheet) {
       // Publish anyway on the check's sheet was a yes to uploading exactly these files.
-      deps.yes.remember(call.caller, cid, retired(call.caller), 'swarm')
+      deps.yes.remember(call.caller, cid, retired(call.caller), target.network)
       deps.stats.sheetAnswer('given-by-scan')
       return true
     }
-    if (deps.yes.has(call.caller, cid, retired(call.caller), 'swarm')) {
+    if (deps.yes.has(call.caller, cid, retired(call.caller), target.network)) {
       deps.stats.sheetAnswer('remembered')
       return true
     }
@@ -113,7 +114,7 @@ export function createUploadFlow (deps: PublisherDeps, notify: Notify): (call: P
       deps.stats.sheetAnswer('switched-off')
       return true
     }
-    return await asked(call, cid, sheet)
+    return await asked(call, cid, sheet, target)
   }
 
   /** The check's verdict. A check that throws has not scanned the folder, which is the verdict `unscanned`, never a way past it. */
@@ -127,18 +128,18 @@ export function createUploadFlow (deps: PublisherDeps, notify: Notify): (call: P
   }
 
   /** The check and then the person's yes: undefined when both say go ahead, else what the caller is told. */
-  async function permitted (call: PublishCall, cid: string, sheet: UploadSheet): Promise<NotUploaded | undefined> {
+  async function permitted (call: PublishCall, cid: string, sheet: UploadSheet, target: NodeTarget): Promise<NotUploaded | undefined> {
     const verdict = await checked(call, cid)
     const kind: SwarmVerdict = verdict.ok ? 'ok' : verdict.answer
     deps.stats.verdict(kind)
     if (!verdict.ok) return notUploaded(verdict)
     if (call.signal.aborted) return stopped()
-    if (!await said(call, cid, verdict.via === 'answered', sheet)) return { verdict: 'declined' }
+    if (!await said(call, cid, verdict.via === 'answered', sheet, target)) return { verdict: 'declined' }
     if (call.signal.aborted) return stopped()
     return undefined
   }
 
-  async function begin (call: PublishCall, cid: string, key: string, tally: Tally): Promise<Uploaded> {
+  async function begin (call: PublishCall, cid: string, key: string, tally: Tally, target: NodeTarget): Promise<Uploaded> {
     const failed = deps.jobs.takeFailure(key)
     if (failed !== undefined) { tally.handedOver(); return told(key, failed) }
     const done = deps.jobs.finished(key)
@@ -146,7 +147,7 @@ export function createUploadFlow (deps: PublisherDeps, notify: Notify): (call: P
     const running = deps.jobs.running(key)
     if (running !== undefined) { tally.handedOver(); return await answer(call, key, running) }
     if (!await deps.keeps(call, cid)) return refused()
-    const why = await deps.nodeReady()
+    const why = await target.ready()
     if (why !== undefined) return unavailable(why)
     const listed = await listKept(deps.sourceOf(call, cid), call.signal)
     if (!listed.ok) return listed.why === 'cancelled' ? stopped() : unavailable(KEPT_WORDS[listed.why])
@@ -156,40 +157,41 @@ export function createUploadFlow (deps: PublisherDeps, notify: Notify): (call: P
     if (archive > NODE_UPLOAD_CAP_BYTES) return unavailable(`This folder is ${sizeWords(archive)} as an upload and the node takes at most ${sizeWords(NODE_UPLOAD_CAP_BYTES)} at once. Take some files out and try again.`)
     const needed = uploadBytes(files)
     const none = (): void => { tally.count('no-batch') }
-    const batch = await pickBatch(deps, notify, call, needed, none)
-    const held = await permitted(call, cid, { cid, origin: call.origin, files: files.length, batchId: batch.batchId, bytes: needed, roomBytes: batch.roomBytes, secondsLeft: batch.secondsLeft })
+    const batch = await pickBatch(target, notify, call, needed, none)
+    const held = await permitted(call, cid, { cid, origin: call.origin, files: files.length, batchId: batch.batchId, bytes: needed, roomBytes: batch.roomBytes, secondsLeft: batch.secondsLeft, ...(target.shown === undefined ? {} : { ownNode: target.shown }) }, target)
     if (held !== undefined) {
       tally.count(held.verdict === 'declined' ? 'declined' : 'gate-refused')
       return held
     }
     // The person may have taken a while: the batch they said yes to must still take it.
-    await pickBatch(deps, notify, call, needed, none, batch.batchId)
+    await pickBatch(target, notify, call, needed, none, batch.batchId)
     const read = await readKept(deps.sourceOf(call, cid), files, call.signal)
     if (!read.ok) return read.why === 'cancelled' ? stopped() : unavailable(KEPT_WORDS[read.why])
     const paths = read.files.map((file) => file.path)
     const tar = tarOf(read.files)
     if (call.signal.aborted) return stopped()
-    const job = deps.jobs.start(key, { bytes: content, files: files.length, site: call.origin }, async (signal) => await deps.node.upload({ tar, batchId: batch.batchId, index: hasIndexDocument(paths), error: hasErrorDocument(paths), signal }))
+    const job = deps.jobs.start(key, { bytes: content, files: files.length, site: call.origin, node: target.kind }, async (signal) => await target.node.upload({ tar, batchId: batch.batchId, index: hasIndexDocument(paths), error: hasErrorDocument(paths), files: read.files, signal }))
     tally.handedOver()
-    void job.done.then((end) => { deps.stats.uploaded(end.ok ? (end.afterPause ? 'paused-then-done' : 'done') : 'failed') }).catch((error: unknown) => { console.error('[swarm-publish] counting an upload failed:', error) })
+    void job.done.then((end) => { deps.stats.uploaded(end.ok ? (end.afterPause ? 'paused-then-done' : 'done') : 'failed', target.kind) }).catch((error: unknown) => { console.error('[swarm-publish] counting an upload failed:', error) })
     return await answer(call, key, job)
   }
 
   return async (call, raw) => {
+    const target = targetOf(deps)
     const cid = canonicalCid(raw)
     if (cid === undefined) {
-      deps.stats.uploaded('invalid')
+      deps.stats.uploaded('invalid', target.kind)
       return refused()
     }
-    const key = keyOf(call, cid)
+    const key = keyOf(call, cid, target.kind)
     const running = flows.get(key)
     if (running !== undefined) return await running
     let counted = false
     const tally: Tally = {
-      count: (outcome) => { if (!counted) { counted = true; deps.stats.uploaded(outcome) } },
+      count: (outcome) => { if (!counted) { counted = true; deps.stats.uploaded(outcome, target.kind) } },
       handedOver: () => { counted = true }
     }
-    const flow = begin(call, cid, key, tally).catch((error: unknown): never => {
+    const flow = begin(call, cid, key, tally, target).catch((error: unknown): never => {
       const ended = asOrivonError(error)
       tally.count(ended.code === 'invalid' ? 'invalid' : call.signal.aborted ? 'stopped' : 'unavailable')
       throw ended
