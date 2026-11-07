@@ -224,7 +224,7 @@ describe('who asked the node to announce a root', () => {
     expect(() => { parts.noteAnnounced(SITE) }).toThrow()
   })
 
-  it('reads a file written before the set existed as having none, and a damaged member as none', () => {
+  it('reads a file written before the set existed as having none, and a damaged member as a doubt about every principal', () => {
     const { dir } = fresh()
     mkdirSync(dir, { recursive: true })
     writeFileSync(join(dir, 'code-partitions.json'), JSON.stringify({ generations: {}, kept: [SITE] }))
@@ -232,7 +232,9 @@ describe('who asked the node to announce a root', () => {
     writeFileSync(join(dir, 'code-partitions.json'), JSON.stringify({ announced: [SITE, 7, 'internal:browser', { a: 1 }] }))
     const parts = new CodePartitions(dir, () => 'a'.repeat(64))
     expect(parts.hasAnnounced(SITE)).toBe(true)
-    expect(parts.hasAnnounced('internal:browser')).toBe(false)
+    // A member this build cannot read is kept as written and may name anyone, so a Delete still asks the node about every principal.
+    expect(parts.hasAnnounced('internal:browser')).toBe(true)
+    expect(parts.hasAnnounced('https://other.example')).toBe(true)
   })
 
   it('keeps the newest past its cap', () => {
@@ -693,7 +695,7 @@ describe('what the file holds that this build does not hold', () => {
     seed(dir, '{"generations":{},"future":{"n":1.0},"kept":[]}')
     const parts = opened(dir)
     parts.noteKept(SITE)
-    expect(textOf(dir)).toBe(`{"version":1,"generations":{},"kept":["${SITE}"],"read":[],"chunks":[],"future":{"n":1.0}}`)
+    expect(textOf(dir)).toBe(`{"version":1,"generations":{},"kept":["${SITE}"],"announced":[],"read":[],"chunks":[],"future":{"n":1.0}}`)
     expect(opened(dir).hasKept(SITE)).toBe(true)
   })
 
@@ -709,7 +711,7 @@ describe('what the file holds that this build does not hold', () => {
     expect(existsSync(fileOf(dir))).toBe(false)
     expect(parts.generationOf(SITE)).toBe(0)
     parts.noteKept(INTEGRATION)
-    expect(JSON.parse(textOf(dir))).toEqual({ version: 1, generations: {}, kept: [INTEGRATION], read: [], chunks: [] })
+    expect(JSON.parse(textOf(dir))).toEqual({ version: 1, generations: {}, kept: [INTEGRATION], announced: [], read: [], chunks: [] })
   })
 
   it('is said once in the log under the name of the store, and to a report as a count in fixed words', () => {
@@ -747,7 +749,7 @@ describe('what the file holds that this build does not hold', () => {
       parts.clear()
       expect(parts.generationOf(SITE)).toBe(0)
       parts.noteKept(SITE)
-      expect(JSON.parse(textOf(dir))).toEqual({ version: 1, generations: {}, kept: [SITE], read: [], chunks: [] })
+      expect(JSON.parse(textOf(dir))).toEqual({ version: 1, generations: {}, kept: [SITE], announced: [], read: [], chunks: [] })
     })
 
     it('stops code storage whether or not a copy could be made, and the file is not written over', () => {
