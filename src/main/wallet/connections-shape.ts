@@ -140,14 +140,18 @@ export const principalOfKey = (key: string): string => key.slice(0, key.indexOf(
 /**
  * The records with what the readable items kept beside them say: a record kept because a later one has its caller and code, or because the list is past its limit, is
  * one whose switch-offs this build can read, and what is taken out of the file must not take them. They are added to the record that stands for the caller, and a caller that
- * has none gets the kept one, in place of the oldest record that carries no switch-off when the list is full.
+ * has none gets the kept one, in place of the oldest record that carries no switch-off when the list is full. A group the person switched on since the file was read (`switchedOn`,
+ * the groups by `keyOf`) is left out: their last say stands over a mark the file held before it.
  */
-export function withReadableMarks (records: readonly ConnectionRecord[], kept: readonly Kept[]): ConnectionRecord[] {
+export function withReadableMarks (records: readonly ConnectionRecord[], kept: readonly Kept[], switchedOn: ReadonlyMap<string, ReadonlySet<string>> = new Map()): ConnectionRecord[] {
   const byKey = new Map(records.map((record) => [keyOf(record.principal, record.code), record]))
   for (const item of kept) {
-    const found = item.record as ConnectionRecord | undefined
-    if (found === undefined || found.switchedOff.length === 0) continue
-    const key = keyOf(found.principal, found.code)
+    const held = item.record as ConnectionRecord | undefined
+    if (held === undefined) continue
+    const key = keyOf(held.principal, held.code)
+    const on = switchedOn.get(key)
+    const found = on === undefined ? held : { ...held, switchedOff: held.switchedOff.filter((group) => !on.has(group)) }
+    if (found.switchedOff.length === 0) continue
     const live = byKey.get(key)
     if (live === undefined) {
       if (byKey.size >= MAX_CHOICES) {

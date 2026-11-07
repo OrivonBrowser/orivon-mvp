@@ -5634,6 +5634,21 @@ PT-FX-94-9  A site that asks to sign with an Account that needs setup is refused
   Evidence:  The error the page received, a screenshot of the notice and a screenshot of the row
   Status:    open
 ````
+### FX-102b Setting the connections file aside keeps the person's last switch-on and makes its copy the way every store does
+
+````
+PT-FX-102b-1  Setting the connections file aside keeps a group the person switched on, and makes a whole copy of a read-only file under its name, on Windows and macOS
+  Added:     2026-11-07, FX-102b, branch wip/int-FX-102b
+  Check:     With two records of one site in wallet/connections.json that both say Sign is switched off, and one record the browser cannot read, switching Sign on in the Connections view and then setting the items aside leaves Sign on, now and after a restart; the file may be read-only; the copy of the file stands in the wallet folder under the name the page gives, holds the text of the file as it was, and no file whose name ends in .partial is left beside it.
+  Why here:  The unit tests use temporary folders and mocked flushes; only a real profile on each system shows that a read-only file (the read-only attribute on Windows, chmod 444 on macOS) can be copied, that the folder holds only the finished copy afterwards, and that the browser still shows Sign on after a restart.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; a site rated Level 4 connected once with the automatic connection on and then the group Sign switched off for it in the site info; the browser quit. In the profile's wallet/connections.json copy the site's record so the file holds it twice (both with "switchedOff": ["sign"]), add a third record whose "how" is "trusted", keep a copy of the file as before.json, and set the file read-only.
+  Steps:     1. Start the browser and open orivon://wallet/connections. 2. Switch Sign on for the site. 3. Press "Set these items aside...", read the question, and press the second button twice. 4. Open the wallet folder of the profile and compare the copy with before.json. 5. Open the site info of the site. 6. Quit the browser, start it again and open the site info again.
+  Expected:  Step 3: the card goes and the page names the copy. Step 4: one file connections.set-aside-<time>.json holding exactly the text of before.json, no file ending in .partial, and connections.json holding the site once, with no group switched off and without the record that could not be read. Steps 5 and 6: Sign is switched on.
+  Failure:   The copy refused although the file is read-only: the copy took the mode of the file. A file ending in .partial in the folder. Sign switched off again in step 5 or 6: the set-aside gave back the mark of the record kept beside it, over the person's switch-on.
+  Evidence:  A screenshot of the Connections view after step 3 and of the site info after step 6 on each system, and a listing of the wallet folder
+  Status:    open
+````
+
 ### FX-82 A THORChain swap is signed only when two independent THORNode operators agree on its vault
 
 ````
