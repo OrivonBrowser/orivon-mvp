@@ -110,7 +110,7 @@ describe('verifierEthRpc', () => {
     expect(profileOf).not.toHaveBeenCalled()
     gate.listening()
     expect(await asked).toMatchObject({ ok: true, result: '0x1' })
-    expect(request).toHaveBeenCalledWith({ kind: 'eth-rpc', method: 'eth_getBalance', params: ['0xa1'], route: 'nym' }, 12_000, undefined)
+    expect(request).toHaveBeenCalledWith({ kind: 'eth-rpc', method: 'eth_getBalance', params: ['0xa1'], route: 'nym', deadlineMs: 12_000 }, 12_000, undefined)
   })
 
   it('names no route for a direct origin, and passes on a call told not to follow an offchain lookup', async () => {
@@ -120,9 +120,9 @@ describe('verifierEthRpc', () => {
     const request = vi.fn(async () => ({ ok: true, result: null, answeredBy: { provider: 'helios', proven: true } }))
     const requests = createVerifierRequests({ startHost: () => {}, listeningGate: gate, supervisor: () => ({ request }) as unknown as HostSupervisor, choiceOf: () => ({}), profileOf: () => undefined, throughTunnel: () => false, generationOf: () => 0, noteKept: () => {} })
     await requests.verifierEthRpc('https://example.eth', 'eth_call', [{ to: '0xa1' }], 5_000, false)
-    expect(request).toHaveBeenCalledWith({ kind: 'eth-rpc', method: 'eth_call', params: [{ to: '0xa1' }], ccipRead: false }, 5_000, undefined)
+    expect(request).toHaveBeenCalledWith({ kind: 'eth-rpc', method: 'eth_call', params: [{ to: '0xa1' }], ccipRead: false, deadlineMs: 5_000 }, 5_000, undefined)
     await requests.verifierEthRpc('https://example.eth', 'eth_chainId', [], 5_000)
-    expect(request).toHaveBeenLastCalledWith({ kind: 'eth-rpc', method: 'eth_chainId', params: [] }, 5_000, undefined)
+    expect(request).toHaveBeenLastCalledWith({ kind: 'eth-rpc', method: 'eth_chainId', params: [], deadlineMs: 5_000 }, 5_000, undefined)
   })
 
   it('names the network of a test network\'s read, and leaves mainnet unnamed so its request is as it was', async () => {
@@ -132,9 +132,9 @@ describe('verifierEthRpc', () => {
     const request = vi.fn(async () => ({ ok: true, result: '0x1', answeredBy: { provider: 'helios', proven: true } }))
     const requests = createVerifierRequests({ startHost: () => {}, listeningGate: gate, supervisor: () => ({ request }) as unknown as HostSupervisor, choiceOf: () => ({}), profileOf: () => 'nym', throughTunnel: () => false, generationOf: () => 0, noteKept: () => {} })
     await requests.verifierEthRpc('https://example.eth', 'eth_chainId', [], 5_000, undefined, undefined, 'sepolia')
-    expect(request).toHaveBeenLastCalledWith({ kind: 'eth-rpc', method: 'eth_chainId', params: [], route: 'nym', network: 'sepolia' }, 5_000, undefined)
+    expect(request).toHaveBeenLastCalledWith({ kind: 'eth-rpc', method: 'eth_chainId', params: [], route: 'nym', network: 'sepolia', deadlineMs: 5_000 }, 5_000, undefined)
     await requests.verifierEthRpc('https://example.eth', 'eth_chainId', [], 5_000, undefined, undefined, 'mainnet')
-    expect(request).toHaveBeenLastCalledWith({ kind: 'eth-rpc', method: 'eth_chainId', params: [], route: 'nym' }, 5_000, undefined)
+    expect(request).toHaveBeenLastCalledWith({ kind: 'eth-rpc', method: 'eth_chainId', params: [], route: 'nym', deadlineMs: 5_000 }, 5_000, undefined)
   })
 })
 

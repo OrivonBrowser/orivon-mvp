@@ -13,17 +13,19 @@ import { tabChoiceCounts } from '../shell/tab-tunnel-facts.js'
 import { IS_TEST_BUILD, ingestBaseUrl, modeInputsFromEnv, testOverrides } from '../../telemetry/mode.js'
 import type { InternalDomain } from '../pages/internal-ipc.js'
 import { BUILD_COMMIT } from './build-commit.js'
-import { agentReading } from './agent-hook.js'
-import { appSocketReadings, buildDiagnostics, meteredReadings, reportedOwnServers, reportedSettings, siteAnswerCounts } from './diagnostics-facts.js'
+import { agentReading, refreshAgentReading } from './agent-hook.js'
+import { appSocketReadings, budgetChangeReadings, buildDiagnostics, meteredReadings, reportedOwnServers, reportedSettings, siteAnswerCounts } from './diagnostics-facts.js'
 import type { DiagnosticsFacts } from './diagnostics-facts.js'
 import { currentChannel, diagnostics } from './diagnostics-runner.js'
 import { readDumpBase64 } from './dump-files.js'
 import { integrationScoreReadings } from './integration-score-hook.js'
+import { logReadReading } from './log-read-hook.js'
 import { networkReadings } from './network-hook.js'
 import { modelReadings } from './model-hook.js'
 import { webFetchReading } from './web-fetch-hook.js'
 import { publishScanReading } from './publish-scan-hook.js'
 import { publishingReading } from './publishing-hook.js'
+import { swarmPublishingReading } from './swarm-publish-hook.js'
 import { swarmNodeReading } from './swarm-node-hook.js'
 import type { Post } from './report-channel.js'
 import { reportDomain } from './report-domain.js'
@@ -66,7 +68,17 @@ function readMetered (broker: SubsystemContext['broker']): ReturnType<typeof met
   }
 }
 
+function readBudgetChanges (broker: SubsystemContext['broker']): ReturnType<typeof budgetChangeReadings> {
+  if (broker === undefined) return []
+  try {
+    return budgetChangeReadings(broker.use.budgets.changes())
+  } catch {
+    return []
+  }
+}
+
 async function readFacts (services: ShellServices, ctx: SubsystemContext): Promise<DiagnosticsFacts> {
+  await refreshAgentReading()
   const gpuInfo = await app.getGPUInfo('basic').catch(() => undefined)
   const windows = services.windows.all().filter((window) => !window.window.isDestroyed())
   const processors = cpus()
@@ -104,9 +116,11 @@ async function readFacts (services: ShellServices, ctx: SubsystemContext): Promi
       extensions: (ctx.extensions?.list() ?? []).map(({ id, name, version, enabled }) => ({ id, name, version, enabled })),
       appSockets: readAppSockets(broker),
       metered: readMetered(broker),
+      budgetChanges: readBudgetChanges(broker),
       aiAgent: agentReading(),
       settings: reportedSettings((key) => services.settings.get(key)),
-      ownServers: reportedOwnServers((key) => services.settings.get(key))
+      ownServers: reportedOwnServers((key) => services.settings.get(key)),
+      logReads: logReadReading()
     },
     networks: networkReadings(),
     integrationScores: integrationScoreReadings(),
@@ -114,6 +128,7 @@ async function readFacts (services: ShellServices, ctx: SubsystemContext): Promi
     webFetch: webFetchReading(),
     publishScan: publishScanReading(),
     publishing: publishingReading(),
+    swarmPublishing: swarmPublishingReading(),
     swarmNode: swarmNodeReading(),
     crashes: diagnostics()?.crashes() ?? [],
     problems: diagnostics()?.problems() ?? []

@@ -2,6 +2,7 @@
 // types are a copy of the ones main sends (`src/main/integrations/page-rows.ts`): a page imports types, never values,
 // from main, so a change to one is made in both.
 import type { IntegrationType } from '../../../contracts/integrations.js'
+import type { BudgetRow } from '../../../main/standards/budget-rows.js'
 import type { Place } from './router.js'
 
 export type { IntegrationType }
@@ -214,8 +215,11 @@ export interface EntryDetail {
   readonly connection?: string
   readonly health: { readonly status: HealthStatus, readonly reason?: string, readonly since?: number }
   readonly canRestart: boolean
+  readonly canClearData?: boolean
   readonly grants: readonly DetailGrant[]
   readonly uses: readonly DetailUse[]
+  /** The metered groups the integration holds, with today's use; absent from an older answer. */
+  readonly budgets?: readonly BudgetRow[]
   readonly usedBy: ReadonlyArray<{ readonly site: string, readonly grantedAt: number }>
   readonly update: { readonly hash?: string, readonly installedAt: number }
   readonly privateWindows: { readonly settable: boolean, readonly allowed: boolean, readonly words: string }

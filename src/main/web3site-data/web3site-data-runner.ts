@@ -14,7 +14,8 @@ import { forgetServingFor, holdsFsGrant, isOriginServedFromCacheSync } from '../
 import { codeFactsOf, connectionsRefresherOf } from '../consent/code-grant-facts.js'
 import { isIntegrationHost } from '../integration-host/host-view.js'
 import { extensionsCarriedFrom } from '../integrations/carried-extensions.js'
-import { librariesOf, providedBy } from '../integrations/install-entry-points.js'
+import { installedFrom, librariesOf, providedBy } from '../integrations/install-entry-points.js'
+import { installedPublisher } from '../swarm-publish/installed.js'
 import { siteExtensionsOf } from '../install/site-extensions.js'
 import { formatOriginForDisplay } from '../consent/grant-prompt-origin.js'
 import { firstVisitNow } from '../app-setup/tab-setup-ref.js'
@@ -36,7 +37,7 @@ import { checkSiteStorage, exportSiteStorage, importSiteStorage, removeHostCooki
 import { isStorageDocument, storageDocumentOpen } from '../site-storage/storage-document.js'
 import { storageSessionFor } from '../site-storage/storage-session.js'
 import { addressesQuestion } from './address-steps.js'
-import { accountSpecificGrantsStep, browserStorageStep, confirmedGrantsStep, deleteSiteData, extensionsStep, loadChoicesStep, modelCallsStep, onTheFlyStep, permissionsStep } from './delete-site-data.js'
+import { accountSpecificGrantsStep, browserStorageStep, confirmedGrantsStep, deleteSiteData, extensionsStep, feedKeysStep, loadChoicesStep, modelCallsStep, onTheFlyStep, permissionsStep } from './delete-site-data.js'
 import { choicesStep, deleteStepsOf } from './delete-plan.js'
 import type { DeleteChoice, DeletePlan, DeleteRefusal, DeleteStep } from './delete-site-data.js'
 import { createExporter } from './export-site.js'
@@ -88,6 +89,13 @@ export function web3siteDataDomainFor (services: ShellServices, ctx: SubsystemCo
 
   // Asking never starts the node: a count is left out while it is not running.
   const addressesOf = async (origin: string): Promise<SiteDataStatus['lastingAddresses']> => await addressesQuestion({ isPrivate: services.isPrivate, principalsOf: (each) => lastingAddresses.principalsOf(each, installedPrincipalsOf(ctx.integrations, each)), count: lastingAddresses.count }, origin)
+  // The principals of the origin that may hold a feed key: the site's own, the ones that kept files, and the integrations installed from it.
+  const feedPrincipals = (origin: string): string[] => [...new Set([origin, ...principalsKeepingFor(origin), ...installedFrom(ctx.integrations?.entries() ?? [], origin).flatMap(({ principal }) => principal === undefined ? [] : [principal])])]
+  const feedsOf = async (origin: string): Promise<number> => {
+    const feeds = installedPublisher()?.feeds
+    if (feeds === undefined) return 0
+    return (await Promise.all(feedPrincipals(origin).map(async (principal) => await feeds.count(principal)))).reduce((sum, count) => sum + count, 0)
+  }
 
   // Whether a handler was serving the origin before the first step ended it: its partition then holds data the origin's pin does not name.
   const servedBefore = new Set<string>()
@@ -116,6 +124,7 @@ export function web3siteDataDomainFor (services: ShellServices, ctx: SubsystemCo
       offlineDownload: { name: 'offline download', run: async (origin) => { await firstVisitNow()?.forget(origin) } },
       offlineServing: { name: 'offline serving', run: async (origin) => { if (isOriginServedFromCacheSync(origin)) servedBefore.add(origin); await forgetServingFor(origin) } },
       permissions: permissionsStep(async (origin) => { await ctx.broker?.forgetOrigin(origin) }, permissionsFailed),
+      feedKeys: feedKeysStep({ principalsOf: feedPrincipals, drop: async (principal) => await installedPublisher()?.feeds.dropCaller(principal), chosen: choice.feedKeys === true }),
       sharedLibraries: { name: 'shared libraries', run: async (origin) => { await ctx.libraries?.forgetSite(origin, sparedCopies(ctx.integrations, origin, choice.integrations, libraries)) } },
       choices: choicesStep({
         schemes: services.schemeChoices,
@@ -223,7 +232,8 @@ export function web3siteDataDomainFor (services: ShellServices, ctx: SubsystemCo
       private: services.isPrivate,
       providedIntegrations: addedBy(origin).map(({ id, name, typeWords }) => ({ id, name, typeWords })),
       providedExtensions: carriedBy(origin).map(({ id, name }) => ({ id, name, typeWords: 'extension' })),
-      libraries: ctx.integrations === undefined ? [] : librariesOf(ctx.integrations, origin)
+      libraries: ctx.integrations === undefined ? [] : librariesOf(ctx.integrations, origin),
+      swarmFeeds: await feedsOf(origin)
     }),
     openFolder: async (origin) => {
       if (services.isPrivate) return { ok: false, reason: 'A private window deletes its files when it closes' }

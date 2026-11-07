@@ -2,6 +2,7 @@
 // site belongs in, their order, and the words a row, its tunnel and its stored files are told in.
 import { BUILTIN_ADDRESSES } from '../../../../protocols/builtin.js'
 import type { ThirdPartyTunnelView } from '../../../../main/permissions/site-info.js'
+import type { BudgetRow } from '../../../../main/standards/budget-rows.js'
 import { installedTunnelLabel } from '../../shared/tunnel-words.js'
 import { shortVersion } from '../../shared/version-words.js'
 
@@ -19,6 +20,8 @@ export interface SiteRow {
   readonly capabilityRows: ReadonlyArray<CapabilityRow>
   readonly pickedPathRows: ReadonlyArray<{ readonly pickId: string, readonly kind: string, readonly warning: boolean, readonly message: string }>
   readonly deviceRows: ReadonlyArray<{ readonly key: string, readonly label: string }>
+  /** The metered groups the site holds, each with today's use against its daily budget and a box to change it. Absent from an older answer. */
+  readonly budgets?: readonly BudgetRow[]
   /** The kinds of link the person chose this site to open (`magnet`), each shown with a switch that takes it back. */
   readonly linkSchemes: readonly string[]
   readonly storage: { readonly filesBytes: number, readonly codeBytes: number }
@@ -78,6 +81,8 @@ export interface SiteDataStatus {
    * out while the IPFS node is not running or cannot say. Absent from an older answer.
    */
   readonly lastingAddresses?: { readonly count?: number }
+  /** How many Swarm feeds the site publishes under: Delete lists their keys and keeps them unless the person ticks them. Absent from an older answer. */
+  readonly swarmFeeds?: number
 }
 
 /** A library the site added to the browser, as the Delete question names it. */
@@ -88,7 +93,19 @@ export interface LibraryItem {
 
 /** One row of the Delete question: an item the site added to the browser, which stays unless the person ticks it. */
 export interface DeleteItem extends ProvidedItem {
-  readonly kind: 'integration' | 'extension'
+  readonly kind: 'integration' | 'extension' | 'feeds'
+}
+
+/** The row of the Delete question for the keys of a site's Swarm feeds. */
+export const FEED_KEYS_ID = 'swarm-feed-keys'
+
+function feedKeysItem (feeds: number): DeleteItem {
+  return {
+    id: FEED_KEYS_ID,
+    kind: 'feeds',
+    name: feeds === 1 ? 'The key of its Swarm feed' : `The keys of its ${String(feeds)} Swarm feeds`,
+    typeWords: feeds === 1 ? 'its address stops being updated' : 'their addresses stop being updated'
+  }
 }
 
 /** What main answers to an export. */
@@ -260,11 +277,13 @@ export function dataBusyWords (busy: SiteDataStatus['busy']): string | undefined
   return busy === 'copying' ? 'Orivon is copying this site\'s data. Try again when it has finished.' : undefined
 }
 
-/** The integrations and extensions the site added to the browser, in the order the Delete question lists them. */
+/** The integrations and extensions the site added to the browser and the keys of its Swarm feeds, in the order the Delete question lists them. */
 export function deleteItems (status: SiteDataStatus | undefined): readonly DeleteItem[] {
+  const feeds = status?.swarmFeeds ?? 0
   return [
     ...(status?.providedIntegrations ?? []).map((item): DeleteItem => ({ ...item, kind: 'integration' })),
-    ...(status?.providedExtensions ?? []).map((item): DeleteItem => ({ ...item, kind: 'extension' }))
+    ...(status?.providedExtensions ?? []).map((item): DeleteItem => ({ ...item, kind: 'extension' })),
+    ...(feeds > 0 ? [feedKeysItem(feeds)] : [])
   ]
 }
 
@@ -276,7 +295,16 @@ export function hasDeleteQuestion (status: SiteDataStatus | undefined): boolean 
 /** The line over the rows of an armed Delete of a site that added something to the browser or made lasting IPFS addresses, or undefined when it did neither. */
 export function armedDeleteWords (site: Pick<SiteRow, 'display'>, status: SiteDataStatus | undefined): string | undefined {
   const addresses = status?.lastingAddresses !== undefined
-  if (deleteItems(status).length > 0) return `Press again to delete. The integrations and extensions ${domainOf(site)} added to your browser stay there unless you tick them${addresses ? ', and its lasting IPFS addresses go unless you untick them:' : ':'}`
+  const items = deleteItems(status)
+  const added = items.some((item) => item.kind !== 'feeds')
+  const feeds = items.some((item) => item.kind === 'feeds')
+  if (feeds) {
+    const lead = added
+      ? `Press again to delete. The integrations and extensions ${domainOf(site)} added to your browser, and the keys of its Swarm feeds, stay unless you tick them. Without a key nobody can update that address again`
+      : `Press again to delete. The keys of the Swarm feeds ${domainOf(site)} publishes under stay on this computer unless you tick them. Without a key nobody can update that address again`
+    return addresses ? `${lead}. Its lasting IPFS addresses go unless you untick them:` : `${lead}:`
+  }
+  if (added) return `Press again to delete. The integrations and extensions ${domainOf(site)} added to your browser stay there unless you tick them${addresses ? ', and its lasting IPFS addresses go unless you untick them:' : ':'}`
   const libraries = status?.libraries ?? []
   if (libraries.length === 0) return addresses ? `Press again to delete. ${domainOf(site)} made lasting IPFS addresses on this computer, which go with it unless you untick them:` : undefined
   return `Press again to delete. The libraries ${domainOf(site)} added to your browser go with it: ${libraries.map((library) => library.name).join(', ')}.${addresses ? ' Its lasting IPFS addresses go unless you untick them:' : ''}`
@@ -315,11 +343,12 @@ export function libraryWords (site: Pick<SiteRow, 'display'>, status: SiteDataSt
  * and the names of what goes: the items, and the libraries of the site when no integration of it stays (every one listed was ticked, or it listed
  * none), since a library goes with the last integration of its site. The lasting IPFS addresses go unless the person unticked them (`keepAddresses`).
  */
-export function removalOf (status: SiteDataStatus | undefined, ticked: ReadonlySet<string> | undefined, keepAddresses = false): { readonly integrations: string[], readonly extensions: string[], readonly libraries: string[], readonly addresses: boolean, readonly names: string[] } {
+export function removalOf (status: SiteDataStatus | undefined, ticked: ReadonlySet<string> | undefined, keepAddresses = false): { readonly integrations: string[], readonly extensions: string[], readonly libraries: string[], readonly addresses: boolean, readonly feedKeys: boolean, readonly names: string[] } {
   const items = deleteItems(status)
   const chosen = items.filter((item) => ticked?.has(item.id) === true)
   const integrations = chosen.filter((item) => item.kind === 'integration')
   const extensions = chosen.filter((item) => item.kind === 'extension')
+  const feedKeys = chosen.some((item) => item.kind === 'feeds')
   const libraries = librariesGo(status, ticked) ? status?.libraries ?? [] : []
   // The addresses are ticked unless the person unticked them: they are the person's, and the question only lists them when the site made some.
   const addresses = status?.lastingAddresses !== undefined && !keepAddresses
@@ -328,7 +357,8 @@ export function removalOf (status: SiteDataStatus | undefined, ticked: ReadonlyS
     extensions: extensions.map((item) => item.id),
     libraries: libraries.map((library) => library.id),
     addresses,
-    names: [...integrations.map((item) => item.name), ...libraries.map((library) => library.name), ...extensions.map((item) => item.name), ...(addresses ? ['its lasting IPFS addresses'] : [])]
+    feedKeys,
+    names: [...integrations.map((item) => item.name), ...libraries.map((library) => library.name), ...extensions.map((item) => item.name), ...(feedKeys ? ['the keys of its Swarm feeds'] : []), ...(addresses ? ['its lasting IPFS addresses'] : [])]
   }
 }
 
@@ -454,3 +484,9 @@ export function importFailureWords (reply: Extract<ImportReply, { ok: false }> |
     default: return 'Orivon could not import this. Try again.'
   }
 }
+
+/** The key a site's metered group is held under in the part: the site, the module's code and the group. */
+export const budgetKey = (origin: string, row: Pick<BudgetRow, 'code' | 'group'>): string => `${origin}|${row.code}|${row.group}`
+
+/** What the section says when a limit could not be set. */
+export const BUDGET_REFUSED = 'That limit could not be set. The site may no longer hold the permission, or the number is out of bounds.'

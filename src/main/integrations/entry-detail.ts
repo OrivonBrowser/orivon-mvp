@@ -13,6 +13,7 @@ import { onePerIntegration, servingRows } from '../../integrations/serving.js'
 import type { ServingFilter } from '../../integrations/serving.js'
 import { KEY_KIND_BY_TYPE, allowedInPrivateWindows } from '../../integrations/registry-model.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
+import type { BudgetRow, BudgetSettings } from '../standards/budget-rows.js'
 import { connectionLine } from '../standards/connection-levels.js'
 import type { ConnectionRating } from '../standards/connection-levels.js'
 import { BACKGROUND_EXECUTION, BACKGROUND_GRANT_ID, HID_GRANT_ID, hidAccessRow, integrationGrantRow } from '../../standards/risk-table.js'
@@ -51,10 +52,14 @@ export interface DetailFacts {
   readonly isCoreAnswered?: (code: string, group: string) => boolean
   /** What restarts a built-in node, by the id of its row. */
   readonly restarts: ReadonlyMap<string, () => Promise<void>>
+  /** What deletes the data a built-in that keeps data of its own holds, by the id of its row. */
+  readonly clears?: ReadonlyMap<string, () => Promise<void>>
   /** The names of the USB devices the person approved for an installed Account. */
   readonly approvedDevices?: (principal: Principal) => readonly string[]
   /** Whether an installed Account answered another key for an address it gave before. */
   readonly keyChanged?: (principal: Principal) => boolean
+  /** The metered groups an integration holds with today's use, and the change of a daily budget. Without it the page shows no limits. */
+  readonly budgets?: BudgetSettings
 }
 
 export interface DetailProvides {
@@ -127,8 +132,12 @@ export interface EntryDetail {
   readonly connection?: string
   readonly health: DetailHealth
   readonly canRestart: boolean
+  /** The row keeps data of its own that the person can delete without removing the row (a built-in has no remove). */
+  readonly canClearData?: true
   readonly grants: readonly DetailGrant[]
   readonly uses: readonly DetailUse[]
+  /** The metered groups the integration holds, each with today's use against its daily budget; empty for one that holds none. */
+  readonly budgets: readonly BudgetRow[]
   readonly usedBy: readonly DetailSite[]
   readonly update: { readonly hash?: string, readonly installedAt: number }
   readonly privateWindows: { readonly settable: boolean, readonly allowed: boolean, readonly words: string }
@@ -173,7 +182,7 @@ export function privateWindowsWords (entry: Pick<IntegrationEntry, 'builtIn' | '
   if (entry.type === 'payment') return PAYMENT_WORDS
   if (entry.type === 'extension') return EXTENSION_WORDS
   if (entry.id === VAULT_ENTRY_ID) return VAULT_WORDS
-  if (entry.builtIn) return `${entry.type === 'account' ? BUILT_IN_ACCOUNT : BUILT_IN_WORDS} ${LATER}`
+  if (entry.builtIn && entry.type !== 'ai-agent') return `${entry.type === 'account' ? BUILT_IN_ACCOUNT : BUILT_IN_WORDS} ${LATER}`
   return `${entry.type === 'account' ? `${COPY_WORDS} ${ACCOUNT_COPY}` : COPY_WORDS} ${LATER}`
 }
 
@@ -338,10 +347,12 @@ export function entryDetail (request: DetailRequest): EntryDetail | undefined {
     ...(codes.length === 0 ? {} : { connection: connectionLine(resolved.connection) }),
     health: healthOf(rows, facts),
     canRestart: facts.restarts.has(id) && rows.some((row) => row.state !== 'off'),
+    ...(facts.clears?.has(id) === true ? { canClearData: true as const } : {}),
     grants: grantsOf(first, grant, facts),
     uses: usesOf(first, all, grant, facts),
+    budgets: first.principal === undefined ? [] : facts.budgets?.rowsFor(first.principal) ?? [],
     usedBy: rows.every((row) => row.state === 'off') ? [] : sitesUsing(provided, facts.siteGrants()),
-    update: { ...(first.declarationHash === undefined ? {} : { hash: first.declarationHash }), installedAt: first.installedAt },
+    update: { ...(first.declarationHash === undefined || first.builtIn ? {} : { hash: first.declarationHash }), installedAt: first.installedAt },
     privateWindows: { settable: first.type !== 'payment' && first.type !== 'extension', allowed: allowedInPrivateWindows(first), words: first.widget === undefined ? privateWindowsWords(first) : WIDGET_PRIVATE },
     ...(revoked === undefined ? {} : { turnedOffByOrivon: revoked }),
     removable: !first.builtIn

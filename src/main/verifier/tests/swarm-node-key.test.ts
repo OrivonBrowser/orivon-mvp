@@ -66,6 +66,7 @@ describe('the password of the Swarm node\'s key, with a secret store behind the 
     writeFileSync(file, OLD)
     const vault: CredentialVault = {
       persistent: async () => true,
+      ids: () => [],
       has: () => false,
       get: async () => undefined,
       put: async () => false,
@@ -82,6 +83,7 @@ describe('the password of the Swarm node\'s key, with a secret store behind the 
     let put = 0
     const vault: CredentialVault = {
       persistent: async () => true,
+      ids: () => [],
       has: () => true,
       get: async () => undefined,
       put: async () => { put += 1; return true },
@@ -97,6 +99,7 @@ describe('the password of the Swarm node\'s key, with a secret store behind the 
   it('falls back to a password for this run when the vault throws', async () => {
     const vault: CredentialVault = {
       persistent: async () => { throw new Error('keyring locked') },
+      ids: () => [],
       has: () => false,
       get: async () => undefined,
       put: async () => false,
@@ -149,5 +152,40 @@ describe('the password of the Swarm node\'s key, with no secret store', () => {
 
   it('names its vault entry in the vault\'s own alphabet', () => {
     expect(KEY_PASSWORD_ID).toMatch(/^[a-z0-9][a-z0-9-]{0,63}$/)
+  })
+})
+
+describe('the node\'s wallet address, as its keystore names it', () => {
+  const writeKeystore = async (where: string, password: string): Promise<string> => {
+    const { addressOfKey, newSecretKey, sealKey } = await import('../../../protocols/swarm-node/node-key.js')
+    const key = newSecretKey()
+    mkdirSync(join(dataDir, where), { recursive: true })
+    writeFileSync(join(dataDir, where, 'swarm.key'), await sealKey(key, password))
+    return addressOfKey(key)
+  }
+
+  it('is none before a start has asked for the secret', async () => {
+    await writeKeystore('keys', 'x')
+    expect(sealWith().address()).toBeUndefined()
+  })
+
+  it('is the address in keys/ when the key is sealed by the secret store, and the one in session/ when it is not', async () => {
+    const kept = sealWith()
+    const sealed = await writeKeystore('keys', 'x')
+    await kept.secret()
+    expect(kept.address()).toBe(sealed)
+    const run = sealWith(SESSION_ONLY_STORAGE)
+    const fresh = await writeKeystore('session/keys', 'x')
+    await run.secret()
+    expect(run.address()).toBe(fresh)
+  })
+
+  it('is none when the keystore is missing or names no address', async () => {
+    const seal = sealWith()
+    await seal.secret()
+    expect(seal.address()).toBeUndefined()
+    mkdirSync(join(dataDir, 'keys'), { recursive: true })
+    writeFileSync(join(dataDir, 'keys', 'swarm.key'), JSON.stringify({ version: 3 }))
+    expect(seal.address()).toBeUndefined()
   })
 })

@@ -9,7 +9,7 @@ import type { IntegrationSteps } from '../integration-steps.js'
 const named = (name: string): DeleteStep => ({ name, run: () => {} })
 
 const INTEGRATION = ['dashboardHeld', 'keptFiles', 'walletConnections', 'integrations', 'released', 'removedConnections', 'removedFiles', 'addresses', 'keptDashboard'] as const
-const OTHERS = ['offlineDownload', 'offlineServing', 'permissions', 'sharedLibraries', 'choices', 'loadChoices', 'confirmedGrants', 'accountSpecific', 'onTheFly', 'modelCalls', 'extensions', 'browserStorage', 'files', 'list'] as const
+const OTHERS = ['offlineDownload', 'offlineServing', 'permissions', 'sharedLibraries', 'feedKeys', 'choices', 'loadChoices', 'confirmedGrants', 'accountSpecific', 'onTheFly', 'modelCalls', 'extensions', 'browserStorage', 'files', 'list'] as const
 
 function parts (): DeleteParts {
   const integration = Object.fromEntries(INTEGRATION.map((key) => [key, named(key)])) as unknown as IntegrationSteps
@@ -20,7 +20,7 @@ function parts (): DeleteParts {
 const ORDER = [
   'dashboardHeld',
   'offlineDownload', 'offlineServing', 'permissions', 'sharedLibraries',
-  'keptFiles',
+  'keptFiles', 'feedKeys',
   'choices', 'loadChoices', 'confirmedGrants',
   'walletConnections',
   'accountSpecific', 'onTheFly',
@@ -58,6 +58,11 @@ describe('the steps of a Delete', () => {
     expect(names.indexOf('addresses')).toBeGreaterThan(names.indexOf('integrations'))
     expect(names.indexOf('addresses')).toBeGreaterThan(names.indexOf('keptFiles'))
     expect(names.indexOf('addresses')).toBeLessThan(names.indexOf('browserStorage'))
+  })
+
+  it('forget the feed keys after the permissions: a site that cannot publish any more is not left with a key to sign with', () => {
+    const names = deleteStepsOf(parts()).map((step) => step.name)
+    expect(names.indexOf('feedKeys')).toBeGreaterThan(names.indexOf('permissions'))
   })
 
   it('end the integrations before the browser storage they ran over', () => {

@@ -29,7 +29,9 @@ glue lowers through JSPI.
 - **Main treats the process as hostile.** It serves nine named functions, at most eight calls at a time, a function name
   and an argument list of bounded size, and stops every call when the process goes.
 - **`eth_getLogs` is bounded by the node.** The code refuses a range over 1024 blocks and the host refuses it in words
-  that name the range, so the node narrows its own window; nothing is split.
+  that name the range, so the node narrows its own window; the node's requests are not split. The browser checks a window
+  of more than sixteen blocks in pieces and refuses with `limit` one it cannot check in the call's time, which the node
+  reads as a window too wide.
 
 ## Context
 

@@ -8,6 +8,7 @@ import { gluePathOf } from '../../integrations/component-files.js'
 import { describeDeclaredLeg, readDeclaredLegs } from '../../payments/declared-legs.js'
 import { keysOf } from '../../integrations/registry-model.js'
 import { isReservedNamespace } from '../../integrations/reserved.js'
+import { isReservedOrigin } from '../../integrations/reserved-origin.js'
 import { subjectOfDeclaration } from '../../integrations/revocations.js'
 import type { RevocationSubject } from '../../integrations/revocations.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
@@ -119,7 +120,7 @@ function pageContentRefusal (declaration: Integration): Refusal | null {
 
 function checksOf (declaration: Integration, context: DeclarationContext, uses: readonly PlannedUse[]): readonly Refusal[] {
   const { origin, entries, standards, alongside = [] } = context
-  if (integrationPrincipal(origin, declaration.id) === null) return [unsafeOrigin(origin)]
+  if (integrationPrincipal(origin, declaration.id) === null || isReservedOrigin(origin)) return [unsafeOrigin(origin)]
   const turnedOff = context.revocationFor(subjectOfDeclaration(declaration, origin, declarationHashOf(declaration)))
   if (turnedOff !== undefined) return [revoked(turnedOff)]
   const gate = context.skipRunnableGate === true ? null : runnableRefusal(declaration)
@@ -258,7 +259,7 @@ function routeWords (legs: readonly string[]): readonly string[] {
   return read.ok ? read.legs.map(describeDeclaredLeg) : []
 }
 
-function grantsOf (declaration: Integration, standards: StandardsRead): readonly PlannedGrant[] {
+export function grantsOf (declaration: Integration, standards: StandardsRead): readonly PlannedGrant[] {
   // A library has no grants of its own: it runs with its caller's.
   if (declaration.type === 'library') return []
   const own = declaration.type === 'payment' ? paymentRoutesRow(routeWords(declaration.legs)) : integrationGrantRow(declaration.type)

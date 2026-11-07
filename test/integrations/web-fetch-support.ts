@@ -2,6 +2,7 @@
 // request that reaches them (the host asked for, the path and all the headers); a launch of the shell over the site of
 // test/apps/integrations/page-reader/ with its standard and its page installed; and the integration's read of a page as a spec sees it.
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { createServer as createProxyServer } from 'node:http'
 import { createServer } from 'node:https'
 import type { IncomingHttpHeaders, IncomingMessage, Server, ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -27,13 +28,19 @@ export { FETCH_CODE, READ_CODE }
 export const ORIGIN = `https://${READER_SITE}`
 export const READER = integrationPrincipal(ORIGIN, 'reader') ?? ''
 export const READER_NAME = 'Page reader'
-/** The names the fixture server answers to. A, B and C are fixture websites; INSIDE is a name the browser maps to this computer that the spec does not name a fixture, so the address check sees where it leads. */
+/**
+ * The names the fixture server answers to. A, B and C are fixture websites; INSIDE is a name the browser maps to this computer that the spec does not name a
+ * fixture, so the address check sees where it leads; REBIND is a name the address check is told is public and the browser maps to this computer, as a name
+ * whose answer changed after the check would be: the connection is the one that shows where it leads.
+ */
 export const HOST_A = 'pages-a.test'
 export const HOST_B = 'pages-b.test'
 export const HOST_C = 'pages-c.test'
 export const HOST_INSIDE = 'inside.test'
+export const HOST_REBIND = 'rebind.test'
 const FIXTURE_HOSTS = [HOST_A, HOST_B, HOST_C]
-const MAPPED_HOSTS = [...FIXTURE_HOSTS, HOST_INSIDE]
+const MAPPED_HOSTS = [...FIXTURE_HOSTS, HOST_INSIDE, HOST_REBIND]
+export const LEAKED_WORDS = 'secret from the local service'
 
 /** What the fixture server was asked: the name in the `Host` header (without the port), the path, and all the headers. */
 export interface Hit {
@@ -42,9 +49,17 @@ export interface Hit {
   readonly headers: IncomingHttpHeaders
 }
 
+/** The endless page of `/leak`: how many answers were begun, how many of them the browser ended, and how much was written to them. */
+export interface Leak {
+  served: number
+  closed: number
+  bytes: number
+}
+
 export interface PageServer {
   readonly port: number
   readonly hits: Hit[]
+  readonly leak: Leak
   /** `https://<host>:<port><path>`. */
   url: (host: string, path: string) => string
   close: () => Promise<void>
@@ -61,6 +76,7 @@ export async function startPageServer (): Promise<PageServer> {
   const tls = selfSigned(dir, MAPPED_HOSTS)
   rmSync(dir, { recursive: true, force: true })
   const hits: Hit[] = []
+  const leak: Leak = { served: 0, closed: 0, bytes: 0 }
   let port = 0
   const handler = (req: IncomingMessage, res: ServerResponse): void => {
     const host = (req.headers.host ?? '').replace(/:\d+$/, '')
@@ -76,6 +92,21 @@ export async function startPageServer (): Promise<PageServer> {
       case '/to-loopback': send(302, 'text/plain', 'moved', { location: `https://127.0.0.1:${String(port)}/secret` }); return
       case '/secret': send(200, 'text/plain', 'the secret behind the loopback address'); return
       case '/big': send(200, 'text/plain; charset=utf-8', Buffer.alloc(BIG_BYTES, 'z')); return
+      case '/leak': {
+        res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' })
+        leak.served += 1
+        const chunk = Buffer.alloc(16 * 1024, `${LEAKED_WORDS} `)
+        let open = true
+        const pump = (): void => {
+          while (open) {
+            leak.bytes += chunk.length
+            if (!res.write(chunk)) { res.once('drain', pump); return }
+          }
+        }
+        res.on('close', () => { open = false; leak.closed += 1 })
+        pump()
+        return
+      }
       case '/image': send(200, 'image/png', new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10])); return
       default: send(404, 'text/plain', 'not here')
     }
@@ -87,10 +118,47 @@ export async function startPageServer (): Promise<PageServer> {
   return {
     port,
     hits,
+    leak,
     spki: tls.spki,
     url: (host, path) => `https://${host}:${String(port)}${path}`,
     close: async () => { await new Promise<void>((resolve) => { server.close(() => { resolve() }); server.closeAllConnections() }) }
   }
+}
+
+/** A proxy on this computer that refuses everything and writes down what it was asked for: the target of a `CONNECT`, which is how an https page is asked for, or the address of a plain request. */
+export interface ProxyFixture {
+  readonly port: number
+  readonly seen: string[]
+  close: () => Promise<void>
+}
+
+export async function startProxy (): Promise<ProxyFixture> {
+  const seen: string[] = []
+  const server = createProxyServer((req, res) => { seen.push(req.url ?? ''); res.writeHead(502).end() })
+  server.on('connect', (req, socket) => { seen.push(req.url ?? ''); socket.end('HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\n\r\n') })
+  await new Promise<void>((resolve) => { server.listen(0, '127.0.0.1', resolve) })
+  return {
+    port: (server.address() as AddressInfo).port,
+    seen,
+    close: async () => { await new Promise<void>((resolve) => { server.close(() => { resolve() }); server.closeAllConnections() }) }
+  }
+}
+
+/** Points the default session at the proxy on `port` for every address, or back at none; resolves with the proxy the session then has for `url`. */
+export async function pointSessionAt (app: ElectronApplication, port: number | undefined, url: string): Promise<string> {
+  return await app.evaluate(async ({ session }, [proxyPort, address]) => {
+    await session.defaultSession.setProxy(proxyPort === undefined ? { mode: 'direct' } : { mode: 'fixed_servers', proxyRules: `http://127.0.0.1:${String(proxyPort)}` })
+    return await session.defaultSession.resolveProxy(address as string)
+  }, [port, url] as const)
+}
+
+/** Opens or closes the road through a proxy on this computer, as the constant that opens it does. */
+export async function openProxyRoad (app: ElectronApplication, open: boolean): Promise<void> {
+  await app.evaluate((_electron, state) => {
+    const hook = (globalThis as unknown as { __orivonDevWebFetch?: { openProxyRoad: (open: boolean) => void } }).__orivonDevWebFetch
+    if (hook === undefined) throw new Error('the page reader seam is not in this build (npm run test:e2e builds with ORIVON_ENABLE_DEV_GRANT=1)')
+    hook.openProxyRoad(state)
+  }, open)
 }
 
 /** What the integration reported of one read: the answer of `fetchText`, or the code of the error that ended the call. */
@@ -139,11 +207,11 @@ export async function launchReader (): Promise<ReaderRun> {
     if (standard.outcome !== 'installed' || reader.outcome !== 'installed') throw new Error(`the site was not installed: ${JSON.stringify([standard, reader])}`)
     const started = await seam<{ ok: boolean, reason?: string, detail?: string }>(app, 'start', READER)
     if (!started.ok) throw new Error(`the host of the reader did not start: ${JSON.stringify(started)}`)
-    await app.evaluate((_electron, [names, port]) => {
-      const hook = (globalThis as unknown as { __orivonDevWebFetch?: { fixtures: (names: string[], ports: string[]) => void } }).__orivonDevWebFetch
+    await app.evaluate((_electron, [names, port, rebinding]) => {
+      const hook = (globalThis as unknown as { __orivonDevWebFetch?: { fixtures: (names: string[], ports: string[], rebinding: string[]) => void } }).__orivonDevWebFetch
       if (hook === undefined) throw new Error('the page reader seam is not in this build (npm run test:e2e builds with ORIVON_ENABLE_DEV_GRANT=1)')
-      hook.fixtures(names as string[], [port as string])
-    }, [FIXTURE_HOSTS, String(pages.port)] as const)
+      hook.fixtures(names as string[], [port as string], [...(rebinding as readonly string[])])
+    }, [FIXTURE_HOSTS, String(pages.port), [HOST_REBIND]] as const)
     const chrome = findChrome(app)
     const consumer = await openSite(app, chrome, 'page-consumer', [{ code: READ_CODE, groups: ['read'] }])
     return running(app, chrome, rig, pages, consumer)

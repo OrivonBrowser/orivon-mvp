@@ -234,6 +234,7 @@ function isEthRpcReply (value: unknown): value is EthRpcReply {
   const by = value['answeredBy']
   if ((by['provider'] !== 'helios' && by['provider'] !== 'fixture') || typeof by['proven'] !== 'boolean' || (by['block'] !== undefined && !isCount(by['block']))) return false
   if (by['network'] !== undefined && by['network'] !== 'gnosis' && !ETH_TEST_NETWORKS.includes(by['network'] as never)) return false
+  if (by['pieces'] !== undefined && !isCount(by['pieces'])) return false
   const lookup = value['offchainLookup']
   if (lookup !== undefined && (typeof lookup !== 'string' || lookup.length > MAX_REVERT_HEX || !HEX_DATA.test(lookup))) return false
   return isBoundedJson(value['result'], { nodes: 0 })

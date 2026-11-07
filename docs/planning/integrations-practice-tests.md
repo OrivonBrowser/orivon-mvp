@@ -5399,14 +5399,14 @@ PT-S11-31c-6  A website opened in a tunnel's profile is told in words that Gnosi
 ````
 
 ````
-PT-S11-31c-7  A page's log query over a window that holds blob transactions is answered and proven, and a window over a busy token is cut at the call's deadline rather than hanging
+PT-S11-31c-7  A page's log query over a window that holds blob transactions is answered and proven, and a window over a busy token is refused in words rather than left to hang
   Added:     2026-11-06, S11-31c, branch wip/int-S11-31c
-  Check:     That getLogs of GNOSIS_NET_0_1 over the last 40 blocks of the wrapped xDAI token and over 1024 blocks of the postage stamp contract answers a list whose every log is in a proven receipt, although some of those blocks hold blob transactions, and that the same query over 1024 blocks of the wrapped xDAI token (a transfer in nearly every block) answers a timeout in words, with the page and the browser still working
+  Check:     That getLogs of GNOSIS_NET_0_1 over the last 40 blocks of the wrapped xDAI token and over 1024 blocks of the postage stamp contract answers a list whose every log is in a proven receipt, although some of those blocks hold blob transactions, and that the same query over 1024 blocks of the wrapped xDAI token (a transfer in nearly every block) is rejected with words that ask for a smaller range of blocks, with the page and the browser still working
   Why here:  The unit tests check the receipt rules on constructed blocks. Only the live chain shows the receipts its servers send (a blob gas price of 1 gwei, a blob gas used of 0 on a plain transaction) being accepted, and how long a window of 1024 blocks really takes to prove
   Setup:     The setup of PT-S11-31c-1 on a Windows and a macOS computer, and a page with a button for each of the three queries that logs the count of logs, the time it took and the code of a failure
   Steps:     1. Press the first button (the last 40 blocks of 0xe91d153e0b41518a2ce8dd3d7944fa863463a97d, topic 0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef). 2. Press the second (1024 blocks of 0x45a1502382541Cd610CC9068e88727426b696293, no topic). 3. Press the third (1024 blocks of the first address, the same topic). 4. Press the first button again
-  Expected:  Step 1: a list of logs in about 3 seconds. Step 2: a list in about 3 seconds. Step 3: a timeout after the call's 30 seconds, the Settings row still following the chain. Step 4: the list as in step 1
-  Failure:   An unavailable at step 1 or 2 naming a receipt: a rule of the receipt check refuses what the servers send, and the report holds the reason. A page or a browser that does not answer after step 3: the work of the abandoned window is not stopped
+  Expected:  Step 1: a list of logs in about 3 seconds. Step 2: a list in about 3 seconds. Step 3: a failure with the code limit and a message that ends "ask a smaller range of blocks", within a few seconds, and the Settings row still following the chain. Step 4: the list as in step 1
+  Failure:   An unavailable at step 1 or 2 naming a receipt: a rule of the receipt check refuses what the servers send, and the report holds the reason. A page or a browser that does not answer after step 3: the work of the refused window is still running
   Evidence:  The page's log with the counts and the times, on each system
   Status:    open
 ````
@@ -5954,7 +5954,7 @@ PT-S11-13-3  A name that leads to a real home or office network is refused on ev
   Setup:     A test build of this branch on Windows, macOS and Linux, each on a home or office network with a device that answers on its web port (a router or a printer); a name of a domain the tester controls whose record points at that device's address; Secure DNS on once and off once; the page-reader integration installed; the website of the tester's own, over https, that redirects to the device's address
   Steps:     1. Read the device by its address, by its network name and by the tester's own name that points at it, answering Allow where a question appears. 2. Read the tester's own public website, then the address of its redirect to the device. 3. Read http://localhost:8080/ and https://[::1]/ . 4. Watch the device's own access log for every step. 5. With the whole browser on a tunnel, repeat step 1 with the tester's own name
   Expected:  Steps 1 to 3: every read ends invalid or unavailable, never with a page, and the device's log shows no request from this computer. Step 5: the read is made through the tunnel, the name resolved at its far end; if the far end sends it inside the tunnel's network, that network and no other is the one reached, and this computer's network is not
-  Failure:   A page of the device, or a request in the device's log: an address that passes the check where it should not, or a name whose resolver answers differently between the check and the connection (the window this build leaves open; write down what was seen)
+  Failure:   A page of the device, or a request in the device's log: an address that passes the check where it should not, or a page from a name whose resolver answers differently between the check and the connection (PT-S11-13-5 is the case made on purpose)
   Evidence:  The answer of each read and the device's access log, on each system and each Secure DNS setting
   Status:    open
 
@@ -5967,6 +5967,17 @@ PT-S11-13-4  A page built to be hard to read as text finishes in a short time an
   Expected:  Step 2: each read ends within about ten seconds with a text or an empty one (the page of 50,000 nested elements answers what comes before the 257th level, which no page a person reads reaches, and not what is under it), the browser never stops answering the keys for more than a moment, and the tab switches follow. Step 3: the sentences hidden by the attribute and by inline display none are absent; the others are present, since the text reader does not run the page's styles, and that is written in the result for the owner. Step 4: no override character in the text
   Failure:   A window that stops answering during a read: the work of the reader needs to leave the main process. A sentence hidden by an attribute that is in the text: the reader's hidden-element rules miss a case
   Evidence:  The time of each read, a note of any stall of the interface, and the text of step 3 and 4
+  Status:    open
+
+PT-S11-13-5  A name whose answer changes between the check and the connection reaches a real device and its answer is not read, on every system
+  Added:     2026-11-06, S11-13, branch wip/int-S11-13
+  Check:     That a name that resolves to a public address for the check and to the address of a device on the network for the connection gives the integration no word of what the device answered, and that a read that goes through a system proxy on a public host or a tunnel is neither refused for the proxy's address nor let through for it (a proxy on this computer or a local network is PT-S11-13b-1)
+  Why here:  The e2e maps a fixture name to this computer, which is what the check is told is public and the connection finds is not. Only a real resolver with a record that changes, a real device and a real proxy show that the address each system's network stack reports for a response is the device's, in the spelling it reports it, and that Secure DNS and a proxy configuration change nothing about it
+  Setup:     A test build of this branch on Windows, macOS and Linux, each on a network with a device that answers on its web port (a router or a printer) and writes down every request; a name of a domain the tester controls served by a resolver the tester runs, with a record that alternates between a public address that serves a page over https and the device's address, with a lifetime of zero; Secure DNS off once and on once; once with the system's proxy on a PAC file that names a proxy on a public host; once with the whole browser on a tunnel; the page-reader integration installed
+  Steps:     1. Read the tester's name until it has answered both ways, answering Allow when asked. 2. Read the page of the public address by its name alone, many times, and note whether any read is refused. 3. With the system's proxy on, read the same name. 4. With the whole browser on the tunnel, read the same name. 5. Open orivon://report and read the line for the website
+  Expected:  Step 1: a read that connects to the device ends unavailable with no text, and the device's log may show the request itself and never an answer read; a read that connects to the public address answers the page. Step 2: no read of the public address is refused. Steps 3 and 4: a read is answered or refused as the proxy or the tunnel decides, never refused for the address of the proxy or the front, and never answers a page of the device. Step 5: the reads that connected to the device are counted as connected-inside, and no address is in the report
+  Failure:   A page of the device in an answer: the address of a response is not what the network stack connected to on that system. A read of the public address refused: the report of the address is missing or in a spelling this build does not read (write down the address the system gave). A read through a proxy on a public host refused for the proxy's address: the check does not know the request went through it
+  Evidence:  The answer of each read, the device's log, the line of orivon://report, and the address each system reported, from a build that writes it down
   Status:    open
 ````
 ### S11-26a A metered group's grant carries a daily budget the browser counts and enforces, and the count survives a restart and ends at local midnight
@@ -6297,7 +6308,7 @@ PT-S11-31d-1  The Gnosis light client's WebAssembly build loads on Windows and m
   Why here:  The live spec is opt-in and reaches the public Gnosis servers; node scripts/ci/cross-os.mjs runs the shell's smoke and screenshots on GitHub's runners and loads neither the build nor the chain. Only a Windows computer and a Mac show whether the WebAssembly compiles there, whether the connection to the servers works behind that system's network stack, and how long each call takes on slower disks and an antivirus
   Setup:     A Windows computer and a Mac on an ordinary home connection, this repository's checkout and its dependencies installed as docs/development/setup.md says. The three files of the pinned build in resources/gnosis-light-client (node scripts/fetch-local-nodes.mjs once the release pins them, otherwise the folder holding them named in ORIVON_GNOSIS_LIGHT_CLIENT_DIR). Then node scripts/build-e2e.mjs
   Steps:     1. Run the live spec: on macOS ORIVON_LIVE_ETH=1 ORIVON_REQUIRE_GNOSIS_BUILD=1 node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/web3/e2e-gnosis-net-live.test.ts; on Windows the same in PowerShell with $env:ORIVON_LIVE_ETH='1'; $env:ORIVON_REQUIRE_GNOSIS_BUILD='1' first. 2. Keep the lines that begin with [live]. 3. Open Settings, Web3, and read the row for Gnosis Chain. 4. Run the spec again ten minutes later, so a fresh checkpoint is fetched
-  Expected:  Three tests pass. The first read, which starts the client, answers within 90 seconds (on Linux it takes 4 seconds). A balance, a count, a code and a call each answer within 2 seconds (Linux: 60 to 350 ms). The logs of 41 blocks of WXDAI answer within 15 seconds (Linux: 2 to 4 seconds), the receipt within 3 seconds (Linux: 250 ms), the refused send within 3 seconds with the code invalid (Linux: 190 ms). The query over 1024 blocks of the quiet contract answers within 20 seconds (Linux: 3 to 6 seconds); the one over 1024 blocks of WXDAI is expected to hit the 30 second deadline as it does on Linux. Settings shows the client as synced, then off after ten idle minutes
+  Expected:  Three tests pass. The first read, which starts the client, answers within 90 seconds (on Linux it takes 4 seconds). A balance, a count, a code and a call each answer within 2 seconds (Linux: 60 to 350 ms). The logs of 41 blocks of WXDAI answer within 15 seconds (Linux: 2 to 4 seconds), the receipt within 3 seconds (Linux: 250 ms), the refused send within 3 seconds with the code invalid (Linux: 190 ms). The query over 1024 blocks of the quiet contract answers within 20 seconds (Linux: 3 to 6 seconds); the one over 1024 blocks of WXDAI is refused with the code limit and words that ask for a smaller range of blocks, within 3 seconds (Linux: 1.3 seconds), and the one over 64 blocks of WXDAI answers with its logs within 15 seconds (Linux: 4 seconds). Settings shows the client as synced, then off after ten idle minutes
   Failure:   A message that a file of the build is missing, or whose hash is not the pinned one: the build in the folder is not the pinned one. A WebAssembly compile or instantiate error in the log: the build does not load on that system. A first read answered unavailable with "no recent Gnosis Chain checkpoint could be fetched": the servers are not reachable from that network, which is not a defect of the build; say which network. Times several times the Linux ones with every call passing: the system is slow with the build, and the deadlines of the module need a look
   Evidence:  The [live] lines and the pass or fail of the three tests on each system, the row of Settings, and the main process log lines about the Gnosis light client
   Status:    open
@@ -6729,4 +6740,372 @@ PT-S11-19c-10  The scan's answer for a folder is asked again after a Delete of t
   Failure:   No sheet at step 4 or 6: an answer given before a Delete or a clear was honoured for bytes the person has not seen since. A sheet at step 2: the answer is not kept at all, which makes the check unusable
   Evidence:  The sheet at each step and the report's counts, on one system
   Status:    open; not yet run
+````
+### S11-21d The Swarm node's wallet is shown, storage is bought only on the person's yes, and the browser lets through that purchase's two transactions and nothing else: the real node, the real chain and real xBZZ
+
+````
+PT-S11-21d-1  A purchase of storage with real funds passes the gate with its approval and its creation, the batch becomes usable about a minute later, and nothing else the node sends is let through
+  Added:     2026-11-07, S11-21d, branch wip/int-S11-21d
+  Check:     That the real Swarm node, with a wallet the person funded, buys a batch after the browser's question is answered Buy storage; that the gate counts exactly two broadcasts as passed (the approval and the creation) and refuses none of them; that the sheet counts down the minute the network needs and then lists the batch as ready to upload to, with the room and the days it holds; and that the report counts one bought purchase and the batch as usable, without an address, an amount or a batch id
+  Why here:  The end-to-end test uses a stand-in for the node's API and signs the node's transactions with a key it holds. Only the real node shows that the transactions it builds for /v0/storage/buy are the ones the gate reads (same selectors, same amounts, a gas limit and price under the ceiling, chain 100), and that the real postage contract accepts the batch
+  Setup:     A test build of this branch (node scripts/build-e2e.mjs) on Linux, then on Windows and macOS through node scripts/ci/cross-os.mjs or by hand; the Swarm node build of resources/swarm-node with the storage routes; a profile with the Gnosis light client on and a checkpoint; the wallet funded by the person's ordinary send with 0.05 xDAI and 0.5 xBZZ (this spends real money: read the price the sheet shows for the size chosen in step 2 and fund no more than twice that)
+  Steps:     1. Open Settings, Swarm storage, and note the address under Wallet; press Check the balance and read the two balances. 2. Choose a medium site (about 41 MB) for 30 days and press Get a price; read the cost and the fees. 3. Press Buy, read the question (size, time, cost, the wallet it is paid from, the sentence that it cannot be refunded) and press Cancel; confirm no coin moved on a Gnosis explorer. 4. Press Buy again and press Buy storage; watch the sheet. 5. Open orivon://report in the same window, press the preview and read the swarmNode block. 6. On the explorer, open the wallet's transactions and the postage stamp contract's events for the batch
+  Expected:  Step 1: the address is the node's (the one /addresses on the node's port prints as ethereum) and the balances are what the explorer shows. Step 2: a cost in xBZZ that is the node's price for the days and size, with fees of up to about 0.015 xDAI. Step 3: no transaction. Step 4: a countdown of about 70 seconds from the node's answer, then Ready to upload to., with a size and 30 days left; the wallet's balances fall by the cost and a few cents of xDAI. Step 5: broadcasts.allowed is 2 and every refused count is 0, storage.purchases.bought is 1 and declined is 1, batch is usable, and no address, amount or batch id is in the text. Step 6: two transactions from the wallet, an approve of the postage contract and a createBatch, both succeeded
+  Failure:   A refusal counted in step 5: the node built a transaction the gate reads differently from the contract (read the reason, and the transaction on the explorer, against the gate's table in src/protocols/swarm-node/README.md). A purchase that ends failed with the money gone: the batch was bought but the node did not report it (read /stamps on the node's port). A countdown that never ends on a usable batch: the node lists the batch as not yet propagated (read its stamps list). A third transaction on the explorer: something sent past the gate
+  Evidence:  The sheet's screenshots for steps 1, 2, 3, 4 (during and after) and the report's swarmNode block, the two transaction hashes, and the wallet's balances before and after
+  Status:    open
+````
+
+````
+PT-S11-21d-2  The wallet is funded by the person's ordinary send flow and the sheet shows the new balance read through the browser's light client, on every system
+  Added:     2026-11-07, S11-21d, branch wip/int-S11-21d
+  Check:     That an address copied from the sheet is a valid recipient of the person's own wallet send flow (xDAI and xBZZ), that the balances the sheet shows after Check the balance are what the chain holds, and that a wallet with nothing in it says what it lacks and offers no Buy
+  Why here:  The end-to-end test reads balances from a stand-in chain. Only the real light client against the real chain shows that a balance read through GNOSIS_NET_0_1 (eth_getBalance, and eth_call of balanceOf on the token) agrees with the explorer, and only the person's real wallet shows that the address can be pasted into the send flow
+  Setup:     A build of this branch, run from source, with the Gnosis light client on; a second wallet of the person's with a little xDAI and xBZZ on Gnosis Chain
+  Steps:     1. Open Settings, Swarm storage; read the empty wallet and the sentence under Get a price. 2. Copy the address under Wallet and send 0.02 xDAI to it from the other wallet; press Check the balance until it changes. 3. Send 0.1 xBZZ the same way and press Check the balance. 4. Get a price for the small site size for 7 days and read the sentence about what the wallet needs
+  Expected:  Step 1: 0 xDAI for fees, and 0 xBZZ for storage, and a sentence that the wallet needs xDAI for fees and xBZZ for storage; Buy is greyed. Step 2: the xDAI figure becomes 0.02 within a few blocks of the transaction (about 5 seconds each). Step 3: the xBZZ figure becomes 0.1. Step 4: the price is shown, and Buy is greyed or offered according to whether 0.1 xBZZ covers the cost
+  Failure:   A balance that stays 0 after the explorer shows the coins: the light client has no answer (read the Gnosis row in Settings, Web3). A balance that differs from the explorer: a read of the wrong token or the wrong address. An address that the send flow rejects: the sheet shows it in a form the wallet does not accept
+  Evidence:  The sheet's screenshots after each step and the explorer's page for the address
+  Status:    open
+````
+
+````
+PT-S11-21d-3  An upload to a purchased batch is measured for the size at which the node's peers stop taking chunks, and Swarm-Pin is checked against that batch
+  Added:     2026-11-07, S11-21d, branch wip/int-S11-21d
+  Check:     At what size an upload through the node, with a batch of depth 22 and no chequebook, stalls (the peers' credit for the node runs out), whether it comes back after a pause, and whether the sentence in Swarm storage ("tens of megabytes at once and more may stall until the credit comes back") is the right one; and that a Swarm-Pin header on an upload does not write to a disk cache, with the batch from PT-S11-21d-1
+  Why here:  The estimate in src/protocols/swarm-node/README.md (about 1,800 chunks at once, about 500 a second after) is read from the node's constants; a measurement needs real peers, a funded wallet and a purchased batch, none of which a test has. The package that publishes sites needs the measured figure to choose between a small chunked upload and a chequebook
+  Setup:     The batch of PT-S11-21d-1 bought at depth 22 (about 8.5 GiB of room: read its price in the sheet first, and use the large size, depth 20 and about 1 GiB of room, if that costs more than the person means to spend); files of 10, 50, 100 and 200 MB of random bytes; the node's loopback port from Settings, Web3
+  Steps:     1. POST each file to the node's /bzz on its port with the header swarm-postage-batch-id set to the batch, from Orivon's own shell (a script run by node scripts/run-headless.mjs that calls the node's port), noting the time the request takes, the node's peers (GET /peers) every ten seconds and any error. 2. For the first file that does not finish within ten minutes, leave the node idle for two minutes and repeat the upload. 3. Repeat one upload with swarm-pin: true and list the node's data directory before and after. 4. Read the report's swarmNode block
+  Expected:  Step 1: the 10 MB upload finishes in under a minute; the figure at which the time stops growing in step with the size (the stall) is written down in MB and chunks. Step 2: a second upload resumes after the pause at the same rate as the first minutes of the first. Step 3: the data directory does not grow by the file's size and no chunk database appears. Step 4: the counts hold no address, amount or batch
+  Failure:   An upload that fails with a payment error rather than slowing down: the node disconnects its peers at the limit and the sheet's sentence is too gentle. An upload that stalls below 10 MB: a chequebook or a smaller chunking is needed for the sites the next package publishes. A chunk database growing: Swarm-Pin is not a no-op without the disk cache
+  Evidence:  The script, its printed times, the peer counts and the directory listings
+  Status:    open
+````
+### S11-10b The AI agent that comes with the browser: its files, its first run, its panel and its conversations
+
+````
+PT-S11-10b-1  The first question of the browser's own AI agent reads plainly, and the agent does nothing before the answer, on Windows and macOS
+  Added:     2026-11-06, S11-10b, branch wip/int-S11-10b
+  Check:     That the first time the panel of the agent that comes with the browser opens, the question names the agent, says it has no network of its own and can use nothing until something is allowed, lists the AI model it asks for in words a person can follow, and that no agent page runs until the answer
+  Why here:  The end-to-end spec reads the question's text and the host list headless on Linux. Only a person reading the real panel on each system judges that the words are plain, that Not now is the first and safe button, and that the question is not mistaken for a site's
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile, a real AI model added under Integrations (a key or a local server), and AI agents turned on in Settings
+  Steps:     1. Open the side panel on AI agent with the shortcut. 2. Read the question in light, then in dark. 3. Look for any agent window or process before answering. 4. Press Not now and write "hello" in the panel. 5. Close the panel, open it again, then allow the model from the agent's row on Integrations and write "hello" again
+  Expected:  Step 2: the title names the agent, the message says it works like an agent from any site, has no network of its own and can use nothing until something is allowed, and one row asks for the AI model; Not now is the first button and Allow the second. Step 3: no page of the agent shows, and the list of processes holds none for it. Step 4: the panel opens and answers that the agent is not allowed to use the model, with where to allow it. Step 5: no second question; after the grant the agent answers
+  Failure:   A question that offers more than the model, or words that suggest a site made the agent: the question is not the browser's own. Allow as the first button: the safe answer is not the default. An answer to "hello" after Not now: the grant is not what the page was held to
+  Evidence:  Screenshots of the question in light and dark and of the answer in step 4 on each system
+  Status:    open
+````
+
+````
+PT-S11-10b-2  A message is answered as the real model writes it, and Stop ends the request, on Windows and macOS
+  Added:     2026-11-06, S11-10b, branch wip/int-S11-10b
+  Check:     That with a real AI model behind LLM_0_1, a question to the agent is answered a piece at a time, that Stop ends the answer within a moment and the answer reads as stopped, that the provider stops sending (the model's own usage page, or the local server's log, shows the request ended), and that the next question is answered normally
+  Why here:  The end-to-end spec uses a scripted model that waits on a timer. Only a real provider shows that a stopped stream is closed at the provider and that nothing is billed for the rest
+  Setup:     The profile of PT-S11-10b-1 after the model was allowed, a real provider that streams, and a way to see its requests (its usage page or a local server's log)
+  Steps:     1. Ask for a long answer, such as a story of two thousand words. 2. Watch the text arrive. 3. Press Stop after a few lines. 4. Read the panel and the provider's log. 5. Ask a short question
+  Expected:  Step 2: the words arrive over time, not all at once. Step 3: the text stops growing at once and the box takes a message. Step 4: the answer is marked as stopped and the provider's log shows the request ended where Stop was pressed. Step 5: a normal answer
+  Failure:   A text that goes on after Stop: the stream was not withdrawn. A provider that finishes the story: the request was not closed. An answer that appears whole at the end: the stream is buffered
+  Evidence:  A screenshot of step 4 and the provider's log lines for the request, on each system
+  Status:    open
+````
+
+````
+PT-S11-10b-3  Conversations survive a restart, the cap is told to the person, and Delete its data removes them, on Windows and macOS
+  Added:     2026-11-06, S11-10b, branch wip/int-S11-10b
+  Check:     That conversations are listed after quitting and starting the browser, that a conversation grown to its cap stops taking messages with a plain line, that past forty conversations the oldest go and the person is told, that Delete its data on the agent's Integrations page removes them after two presses, and that the profile folder holds no conversation text outside the agent's own session
+  Why here:  The end-to-end spec relaunches on a scratch profile on Linux. Only the real profile on each system shows that the data lives where the removal reaches it, and that the system's search and backup tools do not find a conversation in a file of the browser's
+  Setup:     A test build of this branch on a Windows and a macOS computer, with the profile of PT-S11-10b-2
+  Steps:     1. Write a distinctive phrase in a conversation, quit and start the browser, and open the panel. 2. Search the profile folder for the phrase with the system's own search. 3. Paste messages of eight thousand characters into one conversation until it stops taking messages. 4. Start forty-one conversations. 5. Open the agent's row on Integrations and press Delete its data twice, then open the panel. 6. Open orivon://report and read the aiAgent block
+  Expected:  Step 1: the conversation is listed and opens. Step 2: the phrase is found only inside the agent's own session folder, in no file the browser keeps for backup or sync. Step 3: a line says the conversation is full and to start a new one. Step 4: the first conversation is gone and a notice says the oldest was deleted. Step 5: the panel says what the agent kept was deleted, and after starting it again the list is empty; the answer to the first-run question is still in place. Step 6: counts of conversations and bytes, no words
+  Failure:   The phrase in a file outside the session: conversations are kept somewhere the removal does not reach. A cap that deletes silently: the person is not told. Delete its data that also resets the grant: it removes more than its data
+  Evidence:  The search results of step 2, screenshots of steps 3 to 5 and the report's block on each system
+  Status:    open
+````
+
+````
+PT-S11-10b-4  The agent's files match their pin on a packaged build, and the panel is readable and usable by keyboard and screen reader, on Windows and macOS
+  Added:     2026-11-06, S11-10b, branch wip/int-S11-10b
+  Check:     That on a packaged build the bug report says the agent's files match the pin they were built with, and that the panel reads well in light and dark at the side panel's narrowest width and with the system's largest text, takes keyboard input (Enter sends, Shift+Enter adds a line, Tab reaches every control) and is read by a screen reader in order
+  Why here:  The end-to-end spec reads one launch from source. Only the packaged build shows that the bundle embedded at the build is the one that is checked, and only a person with a screen reader and large text shows that the panel is usable
+  Setup:     A packaged build of this branch on a Windows and a macOS computer, the profile of PT-S11-10b-2, the system's largest text size and its screen reader on
+  Steps:     1. Open orivon://report and read the aiAgent block. 2. Open the panel at the narrowest width, in light and in dark. 3. Press Tab through the panel from the address bar. 4. Type two lines with Shift+Enter and send with Enter. 5. Read a conversation with the screen reader. 6. Open the list of conversations and delete one
+  Expected:  Step 1: the files are reported as matching, with a hash. Step 2: nothing is cut at a side, the text box and the buttons stay visible and the text is legible in both schemes. Step 3: the focus visits Conversations, New, the text box, Send (Stop while an answer is written) in that order, each with a visible ring. Step 4: both lines are sent as one message. Step 5: the screen reader reads who said each message and its text, and the answer as it arrives. Step 6: the conversation goes after one press and the count falls
+  Failure:   A report that reads mismatch or absent on a packaged build: the bundle embedded at the build is not the one checked. A control the keyboard cannot reach: the panel is not usable without a mouse. A message the screen reader does not announce as it arrives: the live region is missing
+  Evidence:  The report's block, screenshots of step 2 in light and dark, and the screen reader's reading of step 5, on each system
+  Status:    open
+````
+
+````
+PT-S11-10b-5  Adding an agent from a site while the AI agent panel is open on "AI agents are off" asks in an order a person can follow, on Windows and macOS
+  Added:     2026-11-06, S11-10b, branch wip/int-S11-10b
+  Check:     That when the panel is open on the entry that says AI agents are off, and the person adds an agent from a site (which turns AI agents on), the questions that follow come one at a time and make sense in the order they come: the agent that comes with the browser asks what it may use (it is still the one in use), and the question about replacing it follows, and that nothing of either agent runs before its question is answered
+  Why here:  The end-to-end specs open the panel before or after the add, never during it. Only a person reading the two questions in a row judges whether the first reads as noise before the second, and whether Not now then Replace leaves the profile as they would expect
+  Setup:     A test build of this branch on a Windows and a macOS computer, a fresh profile, an AI model added under Integrations, and a site that offers an AI agent
+  Steps:     1. Open the side panel on AI agent with the shortcut and leave it open. 2. Add the agent from the site and press Add to browser. 3. Read the first question that appears and press Not now. 4. Read the question that follows and press Replace. 5. Look at the panel
+  Expected:  Step 3: the question is the browser's own agent's, titled with its name, and nothing of it runs until it is answered. Step 4: the question names the site's agent and says the browser's own stays installed but idle. Step 5: the panel shows the site's agent under the browser's frame, and the browser's own agent keeps no host
+  Failure:   Both questions at once, or the second never shown after the first: the questions block each other. The browser's own agent running after Replace: the panel started it on the old state
+  Evidence:  Screenshots of steps 3 to 5 on each system
+  Status:    open
+````
+### S11-08 The Models page: the person connects, orders and watches the models that answer LLM_0_1
+
+````
+PT-S11-08-1  On Windows and macOS a key typed on the Models page is kept by the system, survives a restart, and is offered to no password manager or autofill
+  Added:     2026-11-06, S11-08, branch wip/int-S11-08
+  Check:     That an API key of a real service typed into the masked field of the Models page is checked with the service, kept by the system's own store (Windows Credential Manager through DPAPI, macOS Keychain), still answers after the browser restarts, and that no password manager, browser autofill or system dialog offers to save, fill or show it
+  Why here:  The end-to-end test uses a keyring that encrypts in a file and a fixture on loopback. Only a Windows computer and a Mac with their real stores, a real password manager extension and a real service show that the store accepts the key, that it comes back after a restart, and that the field is not a login form to the tools that watch for one
+  Setup:     A test build of this branch (node scripts/build-e2e.mjs, then the shell started as a person would) on Windows 11 and on macOS, a fresh profile, a real API key of one hosted service the owner uses (Anthropic or OpenAI), and a password manager extension installed and unlocked in the same system
+  Steps:     1. Open orivon://integrations/models and press Add an API key. 2. Choose the service, type a name and paste the key; watch for any prompt from the system or from the password manager. 3. Press Add and read the row. 4. Close the browser completely and start it again. 5. Open the page again and read the row, then make a call through an AI agent or a site that asks LLM_0_1. 6. Look in the profile folder for the key's text
+  Expected:  Step 2: no password manager icon in the field, no offer to save, no system prompt except a first-use keyring prompt if the system gives one. Step 3: the row says Connected with the service's models and Per request. Step 5: the row is still there and Connected, and the call is answered. Step 6: the key's text is in no file, and the page's text never shows it
+  Failure:   A save offer in step 2: the field is read as a login form, so the key would be copied into a manager. A key asked for again in step 5 although the system store works: the key was kept for the run only and the sheet said nothing, or the store refused it. The key's text in a file in step 6: the vault wrote it in clear
+  Evidence:  A screen recording of steps 1 to 3 on each system, the row before and after the restart, and the output of a search of the profile folder for the first and last eight characters of the key
+  Status:    open
+````
+
+````
+PT-S11-08-2  A server on this computer and one on a home network are connected from the Models page on Windows and macOS, and the page says it asks them directly
+  Added:     2026-11-06, S11-08, branch wip/int-S11-08
+  Check:     That Ollama or LM Studio on the same computer at 127.0.0.1 and on another computer of the home network at its 192.168 address are each connected from the sheet of a server, are asked directly even while the whole browser is on a tunnel, and that an address on the internet is refused in words before anything is sent to it
+  Why here:  The end-to-end test reaches a fixture on loopback. Only a real server, a real home network with the operating system's firewall prompt on its first connection, and a tunnel switched on in Settings show that the connection is made, that the system's own answer to a blocked port reads as a failure the person understands, and that nothing about the server goes through the tunnel
+  Setup:     A test build of this branch on Windows and on macOS; Ollama (or LM Studio's server) running on the same computer, and a second computer of the home network running it listening on its network address; a tunnel integration installed and the whole browser put on it; a packet capture or the server's log on the second computer
+  Steps:     1. Open the Models page, press Add a server on this computer, choose Ollama and give http://127.0.0.1:11434. 2. Add the second server with its network address. 3. Try an address on the internet, such as https://api.example.com/v1. 4. Stop the second server and press Check again on its row. 5. Read the server's log or the capture during steps 1, 2 and 4
+  Expected:  Steps 1 and 2: a row for each, Connected, No charge, reached directly on this computer or a home network. Step 3: the sheet says a server is reached directly only on this computer or a home network and names localhost, 127.0.0.1 and an address such as 192.168.1.20; nothing is sent. Step 4: the row reads Failing since a time, with the provider could not be reached; Check again keeps it so while the server is down. Step 5: both servers see the connection from this computer's own address and not from the tunnel's
+  Failure:   A request seen from the tunnel's address: a server of the home network was asked through the tunnel and means nothing there. A pass at step 3: the address check lets a public address in. A raw error text in step 4 instead of the fixed words: the page shows what the system said
+  Evidence:  The row for each step, the sheet's message in step 3, and the log or capture lines with their source addresses
+  Status:    open
+````
+
+````
+PT-S11-08-3  A screen reader and the keyboard alone can move a connection in the order, read its health, and remove it, on Windows and macOS
+  Added:     2026-11-06, S11-08, branch wip/int-S11-08
+  Check:     That with NVDA on Windows and VoiceOver on macOS, and no mouse, a person reaches the Models page from the sidebar, hears each row's name, kind, how it is paid, health and calls today, moves a connection with its two buttons and hears the new place, and answers the question before Remove, with the keyboard coming back to the control it was on each time
+  Why here:  The tests read roles and labels and a live region's text, and check that the focus key is kept across a redraw; only a screen reader on each system says what a person hears, and only a real focus ring shows where the keyboard is after a row is made again
+  Setup:     A test build of this branch with three connections of any kind and one that is failing (a key changed on the server side), NVDA on Windows 11 and VoiceOver on macOS, the browser in the light scheme and then in the dark one
+  Steps:     1. With the screen reader on, go to Models in the sidebar and read the page from the top. 2. Tab to the Move up button of the third row and press it twice. 3. Tab to the Remove button of the last row, press it, read the question, press Keep it, press Remove again and confirm. 4. While the page is open, make a call from another tab that fails on the first connection and listen
+  Expected:  Step 1: each row is read with its name, the kind and how it is paid, the models, the calls today and its health in words. Step 2: the buttons are named Move up and Move down with the connection's name and its place; after each press the live region says the name is now first or n of m, and the focus stays on the same button. Step 3: the question is read as part of the row and the focus moves to Keep it or Remove as pressed; the row is gone and the focus lands on a button of the list, not on the page. Step 4: the row's health text changes and is announced once, and nothing else is re-read
+  Failure:   A focus that falls to the top of the page after a move: the data-focus key does not match the new row. A move that is silent: the live region is replaced instead of changed. A row read twice after a change: the whole list is drawn again instead of the row
+  Evidence:  A recording of the screen reader's speech output for steps 1 to 4 on each system, and the screens in light and dark
+  Status:    open
+````
+
+````
+PT-S11-08-4  The person's own ChatGPT plan and Claude Code are connected from their sheets with real accounts, and a spent limit is read and recovered on Windows and macOS
+  Added:     2026-11-06, S11-08, branch wip/int-S11-08
+  Check:     That with a real ChatGPT plan and a real Claude Code signed in with a Pro or Max plan, the two sheets connect them, each row says Subscription and its program or plan, the page shows a usage limit as soon as the service reports one together with when Orivon asks again and never a reset time, and Try again now lets the next call through
+  Why here:  Every other test uses fixtures of the two services. Only real accounts show the sign-in tab, the program found by the real installer on each system, the words the service gives at a spent limit, and that the page does not state a time the service did not
+  Setup:     A test build of this branch on Windows and macOS, a ChatGPT Plus or Pro account, Claude Code installed by its official installer and signed in with a Pro or Max plan, and enough use to reach a limit (or a plan whose limit is close)
+  Steps:     1. Press Add your ChatGPT plan, sign in in the tab that opens, and read the row. 2. Press Connect your Claude Code, read what the sheet found, and connect. 3. Use either until the service reports its limit, through a site or an AI agent, and read its row without reloading the page. 4. Wait for the limit to lift, press Try again now on the row, and make a call. 5. Disconnect the Claude Code and remove the plan, reading the question each time
+  Expected:  Steps 1 and 2: both rows say Subscription; the Claude Code row names the program's version; no password, token, e-mail or path is on the page. Step 3: the row reads Usage limit reached with a time at which Orivon asks again, and no sentence says when the plan resets. Step 4: the row reads Connected after the call. Step 5: each question says what it drops; the plan's removal signs the browser out at the service
+  Failure:   A time on the page that the service did not state as a reset: it was guessed. A plan still listed as Connected while the service refuses it: the health did not reach the row. An e-mail, an organisation or a path on the page: a field of the program's answer was shown
+  Evidence:  The page after each step on each system, and the service's own usage page next to the row in step 3
+  Status:    open
+````
+
+````
+PT-S11-08-5  The Models page lays out sixteen connections with long names and failures at small window sizes and large text on Windows and macOS
+  Added:     2026-11-06, S11-08, branch wip/int-S11-08
+  Check:     That with the most connections the browser keeps, names of the longest length, several of them failing with the longest words, the window at its smallest, text at 200 percent and the dark scheme, no row overlaps another, no word is cut at a side, the buttons stay reachable and the order buttons keep a target the size of a finger
+  Why here:  The visual tests use a window of one size and the fonts of the machine that made them; only the fonts of Windows and macOS, their text scaling and a real small window show the wrapping of the row and its health text
+  Setup:     A test build of this branch with sixteen connections added through the sheets (the maximum), names of eighty characters, a mix of failing, needs-sign-in and usage-limit rows, the window resized to its smallest and then maximised, text scaling 200 percent (Windows) or the largest font size (macOS)
+  Steps:     1. Open the Models page in the light scheme and scroll the whole list. 2. Do the same in the dark scheme. 3. At the smallest window, press Move up on the row at the bottom. 4. Open the Remove question on a row with the longest name. 5. Open each of the four sheets
+  Expected:  Steps 1 and 2: every row wraps inside the page, the health text goes under the name when there is no room, and there is no horizontal scroll. Step 3: the button can be pressed without a miss and the row moves. Step 4: the question is inside its row and its buttons are visible. Step 5: each sheet fits the window, scrolls inside the page and keeps Cancel and its main button reachable
+  Failure:   A word cut at a side or text under another row: the row does not wrap. A button the pointer cannot hit at 200 percent: the target is too small. A sheet taller than the window with its buttons out of reach: the sheet does not scroll
+  Evidence:  Screenshots of each step in both schemes on each system
+  Status:    open
+````
+### S11-31g A wide log query on Gnosis Chain is answered within the call's time or refused in words that ask for a smaller range, and the report counts how log reads end
+
+````
+PT-S11-31g-1  A range of Gnosis Chain logs that cannot be checked in the call's time is refused in words that ask for a smaller range, at once and never as a timeout, on Windows and macOS
+  Added:     2026-11-06, S11-31g, branch wip/int-S11-31g
+  Check:     That getLogs of GNOSIS_NET_0_1 over 1024 blocks of the wrapped xDAI token (a transfer in nearly every block) is rejected with the code limit and words that ask for a smaller range of blocks within a few seconds, with no log in the answer, that the same query over 64 blocks then answers with every log, and that the browser and the page keep working throughout
+  Why here:  The unit tests give the pieces a pace made up in the test; only a Windows computer and a Mac, with their own disks, antivirus and network stacks, show how long a block of logs really takes to check there and so which ranges are answered and which are refused
+  Setup:     The setup of PT-S11-31c-1 on a Windows and a macOS computer, and the page of PT-S11-31c-7 with a fourth button for 64 blocks of the first address with the same topic, which logs the count of logs, the time it took, and the code and message of a failure
+  Steps:     1. Press the first button of the page (the last 40 blocks of 0xe91d153e0b41518a2ce8dd3d7944fa863463a97d, topic 0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef) once, so the client has started. 2. Press the third (1024 blocks of the same address and topic). 3. Press the fourth (64 blocks). 4. Press the third again at once. 5. Open Settings, Web3, and read the row for Gnosis Chain
+  Expected:  Step 2: a failure with the code limit and a message that ends "ask a smaller range of blocks", in about 1 to 3 seconds (Linux: 1.3 seconds), and no list. Step 3: a list of about 600 logs in about 4 seconds (Linux: 4.2 seconds). Step 4: the same failure as step 2, within the same time, or an answer if the range holds few transfers at that moment. Step 5: the row follows the chain
+  Failure:   A call that ends at the 30 second deadline: the range was not refused in time and the page is told a bare timeout. A list at step 2 with fewer logs than the chain holds: a part was given as the whole. A failure at step 3: a range the client can check is refused, so the pace is read too slowly on that system; keep the page's times. Words that do not ask for a smaller range: the message did not reach the page
+  Evidence:  The page's log with the counts, the times, and the code and message of each failure, on each system
+  Status:    open
+````
+
+````
+PT-S11-31g-2  A range of Ethereum logs that is dense is refused in the same words, and a range with few logs is answered, from a page on Windows and macOS
+  Added:     2026-11-06, S11-31g, branch wip/int-S11-31g
+  Check:     That a log query through the page's Ethereum provider over 128 blocks of a token with a transfer in every block is rejected with the code limit and words that ask for a smaller range of blocks, within about ten seconds and with no log, and that the query over 1024 blocks of the deposit contract (a few logs) is answered with every log
+  Why here:  A block of Ethereum holds about five times the work of one of Gnosis Chain, so the same limits are measured again: only the real chain on a Windows computer and a Mac shows that the first piece and the pace keep the answer inside the call's time on slower disks
+  Setup:     A test build of this branch on a Windows and a macOS computer with the Ethereum light client on (Settings, Web3), and a page that grants itself the Ethereum provider and logs the result or the error of eth_getLogs for a filter it is given
+  Steps:     1. Ask for the logs of 0xdAC17F958D2ee523a2206206994597C13D831ec7 with topic 0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef over the last 128 blocks. 2. Ask for the logs of 0x00000000219ab540356cBB839Cbe05303d7705Fa over the last 1024 blocks. 3. Ask for the first filter over the last 16 blocks
+  Expected:  Step 1: an error whose message asks for a smaller range of blocks, in under ten seconds (Linux: 5.6 seconds). Step 2: a list of about a hundred logs, in about 12 seconds (Linux: 13 seconds). Step 3: a list of logs, each with a block hash, in about 3 to 6 seconds
+  Failure:   A call that ends at the deadline with no words: the range was not refused in time. A list at step 1: the range was answered, and the times of the call show whether the pace held. An error at step 2: a range of few logs is refused, so the pace is read too slowly on that system
+  Evidence:  The page's log with the counts and the times, on each system
+  Status:    open
+````
+
+````
+PT-S11-31g-3  The bug report counts how log reads ended and holds no address, topic or range, on Windows and macOS
+  Added:     2026-11-06, S11-31g, branch wip/int-S11-31g
+  Check:     That after PT-S11-31g-1 the preview of orivon://report shows, under browser.logReads, a count for gnosis of reads answered in pieces, refused for a range too slow to check and refused for a range over 1024 blocks, and that the report holds neither the token's address, the topic nor a block number of the ranges asked
+  Why here:  The unit tests check the counters and the report's fixed shape; only a saved report from a session that read the chain shows the numbers agreeing with what the person did, and that nothing a page asked leaves in the file
+  Setup:     The session of PT-S11-31g-1, still open, with the page's buttons pressed once each as the steps there say, and one call with a range over 1024 blocks added
+  Steps:     1. Open orivon://report in the same window, type a description and read the preview. 2. Save the report and search the file for the token's address, for the topic, and for the block number the page logged
+  Expected:  Step 1: logReads.gnosis shows split 2 (the 40 and the 64 blocks, each checked in pieces), tooSlow 2 (the two refusals), tooWide 1 (the range over 1024 blocks), and answered, tooLarge and failed 0, and ethereum all 0 on a session that read no Ethereum logs. Step 2: none of the three is in the file
+  Failure:   A count that does not match the buttons pressed: a read ends in a way the counter does not see. An address, a topic or a block number in the file: the report carries what a page asked, which it must not
+  Evidence:  The preview's logReads block and the search's output, on each system
+  Status:    open
+````
+
+### S11-21e A site publishes a kept folder to Swarm only after the check and the person's yes, the browser signs the feed that points at it, and a big upload outlives the call: the real node, the real network and a real batch
+
+````
+PT-S11-21e-1  A folder a site kept is uploaded to Swarm with a real batch after the sheet's Publish, and a second Swarm node that Orivon does not run reads it back
+  Added:     2026-11-07, S11-21e, branch wip/int-S11-21e
+  Check:     That the real Swarm node, with a batch the person bought (PT-S11-21d-1), takes a kept folder from the publish group after the check and the sheet, that the reference the call answers is the one the network serves the same files under, and that a second upload of the same folder is not asked again
+  Why here:  The end-to-end test uses a stand-in for the node that records the request and answers a reference of its own. Only the real node shows that the collection headers (swarm-collection, swarm-index-document, the batch id) make it build a manifest whose index page opens, and only a node outside this computer shows the chunks left it
+  Setup:     A test build of this branch (node scripts/build-e2e.mjs) on Linux, then on Windows and macOS through node scripts/ci/cross-os.mjs or by hand; the Swarm node build of resources/swarm-node with the upload routes; a usable batch of at least 30 days from PT-S11-21d-1; a page with the IPFS_0_2 and SWARM_0_2 groups that keeps a folder of three files (an index.html, a stylesheet, an image of about 200 kB) and logs the answer of upload(cid); a second Swarm node or a public Swarm gateway the person reaches
+  Steps:     1. Run the page, press Keep, then Publish; read the sheet (site, folder, "3 files", the batch, the days left, the sentence that it cannot be taken back) and press Not now; read the page's log. 2. Press Publish again and press Publish on the sheet; watch Settings, Swarm storage until the entry reads Published. 3. Open the reference the page logged in the second node or the gateway. 4. Press Publish a third time. 5. Open orivon://report and read the swarmPublishing block
+  Expected:  Step 1: the answer is the word declined and the node saw no upload (GET /stamps only). Step 2: the entry reads Uploading with the site's address, then Published; the page logs ok with a 64-character reference. Step 3: the index page opens, and the stylesheet and the image load from the same reference. Step 4: no sheet, and the same reference at once (the yes is kept for this folder). Step 5: uploads.declined 1 and uploads.done 1 (the third press joined the finished upload and counted nothing), sheet.asked 2, sheet.not-now 1 and sheet.publish 1, and no content id, reference or batch id anywhere in the text
+  Failure:   A reference the second node cannot find after ten minutes: the chunks stayed on this computer or the batch is not yet known to the network (read the node's stamps list, and the batch's usable flag). An index page that is a listing: the collection header was lost. A sheet at step 4: the yes was not kept. A reference or content id in the report: the counts carry what they must not
+  Evidence:  The sheet's screenshots, the page's log, Settings during and after, the second node's page, the report's swarmPublishing block
+  Status:    open
+````
+
+````
+PT-S11-21e-2  A feed made by the browser is resolved by a Swarm node Orivon does not run, and its key is nowhere the node can read it
+  Added:     2026-11-07, S11-21e, branch wip/int-S11-21e
+  Check:     That feedCreate and two feedUpdate calls make a feed whose newest update a second Swarm node resolves to the second reference, that the update is signed by the key the browser holds and not by the node's, and that the key is still there after a restart and after Clear cached data
+  Why here:  The end-to-end test checks the signature against our own reader of single-owner chunks. Only another implementation of the network, reading the feed, shows the update is valid as it reads it (id, signature over the id and the payload chunk's address, payload layout), and only the real operating system's keyring shows the key survives a restart sealed
+  Setup:     The setup of PT-S11-21e-1, the folder published there, and a second small folder; a Swarm node or a public gateway that follows feeds
+  Steps:     1. Press Make feed with the label home, then Update with the reference of the first folder; note the owner address the page logs. 2. Open the owner address and the topic the page logs in the second node's feed route. 3. Press Update with the reference of the second folder and ask the second node again. 4. Close Orivon and open it again, press Update with the first reference. 5. In Settings press Clear cached data and then Update again. 6. List the Swarm node's data directory and its keystore for any key that is not the node's own
+  Expected:  Step 1: ok twice, and the owner address is 40 hexadecimal characters that is not the node's wallet address (Settings, Swarm storage). Step 2: the second node answers the first reference. Step 3: the second reference, within a minute. Step 4: the third update is accepted and the second node answers the first reference again (the index was kept, or found from the network). Step 5: the update is accepted with the same owner address. Step 6: only the node's own keys
+  Failure:   A second node that answers the old reference after ten minutes: the update's index was written under an old one (read the report's indexes counts). A different owner address after step 4 or 5: the key was lost or Clear cached data reached it. The node's wallet as owner: the node signed. A key file in the node's directory: the node holds a feed key
+  Evidence:  The page's log, the second node's answers, the report's keys and indexes counts, and the directory listing
+  Status:    open
+````
+
+````
+PT-S11-21e-3  Uploads of 7, 50 and 100 MB with a real batch and no chequebook are timed, and the figures of the waiting clock are settled
+  Added:     2026-11-07, S11-21e, branch wip/int-S11-21e
+  Check:     How long an upload of a folder of 7, 50 and 100 MB takes through the real node with a depth 22 batch and no chequebook, when Settings begins to say Waiting, whether the upload finishes by itself, and whether the burst of about 7 MB and the pace of about 2 MB a second that src/protocols/swarm-node/upload-clock.ts assumes are the real ones. This settles whether a site needs a chequebook, which is the owner's decision
+  Why here:  The credit model is read from the node's constants and was never measured: the node has no route that reports an upload's progress, and a test has no peers that give credit. Only the real network, a funded wallet and a purchased batch show the pace
+  Setup:     The setup of PT-S11-21e-1 and the batch of PT-S11-21d-1 with room for 300 MB (depth 22); three folders of random bytes of 7, 50 and 100 MB in files of at most 4 MiB, no more than a few hundred files; a page that keeps each and calls upload, and shows the time of the answer; a stopwatch
+  Steps:     1. Publish the 7 MB folder and note the seconds until Published. 2. Publish the 50 MB folder and note when the entry first reads Waiting (if it does) and when it reads Published or Not published. 3. Publish the 100 MB folder the same way. 4. For a folder that read Waiting, leave Orivon open and note whether it finishes without a second call; then call upload again with the same content id and note what the page is told. 5. Read the report's uploads counts
+  Expected:  Step 1: Published in under a minute. Step 2: if the real pace is 2 MB a second after a burst, about 23 seconds, with Waiting not shown before about 50 seconds. Step 3: about 52 seconds, Waiting from about 80 seconds, and Published or Not published with the ceiling words before 15 minutes. Step 4: a Waiting upload finishes by itself or reads Not published with the words about the ceiling; a second call while it runs answers uploading, and one after it finished answers the reference at once. Step 5: uploads.done and uploads.paused-then-done match what was seen
+  Failure:   Not published at any size under 50 MB with a payment or no-peer error: a chequebook or a smaller chunking is needed for the sites an agent publishes, and the sentence in Swarm storage is too gentle. Waiting shown for an upload that then finishes in a few seconds: the clock expects too little. No Waiting for an upload that has not finished after ten minutes: the clock expects too much. A second call that starts a second upload: the job was not joined
+  Evidence:  The seconds of each step, the entry's text at each change, the node's peers (GET /peers) every ten seconds, and the report's uploads counts. Write the pace and the burst in MB and in seconds in the package's owed notes, with a recommendation on a chequebook for sites of a few MB, tens of MB and more
+  Status:    open
+````
+
+````
+PT-S11-21e-4  A folder of many files in one directory, and one with a file of 4 MiB, is uploaded and opens from the node, and a folder over the bounds is refused in words before anything is sent
+  Added:     2026-11-07, S11-21e, branch wip/int-S11-21e
+  Check:     That a folder of 1,900 small files in one directory and a folder with a file of exactly 4 MiB are uploaded as one collection and every file is served from the node's own bzz address, and that 2,001 files, a file of 4 MiB and a byte, and a folder over 64 MiB are each `unavailable` in words that name what to change, with the node seeing no upload
+  Why here:  The bounds come from the host's reads and the node's cap, and the end-to-end test uses small folders. Only the real node shows whether a manifest with that many siblings is built and every path answers, which the package could not measure
+  Setup:     The setup of PT-S11-21e-1; five generated folders as named above; a page that keeps each and calls upload
+  Steps:     1. Publish the folder of 1,900 files and open the reference with a path of the first, the middle and the last file. 2. Publish the folder with the 4 MiB file and open that file's path. 3. Try the other three folders and read the page's error each time. 4. Read the node's request log for the three refused ones
+  Expected:  Step 1: Published, and the three paths answer with their files. Step 2: Published, and the file's size is 4,194,304 bytes. Step 3: three errors with code unavailable, each saying what is too large or too many and what to do, none naming a content id; no sheet was shown for them. Step 4: no POST to /bzz
+  Failure:   A path that answers not found after Published: the manifest dropped siblings (note the count of files at which it begins, and lower MAX_SCAN_FILES in src/main/publish-scan/limits.ts). A sheet for a folder over the bounds: the bounds are checked after the person was asked. A POST for a refused one: the bounds are not held before the upload
+  Evidence:  The three paths' responses, the page's errors and the node's request log
+  Status:    open
+````
+
+````
+PT-S11-21e-5  An upload carries on after the site's tab is closed, and the same call joins it
+  Added:     2026-11-07, S11-21e, branch wip/int-S11-21e
+  Check:     That an upload that outlasts the call of the page goes on when the tab is closed, shows in Settings, Swarm storage as Uploading, ends as Published, and that a page which asks again afterward is told the reference at once
+  Why here:  The end-to-end test shows the upload outliving the call, with a node that holds its answer. Only a real upload slow enough to outlast a call, with a real tab closed, shows the job is not tied to the page
+  Setup:     The setup of PT-S11-21e-3 with the 50 MB folder
+  Steps:     1. Press Publish on the 50 MB folder, press Publish on the sheet, and read the page's log when the call ends (about a minute). 2. Close the site's tab. 3. Watch Settings, Swarm storage until the entry ends. 4. Open the site again and call upload with the same content id
+  Expected:  Step 1: the page is told uploading with sending or paused, and no error. Step 2: Settings still lists the upload. Step 3: Published, or Not published with words about a ceiling or the node, never a content id. Step 4: the reference at once with no sheet, if it was Published; if it was not published, one error with the words of the failure and then, on the next call, a new sheet
+  Failure:   An upload that disappears from Settings when the tab closes: the job is tied to the page. A second sheet for a folder just published: the yes was lost. A failure told twice: the failure was not handed over once
+  Evidence:  The page's log, Settings at each step, the report's uploads counts
+  Status:    open
+````
+
+````
+PT-S11-21e-6  The sheet, Settings and the notice are right on Windows and macOS, and the feed key is sealed by the system's keyring and asked about at Delete
+  Added:     2026-11-07, S11-21e, branch wip/int-S11-21e
+  Check:     That the sheet that asks for the person's yes, the uploads list, and the notice for no storage are drawn as on Linux and not cut off, that a feed key survives a restart on each system, and that deleting a site that has a feed asks first and says its address stops being updated
+  Why here:  The end-to-end tests run on Linux with a stand-in keyring. Only Windows and macOS show the real keyring sealing the key and the platform's fonts in the sheet
+  Setup:     A test build of this branch on Windows and on macOS, each with the Swarm node and a usable batch (PT-S11-21d-1 on that system), the page of PT-S11-21e-2
+  Steps:     1. Press Publish on a small folder and read the sheet at the window's smallest size. 2. Open Settings, Swarm storage during and after the upload. 3. Remove the batch (use a profile with none) and press Publish; read the notice. 4. Make a feed, update it, restart Orivon and update it again. 5. Delete the site from the site list and read the question; press Cancel, then Delete
+  Expected:  Step 1: the title, the facts, the preview link and both buttons are visible; nothing is cut off. Step 2: the entry's first line reads Uploading and then Published. Step 3: the notice headed Publishing to Swarm is not ready, with one OK. Step 4: the update after the restart is accepted with the owner address from before. Step 5: the question names the site's feed addresses and says they stop being updated; Cancel keeps the key, Delete drops it, and the next Make feed with the same label gives a different owner address
+  Failure:   A cut-off sheet at the smallest size: the card does not fit on that system's fonts. An error at step 4 after the restart: the key was not sealed in a form the keyring reads again. No question at step 5: the Delete reached the key without asking
+  Evidence:  Screenshots of each step on each system and the owner addresses before and after
+  Status:    open
+````
+
+````
+PT-S11-21e-7  The report holds counts only after real uploads and feeds
+  Added:     2026-11-07, S11-21e, branch wip/int-S11-21e
+  Check:     That after PT-S11-21e-1 to PT-S11-21e-5 the preview of orivon://report shows the counts of uploads, feeds, verdicts, sheet answers, keys and indexes that match what was done, and that the saved file holds no content id, reference, feed owner or topic, label, batch id or site address
+  Why here:  The unit tests check the counters and the report's fixed shape; only a saved report of a real session shows the numbers agree with what the person did and that nothing a site gave the browser leaves in the file
+  Setup:     The session of PT-S11-21e-1 to PT-S11-21e-5, still open
+  Steps:     1. Open orivon://report in the same window, type a description and read the preview. 2. Save the report and search the file for the content ids, the references, the owner address and the label home that the page logged
+  Expected:  Step 1: swarmPublishing.uploads counts match the uploads of the session by how each ended, feedUpdates.done matches the updates, sheet counts the questions asked, the Not now, the Publish and the yes kept (remembered), keys shows the keys sealed by the secret store, and every other count is 0. Step 2: none of them is in the file
+  Failure:   A count that does not match what was done: an outcome the counter does not see. Any of the searched strings in the file: the report carries what a site gave, which it must not
+  Evidence:  The preview's swarmPublishing block and the search's output
+  Status:    open
+````
+### S11-13b A read is not made through a proxy on this computer or a local network, on every system, and a proxy on a public host still reads
+
+````
+PT-S11-13b-1  A read while the system's proxy is on this computer or the network is refused in words, with nothing sent to the proxy, on every system
+  Added:     2026-11-07, S11-13b, branch wip/int-S11-13b
+  Check:     That a read ends unavailable, in words that name the proxy as the cause, before any request, whenever the proxy the system gives for the address sits on this computer or a local network, however the proxy is set (by hand, by a script, by detection), and that the same read works as soon as the proxy is off
+  Why here:  The unit tests read the answer strings of one machine. Only each system's own proxy settings show the form of the answer the browser gets (a manual proxy, a script's list, the system's detection, a bypass list, an address with or without a port), and that the proxy's log stays empty
+  Setup:     A test build of this branch on Windows, macOS and Linux; a proxy that writes down every request (squid or tinyproxy) once on this computer and once on another computer of the local network; the system's proxy settings; a script file that answers PROXY for the proxy on the network followed by DIRECT; the page-reader integration installed and its answer given for the tester's public website
+  Steps:     1. With no proxy, read the tester's public website. 2. Set the system's proxy by hand to the proxy on this computer and read it again. 3. Set it by hand to the proxy on the network and read it again. 4. Set the system's proxy to the script and read it again. 5. Set the proxy to the proxy's name, which the tester's resolver answers with the network address, and read it again. 6. Open orivon://report and read the line for the website. 7. Turn the proxy off and read again
+  Expected:  Step 1: the page. Steps 2 to 5: unavailable with words that ask for a proxy outside this computer and the network, or none, in every case, and the proxy's log has no request for the website. Step 6: the reads are counted as proxy, and neither the proxy's address nor its port is anywhere in the report. Step 7: the page
+  Failure:   A page at steps 2 to 5, or a request for the website in the proxy's log: the answer of that system's proxy settings is in a form this build does not read (write down the string the browser reports). A refusal at step 1 or 7: the browser sees a proxy that is not there
+  Evidence:  The answer of each read, the proxy's log for each step, and the line of orivon://report, on each system
+  Status:    open
+````
+
+````
+PT-S11-13b-2  A proxy on a public host still reads, and a list with an inside proxy anywhere in it is refused, on every system
+  Added:     2026-11-07, S11-13b, branch wip/int-S11-13b
+  Check:     That a read through a proxy on a public host gives the page and is not refused for the proxy's address, that a script whose list holds a proxy on the network after one on a public host is refused, and that a whole browser on a tunnel is not refused for the front of the tunnel
+  Why here:  The e2e proxy sits on this computer, so it can only show the refusal. Only a proxy on a real public address shows the road that stays open, and only each system's own script engine and detection show the list the browser is given and the order of its entries
+  Setup:     A test build of this branch on Windows, macOS and Linux; a proxy on a public server the tester controls, writing down every request; a script file that answers the public proxy then DIRECT, and another that answers the public proxy then the proxy on the tester's network; the whole-browser tunnel set up as in Settings, Web3; the page-reader integration installed
+  Steps:     1. Set the system's proxy to the public proxy by hand and read the tester's public website. 2. Set it to the first script and read it. 3. Set it to the second script and read it. 4. Turn the proxy off, put the whole browser on the tunnel and read the website. 5. Read the website once more with the public proxy set and its name given an inside address by the tester's resolver
+  Expected:  Steps 1 and 2: the page, and the public proxy's log shows the request. Step 3: unavailable with the words about the proxy, and no request in either proxy's log. Step 4: the page, read through the tunnel. Step 5: unavailable with the words about the proxy
+  Failure:   A refusal at step 1, 2 or 4: the proxy of a public host or the tunnel's front is judged as the network's. A page at step 3 or 5: an entry or a name that leads inside is not judged
+  Evidence:  The answer of each read and both proxies' logs, on each system
+  Status:    open
+````
+### S11-26b The person sees and sets the daily budget of a metered group where it is granted and where it is held
+
+````
+PT-S11-26b-1  The number in the question is read, typed and kept by a person on each system, and what they type is what the site may spend
+  Added:     2026-11-06, S11-26b, branch wip/int-S11-26b
+  Check:     That a person who has not seen the question reads "Up to 200,000 tokens a day" as the most the site may spend of their model in a day, can change the number with the keyboard on each system (digits, a paste with a thousands separator, Enter, Tab away) and that the number left in the box when they press Allow is the one the site is held to
+  Why here:  The end-to-end test types into the box with the test driver's own events and reads the numbers. Only a real keyboard, an input method and a paste from another program on each system show whether the box takes what a person types, whether Enter in the box answers the question by mistake, and whether the words read as a limit on the person's own spending
+  Setup:     A test build of this branch (node scripts/build-e2e.mjs) on Windows, macOS and Linux, each with a fresh profile, the site of test/apps/integrations/meter-site/ served as meters.eth with its standard and its page installed, and a bare site on a loopback address whose page calls orivon.use('METER_0_1@meters.eth') on a button and has a Spend button that calls handle.spend({ report: 60, maxTokens: 60 }) and writes the answer or the error code and reason
+  Steps:     1. Press the button and, before touching the question, ask someone who has not seen it what the line with the box says. 2. Select the number, type 100 and press Enter, and look at whether the question is still open. 3. Paste 5,000,000,000 from a text editor into the box and press Tab. 4. Type abc and press Tab. 5. Switch the row off and look at the box. 6. Switch it on, type 100, press Tab and press Allow on this site. 7. Press Spend three times
+  Expected:  Step 1: they say the site may use up to that many tokens of the person's model each day. Step 2: the box shows 100 and the question is still open. Step 3: the box shows 1,000,000,000. Step 4: the box shows 1,000,000,000 again (the last number, not a blank). Step 5: the box is greyed. Step 6: the page gets a handle. Step 7: two answers, then limit with the reason budget
+  Failure:   A question that closes on Enter in the box: the keyboard answers it. A box that takes letters or an empty value into the budget: the panel does not bound what is typed. A third answer in step 7: the number the person typed was not the budget the site was held to. A reader who thinks the number is what the site has already used, or a price: the words do not say what the number limits
+  Evidence:  What the reader said in step 1, a screenshot of the question after step 2 and after step 5, and the three answers of step 7, on each system
+  Status:    open
+
+PT-S11-26b-2  The budget shown in Settings and on an integration's page is today's use against the budget main holds, and a number set there applies to the next call
+  Added:     2026-11-06, S11-26b, branch wip/int-S11-26b
+  Check:     That the Web3sites section of Settings and an integration's page on orivon://integrations show, for each metered group held, the day's use against the budget and the calls refused in words a person reads, that a number set with the box and Set is the budget from the next call on, and that a number outside the bounds cannot be sent
+  Why here:  The end-to-end test reads the same rows from the page's text. Only a person at a real window, at the display scale and with the keyboard of each system, can say whether the row is readable, whether Set can be reached and pressed, and whether the limit someone raised in Settings is what the site is then held to when they use it
+  Setup:     The setup of PT-S11-26b-1, with the bare site holding the spend group of METER_0_1@meters.eth with a daily budget of 100 and the page of an integration the person added that holds a metered group (a connection to an AI model that is used by the integration's own page, if the build has one)
+  Steps:     1. Press Spend three times on the bare site. 2. Open Settings, Web3sites, open the site's row and read the Daily limits. 3. Type 0 in the box and look at Set. 4. Type 1,000 and press Set. 5. Return to the site and press Spend. 6. Open orivon://integrations, the integration's page, and read its Daily limits in the same way. 7. Use the display at 200% scale (and the system's largest text) and read the row again
+  Expected:  Step 2: "120 of 100 tokens used today" and "1 call refused today for the limit". Step 3: Set is disabled and a line says the number must be a whole number from 1 to 1,000,000,000. Step 4: the row shows "120 of 1,000 tokens used today". Step 5: an answer. Step 6: the same kind of row for the integration, with its own use. Step 7: the words and the box are whole and Set can be reached by the keyboard
+  Failure:   A row that shows the old budget after Set: the page drew its own idea of the number and did not read it back from main. An error at step 5: the change is not what the next call is held to. A box cut off or Set out of reach at 200%: the row does not fit. A site that holds only the metered group and is not listed: its budget cannot be found
+  Evidence:  Screenshots of the row before and after Set on each system, once at 200% scale, and the answer of step 5
+  Status:    open
+
+PT-S11-26b-3  The report states how many budgets were set, by kind of holder, and never which holder or what number
+  Added:     2026-11-06, S11-26b, branch wip/int-S11-26b
+  Check:     That after budgets are set in a question and in Settings, the technical details of orivon://report state a count for each kind of holder that had one set, with no site address, no integration and no number of the budget in the preview
+  Why here:  The unit tests build the facts from a fake broker. Only a report assembled by a real profile, read as a person reads it before sending, shows that no address, name or budget reaches the text, and that a budget left at the default is not counted as a change
+  Setup:     The setup of PT-S11-26b-2, started with a fresh profile
+  Steps:     1. Allow the metered group on the bare site leaving the default and press Spend once. 2. Open orivon://report, make the technical details visible, and read the entry for the budgets the person set. 3. Set the budget of the same site to 1,000 in Settings, reload the report and read the entry. 4. Search the preview for the site's address, for meters.eth and for 1,000
+  Expected:  Step 2: no entry for the site's kind, or a count of 0. Step 3: a count of 1 for the kind site. Step 4: none of the three strings is found next to the count (1,000 may appear elsewhere as a number of another entry, and then it is not about this budget)
+  Failure:   A count of 1 after step 2: the default the browser chose was counted as a change the person made. An address, a name or the number 1,000 beside the count: the report names who set it or what it was set to
+  Evidence:  The text of the entry in steps 2 and 3, on each system
+  Status:    open
 ````

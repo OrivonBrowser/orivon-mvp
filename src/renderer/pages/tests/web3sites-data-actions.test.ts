@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ARM_CHOICES_MS, ARM_MS, STATUS_POLL_MS, Web3sitesPart } from '../settings/web3sites/web3sites-part.js'
-import { armedDeleteWords, dataBusyWords, deleteFailureWords, deletedWithFailuresWords, deleteItems, deletedWords, exportFailureWords, exportedWords, importedWords, importFailureWords, libraryWords, noExportWords, noFolderWords, noImportWords, openFolderFailureWords, refusedWords, removalOf } from '../settings/web3sites/web3sites-model.js'
+import { armedDeleteWords, dataBusyWords, FEED_KEYS_ID, deleteFailureWords, deletedWithFailuresWords, deleteItems, deletedWords, exportFailureWords, exportedWords, importedWords, importFailureWords, libraryWords, noExportWords, noFolderWords, noImportWords, openFolderFailureWords, refusedWords, removalOf } from '../settings/web3sites/web3sites-model.js'
 import type { SiteDataStatus, SiteRow } from '../settings/web3sites/web3sites-model.js'
 import type { OrivonInternal } from '../shared/bridge.js'
 
@@ -182,6 +182,15 @@ describe('the question of an armed Delete', () => {
     const both = status([item(`${ORIGIN}#score`, 'Site score', 'Web3 Score')], [item('abcdefghijklmnopabcdefghijklmnop', 'Carried blocker', 'extension')])
     expect(deleteItems(both).map((each) => [each.kind, each.name])).toEqual([['integration', 'Site score'], ['extension', 'Carried blocker']])
     expect(armedDeleteWords(site, both)).toBe('Press again to delete. The integrations and extensions scoresite.eth added to your browser stay there unless you tick them:')
+  })
+
+  it('lists the keys of the Swarm feeds a site publishes under, last, and says that without a key nobody can update the address again', () => {
+    const feeds = (count: number): SiteDataStatus => ({ ...status([item(`${ORIGIN}#score`, 'Site score', 'Web3 Score')]), swarmFeeds: count })
+    expect(deleteItems(feeds(1)).map((each) => [each.kind, each.name, each.typeWords])).toEqual([['integration', 'Site score', 'Web3 Score'], ['feeds', 'The key of its Swarm feed', 'its address stops being updated']])
+    expect(deleteItems(feeds(3)).at(-1)).toMatchObject({ kind: 'feeds', name: 'The keys of its 3 Swarm feeds', typeWords: 'their addresses stop being updated' })
+    expect(deleteItems(feeds(0)).map((each) => each.kind)).toEqual(['integration'])
+    expect(armedDeleteWords(site, feeds(2))).toBe('Press again to delete. The integrations and extensions scoresite.eth added to your browser, and the keys of its Swarm feeds, stay unless you tick them. Without a key nobody can update that address again:')
+    expect(armedDeleteWords(site, { ...status([]), swarmFeeds: 1 })).toBe('Press again to delete. The keys of the Swarm feeds scoresite.eth publishes under stay on this computer unless you tick them. Without a key nobody can update that address again:')
   })
 
   it('names the libraries of a site that added no integration or extension, since they go with it, and says nothing without any', () => {
@@ -370,6 +379,30 @@ describe('Web3sitesPart Delete of a site that added something to the browser', (
     await apps.pressDelete(ORIGIN)
     expect(deletes(request)).toEqual([{ type: 'delete', origin: ORIGIN, remove: { integrations: [], extensions: [EXTENSION], libraries: [] } }])
     expect(apps.deleted.get('permissions')).toBe('Deleted site.example: its files, browser storage, permissions and offline copy. Removed from your browser too: Carried blocker.')
+  })
+
+  describe('with Swarm feeds', () => {
+    async function armedWithFeeds () {
+      const made = part((command) => command.type === 'status' ? { ...added, swarmFeeds: 2 } : { ok: true, failed: [] })
+      await made.apps.fetch()
+      await made.apps.loadStatus(ORIGIN)
+      await made.apps.pressDelete(ORIGIN)
+      return made
+    }
+
+    it('keeps their keys unless they were ticked', async () => {
+      const { apps, request } = await armedWithFeeds()
+      await apps.pressDelete(ORIGIN)
+      expect(deletes(request)).toEqual([{ type: 'delete', origin: ORIGIN }])
+    })
+
+    it('sends the tick as feedKeys, and says that the keys went with the site', async () => {
+      const { apps, request } = await armedWithFeeds()
+      apps.tick(ORIGIN, FEED_KEYS_ID, true)
+      await apps.pressDelete(ORIGIN)
+      expect(deletes(request)).toEqual([{ type: 'delete', origin: ORIGIN, remove: { integrations: [], extensions: [], libraries: [], feedKeys: true } }])
+      expect(apps.deleted.get('permissions')).toBe('Deleted site.example: its files, browser storage, permissions and offline copy. Removed from your browser too: the keys of its Swarm feeds.')
+    })
   })
 
   it('drops a box that was unticked again, and forgets every tick when the Delete is armed anew', async () => {

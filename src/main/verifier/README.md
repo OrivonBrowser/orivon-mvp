@@ -235,6 +235,13 @@ The IPFS node's keys are sealed the same way by a secret of their own: `createNo
 is the part that imports `electron` (the vault file is `ipfs-node-key.json` in the profile). The scope those keys are kept under comes from `VerifierStore.keyScopeSalt`
 (`key-scope-salt` in the verifier folder), a salt that nothing replaces, so it survives `rotatePartitionSalt` and every clear; `buildHostConfig` hands it to the host beside the partition salt, and a profile
 whose file cannot be read starts the host without it (no key is then made or used).
+
+Every `sendRawTransaction` the node makes passes [`node-broadcast-gate.ts`](node-broadcast-gate.ts) first, which lets through
+only the approval and the creation of a purchase the person confirmed, signed by the node's own wallet, while that purchase's window is open
+([`../../protocols/swarm-node/README.md`](../../protocols/swarm-node/README.md)); [`swarm-storage.ts`](swarm-storage.ts) is the purchase
+(the wallet read by [`swarm-storage-chain.ts`](swarm-storage-chain.ts), the node's quote, the question, the gate's window, the node's
+purchase and the batch it follows), and [`swarm-storage-domain.ts`](swarm-storage-domain.ts) is what Settings asks of it, with the
+question drawn by the browser.
 With the setting off a node runs direct beside the whole-browser tunnel, and the proxy question goes to the session that follows the system
 alone (`systemProxyFor`), because the default session answers with the tunnel's own front. [`node-route.ts`](node-route.ts) holds the
 three answers the rest asks (`nodesRunThroughTunnel`, `nodesMayServeTunnelSites`, `nodesFollowTunnel`); `buildHostConfig` hands the host

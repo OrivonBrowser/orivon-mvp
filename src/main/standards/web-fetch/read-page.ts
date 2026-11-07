@@ -6,6 +6,7 @@ import type { OrivonErrorCode } from '../../../contracts/index.js'
 import type { FenceHost } from '../../../protocols/verifier-host/url-fence.js'
 import type { OwnFetch } from '../../route/own-requests.js'
 import type { ReadOutcome } from './fetch-record.js'
+import { ConnectedInside, ProxyInside } from './connection-watch.js'
 import { MAX_PAGE_BYTES, MAX_REDIRECTS, WEB_PORTS } from './limits.js'
 import { pageText, textKind } from './page-text.js'
 import { checkReach, parseTarget } from './target.js'
@@ -136,7 +137,8 @@ export async function readPage (first: unknown, host: PageHost, signal: AbortSig
     let response: Response
     try {
       response = await host.send(url.href, { method: 'GET', redirect: 'manual', credentials: 'omit', cache: 'no-store', headers: REQUEST_HEADERS, signal })
-    } catch {
+    } catch (error) {
+      if (error instanceof ConnectedInside || error instanceof ProxyInside) throw new PageFailure('unavailable', error.outcome, origin)
       throw lost(signal, origin)
     }
     try {

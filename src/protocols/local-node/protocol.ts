@@ -74,8 +74,8 @@ export type ChainAnswer = (fn: string, args: readonly unknown[], signal: AbortSi
 
 /**
  * How long a call for the chain may take before the node's import answers a reason and main stops it. The node does nothing else while it waits. The browser's own light client
- * answered every function in under 0.4 s but a log window, and a window of 1024 blocks over a quiet contract in 2.4 s, from one run on one connection; a window over a
- * contract with a log in nearly every block takes more than 30 s and is cut here. *Provisional*: the node's own scan of the history, run against the light client, would settle it.
+ * answered every function in under 0.4 s but a log window, and a window of 1024 blocks over a quiet contract in 3 to 6 s, from a few runs on one connection; a window over a
+ * contract with a log in nearly every block is refused in words that ask for a narrower one, within 3 s. *Provisional*: the node's own scan of the history, run against the light client, would settle it.
  */
 export const CHAIN_CALL_TIMEOUT_MS = 20_000
 

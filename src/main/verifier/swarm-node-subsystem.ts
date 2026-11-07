@@ -10,12 +10,19 @@ import { CHAIN_FUNCTIONS, GNOSIS_NET_CODE } from '../../protocols/swarm-node/cha
 import { chainConfigured } from '../../protocols/swarm-node/config.js'
 import type { StandardRouter } from '../standards/standard-router.js'
 import { createLocalNodeSubsystem } from './local-node-subsystem.js'
+import { createNodeBroadcastGate } from './node-broadcast-gate.js'
 import { createNodeChainAnswerer } from './node-chain-answerer.js'
+import { createSwarmStorage } from './swarm-storage.js'
+import { throughRouter, throughServer } from './swarm-storage-chain.js'
+import type { LoopbackFetch } from './swarm-storage-chain.js'
+import { installedPublisher } from '../swarm-publish/installed.js'
+import { createLocalRpcFetch } from '../../protocols/verifier-host/local-rpc-fetch.js'
+import { MAX_UPLOAD_SECONDS } from '../../protocols/swarm-node/upload-clock.js'
 import { createNodeKeySeal } from './swarm-node-key.js'
 import type { NodeKeySeal, NodeKeySealDeps } from './swarm-node-key.js'
 import type { SwarmNodeReading } from '../diagnostics/diagnostics-facts.js'
 import type { LocalNodeManifest } from './local-node-artifact.js'
-import { ethTestSeam } from './test-seam.js'
+import { ethTestSeam, exposeNodeBroadcast } from './test-seam.js'
 
 const MANIFEST: LocalNodeManifest = manifest
 
@@ -43,7 +50,13 @@ export function configureSwarmNodeKey (options: NodeKeySealDeps): void {
   keySeal = createNodeKeySeal(options)
 }
 
-const chain = createNodeChainAnswerer({ router: () => routerOf(), code: GNOSIS_NET_CODE, functions: CHAIN_FUNCTIONS })
+/** The node's wallet: from its keystore, or in a test build with the storage fixture, the address the suite named. */
+const walletAddress = (): string | undefined => ethTestSeam()?.swarmStorage?.address ?? keySeal?.address()
+
+/** The gate on every transaction the node broadcasts: it opens for a purchase the person confirmed (swarm-storage.ts) and is shut otherwise. */
+export const broadcastGate = createNodeBroadcastGate({ address: () => walletAddress() })
+
+const chain = createNodeChainAnswerer({ router: () => routerOf(), code: GNOSIS_NET_CODE, functions: CHAIN_FUNCTIONS, broadcast: broadcastGate })
 
 export const swarmNode = createLocalNodeSubsystem({
   kind: SWARM_NODE_IDENTITY,
@@ -52,6 +65,69 @@ export const swarmNode = createLocalNodeSubsystem({
   secret: async () => await keySeal?.secret(),
   disabled: () => ethTestSeam() !== undefined ? 'a test build serves Swarm from its own endpoints' : allowedByPerson() ? undefined : SWARM_SWITCHED_OFF
 })
+
+/** A buy takes up to five minutes on the node's side, so a request to it is held open that long; each call bounds itself with a signal. */
+const NODE_IDLE_MS = 330_000
+let loopbackFetch: ReturnType<typeof createLocalRpcFetch> | undefined
+const loopback: LoopbackFetch = async (url, init) => {
+  loopbackFetch ??= createLocalRpcFetch({ idleTimeoutMs: NODE_IDLE_MS })
+  return await loopbackFetch(url, init)
+}
+
+const STAND_IN: SwarmNodeState = { state: 'ready', peers: 8 }
+
+/** What a person does about storage on Swarm (swarm-storage.ts): a test build serves the node, the chain and the wallet from the fixtures it names. */
+let storageChanged: () => void = () => {}
+
+export function configureSwarmStorage (options: { changed: () => void }): void {
+  storageChanged = options.changed
+}
+
+/** Tells a page showing storage that something it shows moved, such as an upload that began or ended. */
+export function notifySwarmStorageChanged (): void {
+  storageChanged()
+}
+
+/** The node as storage and publishing reach it: a test build that names a stand-in serves it in the node's place. */
+const node = {
+  ensure: async (): Promise<SwarmNodeState> => ethTestSeam()?.swarmStorage !== undefined ? STAND_IN : await swarmNode.ensure(),
+  state: (): SwarmNodeState => ethTestSeam()?.swarmStorage !== undefined ? STAND_IN : swarmNode.state(),
+  endpoint: (): string => ethTestSeam()?.swarmStorage?.node ?? swarmNode.endpoint()
+}
+
+/** An upload is answered only once every chunk is taken: the longest the browser lets one run, and a little more, with no word from the node. */
+const UPLOAD_IDLE_MS = (MAX_UPLOAD_SECONDS + 60) * 1000
+let uploadFetch: ReturnType<typeof createLocalRpcFetch> | undefined
+
+/** What publishing to Swarm needs of the node: when it is ready, where it is, and the two ways to reach it (an ordinary request, and one that waits for an upload). */
+export const swarmPublishNode = {
+  ...node,
+  fetch: async (url: string, init?: RequestInit): Promise<Response> => {
+    loopbackFetch ??= createLocalRpcFetch({ idleTimeoutMs: NODE_IDLE_MS })
+    return await loopbackFetch(url, init)
+  },
+  uploadFetch: async (url: string, init?: RequestInit): Promise<Response> => {
+    uploadFetch ??= createLocalRpcFetch({ idleTimeoutMs: UPLOAD_IDLE_MS })
+    return await uploadFetch(url, init)
+  }
+}
+
+export const swarmStorage = createSwarmStorage({
+  node,
+  fetch: loopback,
+  address: walletAddress,
+  chain: async (body) => {
+    const fixture = ethTestSeam()?.swarmStorage
+    return await (fixture === undefined ? throughRouter(() => routerOf()) : throughServer(loopback, fixture.rpc))(body)
+  },
+  gate: broadcastGate,
+  changed: () => { storageChanged() },
+  uploads: () => installedPublisher()?.jobs.view() ?? []
+})
+
+exposeNodeBroadcast(async (rawHex) => await new Promise((resolve) => {
+  chain.answer({ id: 0, fn: 'sendRawTransaction', args: [Uint8Array.from(Buffer.from(rawHex, 'hex'))] }, (result) => { resolve(result.ok ? { ok: true } : { ok: false, failure: result.failure }) })
+}))
 
 /** Whether the person has switched Swarm off; a test build that serves its own endpoints has no switch to honour. */
 export function swarmSwitchedOff (): boolean {
@@ -67,9 +143,14 @@ export function swarmNodeEndpoint (): string {
   return swarmNode.endpoint()
 }
 
-/** What a bug report says of the node's chain and key: whether a chain is configured, where the key stands, whether a plain key of an earlier version is still kept, and how the node's calls for the chain ended. */
+/** What a bug report says of the node's chain and key: whether a chain is configured, where the key stands, whether a plain key of an earlier version is still kept, how the node's calls for the chain ended, how its broadcasts were decided, and how the purchases of storage ended. */
 export function swarmNodeReading (): SwarmNodeReading {
-  return { chainConfigured: chainConfigured(), key: keySeal?.storage() ?? 'unused', plainLeft: swarmPlainKeyLeft(), chainCalls: chain.counts() }
+  return { chainConfigured: chainConfigured(), key: keySeal?.storage() ?? 'unused', plainLeft: swarmPlainKeyLeft(), chainCalls: chain.counts(), broadcasts: broadcastGate.counts(), storage: swarmStorage.reading() }
+}
+
+/** The node's wallet address, once a start has made its keystore. */
+export function swarmNodeAddress (): string | undefined {
+  return keySeal?.address()
 }
 
 /** Whether a key an earlier version left in plain hex is still on this computer, unprotected until Orivon can seal it. */

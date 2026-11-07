@@ -189,8 +189,9 @@ and a checkpoint fetched at the start. Each figure is the page's call from askin
 | `getCode` | 160 to 230 | |
 | `call` (`decimals()` of WXDAI) | 260 to 350 | |
 | `getLogs`, 41 blocks of WXDAI `Transfer` | 2200 to 4100 | About 430 logs, each found in a proven receipt |
-| `getLogs`, 1024 blocks of the postage stamp contract | 3100 to 5700 | 92 to 103 logs |
-| `getLogs`, 1024 blocks of WXDAI `Transfer` | no answer in 30 000 | The call's deadline passed in every run (`timeout`); the host goes on fetching receipts afterwards, and a read asked meanwhile waits behind it |
+| `getLogs`, 1024 blocks of the postage stamp contract | 3300 to 5700 | 58 to 103 logs, checked in six pieces (five runs) |
+| `getLogs`, 64 blocks of WXDAI `Transfer` | 3300 to 4200 | About 630 logs, checked in three pieces (two runs) |
+| `getLogs`, 1024 blocks of WXDAI `Transfer` | 1300 to 2600 | (two runs) Refused with the code `limit` and words that ask for a smaller range of blocks: one block of these costs about 70 ms of checking, so the range needs about 70 s against the call's 30; the host reads the pace of each piece and refuses when the rest cannot be checked in time (its Design notes give the limits and how they were measured) |
 | `getTransactionReceipt`, a transaction from those logs | 250 | Proven against its block's receipts root |
 | `sendRawTransaction`, signed for chain id 1 by a key that holds nothing | 185 to 205 | The server refuses; the page is told `invalid`, the send is made once, and the transaction's receipt is not given afterwards |
 

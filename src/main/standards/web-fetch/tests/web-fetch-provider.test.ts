@@ -3,8 +3,9 @@ import { OFFICIAL_MODULES } from '../../../../standards/official/index.js'
 import { createStandardRegistry } from '../../../../standards/registry.js'
 import type { BuiltinEnvironment } from '../../builtin-providers/environment.js'
 import type { ProviderContext, ServedParties } from '../../standard-router.js'
+import { ProxyInside } from '../connection-watch.js'
 import { MAX_PAGE_TEXT } from '../limits.js'
-import { createWebFetch, WEB_FETCH_CODE, type PersonsAnswer, type ReadQuestion, type WebFetchHost } from '../web-fetch-provider.js'
+import { createWebFetch, PROXY_WORDS, WEB_FETCH_CODE, type PersonsAnswer, type ReadQuestion, type WebFetchHost } from '../web-fetch-provider.js'
 import { fakeWeb, type FakeWeb } from './page-support.js'
 
 const NOW = 5_000_000
@@ -147,6 +148,19 @@ describe('WEB_FETCH_0_1 answered by the browser', () => {
     expect(messages).toHaveLength(4)
     expect(messages.join(' ')).not.toMatch(/192\.168|ENOTFOUND|nas\.example|gone\.example|127\.0\.0\.1/)
     expect(messages[0]).toBe(messages[1])
+  })
+
+  it('answers a read refused for its proxy in words that name the setting and nothing of the proxy, and counts it for the report without an address', async () => {
+    const { web, call, fetcher } = setup()
+    web.serve('https://pages.example/private?token=SECRET', new ProxyInside())
+    const failure = await call('https://pages.example/private?token=SECRET').catch((error: unknown) => error as { code: string, message: string })
+    expect(failure).toMatchObject({ code: 'unavailable', message: PROXY_WORDS })
+    expect(PROXY_WORDS).toMatch(/proxy/)
+    expect(PROXY_WORDS).not.toMatch(/\d+\.\d+|:\d{2,5}/)
+    expect(fetcher.report().reads).toEqual([{ caller: 'integration:helper', origin: 'https://pages.example', reads: 1, outcomes: { proxy: 1 }, bytes: 0 }])
+    expect(JSON.stringify([fetcher.report(), fetcher.record.entries()])).not.toMatch(/SECRET|private/)
+    web.resolve('nas.example', ['192.168.1.5'])
+    expect(await call('https://nas.example/').catch((error: unknown) => (error as { message: string }).message), 'the other refusals keep their own, general words').not.toBe(PROXY_WORDS)
   })
 
   it('reads by the route of the party the chain serves, and of the caller when none', async () => {

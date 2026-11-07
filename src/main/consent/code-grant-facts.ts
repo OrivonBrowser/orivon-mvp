@@ -7,7 +7,7 @@ import type { StandardsService } from '../standards/standards-service.js'
 import type { CodeFacts, CodeIcon, FactsOf, ProviderLine } from './code-grant-words.js'
 
 /** The modules that reach a store of files rather than a chain or a score; their kind is the same as a chain's. */
-const STORAGE_MODULES: ReadonlySet<string> = new Set(['IPFS_0_1', 'IPFS_0_2', 'SWARM_0_1'])
+const STORAGE_MODULES: ReadonlySet<string> = new Set(['IPFS_0_1', 'IPFS_0_2', 'SWARM_0_1', 'SWARM_0_2'])
 
 const iconOf = (kind: string, moduleCode: string): CodeIcon => {
   if (kind === 'web3-score') return 'code-score'
@@ -22,14 +22,16 @@ export function codeFactsOf (standards: Pick<StandardsService, 'view' | 'provide
     if (described === null || module === null) return undefined
     const learns: Record<string, string | undefined> = {}
     const answeredBy: Record<string, ProviderLine | undefined> = {}
+    const meters: Record<string, string | undefined> = {}
     for (const group of described.groups) {
       learns[group.id] = group.learns
+      meters[group.id] = standards.view.meterOf(code, group.id)?.unit
       // A group the browser answers itself is never answered by an added provider, as the router decides it.
       const table = group.coreAnswered ? standards.providers.coreFor(described.definedBy) : standards.providers.providersFor(described.definedBy)
       const first = table.find((provider) => answersGroup(provider, described.definedBy, group.id))
       if (first !== undefined) answeredBy[group.id] = { name: first.name, where: first.where, connection: standards.connectionLevels.levelOf(first.id) }
     }
-    const facts: CodeFacts = { title: described.title, icon: iconOf(module.kind, module.code), learns, answeredBy }
+    const facts: CodeFacts = { title: described.title, icon: iconOf(module.kind, module.code), learns, answeredBy, meters }
     return facts
   }
 }

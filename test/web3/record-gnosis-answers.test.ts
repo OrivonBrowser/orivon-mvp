@@ -14,6 +14,7 @@ import { GNOSIS_ENDPOINTS } from '../../src/main/verifier/endpoints.js'
 import { fetchGnosisCheckpoint } from '../../src/main/verifier/gnosis-checkpoint.js'
 import { CHAIN_PARAMS } from '../../src/protocols/verifier-host/chain-params.js'
 import { answerEthRpc } from '../../src/protocols/verifier-host/eth-rpc.js'
+import { FIRST_PIECE_BLOCKS } from '../../src/protocols/verifier-host/log-reads.js'
 import type { WebFetch } from '../../src/protocols/verifier-host/egress.js'
 import { pinGnosisClock, resetHeliosClock } from '../../src/protocols/verifier-host/light-client/clock.js'
 import { startHeliosLightClient } from '../../src/protocols/verifier-host/light-client/light-client.js'
@@ -30,6 +31,10 @@ const WXDAI = '0xe91d153e0b41518a2ce8dd3d7944fa863463a97d'
 const TRANSFER = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef'
 const DECIMALS = '0x313ce567'
 const BALANCE_OF = '0x70a08231'
+/** How many blocks the log query that is checked in pieces may span, the shortest tried first: past the first piece (`FIRST_PIECE_BLOCKS`) and no more than four times it beyond, so the host asks the client exactly twice. */
+const SPLIT_SPANS = [40, 60, 80] as const
+/** The most logs the recipient of that query may have taken in the stretch, each of them in a block the recording keeps whole. */
+const MOST_SPLIT_LOGS = 6
 /** The routes that change with every slot. */
 const MOVING = ['/eth/v1/beacon/light_client/finality_update', '/eth/v1/beacon/light_client/optimistic_update', '/eth/v1/beacon/headers/finalized']
 
@@ -130,6 +135,42 @@ describe.skipIf(!RECORD)('the recording of Gnosis Chain\'s answers', () => {
       expect(logs.length, 'no Transfer of WXDAI in the newest blocks').toBeGreaterThan(0)
       const holder = `0x${logs[0]!.topics[2]!.slice(26)}`
       const transactionHash = logs[0]!.transactionHash
+      // A wider query, checked in pieces. It asks for the Transfers one recipient took, a recipient with a log on each side of the first piece's end and the fewest in all, so that
+      // the recording keeps the blocks of a few logs and not of every Transfer in forty blocks, and so that a page can ask for it (a topic position holds one hash or none). An
+      // unchecked query over the window only picks who to ask for; every log the client returns for the query is checked against the chain as in any other read.
+      let splitFilter: Record<string, unknown> | undefined
+      for (const span of SPLIT_SPANS) {
+        const splitFrom = head - span + 1
+        const firstPieceEnd = splitFrom + FIRST_PIECE_BLOCKS - 1
+        const picked = await live(GNOSIS_ENDPOINTS.executionRpcs[0]!, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_getLogs', params: [{ fromBlock: `0x${splitFrom.toString(16)}`, toBlock: `0x${head.toString(16)}`, address: [WXDAI], topics: [TRANSFER] }] }),
+          signal: AbortSignal.timeout(20_000)
+        })
+        const wideWindow = ((await picked.json()) as { result?: { topics: string[], blockNumber: string }[] }).result ?? []
+        const sides = new Map<string, { first: number, last: number }>()
+        for (const log of wideWindow) {
+          const recipient = log.topics[2]!
+          const seen = sides.get(recipient) ?? { first: 0, last: 0 }
+          if (Number(BigInt(log.blockNumber)) <= firstPieceEnd) seen.first += 1
+          else seen.last += 1
+          sides.set(recipient, seen)
+        }
+        const both = [...sides.entries()].filter(([, seen]) => seen.first > 0 && seen.last > 0).sort(([, x], [, y]) => (x.first + x.last) - (y.first + y.last))
+        const best = both[0]
+        if (best !== undefined && best[1].first + best[1].last <= MOST_SPLIT_LOGS) {
+          splitFilter = { fromBlock: `0x${splitFrom.toString(16)}`, toBlock: `0x${head.toString(16)}`, address: [WXDAI], topics: [TRANSFER, null, best[0]] }
+          break
+        }
+      }
+      if (splitFilter === undefined) throw new Error(`no recipient took a Transfer of WXDAI on each side of the first piece's end, and at most ${String(MOST_SPLIT_LOGS)} in all, in the newest ${String(SPLIT_SPANS.at(-1))} blocks: record again`)
+      const keysBefore = new Set(Object.keys(execution))
+      const split = await answerEthRpc({ kind: 'eth-rpc', network: 'gnosis', method: 'eth_getLogs', params: [splitFilter] } as never, source)
+      if (!split.ok) throw new Error(`the wide log query was refused: ${split.failure} ${split.reason}`)
+      expect(split.answeredBy.pieces, 'the wide log query was not checked in two pieces').toBe(2)
+      const splitPieces = Object.keys(execution).filter((key) => key.startsWith('eth_getLogs') && !keysBefore.has(key))
+      expect(splitPieces, 'the client asked the server for each piece once').toHaveLength(2)
       const expected: Record<string, unknown> = {
         chainId: await ask('eth_chainId', []),
         blockNumber: await ask('eth_blockNumber', []),
@@ -139,6 +180,7 @@ describe.skipIf(!RECORD)('the recording of Gnosis Chain\'s answers', () => {
         callDecimals: await ask('eth_call', [{ to: WXDAI, data: DECIMALS }, 'latest']),
         callBalanceOf: await ask('eth_call', [{ to: WXDAI, data: `${BALANCE_OF}${'0'.repeat(24)}${holder.slice(2)}` }, 'latest']),
         getLogs: logs,
+        getLogsSplit: split.result,
         getTransactionReceipt: await ask('eth_getTransactionReceipt', [transactionHash])
       }
       const answers: RecordedAnswers = {
@@ -146,7 +188,7 @@ describe.skipIf(!RECORD)('the recording of Gnosis Chain\'s answers', () => {
         recordedAt: new Date().toISOString(),
         clockMs,
         checkpoint,
-        reads: { address: WXDAI, holder, head, logFilter: filter, transactionHash, expected },
+        reads: { address: WXDAI, holder, head, logFilter: filter, splitLogFilter: splitFilter, splitPieces, transactionHash, expected },
         consensus,
         execution
       }

@@ -3,12 +3,13 @@
 // vault, and handed to the node at each start over its parent port. Where no real secret store is behind the vault the secret lives in memory for this
 // run and what it protects dies with it (`kept: false`). Never an address or a key: this file knows neither.
 
+import { readFileSync } from 'node:fs'
 import { readFile, rm } from 'node:fs/promises'
 import { randomBytes } from 'node:crypto'
 import { join } from 'node:path'
 import type { CredentialVault } from '../standards/model-providers/credential-vault.js'
 import type { NodeSecret } from '../../protocols/local-node/protocol.js'
-import { plainKeyLeft } from '../../protocols/swarm-node/node-key.js'
+import { KEYS_DIR, KEYSTORE_FILE, SESSION_DIR, keystoreAddress, plainKeyLeft } from '../../protocols/swarm-node/node-key.js'
 
 /** The vault's name for the Swarm node's password. */
 export const KEY_PASSWORD_ID = 'swarm-node-key'
@@ -26,6 +27,8 @@ export interface NodeKeySeal {
   storage: () => KeyStorage
   /** Whether a key an earlier version left in plain hex is still in the data directory: it stays until a start with a secret store seals it. */
   plainLeft: () => boolean
+  /** The node's wallet address, `0x` and lowercase hex, as the keystore of the last start names it; undefined before a start has made one. */
+  address: () => string | undefined
 }
 
 export interface NodeKeySealDeps {
@@ -119,6 +122,14 @@ export function createNodeKeySeal (deps: NodeKeySealDeps): NodeKeySeal {
         return false
       }
     }),
+    address: () => {
+      const file = storage === 'kept' ? join(deps.dataDir(), KEYS_DIR, KEYSTORE_FILE) : storage === 'session' ? join(deps.dataDir(), SESSION_DIR, KEYS_DIR, KEYSTORE_FILE) : undefined
+      try {
+        return file === undefined ? undefined : keystoreAddress(readFileSync(file, 'utf8'))
+      } catch {
+        return undefined
+      }
+    },
     async secret () {
       const given = await chosen()
       deps.note?.(given.value)

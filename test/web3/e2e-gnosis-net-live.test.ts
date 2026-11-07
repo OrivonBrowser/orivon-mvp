@@ -33,6 +33,8 @@ const FIRST_READ_MS = 90_000
 /** An amount of wei as the module writes it, and a hash: what a page reads on either chain. */
 const QUANTITY = /^0x(?:0|[1-9a-f][0-9a-f]*)$/
 const HASH = /^0x[0-9a-f]{64}$/
+/** What a page's `getLogs` is given (the module's deadline) plus the scheduling slack of a test run. */
+const DENSE_CALL_MS = 32_000
 
 let app: ElectronApplication
 let chrome: Page
@@ -107,7 +109,7 @@ describe.skipIf(!LIVE)('Gnosis Chain read through the light client, live', () =>
    * One call that may take longer than the thirty seconds a page call of the helpers waits: the page asks, the test waits up to `waitMs` for the answer. `slot` names where the page
    * keeps it. The count is the length of a list answer.
    */
-  async function longCall (site: AppServer, view: Page, fn: string, argument: unknown, slot: string, waitMs: number): Promise<{ readonly ok: boolean, readonly code?: string | undefined, readonly count?: number | undefined, readonly ms: number }> {
+  async function longCall (site: AppServer, view: Page, fn: string, argument: unknown, slot: string, waitMs: number): Promise<{ readonly ok: boolean, readonly code?: string | undefined, readonly message?: string | undefined, readonly count?: number | undefined, readonly ms: number }> {
     const started = Date.now()
     await pageCall(site, view, (asked: string, name: string, given: unknown, where: string) => {
       const slots = window as unknown as Record<string, unknown>
@@ -118,13 +120,13 @@ describe.skipIf(!LIVE)('Gnosis Chain read through the light client, live', () =>
           const reply = await handle?.[name]?.(given)
           slots[where] = { ok: true, count: Array.isArray(reply) ? reply.length : undefined }
         } catch (error) {
-          slots[where] = { ok: false, code: (error as { code?: string }).code }
+          slots[where] = { ok: false, code: (error as { code?: string }).code, message: (error as { message?: string }).message }
         }
       })()
       return true
     }, CODE, fn, argument, slot)
     await view.waitForFunction((where: string) => (window as unknown as Record<string, unknown>)[where] !== undefined, slot, { timeout: waitMs, polling: 200 })
-    const answer = await view.evaluate((where: string) => (window as unknown as Record<string, unknown>)[where], slot) as { ok: boolean, code?: string, count?: number }
+    const answer = await view.evaluate((where: string) => (window as unknown as Record<string, unknown>)[where], slot) as { ok: boolean, code?: string, message?: string, count?: number }
     return { ...answer, ms: Date.now() - started }
   }
 
@@ -189,7 +191,7 @@ describe.skipIf(!LIVE)('Gnosis Chain read through the light client, live', () =>
     console.log(`[live] times: ${JSON.stringify({ getLogs40: { logs: list.length, ms: logs.ms }, getTransactionReceipt: { ms: receipt.ms }, sendRawTransactionRefused: { ms: sent.ms } })}`)
   }, 240_000)
 
-  // Last: the dense window below leaves the host fetching receipts for a while after the page's call gave up, which would delay a test that came after it.
+  // Last: a dense window is the longest read of the module.
   it('answers the other reads of the module, and times each', async () => {
     const { site, view } = await openSite(app, chrome, 'gnosis-live-reads', [{ code: CODE, groups: ['read', 'broadcast'] }])
     servers.push(site)
@@ -231,8 +233,19 @@ describe.skipIf(!LIVE)('Gnosis Chain read through the light client, live', () =>
     const sparse = await longCall(site, view, 'getLogs', { fromBlock: `0x${widest}`, toBlock: `0x${head.toString(16)}`, address: [POSTAGE] }, '__gnosisSparse', 120_000)
     console.log(`[live] getLogs over 1024 blocks, a sparse filter: ${JSON.stringify(sparse)}`)
     expect(sparse.ok, 'a window of 1024 blocks over a quiet contract is answered').toBe(true)
-    const dense = await longCall(site, view, 'getLogs', { fromBlock: `0x${widest}`, toBlock: `0x${head.toString(16)}`, address: [WXDAI], topics: [TRANSFER] }, '__gnosisDense', 240_000)
+    const dense = await longCall(site, view, 'getLogs', { fromBlock: `0x${widest}`, toBlock: `0x${head.toString(16)}`, address: [WXDAI], topics: [TRANSFER] }, '__gnosisDense', 60_000)
     console.log(`[live] getLogs over 1024 blocks, a dense filter: ${JSON.stringify(dense)}`)
-    console.log(`[live] times: ${JSON.stringify({ ...results, getLogs40: { ok: true, ms: logs.ms }, getLogs1024Sparse: sparse, getLogs1024Dense: dense })}`)
+    // The page is answered within the call's own thirty seconds, either with the logs or with words that say what to do: never a bare timeout.
+    expect(dense.ms, 'the dense range was answered, or refused in words, inside the call\'s time').toBeLessThan(DENSE_CALL_MS)
+    if (!dense.ok) {
+      expect(dense.code, 'a range that cannot be checked in time is a limit').toBe('limit')
+      expect(dense.message).toContain('ask a smaller range of blocks')
+    }
+    // Following the words: a smaller range of the same filter is answered.
+    const smaller = await longCall(site, view, 'getLogs', { fromBlock: `0x${(head - 63).toString(16)}`, toBlock: `0x${head.toString(16)}`, address: [WXDAI], topics: [TRANSFER] }, '__gnosisDenseSmaller', 60_000)
+    console.log(`[live] getLogs over 64 blocks, the dense filter: ${JSON.stringify(smaller)}`)
+    expect(smaller.ok, 'a range of 64 blocks of the dense filter is answered').toBe(true)
+    expect(smaller.ms, 'a range of 64 blocks is answered inside the call\'s time').toBeLessThan(DENSE_CALL_MS)
+    console.log(`[live] times: ${JSON.stringify({ ...results, getLogs40: { ok: true, ms: logs.ms }, getLogs1024Sparse: sparse, getLogs1024Dense: dense, getLogs64Dense: smaller })}`)
   }, 420_000)
 })

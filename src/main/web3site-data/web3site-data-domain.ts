@@ -38,6 +38,8 @@ export interface SiteDataStatus {
    * many, left out while the IPFS node is not running or cannot say (the question never starts it).
    */
   readonly lastingAddresses?: { readonly count?: number }
+  /** How many Swarm feeds the site publishes under: their keys stay unless the Delete question is ticked for them. */
+  readonly swarmFeeds: number
 }
 
 export type OpenFolderReply = { readonly ok: true } | { readonly ok: false, readonly reason: string }
@@ -63,8 +65,8 @@ const idsOf = (value: unknown): string[] =>
 /** What a Delete request ticked, and the libraries it showed. Anything unreadable ticks nothing, which keeps every item, every library and every lasting address. */
 export function choiceOf (value: unknown): DeleteChoice {
   if (typeof value !== 'object' || value === null) return KEEP_ALL
-  const { integrations, extensions, libraries, addresses } = value as { integrations?: unknown, extensions?: unknown, libraries?: unknown, addresses?: unknown }
-  return { integrations: idsOf(integrations), extensions: idsOf(extensions), libraries: idsOf(libraries), addresses: addresses === true }
+  const { integrations, extensions, libraries, addresses, feedKeys } = value as { integrations?: unknown, extensions?: unknown, libraries?: unknown, addresses?: unknown, feedKeys?: unknown }
+  return { integrations: idsOf(integrations), extensions: idsOf(extensions), libraries: idsOf(libraries), addresses: addresses === true, ...(feedKeys === true ? { feedKeys: true } : {}) }
 }
 
 export function web3siteDataDomain (deps: Web3siteDataDeps): InternalDomain {

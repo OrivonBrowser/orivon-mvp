@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { appSocketReadings, buildDiagnostics, channelOf, meteredReadings, REPORTED_APPS, REPORTED_METERED, REPORTED_SETTINGS, reportedOwnServers, reportedSettings, siteAnswerCounts } from '../diagnostics-facts.js'
+import { appSocketReadings, budgetChangeReadings, buildDiagnostics, channelOf, meteredReadings, REPORTED_APPS, REPORTED_METERED, REPORTED_SETTINGS, reportedOwnServers, reportedSettings, siteAnswerCounts } from '../diagnostics-facts.js'
 import type { DiagnosticsFacts } from '../diagnostics-facts.js'
 import type { CrashRecord } from '../crash-records.js'
 import { CRASH, FACTS } from './report-fixtures.js'
@@ -8,10 +8,10 @@ describe('buildDiagnostics', () => {
   const diagnostics = buildDiagnostics(FACTS)
 
   it('has the groups the notice describes, in order, and nothing else', () => {
-    expect(Object.keys(diagnostics)).toEqual(['app', 'system', 'gpu', 'displays', 'processes', 'browser', 'networks', 'integrationScores', 'models', 'webFetch', 'publishScan', 'publishing', 'swarmNode', 'recentCrashes', 'problems'])
+    expect(Object.keys(diagnostics)).toEqual(['app', 'system', 'gpu', 'displays', 'processes', 'browser', 'networks', 'integrationScores', 'models', 'webFetch', 'publishScan', 'publishing', 'swarmPublishing', 'swarmNode', 'recentCrashes', 'problems'])
     expect(Object.keys(diagnostics.app)).toEqual(['commit', 'channel', 'electron', 'chromium', 'node', 'v8', 'packaged', 'uptimeSec'])
     expect(Object.keys(diagnostics.system)).toEqual(['platform', 'release', 'arch', 'cpus', 'cpuModel', 'memoryMb', 'freeMemoryMb', 'locale', 'session', 'desktop', 'ozone'])
-    expect(Object.keys(diagnostics.browser)).toEqual(['windows', 'tabs', 'privateSession', 'tunnels', 'extensions', 'appSockets', 'metered', 'aiAgent', 'settings', 'ownServers'])
+    expect(Object.keys(diagnostics.browser)).toEqual(['windows', 'tabs', 'privateSession', 'tunnels', 'extensions', 'appSockets', 'metered', 'budgetChanges', 'aiAgent', 'settings', 'ownServers', 'logReads'])
   })
 
   it('lists the problems noted in the run as they were noted: the words shown, the code, the times and the count, and nothing else', () => {
@@ -52,6 +52,19 @@ describe('buildDiagnostics', () => {
     expect(report.browser.aiAgent).toEqual({ switchOn: false, inUse: null, panelOpen: false, lastEnd: { by: 'switch-off', calls: 0, secondsAgo: 5 } })
   })
 
+  it('states how the log reads of each chain ended as six counts, and nothing else', () => {
+    expect(diagnostics.browser.logReads).toEqual({ ethereum: { answered: 3, split: 0, tooWide: 1, tooSlow: 0, tooLarge: 0, failed: 0 }, gnosis: { answered: 4, split: 2, tooWide: 0, tooSlow: 1, tooLarge: 1, failed: 1 } })
+    expect(Object.keys(diagnostics.browser.logReads)).toEqual(['ethereum', 'gnosis'])
+    expect(Object.keys(diagnostics.browser.logReads.gnosis)).toEqual(['answered', 'split', 'tooWide', 'tooSlow', 'tooLarge', 'failed'])
+  })
+
+  it('copies only those counts of a chain, so a reader that knows more cannot put it in a report', () => {
+    const chain = { answered: 1, split: 0, tooWide: 0, tooSlow: 0, tooLarge: 0, failed: 0, address: '0xe91d153e0b41518a2ce8dd3d7944fa863463a97d' }
+    const report = buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, logReads: { ethereum: chain, gnosis: chain } } })
+    expect(report.browser.logReads.gnosis).toEqual({ answered: 1, split: 0, tooWide: 0, tooSlow: 0, tooLarge: 0, failed: 0 })
+    expect(JSON.stringify(report.browser.logReads)).not.toContain('0xe91d')
+  })
+
   it('states each model connection by its kind, how it is paid, its state and the counts of its calls, and nothing that names it', () => {
     const reading = { kind: 'anthropic', billing: 'subscription', local: false, models: 7, state: 'usage-limit', reason: 'usage-limit', calls: 4, outcomes: { end: 3, 'usage-limit': 1 }, inputTokens: 120, outputTokens: 40 }
     const wider = { ...reading, name: 'My plan', baseUrl: 'https://api.example.test/v1', key: 'sk-secret' }
@@ -59,6 +72,15 @@ describe('buildDiagnostics', () => {
     expect(stated).toEqual([reading])
     expect(Object.keys(stated[0] ?? {})).toEqual(['kind', 'billing', 'local', 'models', 'state', 'reason', 'calls', 'outcomes', 'inputTokens', 'outputTokens'])
     expect(JSON.stringify(stated)).not.toMatch(/My plan|example\.test|sk-secret/)
+  })
+
+  it('states where a connection stands in the order, whether its row is on and whether its key outlives this run, and copies no other field', () => {
+    const reading = { kind: 'anthropic', billing: 'per-request', local: false, models: 7, state: 'connected', reason: '', calls: 0, outcomes: {}, inputTokens: 0, outputTokens: 0, position: 2, on: false, keys: 'this-run' }
+    const wider = { ...reading, id: 'conn-1', name: 'My plan', order: 4 }
+    const stated = buildDiagnostics({ ...FACTS, models: [wider] }).models
+    expect(stated).toEqual([reading])
+    expect(Object.keys(stated[0] ?? {})).toEqual(['kind', 'billing', 'local', 'models', 'state', 'reason', 'calls', 'outcomes', 'inputTokens', 'outputTokens', 'position', 'on', 'keys'])
+    expect(JSON.stringify(stated)).not.toMatch(/conn-1|My plan/)
   })
 
   it('states whether a connection that signs in holds a sign-in, and never what the sign-in holds', () => {
@@ -123,18 +145,33 @@ describe('buildDiagnostics', () => {
     expect(stated).toEqual({ announcing: 'off', keyStorage: 'unused', nodeKeys: 'unknown', plainLeft: false, held: false, roots: 0, names: 0, republishes: { ok: 0, 'no-peer': 0, failed: 0, skipped: 3 }, record: 'ok' })
   })
 
+  it('states what publishing to Swarm did as counts and fixed words, and copies only the fields of a reading', () => {
+    const reading = { uploads: { done: 2, 'no-batch': 1 }, feedCreates: { done: 1 }, feedUpdates: { done: 3, failed: 1 }, verdicts: { ok: 2 }, sheet: { asked: 1, publish: 1 }, keys: { sealed: 1 }, indexes: { kept: 3, recovered: 1 } }
+    const wider = { ...reading, lastReference: 'cd'.repeat(32), batchId: 'ab'.repeat(32), owner: '19e7e376e7c213b7e7e7e46cc70a5dd086daff2a', uploads: { ...reading.uploads, broken: Number.NaN } }
+    const stated = buildDiagnostics({ ...FACTS, swarmPublishing: wider }).swarmPublishing
+    expect(stated).toEqual(reading)
+    expect(Object.keys(stated)).toEqual(['uploads', 'feedCreates', 'feedUpdates', 'verdicts', 'sheet', 'keys', 'indexes'])
+    expect(JSON.stringify(stated)).not.toMatch(/cdcdcd|ababab|19e7e3/)
+  })
+
   it('states the Swarm node by whether a chain is configured, where its key stands, whether a plain key of an earlier version is still kept and how its chain calls ended, and nothing a wider reading could add', () => {
-    const reading = { chainConfigured: true, key: 'session' as const, plainLeft: true, chainCalls: { blockNumber: { ok: 3, timeout: 1 } } }
-    const wider = { ...reading, address: '0x52908400098527886e0f7030069857d2e4169ee7', password: 'a'.repeat(48), chainCalls: { blockNumber: { ok: 3, timeout: 1 } } }
+    const reading = { chainConfigured: true, key: 'session' as const, plainLeft: true, chainCalls: { blockNumber: { ok: 3, timeout: 1 } }, broadcasts: { allowed: 2, refused: { 'other-contract': 1, value: 3 } }, storage: { purchases: { bought: 1, declined: 2 }, batch: 'waiting' } }
+    const wider = { ...reading, address: '0x52908400098527886e0f7030069857d2e4169ee7', password: 'a'.repeat(48), chainCalls: { blockNumber: { ok: 3, timeout: 1 } }, broadcasts: { allowed: 2, refused: { 'other-contract': 1, value: 3 } }, storage: { purchases: { bought: 1, declined: 2 }, batch: 'waiting', batchId: 'cd'.repeat(32), amount: 123 } }
     const stated = buildDiagnostics({ ...FACTS, swarmNode: wider }).swarmNode
     expect(stated).toEqual(reading)
-    expect(Object.keys(stated)).toEqual(['chainConfigured', 'key', 'plainLeft', 'chainCalls'])
-    expect(JSON.stringify(stated)).not.toMatch(/0x5290|aaaaaaaa/)
+    expect(Object.keys(stated)).toEqual(['chainConfigured', 'key', 'plainLeft', 'chainCalls', 'broadcasts', 'storage'])
+    expect(JSON.stringify(stated)).not.toMatch(/0x5290|aaaaaaaa|cdcdcdcd|123/)
+  })
+
+  it('leaves out a refusal reason and a purchase outcome that never happened, as it leaves out a function the node never called', () => {
+    const stated = buildDiagnostics({ ...FACTS, swarmNode: { chainConfigured: true, key: 'kept', plainLeft: false, chainCalls: {}, broadcasts: { allowed: 1, refused: { 'no-purchase': 0, replay: 2, value: 0 } }, storage: { purchases: { bought: 0, declined: 1, failed: 0 }, batch: 'none' } } }).swarmNode
+    expect(stated.broadcasts).toEqual({ allowed: 1, refused: { replay: 2 } })
+    expect(stated.storage).toEqual({ purchases: { declined: 1 }, batch: 'none' })
   })
 
   it('copies what the node counted, so a later call does not change a report already built', () => {
     const calls: Record<string, Record<string, number>> = { blockNumber: { ok: 1 } }
-    const stated = buildDiagnostics({ ...FACTS, swarmNode: { chainConfigured: true, key: 'session', plainLeft: false, chainCalls: calls } }).swarmNode
+    const stated = buildDiagnostics({ ...FACTS, swarmNode: { chainConfigured: true, key: 'session', plainLeft: false, chainCalls: calls, broadcasts: { allowed: 0, refused: {} }, storage: { purchases: {}, batch: 'none' } } }).swarmNode
     calls['blockNumber']!['ok'] = 99
     expect(stated.chainCalls).toEqual({ blockNumber: { ok: 1 } })
   })
@@ -297,6 +334,22 @@ describe('meteredReadings', () => {
 
   it('reaches the report as it was read', () => {
     expect(buildDiagnostics(FACTS).browser.metered).toEqual(FACTS.browser.metered)
+  })
+})
+
+describe('budgetChangeReadings', () => {
+  it('lists the kinds of holder that had a budget set, with a count each, and leaves out a kind nobody set one for', () => {
+    expect(budgetChangeReadings([{ kind: 'site', changes: 3 }, { kind: 'integration', changes: 0 }, { kind: 'extension', changes: 1 }])).toEqual([{ kind: 'site', changes: 3 }, { kind: 'extension', changes: 1 }])
+    expect(budgetChangeReadings([{ kind: 'site', changes: 0 }])).toEqual([])
+  })
+
+  it('says a kind and a count and nothing else, even of a reading that carries more', () => {
+    const listed = budgetChangeReadings([{ kind: 'site', changes: 2, origin: 'https://private.example', budget: 5000 } as never])
+    expect(Object.keys(listed[0] ?? {})).toEqual(['kind', 'changes'])
+  })
+
+  it('reaches the report as it was read', () => {
+    expect(buildDiagnostics(FACTS).browser.budgetChanges).toEqual(FACTS.browser.budgetChanges)
   })
 })
 

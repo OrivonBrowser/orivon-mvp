@@ -10,7 +10,8 @@ describe('placeFor', () => {
     ['/type/network-node', { view: 'type', type: 'network-node' }],
     ['/type/link-scheme', { view: 'type', type: 'link-scheme' }],
     ['/health', { view: 'health' }],
-    ['/loading', { view: 'loading' }]
+    ['/loading', { view: 'loading' }],
+    ['/models', { view: 'models' }]
   ])('reads %s', (path, place) => {
     expect(placeFor(path)).toEqual({ place, canonical: null })
   })

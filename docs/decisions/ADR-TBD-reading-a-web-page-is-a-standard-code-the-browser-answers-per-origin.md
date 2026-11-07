@@ -50,8 +50,40 @@ group, `read` ("Read web pages as text", risk 5), and one function, `fetchText(u
   - A name that does not resolve and one that resolves inside are both `unavailable`, so a caller cannot tell the two apart
     and cannot map a network by what a name does.
   - Through a tunnel the far end resolves the name, so none is resolved here, and the literal checks still hold.
-  - The window between the check and the connection is the one the other direct reads have (a name whose answer changes
-    between the two); it is not closed here.
+  - **The connection is judged as well as the name.** The network stack resolves the name again for the request, so a name
+    whose answer changes between the check and the connection could pass the first and connect inside. The session reports the
+    address each response came from, and a response from any address that is not public is cancelled before its body is read
+    and answered `unavailable`; one that reports no address is refused alike. The request itself, a bare GET, still reaches
+    what listens at that address; nothing of the answer is read or handed on. Two roads are not judged this way, because the
+    address the session reports on them is not the page's server, and the name and literal checks above still hold on both:
+    - **A tunnel**, the browser-wide one or a website's own. Its front is on this computer and its far end resolves the name
+      and connects, so the reported address is the front's and judging it would refuse every read. Safe for this computer and
+      the person's network: a name that changes can lead the far end only to what the tunnel's exit can reach, which is the
+      exit's network. Open: nothing here sees where the far end connected, so an address behind the exit's own local network is
+      not judged, and a tunnel the person pointed back into their own network reaches that network as any page they open does.
+    - **A proxy**, when the session's proxy for the address is anything but `DIRECT`. The proxy resolves the name and connects, and
+      the reported address is the proxy's, so what a read reaches through it is what the proxy can reach, and the connection
+      cannot be judged by its address. On this computer or a local network that is the person's own network: a name that answers
+      a public address to the check and an inside one to the proxy would put a page of that network in the caller's hands. The
+      proxy is therefore judged in place of the connection. **Provisional:** a read is `unavailable`, before any request is made
+      and after the person's answer, while a proxy of the session's answer for the address is on this computer or a local
+      network. A proxy is inside when its host is a literal that is not a public unicast address in any spelling, `localhost`
+      and its labels, or a name that resolves to such an address, to none or not at all, by the same fence as an address of a
+      page; an entry that cannot be read is inside. The refusal is worded as the proxy's, so a person can change the setting,
+      and says nothing of the proxy itself.
+      - **A script's answer is a list** (`PROXY host:port; DIRECT`). The session tries the entries in order and moves to the
+        next when one does not answer, so every proxy entry of the list is judged and one inside refuses the read, whichever
+        entry comes first. A list that starts with `DIRECT` is read as the server's own road and its connection is judged.
+      - **A proxy on a public host is let through**: its network is not the person's. A response that still reports an inside
+        address is refused as any, so a proxy name that changed its answer, or a script that answered differently for the
+        request than it did for the check, does not carry a page of the person's network. The road is asked for once, before the
+        request, and that one answer is used for the response.
+      - **A tunnel keeps the rule above**: the browser's own and a website's own are never asked about, since their front is on
+        this computer and their far end resolves the name.
+      - **What would settle it:** the owner's decision on whether a person whose proxy sits on their own network (a company's is
+        the case) may have pages read through it, and on how that person is asked. Until then the narrowest call holds, and the
+        named constant `READ_THROUGH_INSIDE_PROXY` (`src/main/standards/web-fetch/proxy-road.ts`), which is off, lets the open
+        road through, judged by nothing as a tunnel's is, when it is set.
 - **Redirects are followed by the browser, never by the network stack.** The request is made with redirects handed back, each
   `Location` is judged as an address of its own, and a website the person was not asked about is asked about before it is
   followed. More than five is `unavailable`.
@@ -101,4 +133,8 @@ it is.
   attention to work for the site, and a site that reads pages receives their text, which turns the person's browser into the
   site's own crawler of whatever it names, from the person's address. Allowing it needs a budget per site, as the language
   model code has, and a per-site view of what it read. Until then the code is the integrations'.
+- **May a read go through a proxy on the person's own network?** Recommendation: not yet, as above. The cost is that a person
+  whose proxy is on this computer or a local network (a company's, a filtering one) cannot have a page read at all while it is
+  set. Opening it needs a way to say that the proxy is trusted with what the page reader asks, for one proxy and not for the
+  browser.
 - **Is 60 seconds enough for the first read?** It counts the time the person takes to answer.

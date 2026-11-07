@@ -7,7 +7,7 @@ import type { RecordedAnswers, RecordedReads } from './gnosis-replay-support.js'
 type Loose = Record<string, any> // eslint-disable-line @typescript-eslint/no-explicit-any
 
 /** The reads of the module that the recording holds an answer for: the name of the function a page calls, and what the host is asked to answer it. */
-export type ReadName = 'chainId' | 'blockNumber' | 'getBalance' | 'getTransactionCount' | 'getCode' | 'callDecimals' | 'callBalanceOf' | 'getLogs' | 'getTransactionReceipt'
+export type ReadName = 'chainId' | 'blockNumber' | 'getBalance' | 'getTransactionCount' | 'getCode' | 'callDecimals' | 'callBalanceOf' | 'getLogs' | 'getLogsSplit' | 'getTransactionReceipt'
 
 export interface ReadRequest {
   /** The function of `GNOSIS_NET_0_1` a page calls. */
@@ -33,6 +33,7 @@ export function readRequest (name: ReadName, reads: RecordedReads): ReadRequest 
     case 'callDecimals': return { fn: 'call', args: [{ to: reads.address, data: { $hex: DECIMALS.slice(2) } }], method: 'eth_call', params: [{ to: reads.address, data: DECIMALS }, 'latest'] }
     case 'callBalanceOf': return { fn: 'call', args: [{ to: reads.address, data: { $hex: balanceOf.slice(2) } }], method: 'eth_call', params: [{ to: reads.address, data: balanceOf }, 'latest'] }
     case 'getLogs': return { fn: 'getLogs', args: [reads.logFilter], method: 'eth_getLogs', params: [reads.logFilter] }
+    case 'getLogsSplit': return { fn: 'getLogs', args: [reads.splitLogFilter], method: 'eth_getLogs', params: [reads.splitLogFilter] }
     case 'getTransactionReceipt': return { fn: 'getTransactionReceipt', args: [reads.transactionHash], method: 'eth_getTransactionReceipt', params: [reads.transactionHash] }
   }
 }
@@ -102,7 +103,7 @@ export const TAMPER_VECTORS: readonly TamperVector[] = [
   },
   {
     id: 'code', lie: 'the code of a contract', read: 'getCode', failure: UNAVAILABLE, refusal: /code hash mismatch for address/,
-    change: ({ execution }) => { const { key, entry } = execution('eth_getCode'); entry['result'] = flip(entry['result']); return `POST ${key}` }
+    change: ({ answers, execution }) => { const { key, entry } = execution(`eth_getCode ["${answers['reads'].address}"`); entry['result'] = flip(entry['result']); return `POST ${key}` }
   },
   {
     id: 'storage-node', lie: 'a node of a storage proof, under a call that reads storage', read: 'callBalanceOf', failure: UNVERIFIABLE, refusal: /invalid storage proof for address/,
@@ -127,7 +128,24 @@ export const TAMPER_VECTORS: readonly TamperVector[] = [
   },
   {
     id: 'log', lie: 'the data of a log', read: 'getLogs', failure: UNAVAILABLE, refusal: /missing log for transaction/,
-    change: ({ execution }) => { const { key, entry } = execution('eth_getLogs'); entry['result'][0].data = flip(entry['result'][0].data); return `POST ${key}` }
+    change: ({ answers, execution }) => { const { key, entry } = execution(`eth_getLogs [{"fromBlock":"${answers['reads'].logFilter.fromBlock}","toBlock":"${answers['reads'].logFilter.toBlock}"`); entry['result'][0].data = flip(entry['result'][0].data); return `POST ${key}` }
+  },
+  {
+    id: 'split-first-piece', lie: 'the data of a log in the first piece of a log query that is checked in pieces', read: 'getLogsSplit', failure: UNAVAILABLE, refusal: /missing log for transaction/,
+    change: ({ answers, execution }) => { const { key, entry } = execution(answers['reads'].splitPieces[0]); entry['result'][0].data = flip(entry['result'][0].data); return `POST ${key}` }
+  },
+  {
+    id: 'split-last-piece', lie: 'the data of a log in the last piece of a log query that is checked in pieces', read: 'getLogsSplit', failure: UNAVAILABLE, refusal: /missing log for transaction/,
+    change: ({ answers, execution }) => { const { key, entry } = execution(answers['reads'].splitPieces.at(-1)); entry['result'][0].data = flip(entry['result'][0].data); return `POST ${key}` }
+  },
+  {
+    id: 'split-added-log', lie: 'a log the receipts do not hold, added to the last piece of a log query that is checked in pieces', read: 'getLogsSplit', failure: UNAVAILABLE, refusal: /missing log for transaction/,
+    change: ({ answers, execution }) => {
+      const { key, entry } = execution(answers['reads'].splitPieces.at(-1))
+      const logs = entry['result'] as Loose[]
+      logs.push({ ...logs[0], data: flip(logs[0]!['data']), logIndex: flip(logs[0]!['logIndex']) })
+      return `POST ${key}`
+    }
   },
   {
     id: 'receipt-block-field', lie: 'a field of a receipt in the receipts of a block, under a log query', read: 'getLogs', failure: UNAVAILABLE, refusal: /receipts root mismatch for block/,
@@ -163,7 +181,7 @@ export const TAMPER_VECTORS: readonly TamperVector[] = [
   },
   {
     id: 'block-hash-history', lie: 'the hash the history contract holds for an older block', read: 'getLogs', failure: UNVERIFIABLE, refusal: /invalid storage proof for address: 0x0000F90827F1C53a10cb7A02335B175320002935/,
-    change: ({ execution }) => { const { key, entry } = execution('eth_getProof ["0x0000f90827f1c53a10cb7a02335b175320002935"'); entry['result'].storageProof[0].value = flip(entry['result'].storageProof[0].value); return `POST ${key}` }
+    change: ({ answers, execution }) => { const oldest = Math.min(...(answers['reads'].expected.getLogs as Loose[]).map((log) => Number(BigInt(log['blockNumber'])))); const { key, entry } = execution(`eth_getProof ["0x0000f90827f1c53a10cb7a02335b175320002935",["0x${(BigInt(oldest) % 8191n).toString(16).padStart(64, '0')}"]`); entry['result'].storageProof[0].value = flip(entry['result'].storageProof[0].value); return `POST ${key}` }
   },
   {
     id: 'head-header', lie: 'a field of the header of the newest block, which no longer hashes to the hash the sync committee signed', read: 'start', failure: UNAVAILABLE, refusal: /failed local hash validation/,

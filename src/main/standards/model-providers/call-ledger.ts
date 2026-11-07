@@ -40,6 +40,13 @@ export interface LedgerStorage {
   save (entries: readonly LedgerEntry[]): void
 }
 
+/** What the calls of one connection used: how many, and the tokens in and out. */
+export interface CallUsage {
+  readonly calls: number
+  readonly inputTokens: number
+  readonly outputTokens: number
+}
+
 export interface CallLedger {
   record (entry: LedgerEntry): void
   /** The entries within the age bound, oldest first. */
@@ -52,6 +59,8 @@ export interface CallLedger {
   forgetBetween (from: number, to: number): void
   /** Forgets the calls of the site at `origin`: those it made, and those of the integrations it offers. */
   forgetSite (origin: string): void
+  /** Told after every change to the record. Returns the removal. */
+  onChange (listener: () => void): () => void
 }
 
 export interface CallLedgerOptions {
@@ -87,6 +96,17 @@ export function sanitize (value: unknown): LedgerEntry | undefined {
   return { at: raw.at, caller, provider, model, destination, inputTokens: count(raw.inputTokens), outputTokens: count(raw.outputTokens), outcome: raw.outcome as LedgerOutcome }
 }
 
+/** The calls that began at `since` or later, by the connection that answered. */
+export function usageSince (entries: readonly LedgerEntry[], since: number): ReadonlyMap<string, CallUsage> {
+  const usage = new Map<string, CallUsage>()
+  for (const entry of entries) {
+    if (entry.at < since) continue
+    const before = usage.get(entry.provider)
+    usage.set(entry.provider, { calls: (before?.calls ?? 0) + 1, inputTokens: (before?.inputTokens ?? 0) + entry.inputTokens, outputTokens: (before?.outputTokens ?? 0) + entry.outputTokens })
+  }
+  return usage
+}
+
 /** The origin of the site a caller stands for: the site itself, or the site that offers the integration. Undefined for the browser's own callers and anything else. */
 function siteOfCaller (caller: string): string | undefined {
   const parsed = parsePrincipal(caller)
@@ -120,6 +140,16 @@ export function createCallLedger (options: CallLedgerOptions): CallLedger {
     }
   }
   trim()
+  const listeners = new Set<() => void>()
+  const changed = (): void => {
+    for (const listener of [...listeners]) {
+      try {
+        listener()
+      } catch (error) {
+        console.error('[models] a listener of the call record failed:', error instanceof Error ? error.message : 'unknown error')
+      }
+    }
+  }
 
   return {
     record (entry) {
@@ -129,6 +159,7 @@ export function createCallLedger (options: CallLedgerOptions): CallLedger {
       kept.push(clean)
       trim()
       persist()
+      changed()
     },
     entries () {
       trim()
@@ -137,18 +168,26 @@ export function createCallLedger (options: CallLedgerOptions): CallLedger {
     clear () {
       kept = []
       persist()
+      changed()
     },
     forget (provider) {
       kept = kept.filter((entry) => entry.provider !== provider)
       persist()
+      changed()
     },
     forgetBetween (from, to) {
       kept = kept.filter((entry) => entry.at < from || entry.at > to)
       persist()
+      changed()
     },
     forgetSite (origin) {
       kept = kept.filter((entry) => siteOfCaller(entry.caller) !== origin)
       persist()
+      changed()
+    },
+    onChange (listener) {
+      listeners.add(listener)
+      return () => { listeners.delete(listener) }
     }
   }
 }

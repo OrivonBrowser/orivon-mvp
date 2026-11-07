@@ -1,0 +1,154 @@
+import { describe, expect, it } from 'vitest'
+import { CLAUDE_ROW_ID } from '../claude-code/claude-code-service.js'
+import type { ClaudeCodeView } from '../claude-code/claude-code-service.js'
+import { CLAUDE_CODE_ID } from '../claude-code/limits.js'
+import type { CallUsage } from '../model-providers/call-ledger.js'
+import { MAX_CONNECTIONS, rowIdOf } from '../model-providers/connection.js'
+import { CONNECTION_KINDS } from '../model-providers/connection-kinds.js'
+import { FAILURE_WORDS } from '../model-providers/failure-kinds.js'
+import type { ConnectionView } from '../model-providers/model-service.js'
+import { KIND_CHOICES, modelsList, startOfDay } from '../models-view.js'
+import type { ModelsInput } from '../models-view.js'
+
+const NOW = new Date(2026, 10, 6, 15, 30).getTime()
+const A = 'model-0123456789ab'
+const B = 'model-ba9876543210'
+const C = 'model-00aa11bb22cc'
+
+const connection = (id: string, over: Partial<ConnectionView> = {}): ConnectionView => ({
+  id, kind: 'anthropic', name: `Name ${id}`, billing: 'per-request', local: false, models: [{ id: 'small', name: 'Small' }], refreshedAt: NOW, state: 'connected', reason: '', ...over
+})
+
+const claudeView = (over: Partial<ClaudeCodeView> = {}): ClaudeCodeView => ({
+  connected: true, state: 'connected', reason: '', rowId: CLAUDE_ROW_ID, sessions: 0,
+  lastCheck: { ok: true, code: 'ok', words: '', pathKind: 'home-install', version: '2.1.296', plan: 'max', at: NOW }, ...over
+})
+
+const input = (over: Partial<ModelsInput> = {}): ModelsInput => ({
+  group: [{ id: rowIdOf(A), state: 'on' }, { id: rowIdOf(B), state: 'on' }],
+  connections: [connection(A), connection(B, { kind: 'ollama', billing: 'none', local: true })],
+  claude: undefined,
+  usage: () => undefined,
+  isPrivate: false,
+  canSignIn: true,
+  canClaude: true,
+  fallbackToPerRequest: false,
+  keysPersist: true,
+  ...over
+})
+
+describe('the connections as rows in the order they are asked', () => {
+  it('lists them in the order of the registry, from 1, whatever order the service keeps them in', () => {
+    const list = modelsList(input({ group: [{ id: rowIdOf(B), state: 'on' }, { id: rowIdOf(A), state: 'on' }] }))
+    expect(list.rows.map((row) => [row.id, row.position])).toEqual([[B, 1], [A, 2]])
+  })
+
+  it('counts the other rows that answer, takes their places in the numbering, and lists them nowhere', () => {
+    const list = modelsList(input({ group: [{ id: 'builtin:node', state: 'on' }, { id: rowIdOf(A), state: 'on' }, { id: rowIdOf(B), state: 'off' }] }))
+    expect(list.others).toBe(1)
+    expect(list.rows.map((row) => [row.id, row.position, row.on])).toEqual([[A, 2, true], [B, 3, false]])
+  })
+
+  it('lists a connection whose row is not in the registry yet after the ones that are', () => {
+    const list = modelsList(input({ group: [{ id: rowIdOf(B), state: 'on' }], connections: [connection(A), connection(B)] }))
+    expect(list.rows.map((row) => row.id)).toEqual([B, A])
+  })
+
+  it('says how each is paid and what it offers', () => {
+    const [first, second] = modelsList(input()).rows
+    expect(first).toMatchObject({ kind: 'anthropic', kindLabel: 'Anthropic', billing: 'per-request', local: false, models: [{ id: 'small', name: 'Small' }] })
+    expect(second).toMatchObject({ kind: 'ollama', billing: 'none', local: true })
+  })
+
+  it('counts the calls and tokens of today from the record, and zero for a connection nothing was asked of', () => {
+    const usage = new Map<string, CallUsage>([[A, { calls: 3, inputTokens: 40, outputTokens: 9 }]])
+    const [first, second] = modelsList(input({ usage: (id) => usage.get(id) })).rows
+    expect(first).toMatchObject({ calls: 3, inputTokens: 40, outputTokens: 9 })
+    expect(second).toMatchObject({ calls: 0, inputTokens: 0, outputTokens: 0 })
+  })
+})
+
+describe('how a connection is doing', () => {
+  it('states the failure in the fixed words of its kind, never in what a service said', () => {
+    const list = modelsList(input({ connections: [connection(A, { state: 'failing', reason: 'connection', since: NOW - 60_000 }), connection(B, { state: 'needs-sign-in', reason: 'auth' })] }))
+    expect(list.rows[0]).toMatchObject({ state: 'failing', reason: 'connection', words: FAILURE_WORDS.connection, since: NOW - 60_000 })
+    expect(list.rows[1]).toMatchObject({ state: 'needs-sign-in', reason: 'auth', words: FAILURE_WORDS.auth })
+  })
+
+  it('states when a spent plan is asked again, and no time at which its limit lifts', () => {
+    const list = modelsList(input({ connections: [connection(A, { kind: 'chatgpt-plan', billing: 'subscription', state: 'usage-limit', reason: 'usage-limit', since: NOW, retryAt: NOW + 600_000 }), connection(B)] }))
+    expect(list.rows[0]).toMatchObject({ state: 'usage-limit', retryAt: NOW + 600_000 })
+    expect(Object.keys(list.rows[0] ?? {})).not.toContain('resetAt')
+  })
+
+  it('states no time for a connection paid per request: it is not left alone, it is asked on every call', () => {
+    const list = modelsList(input({ connections: [connection(A, { billing: 'per-request', state: 'usage-limit', reason: 'usage-limit', since: NOW, retryAt: NOW + 600_000 })] }))
+    expect(list.rows[0]).toMatchObject({ state: 'usage-limit' })
+    expect(Object.keys(list.rows[0] ?? {})).not.toContain('retryAt')
+  })
+
+  it('leaves the words empty for a connection that works, and for a reason it has no words for', () => {
+    const list = modelsList(input({ connections: [connection(A), connection(B, { state: 'failing', reason: 'something-new' })] }))
+    expect(list.rows.map((row) => row.words)).toEqual(['', ''])
+  })
+})
+
+describe('the person\'s own Claude Code', () => {
+  const group = [{ id: rowIdOf(A), state: 'on' as const }, { id: CLAUDE_ROW_ID, state: 'on' as const }]
+
+  it('is a row only while it is connected, with its version and the plan its login names', () => {
+    const connected = modelsList(input({ group, connections: [connection(A)], claude: claudeView() }))
+    expect(connected.claudeConnected).toBe(true)
+    expect(connected.rows.map((row) => row.id)).toEqual([A, CLAUDE_CODE_ID])
+    expect(connected.rows[1]).toMatchObject({ kind: 'claude-code', billing: 'subscription', local: true, position: 2, program: { version: '2.1.296', plan: 'max' } })
+    const apart = modelsList(input({ group: [{ id: rowIdOf(A), state: 'on' }], connections: [connection(A)], claude: claudeView({ connected: false }) }))
+    expect(apart.claudeConnected).toBe(false)
+    expect(apart.rows.map((row) => row.id)).toEqual([A])
+  })
+
+  it('takes the place it has in the registry and counts its own calls', () => {
+    const list = modelsList(input({ group: [{ id: CLAUDE_ROW_ID, state: 'on' }, { id: rowIdOf(A), state: 'on' }], connections: [connection(A)], claude: claudeView(), usage: (id) => id === CLAUDE_CODE_ID ? { calls: 2, inputTokens: 5, outputTokens: 6 } : undefined }))
+    expect(list.rows[0]).toMatchObject({ id: CLAUDE_CODE_ID, position: 1, calls: 2, inputTokens: 5, outputTokens: 6 })
+  })
+
+  it('states a usage limit it hit, as asked again and never as reset', () => {
+    const list = modelsList(input({ group, connections: [connection(A)], claude: claudeView({ state: 'usage-limit', reason: 'usage-limit', since: NOW, retryAt: NOW + 600_000 }) }))
+    expect(list.rows[1]).toMatchObject({ state: 'usage-limit', retryAt: NOW + 600_000 })
+  })
+})
+
+describe('what the page may be told', () => {
+  it('holds no key, token, address, prompt or answer, whatever else the services know of a connection', () => {
+    const wide = { ...connection(A), baseUrl: 'http://192.168.1.20:11434', key: 'sk-secret-0123456789', access: 'access-token', prompt: 'my private prompt' } as ConnectionView
+    const claude = { ...claudeView(), path: '/home/person/.local/bin/claude', email: 'person@example.test', token: 'claude-token' } as ClaudeCodeView
+    const list = modelsList(input({ connections: [wide], claude, group: [{ id: rowIdOf(A), state: 'on' }, { id: CLAUDE_ROW_ID, state: 'on' }] }))
+    expect(JSON.stringify(list)).not.toMatch(/192\.168|sk-secret|access-token|private prompt|\/home\/person|example\.test|claude-token/)
+    expect(Object.keys(list.rows[0] ?? {}).sort()).toEqual(['billing', 'calls', 'id', 'inputTokens', 'kind', 'kindLabel', 'local', 'models', 'name', 'on', 'outputTokens', 'position', 'reason', 'state', 'words'])
+  })
+
+  it('offers each way of connecting what the service can make: keys for hosted services, an address for servers, and nothing for the plan', () => {
+    const kinds = new Set(KIND_CHOICES.map((choice) => choice.kind))
+    expect(kinds.has('chatgpt-plan' as never)).toBe(false)
+    expect(KIND_CHOICES.length).toBe(CONNECTION_KINDS.length - 1)
+    for (const choice of KIND_CHOICES) {
+      expect(choice.flow === 'key').toBe(choice.address !== undefined)
+      if (choice.flow === 'key') expect(choice.key).toBe('required')
+    }
+    expect(KIND_CHOICES.filter((choice) => choice.flow === 'local').map((choice) => choice.kind).sort()).toEqual(['ollama', 'openai-compatible'])
+  })
+
+  it('says when no more connections fit, and what the person turned on and where their keys go', () => {
+    const many = Array.from({ length: MAX_CONNECTIONS }, (_, at) => connection(`model-${String(at).padStart(12, '0')}`))
+    expect(modelsList(input({ connections: many, group: [] })).full).toBe(true)
+    expect(modelsList(input()).full).toBe(false)
+    const list = modelsList(input({ isPrivate: true, canSignIn: false, canClaude: false, fallbackToPerRequest: true, keysPersist: false }))
+    expect(list).toMatchObject({ isPrivate: true, canSignIn: false, canClaude: false, fallbackToPerRequest: true, keysPersist: false })
+  })
+
+  it('counts today from the start of the day on this computer', () => {
+    const start = new Date(startOfDay(NOW))
+    expect([start.getHours(), start.getMinutes(), start.getSeconds()]).toEqual([0, 0, 0])
+    expect(start.getDate()).toBe(new Date(NOW).getDate())
+    expect(startOfDay(NOW)).toBeLessThanOrEqual(NOW)
+  })
+})

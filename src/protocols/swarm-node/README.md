@@ -4,6 +4,8 @@
 light node (Rust, `wasm32-wasip2`, transpiled by jco): [`kind.ts`](kind.ts) is its `NodeKind`,
 [`config.ts`](config.ts) writes its YAML and arguments, [`node-key.ts`](node-key.ts) makes its key, [`readiness.ts`](readiness.ts) counts its peers,
 [`chain-mapper.ts`](chain-mapper.ts) and [`chain-import.ts`](chain-import.ts) answer its reads of the chain,
+[`storage-plan.ts`](storage-plan.ts), [`upload-plan.ts`](upload-plan.ts) and [`upload-clock.ts`](upload-clock.ts) are what a person reads
+when buying storage and publishing to it, [`site-tar.ts`](site-tar.ts) is the archive a folder is posted as,
 and [`protocol.ts`](protocol.ts) is the Swarm node's name and the notices main and the verifier host
 exchange about it. The node serves Bee's HTTP API on a loopback port; the Swarm protocol reads chunks from
 that endpoint and verifies every one of them, so nothing here is trusted for content. Everything that does
@@ -26,14 +28,16 @@ in ([`../local-node/`](../local-node/)) is the part tied to Electron. The main p
 **Residual.** The API is a loopback HTTP server, but main cancels every request from any page, in any
 session, to its port ([`../../main/sessions/local-node-port-gate.ts`](../../main/sessions/local-node-port-gate.ts)),
 so no page can time it. A DNS name an attacker points at 127.0.0.1 is not caught by that URL filter. It
-serves reads only (no upload endpoint works without a postage batch, and the node has none). A reply from a
+serves reads until the person buys storage (no upload endpoint works without a postage batch), and the routes that write (`/bzz`,
+`/soc`, `/feeds`) are called only by [`../../main/swarm-publish/`](../../main/swarm-publish/), each stamped with a batch of the person's. A reply from a
 resolver's address is not matched to a query by the host; the node checks its own transaction ids.
 The node asks the chain for nine functions and can ask as often as it likes: main serves the nine and nothing
 else, at most eight at a time, and the router's bucket for the browser's own calls bounds the rate. What it asks
 reaches a provider as a call of the browser, never of a page. `eth_sendRawTransaction` is one of the nine, so a
-compromised node can broadcast a transaction signed with its own key, which is the only key it holds; the
-browser signs nothing for it. That key is sealed (below), and the options that would let the node sign or send
-without being asked are off (below).
+compromised node could broadcast a transaction signed with its own key, which is the only key it holds; the
+browser signs nothing for it, and a gate (below) lets through only the transactions of a purchase the person
+confirmed. That key is sealed (below), and the options that would let the node sign or send without being asked
+are off (below).
 
 **What lets the node sign or send by itself, and what `config.ts` sets.** Each option is Ant's own, read from the
 fork's `crates/antd/src/main.rs` (the line numbers are of the branch this build is made from), never from Bee's
@@ -84,14 +88,17 @@ the real node and a call held for two and for five seconds: a request to `/healt
 answered when the call ended, a chunk read that was in flight finished, and the peers did not fall (the count
 stayed at the node's 250 once it had warmed; before that it swings by tens from one second to the next, with a hold or
 without). A call is therefore bounded: the import answers a reason after `CHAIN_CALL_TIMEOUT_MS`
-(20 seconds, *provisional*: the browser's light client answers every function in under 0.4 s but a log window, and a window of 1024 blocks over a quiet contract in 2.4 s), main stops the call at the same moment, and an answer that comes later is dropped. A
+(20 seconds, *provisional*: the browser's light client answers every function in under 0.4 s but a log window, and a window of 1024 blocks over a quiet contract in 3 to 6 s, checked in pieces), main stops the call at the same moment, and an answer that comes later is dropped. A
 transaction is sent once and never retried by the host; after a timeout the reason says it may have been sent. The
 code's own deadlines for `call` (50 seconds), `getLogs` and `sendRawTransaction` (30) are longer than this bound, so
 a provider slower than twenty seconds is cut off here before the code would give up on it.
 
-**`eth_getLogs` is bounded by the node, not split.** `GNOSIS_NET_0_1` refuses a range over 1024 blocks and the mapper
+**`eth_getLogs` is bounded by the node, not split here.** `GNOSIS_NET_0_1` refuses a range over 1024 blocks and the mapper
 refuses it the same way, in words that name the range. The node narrows its scan window when a source refuses a
-range, so no request is split here and no block is read twice. The wallet's history scan (rediscovering batches and
+range or answers `limit`, so no request is split here and no block is read twice. The browser's light client checks a
+range of more than sixteen blocks in pieces ([`../verifier-host/README.md`](../verifier-host/README.md) Design notes),
+and refuses with `limit` a window whose logs it cannot check within the call's bound, which the node reads as it reads a
+range too wide: it asks again with a narrower one. The wallet's history scan (rediscovering batches and
 the chequebook) starts at the xBZZ contract's first block and, at 1024 blocks a window, is tens of thousands of calls
 that the node makes one after the other; the node's `--gnosis-logs-rpc-url`, empty, turns it off. Whether it runs is the product
 config's choice, not this folder's. The code may also answer `unavailable` for a read at a block older than 8191 blocks, which
@@ -123,6 +130,84 @@ protection, and the report says `plainLeft: true` and the Swarm node's card in A
 wallet address is a new one in each run that has no secret store; it holds nothing the person has not put there. The old plain
 password file is deleted at once, because it protects nothing.
 
+**The gate on what the node broadcasts.** [`../../main/verifier/node-broadcast-gate.ts`](../../main/verifier/node-broadcast-gate.ts)
+decides on the raw bytes of every `eth_sendRawTransaction` before the router sees it. The transaction is read strictly
+([`../../main/verifier/signed-transaction.ts`](../../main/verifier/signed-transaction.ts): a legacy transaction with an EIP-155 `v`, or
+an EIP-1559 one with an empty access list; the other types, a `v` of 27 or 28, a high `s` and bytes after the transaction are
+refused) and its sender is recovered from the signature. It passes only when the person confirmed a purchase whose window
+is open, the sender is the node's own wallet, the chain is Gnosis Chain (100), no xDAI is attached, the gas and the price per
+gas are within 1,000,000 and 50 gwei, and the call is one the purchase names, once: the xBZZ token's `approve` of the postage
+stamp contract for at most the purchase's cost, then the contract's `createBatch` with the confirmed depth, amount and immutability
+(or, for a top-up, `topUp` and `increaseDepth` of the confirmed batch). The calls are the fork's own builders in `crates/ant-chain/src/tx.rs`
+(`erc20_approve_calldata` 288, `postage_create_batch_calldata` 313, `postage_top_up_calldata` 336, `postage_increase_depth_calldata` 346;
+the chain id is at 36), the two addresses are at `crates/ant-chain/src/lib.rs` 86 and 89 and the bucket depth 16 at `funding.rs` 40;
+[`postage.ts`](postage.ts) holds their selectors and readers:
+
+| Contract | Address | Call | Selector |
+|---|---|---|---|
+| xBZZ token | `0xdbf3ea6f5bee45c02255b2c26a16f300502f68da` | `approve(address,uint256)` | `095ea7b3` |
+| xBZZ token | the same | `balanceOf(address)` (read by the browser, never sent) | `70a08231` |
+| postage stamp | `0x45a1502382541cd610cc9068e88727426b696293` | `createBatch(address,uint256,uint8,uint8,bytes32,bool)` | `5239af71` |
+| postage stamp | the same | `topUp(bytes32,uint256)` | `b67644b9` |
+| postage stamp | the same | `increaseDepth(bytes32,uint8)` | `47aab79b` |
+
+The window is six minutes from the person's yes (the node's own bound on a whole purchase is five), a step passes once, and the
+last 64 broadcasts that passed are remembered so that one sent again is refused. A refusal is answered `denied`, which main
+turns into a JSON-RPC error that is never `-32000`; the report counts each refusal by its reason and nothing else of it.
+
+**Storage: the wallet, a price and a purchase.** They are a section of Settings and not part of the node's card in Available networks, because the card is a popup a few lines tall and a purchase needs a price, a question and a list of batches. The node's wallet address is read from the keystore, never from the node, and
+its xDAI and xBZZ by the browser's own Gnosis light client ([`../../main/verifier/swarm-storage-chain.ts`](../../main/verifier/swarm-storage-chain.ts)).
+[`storage-plan.ts`](storage-plan.ts) holds what is shown: four sizes (a small site, a site with images, a site with video and a large collection, as batch depths 17, 18, 20
+and 22) with the room a batch of that depth really gives (a batch fills unevenly across its buckets, so the figure is the amount at which
+95 of 100 batches have not yet overflowed one: depth 17 holds about 4.3 MiB, 18 about 41, 20 about 996, 22 about 8.5 GiB), the
+durations, the words for a balance, a price, the time left and the batch's state, and the readers of the node's quote and of
+`/stamps`. [`../../main/verifier/swarm-storage.ts`](../../main/verifier/swarm-storage.ts) asks the node for a price
+(`/v0/storage/quote`), believes it only when it names the keystore's address, and buys only after the browser's own question
+(naming the size, the time, the cost and the wallet, and saying it cannot be refunded) is answered yes: it opens the gate's window for exactly that purchase,
+posts `/v0/storage/buy`, and closes the window in every ending. The wallet is funded by the person's ordinary send to its
+address; the node's own swap of xDAI for xBZZ is not allowed through the gate, so Buy is offered only when the wallet already holds
+both coins. After the purchase the network needs about 70 seconds to learn of the batch; the sheet counts them down, then lists
+the batch from `/stamps` with the room it holds and the days it has left.
+
+**What an upload costs before a chequebook.** A light node pays the peers it sends chunks to with credit they give for time
+(pseudosettle) and, past that, with SWAP cheques from a chequebook; the node is started with `--no-auto-chequebook`, so it has
+none. A peer cuts the node off when its debt passes `LIGHT_DISCONNECT_LIMIT` (1,687,500 units) and gives back
+`LIGHT_REFRESH_RATE_PER_SEC` (450,000 units a second) of credit, and a chunk costs `(31 - proximity + 1) * 10,000` units
+(`crates/ant-retrieval/src/accounting.rs` 143, 150 and 677 to 678). With the closest of 250 peers at a proximity of about 10,
+a chunk costs about 220,000, so each peer takes about seven chunks before the credit must come back and about two a second after
+that: about 1,800 chunks (7 MB) go out at once, and a longer upload runs at about 500 chunks a second (2 MB a second) at best. That is *provisional*:
+it is read from the constants and not measured, because a measurement needs a funded wallet and a purchased batch. A
+real upload of 50, 100 and 200 MB with a batch of depth 22 settles it (a practice test names the steps), and so does the
+figure the sheet gives, which says only that a site of a few megabytes is within the credit and that tens of megabytes at
+once may stall until it comes back. A chequebook, which would let the node pay past the credit, is not needed for sites of a
+few megabytes; the package that publishes sites decides whether a larger one needs it.
+
+**An upload is one archive and one wait.** [`site-tar.ts`](site-tar.ts) writes a folder as the ustar archive the node's `/bzz` takes
+with `Swarm-Collection: true`: one regular file per path, owner, mode and time fixed and files in path order, so the same folder is the
+same bytes and the same reference. A path that is not a plain relative path, or that two files share, stops the archive. The node answers
+only once every chunk is taken, so the browser sees no count of chunks sent, and the node's own upload tag
+(`GET /tags/{uid}`) is created complete when the upload ends, so it cannot show progress either. [`upload-clock.ts`](upload-clock.ts)
+therefore shows time against the credit model above: sending until the expected time and a grace have passed, then *paused* in words that
+name the credit and say nothing is lost, and *failed* only when the node says no peer took a chunk for `CHUNK_TIMEOUT_SECONDS` (sent as the
+upload's own `Swarm-Chunk-Retrieval-Timeout`) or the ceiling of fifteen minutes (`MAX_UPLOAD_SECONDS`, the longest the browser holds the request open) is reached. Both figures are provisional until a real upload with a
+funded wallet settles them; a node route that reports chunks sent would replace the model. [`upload-plan.ts`](upload-plan.ts) counts the
+chunks a folder stamps (each file's tree, and a manifest node per file and folder, sized to over-count) and picks the batch: usable,
+with the room, and the longest-lasting of those; with none, it says why in words that send the person to Settings, Swarm storage.
+
+**A feed is signed in the browser, and the node is handed a finished chunk.** [`../swarm/feed-update.ts`](../swarm/feed-update.ts)
+builds one update of a feed as [`../swarm/feed.ts`](../swarm/feed.ts) reads it: the id is `keccak256(topic, index)` with the index as
+eight big-endian bytes, the payload is a span of 40, a timestamp in seconds and the 32-byte reference, and the signature is the
+key's, over `keccak256(id, address of the payload chunk)` as an Ethereum signed message. Its test pins three chunks byte for byte, checks
+more against an independent encoder, and feeds each to the reader's own check, which refuses a chunk with any one byte of the id, the
+payload or the signature changed. The node's routes are used for what they are: `POST /feeds/{owner}/{topic}?type=sequence` makes the
+feed's manifest (the reference a `.eth` name's content hash names), `POST /soc/{owner}/{id}?sig=` stores a signed update, and `GET
+/chunks/{address}` says whether an update is there. The key never reaches the node: the browser makes one for each site and label,
+seals it with the secret store and signs in its own process. The index an update is written at is the one kept for the feed. A feed is
+marked before an update is sent and unmarked when it is recorded; a mark left behind (a crash, or a post whose end is not known) makes the next
+update ask the network where the feed ends, by taking the node's own idea of the next index (`swarm-feed-index-next` of `GET
+/feeds/{owner}/{topic}`) only when update `hint - 1` is there and update `hint` is not, and otherwise by doubling and halving over
+`GET /chunks`, so a feed with a gap is never written past its end and an answer the node cannot give is no reason to guess.
+
 **Ready means eight peers.** The node reports `listening` once its API answers and `ready` once `/peers`
 (or `/topology`, or the `peer_set_size` its log prints when the API has no count) shows `READY_PEERS`
 connected peers.
@@ -137,8 +222,10 @@ after the start.
 
 **What a report says of the node.** `orivon://report` carries `swarmNode` ([`../../main/diagnostics/swarm-node-hook.ts`](../../main/diagnostics/swarm-node-hook.ts)):
 whether a chain is configured (read from the YAML text the node is given), where the key stands (`kept`, `session` or `unused`),
-whether a plain key of an earlier version is still kept (`plainLeft`) and the node's calls for the chain in this run, counted by function and by how each ended. Never an address, a key, a password
-or an argument of a call.
+whether a plain key of an earlier version is still kept (`plainLeft`) and the node's calls for the chain in this run, counted by function and by how each ended, the broadcasts the gate passed and
+those it refused, counted by reason, the purchases of storage counted by how each ended (`bought`, `declined`, `not-funded`,
+`not-ready`, `busy`, `node-refused`, `failed`) and the newest batch's state in fixed words. Never an address, a key, a password,
+an amount, a batch or an argument of a call.
 
 **Test seams.** `ORIVON_SWARM_NODE_LIVE=1` runs the real node
 ([`test/web3/e2e-swarm-node-live.test.ts`](../../../test/web3/e2e-swarm-node-live.test.ts), never in CI). With

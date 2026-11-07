@@ -109,6 +109,14 @@ the agent in use runs: one added beside it is idle, its host does not start, and
 question after its install) asks 'Replace your AI agent?' first, then makes the old one idle and ends its host. The browser,
 not the agent, decides which of its calls the person confirms.
 
+The agent that comes with the browser is such a row too (`builtin:orivon-agent`, a built-in that carries a principal, an origin and a
+declaration, `NewBuiltIn.hosted`). Its bundle is embedded in the browser when it is built and pinned there; its host is started
+from a `HostSpec` like an installed agent's, with the files served through the loader's own path (the pin is read back and the
+whole tree re-verified before a byte is served). Its principal is an integration principal at an origin no site can be
+published at (`agent.orivon.invalid`), and nothing is granted to it until the person answers the question an install asks.
+Going back to it from an installed agent asks nothing; it is the one already trusted. Where its path differs from an installed
+agent's is listed in [`src/main/builtin-agent/README.md`](../../src/main/builtin-agent/README.md).
+
 An `ai-agent` also declares a `panel`, a page of its own bundle that the side panel shows beside the page of the tab
 in front, in a view of the host's session (see [`integration-hosting.md`](integration-hosting.md)), under a frame the
 browser draws with the agent's name, its site, a full view and Stop. AI agents are off until the person turns them on in
@@ -348,9 +356,11 @@ A node is held to the vectors of the groups it declares, not to those of the who
 (`ETH_NET_0_1_READONLY`) covers the groups of that profile only, so a node declared for it is not asked to broadcast, and the
 router never hands it a call for a group it did not declare. The vectors that run offline (the refusals of an address that
 is none, of a range too wide, of a transaction that is no transaction) go through the channel of the node's own host, below
-the adapter that tells an asker only 'unavailable', so a node passes by refusing with the code the standard names. A node
+the adapter that tells an asker only 'unavailable', so a node passes by refusing with the code the standard names. A vector
+whose arguments break the shape of the function (an amount in the wrong form) is refused by the browser before the node is
+asked, so the node passes it by being there. A node
 that fails is refused before the question, with the code and the count ('Chain node did not pass the tests for
-ETH_NET_0_1_READONLY: 2 of 2 failed.'), and nothing it needed is kept: the host is stopped and its storage cleared, and the
+ETH_NET_0_1_READONLY: 2 of 5 failed.'), and nothing it needed is kept: the host is stopped and its storage cleared, and the
 files pinned for the tests are released unless another integration of the site runs from them. A build that cannot start the
 host refuses the node rather than add it unchecked. A node that runs as a component is held to the same tests, through the same channel of its host, and a component that answers other than the standard says is refused the same way.
 

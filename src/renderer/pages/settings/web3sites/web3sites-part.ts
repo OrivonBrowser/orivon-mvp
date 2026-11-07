@@ -5,7 +5,8 @@
 import type { OrivonInternal } from '../../shared/bridge.js'
 import { coalesce } from '../../shared/coalesce.js'
 import type { SettingsPart } from '../settings-parts.js'
-import { dataBusyWords, deletedWithFailuresWords, deletedWords, deleteFailureWords, exportedWords, exportFailureWords, domainOf, importedWords, hasDeleteQuestion, importFailureWords, listOf, openFolderFailureWords, refusedWords, removalOf } from './web3sites-model.js'
+import { budgetKey, dataBusyWords, deletedWithFailuresWords, deletedWords, deleteFailureWords, exportedWords, exportFailureWords, domainOf, importedWords, hasDeleteQuestion, importFailureWords, listOf, openFolderFailureWords, refusedWords, removalOf } from './web3sites-model.js'
+import type { BudgetRow } from '../../../../main/standards/budget-rows.js'
 import type { CapabilityRow, ExportReply, IdentityStorage, ImportOutcome, ImportReply, SiteDataStatus, SiteList, SiteRow, SiteTunnel } from './web3sites-model.js'
 
 /** A second press after this long starts over. */
@@ -29,6 +30,10 @@ export class Web3sitesPart implements SettingsPart {
   readonly capabilityRefused = new Map<string, boolean>()
   /** Capabilities whose switch has a request under way: the row holds its switch until main has answered, so a quick second press cannot cross the first. */
   readonly capabilityBusy = new Set<string>()
+  /** Metered groups whose daily limit has a change under way, by `budgetKey`: the row holds its box until main has answered. */
+  readonly budgetBusy = new Set<string>()
+  /** Metered groups whose last change of the limit was refused, until the next try. */
+  readonly budgetRefused = new Set<string>()
   /** Sites whose last switch of the tunnel was refused (the proxy was cleared, or the site's files are gone), so the row can say so until the next press. */
   readonly routeRefused = new Set<string>()
   /** What main said of each open site's data when its panel opened: in use, and whether it has a files folder. */
@@ -130,6 +135,8 @@ export class Web3sitesPart implements SettingsPart {
     this.open.add(origin)
     this.notify()
     void this.loadStatus(origin)
+    // The use of the day is not pushed: opening the panel reads it as it stands.
+    this.reload()
   }
 
   /** Asks main whether the site is in use and has a files folder; a panel opened before the answer shows both actions as they are. */
@@ -280,13 +287,13 @@ export class Web3sitesPart implements SettingsPart {
     clearTimeout(this.armTimer)
     this.armedDelete = null
     const site = this.sites?.find((row) => row.origin === origin)
-    const { integrations, extensions, libraries, addresses, names } = removalOf(this.dataStatus.get(origin), this.ticked.get(origin), this.addressesKept.has(origin))
+    const { integrations, extensions, libraries, addresses, feedKeys, names } = removalOf(this.dataStatus.get(origin), this.ticked.get(origin), this.addressesKept.has(origin))
     this.ticked.delete(origin)
     this.addressesKept.delete(origin)
     this.deleting.add(origin)
     this.notify()
     try {
-      const remove = integrations.length + extensions.length + libraries.length === 0 && !addresses ? {} : { remove: { integrations, extensions, libraries, ...(addresses && { addresses }) } }
+      const remove = integrations.length + extensions.length + libraries.length === 0 && !addresses && !feedKeys ? {} : { remove: { integrations, extensions, libraries, ...(addresses && { addresses }), ...(feedKeys ? { feedKeys } : {}) } }
       const reply = await this.bridge.request('web3siteData', { type: 'delete', origin, ...remove }) as { ok?: unknown, failed?: unknown, later?: unknown, refused?: unknown } | undefined
       this.unfinished.delete(origin)
       if (reply?.ok === true) {
@@ -349,6 +356,24 @@ export class Web3sitesPart implements SettingsPart {
   }
 
   /** Sends the site through a tunnel, or through none (null). */
+  /** Changes the daily limit of a metered group the site holds; the list is read again after, so the row shows the budget main holds. */
+  async setBudget (origin: string, row: Pick<BudgetRow, 'code' | 'group'>, dailyBudget: number): Promise<void> {
+    const key = budgetKey(origin, row)
+    if (this.budgetBusy.has(key)) return
+    this.budgetBusy.add(key)
+    this.budgetRefused.delete(key)
+    this.notify()
+    try {
+      const reply = await this.bridge.request('apps', { type: 'setBudget', origin, code: row.code, group: row.group, dailyBudget }) as { ok?: unknown } | undefined
+      if (reply?.ok !== true) this.budgetRefused.add(key)
+    } catch {
+      this.budgetRefused.add(key)
+    } finally {
+      this.budgetBusy.delete(key)
+    }
+    await this.fetch()
+  }
+
   async setRoute (origin: string, kind: SiteTunnel | null): Promise<void> {
     this.routeRefused.delete(origin)
     try {

@@ -9,7 +9,8 @@ import { globeIcon } from '../../shared/globe-icon.js'
 import { grantIcon } from '../../shared/grant-icons.js'
 import { downloadIcon, folderOpenIcon, importIcon, trashIcon } from '../../shared/icons.js'
 import type { GrantIconKind } from '../../shared/grant-icons.js'
-import { addressesLine, addressesWords, armedDeleteWords, capabilityFailure, dataBusyWords, deleteItems, domainOf, libraryWords, keptWords, noExportWords, noFolderWords, noImportWords, OPEN_SITE_FIRST, routeOptions, routeWords, storedWords } from './web3sites-model.js'
+import { budgetItem } from '../../shared/budget-row.js'
+import { BUDGET_REFUSED, addressesLine, addressesWords, armedDeleteWords, budgetKey, capabilityFailure, dataBusyWords, deleteItems, domainOf, libraryWords, keptWords, noExportWords, noFolderWords, noImportWords, OPEN_SITE_FIRST, routeOptions, routeWords, storedWords } from './web3sites-model.js'
 import type { CapabilityRow, SiteRow } from './web3sites-model.js'
 import type { Web3sitesPart } from './web3sites-part.js'
 
@@ -56,6 +57,25 @@ function permissionRows (site: SiteRow, part: Web3sitesPart): HTMLElement[] {
     ...site.deviceRows.map((row) => switchRow(grantIcon('devices.hid'), `Can use ${row.label}.`, { ...taken, focusKey: `${site.origin}|device|${row.key}` }, () => { void part.forgetDevice(site.origin, row.key) })),
     ...site.linkSchemes.map((scheme) => switchRow(globeIcon(), `Opens ${scheme} links.`, { ...taken, focusKey: `${site.origin}|link|${scheme}` }, () => { void part.forgetLink(site.origin, scheme) }))
   ]
+}
+
+/** The daily limits of the metered groups the site holds: today's use against each, and a box that sets it. Nothing when it holds none. */
+function limitRows (site: SiteRow, part: Web3sitesPart): HTMLElement | null {
+  const rows = site.budgets ?? []
+  if (rows.length === 0) return null
+  return h('div', { className: 'w3s-limits' },
+    h('h4', { className: 'w3s-heading', textContent: 'Daily limits' }),
+    h('ul', { className: 'budgets' }, ...rows.map((row) => {
+      const key = budgetKey(site.origin, row)
+      const item = budgetItem(row, {
+        busy: part.budgetBusy.has(key),
+        ...(part.budgetRefused.has(key) ? { problem: BUDGET_REFUSED } : {}),
+        mark: (control, kind) => { control.dataset['focusKey'] = `${key}|${kind}` },
+        set: (value) => { void part.setBudget(site.origin, row, value) }
+      })
+      item.dataset['budget'] = `${row.code}|${row.group}`
+      return item
+    })))
 }
 
 /** For a site chosen to open some kind of link: where that choice is made for every site. */
@@ -181,6 +201,7 @@ export function renderPanel (site: SiteRow, part: Web3sitesPart, id: string): HT
   const panel = h('div', { className: 'w3s-panel', id },
     h('h4', { className: 'w3s-heading', textContent: 'Permissions' }),
     rows.length === 0 ? h('p', { className: 'muted', textContent: 'It has not asked for anything.' }) : h('ul', { className: 'perms' }, ...rows),
+    limitRows(site, part),
     linkSchemesNote(site, part),
     routeRow(site, part),
     h('p', { className: 'muted w3s-stored', textContent: storedWords(site) }),

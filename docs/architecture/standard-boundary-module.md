@@ -99,10 +99,24 @@ a copied object would treat them as more than data: `then`, `catch`, `finally`, 
 `propertyIsEnumerable`, `toLocaleString`, `__proto__`.
 
 **Types.** Arguments and results use a bounded language: `boolean`, `number`, `integer` (with `min` and
-`max`), `string` (`maxLength`), `bytes` (`maxBytes`), `enum` (up to 64 distinct strings), `nullable`,
-`array` (`items`, `maxItems`) and `object` (`fields`, optional `optional` list). A string, byte string or
-array with no bound, or a bound above what one result may carry, is refused, as is nesting deeper than
-6 containers.
+`max`), `string` (`maxLength`, and optionally a `format`), `bytes` (`maxBytes`), `enum` (up to 64 distinct
+strings), `nullable`, `array` (`items`, `maxItems`) and `object` (`fields`, optional `optional` list). A
+string, byte string or array with no bound, or a bound above what one result may carry, is refused, as is
+nesting deeper than 6 containers.
+
+**Formats.** A string may be held to one form besides its length: `"format": "quantity"` is a hexadecimal
+quantity, the form of a JSON-RPC amount: `0x`, then digits (either case) with no leading zero, `0x0` for zero,
+at most 64 digits. `0x`, `0x00`, `0x01`, a decimal string, a number and 65 digits all break it, in an argument
+and in an answer alike, and a `quantity` string declares a `maxLength` of 3 to 66. The core checks the form
+wherever the string stands, so a provider that answers an amount in another form is refused whatever it
+claims, and a refusal names the path and the form, never the value. A format is a key of a string and of no
+other kind.
+
+**A key the format does not know.** Every reader of `orivon-standard/1` is a validator that refuses an unknown
+field wherever it stands, so a reader that predates a key refuses a module that uses it and never loads it
+with the key ignored. That is what lets a key be added to this format without a new version: it is added only
+while a reader that does not know it fails closed, as one does for `format`, `meter` and `unmetered`. A rule
+that a reader ignoring an unknown key would silently drop would need a new format version instead.
 
 **Streams.** A function whose answer arrives in pieces over time declares
 `"result": { "kind": "stream", "item": <type>, "final": <type> }`: each item the provider sends has the
@@ -207,7 +221,7 @@ A different format; a code that does not parse or names a profile; an unknown fi
 or malformed name; a group no function uses; a function in a group that does not exist; a risk outside
 0 to 10; a deadline above the longest a call may take (above `USE_LIMITS.streamIdleMs` for a function that
 streams); a stream with no `item` or no `final`, or that holds another stream; a string, byte string or array with no bound;
-nesting beyond 6; a `keyedBy` argument missing from a page-visible function; a wasm decoder without a
+nesting beyond 6; a string `format` that is not on the list, or a `quantity` whose `maxLength` is not 3 to 66; a `keyedBy` argument missing from a page-visible function; a wasm decoder without a
 SHA-256 or without vectors, or on a core-answered module or group; a decoder file outside the bundle; a
 vector naming a function the module does not have or a number of arguments outside what the function
 takes; a required argument after an optional one; a group id that is a reserved name; a `meter` that is malformed, names a
@@ -336,7 +350,11 @@ rated" otherwise).
   profile of it was asked, so a profile cannot multiply the budget. What a page sees of any of this is the refusal alone: it
   is never told the budget or the total.
 - **Answers.** The router checks the answer against the declared shape and refuses a wrong one `'invalid'`
-  without asking another provider. `ETH_NET_0_1.call` must also set exactly one of `data`, `revert` and
+  without asking another provider; the page reads one wording whatever was wrong, never the value, and
+  `orivon://report` counts the refusals by code and function (not the value, the provider or the caller), naming
+  only an official standard. An installed integration's answer is checked before the router sees it: one that
+  breaks the shape costs that integration a strike and is counted the same way, and the walk goes on to the next
+  provider. `ETH_NET_0_1.call` must also set exactly one of `data`, `revert` and
   `offchainLookup`, and `GNOSIS_NET_0_1.call` exactly one of `data` and `revert`, which the type language cannot say.
 - **The status line.** Each routed call is listed by the call tracker from its start to its end, with whom it
   serves and the module's wait words. A wait the router does not see, such as the verifier host's, is recorded
@@ -401,8 +419,9 @@ and fails with the new ones; `createLiveRegistry` throws on a module that differ
 | `IPFS_0_1` | network-node | `read` (risk 2): `get`, `stat`; `store` (write, risk 4): `add`, `pin`, `unpin`, `pins` | decoder `ipfs-store` |
 | `IPFS_0_2` | network-node | the functions of `IPFS_0_1`, and in `store` (write, risk 4) `importBegin`, `importChunk` and `importEnd`, which keep a folder the page built as a CAR, and in `preview` (read, risk 2, answered by the browser alone) `previewOpen`, which shows a kept folder in a sealed preview tab, and in `publish` (write, risk 6, answered by the browser alone) `provide`, `unprovide` and `published`, which announce a kept folder to the IPFS network, stop announcing it and say what is held where, and in `address` (write, risk 6, answered by the browser alone) `keyCreate` and `namePublish`, which make an IPNS name for the site and point it at a kept folder | decoder `ipfs-store` |
 | `SWARM_0_1` | network-node | `read` (risk 2): `get` | |
+| `SWARM_0_2` | network-node | the functions of `SWARM_0_1`, and in `publish` (write, risk 7, answered by the browser alone) `upload`, which uploads a folder the site keeps to Swarm after the check and the person's yes, `feedCreate` and `feedUpdate`, which make a feed under a key the browser holds and point it at a reference, and `batches`, which says whether there is storage to upload with | decoder `swarm-publish`; the call answers `uploading` with a job when the folder takes longer than the call, and the same call joins it |
 | `ETH_NET_0_1` | network-node | `read` (risk 2): `chainId` to `getProof`; `broadcast` (write, risk 4): `sendRawTransaction` | profile `READONLY` keeps `read` |
-| `GNOSIS_NET_0_1` | network-node | `read` (risk 2): `chainId`, `blockNumber`, `getBalance`, `getTransactionCount`, `getCode`, `call`, `getLogs`, `getTransactionReceipt`; `broadcast` (write, risk 4): `sendRawTransaction` | profile `READONLY` keeps `read`; chain id 100, amounts are xDAI as hexadecimal strings of wei; `call` follows no CCIP-Read and answers `data` or `revert` |
+| `GNOSIS_NET_0_1` | network-node | `read` (risk 2): `chainId`, `blockNumber`, `getBalance`, `getTransactionCount`, `getCode`, `call`, `getLogs`, `getTransactionReceipt`; `broadcast` (write, risk 4): `sendRawTransaction` | profile `READONLY` keeps `read`; chain id 100, amounts are xDAI as hexadecimal quantities of wei; `call` follows no CCIP-Read and answers `data` or `revert` |
 | `LLM_0_1` | network-node | `respond` (read, risk 5): `models`, `respond` | `respond` streams: items `text`, `reasoning`, a whole `toolCall` and `usage`, then a `stopReason` and the total usage; a call carries 1 MiB in all, images included; `respond` is metered in tokens (the input and output tokens its final value reports, else the most it could have used: the request's `maxOutputTokens`, else 8192, which is also all a request naming none is answered with, plus its input, plus what the provider adds to every call), so a grant of it, a site's or an integration's, carries a daily budget; `models` is not counted |
 | `WEB_FETCH_0_1` | core | `read` (risk 5): `fetchText` | `coreAnswered`: only the browser answers it. One GET of an https address (443 only), answered as the final address, the status, the content type and the text of the page, at most 2 MiB read and 100,000 characters answered (`truncated` says either cut it), with `trust` always `untrusted`; the person is asked before the first read of each website; no site is offered it, an integration is; wait words "your web page reader" |
 | `BTC_NET_0_1` | network-node | `read` (risk 2): `getUTXOs`, `getTransaction`, `getAddressHistory`, `estimateFees`, `getBlockHeight`, `addressActivity`; `broadcast` (write, risk 4): `broadcastTransaction` | profile `READONLY` keeps `read` |
@@ -442,7 +461,7 @@ that tunnel.
   `trust.score` stays the broker's check; once it holds, `trust.websiteScore` calls the router, so a score has one
   answer however it is asked.
 - **`ETH_NET_0_1`** answers the read group (`chainId` to `getProof`), each function by one JSON-RPC method, with
-  amounts as hexadecimal strings and counts as integers. `sendRawTransaction` of the `broadcast` group sends the
+  amounts as hexadecimal quantities (the `quantity` format) and counts as integers. `sendRawTransaction` of the `broadcast` group sends the
   signed transaction once, to one execution server, and answers its hash: a server that already has it answers the
   same hash, a refusal is `invalid`, and a send that may have reached the network without an answer is `timeout`,
   never `unavailable`, so no other provider sends it again. `call` follows an offchain lookup unless told
@@ -479,6 +498,7 @@ that tunnel.
   reading it, so a folder, and a file past the read limit, are `unavailable` here, so a provider after this one in the person's order may measure them. `add`, `pin`, `unpin` and `pins` are
   `unavailable` wherever the node does not keep files. A site has one pin running or waiting at a time: a second is `limit`; a pin or add the space shared by every site cannot hold is `unavailable`, so a provider after this one may take it.
   `IPFS_0_2` is `IPFS_0_1` and an import of a folder: the page names an id of its own choice, says how many bytes the CAR has, sends it in chunks of at most 960 KiB and ends the import. The browser holds the chunks in memory (a site two imports open, the computer eight and three CARs' worth of declared bytes, an import nothing is sent to for two minutes dropped), checks that the header names one root, hands the CAR to the node whole and answers the root only when it is the one the header names and the node serves it. `previewOpen`, the one function of the `preview` group, takes the content id of what the site kept and opens a preview tab beside the site's own ([`src/main/preview/`](../../src/main/preview/README.md)). The group is `coreAnswered`: a core provider of the browser answers it, and no installed integration that declares `IPFS_0_2` is ever asked for it, since a preview is a tab of the browser's own and what it reads is the caller's space on this computer. A person allows it apart from `store`. `provide` and `namePublish` are the one place a folder leaves this computer, so the `publish` and `address` groups are `coreAnswered` too, and their calls go through the order of the checks in [`src/main/announce/`](../../src/main/announce/README.md): a relay is set, the folder (or the key) is the caller's own, the scan passes, the person says yes, and only then the node announces. The check's verdict is the function's value (`ok`, `exclude` with paths, `ask-agent` with kinds, `dismissed`, `declined`, `unscanned` with a reason), and `published` says whether a relay is set, because the words of an error are fixed by its code. Both codes are answered by the same node, since a major version 0 code is satisfied only by its own minor version.
+  `SWARM_0_2` is `SWARM_0_1` and a `publish` group the browser alone answers, since a provider that skipped a step would put on the network what the person never saw. `upload(cid)` takes the content id of a folder the caller keeps in its own space (one that is not the caller's is `invalid`, and says nothing of what another site keeps) and does these in order, stopping at the first that says no: the node is ready and the folder fits what the node takes in one upload, a batch of the person has room for it (none is `unavailable` in words that send the person to Settings, Swarm storage), the check before publishing passes (its verdict is the function's value, as for `IPFS_0_2`), and the person says Publish on a sheet the browser draws that names the site, the folder, the batch and the days it lasts, and says the upload cannot be taken back. A yes is kept for the caller, the folder, the caller's retirements and the network, so a yes to announcing on IPFS is not one to uploading to Swarm. The value is the reference; when the upload takes longer than the call, the answer is `uploading` with `sending` or `paused`, and the same call again joins it. `feedCreate(label)` and `feedUpdate(label, reference)` give a site a lasting address: the browser makes the key for the caller and the label, seals it at rest, signs every update itself and hands the node only the signed chunk, so the node never holds a feed key. `batches()` says whether there is storage to upload with, without a batch's number. A Delete of a site asks before it drops the keys of its feeds, and Clear cached data never reaches them.
 
 The browser rates the connection of what it ships itself, and `connectionLine` words it "Connection L2 - Orivon"
 for the view that lists providers: the light client 2, the ENS resolver that reads through it 2, the IPFS node 3, the

@@ -28,6 +28,7 @@ import nostr from './nostr-0-1.json'
 import password from './password-0-1.json'
 import pay from './pay-0-1.json'
 import swarm from './swarm-0-1.json'
+import swarm2 from './swarm-0-2.json'
 import thornodeNet from './thornode-net-0-1.json'
 import web3Score from './web3-score-0-1.json'
 import webFetch from './web-fetch-0-1.json'
@@ -35,7 +36,7 @@ import widgets from './widgets-0-1.json'
 
 /** The official modules as parsed JSON; the registry validates them when it takes them. */
 export const OFFICIAL_MODULES: readonly StandardModule[] = [
-  web3Score, ipfs, ipfs2, swarm, ethNet, btcNet, btcPrice, ethPrice, names, cryptoAccess, dataGathering, nostr,
+  web3Score, ipfs, ipfs2, swarm, swarm2, ethNet, btcNet, btcPrice, ethPrice, names, cryptoAccess, dataGathering, nostr,
   eth, btc, password, thornodeNet, boltzNet, integrationList, widgets, account, pay, cryptoRules, addressList, facilitator, gnosisNet, llm, webFetch
 ] as unknown as readonly StandardModule[]
 
@@ -51,10 +52,10 @@ export const OFFICIAL_MODULE_SHA256: Readonly<Record<string, string>> = {
   CRYPTO_RULES_0_1: '50572a143565deae21903cc5b0dbf1b83dfad36ffc85f1e9fd533deb94198982',
   DATA_GATHERING_0_1: '5e15dd8a77a39b7dde3182a1498011da0186aa802a6c22d5cd28a61f01a5c48d',
   ETH_0_1: '73ddd72bed6051695fd5c548ee9a1490ebb081c9ab21c52e879a9a9cc28ad5b5',
-  ETH_NET_0_1: 'b66fd4d4274291ccee57a67462a8a60fec9f67cb441a099610e1a2cfc06fc90a',
+  ETH_NET_0_1: '69c0f8a770463460fc76eb1cc2cc6d40b4c938d08556108b2292e09d716d64ec',
   ETH_PRICE_0_1: '5156c857229af237b8a91fa124420c47fc01cc1219f9e8a970f777265586614d',
   FACILITATOR_0_1: '76241ec10abb08e438e0cd58b977175b87ede446eb20a65a7da45f2ae3870809',
-  GNOSIS_NET_0_1: 'b2d1f95c0abdacff15ab4e812cd422a940b8d974caa3d3ebe8b3c061c65d3196',
+  GNOSIS_NET_0_1: '1f5c9d3550113b608471991c7df3ffeb34f7b74183409bf5fd71eb8523e949bb',
   INTEGRATION_LIST_0_1: 'e32ac8fdd86aa2006595e50e65c84e9f162245c51c429d58b77c69898fb2d036',
   IPFS_0_1: '1d59aa7bb074f406e3419157e58db5be6fa5d9181fe8bd7703554ab1b5ca12d5',
   IPFS_0_2: '41206368e2ae8767c6f01f0231c5168ddf189f19a4dc3d43d1c1d53648e2394f',
@@ -64,9 +65,10 @@ export const OFFICIAL_MODULE_SHA256: Readonly<Record<string, string>> = {
   PASSWORD_0_1: '2de0df5c482f296db77192b800c81a30808bcf34b9389f8d95ec2f4675488272',
   PAY_0_1: '52b59003f7961d490c9454843db0e54b38f897408c65efd263622e89ec820f5f',
   SWARM_0_1: '9d188c5d16d02cf360ab14f36eda4a1a95bd807e4e81af65bb5801ef1078de20',
+  SWARM_0_2: '381953e78ec1772aeaf25cdffa662efa4f7d084efdd214093704c998f45d158e',
   THORNODE_NET_0_1: '8cca86dc2b50f2d89831c87f617e355c2f5d8ea3a019955dffba20337c28dce5',
   WEB3_SCORE_0_1: 'c03a756772eaaf1b0894bb95a6bc2b63e3de4be91f3c6264005e3e25b8260f9f',
-  WEB_FETCH_0_1: '010205eba2cb671daf24da51e7c46650117d28aa1febf79f1574d1231f88d099',
+  WEB_FETCH_0_1: '7d9c91cf384dec906a33a0d2c88c99ba1b82398f4500cb541a9b7c7c88fe3dfd',
   WIDGETS_0_1: '134267e2123e879cd71798d5ec79b5bb5f658a86155d52152ac240a7fa325aed'
 }
 

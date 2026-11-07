@@ -9,8 +9,10 @@ import type { EntrySection, IntegrationType, PageView, SidebarItem, TypeInfo, Ty
 import { entryView } from './views/entry.js'
 import { healthView } from './views/health.js'
 import { loadingView } from './views/loading.js'
+import { modelsView } from './views/models.js'
 import { aboutSection } from './views/sections/about.js'
 import { actionsSection } from './views/sections/actions.js'
+import { budgetsSection } from './views/sections/budgets.js'
 import { grantsSection } from './views/sections/grants.js'
 import { healthSection } from './views/sections/health.js'
 import { privateWindowsSection } from './views/sections/private-windows.js'
@@ -70,6 +72,7 @@ export const SIDEBAR: ReadonlyArray<SidebarItem | 'separator'> = [
   typeLine('dashboard'),
   typeLine('link-scheme'),
   typeLine('ai-agent'),
+  { id: 'models', label: 'Models', place: { view: 'models' } },
   typeLine('payment'),
   typeLine('standard'),
   typeLine('account'),
@@ -102,6 +105,7 @@ export const ENTRY_SECTIONS: readonly EntrySection[] = [
   healthSection,
   grantsSection,
   usesSection,
+  budgetsSection,
   usedBySection,
   updatesSection,
   privateWindowsSection,
@@ -118,7 +122,8 @@ type OtherView = Exclude<Place['view'], 'type'>
 export const PAGE_VIEWS: Readonly<Record<OtherView, PageView>> = {
   entry: entryView(sortedSections),
   health: healthView,
-  loading: loadingView
+  loading: loadingView,
+  models: modelsView
 }
 
 /** What a type is called and says, or undefined for one the page hides. */

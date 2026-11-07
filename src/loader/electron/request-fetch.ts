@@ -86,7 +86,11 @@ export function createRequestFetch (options: RequestFetchOptions): (url: string,
         const stream = response as unknown as Readable
         const cutOff = (): void => { stream.destroy(signal?.reason as Error) }
         signal?.addEventListener('abort', cutOff, { once: true })
-        stream.once('close', () => { signal?.removeEventListener('abort', cutOff) })
+        stream.once('close', () => {
+          signal?.removeEventListener('abort', cutOff)
+          // Destroying the response does not end the transfer: only aborting the request does, so an answer let go before its end is aborted here.
+          if (!stream.readableEnded) request.abort()
+        })
         const headers = new Headers()
         for (const [name, value] of Object.entries(response.headers)) for (const one of Array.isArray(value) ? value : [value]) headers.append(name, one)
         const body = Readable.toWeb(stream) as ReadableStream<Uint8Array>

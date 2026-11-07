@@ -1,0 +1,65 @@
+// How the readings of publishing are restated for a report, field by field, so a reader that knows more cannot put it in one: the scan before
+// publishing, announcing and naming on IPFS, and uploading to Swarm. Counts and fixed words only, never a content id, a reference, a key or a name.
+import type { KeepingReading, PublishingReading, PublishScanReading } from './diagnostics-facts.js'
+
+/** What publishing to Swarm did in this run, as a report states it: counts and fixed words only, never a content id, a reference, a feed's owner or topic, a label or a batch. */
+export interface SwarmPublishingReading {
+  /** Uploads by how each ended: done, paused then done, failed, refused by the check, declined, or no batch. */
+  readonly uploads: Readonly<Record<string, number>>
+  readonly feedCreates: Readonly<Record<string, number>>
+  readonly feedUpdates: Readonly<Record<string, number>>
+  /** The verdicts of the check before publishing by kind, for the uploads that reached it. */
+  readonly verdicts: Readonly<Record<string, number>>
+  /** What the person answered to the sheet that asks for their yes, and the yes kept from before. */
+  readonly sheet: Readonly<Record<string, number>>
+  /** Feed keys by where they stood: sealed by the secret store, kept for this run only, or a record this version cannot read. */
+  readonly keys: Readonly<Record<string, number>>
+  /** Where the index of a feed update came from: kept state, or read back from the network after state was lost. */
+  readonly indexes: Readonly<Record<string, number>>
+}
+
+const counted = (record: Readonly<Record<string, number>>): Record<string, number> => Object.fromEntries(Object.entries(record).filter(([, count]) => Number.isFinite(count)))
+
+/** The scan reading, restated field by field: a reader that knows more cannot put it in a report. */
+export function publishScanStated ({ scans, files, bytes, clean, blocked, incomplete, notScanned, findings, answers }: PublishScanReading): PublishScanReading {
+  return { scans, files, bytes, clean, blocked, incomplete, notScanned: counted(notScanned), findings: counted(findings), answers: counted(answers) }
+}
+
+/** The words a report may use for what a Delete did, and the only keys of `PublishingReading.delete`. */
+export const DELETE_WORDS = ['unprovided', 'unprovide-failed', 'dropped', 'kept-by-choice', 'not-reachable', 'failed', 'keyed', 'owed', 'record-blocked'] as const
+
+/** A count that is a whole number a counter holds, or zero. */
+const whole = (value: unknown): number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : 0
+const oneOf = <T extends string>(value: unknown, words: readonly T[], otherwise: T): T => words.includes(value as T) ? value as T : otherwise
+
+/** What a Delete did, restated word by word and count by count: a key of the record that is not one of `DELETE_WORDS` is not carried into a report, whatever it holds. */
+function deleteStated (deleted: PublishingReading['delete'] | undefined): PublishingReading['delete'] {
+  const said: Partial<Record<string, unknown>> = typeof deleted === 'object' && deleted !== null ? deleted : {}
+  return Object.fromEntries(DELETE_WORDS.map((word) => [word, whole(said[word])]))
+}
+
+/** The keeping reading restated word by word and count by count: a word or a count the type does not name is not carried into a report. */
+function keepingStated (keeping: KeepingReading): KeepingReading {
+  const again: Partial<Record<string, unknown>> = typeof keeping.republishes === 'object' && keeping.republishes !== null ? keeping.republishes : {}
+  return {
+    announcing: keeping.announcing === 'on' ? 'on' : 'off',
+    keyStorage: oneOf(keeping.keyStorage, ['kept', 'session', 'unused'], 'unused'),
+    nodeKeys: oneOf(keeping.nodeKeys, ['sealed', 'memory', 'locked', 'unknown'], 'unknown'),
+    plainLeft: keeping.plainLeft === true,
+    held: keeping.held === true,
+    roots: whole(keeping.roots),
+    names: whole(keeping.names),
+    republishes: { ok: whole(again['ok']), 'no-peer': whole(again['no-peer']), failed: whole(again['failed']), skipped: whole(again['skipped']) },
+    record: keeping.record === 'blocked' ? 'blocked' : 'ok'
+  }
+}
+
+/** The publishing reading, restated field by field: a reader that knows more cannot put it in a report. */
+export function publishingStated ({ relaySet, announces, withdrawals, keys, names, lists, verdicts, sheet, keeping, delete: deleted }: PublishingReading): PublishingReading {
+  return { relaySet, announces: counted(announces), withdrawals: counted(withdrawals), keys: counted(keys), names: counted(names), lists: counted(lists), verdicts: counted(verdicts), sheet: counted(sheet), keeping: keepingStated(keeping), delete: deleteStated(deleted) }
+}
+
+/** The Swarm publishing reading, restated field by field: a reader that knows more cannot put it in a report. */
+export function swarmPublishingStated ({ uploads, feedCreates, feedUpdates, verdicts, sheet, keys, indexes }: SwarmPublishingReading): SwarmPublishingReading {
+  return { uploads: counted(uploads), feedCreates: counted(feedCreates), feedUpdates: counted(feedUpdates), verdicts: counted(verdicts), sheet: counted(sheet), keys: counted(keys), indexes: counted(indexes) }
+}
